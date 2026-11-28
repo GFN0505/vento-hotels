@@ -19,15 +19,16 @@ import {
   failureOf,
   forgetSealed,
   nextToSend,
+  type PaymentCommand,
   type Queued,
   type RoomStatusCommand,
 } from './outbox-rules'
 import { forgetSealKey, unseal } from './sealed'
 import { getOutboxItem, setOutboxItem } from './store'
 
-export type { CheckInCommand, Command, Queued, RoomStatusCommand }
+export type { CheckInCommand, Command, PaymentCommand, Queued, RoomStatusCommand }
 
-export const OFFLINE_COMMANDS = ['rooms.setStatus', 'stays.checkIn'] as const
+export const OFFLINE_COMMANDS = ['rooms.setStatus', 'stays.checkIn', 'payments.take'] as const
 
 type Sender = (command: Command) => Promise<{ outcome: string; message: string | null }>
 
@@ -173,12 +174,17 @@ export function useOutboxRunner(memberId: string | undefined) {
           const result = await api.rooms.setStatus(command.input)
           return { outcome: result.outcome, message: result.message }
         }
+        if (command.kind === 'payments.take') {
+          const taken = await api.payments.take(command.input)
+          return { outcome: 'applied', message: taken.notes[0] ?? null }
+        }
         return sendCheckIn(command)
       },
       memberId,
       () => {
         void queryClient.invalidateQueries({ queryKey: orpc.tapeChart.key() })
         void queryClient.invalidateQueries({ queryKey: orpc.frontDesk.key() })
+        void queryClient.invalidateQueries({ queryKey: orpc.folios.key() })
       },
     )
   }, [memberId, queryClient])

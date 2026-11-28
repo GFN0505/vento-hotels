@@ -4,8 +4,10 @@
 // every difference brick 9 seeded stays the same). D is the seed's business date.
 // - D−1, Chiamaka's shift 1: Mr Kalu's ₦50,000.00 cash deposit for extras and Food and drinks
 //   ₦12,000.00; Mr Kola Shittu's new booking (D+1 → D+3) and its ₦183,750.00 deposit by POS;
-//   Laundry ₦8,000.00 for Mr Asante.
-// - D−1, Tunde's shift 2: Mr Asante's ₦450,000.00 transfer (Not confirmed); Mrs Ngozi Okafor's
+//   Laundry ₦8,000.00 and the ₦450,000.00 transfer (Not confirmed) for Mr Asante. (The spec has
+//   Tunde take the transfer; he is the one who confirms it at check-out, and nobody confirms a
+//   transfer they took, so Chiamaka takes it.)
+// - D−1, Tunde's shift 2: Mrs Ngozi Okafor's
 //   ₦150,000.00 deposit by transfer (Not confirmed); Mr Chidi Okeke (D−2 → D−1) pays his room in
 //   cash ₦5,000.00 over, Tunde refunds the ₦5,000.00 from his drawer and checks him out.
 // - D, Chiamaka's shift 1: Mrs Dubois gets Folio B · Lumière SARL (room nights to B), her Laundry
@@ -199,9 +201,17 @@ export async function foliosMorning(tx: Tx, context: FolioSeedContext): Promise<
     reference: nextRrn(),
   })
   took.pos = toAmount(dec(took.pos).plus('183750'))
-  // Mr Asante's laundry.
+  // Mr Asante's laundry, and his transfer for the stay (Not confirmed: Tunde confirms it at
+  // check-out; nobody confirms a transfer they took).
   const asante = await stayOf(tx, vi, 'Kwame', 'Asante')
   await charge(tx, chiamaka, asante, 'laundry', '8000', { reference: 'LDR-1874' })
+  await pay(tx, chiamaka, asante, {
+    method: 'bank_transfer',
+    amount: '450000',
+    reference: reference(1),
+    senderName: 'Kwame Asante',
+  })
+  took.transfers = '450000.00'
   return took
 }
 
@@ -211,13 +221,6 @@ export async function foliosAfternoon(tx: Tx, context: FolioSeedContext): Promis
   const { vi } = context
   const D = context.businessDate
   const took = none()
-  const asante = await stayOf(tx, vi, 'Kwame', 'Asante')
-  await pay(tx, tunde, asante, {
-    method: 'bank_transfer',
-    amount: '450000',
-    reference: reference(1),
-    senderName: 'Kwame Asante',
-  })
   const okafor = await stayOf(tx, vi, 'Ngozi', 'Okafor')
   await pay(tx, tunde, okafor, {
     method: 'bank_transfer',
@@ -225,7 +228,7 @@ export async function foliosAfternoon(tx: Tx, context: FolioSeedContext): Promis
     reference: reference(2),
     senderName: 'Ngozi Okafor',
   })
-  took.transfers = '600000.00'
+  took.transfers = '150000.00'
 
   // Mr Chidi Okeke, D−2 → D−1: pays in cash ₦5,000.00 over; Tunde refunds it and checks him out.
   const [plan] = await tx

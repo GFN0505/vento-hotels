@@ -34,10 +34,19 @@ const KEPT = new Set([
   // in force, so an assigned arrival can be checked in offline.
   'frontDesk.list',
   'ruleSets.current',
+  // Folios opened at the desk and the payment dialog's options (brick 10): balances as of the last
+  // load (no contact or ID details; references masked), so a payment can be taken offline.
+  'folios.get',
+  'payments.options',
 ])
 
 // What survives a PIN lock on a shared device (decision 0029).
-const KEPT_THROUGH_LOCK = new Set(['frontDesk.list', 'ruleSets.current'])
+const KEPT_THROUGH_LOCK = new Set([
+  'frontDesk.list',
+  'ruleSets.current',
+  'folios.get',
+  'payments.options',
+])
 
 type Saved = { savedAt: number; state: ReturnType<typeof dehydrate> }
 

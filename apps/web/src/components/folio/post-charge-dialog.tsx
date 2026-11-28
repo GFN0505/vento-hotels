@@ -1,0 +1,219 @@
+// Post charge (design #31 DlgPostCharge, spec "Post charge"): one Charge picker from the fixed list
+// (the department and tax category come with it), qty, the price incl. taxes as the hotel quotes it,
+// and the server's preview of what it includes. Posted with Undo for 8 seconds (the reversal
+// "Undone"); after that it's a void.
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  CHARGE_UNDO_SECONDS,
+  DESK_CHARGE_CODES,
+  DESK_CHARGES,
+  type DeskChargeCode,
+  dec,
+  type FolioLetter,
+  newId,
+  toAmount,
+} from '@vento/shared'
+import { useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Dialog } from '@/components/ui/dialog'
+import { Field } from '@/components/ui/field'
+import { SelectField } from '@/components/ui/select-field'
+import { api, orpc } from '@/lib/api'
+import { problemMessage } from '@/lib/errors'
+import { clean, naira } from './format'
+
+type Props = {
+  stayId: string
+  letter: FolioLetter
+  propertyId: string
+  title: string
+  context: string
+  roomNumber: string | null
+  onClose: () => void
+}
+
+const valid = (value: string) =>
+  /^\d{1,10}(\.\d{1,2})?$/.test(clean(value)) && dec(clean(value)).greaterThan(0)
+
+export function PostChargeDialog(props: Props) {
+  const client = useQueryClient()
+  const [code, setCode] = useState<DeskChargeCode>('laundry')
+  const [qty, setQty] = useState('1')
+  const [price, setPrice] = useState('')
+  const [description, setDescription] = useState('')
+  const [reference, setReference] = useState('')
+  const [problem, setProblem] = useState<{ field?: string; message: string }>()
+  const key = useRef(newId())
+  const id = useRef(newId())
+  const [debounced, setDebounced] = useState('')
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(valid(price) ? clean(price) : ''), 250)
+    return () => clearTimeout(timer)
+  }, [price])
+  const count = Math.max(1, Math.min(99, Number.parseInt(qty, 10) || 1))
+  const quote = useQuery({
+    ...orpc.postings.quote.queryOptions({
+      input: {
+        propertyId: props.propertyId,
+        chargeCode: code,
+        qty: count,
+        unitGross: debounced || '1',
+      },
+    }),
+    enabled: Boolean(debounced),
+  })
+  const post = useMutation(orpc.postings.charge.mutationOptions())
+  const gross = debounced ? toAmount(dec(debounced).times(count)) : null
+
+  const submit = async () => {
+    if (!valid(price))
+      return setProblem({ field: 'price', message: 'Enter an amount above ₦0.00.' })
+    if (code === 'other' && !description.trim()) {
+      return setProblem({ field: 'description', message: 'Say what the charge is for.' })
+    }
+    setProblem(undefined)
+    try {
+      const posted = await post.mutateAsync({
+        idempotencyKey: key.current,
+        id: id.current,
+        stayId: props.stayId,
+        letter: props.letter,
+        chargeCode: code,
+        qty: count,
+        unitGross: toAmount(clean(price)),
+        ...(description.trim() ? { description: description.trim() } : {}),
+        ...(reference.trim() ? { reference: reference.trim() } : {}),
+      })
+      void client.invalidateQueries({ queryKey: orpc.folios.key() })
+      void client.invalidateQueries({ queryKey: orpc.frontDesk.key() })
+      toast.success(
+        `${naira(posted.gross)} posted to ${props.roomNumber ? `Room ${props.roomNumber}` : `Folio ${props.letter}`}`,
+        {
+          duration: CHARGE_UNDO_SECONDS * 1000,
+          action: {
+            label: 'Undo',
+            onClick: () => {
+              void api.postings
+                .undo({ idempotencyKey: newId(), postingId: posted.id })
+                .then(() => {
+                  toast('Charge undone')
+                  void client.invalidateQueries({ queryKey: orpc.folios.key() })
+                })
+                .catch((error: unknown) => toast.error(problemMessage(error)))
+            },
+          },
+        },
+      )
+      props.onClose()
+    } catch (error) {
+      setProblem({ message: problemMessage(error) })
+    }
+  }
+
+  const q = quote.data
+  return (
+    <Dialog
+      open
+      onClose={props.onClose}
+      title={props.title}
+      description={props.context}
+      className="max-w-[560px]"
+      footer={
+        <div className="flex w-full flex-wrap items-center justify-between gap-2">
+          <span className="text-sm text-text-3">
+            Saved to the audit trail with your name and device.
+          </span>
+          <span className="flex gap-2">
+            <Button className="max-lg:h-11" onClick={props.onClose}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              className="max-lg:h-11"
+              loading={post.isPending}
+              onClick={() => void submit()}
+            >
+              {gross ? `Post ${naira(gross)}` : 'Post charge'}
+            </Button>
+          </span>
+        </div>
+      }
+    >
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void submit()
+        }}
+      >
+        {problem && !problem.field ? (
+          <p role="alert" className="rounded-sm bg-ro-bg px-3 py-2 text-sm text-ro">
+            {problem.message}
+          </p>
+        ) : null}
+        <SelectField
+          label="Charge"
+          value={code}
+          options={DESK_CHARGE_CODES.map((c) => ({ value: c, label: DESK_CHARGES[c].label }))}
+          onChange={(event) => setCode(event.target.value as DeskChargeCode)}
+        />
+        <div className="grid gap-3 sm:grid-cols-[100px_minmax(0,1fr)]">
+          <Field
+            label="Qty"
+            inputMode="numeric"
+            value={qty}
+            onChange={(event) => setQty(event.target.value)}
+          />
+          <Field
+            label="Price incl. taxes"
+            prefix="₦"
+            inputMode="decimal"
+            autoComplete="off"
+            autoFocus
+            value={price}
+            error={problem?.field === 'price' ? problem.message : undefined}
+            onChange={(event) => setPrice(event.target.value)}
+          />
+        </div>
+        <Field
+          label={code === 'other' ? 'Description' : 'Description (optional)'}
+          maxLength={80}
+          value={description}
+          error={problem?.field === 'description' ? problem.message : undefined}
+          onChange={(event) => setDescription(event.target.value)}
+        />
+        <Field
+          label="Reference (optional)"
+          hint="e.g. a laundry docket, LDR-1882"
+          maxLength={30}
+          autoComplete="off"
+          value={reference}
+          onChange={(event) => setReference(event.target.value)}
+        />
+        <div
+          role="status"
+          aria-live="polite"
+          className="num rounded-sm bg-surface-2 px-3 py-2.5 text-sm text-text-2 ring-1 ring-border"
+        >
+          {q && gross ? (
+            <>
+              {DESK_CHARGES[code].label} {naira(q.net)}
+              {q.lines.map(
+                (line) =>
+                  ` · ${line.name} ${dec(line.ratePercent).toString()}% ${naira(line.amount)}`,
+              )}
+              {dec(q.rounding).isZero() ? '' : ` · Rounding ${naira(q.rounding)}`} · Posts to Folio{' '}
+              {props.letter} <strong className="text-text">{naira(q.gross)}</strong>
+            </>
+          ) : quote.isError ? (
+            problemMessage(quote.error)
+          ) : (
+            `Posts to Folio ${props.letter}. Type the price to see what it includes.`
+          )}
+        </div>
+        <button type="submit" hidden />
+      </form>
+    </Dialog>
+  )
+}

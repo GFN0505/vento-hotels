@@ -8,12 +8,16 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useRouteContext } from '@tanstack/react-router'
 import {
   addDays,
+  clockAt,
+  dec,
   type FrontDeskList,
   type FrontDeskPill,
   type FrontDeskRow,
   type FrontDeskTab,
+  formatMoney,
   formatRateDate,
   type Property,
+  toAmount,
 } from '@vento/shared'
 import {
   AlertTriangle,
@@ -126,7 +130,12 @@ type Open =
   | { kind: 'move'; row: FrontDeskRow }
   | { kind: 'book' }
   | { kind: 'shortcuts' }
+  | { kind: 'check-out'; row: FrontDeskRow }
   | null
+
+const CheckOutSheet = lazy(() =>
+  import('./check-out-sheet').then((m) => ({ default: m.CheckOutSheet })),
+)
 
 function HotelFrontDesk({ hotel }: { hotel: Property }) {
   const online = useOnline()
@@ -227,8 +236,11 @@ function HotelFrontDesk({ hotel }: { hotel: Property }) {
   const checkedToday =
     tab === 'arrivals'
       ? rows.filter((row) => row.status === 'checked_in' || pending.has(row.stayId))
-      : []
-  const primaryRows = tab === 'arrivals' ? toCome : rows
+      : tab === 'departures'
+        ? rows.filter((row) => row.status === 'checked_out')
+        : []
+  const primaryRows =
+    tab === 'arrivals' ? toCome : rows.filter((row) => row.status !== 'checked_out')
   const selected = primaryRows[Math.min(cursor, primaryRows.length - 1)]
 
   const checkIn = useCallback(
@@ -277,6 +289,16 @@ function HotelFrontDesk({ hotel }: { hotel: Property }) {
       } else if (lower === 'c' && selected && tab === 'arrivals') {
         event.preventDefault()
         checkIn(selected)
+      } else if (
+        lower === 'o' &&
+        selected &&
+        tab === 'departures' &&
+        selected.status === 'checked_in' &&
+        data?.can.checkOut &&
+        online
+      ) {
+        event.preventDefault()
+        setOpen({ kind: 'check-out', row: selected })
       } else if (lower === 'm' && selected && tab !== 'arrivals' && data?.can.move && online) {
         event.preventDefault()
         setOpen({ kind: 'move', row: selected })
@@ -539,6 +561,7 @@ function HotelFrontDesk({ hotel }: { hotel: Property }) {
           }}
           onCheckIn={checkIn}
           onMove={(row) => setOpen({ kind: 'move', row })}
+          onCheckOut={(row) => setOpen({ kind: 'check-out', row })}
           onWalkIn={canWalkIn && online ? () => void navigate({ to: '/walk-in' }) : undefined}
           onPage={setPage}
         />
@@ -600,6 +623,11 @@ function HotelFrontDesk({ hotel }: { hotel: Property }) {
         </Suspense>
       ) : null}
       {open?.kind === 'shortcuts' ? <Shortcuts onClose={() => setOpen(null)} /> : null}
+      {open?.kind === 'check-out' ? (
+        <Suspense fallback={null}>
+          <CheckOutSheet stayId={open.row.stayId} onClose={() => setOpen(null)} />
+        </Suspense>
+      ) : null}
     </div>
   )
 }
@@ -646,6 +674,7 @@ type BodyProps = {
   onClear: () => void
   onCheckIn: (row: FrontDeskRow, startAt?: 'room') => void
   onMove: (row: FrontDeskRow) => void
+  onCheckOut: (row: FrontDeskRow) => void
   onWalkIn: (() => void) | undefined
   onPage: (page: number) => void
 }
@@ -730,7 +759,7 @@ function ListBody(props: BodyProps) {
       ) : (
         <Table rows={primaryRows} {...props} />
       )}
-      {tab === 'arrivals' && checkedToday.length ? (
+      {tab !== 'in_house' && checkedToday.length ? (
         <div className="border-t border-border">
           <button
             type="button"
@@ -742,7 +771,7 @@ function ListBody(props: BodyProps) {
               className={cn('size-4 transition-transform', props.showChecked && 'rotate-180')}
               aria-hidden="true"
             />
-            Checked in today · {checkedToday.length}
+            {tab === 'arrivals' ? 'Checked in today' : 'Checked out today'} · {checkedToday.length}
           </button>
           {props.showChecked ? (
             props.phone ? (
@@ -813,8 +842,29 @@ function Ready({ row }: { row: FrontDeskRow }) {
 }
 
 function Flags({ row, pending }: { row: FrontDeskRow; pending: boolean }) {
+  const balance = row.balance && row.status !== 'confirmed' ? dec(row.balance) : null
   return (
     <span className="flex flex-wrap gap-1.5">
+      {balance ? (
+        <span
+          className={cn(
+            'num text-sm font-medium',
+            balance.isZero() ? 'text-em' : balance.isNegative() ? 'text-text-2' : 'text-ro',
+          )}
+        >
+          {balance.isZero()
+            ? 'Settled'
+            : balance.isNegative()
+              ? `Credit ${formatMoney({ amount: toAmount(balance.abs()), currency: 'NGN' })}`
+              : `Balance ${formatMoney({ amount: row.balance ?? '0', currency: 'NGN' })}`}
+        </span>
+      ) : null}
+      {row.notPaid ? <StatusBadge tone="rose">Not paid</StatusBadge> : null}
+      {row.checkedOut ? (
+        <StatusBadge tone="slate">
+          Checked out {clockAt(row.checkedOut.at)} · {row.checkedOut.byName}
+        </StatusBadge>
+      ) : null}
       {pending ? <StatusBadge tone="amber">Will sync</StatusBadge> : null}
       {row.waitingForRoom ? <StatusBadge tone="amber">Waiting for room</StatusBadge> : null}
       {row.idPhotoMissing ? <StatusBadge tone="rose">ID photo to add</StatusBadge> : null}
@@ -869,6 +919,36 @@ function RowAction({ row, props }: { row: FrontDeskRow; props: BodyProps }) {
       </WithReason>
     )
   }
+  if (props.tab === 'departures' && row.status === 'checked_in' && props.data.can.checkOut) {
+    const reason = props.online
+      ? undefined
+      : 'Check-out needs a connection to settle the final balance.'
+    return (
+      <span className="flex flex-wrap justify-end gap-2">
+        <FolioLink row={row} />
+        <WithReason id={`check-out-why-${row.stayId}`} reason={reason}>
+          <Button
+            size="sm"
+            variant="primary"
+            className="max-lg:h-11"
+            disabled={Boolean(reason)}
+            aria-describedby={reason ? `check-out-why-${row.stayId}` : undefined}
+            aria-label={`Check out ${row.guestName}`}
+            aria-keyshortcuts="O"
+            onClick={() => props.onCheckOut(row)}
+          >
+            Check out
+          </Button>
+        </WithReason>
+      </span>
+    )
+  }
+  if (
+    row.status === 'checked_out' ||
+    (props.tab === 'in_house' && props.data.can.folio && !props.data.can.move)
+  ) {
+    return <FolioLink row={row} />
+  }
   if (
     props.tab !== 'arrivals' &&
     props.data.can.move &&
@@ -900,6 +980,19 @@ function RowAction({ row, props }: { row: FrontDeskRow; props: BodyProps }) {
       aria-label={`Open ${row.guestName}`}
     >
       Open
+    </Link>
+  )
+}
+
+function FolioLink({ row }: { row: FrontDeskRow }) {
+  return (
+    <Link
+      to="/folio/$stayId"
+      params={{ stayId: row.stayId }}
+      className="inline-flex h-11 items-center rounded-sm border border-border-strong bg-surface px-2.5 text-sm font-medium hover:bg-surface-2 lg:h-7"
+      aria-label={`Folio of ${row.guestName}`}
+    >
+      Folio
     </Link>
   )
 }

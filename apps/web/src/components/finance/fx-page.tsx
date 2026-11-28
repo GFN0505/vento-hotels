@@ -31,6 +31,7 @@ import { useOnline } from '@/offline/connection'
 import { FxHistory } from './fx-history'
 import { FxTrend } from './fx-trend'
 import { FinanceLoadError } from './load-error'
+import { MarketRateCard } from './market-rate-card'
 
 // The CBN publishes its official rates here; Vento doesn't fetch them yet (decision 4).
 const CBN_RATES = 'https://www.cbn.gov.ng/rates/ExchRateByCurrency.html'
@@ -69,6 +70,7 @@ export function FxRatesPage() {
       ) : (
         <>
           {summary.data.canEnter ? <EntryCard summary={summary.data} /> : null}
+          {me.can('finance.setup') ? <MarketRateCard today={summary.data.today} /> : null}
           <div className="grid gap-4 md:grid-cols-3">
             {summary.data.currencies.map((entry) => (
               <CurrencyCard key={entry.currency} entry={entry} />

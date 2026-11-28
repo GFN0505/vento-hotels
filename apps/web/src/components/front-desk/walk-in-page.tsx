@@ -19,6 +19,7 @@ import {
   type GuestMatch,
   newId,
   nightsBetween,
+  PAY_LATER_REASONS,
   type Property,
   type RoomOption,
   rangeLabel,
@@ -28,6 +29,14 @@ import { AlertTriangle, Check, Clock3, LogIn, Search, WifiOff } from 'lucide-rea
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { ApprovalPrompt } from '@/components/approvals/approval-prompt'
+import { type Line, linesFigures, takeLabel } from '@/components/folio/format'
+import {
+  lineProblem,
+  newLine,
+  PaymentLines,
+  toInput as paymentInput,
+} from '@/components/folio/payment-lines'
+import { ReasonPills } from '@/components/folio/reason-pills'
 import { Message } from '@/components/rooms/message'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useLeaveGuard, useProperty } from '@/components/shell/property-context'
@@ -114,6 +123,14 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
   const [saving, setSaving] = useState(false)
   const [prompt, setPrompt] = useState(false)
   const [approval, setApproval] = useState<ApprovalView | null>(null)
+  // Brick 10's Payment card: lines on the person's open shift, or Pay later with a reason.
+  const payOptions = useQuery(
+    orpc.payments.options.queryOptions({ input: { propertyId: hotel.id } }),
+  )
+  const [payLines, setPayLines] = useState<Line[]>([])
+  const [payProblems, setPayProblems] = useState<Record<string, string | undefined>>({})
+  const [payLater, setPayLater] = useState(false)
+  const [payLaterReason, setPayLaterReason] = useState('')
   const key = useRef(newId())
   const documentId = useRef(newId())
   const opened = useRef(Date.now())
@@ -193,6 +210,18 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
     enabled: online && Boolean(typeId && plan),
     retry: false,
   })
+  const total = quote.data?.totals.total
+  // The first line follows the stay total (a different room or rate changes it).
+  useEffect(() => {
+    if (!payOptions.data || !total) return
+    setPayLines((lines) =>
+      lines.length === 0
+        ? [newLine(payOptions.data, total)]
+        : lines.length === 1 && lines[0]
+          ? [{ ...lines[0], amount: total }]
+          : lines,
+    )
+  }, [payOptions.data, total])
 
   // Phone first: finds returning guests (masked results).
   const digits = phone.replace(/\D/g, '')
@@ -271,6 +300,17 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
     if (Object.keys(problems).length) return setFailure(Object.values(problems)[0])
     if (photoProblem) return setFailure(photoProblem)
     if (overLimit && approval?.status !== 'approved') return setPrompt(true)
+    if (payLater && payLaterReason.trim().length < 3) {
+      return setFailure("Say why the guest isn't paying now.")
+    }
+    if (!payLater) {
+      if (!payOptions.data?.shift)
+        return setFailure('Open a shift to take payments, or choose Pay later.')
+      const found = Object.fromEntries(payLines.map((line) => [line.id, lineProblem(line)]))
+      setPayProblems(found)
+      const first = Object.values(found).find(Boolean)
+      if (first) return setFailure(first)
+    }
     const input = booking()
     if (!input) return
     setFailure(undefined)
@@ -298,6 +338,9 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
                 : { kind: 'none' },
         printCard: print,
         durationSeconds: seconds,
+        ...(payLater
+          ? { payLater: { reason: payLaterReason.trim() } }
+          : { payment: { lines: paymentInput(payLines) } }),
       })
       void queryClient.invalidateQueries({ queryKey: orpc.frontDesk.key() })
       void queryClient.invalidateQueries({ queryKey: orpc.tapeChart.key() })
@@ -709,6 +752,55 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
         />
       </Card>
 
+      <Card className="flex flex-col gap-3 p-4">
+        <h2 className="flex items-center gap-2">
+          <kbd className="grid size-6 place-items-center rounded-[6px] border border-border bg-surface-2 text-sm">
+            4
+          </kbd>
+          <span className="font-semibold">Payment</span>
+        </h2>
+        {payLater ? (
+          <>
+            <ReasonPills
+              label="Reason the guest isn't paying now"
+              reasons={PAY_LATER_REASONS}
+              value={payLaterReason}
+              onChange={setPayLaterReason}
+            />
+            <button
+              type="button"
+              className="self-start text-sm font-medium text-pri-ink hover:underline"
+              onClick={() => setPayLater(false)}
+            >
+              Take a payment instead
+            </button>
+          </>
+        ) : !payOptions.data ? (
+          <span className="h-16 animate-pulse rounded-sm bg-surface-2" />
+        ) : !payOptions.data.shift ? (
+          <p className="rounded-sm bg-am-bg px-3 py-2 text-sm text-am">
+            Open a shift to take payments.
+          </p>
+        ) : (
+          <PaymentLines
+            options={payOptions.data}
+            balance={quote.data?.totals.total ?? '0.00'}
+            lines={payLines}
+            onChange={setPayLines}
+            problems={payProblems}
+          />
+        )}
+        {payLater ? null : (
+          <button
+            type="button"
+            className="self-start text-sm font-medium text-pri-ink hover:underline"
+            onClick={() => setPayLater(true)}
+          >
+            Pay later
+          </button>
+        )}
+      </Card>
+
       <Card className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-4 p-4 max-sm:bottom-[env(safe-area-inset-bottom)]">
         <dl className="num flex flex-wrap gap-x-6 gap-y-2">
           {quote.data ? (
@@ -782,7 +874,16 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
             {overLimit && approval?.status !== 'approved'
               ? `Ask for approval · ${quote.data?.discount?.percent ?? ''}%`
               : room
-                ? `Check in to ${room.number}`
+                ? `Check in to ${room.number}${
+                    payLater || !payOptions.data?.shift
+                      ? ''
+                      : ` · ${takeLabel(
+                          payLines,
+                          linesFigures(payLines, payOptions.data, total ?? '0.00'),
+                        )
+                          .replace(/^Take /, 'take ')
+                          .replace(/ by [\w$£€ ]+$/, '')}`
+                  }`
                 : 'Check in'}
             <kbd className="ml-1 hidden rounded-[4px] bg-white/20 px-1.5 text-xs lg:inline">⌘↵</kbd>
           </Button>

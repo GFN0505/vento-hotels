@@ -4,6 +4,7 @@ import type {
   CheckInPrepare,
   DepositsList,
   Entity,
+  FolioPage,
   FrontDeskList,
   FxSummary,
   HomeSummary,
@@ -901,14 +902,15 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       tab: 'departures',
     })
     const asante = departures.data.items.find((row) => row.guestName === 'Kwame Asante')
-    expect(asante?.balance).toBe('-435500.00')
+    // Due at check-out: ₦14,500.00 of extras once his three nights are posted.
+    expect(asante?.balance).toBe('14500.00')
     const house = await t.rpc<FrontDeskList>(cookie, 'frontDesk/list', {
       propertyId: vi,
       tab: 'in_house',
     })
-    expect(house.data.items.find((row) => row.guestName === 'Emeka Kalu')?.balance).toBe(
-      '-38000.00',
-    )
+    const kalu = house.data.items.find((row) => row.guestName === 'Emeka Kalu')
+    const kaluFolio = await t.rpc<FolioPage>(cookie, 'folios/get', { stayId: kalu?.stayId })
+    expect(kaluFolio.data.folios[0]?.balance).toBe('-38000.00')
     const held = await t.rpc<DepositsList>(cookie, 'deposits/list', { propertyId: vi })
     expect(held.data.items.find((row) => row.guestName === 'Kola Shittu')).toMatchObject({
       held: '33750.00',

@@ -25,7 +25,7 @@ import {
   type RegistrationInput,
   registrationCardNumber,
 } from '@vento/shared'
-import { and, eq, gt, inArray, isNotNull, lte, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm'
 import { type AuditEvent, recordAuditMany } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import {
@@ -35,7 +35,7 @@ import {
   stayRoomSegments,
 } from '../db/schema/front-desk.ts'
 import { ratePlans } from '../db/schema/rates.ts'
-import { reservations, roomTypeInventory, stays } from '../db/schema/reservations.ts'
+import { reservations, stays } from '../db/schema/reservations.ts'
 import { roomOutOfOrder, rooms, roomTypes } from '../db/schema/rooms.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import { currentKeyId, encryptId } from '../guests/registration/crypto.ts'

@@ -5,6 +5,7 @@
 // hundred such stays, so they're read in one query and paged here; the page is the shared shape.
 import {
   addDays,
+  dec,
   FOLIO_READERS,
   type FrontDeskHotel,
   type FrontDeskList,
@@ -13,17 +14,20 @@ import {
   frontDeskListInputSchema,
   isForeign,
   nightsBetween,
+  nightTaxes,
   type Readiness,
   shortGuestName,
   type Tonight,
+  toAmount,
 } from '@vento/shared'
-import { and, eq, inArray, isNull, lte, or, sql } from 'drizzle-orm'
+import { and, eq, getTableColumns, inArray, isNull, lte, or, sql } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
-import { folios } from '../db/schema/folios.ts'
+import { folios, roomNightCharges } from '../db/schema/folios.ts'
 import { guestRegistrations } from '../db/schema/front-desk.ts'
-import { guests, reservations, stays } from '../db/schema/reservations.ts'
+import { guests, reservations, stayNights, stays } from '../db/schema/reservations.ts'
 import { roomOutOfOrder, rooms, roomTypes } from '../db/schema/rooms.ts'
 import { properties } from '../db/schema/tenancy.ts'
+import { rulesByNight } from '../finance/taxes.ts'
 import { CHECK_IN_ONLY } from '../guests/registration/messages.ts'
 import { checkInProblem } from '../reservations/check-in/rules.ts'
 import { type Reader, readBookingHotel, requireReservationRead } from '../reservations/context.ts'
@@ -146,7 +150,9 @@ export async function frontDeskList(
   )
   const money = await moneyOf(
     db,
-    all.filter((s) => s.status !== 'confirmed' || s.arrival <= bd).map((s) => s.id),
+    access,
+    hotel,
+    all.filter((s) => s.status !== 'confirmed' || s.arrival <= bd),
   )
   const leadDocs = await registrationFlags(
     db,
@@ -344,9 +350,19 @@ export async function frontDeskList(
 
 // Each stay's folios summed, and whether anything was ever paid (a Pay later walk-in shows Not paid
 // until then).
-// Written with the table name: Drizzle leaves a one-table query's columns unqualified in select.
-async function moneyOf(db: Pick<Database, 'select'>, stayIds: readonly string[]) {
-  if (stayIds.length === 0) return new Map<string, { balance: string; paid: boolean }>()
+// Each stay's folios summed, plus (in house) the room nights still to post at check-out: what's due
+// at check-out until night audit exists. And whether anything was ever paid (a Pay later walk-in
+// shows Not paid until then). Written with the table name: Drizzle leaves a one-table query's
+// columns unqualified in select.
+async function moneyOf(
+  db: Pick<Database, 'select'>,
+  access: Access,
+  hotel: Parameters<typeof rulesByNight>[2],
+  list: readonly Pick<StayLine, 'id' | 'status' | 'departure' | 'terms'>[],
+) {
+  const out = new Map<string, { balance: string; paid: boolean }>()
+  if (list.length === 0) return out
+  const stayIds = list.map((s) => s.id)
   const rows = await db
     .select({
       stayId: folios.stayId,
@@ -354,8 +370,49 @@ async function moneyOf(db: Pick<Database, 'select'>, stayIds: readonly string[])
       paid: sql<boolean>`exists (select 1 from payments p join folios f3 on f3.id = p.folio_id where f3.stay_id = ${folios}.stay_id and p.direction = 'in')`,
     })
     .from(folios)
-    .where(and(inArray(folios.stayId, [...stayIds]), eq(folios.letter, 'A')))
-  return new Map(rows.map((row) => [row.stayId, { balance: row.balance, paid: row.paid }]))
+    .where(and(inArray(folios.stayId, stayIds), eq(folios.letter, 'A')))
+  for (const row of rows) out.set(row.stayId, { balance: row.balance, paid: row.paid })
+  const inHouse = list.filter((s) => s.status === 'checked_in')
+  if (inHouse.length === 0) return out
+  const nights = await db
+    .select(getTableColumns(stayNights))
+    .from(stayNights)
+    .leftJoin(
+      roomNightCharges,
+      and(
+        eq(roomNightCharges.stayNightId, stayNights.id),
+        isNull(roomNightCharges.reversalPostingId),
+      ),
+    )
+    .where(
+      and(
+        inArray(
+          stayNights.stayId,
+          inHouse.map((s) => s.id),
+        ),
+        isNull(roomNightCharges.id),
+      ),
+    )
+  if (nights.length === 0) return out
+  const rules = await rulesByNight(
+    db,
+    access,
+    hotel,
+    nights.map((n) => n.date),
+  ).catch(() => null)
+  if (!rules) return out
+  for (const stay of inHouse) {
+    const terms = stay.terms as { pricesIncludeTaxes: boolean }
+    const due = nights
+      .filter((n) => n.stayId === stay.id && n.date < stay.departure)
+      .reduce(
+        (sum, n) =>
+          sum.plus(nightTaxes(n, rules.get(n.date) ?? [], terms.pricesIncludeTaxes).gross),
+        dec(out.get(stay.id)?.balance ?? '0'),
+      )
+    out.set(stay.id, { balance: toAmount(due), paid: out.get(stay.id)?.paid ?? false })
+  }
+  return out
 }
 
 // The Tonight strip (spec: "Tape chart and Tonight strip"): out of order first, then rooms with a

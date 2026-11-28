@@ -115,7 +115,7 @@ export const MODULES: readonly NavGroup[] = [
       },
       {
         to: '/cash',
-        tagline: 'Cashier shifts: float, blind count, close',
+        tagline: 'Cashier shifts and deposits held',
         label: 'Cash',
         icon: Wallet,
         feature: 'front_desk',
@@ -123,7 +123,8 @@ export const MODULES: readonly NavGroup[] = [
         // Running a shift, or reading every shift of a hotel (managers and finance).
         needs: ['cashier_shift.operate', 'leakage.view'],
         stage: 1,
-        about: 'Open a cashier shift with a counted float, count blind and close it.',
+        about:
+          'Open a cashier shift with a counted float, count blind and close it; see deposits held and decide cancelled ones.',
       },
       {
         to: '/guests',

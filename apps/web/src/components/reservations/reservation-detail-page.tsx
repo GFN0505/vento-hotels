@@ -26,6 +26,7 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { AuditSheet } from '@/components/audit/audit-sheet'
+import { TakePaymentDialog } from '@/components/folio/take-payment-dialog'
 import { CheckInSheet } from '@/components/front-desk/check-in-sheet'
 import { ReverseDialog, StayRegistration } from '@/components/front-desk/stay-registration'
 import { Message } from '@/components/rooms/message'
@@ -39,6 +40,7 @@ import { StatusBadge } from '@/components/ui/status-badge'
 import { orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { CANT_REACH_VENTO, errorCode, problemMessage } from '@/lib/errors'
+import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
 import { describeReservationEvent } from './activity-format'
 import { cancellationText, endBanner, NEEDS_CONNECTION } from './change-model'
@@ -643,24 +645,88 @@ function GuestCard({ data }: { data: ReservationDetail }) {
 function DepositCard({ data }: { data: ReservationDetail }) {
   const stay = data.stays[0]
   const tz = data.property.timeZone
+  const me = useMe()
+  const [taking, setTaking] = useState(false)
+  const folio = useQuery({
+    ...orpc.folios.get.queryOptions({ input: { stayId: stay?.id ?? '' } }),
+    enabled: Boolean(stay),
+  })
+  const a = folio.data?.folios.find((f) => f.letter === 'A')
+  const received = a ? toAmount(dec(a.payments)) : '0.00'
+  const due = data.depositDue?.amount ?? null
+  const left = due ? toAmount(dec(due).minus(received)) : '0.00'
+  const firstPayment = folio.data?.postings.items.find(
+    (p) => p.payment && p.payment.direction === 'in',
+  )?.payment
+  const canTake = Boolean(folio.data?.can.take) && stay?.status === 'confirmed'
   return (
     <Card>
-      <h2 className="border-b border-border px-5 py-3.5 text-[15px] font-semibold">
-        Guarantee and deposit
-      </h2>
+      <div className="flex items-center justify-between gap-2 border-b border-border px-5 py-3.5">
+        <h2 className="text-[15px] font-semibold">Deposit</h2>
+        {stay ? (
+          <Link
+            to="/folio/$stayId"
+            params={{ stayId: stay.id }}
+            className="text-sm font-medium text-pri-ink hover:underline"
+          >
+            Folio
+          </Link>
+        ) : null}
+      </div>
       <dl className="flex flex-col gap-2 px-5 py-4">
         <Line label="Guarantee">{data.guarantee === 'deposit' ? 'Deposit' : 'None'}</Line>
         <Line label="Deposit rule">
           {stay && data.depositDue ? depositRuleWords(stay.terms.deposit) : 'Not required'}
         </Line>
+        {due ? (
+          <Line label="Deposit due">
+            {naira(due)} by {dateLabel(instantDate(data.depositDue?.dueAt ?? '', tz), false)} ·{' '}
+            {naira(received)} received
+          </Line>
+        ) : null}
+        {dec(received).greaterThan(0) ? (
+          <Line label="Received">
+            {naira(received)}
+            {firstPayment
+              ? ` · ${firstPayment.method === 'bank_transfer' ? 'transfer' : firstPayment.method === 'pos_terminal' ? 'POS' : 'cash'}${
+                  firstPayment.transfer && !firstPayment.transfer.confirmed
+                    ? ' · not confirmed in the bank yet'
+                    : ''
+                }`
+              : ''}
+          </Line>
+        ) : null}
       </dl>
       <div className="flex flex-col gap-2 px-5 pb-4">
+        {canTake ? (
+          <Button
+            variant={dec(left).greaterThan(0) ? 'primary' : 'default'}
+            className="self-start max-lg:h-11"
+            onClick={() => setTaking(true)}
+          >
+            Take deposit
+          </Button>
+        ) : null}
         {stay ? (
           <p className="num rounded-sm bg-surface-2 px-3 py-2 text-sm text-text-2">
             {cancellingNowLine(stay.cancellation, tz)}
           </p>
         ) : null}
       </div>
+      {taking && stay && folio.data && me.can('payment.take') ? (
+        <TakePaymentDialog
+          stayId={stay.id}
+          letter="A"
+          propertyId={data.property.id}
+          businessDate={folio.data.hotel.businessDate}
+          balance={a?.balance ?? '0.00'}
+          suggested={dec(left).greaterThan(0) ? left : ''}
+          title="Take deposit"
+          context={`${data.guest.firstName} ${data.guest.lastName} · ${data.number}`}
+          onClose={() => setTaking(false)}
+          onTaken={() => toast.success('Deposit taken')}
+        />
+      ) : null}
     </Card>
   )
 }

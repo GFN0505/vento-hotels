@@ -10,6 +10,9 @@ export function useCashTabs() {
   return [
     ...(runs ? [{ to: '/cash' as const, label: 'My shift' }] : []),
     ...(runs || me.can('leakage.view') ? [{ to: '/cash/shifts' as const, label: 'Shifts' }] : []),
+    ...(me.can('payment.take') || me.can('leakage.view') || me.can('reservation.manage')
+      ? [{ to: '/cash/deposits' as const, label: 'Deposits held' }]
+      : []),
   ]
 }
 
