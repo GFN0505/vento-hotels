@@ -673,7 +673,14 @@ describe.skipIf(!url)('check-in', () => {
         },
         printCard: false,
         durationSeconds: 52,
+        payLater: { reason: 'Company will pay' },
       }
+      // Brick 10: a walk-in takes a payment or says why not.
+      const unpaid = await rpc(t, k.frontDesk.cookie, 'walkIn/checkIn', {
+        ...input,
+        payLater: undefined,
+      })
+      expect(unpaid.data.data?.code).toBe('PAY_LATER_REASON_REQUIRED')
       const done = await rpc<{
         reservationId: string
         stayId: string
@@ -693,6 +700,8 @@ describe.skipIf(!url)('check-in', () => {
       expect(detail).toMatchObject({ source: 'walk_in', status: 'checked_in' })
       const [event] = await auditFor(t, k.orgId, 'stay.checked_in', done.data.reservationId)
       expect(event?.after).toMatchObject({ walkIn: true, durationSeconds: 52 })
+      const [created] = await auditFor(t, k.orgId, 'reservation.created', done.data.reservationId)
+      expect(created?.after).toMatchObject({ paid: false, exception: 'walk_in_unpaid' })
       // Not tonight: refused, nothing saved.
       const later = await rpc(t, k.frontDesk.cookie, 'walkIn/checkIn', {
         ...input,

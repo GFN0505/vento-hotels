@@ -285,3 +285,91 @@ export async function enterFxRates(
     return { saved: input.rates.length }
   })
 }
+
+// The market rate finance entered for exactly this date, if any (brick 3 Decision 3, brick 10): a
+// payment may use it, with a reason, instead of the CBN rate.
+export async function marketRateFor(
+  db: Reader,
+  organizationId: string,
+  currency: FxCurrency,
+  date: string,
+) {
+  const [row] = await db
+    .select({ rate: fxRates.rate, rateDate: fxRates.rateDate })
+    .from(fxRates)
+    .where(
+      and(
+        eq(fxRates.organizationId, organizationId),
+        eq(fxRates.currency, currency),
+        eq(fxRates.source, 'market'),
+        eq(fxRates.rateDate, date),
+        isNull(fxRates.supersededAt),
+      ),
+    )
+  return row ? { rate: dec(row.rate).toString(), date: row.rateDate } : null
+}
+
+// fxRates.enterMarket: finance, with a reason; replaces that date's market rate, keeping the old.
+export async function enterMarketRate(
+  db: Database,
+  access: Access,
+  input: { currency: FxCurrency; rateDate: string; rate: string; reason: string },
+) {
+  requireFeature(access, 'front_desk')
+  if (!can(access, 'finance.setup')) {
+    throw noPermission('Only finance or the owner can enter a market rate.')
+  }
+  if (input.rateDate > today()) {
+    throw new ORPCError('BAD_REQUEST', {
+      message: "Rates can't be entered for future dates.",
+      data: { code: 'FX_FUTURE_DATE', field: 'rateDate' },
+    })
+  }
+  return db.transaction(async (tx) => {
+    await lockKey(tx, `fx:${access.organizationId}`)
+    const [same] = await tx
+      .select()
+      .from(fxRates)
+      .where(
+        and(
+          eq(fxRates.organizationId, access.organizationId),
+          eq(fxRates.currency, input.currency),
+          eq(fxRates.source, 'market'),
+          eq(fxRates.rateDate, input.rateDate),
+          isNull(fxRates.supersededAt),
+        ),
+      )
+    const id = newId()
+    if (same) {
+      await tx
+        .update(fxRates)
+        .set({ supersededAt: sql`now()`, supersededById: id })
+        .where(eq(fxRates.id, same.id))
+    }
+    await tx.insert(fxRates).values({
+      id,
+      organizationId: access.organizationId,
+      currency: input.currency,
+      rateDate: input.rateDate,
+      rate: input.rate,
+      source: 'market',
+      enteredByMemberId: access.memberId,
+      enteredByName: access.userName,
+      replaceReason: input.reason,
+    })
+    await recordAudit(tx, access, {
+      action: same ? 'fx_rate.replaced' : 'fx_rate.entered',
+      entityType: 'fx_rate',
+      entityId: id,
+      reason: input.reason,
+      before: same ? { rateId: same.id, rate: dec(same.rate).toString() } : null,
+      after: {
+        currency: input.currency,
+        rateDate: input.rateDate,
+        rate: dec(input.rate).toString(),
+        source: 'market',
+      },
+    })
+    return { currency: input.currency, rateDate: input.rateDate, rate: dec(input.rate).toString() }
+  })
+}

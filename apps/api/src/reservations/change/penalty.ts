@@ -11,6 +11,8 @@ import {
 } from '../../approvals/use.ts'
 import type { AuditEvent } from '../../audit/record.ts'
 import { penalties } from '../../db/schema/reservations.ts'
+import { postPenalty } from '../../deposits/penalties.ts'
+import type { Hotel } from '../../finance/context.ts'
 import { type Access, can } from '../../tenancy/access.ts'
 import type { Tx } from '../context.ts'
 import { waiverNeedsApproval } from './errors.ts'
@@ -138,7 +140,9 @@ export async function recordPenalty(
   penalty: PenaltyToRecord,
   waiver: Waiver | null,
   now: Date,
-): Promise<{ id: string; status: 'to_charge' | 'waived'; events: AuditEvent[] }> {
+  // Brick 10: a penalty not waived is posted to Folio A at once, so a deposit pays it.
+  hotel?: Hotel,
+): Promise<{ id: string; status: 'to_charge' | 'waived' | 'charged'; events: AuditEvent[] }> {
   const id = newId()
   await tx.insert(penalties).values({
     id,
@@ -186,6 +190,17 @@ export async function recordPenalty(
       })
     }
     events.push(waivedEvent({ ...penalty, id }, waiver, { businessDate: penalty.businessDate }))
+  }
+  if (!waiver && hotel) {
+    const posted = await postPenalty(
+      tx,
+      access,
+      hotel,
+      { ...penalty, id, amount: penalty.amount },
+      penalty.reservationNumber,
+    )
+    events.push(...posted.events)
+    return { id, status: 'charged', events }
   }
   return { id, status: waiver ? 'waived' : 'to_charge', events }
 }

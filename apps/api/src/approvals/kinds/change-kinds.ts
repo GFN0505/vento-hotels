@@ -192,7 +192,7 @@ export async function evaluateWaiver(
   if (waiver.target === 'penalty') {
     const penalty = await findPenalty(db, access, waiver.penaltyId)
     const hotel = await loadBookingHotel(db, access, penalty.propertyId)
-    if (penalty.status !== 'to_charge') {
+    if (penalty.status === 'waived') {
       throw penaltyNotOpen({ byName: penalty.waivedByName, at: penalty.waivedAt }, hotel.timeZone)
     }
     const loaded = await loadForChange(db, access, penalty.reservationId)

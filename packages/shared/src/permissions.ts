@@ -38,6 +38,16 @@ export const PERMISSIONS = {
   'room.status': { label: 'Mark a room clean or dirty' },
   // Not the front desk: the people selling rooms shouldn't also take them off sale (Open question 1).
   'room.out_of_order': { label: 'Put a room out of order' },
+  // Brick 10: post desk charges, move postings between a stay's folios, add Folio B, print a folio.
+  'folio.post': { label: "Post a charge or move postings between a stay's folios" },
+  // With your own open cashier shift at the hotel; works in a PIN session and offline.
+  'payment.take': { label: 'Take a payment or deposit' },
+  // Never a transfer you took yourself (spec question 1).
+  'payment.confirm_transfer': { label: 'Confirm a transfer was received' },
+  'stay.check_out': { label: 'Check out a guest' },
+  'stay.check_out_reverse': { label: 'Reverse a check-out (same business date)' },
+  // Needs a personal sign-in, never a PIN session.
+  'deposit.forfeit': { label: 'Forfeit a deposit' },
   'folio.void_own_same_day': { label: 'Void own folio posting, same business date' },
   'folio.void_same_day': { label: 'Void any folio posting, same business date' },
   'folio.correct_after_audit': { label: 'Correct folio posting after night audit' },
@@ -93,6 +103,12 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
       'room.move',
       'room.status',
       'room.out_of_order',
+      'stay.check_out',
+      'stay.check_out_reverse',
+      'folio.post',
+      'payment.take',
+      'payment.confirm_transfer',
+      'deposit.forfeit',
       'folio.void_own_same_day',
       'folio.void_same_day',
       'folio.correct_after_audit',
@@ -141,6 +157,8 @@ export const TAPE_CHART_READERS: readonly Permission[] = [
   'room.status',
   'room.out_of_order',
 ]
+// Reading a folio and the Departures balances: reservation readers, and anyone who takes payments.
+export const FOLIO_READERS: readonly Permission[] = [...RESERVATION_READERS, 'payment.take']
 export const permissionSchema = z.enum(PERMISSION_KEYS as [Permission, ...Permission[]])
 
 export function limitKindOf(permission: Permission): LimitKind | undefined {
@@ -181,6 +199,12 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'room.move': yes,
     'room.status': yes,
     'room.out_of_order': yes,
+    'stay.check_out': yes,
+    'stay.check_out_reverse': yes,
+    'folio.post': yes,
+    'payment.take': yes,
+    'payment.confirm_transfer': yes,
+    'deposit.forfeit': yes,
     'folio.void_own_same_day': yes,
     'folio.void_same_day': yes,
     refund: upTo('100000'),
@@ -212,7 +236,12 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'stay.rate_override': upTo('10'),
     'room.move': yes,
     'room.status': yes,
+    'stay.check_out': yes,
+    'folio.post': yes,
+    'payment.take': yes,
     'folio.void_own_same_day': yes,
+    // Unused incidental deposits at check-out (spec question 3).
+    refund: upTo('20000'),
     'city_ledger.settle': yes,
     'cashier_shift.operate': yes,
     'cashier_shift.variance': upTo('5000'),
@@ -223,6 +252,10 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'finance.setup': yes,
     'fx.enter': yes,
     'audit.view': yes,
+    'folio.post': yes,
+    'payment.take': yes,
+    'payment.confirm_transfer': yes,
+    'deposit.forfeit': yes,
     'folio.void_own_same_day': yes,
     'folio.void_same_day': yes,
     'folio.correct_after_audit': yes,
@@ -239,6 +272,9 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'pos.post_to_room': yes,
     'pos.void_before_send': yes,
     'pos.discount': upTo('5'),
+    'folio.post': yes,
+    'payment.take': yes,
+    refund: upTo('20000'),
     'cashier_shift.operate': yes,
     'cashier_shift.variance': upTo('5000'),
   },
@@ -252,6 +288,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'pos.void_after_send': yes,
     'pos.discount': upTo('20'),
     'pos.reopen_bill': yes,
+    'payment.take': yes,
     'cashier_shift.operate': yes,
     'cashier_shift.variance': upTo('20000'),
   },

@@ -130,10 +130,38 @@ export const cashVarianceSubjectSchema = z.object({
 })
 export type CashVarianceSubject = z.infer<typeof cashVarianceSubjectSchema>
 
+// What the approver sees for brick 10's kinds: a refund over the requester's limit, a void or
+// correction they can't make, or a desk transfer to confirm in the bank app. Masked references and
+// account numbers only.
+export const folioSubjectSchema = z.object({
+  folioAction: z.enum(['refund', 'posting_void', 'transfer_confirmation']),
+  hotelName: z.string(),
+  guestName: z.string(),
+  reservationNumber: z.string(),
+  roomNumber: z.string().nullable(),
+  folioLabel: z.string(),
+  // In naira: the refund, the posting's amount or the transfer.
+  amount: z.string(),
+  // "Laundry", "Payment · Transfer", "Cash from the drawer", "Bank transfer to guest".
+  what: z.string(),
+  // "Ref 100004…1234 · 24 Nov · taken by Tunde Bello", "Posted 24 Nov 2026 by Chiamaka Eze".
+  detail: z.string().nullable(),
+  // A correction (an earlier business date) rather than a void.
+  correction: z.boolean(),
+  reason: z.string().nullable(),
+  requesterName: z.string(),
+  requesterRole: z.string(),
+  // Null = no limit; '0.00' without the permission.
+  requesterLimit: z.string().nullable(),
+  deviceName: z.string().nullable(),
+})
+export type FolioApprovalSubject = z.infer<typeof folioSubjectSchema>
+
 export const anySubjectSchema = z.union([
   approvalSubjectSchema,
   waiverSubjectSchema,
   cashVarianceSubjectSchema,
+  folioSubjectSchema,
 ])
 export type AnyApprovalSubject = z.infer<typeof anySubjectSchema>
 
@@ -143,9 +171,12 @@ export const isWaiverSubject = (subject: AnyApprovalSubject): subject is WaiverS
 export const isCashSubject = (subject: AnyApprovalSubject): subject is CashVarianceSubject =>
   'stage' in subject
 
+export const isFolioSubject = (subject: AnyApprovalSubject): subject is FolioApprovalSubject =>
+  'folioAction' in subject
+
 // A discount, on a new booking or a changed stay.
 export const isDiscountSubject = (subject: AnyApprovalSubject): subject is ApprovalSubject =>
-  !isWaiverSubject(subject) && !isCashSubject(subject)
+  !isWaiverSubject(subject) && !isCashSubject(subject) && !isFolioSubject(subject)
 
 const person = z.object({ memberId: idSchema, name: z.string() })
 
@@ -227,6 +258,24 @@ export const cashVarianceTargetSchema = z.discriminatedUnion('stage', [
 ])
 export type CashVarianceTarget = z.input<typeof cashVarianceTargetSchema>
 
+// Brick 10's actions. A refund: the folio, the payment being returned, the amount, how and why, with
+// the refund's own idempotency key (one open request per refund). A void: the posting and why. A
+// transfer: the payment to confirm.
+export const refundTargetSchema = z.object({
+  idempotencyKey: z.uuidv7(),
+  folioId: idSchema,
+  originalPaymentId: idSchema.nullable(),
+  amount: z.string(),
+  method: z.enum(['cash', 'bank_transfer']),
+  reason: z.string().trim().min(3).max(200),
+})
+export type RefundTarget = z.input<typeof refundTargetSchema>
+export const voidTargetSchema = z.object({
+  postingId: idSchema,
+  reason: z.string().trim().min(3).max(200),
+})
+export type VoidTarget = z.input<typeof voidTargetSchema>
+
 export const approvalActionSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('stay_discount'),
@@ -244,6 +293,12 @@ export const approvalActionSchema = z.discriminatedUnion('kind', [
   }),
   z.object({ kind: z.literal('penalty_waiver'), waiver: waiverTargetSchema }),
   z.object({ kind: z.literal('cash_variance'), variance: cashVarianceTargetSchema }),
+  z.object({ kind: z.literal('refund'), refund: refundTargetSchema }),
+  z.object({ kind: z.literal('posting_void'), void: voidTargetSchema }),
+  z.object({
+    kind: z.literal('transfer_confirmation'),
+    transfer: z.object({ paymentId: idSchema }),
+  }),
 ])
 export type ApprovalActionInput = z.input<typeof approvalActionSchema>
 

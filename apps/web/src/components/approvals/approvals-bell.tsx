@@ -7,6 +7,7 @@ import { Link } from '@tanstack/react-router'
 import {
   type ApprovalView,
   isCashSubject,
+  isFolioSubject,
   isWaiverSubject,
   PENALTY_KIND_LABELS,
 } from '@vento/shared'
@@ -18,7 +19,7 @@ import { cn } from '@/lib/cn'
 import { useMe } from '@/lib/me'
 import { keepWithinHotel, scopeName, scopePropertyId } from '@/lib/scope'
 import { useOnline } from '@/offline/connection'
-import { age, naira, yourRequestLine } from './format'
+import { age, FOLIO_WORDS, naira, yourRequestLine } from './format'
 
 const BELL_POLL_MS = 30_000
 
@@ -180,9 +181,11 @@ function BellPanel({
                   <span className="font-medium">
                     {isCashSubject(view.subject)
                       ? `${naira(view.subject.difference)} cash difference waiting for you`
-                      : isWaiverSubject(view.subject)
-                        ? 'Penalty waiver waiting for you'
-                        : `${view.subject.percent}% discount waiting for you`}
+                      : isFolioSubject(view.subject)
+                        ? `${FOLIO_WORDS[view.subject.folioAction]} ${naira(view.subject.amount)} waiting for you`
+                        : isWaiverSubject(view.subject)
+                          ? 'Penalty waiver waiting for you'
+                          : `${view.subject.percent}% discount waiting for you`}
                   </span>
                   <span className="num truncate text-sm text-text-2">
                     {view.requester.name} ·{' '}
@@ -190,9 +193,11 @@ function BellPanel({
                       ? view.subject.shiftNumber === null
                         ? view.subject.drawerName
                         : `Shift ${view.subject.shiftNumber}`
-                      : isWaiverSubject(view.subject)
-                        ? `${PENALTY_KIND_LABELS[view.subject.penalty.kind]} · ${view.subject.reservationNumber}`
-                        : view.subject.guestName}{' '}
+                      : isFolioSubject(view.subject)
+                        ? `${view.subject.guestName} · ${view.subject.reservationNumber}`
+                        : isWaiverSubject(view.subject)
+                          ? `${PENALTY_KIND_LABELS[view.subject.penalty.kind]} · ${view.subject.reservationNumber}`
+                          : view.subject.guestName}{' '}
                     · {age(view.requestedAt)}
                   </span>
                   <Link

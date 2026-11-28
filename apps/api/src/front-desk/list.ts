@@ -5,6 +5,7 @@
 // hundred such stays, so they're read in one query and paged here; the page is the shared shape.
 import {
   addDays,
+  FOLIO_READERS,
   type FrontDeskHotel,
   type FrontDeskList,
   type FrontDeskListInput,
@@ -18,6 +19,7 @@ import {
 } from '@vento/shared'
 import { and, eq, inArray, isNull, lte, or, sql } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
+import { folios } from '../db/schema/folios.ts'
 import { guestRegistrations } from '../db/schema/front-desk.ts'
 import { guests, reservations, stays } from '../db/schema/reservations.ts'
 import { roomOutOfOrder, rooms, roomTypes } from '../db/schema/rooms.ts'
@@ -65,6 +67,9 @@ async function loadStays(
       checkedInByName: stays.checkedInByName,
       checkedInBusinessDate: stays.checkedInBusinessDate,
       cardPrintedAt: stays.cardPrintedAt,
+      checkedOutAt: stays.checkedOutAt,
+      checkedOutByName: stays.checkedOutByName,
+      payLaterReason: stays.payLaterReason,
     })
     .from(stays)
     .innerJoin(reservations, eq(reservations.id, stays.reservationId))
@@ -77,6 +82,8 @@ async function loadStays(
         eq(stays.propertyId, scope.propertyId),
         or(
           and(eq(stays.status, 'checked_in'), lte(stays.arrival, businessDate)),
+          // Checked out today (brick 10): Departures' "Checked out today".
+          and(eq(stays.status, 'checked_out'), eq(stays.checkedOutBusinessDate, businessDate)),
           and(
             eq(stays.status, 'confirmed'),
             lte(stays.arrival, tomorrow),
@@ -137,6 +144,10 @@ export async function frontDeskList(
       .filter((s) => s.status === 'checked_in' && s.departure === bd && s.roomId)
       .map((s) => [s.roomId as string, s]),
   )
+  const money = await moneyOf(
+    db,
+    all.filter((s) => s.status !== 'confirmed' || s.arrival <= bd).map((s) => s.id),
+  )
   const leadDocs = await registrationFlags(
     db,
     access,
@@ -180,7 +191,7 @@ export async function frontDeskList(
       reservationId: s.reservationId,
       number: s.number,
       source: s.source,
-      status: s.status === 'checked_in' ? 'checked_in' : 'confirmed',
+      status: s.status === 'checked_in' || s.status === 'checked_out' ? s.status : 'confirmed',
       version: s.version,
       guestId: s.guestId,
       guestName: `${s.firstName} ${s.lastName}`,
@@ -228,6 +239,12 @@ export async function frontDeskList(
             : hotel.archived
               ? 'This hotel was archived.'
               : (problem?.message ?? null),
+      balance: money.get(s.id)?.balance ?? null,
+      notPaid: Boolean(s.payLaterReason) && !money.get(s.id)?.paid,
+      checkedOut:
+        s.status === 'checked_out' && s.checkedOutAt
+          ? { at: s.checkedOutAt.toISOString(), byName: s.checkedOutByName ?? '' }
+          : null,
     }
   }
 
@@ -275,6 +292,14 @@ export async function frontDeskList(
       (a.room?.number ?? '').localeCompare(b.room?.number ?? '', 'en', { numeric: true }),
     )
   }
+  if (ask.tab === 'departures' && ask.pill === 'all') {
+    rows = rows.concat(
+      all
+        .filter((s) => s.status === 'checked_out')
+        .map(rowOf)
+        .sort((a, b) => (b.checkedOut?.at ?? '').localeCompare(a.checkedOut?.at ?? '')),
+    )
+  }
   const filtered = rows.filter(matches)
   const start = (ask.page - 1) * ask.pageSize
   const housed = all.filter(inHouse)
@@ -296,6 +321,7 @@ export async function frontDeskList(
       toCome: toCome.length,
       checkedInToday: checkedToday.length,
       departures: all.filter(departing).length,
+      checkedOutToday: all.filter((s) => s.status === 'checked_out').length,
       inHouse: housed.length,
       inHouseGuests: housed.reduce((sum, s) => sum + s.adults + s.children, 0),
       unassigned: toCome.filter((row) => row.room === null).length,
@@ -310,8 +336,25 @@ export async function frontDeskList(
       manage: can(access, 'reservation.manage') && !hotel.archived,
       reverse: can(access, 'stay.check_in_reverse') && !hotel.archived,
       viewId: can(access, 'guest.id_view'),
+      checkOut: can(access, 'stay.check_out') && !hotel.archived,
+      folio: FOLIO_READERS.some((permission) => can(access, permission)),
     },
   }
+}
+
+// Each stay's folios summed, and whether anything was ever paid (a Pay later walk-in shows Not paid
+// until then).
+async function moneyOf(db: Pick<Database, 'select'>, stayIds: readonly string[]) {
+  if (stayIds.length === 0) return new Map<string, { balance: string; paid: boolean }>()
+  const rows = await db
+    .select({
+      stayId: folios.stayId,
+      balance: sql<string>`coalesce((select sum(p.gross) from folio_postings p join folios f2 on f2.id = p.folio_id where f2.stay_id = ${folios.stayId}), 0)::numeric(14,2)::text`,
+      paid: sql<boolean>`exists (select 1 from payments p join folios f3 on f3.id = p.folio_id where f3.stay_id = ${folios.stayId} and p.direction = 'in')`,
+    })
+    .from(folios)
+    .where(and(inArray(folios.stayId, [...stayIds]), eq(folios.letter, 'A')))
+  return new Map(rows.map((row) => [row.stayId, { balance: row.balance, paid: row.paid }]))
 }
 
 // The Tonight strip (spec: "Tape chart and Tonight strip"): out of order first, then rooms with a

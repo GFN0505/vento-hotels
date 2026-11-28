@@ -83,6 +83,9 @@ export type BookOptions = {
   allowCorporate?: boolean
   // The seed prices from the same quote it books with, so it skips the "still the price?" check.
   trustQuote?: boolean
+  // A walk-in checked in with Pay later (brick 10): recorded on reservation.created as the
+  // owner's "walk-in not paid" exception.
+  payLater?: { reason: string } | null
 }
 
 export type Booked = { id: string; number: string }
@@ -491,7 +494,11 @@ export async function bookInTx(
       idempotencyKey: input.idempotencyKey,
       stays: storedStays,
       liveProperty: hotel.liveSince !== null,
+      ...(options.payLater
+        ? { paid: false, payLaterReason: options.payLater.reason, exception: 'walk_in_unpaid' }
+        : {}),
     },
+    ...(options.payLater ? { reason: options.payLater.reason } : {}),
   })
   await recordAuditMany(tx, access, [...events, ...stayEvents])
   return { id: reservationId, number }

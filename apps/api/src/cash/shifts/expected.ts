@@ -1,11 +1,14 @@
-// The expected totals seam for brick 10 (spec: "Ready for brick 10"). What a shift should hold, by
-// line: the opening float on the naira cash line, plus the shift's payments and cash refunds. Pure
-// over its payments, so brick 10 only adds the query in `shiftPayments`; everything else (the
-// snapshot at submit, the differences, the blind count) stays as it is.
+// The expected totals (brick 9's seam, filled by brick 10). What a shift should hold, by line: the
+// opening float on the naira cash line, plus the shift's payments and cash refunds, read in
+// `shiftPayments`; everything else (the snapshot at submit, the differences, the blind count) stays
+// as brick 9 made it. Submit locks the shift FOR UPDATE, payments take it FOR SHARE (lock 2c), so a
+// payment is either in the snapshot or refused.
 //
 // Nothing may call this for a shift that isn't being submitted: a running total for an open shift
 // would end the blind count.
 import { dec, toAmount } from '@vento/shared'
+import { eq } from 'drizzle-orm'
+import { payments } from '../../db/schema/folios.ts'
 import type { Reader } from '../context.ts'
 
 export type LineKey = {
@@ -57,9 +60,56 @@ export function expectedFromPayments(
   return [...totals.values()].map(({ line, total }) => ({ ...line, expected: toAmount(total) }))
 }
 
-// Brick 10 reads the shift's payments and cash refunds here. Until then a shift takes none.
-async function shiftPayments(_db: Reader, _shiftId: string): Promise<ShiftPayment[]> {
-  return []
+// The shift's payment rows as lines: cash in naira (applied), foreign notes in their currency with
+// the change given back in naira out of the drawer, POS per terminal, transfers per currency, and
+// cash refunds out. A void's row has the opposite direction, so it cancels its original. Transfer
+// refunds have no shift and never appear here.
+export async function shiftPayments(db: Reader, shiftId: string): Promise<ShiftPayment[]> {
+  const rows = await db
+    .select({
+      method: payments.method,
+      direction: payments.direction,
+      currency: payments.currency,
+      amount: payments.amount,
+      amountNgn: payments.amountNgn,
+      changeNgn: payments.changeNgn,
+      posTerminalId: payments.posTerminalId,
+    })
+    .from(payments)
+    .where(eq(payments.shiftId, shiftId))
+  const out: ShiftPayment[] = []
+  for (const row of rows) {
+    const currency = row.currency as LineKey['currency']
+    const opposite = row.direction === 'in' ? 'out' : 'in'
+    if (row.method === 'cash' && currency !== 'NGN') {
+      out.push({
+        method: 'cash',
+        direction: row.direction,
+        currency,
+        amount: row.amount,
+        posTerminalId: null,
+      })
+      if (dec(row.changeNgn).greaterThan(0)) {
+        out.push({
+          method: 'cash',
+          direction: opposite,
+          currency: 'NGN',
+          amount: row.changeNgn,
+          posTerminalId: null,
+        })
+      }
+      continue
+    }
+    out.push({
+      method: row.method,
+      direction: row.direction,
+      currency,
+      // A foreign transfer is counted in its own currency; everything else in naira.
+      amount: row.method === 'bank_transfer' ? row.amount : row.amountNgn,
+      posTerminalId: row.posTerminalId,
+    })
+  }
+  return out
 }
 
 export async function expectedFor(

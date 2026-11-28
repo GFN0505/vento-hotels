@@ -981,8 +981,18 @@ export async function seedFrontDesk(
           documentId: await seedIdDocument(tx, ifeoma, ikeja, files),
         },
       )
-      // Checked out (written by the seed until brick 10's check-out): its nights leave the counts.
-      await tx.update(stays).set({ status: 'checked_out' }).where(eq(stays.id, stay.id))
+      // Checked out in October, before Vento's folios (written by the seed: there's nothing to
+      // settle on a stay from before go-live): its nights leave the counts.
+      await tx
+        .update(stays)
+        .set({
+          status: 'checked_out',
+          checkedOutAt: instantAt(addDays(october, 2), '11:05', 'Africa/Lagos'),
+          checkedOutByMemberId: ifeoma.memberId,
+          checkedOutByName: ifeoma.userName,
+          checkedOutBusinessDate: addDays(october, 2),
+        })
+        .where(eq(stays.id, stay.id))
       await tx
         .update(reservations)
         .set({ status: 'checked_out' })

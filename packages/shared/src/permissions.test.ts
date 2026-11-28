@@ -27,6 +27,32 @@ describe('default permissions matrix (docs/DOMAIN.md)', () => {
     expect(defaultRule('finance', 'refund')).toEqual({ allowed: true, limit: null })
     expect(defaultRule('cashier', 'pos.discount').limit).toBe('5')
     expect(defaultRule('fnb_manager', 'pos.discount').limit).toBe('20')
+    // Brick 10, owner's answer to question 3.
+    expect(defaultRule('front_desk', 'refund')).toEqual({ allowed: true, limit: '20000' })
+    expect(defaultRule('cashier', 'refund')).toEqual({ allowed: true, limit: '20000' })
+  })
+
+  it('gives brick 10 its rows: posting, payments, confirmations, check-out and forfeits', () => {
+    const who = (permission: Parameters<typeof defaultRule>[1]) =>
+      MEMBER_ROLES.filter((role) => defaultRule(role, permission).allowed).sort()
+    expect(who('folio.post')).toEqual([
+      'cashier',
+      'finance',
+      'front_desk',
+      'general_manager',
+      'group_admin',
+      'owner',
+    ])
+    expect(who('payment.take')).toEqual(who('cashier_shift.operate'))
+    expect(who('payment.confirm_transfer')).toEqual([
+      'finance',
+      'general_manager',
+      'group_admin',
+      'owner',
+    ])
+    expect(who('stay.check_out')).toEqual(['front_desk', 'general_manager', 'group_admin', 'owner'])
+    expect(who('stay.check_out_reverse')).toEqual(['general_manager', 'group_admin', 'owner'])
+    expect(who('deposit.forfeit')).toEqual(['finance', 'general_manager', 'group_admin', 'owner'])
   })
 
   it('lets owners, group admins and GMs set up rooms, and nobody else by default', () => {
@@ -54,7 +80,7 @@ describe('default permissions matrix (docs/DOMAIN.md)', () => {
 
   it('denies what the table leaves blank', () => {
     expect(defaultRule('waiter', 'pos.void_after_send').allowed).toBe(false)
-    expect(defaultRule('front_desk', 'refund').allowed).toBe(false)
+    expect(defaultRule('front_desk', 'deposit.forfeit').allowed).toBe(false)
     expect(defaultRule('viewer', 'reservation.manage').allowed).toBe(false)
   })
 

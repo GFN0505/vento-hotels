@@ -174,7 +174,7 @@ describe.skipIf(!url)('modify, cancel and no-show', () => {
       const saved = await modify(t, k.frontDesk.cookie, fields)
       expect(saved.status).toBe(200)
       expect(saved.data.penalties).toEqual([
-        expect.objectContaining({ amount: firstNight, status: 'to_charge' }),
+        expect.objectContaining({ amount: firstNight, status: 'charged' }),
       ])
       const [event] = await auditFor(t, k.orgId, 'penalty.recorded', b.id)
       expect(event?.after).toMatchObject({ kind: 'late_change' })
@@ -315,7 +315,7 @@ describe.skipIf(!url)('modify, cancel and no-show', () => {
       })
       const done = await cancel(t, k.frontDesk.cookie, b.id)
       expect(done.data.penalties).toEqual([
-        expect.objectContaining({ amount: firstNight, status: 'to_charge' }),
+        expect.objectContaining({ amount: firstNight, status: 'charged' }),
       ])
       const [event] = await auditFor(t, k.orgId, 'reservation.cancelled', b.id)
       expect(event?.reason).toBe('Guest request')
@@ -349,7 +349,7 @@ describe.skipIf(!url)('modify, cancel and no-show', () => {
       const before = await booked(k.types.stq.id, DAY)
       const done = await noShow(t, k.frontDesk.cookie, b.id, { note: 'Phone off' })
       expect(done.data.status).toBe('no_show')
-      expect(done.data.penalties[0]).toMatchObject({ amount: '120000.00', status: 'to_charge' })
+      expect(done.data.penalties[0]).toMatchObject({ amount: '120000.00', status: 'charged' })
       expect(await booked(k.types.stq.id, DAY)).toBe(before - 1)
       const future = await bookStay(t, k.frontDesk.cookie, k.vi.id, lateStay(1))
       const early = await noShow(t, k.frontDesk.cookie, future.id)
@@ -595,7 +595,7 @@ describe.skipIf(!url)('modify, cancel and no-show', () => {
       })
       const detail = await detailOf(t, k.frontDesk.cookie, b.id)
       expect(detail.penalties[0]).toMatchObject({
-        status: 'to_charge',
+        status: 'charged',
         request: { status: 'declined', comment: 'Policy applies for this rate' },
       })
       expect(detail.activity.map((a) => a.title)).toContain('Tunde Bello declined the waiver')
@@ -667,7 +667,7 @@ describe.skipIf(!url)('modify, cancel and no-show', () => {
       })
       expect(refused.status).toBe(404)
       const [row] = await t.db.select().from(penalties).where(eq(penalties.id, penaltyId))
-      expect(row?.status).toBe('to_charge')
+      expect(row?.status).toBe('charged')
     })
 
     async function noShowOrCancel(b: Booked) {

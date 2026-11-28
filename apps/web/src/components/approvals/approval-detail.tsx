@@ -9,6 +9,7 @@ import {
   clockAt,
   firstNameOf,
   isCashSubject,
+  isFolioSubject,
   isWaiverSubject,
   PENALTY_KIND_LABELS,
   PIN_LENGTH,
@@ -31,6 +32,7 @@ import {
   answerLine,
   cashLimitLine,
   cashLinesText,
+  folioFigures,
   forWhom,
   NEEDS_CONNECTION,
   naira,
@@ -133,6 +135,15 @@ export function ApprovalDetailCard({ view }: { view: ApprovalDetail }) {
               ) : null}
               <Item label="Limit">{cashLimitLine(s)}</Item>
             </>
+          ) : isFolioSubject(s) ? (
+            <>
+              {folioFigures(s).map((figure) => (
+                <Item key={figure.label} label={figure.label}>
+                  <span className="num">{figure.value}</span>
+                </Item>
+              ))}
+              <Item label="Asked as">{s.requesterRole}</Item>
+            </>
           ) : isWaiverSubject(s) ? (
             <>
               <Item label="Booking">
@@ -173,7 +184,15 @@ export function ApprovalDetailCard({ view }: { view: ApprovalDetail }) {
           )}
         </dl>
         <blockquote className="rounded-sm border-l-2 border-am-dot bg-surface-2 px-3 py-2 break-words">
-          “{isCashSubject(s) ? s.reason : isWaiverSubject(s) ? s.waiverReason : reasonLine(s)}”
+          “
+          {isCashSubject(s)
+            ? s.reason
+            : isFolioSubject(s)
+              ? (s.reason ?? 'Check the bank app or statement first.')
+              : isWaiverSubject(s)
+                ? s.waiverReason
+                : reasonLine(s)}
+          ”
         </blockquote>
 
         {answerable ? (

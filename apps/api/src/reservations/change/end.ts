@@ -286,6 +286,7 @@ async function endInTx(
       // first, and the rest are waived with the same reason and approver.
       waiver && recorded.length > 0 ? { ...waiver, approval: null } : waiver,
       now,
+      hotel,
     )
     recorded.push({
       id: made.id,

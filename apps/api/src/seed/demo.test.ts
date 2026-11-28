@@ -482,14 +482,14 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     expect(penalties.rows).toHaveLength(5)
     expect(penalties.rows).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ kind: 'late_cancellation', status: 'to_charge' }),
+        expect.objectContaining({ kind: 'late_cancellation', status: 'charged' }),
         expect.objectContaining({ status: 'waived', waived_by: 'Tunde Bello', approver: null }),
         expect.objectContaining({
           status: 'waived',
           waived_by: 'Ibrahim Musa',
           approver: 'Tunde Bello',
         }),
-        expect.objectContaining({ kind: 'no_show', status: 'to_charge' }),
+        expect.objectContaining({ kind: 'no_show', status: 'charged' }),
         expect.objectContaining({
           hotel: 'Kora Ikeja GRA',
           status: 'waived',
