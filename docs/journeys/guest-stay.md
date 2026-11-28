@@ -53,7 +53,8 @@ Cancellation policy and deposit rule (illustrative, set on the rate plan): depos
 7. **Express check-in at the desk (14:05).**
    - *Does:* Chiamaka opens her arrival, checks the passport against the uploaded photo, prints the registration card with the foreign national section, Sarah signs it. Key issued.
    - *Sees (Chiamaka):* everything pre-filled; the deposit already on the reservation; balance due ₦504,000.00 to settle by departure (4 nights ₦672,000.00 − deposit).
-   - *Behind the scenes:* reservation `confirmed → checked_in`; room 404 `occupied`; the deposit moves to her folio as a payment. No further authorisation taken (see Open questions). Audit events for check-in and key issued.
+   - *Behind the scenes:* reservation `confirmed → checked_in`; room 404 `occupied`; the deposit is already a payment on her Folio A, so nothing moves. No further authorisation taken (see Open questions). Audit events for check-in and key issued.
+   - *Stage 1 (brick 10):* a deposit paid by transfer at the desk lands on the booking's Folio A when it is taken and shows "Not confirmed" until a manager confirms it reached the account; she can check in on it, not check out.
 
 8. **Requests: towels and late check-out (Thu 10 Dec, 08:15).**
    - *Does:* in the guest app, **Requests → Extra towels**, then **Late check-out → 15:00 on Sun 13 Dec**.
@@ -77,6 +78,7 @@ Cancellation policy and deposit rule (illustrative, set on the rate plan): depos
     - *Does:* downloads the invoice in the app; leaves the key at the desk.
     - *Sees:* A4 PDF invoice with each night, room service, tax lines, payments and "Balance ₦0.00"; same PDF sent on WhatsApp.
     - *Behind the scenes:* Chiamaka's colleague checks her out: stay `checked_out`, room 404 `vacant` + `dirty`. The invoice is stored with a content hash so a reprint is the same document.
+    - *Stage 1 (brick 10):* check-out settles in naira; dollars or pounds are taken as cash at the day's CBN rate with change in naira. The desk prints an A4 **Guest folio** from the browser (no invoice number; the invoice PDF comes with brick 12).
 
 13. **Review request (Mon 14 Dec, 11:00).**
     - *Sees:* "Kora Victoria Island: Thank you for staying with us, Sarah. How was your stay? {link}". She gives 5 stars and writes a line; Tunde sees it on his home screen.

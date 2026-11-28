@@ -50,7 +50,7 @@ export async function paymentViews(
       accountNumber: bankAccounts.accountNumber,
       confirmedBy: paymentConfirmations.confirmedByName,
       confirmedAt: paymentConfirmations.createdAt,
-      voided: sql<boolean>`exists (select 1 from ${payments} v where v.reverses_id = ${payments.id})`,
+      voided: sql<boolean>`exists (select 1 from ${payments} v where v.reverses_id = ${payments}.id)`,
     })
     .from(payments)
     .leftJoin(cashierShifts, eq(cashierShifts.id, payments.shiftId))
@@ -195,7 +195,7 @@ export async function postingViews(
         reason: folioPostings.reason,
         movedTo: sql<
           string | null
-        >`(select f.letter::text from folio_postings c join folios f on f.id = c.folio_id where c.moved_from_id = ${folioPostings.reversesId} limit 1)`,
+        >`(select f.letter::text from folio_postings c join folios f on f.id = c.folio_id where c.moved_from_id = ${folioPostings}.reverses_id limit 1)`,
       })
       .from(folioPostings)
       .where(inArray(folioPostings.reversesId, ids)),

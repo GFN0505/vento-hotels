@@ -344,13 +344,14 @@ export async function frontDeskList(
 
 // Each stay's folios summed, and whether anything was ever paid (a Pay later walk-in shows Not paid
 // until then).
+// Written with the table name: Drizzle leaves a one-table query's columns unqualified in select.
 async function moneyOf(db: Pick<Database, 'select'>, stayIds: readonly string[]) {
   if (stayIds.length === 0) return new Map<string, { balance: string; paid: boolean }>()
   const rows = await db
     .select({
       stayId: folios.stayId,
-      balance: sql<string>`coalesce((select sum(p.gross) from folio_postings p join folios f2 on f2.id = p.folio_id where f2.stay_id = ${folios.stayId}), 0)::numeric(14,2)::text`,
-      paid: sql<boolean>`exists (select 1 from payments p join folios f3 on f3.id = p.folio_id where f3.stay_id = ${folios.stayId} and p.direction = 'in')`,
+      balance: sql<string>`coalesce((select sum(p.gross) from folio_postings p join folios f2 on f2.id = p.folio_id where f2.stay_id = ${folios}.stay_id), 0)::numeric(14,2)::text`,
+      paid: sql<boolean>`exists (select 1 from payments p join folios f3 on f3.id = p.folio_id where f3.stay_id = ${folios}.stay_id and p.direction = 'in')`,
     })
     .from(folios)
     .where(and(inArray(folios.stayId, [...stayIds]), eq(folios.letter, 'A')))

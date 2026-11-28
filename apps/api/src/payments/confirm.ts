@@ -36,8 +36,8 @@ export async function findTransfer(db: Reader, access: Access, paymentId: string
     .select({
       payment: payments,
       stayId: folios.stayId,
-      confirmed: sql<boolean>`exists (select 1 from ${paymentConfirmations} c where c.payment_id = ${payments.id})`,
-      voided: sql<boolean>`exists (select 1 from ${payments} v where v.reverses_id = ${payments.id})`,
+      confirmed: sql<boolean>`exists (select 1 from ${paymentConfirmations} c where c.payment_id = ${payments}.id)`,
+      voided: sql<boolean>`exists (select 1 from ${payments} v where v.reverses_id = ${payments}.id)`,
     })
     .from(payments)
     .innerJoin(folios, eq(folios.id, payments.folioId))

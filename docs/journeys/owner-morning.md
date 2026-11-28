@@ -63,6 +63,16 @@
    - *Sees:* total time from opening WhatsApp: 1 minute 50 seconds.
    - *Behind the scenes:* later, Tunde answers the note: "ID checked, matches. Guest is a regular." He resolves it with that reason; the exception shows resolved with his name.
 
+### Folio exceptions (brick 10)
+The report gains these lines, each with names and amounts, on the business date of the action (live hotels only):
+- "Void · Room 2xx · ₦6,500.00 Minibar · Chiamaka Eze · Reason: posted to wrong room" (with "Approved by Tunde Bello" when asked). Undo within 8 seconds and moves aren't voids.
+- "Correction · Room 501 · ₦180,000.00 room night 23 Nov · Kunle Ade · Reason: …".
+- "Refund · VI-2611-0419 · ₦45,000.00 by transfer · Tunde Bello · Reason: double payment · Approved by Kunle Ade" (every refund, of any size).
+- "Market rate · Room 405 · $10.00 at ₦1,655/$ (CBN ₦1,620) · Chiamaka Eze · Reason: …".
+- "Walk-in not paid · Room 302 · ₦295,800.00 · Chiamaka Eze · Reason: guest paying by transfer shortly".
+- "Check-out reversed · Room 405 · Kwame Asante · checked out 07:40 by Chiamaka Eze, reversed 08:05 by Tunde Bello · Reason: wrong guest".
+The audit events carry `exception` and `liveProperty`; brick 16 builds the report from them.
+
 ## What can go wrong
 - **Report not sent:** if night audit hasn't finished at a property by the send time, she gets "Kora Victoria Island: night audit for 25 Nov not closed yet. Report will follow when it is." She never gets a report with half the numbers.
 - **WhatsApp delivery failed:** email still arrives; the failure shows in the message log (#43) and to the GM.

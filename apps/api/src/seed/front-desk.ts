@@ -982,7 +982,7 @@ export async function seedFrontDesk(
         },
       )
       // Checked out in October, before Vento's folios (written by the seed: there's nothing to
-      // settle on a stay from before go-live): its nights leave the counts.
+      // settle on a stay from before go-live). Its nights stay booked: they were used.
       await tx
         .update(stays)
         .set({
@@ -997,16 +997,6 @@ export async function seedFrontDesk(
         .update(reservations)
         .set({ status: 'checked_out' })
         .where(eq(reservations.id, made.id))
-      await tx
-        .update(roomTypeInventory)
-        .set({ booked: sql`${roomTypeInventory.booked} - 1` })
-        .where(
-          and(
-            eq(roomTypeInventory.roomTypeId, stay.roomTypeId),
-            lte(roomTypeInventory.date, addDays(october, 1)),
-            gt(roomTypeInventory.date, addDays(october, -1)),
-          ),
-        )
     }
   }
 

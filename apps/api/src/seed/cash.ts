@@ -10,10 +10,12 @@
 import {
   APPROVAL_MINUTES,
   addDays,
+  dec,
   EMPTY_COUNT,
   instantAt,
   type NoteCount,
   newId,
+  toAmount,
 } from '@vento/shared'
 import { and, eq } from 'drizzle-orm'
 import { CASH_VARIANCE, evaluateCashVariance } from '../approvals/kinds/cash-variance.ts'
@@ -28,6 +30,7 @@ import { cashDrawers, cashDrawerTerminals } from '../db/schema/cash.ts'
 import { posTerminals } from '../db/schema/finance.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import type { Access } from '../tenancy/access.ts'
+import { foliosAfternoon, foliosMorning, foliosToday, type Takings } from './folios.ts'
 
 type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
 
@@ -93,11 +96,24 @@ async function setBusinessDate(tx: Tx, propertyId: string, businessDate: string)
   await tx.update(properties).set({ businessDate }).where(eq(properties.id, propertyId))
 }
 
-// The count for every line of a shift: naira as given, 0 on every other line.
+// Brick 10's takings on top of a count: naira as ₦1,000 notes (the rest as smaller notes and coins).
+function plusCash(count: NoteCount, amount: string): NoteCount {
+  const thousands = dec(amount).dividedToIntegerBy(1000).toNumber()
+  const rest = dec(amount).minus(dec(String(thousands)).times(1000))
+  return {
+    ...count,
+    '1000': count['1000'] + thousands,
+    coins: toAmount(dec(count.coins).plus(rest)),
+  }
+}
+
+// The count for every line of a shift: naira as given, POS and transfers as taken (brick 10), 0 on
+// every other line.
 async function countFor(
   tx: Tx,
   shift: { id: string; version: number; propertyId: string; terminals: { id: string }[] },
   cash: NoteCount,
+  took: Takings = { cash: '0.00', pos: '0.00', transfers: '0.00' },
 ) {
   const lines = await linesFor(tx, {
     propertyId: shift.propertyId,
@@ -113,8 +129,11 @@ async function countFor(
       .map((l) => ({ currency: l.currency as 'USD' | 'GBP' | 'EUR', amount: '0' })),
     pos: lines
       .filter((l) => l.kind === 'pos_terminal' && l.posTerminalId)
-      .map((l) => ({ posTerminalId: l.posTerminalId as string, amount: '0' })),
-    transfers: lines.some((l) => l.kind === 'bank_transfer') ? '0' : null,
+      .map((l, i) => ({
+        posTerminalId: l.posTerminalId as string,
+        amount: i === 0 ? took.pos : '0',
+      })),
+    transfers: lines.some((l) => l.kind === 'bank_transfer') ? took.transfers : null,
   }
 }
 
@@ -154,12 +173,23 @@ export async function seedCash(tx: Tx, context: CashSeedContext): Promise<string
       { now: when },
     )
 
-  // D−1: the morning and afternoon on Desk 1, and the night on Desk 2.
+  // D−1: the morning and afternoon on Desk 1, and the night on Desk 2. Brick 10's payments land
+  // on the shifts while they're open; the counts include them, so the differences stay as they were.
+  const folioContext = {
+    organizationId: context.organizationId,
+    businessDate: D,
+    vi,
+    access: { chiamaka, tunde },
+  }
   await setBusinessDate(tx, vi, before)
   const morning = await open(chiamaka, desk1, FLOAT_50K, at(before, '06:55'), null)
-  const morningCount = await submitCount(tx, chiamaka, await countFor(tx, morning, SHORT_47_5K), {
-    now: at(before, '14:48'),
-  })
+  const morningTook = await foliosMorning(tx, folioContext)
+  const morningCount = await submitCount(
+    tx,
+    chiamaka,
+    await countFor(tx, morning, plusCash(SHORT_47_5K, morningTook.cash), morningTook),
+    { now: at(before, '14:48') },
+  )
   await closeShift(
     tx,
     chiamaka,
@@ -169,6 +199,7 @@ export async function seedCash(tx: Tx, context: CashSeedContext): Promise<string
       version: morningCount.version,
       floatKept: '47500.00',
       reason: "Paid a guest's taxi from the drawer; receipt with the GM",
+      bagNumber: 'S-2208',
     },
     { now: at(before, '14:50') },
   )
@@ -180,9 +211,13 @@ export async function seedCash(tx: Tx, context: CashSeedContext): Promise<string
     morning.id,
     'Topped up the float from the safe',
   )
-  const afternoonCount = await submitCount(tx, tunde, await countFor(tx, afternoon, FLOAT_50K), {
-    now: at(before, '22:48'),
-  })
+  const afternoonTook = await foliosAfternoon(tx, folioContext)
+  const afternoonCount = await submitCount(
+    tx,
+    tunde,
+    await countFor(tx, afternoon, plusCash(FLOAT_50K, afternoonTook.cash), afternoonTook),
+    { now: at(before, '22:48') },
+  )
   await closeShift(
     tx,
     tunde,
@@ -191,6 +226,7 @@ export async function seedCash(tx: Tx, context: CashSeedContext): Promise<string
       shiftId: afternoonCount.id,
       version: afternoonCount.version,
       floatKept: '50000.00',
+      ...(dec(afternoonTook.cash).greaterThan(0) ? { bagNumber: 'S-2209' } : {}),
     },
     { now: at(before, '22:50') },
   )
@@ -273,8 +309,10 @@ export async function seedCash(tx: Tx, context: CashSeedContext): Promise<string
 
   // D: Chiamaka takes over Desk 1 from Tunde's shift 2; it matches.
   await open(chiamaka, desk1, FLOAT_50K, at(D, '06:55'), afternoon.id)
+  const onFolios = await foliosToday(tx, folioContext)
 
   return [
+    ...onFolios,
     "Cash: Chiamaka's shift 1 is open on Desk 1 with ₦50,000.00 (no takings shown until she counts); Desk 2 is free with ₦20,000.00",
     "As Tunde: Cash › Shifts shows yesterday's three differences, his approval of Ibrahim's ₦12,500.00 over and bag S-2210",
   ]
