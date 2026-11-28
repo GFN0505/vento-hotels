@@ -290,11 +290,11 @@ export function penaltyState(
       action: null,
     }
   }
-  if (penalty.status === 'charged')
-    return { tone: 'emerald', badge: 'Charged', line: null, action: null }
+  // Brick 10: a penalty is posted to Folio A at once; it can still be waived (its charge reversed).
+  const word = penalty.status === 'charged' ? 'Charged to Folio A' : 'To charge'
   const request = penalty.request
   const own = options.canWaive ? 'waive' : 'ask'
-  if (!options.canManage) return { tone: 'amber', badge: 'To charge', line: null, action: null }
+  if (!options.canManage) return { tone: 'amber', badge: word, line: null, action: null }
   if (request?.status === 'pending') {
     return {
       tone: 'amber',
@@ -306,7 +306,7 @@ export function penaltyState(
   if (request?.status === 'declined') {
     return {
       tone: 'amber',
-      badge: 'To charge',
+      badge: word,
       line: `${request.approverName} declined${request.comment ? `: “${request.comment}”` : ''}`,
       action: options.canWaive ? 'waive' : 'ask_again',
     }
@@ -314,12 +314,12 @@ export function penaltyState(
   if (request?.status === 'expired') {
     return {
       tone: 'amber',
-      badge: 'To charge',
+      badge: word,
       line: `${request.approverName} didn't answer in time.`,
       action: options.canWaive ? 'waive' : 'ask_again',
     }
   }
-  return { tone: 'amber', badge: 'To charge', line: null, action: own }
+  return { tone: 'amber', badge: word, line: null, action: own }
 }
 
 // The cancellation message Copy cancellation puts on the clipboard. Company-guaranteed stays never

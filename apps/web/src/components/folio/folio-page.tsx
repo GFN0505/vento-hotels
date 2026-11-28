@@ -15,6 +15,7 @@ import {
   nightsBetween,
   type PostingView,
   payerNameSchema,
+  REVERSE_CHECK_OUT_REASONS,
   toAmount,
 } from '@vento/shared'
 import {
@@ -52,6 +53,7 @@ import { describeFolioEvent, printFolio } from './folio-print'
 import { balanceText, foreignLine, naira, paymentLine } from './format'
 import { PostChargeDialog } from './post-charge-dialog'
 import { ConfirmTransferDialog, MoveDialog, RefundDialog, VoidDialog } from './posting-dialogs'
+import { ReasonPills } from './reason-pills'
 import { TakePaymentDialog } from './take-payment-dialog'
 
 const CheckOutSheet = lazy(() =>
@@ -70,6 +72,7 @@ type Open =
   | { kind: 'void'; posting: PostingView }
   | { kind: 'move'; postings: PostingView[] }
   | { kind: 'confirm'; posting: PostingView; mode: 'confirm' | 'ask' }
+  | { kind: 'reverse' }
   | null
 
 const POST_OFFLINE = 'Posting charges needs a connection.'
@@ -570,6 +573,14 @@ function Folio({
           onClose={() => setOpen(null)}
         />
       ) : null}
+      {open?.kind === 'reverse' ? (
+        <ReverseCheckOut
+          stayId={stayId}
+          guestName={stay.guestName}
+          roomNumber={stay.roomNumber}
+          onClose={() => setOpen(null)}
+        />
+      ) : null}
       {open?.kind === 'add_b' ? (
         <AddFolioB
           stayId={stayId}
@@ -1013,6 +1024,70 @@ function AddFolioB({
           onChange={(e) => setName(e.target.value)}
         />
       </form>
+    </Dialog>
+  )
+}
+
+function ReverseCheckOut({
+  stayId,
+  guestName,
+  roomNumber,
+  onClose,
+}: {
+  stayId: string
+  guestName: string
+  roomNumber: string | null
+  onClose: () => void
+}) {
+  const client = useQueryClient()
+  const [reason, setReason] = useState('')
+  const [problem, setProblem] = useState<string>()
+  const [busy, setBusy] = useState(false)
+  const [key] = useState(newId)
+  const submit = async () => {
+    if (reason.trim().length < 3) return setProblem('Add a reason.')
+    setBusy(true)
+    try {
+      await api.checkOut.reverse({ idempotencyKey: key, stayId, reason: reason.trim() })
+      toast.success('Check-out reversed')
+      void client.invalidateQueries({ queryKey: orpc.folios.key() })
+      void client.invalidateQueries({ queryKey: orpc.frontDesk.key() })
+      onClose()
+    } catch (error) {
+      setProblem(problemMessage(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Reverse check-out for ${guestName}?`}
+      description={`They go back in house${roomNumber ? ` in Room ${roomNumber}` : ''} and the folios reopen. Recorded with your name. The owner sees this in tomorrow's report.`}
+      className="max-w-[520px]"
+      footer={
+        <div className="flex w-full justify-end gap-2">
+          <Button className="max-lg:h-11" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            variant="danger"
+            className="max-lg:h-11"
+            loading={busy}
+            onClick={() => void submit()}
+          >
+            Reverse check-out
+          </Button>
+        </div>
+      }
+    >
+      <ReasonPills
+        reasons={REVERSE_CHECK_OUT_REASONS}
+        value={reason}
+        onChange={setReason}
+        error={problem}
+      />
     </Dialog>
   )
 }

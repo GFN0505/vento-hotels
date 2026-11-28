@@ -481,4 +481,98 @@ describe.skipIf(!url)('folios and payments', () => {
       .where(and(eq(payments.reference, ref.toUpperCase())))
     expect(rows).toHaveLength(1)
   })
+
+  it('confirms a transfer from the inbox in the approver’s transaction', async () => {
+    const g = await guest(3, 2)
+    const taken = await take(t, k.frontDesk, g.stay.id, [
+      {
+        method: 'bank_transfer',
+        amount: '2000',
+        reference: `INB${newId().slice(-10).replace(/-/g, '')}`,
+      },
+    ])
+    const paymentId = taken.data.payments[0]?.id ?? ''
+    const asked = await rpc<{ id: string }>(t, k.frontDesk.cookie, 'approvals/request', {
+      kind: 'transfer_confirmation',
+      transfer: { paymentId },
+      idempotencyKey: newId(),
+      approverMemberId: k.gm.memberId,
+    })
+    expect(asked.status).toBe(200)
+    const approved = await rpc(t, k.gm.cookie, 'approvals/approve', {
+      id: asked.data.id,
+      pin: PINS.tunde,
+    })
+    expect(approved.status).toBe(200)
+    const page = await folioOf(t, k.frontDesk, g.stay.id)
+    expect(page.data.folios[0]?.unconfirmed).toEqual([])
+    const [event] = (await auditFor(t, k.orgId, 'payment.transfer_confirmed')).filter(
+      (e) => (e.after as { paymentId: string }).paymentId === paymentId,
+    )
+    expect(event?.after).toMatchObject({ how: 'inbox', confirmedBy: 'Tunde Bello' })
+  })
+
+  it('voids a payment on its open shift, and frees its reference', async () => {
+    const g = await guest(4, 2)
+    const rrn = nextRrn()
+    const taken = await take(t, k.frontDesk, g.stay.id, [
+      { method: 'pos_terminal', amount: '3000', posTerminalId: k.terminal.id, reference: rrn },
+    ])
+    const paymentId = taken.data.payments[0]?.id ?? ''
+    const voided = await rpc(t, k.frontDesk.cookie, 'payments/void', {
+      idempotencyKey: newId(),
+      paymentId,
+      reason: 'Duplicate',
+    })
+    expect(voided.status).toBe(200)
+    const rows = await t.db.select().from(payments).where(eq(payments.reversesId, paymentId))
+    expect(rows[0]).toMatchObject({ direction: 'out', shiftId, amountNgn: '3000.00' })
+    const again = await take(t, k.frontDesk, g.stay.id, [
+      { method: 'pos_terminal', amount: '3000', posTerminalId: k.terminal.id, reference: rrn },
+    ])
+    expect(again.status).toBe(200)
+  })
+
+  it('never lets a payment slip past a count submitted at the same moment', async () => {
+    const who = k.finance
+    const desk3 = await t.rpc<{ id: string; message?: string }>(
+      k.finance.cookie,
+      'cash/drawers/create',
+      {
+        propertyId: k.vi.id,
+        name: 'Desk 3',
+        posTerminalIds: [],
+        reason: 'A third desk for the race test',
+      },
+    )
+    if (!desk3.data.id) throw new Error(`drawer failed: ${desk3.data.message}`)
+    for (let round = 0; round < 10; round++) {
+      const shift = await openShift(t, k, who, desk3.data.id)
+      const g = await guest(round % 6, 1)
+      const [paid, counted] = await Promise.all([
+        take(t, who, g.stay.id, [{ method: 'cash', amount: '1000' }]),
+        submit(
+          t,
+          who,
+          countOf(shift, thousands(20), { pos: '0', foreign: [{ currency: 'USD', amount: '0' }] }),
+        ),
+      ])
+      expect(counted.data.message ?? counted.status).toBe(200)
+      const cash = (
+        counted.data as { lines?: { kind: string; currency: string; expected: string }[] }
+      ).lines?.find((l) => l.kind === 'cash' && l.currency === 'NGN')
+      // Either the count expected the payment, or the payment was refused.
+      if (paid.status === 200) expect(cash?.expected).toBe('21000.00')
+      else expect(cash?.expected).toBe('20000.00')
+      await t.rpc(who.cookie, 'cash/close', {
+        idempotencyKey: newId(),
+        shiftId: shift.id,
+        version: (counted.data as { version: number }).version,
+        floatKept: '0.00',
+        reason: 'Test round, counted to the safe',
+        bagNumber: `T-${round}`,
+        ...(paid.status === 200 ? {} : {}),
+      })
+    }
+  })
 })

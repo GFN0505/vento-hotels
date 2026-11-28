@@ -121,11 +121,15 @@ apps/
       observability/         Sentry for the web app, loaded after first paint          (brick 17)
       offline/               connection state, saved data in IndexedDB, update prompt (brick 16); the outbox
                              (outbox.ts, its own IndexedDB database) with its first command, Mark clean /
-                             dirty (Stage 1 brick 7)
+                             dirty (Stage 1 brick 7), check-in (brick 8) and payments.take (brick 10)
       components/front-desk/ the Front desk lists, the check-in sheet, the walk-in page, the registration
                              form and model shared by both, the ID photo (prepared on the device:
                              downscaled, no metadata), the registration on a reservation (Reveal, View
-                             ID photo, Add ID photo, Reverse check-in), Print list and the card's print (brick 8)
+                             ID photo, Add ID photo, Reverse check-in), Print list and the card's print (brick 8);
+                             the check-out sheet (brick 10)
+      components/folio/      the folio page, Post charge, Take payment and its payment lines (shared with
+                             the check-out sheet, the walk-in's Payment card and Take deposit), void,
+                             move, refund and transfer confirmation dialogs, the A4 Guest folio (brick 10)
       components/tape-chart/ the tape chart grid, bar card, room menu, extend popover, phone day list (brick 7);
                              components/rooms/ room-move-dialog.tsx and out-of-order-dialog.tsx
     sw/                      the service worker and the build step that emits /sw.js   (brick 16)
