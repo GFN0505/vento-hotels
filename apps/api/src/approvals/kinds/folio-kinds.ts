@@ -23,10 +23,10 @@ import { guests, reservations, stays } from '../../db/schema/reservations.ts'
 import { rooms } from '../../db/schema/rooms.ts'
 import { refundBinding, transferBinding, voidBinding } from '../../folios/bindings.ts'
 import { balanceOf, requireFolioRead } from '../../folios/context.ts'
-import { refundOverCredit, selfConfirm } from '../../folios/errors.ts'
+import { naira, refundOverCredit, selfConfirm } from '../../folios/errors.ts'
 import { findPosting } from '../../folios/post.ts'
 import { findTransfer } from '../../payments/confirm.ts'
-import { findFolio, refundLimit } from '../../payments/refund.ts'
+import { findFolio, refundedToday, refundLimit } from '../../payments/refund.ts'
 import { readBookingHotel } from '../../reservations/context.ts'
 import { type Access, can } from '../../tenancy/access.ts'
 
@@ -91,12 +91,20 @@ export async function evaluateRefund(
   const credit = dec(await balanceOf(db, folio.id)).negated()
   if (dec(amount).greaterThan(credit))
     throw refundOverCredit(toAmount(credit.greaterThan(0) ? credit : '0'))
+  // The limit is per business date: the approver covers today's total with this refund.
+  const today = await refundedToday(db, access, hotel)
+  const total = toAmount(dec(today).plus(amount))
   return {
     kind: 'refund',
     permission: 'refund',
     hotel,
-    value: amount,
-    bindingHash: refundBinding({ ...target, amount, originalPaymentId: target.originalPaymentId }),
+    value: total,
+    bindingHash: refundBinding({
+      ...target,
+      amount,
+      originalPaymentId: target.originalPaymentId,
+      today,
+    }),
     subject: {
       folioAction: 'refund',
       hotelName: hotel.name,
@@ -106,7 +114,10 @@ export async function evaluateRefund(
       folioLabel: folioLabel(about.letter, about.payerName),
       amount,
       what: target.method === 'cash' ? 'Cash from the drawer' : 'Bank transfer to guest',
-      detail: `Credit ${toAmount(credit)}`,
+      detail:
+        today === '0.00'
+          ? `Credit ${naira(toAmount(credit))}`
+          : `Credit ${naira(toAmount(credit))} · ${naira(today)} already refunded today`,
       correction: false,
       reason: target.reason.trim(),
       ...requester(access, context, refundLimit(access)),

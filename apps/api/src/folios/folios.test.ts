@@ -366,7 +366,7 @@ describe.skipIf(!url)('folios and payments', () => {
         idempotencyKey: newId(),
         paymentId,
       })
-      expect(confirmed.status).toBe(200)
+      expect(confirmed.data.message ?? confirmed.status).toBe(200)
       const out = await rpc<{ nightsPosted: number; early: boolean }>(
         t,
         k.frontDesk.cookie,

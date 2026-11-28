@@ -10,7 +10,7 @@ A guest leaves when every one of their folios is at â‚¦0.00. Open **Front desk â
 A guest whose folios are already settled takes two clicks.
 
 ## A mistake
-There's no Undo: the money is settled. A GM or the owner can **reverse a check-out** the same business date, with a reason (never their own); the guest is back in house and the folios reopen. It's in the owner's daily report.
+There's no Undo: the money is settled. A GM or the owner can **reverse a check-out** the same business date, with a reason (never their own); the guest is back in house and the folios reopen. It's in the owner's daily report. If another guest has checked in to the room since, Vento refuses and says who: check them back in to another room instead.
 
 ## Good to know
 - Check-out needs a connection.

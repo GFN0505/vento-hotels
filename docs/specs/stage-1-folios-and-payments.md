@@ -150,7 +150,7 @@ Kora Victoria Island, Wednesday 25 Nov 2026, business date 25 Nov 2026. Illustra
 
 **Refund** (`payment.refund`, limit `amount_ngn`)
 - From a folio with credit (balance < ₦0.00), up to the credit: "Refund · VI-2611-0419 · credit ₦45,000.00". **Amount**, **Method**: **Cash ₦** (from the refunder's own open shift: the drawer pays it, so the shift's expected cash falls) or **Bank transfer to guest** (guest's bank, account last 4, account name, **Transfer reference** once sent; not on a shift: the hotel's bank pays it). **Original payment** (pick the payment being returned; shown with its reference). **Reason** (required: "Double payment", "Overcharge", "Cancellation", "Unused deposit", "Early check-out", "Other").
-- **Limits ⚑ (Open question 3):** front desk ≤ ₦20,000, cashier ≤ ₦20,000, GM ≤ ₦100,000, finance any, owner / group admin any; measured per refund in naira. Over the limit: **Ask for approval · ₦45,000.00** (kind `refund`), approvers with a higher limit, never the requester; the approver's PIN here or the inbox. "₦45,000.00 is over your ₦20,000.00 refund limit. A manager can approve it here."
+- **Limits ⚑ (Open question 3):** front desk ≤ ₦20,000, cashier ≤ ₦20,000, GM ≤ ₦100,000, finance any, owner / group admin any; measured in naira per business date: the refunds this person gave at this hotel today plus this one (review, 28 Nov 2026: per refund could be got round by splitting one into several), and the approval covers that total. Over the limit: **Ask for approval · ₦45,000.00** (kind `refund`), approvers with a higher limit, never the requester; the approver's PIN here or the inbox. "₦45,000.00 is over your ₦20,000.00 refund limit. A manager can approve it here."
 - A refund can't take a folio above ₦0.00 ("You can refund up to the ₦33,750.00 credit."); foreign cash isn't refunded in foreign currency (naira only in Stage 1).
 - Writes a payment row (direction out) and a refund posting; audited; an exception (every refund, not only over-limit ones).
 
@@ -198,7 +198,7 @@ Kora Victoria Island, Wednesday 25 Nov 2026, business date 25 Nov 2026. Illustra
 | Take a payment or deposit | `payment.take` (new): the `cashier_shift.operate` roles, with your own open shift here | – | "Open a shift to take payments." |
 | Void a posting, same business date | `folio.void` (existing row): front desk own postings; GM, finance, owner any | – | kind `posting_void` |
 | Correct a posting from an earlier business date | `folio.correct` (existing row): finance, owner / group admin | – | kind `posting_void` |
-| Refund | `payment.refund` (existing row, limits ⚑): front desk ≤ ₦20,000, cashier ≤ ₦20,000, GM ≤ ₦100,000, finance any, owner any | per refund, NGN | kind `refund` |
+| Refund | `payment.refund` (existing row, limits ⚑): front desk ≤ ₦20,000, cashier ≤ ₦20,000, GM ≤ ₦100,000, finance any, owner any | per business date (today's refunds by the person at the hotel + this one), NGN | kind `refund` |
 | Confirm a transfer was received | `payment.confirm_transfer` (new): GM, finance, owner / group admin; never one you took | – | kind `transfer_confirmation` |
 | Check out a guest | `stay.check_out` (new): front desk, GM, owner / group admin | – | "Only front desk, GMs and the owner can check guests out. Ask your GM." |
 | Reverse a check-out (same business date) | `stay.check_out_reverse` (new): GM, owner / group admin; never your own | – | "Only a GM or the owner can reverse a check-out." |

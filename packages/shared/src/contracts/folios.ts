@@ -48,6 +48,7 @@ export const FOLIO_ERROR_CODES = [
   'BALANCE_NOT_ZERO',
   'NOT_DUE_OUT',
   'REVERSE_NOT_SAME_DAY',
+  'ROOM_OCCUPIED',
   'SELF_REVERSE',
   'TAXES_NOT_SET_UP',
   'MOVE_OTHER_STAY',
@@ -65,10 +66,10 @@ const at = z.iso.datetime()
 const tenderCurrency = z.enum(['NGN', 'USD', 'GBP', 'EUR'])
 
 // Positive, up to numeric(14,2).
-const positiveAmount = amountSchema.refine(
-  (value) => !value.startsWith('-') && value !== '0.00',
-  'Enter an amount above ₦0.00.',
-)
+// Up to ₦9,999,999,999.99: numeric(14,2) with room for a folio's sum.
+const positiveAmount = amountSchema
+  .refine((value) => !value.startsWith('-') && value !== '0.00', 'Enter an amount above ₦0.00.')
+  .refine((value) => value.length <= 13, 'That amount is too large. Check it.')
 
 export const taxLineViewSchema = z.object({
   kind: z.enum(['vat', 'state_tax', 'service_charge']),
@@ -259,10 +260,7 @@ export const chargeInputSchema = folioTargetSchema.extend({
   id: z.uuidv7(),
   chargeCode: deskChargeCodeSchema,
   qty: z.number().int().min(1, 'Enter 1 to 99.').max(99, 'Enter 1 to 99.'),
-  unitGross: positiveAmount.refine(
-    (value) => value.length <= 13,
-    'That price is too large. Check it.',
-  ),
+  unitGross: positiveAmount,
   description: z.string().trim().max(80, 'Use 80 characters or fewer.').optional(),
   reference: z.string().trim().max(30, 'Use 30 characters or fewer.').optional(),
 })
@@ -477,6 +475,10 @@ export type FolioPrint = z.infer<typeof folioPrintSchema>
 export const foliosContract = {
   folios: {
     get: oc.input(getFolioSchema).output(folioPageSchema),
+    // A cheap stamp that changes whenever the stay's folios do (a posting, a confirmation, a
+    // check-out): what the folio page and the check-out sheet poll, as a background read that
+    // doesn't keep a shared PC's PIN session awake.
+    watch: oc.input(z.object({ stayId: idSchema })).output(z.object({ stamp: z.string() })),
     addB: oc
       .input(z.object({ stayId: idSchema, payerName: payerNameSchema }))
       .output(folioSummarySchema),

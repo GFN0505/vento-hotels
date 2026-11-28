@@ -12,6 +12,8 @@ export const refundBinding = (input: {
   amount: string
   method: 'cash' | 'bank_transfer'
   reason: string
+  // Refunded today by the same person before this one: the approval covers the day's total.
+  today: string
 }) =>
   hash([
     'refund',
@@ -20,6 +22,7 @@ export const refundBinding = (input: {
     toAmount(input.amount),
     input.method,
     input.reason.trim(),
+    toAmount(input.today),
   ])
 
 export const voidBinding = (input: { postingId: string; gross: string; reason: string }) =>

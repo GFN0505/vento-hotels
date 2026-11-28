@@ -262,6 +262,7 @@ async function claimReference(tx: Tx, access: Access, prepared: Prepared, paymen
       number: reservations.number,
       amount: payments.amountNgn,
       businessDate: payments.businessDate,
+      propertyId: payments.propertyId,
     })
     .from(paymentReferences)
     .innerJoin(payments, eq(payments.id, paymentReferences.paymentId))
@@ -275,7 +276,7 @@ async function claimReference(tx: Tx, access: Access, prepared: Prepared, paymen
         eq(paymentReferences.reference, prepared.reference),
       ),
     )
-  if (used) throw referenceUsed(maskReference(prepared.reference), used)
+  if (used) throw referenceUsed(maskReference(prepared.reference), visibleUse(access, used))
   await tx.insert(paymentReferences).values({
     organizationId: access.organizationId,
     method,
@@ -283,6 +284,14 @@ async function claimReference(tx: Tx, access: Access, prepared: Prepared, paymen
     reference: prepared.reference,
     paymentId,
   })
+}
+
+// Another hotel's booking the person can't see is never named: the generic words instead.
+export function visibleUse<T extends { propertyId: string }>(
+  access: Pick<Access, 'allProperties' | 'propertyIds'>,
+  used: T,
+): T | null {
+  return access.allProperties || access.propertyIds.includes(used.propertyId) ? used : null
 }
 
 export type TakeMeta = { occurredAt: Date; deviceBusinessDate: string; walkIn?: boolean }

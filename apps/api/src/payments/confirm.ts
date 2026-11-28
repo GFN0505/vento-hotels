@@ -126,6 +126,10 @@ export async function confirmTransfer(
     { key: input.idempotencyKey, kind: 'confirm', hash: hashOf(input) },
     async (tx) => {
       const money = await holdStay(tx, access, found.stayId)
+      // Again under the reservation lock: a void (which holds it too) may have just landed.
+      const fresh = await findTransfer(tx, access, found.payment.id)
+      if (fresh.confirmed)
+        return { propertyId: money.hotel.id, result: { paymentId: found.payment.id } }
       const now = new Date()
       let approval: UsedApproval | null = null
       if (input.approvalId) {

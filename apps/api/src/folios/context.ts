@@ -60,6 +60,8 @@ async function receipt(db: Reader, access: Access, key: string) {
 // One money command: the key lock (twins of one request queue here, so the second finds the first's
 // receipt), the replay check, the work, and the receipt in the same transaction. The work returns
 // what to keep (ids); the caller builds the view from it after the transaction.
+const DEVICE_IDS = new Set(['payments_pkey', 'folio_postings_pkey'])
+
 export async function inMoneyTransaction<T extends Record<string, unknown>>(
   db: MoneyDb,
   access: Access,
@@ -94,6 +96,10 @@ export async function inMoneyTransaction<T extends Record<string, unknown>>(
     if (isUniqueViolation(error) && violatedConstraint(error) === 'folio_commands_key_unique') {
       const done = replay(await receipt(db, access, command.key))
       if (done) return done
+    }
+    // A payment or posting id the device made twice, under another key: already saved.
+    if (isUniqueViolation(error) && DEVICE_IDS.has(violatedConstraint(error) ?? '')) {
+      throw idempotencyConflict()
     }
     throw error
   }

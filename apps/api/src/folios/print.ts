@@ -23,6 +23,18 @@ export async function printFolio(
     letter: input.letter,
     pageSize: 100,
   })
+  // Every posting, however many pages the screen would take.
+  const postings = [...page.postings.items]
+  for (let next = 2; postings.length < page.postings.total; next++) {
+    const more = await getFolio(db, access, {
+      stayId: input.stayId,
+      letter: input.letter,
+      pageSize: 100,
+      page: next,
+    })
+    if (more.postings.items.length === 0) break
+    postings.push(...more.postings.items)
+  }
   const summary = page.folios.find((f) => f.letter === input.letter)
   if (!summary?.id) throw folioNotFound()
   const [hotel] = await db
@@ -80,7 +92,7 @@ export async function printFolio(
     departure: page.stay.departure,
     nights: nightsBetween(page.stay.arrival, page.stay.departure),
     folioLabel: summary.label,
-    postings: page.postings.items,
+    postings,
     charges: summary.charges,
     payments: summary.payments,
     taxes: summary.taxes,

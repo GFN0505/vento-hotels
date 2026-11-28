@@ -97,3 +97,12 @@ Polish-level review findings, batched for one "polish pass" brick near the end o
 - A first load of Shifts while offline shows the skeleton forever; show the offline state.
 - A reason chip fills the 5-character minimum with one tap.
 - A shift counted but never closed raises no exception yet (night audit, brick 13).
+
+## Folios, payments, deposits and check-out (brick 10)
+- `evaluateTransfer`'s already-confirmed case reuses the self-confirm message (`approvals/kinds/folio-kinds.ts`); give it its own words ("Tunde Bello already confirmed this transfer at 07:42").
+- `postWaitingPenalties` fakes an `Access` with `as unknown as Access` (`deposits/penalties.ts`); give `loadHotel` a narrower input or a system access helper.
+- `addFolioB` imports `folioLimit` dynamically (`folios/post.ts`); import it statically.
+- `payment_references` has no foreign key to `payments` and no `property_id`, and no database check ties a posting's gross sign to its kind (migration 0025).
+- `Number(amount)` presence checks in `payment-lines.tsx` should use `dec()`.
+- `folios.get` and `payments.options` are kept in saved data through a PIN lock (guest and transfer sender names on a shared PC); confirm against decision 0029 or drop them on lock.
+- Deposits held lists rows where the design (#34) shows a table.

@@ -20,6 +20,7 @@ import {
 } from '../approvals/use.ts'
 import { recordAudit } from '../audit/record.ts'
 import { folios, payments } from '../db/schema/folios.ts'
+import { lockKey } from '../finance/context.ts'
 import { refundBinding } from '../folios/bindings.ts'
 import {
   balanceOf,
@@ -56,6 +57,29 @@ export function refundLimit(access: Access): string | null {
 export const refundNeedsApproval = (access: Access, amount: string) => {
   const limit = refundLimit(access)
   return limit !== null && dec(amount).greaterThan(limit)
+}
+
+// The limit is per business date, not per refund: what this member refunded at this hotel today
+// plus this one, so splitting a refund into small ones can't get round it (review, 28 Nov 2026).
+export async function refundedToday(
+  db: Reader,
+  access: Pick<Access, 'organizationId' | 'memberId'>,
+  hotel: { id: string; businessDate: string },
+) {
+  const [row] = await db
+    .select({ total: sql<string>`coalesce(sum(${payments.amountNgn}), 0)::numeric(14,2)::text` })
+    .from(payments)
+    .where(
+      and(
+        eq(payments.organizationId, access.organizationId),
+        eq(payments.propertyId, hotel.id),
+        eq(payments.byMemberId, access.memberId),
+        eq(payments.businessDate, hotel.businessDate),
+        eq(payments.direction, 'out'),
+        sql`${payments.reversesId} is null`,
+      ),
+    )
+  return toAmount(row?.total ?? '0')
 }
 
 export async function findFolio(db: Reader, access: Access, folioId: string) {
@@ -120,9 +144,13 @@ export async function refund(db: MoneyDb, access: Access, raw: RefundInput): Pro
       }
       const now = new Date()
       let approval: UsedApproval | null = null
-      if (refundNeedsApproval(access, input.amount)) {
+      // Two refunds by one person at once can't both slip under the limit.
+      await lockKey(tx, `refunds:${access.organizationId}:${access.memberId}:${hotel.id}`)
+      const today = await refundedToday(tx, access, hotel)
+      const total = toAmount(dec(today).plus(input.amount))
+      if (refundNeedsApproval(access, total)) {
         if (!input.approvalId) {
-          throw refundOverLimit(input.amount, refundLimit(access), true)
+          throw refundOverLimit(input.amount, refundLimit(access), true, today)
         }
         await lockApprovals(tx, access, [input.approvalId])
         approval = await useApproval(tx, access, {
@@ -136,6 +164,7 @@ export async function refund(db: MoneyDb, access: Access, raw: RefundInput): Pro
             amount: input.amount,
             method: input.method,
             reason: input.reason,
+            today,
           }),
           businessDate: hotel.businessDate,
           timeZone: hotel.timeZone,

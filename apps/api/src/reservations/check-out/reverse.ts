@@ -3,10 +3,11 @@
 // folios reopen; room-night postings stay (they're true); the room's status is left as it is (the
 // GM sets it). An exception at a live hotel.
 import type { FolioStay } from '@vento/shared'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, gte, ne } from 'drizzle-orm'
 import { recordAudit } from '../../audit/record.ts'
 import { folios } from '../../db/schema/folios.ts'
-import { reservationChanges, reservations, stays } from '../../db/schema/reservations.ts'
+import { guests, reservationChanges, reservations, stays } from '../../db/schema/reservations.ts'
+import { rooms } from '../../db/schema/rooms.ts'
 import {
   guestNameOf,
   hashOf,
@@ -16,7 +17,13 @@ import {
   type MoneyDb,
   requireMoney,
 } from '../../folios/context.ts'
-import { REVERSE_ONLY, reverseNotSameDay, selfReverse, stayNotOpen } from '../../folios/errors.ts'
+import {
+  REVERSE_ONLY,
+  reverseNotSameDay,
+  roomOccupied,
+  selfReverse,
+  stayNotOpen,
+} from '../../folios/errors.ts'
 import { stayView } from '../../folios/read.ts'
 import type { Access } from '../../tenancy/access.ts'
 
@@ -39,6 +46,32 @@ export async function reverseCheckOut(
       if (stay.checkedOutBusinessDate !== hotel.businessDate) throw reverseNotSameDay()
       if (stay.checkedOutByMemberId === access.memberId) throw selfReverse(guest)
       await lockFolios(tx, stay.id)
+      // Step 3: the room. Someone else may have checked in to it since: refuse rather than put two
+      // stays in one room.
+      if (stay.roomId) {
+        const [room] = await tx
+          .select({ number: rooms.number })
+          .from(rooms)
+          .where(eq(rooms.id, stay.roomId))
+          .for('update')
+        const [other] = await tx
+          .select({ firstName: guests.firstName, lastName: guests.lastName })
+          .from(stays)
+          .innerJoin(guests, eq(guests.id, stays.guestId))
+          .where(
+            and(
+              eq(stays.roomId, stay.roomId),
+              eq(stays.status, 'checked_in'),
+              ne(stays.id, stay.id),
+              // In the room today (a guest whose stay ended earlier is overdue, not in it now).
+              gte(stays.departure, hotel.businessDate),
+            ),
+          )
+          .limit(1)
+        if (other) {
+          throw roomOccupied(room?.number ?? '', `${other.firstName} ${other.lastName}`, guest)
+        }
+      }
       const now = new Date()
       const version = stay.version + 1
       await tx

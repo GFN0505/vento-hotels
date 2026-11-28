@@ -261,3 +261,22 @@ export async function folioSummaryById(db: Reader, access: Access, folioId: stri
   if (!row) throw new Error('folio not found')
   return folioSummaryOf(db, access, row.stayId, row.letter)
 }
+
+// folios.watch: what changed on the stay's folios, as one string (see the contract).
+export async function watchFolio(db: Reader, access: Access, input: { stayId: string }) {
+  requireFolioRead(access)
+  // In the caller's organization and hotels, else not found.
+  await stayHotel(db, access, input.stayId)
+  const [row] = await db
+    .execute<{ stamp: string }>(sql`
+      select concat_ws(':',
+        (select s.version::text || s.status::text from stays s where s.id = ${input.stayId}::uuid),
+        (select string_agg(f.status::text, ',' order by f.letter) from folios f where f.stay_id = ${input.stayId}::uuid),
+        (select count(*) || '-' || coalesce(max(p.created_at)::text, '') from folio_postings p
+          join folios f on f.id = p.folio_id where f.stay_id = ${input.stayId}::uuid),
+        (select count(*) from payment_confirmations c join payments p on p.id = c.payment_id
+          join folios f on f.id = p.folio_id where f.stay_id = ${input.stayId}::uuid)
+      ) as stamp`)
+    .then((r) => r.rows)
+  return { stamp: row?.stamp ?? '' }
+}

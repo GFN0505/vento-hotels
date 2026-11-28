@@ -476,6 +476,8 @@ export async function voidPayment(
       and(
         eq(folioPostings.paymentId, input.paymentId),
         eq(folioPostings.kind, 'payment'),
+        // The live one: after a move, the copy on the other folio, not the reversed original.
+        sql`not exists (select 1 from folio_postings r where r.reverses_id = ${folioPostings.id})`,
         eq(folioPostings.organizationId, access.organizationId),
       ),
     )

@@ -147,14 +147,21 @@ export const refundOverCredit = (credit: string) =>
     field: 'amount',
   })
 
-export const refundOverLimit = (value: string, limit: string | null, canAsk: boolean) =>
+export const refundOverLimit = (
+  value: string,
+  limit: string | null,
+  canAsk: boolean,
+  today = '0.00',
+) =>
   make(
     'FORBIDDEN',
     'REFUND_OVER_LIMIT',
     limit === null || limit === '0.00'
       ? `${naira(value)} needs a manager's approval. A manager can approve it here.`
-      : `${naira(value)} is over your ${naira(limit)} refund limit. A manager can approve it here.`,
-    { canAsk, limit, value },
+      : today !== '0.00'
+        ? `${naira(value)} with the ${naira(today)} you refunded today is over your ${naira(limit)} refund limit for the day. A manager can approve it here.`
+        : `${naira(value)} is over your ${naira(limit)} refund limit. A manager can approve it here.`,
+    { canAsk, limit, value, today },
   )
 
 export const selfConfirm = () =>
@@ -215,3 +222,10 @@ export const forfeitNotAllowed = () =>
 
 export const nothingToForfeit = () =>
   make('CONFLICT', 'REFUND_OVER_CREDIT', 'There is no credit on this folio to forfeit.')
+
+export const roomOccupied = (room: string, other: string, guest: string) =>
+  make(
+    'CONFLICT',
+    'ROOM_OCCUPIED',
+    `${other} is checked in to ${room} now. Check ${guest} in to another room instead.`,
+  )

@@ -23,7 +23,7 @@ import * as taxWrites from './finance/tax-writes.ts'
 import * as taxes from './finance/taxes.ts'
 import * as posting from './folios/post.ts'
 import { printFolio } from './folios/print.ts'
-import { folioSummaryById, folioSummaryOf, getFolio } from './folios/read.ts'
+import { folioSummaryById, folioSummaryOf, getFolio, watchFolio } from './folios/read.ts'
 import { frontDeskHotels, frontDeskList } from './front-desk/list.ts'
 import { walkInCheckIn, walkInOptions } from './front-desk/walk-in.ts'
 import * as governance from './governance/service.ts'
@@ -727,6 +727,9 @@ export const router = base.router({
   folios: {
     get: inOrganization.folios.get.handler(({ context, input }) =>
       getFolio(context.db, context.access, input),
+    ),
+    watch: inOrganization.folios.watch.handler(({ context, input }) =>
+      watchFolio(context.db, context.access, input),
     ),
     addB: inOrganization.folios.addB.handler(async ({ context, input }) => {
       await posting.addFolioB(context.db, context.access, input)

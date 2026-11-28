@@ -22,7 +22,7 @@ Every naira you take lands on your open cashier shift with its reference, so it'
 A guest can check in on a transfer that isn't confirmed yet, but can't check out. A GM, finance or the owner checks their bank app and clicks **Confirm received** on the payment; anyone else clicks **Ask to confirm**, and the manager confirms with their PIN on your screen or from their inbox. Nobody confirms a transfer they took themselves.
 
 ## Refunds
-A folio with credit shows **Refund**: in cash from your own drawer, or by bank transfer to the guest's account (last 4 digits and the account name), with a reason. Front desk and cashiers can refund up to ₦20,000.00, a GM up to ₦100,000.00; above your limit a manager approves it here or from their inbox. Every refund is in the owner's daily report.
+A folio with credit shows **Refund**: in cash from your own drawer, or by bank transfer to the guest's account (last 4 digits and the account name), with a reason. Front desk and cashiers can refund up to ₦20,000.00 a business date, a GM up to ₦100,000.00: the refunds you've given today count towards it. Above your limit a manager approves it here or from their inbox. Every refund is in the owner's daily report.
 
 ## Offline
 Cash, POS and transfers still work when the internet drops: the payment saves on this computer with **Will sync**, and goes through when you're back (Vento checks the rate and the reference again then). Your shift's count waits until they've synced.

@@ -11,7 +11,7 @@ An upcoming booking's deposit applies itself at check-in: **Open** shows its fol
 
 ## Refund or forfeit
 For a cancelled or no-show booking, **Refund or forfeit**:
-- **Refund** in cash from your drawer or by transfer to the guest, with a reason, within your limit (above it a manager approves).
+- **Refund** in cash from your drawer or by transfer to the guest, with a reason, within your limit for the day (above it a manager approves).
 - **Forfeit** keeps it as hotel revenue, with a reason. Only a GM, finance or the owner can forfeit, signed in with their own password (not a PIN at a shared desk).
 
 When a booking is cancelled or marked no-show after its free cancellation, the penalty is posted to its folio and paid from the deposit; only what's left is shown here.

@@ -7,9 +7,11 @@ import { dec, formatRateDate, newId, toAmount } from '@vento/shared'
 import { AlertTriangle, CircleCheck } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { ConfirmTransferDialog } from '@/components/folio/confirm-transfer-dialog'
 import { naira } from '@/components/folio/format'
-import { ConfirmTransferDialog, RefundDialog } from '@/components/folio/posting-dialogs'
+import { RefundDialog } from '@/components/folio/refund-dialog'
 import { TakePaymentDialog } from '@/components/folio/take-payment-dialog'
+import { useFolioWatch } from '@/components/folio/use-folio-watch'
 import { Button } from '@/components/ui/button'
 import { Sheet } from '@/components/ui/sheet'
 import { StatusBadge } from '@/components/ui/status-badge'
@@ -48,8 +50,9 @@ export function CheckOutSheet({ stayId, onClose, onDone }: Props) {
   const prep = useQuery({
     ...orpc.checkOut.prepare.queryOptions({ input: { stayId } }),
     staleTime: 0,
-    refetchInterval: 8000,
   })
+  // A transfer confirmed from a manager's phone: the background watch reloads the sheet.
+  useFolioWatch(stayId, Boolean(prep.data?.unconfirmed.length), () => void prep.refetch())
   const out = useMutation(orpc.checkOut.checkOut.mutationOptions())
   const [inner, setInner] = useState<Inner>(null)
   const [problem, setProblem] = useState<string>()

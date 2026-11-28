@@ -2,16 +2,7 @@
 // started or never will: upcoming bookings (applied at check-in), cancelled and no-show ones (a
 // refund or forfeit decides them). Money received for stays not yet started: not revenue until
 // applied. Age from the first payment's business date. A hotel page, server-paginated, 50 a page.
-import {
-  addDays,
-  type DepositRow,
-  type DepositsList,
-  dec,
-  depositAgeBand,
-  FOLIO_READERS,
-  nightsBetween,
-  toAmount,
-} from '@vento/shared'
+import { type DepositRow, type DepositsList, FOLIO_READERS, toAmount } from '@vento/shared'
 import { sql } from 'drizzle-orm'
 import type { MoneyDb } from '../folios/context.ts'
 import { noPermission, READ_ONLY } from '../folios/errors.ts'
@@ -28,10 +19,19 @@ type Row = {
   arrival: string
   status: 'confirmed' | 'cancelled' | 'no_show'
   ended_on: string | null
-  balance: string
-  first_paid: string | null
+  held: string
+  age: number
   method: 'cash' | 'bank_transfer' | 'pos_terminal' | null
   not_confirmed: boolean
+}
+
+type Stats = {
+  held: string
+  count: number
+  recent: string
+  aging: string
+  old: string
+  decision: number
 }
 
 const METHOD = { cash: 'Cash', bank_transfer: 'Transfer', pos_terminal: 'POS terminal' } as const
@@ -44,70 +44,78 @@ export async function listDeposits(
   requireFeature(access, 'front_desk')
   if (!FOLIO_READERS.some((p) => can(access, p))) throw noPermission(READ_ONLY)
   const hotel = await readBookingHotel(db, access, input.propertyId)
-  const result = await db.execute<Row>(sql`
+  // The folios holding credit, with what's held, the first payment's age and whether a decision
+  // is needed; paged, counted and summed in SQL.
+  const held = sql`
     with held as (
-      select f.id as folio_id, f.stay_id, f.reservation_id,
-        coalesce((select sum(p.gross) from folio_postings p where p.folio_id = f.id), 0) as balance
+      select f.id as folio_id, f.stay_id, f.reservation_id, s.status::text as status, s.arrival,
+        -coalesce((select sum(p.gross) from folio_postings p where p.folio_id = f.id), 0) as held,
+        greatest(0, ${hotel.businessDate}::date - (select min(p.business_date) from payments p
+          where p.folio_id = f.id and p.direction = 'in')) as age
       from folios f
       join stays s on s.id = f.stay_id
       where f.organization_id = ${access.organizationId}::uuid and f.property_id = ${hotel.id}::uuid
         and s.status in ('confirmed', 'cancelled', 'no_show') and f.status = 'open'
-    )
-    select h.folio_id, h.stay_id, h.reservation_id, r.number, g.first_name, g.last_name,
-      s.arrival::text as arrival, s.status::text as status, r.ended_on_business_date::text as ended_on,
-      h.balance::numeric(14,2)::text as balance,
-      (select min(p.business_date)::text from payments p where p.folio_id = h.folio_id and p.direction = 'in') as first_paid,
-      (select p.method::text from payments p where p.folio_id = h.folio_id and p.direction = 'in' and p.reverses_id is null order by p.created_at limit 1) as method,
-      exists (select 1 from payments p where p.folio_id = h.folio_id and p.method = 'bank_transfer'
-        and p.direction = 'in' and p.reverses_id is null
-        and not exists (select 1 from payment_confirmations c where c.payment_id = p.id)
-        and not exists (select 1 from payments v where v.reverses_id = p.id)) as not_confirmed
-    from held h
-    join stays s on s.id = h.stay_id
-    join reservations r on r.id = h.reservation_id
-    join guests g on g.id = s.guest_id
-    where h.balance < 0
-    order by (s.status <> 'confirmed') desc, s.arrival, r.number`)
-  const rows: DepositRow[] = result.rows.map((row) => {
-    const ageDays = row.first_paid
-      ? Math.max(0, nightsBetween(row.first_paid, hotel.businessDate))
-      : 0
-    const needsDecision = row.status !== 'confirmed'
-    return {
-      folioId: row.folio_id,
-      stayId: row.stay_id,
-      reservationId: row.reservation_id,
-      number: row.number,
-      guestName: `${row.first_name} ${row.last_name}`,
-      arrival: row.arrival,
-      status: row.status,
-      endedOn: row.ended_on,
-      held: toAmount(dec(row.balance).negated()),
-      paidBy: row.method
-        ? `${METHOD[row.method]}${row.not_confirmed ? ' · not confirmed' : ''}`
-        : 'Moved from another folio',
-      notConfirmed: row.not_confirmed,
-      ageDays,
-      needsDecision,
-    }
-  })
-  const sum = (list: DepositRow[]) => toAmount(list.reduce((s, r) => s.plus(r.held), dec('0')))
-  const filtered = input.segment === 'decision' ? rows.filter((r) => r.needsDecision) : rows
-  const start = (input.page - 1) * input.pageSize
-  void addDays
+    ), credit as (select * from held where held > 0)`
+  const segment = input.segment === 'decision' ? sql`where c.status <> 'confirmed'` : sql``
+  const [page, counted, totals] = await Promise.all([
+    db.execute<Row>(sql`${held}
+      select c.folio_id, c.stay_id, c.reservation_id, r.number, g.first_name, g.last_name,
+        c.arrival::text as arrival, c.status, r.ended_on_business_date::text as ended_on,
+        c.held::numeric(14,2)::text as held, coalesce(c.age, 0)::int as age,
+        (select p.method::text from payments p where p.folio_id = c.folio_id and p.direction = 'in'
+          and p.reverses_id is null order by p.created_at limit 1) as method,
+        exists (select 1 from payments p where p.folio_id = c.folio_id and p.method = 'bank_transfer'
+          and p.direction = 'in' and p.reverses_id is null
+          and not exists (select 1 from payment_confirmations x where x.payment_id = p.id)
+          and not exists (select 1 from payments v where v.reverses_id = p.id)) as not_confirmed
+      from credit c
+      join reservations r on r.id = c.reservation_id
+      join stays s on s.id = c.stay_id
+      join guests g on g.id = s.guest_id
+      ${segment}
+      order by (c.status <> 'confirmed') desc, c.arrival, r.number
+      limit ${input.pageSize} offset ${(input.page - 1) * input.pageSize}`),
+    db.execute<{ n: number }>(sql`${held} select count(*)::int as n from credit c ${segment}`),
+    db.execute<Stats>(sql`${held}
+      select coalesce(sum(held), 0)::numeric(14,2)::text as held, count(*)::int as count,
+        coalesce(sum(held) filter (where coalesce(age, 0) <= 30), 0)::numeric(14,2)::text as recent,
+        coalesce(sum(held) filter (where age > 30 and age <= 90), 0)::numeric(14,2)::text as aging,
+        coalesce(sum(held) filter (where age > 90), 0)::numeric(14,2)::text as old,
+        (count(*) filter (where status <> 'confirmed'))::int as decision
+      from credit`),
+  ])
+  const items: DepositRow[] = page.rows.map((row) => ({
+    folioId: row.folio_id,
+    stayId: row.stay_id,
+    reservationId: row.reservation_id,
+    number: row.number,
+    guestName: `${row.first_name} ${row.last_name}`,
+    arrival: row.arrival,
+    status: row.status,
+    endedOn: row.ended_on,
+    held: toAmount(row.held),
+    paidBy: row.method
+      ? `${METHOD[row.method]}${row.not_confirmed ? ' · not confirmed' : ''}`
+      : 'Moved from another folio',
+    notConfirmed: row.not_confirmed,
+    ageDays: row.age,
+    needsDecision: row.status !== 'confirmed',
+  }))
+  const t = totals.rows[0]
   return {
-    items: filtered.slice(start, start + input.pageSize),
+    items,
     page: input.page,
     pageSize: input.pageSize,
-    total: filtered.length,
+    total: counted.rows[0]?.n ?? 0,
     hotel: { id: hotel.id, name: hotel.name, businessDate: hotel.businessDate },
     stats: {
-      held: sum(rows),
-      count: rows.length,
-      recent: sum(rows.filter((r) => depositAgeBand(r.ageDays) === 'recent')),
-      aging: sum(rows.filter((r) => depositAgeBand(r.ageDays) === 'aging')),
-      old: sum(rows.filter((r) => depositAgeBand(r.ageDays) === 'old')),
-      needsDecision: rows.filter((r) => r.needsDecision).length,
+      held: toAmount(t?.held ?? '0'),
+      count: t?.count ?? 0,
+      recent: toAmount(t?.recent ?? '0'),
+      aging: toAmount(t?.aging ?? '0'),
+      old: toAmount(t?.old ?? '0'),
+      needsDecision: t?.decision ?? 0,
     },
     can: {
       refund: !hotel.archived && can(access, 'payment.take'),

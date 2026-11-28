@@ -336,9 +336,11 @@ export async function folioSummaries(
       .innerJoin(folioPostings, eq(folioPostings.id, postingTaxLines.postingId))
       .where(inArray(folioPostings.folioId, ids))
       .groupBy(folioPostings.folioId, postingTaxLines.name, postingTaxLines.kind),
+    // Where the transfer's payment posting is now (a move puts it on the other folio; the payment
+    // row keeps the folio it was taken on).
     db
       .select({
-        folioId: payments.folioId,
+        folioId: folioPostings.folioId,
         paymentId: payments.id,
         amount: payments.amountNgn,
         reference: payments.reference,
@@ -346,16 +348,19 @@ export async function folioSummaries(
         byMemberId: payments.byMemberId,
         businessDate: payments.businessDate,
       })
-      .from(payments)
+      .from(folioPostings)
+      .innerJoin(payments, eq(payments.id, folioPostings.paymentId))
       .leftJoin(paymentConfirmations, eq(paymentConfirmations.paymentId, payments.id))
       .where(
         and(
-          inArray(payments.folioId, ids),
+          inArray(folioPostings.folioId, ids),
+          eq(folioPostings.kind, 'payment'),
+          sql`not exists (select 1 from folio_postings r where r.reverses_id = ${folioPostings.id})`,
           eq(payments.method, 'bank_transfer'),
           eq(payments.direction, 'in'),
           isNull(payments.reversesId),
           isNull(paymentConfirmations.id),
-          sql`not exists (select 1 from ${payments} v where v.reverses_id = ${payments.id})`,
+          sql`not exists (select 1 from payments v where v.reverses_id = ${payments.id})`,
         ),
       )
       .orderBy(asc(payments.createdAt)),
