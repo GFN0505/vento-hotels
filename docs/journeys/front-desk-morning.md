@@ -4,7 +4,7 @@
 - **Who:** Chiamaka Eze, front desk agent (`front_desk`), Kora Victoria Island, morning shift 07:00–15:00. Tunde Bello (GM) approves one discount on the same PC with his PIN.
 - **Goal:** get every arrival into a ready room, settle every departure, and hand over a drawer that balances.
 - **Device:** front desk PC 1 (registered to Kora Victoria Island), A4 printer, a Moniepoint POS terminal on the counter, desk camera for ID scans.
-- **Stage:** 1 (front office). The AC fault, work order and OOO come from stage 2; settling to the city ledger touches the stage 5 city ledger (see Open questions).
+- **Stage:** 1 (front office). The AC fault, work order and OOO come from stage 2; settling to the city ledger is Stage 1 brick 12 (allocation, credit notes and e-invoicing are Stage 5).
 - **Screens:** 22 sign-in and manager PIN approval, 34 cash and deposits (open shift, blind count, matching queue), 30 arrivals/departures/in-house, 7 folio and check-out, 6 check-in and 60-second walk-in, 21 registration card, 31 front desk dialogs (room move, take payment), 13 work orders, 29 approvals inbox, 28 audit drawer.
 
 **Setting:** Wednesday 25 Nov 2026. Calendar date and business date are both 25 Nov 2026 (Ibrahim closed 24 Nov at 01:05). This is the same day as `room-attendant-shift.md` and `waiter-dinner-service.md`. Amounts marked * include tax lines; like the dinner walkthrough they use service charge 10% and, for illustration only, VAT 7.5% and Lagos consumption tax 5%. Tests read rates from configuration.
@@ -30,16 +30,16 @@
    - *Sees:* rows free for both nights light up; "Funmilayo Adebayo assigned to 408 · Undo".
    - *Behind the scenes:* the stay and room 408 are locked, 408 is checked free for 25 and 26 Nov, no inventory row changes; `stay.room_assigned`. About 5 seconds.
 
-4. **07:35 Departure from 502 (Acme Energy guest).**
-   - *Does:* clicks "Check out" on the Departures tab. Stay 22–25 Nov · 3 nights, Acme Corporate, room routed to Acme.
-   - *Sees:* Folio A (guest extras: Calabash dinners, laundry) ₦46,500.00 + tax lines = ₦56,962.50*. Folio B (Acme): 3 × ₦180,000.00 + tax lines = ₦661,500.00*. A city ledger panel: "Acme Energy Ltd · Balance ₦9,187,500.00 · Limit ₦15,000,000.00 · After this ₦9,849,000.00".
-   - *Behind the scenes:* postings grouped by business date, each with department and its VAT, consumption tax and service charge lines; balance derived from postings, never stored.
+4. **07:35 Departure of an Acme Energy guest (Mr Kayode Ajibola).**
+   - *Does:* Departures: "Kayode Ajibola · 4xx · Due out · ₦4,500.00 + ₦390,000.00 to Acme" → **Check out** (O). Stay 22–25 Nov · 3 nights, Deluxe King on Acme Energy B&B, routing Room nights to Acme Energy Ltd (from the booking).
+   - *Sees:* step **Room nights**: "3 nights to post: 22, 23, 24 Nov · ₦390,000.00 · to Folio B · Acme Energy Ltd". Step **Settle**: Folio A (his Minibar) ₦4,500.00; **Folio B · Acme Energy Ltd** ₦390,000.00 with **Settle to Acme Energy Ltd** already chosen and the credit line "Owes ₦4,420,000.00 · in house ₦0.00 · this stay ₦390,000.00 · ₦10,190,000.00 left of ₦15,000,000.00", and an optional **LPO number**.
+   - *Behind the scenes:* `checkOut.prepare` gives the preview: Acme's exposure is what it owes Kora Hospitality Ltd (two opening balances and KHL-000118, less the ₦2,000,000.00 received on 23 Nov), plus in-house charges on its other open company folios at every hotel (none yet: Mr Mensah hasn't arrived), plus this bill. Postings grouped by business date, each with its tax lines inside the all-in price; balances derived, never stored.
+   - *Note:* the walkthroughs' earlier Acme departure from 502 at 07:40, which Blessing turns for Mr Mensah ([room attendant's shift](room-attendant-shift.md)), isn't seeded: in the demo 502 is simply dirty.
 
 5. **Split settlement.**
-   - *Does:* Folio A: "POS terminal", ₦56,962.50, terminal reference from the slip. Folio B: clicks "Settle ₦661,500.00 to Acme Energy Ltd".
-   - *Sees:* both folios settled; the invoice PDF ready to email to Acme's accounts contact; the receipt ready for WhatsApp. 502 turns `vacant` + `dirty` (checked out 07:40).
-   - *Behind the scenes:* the credit limit check runs inside the settlement transaction. A city ledger invoice is created for Acme with 30-day terms. Audit events `payment.taken`, `folio.settled_to_city_ledger`, `stay.checked_out`. Housekeeping sees 502 as a departure with an early arrival tag.
-   - *Stage 1 (brick 10):* the POS part is built: Take payment, terminal and RRN, on her shift; check-out posts the room nights (until night audit), needs every folio at ₦0.00 and sets the room dirty. Settle to Acme, the invoice and the credit check are brick 12; the receipt to WhatsApp waits for a provider. Audit events `payment.taken`, `stay.checked_out`.
+   - *Does:* Folio A: **Take payment** inline, "POS terminal", ₦4,500.00, the RRN from the slip. Folio B: leaves **Settle to Acme Energy Ltd**, types LPO "ACM-PO-77120", then **Check out Room 4xx** (↵). Three clicks; two for a guest whose Folio A is already ₦0.00.
+   - *Sees:* "Kayode Ajibola checked out of 4xx · Invoice KHL-000119 to Acme Energy Ltd"; the last step offers **Print invoice** and **Print folio**. Folio B shows "Payment · City ledger · Acme Energy Ltd · Invoice KHL-000119". The A4 invoice: all-in lines with **Includes** service charge, VAT and consumption tax, Total due ₦390,000.00 with the amount in words, due 25 Dec 2026 · 30 days, Acme's TIN and billing address, the LPO, and "Pay by transfer · Zenith Bank … · Use reference KHL-000119". His room turns `vacant` + `dirty`.
+   - *Behind the scenes:* in brick 10's check-out transaction: the folios, then Acme's account row and Kora Hospitality Ltd's invoice counter are locked; the room nights post to Folio B; exposure is recomputed under the lock and checked against the limit; a `city_ledger` payment for the folio's balance (no shift, reference = the invoice number); invoice **KHL-000119** issued with its frozen snapshot and content hash, dated 25 Nov, due 25 Dec; folios settled, stay checked out. If anything fails nothing is saved and no number is used. Audit events `payment.taken`, `folio.settled_to_city_ledger`, `invoice.issued`, `stay.checked_out`; printing writes `invoice.printed` (a second print says "REPRINT · copy 2"). Within the limit this isn't an exception. Emailing the invoice to Acme and the receipt to WhatsApp wait for providers; today it's printed or downloaded.
 
 6. **10:15–10:25 AC fault in 503, room move.** (Stage 1; Stage 2 adds Blessing's fault report and the work order.)
    - *Does:* Tunde hears from maintenance that 503's AC compressor needs a part. On the Tape chart he clicks 503 → Put out of order, 25–27 Nov, reason AC.
@@ -63,7 +63,7 @@
 
 6e. **11:12 Mr Mensah extends.**
    - *Does:* drags the end of his bar on 502 to 30 Nov.
-   - *Sees:* "+₦441,000.00", "Room 502 is free both nights", Extend stay.
+   - *Sees:* "+₦360,000.00" (2 nights on Acme Energy, all-in), "Room 502 is free both nights", Extend stay.
    - *Behind the scenes:* brick 6's modify with room 502 locked; `reservation.modified`.
 
 6d. **11:20 Late cancellation.**
@@ -99,9 +99,8 @@
 
 11. **Folios and key.**
     - *Does:* confirms the routing that came with the corporate booking, takes ₦30,000.00 cash as a deposit for extras, has him sign the registration card (#21, printed at check-in) and hands key 502. (Stage 1: the card and signature are built; folios and the deposit come with brick 10, and no key is recorded until key cards after v1.)
-    - *Sees:* Folio A, Mr Daniel Mensah: extras (breakfast, Calabash, Pool bar, room service, laundry, minibar), ₦30,000.00 in credit. Folio B, Acme Energy Ltd: room at Acme Corporate, ₦180,000.00 per night, room only, "inclusive of VAT, Lagos consumption tax and 10% service charge".
-    - *Behind the scenes:* routing rule on the stay (`room` → Folio B). Cash deposit posted to Folio A on business date 25 Nov, on her shift. No room charge yet: night audit posts it. Audit events `folio.routing_set`, `payment.taken` (brick 10).
-    - *Stage 1 (brick 10):* she takes ₦30,000.00 cash as a deposit for extras on Folio A (on her shift); Folio B with a payer name and Room nights to B are built, routing to Acme comes with brick 12.
+    - *Sees:* Folio A, Mr Daniel Mensah: extras (breakfast, Calabash, Pool bar, room service, laundry, minibar), ₦30,000.00 in credit. **Folio B · Acme Energy Ltd** (once its first room night posts): room on Acme Energy, ₦180,000.00 per night, room only, incl. taxes and service charge; the header reads "Folio B pays: Room nights" and "Acme Energy Ltd · CL-0001 · Credit used ₦4,810,000.00 of ₦15,000,000.00" after Mr Ajibola's settlement.
+    - *Behind the scenes:* the stay's routing **Room nights to Acme Energy Ltd** came from Acme's Pays for when the reservation was booked with the account (brick 12); nothing to set at check-in. Folio B is created on first use and linked to the account. Cash deposit posted to Folio A on business date 25 Nov, on her shift. No room charge yet: night audit posts it. Audit event `payment.taken` (`folio.routing_set` only if someone changes the routing, with a reason while in house).
 
 11b. **Check out Mr Asante (brick 10).**
     - *Does:* Departures: "Kwame Asante · 405 · Balance ₦14,500.00" → **Check out** (O). The sheet lists "3 nights to post: 22, 23, 24 Nov · ₦450,000.00", then Settle: his ₦450,000.00 transfer of 24 Nov is amber, "Not confirmed in the bank yet". She clicks **Ask to confirm**; Tunde checks the Zenith app and confirms from his inbox with his PIN. She takes ₦14,500.00 by POS (RRN from the slip) inline, then **Check out Room 405**.
@@ -130,7 +129,11 @@
 - **Guest wants a night that's sold out:** "Sold out 12 Dec" on the Room type and Save; nothing changes.
 - **Waiver without a manager nearby:** she cancels now and sends the waiver to Tunde's inbox; the Penalty card shows "Waiver asked of Tunde Bello" until he answers, then "Waived · Approved by Tunde Bello".
 - **Wrong approver PIN:** "That PIN didn't match. 2 tries left." The tries count with the lock screen's; five lock his PIN for 15 minutes.
-- **Over the credit limit:** the settle button reads "Over Acme's limit by ₦…" and the same dialog asks for a GM or finance PIN.
+- **Over the credit limit:** the Settle step turns rose, "Over Acme Energy Ltd's ₦4,500,000.00 limit by ₦310,000.00 · owes ₦4,420,000.00 · this stay ₦390,000.00", and asks for a reason (Company confirmed payment, Long-standing account, Other) and **Ask for approval**: Tunde (or finance) enters his PIN on her screen (**Approve and check out**) or approves from his inbox. A GM checking out himself sees **Settle over the limit** with the reason only. Either way it's a "Credit limit exceeded" line in tomorrow's owner's report.
+- **Acme went over its limit while the sheet was open** (another hotel settled an Acme folio): the server's check decides: "Acme Energy Ltd went over its limit since you opened this. Add a reason and ask for approval."
+- **Company without credit, or archived:** the row says why ("Acme Energy Ltd has no credit. Take payment.") and she takes the payment on Folio B instead.
+- **Wrong check-out to Acme:** Tunde reverses it the same business date: the invoice is voided and keeps its number ("Invoice KHL-000119 to Acme Energy Ltd will be voided. It keeps its number."); the next one is KHL-000120. After that date it waits for credit notes (Stage 5).
+- **Trying to void the city ledger payment:** "This went to Acme Energy Ltd's city ledger. Reverse the check-out the same day, or ask finance."
 - **OOO would overbook:** "Executive King would be 1 room short on 26 Nov." before anything changes; nothing is saved.
 - **Room move to a dirty room:** dirty rooms are listed after ready ones with their status; moving to one is allowed.
 - **Guest asks for a better room type while the booked type has rooms:** Room move lists only the booked type; dropping on another type says "A Deluxe King room is free: assign one of those". An upgrade is offered only when the booked type is full; otherwise it's a Modify (a booking change, re-priced).
@@ -150,7 +153,7 @@
 `apps/web/e2e/journeys/front-desk-morning.spec.ts`
 - PIN sign-in lands on #30 with "Business date 25 Nov 2026"; audit has `member.signed_in_with_pin` with the device id.
 - Take payment is disabled until a shift is open; the opening float is stored.
-- Check-out of 502 splits across POS terminal (reference required) and city ledger; settlement checks Acme's credit limit and creates an invoice; over-limit needs approval.
+- Check-out of Mr Ajibola splits across POS terminal (RRN required) on Folio A and Settle to Acme on Folio B; settlement checks Acme's exposure against its limit under the account lock and issues KHL-000119 with no shift on the city ledger payment; over the limit needs a reason and an approval (never Chiamaka's own); two hotels settling Acme at once can't both pass over the limit (race); a reverse check-out voids the invoice and the next number follows (`apps/api/src/city-ledger/*.test.ts`, `apps/web/e2e/city-ledger.spec.ts`).
 - Room move records reason and before/after; 503 can't go OOO while occupied; once OOO it is removed from Executive King availability for 25–26 Nov (the work order link comes with Stage 2).
 - A room holds one booking per night (race test); out of order is refused while a booking is assigned and when a night would go short, and reduces rooms left on New reservation; assigning offers only the booked room type, and another type only as an upgrade when the booked type is full; an upgrade at the booked price over 12% needs Tunde's PIN; a booking from the chart can't start on a night the room isn't free; Mark clean works offline and syncs (`apps/api/src/rooms/*/*.test.ts`, `apps/api/src/reservations/assign/*.test.ts`, `apps/web/e2e/tape-chart.spec.ts`).
 - A phone booking locks and decrements Deluxe King for each night and stores plan price and terms; the last-room race books once; a discount over the limit is refused without an approval and booked with one (`apps/api/src/reservations/*.test.ts`, `apps/api/src/approvals/*.test.ts`, `apps/web/e2e/reservations.spec.ts`).
@@ -162,7 +165,7 @@
 - A transfer whose reference is on the imported statement is matched and passes check-out without a manager; nobody matches their own; a matched payment can't be voided (`apps/api/src/matching/*.test.ts`, `apps/web/e2e/matching.spec.ts`).
 - A charge stores its tax lines (net + lines + rounding = gross), Undo within 8 seconds, void with a reason, moves to Folio B; postings and payments can't be updated or deleted; a split of US$ cash and POS gives change in naira; a refund above ₦20,000.00 needs Tunde; Deposits held, penalties posted from deposits and forfeits; the shift's expected includes the payments (`apps/api/src/folios/*.test.ts`, `apps/api/src/deposits/*.test.ts`, `apps/web/e2e/folio.spec.ts`).
 - Check-in of a Ghanaian guest shows the foreign national fields; the passport number is masked in the UI and never returned in plain text.
-- Routing sends the room charge to the Acme folio and extras to the guest folio; no room charge exists before night audit.
+- Routing (Room nights, from Acme's Pays for at booking) sends the room charge to the Acme folio and extras to the guest folio; no room charge exists before night audit.
 - Blind count hides the expected amount until submission; a non-zero variance requires a reason.
 - No procedure returns expected figures for an open shift; a submitted count can't change (trigger); one shift not closed per drawer and per person (race); a difference needs a reason, above ₦5,000.00 an approval that Chiamaka can't give herself; foreign cash stores the rate (`apps/api/src/cash/**/*.test.ts`, `apps/web/e2e/cash.spec.ts`).
 - Offline: check-in of an assigned arrival queues and syncs; walk-in is disabled with its reason.
@@ -175,7 +178,7 @@
 - *Settled (rate plans spec):* a rate that includes breakfast (Acme's Deluxe King ₦130,000.00, plan `ACME-BB`) carries a **meal allocation** (₦18,000 per room per night) that night audit posts to food; the rest is rooms revenue.
 - The 502 departure needs a **second Acme guest**; the demo world names none. *Answered for Stage 1:* 503's guest is Mr Emeka Kalu, arriving 25 Nov, moved to 501 (brick 7 seed); brick 8 makes him in house 23–27 Nov (done).
 - *Settled (owner, 28 Nov 2026):* a guest can check in on a transfer not confirmed, but not check out until a GM, finance or the owner confirms it (brick 10); no key is recorded until key cards after v1.
-- Does Acme's credit check count charges already routed to Acme on open folios (Mr Mensah's stay), or only invoiced city ledger balances?
-- The city ledger is stage 5, but stage 1 check-out needs "settle to city ledger". Bring a basic city ledger account into stage 1?
+- *Settled (owner, 29 Nov 2026, city ledger spec question 1):* Acme's credit check counts what it owes with every company of the group **plus** in-house charges on its open company folios at every hotel (balances and nights slept not yet posted) plus this bill; over the limit needs a reason and a GM's, finance's or the owner's yes.
+- *Settled (owner, 29 Nov 2026, question 2):* a basic city ledger came into Stage 1 (brick 12): corporate accounts, settle to company at check-out with a numbered A4 invoice, receipts from bank lines and statements. E-invoicing, allocation and credit notes are Stage 5.
 - *Settled (brick 8):* the 60-second walk-in is measured from W to the toast, including the registration and the card's print request, excluding payment and the approver's wait.
 - *Settled (brick 8):* the ECOWAS visa exemption is a fixed option ("Not required · ECOWAS citizen"), offered to ECOWAS nationals only, from a list kept as data.

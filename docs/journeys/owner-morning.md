@@ -4,7 +4,7 @@
 - **Who:** Mrs Adaeze Okafor, owner (`owner`) of Kora Hotels Group. Tunde Bello (GM, Kora Victoria Island) receives her note.
 - **Goal:** in under 2 minutes, know how her four hotels did yesterday, look at anything unusual, ask about it, and check whether Acme Energy is paying.
 - **Device:** her own phone (mid-range Android, mobile data), WhatsApp, then the Vento web app signed in with password + 2FA (session remembered on this personal device).
-- **Stage:** 1 (owner's daily report). The bar void needs stage 3, city ledger ageing stage 5, group home stage 6 (see Open questions).
+- **Stage:** 1 (owner's daily report; corporate accounts with balances, ageing and statements in brick 12, the City ledger ageing report in brick 15). The bar void needs stage 3, group home stage 6 (see Open questions).
 - **Screens:** 20 owner's daily report and Leakage, 28 audit trail drawer, 45 receivables (city ledger), 15 city ledger ageing, 1 group executive home, 29 notifications.
 
 **Setting:** Thursday 26 Nov 2026, 07:00. Night audit closed business date 25 Nov at Kora Victoria Island at 01:31 (`night-audit.md`) and at Kora Abuja at 01:12. Everything in the report happened in `front-desk-morning.md`, `room-attendant-shift.md`, `waiter-dinner-service.md` and `night-audit.md`.
@@ -47,14 +47,14 @@
    - *Does:* taps "Mark reviewed".
 
 6. **07:03 Acme's balance.**
-   - *Does:* ⌘K on mobile (search) → "Acme".
-   - *Sees:* Acme Energy Ltd: balance ₦9,849,000.00 of ₦15,000,000.00 limit (66%), 30-day terms. Ageing: 0–30 days ₦6,129,000.00 · 31–60 days ₦3,720,000.00 · 61–90 ₦0.00 · 90+ ₦0.00. The 31–60 line is one invoice: "Opening balance · invoice from old system · 12 Oct 2026 · ₦3,720,000.00 · 45 days". Last payment: none since go-live. Sales contact and accounts contact.
-   - *Behind the scenes:* ageing from invoice dates, including opening balances imported at go-live (`going-live.md`) with their original dates. The 25 Nov settlement from 502 (₦661,500.00) is in 0–30, with the 2 Nov opening invoice (₦2,160,000.00) and Acme's invoices since go-live (₦3,307,500.00).
-   - *Does:* taps "Send statement" to Acme's accounts contact (email, PDF). Chooses to let Tunde chase by phone: adds a note on the account "Please call Acme about the October invoice."
+   - *Does:* opens **Corporate accounts** (Front office in the menu; ⌘K "Acme" comes with the command palette brick) → **Acme Energy Ltd**, with All hotels selected.
+   - *Sees:* the account page (#10): "Acme Energy Ltd · CL-0001 · TIN 10293847-0001 · RC 845512 · 30-day terms · Pays for room nights". **Balance ₦4,810,000.00** (₦4,420,000.00 before Mr Ajibola's KHL-000119 yesterday) · **Credit limit ₦15,000,000.00** with the meter and "₦10,190,000.00 left" · **Past terms ₦1,720,000.00** (rose) · Room nights this year. Ageing: 0–30 days ₦3,090,000.00 · 31–60 days ₦1,720,000.00 · 61–90 ₦0.00 · 90+ ₦0.00. Invoices: "Opening balance · VI/2610/0214 · 12 Oct 2026 · ₦3,720,000.00 · open ₦1,720,000.00 · Part paid · 15 days past terms", "Opening balance · VI/2611/0362 · 2 Nov 2026 · ₦2,160,000.00", KHL-000118 (Mr Okonkwo, ₦540,000.00) and KHL-000119 (Mr Ajibola, ₦390,000.00), each Open. Payments received: "23 Nov · Zenith ••••4471 · TRF FROM ACME ENERGY LTD CL-0001 · ₦2,000,000.00 · Kunle Ade · applied to VI/2610/0214". Contact: Olumide Bassey, phone, billing email and address.
+   - *Behind the scenes:* balance = invoices − receipts with Kora Hospitality Ltd, derived; receipts applied oldest first, so the ₦2,000,000.00 went to the 12 Oct opening balance; ageing from issue dates (opening balances keep their old dates, `going-live.md` step 7), past terms from due dates. If Kunle has already received Acme's ₦540,000.00 line of 24 Nov from Cash › Matching, the balance is ₦4,270,000.00 and the 12 Oct balance has ₦1,180,000.00 open: oldest first, whatever the transfer's narration says (choosing invoices is Stage 5).
+   - *Does:* taps **Statement** → Kora Hospitality Ltd, 1 Oct – 25 Nov 2026 → **Download PDF**, and forwards it to Acme's accounts contact from her own email (sending from Vento waits for an email provider). Asks Tunde by WhatsApp to call Acme about the October balance (notes on an account aren't in Stage 1).
 
 7. **07:04 Group home.**
    - *Does:* taps Home.
-   - *Sees:* group executive home (#1): all four properties side by side. Occupancy 71% at Kora Victoria Island and 73% at Kora Abuja, ADR, RevPAR, revenue by department, cash by entity (Kora Hospitality Ltd), city ledger total, and "Needs attention": "Acme Energy Ltd · ₦3,720,000.00 over 30 days", "Room 503 out of order until 27 Nov · AC compressor".
+   - *Sees:* group executive home (#1): all four properties side by side. Occupancy 71% at Kora Victoria Island and 73% at Kora Abuja, ADR, RevPAR, revenue by department, cash by entity (Kora Hospitality Ltd), city ledger total, and "Needs attention": "Acme Energy Ltd · ₦1,720,000.00 past terms", "Room 503 out of order until 27 Nov · AC compressor".
    - *Then:* taps the Kora Abuja row to see that hotel's day (its Home as its GM sees it), and **All hotels** in the banner to come back. The top-bar hotel switch offers the same: **All hotels** first, then each hotel.
    - *And:* every page now shows Kora Abuja until she chooses All hotels: Members lists its people with her and Kunle marked Whole group, and Devices says it has none yet. Each page names its scope above its title ("Kora Abuja", "All hotels", or "Whole group" on Permissions and limits).
    - *Behind the scenes:* group figures read from the closed business dates of each property, so a property still before its audit shows its last closed date with a label.
@@ -78,6 +78,13 @@ The audit events carry `exception` and `liveProperty`; brick 16 builds the repor
 - "Set aside as other income · ₦71,050.00 · Moniepoint · Calabash · 24 Nov · Tunde Bello · Reason: bar sale on the Calabash terminal before the POS module"; automatic terminal settlements aren't listed.
 - "Match undone · ₦150,000.00 transfer · Ngozi Okafor's deposit · matched automatically 25 Nov, unmatched by Kunle Ade · Reason: wrong account".
 - Tapping one opens Cash › Matching at that hotel.
+
+### City ledger exceptions (brick 12)
+- "Credit limit exceeded · Acme Energy Ltd · ₦390,000.00 from Room 4xx (Kayode Ajibola) · now ₦4,810,000.00 of ₦4,500,000.00 · Chiamaka Eze · Reason: company confirmed payment · Approved by Tunde Bello": every settlement over a limit, approved or by a GM or finance themselves.
+- "Setup changed · Acme Energy Ltd credit limit ₦15,000,000.00 → ₦4,500,000.00 · terms 30 days · Kunle Ade · Reason: …": every change of a limit or terms, up or down.
+- "Match undone · City ledger receipt · Acme Energy Ltd · ₦540,000.00 · Zenith ••••4471 · 24 Nov · Kunle Ade · Reason: wrong company" (the 8-second Undo isn't one).
+- "Check-out reversed · … · invoice KHL-000119 voided".
+- Settlements within the limit, invoices, receipts and prints aren't exceptions; overdue balances are the City ledger ageing report (brick 15).
 
 ## What can go wrong
 - **Report not sent:** if night audit hasn't finished at a property by the send time, she gets "Kora Victoria Island: night audit for 25 Nov not closed yet. Report will follow when it is." She never gets a report with half the numbers.
@@ -121,7 +128,7 @@ Staff named in exceptions never get a notification that they were named; their m
 - **One WhatsApp message per property or one for the group?** The ux-writing example is per property; Mrs Okafor already gets four messages, and a bigger group may want one.
 - **Send time:** right after each audit (Kora Victoria Island 01:31) or batched at a fixed morning time?
 - **Self-approved voids:** Femi rang and voided the bar bill himself. The F&B manager role needs no approver for a void after send. Should a void by the same person who rang the bill need a second person?
-- **Ageing basis:** by invoice date or by due date? For 30-day terms the 12 Oct invoice is 45 days old but 15 days overdue.
+- *Settled (brick 12):* **ageing basis:** buckets by issue date, and **Past terms** from the due date beside them: the 12 Oct opening balance is in 31–60 days and "15 days past terms".
 - **Notes vs resolution:** can the owner resolve an exception, or only comment? Who closes a note thread?
 - Is a **waived no-show** an exception? *Answer:* yes, "penalty waived" (Stage 1 brick 6). Is a **post-audit correction**? Neither is in DOMAIN's exception list.
 - ADR here excludes the day use from room nights but its revenue is in room revenue. Confirm whether day-use revenue counts in ADR.

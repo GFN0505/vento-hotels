@@ -4,7 +4,7 @@
 - **Who:** Mrs Adaeze Okafor (owner) sets up the group and handles money imports. Tunde Bello (GM, Kora Victoria Island) runs the rest. A Vento onboarding specialist helps through time-limited support access. Chiamaka Eze and Ibrahim Musa run the parallel day and the first audit.
 - **Goal:** move Kora Victoria Island off Excel and its old PMS in one week, with every room, guest, corporate balance and future booking (with its deposit) in Vento, and nothing double-booked or double-counted.
 - **Device:** Mrs Okafor's laptop and phone; Tunde's laptop; then the hotel's front desk PCs, POS tablets and housekeeping phones.
-- **Stage:** 1 (data import is in stage 1). Corporate accounts, city ledger and ledger opening balances belong to stages 4–5, POS devices to stage 3 (see Open questions). Kora Abuja and the other properties are not part of this walkthrough.
+- **Stage:** 1 (data import is in stage 1). Corporate accounts and city ledger opening balances are Stage 1 (brick 12 keeps them; brick 17 imports them); ledger opening balances belong to stage 5, POS devices to stage 3 (see Open questions). Kora Abuja and the other properties are not part of this walkthrough.
 - **Screens:** 19 onboarding, 24 sign in and accept invite, 25 settings (property, entities, members, devices), 26 permissions and limits, 27 taxes and payments setup, 33 rooms and rate plans, 23 data import, 41 merge duplicate guests, 22 shared device sign-in, 46 account and support access, 35 report viewer, 15 night audit, 28 audit log.
 
 **Setting:** Thursday 12 Nov to Monday 23 Nov 2026. Go-live is the night audit that closes business date 16 Nov 2026.
@@ -66,13 +66,15 @@
    - *Behind the scenes:* ID numbers encrypted on write. Duplicates are flagged on phone or email, never merged automatically. Each merge is an audit event and can be undone. The uploaded file and the raw rows are purged after the undo window (NDPA).
 
 6. **12:00 · Corporate accounts.**
-   - *Does:* imports 18 companies, including Acme Energy Ltd: credit limit ₦15,000,000.00, 30-day terms, Corporate rates at Kora Victoria Island: Executive King ₦180,000.00 room only, Deluxe King ₦130,000.00 including breakfast.
-   - *Sees:* all valid.
+   - *Does:* imports 18 corporate accounts, including Acme Energy Ltd: TIN 10293847-0001, RC 845512, billing address and accounts contact, Pays for room nights, credit limit ₦15,000,000.00, 30-day terms, and its linked plans at Kora Victoria Island: Acme Energy (Executive King ₦180,000.00 room only) and Acme Energy B&B (Deluxe King ₦130,000.00 including breakfast), all-in.
+   - *Sees:* all valid. Acme becomes **CL-0001** (account numbers are given in order and never reused); a row asking for credit without a TIN is an error ("Row 9: add Lumen Events Ltd's TIN before giving it credit").
+   - *Behind the scenes:* each row goes through brick 12's services (`corporate.create`, then `corporate.setCredit` for the limit and terms, then the plan links), with the same checks as the screens; the import screen itself is brick 17. Before go-live no reason is asked and no exception is raised.
+   - *Does, before go-live:* in **Settings › Companies** Kunle sets Kora Hospitality Ltd's **Invoice numbers**: prefix KHL, first number 118, continuing the old system ("Next invoice: KHL-000118"). It is fixed once the first invoice is issued.
 
 7. **14:00 · City ledger opening balances (owner only).**
    - *Does:* Mrs Okafor uploads 31 unpaid invoices for Kora Hospitality Ltd from the old system, as of 16 Nov.
    - *Sees:* preview total ₦29,610,000.00. Acme: 2 invoices, ₦14,400,000.00. She applies.
-   - *Behind the scenes:* posted as dated opening entries (source `opening_balance`) with the original invoice dates, so ageing is right from day one.
+   - *Behind the scenes:* each row (account number, company, old invoice number, date, **amount still outstanding**, never the invoice total) goes through `cityLedger.addOpeningBalance`: an invoice of kind opening with the old number ("VI/2610/0214") and its original date, so ageing is right from day one; no number from Vento's sequence, no tax lines (they were taxed on the old system's invoices), no hotel. Each carries the import job id so its undo can remove them while nothing depends on them. (The demo seed adds Acme's two through the same service, as set up by Kunle.)
 
 8. **16:40 · Undo a bad import.**
    - *Does:* she looks at Acme and knows they owe about ₦6M, not ₦14.4M. The old export had "invoice total" next to "outstanding" and the file used the wrong one. She opens the job → "Undo", reason "Used invoice totals instead of outstanding amounts".
@@ -120,7 +122,7 @@
 - **Ambiguous dates:** "03/04/2026" is rejected with "Use 25/11/2026 or 2026-11-25", never guessed.
 - **Money with float noise:** "125000.0000001" from Excel is an error; amounts are read from the cell text.
 - **Undo after 24 hours:** "Undo is no longer available (applied 13 Nov, 14:05). Post a correction instead." Finance or owner posts corrections.
-- **Undo blocked:** if a front desk agent had already settled against an imported Acme invoice, undo lists the blocking rows and does nothing.
+- **Undo blocked:** if finance had already received a company transfer that's applied to an imported Acme opening balance, undo lists the blocking rows and does nothing.
 - **Import while the desk is booking:** a front desk booking that takes the last Junior Suite during the import wins or loses under the same lock; the import never exceeds the limit.
 - **Unbalanced ledger opening file:** "Debits ₦… and credits ₦… don't match for Kora Hospitality Ltd. Put the difference on an account you choose." Nothing is applied.
 - **Device stolen during the week:** Tunde revokes it; its queued commands are rejected and listed for him.
@@ -173,5 +175,5 @@ If a hotel later closes, **Archive hotel** at the foot of its settings shows wha
 - Is there a **parallel-run comparison** screen, or does Tunde compare reports by hand?
 - Does the old PMS's **folio history** for in-house guests come across, or only balances?
 - Who in Vento's team does onboarding, and is it part of the subscription?
-- Stage 1 needs corporate accounts and city ledger opening balances to go live, but those modules are stages 4–5. Bring the minimum into stage 1?
+- *Settled (owner, 29 Nov 2026, brick 12):* Stage 1 needs corporate accounts and city ledger opening balances to go live, so the minimum came into Stage 1: corporate accounts with credit limits, opening balances as invoices of kind opening, numbered invoices, receipts from bank lines and statements (brick 12); their import screens are brick 17.
 - Which legacy PMS export formats are supported first (already an open question in DOMAIN).

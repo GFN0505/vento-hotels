@@ -1,8 +1,9 @@
 // The demo's statement files (spec: stage-1-payment-matching.md, "Demo seed"), dated from the seed's
 // business date D: the Zenith ••••4471 statement for D−3 to D−1 and the Moniepoint report for D−1
 // that Kunle imported at 08:30 on D, and the D statement the owner uploads, in Zenith's other export
-// layout (so the Columns step shows). Everything is made up; the card column holds masked numbers
-// only, to show they're never stored.
+// layout (so the Columns step shows). Brick 12 adds Acme Energy Ltd's two transfers to the imported
+// statement (D−2, received to its city ledger; D−1, left for the owner). Everything is made up; the
+// card column holds masked numbers only, to show they're never stored.
 import { addDays, type BankMapping, type TerminalMapping } from '@vento/shared'
 import { toCsv } from '../imports/csv.ts'
 import { writeXlsx } from '../imports/xlsx.ts'
@@ -30,13 +31,31 @@ export function zenithStatementCsv(D: string): string {
     [ddmmyyyy(addDays(D, -3)), 'SMS ALERT CHARGES', '', '40.00', '', '4,307,260.00'],
     [ddmmyyyy(addDays(D, -2)), 'TRF FROM BALOGUN T', '', '', '85,000.00', '4,392,260.00'],
     [ddmmyyyy(addDays(D, -2)), 'ELECTRONIC MONEY TRANSFER LEVY', '', '50.00', '', '4,392,210.00'],
+    // Brick 12: Acme's transfer, received to its city ledger by Kunle.
+    [
+      ddmmyyyy(addDays(D, -2)),
+      'TRF FROM ACME ENERGY LTD CL-0001',
+      '',
+      '',
+      '2,000,000.00',
+      '6,392,210.00',
+    ],
+    // Brick 12: left unmatched for the owner, suggested for Acme by its invoice number.
+    [
+      ddmmyyyy(addDays(D, -1)),
+      'ACME ENERGY LTD PYT KHL-000118',
+      '',
+      '',
+      '540,000.00',
+      '6,932,210.00',
+    ],
     [
       ddmmyyyy(addDays(D, -1)),
       'NIP FRM OKAFOR NGOZI C',
       SEED_REFERENCES.okafor,
       '',
       '150,000.00',
-      '4,542,210.00',
+      '7,082,210.00',
     ],
   ])
 }
@@ -106,7 +125,9 @@ export const MONIEPOINT_MAPPING: TerminalMapping = {
   successValues: ['Successful'],
 }
 
-// The file for the owner to upload: row 9 has a date that isn't real, row 10 is a debit.
+// The file for the owner to upload: row 9 has a date that isn't real, row 10 is a debit. Its balances
+// follow the imported statement's (brick 12's Acme lines included); its first row repeats the
+// statement's last, so it shows as a duplicate.
 export function zenithStatementXlsx(D: string): Buffer {
   const d = ddmmyyyy(D)
   const n = (value: string) => ({ number: value })
@@ -118,16 +139,16 @@ export function zenithStatementXlsx(D: string): Buffer {
       `NIP FRM OKAFOR NGOZI C ${SEED_REFERENCES.okafor}`,
       '',
       n('150000.00'),
-      n('4542210.00'),
+      n('7082210.00'),
     ],
-    [d, d, `NIP FRM KWAME ASANTE ${SEED_REFERENCES.asante}`, '', n('450000.00'), n('4992210.00')],
-    [d, d, 'LUMIERE SARL INV 2611', '', n('200000.00'), n('5192210.00')],
-    [d, d, 'LUMIERE SARL INV 2611 BAL', '', n('100000.00'), n('5292210.00')],
-    [d, d, 'MONIEPOINT SETTLEMENT 2MPT4471', '', n('183650.00'), n('5475860.00')],
-    [d, d, 'MONIEPOINT SETTLEMENT 2MPT4472', '', n('70950.00'), n('5546810.00')],
-    [d, d, 'TRF FROM EKO CATERING', '', n('45000.00'), n('5591810.00')],
-    ['31/11/2026', '31/11/2026', 'TRF FROM GREENFIELD EVENTS', '', n('12000.00'), n('5603810.00')],
-    [d, d, 'SMS ALERT CHARGES', n('40.00'), '', n('5603770.00')],
+    [d, d, `NIP FRM KWAME ASANTE ${SEED_REFERENCES.asante}`, '', n('450000.00'), n('7532210.00')],
+    [d, d, 'LUMIERE SARL INV 2611', '', n('200000.00'), n('7732210.00')],
+    [d, d, 'LUMIERE SARL INV 2611 BAL', '', n('100000.00'), n('7832210.00')],
+    [d, d, 'MONIEPOINT SETTLEMENT 2MPT4471', '', n('183650.00'), n('8015860.00')],
+    [d, d, 'MONIEPOINT SETTLEMENT 2MPT4472', '', n('70950.00'), n('8086810.00')],
+    [d, d, 'TRF FROM EKO CATERING', '', n('45000.00'), n('8131810.00')],
+    ['31/11/2026', '31/11/2026', 'TRF FROM GREENFIELD EVENTS', '', n('12000.00'), n('8143810.00')],
+    [d, d, 'SMS ALERT CHARGES', n('40.00'), '', n('8143770.00')],
   ])
 }
 

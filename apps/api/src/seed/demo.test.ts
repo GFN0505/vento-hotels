@@ -1,8 +1,11 @@
 // The demo seed loads a working group: people can sign in and see exactly what their role allows.
 import type {
+  AccountDetail,
+  AccountList,
   AgedItem,
   AuditEventView,
   CheckInPrepare,
+  CheckOutPrep,
   DepositsList,
   DeskPaymentView,
   Entity,
@@ -12,6 +15,7 @@ import type {
   HomeSummary,
   ImportJobView,
   ImportSources,
+  InvoiceData,
   MatchingSummary,
   MemberView,
   MyShift,
@@ -32,6 +36,7 @@ import type {
 import { addDays, calendarDateIn, formatRateDate, newId } from '@vento/shared'
 import { eq, sql } from 'drizzle-orm'
 import { afterAll, describe, expect, it } from 'vitest'
+import { contentHashOf } from '../city-ledger/invoices.ts'
 import { organizations } from '../db/schema/auth.ts'
 import { switchFeature } from '../features/switches.ts'
 import { createTestApp } from '../test/harness.ts'
@@ -880,20 +885,21 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       where p.organization_id = ${orgId}
       group by p.id having p.net + coalesce(sum(l.amount), 0) + p.rounding <> p.gross`)
     expect(off.rows).toEqual([])
-    // No payment without a shift except transfer refunds; references unique.
+    // No payment without a shift except transfer refunds and city ledger settlements (brick 12: no
+    // money moves at the desk); references unique.
     const shiftless = await t.db.execute(sql`
       select id from payments where organization_id = ${orgId} and shift_id is null
-        and not (method = 'bank_transfer' and direction = 'out')`)
+        and not (method = 'bank_transfer' and direction = 'out') and method <> 'city_ledger'`)
     expect(shiftless.rows).toEqual([])
     const twice = await t.db.execute(sql`
       select reference from payments where organization_id = ${orgId} and reference is not null
         and direction = 'in' and reverses_id is null group by method, pos_terminal_id, reference
         having count(*) > 1`)
     expect(twice.rows).toEqual([])
-    // Room nights: only Mr Okeke's, posted at his check-out.
+    // Room nights: only Mr Okeke's one and Mr Okonkwo's three (brick 12), posted at check-out.
     const nights = await t.db.execute<{ n: number }>(sql`
       select count(*)::int as n from room_night_charges where organization_id = ${orgId}`)
-    expect(nights.rows[0]?.n).toBe(1)
+    expect(nights.rows[0]?.n).toBe(4)
     // The void and the refund carry their exceptions.
     const exceptions = await t.db.execute<{ exception: string }>(sql`
       select after->>'exception' as exception from audit_events
@@ -951,7 +957,8 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     const vi = hotels.data.items.find((h) => h.name === 'Kora Victoria Island')?.id ?? ''
     const ikeja = hotels.data.items.find((h) => h.name === 'Kora Ikeja GRA')?.id ?? ''
     const summary = await t.rpc<MatchingSummary>(kunle, 'matching/summary', { propertyId: vi })
-    expect(summary.data).toMatchObject({ linesToMatch: 3, matchedToday: 2, neverImported: false })
+    // Brick 12 adds Acme's D−1 line, left for the owner (its D−2 line was received to the ledger).
+    expect(summary.data).toMatchObject({ linesToMatch: 4, matchedToday: 2, neverImported: false })
     const aged = await t.rpc<{ items: AgedItem[] }>(tunde, 'matching/aged', { propertyId: vi })
     expect(aged.data.items.map((item) => item.words)).toContain(
       `Bank line not matched · Zenith ••••4471 · ₦92,000.00 from A.B. TRADING · ${formatRateDate(addDays(D, -3), false)} · 3 days`,
@@ -1022,5 +1029,210 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       select 1 from import_rows where organization_id = ${orgId} and raw::text like '%******%'
       union all select 1 from statement_lines where organization_id = ${orgId} and narration like '%******%'`)
     expect(cards.rows).toEqual([])
+  })
+  // --- Brick 12: corporate accounts and the city ledger ------------------------------------------
+
+  const orgIdOf = async () => {
+    const [org] = await t.db
+      .select({ id: organizations.id })
+      .from(organizations)
+      .where(eq(organizations.slug, options.slug))
+    return org?.id ?? ''
+  }
+  const viOf = async (cookie: string) => {
+    const hotels = await t.rpc<{ items: Property[] }>(cookie, 'properties/list', {})
+    return hotels.data.items.find((h) => h.name === 'Kora Victoria Island')?.id ?? ''
+  }
+  const accountsFor = (cookie: string, input: Record<string, unknown> = {}) =>
+    t.rpc<AccountList>(cookie, 'corporate/list', { pageSize: 100, ...input })
+
+  it('gives Acme its balance, ageing and past terms with Kora Hospitality Ltd, Halden over its limit', async () => {
+    const kunle = await signInAs(`kunle@kora-${run}.example`)
+    const list = await accountsFor(kunle)
+    expect(list.data.items.map((row) => [row.number, row.name])).toEqual(
+      expect.arrayContaining([
+        ['CL-0001', 'Acme Energy Ltd'],
+        ['CL-0002', 'Halden Oil Services'],
+        ['CL-0003', 'Brightwater Capital Ltd'],
+      ]),
+    )
+    const byName = (name: string) => list.data.items.find((row) => row.name === name)
+    const acme = await t.rpc<AccountDetail>(kunle, 'corporate/get', {
+      accountId: byName('Acme Energy Ltd')?.id,
+    })
+    expect(acme.data).toMatchObject({
+      tin: '10293847-0001',
+      rcNumber: 'RC 845512',
+      contactName: 'Olumide Bassey',
+      billingEmail: 'accounts@acme-energy.example',
+      paysFor: 'room_nights',
+      creditLimit: '15000000.00',
+      paymentTermsDays: 30,
+    })
+    expect(acme.data.companies.map((c) => [c.name, c.balance])).toEqual([
+      ['Kora Hospitality Ltd', '4420000.00'],
+    ])
+    expect(acme.data.companies[0]?.ageing).toMatchObject({
+      d0_30: '2700000.00',
+      d31_60: '1720000.00',
+      d61_90: '0.00',
+      d90: '0.00',
+      pastTerms: '1720000.00',
+      total: '4420000.00',
+    })
+    expect(acme.data.rates.map((rate) => rate.planName).sort()).toEqual([
+      'Acme Energy',
+      'Acme Energy B&B',
+    ])
+    expect(byName('Halden Oil Services')).toMatchObject({
+      credit: { status: 'over', limit: '10000000.00' },
+      figures: {
+        balance: '13450000.00',
+        ageing: {
+          d0_30: '4200000.00',
+          d31_60: '3850000.00',
+          d61_90: '1900000.00',
+          d90: '3500000.00',
+        },
+      },
+    })
+    expect(byName('Brightwater Capital Ltd')).toMatchObject({
+      credit: { limit: '5000000.00' },
+      figures: { balance: '0.00' },
+    })
+    // Tunde works only at Victoria Island: Halden is Kora Port Harcourt's client.
+    const tunde = await signInAs(`tunde@kora-${run}.example`)
+    const atVi = await accountsFor(tunde, { propertyId: await viOf(tunde) })
+    expect(atVi.data.items.map((row) => row.name)).toContain('Acme Energy Ltd')
+    expect(atVi.data.items.map((row) => row.name)).not.toContain('Halden Oil Services')
+  })
+
+  it('issues KHL-000118 to Acme at Mr Okonkwo’s check-out, frozen by its hash; the next is KHL-000119', async () => {
+    const orgId = await orgIdOf()
+    const D = calendarDateIn('Africa/Lagos')
+    const invoices = await t.db.execute<{
+      number_text: string
+      issue_date: string
+      amount: string
+      snapshot: InvoiceData
+      content_hash: string
+    }>(sql`
+      select number_text, issue_date::text, amount::text, snapshot, content_hash
+      from city_ledger_invoices where organization_id = ${orgId} and kind = 'stay'`)
+    expect(invoices.rows.map((row) => [row.number_text, row.issue_date, row.amount])).toEqual([
+      ['KHL-000118', addDays(D, -6), '540000.00'],
+    ])
+    const issued = invoices.rows[0]
+    expect(issued && contentHashOf(issued.snapshot)).toBe(issued?.content_hash)
+    expect(JSON.stringify(issued?.snapshot)).toContain('Chinedu Okonkwo')
+    const owner = await signInAs(`adaeze@${options.emailDomain}`)
+    const companies = await t.rpc<{ items: Entity[] }>(owner, 'entities/list', {})
+    expect(
+      companies.data.items.map((c) => [
+        c.name,
+        c.invoiceNumbering?.next,
+        c.invoiceNumbering?.fixed,
+      ]),
+    ).toEqual([
+      ['Kora Hospitality Ltd', 'KHL-000119', true],
+      ['Kora Hotels Abuja Ltd', 'KHA-000001', false],
+      ['Kora PH Ltd', 'KPH-000001', false],
+    ])
+    // City ledger settlements move no money at the desk: never on a shift.
+    const onShift = await t.db.execute<{ shifted: number; all: number }>(sql`
+      select count(*) filter (where shift_id is not null)::int as shifted, count(*)::int as all
+      from payments where organization_id = ${orgId} and method = 'city_ledger'`)
+    expect(onShift.rows[0]).toEqual({ shifted: 0, all: 1 })
+  })
+
+  it('receives the D−2 Acme transfer to the city ledger and leaves the D−1 line suggested for Acme', async () => {
+    const orgId = await orgIdOf()
+    const kunle = await signInAs(`kunle@kora-${run}.example`)
+    const vi = await viOf(kunle)
+    const lines = await t.rpc<Page<StatementLineView>>(kunle, 'matching/lines/list', {
+      propertyId: vi,
+    })
+    const left = lines.data.items.find(
+      (line) => line.narration === 'ACME ENERGY LTD PYT KHL-000118',
+    )
+    expect(left).toMatchObject({
+      status: 'unmatched',
+      amount: '540000.00',
+      cityLedger: { name: 'Acme Energy Ltd', number: 'CL-0001', reason: 'invoice_number' },
+      canReceive: true,
+    })
+    const received = await t.db.execute<{ status: string; amount: string; by_name: string }>(sql`
+      select l.status, r.amount::text, r.by_name from statement_lines l
+      join city_ledger_receipts r on r.statement_line_id = l.id
+      where l.organization_id = ${orgId} and l.narration = 'TRF FROM ACME ENERGY LTD CL-0001'`)
+    expect(received.rows).toEqual([
+      { status: 'matched', amount: '2000000.00', by_name: 'Kunle Ade' },
+    ])
+  })
+
+  it('bills Mr Ajibola’s and Mr Mensah’s room nights to Acme, guaranteed by the company', async () => {
+    const orgId = await orgIdOf()
+    const billed = await t.db.execute<{
+      name: string
+      routing: string
+      guarantee: string
+      account: string | null
+      status: string
+    }>(sql`
+      select g.first_name || ' ' || g.last_name as name, s.routing, r.guarantee, a.name as account,
+        s.status from stays s
+      join reservations r on r.id = s.reservation_id
+      join guests g on g.id = s.guest_id
+      left join corporate_accounts a on a.id = s.bill_to_account_id
+      where s.organization_id = ${orgId}
+        and g.first_name || ' ' || g.last_name in ('Kayode Ajibola', 'Daniel Mensah', 'Chinedu Okonkwo')
+      order by g.last_name`)
+    expect(billed.rows).toEqual([
+      {
+        name: 'Kayode Ajibola',
+        routing: 'room_nights',
+        guarantee: 'company',
+        account: 'Acme Energy Ltd',
+        status: 'checked_in',
+      },
+      {
+        name: 'Daniel Mensah',
+        routing: 'room_nights',
+        guarantee: 'company',
+        account: 'Acme Energy Ltd',
+        status: 'confirmed',
+      },
+      {
+        name: 'Chinedu Okonkwo',
+        routing: 'room_nights',
+        guarantee: 'company',
+        account: 'Acme Energy Ltd',
+        status: 'checked_out',
+      },
+    ])
+    // Due out today: the minibar on Folio A, his three nights to Folio B, settled to Acme.
+    const chiamaka = await signInAs(`chiamaka@kora-${run}.example`)
+    const vi = await viOf(chiamaka)
+    const departures = await t.rpc<FrontDeskList>(chiamaka, 'frontDesk/list', {
+      propertyId: vi,
+      tab: 'departures',
+    })
+    const ajibola = departures.data.items.find((row) => row.guestName === 'Kayode Ajibola')
+    const prep = await t.rpc<CheckOutPrep>(chiamaka, 'checkOut/prepare', {
+      stayId: ajibola?.stayId,
+    })
+    expect(prep.data.nightsTotal).toBe('390000.00')
+    expect(
+      prep.data.folios.map((f) => [f.letter, f.balance, f.cityLedger?.available ?? null]),
+    ).toEqual([
+      ['A', '4500.00', null],
+      ['B', '390000.00', true],
+    ])
+    // Mrs Dubois' Folio B stays a named payer, not an account.
+    const dubois = await t.db.execute<{ payer_name: string; account: string | null }>(sql`
+      select f.payer_name, f.corporate_account_id::text as account from folios f
+      join stays s on s.id = f.stay_id join guests g on g.id = s.guest_id
+      where f.organization_id = ${orgId} and g.last_name = 'Dubois' and f.letter = 'B'`)
+    expect(dubois.rows).toEqual([{ payer_name: 'Lumière SARL', account: null }])
   })
 })

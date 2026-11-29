@@ -53,8 +53,8 @@ Calendar date is **Thu 26 Nov 2026**, 00:30. Business date is still **Wed 25 Nov
 
 9. **01:00 Run audit: post room and tax charges.**
    - *Does:* all checks green. Clicks "Run audit for 25 Nov 2026".
-   - *Sees:* progress "Posting room charges · 40 of 85". 85 occupied rooms, 1 out of order (503, AC fault), 119 available. Mr Mensah in 502: ₦180,000.00 to the Acme folio with VAT, Lagos consumption tax and service charge lines. The Okoros in 302: ₦102,000.00 with the same tax lines on their own folio.
-   - *Behind the scenes:* a pg-boss job per step. Each room charge carries a unique key (one unreversed charge per stay night, decision 0033), so a retry never posts twice. *Until brick 13, room nights post at check-out; the audit then posts each night once through the same function.* Tax lines stored with rate, base and amount from the configuration in force on 25 Nov. Day use in 304 counts in revenue but not in room nights.
+   - *Sees:* progress "Posting room charges · 40 of 85". 85 occupied rooms, 1 out of order (503, AC fault), 119 available. Mr Mensah in 502: ₦180,000.00 (all-in) to the Acme folio (Folio B · Acme Energy Ltd, by the stay's routing Room nights) with the VAT, Lagos consumption tax and service charge inside it as lines. The Okoros in 302: ₦102,000.00 with the same tax lines on their own folio.
+   - *Behind the scenes:* a pg-boss job per step. Each room charge carries a unique key (one unreversed charge per stay night, decision 0033), so a retry never posts twice. *Until brick 13, room nights post at check-out; the audit then posts each night once through the same function.* Each night goes to the folio the stay's routing names (brick 12: `room_nights` or `everything` send room nights and their meal allocation to Folio B, the company folio for a stay billed to a corporate account). Settled folios, company folios included, close with the date. Tax lines stored with rate, base and amount from the configuration in force on 25 Nov. Day use in 304 counts in revenue but not in room nights.
 
 10. **01:07 The internet goes down.**
     - *Does:* nothing he can do on the server side. The offline banner appears.

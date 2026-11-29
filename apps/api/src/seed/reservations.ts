@@ -1,7 +1,8 @@
 // The demo group's reservations (spec: stage-1-availability-and-reservations.md, "Demo seed"),
 // booked through the booking service with its locks, by Chiamaka Eze, Sade Bakare and Tunde Bello
 // on earlier business dates. Dates are relative to the seed's business date D:
-// - Mr Daniel Mensah, VI-…-0482, Executive King on Acme Energy, D → D+3 (golden thread hop 1);
+// - Mr Daniel Mensah, VI-…-0482, Executive King on Acme Energy for Acme Energy Ltd, D → D+3
+//   (golden thread hop 1);
 // - 24 arrivals at Kora Victoria Island on D (26 with the changes seed's two);
 // - Junior Suite 7 of 8 booked on D+15 and 8 of 8 on D+16 (the Adeyemi–Nwosu wedding);
 // - Deluxe King 45 of 48 on D+16;
@@ -101,6 +102,7 @@ type Planned = {
   source?: DeskSource
   notes?: string
   guest?: CreateInput['guest']
+  corporateAccountId?: string
 }
 
 export type ReservationSeedContext = {
@@ -108,6 +110,8 @@ export type ReservationSeedContext = {
   businessDate: string
   hotels: { vi: string; ikeja: string }
   people: { chiamaka: Person; sade: Person; tunde: Person }
+  // Acme Energy Ltd (brick 12), set up before the bookings: Mr Mensah's plan is Acme's.
+  acmeId: string
 }
 
 export async function accessFor(
@@ -237,6 +241,7 @@ export async function seedReservations(tx: Tx, context: ReservationSeedContext) 
       guest: guest.choice,
       source: planned.source ?? random.pick(SOURCES),
       notes: planned.notes,
+      ...(planned.corporateAccountId ? { corporateAccountId: planned.corporateAccountId } : {}),
       stays: [{ ...planned.stay, quoteHash: 'seed' }],
     }
     const time = `${String(random.int(8, 21)).padStart(2, '0')}:${String(random.int(0, 59)).padStart(2, '0')}`
@@ -288,35 +293,34 @@ export async function seedReservations(tx: Tx, context: ReservationSeedContext) 
     children: 0,
   })
 
-  // Mr Daniel Mensah first, on Acme's corporate rate, numbered 0482 in his booking month.
+  // Mr Daniel Mensah first, on Acme's corporate rate, numbered 0482 in his booking month: booked for
+  // Acme Energy Ltd, so guaranteed by the company with room nights billed to it (brick 12).
   await tx.insert(reservationCounters).values({
     organizationId: context.organizationId,
     propertyId: vi,
     period: periodOf(addDays(D, -7)),
     last: 481,
   })
-  await place(
-    {
-      propertyId: vi,
-      person: tunde,
-      stay: stayOn('EXK', 'ACME', D, 3),
-      bookedOn: addDays(D, -7),
-      source: 'email',
-      notes: 'Quiet room',
-      guest: {
-        kind: 'new',
-        fields: {
-          title: 'Mr',
-          firstName: 'Daniel',
-          lastName: 'Mensah',
-          phone: '+233244123456',
-          email: 'daniel.mensah@acme-energy.example',
-          nationality: 'GH',
-        },
+  await place({
+    propertyId: vi,
+    person: tunde,
+    stay: stayOn('EXK', 'ACME', D, 3),
+    bookedOn: addDays(D, -7),
+    source: 'email',
+    notes: 'Quiet room',
+    corporateAccountId: context.acmeId,
+    guest: {
+      kind: 'new',
+      fields: {
+        title: 'Mr',
+        firstName: 'Daniel',
+        lastName: 'Mensah',
+        phone: '+233244123456',
+        email: 'daniel.mensah@acme-energy.example',
+        nationality: 'GH',
       },
     },
-    { allowCorporate: true },
-  )
+  })
 
   // The Adeyemi–Nwosu wedding: Junior Suite 7 of 8 on D+15, 8 of 8 on D+16.
   const wedding = 'Adeyemi–Nwosu wedding'
