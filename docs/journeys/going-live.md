@@ -106,7 +106,7 @@
 
 14. **Tue 17 – Mon 23 Nov · First-week check-ins.**
     - *Does:* Tunde and the specialist talk for 15 minutes each morning.
-    - Day 1: 14 transfers waiting in the matching queue; they show Tunde how to match against the bank statement.
+    - Day 1: 14 transfers waiting in the matching queue; they import the first Zenith statement together, see 11 matched automatically and accept the other 3.
     - Day 2: Chiamaka didn't know where to post laundry; ⌘K "Post charge" answers it.
     - Day 3 (Thu 19 Nov): support access expires at 10:21; Mrs Okafor extends it by 3 days.
     - Day 7: deposits held report matches the old PMS's last list; Tunde ticks the last item on the setup checklist.

@@ -54,7 +54,7 @@ Cancellation policy and deposit rule (illustrative, set on the rate plan): depos
    - *Does:* Chiamaka opens her arrival, checks the passport against the uploaded photo, prints the registration card with the foreign national section, Sarah signs it. Key issued.
    - *Sees (Chiamaka):* everything pre-filled; the deposit already on the reservation; balance due ₦504,000.00 to settle by departure (4 nights ₦672,000.00 − deposit).
    - *Behind the scenes:* reservation `confirmed → checked_in`; room 404 `occupied`; the deposit is already a payment on her Folio A, so nothing moves. No further authorisation taken (see Open questions). Audit events for check-in and key issued.
-   - *Stage 1 (brick 10):* a deposit paid by transfer at the desk lands on the booking's Folio A when it is taken and shows "Not confirmed" until a manager confirms it reached the account; she can check in on it, not check out.
+   - *Stage 1 (brick 10):* a deposit paid by transfer at the desk lands on the booking's Folio A when it is taken and shows "Not confirmed" until a manager confirms it reached the account; she can check in on it, not check out. *Stage 1 (brick 11):* once finance imports the statement, the deposit reads "Matched · Zenith ••••4471" and counts as confirmed.
 
 8. **Requests: towels and late check-out (Thu 10 Dec, 08:15).**
    - *Does:* in the guest app, **Requests → Extra towels**, then **Late check-out → 15:00 on Sun 13 Dec**.

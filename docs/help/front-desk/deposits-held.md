@@ -4,7 +4,7 @@
 
 ## Read it
 - **Held** is the total, with how many bookings; then how much is 0–30 days, 31–90 days and over 90 days old (from the first payment).
-- Each row shows the booking, the guest, the arrival (or "cancelled", "no-show"), what's held, how it was paid ("Transfer · not confirmed") and its age.
+- Each row shows the booking, the guest, the arrival (or "cancelled", "no-show"), what's held, how it was paid ("Transfer · not confirmed", or "Transfer · matched" once the bank statement shows it) and its age.
 - **Needs a decision** shows only cancelled and no-show bookings.
 
 An upcoming booking's deposit applies itself at check-in: **Open** shows its folio.

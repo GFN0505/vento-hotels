@@ -4,7 +4,7 @@ A guest leaves when every one of their folios is at ₦0.00. Open **Front desk �
 
 ## The check-out sheet
 1. **Room nights:** the nights that post now ("3 nights to post: 22, 23, 24 Nov · ₦450,000.00"), until night audit posts them each night. Leaving early? It says which nights are released, and any late-change penalty from the booking's terms.
-2. **Settle:** each folio's balance once the nights are on it. **Take payment** right there for what's owed; **Refund the credit** if the guest paid too much (or move it to the other folio). A bank transfer that isn't confirmed yet shows in amber with **Ask to confirm**: a GM, finance or the owner checks the bank app and confirms it, from their phone or with their PIN at your desk.
+2. **Settle:** each folio's balance once the nights are on it. **Take payment** right there for what's owed; **Refund the credit** if the guest paid too much (or move it to the other folio). A bank transfer that isn't confirmed yet shows in amber with **Ask to confirm**: a GM, finance or the owner checks the bank app and confirms it, from their phone or with their PIN at your desk. A transfer already matched to the bank statement ("Matched · Zenith ••••4471 · 25 Nov") needs nobody.
 3. **Check out Room 405** (Enter). The toast says "Kwame Asante checked out of 405", the room turns dirty for housekeeping, the folios are settled and he moves to **Checked out today**. **Print folio** prints the A4 Guest folio for him.
 
 A guest whose folios are already settled takes two clicks.

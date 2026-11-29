@@ -13,6 +13,10 @@ export function useCashTabs() {
     ...(me.can('payment.take') || me.can('leakage.view') || me.can('reservation.manage')
       ? [{ to: '/cash/deposits' as const, label: 'Deposits held' }]
       : []),
+    // Brick 11: GMs, finance and the owner.
+    ...(me.can('payment.match') || me.can('leakage.view')
+      ? [{ to: '/cash/matching' as const, label: 'Matching' }]
+      : []),
   ]
 }
 

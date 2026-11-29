@@ -22,6 +22,7 @@ import { BankAccountSheet } from './bank-account-sheet'
 import { DrawerSheet } from './drawer-sheet'
 import { DrawersCard } from './drawers-card'
 import { FinanceLoadError } from './load-error'
+import { MatchingCard } from './matching-card'
 import { MethodsCard } from './methods-card'
 import { TAXES_OFFLINE } from './taxes-page'
 import { TerminalSheet } from './terminal-sheet'
@@ -138,6 +139,7 @@ function HotelPayments({ propertyId }: { propertyId: string }) {
         onOpen={(drawer) => setSheet({ kind: 'drawer', drawer })}
         onAdd={() => setSheet({ kind: 'drawer' })}
       />
+      <MatchingCard propertyId={setup.property.id} canWrite={online && !setup.property.archived} />
       {sheet?.kind === 'account' ? (
         <BankAccountSheet
           setup={setup}

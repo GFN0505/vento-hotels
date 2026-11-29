@@ -203,13 +203,13 @@ export function PostingRow({
             <span className="min-w-0 break-words font-medium">
               {payment ? paymentLine(payment) : posting.description}
             </span>
-            {payment?.transfer && !payment.voided ? (
+            {/* Not confirmed → Confirmed by a person · not matched yet → Matched (brick 11). */}
+            {payment?.match && !payment.voided ? (
+              <StatusBadge tone="emerald">{payment.match.words}</StatusBadge>
+            ) : payment?.transfer && !payment.voided ? (
               payment.transfer.confirmed ? (
-                <StatusBadge tone="emerald">
-                  Confirmed by {payment.transfer.byName}
-                  {payment.transfer.at
-                    ? ` · ${new Date(payment.transfer.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Lagos' })}`
-                    : ''}
+                <StatusBadge tone="slate">
+                  Confirmed by {payment.transfer.byName} · not matched yet
                 </StatusBadge>
               ) : (
                 <StatusBadge tone="amber">Not confirmed</StatusBadge>

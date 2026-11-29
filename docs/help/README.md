@@ -61,5 +61,9 @@ docs/help/
 | [Take a payment](front-desk/take-a-payment.md) | `front-desk-morning.md` steps 5, 9 and 11, `guest-stay.md` step 7 | written |
 | [Check out a guest](front-desk/check-out-a-guest.md) | `front-desk-morning.md` steps 4, 5 and 11b | written |
 | [Deposits held](front-desk/deposits-held.md) | `night-audit.md` step 3, `guest-stay.md` | written |
+| [Import a bank statement](finance/import-a-bank-statement.md) | `going-live.md` step 14, `front-desk-morning.md` step 9 | written |
+| [Match a payment by hand](finance/match-a-payment-by-hand.md) | `front-desk-morning.md` step 9, `owner-morning.md` | written |
+| [Set a line aside](finance/set-a-line-aside.md) | `owner-morning.md` | written |
+| [Why isn't this transfer matched?](finance/why-isnt-this-transfer-matched.md) | `front-desk-morning.md` step 9, `guest-stay.md` | written |
 
 Status: `todo` · `written` · `published`
