@@ -107,16 +107,18 @@ export async function addOpeningBalanceInTx(
   return { id }
 }
 
-// For the seed and brick 17: corporate credit work, on a personal sign-in.
+// For the seed and brick 17. Only people who set credit limits add opening
+// balances (owner, 29 Nov 2026): a brought-in debt is a credit decision, and
+// receiving payments alone shouldn't let someone write what a company owes.
 export async function addOpeningBalance(
   db: MoneyDb,
   access: Access,
   input: OpeningBalanceInput,
 ): Promise<{ id: string }> {
   requireFeature(access, 'front_desk')
-  if (!can(access, 'corporate.credit') && !can(access, 'city_ledger.receive')) {
+  if (!can(access, 'corporate.credit')) {
     throw new ORPCError('FORBIDDEN', {
-      message: 'Only finance or the owner can add opening balances.',
+      message: 'Adding opening balances needs the right to set credit limits.',
     })
   }
   return db.transaction((tx) => addOpeningBalanceInTx(tx, access, input))

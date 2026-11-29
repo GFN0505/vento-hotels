@@ -17,7 +17,7 @@ import { bookStay, cancel, rpc } from '../reservations/change/testing.ts'
 import { DAY } from '../reservations/testing.ts'
 import { createTestApp } from '../test/harness.ts'
 import { contentHashOf } from './invoices.ts'
-import { addOpeningBalanceInTx } from './opening.ts'
+import { addOpeningBalance, addOpeningBalanceInTx } from './opening.ts'
 import {
   type Account,
   addAccount,
@@ -741,6 +741,24 @@ describe.skipIf(!url)('settle to city ledger', { timeout: 120_000 }, () => {
         .from(cityLedgerInvoices)
         .where(and(eq(cityLedgerInvoices.accountId, k.theirs.id)))
       expect(theirs).toHaveLength(0)
+    })
+  })
+
+  describe('opening balances', () => {
+    it('need corporate.credit: a GM who can receive payments is refused', async () => {
+      const acme = await addAccount(t, k.orgId)
+      const input = {
+        entityId: k.hospitality.id,
+        accountId: acme.id,
+        legacyNumber: 'VI/2611/0999',
+        issueDate: addDays(DAY, -10),
+        amount: '25000',
+      }
+      await expect(addOpeningBalance(t.db, await accessOf(k.gm.memberId), input)).rejects.toThrow(
+        'needs the right to set credit limits',
+      )
+      const added = await addOpeningBalance(t.db, await accessOf(k.finance.memberId), input)
+      expect(added.id).toBeTruthy()
     })
   })
 

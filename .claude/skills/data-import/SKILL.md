@@ -38,7 +38,7 @@ Tables: `import_jobs` (id, organizationId, propertyId?, entityId?, kind, status,
 4. **applied** — writes in batches; every created record keeps its `importJobId`.
 5. **undone** — allowed within 24 hours if nothing depends on the rows.
 
-Permission is per kind (e.g. `imports.guests`, `imports.opening_balances`), and opening balances need `finance` or `owner`. Each transition is an audit event.
+Permission is per kind (e.g. `imports.guests`, `imports.opening_balances`), and opening balances need `finance` or `owner` (city ledger opening balances: `corporate.credit`, owner 29 Nov 2026). Each transition is an audit event.
 
 ## Templates per kind
 Generated from the row schemas so the template, the validator and the docs never drift. Excel templates have a notes sheet with column meaning, allowed values and an example row; CSV is UTF-8 with a header row.

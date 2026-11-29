@@ -152,7 +152,7 @@ Kora Victoria Island, Wednesday 25 Nov 2026, business date 25 Nov 2026 (D). Pric
 - Sending by email waits for an email provider that takes attachments (`docs/DOMAIN.md` open question).
 
 **Opening balances** (service only, no screen in this brick)
-- `cityLedger.addOpeningBalance(company, account, old number, date, amount)` writes an invoice of kind `opening`: no number from the sequence, the old system's number kept ("VI/2610/0214"), dated as the old invoice so it ages correctly, no tax lines, no hotel. Used by the seed now and by brick 17's import (with its job id, so its undo can remove them while nothing depends on them).
+- `cityLedger.addOpeningBalance(company, account, old number, date, amount)` writes an invoice of kind `opening`: no number from the sequence, the old system's number kept ("VI/2610/0214"), dated as the old invoice so it ages correctly, no tax lines, no hotel. Needs `corporate.credit` (owner, 29 Nov 2026: a brought-in debt is a credit decision, so receiving payments alone isn't enough). Used by the seed now and by brick 17's import (with its job id, so its undo can remove them while nothing depends on them).
 
 **Settings › Companies (brick 0, changed)**
 - Each company gains **Invoice numbers**: prefix and first number, with the hint "Continue your old system's numbering. Fixed once the first invoice is issued." and the example "Next invoice: KHL-000118".
