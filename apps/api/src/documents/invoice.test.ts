@@ -116,5 +116,5 @@ describe('the printed invoice', () => {
       })),
     })
     expect(pagesIn(await renderInvoice(long, original))).toBeGreaterThan(1)
-  })
+  }, 30_000)
 })

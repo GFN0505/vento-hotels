@@ -18,6 +18,7 @@ import {
 import { and, eq, inArray, isNull } from 'drizzle-orm'
 import {
   ageingOf,
+  allocate,
   type CompanyLedger,
   type LedgerInvoiceRow,
   loadLedgers,
@@ -90,8 +91,14 @@ export type Entry =
   | { kind: 'invoice'; date: string; order: string; invoice: LedgerInvoiceRow }
   | { kind: 'void'; date: string; order: string; invoice: LedgerInvoiceRow }
   | { kind: 'receipt'; date: string; order: string; receipt: Receipt }
+  | { kind: 'receipt_reversed'; date: string; order: string; receipt: Receipt }
 
-const active = (ledger: Ledger) => ledger.receipts.filter((r) => r.reversedAt === null)
+// Receipts that ever counted: an Undo within 8 seconds never did; a reversal did until its date, so
+// a statement already sent never changes: the receipt stays on its date and the reversal is its own
+// line on the business date it was reversed (as a voided invoice is).
+const counted = (ledger: Ledger) => ledger.receipts.filter((r) => r.releaseKind !== 'undo')
+const reversedOn = (receipt: Receipt) =>
+  receipt.releaseKind === 'reverse' ? (receipt.reverseBusinessDate ?? null) : null
 const voidDate = (invoice: LedgerInvoiceRow & { voidBusinessDate?: string | null }) =>
   invoice.voidBusinessDate ?? null
 
@@ -121,21 +128,40 @@ export function entriesOf(
       entries.push({ kind: 'void', date: voided, order: `1:${orderOf(invoice)}`, invoice })
     }
   }
-  for (const receipt of active(ledger)) {
+  for (const receipt of counted(ledger)) {
+    const order = `${receipt.createdAt.toISOString()}:${receipt.id}`
     if (receipt.receivedOn < from) opening = opening.minus(receipt.amount)
     else if (within(receipt.receivedOn)) {
-      entries.push({
-        kind: 'receipt',
-        date: receipt.receivedOn,
-        order: `2:${receipt.createdAt.toISOString()}:${receipt.id}`,
-        receipt,
-      })
+      entries.push({ kind: 'receipt', date: receipt.receivedOn, order: `2:${order}`, receipt })
+    }
+    const reversed = reversedOn(receipt)
+    if (reversed && reversed < from) opening = opening.plus(receipt.amount)
+    else if (reversed && within(reversed)) {
+      entries.push({ kind: 'receipt_reversed', date: reversed, order: `3:${order}`, receipt })
     }
   }
   entries.sort((a, b) =>
     a.date === b.date ? a.order.localeCompare(b.order) : a.date < b.date ? -1 : 1,
   )
   return { opening: toAmount(opening), entries }
+}
+
+// The ledger as it stood at the end of `to`: an invoice voided later still counts, a receipt
+// reversed later still pays, so the statement's ageing always adds up to its closing balance.
+export function asOf(
+  ledger: Ledger & { invoices: (LedgerInvoiceRow & { voidBusinessDate?: string | null })[] },
+  to: string,
+): CompanyLedger {
+  const invoices = ledger.invoices.map((invoice) => {
+    const voided = invoice.status === 'void' ? voidDate(invoice) : null
+    return voided && voided > to ? { ...invoice, status: 'issued' as const } : invoice
+  })
+  const receipts = counted(ledger).map((receipt) => {
+    const reversed = reversedOn(receipt)
+    return reversed && reversed > to ? { ...receipt, reversedAt: null } : receipt
+  })
+  const entityId = ledger.invoices[0]?.entityId ?? ledger.receipts[0]?.entityId ?? ''
+  return { entityId, invoices, receipts, allocation: allocate(invoices, receipts) }
 }
 
 // "K. Ajibola"
@@ -269,12 +295,16 @@ export async function statementData(
   )
   // Counted before anything else is read: a long period is refused cheaply.
   if (entries.length > STATEMENT_MAX_LINES) throw statementTooLong(entries.length)
-  const shown = entries.flatMap((e) => (e.kind === 'receipt' ? [] : [e.invoice]))
+  const shown = entries.flatMap((e) =>
+    e.kind === 'invoice' || e.kind === 'void' ? [e.invoice] : [],
+  )
   const [people, sources] = await Promise.all([
     guestsOf(db, [...new Set(shown.flatMap((i) => (i.stayId ? [i.stayId] : [])))]),
     receiptSources(
       db,
-      entries.flatMap((e) => (e.kind === 'receipt' ? [e.receipt] : [])),
+      entries.flatMap((e) =>
+        e.kind === 'receipt' || e.kind === 'receipt_reversed' ? [e.receipt] : [],
+      ),
     ),
   ])
   const prefixOf = new Map(company.hotels.map((h) => [h.id, h.prefix]))
@@ -293,6 +323,18 @@ export async function statementData(
     invoice.kind === 'opening' ? (invoice.legacyNumber ?? invoice.numberText) : invoice.numberText
   let running = dec(opening)
   const lines = entries.map((entry) => {
+    if (entry.kind === 'receipt_reversed') {
+      running = running.plus(entry.receipt.amount)
+      const bank = sources.banks.get(entry.receipt.bankAccountId) ?? 'Bank account'
+      return {
+        date: entry.date,
+        reference: sources.refs.get(entry.receipt.statementLineId) ?? 'Transfer',
+        detail: `Transfer reversed · ${bank}`,
+        charges: null,
+        payments: toAmount(dec(entry.receipt.amount).neg()),
+        balance: toAmount(running),
+      }
+    }
     if (entry.kind === 'receipt') {
       running = running.minus(entry.receipt.amount)
       const bank = sources.banks.get(entry.receipt.bankAccountId) ?? 'Bank account'
@@ -316,7 +358,9 @@ export async function statementData(
       balance: toAmount(running),
     }
   })
-  const ageing = ledger ? ageingOf(ledger, input.to) : ageingBuckets([], input.to)
+  const ageing = ledger
+    ? ageingOf(asOf({ invoices: withVoids, receipts: ledger.receipts }, input.to), input.to)
+    : ageingBuckets([], input.to)
   const onStatement = new Set(shown.flatMap((i) => (i.propertyId ? [i.propertyId] : [])))
   const payHotels = company.hotels.filter((h) => onStatement.has(h.id))
   const timeZone = company.hotels[0]?.timeZone ?? 'Africa/Lagos'

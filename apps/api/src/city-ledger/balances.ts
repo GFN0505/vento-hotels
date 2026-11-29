@@ -50,6 +50,7 @@ export type LedgerReceiptRow = {
   reversedAt: Date | null
   reversedByName: string | null
   reverseReason: string | null
+  reverseBusinessDate: string | null
 }
 
 export type CompanyLedger = {
@@ -147,6 +148,7 @@ export async function loadLedgers(
         reversedAt: cityLedgerReceipts.reversedAt,
         reversedByName: cityLedgerReceipts.reversedByName,
         reverseReason: cityLedgerReceipts.reverseReason,
+        reverseBusinessDate: cityLedgerReceipts.reverseBusinessDate,
       })
       .from(cityLedgerReceipts)
       .where(and(...receiptWhere)),

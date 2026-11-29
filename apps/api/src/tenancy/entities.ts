@@ -352,14 +352,22 @@ export async function createEntity(
   }
 }
 
-// The company, locked FOR UPDATE, which the caller may change: every hotel it owns, archived ones
-// included, is within their access.
-async function lockEditable(tx: Tx, access: Access, id: string) {
+// The company, locked, which the caller may change: every hotel it owns, archived ones included, is
+// within their access. An edit takes it FOR NO KEY UPDATE: a settlement holds the company's invoice
+// counter (lock 2f) and then inserts an invoice whose foreign key takes KEY SHARE on this row, so a
+// FOR UPDATE here followed by the counter lock could deadlock with it. Archive keeps FOR UPDATE, so a
+// hotel moved to the company (FOR SHARE) waits for it; archive never takes the counter.
+async function lockEditable(
+  tx: Tx,
+  access: Access,
+  id: string,
+  strength: 'update' | 'no key update' = 'update',
+) {
   const [row] = await tx
     .select(baseColumns)
     .from(entities)
     .where(and(eq(entities.id, id), eq(entities.organizationId, access.organizationId)))
-    .for('update')
+    .for(strength)
   if (!row) throw companyNotFound()
   const view = toView(row, (await ownedHotels(tx, access, [row.id])).get(row.id) ?? [], access)
   if (!view.canEdit) throw outsideAccess(row.name)
@@ -396,7 +404,7 @@ export async function updateEntity(
   requirePermission(access, 'setup.manage', SETUP_ONLY)
   try {
     return await db.transaction(async (tx) => {
-      const { row, view } = await lockEditable(tx, access, input.id)
+      const { row, view } = await lockEditable(tx, access, input.id, 'no key update')
       if (row.archivedAt) throw companyIsArchived(row.name)
       if (row.version !== input.version) throw await staleCompany(tx, access, row)
       const numbering = await setNumbering(tx, access, row, input)
@@ -551,6 +559,23 @@ async function setNumbering(
   input: { invoicePrefix?: string | undefined; invoiceFirstNumber?: number | undefined },
 ): Promise<boolean> {
   if (input.invoicePrefix === undefined && input.invoiceFirstNumber === undefined) return false
+  // Sending what is already set (every save of the sheet does) takes no counter lock.
+  const [current] = await tx
+    .select({ prefix: invoiceCounters.prefix, firstNumber: invoiceCounters.firstNumber })
+    .from(invoiceCounters)
+    .where(
+      and(
+        eq(invoiceCounters.entityId, row.id),
+        eq(invoiceCounters.organizationId, access.organizationId),
+      ),
+    )
+  if (
+    current &&
+    (input.invoicePrefix ?? current.prefix) === current.prefix &&
+    (input.invoiceFirstNumber ?? current.firstNumber) === current.firstNumber
+  ) {
+    return false
+  }
   const counter = await lockOwnCounter(tx, access, row)
   const prefix = input.invoicePrefix ?? counter.prefix
   const firstNumber = input.invoiceFirstNumber ?? counter.firstNumber

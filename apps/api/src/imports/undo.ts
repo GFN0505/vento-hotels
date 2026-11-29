@@ -125,13 +125,19 @@ export async function undoImport(
     }
     await lockLines(tx, access, locked.id)
     const held = await holds(tx, locked.id)
-    const refused = [...blockers(held), ...(await receiptHolds(tx, locked.id))]
+    const matched = blockers(held)
+    const received = await receiptHolds(tx, locked.id)
+    const refused = [...matched, ...received]
     if (refused.length) {
       const words = [...new Set(refused)].join(' ')
-      throw undoBlocked(
-        refused.length,
-        `${words.charAt(0).toUpperCase()}${words.slice(1)} Unmatch it first.`,
-      )
+      // Say what to do for each kind of hold: unmatch a desk payment, reverse a company receipt.
+      const todo = [
+        matched.length ? 'Unmatch it first.' : null,
+        received.length ? 'Reverse the receipt first.' : null,
+      ]
+        .filter(Boolean)
+        .join(' ')
+      throw undoBlocked(refused.length, `${words.charAt(0).toUpperCase()}${words.slice(1)} ${todo}`)
     }
     let released = 0
     for (const row of held) {

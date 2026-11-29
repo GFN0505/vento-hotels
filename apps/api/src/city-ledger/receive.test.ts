@@ -392,7 +392,7 @@ describe.skipIf(!url)('receive to city ledger', { timeout: 120_000 }, () => {
     })
     expect(undo.data.data?.code).toBe('IMPORT_UNDO_BLOCKED')
     expect(undo.data.message).toMatch(
-      /received to Halden Oil Services Ltd's city ledger by Kunle Ade/,
+      /received to Halden Oil Services Ltd's city ledger by Kunle Ade\. Reverse the receipt first\.$/,
     )
     await reverse(k.finance, received.data.id)
     const free = await rpc<ImportJobView>(t, k.finance.cookie, 'imports/undo', {

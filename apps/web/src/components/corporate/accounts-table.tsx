@@ -49,7 +49,7 @@ export function AccountsTable({ rows, figures, showCompanies, dimmed, hotelId }:
                 Balance
               </th>
               {BUCKETS.map(([key, label]) => (
-                <th key={key} scope="col" className={cn(TH, 'text-right max-xl:hidden')}>
+                <th key={key} scope="col" className={cn(TH, 'text-right max-lg:hidden')}>
                   {label}
                 </th>
               ))}
@@ -142,7 +142,7 @@ function Row({
                 key={key}
                 className={cn(
                   TD,
-                  'num text-right whitespace-nowrap max-xl:hidden',
+                  'num text-right whitespace-nowrap max-lg:hidden',
                   late ? 'text-ro' : dec(amount).isZero() ? 'text-text-3' : undefined,
                 )}
               >

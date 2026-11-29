@@ -14,5 +14,8 @@ process.env.ALLOW_DEV_GUEST_DATA_KEY ??= 'true'
 export default defineConfig({
   test: {
     globalSetup: ['./vitest.global-setup.ts'],
+    // Setting up a demo group signs several people in through Better Auth; on a busy machine (or a
+    // CI runner running files side by side) that can pass 10 seconds without anything being wrong.
+    hookTimeout: 60_000,
   },
 })

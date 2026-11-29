@@ -472,6 +472,14 @@ describe.skipIf(!url)('corporate accounts', { timeout: 120_000 }, () => {
         expect(page.data.items.map((i) => i.id)).not.toContain(halden.id)
       }
       expect((await get(k.gm.cookie, halden.id)).status).toBe(404)
+      // Nor does New reservation's search find it for him; the owner's does.
+      const search = (cookie: string) =>
+        rpc<{ items: { id: string }[] }>(t, cookie, 'corporate/search', {
+          q: halden.name,
+          propertyId: k.vi.id,
+        })
+      expect((await search(k.gm.cookie)).data.items.map((i) => i.id)).not.toContain(halden.id)
+      expect((await search(k.owner.cookie)).data.items.map((i) => i.id)).toContain(halden.id)
       const owner = await list(k.owner.cookie, { propertyId: k.ph.id, q: halden.name })
       expect(owner.data.items[0]).toMatchObject({
         id: halden.id,

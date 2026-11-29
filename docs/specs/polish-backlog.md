@@ -119,3 +119,12 @@ Polish-level review findings, batched for one "polish pass" brick near the end o
 - The race test runs 8 rounds (the spec asks for 200).
 - The 30-minute "amount and time · another terminal" suggestion has no test or seed case.
 - No ui-designer render pass of the matching screens in dark mode and at 375px beyond the accessibility scans.
+
+## Corporate accounts and city ledger (brick 12)
+- Exposure is read per account: `listAccounts`, `exposures()` and `companiesOf` loop accounts (in-house charges price each stay's unposted nights one by one); batch them in a few queries. `listInvoices` and `listReceipts` page in memory after loading the whole ledger; page in SQL.
+- `cityLedger.lines` (receivable lines) is capped at 200 and isn't the shared paginated shape; `companyOf` is read per bank line's company; `suggestionsFor` reads every active account of the group for each list.
+- Accessibility scans missing for the account page with two companies (no seeded account has two), the Settle step with no credit, and the cancelled or no-show "Settle to Acme Energy Ltd" dialog (which also has no e2e).
+- Brick 8's registration card never draws its footer ("Printed … by …" and "Page x of y"): its page style's `lineHeight` makes react-pdf 4.9 drop `render` text. Brick 12's invoice and statement keep `lineHeight` off the page style.
+- Walkthrough prices outside Acme still add taxes on top instead of all-in (decision 0032): the golden thread's POS and minibar amounts and `front-desk-morning.md`'s penalty figures.
+- Between 768 and 1024px the account list hides its ageing columns, and from 1024 to about 1440px the list and the invoices table scroll sideways inside their card.
+- No concurrency test yet for a settlement racing a company's invoice numbering edit (the lock order is consistent: the company row FOR NO KEY UPDATE, then the counter).

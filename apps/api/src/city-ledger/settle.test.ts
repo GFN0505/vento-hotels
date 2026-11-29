@@ -159,6 +159,33 @@ describe.skipIf(!url)('settle to city ledger', { timeout: 120_000 }, () => {
       expect(stay?.status).toBe('checked_in')
     })
 
+    it('refuses to settle at check-out without city_ledger.settle, and saves nothing', async () => {
+      const set = (allowed: boolean) =>
+        t.rpc(k.owner.cookie, 'permissions/set', {
+          role: 'front_desk',
+          permission: 'city_ledger.settle',
+          allowed,
+          limit: null,
+          reason: 'Only supervisors settle to companies this week',
+        })
+      await set(false)
+      try {
+        const acme = await addAccount(t, k.orgId)
+        const g = await dueOut(acme)
+        const before = await counterOf(t, k.hospitality.id)
+        const ready = await prepare(t, k.frontDesk, g.stay.id)
+        const b = companyRow(ready.data)
+        const { out } = await checkOutWith(t, k.frontDesk, g.stay.id, { folioId: b?.id })
+        expect(out.status).toBe(403)
+        expect(await invoicesOf(acme.id)).toHaveLength(0)
+        expect((await counterOf(t, k.hospitality.id))?.nextNumber).toBe(before?.nextNumber)
+        const [stay] = await t.db.select().from(stays).where(eq(stays.id, g.stay.id))
+        expect(stay?.status).toBe('checked_in')
+      } finally {
+        await set(true)
+      }
+    })
+
     it('freezes the invoice: its snapshot, hash, numbering and the trigger', async () => {
       const acme = await addAccount(t, k.orgId)
       const g = await dueOut(acme, 2)

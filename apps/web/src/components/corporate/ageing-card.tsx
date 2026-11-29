@@ -1,6 +1,6 @@
 // Ageing (design #10): one bar split by age and the four buckets under it, with what is past the
 // account's terms; and the account's one Contact (name, phone, billing email, billing address).
-import { type AccountDetail, AGEING_LABELS, dec, formatRateDate } from '@vento/shared'
+import { type AccountDetail, AGEING_LABELS, dec, formatPhone, formatRateDate } from '@vento/shared'
 import { Mail, MapPin, Phone, UserRound } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Card } from '@/components/ui/card'
@@ -53,7 +53,7 @@ export function AgeingCard({
             ) : null,
           )}
         </div>
-        <dl className="num grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <dl className="num grid grid-cols-2 gap-x-4 gap-y-3 2xl:grid-cols-4">
           {KEYS.map((key, i) => {
             const late = i >= 2 && dec(ageing[key]).greaterThan(0)
             return (
@@ -98,7 +98,7 @@ export function ContactCard({ account }: { account: AccountDetail }) {
           <Line icon={<Phone className="size-4" />} label="Contact phone">
             {account.contactPhone ? (
               <a href={`tel:${account.contactPhone}`} className="num hover:text-pri-ink">
-                {account.contactPhone}
+                {formatPhone(account.contactPhone)}
               </a>
             ) : null}
           </Line>

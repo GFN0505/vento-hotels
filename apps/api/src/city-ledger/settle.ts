@@ -269,6 +269,8 @@ export async function settleInTx(
   choice: SettleChoice,
   options: { checkOut: boolean; held?: HeldSettlement; now?: Date },
 ): Promise<Settled> {
+  // Every way in (check-out or the folio) needs the permission, checked here so no caller can skip it.
+  requireMoney(access, 'city_ledger.settle', SETTLE_ONLY)
   const { hotel } = money
   const now = options.now ?? new Date()
   requireOpenFolio(folio, hotel.timeZone)

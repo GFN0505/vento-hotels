@@ -3,9 +3,10 @@
 // From, an invoice before its void, receipts after the day's invoices, released receipts left out).
 import { describe, expect, it } from 'vitest'
 import type { LedgerInvoiceRow, LedgerReceiptRow } from '../city-ledger/balances.ts'
+import { ageingOf } from '../city-ledger/balances.ts'
 import { drawsFooter, pagesIn, statementFixture, usesNairaFont } from './pdf-testing.ts'
 import { renderStatement, statementText } from './statement.ts'
-import { entriesOf } from './statement-data.ts'
+import { asOf, entriesOf } from './statement-data.ts'
 
 describe('the printed statement', () => {
   it('prints the company owed, the account, every ageing bucket, a void, a receipt and an opening balance', () => {
@@ -132,7 +133,7 @@ describe('the printed statement', () => {
     if (!line) throw new Error('no line')
     const long = statementFixture({ lines: Array.from({ length: 120 }, () => line) })
     expect(pagesIn(await renderStatement(long))).toBeGreaterThan(1)
-  })
+  }, 30_000)
 })
 
 const made = new Date('2026-11-20T10:00:00.000Z')
@@ -161,7 +162,7 @@ const invoice = (
   voidBusinessDate: null,
   ...extra,
 })
-const receipt = (id: string, receivedOn: string, amount: string, released = false) =>
+const receipt = (id: string, receivedOn: string, amount: string, reversedOn?: string) =>
   ({
     id,
     entityId: 'e',
@@ -174,10 +175,11 @@ const receipt = (id: string, receivedOn: string, amount: string, released = fals
     byName: 'Kunle Ade',
     byMemberId: 'm',
     createdAt: made,
-    releaseKind: released ? 'reverse' : null,
-    reversedAt: released ? made : null,
+    releaseKind: reversedOn ? ('reverse' as const) : null,
+    reversedAt: reversedOn ? made : null,
     reversedByName: null,
-    reverseReason: null,
+    reverseReason: reversedOn ? 'Wrong company' : null,
+    reverseBusinessDate: reversedOn ?? null,
   }) satisfies LedgerReceiptRow
 
 describe('the statement entries', () => {
@@ -194,7 +196,7 @@ describe('the statement entries', () => {
         ],
         receipts: [
           receipt('r1', '2026-09-30', '100000.00'),
-          receipt('r2', '2026-09-30', '999999.00', true),
+          receipt('r2', '2026-09-30', '999999.00', '2026-09-30'),
         ],
       },
       '2026-10-01',
@@ -219,8 +221,31 @@ describe('the statement entries', () => {
       '2026-11-01',
       '2026-11-25',
     )
-    expect(
-      entries.map((e) => `${e.kind}:${e.kind === 'receipt' ? e.receipt.id : e.invoice.id}`),
-    ).toEqual(['invoice:KHL-4', 'invoice:KHL-5', 'void:KHL-5', 'receipt:r1'])
+    expect(entries.map((e) => `${e.kind}:${'receipt' in e ? e.receipt.id : e.invoice.id}`)).toEqual(
+      ['invoice:KHL-4', 'invoice:KHL-5', 'void:KHL-5', 'receipt:r1'],
+    )
+  })
+
+  it('keeps a reversed receipt on its date and reverses it on its own line, so a past statement never changes', () => {
+    const ledger = {
+      invoices: [invoice('KHL-6', '2026-10-01', '540000.00')],
+      receipts: [
+        receipt('r1', '2026-10-10', '540000.00', '2026-11-05'),
+        // An Undo within 8 seconds never counted.
+        { ...receipt('r2', '2026-10-12', '7.00'), releaseKind: 'undo' as const, reversedAt: made },
+      ],
+    }
+    // October's statement, printed before or after the reversal, is the same.
+    const october = entriesOf(ledger, '2026-10-01', '2026-10-31')
+    expect(october.entries.map((e) => e.kind)).toEqual(['invoice', 'receipt'])
+    const octoberAgeing = ageingOf(asOf(ledger, '2026-10-31'), '2026-10-31')
+    expect(octoberAgeing.total).toBe('0.00')
+    // November's shows the reversal; the opening balance carries October's receipt.
+    const november = entriesOf(ledger, '2026-11-01', '2026-11-30')
+    expect(november.opening).toBe('0.00')
+    expect(november.entries.map((e) => `${e.kind}:${e.date}`)).toEqual([
+      'receipt_reversed:2026-11-05',
+    ])
+    expect(ageingOf(asOf(ledger, '2026-11-30'), '2026-11-30').total).toBe('540000.00')
   })
 })

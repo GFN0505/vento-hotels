@@ -59,6 +59,7 @@ import {
   viewOf,
   visibleAccountIds,
   visibleAccounts,
+  visibleToReader,
   worksAtEveryHotelOf,
 } from './scope.ts'
 
@@ -293,6 +294,9 @@ export async function searchAccounts(
         eq(corporateAccounts.organizationId, access.organizationId),
         isNull(corporateAccounts.archivedAt),
         searchOf(input.q),
+        // A hotel-limited member finds the accounts used at their hotels and new ones (so a first
+        // booking still works), never another hotel's client.
+        visibleToReader(access, view),
       ),
     )
     .orderBy(asc(sql`lower(${corporateAccounts.name})`))

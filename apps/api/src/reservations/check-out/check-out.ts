@@ -29,7 +29,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import type { z } from 'zod'
 import { recordAuditMany } from '../../audit/record.ts'
 import { afterIssue } from '../../city-ledger/einvoice.ts'
-import { notACompanyFolio } from '../../city-ledger/errors.ts'
+import { notACompanyFolio, SETTLE_ONLY } from '../../city-ledger/errors.ts'
 import {
   accountFor,
   ensureCompanyFolio,
@@ -467,6 +467,8 @@ export async function checkOut(
 ): Promise<CheckedOut> {
   requireMoney(access, 'stay.check_out', CHECK_OUT_ONLY)
   const input = checkOutInputSchema.parse(raw)
+  // Settling the company folio to the city ledger is its own permission (settleInTx checks it too).
+  if (input.cityLedger) requireMoney(access, 'city_ledger.settle', SETTLE_ONLY)
   const where = await stayHotel(db, access, input.stayId)
   // Leaving early changes the stay's dates: brick 6's rates lock comes first (step 1).
   const [row] = await db

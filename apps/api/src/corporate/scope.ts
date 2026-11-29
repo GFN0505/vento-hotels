@@ -155,6 +155,12 @@ export function visibleAccounts(access: Access, view: View): SQL | undefined {
   return sql`(${usedInView(view)} or not ${usedAnywhere})`
 }
 
+// The accounts a reader may see across their whole access, whatever the hotel switch (search for
+// New reservation): those used at their hotels, and those not used anywhere yet.
+export function visibleToReader(access: Access, view: View): SQL | undefined {
+  return visibleAccounts(access, { ...view, ...allOf(view, access) })
+}
+
 // One account, if the reader may see it; anything else is "not found".
 export async function visibleAccountIds(
   db: Reader,

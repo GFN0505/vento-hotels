@@ -4,7 +4,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { formatRateDate, type InvoiceRow } from '@vento/shared'
-import { FileText, Printer } from 'lucide-react'
+import { FileText, Printer, SquareArrowOutUpRight } from 'lucide-react'
 import { TD, TH } from '@/components/settings/table-styles'
 import { useProperty } from '@/components/shell/property-context'
 import { Button } from '@/components/ui/button'
@@ -80,7 +80,7 @@ export function InvoicesTable(props: Props) {
                   <th scope="col" className={TH}>
                     Guest and stay
                   </th>
-                  <th scope="col" className={cn(TH, 'max-xl:hidden')}>
+                  <th scope="col" className={cn(TH, 'max-2xl:hidden')}>
                     Hotel
                   </th>
                   <th scope="col" className={cn(TH, 'text-right')}>
@@ -151,19 +151,22 @@ function InvoiceLine({
       <td className={cn(TD, 'num whitespace-nowrap text-text-2 max-lg:hidden')}>
         {formatRateDate(invoice.dueDate)}
       </td>
-      <td className={cn(TD, 'max-md:basis-full')}>
+      <td className={cn(TD, 'max-md:basis-full md:min-w-48')}>
         <span className="block break-words">{invoice.detail}</span>
+        {invoice.hotelName ? (
+          <span className="block text-sm text-text-3 2xl:hidden">{invoice.hotelName}</span>
+        ) : null}
         {invoice.lpoNumber ? (
           <span className="num block text-sm text-text-3">LPO {invoice.lpoNumber}</span>
         ) : null}
       </td>
-      <td className={cn(TD, 'text-text-2 max-xl:hidden')}>{invoice.hotelName ?? '—'}</td>
+      <td className={cn(TD, 'text-text-2 max-2xl:hidden')}>{invoice.hotelName ?? '—'}</td>
       <td className={cn(TD, 'num text-right whitespace-nowrap')}>{naira(invoice.amount)}</td>
       <td className={cn(TD, 'num text-right font-medium whitespace-nowrap')}>
         <span className="text-sm font-normal text-text-3 md:hidden">Open </span>
         {naira(invoice.open)}
       </td>
-      <td className={TD}>
+      <td className={cn(TD, 'whitespace-nowrap')}>
         <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>
       </td>
       <td className={cn(TD, 'pr-5 max-md:ml-auto')}>
@@ -180,7 +183,7 @@ function InvoiceLine({
               onClick={onPrint}
             >
               <Printer className="size-4" aria-hidden="true" />
-              <span className="max-xl:sr-only">Print invoice</span>
+              <span className="max-2xl:sr-only">Print invoice</span>
             </Button>
           ) : null}
           {invoice.stayId ? (
@@ -188,9 +191,12 @@ function InvoiceLine({
               to="/folio/$stayId"
               params={{ stayId: invoice.stayId }}
               search={hotelId ? { hotel: hotelId, letter: 'B' } : { letter: 'B' }}
-              className="inline-flex h-7 items-center rounded-sm px-2.5 text-sm font-medium text-text-2 hover:bg-surface-3 max-lg:h-11"
+              aria-label={`Open folio for ${invoice.number}`}
+              title="Open folio"
+              className="inline-flex h-7 items-center gap-1.5 rounded-sm px-2.5 text-sm font-medium text-text-2 hover:bg-surface-3 max-lg:h-11"
             >
-              Open folio
+              <SquareArrowOutUpRight className="size-4" aria-hidden="true" />
+              <span className="max-2xl:sr-only">Open folio</span>
             </Link>
           ) : null}
         </span>
