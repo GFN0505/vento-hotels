@@ -10,6 +10,7 @@ import {
   firstNameOf,
   isCashSubject,
   isDiscountSubject,
+  isFolioSubject,
   isWaiverSubject,
   newId,
   PIN_LENGTH,
@@ -30,8 +31,13 @@ import {
   cashLimitLine,
   cashMeta,
   cashTitle,
+  folioApproveLabel,
+  folioFigures,
+  folioMeta,
+  folioTitle,
   NEEDS_CONNECTION,
   nobodyCashLine,
+  nobodyFolioLine,
   nobodyLine,
   nobodyWaiverLine,
   promptMeta,
@@ -142,6 +148,7 @@ export function ApprovalPrompt({
   const subject = data?.subject
   const waiver = subject && isWaiverSubject(subject) ? subject : undefined
   const cash = subject && isCashSubject(subject) ? subject : undefined
+  const folio = subject && isFolioSubject(subject) ? subject : undefined
   const discount = subject && isDiscountSubject(subject) ? subject : undefined
   const first = subject ? firstNameOf(subject.requesterName) : ''
   const inboxLabel = approver
@@ -151,9 +158,11 @@ export function ApprovalPrompt({
     approveLabel ??
     (waiver
       ? 'Approve waiver'
-      : cash
-        ? 'Approve difference'
-        : `Approve ${discount?.percent ?? ''}% and book`)
+      : folio
+        ? folioApproveLabel(folio)
+        : cash
+          ? 'Approve difference'
+          : `Approve ${discount?.percent ?? ''}% and book`)
 
   return (
     <Dialog
@@ -163,11 +172,13 @@ export function ApprovalPrompt({
       description={
         waiver
           ? waiverTitle(waiver)
-          : cash
-            ? cashTitle(cash)
-            : discount
-              ? promptTitle(discount)
-              : 'Checking who can approve…'
+          : folio
+            ? folioTitle(folio)
+            : cash
+              ? cashTitle(cash)
+              : discount
+                ? promptTitle(discount)
+                : 'Checking who can approve…'
       }
       className="max-w-[860px]"
       footer={
@@ -210,20 +221,24 @@ export function ApprovalPrompt({
             <p className="num text-sm text-text-2">
               {waiver
                 ? waiverMeta(waiver, askedAt.current, timeZone)
-                : cash
-                  ? `${cashMeta(cash)} · ${cashLimitLine(cash)}`
-                  : discount
-                    ? promptMeta(discount, askedAt.current, timeZone)
-                    : ''}
+                : folio
+                  ? folioMeta(folio, askedAt.current, timeZone)
+                  : cash
+                    ? `${cashMeta(cash)} · ${cashLimitLine(cash)}`
+                    : discount
+                      ? promptMeta(discount, askedAt.current, timeZone)
+                      : ''}
             </p>
             <dl className="num flex flex-col gap-1.5 rounded-sm bg-surface-2 p-3.5 ring-1 ring-border">
               {(waiver
                 ? waiverFigures(waiver)
-                : cash
-                  ? cashFigures(cash)
-                  : discount
-                    ? subjectFigures(discount)
-                    : []
+                : folio
+                  ? folioFigures(folio)
+                  : cash
+                    ? cashFigures(cash)
+                    : discount
+                      ? subjectFigures(discount)
+                      : []
               ).map((figure) => (
                 <div
                   key={figure.label}
@@ -244,11 +259,13 @@ export function ApprovalPrompt({
               <p className="break-words rounded-sm border border-input bg-surface px-3 py-2.5">
                 {waiver
                   ? waiver.waiverReason
-                  : cash
-                    ? cash.reason
-                    : discount
-                      ? reasonLine(discount)
-                      : ''}
+                  : folio
+                    ? (folio.reason ?? 'To confirm in the bank app or statement')
+                    : cash
+                      ? cash.reason
+                      : discount
+                        ? reasonLine(discount)
+                        : ''}
               </p>
             </div>
             {data.approvers.length === 0 ? (
@@ -259,11 +276,13 @@ export function ApprovalPrompt({
                 <span>
                   {waiver
                     ? nobodyWaiverLine(waiver)
-                    : cash
-                      ? `${nobodyCashLine(cash)} Ask finance or the owner.`
-                      : discount
-                        ? nobodyLine(discount)
-                        : ''}
+                    : folio
+                      ? nobodyFolioLine(folio)
+                      : cash
+                        ? `${nobodyCashLine(cash)} Ask finance or the owner.`
+                        : discount
+                          ? nobodyLine(discount)
+                          : ''}
                 </span>
                 {withoutPinLine(data.withoutPin) ? (
                   <span className="text-sm">{withoutPinLine(data.withoutPin)}</span>

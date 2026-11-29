@@ -1,5 +1,5 @@
 // The outbox's rules, kept apart so they're tested without a browser (outbox.ts).
-import type { CheckInInput, SetRoomStatusInput } from '@vento/shared'
+import type { CheckInInput, SetRoomStatusInput, TakePaymentInput } from '@vento/shared'
 
 export type RoomStatusCommand = {
   kind: 'rooms.setStatus'
@@ -26,7 +26,25 @@ export type CheckInCommand = {
   roomNumber: string
 }
 
-export type Command = RoomStatusCommand | CheckInCommand
+// A payment taken offline (brick 10, decision 0009's allow-list): cash, POS (RRN) or transfer on a
+// cached folio, on the person's cached open shift. The server re-checks everything when it syncs.
+export type PaymentCommand = {
+  kind: 'payments.take'
+  input: TakePaymentInput & { idempotencyKey: string; occurredAt: string }
+  memberId: string
+  shiftId: string
+  propertyId: string
+  // "₦14,500.00 · POS · Room 405"
+  label: string
+}
+
+export type Command = RoomStatusCommand | CheckInCommand | PaymentCommand
+
+// Payments still on this device for a shift: its count waits for them.
+export const waitingPayments = (list: readonly Queued[], shiftId: string) =>
+  list.filter(
+    (item) => item.kind === 'payments.take' && item.state === 'waiting' && item.shiftId === shiftId,
+  ).length
 
 // Waiting to send, or sent and answered with something a person should read.
 export type Queued = Command & { state: 'waiting' | 'attention'; message?: string }

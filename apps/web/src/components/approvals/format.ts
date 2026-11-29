@@ -10,10 +10,12 @@ import {
   clockAt,
   DISCOUNT_REASON_LABELS,
   dec,
+  type FolioApprovalSubject,
   firstNameOf,
   formatMoney,
   formatPercent,
   isCashSubject,
+  isFolioSubject,
   isWaiverSubject,
   PENALTY_KIND_LABELS,
   toAmount,
@@ -78,9 +80,11 @@ export function withoutPinLine(names: string[]): string | undefined {
 export const whatOf = (subject: AnyApprovalSubject) =>
   isCashSubject(subject)
     ? naira(subject.difference)
-    : isWaiverSubject(subject)
-      ? 'the waiver'
-      : `${subject.percent}%`
+    : isFolioSubject(subject)
+      ? naira(subject.amount)
+      : isWaiverSubject(subject)
+        ? 'the waiver'
+        : `${subject.percent}%`
 
 // Who or what it's for: the guest, or the cashier's shift ("Ibrahim Musa · Shift 3").
 export function forWhom(subject: AnyApprovalSubject): string {
@@ -158,15 +162,92 @@ export const rowLabel = (view: Pick<ApprovalView, 'kind' | 'subject'>) =>
 export const rowTitle = (view: Pick<ApprovalView, 'subject'>) =>
   isCashSubject(view.subject)
     ? `${naira(view.subject.difference)} cash difference · ${forWhom(view.subject)}`
-    : isWaiverSubject(view.subject)
-      ? `Waive ${naira(view.subject.penalty.amount)} · ${view.subject.reservationNumber}`
-      : `Discount ${view.subject.percent}% · ${view.subject.guestName}`
+    : isFolioSubject(view.subject)
+      ? `${FOLIO_WORDS[view.subject.folioAction]} ${naira(view.subject.amount)} · ${view.subject.reservationNumber}`
+      : isWaiverSubject(view.subject)
+        ? `Waive ${naira(view.subject.penalty.amount)} · ${view.subject.reservationNumber}`
+        : `Discount ${view.subject.percent}% · ${view.subject.guestName}`
 export const rowAmount = (view: Pick<ApprovalView, 'subject'>) =>
   isCashSubject(view.subject)
     ? naira(view.subject.difference)
-    : isWaiverSubject(view.subject)
-      ? naira(view.subject.penalty.amount)
-      : `− ${naira(view.subject.discountTotal)}`
+    : isFolioSubject(view.subject)
+      ? naira(view.subject.amount)
+      : isWaiverSubject(view.subject)
+        ? naira(view.subject.penalty.amount)
+        : `− ${naira(view.subject.discountTotal)}`
+
+// Brick 10's kinds: a refund, a void or correction, a transfer to confirm.
+export const FOLIO_WORDS: Record<FolioApprovalSubject['folioAction'], string> = {
+  refund: 'Refund',
+  posting_void: 'Void',
+  transfer_confirmation: 'Confirm transfer',
+}
+
+// "Refund ₦45,000.00 · VI-2611-0419 · Kola Shittu", "Confirm a ₦450,000.00 transfer for Kwame Asante?"
+export function folioTitle(subject: FolioApprovalSubject): string {
+  if (subject.folioAction === 'transfer_confirmation') {
+    return `Confirm ${withArticle(subject.amount)} transfer for ${subject.guestName}?`
+  }
+  if (subject.folioAction === 'posting_void') {
+    return `${subject.correction ? 'Correct' : 'Void'} ${naira(subject.amount)} ${subject.what} · ${subject.reservationNumber}`
+  }
+  return `Refund ${naira(subject.amount)} · ${subject.reservationNumber} · ${subject.guestName}`
+}
+
+// "Requested by Chiamaka. Her refund limit is ₦20,000.00."
+export function folioMeta(subject: FolioApprovalSubject, askedAt: Date, timeZone: string): string {
+  const first = firstNameOf(subject.requesterName)
+  const device = subject.deviceName ? ` on ${subject.deviceName}` : ''
+  const limit =
+    subject.folioAction === 'refund'
+      ? subject.requesterLimit === null || dec(subject.requesterLimit).isZero()
+        ? ` ${first} can't give refunds.`
+        : ` ${first}'s refund limit is ${naira(subject.requesterLimit)}.`
+      : ''
+  return `Requested by ${first}.${limit} Asked at ${clockAt(askedAt, timeZone)}${device}.`
+}
+
+export function folioFigures(subject: FolioApprovalSubject) {
+  const rows: { label: string; value: string; strong?: boolean }[] = [
+    {
+      label: 'Booking',
+      value: [
+        subject.reservationNumber,
+        subject.roomNumber ? `Room ${subject.roomNumber}` : null,
+        subject.folioLabel,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    },
+    { label: subject.folioAction === 'refund' ? 'How' : 'What', value: subject.what },
+  ]
+  if (subject.detail) rows.push({ label: 'Details', value: subject.detail })
+  rows.push({
+    label:
+      subject.folioAction === 'refund'
+        ? 'Refund'
+        : subject.folioAction === 'posting_void'
+          ? subject.correction
+            ? 'Correction'
+            : 'Void'
+          : 'Transfer',
+    value: naira(subject.amount),
+    strong: true,
+  })
+  return rows
+}
+
+export const folioApproveLabel = (subject: FolioApprovalSubject) =>
+  subject.folioAction === 'refund'
+    ? `Approve and refund ${naira(subject.amount)}`
+    : subject.folioAction === 'posting_void'
+      ? subject.correction
+        ? 'Approve correction'
+        : 'Approve void'
+      : 'Confirm transfer received'
+
+export const nobodyFolioLine = (subject: FolioApprovalSubject) =>
+  `Nobody at ${subject.hotelName} can approve this right now. Ask finance or the owner.`
 
 // "Waive penalty ₦257,250.00 on VI-2611-0447 · Kelechi Obi"
 export const waiverTitle = (subject: WaiverSubject) =>

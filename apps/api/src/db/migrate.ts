@@ -2,6 +2,7 @@
 // automatically when the API starts, so a bad migration can't take the API down with it.
 import { fileURLToPath } from 'node:url'
 import { migrate } from 'drizzle-orm/node-postgres/migrator'
+import { postWaitingPenalties } from '../deposits/penalties.ts'
 import { createDatabase } from './client.ts'
 
 export const migrationsFolder = fileURLToPath(new URL('../../drizzle', import.meta.url))
@@ -10,6 +11,8 @@ export async function runMigrations(databaseUrl: string): Promise<void> {
   const { db, close } = createDatabase(databaseUrl, { max: 1 })
   try {
     await migrate(db, { migrationsFolder })
+    // Brick 10's one-time step: penalties recorded before folios existed are posted (idempotent).
+    await postWaitingPenalties(db)
   } finally {
     await close()
   }

@@ -21,6 +21,7 @@ import {
   stays,
 } from '../../db/schema/reservations.ts'
 import { roomTypes } from '../../db/schema/rooms.ts'
+import { reversePenalty } from '../../deposits/penalties.ts'
 import { type Access, scopeToProperties } from '../../tenancy/access.ts'
 import { type BookingHotel, holdBookingHotel, type Reader, type Tx } from '../context.ts'
 import { changeAlreadySaved, penaltyNotFound, penaltyNotOpen } from './errors.ts'
@@ -99,11 +100,16 @@ export async function applyWaiver(
     now: Date
   },
 ) {
-  if (penalty.status !== 'to_charge') {
+  if (penalty.status === 'waived') {
     throw penaltyNotOpen({ byName: penalty.waivedByName, at: penalty.waivedAt }, hotel.timeZone)
   }
   const { now } = options
   const context = await penaltyContext(tx, penalty)
+  // Brick 10: a charged penalty is waived by reversing its charge on the folio.
+  const reversalId =
+    penalty.status === 'charged'
+      ? await reversePenalty(tx, actor, hotel, penalty, waiver.reason, waiver.approval?.id ?? null)
+      : null
   await tx
     .update(penalties)
     .set({
@@ -126,6 +132,7 @@ export async function applyWaiver(
       status: 'waived',
       reason: waiver.reason,
       approvalId: waiver.approval?.id ?? null,
+      reversalId,
     },
     businessDate: hotel.businessDate,
     byMemberId: actor.memberId,

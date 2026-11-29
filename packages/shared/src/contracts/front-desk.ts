@@ -5,6 +5,7 @@
 import { oc } from '@orpc/contract'
 import { z } from 'zod'
 import { calendarDateSchema } from '../dates.ts'
+import { folioReasonSchema } from '../folios.ts'
 import { idSchema } from '../ids.ts'
 import { pageSchema } from '../pagination.ts'
 import {
@@ -15,6 +16,7 @@ import {
   registrationViewSchema,
   ruleSetSchema,
 } from '../registration.ts'
+import { paymentLineSchema } from './folios.ts'
 import { createReservationSchema, guestChoiceSchema } from './reservations.ts'
 import { roomOptionSchema } from './tape-chart.ts'
 
@@ -74,7 +76,8 @@ export const frontDeskRowSchema = z.object({
   reservationId: idSchema,
   number: z.string(),
   source: z.string(),
-  status: z.enum(['confirmed', 'checked_in']),
+  // Checked out today (brick 10): Departures' "Checked out today" section.
+  status: z.enum(['confirmed', 'checked_in', 'checked_out']),
   version: z.number().int(),
   guestId: idSchema,
   guestName: z.string(),
@@ -112,6 +115,11 @@ export const frontDeskRowSchema = z.object({
   night: z.object({ n: z.number().int(), of: z.number().int() }).nullable(),
   // Why Check in isn't offered, or null.
   checkInBlocked: z.string().nullable(),
+  // Brick 10: the stay's folios summed (null before any posting), and a walk-in checked in with
+  // Pay later and nothing paid since.
+  balance: z.string().nullable(),
+  notPaid: z.boolean(),
+  checkedOut: z.object({ at: z.iso.datetime(), byName: z.string() }).nullable(),
 })
 export type FrontDeskRow = z.infer<typeof frontDeskRowSchema>
 
@@ -142,6 +150,7 @@ export const frontDeskListSchema = pageSchema(frontDeskRowSchema).extend({
     toCome: z.number().int(),
     checkedInToday: z.number().int(),
     departures: z.number().int(),
+    checkedOutToday: z.number().int(),
     inHouse: z.number().int(),
     inHouseGuests: z.number().int(),
     // Pills on Arrivals.
@@ -158,6 +167,8 @@ export const frontDeskListSchema = pageSchema(frontDeskRowSchema).extend({
     manage: z.boolean(),
     reverse: z.boolean(),
     viewId: z.boolean(),
+    checkOut: z.boolean(),
+    folio: z.boolean(),
   }),
 })
 export type FrontDeskList = z.infer<typeof frontDeskListSchema>
@@ -416,6 +427,10 @@ export const walkInInputSchema = z.object({
     .int()
     .min(0)
     .max(24 * 3600),
+  // Brick 10's Payment card: taken in the walk-in's transaction on the taker's open shift, or Pay
+  // later with a reason (an exception at a live hotel). One of the two.
+  payment: z.object({ lines: z.array(paymentLineSchema).min(1).max(3) }).optional(),
+  payLater: z.object({ reason: folioReasonSchema }).optional(),
 })
 export type WalkInInput = z.input<typeof walkInInputSchema>
 

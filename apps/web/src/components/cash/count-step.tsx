@@ -24,6 +24,8 @@ import { api, orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { errorCode, isConnectionProblem, problemMessage } from '@/lib/errors'
 import { useOnline } from '@/offline/connection'
+import { useOutbox } from '@/offline/outbox'
+import { waitingPayments } from '@/offline/outbox-rules'
 import { CountLeaveGuard } from './count-leave'
 import {
   amountOf,
@@ -68,6 +70,8 @@ export function CountStep({
   const client = useQueryClient()
   const formId = useId()
   const lines = useQuery(orpc.cash.countLines.queryOptions({ input: { shiftId: shift.id } }))
+  // Payments taken offline on this device for the shift: the count waits for them (brick 10).
+  const waiting = waitingPayments(useOutbox(), shift.id)
   const [draft, setDraft] = useState<CountDraft>(EMPTY_DRAFT)
   const [others, setOthers] = useState<Record<string, string>>({})
   const [problems, setProblems] = useState<Record<string, string>>({})
@@ -303,13 +307,17 @@ export function CountStep({
                 variant="primary"
                 size="lg"
                 className="w-full"
-                disabled={!online || lines.isPending}
+                disabled={!online || lines.isPending || waiting > 0}
                 loading={submit.isPending}
               >
                 Submit count
               </Button>
               <span className="text-sm text-text-3">
-                {online ? "After you submit, the count can't be changed." : SUBMIT_NEEDS_CONNECTION}
+                {waiting > 0
+                  ? `${waiting} ${waiting === 1 ? 'payment is' : 'payments are'} waiting to sync. Submit your count once ${waiting === 1 ? 'it has' : 'they have'}.`
+                  : online
+                    ? "After you submit, the count can't be changed."
+                    : SUBMIT_NEEDS_CONNECTION}
               </span>
             </div>
           </div>

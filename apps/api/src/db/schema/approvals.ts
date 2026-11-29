@@ -24,6 +24,9 @@ export const approvalKindEnum = pgEnum('approval_kind', [
   'penalty_waiver',
   'modify_discount',
   'cash_variance',
+  'refund',
+  'posting_void',
+  'transfer_confirmation',
 ])
 export const approvalStatusEnum = pgEnum('approval_status', [
   'pending',

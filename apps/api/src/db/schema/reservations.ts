@@ -82,6 +82,9 @@ export const reservationChangeKindEnum = pgEnum('reservation_change_kind', [
   'check_in',
   'check_in_undo',
   'check_in_reverse',
+  // Check-out and a GM's reversal (brick 10).
+  'check_out',
+  'check_out_reverse',
 ])
 export const penaltyKindEnum = pgEnum('penalty_kind', [
   'late_cancellation',
@@ -289,6 +292,15 @@ export const stays = pgTable(
     discountByName: text(),
     // { kind, date, reason }: a restriction the desk booked through.
     restrictionOverride: jsonb(),
+    // Brick 10: which folio room nights post to, and the check-out (cleared by a reversal; the
+    // audit events keep it). A walk-in checked in with Pay later keeps its reason.
+    roomNightsFolio: char({ length: 1 }).notNull().default('A'),
+    checkedOutAt: timestamptz(),
+    checkedOutByMemberId: uuid(),
+    checkedOutByName: text(),
+    checkedOutDeviceId: uuid().references(() => devices.id, { onDelete: 'set null' }),
+    checkedOutBusinessDate: calendarDate(),
+    payLaterReason: text(),
     // Rises with every change, cancel or no-show (brick 6): a change sent on an older version is
     // refused ("Sade Bakare changed this booking at 11:08").
     version: integer().notNull().default(1),
@@ -349,6 +361,12 @@ export const stays = pgTable(
       sql`${t.roomFrom} is null or (${t.roomFrom} >= ${t.arrival} and ${t.roomFrom} < ${t.departure})`,
     ),
     index().on(t.organizationId, t.propertyId, t.checkedInBusinessDate),
+    index().on(t.organizationId, t.propertyId, t.checkedOutBusinessDate),
+    check('stays_room_nights_folio', sql`${t.roomNightsFolio} in ('A', 'B')`),
+    check(
+      'stays_checked_out',
+      sql`${t.status} <> 'checked_out' or (${t.checkedOutAt} is not null and ${t.checkedOutByName} is not null and ${t.checkedOutBusinessDate} is not null)`,
+    ),
   ],
 )
 
@@ -470,6 +488,8 @@ export const penalties = pgTable(
     approvalId: uuid(),
     approverMemberId: uuid(),
     approverName: text(),
+    // Brick 10: the charge on Folio A once posted (status charged), and its reversal when waived.
+    postingId: uuid(),
     ...timestamps,
   },
   (t) => [
@@ -499,6 +519,7 @@ export const penalties = pgTable(
       'penalties_waived',
       sql`(${t.status} = 'waived') = (${t.waivedAt} is not null and ${t.waivedByName} is not null and ${t.waiverReason} is not null and ${t.waiverBusinessDate} is not null)`,
     ),
+    check('penalties_charged', sql`${t.status} <> 'charged' or ${t.postingId} is not null`),
     check(
       'penalties_waiver_reason_length',
       sql`${t.waiverReason} is null or char_length(${t.waiverReason}) <= 500`,

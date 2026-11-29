@@ -176,6 +176,13 @@
       "when": 1795856892328,
       "tag": "0024_rate_plans_inclusive_default",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1795862000710,
+      "tag": "0025_folios_payments",
+      "breakpoints": true
     }
   ]
 }

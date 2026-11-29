@@ -269,7 +269,7 @@ describe.skipIf(!url)('permissions, limits and audit', () => {
 
     it('refuses a permission the role does not have, whatever the amount', async () => {
       const access = await accessFor(frontDesk, koraId)
-      expect(() => requireWithinLimit(access, 'refund', '1')).toThrow(/don't have access/)
+      expect(() => requireWithinLimit(access, 'deposit.forfeit', '1')).toThrow(/don't have access/)
     })
 
     it("applies the owner's change for this group only, and audits it with the reason", async () => {

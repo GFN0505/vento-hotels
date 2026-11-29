@@ -25,7 +25,7 @@ import {
   type RegistrationInput,
   registrationCardNumber,
 } from '@vento/shared'
-import { and, eq, gt, inArray, isNotNull, lte, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm'
 import { type AuditEvent, recordAuditMany } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import {
@@ -35,7 +35,7 @@ import {
   stayRoomSegments,
 } from '../db/schema/front-desk.ts'
 import { ratePlans } from '../db/schema/rates.ts'
-import { reservations, roomTypeInventory, stays } from '../db/schema/reservations.ts'
+import { reservations, stays } from '../db/schema/reservations.ts'
 import { roomOutOfOrder, rooms, roomTypes } from '../db/schema/rooms.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import { currentKeyId, encryptId } from '../guests/registration/crypto.ts'
@@ -981,22 +981,22 @@ export async function seedFrontDesk(
           documentId: await seedIdDocument(tx, ifeoma, ikeja, files),
         },
       )
-      // Checked out (written by the seed until brick 10's check-out): its nights leave the counts.
-      await tx.update(stays).set({ status: 'checked_out' }).where(eq(stays.id, stay.id))
+      // Checked out in October, before Vento's folios (written by the seed: there's nothing to
+      // settle on a stay from before go-live). Its nights stay booked: they were used.
+      await tx
+        .update(stays)
+        .set({
+          status: 'checked_out',
+          checkedOutAt: instantAt(addDays(october, 2), '11:05', 'Africa/Lagos'),
+          checkedOutByMemberId: ifeoma.memberId,
+          checkedOutByName: ifeoma.userName,
+          checkedOutBusinessDate: addDays(october, 2),
+        })
+        .where(eq(stays.id, stay.id))
       await tx
         .update(reservations)
         .set({ status: 'checked_out' })
         .where(eq(reservations.id, made.id))
-      await tx
-        .update(roomTypeInventory)
-        .set({ booked: sql`${roomTypeInventory.booked} - 1` })
-        .where(
-          and(
-            eq(roomTypeInventory.roomTypeId, stay.roomTypeId),
-            lte(roomTypeInventory.date, addDays(october, 1)),
-            gt(roomTypeInventory.date, addDays(october, -1)),
-          ),
-        )
     }
   }
 

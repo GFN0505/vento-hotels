@@ -1,10 +1,13 @@
 // The API contract: one object per module. The API implements it and the web app calls it through
 // the typed oRPC client, so request and response types are defined once, here (non-negotiable 7).
+import { oc } from '@orpc/contract'
+import { z } from 'zod'
 import { approvalsContract } from './approvals.ts'
 import { cashContract } from './cash.ts'
 import { changesContract } from './changes.ts'
 import { devicesContract } from './devices.ts'
 import { financeContract } from './finance.ts'
+import { enterMarketRateSchema, foliosContract } from './folios.ts'
 import { frontDeskContract } from './front-desk.ts'
 import { governanceContract } from './governance.ts'
 import { ratesContract } from './rates.ts'
@@ -14,6 +17,10 @@ import { systemContract } from './system.ts'
 import { tapeChartContract } from './tape-chart.ts'
 import { teamContract } from './team.ts'
 import { tenancyContract } from './tenancy.ts'
+
+const foliosMarket = oc
+  .input(enterMarketRateSchema)
+  .output(z.object({ currency: z.string(), rateDate: z.string(), rate: z.string() }))
 
 export const contract = {
   system: systemContract,
@@ -34,6 +41,8 @@ export const contract = {
   stays: tapeChartContract.stays,
   ...cashContract,
   ...frontDeskContract,
+  ...foliosContract,
+  fxRates: { ...financeContract.fxRates, enterMarket: foliosMarket },
 }
 export type Contract = typeof contract
 
@@ -42,6 +51,7 @@ export * from './cash.ts'
 export * from './changes.ts'
 export * from './devices.ts'
 export * from './finance.ts'
+export * from './folios.ts'
 export * from './front-desk.ts'
 export * from './governance.ts'
 export * from './rates.ts'

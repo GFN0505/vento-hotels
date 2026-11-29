@@ -35,12 +35,15 @@ test('counts blind and closes a shift with a difference', async ({ page }, testI
     page.getByText('Enter the slip total, or 0 if the terminal took nothing this shift.'),
   ).toBeVisible()
   await page.getByLabel(/^POS terminal · Moniepoint · Desk 1/).fill('0')
-  await page.getByLabel('Bank transfers').fill('0')
+  // Mrs Dubois' ₦300,000.00 transfer was taken on this shift (brick 10's seed).
+  await page.getByLabel('Bank transfers').fill('300000')
   await expect(page.getByText('Expected', { exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: 'Submit count' }).click()
   const confirm = page.getByRole('dialog', { name: 'Submit your count?' })
   await expect(
-    confirm.getByText(/^Cash ₦49,000\.00 · US\$0\.00 · £0\.00 · POS ₦0\.00 · Transfers ₦0\.00\./),
+    confirm.getByText(
+      /^Cash ₦49,000\.00 · US\$0\.00 · £0\.00 · POS ₦0\.00 · Transfers ₦300,000\.00\./,
+    ),
   ).toBeVisible()
   await confirm.getByRole('button', { name: 'Submit count' }).click()
 

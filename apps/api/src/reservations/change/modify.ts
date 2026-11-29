@@ -184,7 +184,7 @@ async function writeNights(tx: Tx, scope: Scope, priced: PricedChange) {
   }
 }
 
-async function modifyInTx(
+export async function modifyInTx(
   tx: Tx,
   access: Access,
   hotel: BookingHotel,
@@ -502,6 +502,7 @@ async function modifyInTx(
       },
       waiver,
       now,
+      hotel,
     )
     events.push(...recorded.events)
   }

@@ -2,7 +2,9 @@
 import type {
   AuditEventView,
   CheckInPrepare,
+  DepositsList,
   Entity,
+  FolioPage,
   FrontDeskList,
   FxSummary,
   HomeSummary,
@@ -391,7 +393,8 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     const drift = await t.db.execute(sql`
       select i.room_type_id, i.date, i.booked, count(n.id)::int as nights
       from room_type_inventory i
-      left join stays s on s.room_type_id = i.room_type_id and s.status in ('confirmed', 'checked_in')
+      left join stays s on s.room_type_id = i.room_type_id
+        and s.status in ('confirmed', 'checked_in', 'checked_out')
       left join stay_nights n on n.stay_id = s.id and n.date = i.date
       where i.organization_id = ${org?.id}
       group by i.id having i.booked <> count(n.id)`)
@@ -465,7 +468,8 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       where organization_id = ${org?.id} and status in ('cancelled', 'no_show')
       group by status order by status`)
     expect(ended.rows).toEqual([
-      { status: 'cancelled', n: 5 },
+      // Mr Kola Shittu's cancellation (brick 10) is the sixth.
+      { status: 'cancelled', n: 6 },
       { status: 'no_show', n: 1 },
     ])
     const penalties = await t.db.execute<{
@@ -479,17 +483,17 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
              p.approver_name as approver
       from penalties p join properties pr on pr.id = p.property_id
       where p.organization_id = ${org?.id}`)
-    expect(penalties.rows).toHaveLength(5)
+    expect(penalties.rows).toHaveLength(6)
     expect(penalties.rows).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ kind: 'late_cancellation', status: 'to_charge' }),
+        expect.objectContaining({ kind: 'late_cancellation', status: 'charged' }),
         expect.objectContaining({ status: 'waived', waived_by: 'Tunde Bello', approver: null }),
         expect.objectContaining({
           status: 'waived',
           waived_by: 'Ibrahim Musa',
           approver: 'Tunde Bello',
         }),
-        expect.objectContaining({ kind: 'no_show', status: 'to_charge' }),
+        expect.objectContaining({ kind: 'no_show', status: 'charged' }),
         expect.objectContaining({
           hotel: 'Kora Ikeja GRA',
           status: 'waived',
@@ -622,7 +626,8 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     expect(inOoo.rows).toEqual([])
     const drift = await t.db.execute(sql`
       select i.id from room_type_inventory i
-      left join stays s on s.room_type_id = i.room_type_id and s.status in ('confirmed', 'checked_in')
+      left join stays s on s.room_type_id = i.room_type_id
+        and s.status in ('confirmed', 'checked_in', 'checked_out')
       left join stay_nights n on n.stay_id = s.id and n.date = i.date
       where i.organization_id = ${orgId}
       group by i.id having i.booked <> count(n.id)`)
@@ -853,5 +858,67 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
         sql`update cashier_shift_count_lines set counted = 0 where organization_id = ${orgId}`,
       ),
     ).rejects.toMatchObject({ cause: { code: '23001' } })
+  })
+
+  it('seeds folios through the services: tax lines add up, payments on shifts, references unique', async () => {
+    const [org] = await t.db
+      .select({ id: organizations.id })
+      .from(organizations)
+      .where(eq(organizations.slug, options.slug))
+    const orgId = org?.id ?? ''
+    // Every charge's net + tax lines + rounding = its gross.
+    const off = await t.db.execute(sql`
+      select p.id from folio_postings p
+      left join posting_tax_lines l on l.posting_id = p.id
+      where p.organization_id = ${orgId}
+      group by p.id having p.net + coalesce(sum(l.amount), 0) + p.rounding <> p.gross`)
+    expect(off.rows).toEqual([])
+    // No payment without a shift except transfer refunds; references unique.
+    const shiftless = await t.db.execute(sql`
+      select id from payments where organization_id = ${orgId} and shift_id is null
+        and not (method = 'bank_transfer' and direction = 'out')`)
+    expect(shiftless.rows).toEqual([])
+    const twice = await t.db.execute(sql`
+      select reference from payments where organization_id = ${orgId} and reference is not null
+        and direction = 'in' and reverses_id is null group by method, pos_terminal_id, reference
+        having count(*) > 1`)
+    expect(twice.rows).toEqual([])
+    // Room nights: only Mr Okeke's, posted at his check-out.
+    const nights = await t.db.execute<{ n: number }>(sql`
+      select count(*)::int as n from room_night_charges where organization_id = ${orgId}`)
+    expect(nights.rows[0]?.n).toBe(1)
+    // The void and the refund carry their exceptions.
+    const exceptions = await t.db.execute<{ exception: string }>(sql`
+      select after->>'exception' as exception from audit_events
+      where organization_id = ${orgId} and action in ('posting.reversed', 'payment.refunded')
+        and after->>'exception' is not null order by created_at`)
+    expect(exceptions.rows.map((row) => row.exception)).toEqual(['refund', 'void'])
+    // Balances: Mr Asante owes ₦14,500.00 plus his nights; Mr Kalu has ₦38,000.00 credit.
+    const cookie = await signInAs(`tunde@kora-${run}.example`)
+    const hotels = await t.rpc<{ items: Property[] }>(cookie, 'properties/list', {})
+    const vi = hotels.data.items.find((h) => h.name === 'Kora Victoria Island')?.id ?? ''
+    const departures = await t.rpc<FrontDeskList>(cookie, 'frontDesk/list', {
+      propertyId: vi,
+      tab: 'departures',
+    })
+    const asante = departures.data.items.find((row) => row.guestName === 'Kwame Asante')
+    // Due at check-out: ₦14,500.00 of extras once his three nights are posted.
+    expect(asante?.balance).toBe('14500.00')
+    const house = await t.rpc<FrontDeskList>(cookie, 'frontDesk/list', {
+      propertyId: vi,
+      tab: 'in_house',
+    })
+    const kalu = house.data.items.find((row) => row.guestName === 'Emeka Kalu')
+    const kaluFolio = await t.rpc<FolioPage>(cookie, 'folios/get', { stayId: kalu?.stayId })
+    expect(kaluFolio.data.folios[0]?.balance).toBe('-38000.00')
+    const held = await t.rpc<DepositsList>(cookie, 'deposits/list', { propertyId: vi })
+    expect(held.data.items.find((row) => row.guestName === 'Kola Shittu')).toMatchObject({
+      held: '33750.00',
+      needsDecision: true,
+    })
+    expect(held.data.items.find((row) => row.guestName === 'Ngozi Okafor')).toMatchObject({
+      held: '150000.00',
+      notConfirmed: true,
+    })
   })
 })

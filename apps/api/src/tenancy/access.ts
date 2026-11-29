@@ -50,6 +50,8 @@ const NOT_ON_SHARED_DEVICES: Permission[] = [
   'fx.enter',
   // Rates are changed by a named manager on their own sign-in, never from the front desk PC.
   'rates.edit',
+  // Keeping a guest's deposit as revenue needs a personal sign-in (brick 10).
+  'deposit.forfeit',
 ]
 
 export async function effectiveRules(

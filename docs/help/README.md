@@ -56,6 +56,10 @@ docs/help/
 | [Count and close your cashier shift](front-desk/close-your-cashier-shift.md) | `front-desk-morning.md` step 12 | written |
 | [Set up cash drawers](finance/set-up-cash-drawers.md) | `going-live.md` step 4a | written |
 | [Check in a guest](reservations/check-in-a-guest.md) | `front-desk-morning.md` steps 1, 3, 10 and 11 | written |
-| [Do a walk-in](reservations/do-a-walk-in.md) | `front-desk-morning.md` steps 7 and 8 | written |
+| [Do a walk-in](reservations/do-a-walk-in.md) | `front-desk-morning.md` steps 7, 8 and 9 | written |
+| [Post a charge to a folio](front-desk/post-a-charge.md) | `front-desk-morning.md` step 11 | written |
+| [Take a payment](front-desk/take-a-payment.md) | `front-desk-morning.md` steps 5, 9 and 11, `guest-stay.md` step 7 | written |
+| [Check out a guest](front-desk/check-out-a-guest.md) | `front-desk-morning.md` steps 4, 5 and 11b | written |
+| [Deposits held](front-desk/deposits-held.md) | `night-audit.md` step 3, `guest-stay.md` | written |
 
 Status: `todo` · `written` · `published`

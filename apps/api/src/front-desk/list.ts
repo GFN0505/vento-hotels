@@ -5,6 +5,8 @@
 // hundred such stays, so they're read in one query and paged here; the page is the shared shape.
 import {
   addDays,
+  dec,
+  FOLIO_READERS,
   type FrontDeskHotel,
   type FrontDeskList,
   type FrontDeskListInput,
@@ -12,16 +14,20 @@ import {
   frontDeskListInputSchema,
   isForeign,
   nightsBetween,
+  nightTaxes,
   type Readiness,
   shortGuestName,
   type Tonight,
+  toAmount,
 } from '@vento/shared'
-import { and, eq, inArray, isNull, lte, or, sql } from 'drizzle-orm'
+import { and, eq, getTableColumns, inArray, isNull, lte, or, sql } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
+import { folios, roomNightCharges } from '../db/schema/folios.ts'
 import { guestRegistrations } from '../db/schema/front-desk.ts'
-import { guests, reservations, stays } from '../db/schema/reservations.ts'
+import { guests, reservations, stayNights, stays } from '../db/schema/reservations.ts'
 import { roomOutOfOrder, rooms, roomTypes } from '../db/schema/rooms.ts'
 import { properties } from '../db/schema/tenancy.ts'
+import { rulesByNight } from '../finance/taxes.ts'
 import { CHECK_IN_ONLY } from '../guests/registration/messages.ts'
 import { checkInProblem } from '../reservations/check-in/rules.ts'
 import { type Reader, readBookingHotel, requireReservationRead } from '../reservations/context.ts'
@@ -65,6 +71,9 @@ async function loadStays(
       checkedInByName: stays.checkedInByName,
       checkedInBusinessDate: stays.checkedInBusinessDate,
       cardPrintedAt: stays.cardPrintedAt,
+      checkedOutAt: stays.checkedOutAt,
+      checkedOutByName: stays.checkedOutByName,
+      payLaterReason: stays.payLaterReason,
     })
     .from(stays)
     .innerJoin(reservations, eq(reservations.id, stays.reservationId))
@@ -77,6 +86,8 @@ async function loadStays(
         eq(stays.propertyId, scope.propertyId),
         or(
           and(eq(stays.status, 'checked_in'), lte(stays.arrival, businessDate)),
+          // Checked out today (brick 10): Departures' "Checked out today".
+          and(eq(stays.status, 'checked_out'), eq(stays.checkedOutBusinessDate, businessDate)),
           and(
             eq(stays.status, 'confirmed'),
             lte(stays.arrival, tomorrow),
@@ -137,6 +148,12 @@ export async function frontDeskList(
       .filter((s) => s.status === 'checked_in' && s.departure === bd && s.roomId)
       .map((s) => [s.roomId as string, s]),
   )
+  const money = await moneyOf(
+    db,
+    access,
+    hotel,
+    all.filter((s) => s.status !== 'confirmed' || s.arrival <= bd),
+  )
   const leadDocs = await registrationFlags(
     db,
     access,
@@ -180,7 +197,7 @@ export async function frontDeskList(
       reservationId: s.reservationId,
       number: s.number,
       source: s.source,
-      status: s.status === 'checked_in' ? 'checked_in' : 'confirmed',
+      status: s.status === 'checked_in' || s.status === 'checked_out' ? s.status : 'confirmed',
       version: s.version,
       guestId: s.guestId,
       guestName: `${s.firstName} ${s.lastName}`,
@@ -228,6 +245,12 @@ export async function frontDeskList(
             : hotel.archived
               ? 'This hotel was archived.'
               : (problem?.message ?? null),
+      balance: money.get(s.id)?.balance ?? null,
+      notPaid: Boolean(s.payLaterReason) && !money.get(s.id)?.paid,
+      checkedOut:
+        s.status === 'checked_out' && s.checkedOutAt
+          ? { at: s.checkedOutAt.toISOString(), byName: s.checkedOutByName ?? '' }
+          : null,
     }
   }
 
@@ -275,6 +298,14 @@ export async function frontDeskList(
       (a.room?.number ?? '').localeCompare(b.room?.number ?? '', 'en', { numeric: true }),
     )
   }
+  if (ask.tab === 'departures' && ask.pill === 'all') {
+    rows = rows.concat(
+      all
+        .filter((s) => s.status === 'checked_out')
+        .map(rowOf)
+        .sort((a, b) => (b.checkedOut?.at ?? '').localeCompare(a.checkedOut?.at ?? '')),
+    )
+  }
   const filtered = rows.filter(matches)
   const start = (ask.page - 1) * ask.pageSize
   const housed = all.filter(inHouse)
@@ -296,6 +327,7 @@ export async function frontDeskList(
       toCome: toCome.length,
       checkedInToday: checkedToday.length,
       departures: all.filter(departing).length,
+      checkedOutToday: all.filter((s) => s.status === 'checked_out').length,
       inHouse: housed.length,
       inHouseGuests: housed.reduce((sum, s) => sum + s.adults + s.children, 0),
       unassigned: toCome.filter((row) => row.room === null).length,
@@ -310,8 +342,77 @@ export async function frontDeskList(
       manage: can(access, 'reservation.manage') && !hotel.archived,
       reverse: can(access, 'stay.check_in_reverse') && !hotel.archived,
       viewId: can(access, 'guest.id_view'),
+      checkOut: can(access, 'stay.check_out') && !hotel.archived,
+      folio: FOLIO_READERS.some((permission) => can(access, permission)),
     },
   }
+}
+
+// Each stay's folios summed, and whether anything was ever paid (a Pay later walk-in shows Not paid
+// until then).
+// Each stay's folios summed, plus (in house) the room nights still to post at check-out: what's due
+// at check-out until night audit exists. And whether anything was ever paid (a Pay later walk-in
+// shows Not paid until then). Written with the table name: Drizzle leaves a one-table query's
+// columns unqualified in select.
+async function moneyOf(
+  db: Pick<Database, 'select'>,
+  access: Access,
+  hotel: Parameters<typeof rulesByNight>[2],
+  list: readonly Pick<StayLine, 'id' | 'status' | 'departure' | 'terms'>[],
+) {
+  const out = new Map<string, { balance: string; paid: boolean }>()
+  if (list.length === 0) return out
+  const stayIds = list.map((s) => s.id)
+  const rows = await db
+    .select({
+      stayId: folios.stayId,
+      balance: sql<string>`coalesce((select sum(p.gross) from folio_postings p join folios f2 on f2.id = p.folio_id where f2.stay_id = ${folios}.stay_id), 0)::numeric(14,2)::text`,
+      paid: sql<boolean>`exists (select 1 from payments p join folios f3 on f3.id = p.folio_id where f3.stay_id = ${folios}.stay_id and p.direction = 'in')`,
+    })
+    .from(folios)
+    .where(and(inArray(folios.stayId, stayIds), eq(folios.letter, 'A')))
+  for (const row of rows) out.set(row.stayId, { balance: row.balance, paid: row.paid })
+  const inHouse = list.filter((s) => s.status === 'checked_in')
+  if (inHouse.length === 0) return out
+  const nights = await db
+    .select(getTableColumns(stayNights))
+    .from(stayNights)
+    .leftJoin(
+      roomNightCharges,
+      and(
+        eq(roomNightCharges.stayNightId, stayNights.id),
+        isNull(roomNightCharges.reversalPostingId),
+      ),
+    )
+    .where(
+      and(
+        inArray(
+          stayNights.stayId,
+          inHouse.map((s) => s.id),
+        ),
+        isNull(roomNightCharges.id),
+      ),
+    )
+  if (nights.length === 0) return out
+  const rules = await rulesByNight(
+    db,
+    access,
+    hotel,
+    nights.map((n) => n.date),
+  ).catch(() => null)
+  if (!rules) return out
+  for (const stay of inHouse) {
+    const terms = stay.terms as { pricesIncludeTaxes: boolean }
+    const due = nights
+      .filter((n) => n.stayId === stay.id && n.date < stay.departure)
+      .reduce(
+        (sum, n) =>
+          sum.plus(nightTaxes(n, rules.get(n.date) ?? [], terms.pricesIncludeTaxes).gross),
+        dec(out.get(stay.id)?.balance ?? '0'),
+      )
+    out.set(stay.id, { balance: toAmount(due), paid: out.get(stay.id)?.paid ?? false })
+  }
+  return out
 }
 
 // The Tonight strip (spec: "Tape chart and Tonight strip"): out of order first, then rooms with a

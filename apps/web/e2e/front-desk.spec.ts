@@ -131,6 +131,8 @@ test.describe('desktop', () => {
     await page.getByLabel('Home address').fill('12 Allen Avenue')
     await page.getByLabel('Town or city').fill('Ikeja')
     await page.getByTestId('id-upload').setInputFiles(ID_CARD)
+    // Brick 10's Payment card: the stay total in cash on Chiamaka's open shift.
+    await expect(page.getByRole('button', { name: /^Check in to 302 · take ₦/ })).toBeVisible()
     await page.getByRole('button', { name: /^Check in to 302/ }).click()
     await expect(page.getByText('Emeka Okoro checked in to 302')).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Front desk', level: 1 })).toBeVisible()

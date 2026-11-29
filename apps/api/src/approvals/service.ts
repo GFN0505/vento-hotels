@@ -53,6 +53,10 @@ import { members, users } from '../db/schema/auth.ts'
 import { memberPins, properties } from '../db/schema/tenancy.ts'
 import { type PinCheck, pinBlocked, tryPin } from '../devices/pin-counter.ts'
 import { deviceBySecret, deviceSecretFrom } from '../devices/service.ts'
+import { transferBinding } from '../folios/bindings.ts'
+import { holdStay } from '../folios/context.ts'
+import { selfConfirm } from '../folios/errors.ts'
+import { applyConfirmation, findTransfer } from '../payments/confirm.ts'
 import {
   applyWaiver,
   findPenalty,
@@ -98,6 +102,13 @@ import {
   PENALTY_WAIVER,
 } from './kinds/change-kinds.ts'
 import { waiverBinding } from './kinds/change-rules.ts'
+import {
+  evaluateRefund,
+  evaluateTransfer,
+  evaluateVoid,
+  folioApprovalNeeded,
+  isFolioKind,
+} from './kinds/folio-kinds.ts'
 import { evaluateStayDiscount, STAY_DISCOUNT } from './kinds/stay-discount.ts'
 import { countWrongTry, wrongTriesLeft } from './wrong-tries.ts'
 
@@ -216,6 +227,8 @@ type Evaluated = {
   draft: unknown
   requesterLimit: string | null
   order: 'limit' | 'role'
+  // Never an approver for this one (a transfer's taker).
+  excluded?: string | null
 }
 
 async function evaluate(
@@ -267,6 +280,19 @@ async function evaluate(
       order: 'limit',
     }
   }
+  if (
+    action.kind === 'refund' ||
+    action.kind === 'posting_void' ||
+    action.kind === 'transfer_confirmation'
+  ) {
+    const e =
+      action.kind === 'refund'
+        ? await evaluateRefund(db, access, action.refund, context)
+        : action.kind === 'posting_void'
+          ? await evaluateVoid(db, access, action.void, context)
+          : await evaluateTransfer(db, access, action.transfer, context)
+    return { ...e, valueKind: 'amount_ngn', draft: null }
+  }
   const e = await evaluateWaiver(db, access, action, context)
   return {
     ...e,
@@ -285,10 +311,29 @@ const whatOf = (kind: ApprovalKind, value: string) =>
     ? 'this waiver'
     : kind === 'cash_variance'
       ? `a ${naira(value)} difference`
-      : `${formatPercent(value)}%`
+      : kind === 'refund'
+        ? `a ${naira(value)} refund`
+        : kind === 'posting_void'
+          ? `this ${naira(value)} void`
+          : kind === 'transfer_confirmation'
+            ? `this ${naira(value)} transfer`
+            : `${formatPercent(value)}%`
 
 // Asking only makes sense over the requester's own limit, or without the permission.
 function requireNeeded(access: Access, evaluated: Evaluated) {
+  if (isFolioKind(evaluated.kind)) {
+    if (
+      !folioApprovalNeeded(access, {
+        ...evaluated,
+        kind: evaluated.kind,
+        subject: evaluated.subject as never,
+        excluded: evaluated.excluded ?? null,
+      })
+    ) {
+      throw notNeeded(evaluated.value)
+    }
+    return
+  }
   if (evaluated.kind === 'cash_variance') {
     if (!needsApproval(access, evaluated.value)) throw withinLimit(evaluated.value)
     return
@@ -307,6 +352,7 @@ async function requireApprover(
   approverMemberId: string,
 ): Promise<Candidate> {
   if (approverMemberId === access.memberId) throw selfApproval(evaluated.kind)
+  if (evaluated.excluded && approverMemberId === evaluated.excluded) throw selfConfirm()
   const where = { organizationId: access.organizationId, propertyId: evaluated.hotel.id }
   const found = await candidate(db, where, evaluated.permission, evaluated.value, approverMemberId)
   if (!found) {
@@ -443,8 +489,9 @@ export async function listApprovers(
     access.memberId,
     evaluated.order,
   )
+  const excluded = (c: { memberId: string }) => c.memberId !== evaluated.excluded
   return {
-    approvers: found.approvers.map((c) => ({
+    approvers: found.approvers.filter(excluded).map((c) => ({
       memberId: c.memberId,
       name: c.name,
       role: c.roleLabel,
@@ -799,6 +846,13 @@ export async function approveRequest(
       waiverHotel = await holdBookingHotel(tx, access, peek.propertyId)
       await lockReservationRow(tx, (peek.subject as WaiverSubject).reservationId)
     }
+    // A transfer confirmation is applied at once too: the hotel (2) and the reservation (2b) first.
+    let transferStay: Awaited<ReturnType<typeof holdStay>> | null = null
+    if (peek.kind === 'transfer_confirmation') {
+      const found = await findTransfer(tx, access, peek.actionKey)
+      if (found.payment.byMemberId === access.memberId) throw selfConfirm()
+      transferStay = await holdStay(tx, access, found.stayId)
+    }
     const row = await lockRow(tx, access, input.id)
     requireAnswerable(row, access, now)
     const where = { organizationId: access.organizationId, propertyId: row.propertyId }
@@ -859,6 +913,9 @@ export async function approveRequest(
     if (row.kind === PENALTY_WAIVER.kind && waiverHotel) {
       await applyInboxWaiver(tx, access, row, waiverHotel, now)
     }
+    if (row.kind === 'transfer_confirmation' && transferStay) {
+      await applyInboxConfirmation(tx, access, row, transferStay, now)
+    }
     return { ok: true }
   })
   if ('error' in outcome) throw outcome.error
@@ -903,6 +960,47 @@ async function applyInboxWaiver(tx: Tx, access: Access, row: Row, hotel: Booking
       },
     },
     { idempotencyKey: newId(), requestHash: row.id, requestedBy: requester, by: requester, now },
+  )
+}
+
+// The approver's yes to a transfer confirmation confirms it in their transaction; the requester is
+// named as who asked.
+async function applyInboxConfirmation(
+  tx: Tx,
+  access: Access,
+  row: Row,
+  money: Awaited<ReturnType<typeof holdStay>>,
+  now: Date,
+) {
+  const found = await findTransfer(tx, access, row.actionKey)
+  if (
+    transferBinding({ paymentId: found.payment.id, amountNgn: found.payment.amountNgn }) !==
+    row.bindingHash
+  ) {
+    throw approvalNotMatching(access.userName)
+  }
+  await tx
+    .update(approvals)
+    .set({
+      usedAt: now,
+      usedEntityType: 'payment',
+      usedEntityId: found.payment.id,
+      usedReference: money.loaded.reservation.number,
+      updatedAt: now,
+    })
+    .where(eq(approvals.id, row.id))
+  await applyConfirmation(
+    tx,
+    access,
+    {
+      payment: found.payment,
+      businessDate: money.hotel.businessDate,
+      reservationNumber: money.loaded.reservation.number,
+      guestName: `${money.loaded.guest.firstName} ${money.loaded.guest.lastName}`,
+    },
+    'inbox',
+    null,
+    { memberId: row.requesterMemberId, name: row.requesterName },
   )
 }
 

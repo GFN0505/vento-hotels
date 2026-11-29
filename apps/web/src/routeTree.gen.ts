@@ -28,7 +28,9 @@ import { Route as AppTapeChartRouteImport } from './routes/_app/tape-chart'
 import { Route as AppWalkInRouteImport } from './routes/_app/walk-in'
 import { Route as JoinTokenRouteImport } from './routes/join.$token'
 import { Route as AppCashIndexRouteImport } from './routes/_app/cash/index'
+import { Route as AppCashDepositsRouteImport } from './routes/_app/cash/deposits'
 import { Route as AppCashShiftsRouteImport } from './routes/_app/cash/shifts'
+import { Route as AppFolioStayIdRouteImport } from './routes/_app/folio.$stayId'
 import { Route as AppRatesIndexRouteImport } from './routes/_app/rates/index'
 import { Route as AppRatesCalendarRouteImport } from './routes/_app/rates/calendar'
 import { Route as AppRatesRoomsRouteImport } from './routes/_app/rates/rooms'
@@ -141,10 +143,20 @@ const AppCashIndexRoute = AppCashIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppCashRoute,
 } as any)
+const AppCashDepositsRoute = AppCashDepositsRouteImport.update({
+  id: '/deposits',
+  path: '/deposits',
+  getParentRoute: () => AppCashRoute,
+} as any)
 const AppCashShiftsRoute = AppCashShiftsRouteImport.update({
   id: '/shifts',
   path: '/shifts',
   getParentRoute: () => AppCashRoute,
+} as any)
+const AppFolioStayIdRoute = AppFolioStayIdRouteImport.update({
+  id: '/folio/$stayId',
+  path: '/folio/$stayId',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppRatesIndexRoute = AppRatesIndexRouteImport.update({
   id: '/',
@@ -251,7 +263,9 @@ export interface FileRoutesByFullPath {
   '/tape-chart': typeof AppTapeChartRoute
   '/walk-in': typeof AppWalkInRoute
   '/join/$token': typeof JoinTokenRoute
+  '/cash/deposits': typeof AppCashDepositsRoute
   '/cash/shifts': typeof AppCashShiftsRoute
+  '/folio/$stayId': typeof AppFolioStayIdRoute
   '/rates/calendar': typeof AppRatesCalendarRoute
   '/rates/rooms': typeof AppRatesRoomsRoute
   '/reservations/$reservationId': typeof AppReservationsReservationIdRoute
@@ -285,7 +299,9 @@ export interface FileRoutesByTo {
   '/walk-in': typeof AppWalkInRoute
   '/join/$token': typeof JoinTokenRoute
   '/': typeof AppIndexRoute
+  '/cash/deposits': typeof AppCashDepositsRoute
   '/cash/shifts': typeof AppCashShiftsRoute
+  '/folio/$stayId': typeof AppFolioStayIdRoute
   '/rates/calendar': typeof AppRatesCalendarRoute
   '/rates/rooms': typeof AppRatesRoomsRoute
   '/reservations/$reservationId': typeof AppReservationsReservationIdRoute
@@ -325,7 +341,9 @@ export interface FileRoutesById {
   '/_app/walk-in': typeof AppWalkInRoute
   '/join/$token': typeof JoinTokenRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/cash/deposits': typeof AppCashDepositsRoute
   '/_app/cash/shifts': typeof AppCashShiftsRoute
+  '/_app/folio/$stayId': typeof AppFolioStayIdRoute
   '/_app/rates/calendar': typeof AppRatesCalendarRoute
   '/_app/rates/rooms': typeof AppRatesRoomsRoute
   '/_app/reservations/$reservationId': typeof AppReservationsReservationIdRoute
@@ -365,7 +383,9 @@ export interface FileRouteTypes {
     | '/tape-chart'
     | '/walk-in'
     | '/join/$token'
+    | '/cash/deposits'
     | '/cash/shifts'
+    | '/folio/$stayId'
     | '/rates/calendar'
     | '/rates/rooms'
     | '/reservations/$reservationId'
@@ -399,7 +419,9 @@ export interface FileRouteTypes {
     | '/walk-in'
     | '/join/$token'
     | '/'
+    | '/cash/deposits'
     | '/cash/shifts'
+    | '/folio/$stayId'
     | '/rates/calendar'
     | '/rates/rooms'
     | '/reservations/$reservationId'
@@ -438,7 +460,9 @@ export interface FileRouteTypes {
     | '/_app/walk-in'
     | '/join/$token'
     | '/_app/'
+    | '/_app/cash/deposits'
     | '/_app/cash/shifts'
+    | '/_app/folio/$stayId'
     | '/_app/rates/calendar'
     | '/_app/rates/rooms'
     | '/_app/reservations/$reservationId'
@@ -605,12 +629,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCashIndexRouteImport
       parentRoute: typeof AppCashRoute
     }
+    '/_app/cash/deposits': {
+      id: '/_app/cash/deposits'
+      path: '/deposits'
+      fullPath: '/cash/deposits'
+      preLoaderRoute: typeof AppCashDepositsRouteImport
+      parentRoute: typeof AppCashRoute
+    }
     '/_app/cash/shifts': {
       id: '/_app/cash/shifts'
       path: '/shifts'
       fullPath: '/cash/shifts'
       preLoaderRoute: typeof AppCashShiftsRouteImport
       parentRoute: typeof AppCashRoute
+    }
+    '/_app/folio/$stayId': {
+      id: '/_app/folio/$stayId'
+      path: '/folio/$stayId'
+      fullPath: '/folio/$stayId'
+      preLoaderRoute: typeof AppFolioStayIdRouteImport
+      parentRoute: typeof AppRoute
     }
     '/_app/rates/': {
       id: '/_app/rates/'
@@ -735,11 +773,13 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppCashRouteChildren {
+  AppCashDepositsRoute: typeof AppCashDepositsRoute
   AppCashShiftsRoute: typeof AppCashShiftsRoute
   AppCashIndexRoute: typeof AppCashIndexRoute
 }
 
 const AppCashRouteChildren: AppCashRouteChildren = {
+  AppCashDepositsRoute: AppCashDepositsRoute,
   AppCashShiftsRoute: AppCashShiftsRoute,
   AppCashIndexRoute: AppCashIndexRoute,
 }
@@ -822,6 +862,7 @@ interface AppRouteChildren {
   AppTapeChartRoute: typeof AppTapeChartRoute
   AppWalkInRoute: typeof AppWalkInRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppFolioStayIdRoute: typeof AppFolioStayIdRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -835,6 +876,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppTapeChartRoute: AppTapeChartRoute,
   AppWalkInRoute: AppWalkInRoute,
   AppIndexRoute: AppIndexRoute,
+  AppFolioStayIdRoute: AppFolioStayIdRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

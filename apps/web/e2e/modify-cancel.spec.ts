@@ -108,7 +108,7 @@ test('cancels inside the penalty window, with the penalty to charge', async ({
     page.getByText(/^Cancelled .* by Chiamaka Eze · Guest request · “Meeting moved to January”$/),
   ).toBeVisible()
   const card = page.getByRole('heading', { name: 'Penalty' }).locator('..')
-  await expect(card.getByText('To charge')).toBeVisible()
+  await expect(card.getByText('Charged to Folio A')).toBeVisible()
   await expect(card.getByRole('button', { name: 'Ask to waive' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Copy cancellation' })).toBeVisible()
   await expect(page.getByRole('button', { name: /^Modify/ })).toHaveCount(0)

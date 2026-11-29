@@ -1,0 +1,32 @@
+# Take a payment
+
+Every naira you take lands on your open cashier shift with its reference, so it's counted when you close. Open the guest's folio and press **T** (or **Take payment**). Before arrival, take a deposit from the reservation's **Deposit** card (**Take deposit**): it waits on the booking's folio and applies itself at check-in.
+
+## Take it
+1. Pick the method: **Cash ₦**, cash in **US$**, **£** or **€** (if the hotel takes it), **Bank transfer** or **POS terminal**. The one you used last on this computer is picked for you.
+2. The amount is the balance; change it if the guest pays part.
+3. Add what the method needs:
+   - **Cash ₦:** optionally what the guest handed over; Vento shows the change to give.
+   - **Foreign cash:** the notes handed over. Vento converts them at the hotel's CBN rate for the business date ("≈ ₦16,200.00 at ₦1,620/$, CBN, 25 Nov 2026") and tells you the change to give **in naira**. If finance entered a market rate for today you can choose it, with a reason; it shows in the owner's report.
+   - **Bank transfer:** the **Session reference** from the guest's receipt or the bank alert, and optionally the sender's name. It's **Not confirmed** until a manager checks it reached the account.
+   - **POS terminal:** the terminal and the 12-digit **RRN** from the slip. Keep the slip in the drawer for your count.
+4. Paying with two methods? **Add method** (Shift+A), up to three. The dialog shows what you're paying and the balance after.
+5. Press the button, which names what you take: **Take ₦14,500.00 by POS**, **Take $10.00 · give ₦1,700.00 change**.
+
+## If Vento refuses
+- "Open a shift to take payments.": open your cashier shift first (**Open cashier shift**).
+- "Reference … was already recorded on VI-2611-0455": the same transfer or slip was used for another bill. Check the receipt with the guest.
+- "There's no US$ rate yet.": ask your GM to enter today's FX rates.
+
+## Transfers not confirmed
+A guest can check in on a transfer that isn't confirmed yet, but can't check out. A GM, finance or the owner checks their bank app and clicks **Confirm received** on the payment; anyone else clicks **Ask to confirm**, and the manager confirms with their PIN on your screen or from their inbox. Nobody confirms a transfer they took themselves.
+
+## Refunds
+A folio with credit shows **Refund**: in cash from your own drawer, or by bank transfer to the guest's account (last 4 digits and the account name), with a reason. Front desk and cashiers can refund up to ₦20,000.00 a business date, a GM up to ₦100,000.00: the refunds you've given today count towards it. Above your limit a manager approves it here or from their inbox. Every refund is in the owner's daily report.
+
+## Offline
+Cash, POS and transfers still work when the internet drops: the payment saves on this computer with **Will sync**, and goes through when you're back (Vento checks the rate and the reference again then). Your shift's count waits until they've synced.
+
+## Related
+- [Check out a guest](check-out-a-guest.md)
+- [Count and close your cashier shift](close-your-cashier-shift.md)

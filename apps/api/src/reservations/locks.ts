@@ -5,7 +5,12 @@
 //   2. the hotel's properties row (FOR SHARE for bookings and room writes; FOR UPDATE for hotel
 //      archive and night audit)
 //   2b. the reservation row FOR UPDATE (modify, cancel, no-show and penalty waivers, brick 6; one
-//      change per reservation at a time). Bookings never lock existing reservations, so no cycle.
+//      change per reservation at a time; from brick 10 every money change: post, pay, refund, move,
+//      check-out). Bookings never lock existing reservations, so no cycle.
+//   2c. the taker's cashier shift FOR SHARE (payments and cash refunds, brick 10). Count submit and
+//      close take the hotel FOR SHARE then the shift FOR UPDATE, so a payment and a count never
+//      interleave.
+//   2d. the stay's folio rows FOR UPDATE in id order (brick 10). Every folio write holds 2b first.
 //   3. rooms FOR UPDATE in id order, then room types (room writes). Brick 7: assigning or moving a
 //      room locks the old and new rooms here (after 2b), a booking from a chart cell and a modify
 //      with a room lock the target room here, and out of order locks its room here; Mark clean /

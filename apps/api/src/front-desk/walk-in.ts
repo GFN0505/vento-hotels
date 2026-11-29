@@ -20,7 +20,9 @@ import { and, eq, sql } from 'drizzle-orm'
 import type { z } from 'zod'
 import type { Database } from '../db/client.ts'
 import { isExclusionViolation, isUniqueViolation, violatedConstraint } from '../db/errors.ts'
-import { reservationChanges } from '../db/schema/reservations.ts'
+import { reservationChanges, stays } from '../db/schema/reservations.ts'
+import { noPermission, payLaterReasonRequired, TAKE_ONLY } from '../folios/errors.ts'
+import { takeInTx } from '../payments/take.ts'
 import { basePlanOf } from '../rates/plan-reads.ts'
 import { roomTaken, stayNotFound } from '../reservations/assign/errors.ts'
 import { busyRooms } from '../reservations/assign/room-check.ts'
@@ -39,7 +41,7 @@ import {
   requireReservationManage,
 } from '../reservations/context.ts'
 import { hotelRooms } from '../tape-chart/hotel-rooms.ts'
-import type { Access } from '../tenancy/access.ts'
+import { type Access, can } from '../tenancy/access.ts'
 
 const notAWalkIn = (message: string) =>
   new ORPCError('BAD_REQUEST', { message, data: { code: 'NOT_A_WALK_IN' } })
@@ -103,6 +105,7 @@ export async function walkInCheckIn(
   if (booking.stays.length !== 1 || !stay?.roomId) {
     throw notAWalkIn('A walk-in is one room, picked at the desk.')
   }
+  if (!parsed.payment && !parsed.payLater) throw payLaterReasonRequired()
   const key = booking.idempotencyKey
   const hash = checkInHash({ ...parsed, idempotencyKey: key })
   const run = async () =>
@@ -133,7 +136,12 @@ export async function walkInCheckIn(
       }
       // Brick 4's booking, recorded as a walk-in, with the room picked (steps 1–7); the hotel is
       // held from step 2, so its business date can't move before the check-in below.
-      const made = await bookInTx(tx, access, { ...booking, source: 'walk_in' })
+      const made = await bookInTx(
+        tx,
+        access,
+        { ...booking, source: 'walk_in' },
+        { payLater: parsed.payment ? null : (parsed.payLater ?? null) },
+      )
       const hotel = await holdBookingHotel(tx, access, booking.propertyId)
       if (stay.arrival !== hotel.businessDate) {
         throw notAWalkIn('A walk-in arrives tonight. Use New reservation for a later arrival.')
@@ -141,7 +149,7 @@ export async function walkInCheckIn(
       const loaded = await loadForChange(tx, access, made.id, true)
       const stayRow = loaded.stays[0]
       if (!stayRow) throw stayNotFound()
-      return checkInStay(
+      const checkedIn = await checkInStay(
         tx,
         deps,
         access,
@@ -159,6 +167,24 @@ export async function walkInCheckIn(
           walkIn: true,
         },
       )
+      // Brick 10's Payment card, in the same transaction: the shift (2c), then Folio A (2d).
+      if (parsed.payment) {
+        if (!can(access, 'payment.take')) throw noPermission(TAKE_ONLY)
+        await takeInTx(
+          tx,
+          access,
+          { hotel, loaded, stay: { ...stayRow, status: 'checked_in' } },
+          'A',
+          parsed.payment.lines,
+          { occurredAt: new Date(), deviceBusinessDate: hotel.businessDate, walkIn: true },
+        )
+      } else if (parsed.payLater) {
+        await tx
+          .update(stays)
+          .set({ payLaterReason: parsed.payLater.reason.trim() })
+          .where(eq(stays.id, stayRow.id))
+      }
+      return checkedIn
     })
   try {
     return await run()

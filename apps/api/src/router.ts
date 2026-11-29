@@ -10,6 +10,8 @@ import { countLines, submitCount } from './cash/shifts/count.ts'
 import { openShift } from './cash/shifts/open.ts'
 import { getShift, listShifts, myShift } from './cash/shifts/read.ts'
 import type { Database } from './db/client.ts'
+import { forfeitDeposit } from './deposits/forfeit.ts'
+import { listDeposits } from './deposits/list.ts'
 import * as devices from './devices/service.ts'
 import { BACKGROUND_PROCEDURES, guardDeviceSession } from './devices/session-guard.ts'
 import { printRegistrationCard } from './documents/service.ts'
@@ -19,6 +21,9 @@ import * as paymentMethods from './finance/payment-methods.ts'
 import * as terminals from './finance/pos-terminals.ts'
 import * as taxWrites from './finance/tax-writes.ts'
 import * as taxes from './finance/taxes.ts'
+import * as posting from './folios/post.ts'
+import { printFolio } from './folios/print.ts'
+import { folioSummaryById, folioSummaryOf, getFolio, watchFolio } from './folios/read.ts'
 import { frontDeskHotels, frontDeskList } from './front-desk/list.ts'
 import { walkInCheckIn, walkInOptions } from './front-desk/walk-in.ts'
 import * as governance from './governance/service.ts'
@@ -26,6 +31,10 @@ import { uploadIdDocument, viewIdDocument } from './guests/registration/document
 import { ruleSetFor } from './guests/registration/rules.ts'
 import * as registrations from './guests/registration/service.ts'
 import { noteOrganization } from './observability/request-context.ts'
+import { confirmTransfer } from './payments/confirm.ts'
+import { paymentOptions } from './payments/options.ts'
+import { refund } from './payments/refund.ts'
+import { takePayment } from './payments/take.ts'
 import type { EmailProvider } from './providers/email.ts'
 import type { StorageProvider } from './providers/storage.ts'
 import { clientAddress, type RateLimiter } from './rate-limit.ts'
@@ -45,6 +54,8 @@ import { waivePenalty } from './reservations/change/waive.ts'
 import { checkIn } from './reservations/check-in/check-in.ts'
 import { prepareCheckIn } from './reservations/check-in/prepare.ts'
 import { reverseCheckIn, undoCheckIn } from './reservations/check-in/undo.ts'
+import { checkOut, prepareCheckOut } from './reservations/check-out/check-out.ts'
+import { reverseCheckOut } from './reservations/check-out/reverse.ts'
 import { loadBookingHotel, requireReservationRead } from './reservations/context.ts'
 import { getReservation } from './reservations/detail.ts'
 import { searchGuests } from './reservations/guests.ts'
@@ -708,6 +719,88 @@ export const router = base.router({
     ),
     forHotel: inOrganization.fxRates.forHotel.handler(({ context, input }) =>
       fx.fxRateForHotel(context.db, context.access, input),
+    ),
+    enterMarket: inOrganization.fxRates.enterMarket.handler(({ context, input }) =>
+      fx.enterMarketRate(context.db, context.access, input),
+    ),
+  },
+  folios: {
+    get: inOrganization.folios.get.handler(({ context, input }) =>
+      getFolio(context.db, context.access, input),
+    ),
+    watch: inOrganization.folios.watch.handler(({ context, input }) =>
+      watchFolio(context.db, context.access, input),
+    ),
+    addB: inOrganization.folios.addB.handler(async ({ context, input }) => {
+      await posting.addFolioB(context.db, context.access, input)
+      return folioSummaryOf(context.db, context.access, input.stayId, 'B')
+    }),
+    setPayer: inOrganization.folios.setPayer.handler(async ({ context, input }) => {
+      await posting.setPayer(context.db, context.access, input)
+      return folioSummaryById(context.db, context.access, input.folioId)
+    }),
+    setRoomNightsFolio: inOrganization.folios.setRoomNightsFolio.handler(
+      async ({ context, input }) => {
+        await posting.setRoomNightsFolio(context.db, context.access, input)
+        const { stay } = await getFolio(context.db, context.access, { stayId: input.stayId })
+        return stay
+      },
+    ),
+    print: inOrganization.folios.print.handler(({ context, input }) =>
+      printFolio(context.db, context.access, input),
+    ),
+  },
+  postings: {
+    quote: inOrganization.postings.quote.handler(({ context, input }) =>
+      posting.quoteCharge(context.db, context.access, input),
+    ),
+    charge: inOrganization.postings.charge.handler(({ context, input }) =>
+      posting.postCharge(context.db, context.access, input),
+    ),
+    undo: inOrganization.postings.undo.handler(({ context, input }) =>
+      posting.undoPosting(context.db, context.access, input),
+    ),
+    void: inOrganization.postings.void.handler(({ context, input }) =>
+      posting.voidPosting(context.db, context.access, input),
+    ),
+    move: inOrganization.postings.move.handler(({ context, input }) =>
+      posting.movePostings(context.db, context.access, input),
+    ),
+  },
+  payments: {
+    options: inOrganization.payments.options.handler(({ context, input }) =>
+      paymentOptions(context.db, context.access, input),
+    ),
+    take: inOrganization.payments.take.handler(({ context, input }) =>
+      takePayment(context.db, context.access, input),
+    ),
+    void: inOrganization.payments.void.handler(({ context, input }) =>
+      posting.voidPayment(context.db, context.access, input),
+    ),
+    confirmTransfer: inOrganization.payments.confirmTransfer.handler(({ context, input }) =>
+      confirmTransfer(context.db, context.access, input),
+    ),
+    refund: inOrganization.payments.refund.handler(({ context, input }) =>
+      refund(context.db, context.access, input),
+    ),
+  },
+  deposits: {
+    list: inOrganization.deposits.list.handler(({ context, input }) =>
+      listDeposits(context.db, context.access, input),
+    ),
+    forfeit: inOrganization.deposits.forfeit.handler(({ context, input }) =>
+      forfeitDeposit(context.db, context.access, input),
+    ),
+  },
+  checkOut: {
+    prepare: inOrganization.checkOut.prepare.handler(({ context, input }) =>
+      prepareCheckOut(context.db, context.access, input),
+    ),
+    checkOut: inOrganization.checkOut.checkOut.handler(({ context, input }) =>
+      checkOut(context.db, context.access, input),
+    ),
+    reverse: inOrganization.checkOut.reverse.handler(({ context, input }) =>
+      reverseCheckOut(context.db, context.access, input),
     ),
   },
 })

@@ -28,6 +28,9 @@ export const BACKGROUND_PROCEDURES: ReadonlySet<string> = new Set([
   'tapeChart.get',
   // The front desk lists refresh every 30 seconds while open (brick 8).
   'frontDesk.list',
+  // The folio page and the check-out sheet watch for a transfer confirmed elsewhere (brick 10);
+  // opening a folio (folios.get) and the sheet (checkOut.prepare) still count as activity.
+  'folios.watch',
 ])
 
 export async function guardDeviceSession(

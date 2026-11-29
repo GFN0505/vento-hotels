@@ -83,7 +83,7 @@ function toView(row: PenaltyRow, request: PenaltyView['request'] | undefined): P
     status: row.status,
     businessDate: row.businessDate,
     waived,
-    request: row.status === 'to_charge' ? (request ?? null) : null,
+    request: row.status !== 'waived' ? (request ?? null) : null,
   }
 }
 
