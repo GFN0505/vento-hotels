@@ -79,6 +79,9 @@ The audit events carry `exception` and `liveProperty`; brick 16 builds the repor
 - "Match undone · ₦150,000.00 transfer · Ngozi Okafor's deposit · matched automatically 25 Nov, unmatched by Kunle Ade · Reason: wrong account".
 - Tapping one opens Cash › Matching at that hotel.
 
+### Paystack (brick 11b)
+- Setup changed: "Paystack key changed · Kora Hospitality Ltd · Kunle Ade · 09:14" (`paystack.key_changed` with `exception: 'setup_changed'`); connect, change key and disconnect also email her at once. Cash collected includes "Paystack ₦…"; automatic Paystack settlements and fee differences aren't exceptions.
+
 ## What can go wrong
 - **Report not sent:** if night audit hasn't finished at a property by the send time, she gets "Kora Victoria Island: night audit for 25 Nov not closed yet. Report will follow when it is." She never gets a report with half the numbers.
 - **WhatsApp delivery failed:** email still arrives; the failure shows in the message log (#43) and to the GM.

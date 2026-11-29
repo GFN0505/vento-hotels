@@ -7,7 +7,12 @@ import { roleLabel } from '@vento/shared'
 import { createDatabase } from '../db/client.ts'
 import { S3StorageProvider } from '../providers/storage.ts'
 import { seedDemo } from './demo.ts'
-import { fixtureName, zenithStatementXlsx } from './statements.ts'
+import {
+  fixtureName,
+  paystackFixtureName,
+  paystackSettlementCsv,
+  zenithStatementXlsx,
+} from './statements.ts'
 
 async function main() {
   // Staging servers run production builds and may load the demo; production never does.
@@ -55,6 +60,9 @@ async function main() {
       for (const line of result.tryToday) console.log(`  · ${line}`)
     }
     console.log(`\n  The statement to upload on Cash › Matching: ${fixture}`)
+    console.log(
+      `  Paystack's settlement to upload after it: ${fixture.replace(/[^/]+$/, paystackFixtureName(result.businessDate))}`,
+    )
   } finally {
     await close()
   }
@@ -93,6 +101,10 @@ function writeStatementFixture(businessDate: string): string {
   const temporary = `${path}.${process.pid}.tmp`
   writeFileSync(temporary, zenithStatementXlsx(businessDate))
   renameSync(temporary, path)
+  // Brick 11b: Paystack's settlement of D's demo Paystack payments, on D+1's statement.
+  const paystack = `${dir}${paystackFixtureName(businessDate)}`
+  writeFileSync(`${paystack}.${process.pid}.tmp`, paystackSettlementCsv(businessDate, '150000.00'))
+  renameSync(`${paystack}.${process.pid}.tmp`, paystack)
   return path
 }
 

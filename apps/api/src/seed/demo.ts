@@ -36,6 +36,7 @@ import { seedFinance } from './finance.ts'
 import { type PendingFile, seedFrontDesk, writeIdPhotos } from './front-desk.ts'
 import { seedLogo } from './logo.ts'
 import { seedMatching } from './matching.ts'
+import { seedPaystack } from './paystack.ts'
 import { seedRates } from './rates.ts'
 import { accessFor, seedReservations } from './reservations.ts'
 import { seedRooms } from './rooms.ts'
@@ -497,13 +498,28 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       kunle: await accessFor(tx, booking, who('kunle')),
     })
 
+    // Paystack at the desk with Demo Paystack (stage-1-paystack-desk-payments.md).
+    const onPaystack = await seedPaystack(tx, {
+      organizationId,
+      vi: hotelIds.vi,
+      kunle: await accessFor(tx, booking, who('kunle')),
+      chiamaka: await accessFor(tx, booking, who('chiamaka')),
+    })
+
     return {
       status: 'seeded' as const,
       organizationId,
       viId: hotelIds.vi,
       ownerMemberId: owner.memberId,
       people: seeded.map(({ name, email, role, pin }) => ({ name, email, role, pin })),
-      tryToday: [...tryToday, ...onTheChart, ...atTheDesk.tryToday, ...onTheDesk, ...onMatching],
+      tryToday: [
+        ...tryToday,
+        ...onTheChart,
+        ...atTheDesk.tryToday,
+        ...onTheDesk,
+        ...onMatching,
+        ...onPaystack,
+      ],
       businessDate,
       files,
     }
