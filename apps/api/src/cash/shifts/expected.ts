@@ -7,7 +7,7 @@
 // Nothing may call this for a shift that isn't being submitted: a running total for an open shift
 // would end the blind count.
 import { dec, toAmount } from '@vento/shared'
-import { eq } from 'drizzle-orm'
+import { and, eq, ne } from 'drizzle-orm'
 import { payments } from '../../db/schema/folios.ts'
 import type { Reader } from '../context.ts'
 
@@ -76,7 +76,8 @@ export async function shiftPayments(db: Reader, shiftId: string): Promise<ShiftP
       posTerminalId: payments.posTerminalId,
     })
     .from(payments)
-    .where(eq(payments.shiftId, shiftId))
+    // Paystack money is never in the drawer (brick 11b): never counted.
+    .where(and(eq(payments.shiftId, shiftId), ne(payments.method, 'paystack')))
   const out: ShiftPayment[] = []
   for (const row of rows) {
     const currency = row.currency as LineKey['currency']
@@ -101,7 +102,7 @@ export async function shiftPayments(db: Reader, shiftId: string): Promise<ShiftP
       continue
     }
     out.push({
-      method: row.method,
+      method: row.method as ShiftPayment['method'],
       direction: row.direction,
       currency,
       // A foreign transfer is counted in its own currency; everything else in naira.

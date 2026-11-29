@@ -16,6 +16,7 @@ import { and, asc, count, eq, sql } from 'drizzle-orm'
 import { folioPostings, folios } from '../db/schema/folios.ts'
 import { guests, reservations, stays } from '../db/schema/reservations.ts'
 import { rooms, roomTypes } from '../db/schema/rooms.ts'
+import { folioRequest } from '../paystack/request-views.ts'
 import { stayHotel } from '../reservations/assign/assign.ts'
 import type { StoredTerms } from '../reservations/change/load.ts'
 import { type BookingHotel, readBookingHotel } from '../reservations/context.ts'
@@ -237,6 +238,7 @@ export async function getFolio(db: Reader, access: Access, raw: GetFolioInput): 
         : stay.status === 'cancelled' || stay.status === 'no_show'
           ? 'This booking has ended. Refund or forfeit its credit from Deposits held.'
           : null,
+    paymentRequest: folio ? await folioRequest(db, folio.id, hotel.businessDate) : null,
   }
 }
 

@@ -24,6 +24,8 @@ import { reservationChanges, stays } from '../db/schema/reservations.ts'
 import { noPermission, payLaterReasonRequired, TAKE_ONLY } from '../folios/errors.ts'
 import { matchAfterPayments } from '../matching/run.ts'
 import { takeInTx } from '../payments/take.ts'
+import type { PaystackDeps } from '../paystack/context.ts'
+import { askProvider, requestInTx } from '../paystack/requests.ts'
 import { basePlanOf } from '../rates/plan-reads.ts'
 import { roomTaken, stayNotFound } from '../reservations/assign/errors.ts'
 import { busyRooms } from '../reservations/assign/room-check.ts'
@@ -94,7 +96,7 @@ export async function walkInOptions(
 }
 
 export async function walkInCheckIn(
-  deps: CheckInDeps,
+  deps: CheckInDeps & Partial<Pick<PaystackDeps, 'email' | 'webOrigin' | 'payments'>>,
   access: Access,
   input: WalkInInput,
 ): Promise<CheckedIn> {
@@ -106,7 +108,7 @@ export async function walkInCheckIn(
   if (booking.stays.length !== 1 || !stay?.roomId) {
     throw notAWalkIn('A walk-in is one room, picked at the desk.')
   }
-  if (!parsed.payment && !parsed.payLater) throw payLaterReasonRequired()
+  if (!parsed.payment && !parsed.payLater && !parsed.paystack) throw payLaterReasonRequired()
   const key = booking.idempotencyKey
   const hash = checkInHash({ ...parsed, idempotencyKey: key })
   const run = async () =>
@@ -141,7 +143,7 @@ export async function walkInCheckIn(
         tx,
         access,
         { ...booking, source: 'walk_in' },
-        { payLater: parsed.payment ? null : (parsed.payLater ?? null) },
+        { payLater: parsed.payment || parsed.paystack ? null : (parsed.payLater ?? null) },
       )
       const hotel = await holdBookingHotel(tx, access, booking.propertyId)
       if (stay.arrival !== hotel.businessDate) {
@@ -179,6 +181,22 @@ export async function walkInCheckIn(
           parsed.payment.lines,
           { occurredAt: new Date(), deviceBusinessDate: hotel.businessDate, walkIn: true },
         )
+      } else if (parsed.paystack) {
+        // Brick 11b: a Paystack account or card link for Folio A, in the same transaction.
+        if (!can(access, 'payment.take')) throw noPermission(TAKE_ONLY)
+        await requestInTx(
+          tx,
+          access,
+          { hotel, loaded, stay: { ...stayRow, status: 'checked_in' } },
+          'A',
+          {
+            id: parsed.paystack.requestId,
+            kind: parsed.paystack.kind,
+            applied: parsed.paystack.applied,
+            idempotencyKey: key,
+            walkIn: true,
+          },
+        )
       } else if (parsed.payLater) {
         await tx
           .update(stays)
@@ -189,6 +207,19 @@ export async function walkInCheckIn(
     })
   try {
     const checkedIn = await run()
+    // The guest is in; Paystack is asked after the commit. If it doesn't answer, the request is
+    // marked failed and the sheet falls back to the reference form (flow D).
+    if (parsed.paystack && deps.payments && deps.email) {
+      await askProvider(
+        {
+          db: deps.db,
+          email: deps.email,
+          webOrigin: deps.webOrigin ?? '',
+          payments: deps.payments,
+        },
+        parsed.paystack.requestId,
+      ).catch(() => undefined)
+    }
     // Brick 11: a walk-in's transfer or card payment is matched if its line is already in.
     if (parsed.payment) {
       await matchAfterPayments(

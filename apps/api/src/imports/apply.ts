@@ -123,10 +123,11 @@ async function scopeOf(db: Db, job: JobRow) {
 // What the result line says, from the queue as it now stands.
 async function resultOf(db: Db, access: Access, job: JobRow, imported: number) {
   const [counts] = await db
-    .execute<{ matched: number; settlements: number }>(sql`
+    .execute<{ matched: number; settlements: number; paystack: number }>(sql`
       select
         (select count(*)::int from payment_matches m where m.import_job_id = ${job.id}::uuid and m.unmatched_at is null) as matched,
-        (select count(*)::int from statement_line_set_asides s where s.import_job_id = ${job.id}::uuid and s.released_at is null) as settlements`)
+        (select count(*)::int from statement_line_set_asides s where s.import_job_id = ${job.id}::uuid and s.released_at is null and s.category <> 'paystack_settlement') as settlements,
+        (select count(*)::int from statement_line_set_asides s where s.import_job_id = ${job.id}::uuid and s.released_at is null and s.category = 'paystack_settlement') as paystack`)
     .then((r) => r.rows)
   const pool = await hotelPool(db, access, job.propertyId)
   const mine = pool.lines.filter((line) => line.importJobId === job.id)
@@ -137,6 +138,7 @@ async function resultOf(db: Db, access: Access, job: JobRow, imported: number) {
     imported,
     matched: counts?.matched ?? 0,
     settlements: counts?.settlements ?? 0,
+    paystack: counts?.paystack ?? 0,
     suggestedLines: suggested.length,
     suggestedPayments: new Set(suggested.map((s) => s.paymentId)).size,
     left: mine.length - suggested.length,

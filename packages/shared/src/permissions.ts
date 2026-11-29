@@ -20,7 +20,9 @@ export const PERMISSIONS = {
   // GMs change their hotels' times without managing people or companies (hotels spec, question 1).
   'property.operating_times': { label: "Edit a hotel's check-in and check-out times" },
   // Finance sets these up without managing people (taxes and payments spec, decision 5).
-  'finance.setup': { label: 'Set up taxes, payment methods, bank accounts and POS terminals' },
+  'finance.setup': {
+    label: 'Set up taxes, payment methods, bank accounts, POS terminals and Paystack',
+  },
   'permissions.manage': { label: 'Change permissions or limits' },
   'audit.view': { label: 'View the audit log' },
   // Front office

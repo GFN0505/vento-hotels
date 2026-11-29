@@ -248,6 +248,8 @@ export const importJobViewSchema = z.object({
       imported: z.number().int(),
       matched: z.number().int(),
       settlements: z.number().int(),
+      // Brick 11b: Paystack settlements set aside (not counted in `settlements`).
+      paystack: z.number().int().default(0),
       suggestedLines: z.number().int(),
       suggestedPayments: z.number().int(),
       left: z.number().int(),
@@ -284,6 +286,8 @@ export const candidateSchema = z.object({
 export type Candidate = z.infer<typeof candidateSchema>
 
 export const settlementOptionSchema = z.object({
+  // A terminal's settled day, or a Paystack settlement (brick 11b: its id in posTerminalId).
+  kind: z.enum(['terminal', 'paystack']).default('terminal'),
   posTerminalId: idSchema,
   terminal: z.string(),
   date: calendarDateSchema,

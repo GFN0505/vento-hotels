@@ -17,6 +17,14 @@ const deps = (checkHealth: HealthCheck) => ({
   email: { send: async () => {} },
   webOrigin: 'http://localhost:5180',
   limiter: new RateLimiter(false),
+  payments: {
+    providers: () => {
+      throw new Error('unused')
+    },
+    publicBaseUrl: 'http://localhost:5180',
+    demoAllowed: false,
+    customerEmailDomain: 'guests.vento.invalid',
+  },
 })
 
 const healthy: HealthCheck = async () => ({

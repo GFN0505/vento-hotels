@@ -11,6 +11,7 @@ const options = {
   transfer: { on: true, accounts: [] },
   pos: { on: true, terminals: [{ id: 't', label: 'Moniepoint · Desk 1', atMyDrawer: true }] },
   fx: [{ currency: 'USD', cbn: { rate: '1620', date: '2026-11-25', ageDays: 0 }, market: null }],
+  paystack: null,
 } as PaymentOptions
 
 const line = (patch: Partial<Line>): Line => ({
@@ -23,6 +24,7 @@ const line = (patch: Partial<Line>): Line => ({
   sender: '',
   market: false,
   marketReason: '',
+  manual: false,
   ...patch,
 })
 

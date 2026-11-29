@@ -64,8 +64,27 @@ describe('GUEST_DATA_KEY', () => {
 
   it('starts anywhere with a real key', () => {
     expect(
-      loadEnv({ ...bare, NODE_ENV: 'production', DEPLOY_ENV: 'production', GUEST_DATA_KEY: key })
-        .GUEST_DATA_KEY,
+      loadEnv({
+        ...bare,
+        NODE_ENV: 'production',
+        DEPLOY_ENV: 'production',
+        GUEST_DATA_KEY: key,
+        PROVIDER_SECRETS_KEY: key,
+      }).GUEST_DATA_KEY,
     ).toBe(key)
+  })
+})
+
+describe('PROVIDER_SECRETS_KEY', () => {
+  const { ALLOW_DEV_GUEST_DATA_KEY: _, ...bare } = base
+  const key = Buffer.alloc(32, 7).toString('base64')
+
+  it('is required on a real server, like the guest data key', () => {
+    expect(() =>
+      loadEnv({ ...bare, NODE_ENV: 'production', DEPLOY_ENV: 'production', GUEST_DATA_KEY: key }),
+    ).toThrow('PROVIDER_SECRETS_KEY is not set')
+    expect(() => loadEnv({ ...bare, GUEST_DATA_KEY: key, PROVIDER_SECRETS_KEY: 'short' })).toThrow(
+      'PROVIDER_SECRETS_KEY',
+    )
   })
 })
