@@ -13,12 +13,13 @@ import {
   type StatementLineView,
 } from '@vento/shared'
 import { sql } from 'drizzle-orm'
+import { receiveHintsFor } from '../city-ledger/receive.ts'
 import type { Reader } from '../folios/context.ts'
 import { type Access, can } from '../tenancy/access.ts'
 import { accountsAt, requireMatchRead } from './context.ts'
 import { type HotelPool, hotelPool } from './hotel-pool.ts'
 import { idIn, type PoolLine, type PoolPayment } from './pool.ts'
-import { matchViews } from './read-matches.ts'
+import { matchViews, receiptMatchViews } from './read-matches.ts'
 import { classify, sameSource } from './rules.ts'
 import { lineView, paymentView } from './views.ts'
 
@@ -100,10 +101,16 @@ export async function listLines(
 ): Promise<Page<StatementLineView>> {
   requireMatchRead(access)
   const pool = await hotelPool(db, access, input.propertyId)
-  const items = pool.lines
-    .filter((line) => lineMatches(line, input.search))
-    .map((line) => lineView(line, pool.view, pool.suggest.forLine(line)))
-  return pageOf(items, input)
+  const shown = pool.lines.filter((line) => lineMatches(line, input.search))
+  const page = pageOf(shown, input)
+  // Brick 12: Receive to city ledger and its suggestion, for the page's lines only.
+  const hints = await receiveHintsFor(db, access, page.items, pool.hotel.archived)
+  return {
+    ...page,
+    items: page.items.map((line) =>
+      lineView(line, pool.view, pool.suggest.forLine(line), hints.get(line.id)),
+    ),
+  }
 }
 
 export async function listPayments(
@@ -202,13 +209,18 @@ export async function listMatched(
   const pool = await hotelPool(db, access, input.propertyId)
   const from = input.from ?? pool.hotel.businessDate
   const to = input.to ?? from
-  const items = (
-    await matchViews(
+  const [desk, received] = await Promise.all([
+    matchViews(
       db,
       access,
       sql`m.property_id = ${pool.hotel.id}::uuid and m.unmatched_at is null
         and m.business_date between ${from}::date and ${to}::date`,
-    )
-  ).filter((m) => matches(input.search, [m.guestName, m.reservationNumber], m.amount))
+    ),
+    // Brick 12: lines received to a corporate account at this hotel (Unmatch isn't offered).
+    receiptMatchViews(db, access, pool.hotel.id, from, to),
+  ])
+  const items = [...desk, ...received]
+    .sort((a, b) => (a.at === b.at ? a.id.localeCompare(b.id) : a.at < b.at ? 1 : -1))
+    .filter((m) => matches(input.search, [m.guestName, m.reservationNumber], m.amount))
   return pageOf(items, input)
 }

@@ -10,6 +10,12 @@ import {
 } from '@vento/shared'
 import { and, eq, gt, lt } from 'drizzle-orm'
 import type { z } from 'zod'
+import {
+  bookingAccount,
+  isBillable,
+  linkedPlanIds,
+  requireBookablePlan,
+} from '../corporate/account-row.ts'
 import type { Database } from '../db/client.ts'
 import { reservations } from '../db/schema/reservations.ts'
 import { fxRateFor } from '../finance/fx-rates.ts'
@@ -22,7 +28,6 @@ import {
   type Reader,
   requireReservationManage,
 } from './context.ts'
-import { planCorporateOnly } from './errors.ts'
 import { discountCheck, priceStay, quoteView } from './pricing.ts'
 
 type Input = z.output<typeof quoteInputSchema>
@@ -84,7 +89,18 @@ export async function quoteReservation(
     adults: input.adults,
     children: input.children,
   })
-  if (quote.terms.bookableBy === 'corporate_only') throw planCorporateOnly(quote.planName)
+  const account = input.corporateAccountId
+    ? await bookingAccount(db, access, input.corporateAccountId)
+    : null
+  requireBookablePlan(
+    quote,
+    account
+      ? {
+          account,
+          planIds: await linkedPlanIds(db, access.organizationId, account.id, hotel.id),
+        }
+      : null,
+  )
   const rules = await rulesByNight(
     db,
     access,
@@ -92,9 +108,12 @@ export async function quoteReservation(
     quote.nights.map((night) => night.date),
   )
   const priced = priceStay(quote, input.discount, rules, hotel, new Date())
-  return quoteView(priced, {
+  const view = quoteView(priced, {
     discount: discountCheck(access, priced),
     fx: await foreignEquivalent(db, access, hotel, input.nationality, priced.totals.total),
     overlaps: await overlaps(db, access, hotel, input),
   })
+  // Guaranteed by the company (credit, and it pays for something): no deposit is asked. The hash
+  // still covers the plan's deposit rule, so Book compares like with like.
+  return account && isBillable(account) ? { ...view, deposit: null } : view
 }

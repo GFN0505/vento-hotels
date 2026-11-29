@@ -222,19 +222,23 @@ export type BookablePlan = {
   mealPlan: MealPlan
   total: string
   breaks: RestrictionBreak[]
+  negotiated: boolean
 }
 
 // The plans a stay can be booked on, in the hotel's plan order: active, selling the room type,
-// open to anyone. Corporate-only plans join with a linked corporate account (brick 12).
+// open to anyone. Corporate-only plans join, first, when linked to the booking's account (brick 12).
 export async function listBookablePlans(
   db: QuoteReader,
   access: Access,
   request: StayRequest,
+  // A corporate account's plans at this hotel (brick 12): its corporate-only plans join, first.
+  linked: ReadonlySet<string> = new Set(),
 ): Promise<BookablePlan[]> {
   const { type, pricing } = await loadStayPricing(db, access, request)
   const plans: BookablePlan[] = []
   for (const plan of pricing.plans) {
-    if (plan.bookableBy !== 'anyone') continue
+    const negotiated = plan.bookableBy === 'corporate_only' && linked.has(plan.id)
+    if (plan.bookableBy !== 'anyone' && !negotiated) continue
     const quote = quoteOne(pricing, plan.id, type, request)
     if (!quote) continue
     plans.push({
@@ -244,10 +248,17 @@ export async function listBookablePlans(
       mealPlan: plan.mealPlan,
       total: quote.total,
       breaks: quote.breaks,
+      negotiated,
     })
   }
-  return plans
+  return negotiatedFirst(plans)
 }
+
+// The account's own plans first ("Acme Energy Ltd's rates"), each group in its sort order.
+const negotiatedFirst = <T extends { negotiated: boolean }>(plans: T[]): T[] => [
+  ...plans.filter((plan) => plan.negotiated),
+  ...plans.filter((plan) => !plan.negotiated),
+]
 
 export type BookableOption = {
   plan: PlanCore
@@ -257,6 +268,8 @@ export type BookableOption = {
   nights: QuoteLine[]
   total: string
   breaks: RestrictionBreak[]
+  // One of the picked corporate account's plans.
+  negotiated: boolean
 }
 
 export type BookableType = {
@@ -267,11 +280,12 @@ export type BookableType = {
 
 // Every active room type of a hotel with the plans that sell it for a stay, in sort order, from one
 // load of the hotel's prices (Room & rate). Types that can't take the party are listed with
-// `fits: false`; corporate-only plans join with corporate accounts (brick 12).
+// `fits: false`; corporate-only plans join, first, when linked to the picked account (brick 12).
 export async function bookableByType(
   db: QuoteReader,
   access: Access,
   request: Omit<StayRequest, 'roomTypeId'>,
+  linked: ReadonlySet<string> = new Set(),
 ): Promise<{ property: RatesProperty; types: BookableType[]; anyPlans: boolean }> {
   requireRatesRead(access)
   const property = await loadRatesProperty(db, access, request.propertyId)
@@ -296,7 +310,8 @@ export async function bookableByType(
     const plans: BookableOption[] = []
     for (const plan of pricing.plans) {
       const terms = termsById.get(plan.id)
-      if (plan.bookableBy !== 'anyone' || !terms) continue
+      const negotiated = plan.bookableBy === 'corporate_only' && linked.has(plan.id)
+      if ((plan.bookableBy !== 'anyone' && !negotiated) || !terms) continue
       const quote = quoteOne(pricing, plan.id, type, { ...request, roomTypeId: type.id })
       if (!quote) continue
       const parentCode = (plan.parentId && pricing.byId.get(plan.parentId)?.code) || null
@@ -307,9 +322,10 @@ export async function bookableByType(
         nights: quote.nights,
         total: quote.total,
         breaks: quote.breaks,
+        negotiated,
       })
     }
-    return { type, fits: fitsParty(type, request), plans }
+    return { type, fits: fitsParty(type, request), plans: negotiatedFirst(plans) }
   })
   return { property, types: result, anyPlans: pricing.plans.length > 0 }
 }

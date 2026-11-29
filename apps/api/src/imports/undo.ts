@@ -65,6 +65,21 @@ function blockers(rows: Hold[]): string[] {
   })
 }
 
+// Brick 12: a line received to a corporate account is a person's action too, so it blocks the undo
+// until the receipt is reversed.
+async function receiptHolds(tx: Tx, jobId: string): Promise<string[]> {
+  const rows = await tx
+    .execute<{ by_name: string; account: string }>(sql`
+      select r.by_name, a.name as account from city_ledger_receipts r
+      join statement_lines l on l.id = r.statement_line_id
+      join corporate_accounts a on a.id = r.account_id
+      where l.import_job_id = ${jobId}::uuid and r.reversed_at is null`)
+    .then((r) => r.rows)
+  return rows.map(
+    (row) => `a line was received to ${possessive(row.account)} city ledger by ${row.by_name}.`,
+  )
+}
+
 // The import's lines, in the matching lock order: the reservations of the payments matched to
 // them, then the lines in id order FOR UPDATE. A match racing the undo either committed before
 // (and is seen below, so it blocks or is released) or waits and then finds the line undone.
@@ -110,7 +125,7 @@ export async function undoImport(
     }
     await lockLines(tx, access, locked.id)
     const held = await holds(tx, locked.id)
-    const refused = blockers(held)
+    const refused = [...blockers(held), ...(await receiptHolds(tx, locked.id))]
     if (refused.length) {
       const words = [...new Set(refused)].join(' ')
       throw undoBlocked(

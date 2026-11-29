@@ -58,6 +58,12 @@ export const PERMISSIONS = {
   'room_night.comp': { label: 'Comp room night' },
   'city_ledger.settle': { label: 'Settle to city ledger (within credit limit)' },
   'credit_limit.exceed': { label: "Exceed a corporate account's credit limit" },
+  // Brick 12: corporate accounts and their negotiated rates (sales, revenue, GMs, finance).
+  'corporate.manage': { label: 'Manage corporate accounts and their rates' },
+  // Whole-group access and a personal sign-in; a reason every time.
+  'corporate.credit': { label: "Set a corporate account's credit limit and terms" },
+  // From an imported bank line only; access to every hotel of the company; personal sign-in.
+  'city_ledger.receive': { label: 'Receive a payment to the city ledger' },
   'cashier_shift.operate': { label: 'Open, count and close own cashier shift' },
   // Measured on the shift's total difference in naira (cashier shifts spec).
   'cashier_shift.variance': {
@@ -120,6 +126,9 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
       'room_night.comp',
       'city_ledger.settle',
       'credit_limit.exceed',
+      'corporate.manage',
+      'corporate.credit',
+      'city_ledger.receive',
       'cashier_shift.operate',
       'cashier_shift.variance',
       'rates.edit',
@@ -163,6 +172,21 @@ export const TAPE_CHART_READERS: readonly Permission[] = [
 ]
 // Reading a folio and the Departures balances: reservation readers, and anyone who takes payments.
 export const FOLIO_READERS: readonly Permission[] = [...RESERVATION_READERS, 'payment.take']
+// Reading corporate accounts (names, account numbers, Pays for, rates and a credit status badge):
+// reservation readers, the people who manage accounts or settle to them, and the owner's report.
+export const CORPORATE_READERS: readonly Permission[] = [
+  ...RESERVATION_READERS,
+  'corporate.manage',
+  'city_ledger.settle',
+  'leakage.view',
+]
+// Reading balances, invoices, receipts and ageing; invoices only at hotels within access.
+export const CITY_LEDGER_READERS: readonly Permission[] = [
+  'corporate.manage',
+  'corporate.credit',
+  'city_ledger.receive',
+  'leakage.view',
+]
 export const permissionSchema = z.enum(PERMISSION_KEYS as [Permission, ...Permission[]])
 
 export function limitKindOf(permission: Permission): LimitKind | undefined {
@@ -216,6 +240,8 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'room_night.comp': yes,
     'city_ledger.settle': yes,
     'credit_limit.exceed': yes,
+    'corporate.manage': yes,
+    'city_ledger.receive': yes,
     'cashier_shift.operate': yes,
     'cashier_shift.variance': upTo('100000'),
     'rates.edit': yes,
@@ -234,6 +260,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'penalty.waive': yes,
     'room.move': yes,
     'rates.edit': yes,
+    'corporate.manage': yes,
   },
   front_desk: {
     'reservation.manage': yes,
@@ -268,6 +295,9 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     refund: yes,
     'city_ledger.settle': yes,
     'credit_limit.exceed': yes,
+    'corporate.manage': yes,
+    'corporate.credit': yes,
+    'city_ledger.receive': yes,
     'cashier_shift.operate': yes,
     'cashier_shift.variance': yes,
     'night_audit.run': yes,
@@ -299,7 +329,8 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'cashier_shift.variance': upTo('20000'),
   },
   // Their own modules' permissions arrive with those modules.
-  sales: {},
+  // Corporate accounts and their rates (brick 12); their own module's other rows arrive in Stage 4.
+  sales: { 'corporate.manage': yes },
   // Their own modules' other permissions arrive with Stage 2.
   housekeeping_supervisor: { 'room.status': yes, 'room.out_of_order': yes },
   room_attendant: { 'room.status': yes },

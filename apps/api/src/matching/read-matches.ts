@@ -1,7 +1,14 @@
 // How matches read (the Matched segment, the Match toast's Undo, the import's result): who and
 // what, how it was made, the lines, and what this reader may do with it.
-import { howWords, MATCH_UNDO_SECONDS, type MatchRule, type MatchView } from '@vento/shared'
+import {
+  formatAccountNumber,
+  howWords,
+  MATCH_UNDO_SECONDS,
+  type MatchRule,
+  type MatchView,
+} from '@vento/shared'
 import { type SQL, sql } from 'drizzle-orm'
+import { companyOf, worksAtEvery } from '../city-ledger/receive.ts'
 import type { Reader } from '../folios/context.ts'
 import { type Access, can } from '../tenancy/access.ts'
 import { canAccess } from './context.ts'
@@ -117,6 +124,100 @@ export async function matchViews(
           : null,
       undoSeconds: active && mine ? Math.max(0, Math.ceil(MATCH_UNDO_SECONDS - age)) : 0,
       canUnmatch: active && can(access, 'payment.match'),
+      receipt: null,
+    }
+  })
+}
+
+type ReceiptRow = {
+  id: string
+  account_id: string
+  account_name: string
+  account_number: number
+  entity_id: string
+  amount: string
+  by_member_id: string
+  by_name: string
+  created_at: string
+  business_date: string
+  statement_line_id: string
+}
+
+// Brick 12: lines received to a corporate account at a hotel, active, by business date, as Matched
+// rows ("City ledger · Acme Energy Ltd · CL-0001 · received by Kunle Ade"). Unmatch isn't offered;
+// Reverse receipt is, to someone who can receive for the company.
+export async function receiptMatchViews(
+  db: Reader,
+  access: Access,
+  propertyId: string,
+  from: string,
+  to: string,
+): Promise<MatchView[]> {
+  if (!canAccess(access, propertyId)) return []
+  const rows = await db
+    .execute<ReceiptRow>(sql`
+      select r.id, r.account_id, a.name as account_name, a.number as account_number, r.entity_id,
+        r.amount::text, r.by_member_id, r.by_name, r.created_at::text, r.business_date::text,
+        r.statement_line_id
+      from city_ledger_receipts r
+      join corporate_accounts a on a.id = r.account_id
+      where r.organization_id = ${access.organizationId}::uuid and r.property_id = ${propertyId}::uuid
+        and r.reversed_at is null and r.business_date between ${from}::date and ${to}::date
+      order by r.created_at desc, r.id`)
+    .then((r) => r.rows)
+  if (rows.length === 0) return []
+  const lines = await loadLines(
+    db,
+    access.organizationId,
+    sql`l.id in (${sql.join(
+      rows.map((row) => sql`${row.statement_line_id}::uuid`),
+      sql`, `,
+    )})`,
+  )
+  const byId = new Map(lines.map((line) => [line.id, line]))
+  const reversible = new Map<string, boolean>()
+  for (const entityId of new Set(rows.map((row) => row.entity_id))) {
+    const company = await companyOf(db, access.organizationId, entityId)
+    reversible.set(entityId, can(access, 'city_ledger.receive') && worksAtEvery(access, company))
+  }
+  const now = Date.now()
+  return rows.map((row) => {
+    const at = new Date(row.created_at)
+    const number = formatAccountNumber(row.account_number)
+    const line = byId.get(row.statement_line_id)
+    const canReverse = reversible.get(row.entity_id) ?? false
+    const mine = row.by_member_id === access.memberId && canReverse
+    return {
+      id: row.id,
+      paymentId: null,
+      stayId: null,
+      kind: 'city_ledger' as const,
+      guestName: row.account_name,
+      reservationNumber: number,
+      paymentWords: `City ledger · ${row.account_name} · ${number}`,
+      currency: 'NGN',
+      amount: row.amount,
+      how: 'manual' as const,
+      rule: null,
+      howWords: `received by ${row.by_name}`,
+      byName: row.by_name,
+      at: at.toISOString(),
+      businessDate: row.business_date,
+      lines: line
+        ? [{ id: line.id, date: line.date, from: lineFrom(line), amount: line.amount }]
+        : [],
+      unmatched: null,
+      undoSeconds: mine
+        ? Math.max(0, Math.ceil(MATCH_UNDO_SECONDS - (now - at.getTime()) / 1000))
+        : 0,
+      canUnmatch: false,
+      receipt: {
+        receiptId: row.id,
+        accountId: row.account_id,
+        accountName: row.account_name,
+        accountNumber: number,
+        canReverse,
+      },
     }
   })
 }

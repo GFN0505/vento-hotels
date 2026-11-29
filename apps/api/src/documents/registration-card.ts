@@ -11,7 +11,8 @@ const require = createRequire(import.meta.url)
 const files = require.resolve('@fontsource/inter/package.json').replace('package.json', 'files/')
 
 let registered = false
-function registerFonts() {
+// Shared with the invoice and statement (one registration per process).
+export function registerFonts(): void {
   if (registered) return
   registered = true
   for (const [family, subset] of [
@@ -31,7 +32,7 @@ function registerFonts() {
 }
 
 // Inter first; ₦ and other currency signs come from the latin-ext file.
-const FONT = ['Inter', 'InterExt']
+export const FONT = ['Inter', 'InterExt']
 
 const styles = StyleSheet.create({
   page: { padding: 36, fontFamily: FONT, fontSize: 9, color: '#111111', lineHeight: 1.35 },

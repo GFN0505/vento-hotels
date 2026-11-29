@@ -28,6 +28,7 @@ import {
 import { amount, calendarDate, currency, id, timestamps } from '../columns.ts'
 import { organizations } from './auth.ts'
 import { cashierShifts } from './cash.ts'
+import { corporateAccounts } from './corporate.ts'
 import { bankAccounts, fxRateSourceEnum, posTerminals } from './finance.ts'
 import { reservations, stayNights, stays } from './reservations.ts'
 import { devices, properties } from './tenancy.ts'
@@ -41,6 +42,8 @@ export const paymentTakeMethodEnum = pgEnum('payment_take_method', [
   'cash',
   'bank_transfer',
   'pos_terminal',
+  // Brick 12: a company folio settled to the city ledger (no shift, reference = invoice number).
+  'city_ledger',
 ])
 export const confirmationHowEnum = pgEnum('transfer_confirmation_how', ['direct', 'here', 'inbox'])
 
@@ -68,6 +71,8 @@ export const folios = pgTable(
     // "VI-2611-0405-A"
     number: text().notNull(),
     payerName: text(),
+    // Brick 12: Folio B linked to a corporate account (payer name = the account's, a snapshot).
+    corporateAccountId: uuid(),
     status: folioStatusEnum().notNull().default('open'),
     settledAt: timestamptz(),
     settledBusinessDate: calendarDate(),
@@ -99,6 +104,13 @@ export const folios = pgTable(
       sql`${t.status} = 'open' or (${t.settledAt} is not null and ${t.settledBusinessDate} is not null)`,
     ),
     check('folios_currency', sql`${t.currency} = 'NGN'`),
+    foreignKey({
+      name: 'folios_corporate_account_fk',
+      columns: [t.organizationId, t.corporateAccountId],
+      foreignColumns: [corporateAccounts.organizationId, corporateAccounts.id],
+    }).onDelete('restrict'),
+    index().on(t.corporateAccountId).where(sql`${t.corporateAccountId} is not null`),
+    check('folios_company_b', sql`${t.corporateAccountId} is null or ${t.letter} = 'B'`),
   ],
 )
 
@@ -136,6 +148,8 @@ export const payments = pgTable(
     marketReason: text(),
     // Taken before check-in: the reservation's deposit.
     deposit: boolean().notNull().default(false),
+    // A city ledger settlement's invoice (brick 12; the invoice row points back with its key).
+    invoiceId: uuid(),
     byMemberId: uuid().notNull(),
     byName: text().notNull(),
     deviceId: uuid().references(() => devices.id, { onDelete: 'set null' }),
@@ -174,9 +188,14 @@ export const payments = pgTable(
     unique('payments_reverses_unique').on(t.reversesId),
     check(
       'payments_shift',
-      sql`${t.shiftId} is not null or (${t.method} = 'bank_transfer' and ${t.direction} = 'out')`,
+      sql`${t.shiftId} is not null or (${t.method} = 'bank_transfer' and ${t.direction} = 'out') or ${t.method}::text = 'city_ledger'`,
     ),
     check('payments_currency', sql`${t.currency} in ('NGN','USD','GBP','EUR')`),
+    // Written with ::text: the enum value is new in the same migration.
+    check(
+      'payments_city_ledger',
+      sql`${t.method}::text <> 'city_ledger' or (${t.invoiceId} is not null and ${t.currency} = 'NGN' and ${t.shiftId} is null)`,
+    ),
     check('payments_amounts', sql`${t.amount} > 0 and ${t.amountNgn} >= 0 and ${t.changeNgn} >= 0`),
     check(
       'payments_fx',

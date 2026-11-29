@@ -8,11 +8,14 @@ import {
   type FolioPage,
   type FolioStay,
   folioBalance,
+  formatAccountNumber,
   type GetFolioInput,
   getFolioSchema,
   nightsBetween,
+  roomNightsLetter,
 } from '@vento/shared'
 import { and, asc, count, eq, sql } from 'drizzle-orm'
+import { corporateAccounts } from '../db/schema/corporate.ts'
 import { folioPostings, folios } from '../db/schema/folios.ts'
 import { guests, reservations, stays } from '../db/schema/reservations.ts'
 import { rooms, roomTypes } from '../db/schema/rooms.ts'
@@ -47,9 +50,12 @@ export async function stayView(
       lastName: guests.lastName,
       roomNumber: rooms.number,
       roomTypeName: roomTypes.name,
+      accountNumber: corporateAccounts.number,
+      accountName: corporateAccounts.name,
     })
     .from(stays)
     .innerJoin(reservations, eq(reservations.id, stays.reservationId))
+    .leftJoin(corporateAccounts, eq(corporateAccounts.id, stays.billToAccountId))
     .innerJoin(guests, eq(guests.id, stays.guestId))
     .innerJoin(roomTypes, eq(roomTypes.id, stays.roomTypeId))
     .leftJoin(rooms, eq(rooms.id, stays.roomId))
@@ -73,7 +79,16 @@ export async function stayView(
     nights: nightsBetween(s.arrival, s.departure),
     status: s.status,
     version: s.version,
-    roomNightsFolio: s.roomNightsFolio as FolioLetter,
+    roomNightsFolio: roomNightsLetter(s.routing),
+    routing: s.routing,
+    billTo:
+      s.billToAccountId && row.accountName !== null && row.accountNumber !== null
+        ? {
+            accountId: s.billToAccountId,
+            number: formatAccountNumber(row.accountNumber),
+            name: row.accountName,
+          }
+        : null,
     checkedOut:
       s.status === 'checked_out' && s.checkedOutAt
         ? {

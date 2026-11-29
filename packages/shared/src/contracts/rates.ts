@@ -111,6 +111,8 @@ export const ratePlanViewSchema = z.object({
   datedFromBusinessDate: z.number().int(),
   // Archived, never used on a booking, and nothing derives from it.
   canDelete: z.boolean(),
+  // Corporate-only plans: the active corporate accounts it is linked to, by name (brick 12).
+  linkedAccounts: z.array(z.string()),
 })
 export type RatePlanView = z.infer<typeof ratePlanViewSchema>
 

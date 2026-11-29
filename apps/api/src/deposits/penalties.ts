@@ -1,15 +1,17 @@
 // Penalties on the folio (spec: "Cancel and no-show (brick 6, changed)"): a late cancellation, late
 // change or no-show penalty is posted as a charge on the stay's Folio A in the transaction that
-// records it, so any deposit on that folio pays it. Gross = the amount the guest was told; taxes are
+// records it (Folio B for a stay billed to a corporate account, brick 12), so any deposit on that folio pays it. Gross = the amount the guest was told; taxes are
 // backed out as `accommodation` (the charge code's category, a legal check before the pilot). A
 // waiver of a charged penalty writes its reversal. `postWaitingPenalties` is the one-time step that
 // posts penalties recorded before this brick (run after migrations; idempotent).
-import { SYSTEM_CHARGES, taxLines } from '@vento/shared'
+import { roomNightsLetter, SYSTEM_CHARGES, taxLines } from '@vento/shared'
 import { and, eq, sql } from 'drizzle-orm'
 import { type AuditEvent, recordSystemAudit } from '../audit/record.ts'
+import { companyPayerName } from '../corporate/account-row.ts'
 import type { Database } from '../db/client.ts'
-import { folioPostings } from '../db/schema/folios.ts'
-import { penalties, reservationChanges, reservations } from '../db/schema/reservations.ts'
+import { corporateAccounts } from '../db/schema/corporate.ts'
+import { folioPostings, folios } from '../db/schema/folios.ts'
+import { penalties, reservationChanges, reservations, stays } from '../db/schema/reservations.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import { loadHotel } from '../finance/context.ts'
 import { rulesInForceFor } from '../finance/taxes.ts'
@@ -20,8 +22,54 @@ import type { Access } from '../tenancy/access.ts'
 type Who = Pick<Access, 'organizationId' | 'memberId' | 'userName' | 'deviceId'>
 type PenaltyRow = typeof penalties.$inferSelect
 
-// Posts a recorded penalty to its stay's Folio A and marks it charged. The caller holds the
-// reservation row (lock 2b); the folio is locked here (2d).
+// The folio a penalty posts to: a stay billed to a corporate account sends it to its Folio B (made
+// on first use as the company folio, linked to the account, when Folio B pays something), as the
+// check-out sheet shows it; otherwise Folio A. The caller holds the reservation row (lock 2b); the
+// folios are locked here (2d).
+async function penaltyFolio(
+  tx: Tx,
+  who: Who,
+  penalty: Pick<PenaltyRow, 'propertyId' | 'reservationId' | 'stayId'>,
+  reservationNumber: string,
+) {
+  const locked = await lockFolios(tx, penalty.stayId)
+  const money = {
+    stay: {
+      id: penalty.stayId,
+      propertyId: penalty.propertyId,
+      reservationId: penalty.reservationId,
+    },
+    number: reservationNumber,
+  }
+  const [stay] = await tx
+    .select({ billTo: stays.billToAccountId, routing: stays.routing })
+    .from(stays)
+    .where(eq(stays.id, penalty.stayId))
+  const b = locked.find((row) => row.letter === 'B')
+  if (stay?.billTo && b) return b
+  if (stay?.billTo && roomNightsLetter(stay.routing) === 'B') {
+    const [account] = await tx
+      .select({ name: corporateAccounts.name })
+      .from(corporateAccounts)
+      .where(
+        and(
+          eq(corporateAccounts.id, stay.billTo),
+          eq(corporateAccounts.organizationId, who.organizationId),
+        ),
+      )
+    if (account) {
+      const folio = await ensureFolio(tx, who, money, 'B', companyPayerName(account.name))
+      await tx
+        .update(folios)
+        .set({ corporateAccountId: stay.billTo })
+        .where(eq(folios.id, folio.id))
+      return { ...folio, corporateAccountId: stay.billTo }
+    }
+  }
+  return ensureFolio(tx, who, money, 'A')
+}
+
+// Posts a recorded penalty to its stay's folio (above) and marks it charged.
 export async function postPenalty(
   tx: Tx,
   who: Who,
@@ -32,20 +80,7 @@ export async function postPenalty(
   >,
   reservationNumber: string,
 ): Promise<{ postingId: string; events: AuditEvent[] }> {
-  await lockFolios(tx, penalty.stayId)
-  const folio = await ensureFolio(
-    tx,
-    who,
-    {
-      stay: {
-        id: penalty.stayId,
-        propertyId: penalty.propertyId,
-        reservationId: penalty.reservationId,
-      },
-      number: reservationNumber,
-    },
-    'A',
-  )
+  const folio = await penaltyFolio(tx, who, penalty, reservationNumber)
   const rules = await rulesInForceFor(tx, who, hotel, hotel.businessDate)
   const breakdown = taxLines({
     amount: penalty.amount,
@@ -86,6 +121,8 @@ export async function postPenalty(
           penaltyId: penalty.id,
           postingId: posting.id,
           reservationNumber,
+          letter: folio.letter,
+          ...(folio.corporateAccountId ? { corporateAccountId: folio.corporateAccountId } : {}),
           gross: breakdown.gross,
           net: breakdown.net,
           taxLines: breakdown.lines.map((l) => ({ name: l.name, amount: l.amount })),

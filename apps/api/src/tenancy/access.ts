@@ -52,6 +52,10 @@ const NOT_ON_SHARED_DEVICES: Permission[] = [
   'rates.edit',
   // Keeping a guest's deposit as revenue needs a personal sign-in (brick 10).
   'deposit.forfeit',
+  // Corporate accounts, credit limits and company receipts are setup and finance work (brick 12).
+  'corporate.manage',
+  'corporate.credit',
+  'city_ledger.receive',
 ]
 
 export async function effectiveRules(

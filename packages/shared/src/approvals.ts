@@ -2,7 +2,8 @@
 // over-limit action by another member, at one hotel, confirmed with the approver's PIN. Kinds are
 // registered in code: brick 5's over-limit discount on a new reservation; brick 6's penalty waiver
 // and over-limit discount on a changed stay; brick 9's cash difference on a cashier shift; brick
-// 10's refund over the limit, a void or correction without the right, and a transfer confirmation.
+// 10's refund over the limit, a void or correction without the right, and a transfer confirmation;
+// brick 12's settlement to the city ledger over a corporate account's credit limit.
 import { z } from 'zod'
 import { formatMoney } from './money.ts'
 import { formatPercent } from './reservations.ts'
@@ -15,6 +16,7 @@ export const APPROVAL_KINDS = [
   'refund',
   'posting_void',
   'transfer_confirmation',
+  'credit_limit',
 ] as const
 export type ApprovalKind = (typeof APPROVAL_KINDS)[number]
 export const approvalKindSchema = z.enum(APPROVAL_KINDS)
@@ -58,6 +60,7 @@ export const APPROVAL_KIND_LABELS: Record<ApprovalKind, string> = {
   refund: 'Refund',
   posting_void: 'Void',
   transfer_confirmation: 'Transfer',
+  credit_limit: 'Credit limit',
 }
 
 export const APPROVAL_STATUS_LABELS: Record<ApprovalStatus, string> = {
@@ -104,6 +107,7 @@ export function approvalWhat(kind: ApprovalKind, value: string): string {
   if (kind === 'refund') return `${naira} refund`
   if (kind === 'posting_void') return `${naira} void`
   if (kind === 'transfer_confirmation') return `${naira} transfer to confirm`
+  if (kind === 'credit_limit') return `${naira} over the credit limit`
   return `${formatPercent(value)}% discount`
 }
 

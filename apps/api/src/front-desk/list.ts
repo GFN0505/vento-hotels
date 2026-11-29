@@ -16,17 +16,20 @@ import {
   nightsBetween,
   nightTaxes,
   type Readiness,
+  roomNightsLetter,
   shortGuestName,
   type Tonight,
   toAmount,
 } from '@vento/shared'
 import { and, eq, getTableColumns, inArray, isNull, lte, or, sql } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
+import { corporateAccounts } from '../db/schema/corporate.ts'
 import { folios, roomNightCharges } from '../db/schema/folios.ts'
 import { guestRegistrations } from '../db/schema/front-desk.ts'
 import { guests, reservations, stayNights, stays } from '../db/schema/reservations.ts'
 import { roomOutOfOrder, rooms, roomTypes } from '../db/schema/rooms.ts'
 import { properties } from '../db/schema/tenancy.ts'
+import { methodSettings } from '../finance/payment-methods.ts'
 import { rulesByNight } from '../finance/taxes.ts'
 import { CHECK_IN_ONLY } from '../guests/registration/messages.ts'
 import { checkInProblem } from '../reservations/check-in/rules.ts'
@@ -74,6 +77,8 @@ async function loadStays(
       checkedOutAt: stays.checkedOutAt,
       checkedOutByName: stays.checkedOutByName,
       payLaterReason: stays.payLaterReason,
+      routing: stays.routing,
+      billToAccountId: stays.billToAccountId,
     })
     .from(stays)
     .innerJoin(reservations, eq(reservations.id, stays.reservationId))
@@ -246,6 +251,7 @@ export async function frontDeskList(
               ? 'This hotel was archived.'
               : (problem?.message ?? null),
       balance: money.get(s.id)?.balance ?? null,
+      company: money.get(s.id)?.company ?? null,
       notPaid: Boolean(s.payLaterReason) && !money.get(s.id)?.paid,
       checkedOut:
         s.status === 'checked_out' && s.checkedOutAt
@@ -348,69 +354,153 @@ export async function frontDeskList(
   }
 }
 
-// Each stay's folios summed, and whether anything was ever paid (a Pay later walk-in shows Not paid
-// until then).
 // Each stay's folios summed, plus (in house) the room nights still to post at check-out: what's due
 // at check-out until night audit exists. And whether anything was ever paid (a Pay later walk-in
-// shows Not paid until then). Written with the table name: Drizzle leaves a one-table query's
-// columns unqualified in select.
+// shows Not paid until then). Brick 12: a stay billed to an account whose company folio can settle
+// to the city ledger shows the company's part apart ("₦4,500.00 + ₦390,000.00 to Acme"): Folio B
+// and the room nights routed to it; `balance` is then the guest's part only.
+type Money = { balance: string; paid: boolean; company: { amount: string; name: string } | null }
+
 async function moneyOf(
   db: Pick<Database, 'select'>,
   access: Access,
   hotel: Parameters<typeof rulesByNight>[2],
-  list: readonly Pick<StayLine, 'id' | 'status' | 'departure' | 'terms'>[],
+  list: readonly Pick<
+    StayLine,
+    'id' | 'status' | 'departure' | 'terms' | 'routing' | 'billToAccountId'
+  >[],
 ) {
-  const out = new Map<string, { balance: string; paid: boolean }>()
+  const out = new Map<string, Money>()
   if (list.length === 0) return out
   const stayIds = list.map((s) => s.id)
   const rows = await db
     .select({
       stayId: folios.stayId,
-      balance: sql<string>`coalesce((select sum(p.gross) from folio_postings p join folios f2 on f2.id = p.folio_id where f2.stay_id = ${folios}.stay_id), 0)::numeric(14,2)::text`,
-      paid: sql<boolean>`exists (select 1 from payments p join folios f3 on f3.id = p.folio_id where f3.stay_id = ${folios}.stay_id and p.direction = 'in')`,
+      letter: folios.letter,
+      accountId: folios.corporateAccountId,
+      balance: sql<string>`coalesce((select sum(p.gross) from folio_postings p where p.folio_id = ${folios}.id), 0)::numeric(14,2)::text`,
+      paid: sql<boolean>`exists (select 1 from payments p where p.folio_id = ${folios}.id and p.direction = 'in')`,
     })
     .from(folios)
-    .where(and(inArray(folios.stayId, stayIds), eq(folios.letter, 'A')))
-  for (const row of rows) out.set(row.stayId, { balance: row.balance, paid: row.paid })
+    .where(inArray(folios.stayId, stayIds))
+  const parts = new Map(
+    list.map((s) => [
+      s.id,
+      { a: dec('0'), b: dec('0'), paid: false, hasB: false, account: null as string | null },
+    ]),
+  )
+  for (const row of rows) {
+    const part = parts.get(row.stayId)
+    if (!part) continue
+    if (row.letter === 'B') {
+      part.b = part.b.plus(row.balance)
+      part.hasB = true
+      part.account = row.accountId
+    } else part.a = part.a.plus(row.balance)
+    part.paid = part.paid || row.paid
+  }
   const inHouse = list.filter((s) => s.status === 'checked_in')
-  if (inHouse.length === 0) return out
-  const nights = await db
-    .select(getTableColumns(stayNights))
-    .from(stayNights)
-    .leftJoin(
-      roomNightCharges,
-      and(
-        eq(roomNightCharges.stayNightId, stayNights.id),
-        isNull(roomNightCharges.reversalPostingId),
-      ),
-    )
-    .where(
-      and(
-        inArray(
-          stayNights.stayId,
-          inHouse.map((s) => s.id),
-        ),
-        isNull(roomNightCharges.id),
-      ),
-    )
-  if (nights.length === 0) return out
-  const rules = await rulesByNight(
-    db,
-    access,
-    hotel,
-    nights.map((n) => n.date),
-  ).catch(() => null)
-  if (!rules) return out
+  const nights = inHouse.length
+    ? await db
+        .select(getTableColumns(stayNights))
+        .from(stayNights)
+        .leftJoin(
+          roomNightCharges,
+          and(
+            eq(roomNightCharges.stayNightId, stayNights.id),
+            isNull(roomNightCharges.reversalPostingId),
+          ),
+        )
+        .where(
+          and(
+            inArray(
+              stayNights.stayId,
+              inHouse.map((s) => s.id),
+            ),
+            isNull(roomNightCharges.id),
+          ),
+        )
+    : []
+  const rules = nights.length
+    ? await rulesByNight(
+        db,
+        access,
+        hotel,
+        nights.map((n) => n.date),
+      ).catch(() => null)
+    : null
   for (const stay of inHouse) {
+    const part = parts.get(stay.id)
+    if (!part || !rules) continue
     const terms = stay.terms as { pricesIncludeTaxes: boolean }
     const due = nights
       .filter((n) => n.stayId === stay.id && n.date < stay.departure)
       .reduce(
         (sum, n) =>
           sum.plus(nightTaxes(n, rules.get(n.date) ?? [], terms.pricesIncludeTaxes).gross),
-        dec(out.get(stay.id)?.balance ?? '0'),
+        dec('0'),
       )
-    out.set(stay.id, { balance: toAmount(due), paid: out.get(stay.id)?.paid ?? false })
+    // Room nights go to Folio B with routing, once it exists or will be made for the account.
+    const toB =
+      roomNightsLetter(stay.routing) === 'B' && (part.hasB || stay.billToAccountId !== null)
+    if (toB) part.b = part.b.plus(due)
+    else part.a = part.a.plus(due)
+    if (!part.hasB && stay.billToAccountId && toB) part.account = stay.billToAccountId
+  }
+  const companies = await settleable(
+    db,
+    access,
+    hotel.id,
+    [...parts.values()].map((p) => p.account).filter((id): id is string => id !== null),
+  )
+  for (const stay of list) {
+    const part = parts.get(stay.id)
+    if (!part) continue
+    const name = part.account ? companies.get(part.account) : undefined
+    const company =
+      stay.status === 'checked_in' && name && part.b.greaterThan(0)
+        ? { amount: toAmount(part.b), name }
+        : null
+    const has =
+      rows.some((r) => r.stayId === stay.id) || (stay.status === 'checked_in' && rules !== null)
+    if (!has) continue
+    out.set(stay.id, {
+      balance: toAmount(company ? part.a : part.a.plus(part.b)),
+      paid: part.paid,
+      company,
+    })
+  }
+  return out
+}
+
+// The accounts whose company folios can settle to the city ledger here: active, with credit, and
+// the hotel's city ledger method on.
+async function settleable(
+  db: Pick<Database, 'select'>,
+  access: Access,
+  hotelId: string,
+  accountIds: readonly string[],
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>()
+  if (accountIds.length === 0) return out
+  const settings = await methodSettings(db, hotelId)
+  if (!settings.city_ledger.enabled) return out
+  const rows = await db
+    .select({
+      id: corporateAccounts.id,
+      name: corporateAccounts.name,
+      limit: corporateAccounts.creditLimit,
+      archivedAt: corporateAccounts.archivedAt,
+    })
+    .from(corporateAccounts)
+    .where(
+      and(
+        eq(corporateAccounts.organizationId, access.organizationId),
+        inArray(corporateAccounts.id, [...new Set(accountIds)]),
+      ),
+    )
+  for (const row of rows) {
+    if (!row.archivedAt && dec(row.limit).greaterThan(0)) out.set(row.id, row.name)
   }
   return out
 }

@@ -17,6 +17,7 @@ import {
   type TaxRuleInForce,
   toAmount,
 } from '@vento/shared'
+import { bookingAccount, linkedPlanIds } from '../corporate/account-row.ts'
 import type { Database } from '../db/client.ts'
 import { rulesByNight } from '../finance/taxes.ts'
 import { type BookableOption, type BookableType, bookableByType } from '../rates/quote.ts'
@@ -75,6 +76,7 @@ function planView(
     varies: option.nights.some((line) => line.total !== first),
     totalIncl: totals.total,
     breaks: option.breaks,
+    negotiated: option.negotiated,
   }
 }
 
@@ -176,7 +178,16 @@ export async function availability(
 ): Promise<Availability> {
   requireReservationManage(access)
   const hotel = await loadBookingHotel(db, access, input.propertyId)
-  const { types, anyPlans } = await bookableByType(db, access, input)
+  // Booking for a corporate account: its corporate-only plans here join, first (brick 12).
+  const linked = input.corporateAccountId
+    ? await linkedPlanIds(
+        db,
+        access.organizationId,
+        (await bookingAccount(db, access, input.corporateAccountId)).id,
+        hotel.id,
+      )
+    : new Set<string>()
+  const { types, anyPlans } = await bookableByType(db, access, input, linked)
   const scope = { organizationId: access.organizationId, propertyId: hotel.id }
   const capacity = await capacityOf(
     db,

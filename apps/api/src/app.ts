@@ -4,6 +4,7 @@ import { RPCHandler } from '@orpc/server/fetch'
 import { ResponseHeadersPlugin } from '@orpc/server/plugins'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
+import { invoiceResponse, statementResponse } from './documents/city-ledger-links.ts'
 import { registrationCardResponse } from './documents/service.ts'
 import { reportError } from './observability/errors.ts'
 import { requestLog } from './observability/request-log.ts'
@@ -45,6 +46,11 @@ export function createApp(deps: AppDeps) {
   // permission, bound to the group, hotel and stay).
   app.get('/api/files/registration-card', (c) =>
     registrationCardResponse(deps.db, deps.cardSecret, c.req.query('t')),
+  )
+  // The city ledger's invoice and statement PDFs, the same way (documents/city-ledger-links.ts).
+  app.get('/api/files/invoice', (c) => invoiceResponse(deps.db, deps.cardSecret, c.req.query('t')))
+  app.get('/api/files/statement', (c) =>
+    statementResponse(deps.db, deps.cardSecret, c.req.query('t')),
   )
 
   // No API call needs more than this; bigger bodies are refused before any work is done. An ID

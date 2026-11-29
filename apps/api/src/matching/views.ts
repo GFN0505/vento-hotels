@@ -1,6 +1,7 @@
 // How a statement line and a desk payment read in the queue: who, what, how old, and (from
 // suggest.ts) the best pairing. References are masked; RRNs are short enough to show whole.
 import {
+  type AccountSuggestion,
   ageWords,
   type DeskPaymentView,
   daysFrom,
@@ -26,10 +27,15 @@ export type ViewContext = {
 
 const age = (ctx: ViewContext, date: string) => Math.max(0, daysFrom(date, ctx.businessDate))
 
+// Brick 12: whether this reader can receive the line to a corporate account, and the account it
+// looks like (city-ledger/receive.ts `receiveHintsFor`).
+export type ReceiveHint = { canReceive: boolean; suggestion: AccountSuggestion | null }
+
 export function lineView(
   line: PoolLine,
   ctx: ViewContext,
   suggestion: Suggestion | null,
+  receive: ReceiveHint | undefined = undefined,
 ): StatementLineView {
   const days = age(ctx, line.date)
   const shared =
@@ -58,6 +64,15 @@ export function lineView(
     over: days > ctx.flagAfterDays,
     sharedWith: shared,
     suggestion,
+    cityLedger: receive?.suggestion
+      ? {
+          accountId: receive.suggestion.accountId,
+          name: receive.suggestion.name,
+          number: receive.suggestion.number,
+          reason: receive.suggestion.reason,
+        }
+      : null,
+    canReceive: receive?.canReceive ?? false,
   }
 }
 

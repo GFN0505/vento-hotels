@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { approvalsContract } from './approvals.ts'
 import { cashContract } from './cash.ts'
 import { changesContract } from './changes.ts'
+import { corporateContract } from './corporate.ts'
 import { devicesContract } from './devices.ts'
 import { financeContract } from './finance.ts'
 import { enterMarketRateSchema, foliosContract } from './folios.ts'
@@ -44,6 +45,9 @@ export const contract = {
   ...frontDeskContract,
   ...foliosContract,
   ...matchingContract,
+  corporate: corporateContract.corporate,
+  cityLedger: corporateContract.cityLedger,
+  documents: { ...frontDeskContract.documents, ...corporateContract.documents },
   fxRates: { ...financeContract.fxRates, enterMarket: foliosMarket },
 }
 export type Contract = typeof contract
@@ -51,6 +55,7 @@ export type Contract = typeof contract
 export * from './approvals.ts'
 export * from './cash.ts'
 export * from './changes.ts'
+export * from './corporate.ts'
 export * from './devices.ts'
 export * from './finance.ts'
 export * from './folios.ts'

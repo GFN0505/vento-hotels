@@ -10,11 +10,13 @@ import {
   DESK_CHARGES,
   dec,
   type FolioLetter,
+  formatAccountNumber,
   type MoveInput,
   moveInputSchema,
   newId,
   type PostingView,
   quoteChargeSchema,
+  type Routing,
   type TaxBreakdown,
   taxLines,
   toAmount,
@@ -31,6 +33,8 @@ import {
   useApproval,
 } from '../approvals/use.ts'
 import { type AuditEvent, recordAuditMany } from '../audit/record.ts'
+import { cantVoidCityLedger } from '../city-ledger/errors.ts'
+import { companyPayerName, shareActiveAccount } from '../corporate/account-row.ts'
 import { cashierShifts } from '../db/schema/cash.ts'
 import {
   folioPostings,
@@ -70,6 +74,7 @@ import {
   notYourPosting,
   POST_ONLY,
   postingNotFound,
+  routingReasonRequired,
   shiftCountedRefund,
   stayNotOpen,
   undoExpired,
@@ -264,9 +269,16 @@ async function voidInTx(tx: Tx, access: Access, postingId: string, options: Void
     | undefined
   if (isPayment) {
     const [payment] = await tx
-      .select({ shiftId: payments.shiftId, byMemberId: payments.byMemberId })
+      .select({
+        shiftId: payments.shiftId,
+        byMemberId: payments.byMemberId,
+        method: payments.method,
+        invoiceId: payments.invoiceId,
+      })
       .from(payments)
       .where(eq(payments.id, original.paymentId as string))
+    // A settlement to the city ledger comes off only with a same-day reverse check-out (brick 12).
+    if (payment?.method === 'city_ledger') throw await cityLedgerRefusal(tx, payment.invoiceId)
     if (payment?.shiftId) {
       ;[shift] = await tx
         .select({
@@ -419,6 +431,15 @@ async function voidInTx(tx: Tx, access: Access, postingId: string, options: Void
   return { propertyId: money.hotel.id, result: { postingId: reversal.id, originalId: original.id } }
 }
 
+async function cityLedgerRefusal(db: Reader, invoiceId: string | null) {
+  const [row] = await db
+    .execute<{ name: string }>(
+      sql`select a.name from city_ledger_invoices i join corporate_accounts a on a.id = i.account_id where i.id = ${invoiceId}::uuid`,
+    )
+    .then((r) => r.rows)
+  return cantVoidCityLedger(row?.name ?? 'the company')
+}
+
 async function roomNumberOf(db: Reader, roomId: string) {
   const [row] = await db
     .execute<{ number: string }>(sql`select number from rooms where id = ${roomId}::uuid`)
@@ -565,11 +586,17 @@ export async function movePostings(db: MoneyDb, access: Access, raw: MoveInput) 
   )
 }
 
-// Folio B, with who pays it; at most two folios a stay in Stage 1.
+// Folio B, with who pays it: a corporate account (a company folio, payer name = the account's name
+// as a snapshot) or another payer by name. At most two folios a stay in Stage 1. A company folio
+// also makes the account the stay's bill-to when it has none yet.
 export async function addFolioB(
   db: MoneyDb,
   access: Access,
-  input: { stayId: string; payerName: string },
+  input: {
+    stayId: string
+    payerName?: string | undefined
+    corporateAccountId?: string | undefined
+  },
 ) {
   requireMoney(access, 'folio.post', POST_ONLY)
   const key = newId()
@@ -583,13 +610,26 @@ export async function addFolioB(
     }
     const number = money.loaded.reservation.number
     await ensureFolio(tx, access, { stay: money.stay, number }, 'A')
+    // The account row FOR SHARE (after the folios, as 2e): archived meanwhile can't be linked.
+    const account = input.corporateAccountId
+      ? await shareActiveAccount(tx, access, input.corporateAccountId)
+      : null
     const b = await ensureFolio(
       tx,
       access,
       { stay: money.stay, number },
       'B',
-      input.payerName.trim(),
+      account ? companyPayerName(account.name) : (input.payerName ?? '').trim(),
     )
+    if (account) {
+      await tx.update(folios).set({ corporateAccountId: account.id }).where(eq(folios.id, b.id))
+      if (!money.stay.billToAccountId) {
+        await tx
+          .update(stays)
+          .set({ billToAccountId: account.id, updatedAt: new Date() })
+          .where(eq(stays.id, money.stay.id))
+      }
+    }
     await recordAuditMany(tx, access, [
       {
         action: 'folio.created',
@@ -599,6 +639,13 @@ export async function addFolioB(
           letter: 'B',
           payerName: b.payerName,
           reservationNumber: number,
+          ...(account
+            ? {
+                corporateAccountId: account.id,
+                accountNumber: formatAccountNumber(account.number),
+                billToSet: !money.stay.billToAccountId,
+              }
+            : {}),
         },
       },
     ])
@@ -646,31 +693,45 @@ export async function setPayer(
   })
 }
 
-export async function setRoomNightsFolio(
+// What Folio B pays on a stay (spec: "Routing"). Changing it moves nothing already posted (Move
+// does); it decides where the next room nights, meal lines, penalties and (with everything) desk
+// charges go. In house it needs a reason. Anything but none needs a company to bill or a Folio B.
+export async function setRouting(
   db: MoneyDb,
   access: Access,
-  input: { stayId: string; letter: FolioLetter },
+  input: { stayId: string; routing: Routing; reason?: string | undefined },
 ) {
   requireMoney(access, 'folio.post', POST_ONLY)
   const key = newId()
-  await inMoneyTransaction(db, access, { key, kind: 'room_nights_to', hash: key }, async (tx) => {
+  await inMoneyTransaction(db, access, { key, kind: 'set_routing', hash: key }, async (tx) => {
     const money = await holdStay(tx, access, input.stayId)
     requireOpenStay(money)
+    const reason = input.reason?.trim() || null
+    if (money.stay.status === 'checked_in' && !reason) throw routingReasonRequired()
     const locked = await lockFolios(tx, money.stay.id)
-    if (input.letter === 'B' && !locked.some((row) => row.letter === 'B')) throw noFolioB()
+    const folioB = locked.find((row) => row.letter === 'B')
+    if (input.routing !== 'none' && !money.stay.billToAccountId && !folioB) throw noFolioB()
+    if (input.routing === money.stay.routing) {
+      return { propertyId: money.hotel.id, result: { stayId: money.stay.id } }
+    }
     await tx
       .update(stays)
-      .set({ roomNightsFolio: input.letter, updatedAt: new Date() })
+      .set({ routing: input.routing, updatedAt: new Date() })
       .where(eq(stays.id, money.stay.id))
     await recordAuditMany(tx, access, [
       {
-        action: 'folio.room_nights_to_changed',
+        action: 'folio.routing_set',
         entityType: 'reservation',
         entityId: money.loaded.reservation.id,
         propertyId: money.hotel.id,
         businessDate: money.hotel.businessDate,
-        before: { letter: money.stay.roomNightsFolio },
-        after: { stayId: money.stay.id, letter: input.letter },
+        before: { routing: money.stay.routing },
+        after: {
+          stayId: money.stay.id,
+          routing: input.routing,
+          corporateAccountId: money.stay.billToAccountId ?? folioB?.corporateAccountId ?? null,
+        },
+        reason,
       },
     ])
     return { propertyId: money.hotel.id, result: { stayId: money.stay.id } }

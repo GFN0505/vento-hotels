@@ -117,3 +117,16 @@ export const bookingPrefixLocked = (hotel: string) =>
     message: `${hotel} has reservations, so its booking prefix can't change.`,
     data: { code: 'BOOKING_PREFIX_LOCKED', field: 'bookingPrefix' },
   })
+
+// Brick 12: a company's invoice numbering, until its first invoice.
+export const invoiceNumberFixed = (first: string) =>
+  new ORPCError('CONFLICT', {
+    message: `Numbering is fixed: ${first} was the first invoice.`,
+    data: { code: 'INVOICE_NUMBER_FIXED', field: 'invoicePrefix' },
+  })
+
+export const invoicePrefixTaken = (owner: string, prefix: string) =>
+  new ORPCError('CONFLICT', {
+    message: `${owner} already uses ${prefix}. Pick another prefix.`,
+    data: { code: 'INVOICE_PREFIX_TAKEN', field: 'invoicePrefix' },
+  })

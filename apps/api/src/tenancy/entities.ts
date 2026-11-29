@@ -3,18 +3,22 @@
 // limited to some hotels may change a company only when every active hotel it owns is theirs.
 import {
   addDays,
+  CITY_LEDGER_READERS,
   DEFAULT_TIME_ZONE,
   type Entity,
+  formatInvoiceNumber,
   type Page,
   type PageQuery,
   pageOffset,
+  suggestInvoicePrefix,
   tinDigits,
   toPage,
 } from '@vento/shared'
 import { and, asc, count, eq, inArray, isNotNull, isNull, ne, or, type SQL, sql } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
-import { isUniqueViolation } from '../db/errors.ts'
+import { isUniqueViolation, violatedConstraint } from '../db/errors.ts'
+import { invoiceCounters } from '../db/schema/city-ledger.ts'
 import { entities, properties } from '../db/schema/tenancy.ts'
 import { type Access, can, requireListableHotel, requirePermission } from './access.ts'
 import {
@@ -22,6 +26,8 @@ import {
   companyNameTaken,
   companyNotFound,
   companyOwnsHotels,
+  invoiceNumberFixed,
+  invoicePrefixTaken,
   numberTaken,
   outsideAccess,
   reasonRequired,
@@ -110,7 +116,38 @@ const activeHotels = (owned: readonly OwnedHotel[]) => owned.filter((hotel) => !
 const liveHotels = (owned: readonly OwnedHotel[]) =>
   activeHotels(owned).filter((hotel) => hotel.live)
 
-function toView(row: EntityRow, owned: readonly OwnedHotel[], access: Access): Entity {
+type Counter = {
+  prefix: string
+  firstNumber: number
+  nextNumber: number
+  firstIssuedAt: Date | null
+}
+
+// Invoice numbers as Settings › Companies shows them; a company without its counter row yet (made
+// outside the services) shows the suggestion its first settlement would take.
+function numberingView(row: EntityRow, counter: Counter | undefined): Entity['invoiceNumbering'] {
+  const prefix = counter?.prefix ?? suggestInvoicePrefix(row.name)
+  const firstNumber = counter?.firstNumber ?? 1
+  const fixed = Boolean(counter?.firstIssuedAt)
+  const next = fixed ? (counter?.nextNumber ?? firstNumber) : firstNumber
+  return {
+    prefix,
+    firstNumber,
+    next: formatInvoiceNumber(prefix, next),
+    first: fixed ? formatInvoiceNumber(prefix, firstNumber) : null,
+    fixed,
+  }
+}
+
+const seesNumbering = (access: Access) =>
+  can(access, 'setup.manage') || CITY_LEDGER_READERS.some((key) => can(access, key))
+
+function toView(
+  row: EntityRow,
+  owned: readonly OwnedHotel[],
+  access: Access,
+  counter?: Counter,
+): Entity {
   const active = activeHotels(owned)
   const visible = active.filter((hotel) => sees(access, hotel.id))
   return {
@@ -130,16 +167,37 @@ function toView(row: EntityRow, owned: readonly OwnedHotel[], access: Access): E
     otherHotels: active.length - visible.length,
     canEdit: can(access, 'setup.manage') && owned.every((hotel) => sees(access, hotel.id)),
     ownsLiveHotel: liveHotels(owned).length > 0,
+    invoiceNumbering: seesNumbering(access) ? numberingView(row, counter) : null,
   }
 }
 
+async function countersOf(db: Reader, access: Access, ids: readonly string[]) {
+  if (ids.length === 0) return new Map<string, Counter>()
+  const rows = await db
+    .select({
+      entityId: invoiceCounters.entityId,
+      prefix: invoiceCounters.prefix,
+      firstNumber: invoiceCounters.firstNumber,
+      nextNumber: invoiceCounters.nextNumber,
+      firstIssuedAt: invoiceCounters.firstIssuedAt,
+    })
+    .from(invoiceCounters)
+    .where(
+      and(
+        eq(invoiceCounters.organizationId, access.organizationId),
+        inArray(invoiceCounters.entityId, [...ids]),
+      ),
+    )
+  return new Map(rows.map(({ entityId, ...counter }) => [entityId, counter]))
+}
+
 async function views(db: Reader, access: Access, rows: EntityRow[]): Promise<Entity[]> {
-  const owned = await ownedHotels(
-    db,
-    access,
-    rows.map((row) => row.id),
-  )
-  return rows.map((row) => toView(row, owned.get(row.id) ?? [], access))
+  const ids = rows.map((row) => row.id)
+  const [owned, counters] = await Promise.all([
+    ownedHotels(db, access, ids),
+    countersOf(db, access, ids),
+  ])
+  return rows.map((row) => toView(row, owned.get(row.id) ?? [], access, counters.get(row.id)))
 }
 
 async function readEntity(db: Reader, access: Access, id: string): Promise<Entity> {
@@ -269,6 +327,11 @@ export async function createEntity(
         })
         .returning({ id: entities.id })
       if (!row) throw new Error('company insert returned nothing')
+      // Invoice numbering from the start: the initials, made unique in the group, from 1.
+      const prefix = await freePrefix(tx, access, input.name)
+      await tx
+        .insert(invoiceCounters)
+        .values({ entityId: row.id, organizationId: access.organizationId, prefix })
       await recordAudit(tx, access, {
         action: 'entity.created',
         entityType: 'entity',
@@ -279,6 +342,7 @@ export async function createEntity(
           tin: input.tin ?? null,
           vatRegistered: input.vatRegistered,
           baseCurrency: 'NGN',
+          invoicePrefix: prefix,
         },
       })
       return readEntity(tx, access, row.id)
@@ -325,6 +389,8 @@ export async function updateEntity(
     tin?: string | null | undefined
     vatRegistered?: boolean | undefined
     reason?: string | undefined
+    invoicePrefix?: string | undefined
+    invoiceFirstNumber?: number | undefined
   },
 ): Promise<Entity> {
   requirePermission(access, 'setup.manage', SETUP_ONLY)
@@ -333,6 +399,7 @@ export async function updateEntity(
       const { row, view } = await lockEditable(tx, access, input.id)
       if (row.archivedAt) throw companyIsArchived(row.name)
       if (row.version !== input.version) throw await staleCompany(tx, access, row)
+      const numbering = await setNumbering(tx, access, row, input)
       const before: Record<string, unknown> = {}
       const after: Record<string, unknown> = {}
       for (const field of ['name', 'rcNumber', 'tin'] as const) {
@@ -344,7 +411,14 @@ export async function updateEntity(
       }
       const owned = (await ownedHotels(tx, access, [row.id])).get(row.id) ?? []
       const vat = vatChange(row, owned, input.vatRegistered)
-      if (Object.keys(after).length === 0 && !vat) return view
+      if (Object.keys(after).length === 0 && !vat) {
+        if (!numbering) return view
+        await tx
+          .update(entities)
+          .set({ version: row.version + 1 })
+          .where(eq(entities.id, row.id))
+        return readEntity(tx, access, row.id)
+      }
       await requireUnique(
         tx,
         access,
@@ -389,8 +463,119 @@ export async function updateEntity(
       return readEntity(tx, access, row.id)
     })
   } catch (error) {
+    // Two companies taking the same prefix at once: the loser hears who has it.
+    if (
+      isUniqueViolation(error) &&
+      violatedConstraint(error) === 'invoice_counters_prefix_unique' &&
+      input.invoicePrefix
+    ) {
+      await requireFreePrefix(db, access, input.invoicePrefix, input.id)
+    }
     return explainClash(db, access, error, input, input.id)
   }
+}
+
+// --- Invoice numbering (brick 12) --------------------------------------------------------------------
+
+async function prefixOwner(db: Reader, access: Access, prefix: string, exceptId?: string) {
+  const [clash] = await db
+    .select({ name: entities.name })
+    .from(invoiceCounters)
+    .innerJoin(entities, eq(entities.id, invoiceCounters.entityId))
+    .where(
+      and(
+        eq(invoiceCounters.organizationId, access.organizationId),
+        eq(invoiceCounters.prefix, prefix),
+        exceptId ? ne(invoiceCounters.entityId, exceptId) : undefined,
+      ),
+    )
+  return clash?.name ?? null
+}
+
+async function requireFreePrefix(db: Reader, access: Access, prefix: string, exceptId?: string) {
+  const owner = await prefixOwner(db, access, prefix, exceptId)
+  if (owner) throw invoicePrefixTaken(owner, prefix)
+}
+
+// The suggested prefix, or (taken in the group) its first three letters and a letter, as the
+// migration gave existing companies.
+async function freePrefix(db: Reader, access: Access, name: string): Promise<string> {
+  const base = suggestInvoicePrefix(name)
+  const rows = await db
+    .select({ prefix: invoiceCounters.prefix })
+    .from(invoiceCounters)
+    .where(eq(invoiceCounters.organizationId, access.organizationId))
+  const taken = new Set(rows.map((row) => row.prefix))
+  if (!taken.has(base)) return base
+  for (let code = 65; code <= 90; code++) {
+    const candidate = `${base.slice(0, 3)}${String.fromCharCode(code)}`
+    if (!taken.has(candidate)) return candidate
+  }
+  return base
+}
+
+// The company's counter FOR UPDATE (as a settlement's 2f, after the company row), made if missing.
+async function lockOwnCounter(tx: Tx, access: Access, row: EntityRow) {
+  const select = () =>
+    tx
+      .select()
+      .from(invoiceCounters)
+      .where(
+        and(
+          eq(invoiceCounters.entityId, row.id),
+          eq(invoiceCounters.organizationId, access.organizationId),
+        ),
+      )
+      .for('update')
+  const [found] = await select()
+  if (found) return found
+  await tx
+    .insert(invoiceCounters)
+    .values({
+      entityId: row.id,
+      organizationId: access.organizationId,
+      prefix: await freePrefix(tx, access, row.name),
+    })
+    .onConflictDoNothing()
+  const [made] = await select()
+  if (!made) throw new Error('invoice counter not written')
+  return made
+}
+
+// Prefix and first number change only until the company issues its first numbered invoice (opening
+// balances don't count). Returns whether anything changed.
+async function setNumbering(
+  tx: Tx,
+  access: Access,
+  row: EntityRow,
+  input: { invoicePrefix?: string | undefined; invoiceFirstNumber?: number | undefined },
+): Promise<boolean> {
+  if (input.invoicePrefix === undefined && input.invoiceFirstNumber === undefined) return false
+  const counter = await lockOwnCounter(tx, access, row)
+  const prefix = input.invoicePrefix ?? counter.prefix
+  const firstNumber = input.invoiceFirstNumber ?? counter.firstNumber
+  if (prefix === counter.prefix && firstNumber === counter.firstNumber) return false
+  if (counter.firstIssuedAt) {
+    throw invoiceNumberFixed(formatInvoiceNumber(counter.prefix, counter.firstNumber))
+  }
+  if (prefix !== counter.prefix) await requireFreePrefix(tx, access, prefix, row.id)
+  await tx
+    .update(invoiceCounters)
+    .set({ prefix, firstNumber, nextNumber: firstNumber, updatedAt: new Date() })
+    .where(eq(invoiceCounters.entityId, row.id))
+  await recordAudit(tx, access, {
+    action: 'company.invoice_numbering_set',
+    entityType: 'entity',
+    entityId: row.id,
+    before: { prefix: counter.prefix, firstNumber: counter.firstNumber },
+    after: {
+      name: row.name,
+      prefix,
+      firstNumber,
+      next: formatInvoiceNumber(prefix, firstNumber),
+    },
+  })
+  return true
 }
 
 // VAT registration, like the owning company, changes at once while none of the company's hotels is

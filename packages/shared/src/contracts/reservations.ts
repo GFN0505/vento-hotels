@@ -44,6 +44,10 @@ export const RESERVATION_ERROR_CODES = [
   'DISCOUNT_BELOW_MEAL',
   'RESTRICTION_REASON_REQUIRED', // data: { kind, date }
   'PLAN_CORPORATE_ONLY',
+  // Brick 12: booking with a corporate account.
+  'PLAN_NOT_LINKED',
+  'ACCOUNT_NOT_FOUND',
+  'ACCOUNT_ARCHIVED',
   'TAXES_NOT_SET_UP',
   'PAST_DATE',
   'TOO_FAR_AHEAD',
@@ -85,8 +89,11 @@ const departureIssue = { message: 'Departure must be after arrival', path: ['dep
 
 // --- Availability -----------------------------------------------------------------------------------
 
+// Booking for a corporate account (brick 12): its corporate-only plans join the list, first.
+const corporate = { corporateAccountId: idSchema.optional() }
+
 export const availabilityInputSchema = z
-  .object({ ...hotel, ...stayDates, ...party })
+  .object({ ...hotel, ...stayDates, ...party, ...corporate })
   .refine(afterArrival, departureIssue)
 export type AvailabilityInput = z.infer<typeof availabilityInputSchema>
 
@@ -122,6 +129,8 @@ export const bookablePlanSchema = z.object({
   varies: z.boolean(),
   totalIncl: z.string(),
   breaks: z.array(restrictionBreakSchema),
+  // One of the picked corporate account's negotiated plans (listed first, "Acme Energy Ltd's rates").
+  negotiated: z.boolean(),
 })
 export type BookablePlan = z.infer<typeof bookablePlanSchema>
 
@@ -185,6 +194,7 @@ export const quoteInputSchema = z
       .regex(/^[A-Z]{2}$/)
       .optional(),
     guestId: idSchema.optional(),
+    ...corporate,
   })
   .refine(afterArrival, departureIssue)
 export type StayQuoteInput = z.input<typeof quoteInputSchema>
@@ -279,6 +289,9 @@ export const createReservationSchema = z.object({
   guest: guestChoiceSchema,
   source: deskSourceSchema,
   notes: z.string().trim().max(NOTES_MAX, 'Use 500 characters or fewer').optional(),
+  // The corporate account the booking is for (brick 12): its plans, guarantee Company when it has
+  // credit, and each stay's routing from its Pays for.
+  ...corporate,
   stays: z
     .array(
       z
@@ -402,7 +415,8 @@ export const reservationDetailSchema = z.object({
   number: z.string(),
   status: reservationStatusSchema,
   source: reservationSourceSchema,
-  guarantee: z.enum(['none', 'deposit']),
+  guarantee: z.enum(['none', 'deposit', 'company']),
+  corporate: z.object({ id: idSchema, number: z.string(), name: z.string() }).nullable(),
   notes: z.string().nullable(),
   quotedTotal: z.string(),
   depositDue: z.object({ amount: z.string(), dueAt: z.iso.datetime() }).nullable(),

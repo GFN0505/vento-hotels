@@ -19,7 +19,8 @@ describe('statement files', () => {
       'Lodgements',
       'Balance',
     ])
-    expect(grid.rows).toHaveLength(5)
+    // Five lines, and brick 12's two Acme transfers.
+    expect(grid.rows).toHaveLength(7)
     expect(grid.rows[0]).toMatchObject({
       rowNumber: 4,
       cells: { Narration: 'TRF FROM A.B. TRADING', Lodgements: '92,000.00' },

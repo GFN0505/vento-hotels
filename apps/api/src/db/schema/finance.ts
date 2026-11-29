@@ -197,6 +197,8 @@ export const bankAccounts = pgTable(
     index().on(t.organizationId),
     index().on(t.organizationId, t.entityId),
     unique('bank_accounts_organization_id_id_unique').on(t.organizationId, t.id),
+    // Target of a city ledger receipt's key, so its company is its bank account's (brick 12).
+    unique('bank_accounts_entity_id_id_unique').on(t.entityId, t.id),
     inOrganization(
       'bank_accounts_entity_fk',
       [t.organizationId, t.entityId],

@@ -19,6 +19,7 @@ import {
   useApproval,
 } from '../approvals/use.ts'
 import { recordAudit } from '../audit/record.ts'
+import { cantVoidCityLedger } from '../city-ledger/errors.ts'
 import { folios, payments } from '../db/schema/folios.ts'
 import { lockKey } from '../finance/context.ts'
 import { refundBinding } from '../folios/bindings.ts'
@@ -82,6 +83,15 @@ export async function refundedToday(
   return toAmount(row?.total ?? '0')
 }
 
+async function cityLedgerRefusal(db: Reader, invoiceId: string | null) {
+  const [row] = await db
+    .execute<{ name: string }>(
+      sql`select a.name from city_ledger_invoices i join corporate_accounts a on a.id = i.account_id where i.id = ${invoiceId}::uuid`,
+    )
+    .then((r) => r.rows)
+  return cantVoidCityLedger(row?.name ?? 'the company')
+}
+
 export async function findFolio(db: Reader, access: Access, folioId: string) {
   const [row] = await db
     .select()
@@ -107,6 +117,19 @@ export async function refund(db: MoneyDb, access: Access, raw: RefundInput): Pro
     throw referenceInvalid("Enter the guest's account: the last 4 digits and the account name.")
   }
   const found = await findFolio(db, access, input.folioId)
+  // A settlement to the city ledger is never refunded on the folio (brick 12).
+  if (input.originalPaymentId) {
+    const [original] = await db
+      .select({ method: payments.method, invoiceId: payments.invoiceId })
+      .from(payments)
+      .where(
+        and(
+          eq(payments.id, input.originalPaymentId),
+          eq(payments.organizationId, access.organizationId),
+        ),
+      )
+    if (original?.method === 'city_ledger') throw await cityLedgerRefusal(db, original.invoiceId)
+  }
   await inMoneyTransaction(
     db,
     access,

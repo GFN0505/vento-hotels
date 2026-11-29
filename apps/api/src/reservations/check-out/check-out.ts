@@ -3,8 +3,12 @@
 // question 1), then the stay is checked out, its folios settled and its room set dirty through the
 // room status service. Leaving early shortens the stay to the business date through brick 6's change
 // service first (inventory released under its locks, a late-change penalty from the terms posted).
+// A company folio (brick 12) is settled to the city ledger inside the same transaction when the
+// settler chooses it: a `city_ledger` payment and a numbered, frozen invoice (city-ledger/settle.ts).
 // Lock order: the rates lock (1, early only), the hotel (2), the reservation (2b), the folios (2d),
-// the room (3), inventory (4, early only), approvals (5). A GM reverses it the same business date.
+// the corporate account (2e) and its company's invoice counter (2f) when settling, the room (3),
+// inventory (4, early only), approvals (5). A failure anywhere saves nothing (no number is used). A
+// GM reverses it the same business date.
 import {
   addDays,
   type CheckedOut,
@@ -13,14 +17,27 @@ import {
   checkOutInputSchema,
   dec,
   folioBalance,
+  folioLabel,
   formatRateDate,
+  type IssuedInvoice,
   newId,
   nightsOf,
+  roomNightsLetter,
   toAmount,
 } from '@vento/shared'
 import { and, eq, sql } from 'drizzle-orm'
 import type { z } from 'zod'
 import { recordAuditMany } from '../../audit/record.ts'
+import { afterIssue } from '../../city-ledger/einvoice.ts'
+import { notACompanyFolio } from '../../city-ledger/errors.ts'
+import {
+  accountFor,
+  ensureCompanyFolio,
+  type HeldSettlement,
+  holdSettlement,
+  settleInTx,
+  settleOption,
+} from '../../city-ledger/settle.ts'
 import { folios } from '../../db/schema/folios.ts'
 import { reservationChanges, reservations, stays } from '../../db/schema/reservations.ts'
 import { rooms } from '../../db/schema/rooms.ts'
@@ -90,6 +107,15 @@ const dayList = (dates: readonly string[]) => {
     : `${days.slice(0, -1).join(', ')} and ${days[days.length - 1]} ${month}`
 }
 
+// What Folio B pays and the account the stay is billed to (brick 12).
+async function billingOf(db: Reader, stayId: string) {
+  const [row] = await db
+    .select({ routing: stays.routing, billTo: stays.billToAccountId })
+    .from(stays)
+    .where(eq(stays.id, stayId))
+  return { routing: row?.routing ?? 'none', billTo: row?.billTo ?? null }
+}
+
 export async function prepareCheckOut(
   db: Reader,
   access: Access,
@@ -111,6 +137,11 @@ export async function prepareCheckOut(
   const rows = await db.select().from(folios).where(eq(folios.stayId, stay.id))
   const summaries = await folioSummaries(db, rows)
   const nightsTotal = totalOf(priced)
+  const billing = await billingOf(db, stay.id)
+  const hasB = rows.some((r) => r.letter === 'B')
+  // A stay billed to an account gets its company Folio B at check-out when nights go to it.
+  const companyToBe = !hasB && billing.billTo !== null && roomNightsLetter(billing.routing) === 'B'
+  const nightsTo = hasB || companyToBe ? roomNightsLetter(billing.routing) : 'A'
   const released = until < stay.departure ? nightsOf(until, stay.departure) : []
   let penalty: { amount: string; label: string } | null = null
   if (released.length) {
@@ -128,24 +159,49 @@ export async function prepareCheckOut(
     if (change.latePenalty)
       penalty = { amount: change.latePenalty.amount, label: 'Late change penalty' }
   }
-  const letters = ['A', ...(rows.some((r) => r.letter === 'B') ? ['B'] : [])] as ('A' | 'B')[]
-  const folioRows = letters.map((letter) => {
+  const showB = hasB || (companyToBe && priced.length > 0)
+  const letters = ['A', ...(showB ? ['B'] : [])] as ('A' | 'B')[]
+  // Penalties of a stay billed to an account follow it to Folio B (spec: routing).
+  const penaltyTo = billing.billTo && showB ? 'B' : 'A'
+  const account = billing.billTo
+    ? await accountFor(db, access.organizationId, billing.billTo)
+    : null
+  const folioRows = []
+  for (const letter of letters) {
     const row = rows.find((r) => r.letter === letter)
     const summary = row ? summaries.get(row.id) : undefined
     let balance = dec(summary?.balance ?? '0')
-    if (letter === stay.roomNightsFolio) balance = balance.plus(nightsTotal)
-    if (letter === 'A' && penalty) balance = balance.plus(penalty.amount)
-    return {
+    if (letter === nightsTo) balance = balance.plus(nightsTotal)
+    if (letter === penaltyTo && penalty) balance = balance.plus(penalty.amount)
+    // Folio B still to be made: named by the stay's id, which check-out accepts for it.
+    const id = row?.id ?? (letter === 'B' ? stay.id : null)
+    const accountId = row ? row.corporateAccountId : letter === 'B' ? billing.billTo : null
+    const cityLedger =
+      letter === 'B' && accountId
+        ? await settleOption(db, access, {
+            hotel,
+            accountId,
+            stayId: stay.id,
+            folioId: row?.id ?? null,
+            bill: toAmount(balance),
+          })
+        : null
+    folioRows.push({
       letter,
-      label: summary?.label ?? `Folio ${letter} · Guest`,
-      id: row?.id ?? null,
+      label:
+        summary?.label ??
+        (letter === 'B' && account ? folioLabel('B', account.name) : `Folio ${letter} · Guest`),
+      id,
       balance: toAmount(balance),
       unconfirmed: summary?.unconfirmed ?? [],
-    }
-  })
+      cityLedger,
+    })
+  }
   const unconfirmed = folioRows.flatMap((f) => f.unconfirmed)
   const blockers: string[] = []
   for (const f of folioRows) {
+    // The company's bill goes to its city ledger: not a blocker while that is offered.
+    if (f.cityLedger?.available && dec(f.balance).greaterThan(0)) continue
     if (!dec(f.balance).isZero()) {
       blockers.push(
         dec(f.balance).isNegative()
@@ -196,10 +252,33 @@ async function checkOutInTx(
     throw stayNotOpen(`${guestNameOf(money.loaded)} isn't in house.`)
   await requireVersion(tx, money.loaded, input.version, money.stay.version, hotel.timeZone)
   const until = departureFor(money.stay, hotel.businessDate)
-  // Step 2d: the folios, Folio A made if the stay never had a posting.
-  await lockFolios(tx, money.stay.id)
+  // Step 2d: the folios, Folio A made if the stay never had a posting, and a stay billed to an
+  // account gets its company Folio B now if its room nights go there.
+  const first = await lockFolios(tx, money.stay.id)
   const number = money.loaded.reservation.number
   await ensureFolio(tx, access, { stay: money.stay, number }, 'A')
+  const choice = input.cityLedger
+  const nightsLetter = roomNightsLetter(money.stay.routing)
+  let companyB = first.find((f) => f.letter === 'B') ?? null
+  if (!companyB && nightsLetter === 'B') {
+    const pending = await unpostedNights(tx, money.stay.id, until)
+    if (pending.length || choice) companyB = await ensureCompanyFolio(tx, access, money)
+  }
+  // Steps 2e and 2f: the account and its company's invoice counter, before the room.
+  let held: HeldSettlement | null = null
+  if (choice) {
+    const named = choice.folioId === companyB?.id || choice.folioId === money.stay.id
+    if (!companyB || !named) throw notACompanyFolio()
+    held = await holdSettlement(tx, access, companyB, hotel)
+  }
+  // Step 3: the room row (again below, already held), before any inventory an early change locks.
+  if (money.stay.roomId) {
+    await tx
+      .select({ id: rooms.id })
+      .from(rooms)
+      .where(eq(rooms.id, money.stay.roomId))
+      .for('update')
+  }
   const leavingEarly = until < money.stay.departure
   if (leavingEarly) {
     if (!early) throw stayNotOpen('Leaving early: check the nights released, then check out again.')
@@ -222,8 +301,7 @@ async function checkOutInTx(
   }
   const locked = await lockFolios(tx, money.stay.id)
   const target =
-    locked.find((f) => f.letter === money.stay.roomNightsFolio) ??
-    locked.find((f) => f.letter === 'A')
+    locked.find((f) => f.letter === nightsLetter) ?? locked.find((f) => f.letter === 'A')
   if (!target) throw new Error('no folio A')
   const nights = await unpostedNights(tx, money.stay.id, until)
   const priced = await priceNights(
@@ -245,6 +323,19 @@ async function checkOutInTx(
       },
       night,
     )
+  }
+  // The company folio's whole balance to the city ledger, under locks 2e, 2f and (approval) 5.
+  let invoice: IssuedInvoice | null = null
+  if (choice && held && companyB) {
+    const companyId = companyB.id
+    const folio = locked.find((f) => f.id === companyId)
+    if (!folio) throw notACompanyFolio()
+    const settled = await settleInTx(tx, access, money, folio, choice, {
+      checkOut: true,
+      held,
+      now,
+    })
+    invoice = settled.invoice
   }
   const summaries = await folioSummaries(tx, locked)
   for (const folio of locked) {
@@ -318,7 +409,13 @@ async function checkOutInTx(
     idempotencyKey: input.idempotencyKey,
     requestHash: hashOf(input),
     before: { status: 'checked_in', version: money.stay.version },
-    after: { status: 'checked_out', version, nightsPosted: priced.length, early: leavingEarly },
+    after: {
+      status: 'checked_out',
+      version,
+      nightsPosted: priced.length,
+      early: leavingEarly,
+      invoice: invoice ? { id: invoice.id, number: invoice.number } : null,
+    },
     businessDate: hotel.businessDate,
     byMemberId: access.memberId,
     byName: access.userName,
@@ -342,6 +439,9 @@ async function checkOutInTx(
           charges: summaries.get(f.id)?.charges ?? '0.00',
         })),
         early: leavingEarly,
+        invoice: invoice
+          ? { id: invoice.id, number: invoice.number, accountName: invoice.accountName }
+          : null,
         durationSeconds: input.durationSeconds ?? null,
         liveProperty: hotel.liveSince !== null,
       },
@@ -355,6 +455,7 @@ async function checkOutInTx(
       roomNumber: room?.number ?? '',
       nightsPosted: priced.length,
       early: leavingEarly,
+      invoice,
     } satisfies CheckedOut,
   }
 }
@@ -376,7 +477,7 @@ export async function checkOut(
     .from(stays)
     .where(eq(stays.id, input.stayId))
   const early = Boolean(row && row.departure > row.businessDate)
-  return inMoneyTransaction(
+  const result = await inMoneyTransaction(
     db,
     access,
     { key: input.idempotencyKey, kind: 'check_out', hash: hashOf(input) },
@@ -385,6 +486,10 @@ export async function checkOut(
       return checkOutInTx(tx, access, input, true)
     },
   )
+  // A check-out saved before brick 12 has no invoice in its stored result.
+  const out = { ...result, invoice: result.invoice ?? null }
+  if (out.invoice) await afterIssue(db, access.organizationId, [out.invoice.id])
+  return out
 }
 
 export const folioTotal = (summaries: { balance: string }[]) =>
