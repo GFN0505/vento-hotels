@@ -25,7 +25,15 @@ import { isConnectionProblem, problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
 import { enqueue } from '@/offline/outbox'
-import { clean, isPaystackLine, type Line, linesFigures, naira, takeLabel } from './format'
+import {
+  cardFallback,
+  clean,
+  isPaystackLine,
+  type Line,
+  linesFigures,
+  naira,
+  takeLabel,
+} from './format'
 import { lineProblem, newLine, PaymentLines, toInput } from './payment-lines'
 
 type Props = {
@@ -57,10 +65,14 @@ export function TakePaymentDialog(props: Props) {
   useEffect(() => {
     if (options.data && lines.length === 0) {
       setLines([
-        newLine(options.data, dec(props.suggested).greaterThan(0) ? toAmount(props.suggested) : ''),
+        newLine(
+          options.data,
+          dec(props.suggested).greaterThan(0) ? toAmount(props.suggested) : '',
+          online,
+        ),
       ])
     }
-  }, [options.data, lines.length, props.suggested])
+  }, [options.data, lines.length, props.suggested, online])
   const take = useMutation(orpc.payments.take.mutationOptions())
   const paystack = usePaystackRequest()
   const [request, setRequest] = useState<PaymentRequestView | null>(null)
@@ -84,7 +96,7 @@ export function TakePaymentDialog(props: Props) {
       setLines((all) =>
         all.map((l) =>
           l.id === line.id
-            ? { ...l, tender: l.tender === 'card' ? 'pos_terminal' : l.tender, manual: true }
+            ? { ...l, ...(l.tender === 'card' ? cardFallback(options.data) : {}), manual: true }
             : l,
         ),
       )
@@ -105,6 +117,13 @@ export function TakePaymentDialog(props: Props) {
         return
       }
       return showPaystack(only)
+    }
+    // Never a card line into payments.take or the offline outbox.
+    if (lines.some((line) => line.tender === 'card')) {
+      setFailure(
+        'Card needs Paystack and a connection. Take it on the POS terminal or by transfer.',
+      )
+      return
     }
     const input = {
       idempotencyKey: key.current,
@@ -187,7 +206,7 @@ export function TakePaymentDialog(props: Props) {
             setLines((all) =>
               all.map((l) => ({
                 ...l,
-                tender: l.tender === 'card' ? 'pos_terminal' : l.tender,
+                ...(l.tender === 'card' ? cardFallback(options.data) : {}),
                 manual: true,
               })),
             )
@@ -245,7 +264,7 @@ export function TakePaymentDialog(props: Props) {
         onKeyDown={(event) => {
           if (event.shiftKey && event.key === 'A' && lines.length < 3 && options.data) {
             event.preventDefault()
-            setLines([...lines, newLine(options.data, '')])
+            setLines([...lines, newLine(options.data, '', online)])
           }
         }}
       >

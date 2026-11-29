@@ -7,6 +7,7 @@ import { type PaystackCard as Card$, formatRateDate } from '@vento/shared'
 import { Copy } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { copy } from '@/components/paystack/copy'
 import { RowsSkeleton } from '@/components/settings/load-states'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -30,6 +31,7 @@ export function PaystackCard({ propertyId, canWrite }: Props) {
   const query = useQuery(orpc.paystack.connection.get.queryOptions({ input: { propertyId } }))
   const [sheet, setSheet] = useState<PaystackSheetMode>()
   const [disconnecting, setDisconnecting] = useState(false)
+  const [rotating, setRotating] = useState(false)
   const [problem, setProblem] = useState<string>()
   const rotate = useMutation(orpc.paystack.connection.rotateWebhook.mutationOptions())
   const disconnect = useMutation(orpc.paystack.connection.disconnect.mutationOptions())
@@ -73,14 +75,25 @@ export function PaystackCard({ propertyId, canWrite }: Props) {
       {query.isPending ? (
         <RowsSkeleton rows={2} label="Loading Paystack" />
       ) : !card ? (
-        <p className="p-5 text-text-2">Couldn't load Paystack. Nothing changed.</p>
+        <div className="flex flex-col items-start gap-2 p-5">
+          <p role="alert" className="text-text-2">
+            Couldn't load Paystack. Nothing changed.
+          </p>
+          <Button
+            className="max-lg:h-11"
+            loading={query.isFetching}
+            onClick={() => void query.refetch()}
+          >
+            Retry
+          </Button>
+        </div>
       ) : !connection ? (
         <p className="p-4 text-text-2 sm:p-5">{card.entityName} · Not connected</p>
       ) : (
         <div className="flex flex-col gap-4 p-4 sm:p-5">
           <p className="font-medium">
-            Connected · {connection.mode === 'live' ? 'Live' : 'Test'} · {connection.businessName}{' '}
-            (from Paystack) · key ending {connection.keyLast4}
+            Connected · {connection.mode === 'live' ? 'Live' : 'Test'} · {connection.businessName} ·
+            key ending {connection.keyLast4}
           </p>
           <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
             <dt className="text-text-2">Paystack pays into</dt>
@@ -107,11 +120,7 @@ export function PaystackCard({ propertyId, canWrite }: Props) {
                   variant="ghost"
                   size="icon"
                   aria-label="Copy webhook URL"
-                  onClick={() =>
-                    void navigator.clipboard
-                      .writeText(connection.webhookUrl ?? '')
-                      .then(() => toast('Webhook URL copied'))
-                  }
+                  onClick={() => void copy(connection.webhookUrl ?? '', 'Webhook URL')}
                 >
                   <Copy className="size-4" aria-hidden="true" />
                 </Button>
@@ -141,6 +150,37 @@ export function PaystackCard({ propertyId, canWrite }: Props) {
               {problem}
             </p>
           ) : null}
+          {rotating ? (
+            <div role="alert" className="flex flex-col gap-2 rounded-sm bg-am-bg px-3 py-2 text-am">
+              <span className="text-sm">
+                Make a new webhook URL? The current one stops working at once: Paystack's events
+                reach Vento only after you paste the new one in Paystack. Payments still confirm
+                within 2 minutes meanwhile.
+              </span>
+              <span className="flex flex-wrap gap-2">
+                <Button
+                  className="max-lg:h-11"
+                  loading={rotate.isPending}
+                  onClick={() => {
+                    setProblem(undefined)
+                    rotate
+                      .mutateAsync({ propertyId })
+                      .then((next) => {
+                        saved(next)
+                        setRotating(false)
+                        toast.success('New webhook URL made. Paste it in Paystack.')
+                      })
+                      .catch((error: unknown) => setProblem(problemMessage(error)))
+                  }}
+                >
+                  Make a new URL
+                </Button>
+                <Button variant="ghost" className="max-lg:h-11" onClick={() => setRotating(false)}>
+                  Keep this URL
+                </Button>
+              </span>
+            </div>
+          ) : null}
           {editable ? (
             <span className="flex flex-wrap gap-2">
               <Button className="max-lg:h-11" onClick={() => setSheet('settings')}>
@@ -153,20 +193,7 @@ export function PaystackCard({ propertyId, canWrite }: Props) {
                 Add fee rate
               </Button>
               {connection.provider === 'paystack' ? (
-                <Button
-                  className="max-lg:h-11"
-                  loading={rotate.isPending}
-                  onClick={() => {
-                    setProblem(undefined)
-                    rotate
-                      .mutateAsync({ propertyId })
-                      .then((next) => {
-                        saved(next)
-                        toast.success('New webhook URL made. Paste it in Paystack.')
-                      })
-                      .catch((error: unknown) => setProblem(problemMessage(error)))
-                  }}
-                >
+                <Button className="max-lg:h-11" onClick={() => setRotating(true)}>
                   Make a new URL
                 </Button>
               ) : null}

@@ -17,7 +17,14 @@ type Ask = { stayId: string; letter: FolioLetter; kind: 'transfer' | 'card'; app
 export function usePaystackRequest() {
   const client = useQueryClient()
   const create = useMutation(orpc.paymentRequests.create.mutationOptions())
+  // The key and the request's id go together: a resend after a lost answer is the same request
+  // (the server replays it), and only a new press makes a new pair.
   const key = useRef(newId())
+  const requestId = useRef(newId())
+  const renew = () => {
+    key.current = newId()
+    requestId.current = newId()
+  }
   const [fallback, setFallback] = useState(false)
   const [failure, setFailure] = useState<string>()
 
@@ -29,15 +36,17 @@ export function usePaystackRequest() {
     )
     try {
       const answer = await Promise.race([
-        create.mutateAsync({ idempotencyKey: key.current, id: newId(), ...input }),
+        create.mutateAsync({ idempotencyKey: key.current, id: requestId.current, ...input }),
         late,
       ])
       if (answer === 'late') {
+        // The request may still be made: the folio shows it if so, with Stop waiting.
+        void client.invalidateQueries({ queryKey: orpc.folios.key() })
         setFallback(true)
         setFailure(NOT_ANSWERING)
         return { request: null, fallback: true }
       }
-      key.current = newId()
+      renew()
       void client.invalidateQueries({ queryKey: orpc.folios.key() })
       void client.invalidateQueries({ queryKey: orpc.checkOut.key() })
       return { request: answer, fallback: false }
@@ -50,11 +59,14 @@ export function usePaystackRequest() {
         }
       }
       if (code === 'PAYSTACK_UNAVAILABLE' || isConnectionProblem(error as { status?: number })) {
+        // The server's answer is final (the request failed): the next press is a new one. A lost
+        // connection keeps the pair, so a resend finds the first.
+        if (code === 'PAYSTACK_UNAVAILABLE') renew()
         setFallback(true)
         setFailure(NOT_ANSWERING)
         return { request: null, fallback: true }
       }
-      key.current = newId()
+      renew()
       setFailure(problemMessage(error))
       return { request: null, fallback: false }
     }

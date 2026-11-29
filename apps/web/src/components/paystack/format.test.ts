@@ -78,7 +78,7 @@ describe('Paystack at the desk', () => {
     )
     expect(stateWords(request())).toBe('Waiting for the transfer…')
     expect(stateWords(request({ status: 'expired' }))).toBe(
-      'No transfer received by 14:32. If the guest sent a different amount or paid late, Paystack returns it to them within 24 hours.',
+      'No transfer received by 14:32. If the guest paid late, Vento records it when Paystack confirms.',
     )
     expect(
       stateWords(

@@ -157,7 +157,7 @@ test('Kunle connects demo Paystack for Kora Abuja', async ({ page }, testInfo) =
   const sheet = page.getByRole('dialog', { name: 'Connect demo Paystack' })
   await sheet.getByRole('button', { name: 'Connect' }).click()
   await expect(
-    page.getByText(/^Connected · Test · Kora Hotels Abuja Ltd \(from Paystack\)/),
+    page.getByText(/^Connected · Test · Kora Hotels Abuja Ltd · key ending/),
   ).toBeVisible()
   await expect(
     page.getByText('1.5% + ₦100, ₦100 waived under ₦2,500, capped at ₦2,000', { exact: false }),

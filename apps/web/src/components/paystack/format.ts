@@ -62,7 +62,7 @@ export function stateWords(request: PaymentRequestView): string {
     case 'expired':
       return request.kind === 'card'
         ? `No card payment by ${until}.`
-        : `No transfer received by ${until}. If the guest sent a different amount or paid late, Paystack returns it to them within 24 hours.`
+        : `No transfer received by ${until}. If the guest paid late, Vento records it when Paystack confirms.`
     case 'stopped':
       return `Stopped waiting · ${request.stoppedByName ?? ''} · ${request.stoppedAt ? clockAt(request.stoppedAt, request.timeZone) : ''}`
     case 'failed':

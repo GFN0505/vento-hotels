@@ -4,6 +4,7 @@
 // session reference for a transfer, the terminal and RRN for POS). Up to three lines.
 import { newId, type PaymentLineInput, type PaymentOptions, toAmount } from '@vento/shared'
 import { Plus, X } from 'lucide-react'
+import { useEffect } from 'react'
 import { feeLines } from '@/components/paystack/format'
 import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
@@ -21,6 +22,7 @@ import {
   TENDER_LABELS,
   type TenderKey,
   tendersOf,
+  withoutCard,
 } from './format'
 
 const LAST_KEY = 'vento.lastTender'
@@ -41,8 +43,9 @@ export function rememberTender(tender: TenderKey) {
   }
 }
 
-export function newLine(options: PaymentOptions | undefined, amount: string): Line {
-  const tenders = options ? tendersOf(options) : []
+export function newLine(options: PaymentOptions | undefined, amount: string, online = true): Line {
+  // Offline there's no Card (Paystack needs a connection), even if it was used last.
+  const tenders = options ? tendersOf(options, online) : []
   const last = lastTender()
   const tender = last && tenders.includes(last) ? last : (tenders[0] ?? 'cash')
   const terminal = options?.pos.terminals[0]?.id ?? ''
@@ -60,9 +63,11 @@ export function newLine(options: PaymentOptions | undefined, amount: string): Li
   }
 }
 
-// The lines as payments.take wants them.
+// The lines as payments.take wants them. A Card line is Paystack's and never goes to payments.take
+// (nor into the offline outbox): callers move it to its fallback first (withoutCard).
 export function toInput(lines: readonly Line[]): PaymentLineInput[] {
   return lines.map((line) => {
+    if (line.tender === 'card') throw new Error('A card line is taken through Paystack')
     const currency = currencyOf(line.tender)
     const method = line.tender.startsWith('cash')
       ? 'cash'
@@ -120,6 +125,12 @@ export function PaymentLines({
 }: Props) {
   const online = useOnline()
   const tenders = tendersOf(options, online)
+  // Going offline moves a Card line to the POS terminal (or a transfer with its reference).
+  useEffect(() => {
+    if (!online && lines.some((line) => line.tender === 'card')) {
+      onChange(withoutCard(lines, options))
+    }
+  }, [online, lines, options, onChange])
   const figures = linesFigures(lines, options, balance)
   const put = (id: string, patch: Partial<Line>) =>
     onChange(lines.map((line) => (line.id === id ? { ...line, ...patch } : line)))
@@ -345,7 +356,7 @@ export function PaymentLines({
           className="self-start max-lg:h-11"
           disabled={disabled}
           aria-keyshortcuts="Shift+A"
-          onClick={() => onChange([...lines, newLine(options, '')])}
+          onClick={() => onChange([...lines, newLine(options, '', online)])}
         >
           <Plus className="size-4" aria-hidden="true" />
           Add method

@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { orpc } from '@/lib/api'
 import { problemMessage } from '@/lib/errors'
 import { useOnline } from '@/offline/connection'
+import { copy } from './copy'
 import { PaystackDemoBox } from './demo-box'
 import {
   copiedDetails,
@@ -34,15 +35,6 @@ type Props = {
   onOther?: () => void
   // Failed: brick 10's reference form with the amount kept.
   onReference?: () => void
-}
-
-async function copy(text: string, what: string) {
-  try {
-    await navigator.clipboard.writeText(text)
-    toast(`${what} copied`)
-  } catch {
-    toast.error("Couldn't copy. Select the text instead.")
-  }
 }
 
 export function PaystackRequestPanel(props: Props) {

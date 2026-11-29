@@ -56,6 +56,25 @@ export function tendersOf(options: PaymentOptions, online = true): TenderKey[] {
 export const paystackUsable = (options: PaymentOptions | undefined, online: boolean) =>
   Boolean(online && options?.paystack && !options.paystack.blocked)
 
+// Where a Card line goes when Paystack can't take it (offline, or Paystack not answering): the POS
+// terminal when the hotel has one, else a bank transfer with its reference, else cash.
+export function cardFallback(options: PaymentOptions | undefined): Pick<Line, 'tender' | 'manual'> {
+  if (options?.pos.on && options.pos.terminals.length)
+    return { tender: 'pos_terminal', manual: true }
+  if (options?.transfer.on) return { tender: 'bank_transfer', manual: true }
+  return { tender: 'cash', manual: true }
+}
+
+// Lines with any Card line moved to its fallback: what the desk keeps once it goes offline.
+export function withoutCard<T extends Pick<Line, 'tender' | 'manual'>>(
+  lines: readonly T[],
+  options: PaymentOptions | undefined,
+): T[] {
+  return lines.map((line) =>
+    line.tender === 'card' ? { ...line, ...cardFallback(options), reference: '' } : line,
+  )
+}
+
 // A line Paystack takes: Card, or Bank transfer unless the guest already transferred the old way.
 export const isPaystackLine = (
   line: Pick<Line, 'tender' | 'manual'>,

@@ -144,6 +144,8 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
   const [paystackShown, setPaystackShown] = useState<PaymentRequestView | null>(null)
   const paystackLine = payLines.find((line) => isPaystackLine(line, payOptions.data, online))
   const key = useRef(newId())
+  // Brick 11b: the Paystack request's id goes with the check-in's key (a resend is the same one).
+  const paystackRequestId = useRef(newId())
   const documentId = useRef(newId())
   const opened = useRef(Date.now())
   const [seconds, setSeconds] = useState(0)
@@ -228,12 +230,12 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
     if (!payOptions.data || !total) return
     setPayLines((lines) =>
       lines.length === 0
-        ? [newLine(payOptions.data, total)]
+        ? [newLine(payOptions.data, total, online)]
         : lines.length === 1 && lines[0]
           ? [{ ...lines[0], amount: total }]
           : lines,
     )
-  }, [payOptions.data, total])
+  }, [payOptions.data, total, online])
 
   // Phone first: finds returning guests (masked results).
   const digits = phone.replace(/\D/g, '')
@@ -330,8 +332,13 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
       if (paystackLine && payLines.length > 1) {
         return setFailure('Take the other payments first, then show the account for the rest.')
       }
+      if (!paystackLine && payLines.some((line) => line.tender === 'card')) {
+        return setFailure(
+          'Card needs Paystack and a connection. Take it on the POS terminal or by transfer.',
+        )
+      }
     }
-    const requestId = newId()
+    const requestId = paystackRequestId.current
     const input = booking()
     if (!input) return
     setFailure(undefined)
@@ -396,7 +403,12 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
         },
       })
       if (paystackLine) {
-        setPaystackShown(await api.paymentRequests.get({ id: requestId }))
+        try {
+          setPaystackShown(await api.paymentRequests.get({ id: requestId }))
+        } catch {
+          // The guest is checked in; the folio shows the request (or the reference form).
+          void navigate({ to: '/folio/$stayId', params: { stayId: done.stayId } })
+        }
         return
       }
       void navigate({ to: '/front-desk' })
@@ -408,6 +420,7 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
         return
       }
       key.current = newId()
+      paystackRequestId.current = newId()
       const code = errorCode(error)
       if (code === 'ROOM_TAKEN') {
         void options.refetch()
