@@ -89,6 +89,7 @@ export function RoomMoveDialog({
   const [reason, setReason] = useState<RoomMoveReason>()
   const [reasonText, setReasonText] = useState('')
   const [note, setNote] = useState('')
+  const [restrictionReason, setRestrictionReason] = useState('')
   const [failure, setFailure] = useState<string>()
   const [retrying, setRetrying] = useState(false)
   const [prompt, setPrompt] = useState(false)
@@ -147,6 +148,9 @@ export function RoomMoveDialog({
   })
   const q = fields && !quote.isError ? quote.data : undefined
   const overLimit = Boolean(keep && q?.discount && !q.discount.within)
+  // Another type can cross a closure, min stay or closed-to-arrival day: the same reason as Modify.
+  const broken = otherType ? q?.breaks[0] : undefined
+  const needsRestrictionReason = Boolean(broken && !q?.breakAlreadyAllowed)
 
   const save = useMutation({
     mutationFn: async (approvalId?: string) => {
@@ -168,6 +172,7 @@ export function RoomMoveDialog({
         ...fields,
         changeHash: q.changeHash,
         source: 'tape_chart',
+        ...(needsRestrictionReason ? { restrictionReason: restrictionReason.trim() } : {}),
         ...(approvalId ? { approvalId } : {}),
       })
     },
@@ -211,6 +216,10 @@ export function RoomMoveDialog({
     // In house (brick 8): a move always says why.
     if (data.inHouse && !reason) {
       setFailure('Pick why the guest is moving.')
+      return
+    }
+    if (needsRestrictionReason && restrictionReason.trim().length < 3) {
+      setFailure('Say why you are booking through the restriction, in a few words.')
       return
     }
     if (overLimit && !approvalId) {
@@ -476,6 +485,15 @@ export function RoomMoveDialog({
                   value={keep ? note : reasonText}
                   onChange={keep ? setNote : setReasonText}
                   maxLength={200}
+                />
+              ) : null}
+              {needsRestrictionReason && broken ? (
+                <TextArea
+                  id="move-restriction-reason"
+                  label={`Reason for booking through ${broken.kind === 'min_stay' ? 'the min stay' : broken.kind === 'closed' ? 'the closure' : 'the closed-to-arrival day'}`}
+                  value={restrictionReason}
+                  onChange={setRestrictionReason}
+                  maxLength={300}
                 />
               ) : null}
             </>

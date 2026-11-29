@@ -17,6 +17,7 @@ The tape chart shows every room of a hotel by night: who is in which room, which
 - You see only rooms of the room type the guest booked. Other room types appear, as upgrades, only when no room of the booked type is free for every night of the stay; dropping a bar on another type's room says so while one is.
 - Drag a bar back onto its type's **Unassigned** row, or use **Remove room** in the dialog, to take the room off.
 - Moving to another room type (when the booked type is full) changes the price, so Vento shows it first: **Charge Executive King rate**, or **Keep ₦168,000.00 a night** (an upgrade at the booked price, recorded as a discount with reason Upgrade). Over your discount limit, **Ask for approval** lets a manager approve it with their PIN, as for any discount.
+- If the new room type is closed to arrival, closed or has a min stay on those dates, Room move asks for a reason for booking through it, as Modify does.
 
 ## Move a guest who is in house
 Drag the bar onto another room, or use **Room move**: the move starts tonight (the nights already slept stay in the old room), a reason is always asked for, and the old room is set dirty. Click a bar for **Check in** on today's arrivals, or **Print registration card** for a guest in house.
