@@ -424,6 +424,37 @@ describe.skipIf(!url)('Paystack at the desk', { timeout: 120_000 }, () => {
       )
     })
 
+    it('after Change key, still accepts the old key for 7 days, then not', async () => {
+      const NEW_KEY = 'sk_live_koraRotated7c3d'
+      t.paystack.keys.add(NEW_KEY)
+      const changed = await rpc<PaystackCard>(
+        t,
+        k.finance.cookie,
+        'paystack/connection/changeKey',
+        {
+          propertyId: k.vi.id,
+          secretKey: NEW_KEY,
+        },
+      )
+      expect(changed.data.connection?.keyLast4).toBe('7c3d')
+      const [event] = await auditFor(t, k.orgId, 'paystack.key_changed')
+      expect(JSON.stringify(event)).not.toContain(NEW_KEY)
+      const body = JSON.stringify({ event: 'transfer.success', data: { id: 7001 } })
+      expect((await postWebhook(t, token, body, LIVE_KEY)).status).toBe(200)
+      expect((await postWebhook(t, token, body.replace('7001', '7002'), NEW_KEY)).status).toBe(200)
+      await t.db
+        .update(paymentProviderConnections)
+        .set({ previousKeyUntil: new Date(Date.now() - 1000) })
+        .where(eq(paymentProviderConnections.organizationId, k.orgId))
+      expect((await postWebhook(t, token, body.replace('7001', '7003'), LIVE_KEY)).status).toBe(401)
+      // Back to the key the other tests sign with.
+      await rpc(t, k.finance.cookie, 'paystack/connection/changeKey', {
+        propertyId: k.vi.id,
+        secretKey: LIVE_KEY,
+      })
+      await workQueue()
+    })
+
     it('is never a matching candidate', async () => {
       const list = await rpc<{ items: { id: string }[] }>(
         t,

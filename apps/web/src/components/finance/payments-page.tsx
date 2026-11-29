@@ -24,6 +24,7 @@ import { DrawersCard } from './drawers-card'
 import { FinanceLoadError } from './load-error'
 import { MatchingCard } from './matching-card'
 import { MethodsCard } from './methods-card'
+import { PaystackCard } from './paystack-card'
 import { TAXES_OFFLINE } from './taxes-page'
 import { TerminalSheet } from './terminal-sheet'
 import { TerminalsCard } from './terminals-card'
@@ -133,6 +134,7 @@ function HotelPayments({ propertyId }: { propertyId: string }) {
           onAdd={() => setSheet({ kind: 'terminal' })}
         />
       </div>
+      <PaystackCard propertyId={setup.property.id} canWrite={online && !setup.property.archived} />
       <DrawersCard
         setup={setup}
         canWrite={canWrite}

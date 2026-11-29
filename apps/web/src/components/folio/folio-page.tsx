@@ -10,6 +10,7 @@ import { dec, type FolioLetter, formatRateDate, toAmount } from '@vento/shared'
 import { AlertTriangle, LogOut } from 'lucide-react'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { AuditSheet } from '@/components/audit/audit-sheet'
+import { PaystackRequestPanel } from '@/components/paystack/request-panel'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -89,6 +90,13 @@ function Folio({
     () => void query.refetch(),
   )
   const [open, setOpen] = useState<Open>(null)
+  // The Paystack card stays on screen once its request is paid (the folio stops returning it), so
+  // the desk sees "received · Confirmed by Paystack" until they leave the page.
+  const live = query.data?.paymentRequest ?? null
+  const [lastRequest, setLastRequest] = useState(live)
+  useEffect(() => {
+    if (live) setLastRequest(live)
+  }, [live])
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const outbox = useOutbox()
@@ -227,6 +235,9 @@ function Folio({
             ? `${naira(unconfirmed[0]?.amount ?? '0')} transfer not confirmed in the bank yet. Check-out waits for it.`
             : `${unconfirmed.length} transfers not confirmed in the bank yet. Check-out waits for them.`}
         </p>
+      ) : null}
+      {lastRequest && lastRequest.folioId === folio?.id ? (
+        <PaystackRequestPanel key={lastRequest.id} request={lastRequest} compact />
       ) : null}
       {pendingHere.length ? (
         <p role="status" className="rounded-sm bg-am-bg px-3 py-2 text-sm text-am">

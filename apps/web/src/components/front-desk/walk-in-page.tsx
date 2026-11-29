@@ -6,6 +6,7 @@
 // transaction. Online only: it needs live availability. The timer runs from opening.
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
+import type { PaymentRequestView } from '@vento/shared'
 import {
   type ApprovalView,
   type AvailabilityRoomType,
@@ -29,7 +30,13 @@ import { AlertTriangle, Check, Clock3, LogIn, Search, WifiOff } from 'lucide-rea
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { ApprovalPrompt } from '@/components/approvals/approval-prompt'
-import { type Line, linesFigures, takeLabel } from '@/components/folio/format'
+import {
+  clean,
+  isPaystackLine,
+  type Line,
+  linesFigures,
+  takeLabel,
+} from '@/components/folio/format'
 import {
   lineProblem,
   newLine,
@@ -37,6 +44,7 @@ import {
   toInput as paymentInput,
 } from '@/components/folio/payment-lines'
 import { ReasonPills } from '@/components/folio/reason-pills'
+import { PaystackRequestPanel } from '@/components/paystack/request-panel'
 import { Message } from '@/components/rooms/message'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useLeaveGuard, useProperty } from '@/components/shell/property-context'
@@ -45,6 +53,7 @@ import { NoAccess } from '@/components/team/no-access'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Dialog } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/field'
 import { PageHeader } from '@/components/ui/page-header'
 import { SelectField } from '@/components/ui/select-field'
@@ -131,6 +140,9 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
   const [payProblems, setPayProblems] = useState<Record<string, string | undefined>>({})
   const [payLater, setPayLater] = useState(false)
   const [payLaterReason, setPayLaterReason] = useState('')
+  // Brick 11b: a walk-in paying through Paystack is checked in, then the account or QR shows here.
+  const [paystackShown, setPaystackShown] = useState<PaymentRequestView | null>(null)
+  const paystackLine = payLines.find((line) => isPaystackLine(line, payOptions.data, online))
   const key = useRef(newId())
   const documentId = useRef(newId())
   const opened = useRef(Date.now())
@@ -306,11 +318,20 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
     if (!payLater) {
       if (!payOptions.data?.shift)
         return setFailure('Open a shift to take payments, or choose Pay later.')
-      const found = Object.fromEntries(payLines.map((line) => [line.id, lineProblem(line)]))
+      const found = Object.fromEntries(
+        payLines.map((line) => [
+          line.id,
+          lineProblem(line, isPaystackLine(line, payOptions.data, online)),
+        ]),
+      )
       setPayProblems(found)
       const first = Object.values(found).find(Boolean)
       if (first) return setFailure(first)
+      if (paystackLine && payLines.length > 1) {
+        return setFailure('Take the other payments first, then show the account for the rest.')
+      }
     }
+    const requestId = newId()
     const input = booking()
     if (!input) return
     setFailure(undefined)
@@ -340,7 +361,15 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
         durationSeconds: seconds,
         ...(payLater
           ? { payLater: { reason: payLaterReason.trim() } }
-          : { payment: { lines: paymentInput(payLines) } }),
+          : paystackLine
+            ? {
+                paystack: {
+                  requestId,
+                  kind: paystackLine.tender === 'card' ? ('card' as const) : ('transfer' as const),
+                  applied: clean(paystackLine.amount),
+                },
+              }
+            : { payment: { lines: paymentInput(payLines) } }),
       })
       void queryClient.invalidateQueries({ queryKey: orpc.frontDesk.key() })
       void queryClient.invalidateQueries({ queryKey: orpc.tapeChart.key() })
@@ -366,6 +395,10 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
           },
         },
       })
+      if (paystackLine) {
+        setPaystackShown(await api.paymentRequests.get({ id: requestId }))
+        return
+      }
       void navigate({ to: '/front-desk' })
     } catch (error) {
       if (isConnectionProblem(error as { status?: number })) {
@@ -427,6 +460,40 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
 
   return (
     <div className="flex flex-col gap-4">
+      {paystackShown ? (
+        <Dialog
+          open
+          onClose={() => void navigate({ to: '/front-desk' })}
+          title="Paystack payment"
+          description={`Room ${paystackShown.roomNumber ?? ''} · checked in`}
+          className="max-w-[560px]"
+          footer={
+            <Button
+              variant="primary"
+              className="max-lg:h-11"
+              onClick={() => void navigate({ to: '/front-desk' })}
+            >
+              Done
+            </Button>
+          }
+        >
+          <PaystackRequestPanel
+            request={paystackShown}
+            onReference={() =>
+              void navigate({
+                to: '/folio/$stayId',
+                params: { stayId: paystackShown.stayId },
+              })
+            }
+            onOther={() =>
+              void navigate({
+                to: '/folio/$stayId',
+                params: { stayId: paystackShown.stayId },
+              })
+            }
+          />
+        </Dialog>
+      ) : null}
       <PageHeader
         title="Walk-in"
         description={<span className="num">{line}</span>}
@@ -873,18 +940,22 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
             <LogIn className="size-4" aria-hidden="true" />
             {overLimit && approval?.status !== 'approved'
               ? `Ask for approval · ${quote.data?.discount?.percent ?? ''}%`
-              : room
-                ? `Check in to ${room.number}${
-                    payLater || !payOptions.data?.shift
-                      ? ''
-                      : ` · ${takeLabel(
-                          payLines,
-                          linesFigures(payLines, payOptions.data, total ?? '0.00'),
-                        )
-                          .replace(/^Take /, 'take ')
-                          .replace(/ by [\w$£€ ]+$/, '')}`
-                  }`
-                : 'Check in'}
+              : room && paystackLine && !payLater && payOptions.data?.shift
+                ? paystackLine.tender === 'card'
+                  ? 'Check in and show QR'
+                  : 'Check in and show account'
+                : room
+                  ? `Check in to ${room.number}${
+                      payLater || !payOptions.data?.shift
+                        ? ''
+                        : ` · ${takeLabel(
+                            payLines,
+                            linesFigures(payLines, payOptions.data, total ?? '0.00'),
+                          )
+                            .replace(/^Take /, 'take ')
+                            .replace(/ by [\w$£€ ]+$/, '')}`
+                    }`
+                  : 'Check in'}
             <kbd className="ml-1 hidden rounded-[4px] bg-white/20 px-1.5 text-xs lg:inline">⌘↵</kbd>
           </Button>
           {failure ? (

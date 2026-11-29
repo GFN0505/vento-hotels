@@ -1,12 +1,23 @@
 // Take payment (design #31 DlgPayment, spec "Take payment"): up to three methods in one step, on the
 // person's own open shift here; the button names what's taken ("Take ₦14,500.00 by POS"). Offline,
 // cash, POS and transfers are kept on this device and sync later ("Will sync"); the server re-checks
-// everything, with its own FX rate.
+// everything, with its own FX rate. With the company's Paystack (brick 11b), Bank transfer and Card
+// show a one-time account or a QR instead, on a line of their own, and the dialog waits for
+// Paystack to confirm; "Guest already transferred?" keeps brick 10's reference form.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { dec, type FolioLetter, newId, type Taken, toAmount } from '@vento/shared'
+import {
+  dec,
+  type FolioLetter,
+  newId,
+  type PaymentRequestView,
+  type Taken,
+  toAmount,
+} from '@vento/shared'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { PaystackRequestPanel } from '@/components/paystack/request-panel'
+import { usePaystackRequest } from '@/components/paystack/use-paystack-request'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { orpc } from '@/lib/api'
@@ -14,7 +25,7 @@ import { isConnectionProblem, problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
 import { enqueue } from '@/offline/outbox'
-import { type Line, linesFigures, naira, takeLabel } from './format'
+import { clean, isPaystackLine, type Line, linesFigures, naira, takeLabel } from './format'
 import { lineProblem, newLine, PaymentLines, toInput } from './payment-lines'
 
 type Props = {
@@ -51,16 +62,50 @@ export function TakePaymentDialog(props: Props) {
     }
   }, [options.data, lines.length, props.suggested])
   const take = useMutation(orpc.payments.take.mutationOptions())
+  const paystack = usePaystackRequest()
+  const [request, setRequest] = useState<PaymentRequestView | null>(null)
+  const paystackLines = lines.filter((line) => isPaystackLine(line, options.data, online))
+  const viaPaystack = paystackLines.length > 0
   const figures = linesFigures(lines, options.data, props.balance)
   const paying = toAmount(figures.reduce((sum, f) => sum.plus(f.appliedNgn), dec('0')))
   const after = toAmount(dec(props.balance).minus(paying))
   const shift = options.data?.shift
 
+  const showPaystack = async (line: Line) => {
+    const shown = await paystack.ask({
+      stayId: props.stayId,
+      letter: props.letter,
+      kind: line.tender === 'card' ? 'card' : 'transfer',
+      applied: toAmount(clean(line.amount)),
+    })
+    if (shown.request) setRequest(shown.request)
+    // Paystack didn't answer: brick 10's form, the amount kept (a card goes to the POS terminal).
+    else if (shown.fallback) {
+      setLines((all) =>
+        all.map((l) =>
+          l.id === line.id
+            ? { ...l, tender: l.tender === 'card' ? 'pos_terminal' : l.tender, manual: true }
+            : l,
+        ),
+      )
+    }
+  }
+
   const submit = async () => {
-    const found = Object.fromEntries(lines.map((line) => [line.id, lineProblem(line)]))
+    const found = Object.fromEntries(
+      lines.map((line) => [line.id, lineProblem(line, isPaystackLine(line, options.data, online))]),
+    )
     setProblems(found)
     if (Object.values(found).some(Boolean) || !shift || take.isPending) return
     setFailure(undefined)
+    const [only] = paystackLines
+    if (only) {
+      if (lines.length > 1) {
+        setFailure('Take the other payments first, then show the account for the rest.')
+        return
+      }
+      return showPaystack(only)
+    }
     const input = {
       idempotencyKey: key.current,
       stayId: props.stayId,
@@ -109,6 +154,53 @@ export function TakePaymentDialog(props: Props) {
     }
   }
 
+  if (request) {
+    return (
+      <Dialog
+        open
+        onClose={props.onClose}
+        title={props.title}
+        description={`${props.context} · Paystack ${request.kind === 'card' ? 'card' : 'transfer'}`}
+        className="max-w-[560px]"
+        footer={
+          <Button variant="primary" className="max-lg:h-11" onClick={props.onClose}>
+            Done
+          </Button>
+        }
+      >
+        <PaystackRequestPanel
+          request={request}
+          onNew={(ended) => {
+            setRequest(null)
+            void paystack
+              .ask({
+                stayId: props.stayId,
+                letter: props.letter,
+                kind: ended.kind,
+                applied: ended.applied,
+              })
+              .then((shown) => shown.request && setRequest(shown.request))
+          }}
+          onOther={() => setRequest(null)}
+          onReference={() => {
+            setRequest(null)
+            setLines((all) =>
+              all.map((l) => ({
+                ...l,
+                tender: l.tender === 'card' ? 'pos_terminal' : l.tender,
+                manual: true,
+              })),
+            )
+          }}
+        />
+      </Dialog>
+    )
+  }
+
+  const shownFailure = failure ?? paystack.failure
+  const [first] = paystackLines
+  const buttonLabel = first ? (first.tender === 'card' ? 'Show QR' : 'Show account') : null
+
   return (
     <Dialog
       open
@@ -134,11 +226,11 @@ export function TakePaymentDialog(props: Props) {
             <Button
               variant="primary"
               className="max-lg:h-11"
-              loading={take.isPending}
+              loading={take.isPending || paystack.pending}
               disabled={!shift || lines.length === 0}
               onClick={() => void submit()}
             >
-              {takeLabel(lines, figures)}
+              {buttonLabel ?? takeLabel(lines, figures)}
             </Button>
           </span>
         </div>
@@ -157,9 +249,16 @@ export function TakePaymentDialog(props: Props) {
           }
         }}
       >
-        {failure ? (
-          <p role="alert" className="rounded-sm bg-ro-bg px-3 py-2 text-sm text-ro">
-            {failure}
+        {shownFailure ? (
+          <p
+            role="alert"
+            className={
+              paystack.fallback
+                ? 'rounded-sm bg-am-bg px-3 py-2 text-sm text-am'
+                : 'rounded-sm bg-ro-bg px-3 py-2 text-sm text-ro'
+            }
+          >
+            {shownFailure}
           </p>
         ) : null}
         {!online ? (
@@ -206,8 +305,9 @@ export function TakePaymentDialog(props: Props) {
               problems={problems}
             />
             <p className="text-sm text-text-3">
-              On your shift {shift.number} · {shift.drawerName}. Saved to the audit trail with your
-              name and device.
+              {viaPaystack
+                ? `Asked on your shift ${shift.number} · ${shift.drawerName}. Recorded when Paystack confirms the money arrived.`
+                : `On your shift ${shift.number} · ${shift.drawerName}. Saved to the audit trail with your name and device.`}
             </p>
           </>
         )}
