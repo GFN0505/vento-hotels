@@ -14,6 +14,7 @@ import {
   maskReference,
   type PaymentView,
   type PostingView,
+  paystackPaymentWords,
   terminalLabel,
   toAmount,
 } from '@vento/shared'
@@ -127,6 +128,17 @@ export async function paymentViews(
         voided: Boolean(row.voided),
         deposit: p.deposit,
         match: row.matchedOn ? { words: matchWords(p.method, row, row.matchedOn) } : null,
+        paystack:
+          p.method === 'paystack' && p.grossPaid
+            ? {
+                words: paystackPaymentWords(p),
+                channel: p.providerChannel === 'card' ? 'card' : 'bank_transfer',
+                guestFee: p.guestFee ?? '0.00',
+                gross: p.grossPaid,
+                differed: p.amountDiffered,
+                late: p.late,
+              }
+            : null,
       }
       return [p.id, view]
     }),

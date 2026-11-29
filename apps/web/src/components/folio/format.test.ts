@@ -1,7 +1,15 @@
 import type { PaymentOptions } from '@vento/shared'
 import { describe, expect, it } from 'vitest'
 import { waitingPayments } from '../../offline/outbox-rules'
-import { balanceText, type Line, linesFigures, takeLabel } from './format'
+import {
+  balanceText,
+  cardFallback,
+  type Line,
+  linesFigures,
+  takeLabel,
+  tendersOf,
+  withoutCard,
+} from './format'
 
 const options = {
   hotel: { id: 'h', name: 'Kora Victoria Island', businessDate: '2026-11-25' },
@@ -11,6 +19,7 @@ const options = {
   transfer: { on: true, accounts: [] },
   pos: { on: true, terminals: [{ id: 't', label: 'Moniepoint · Desk 1', atMyDrawer: true }] },
   fx: [{ currency: 'USD', cbn: { rate: '1620', date: '2026-11-25', ageDays: 0 }, market: null }],
+  paystack: null,
 } as PaymentOptions
 
 const line = (patch: Partial<Line>): Line => ({
@@ -23,6 +32,7 @@ const line = (patch: Partial<Line>): Line => ({
   sender: '',
   market: false,
   marketReason: '',
+  manual: false,
   ...patch,
 })
 
@@ -62,5 +72,34 @@ describe('the payment dialog', () => {
     const waiting = { kind: 'payments.take', state: 'waiting', shiftId: 's' } as never
     const other = { kind: 'payments.take', state: 'waiting', shiftId: 'x' } as never
     expect(waitingPayments([waiting, other, waiting], 's')).toBe(2)
+  })
+})
+
+describe('Card through Paystack, offline', () => {
+  const paystack = {
+    ...options,
+    paystack: {
+      mode: 'live',
+      demo: false,
+      businessName: 'Kora Hospitality Ltd',
+      feePayer: 'guest',
+      rate: { percent: '1.5', flat: '100.00', flatWaivedBelow: '2500.00', cap: '2000.00' },
+      minimum: '100.00',
+      blocked: null,
+    },
+  } as PaymentOptions
+
+  it('offers Card only online', () => {
+    expect(tendersOf(paystack, true)).toContain('card')
+    expect(tendersOf(paystack, false)).not.toContain('card')
+  })
+
+  it('moves a Card line to the POS terminal, else a transfer with its reference, else cash', () => {
+    const [moved] = withoutCard([line({ tender: 'card', amount: '14500' })], paystack)
+    expect(moved).toMatchObject({ tender: 'pos_terminal', manual: true, amount: '14500' })
+    const noPos = { ...paystack, pos: { on: false, terminals: [] } } as PaymentOptions
+    expect(cardFallback(noPos)).toEqual({ tender: 'bank_transfer', manual: true })
+    const noTransfer = { ...noPos, transfer: { on: false, accounts: [] } } as PaymentOptions
+    expect(cardFallback(noTransfer)).toEqual({ tender: 'cash', manual: true })
   })
 })

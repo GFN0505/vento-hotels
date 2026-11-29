@@ -12,7 +12,7 @@
 		-Server
 	}
 
-	@api path /api/* /rpc/* /health
+	@api path /api/* /rpc/* /webhooks/* /health
 	handle @api {
 		reverse_proxy api:3010 {
 			header_up X-Request-Id {http.request.uuid}

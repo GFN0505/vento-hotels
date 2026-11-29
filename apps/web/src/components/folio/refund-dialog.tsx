@@ -207,6 +207,13 @@ export function RefundDialog({
             onChange={(event) => setOriginal(event.target.value)}
           />
         ) : null}
+        {(() => {
+          // Brick 11b: Paystack's fee the guest paid goes to Paystack, not back to them.
+          const fee = payments.find((p) => p.id === original)?.paystack?.guestFee
+          return fee && fee !== '0.00' ? (
+            <p className="text-sm text-text-2">The {naira(fee)} Paystack fee isn't returned.</p>
+          ) : null
+        })()}
         <ReasonPills
           reasons={REFUND_REASONS}
           value={reason}

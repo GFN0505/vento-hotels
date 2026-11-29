@@ -97,6 +97,7 @@
 12. **Mon 16 Nov · Parallel run.**
     - *Does:* Chiamaka and the evening agent do every check-in, payment and check-out in both systems. Before the day starts, Tunde runs a top-up import of bookings taken since Saturday; existing source references are skipped.
     - *Sees:* at 22:00 Tunde opens the comparison: in-house 74 vs 75, room revenue and deposits held. The difference is a 15:10 walk-in entered only in the old PMS. Chiamaka enters it in Vento; the numbers match.
+    - *Day 0 (brick 11b):* Kunle connects each company's Paystack on Settings › Payments (the live secret key, Paystack pays into Zenith ••••4471, the guest pays the fee), pastes the webhook URL in Paystack › Settings › API keys & webhooks and leaves "Pass fees to customers" off; Mrs Okafor gets the "Paystack account was changed" email at once. The legal checks (surcharging, tax on the fee, NDPA processor list) are done before the first live payment.
     - *Behind the scenes:* business date 16 Nov is Vento's first business date. Tunde enters the day's CBN rates each morning on Settings › FX rates (a ⌘K entry comes with the command palette brick).
 
 13. **Tue 17 Nov, 01:00 · Go-live at night audit.**

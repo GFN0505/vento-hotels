@@ -12,13 +12,16 @@ import {
   folioLetterSchema,
   folioReasonSchema,
   payerNameSchema,
+  paymentRowMethodSchema,
   paymentTakeMethodSchema,
 } from '../folios.ts'
 import { fxCurrencySchema, fxRateValueSchema, fxSourceSchema } from '../fx.ts'
 import { idSchema } from '../ids.ts'
 import { amountSchema } from '../money.ts'
 import { pageSchema } from '../pagination.ts'
+import { FEE_PAYERS, PROVIDER_MODES } from '../paystack.ts'
 import { taxBreakdownSchema } from '../taxes.ts'
+import { paymentRequestViewSchema } from './paystack.ts'
 
 // `data.code` on errors from these procedures, so the web app can react; the message is always fit
 // to show. Brick 5's approval codes and brick 6's RESERVATION_CHANGED come back too.
@@ -81,7 +84,7 @@ export type TaxLineView = z.infer<typeof taxLineViewSchema>
 
 export const paymentViewSchema = z.object({
   id: idSchema,
-  method: paymentTakeMethodSchema,
+  method: paymentRowMethodSchema,
   direction: z.enum(['in', 'out']),
   currency: tenderCurrency,
   // In `currency`.
@@ -115,6 +118,18 @@ export const paymentViewSchema = z.object({
   // Tied to a bank or terminal line (brick 11): "Matched · Zenith ••••4471 · 25 Nov",
   // "Matched · Moniepoint report 24 Nov". A matched transfer counts as confirmed.
   match: z.object({ words: z.string() }).nullable(),
+  // Recorded after Paystack verified it (brick 11b): "Paystack transfer", "Paystack card · Visa
+  // ••••4081", the guest's fee (never on the folio), what Paystack received, and the flags.
+  paystack: z
+    .object({
+      words: z.string(),
+      channel: z.enum(['bank_transfer', 'card']),
+      guestFee: amount,
+      gross: amount,
+      differed: z.boolean(),
+      late: z.boolean(),
+    })
+    .nullable(),
 })
 export type PaymentView = z.infer<typeof paymentViewSchema>
 
@@ -244,6 +259,9 @@ export const folioPageSchema = z.object({
   }),
   // Why posting or taking payments isn't possible now, or null.
   postBlocked: z.string().nullable(),
+  // This folio's Paystack request: the waiting one, or the latest that ended without a payment on
+  // the business date (brick 11b).
+  paymentRequest: paymentRequestViewSchema.nullable(),
 })
 export type FolioPage = z.infer<typeof folioPageSchema>
 
@@ -366,6 +384,24 @@ export const paymentOptionsSchema = z.object({
       market: z.object({ rate: z.string(), date: calendarDateSchema }).nullable(),
     }),
   ),
+  // The owning company's Paystack (brick 11b): Bank transfer and Card use it when set. `blocked`
+  // says why it can't be used here now (test mode at a live hotel).
+  paystack: z
+    .object({
+      mode: z.enum(PROVIDER_MODES),
+      demo: z.boolean(),
+      businessName: z.string(),
+      feePayer: z.enum(FEE_PAYERS),
+      rate: z.object({
+        percent: z.string(),
+        flat: amount,
+        flatWaivedBelow: amount,
+        cap: amount,
+      }),
+      minimum: amount,
+      blocked: z.string().nullable(),
+    })
+    .nullable(),
 })
 export type PaymentOptions = z.infer<typeof paymentOptionsSchema>
 
@@ -376,7 +412,7 @@ export const depositRowSchema = z.object({
   number: z.string(),
   guestName: z.string(),
   arrival: calendarDateSchema,
-  status: z.enum(['confirmed', 'cancelled', 'no_show']),
+  status: z.enum(['confirmed', 'cancelled', 'no_show', 'checked_out']),
   endedOn: calendarDateSchema.nullable(),
   // Positive: what the guest has with the hotel.
   held: amount,

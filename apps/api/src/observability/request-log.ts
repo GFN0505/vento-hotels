@@ -1,10 +1,12 @@
-// One log line per request: method, path (never the query string, which can carry tokens), status
+// One log line per request: method, path (never the query string, which can carry tokens, and with
+// a token in the path itself redacted), status
 // and time taken, under a request id that is also returned in the `x-request-id` header so a
 // support conversation can find the exact request.
 import { newId } from '@vento/shared'
 import type { MiddlewareHandler } from 'hono'
 import { reportError } from './errors.ts'
 import { logger } from './log.ts'
+import { redactPath } from './redact.ts'
 import { withRequest } from './request-context.ts'
 
 // A request id from a trusted proxy is kept only if it looks like one; anything else is replaced.
@@ -26,7 +28,7 @@ export function requestLog(): MiddlewareHandler {
         const status = c.res.status
         const line = {
           method: c.req.method,
-          path: c.req.path,
+          path: redactPath(c.req.path),
           status,
           ms: Math.round(performance.now() - started),
         }

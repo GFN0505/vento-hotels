@@ -11,6 +11,10 @@ import { purgePendingIdDocuments } from '../guests/registration/documents.ts'
 import { purgeImportFiles } from '../imports/read.ts'
 import { reportError } from '../observability/errors.ts'
 import { logger } from '../observability/log.ts'
+import { sweepRequests } from '../paystack/checks.ts'
+import type { PaymentSettings, PaystackDeps } from '../paystack/context.ts'
+import { processEvent, RetryLater } from '../paystack/events.ts'
+import { syncSettlements } from '../paystack/settlements.ts'
 import type { EmailMessage, EmailProvider } from '../providers/email.ts'
 import type { StorageProvider } from '../providers/storage.ts'
 import { purgeUnconfirmedUploads } from '../tenancy/logo.ts'
@@ -22,6 +26,10 @@ export const JOB_DATA = {
   'system.heartbeat': z.object({}),
   'storage.purgeUnconfirmed': z.object({}),
   'approvals.expire': z.object({}),
+  // Brick 11b: one stored Paystack event; the server's checks and expiries; settlements daily.
+  'paystack.event': z.object({ eventId: z.uuid() }),
+  'paystack.requests.check': z.object({}),
+  'paystack.settlements.sync': z.object({}),
 } as const
 
 export type JobName = keyof typeof JOB_DATA
@@ -52,6 +60,23 @@ const QUEUES: Record<JobName, Parameters<PgBoss['createQueue']>[1]> = {
   },
   // Every minute; a missed run changes nothing people see (reads compare the time themselves).
   'approvals.expire': { retryLimit: 0, expireInSeconds: 60, deleteAfterSeconds: 60 * 60 },
+  // Retried with backoff for about 15 minutes (Verify not successful yet, an out-of-order event,
+  // Paystack's 5xx); the server's checks carry on regardless.
+  'paystack.event': {
+    retryLimit: 6,
+    retryDelay: 15,
+    retryBackoff: true,
+    expireInSeconds: 60,
+    deleteAfterSeconds: 24 * 60 * 60,
+  },
+  'paystack.requests.check': { retryLimit: 0, expireInSeconds: 60, deleteAfterSeconds: 60 * 60 },
+  'paystack.settlements.sync': {
+    retryLimit: 3,
+    retryDelay: 300,
+    retryBackoff: true,
+    expireInSeconds: 15 * 60,
+    deleteAfterSeconds: 7 * 24 * 60 * 60,
+  },
 }
 
 const HEARTBEAT_EVERY = '* * * * *'
@@ -60,6 +85,9 @@ const EXPIRE_APPROVALS_EVERY = '* * * * *'
 const PURGE_UPLOADS_AT = '30 3 * * *'
 // The heartbeat runs every minute; three missed means the workers aren't running.
 const HEARTBEAT_STALE_MS = 3 * 60 * 1000
+const PAYSTACK_CHECK_EVERY = '* * * * *'
+// 05:00 UTC, 06:00 in Lagos.
+const PAYSTACK_SETTLEMENTS_AT = '0 5 * * *'
 
 export type Jobs = {
   queue: JobQueue
@@ -76,6 +104,9 @@ export async function startJobs(options: {
   storage?: StorageProvider | undefined
   // For the daily clean-up of ID photos uploaded but never named by a check-in.
   privateStorage?: StorageProvider | undefined
+  // Paystack's settings (brick 11b): its event, check and settlement jobs run when given.
+  payments?: Omit<PaymentSettings, 'queue'> | undefined
+  webOrigin?: string
   // A separate schema lets tests run their own pg-boss without touching anyone else's.
   schema?: string
 }): Promise<Jobs> {
@@ -136,6 +167,33 @@ export async function startJobs(options: {
       const id = await boss.send(name, parsed)
       if (!id) throw new Error(`The ${name} job was not queued`)
     },
+  }
+  if (db && options.payments) {
+    const deps: PaystackDeps = {
+      db,
+      email: options.email,
+      webOrigin: options.webOrigin ?? '',
+      payments: { ...options.payments, queue },
+    }
+    await boss.work('paystack.event', { pollingIntervalSeconds: 0.5 }, async ([job]) => {
+      if (!job) return
+      const { eventId } = JOB_DATA['paystack.event'].parse(job.data)
+      try {
+        await processEvent(deps, eventId)
+      } catch (error) {
+        if (!(error instanceof RetryLater)) reportError(error, 'paystack.event')
+        throw error
+      }
+    })
+    await boss.work('paystack.requests.check', async () => {
+      const done = await sweepRequests(deps)
+      if (done.recorded || done.expired) logger.info(done, 'Paystack requests checked')
+    })
+    await boss.schedule('paystack.requests.check', PAYSTACK_CHECK_EVERY)
+    await boss.work('paystack.settlements.sync', async () => {
+      await syncSettlements(deps)
+    })
+    await boss.schedule('paystack.settlements.sync', PAYSTACK_SETTLEMENTS_AT)
   }
 
   return {

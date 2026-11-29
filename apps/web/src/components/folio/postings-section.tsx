@@ -204,7 +204,14 @@ export function PostingRow({
               {payment ? paymentLine(payment) : posting.description}
             </span>
             {/* Not confirmed → Confirmed by a person · not matched yet → Matched (brick 11). */}
-            {payment?.match && !payment.voided ? (
+            {payment?.paystack ? (
+              <>
+                <StatusBadge tone="emerald">Confirmed by Paystack</StatusBadge>
+                {payment.paystack.differed ? (
+                  <StatusBadge tone="amber">Different amount</StatusBadge>
+                ) : null}
+              </>
+            ) : payment?.match && !payment.voided ? (
               <StatusBadge tone="emerald">{payment.match.words}</StatusBadge>
             ) : payment?.transfer && !payment.voided ? (
               payment.transfer.confirmed ? (
@@ -227,6 +234,11 @@ export function PostingRow({
           </span>
           {payment && foreignLine(payment) ? (
             <span className="num text-sm text-text-3">{foreignLine(payment)}</span>
+          ) : null}
+          {payment?.paystack && payment.paystack.guestFee !== '0.00' ? (
+            <span className="num text-sm text-text-3">
+              Guest also paid the {naira(payment.paystack.guestFee)} Paystack fee
+            </span>
           ) : null}
           {reversal ? (
             <span className="text-sm text-text-2">

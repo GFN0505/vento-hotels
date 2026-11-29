@@ -85,6 +85,10 @@ export type PostingSource = (typeof POSTING_SOURCES)[number]
 export const PAYMENT_TAKE_METHODS = ['cash', 'bank_transfer', 'pos_terminal'] as const
 export type PaymentTakeMethod = (typeof PAYMENT_TAKE_METHODS)[number]
 export const paymentTakeMethodSchema = z.enum(PAYMENT_TAKE_METHODS)
+// A payment row's method: what the desk takes, plus Paystack (recorded only after Paystack verifies).
+export const PAYMENT_ROW_METHODS = [...PAYMENT_TAKE_METHODS, 'paystack'] as const
+export type PaymentRowMethod = (typeof PAYMENT_ROW_METHODS)[number]
+export const paymentRowMethodSchema = z.enum(PAYMENT_ROW_METHODS)
 
 // "Folio A · Guest", "Folio B · Lumière SARL"
 export function folioLabel(letter: FolioLetter, payerName: string | null): string {

@@ -2,7 +2,13 @@
 // where it is open instead), the hotel's methods that are on, foreign cash currencies with the CBN
 // rate for the business date (and a market rate when finance entered one), the transfer accounts
 // and the active terminals, those at the shift's drawer first. Cached on the desk PC for offline use.
-import { bankAccountLabel, FX_CURRENCIES, type PaymentOptions, terminalLabel } from '@vento/shared'
+import {
+  bankAccountLabel,
+  FX_CURRENCIES,
+  PAYSTACK_RULES,
+  type PaymentOptions,
+  terminalLabel,
+} from '@vento/shared'
 import { and, asc, eq, isNull } from 'drizzle-orm'
 import { cashDrawers } from '../db/schema/cash.ts'
 import { bankAccounts, posTerminals } from '../db/schema/finance.ts'
@@ -10,6 +16,7 @@ import { fxRateFor, marketRateFor } from '../finance/fx-rates.ts'
 import { methodSettings } from '../finance/payment-methods.ts'
 import { type Reader, requireMoney } from '../folios/context.ts'
 import { TAKE_ONLY } from '../folios/errors.ts'
+import { activeConnection, rateInForce, rateOf } from '../paystack/context.ts'
 import { readBookingHotel } from '../reservations/context.ts'
 import type { Access } from '../tenancy/access.ts'
 import { myOpenShift } from './take.ts'
@@ -40,6 +47,7 @@ export async function paymentOptions(
         ),
       ),
   ])
+  const paystack = await paystackOption(db, access, hotel)
   const here =
     mine && mine.shift.propertyId === hotel.id && mine.shift.status === 'open' ? mine.shift : null
   const drawer = here
@@ -94,5 +102,31 @@ export async function paymentOptions(
         .sort((a, b) => Number(b.atMyDrawer) - Number(a.atMyDrawer)),
     },
     fx,
+    paystack,
+  }
+}
+
+// The company's Paystack, as the desk offers it (brick 11b). Test mode at a live hotel is shown as
+// blocked; Demo Paystack is allowed on the demo's live hotels.
+async function paystackOption(
+  db: Reader,
+  access: Access,
+  hotel: { entityId: string; entityName: string; businessDate: string; liveSince: string | null },
+): Promise<PaymentOptions['paystack']> {
+  const connection = await activeConnection(db, access.organizationId, hotel.entityId)
+  if (!connection) return null
+  const rate = rateOf(await rateInForce(db, connection.id, hotel.businessDate))
+  const blocked =
+    connection.mode === 'test' && connection.provider !== 'demo' && hotel.liveSince
+      ? `${hotel.entityName}'s Paystack is in test mode. Ask finance to connect the live key.`
+      : null
+  return {
+    mode: connection.mode,
+    demo: connection.provider === 'demo',
+    businessName: connection.businessName,
+    feePayer: connection.feePayer,
+    rate,
+    minimum: PAYSTACK_RULES.minimum,
+    blocked,
   }
 }

@@ -3,6 +3,7 @@
 // reports carry the request and organization ids, never names, emails, bodies or cookies.
 import * as Sentry from '@sentry/node'
 import { logger } from './log.ts'
+import { redactPath, redactUrl } from './redact.ts'
 import { currentRequest } from './request-context.ts'
 
 let enabled = false
@@ -30,7 +31,9 @@ export function startErrorTracking(options: { dsn?: string | undefined; environm
         delete event.request.data
         delete event.request.headers
         delete event.request.query_string
+        if (event.request.url) event.request.url = redactUrl(event.request.url)
       }
+      if (event.transaction) event.transaction = redactPath(event.transaction)
       return event
     },
   })

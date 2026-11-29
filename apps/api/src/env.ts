@@ -39,6 +39,30 @@ const envSchema = infraEnvSchema.extend({
     .trim()
     .refine((value) => Buffer.from(value, 'base64').length === 32, '32 bytes, base64')
     .optional(),
+  // Seals payment providers' secret keys and webhook tokens (brick 11b, decision 0031's envelope):
+  // 32 bytes, base64, its own key. Required everywhere unless ALLOW_DEV_GUEST_DATA_KEY=true locally.
+  PROVIDER_SECRETS_KEY: z
+    .string()
+    .trim()
+    .refine((value) => Buffer.from(value, 'base64').length === 32, '32 bytes, base64')
+    .optional(),
+  // Where Paystack reaches this server: webhook URLs are {PUBLIC_BASE_URL}/webhooks/paystack/{token}.
+  PUBLIC_BASE_URL: z.url().default('http://localhost:5180'),
+  PAYSTACK_API_BASE: z.url().default('https://api.paystack.co'),
+  // A Vento-owned domain whose mail is discarded: Paystack needs a customer email, never the guest's.
+  PAYSTACK_CUSTOMER_EMAIL_DOMAIN: z.string().trim().min(3).default('guests.vento.invalid'),
+  // Paystack's published webhook IPs, comma-separated. Unset: any address with a valid signature.
+  PAYSTACK_WEBHOOK_IPS: z
+    .string()
+    .optional()
+    .transform((value) =>
+      value
+        ? value
+            .split(',')
+            .map((ip) => ip.trim())
+            .filter(Boolean)
+        : undefined,
+    ),
   // Error tracking (Sentry). Unset means off; logs still record every error.
   SENTRY_DSN: z.url().optional(),
   // debug, info (default), warn or error.
@@ -69,8 +93,15 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
   if (!result.data.GUEST_DATA_KEY && !devGuestKeyAllowed(source)) {
     throw new MissingSettingError('GUEST_DATA_KEY', 'is not set')
   }
+  if (!result.data.PROVIDER_SECRETS_KEY && !devGuestKeyAllowed(source)) {
+    throw new MissingSettingError('PROVIDER_SECRETS_KEY', 'is not set')
+  }
   return result.data
 }
+
+// Demo Paystack only where no real guest pays: local servers and tests (decision 0034).
+export const demoPaymentsAllowed = (env: Pick<Env, 'DEPLOY_ENV' | 'NODE_ENV'>) =>
+  env.DEPLOY_ENV === 'local' && env.NODE_ENV !== 'production'
 
 // Storage settings when all of them are set, so a half-configured server fails loudly at start.
 export function storageSettings(env: Env): S3Settings | undefined {

@@ -5,6 +5,7 @@
 // service first (inventory released under its locks, a late-change penalty from the terms posted).
 // Lock order: the rates lock (1, early only), the hotel (2), the reservation (2b), the folios (2d),
 // the room (3), inventory (4, early only), approvals (5). A GM reverses it the same business date.
+
 import {
   addDays,
   type CheckedOut,
@@ -47,6 +48,8 @@ import {
 import { hotelView, stayView } from '../../folios/read.ts'
 import { postRoomNight, priceNights, totalOf, unpostedNights } from '../../folios/room-nights.ts'
 import { folioSummaries } from '../../folios/views.ts'
+import { stillWaiting } from '../../paystack/errors.ts'
+import { waitingOnStay } from '../../paystack/request-views.ts'
 import { lockHotelRatesShared } from '../../rates/context.ts'
 import { setStatusInTx } from '../../rooms/status/set-status.ts'
 import type { Access } from '../../tenancy/access.ts'
@@ -154,6 +157,12 @@ export async function prepareCheckOut(
       )
     }
   }
+  const waiting = await waitingOnStay(db, stay.id)
+  if (waiting) {
+    blockers.push(
+      `A ${naira(waiting.gross)} Paystack ${waiting.kind === 'card' ? 'card payment' : 'transfer'} is still waiting. Wait for it or stop waiting.`,
+    )
+  }
   for (const u of unconfirmed) {
     blockers.push(
       `${naira(u.amount)} transfer isn't confirmed in the bank yet. Ask a manager to confirm it, or take another payment.`,
@@ -246,6 +255,10 @@ async function checkOutInTx(
       night,
     )
   }
+  // Brick 11b: a Paystack payment still waiting holds the check-out (the request is bound to the
+  // folio; the reservation lock keeps a new one from starting meanwhile).
+  const waiting = await waitingOnStay(tx, money.stay.id)
+  if (waiting) throw stillWaiting(waiting.gross, waiting.kind)
   const summaries = await folioSummaries(tx, locked)
   for (const folio of locked) {
     const summary = summaries.get(folio.id)

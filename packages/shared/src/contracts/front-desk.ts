@@ -7,7 +7,9 @@ import { z } from 'zod'
 import { calendarDateSchema } from '../dates.ts'
 import { folioReasonSchema } from '../folios.ts'
 import { idSchema } from '../ids.ts'
+import { amountSchema } from '../money.ts'
 import { pageSchema } from '../pagination.ts'
+import { paymentRequestKindSchema } from '../paystack.ts'
 import {
   ID_DOCUMENT_TYPES,
   idTypeSchema,
@@ -431,6 +433,11 @@ export const walkInInputSchema = z.object({
   // later with a reason (an exception at a live hotel). One of the two.
   payment: z.object({ lines: z.array(paymentLineSchema).min(1).max(3) }).optional(),
   payLater: z.object({ reason: folioReasonSchema }).optional(),
+  // Brick 11b: a Paystack transfer account or card link for Folio A, made in the walk-in's
+  // transaction (the request's id is the device's); the provider is asked after it commits.
+  paystack: z
+    .object({ requestId: z.uuidv7(), kind: paymentRequestKindSchema, applied: amountSchema })
+    .optional(),
 })
 export type WalkInInput = z.input<typeof walkInInputSchema>
 

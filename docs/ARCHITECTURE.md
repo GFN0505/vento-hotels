@@ -104,17 +104,29 @@ apps/
                              and undo (match.ts, unmatch.ts), set aside and settlements (set-aside.ts),
                              reads (read.ts, read-matches.ts, read-set-asides.ts), matching.aged for the
                              owner's report (aged.ts), the Matching card (settings.ts)
+      paystack/              Paystack at the desk (brick 11b, decision 0034): the company's connection
+                             (connection.ts, read-connection.ts; keys sealed in secrets.ts), payment
+                             requests (requests.ts, request-views.ts), recordProviderPayment shared by
+                             the webhook's job, the server's checks and Check now (record.ts), stored
+                             events (events.ts), checks and expiry (checks.ts), settlements and their
+                             set-aside days (settlements.ts), the demo box (demo.ts)
+      integrations/paystack/ PaystackProvider over fetch (client.ts), Paystack's payloads and the
+                             HMAC-SHA512 signature (mapping.ts), the webhook route (webhook.ts)
+      crypto/sealed.ts       decision 0031's AES-256-GCM envelope, shared by guest ID numbers and
+                             payment providers' secret keys
       tape-chart/            the one read behind the tape chart and the day list (get.ts), a hotel's
                              rooms with status and connections, tonight's and plan prices (brick 7)
       seed/                  the demo group for development and sales demos (`pnpm db:seed`) (brick 14); rooms.ts: 382 rooms; rates.ts: 14 rate plans and Victoria Island's dates (Stage 1); reservations.ts: about 450 reservations booked through the booking service (Stage 1 brick 4)
       jobs/                  pg-boss queue, email retries, heartbeat                   (brick 17); daily purge of unconfirmed uploads (Stage 1)
       observability/         pino logs with request ids, Sentry error reports          (brick 17)
       providers/email.ts     EmailProvider and its console, file and memory versions   (brick 5); SMS, WhatsApp, payments, channel manager as each stage needs them
+      providers/payments.ts  PaymentProvider (brick 11b), with demo-payments.ts (Demo Paystack, local and
+                             tests only), memory-payments.ts (unit tests) and payment-providers.ts
       providers/storage.ts   StorageProvider: S3 API (RustFS locally, R2 in production) and an in-memory version (Stage 1)
       storage/               what an uploaded image really is (PNG/JPEG from its bytes); PNGs for the seed and tests (Stage 1)
       test/harness.ts        signs real people in for tests through Better Auth        (brick 5)
       pdf/                   @react-pdf/renderer documents                            (Stage 1)
-    drizzle/                 generated SQL migrations, committed (0000–0025)          (bricks 4–12, Stage 1)
+    drizzle/                 generated SQL migrations, committed (0000–0027)          (bricks 4–12, Stage 1)
   web/                       Vite + React 19 SPA
     src/
       routes/                sign-in, get-started, setup, forgot/reset password, join, lock, _app (shell): Home, module pages, settings (bricks 7–12)
@@ -187,6 +199,8 @@ New modules from Stage 1 add their own folder in `apps/api/src/` (service, route
 5. In the same transaction an **audit event** is written: who, device, property, business date, action, before/after, reason, approver.
 6. The **response** is validated against the output schema and returned. One JSON log line per request with request id, organization id and property id, never guest personal data. Unexpected errors go to Sentry with the request id; the client sees a generic message.
 
+**Paystack's webhook** (brick 11b) is the one route outside `/rpc` that takes money in: `POST /webhooks/paystack/:token` in `app.ts`, no session, the raw body (up to 1 MB) read before parsing. The token picks the connection and its key; the signature (`x-paystack-signature`, HMAC-SHA512 of the raw body, timing-safe, the previous key also for 7 days after Change key) is checked, the event stored in `provider_events` (unique per connection, type and transaction id) and handed to the `paystack.event` job; Paystack gets 200 within milliseconds (500 if storing fails, so Paystack retries; a duplicate whose first copy was never worked is queued again). The token is part of the URL, so request logs and error reports carry `/webhooks/paystack/:token` instead (`observability/redact.ts`), and Caddy and the dev proxy send `/webhooks/*` to the API like `/api` and `/rpc`. A call to Paystack and its one retry share a 6-second budget, so the server always answers (an account, or failed) before the desk falls back at 8 seconds. The job and the server's checks both call `recordProviderPayment` (`paystack/record.ts`), which calls Verify Transaction first and records only a verified success, in brick 10's lock order plus the request last: the reservation, the request's shift FOR SHARE, the folio, the request FOR UPDATE.
+
 ## Hotel switch
 *Built: the switch and All hotels (`components/shell/property-context.tsx`, Stage 0 role homes), the leave guard (`useLeaveGuard`), and pages that follow it: Home, Hotels, Companies, Rooms. Stage 1 brick 1b ([spec](specs/stage-1-hotel-switch-scope.md)): `members.list`, `invitations.list`, `devices.list` and `entities.list` take `propertyId`, Home counts invites per hotel, and the client below is built: `useScope`/`scope` in `property-context.tsx`, the eyebrow in `PageHeader`, `useScopedTitle` (`components/shell/use-scoped-title.ts`), `?hotel=` in `components/shell/hotel-link.tsx`, the hotel-change reset in `components/shell/hotel-change.tsx`, the shared `PickHotel` in `components/shell/`, and the pure rules (link resolution, `keepWithinHotel` for `placeholderData`) in `lib/scope.ts`.*
 - **The rule:** with one hotel selected, every page shows that hotel only. With All hotels, group pages show every hotel, named on each row; hotel pages ask to pick one; group-wide pages (Permissions and limits) are the same either way. UX checklist: `docs/UX-STANDARD.md` §8.
@@ -249,7 +263,7 @@ New modules from Stage 1 add their own folder in `apps/api/src/` (service, route
 
 ## Background jobs
 *Built in brick 17: the queue, email retries and the heartbeat (decision 0025). Stage 1 adds the first business jobs.*
-pg-boss on the same Postgres, no Redis. `apps/api/src/jobs/queue.ts` holds each job's zod schema, queue options and handler; the API process starts the workers when `JOBS_ENABLED` is true, and `/health` reports `jobs` from a heartbeat every minute. Email already goes through the `email.send` queue. `storage.purgeUnconfirmed` runs daily at 03:30 UTC and deletes uploads given a signed URL but never confirmed within 24 hours, and (brick 11) statement files and their rows' raw cells after the 24-hour undo window. `approvals.expire` (Stage 1 brick 5) runs every minute: open approvals past their 30 minutes or their business date are stored as expired with their draft cleared and one `approval.expired` system event each; reads compare the time themselves, so nothing waits on the job. Used for night audit steps, ARI pushes to the channel manager, payment and channel webhooks, guest messages, the owner's daily report, scheduled checks (room discrepancy, deposits due) and large imports. Every job is idempotent and retried with backoff; failures are visible to devops.
+pg-boss on the same Postgres, no Redis. `apps/api/src/jobs/queue.ts` holds each job's zod schema, queue options and handler; the API process starts the workers when `JOBS_ENABLED` is true, and `/health` reports `jobs` from a heartbeat every minute. Email already goes through the `email.send` queue. `storage.purgeUnconfirmed` runs daily at 03:30 UTC and deletes uploads given a signed URL but never confirmed within 24 hours, and (brick 11) statement files and their rows' raw cells after the 24-hour undo window. `approvals.expire` (Stage 1 brick 5) runs every minute: open approvals past their 30 minutes or their business date are stored as expired with their draft cleared and one `approval.expired` system event each; reads compare the time themselves, so nothing waits on the job. Brick 11b adds Paystack's: `paystack.event` works one stored webhook event (retried with backoff for about 15 minutes), `paystack.requests.check` runs every minute (each request is checked about a minute after it's made, then every 2 minutes until 10 minutes after it expires; a waiting request is marked expired after one last Verify), and `paystack.settlements.sync` fetches every connection's settlements daily at 06:00 Lagos (and before matching for an account a connection pays into). Used for night audit steps, ARI pushes to the channel manager, payment and channel webhooks, guest messages, the owner's daily report, scheduled checks (room discrepancy, deposits due) and large imports. Every job is idempotent and retried with backoff; failures are visible to devops.
 
 ## Files and PDFs
 *Local storage service built in brick 2; uploads built with hotel logos (Stage 1); PDFs planned (Stage 1).*

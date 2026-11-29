@@ -44,14 +44,20 @@ export function SetAsideDialog({
   })
   const mutation = useMutation(orpc.matching.setAsideLine.mutationOptions())
   const categories = (Object.keys(SET_ASIDE_LABELS) as SetAsideCategory[]).filter(
-    (c) => c !== 'terminal_settlement' || line.kind === 'bank',
+    (c) => (c !== 'terminal_settlement' && c !== 'paystack_settlement') || line.kind === 'bank',
   )
-  const picked = options.data?.items.find((o) => `${o.posTerminalId}:${o.date}` === settlement)
+  // Brick 11b: a Paystack settlement is picked from the same list, its own kind.
+  const paystack = category === 'paystack_settlement'
+  const isSettlement = category === 'terminal_settlement' || paystack
+  const choices = (options.data?.items ?? []).filter((o) => (o.kind === 'paystack') === paystack)
+  const picked = choices.find((o) => `${o.posTerminalId}:${o.date}` === settlement)
   const agrees = picked ? dec(picked.total).equals(line.amount) : false
-  const needsReason = category !== 'terminal_settlement' || (picked !== undefined && !agrees)
+  const needsReason = !isSettlement || (picked !== undefined && !agrees)
   const submit = async () => {
-    if (category === 'terminal_settlement' && !picked)
-      return setProblem('Pick the terminal and day it settles.')
+    if (isSettlement && !picked)
+      return setProblem(
+        paystack ? 'Pick the Paystack settlement.' : 'Pick the terminal and day it settles.',
+      )
     if (needsReason && reason.trim().length < 5) return setProblem('Add a reason.')
     try {
       await mutation.mutateAsync({
@@ -126,10 +132,10 @@ export function SetAsideDialog({
             </label>
           ))}
         </fieldset>
-        {category === 'terminal_settlement' ? (
+        {isSettlement ? (
           <div className="flex flex-col gap-1.5">
             <label htmlFor="settlement" className="text-sm font-medium text-text-2">
-              Terminal and day
+              {paystack ? 'Paystack settlement' : 'Terminal and day'}
             </label>
             <select
               id="settlement"
@@ -137,8 +143,10 @@ export function SetAsideDialog({
               onChange={(event) => setSettlement(event.target.value || undefined)}
               className="h-11 w-full rounded-sm border border-input bg-surface px-2.5 text-[16px] text-text lg:text-[15px]"
             >
-              <option value="">Pick the terminal and day it settles</option>
-              {(options.data?.items ?? []).map((o) => (
+              <option value="">
+                {paystack ? 'Pick the Paystack settlement' : 'Pick the terminal and day it settles'}
+              </option>
+              {choices.map((o) => (
                 <option key={`${o.posTerminalId}:${o.date}`} value={`${o.posTerminalId}:${o.date}`}>
                   {o.terminal} · {when(o.date)} · {money(o.total)}
                 </option>
@@ -146,8 +154,8 @@ export function SetAsideDialog({
             </select>
             {picked ? (
               <span className={cn('num text-sm', agrees ? 'text-em' : 'text-am')}>
-                Report settled {money(picked.total)} · line {money(line.amount, line.currency)} ·{' '}
-                {agrees ? 'agree' : 'differ'}
+                {paystack ? 'Paystack settled' : 'Report settled'} {money(picked.total)} · line{' '}
+                {money(line.amount, line.currency)} · {agrees ? 'agree' : 'differ'}
               </span>
             ) : null}
           </div>

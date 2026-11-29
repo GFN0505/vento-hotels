@@ -3,11 +3,13 @@ import { serve } from '@hono/node-server'
 import { createApp } from './app.ts'
 import { createAuth } from './auth/auth.ts'
 import { createDatabase } from './db/client.ts'
-import { loadEnv, privateStorageSettings, storageSettings } from './env.ts'
+import { demoPaymentsAllowed, loadEnv, privateStorageSettings, storageSettings } from './env.ts'
 import { type Jobs, QueuedEmailProvider, startJobs } from './jobs/queue.ts'
 import { flushErrorTracking, reportError, startErrorTracking } from './observability/errors.ts'
 import { logger } from './observability/log.ts'
+import { refuseDemoConnections } from './paystack/startup.ts'
 import { ConsoleEmailProvider, FileEmailProvider, NoEmailProvider } from './providers/email.ts'
+import { createPaymentProviders } from './providers/payment-providers.ts'
 import { S3StorageProvider } from './providers/storage.ts'
 import { RateLimiter } from './rate-limit.ts'
 import { healthCheck } from './system/health.ts'
@@ -18,6 +20,16 @@ startErrorTracking({ dsn: env.SENTRY_DSN, environment: env.DEPLOY_ENV })
 process.on('unhandledRejection', (error) => reportError(error, 'unhandled'))
 
 const database = createDatabase(env.DATABASE_URL)
+// Demo Paystack never runs where real guests pay (decision 0034).
+const demoAllowed = demoPaymentsAllowed(env)
+if (!demoAllowed) await refuseDemoConnections(database.db)
+const payments = {
+  providers: createPaymentProviders({ db: database.db, apiBase: env.PAYSTACK_API_BASE }),
+  publicBaseUrl: env.PUBLIC_BASE_URL,
+  demoAllowed,
+  customerEmailDomain: env.PAYSTACK_CUSTOMER_EMAIL_DOMAIN,
+  webhookIps: env.PAYSTACK_WEBHOOK_IPS,
+}
 const s3 = storageSettings(env)
 const storage = s3 ? new S3StorageProvider(s3) : undefined
 const privateS3 = privateStorageSettings(env)
@@ -44,6 +56,8 @@ const jobs: Jobs | undefined = env.JOBS_ENABLED
       db: database.db,
       storage,
       privateStorage,
+      payments,
+      webOrigin: env.WEB_ORIGIN,
     })
   : undefined
 const email = jobs ? new QueuedEmailProvider(jobs.queue) : deliver
@@ -69,6 +83,7 @@ const app = createApp({
   webOrigin: env.WEB_ORIGIN,
   limiter,
   allFeatures: env.VENTO_ALL_FEATURES,
+  payments: { ...payments, queue: jobs?.queue },
   checkHealth: healthCheck({
     databaseUrl: env.DATABASE_URL,
     s3Endpoint: env.S3_ENDPOINT,

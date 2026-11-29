@@ -54,7 +54,8 @@ The 2025 reforms and NRS (formerly FIRS) have introduced or announced electronic
 - Lawful basis per purpose: legal obligation for the guest register, contract for the stay, consent for marketing (separate from transactional messages like confirmations and pre-arrival).
 - Export a guest's data on request; delete or anonymise when there's no legal reason to keep it (guest register, tax and accounting records have retention duties: periods are configuration, verify against current law).
 - Personal data never appears in logs, analytics events or error reports.
-- Processors (channel manager, Paystack, WhatsApp/SMS provider, hosting) are listed with what data they receive. Cross-border transfers (e.g. OTA data) follow NDPC guidance.
+- Processors (channel manager, Paystack, WhatsApp/SMS provider, hosting) are listed with what data they receive. Paystack at the desk (brick 11b) receives the amount, our reference (`vh_<request id>`), organization, hotel, company and request ids, and a non-personal email on a Vento-owned domain; card and bank details only as the guest types them on Paystack's own page. Its raw webhook bodies (card last 4, sender bank) are kept as long as the payment records (to verify, legal check L3).
+- Passing Paystack's fee to the guest (surcharging) is a legal check (CBN e-payment channel guidelines, spec L1), not a setting value: "Who pays the Paystack fee" exists so finance can switch to The hotel at once if the answer is no. Whether the fee is part of the hotel's consideration for VAT and state consumption tax is legal check L2; until then it stays off the folio. Cross-border transfers (e.g. OTA data) follow NDPC guidance.
 - Breach response: record incidents and notify per the NDPA's time limits (verify current NDPC guidance).
 
 ## When unsure

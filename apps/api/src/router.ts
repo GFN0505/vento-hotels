@@ -52,6 +52,14 @@ import { confirmTransfer } from './payments/confirm.ts'
 import { paymentOptions } from './payments/options.ts'
 import { refund } from './payments/refund.ts'
 import { takePayment } from './payments/take.ts'
+import { checkNow } from './paystack/checks.ts'
+import * as paystack from './paystack/connection.ts'
+import type { PaymentSettings } from './paystack/context.ts'
+import { demoOutcome } from './paystack/demo.ts'
+import { paystackCard } from './paystack/read-connection.ts'
+import { getPaymentRequest } from './paystack/request-views.ts'
+import { createPaymentRequest, stopRequest } from './paystack/requests.ts'
+import { syncBeforeImport } from './paystack/settlements.ts'
 import type { EmailProvider } from './providers/email.ts'
 import type { StorageProvider } from './providers/storage.ts'
 import { clientAddress, type RateLimiter } from './rate-limit.ts'
@@ -114,6 +122,8 @@ export type AppDeps = {
   limiter: RateLimiter
   // Every module on, released or not: development and browser tests only (decision 0021).
   allFeatures?: boolean
+  // Paystack (brick 11b): providers, the webhook base URL, Demo Paystack, the job queue.
+  payments: PaymentSettings
 }
 export type RequestContext = AppDeps & { headers: Headers; resHeaders?: Headers }
 
@@ -147,6 +157,14 @@ const inOrganization = authed.use(async ({ context, next }) => {
   if (!access) throw new ORPCError('FORBIDDEN', { message: "You don't have access to this" })
   noteOrganization(organizationId)
   return next({ context: { access } })
+})
+
+// What the Paystack services need from a request's context.
+const pay = (context: RequestContext) => ({
+  db: context.db,
+  email: context.email,
+  webOrigin: context.webOrigin,
+  payments: context.payments,
 })
 
 export const router = base.router({
@@ -801,6 +819,48 @@ export const router = base.router({
       refund(context.db, context.access, input),
     ),
   },
+  paystack: {
+    connection: {
+      get: inOrganization.paystack.connection.get.handler(({ context, input }) =>
+        paystackCard(pay(context), context.access, input),
+      ),
+      connect: inOrganization.paystack.connection.connect.handler(({ context, input }) =>
+        paystack.connectPaystack(pay(context), context.access, input),
+      ),
+      changeKey: inOrganization.paystack.connection.changeKey.handler(({ context, input }) =>
+        paystack.changeKey(pay(context), context.access, input),
+      ),
+      update: inOrganization.paystack.connection.update.handler(({ context, input }) =>
+        paystack.updateConnection(pay(context), context.access, input),
+      ),
+      rotateWebhook: inOrganization.paystack.connection.rotateWebhook.handler(
+        ({ context, input }) => paystack.rotateWebhook(pay(context), context.access, input),
+      ),
+      addFeeRate: inOrganization.paystack.connection.addFeeRate.handler(({ context, input }) =>
+        paystack.addFeeRate(pay(context), context.access, input),
+      ),
+      disconnect: inOrganization.paystack.connection.disconnect.handler(({ context, input }) =>
+        paystack.disconnectPaystack(pay(context), context.access, input),
+      ),
+    },
+  },
+  paymentRequests: {
+    create: inOrganization.paymentRequests.create.handler(({ context, input }) =>
+      createPaymentRequest(pay(context), context.access, input),
+    ),
+    get: inOrganization.paymentRequests.get.handler(({ context, input }) =>
+      getPaymentRequest(context.db, context.access, input),
+    ),
+    stop: inOrganization.paymentRequests.stop.handler(({ context, input }) =>
+      stopRequest(pay(context), context.access, input),
+    ),
+    check: inOrganization.paymentRequests.check.handler(({ context, input }) =>
+      checkNow(pay(context), context.access, input),
+    ),
+    demo: inOrganization.paymentRequests.demo.handler(({ context, input }) =>
+      demoOutcome(pay(context), context.access, input),
+    ),
+  },
   deposits: {
     list: inOrganization.deposits.list.handler(({ context, input }) =>
       listDeposits(context.db, context.access, input),
@@ -882,7 +942,11 @@ export const router = base.router({
       importErrors(context.db, context.access, input),
     ),
     apply: inOrganization.imports.apply.handler(({ context, input }) =>
-      applyImport(context.db, context.access, input),
+      // Brick 11b: Paystack's latest settlements first (at most 3 seconds), so the matcher can set
+      // them aside.
+      syncBeforeImport(pay(context), context.access.organizationId).then(() =>
+        applyImport(context.db, context.access, input),
+      ),
     ),
     undo: inOrganization.imports.undo.handler(({ context, input }) =>
       undoImport(context.db, context.access, input),

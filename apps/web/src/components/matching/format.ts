@@ -52,6 +52,7 @@ export function resultSummary(result: NonNullable<ImportJobView['result']>): str
   return [
     `${result.matched} matched automatically`,
     result.settlements ? `${plural(result.settlements, 'terminal settlement')} set aside` : null,
+    result.paystack ? `${plural(result.paystack, 'Paystack settlement')} set aside` : null,
     result.suggestedLines
       ? `${plural(result.suggestedLines, 'line')} suggested for ${plural(result.suggestedPayments, 'payment')}`
       : null,

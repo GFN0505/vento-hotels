@@ -44,6 +44,7 @@ import { loadHotel } from '../finance/context.ts'
 import { rulesInForceFor } from '../finance/taxes.ts'
 import { paymentMatched } from '../matching/errors.ts'
 import { isMatched } from '../matching/state.ts'
+import { noVoid } from '../paystack/errors.ts'
 import { type Access, can, scopeToProperties } from '../tenancy/access.ts'
 import { voidBinding } from './bindings.ts'
 import {
@@ -264,9 +265,15 @@ async function voidInTx(tx: Tx, access: Access, postingId: string, options: Void
     | undefined
   if (isPayment) {
     const [payment] = await tx
-      .select({ shiftId: payments.shiftId, byMemberId: payments.byMemberId })
+      .select({
+        shiftId: payments.shiftId,
+        byMemberId: payments.byMemberId,
+        method: payments.method,
+      })
       .from(payments)
       .where(eq(payments.id, original.paymentId as string))
+    // Paystack verified it (brick 11b): never voided, refunded instead.
+    if (payment?.method === 'paystack') throw noVoid()
     if (payment?.shiftId) {
       ;[shift] = await tx
         .select({

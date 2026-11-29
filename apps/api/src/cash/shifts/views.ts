@@ -12,9 +12,10 @@ import {
   noteCountSchema,
   type ShiftView,
 } from '@vento/shared'
-import { asc, eq, inArray } from 'drizzle-orm'
+import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { approvals } from '../../db/schema/approvals.ts'
 import { cashDrawers, cashierShiftCountLines, cashierShifts } from '../../db/schema/cash.ts'
+import { payments } from '../../db/schema/folios.ts'
 import { devices } from '../../db/schema/tenancy.ts'
 import type { Reader } from '../context.ts'
 import { shiftNotFound } from '../errors.ts'
@@ -181,7 +182,12 @@ export async function toShiftView(
     .from(cashierShiftCountLines)
     .where(eq(cashierShiftCountLines.shiftId, row.id))
     .orderBy(asc(cashierShiftCountLines.id))
+  const [paystack] = await db
+    .select({ total: sql<string>`coalesce(sum(${payments.amountNgn}), 0)::numeric(14,2)::text` })
+    .from(payments)
+    .where(and(eq(payments.shiftId, row.id), eq(payments.method, 'paystack')))
   const counted = {
+    paystackNotCounted: paystack?.total ?? '0.00',
     countedAt: row.countedAt.toISOString(),
     countedBusinessDate: row.countedBusinessDate,
     cashCounted: row.cashCounted,

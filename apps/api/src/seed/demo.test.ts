@@ -1013,6 +1013,7 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       imported: 6,
       matched: 1,
       settlements: 2,
+      paystack: 0,
       suggestedLines: 2,
       suggestedPayments: 1,
       left: 1,
@@ -1022,5 +1023,58 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       select 1 from import_rows where organization_id = ${orgId} and raw::text like '%******%'
       union all select 1 from statement_lines where organization_id = ${orgId} and narration like '%******%'`)
     expect(cards.rows).toEqual([])
+  })
+
+  it("connects Demo Paystack for Kora Hospitality Ltd: Mr Shittu's deposit verified, Mrs Dubois' request expired", async () => {
+    const orgId = (await seedDemo(t.db, options)).organizationId
+    const connections = await t.db.execute<{ provider: string; mode: string; sealed: string }>(sql`
+      select c.provider::text, c.mode::text, c.secret_key_sealed as sealed from payment_provider_connections c
+      join entities e on e.id = c.entity_id
+      where c.organization_id = ${orgId} and c.status = 'active' and e.name = 'Kora Hospitality Ltd'`)
+    expect(connections.rows).toEqual([
+      { provider: 'demo', mode: 'test', sealed: expect.stringMatching(/^v1\./) },
+    ])
+    // No secret anywhere unsealed: the demo key starts "demo_".
+    const leaked = await t.db.execute(sql`
+      select 1 from payment_provider_connections where organization_id = ${orgId}
+        and (secret_key_sealed like '%demo\\_%' or webhook_token_sealed like 'demo\\_%')
+      union all select 1 from audit_events where organization_id = ${orgId} and after::text like '%demo\\_%'`)
+    expect(leaked.rows).toEqual([])
+    const deposit = await t.db.execute<Record<string, string>>(sql`
+      select p.provider_reference, p.guest_fee::text, p.gross_paid::text, p.amount_ngn::text, p.deposit::text
+      from payments p join payment_requests r on r.id = p.payment_request_id
+      join stays s on s.id = r.stay_id join guests g on g.id = s.guest_id
+      where p.organization_id = ${orgId} and g.last_name = 'Shittu' and g.first_name = 'Rasheed'`)
+    expect(deposit.rows).toEqual([
+      {
+        provider_reference: expect.stringMatching(/^vh_/),
+        guest_fee: '2000.00',
+        gross_paid: '152000.00',
+        amount_ngn: '150000.00',
+        deposit: 'true',
+      },
+    ])
+    const expired = await t.db.execute<{ status: string; payment_id: string | null }>(sql`
+      select r.status::text, r.payment_id from payment_requests r join folios f on f.id = r.folio_id
+      where r.organization_id = ${orgId} and f.letter = 'B'`)
+    expect(expired.rows).toEqual([{ status: 'expired', payment_id: null }])
+    // Never in the matching pool; the settlement is there to set aside.
+    const kunle = await signInAs(`kunle@${options.emailDomain}`)
+    const hotels = await t.rpc<{ items: Property[] }>(kunle, 'properties/list', {})
+    const vi = hotels.data.items.find((h) => h.name === 'Kora Victoria Island')
+    const pool = await t.rpc<{ items: { methodWords?: string; id: string }[] }>(
+      kunle,
+      'matching/payments/list',
+      { propertyId: vi?.id },
+    )
+    const paystackIds = await t.db.execute<{ id: string }>(
+      sql`select id from payments where organization_id = ${orgId} and method = 'paystack'`,
+    )
+    expect(paystackIds.rows.length).toBe(1)
+    expect(pool.data.items.some((p) => p.id === paystackIds.rows[0]?.id)).toBe(false)
+    const settlements = await t.db.execute<{ net: string }>(
+      sql`select net_total::text as net from provider_settlements where organization_id = ${orgId}`,
+    )
+    expect(settlements.rows).toEqual([{ net: '150000.00' }])
   })
 })

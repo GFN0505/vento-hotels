@@ -28,7 +28,12 @@ export function folioHtml(data: FolioPrint): string {
       const foreign = p.payment?.fx
         ? `<div class="inc">${escapeHtml(p.payment.currency)} ${escapeHtml(p.payment.amount)} at ₦${escapeHtml(p.payment.fx.rate)} (${p.payment.fx.source.toUpperCase()}, ${formatRateDate(p.payment.fx.date)})</div>`
         : ''
-      return `<tr><td>${formatRateDate(p.businessDate, false)}</td><td>${escapeHtml(p.description)}${lines}${foreign}</td><td class="n">${naira(p.gross)}</td></tr>`
+      // Brick 11b: the guest's Paystack fee is a note, never a line on the folio.
+      const fee =
+        p.payment?.paystack && p.payment.paystack.guestFee !== '0.00'
+          ? `<div class="inc">Confirmed by Paystack · Guest also paid the ${naira(p.payment.paystack.guestFee)} Paystack fee</div>`
+          : ''
+      return `<tr><td>${formatRateDate(p.businessDate, false)}</td><td>${escapeHtml(p.description)}${lines}${foreign}${fee}</td><td class="n">${naira(p.gross)}</td></tr>`
     })
     .join('')
   const taxes = data.taxes.map((t) => `${escapeHtml(t.name)} ${naira(t.amount)}`).join(' · ')
