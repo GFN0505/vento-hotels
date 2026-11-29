@@ -11,7 +11,7 @@ That's two clicks for the usual statement.
 
 ## What's on it
 - Your company as the issuer (legal name, RC number, TIN), the company's account (name, account number, billing address, contact), its credit limit, terms and **Balance due**.
-- The **opening balance** before the period, then each invoice (number, guest, hotel and nights; opening balances from the old system with their old numbers), any voided invoice as a line reversing it, and each payment received ("Transfer received · Zenith ••••4471"), with the running balance.
+- The **opening balance** before the period, then each invoice (number, guest, hotel and nights; opening balances from the old system with their old numbers), any voided invoice as a line reversing it, and each payment received ("Transfer received · Zenith ••••4471"), with the running balance. A payment reversed later stays on its date, and the reversal shows as its own line on the day it was reversed, so a statement you already sent still matches.
 - **Ageing** on the To date (0–30, 31–60, 61–90, 90+ days) with the total, which equals the balance due, and how much is past the terms: "₦1,720,000.00 is past the 30-day terms. Payments are applied to the oldest invoice first."
 - **Pay by transfer**: the bank account your hotels' guests pay into, and the **Reference** to use (the account number, CL-0001).
 
