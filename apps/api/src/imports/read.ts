@@ -61,6 +61,9 @@ export async function listImports(
   }
 }
 
+// A cell a spreadsheet would run as a formula (= + - @) is opened as text instead.
+const safeCell = (value: string) => (/^[=+\-@]/.test(value) ? `'${value}` : value)
+
 // Download errors: the rows with problems, their mapped cells and an `errors` column.
 export async function importErrors(db: Reader, access: Access, input: { jobId: string }) {
   requireMatchRead(access)
@@ -75,7 +78,7 @@ export async function importErrors(db: Reader, access: Access, input: { jobId: s
     ['Row', ...fields.map((field) => MAPPING_FIELD_LABELS[field] ?? field), 'errors'],
     ...rows.map((row) => [
       String(row.rowNumber),
-      ...fields.map((field) => row.raw?.[field] ?? ''),
+      ...fields.map((field) => safeCell(row.raw?.[field] ?? '')),
       (row.errors ?? []).map((e) => e.message).join('; '),
     ]),
   ])

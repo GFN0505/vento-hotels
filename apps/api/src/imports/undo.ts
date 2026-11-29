@@ -7,6 +7,7 @@ import { eq, sql } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { importJobs, importRows, statementLines } from '../db/schema/matching.ts'
+import { holdStay } from '../folios/context.ts'
 import { loadHotel, requireImport } from '../matching/context.ts'
 import { possessive } from '../matching/errors.ts'
 import { releaseSetAside } from '../matching/set-aside.ts'
@@ -64,6 +65,26 @@ function blockers(rows: Hold[]): string[] {
   })
 }
 
+// The import's lines, in the matching lock order: the reservations of the payments matched to
+// them, then the lines in id order FOR UPDATE. A match racing the undo either committed before
+// (and is seen below, so it blocks or is released) or waits and then finds the line undone.
+async function lockLines(tx: Tx, access: Access, jobId: string) {
+  const stays = await tx
+    .execute<{ stay_id: string }>(sql`
+      select distinct f.stay_id from statement_lines l
+      join payment_match_lines ml on ml.statement_line_id = l.id and ml.released_at is null
+      join payment_matches m on m.id = ml.match_id
+      join payments p on p.id = m.payment_id
+      join folios f on f.id = p.folio_id
+      where l.import_job_id = ${jobId}::uuid
+      order by f.stay_id`)
+    .then((r) => r.rows)
+  for (const row of stays) await holdStay(tx, access, row.stay_id)
+  await tx.execute(
+    sql`select id from statement_lines where import_job_id = ${jobId}::uuid order by id for update`,
+  )
+}
+
 export async function undoImport(
   db: Db,
   access: Access,
@@ -87,6 +108,7 @@ export async function undoImport(
         `${clockAt(locked.appliedAt, hotel.timeZone)} on ${locked.appliedAt.toISOString().slice(0, 10)}`,
       )
     }
+    await lockLines(tx, access, locked.id)
     const held = await holds(tx, locked.id)
     const refused = blockers(held)
     if (refused.length) {

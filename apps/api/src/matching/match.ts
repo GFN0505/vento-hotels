@@ -32,11 +32,12 @@ import {
   type Tx,
 } from '../folios/context.ts'
 import { type Access, scopeToProperties } from '../tenancy/access.ts'
-import { loadHotel, requireMatchWrite, settingsFor } from './context.ts'
+import { canAccess, loadHotel, requireMatchWrite, settingsFor } from './context.ts'
 import {
   amountsDiffer,
   lineNotFound,
   lineTaken,
+  notALine,
   outOfWindow,
   paymentNotFound,
   paymentTaken,
@@ -66,10 +67,11 @@ export async function paymentStay(db: Reader, access: Access, paymentId: string)
 }
 
 // Who holds a line now, for "This line was just matched by Kunle Ade to Mrs Claire Dubois' payment."
-async function holderOf(db: Reader, lineId: string) {
+// Names are given only when the caller can see that payment's hotel (or the set aside's).
+async function holderOf(db: Reader, access: Access, lineId: string) {
   const [row] = await db
-    .execute<{ by_name: string | null; guest: string | null }>(sql`
-      select coalesce(m.by_name, s.by_name) as by_name,
+    .execute<{ by_name: string | null; guest: string | null; property_id: string | null }>(sql`
+      select coalesce(m.by_name, s.by_name) as by_name, coalesce(m.property_id, s.property_id) as property_id,
         case when m.id is null then null else concat_ws(' ', g.title, g.first_name, g.last_name) end as guest
       from statement_lines l
       left join payment_match_lines ml on ml.statement_line_id = l.id and ml.released_at is null
@@ -81,6 +83,7 @@ async function holderOf(db: Reader, lineId: string) {
       left join statement_line_set_asides s on s.statement_line_id = l.id and s.released_at is null
       where l.id = ${lineId}::uuid`)
     .then((r) => r.rows)
+  if (!row?.property_id || !canAccess(access, row.property_id)) return undefined
   return row
 }
 
@@ -156,7 +159,8 @@ async function lockAndCheck(tx: Tx, access: Access, args: MatchArgs): Promise<Ch
   for (const line of lines) {
     if (line.status !== 'unmatched') {
       if (args.auto) return null
-      const holder = await holderOf(tx, line.id)
+      if (line.status === 'undone') throw notALine()
+      const holder = await holderOf(tx, access, line.id)
       throw lineTaken(holder?.by_name ?? null, holder?.guest ?? null)
     }
   }
@@ -290,7 +294,10 @@ export async function matchPayment(
 ): Promise<MatchView> {
   requireMatchWrite(access)
   const input = matchInputSchema.parse(raw)
-  await loadHotel(db, access, input.propertyId, { write: true })
+  await loadHotel(db, access, input.propertyId)
+  // The payment's own hotel must be open for writes (it may differ on a shared account).
+  const where = await paymentStay(db, access, input.paymentId)
+  await loadHotel(db, access, where.propertyId, { write: true })
   const result = await inMoneyTransaction(
     db,
     access,

@@ -5,6 +5,7 @@ import { fixtureName, zenithStatementCsv, zenithStatementXlsx } from '../seed/st
 import { parseCsv, toCsv } from './csv.ts'
 import { parseAmount, parseDate, readGrid } from './parse.ts'
 import { readXlsx, writeXlsx } from './xlsx.ts'
+import { writeZip } from './zip.ts'
 
 describe('statement files', () => {
   it('reads CSV with a BOM, quotes and the header row under a preamble', () => {
@@ -63,6 +64,31 @@ describe('statement files', () => {
     expect(() => readGrid('big.csv', Buffer.from(big.join('\n')))).toThrow(
       'This file has 7,200 rows. Split it into files of up to 5,000 rows.',
     )
+  })
+
+  it('refuses malformed and oversized workbooks as the wrong file, never a server error', () => {
+    const wrong = 'Upload a CSV or Excel (.xlsx) file.'
+    const good = zenithStatementXlsx('2026-11-25')
+    expect(() => readGrid('cut.xlsx', good.subarray(0, good.length - 30))).toThrow(wrong)
+    const sheet = (data: Buffer, deflate = true) =>
+      writeZip([{ name: 'xl/worksheets/sheet1.xml', data, deflate }])
+    const broken = sheet(Buffer.from('<worksheet/>'), true)
+    // Corrupt the deflate stream right after the local header and name.
+    broken[30 + 'xl/worksheets/sheet1.xml'.length] = 0xff
+    expect(() => readGrid('bad.xlsx', broken)).toThrow(wrong)
+    // 40 MB of zeros packs into a few KB: stopped at the 32 MB budget.
+    const bomb = sheet(Buffer.alloc(40 * 1024 * 1024))
+    expect(bomb.length).toBeLessThan(200_000)
+    expect(() => readGrid('bomb.xlsx', bomb)).toThrow(wrong)
+    // A character reference past Unicode is replaced, not thrown on.
+    const rows = readXlsx(
+      sheet(
+        Buffer.from(
+          '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>a&#x110000;b</t></is></c></row></sheetData></worksheet>',
+        ),
+      ),
+    )
+    expect(rows[0]?.[0]).toBe('a\ufffdb')
   })
 
   it('reads dates as mapped and never guesses', () => {

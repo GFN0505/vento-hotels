@@ -1,7 +1,11 @@
 // Reads the first sheet of an .xlsx as rows of text, and writes a simple one (the demo's statement).
 // Cells come from their stored text: a number stays the digits Excel saved (never read through a
 // float), formulas give their cached value, macros are never run (they aren't even read).
-import { readZip, writeZip, ZipError } from './zip.ts'
+import { IMPORT_MAX_ROWS } from '@vento/shared'
+import { openZip, writeZip, type Zip, ZipError } from './zip.ts'
+
+// More columns than any statement has; cells beyond are ignored.
+const MAX_COLUMNS = 200
 
 export class XlsxError extends Error {}
 
@@ -14,7 +18,7 @@ function decode(text: string): string {
         code[1] === 'x' || code[1] === 'X'
           ? Number.parseInt(code.slice(2), 16)
           : Number(code.slice(1))
-      return String.fromCodePoint(n)
+      return n <= 0x10ffff ? String.fromCodePoint(n) : '\ufffd'
     }
     return ENTITIES[code.toLowerCase()] ?? ''
   })
@@ -32,9 +36,9 @@ function sharedStrings(xml: string | undefined): string[] {
   return [...xml.matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => textOf(m[1] ?? ''))
 }
 
-function firstSheetPath(files: Map<string, Buffer>): string {
-  const workbook = files.get('xl/workbook.xml')?.toString('utf8')
-  const rels = files.get('xl/_rels/workbook.xml.rels')?.toString('utf8')
+function firstSheetPath(files: Zip): string {
+  const workbook = files.read('xl/workbook.xml')?.toString('utf8')
+  const rels = files.read('xl/_rels/workbook.xml.rels')?.toString('utf8')
   const sheet = workbook?.match(/<sheet\b[^>]*\br:id="([^"]+)"/)?.[1]
   if (sheet && rels) {
     const rel = [...rels.matchAll(/<Relationship\b([^>]*)\/?>/g)]
@@ -56,38 +60,51 @@ function columnOf(ref: string): number {
 }
 
 export function readXlsx(buf: Buffer): string[][] {
-  let files: Map<string, Buffer>
   try {
-    files = readZip(buf)
+    return parse(openZip(buf))
   } catch (error) {
-    if (error instanceof ZipError) throw new XlsxError(error.message)
+    if (error instanceof XlsxError) throw error
+    if (error instanceof ZipError || error instanceof RangeError) throw new XlsxError(error.message)
     throw error
   }
-  const strings = sharedStrings(files.get('xl/sharedStrings.xml')?.toString('utf8'))
-  const sheet = files.get(firstSheetPath(files))?.toString('utf8')
+}
+
+function parse(files: Zip): string[][] {
+  const strings = sharedStrings(files.read('xl/sharedStrings.xml')?.toString('utf8'))
+  const sheet = files.read(firstSheetPath(files))?.toString('utf8')
   if (!sheet) throw new XlsxError('no worksheet')
   const rows: string[][] = []
   for (const rowMatch of sheet.matchAll(/<row\b[^>]*\/>|<row\b[^>]*>([\s\S]*?)<\/row>/g)) {
-    const cells: string[] = []
-    let next = 0
-    for (const cell of (rowMatch[1] ?? '').matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
-      const attrs = cell[1] ?? ''
-      const body = cell[2] ?? ''
-      const ref = attrs.match(/\br="([A-Z]+\d+)"/)?.[1]
-      const col = ref ? columnOf(ref) : next
-      const type = attrs.match(/\bt="([^"]+)"/)?.[1] ?? 'n'
-      const value = body.match(/<v>([\s\S]*?)<\/v>/)?.[1]
-      let text = ''
-      if (type === 's') text = strings[Number(value)] ?? ''
-      else if (type === 'inlineStr') text = textOf(body)
-      else if (value !== undefined) text = decode(value)
-      while (cells.length < col) cells.push('')
-      cells[col] = text
-      next = col + 1
+    // Past the row limit, rows are only counted (readGrid says how many), never parsed.
+    if (rows.length > IMPORT_MAX_ROWS + 10) {
+      rows.push(rowMatch[1] ? ['…'] : [])
+      continue
     }
-    rows.push(cells)
+    rows.push(cellsOf(rowMatch[1] ?? '', strings))
   }
   return rows
+}
+
+function cellsOf(row: string, strings: readonly string[]): string[] {
+  const cells: string[] = []
+  let next = 0
+  for (const cell of row.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+    const attrs = cell[1] ?? ''
+    const body = cell[2] ?? ''
+    const ref = attrs.match(/\br="([A-Z]+\d+)"/)?.[1]
+    const col = ref ? columnOf(ref) : next
+    if (col >= MAX_COLUMNS) break
+    const type = attrs.match(/\bt="([^"]+)"/)?.[1] ?? 'n'
+    const value = body.match(/<v>([\s\S]*?)<\/v>/)?.[1]
+    let text = ''
+    if (type === 's') text = strings[Number(value)] ?? ''
+    else if (type === 'inlineStr') text = textOf(body)
+    else if (value !== undefined) text = decode(value)
+    while (cells.length < col) cells.push('')
+    cells[col] = text
+    next = col + 1
+  }
+  return cells
 }
 
 // A one-sheet workbook of text and numbers (numbers as typed, e.g. '450000.00').
