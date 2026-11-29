@@ -11,6 +11,12 @@
 //      close take the hotel FOR SHARE then the shift FOR UPDATE, so a payment and a count never
 //      interleave.
 //   2d. the stay's folio rows FOR UPDATE in id order (brick 10). Every folio write holds 2b first.
+//   2e. the corporate account row FOR NO KEY UPDATE (brick 12: settling to the city ledger, receiving
+//      to it, credit changes). Not FOR UPDATE: a company folio's foreign key takes KEY SHARE on the
+//      account row, and FOR UPDATE deadlocked against it. Bookings read it FOR SHARE.
+//   2f. the company's invoice counter FOR UPDATE (brick 12: a settlement's invoice number). Check-out
+//      with a settlement: 2 → 2b → (2c) → 2d → 2e → 2f → 3 → 4 → 5; a receipt: 2e → the statement
+//      line; a reverse check-out with an invoice: 2 → 2b → 2d → 2e.
 //   3. rooms FOR UPDATE in id order, then room types (room writes). Brick 7: assigning or moving a
 //      room locks the old and new rooms here (after 2b), a booking from a chart cell and a modify
 //      with a room lock the target room here, and out of order locks its room here; Mark clean /
