@@ -14,6 +14,8 @@ For a cancelled or no-show booking, **Refund or forfeit**:
 - **Refund** in cash from your drawer or by transfer to the guest, with a reason, within your limit for the day (above it a manager approves).
 - **Forfeit** keeps it as hotel revenue, with a reason. Only a GM, finance or the owner can forfeit, signed in with their own password (not a PIN at a shared desk).
 
+A deposit paid through Paystack reads "Paystack transfer" (or card) and is confirmed already. A Paystack payment that arrived after the guest checked out shows here too, under **Needs a decision** ("paid after check-out"): refund it.
+
 When a booking is cancelled or marked no-show after its free cancellation, the penalty is posted to its folio and paid from the deposit; only what's left is shown here.
 
 ## Related
