@@ -59,7 +59,7 @@ import { demoOutcome } from './paystack/demo.ts'
 import { paystackCard } from './paystack/read-connection.ts'
 import { getPaymentRequest } from './paystack/request-views.ts'
 import { createPaymentRequest, stopRequest } from './paystack/requests.ts'
-import { syncSettlements } from './paystack/settlements.ts'
+import { syncBeforeImport } from './paystack/settlements.ts'
 import type { EmailProvider } from './providers/email.ts'
 import type { StorageProvider } from './providers/storage.ts'
 import { clientAddress, type RateLimiter } from './rate-limit.ts'
@@ -942,10 +942,11 @@ export const router = base.router({
       importErrors(context.db, context.access, input),
     ),
     apply: inOrganization.imports.apply.handler(({ context, input }) =>
-      // Brick 11b: Paystack's latest settlements first, so the matcher can set them aside.
-      syncSettlements(pay(context), { organizationId: context.access.organizationId })
-        .catch(() => 0)
-        .then(() => applyImport(context.db, context.access, input)),
+      // Brick 11b: Paystack's latest settlements first (at most 3 seconds), so the matcher can set
+      // them aside.
+      syncBeforeImport(pay(context), context.access.organizationId).then(() =>
+        applyImport(context.db, context.access, input),
+      ),
     ),
     undo: inOrganization.imports.undo.handler(({ context, input }) =>
       undoImport(context.db, context.access, input),

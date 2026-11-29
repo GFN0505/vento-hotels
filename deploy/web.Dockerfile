@@ -1,4 +1,4 @@
-# The web app, built once and served by Caddy, which also gives HTTPS and sends /api, /rpc and
+# The web app, built once and served by Caddy, which also gives HTTPS and sends /api, /rpc, /webhooks (Paystack, brick 11b) and
 # /health to the API (one origin, decision 0019). Build from the repo root:
 #   docker build -f deploy/web.Dockerfile -t vento-hotels-web .
 FROM node:24.22.3-alpine AS build

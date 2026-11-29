@@ -75,7 +75,7 @@ export async function demoOutcome(
   const amount = toAmount(input.outcome === 'pay' ? gross : gross.minus(less).floor())
   const body = demoBody(row, amount, `demo-${row.id}`)
   const stored = await storeEvent(deps, connection, JSON.stringify(body))
-  if (stored) {
+  if (!stored.processed) {
     try {
       await processEvent(deps, stored.id)
     } catch (error) {

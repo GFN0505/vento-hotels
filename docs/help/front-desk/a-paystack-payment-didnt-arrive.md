@@ -1,7 +1,7 @@
 # A Paystack payment didn't arrive
 
 ## The time ran out
-At the end of the 30 minutes the sheet (or the folio's card) reads "No transfer received by 14:32. If the guest sent a different amount or paid late, Paystack returns it to them within 24 hours." Nothing was posted. Press **Show a new account** to try again, or **Take another payment** for another way to pay. A walk-in who leaves without paying is in the owner's daily report.
+At the end of the 30 minutes the sheet (or the folio's card) reads "No transfer received by 14:32. If the guest paid late, Vento records it when Paystack confirms." Nothing was posted. Press **Show a new account** to try again, or **Take another payment** for another way to pay. A walk-in who leaves without paying is in the owner's daily report.
 
 ## Paystack isn't answering
 If Paystack doesn't answer within 8 seconds: "Paystack isn't answering. Take the transfer with its reference; your GM or the bank statement confirms it." Press **Record with reference**: the amount is kept and it's taken as an ordinary transfer (or POS for a card).

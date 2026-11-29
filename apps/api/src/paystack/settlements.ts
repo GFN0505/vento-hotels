@@ -113,3 +113,18 @@ export async function paystackDays(
     windowDays: settings.get(row.propertyId)?.dateWindowDays ?? 2,
   }))
 }
+
+// Before a statement import: a quick refresh, at most once every 5 minutes per group and never more
+// than 3 seconds of the import's time (a slow Paystack carries on in the background; the daily
+// sync and the next import catch up).
+const recentSync = new Map<string, number>()
+const SYNC_EVERY_MS = 5 * 60 * 1000
+const SYNC_WAIT_MS = 3000
+
+export async function syncBeforeImport(deps: PaystackDeps, organizationId: string) {
+  const last = recentSync.get(organizationId) ?? 0
+  if (Date.now() - last < SYNC_EVERY_MS) return
+  recentSync.set(organizationId, Date.now())
+  const sync = syncSettlements(deps, { organizationId }).catch(() => 0)
+  await Promise.race([sync, new Promise((resolve) => setTimeout(resolve, SYNC_WAIT_MS))])
+}

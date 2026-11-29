@@ -109,6 +109,25 @@ describe('PaystackProvider', () => {
     expect(await provider.verify('vh_unknown')).toBeNull()
   })
 
+  it('treats only a missing transaction as not paid yet; 403 and 429 are Paystack not answering', async () => {
+    const missing = fakeFetch([{ status: 404, body: { status: false, message: 'Not found' } }])
+    expect(
+      await new PaystackProvider('k', { apiBase: 'https://a', fetch: missing.fn }).verify('vh_x'),
+    ).toBeNull()
+    for (const status of [403, 429]) {
+      const refused = fakeFetch([{ status, body: { status: false, message: 'Slow down' } }])
+      await expect(
+        new PaystackProvider('k', { apiBase: 'https://a', fetch: refused.fn }).verify('vh_x'),
+      ).rejects.toMatchObject({ code: 'unavailable' })
+    }
+    const other = fakeFetch([
+      { status: 400, body: { status: false, message: 'Invalid reference' } },
+    ])
+    await expect(
+      new PaystackProvider('k', { apiBase: 'https://a', fetch: other.fn }).verify('vh_x'),
+    ).rejects.toMatchObject({ code: 'rejected' })
+  })
+
   it('reads errors in our codes and retries a 5xx once', async () => {
     const rejected = fakeFetch([{ status: 401, body: { status: false, message: 'Invalid key' } }])
     await expect(

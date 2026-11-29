@@ -33,14 +33,24 @@ const OUT_OF_ORDER_MS = 10 * 60 * 1000
 
 export class RetryLater extends Error {}
 
-// The webhook's write: the event row, or null for a duplicate. Never posts anything itself.
+// A body that isn't Paystack's JSON: the webhook answers 400, and nothing is stored.
+export class UnreadableEvent extends Error {}
+
+// The webhook's write: the event row (`fresh` false for a duplicate, with `processed` saying whether
+// the first one was worked). Never posts anything itself.
 export async function storeEvent(
   deps: Pick<PaystackDeps, 'db'>,
   connection: ConnectionRow,
   rawBody: string,
-): Promise<{ id: string } | null> {
-  const parsed = bodySchema.safeParse(JSON.parse(rawBody))
-  if (!parsed.success) return null
+): Promise<{ id: string; fresh: boolean; processed: boolean }> {
+  let json: unknown
+  try {
+    json = JSON.parse(rawBody)
+  } catch {
+    throw new UnreadableEvent('not JSON')
+  }
+  const parsed = bodySchema.safeParse(json)
+  if (!parsed.success) throw new UnreadableEvent('not an event')
   const { event, data } = parsed.data
   const key = String(data.id ?? data.reference ?? 'none')
   try {
@@ -53,17 +63,29 @@ export async function storeEvent(
         type: event,
         providerEventKey: key,
         reference: data.reference ?? null,
-        rawBody: JSON.parse(rawBody),
+        rawBody: json,
       })
       .returning({ id: providerEvents.id })
     await deps.db
       .update(paymentProviderConnections)
       .set({ lastEventAt: new Date() })
       .where(eq(paymentProviderConnections.id, connection.id))
-    return row ?? null
+    if (!row) throw new Error('provider event not stored')
+    return { id: row.id, fresh: true, processed: false }
   } catch (error) {
-    if (isUniqueViolation(error)) return null
-    throw error
+    if (!isUniqueViolation(error)) throw error
+    const [first] = await deps.db
+      .select({ id: providerEvents.id, processedAt: providerEvents.processedAt })
+      .from(providerEvents)
+      .where(
+        and(
+          eq(providerEvents.connectionId, connection.id),
+          eq(providerEvents.type, event),
+          eq(providerEvents.providerEventKey, key),
+        ),
+      )
+    if (!first) throw error
+    return { id: first.id, fresh: false, processed: first.processedAt !== null }
   }
 }
 

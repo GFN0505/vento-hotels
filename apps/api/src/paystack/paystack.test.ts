@@ -31,6 +31,7 @@ import { createTestApp } from '../test/harness.ts'
 import { sweepRequests } from './checks.ts'
 import { processEvent } from './events.ts'
 import { recordProviderPayment } from './record.ts'
+import { openSecret } from './secrets.ts'
 import { syncSettlements } from './settlements.ts'
 import {
   ask,
@@ -427,6 +428,20 @@ describe.skipIf(!url)('Paystack at the desk', { timeout: 120_000 }, () => {
     it('after Change key, still accepts the old key for 7 days, then not', async () => {
       const NEW_KEY = 'sk_live_koraRotated7c3d'
       t.paystack.keys.add(NEW_KEY)
+      // Change key waits for waiting payments, as disconnect does.
+      const g = await guest()
+      await ask(t, k.frontDesk, g.stay.id, 'transfer', '1000.00')
+      const refused = await rpc(t, k.finance.cookie, 'paystack/connection/changeKey', {
+        propertyId: k.vi.id,
+        secretKey: NEW_KEY,
+      })
+      expect(refused.data.data?.code).toBe('REQUEST_WAITING')
+      await t.db
+        .update(paymentRequests)
+        .set({ status: 'stopped' })
+        .where(
+          and(eq(paymentRequests.status, 'waiting'), eq(paymentRequests.organizationId, k.orgId)),
+        )
       const changed = await rpc<PaystackCard>(
         t,
         k.finance.cookie,
@@ -453,6 +468,72 @@ describe.skipIf(!url)('Paystack at the desk', { timeout: 120_000 }, () => {
         secretKey: LIVE_KEY,
       })
       await workQueue()
+    })
+
+    it("never lets another group's URL record this group's payment", async () => {
+      // Another group connects its own Paystack.
+      const OTHER_KEY = 'sk_live_otherGroupKey99zz'
+      t.paystack.keys.add(OTHER_KEY)
+      const account = await rpc<{ id: string }>(t, k.other.cookie, 'bankAccounts/create', {
+        propertyId: k.otherHotel.id,
+        bankName: 'Access Bank',
+        accountNumber: '0099887766',
+        accountName: 'Other Ltd',
+        currency: 'NGN',
+        guestTransfer: false,
+        reason: 'Paystack payouts',
+      })
+      expect(account.status).toBe(200)
+      const theirs = await rpc<PaystackCard>(t, k.other.cookie, 'paystack/connection/connect', {
+        propertyId: k.otherHotel.id,
+        secretKey: OTHER_KEY,
+        paysIntoBankAccountId: account.data.id,
+      })
+      expect(theirs.status).toBe(200)
+      const [row] = await t.db
+        .select({ sealed: paymentProviderConnections.webhookTokenSealed })
+        .from(paymentProviderConnections)
+        .where(eq(paymentProviderConnections.id, theirs.data.connection?.id ?? ''))
+      const theirToken = openSecret(row?.sealed ?? '')
+      // Our request, its reference sent to their URL with their key.
+      const g = await guest()
+      const request = (await ask(t, k.frontDesk, g.stay.id, 'transfer', '7000.00')).data
+      t.paystack.transactions.set(`vh_${request.id}`, paid(request, k.orgId, request.gross))
+      const body = chargeBody(request, k.orgId, 710660)
+      expect((await postWebhook(t, theirToken, body, OTHER_KEY)).status).toBe(200)
+      expect((await postWebhook(t, theirToken, body, LIVE_KEY)).status).toBe(401)
+      await workQueue()
+      const [event] = await t.db
+        .select()
+        .from(providerEvents)
+        .where(eq(providerEvents.connectionId, theirs.data.connection?.id ?? ''))
+      expect(event?.organizationId).not.toBe(k.orgId)
+      const rows = await t.db
+        .select()
+        .from(payments)
+        .where(eq(payments.paymentRequestId, request.id))
+      expect(rows).toHaveLength(0)
+    })
+
+    it("leaves the folio as asked when Paystack keeps a higher fee (a foreign card): the hotel's", async () => {
+      const g = await guest()
+      const request = (await ask(t, k.frontDesk, g.stay.id, 'card', '14500.00')).data
+      t.paystack.transactions.set(
+        `vh_${request.id}`,
+        paid(request, k.orgId, request.gross, { fee: '678.07' }),
+      )
+      expect(await recordProviderPayment(depsOf(t), request.id)).toBe('recorded')
+      const [row] = await t.db
+        .select()
+        .from(payments)
+        .where(eq(payments.paymentRequestId, request.id))
+      expect(row).toMatchObject({
+        amountNgn: '14500.00',
+        guestFee: '322.34',
+        grossPaid: '14822.34',
+        providerFee: '678.07',
+        amountDiffered: false,
+      })
     })
 
     it('is never a matching candidate', async () => {
@@ -583,7 +664,12 @@ describe.skipIf(!url)('Paystack at the desk', { timeout: 120_000 }, () => {
       const stored = await t.db
         .select()
         .from(providerSettlements)
-        .where(eq(providerSettlements.providerSettlementId, 'SET-25NOV'))
+        .where(
+          and(
+            eq(providerSettlements.providerSettlementId, 'SET-25NOV'),
+            eq(providerSettlements.organizationId, k.orgId),
+          ),
+        )
       expect(stored).toHaveLength(1)
     })
   })

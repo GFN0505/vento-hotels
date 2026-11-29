@@ -10,6 +10,8 @@ export type ProviderErrorCode =
   | 'amount_too_large'
   | 'amount_too_small'
   | 'rejected'
+  // Paystack has no transaction with this reference (Verify): nothing paid yet.
+  | 'not_found'
 
 // What a provider call can fail with, in our words; never carries the key or the raw payload.
 export class ProviderError extends Error {

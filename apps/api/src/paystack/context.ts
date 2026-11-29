@@ -101,6 +101,10 @@ export const rateOf = (row: FeeRateRow): FeeRate => ({
 })
 
 export function providerFor(settings: PaymentSettings, connection: ConnectionRow): PaymentProvider {
+  // A demo connection only ever runs where Demo Paystack is allowed (local servers and tests).
+  if (connection.provider === 'demo' && !settings.demoAllowed) {
+    throw new Error('Demo Paystack is not allowed on this server')
+  }
   return settings.providers({
     kind: connection.provider,
     secretKey: connection.provider === 'demo' ? '' : openSecret(connection.secretKeySealed),

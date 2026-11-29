@@ -1,7 +1,8 @@
 // PaystackProvider: a typed fetch wrapper over Paystack's REST API for one connection's secret key
-// (never logged; errors carry Paystack's status and our code only). 8-second timeout; one retry on
+// (never logged; errors carry Paystack's status and our code only). One retry on
 // a network error or a 5xx with the same reference, so Paystack's idempotency on the reference
-// keeps a retry from making two transactions. Endpoints as Paystack's docs (paystack.com/docs)
+// keeps a retry from making two transactions. The call and its retry share one 6-second budget, so
+// the server answers before the desk gives up at 8. Endpoints as Paystack's docs (paystack.com/docs)
 // describe them: Charge with bank_transfer (Pay with Transfer), Initialize Transaction (card link),
 // Verify Transaction, List Settlements.
 import { PAYSTACK_RULES, toKobo } from '@vento/shared'
@@ -22,10 +23,15 @@ import {
   transactionSchema,
 } from './mapping.ts'
 
+// The whole call, retry included: well inside the desk's PAYSTACK_RULES.answerSeconds (8 s).
+export const PAYSTACK_CALL_BUDGET_MS = (PAYSTACK_RULES.answerSeconds - 2) * 1000
+const MIN_RETRY_MS = 1500
+
 export type PaystackSettings = {
   apiBase: string
   // Tests stand in for the network.
   fetch?: typeof fetch
+  // The whole call's budget (retry included).
   timeoutMs?: number
 }
 
@@ -44,7 +50,13 @@ const chargeSchema = z.object({
 
 function errorFor(status: number, message: string): ProviderError {
   if (status === 401) return new ProviderError('key_rejected', '401')
-  if (status >= 500) return new ProviderError('unavailable', String(status))
+  // Down, refusing us (403) or rate-limiting (429): retried, and visible as Paystack not answering.
+  if (status >= 500 || status === 403 || status === 429) {
+    return new ProviderError('unavailable', String(status))
+  }
+  if (status === 404 || /reference not found|transaction not found/i.test(message)) {
+    return new ProviderError('not_found', String(status))
+  }
   if (/amount/i.test(message) && /(max|exceed|limit|greater)/i.test(message))
     return new ProviderError('amount_too_large', String(status))
   if (/amount/i.test(message) && /(min|less)/i.test(message))
@@ -62,13 +74,19 @@ export class PaystackProvider implements PaymentProvider {
     this.#settings = settings
   }
 
+  // One budget for the call and its retry, under the desk's 8 seconds, so the server always answers
+  // (account, or failed) before the desk falls back: a request is never left waiting unseen.
   async #call(
     method: 'GET' | 'POST',
     path: string,
     body?: unknown,
     retried = false,
+    deadline = Date.now() + (this.#settings.timeoutMs ?? PAYSTACK_CALL_BUDGET_MS),
   ): Promise<unknown> {
     const doFetch = this.#settings.fetch ?? fetch
+    const left = deadline - Date.now()
+    if (left <= 0) throw new ProviderError('unavailable', 'timeout')
+    const canRetry = !retried && left > MIN_RETRY_MS
     let response: Response
     try {
       response = await doFetch(`${this.#settings.apiBase}${path}`, {
@@ -78,15 +96,14 @@ export class PaystackProvider implements PaymentProvider {
           ...(body === undefined ? {} : { 'content-type': 'application/json' }),
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        signal: AbortSignal.timeout(
-          this.#settings.timeoutMs ?? PAYSTACK_RULES.answerSeconds * 1000,
-        ),
+        // The first try leaves time for one retry.
+        signal: AbortSignal.timeout(retried ? left : Math.max(MIN_RETRY_MS, left / 2)),
       })
     } catch {
-      if (!retried) return this.#call(method, path, body, true)
+      if (canRetry) return this.#call(method, path, body, true, deadline)
       throw new ProviderError('unavailable', 'network')
     }
-    if (response.status >= 500 && !retried) return this.#call(method, path, body, true)
+    if (response.status >= 500 && canRetry) return this.#call(method, path, body, true, deadline)
     const parsed = envelope.safeParse(await response.json().catch(() => null))
     if (!response.ok || !parsed.success || !parsed.data.status) {
       throw errorFor(response.status, parsed.success ? (parsed.data.message ?? '') : '')
@@ -141,8 +158,8 @@ export class PaystackProvider implements PaymentProvider {
       const data = await this.#call('GET', `/transaction/verify/${encodeURIComponent(reference)}`)
       return toVerified(transactionSchema.parse(data))
     } catch (error) {
-      // "Transaction reference not found": nothing paid yet.
-      if (error instanceof ProviderError && error.code === 'rejected') return null
+      // Only "no such transaction" means nothing paid yet; anything else is thrown and retried.
+      if (error instanceof ProviderError && error.code === 'not_found') return null
       throw error
     }
   }

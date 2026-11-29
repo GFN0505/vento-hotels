@@ -19,6 +19,7 @@ import { and, eq } from 'drizzle-orm'
 import { recordAudit, recordSystemAudit } from '../audit/record.ts'
 import { isUniqueViolation, violatedConstraint } from '../db/errors.ts'
 import { paymentProviderConnections, paymentRequests } from '../db/schema/paystack.ts'
+import { properties } from '../db/schema/tenancy.ts'
 import {
   balanceOf,
   hashOf,
@@ -213,6 +214,9 @@ export async function askProvider(deps: PaystackDeps, requestId: string): Promis
             code,
             detail: error instanceof ProviderError ? error.detail : 'error',
             requestedBy: request.memberName,
+            walkIn: request.walkIn,
+            // A walk-in checked in on a request Paystack never made: walk-in not paid.
+            ...(await walkInUnpaid(tx, request, await isLive(tx, request.propertyId))),
           },
         },
         'Paystack',
@@ -249,6 +253,14 @@ export async function createPaymentRequest(
   )
   await askProvider(deps, result.requestId)
   return requestView(deps.db, result.requestId)
+}
+
+const isLive = async (db: Pick<Tx, 'select'>, propertyId: string) => {
+  const [row] = await db
+    .select({ liveSince: properties.liveSince })
+    .from(properties)
+    .where(eq(properties.id, propertyId))
+  return Boolean(row?.liveSince)
 }
 
 // The walk-in-not-paid exception (brick 10) when a walk-in's request ends without a payment and

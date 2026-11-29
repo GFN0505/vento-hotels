@@ -10,7 +10,7 @@ Each company connects its own Paystack account once; Paystack pays straight into
 The owners get an email the moment Paystack is connected, its key changed or it's disconnected, and every change is in the owner's daily report.
 
 ## Later
-- **Change key** after rotating it in Paystack; **Make a new URL** if the webhook URL leaked (paste the new one in Paystack).
+- **Change key** after rotating it in Paystack (it waits while a Paystack payment is still waiting). **Make a new URL** if the webhook URL leaked: the old one stops working at once, so paste the new one in Paystack straight away (payments still confirm within 2 minutes meanwhile).
 - **Change settings** for where Paystack pays into and who pays the fee.
 - **Add fee rate** if you negotiated another rate with Paystack; it starts after every hotel's current business date. Rates are never edited, only added.
 - **Disconnect Paystack** with a reason; it waits while a Paystack payment is still waiting. The desk goes back to transfers with a reference.

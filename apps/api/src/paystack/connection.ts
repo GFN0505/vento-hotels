@@ -275,6 +275,9 @@ export async function changeKey(
   const done = await deps.db.transaction(async (tx) => {
     const company = await holdCompany(tx, access, input.propertyId)
     const row = await lockConnection(tx, access, company.hotel)
+    // As disconnect: a waiting payment was asked with the old key; it's verified with it too.
+    const waiting = await waitingOn(tx, row.id)
+    if (waiting) throw disconnectWaiting(waiting.count, waiting.until, company.hotel.timeZone)
     const mode = modeOfKey(input.secretKey)
     const firstLive = company.live[0]
     if (mode === 'test' && firstLive) throw testKeyOnLive(firstLive.name)
