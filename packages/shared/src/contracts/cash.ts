@@ -143,6 +143,9 @@ const countedFields = {
   cashCounted: amount,
   // Sum of the absolute line differences, in naira.
   totalDifference: amount,
+  // Brick 11b: Paystack payments on the shift, never in the drawer, so never counted ("Paystack ·
+  // not counted · ₦…"). Shown only once the count is in, like every other taking.
+  paystackNotCounted: amount,
 }
 
 export const countedShiftSchema = z.object({

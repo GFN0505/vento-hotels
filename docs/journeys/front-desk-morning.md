@@ -86,6 +86,7 @@
    - *Sees:* stay balance ₦0.00, ₦50,000.00 in credit, and "Transfer ₦299,900.00 · Not confirmed".
    - *Behind the scenes:* `bank_transfer` payment with reference, unmatched until it appears in the payment matching queue (#34). Walk-in time on the clock: 58 seconds from W to the toast (recorded as `durationSeconds` on `stay.checked_in`), plus the wait for Tunde.
    - *Stage 1 (brick 10):* she picks Bank transfer on the walk-in's Payment card, ₦299,900.00*, the session reference; the walk-in checks in with the payment on her shift in the same transaction; ₦50,000.00 sits as credit for extras. `payment.taken` (Not confirmed until Tunde confirms it or brick 11 matches it); no key is recorded (after v1). *Behind the scenes (brick 11):* Kunle's next statement import matches it by its reference and confirms it; until then Tunde can confirm it by hand. Without a payment, Pay later needs a reason and is in the owner's report.
+   - *Stage 1 (brick 11b):* she picks Bank transfer, sees "Paystack fee ₦2,000.00 · paid by the guest · Guest transfers ₦301,900.00", presses **Check in and show account**; Mr Okoro transfers to the one-time account; seconds later "Confirmed by Paystack". No reference typed, no wait for Tunde. *Behind the scenes:* `payment_request.created`, `payment.taken` (`confirmedBy: 'paystack'`) after Verify; the transfer is never in the matching queue. "Guest already transferred to Zenith ••••4471? Record it with the reference" keeps brick 10's form.
 
 10a. **11:10 502 is clean.**
    - *Does:* Blessing calls; Chiamaka clicks 502 → Mark clean.
@@ -106,10 +107,12 @@
     - *Does:* Departures: "Kwame Asante · 405 · Balance ₦14,500.00" → **Check out** (O). The sheet lists "3 nights to post: 22, 23, 24 Nov · ₦450,000.00", then Settle: his ₦450,000.00 transfer of 24 Nov is amber, "Not confirmed in the bank yet". She clicks **Ask to confirm**; Tunde checks the Zenith app and confirms from his inbox with his PIN. She takes ₦14,500.00 by POS (RRN from the slip) inline, then **Check out Room 405**.
     - *Sees:* "Kwame Asante checked out of 405"; 405 turns dirty ("Set by check-out · Chiamaka Eze"); he moves to **Checked out today**; Print folio (A4 Guest folio) is offered.
     - *Behind the scenes:* in one transaction: room nights posted once each (decision 0033), every folio ₦0.00, no transfer unconfirmed, stay `checked_out`, folios `settled`, room dirty. `payment.taken`, `payment.transfer_confirmed`, `stay.checked_out`, `room.status_changed` (`source: 'check_out'`).
+    - *Stage 1 (brick 11b):* the ₦14,500.00 is paid by **Card** (Show QR: "Paystack fee ₦322.34 · paid by the guest · Guest pays ₦14,822.34"; he pays on his phone and the sheet reads "₦14,500.00 received · Confirmed by Paystack") or by the POS terminal as before; his ₦450,000.00 transfer of 24 Nov (recorded the old way) still needs Tunde or the statement. Check-out waits while a Paystack payment is still waiting.
 
 12. **14:45 Close her shift with a blind count.**
     - *Does:* Cash → Count and close; counts the drawer by note and enters each POS terminal's merchant slips and her confirmed transfers, without seeing what is expected; Submit count, confirm.
     - *Sees:* only then "Expected ₦80,000.00 · Counted ₦80,000.00 · Balanced" and takings by method; Close shift with ₦50,000.00 float kept and ₦30,000.00 to the safe in bag S-2211. (Figures beyond the float arrive with brick 10's payments; in Stage 1 brick 9 the expected is ₦50,000.00. The printed shift report is brick 15.)
+    - *Stage 1 (brick 11b):* Paystack payments aren't counted; they're listed after the count as "Paystack · not counted".
     - *Behind the scenes:* expected snapshotted at submit, count locked; `cashier_shift.count_submitted`, `cashier_shift.closed` with counted, expected and difference. A difference would need a reason (and Tunde's PIN above ₦5,000.00) and would appear in the owner's daily report.
 
 ## What can go wrong
@@ -139,6 +142,9 @@
 - **Guest asks for a better room type while the booked type has rooms:** Room move lists only the booked type; dropping on another type says "A Deluxe King room is free: assign one of those". An upgrade is offered only when the booked type is full; otherwise it's a Modify (a booking change, re-priced).
 - **Blind count mismatch:** variance shown only after submission; a reason is required to close; the count can't be edited afterwards, and the count can't be reopened.
 - **Hand-over doesn't match:** "From Tunde Bello · ₦50,000.00 · You counted ₦48,000.00 · ₦2,000.00 short"; a reason is required to open, Tunde's PIN above ₦5,000.00.
+- **Paystack doesn't answer** (brick 11b): after 8 seconds "Paystack isn't answering. Take the transfer with its reference; your GM or the bank statement confirms it." → Record with reference (brick 10's form, amount kept). Offline, Bank transfer opens the reference form with "Paystack needs a connection."
+- **The guest never pays:** at expiry "No transfer received by 14:32…"; nothing posted; a walk-in's unpaid request is the walk-in-not-paid exception.
+- **Wrong amount:** Paystack returns it to the guest, or Vento records what arrived with "Different amount" ("Paystack received ₦300,000.00, not ₦301,900.00. Balance ₦1,900.00").
 - **Drawer busy:** "Desk 1 · Ibrahim Musa's shift" can't be picked; she takes Desk 2.
 
 ## Targets
@@ -164,6 +170,7 @@
 - Transfer payment requires a reference and appears in the matching queue (brick 11); a reference is used once in the group; check-out waits for a manager's confirmation, never the taker's (`apps/api/src/folios/folios.test.ts`, `apps/web/e2e/check-out.spec.ts`).
 - A transfer whose reference is on the imported statement is matched and passes check-out without a manager; nobody matches their own; a matched payment can't be voided (`apps/api/src/matching/*.test.ts`, `apps/web/e2e/matching.spec.ts`).
 - A charge stores its tax lines (net + lines + rounding = gross), Undo within 8 seconds, void with a reason, moves to Folio B; postings and payments can't be updated or deleted; a split of US$ cash and POS gives change in naira; a refund above ₦20,000.00 needs Tunde; Deposits held, penalties posted from deposits and forfeits; the shift's expected includes the payments (`apps/api/src/folios/*.test.ts`, `apps/api/src/deposits/*.test.ts`, `apps/web/e2e/folio.spec.ts`).
+- Paystack (brick 11b): webhook signature (valid, tampered, wrong key, unknown token), verify-before-record, duplicate and racing events record once, test mode refused on a live hotel, fallback when Paystack doesn't answer, check-out refused while waiting, never counted, never voided, never in the matching queue (`apps/api/src/paystack/*.test.ts`, `apps/api/src/integrations/paystack/*.test.ts`, `apps/web/e2e/paystack.spec.ts`).
 - Check-in of a Ghanaian guest shows the foreign national fields; the passport number is masked in the UI and never returned in plain text.
 - Routing (Room nights, from Acme's Pays for at booking) sends the room charge to the Acme folio and extras to the guest folio; no room charge exists before night audit.
 - Blind count hides the expected amount until submission; a non-zero variance requires a reason.

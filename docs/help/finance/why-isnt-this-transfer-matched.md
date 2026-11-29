@@ -7,6 +7,8 @@ A desk transfer stays **Not confirmed** on the folio until a manager confirms it
 - **It went into another account.** A transfer is matched only to lines of the account it was paid into.
 - **The person who took it imported the statement.** Then another manager accepts the match ("needs another manager").
 
+Paystack payments never wait here: Paystack confirmed them, and Paystack's daily payout on the statement is set aside by itself as a **Paystack settlement**.
+
 An item not matched for more than 2 days (the hotel's setting) is marked "over 2 days" and is in the owner's daily report.
 
 ## A company's transfer

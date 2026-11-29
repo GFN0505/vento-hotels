@@ -1,4 +1,4 @@
-// Invoices (spec: "Invoices", decision 0034). Issued only by settling a company folio to the city
+// Invoices (spec: "Invoices", decision 0035). Issued only by settling a company folio to the city
 // ledger: numbered per company from its counter (lock 2f, taken in the settlement's transaction, so
 // numbers have no gaps and are never reused; a failed settlement rolls the number back with it), and
 // frozen: the InvoiceData snapshot is built from what is stored (postings, their tax lines, the stay,
@@ -45,7 +45,7 @@ export type InvoiceRow = typeof cityLedgerInvoices.$inferSelect
 
 // --- The counter (lock 2f) ---------------------------------------------------------------------------
 
-// The company's counter row FOR UPDATE. A company made after migration 0027 without numbering set yet
+// The company's counter row FOR UPDATE. A company made after migration 0028 without numbering set yet
 // gets the suggested prefix here (in the same transaction, so a failure leaves nothing behind).
 export async function lockCounter(
   tx: Tx,

@@ -27,6 +27,10 @@ A folio with credit shows **Refund**: in cash from your own drawer, or by bank t
 ## Offline
 Cash, POS and transfers still work when the internet drops: the payment saves on this computer with **Will sync**, and goes through when you're back (Vento checks the rate and the reference again then). Your shift's count waits until they've synced.
 
+## With Paystack
+If your company has connected Paystack, **Bank transfer** and **Card** show a one-time account or a QR code and confirm themselves: see [Take a payment with Paystack](take-a-payment-with-paystack.md). "Guest already transferred? Record it with the reference" keeps the form above.
+
 ## Related
+- [Take a payment with Paystack](take-a-payment-with-paystack.md)
 - [Check out a guest](check-out-a-guest.md)
 - [Count and close your cashier shift](close-your-cashier-shift.md)

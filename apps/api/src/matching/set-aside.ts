@@ -21,6 +21,7 @@ import {
   type Reader,
   type Tx,
 } from '../folios/context.ts'
+import { paystackDays } from '../paystack/settlements.ts'
 import { holdBookingHotel } from '../reservations/context.ts'
 import type { Access } from '../tenancy/access.ts'
 import {
@@ -103,11 +104,15 @@ type SetAsideArgs = {
   reason: string | null
   auto: boolean
   importJobId: string | null
+  // A Paystack settlement (brick 11b): `settlement` carries its total and date; this its row.
+  providerSettlementId?: string | null
 }
 
 // The write, in the caller's transaction, with the line locked and still unmatched.
 export async function setAsideInTx(tx: Tx, access: Access, args: SetAsideArgs): Promise<string> {
-  const { line, settlement } = args
+  const { line } = args
+  const paystack = args.category === 'paystack_settlement'
+  const settlement = paystack ? null : args.settlement
   const [row] = await tx
     .insert(statementLineSetAsides)
     .values({
@@ -117,7 +122,8 @@ export async function setAsideInTx(tx: Tx, access: Access, args: SetAsideArgs): 
       category: args.category,
       posTerminalId: settlement?.posTerminalId ?? null,
       settlementDate: settlement?.date ?? null,
-      settledTotal: settlement?.total ?? null,
+      settledTotal: (paystack ? args.settlement?.total : settlement?.total) ?? null,
+      providerSettlementId: paystack ? (args.providerSettlementId ?? null) : null,
       reason: args.reason,
       auto: args.auto,
       importJobId: args.importJobId,
@@ -142,8 +148,9 @@ export async function setAsideInTx(tx: Tx, access: Access, args: SetAsideArgs): 
       currency: line.currency,
       category: args.category,
       terminal: settlement?.label ?? null,
-      settlementDate: settlement?.date ?? null,
-      settledTotal: settlement?.total ?? null,
+      settlementDate: args.settlement?.date ?? null,
+      settledTotal: args.settlement?.total ?? null,
+      providerSettlementId: paystack ? (args.providerSettlementId ?? null) : null,
       auto: args.auto,
       importJobId: args.importJobId,
       ...(args.auto ? {} : { exception: 'line_set_aside', liveProperty: args.live }),
@@ -186,7 +193,13 @@ export async function setAsideLine(
       if (line.status !== 'unmatched') throw notALine()
       let settlement: TerminalDay | null = null
       let reason = input.reason?.trim() || null
-      if (input.category === 'terminal_settlement') {
+      if (input.category === 'paystack_settlement') {
+        if (line.kind !== 'bank' || !input.posTerminalId) throw pickSettlement()
+        const days = await paystackDays(tx, access.organizationId, [line.bankAccountId ?? ''])
+        settlement = days.find((d) => d.posTerminalId === input.posTerminalId) ?? null
+        if (!settlement) throw settlementTaken()
+        if (!dec(settlement.total).equals(line.amount) && !reason) throw reasonRequired()
+      } else if (input.category === 'terminal_settlement') {
         if (line.kind !== 'bank' || !input.posTerminalId || !input.settlementDate)
           throw pickSettlement()
         const days = await terminalDays(tx, access.organizationId, [line.bankAccountId ?? ''])
@@ -207,6 +220,8 @@ export async function setAsideLine(
         line,
         category: input.category,
         settlement,
+        providerSettlementId:
+          input.category === 'paystack_settlement' ? (settlement?.posTerminalId ?? null) : null,
         reason,
         auto: false,
         importJobId: null,
@@ -326,12 +341,19 @@ export async function settlementOptions(
   if (line?.kind !== 'bank' || !line.bankAccountId) return { items: [] }
   if (!visibleAt(line, hotel.id, await accountUses(db, access.organizationId))) return { items: [] }
   const days = await terminalDays(db, access.organizationId, [line.bankAccountId])
+  const paystack = new Set(
+    (await paystackDays(db, access.organizationId, [line.bankAccountId])).map((d) => {
+      days.push(d)
+      return d.posTerminalId
+    }),
+  )
   return {
     items: days
       .filter((d) => d.date <= line.date && canAccess(access, d.propertyId))
       .sort((a, b) => b.date.localeCompare(a.date) || a.label.localeCompare(b.label))
       .slice(0, 20)
       .map((d) => ({
+        kind: paystack.has(d.posTerminalId) ? ('paystack' as const) : ('terminal' as const),
         posTerminalId: d.posTerminalId,
         terminal: d.label,
         date: d.date,

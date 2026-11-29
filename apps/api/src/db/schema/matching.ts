@@ -62,6 +62,8 @@ export const setAsideCategoryEnum = pgEnum('set_aside_category', [
   'other_income',
   'not_hotel',
   'terminal_settlement',
+  // Brick 11b: Paystack's payout of a connection's payments, set aside automatically.
+  'paystack_settlement',
 ])
 
 const organizationId = () =>
@@ -327,6 +329,8 @@ export const statementLineSetAsides = pgTable(
     posTerminalId: uuid(),
     settlementDate: calendarDate(),
     settledTotal: amount(),
+    // Brick 11b: the Paystack settlement it is (provider_settlements), once per settlement.
+    providerSettlementId: uuid(),
     reason: text(),
     auto: boolean().notNull().default(false),
     importJobId: uuid(),
@@ -358,9 +362,17 @@ export const statementLineSetAsides = pgTable(
       'statement_line_set_asides_settlement_fields',
       sql`(${t.category} = 'terminal_settlement') = (${t.posTerminalId} is not null and ${t.settlementDate} is not null)`,
     ),
+    uniqueIndex('statement_line_set_asides_provider_settlement')
+      .on(t.providerSettlementId)
+      .where(sql`${t.releasedAt} is null`),
+    check(
+      'statement_line_set_asides_provider_settlement_fields',
+      sql`(${t.category}::text = 'paystack_settlement') = (${t.providerSettlementId} is not null)`,
+    ),
+    // Text comparisons: the enum value is added in the same migration.
     check(
       'statement_line_set_asides_reason',
-      sql`${t.auto} or ${t.category} = 'terminal_settlement' or ${t.reason} is not null`,
+      sql`${t.auto} or ${t.category}::text in ('terminal_settlement', 'paystack_settlement') or ${t.reason} is not null`,
     ),
   ],
 )

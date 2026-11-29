@@ -17,11 +17,11 @@ type Row = {
   first_name: string
   last_name: string
   arrival: string
-  status: 'confirmed' | 'cancelled' | 'no_show'
+  status: 'confirmed' | 'cancelled' | 'no_show' | 'checked_out'
   ended_on: string | null
   held: string
   age: number
-  method: 'cash' | 'bank_transfer' | 'pos_terminal' | null
+  method: keyof typeof METHOD | null
   not_confirmed: boolean
   matched: boolean
 }
@@ -35,7 +35,13 @@ type Stats = {
   decision: number
 }
 
-const METHOD = { cash: 'Cash', bank_transfer: 'Transfer', pos_terminal: 'POS terminal' } as const
+const METHOD = {
+  cash: 'Cash',
+  bank_transfer: 'Transfer',
+  pos_terminal: 'POS terminal',
+  paystack_bank_transfer: 'Paystack transfer',
+  paystack_card: 'Paystack card',
+} as const
 
 export async function listDeposits(
   db: MoneyDb,
@@ -56,7 +62,9 @@ export async function listDeposits(
       from folios f
       join stays s on s.id = f.stay_id
       where f.organization_id = ${access.organizationId}::uuid and f.property_id = ${hotel.id}::uuid
-        and s.status in ('confirmed', 'cancelled', 'no_show') and f.status = 'open'
+        and ((s.status in ('confirmed', 'cancelled', 'no_show') and f.status = 'open')
+          -- Brick 11b: a Paystack payment recorded after check-out leaves credit to decide on.
+          or s.status = 'checked_out')
     ), credit as (select * from held where held > 0)`
   const segment = input.segment === 'decision' ? sql`where c.status <> 'confirmed'` : sql``
   const [page, counted, totals] = await Promise.all([
@@ -64,7 +72,8 @@ export async function listDeposits(
       select c.folio_id, c.stay_id, c.reservation_id, r.number, g.first_name, g.last_name,
         c.arrival::text as arrival, c.status, r.ended_on_business_date::text as ended_on,
         c.held::numeric(14,2)::text as held, coalesce(c.age, 0)::int as age,
-        (select p.method::text from payments p where p.folio_id = c.folio_id and p.direction = 'in'
+        (select case when p.method = 'paystack' then 'paystack_' || p.provider_channel else p.method::text end
+          from payments p where p.folio_id = c.folio_id and p.direction = 'in'
           and p.reverses_id is null order by p.created_at limit 1) as method,
         exists (select 1 from payments p where p.folio_id = c.folio_id and p.method = 'bank_transfer'
           and p.direction = 'in' and p.reverses_id is null
@@ -100,7 +109,7 @@ export async function listDeposits(
     endedOn: row.ended_on,
     held: toAmount(row.held),
     paidBy: row.method
-      ? `${METHOD[row.method]}${row.not_confirmed ? ' · not confirmed' : row.matched ? ' · matched' : ''}`
+      ? `${METHOD[row.method]}${row.not_confirmed ? ' · not confirmed' : row.matched ? ' · matched' : ''}${row.status === 'checked_out' ? ' · paid after check-out' : ''}`
       : 'Moved from another folio',
     notConfirmed: row.not_confirmed,
     ageDays: row.age,

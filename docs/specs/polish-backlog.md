@@ -120,6 +120,17 @@ Polish-level review findings, batched for one "polish pass" brick near the end o
 - The 30-minute "amount and time · another terminal" suggestion has no test or seed case.
 - No ui-designer render pass of the matching screens in dark mode and at 375px beyond the accessibility scans.
 
+## Paystack at the desk (brick 11b)
+- Money arriving on a `failed` request can't be recorded: the request trigger forbids failed → paid (a provider error after Paystack actually made the account).
+- No audit event when arrived money isn't recorded because the amount is at or below Paystack's fee (only a log line).
+- The sealed secret key and webhook token are kept after disconnect; delete them (or the previous key after its 7 days) with a purge job.
+- The `PAYSTACK_WEBHOOK_IPS` allowlist reads `x-forwarded-for`, which a client can set; take the address from the trusted proxy only.
+- The raw payload isn't stored byte-exact: verify the HMAC over `arrayBuffer` and store the original text beside the parsed JSON.
+- Sealed secrets aren't bound to their row; pass the connection id as AES-GCM additional data.
+- The fee rate sheet's `today()` uses the UTC date, not the hotel's business date.
+- The countdown uses the device clock with no correction for skew against the server.
+- `paystack.requests.check` has no per-run time budget (200 requests a run, one after another).
+- Test gaps: a webhook signed with the previous key after the 7-day rollover through the job, a refund of a Paystack payment on a checked-out stay, a seal/open round-trip with `PROVIDER_SECRETS_PREVIOUS_KEYS`, and creating a request from a PIN session.
 ## Corporate accounts and city ledger (brick 12)
 - Exposure is read per account: `listAccounts`, `exposures()` and `companiesOf` loop accounts (in-house charges price each stay's unposted nights one by one); batch them in a few queries. `listInvoices` and `listReceipts` page in memory after loading the whole ledger; page in SQL.
 - `cityLedger.lines` (receivable lines) is capped at 200 and isn't the shared paginated shape; `companyOf` is read per bank line's company; `suggestionsFor` reads every active account of the group for each list.

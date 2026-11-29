@@ -48,6 +48,7 @@ import { loadHotel } from '../finance/context.ts'
 import { rulesInForceFor } from '../finance/taxes.ts'
 import { paymentMatched } from '../matching/errors.ts'
 import { isMatched } from '../matching/state.ts'
+import { noVoid } from '../paystack/errors.ts'
 import { type Access, can, scopeToProperties } from '../tenancy/access.ts'
 import { voidBinding } from './bindings.ts'
 import {
@@ -279,6 +280,8 @@ async function voidInTx(tx: Tx, access: Access, postingId: string, options: Void
       .where(eq(payments.id, original.paymentId as string))
     // A settlement to the city ledger comes off only with a same-day reverse check-out (brick 12).
     if (payment?.method === 'city_ledger') throw await cityLedgerRefusal(tx, payment.invoiceId)
+    // Paystack verified it (brick 11b): never voided, refunded instead.
+    if (payment?.method === 'paystack') throw noVoid()
     if (payment?.shiftId) {
       ;[shift] = await tx
         .select({

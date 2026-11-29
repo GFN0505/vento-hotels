@@ -31,6 +31,8 @@ export const BACKGROUND_PROCEDURES: ReadonlySet<string> = new Set([
   // The folio page and the check-out sheet watch for a transfer confirmed elsewhere (brick 10);
   // opening a folio (folios.get) and the sheet (checkOut.prepare) still count as activity.
   'folios.watch',
+  // The Paystack waiting sheet and card poll their request every 3 seconds (brick 11b).
+  'paymentRequests.get',
 ])
 
 export async function guardDeviceSession(

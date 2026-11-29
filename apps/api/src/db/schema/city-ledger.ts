@@ -1,4 +1,4 @@
-// The city ledger (spec: docs/specs/stage-1-city-ledger.md, decision 0034): invoices and receipts
+// The city ledger (spec: docs/specs/stage-1-city-ledger.md, decision 0035): invoices and receipts
 // per corporate account per company (legal entity). Balances are never stored: balance = issued
 // invoices − active receipts, applied oldest first at read time. Invoices are numbered per company
 // from `invoice_counters` (locked in the settlement's transaction, lock 2f), so numbers have no gaps
@@ -109,7 +109,7 @@ export const cityLedgerInvoices = pgTable(
     voidedByName: text(),
     voidReason: text(),
     voidBusinessDate: calendarDate(),
-    // E-invoicing (decision 0034): set once by a provider after commit; null = not submitted.
+    // E-invoicing (decision 0035): set once by a provider after commit; null = not submitted.
     einvoiceStatus: text(),
     einvoiceReference: text(),
     einvoiceQr: text(),

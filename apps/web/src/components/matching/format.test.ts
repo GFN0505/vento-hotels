@@ -16,12 +16,13 @@ describe('matching words', () => {
         imported: 6,
         matched: 1,
         settlements: 2,
+        paystack: 1,
         suggestedLines: 2,
         suggestedPayments: 1,
         left: 1,
       }),
     ).toBe(
-      '1 matched automatically · 2 terminal settlements set aside · 2 lines suggested for 1 payment · 1 left to match',
+      '1 matched automatically · 2 terminal settlements set aside · 1 Paystack settlement set aside · 2 lines suggested for 1 payment · 1 left to match',
     )
   })
 

@@ -4,7 +4,10 @@ import { newId } from '@vento/shared'
 import { createApp } from '../app.ts'
 import { createAuth } from '../auth/auth.ts'
 import { createDatabase } from '../db/client.ts'
+import type { PaymentSettings } from '../paystack/context.ts'
+import { DemoProvider } from '../providers/demo-payments.ts'
 import { MemoryEmailProvider } from '../providers/email.ts'
+import { MemoryPaystack } from '../providers/memory-payments.ts'
 import { MemoryStorageProvider } from '../providers/storage.ts'
 import { RateLimiter } from '../rate-limit.ts'
 import type { HealthCheck } from '../system/health.ts'
@@ -29,6 +32,17 @@ export function createTestApp(
   // Files live in memory; `storage.put(key, bytes)` stands in for the browser's upload.
   const storage = new MemoryStorageProvider()
   const privateStorage = new MemoryStorageProvider()
+  // Paystack in memory (keys the test adds are accepted); Demo Paystack as on a local server.
+  const paystack = new MemoryPaystack()
+  const payments: PaymentSettings = {
+    providers: (target) =>
+      target.kind === 'demo'
+        ? new DemoProvider(database.db, target.connectionId)
+        : paystack.provider(target.secretKey),
+    publicBaseUrl: 'http://localhost:5180',
+    demoAllowed: true,
+    customerEmailDomain: 'guests.vento.invalid',
+  }
   const auth = createAuth({
     db: database.db,
     settings: {
@@ -50,6 +64,7 @@ export function createTestApp(
     cardSecret: 'test-only-secret-that-is-at-least-32-characters',
     webOrigin: WEB_ORIGIN,
     limiter,
+    payments,
   })
 
   async function call(
@@ -138,6 +153,8 @@ export function createTestApp(
     storage,
     privateStorage,
     db: database.db,
+    paystack,
+    payments,
     close: database.close,
     call,
     signUp,

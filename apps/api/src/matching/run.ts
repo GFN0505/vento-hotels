@@ -9,6 +9,7 @@ import { inArray, sql } from 'drizzle-orm'
 import { posTerminals } from '../db/schema/finance.ts'
 import type { MoneyDb } from '../folios/context.ts'
 import { logger } from '../observability/log.ts'
+import { paystackDays } from '../paystack/settlements.ts'
 import { holdBookingHotel } from '../reservations/context.ts'
 import type { Access } from '../tenancy/access.ts'
 import { settingsFor } from './context.ts'
@@ -19,7 +20,7 @@ import { autoPairs, settlementPairs } from './rules.ts'
 import { setAsideInTx, terminalDays } from './set-aside.ts'
 
 export type RunScope = { accountIds: string[]; terminalIds: string[]; importJobId: string | null }
-export type RunResult = { matched: number; settlements: number }
+export type RunResult = { matched: number; settlements: number; paystack: number }
 
 export async function runMatching(
   db: MoneyDb,
@@ -28,7 +29,7 @@ export async function runMatching(
 ): Promise<RunResult> {
   const accounts = [...new Set(scope.accountIds)]
   const terminals = [...new Set(scope.terminalIds)]
-  const result: RunResult = { matched: 0, settlements: 0 }
+  const result: RunResult = { matched: 0, settlements: 0, paystack: 0 }
   if (accounts.length === 0 && terminals.length === 0) return result
   // One after another: callers may run this inside their transaction (one client).
   const lines = await loadLines(
@@ -76,7 +77,54 @@ export async function runMatching(
     }
   }
   result.settlements = await settleTerminals(db, access, accounts, scope.importJobId)
+  result.paystack = await settlePaystack(db, access, accounts, scope.importJobId)
   return result
+}
+
+// Brick 11b: a bank line equal to a Paystack settlement's net total, on the account it pays into,
+// 0 to window days after it: set aside as a Paystack settlement, once per settlement.
+async function settlePaystack(
+  db: MoneyDb,
+  access: Access,
+  accounts: string[],
+  importJobId: string | null,
+): Promise<number> {
+  if (accounts.length === 0) return 0
+  const lines = await loadLines(
+    db,
+    access.organizationId,
+    sql`l.status = 'unmatched' and l.kind = 'bank' and ${idIn('l.bank_account_id', accounts)}`,
+  )
+  const days = await paystackDays(db, access.organizationId, accounts)
+  let count = 0
+  for (const { line, day } of settlementPairs(lines, days)) {
+    try {
+      const done = await db.transaction(async (tx) => {
+        const hotel = await holdBookingHotel(tx, access, line.propertyId ?? day.propertyId)
+        const locked = await tx.execute<{ status: string }>(
+          sql`select status from statement_lines where id = ${line.id}::uuid for update skip locked`,
+        )
+        if (locked.rows[0]?.status !== 'unmatched') return false
+        await setAsideInTx(tx, access, {
+          hotelId: hotel.id,
+          businessDate: hotel.businessDate,
+          live: hotel.live,
+          line,
+          category: 'paystack_settlement',
+          settlement: day,
+          providerSettlementId: day.posTerminalId,
+          reason: null,
+          auto: true,
+          importJobId,
+        })
+        return true
+      })
+      if (done) count++
+    } catch (error) {
+      logger.warn({ err: error, lineId: line.id }, 'Automatic Paystack settlement skipped')
+    }
+  }
+  return count
 }
 
 async function settleTerminals(

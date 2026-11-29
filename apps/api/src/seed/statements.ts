@@ -166,3 +166,21 @@ export const ZENITH_XLSX_MAPPING: BankMapping = {
   balance: 'Balance',
   valueDate: 'Value Date',
 }
+
+// Brick 11b: Paystack's payout of D's demo Paystack payments, on the Zenith statement of D+1
+// ("zenith-4471-paystack-26-nov-2026.csv" for D = 2026-11-25). Upload it on Cash › Matching: the
+// line is set aside as a Paystack settlement by itself.
+export const paystackFixtureName = (D: string) => {
+  const next = addDays(D, 1)
+  return `zenith-4471-paystack-${Number(next.slice(8, 10))}-${MONTHS[Number(next.slice(5, 7)) - 1]}-${next.slice(0, 4)}.csv`
+}
+
+export function paystackSettlementCsv(D: string, net: string): string {
+  const shown = Number(net).toLocaleString('en-NG', { minimumFractionDigits: 2 })
+  return toCsv([
+    ['Zenith Bank Plc · Account statement'],
+    ['Account 0123454471', 'Kora Hospitality Ltd'],
+    ['Date', 'Narration', 'Reference', 'Withdrawals', 'Lodgements', 'Balance'],
+    [ddmmyyyy(addDays(D, 1)), 'PAYSTACK SETTLEMENT KORA HOSPITALITY', '', '', shown, ''],
+  ])
+}

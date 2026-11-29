@@ -42,6 +42,8 @@ export const paymentTakeMethodEnum = pgEnum('payment_take_method', [
   'cash',
   'bank_transfer',
   'pos_terminal',
+  // Brick 11b: recorded by the server only after Paystack verified it; never taken by hand.
+  'paystack',
   // Brick 12: a company folio settled to the city ledger (no shift, reference = invoice number).
   'city_ledger',
 ])
@@ -148,6 +150,21 @@ export const payments = pgTable(
     marketReason: text(),
     // Taken before check-in: the reservation's deposit.
     deposit: boolean().notNull().default(false),
+    // Paystack (brick 11b): the connection and its transaction reference (`reference` holds ours),
+    // the request, the channel, the guest's fee (never on the folio), what the guest paid, Paystack's
+    // actual fee, display-only card or sender bank, and the flags.
+    providerConnectionId: uuid(),
+    providerReference: text(),
+    paymentRequestId: uuid(),
+    providerChannel: text(),
+    guestFee: amount(),
+    grossPaid: amount(),
+    providerFee: amount(),
+    cardBrand: text(),
+    cardLast4: char({ length: 4 }),
+    senderBank: text(),
+    amountDiffered: boolean().notNull().default(false),
+    late: boolean().notNull().default(false),
     // A city ledger settlement's invoice (brick 12; the invoice row points back with its key).
     invoiceId: uuid(),
     byMemberId: uuid().notNull(),
@@ -208,6 +225,15 @@ export const payments = pgTable(
     check(
       'payments_reference',
       sql`${t.direction} = 'out' or ${t.reversesId} is not null or ${t.method} = 'cash' or ${t.reference} is not null`,
+    ),
+    unique('payments_provider_reference_unique').on(t.providerConnectionId, t.providerReference),
+    check(
+      'payments_paystack',
+      sql`(${t.method}::text = 'paystack') = (${t.paymentRequestId} is not null and ${t.providerConnectionId} is not null and ${t.providerReference} is not null and ${t.grossPaid} is not null)`,
+    ),
+    check(
+      'payments_provider_channel',
+      sql`${t.providerChannel} is null or ${t.providerChannel} in ('bank_transfer', 'card')`,
     ),
     check(
       'payments_market_reason',

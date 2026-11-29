@@ -1,4 +1,4 @@
-# 0034 · Invoices are numbered per company without gaps and frozen when issued; e-invoicing comes through a provider interface
+# 0035 · Invoices are numbered per company without gaps and frozen when issued; e-invoicing comes through a provider interface
 
 - **Date:** 2026-11-29
 - **Status:** accepted

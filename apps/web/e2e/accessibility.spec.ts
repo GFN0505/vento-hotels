@@ -648,6 +648,83 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
+    test('Paystack: the fee lines, the transfer sheet (waiting, paid), the card QR, the waiting card, the expired card, the Paystack card (connected, not connected, the connect sheet) have no accessibility problems', async ({
+      page,
+      browser,
+    }, testInfo) => {
+      test.setTimeout(180_000)
+      const domain = seedDemoGroup(
+        `a11y-paystack-${theme}-${testInfo.project.name}`,
+        'Demo-pass-42!',
+      )
+      await signIn(page, `chiamaka@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/front-desk')
+      await page.getByRole('tab', { name: /^Departures/ }).click()
+      await page.getByRole('link', { name: 'Folio of Kwame Asante' }).first().click()
+      await page.getByRole('heading', { name: 'Kwame Asante', level: 1 }).waitFor()
+      await page.getByRole('button', { name: 'Take payment' }).first().click()
+      const take = page.getByRole('dialog', { name: 'Take payment · Folio A' })
+      await take.getByRole('radio', { name: 'Bank transfer' }).check()
+      await take.getByLabel('Amount').fill('5000')
+      await take.getByText(/^Paystack fee /).waitFor()
+      await expectAccessible(page)
+      await take.getByRole('button', { name: 'Show account' }).click()
+      await take.getByText('Waiting for the transfer…').waitFor()
+      await expectAccessible(page)
+      await take.getByRole('button', { name: /^Guest pays ₦/ }).click()
+      await take.getByText(/received · Confirmed by Paystack$/).waitFor()
+      await expectAccessible(page)
+      await take.getByRole('button', { name: 'Done' }).click()
+      // T, as the desk does: the paid toast sits over the phone's sticky actions for a while.
+      await page.keyboard.press('t')
+      await take.getByRole('radio', { name: 'Card' }).check()
+      await take.getByLabel('Amount').fill('9500')
+      await take.getByRole('button', { name: 'Show QR' }).click()
+      await take.getByRole('img', { name: /^QR code to pay/ }).waitFor()
+      await expectAccessible(page)
+      await take.getByRole('button', { name: 'Done' }).click()
+      await page.getByRole('region', { name: 'Paystack payment' }).waitFor()
+      await expectAccessible(page)
+      // Mrs Dubois' Folio B: the seed's expired request.
+      await page.goto('/front-desk')
+      await page.getByRole('tab', { name: /^In house/ }).click()
+      await page.getByPlaceholder('Find guest, room, booking').fill('Dubois')
+      await page.getByRole('link', { name: 'Claire Dubois', exact: true }).click()
+      await page.getByRole('link', { name: 'Folio', exact: true }).click()
+      await page
+        .getByRole('tab', { name: /Folio B/ })
+        .first()
+        .click()
+      await page.getByText(/^No transfer received by/).waitFor()
+      await expectAccessible(page)
+
+      const financeContext = await browser.newContext()
+      const finance = await financeContext.newPage()
+      await signIn(finance, `kunle@${domain}`, 'Demo-pass-42!')
+      await finance.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(finance)
+      await finance.goto('/settings/payments?hotel=all')
+      await finance
+        .getByRole('button', { name: /Kora Victoria Island/ })
+        .first()
+        .click()
+      await finance.getByText(/^Connected · Test · /).waitFor()
+      await expectAccessible(finance)
+      await finance.goto('/settings/payments?hotel=all')
+      await finance
+        .getByRole('button', { name: /Kora Abuja/ })
+        .first()
+        .click()
+      await finance.getByText(/· Not connected$/).waitFor()
+      await expectAccessible(finance)
+      await finance.getByRole('button', { name: 'Connect Paystack', exact: true }).click()
+      await finance.getByLabel('Secret key').waitFor()
+      await expectAccessible(finance)
+      await financeContext.close()
+    })
+
     test('front desk: the lists (each tab), the shortcuts, the check-in sheet (Verify ID, the foreign national section, Room), the walk-in page, an in-house Room move and the Reveal dialog have no accessibility problems', async ({
       page,
       isMobile,

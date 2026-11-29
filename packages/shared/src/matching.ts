@@ -24,7 +24,12 @@ export const ANOTHER_TERMINAL_MINUTES = 30
 // A transfer reference shorter than this is too likely to appear by chance in a narration.
 export const REFERENCE_MIN_LENGTH = 10
 
-export const SET_ASIDE_CATEGORIES = ['other_income', 'not_hotel', 'terminal_settlement'] as const
+export const SET_ASIDE_CATEGORIES = [
+  'other_income',
+  'not_hotel',
+  'terminal_settlement',
+  'paystack_settlement',
+] as const
 export type SetAsideCategory = (typeof SET_ASIDE_CATEGORIES)[number]
 export const SET_ASIDE_LABELS: Record<SetAsideCategory, { label: string; hint: string }> = {
   other_income: { label: 'Other income', hint: "Money for the hotel that isn't a guest's bill" },
@@ -35,6 +40,11 @@ export const SET_ASIDE_LABELS: Record<SetAsideCategory, { label: string; hint: s
   terminal_settlement: {
     label: 'Terminal settlement',
     hint: 'Pick the terminal and day it settles',
+  },
+  // Brick 11b: usually set aside automatically; by hand from the same list as terminal days.
+  paystack_settlement: {
+    label: 'Paystack settlement',
+    hint: "Paystack's payout of a day's Paystack payments",
   },
 }
 

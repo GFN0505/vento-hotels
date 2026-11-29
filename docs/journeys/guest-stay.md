@@ -25,7 +25,7 @@ Cancellation policy and deposit rule (illustrative, set on the rate plan): depos
    - *Does:* opens the Kora Victoria Island booking site from the hotel's Instagram link, picks 9–12 Dec 2026, 1 adult.
    - *Sees:* "9–12 Dec 2026 · 3 nights". Room types with photos, each from its Non-refundable rate: Standard Queen from ₦108,000, Deluxe King from ₦135,000, Executive King from ₦189,000, Junior Suite from ₦288,000, each "per night, taxes and service charge included". Under Deluxe King: Non-refundable ₦135,000 room only, BAR ₦150,000 room only, Bed & breakfast ₦168,000. Each shows the 3-night total with the taxes and service charge inside it broken out, and the cancellation policy in one line.
    - *Behind the scenes:* availability and prices come from the same rate and inventory data the front desk and channels use. Nothing is held yet.
-   - *Stage 1 note:* until the booking engine (Stage 4), the same booking is taken by phone at the desk (`front-desk-morning.md` step 6a) and the deposit is paid by transfer against the copied confirmation.
+   - *Stage 1 note:* until the booking engine (Stage 4), the same booking is taken by phone at the desk (`front-desk-morning.md` step 6a) and the deposit is paid by transfer against the copied confirmation. From brick 11b the desk's Take deposit shows a one-time Paystack account (or a card QR) with the fee shown before paying ("Paystack fee ₦2,000.00 · paid by the guest"); the deposit is Confirmed by Paystack seconds after the money lands. At check-out the balance can be paid the same way.
 
 2. **Details and deposit by card (21:14).**
    - *Does:* picks Deluxe King Bed & breakfast, enters name, email, phone (+44 7700 900123), ticks WhatsApp for messages, taps **Pay deposit ₦168,000.00**.

@@ -14,6 +14,7 @@ There's no Undo: the money is settled. A GM or the owner can **reverse a check-o
 
 ## Good to know
 - Check-out needs a connection.
+- With Paystack, the balance can be paid by **Card** (a QR the guest scans) or a one-time transfer account right in the sheet. Check-out waits while a Paystack payment is still waiting: "A ₦301,900.00 Paystack transfer is still waiting. Wait for it or stop waiting." Paystack payments need no confirmation.
 - A company without credit pays at check-out like anyone else (by transfer or POS), often on Folio B.
 
 ## Related

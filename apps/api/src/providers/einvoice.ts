@@ -1,4 +1,4 @@
-// E-invoicing sits behind an interface (decisions 0011 and 0034): NRS e-invoicing (MBS) through an
+// E-invoicing sits behind an interface (decisions 0011 and 0035): NRS e-invoicing (MBS) through an
 // accredited provider is an open question in docs/DOMAIN.md. Until one is chosen, invoices are
 // issued without a fiscal number and the no-op provider leaves them not submitted. A provider never
 // changes an invoice's content: it only returns what to set, once, in the e-invoice columns.

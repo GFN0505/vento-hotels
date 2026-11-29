@@ -145,13 +145,14 @@ CREATE TABLE "corporate_accounts" (
 	CONSTRAINT "corporate_accounts_billing_address" CHECK ("corporate_accounts"."billing_address" is null or char_length("corporate_accounts"."billing_address") <= 200)
 );
 --> statement-breakpoint
-ALTER TABLE "bank_accounts" ADD CONSTRAINT "bank_accounts_entity_id_id_unique" UNIQUE("entity_id","id");--> statement-breakpoint
 ALTER TABLE "payments" DROP CONSTRAINT "payments_shift";--> statement-breakpoint
+ALTER TABLE "stays" DROP CONSTRAINT "stays_room_nights_folio";--> statement-breakpoint
 ALTER TABLE "folios" ADD COLUMN "corporate_account_id" uuid;--> statement-breakpoint
 ALTER TABLE "payments" ADD COLUMN "invoice_id" uuid;--> statement-breakpoint
 ALTER TABLE "reservations" ADD COLUMN "corporate_account_id" uuid;--> statement-breakpoint
 ALTER TABLE "stays" ADD COLUMN "routing" "stay_routing" DEFAULT 'none' NOT NULL;--> statement-breakpoint
 ALTER TABLE "stays" ADD COLUMN "bill_to_account_id" uuid;--> statement-breakpoint
+ALTER TABLE "bank_accounts" ADD CONSTRAINT "bank_accounts_entity_id_id_unique" UNIQUE("entity_id","id");--> statement-breakpoint
 ALTER TABLE "city_ledger_invoices" ADD CONSTRAINT "city_ledger_invoices_organization_id_organizations_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organizations"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "city_ledger_invoices" ADD CONSTRAINT "city_ledger_invoices_device_id_devices_id_fk" FOREIGN KEY ("device_id") REFERENCES "public"."devices"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "city_ledger_invoices" ADD CONSTRAINT "city_ledger_invoices_entity_fk" FOREIGN KEY ("organization_id","entity_id") REFERENCES "public"."entities"("organization_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
@@ -199,7 +200,6 @@ ALTER TABLE "payments" ADD CONSTRAINT "payments_city_ledger" CHECK ("payments"."
 ALTER TABLE "payments" ADD CONSTRAINT "payments_shift" CHECK ("payments"."shift_id" is not null or ("payments"."method" = 'bank_transfer' and "payments"."direction" = 'out') or "payments"."method"::text = 'city_ledger');--> statement-breakpoint
 -- Brick 10's "Room nights to Folio B" becomes routing room_nights (spec: Company folios and routing).
 UPDATE "stays" SET "routing" = 'room_nights' WHERE "room_nights_folio" = 'B';--> statement-breakpoint
-ALTER TABLE "stays" DROP CONSTRAINT "stays_room_nights_folio";--> statement-breakpoint
 ALTER TABLE "stays" DROP COLUMN "room_nights_folio";--> statement-breakpoint
 -- An issued invoice is frozen (decision 0034): only its void columns are set, once, and its
 -- e-invoice columns, once; nothing is ever deleted. Its status follows voided_at (a check), so a

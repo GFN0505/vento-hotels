@@ -12,6 +12,8 @@ const apiTarget = process.env.VITE_API_PROXY ?? `http://localhost:${process.env.
 const proxy = {
   '/api': { target: apiTarget, changeOrigin: false },
   '/rpc': { target: apiTarget, changeOrigin: false },
+  // Paystack's webhook (brick 11b): PUBLIC_BASE_URL is the web origin, as for /api and /rpc.
+  '/webhooks': { target: apiTarget, changeOrigin: false },
 }
 
 export default defineConfig({

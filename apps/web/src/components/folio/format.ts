@@ -16,7 +16,8 @@ import {
 export const naira = (amount: string) => formatMoney({ amount, currency: 'NGN' })
 
 // The tender a payment line can be: naira cash, foreign cash, a transfer or POS.
-export type TenderKey = 'cash' | `cash_${FxCurrency}` | 'bank_transfer' | 'pos_terminal'
+// 'card' is Paystack's card link (brick 11b), offered only when the company has Paystack.
+export type TenderKey = 'cash' | `cash_${FxCurrency}` | 'bank_transfer' | 'pos_terminal' | 'card'
 
 export const TENDER_LABELS: Record<TenderKey, string> = {
   cash: 'Cash ₦',
@@ -25,6 +26,7 @@ export const TENDER_LABELS: Record<TenderKey, string> = {
   cash_EUR: 'Cash €',
   bank_transfer: 'Bank transfer',
   pos_terminal: 'POS terminal',
+  card: 'Card',
 }
 
 const SHORT: Record<TenderKey, string> = {
@@ -34,18 +36,53 @@ const SHORT: Record<TenderKey, string> = {
   cash_EUR: '€ cash',
   bank_transfer: 'transfer',
   pos_terminal: 'POS',
+  card: 'card',
 }
 
-export function tendersOf(options: PaymentOptions): TenderKey[] {
+export function tendersOf(options: PaymentOptions, online = true): TenderKey[] {
   const keys: TenderKey[] = []
   if (options.cash.on) {
     keys.push('cash')
     for (const currency of options.cash.foreign) keys.push(`cash_${currency}`)
   }
   if (options.transfer.on) keys.push('bank_transfer')
+  // Card through Paystack sits beside the POS terminal, which stays for guests who tap a card.
+  if (paystackUsable(options, online)) keys.push('card')
   if (options.pos.on && options.pos.terminals.length) keys.push('pos_terminal')
   return keys
 }
+
+// Paystack is offered: the company is connected, it's allowed here, and the desk is online.
+export const paystackUsable = (options: PaymentOptions | undefined, online: boolean) =>
+  Boolean(online && options?.paystack && !options.paystack.blocked)
+
+// Where a Card line goes when Paystack can't take it (offline, or Paystack not answering): the POS
+// terminal when the hotel has one, else a bank transfer with its reference, else cash.
+export function cardFallback(options: PaymentOptions | undefined): Pick<Line, 'tender' | 'manual'> {
+  if (options?.pos.on && options.pos.terminals.length)
+    return { tender: 'pos_terminal', manual: true }
+  if (options?.transfer.on) return { tender: 'bank_transfer', manual: true }
+  return { tender: 'cash', manual: true }
+}
+
+// Lines with any Card line moved to its fallback: what the desk keeps once it goes offline.
+export function withoutCard<T extends Pick<Line, 'tender' | 'manual'>>(
+  lines: readonly T[],
+  options: PaymentOptions | undefined,
+): T[] {
+  return lines.map((line) =>
+    line.tender === 'card' ? { ...line, ...cardFallback(options), reference: '' } : line,
+  )
+}
+
+// A line Paystack takes: Card, or Bank transfer unless the guest already transferred the old way.
+export const isPaystackLine = (
+  line: Pick<Line, 'tender' | 'manual'>,
+  options: PaymentOptions | undefined,
+  online: boolean,
+) =>
+  paystackUsable(options, online) &&
+  (line.tender === 'card' || (line.tender === 'bank_transfer' && !line.manual))
 
 export const currencyOf = (key: TenderKey): 'NGN' | FxCurrency =>
   key.startsWith('cash_') ? (key.slice(5) as FxCurrency) : 'NGN'
@@ -60,6 +97,8 @@ export type Line = {
   sender: string
   market: boolean
   marketReason: string
+  // A bank transfer the guest already made to the hotel's account: brick 10's reference form.
+  manual?: boolean
 }
 
 const isAmount = (value: string) => /^\d{1,12}(\.\d{1,2})?$/.test(value.replace(/,/g, '').trim())
@@ -153,7 +192,9 @@ export function paymentLine(payment: PaymentView): string {
         : `Cash ${tenderAmount(payment.amount, payment.currency)}`
       : payment.method === 'pos_terminal'
         ? `POS terminal · ${payment.terminalLabel ?? ''}${payment.reference ? ` · RRN ${payment.reference}` : ''}`
-        : `Transfer${payment.reference ? ` · Ref ${payment.reference}` : ''}`
+        : payment.paystack
+          ? payment.paystack.words
+          : `Transfer${payment.reference ? ` · Ref ${payment.reference}` : ''}`
   const out = payment.direction === 'out' ? 'Refund' : 'Payment'
   return [
     `${out} · ${how}`,

@@ -85,6 +85,8 @@ The audit events carry `exception` and `liveProperty`; brick 16 builds the repor
 - "Match undone · City ledger receipt · Acme Energy Ltd · ₦540,000.00 · Zenith ••••4471 · 24 Nov · Kunle Ade · Reason: wrong company" (the 8-second Undo isn't one).
 - "Check-out reversed · … · invoice KHL-000119 voided".
 - Settlements within the limit, invoices, receipts and prints aren't exceptions; overdue balances are the City ledger ageing report (brick 15).
+### Paystack (brick 11b)
+- Setup changed: "Paystack key changed · Kora Hospitality Ltd · Kunle Ade · 09:14" (`paystack.key_changed` with `exception: 'setup_changed'`); connect, change key and disconnect also email her at once. Cash collected includes "Paystack ₦…"; automatic Paystack settlements and fee differences aren't exceptions.
 
 ## What can go wrong
 - **Report not sent:** if night audit hasn't finished at a property by the send time, she gets "Kora Victoria Island: night audit for 25 Nov not closed yet. Report will follow when it is." She never gets a report with half the numbers.
