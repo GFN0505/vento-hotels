@@ -104,7 +104,7 @@ Covered by round 4 of the design prompt (screens 24–29).
 | Screen | Status | Stage | Notes |
 |---|---|---|---|
 | Finance screens | designed #15 | 5 | |
-| **Payment matching queue** | designed #34 | 1 | Unmatched transfers and POS settlements; needed from stage 1 |
+| **Payment matching queue** | built (Stage 1 brick 11) | 1 | Cash › Matching: statement and terminal report import, automatic matching, suggestions, set aside, ageing; the Matching card on Settings › Payments |
 | City ledger invoices and credit notes | designed #45 | 5 | May need an e-invoice reference and QR code |
 | Chart of accounts and manual journal | pattern | 5 | |
 | Expenses, supplier bills and payments | designed #45 | 5 | |
@@ -162,7 +162,7 @@ Design these now, but expect a revision when the trigger happens.
 |---|---|---|
 | Rates grid, channel status, OTA conflict alert (#8) | Channel-manager provider chosen | Mapping, error types and what restrictions the provider supports |
 | Folio, invoices, receipts (#7, #21) | FIRS e-invoicing rules confirmed | Invoice reference number, QR code, rules on cancelling issued invoices |
-| Payments, payment matching, shift close (#7, #15) | POS terminal providers and foreign-currency settlement decided | Reference fields, statement import vs live matching, USD at the desk or not |
+| Payments, payment matching, shift close (#7, #15) | POS terminal providers and foreign-currency settlement decided | Reference fields, USD at the desk or not; statement import vs live matching decided: import (owner, 29 Nov 2026, brick 11) |
 | Check-in and registration card (#6, #21) | Legal guest registration fields verified | Fields and wording |
 | Printed receipts and kitchen tickets (#21) | Printers certified, print bridge decided | Layout widths, printing settings screen |
 | Check-in key step (#6) | Key-card integration after v1 | "Encode key" instead of "record key issued" |

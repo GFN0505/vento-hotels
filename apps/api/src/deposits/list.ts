@@ -23,6 +23,7 @@ type Row = {
   age: number
   method: 'cash' | 'bank_transfer' | 'pos_terminal' | null
   not_confirmed: boolean
+  matched: boolean
 }
 
 type Stats = {
@@ -68,7 +69,10 @@ export async function listDeposits(
         exists (select 1 from payments p where p.folio_id = c.folio_id and p.method = 'bank_transfer'
           and p.direction = 'in' and p.reverses_id is null
           and not exists (select 1 from payment_confirmations x where x.payment_id = p.id)
-          and not exists (select 1 from payments v where v.reverses_id = p.id)) as not_confirmed
+          and not exists (select 1 from payment_matches m where m.payment_id = p.id and m.unmatched_at is null)
+          and not exists (select 1 from payments v where v.reverses_id = p.id)) as not_confirmed,
+        exists (select 1 from payments p join payment_matches m on m.payment_id = p.id and m.unmatched_at is null
+          where p.folio_id = c.folio_id) as matched
       from credit c
       join reservations r on r.id = c.reservation_id
       join stays s on s.id = c.stay_id
@@ -96,7 +100,7 @@ export async function listDeposits(
     endedOn: row.ended_on,
     held: toAmount(row.held),
     paidBy: row.method
-      ? `${METHOD[row.method]}${row.not_confirmed ? ' · not confirmed' : ''}`
+      ? `${METHOD[row.method]}${row.not_confirmed ? ' · not confirmed' : row.matched ? ' · matched' : ''}`
       : 'Moved from another folio',
     notConfirmed: row.not_confirmed,
     ageDays: row.age,

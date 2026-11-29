@@ -7,7 +7,8 @@
 // reservations at Kora Victoria Island and 20 at Kora Ikeja GRA; rooms assigned for the coming week,
 // room statuses and rooms out of order (brick 7); guests in house with registrations and ID photos,
 // a reversed check-in and the early check-ins of the day (brick 8); cash drawers and cashier shifts
-// (brick 9); a pending
+// (brick 9); folios and payments (brick 10); bank statements and a terminal report imported and
+// matched (brick 11); a pending
 // invite; and one permission change with its reason. Used for local development, browser tests and sales demos. Everything here is
 // made up.
 import { createHash, randomBytes } from 'node:crypto'
@@ -18,6 +19,7 @@ import { type Actor, recordAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { accounts, invitations, members, organizations, users } from '../db/schema/auth.ts'
 import { permissionOverrides } from '../db/schema/governance.ts'
+import { matchingSettings } from '../db/schema/matching.ts'
 import {
   devices,
   entities,
@@ -33,6 +35,7 @@ import { seedChanges } from './changes.ts'
 import { seedFinance } from './finance.ts'
 import { type PendingFile, seedFrontDesk, writeIdPhotos } from './front-desk.ts'
 import { seedLogo } from './logo.ts'
+import { seedMatching } from './matching.ts'
 import { seedRates } from './rates.ts'
 import { accessFor, seedReservations } from './reservations.ts'
 import { seedRooms } from './rooms.ts'
@@ -171,6 +174,8 @@ export type SeedResult =
       people: { name: string; email: string; role: MemberRole; pin: string }[]
       // Bookings to try today, with their numbers (brick 6).
       tryToday: string[]
+      // The seed's business date D (the statement file to upload is dated from it).
+      businessDate: string
     }
   | { status: 'exists'; organizationId: string }
 
@@ -225,6 +230,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         // 16 Nov 2026), so room changes ask for a reason in the demo.
         liveSince: addDays(businessDate, -LIVE_DAYS_AGO),
       })
+      await tx.insert(matchingSettings).values({ organizationId, propertyId: hotelIds[key] })
     }
 
     const seeded: {
@@ -483,13 +489,22 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       },
     })
 
+    // Statements imported and matched (stage-1-payment-matching.md).
+    const onMatching = await seedMatching(tx, {
+      organizationId,
+      businessDate,
+      vi: hotelIds.vi,
+      kunle: await accessFor(tx, booking, who('kunle')),
+    })
+
     return {
       status: 'seeded' as const,
       organizationId,
       viId: hotelIds.vi,
       ownerMemberId: owner.memberId,
       people: seeded.map(({ name, email, role, pin }) => ({ name, email, role, pin })),
-      tryToday: [...tryToday, ...onTheChart, ...atTheDesk.tryToday, ...onTheDesk],
+      tryToday: [...tryToday, ...onTheChart, ...atTheDesk.tryToday, ...onTheDesk, ...onMatching],
+      businessDate,
       files,
     }
   })
@@ -507,5 +522,6 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
     organizationId: result.organizationId,
     people: result.people,
     tryToday: result.tryToday,
+    businessDate: result.businessDate,
   }
 }

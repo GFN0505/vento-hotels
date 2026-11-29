@@ -63,6 +63,7 @@ import {
 import { folioFor, liveOf, requireOpenFolio, requireOpenStay } from '../folios/post.ts'
 import { paymentViews } from '../folios/views.ts'
 import { writePaymentPosting } from '../folios/write.ts'
+import { matchAfterPayments } from '../matching/run.ts'
 import type { Access } from '../tenancy/access.ts'
 
 type Line = z.output<typeof paymentLineSchema>
@@ -431,6 +432,9 @@ export async function takePayment(
       }
     },
   )
+  // Brick 11: after commit, a transfer or card payment whose line is already imported is matched
+  // (offline syncs too). Never fails the payment.
+  await matchAfterPayments(db, access, result.paymentIds)
   const views = await paymentViews(db, result.paymentIds)
   const [balance] = await db
     .select({ balance: sql<string>`coalesce(sum(${folioPostings.gross}), 0)::numeric(14,2)::text` })

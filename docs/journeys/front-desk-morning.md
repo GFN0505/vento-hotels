@@ -83,9 +83,9 @@
 
 9. **Transfer payment and deposit.**
    - *Does:* Mr Okoro transfers the stay ₦249,900.00* plus a ₦50,000.00 deposit for extras, ₦299,900.00* in one transfer. She picks "Bank transfer", enters his bank and the session reference `100004251125104131234567`, then issues keys for 302.
-   - *Sees:* stay balance ₦0.00, ₦50,000.00 in credit, and "Transfer ₦299,900.00 · awaiting bank match".
+   - *Sees:* stay balance ₦0.00, ₦50,000.00 in credit, and "Transfer ₦299,900.00 · Not confirmed".
    - *Behind the scenes:* `bank_transfer` payment with reference, unmatched until it appears in the payment matching queue (#34). Walk-in time on the clock: 58 seconds from W to the toast (recorded as `durationSeconds` on `stay.checked_in`), plus the wait for Tunde.
-   - *Stage 1 (brick 10):* she picks Bank transfer on the walk-in's Payment card, ₦299,900.00*, the session reference; the walk-in checks in with the payment on her shift in the same transaction; ₦50,000.00 sits as credit for extras. `payment.taken` (Not confirmed until Tunde confirms it or brick 11 matches it); no key is recorded (after v1). Without a payment, Pay later needs a reason and is in the owner's report.
+   - *Stage 1 (brick 10):* she picks Bank transfer on the walk-in's Payment card, ₦299,900.00*, the session reference; the walk-in checks in with the payment on her shift in the same transaction; ₦50,000.00 sits as credit for extras. `payment.taken` (Not confirmed until Tunde confirms it or brick 11 matches it); no key is recorded (after v1). *Behind the scenes (brick 11):* Kunle's next statement import matches it by its reference and confirms it; until then Tunde can confirm it by hand. Without a payment, Pay later needs a reason and is in the owner's report.
 
 10a. **11:10 502 is clean.**
    - *Does:* Blessing calls; Chiamaka clicks 502 → Mark clean.
@@ -122,7 +122,8 @@
 - **Booking for a sold-out night:** the type shows 0 and "Sold out 11 Dec"; if two agents book the last room at once, the second sees "Deluxe King was just sold for 11 Dec" with what is still free, and nothing is saved.
 - **Approver not at the desk:** she sends it to Tunde's inbox; Review shows "Waiting for Tunde Bello · expires 11:06"; he approves from his phone with his PIN and she books. If he doesn't answer in 30 minutes it expires and she asks again or lowers it. The room isn't held while she waits.
 - **Internet down:** walk-ins are disabled with "Walk-ins need a connection to check live availability"; check-in of an arrival already in a room works (the typed numbers and the ID photo are kept encrypted on the PC) and shows "Will sync" until it goes through. Cash and POS-terminal payments come with brick 10.
-- **Transfer not yet in the bank:** the payment stays "Not confirmed" (brick 11's matching queue confirms it later); a guest can check in on it but not check out until Tunde confirms it from his phone (owner, 28 Nov 2026).
+- **Transfer not yet in the bank:** Not confirmed until the statement import matches it, or Tunde confirms it; the guest can check in on it but not check out before (owner, 28 Nov 2026).
+- **Transfer recorded for the wrong amount:** never matched; Chiamaka voids and re-records it while her shift is open (after that it ages and is in the owner's report).
 - **Same RRN typed twice:** "Reference 412038877195 was already recorded on VI-2611-0455 (₦183,750.00, 24 Nov). Check the receipt." Nothing is saved.
 - **A charge on the wrong room:** Undo within 8 seconds; after that Void with a reason (her own postings; anyone else's needs Tunde). A payment is voided only while her shift is open; after the count it's a refund.
 - **Refund above her limit:** "₦25,000.00 is over your ₦20,000.00 refund limit. A manager can approve it here." Tunde types his PIN or approves from his inbox.
@@ -158,6 +159,7 @@
 - An approval is used once and only for the stay it was given for; a request to Tunde's inbox is approved from his phone and the booking completes (`apps/api/src/approvals/*.test.ts`, `apps/web/e2e/approvals.spec.ts`).
 - Extending locks the new night, keeps the booked nights' prices and prices the new one at today's rate; a late cancellation records the first-night penalty; a waiver is refused for front desk alone and succeeds with Tunde's PIN, with both names in the audit event (`apps/api/src/reservations/change/*.test.ts`, `apps/web/e2e/modify-cancel.spec.ts`).
 - Transfer payment requires a reference and appears in the matching queue (brick 11); a reference is used once in the group; check-out waits for a manager's confirmation, never the taker's (`apps/api/src/folios/folios.test.ts`, `apps/web/e2e/check-out.spec.ts`).
+- A transfer whose reference is on the imported statement is matched and passes check-out without a manager; nobody matches their own; a matched payment can't be voided (`apps/api/src/matching/*.test.ts`, `apps/web/e2e/matching.spec.ts`).
 - A charge stores its tax lines (net + lines + rounding = gross), Undo within 8 seconds, void with a reason, moves to Folio B; postings and payments can't be updated or deleted; a split of US$ cash and POS gives change in naira; a refund above ₦20,000.00 needs Tunde; Deposits held, penalties posted from deposits and forfeits; the shift's expected includes the payments (`apps/api/src/folios/*.test.ts`, `apps/api/src/deposits/*.test.ts`, `apps/web/e2e/folio.spec.ts`).
 - Check-in of a Ghanaian guest shows the foreign national fields; the passport number is masked in the UI and never returned in plain text.
 - Routing sends the room charge to the Acme folio and extras to the guest folio; no room charge exists before night audit.

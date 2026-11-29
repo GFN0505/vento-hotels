@@ -106,3 +106,16 @@ Polish-level review findings, batched for one "polish pass" brick near the end o
 - `Number(amount)` presence checks in `payment-lines.tsx` should use `dec()`.
 - `folios.get` and `payments.options` are kept in saved data through a PIN lock (guest and transfer sender names on a shared PC); confirm against decision 0029 or drop them on lock.
 - Deposits held lists rows where the design (#34) shows a table.
+
+## Payment matching (brick 11)
+- The file purge runs once a day, so an uploaded file and its rows' raw cells can live about 48 hours; run it hourly or purge by `createdAt` + 24 hours. `import_rows.normalized` keeps the narration (sender names) after the purge; clear or trim it too, or confirm the lines are the record.
+- An automatic match after a payment records the triggering cashier as the actor; consider a system actor, and match only the new payment rather than re-running the whole account.
+- `createImport` stores the file before the job row is inserted, with no clean-up if the insert fails.
+- `.xlsx` numbers with float noise (e.g. `1250.5049999999999`) fail `parseAmount` as "more than 2 decimals"; round values with 15+ significant digits read from `.xlsx` cells.
+- The match sheet's search isn't debounced (a request per keystroke).
+- Matching the last row of page n > 1 leaves an empty page; step back a page.
+- Set aside's terminal and day select has no error or empty state.
+- Confirm the 7 MB body limit on the two import routes and the ID upload fires before authentication on all three paths.
+- The race test runs 8 rounds (the spec asks for 200).
+- The 30-minute "amount and time · another terminal" suggestion has no test or seed case.
+- No ui-designer render pass of the matching screens in dark mode and at 375px beyond the accessibility scans.

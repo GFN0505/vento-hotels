@@ -30,6 +30,23 @@ import * as governance from './governance/service.ts'
 import { uploadIdDocument, viewIdDocument } from './guests/registration/documents.ts'
 import { ruleSetFor } from './guests/registration/rules.ts'
 import * as registrations from './guests/registration/service.ts'
+import { applyImport } from './imports/apply.ts'
+import { createImport, importSources, saveMapping } from './imports/create.ts'
+import { getImport, importErrors, listImports } from './imports/read.ts'
+import { undoImport } from './imports/undo.ts'
+import { agedUnmatched } from './matching/aged.ts'
+import { matchPayment } from './matching/match.ts'
+import {
+  candidates,
+  listLines,
+  listMatched,
+  listPayments,
+  matchingSummary,
+} from './matching/read.ts'
+import { listSetAside } from './matching/read-set-asides.ts'
+import { bringBack, setAsideLine, settlementOptions } from './matching/set-aside.ts'
+import { getMatchingSettings, updateMatchingSettings } from './matching/settings.ts'
+import { undoMatch, unmatch } from './matching/unmatch.ts'
 import { noteOrganization } from './observability/request-context.ts'
 import { confirmTransfer } from './payments/confirm.ts'
 import { paymentOptions } from './payments/options.ts'
@@ -790,6 +807,93 @@ export const router = base.router({
     ),
     forfeit: inOrganization.deposits.forfeit.handler(({ context, input }) =>
       forfeitDeposit(context.db, context.access, input),
+    ),
+  },
+  matching: {
+    summary: inOrganization.matching.summary.handler(({ context, input }) =>
+      matchingSummary(context.db, context.access, input),
+    ),
+    lines: {
+      list: inOrganization.matching.lines.list.handler(({ context, input }) =>
+        listLines(context.db, context.access, input),
+      ),
+    },
+    payments: {
+      list: inOrganization.matching.payments.list.handler(({ context, input }) =>
+        listPayments(context.db, context.access, input),
+      ),
+    },
+    candidates: inOrganization.matching.candidates.handler(({ context, input }) =>
+      candidates(context.db, context.access, input),
+    ),
+    settlements: inOrganization.matching.settlements.handler(({ context, input }) =>
+      settlementOptions(context.db, context.access, input),
+    ),
+    matched: {
+      list: inOrganization.matching.matched.list.handler(({ context, input }) =>
+        listMatched(context.db, context.access, input),
+      ),
+    },
+    setAside: {
+      list: inOrganization.matching.setAside.list.handler(({ context, input }) =>
+        listSetAside(context.db, context.access, input),
+      ),
+    },
+    imports: {
+      list: inOrganization.matching.imports.list.handler(({ context, input }) =>
+        listImports(context.db, context.access, input),
+      ),
+    },
+    match: inOrganization.matching.match.handler(({ context, input }) =>
+      matchPayment(context.db, context.access, input),
+    ),
+    undo: inOrganization.matching.undo.handler(({ context, input }) =>
+      undoMatch(context.db, context.access, input),
+    ),
+    unmatch: inOrganization.matching.unmatch.handler(({ context, input }) =>
+      unmatch(context.db, context.access, input),
+    ),
+    setAsideLine: inOrganization.matching.setAsideLine.handler(({ context, input }) =>
+      setAsideLine(context.db, context.access, input),
+    ),
+    bringBack: inOrganization.matching.bringBack.handler(({ context, input }) =>
+      bringBack(context.db, context.access, input),
+    ),
+    aged: inOrganization.matching.aged.handler(({ context, input }) =>
+      agedUnmatched(context.db, context.access, input),
+    ),
+  },
+  imports: {
+    statement: {
+      sources: inOrganization.imports.statement.sources.handler(({ context, input }) =>
+        importSources(context.db, context.access, input),
+      ),
+      create: inOrganization.imports.statement.create.handler(({ context, input }) =>
+        createImport(context.db, context.access, context.privateStorage, input),
+      ),
+      mapping: inOrganization.imports.statement.mapping.handler(({ context, input }) =>
+        saveMapping(context.db, context.access, input),
+      ),
+    },
+    get: inOrganization.imports.get.handler(({ context, input }) =>
+      getImport(context.db, context.access, input),
+    ),
+    errors: inOrganization.imports.errors.handler(({ context, input }) =>
+      importErrors(context.db, context.access, input),
+    ),
+    apply: inOrganization.imports.apply.handler(({ context, input }) =>
+      applyImport(context.db, context.access, input),
+    ),
+    undo: inOrganization.imports.undo.handler(({ context, input }) =>
+      undoImport(context.db, context.access, input),
+    ),
+  },
+  matchingSettings: {
+    get: inOrganization.matchingSettings.get.handler(({ context, input }) =>
+      getMatchingSettings(context.db, context.access, input),
+    ),
+    update: inOrganization.matchingSettings.update.handler(({ context, input }) =>
+      updateMatchingSettings(context.db, context.access, input),
     ),
   },
   checkOut: {

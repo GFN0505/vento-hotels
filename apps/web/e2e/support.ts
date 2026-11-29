@@ -179,6 +179,29 @@ export function seedDemoGroup(tag: string, password: string): string {
   return domain
 }
 
+// The statement the demo seed writes for the owner to upload (brick 11), dated from the seed's
+// business date: today in Lagos (apps/api/src/seed/statements.ts, fixtureName).
+export function seededStatement(): string {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(new Date())
+  const [year, month, day] = today.split('-')
+  const months = [
+    'jan',
+    'feb',
+    'mar',
+    'apr',
+    'may',
+    'jun',
+    'jul',
+    'aug',
+    'sep',
+    'oct',
+    'nov',
+    'dec',
+  ]
+  const name = `zenith-4471-${Number(day)}-${months[Number(month) - 1]}-${year}.xlsx`
+  return fileURLToPath(new URL(`../../api/src/seed/files/${name}`, import.meta.url))
+}
+
 // Picks an option in a Combobox (components/ui/combobox.tsx) by typing part of it, as people do.
 export async function choose(scope: Page | Locator, label: string, option: string) {
   const box = scope.getByRole('combobox', { name: label, exact: true })

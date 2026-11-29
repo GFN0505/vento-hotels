@@ -73,6 +73,12 @@ The report gains these lines, each with names and amounts, on the business date 
 - "Check-out reversed · Room 405 · Kwame Asante · checked out 07:40 by Chiamaka Eze, reversed 08:05 by Tunde Bello · Reason: wrong guest".
 The audit events carry `exception` and `liveProperty`; brick 16 builds the report from them.
 
+### Matching exceptions (brick 11)
+- "Unmatched payment · Bank line not matched · Zenith ••••4471 · ₦92,000.00 from A.B. TRADING · 22 Nov · 3 days" and, on the desk side, "Unmatched payment · Transfer ₦450,000.00 · ref 100004…1235 · Kwame Asante · Room 405 · taken by Chiamaka Eze 24 Nov · not matched for 3 days": derived from the matching state (`matching.aged`), not from an audit event.
+- "Set aside as other income · ₦71,050.00 · Moniepoint · Calabash · 24 Nov · Tunde Bello · Reason: bar sale on the Calabash terminal before the POS module"; automatic terminal settlements aren't listed.
+- "Match undone · ₦150,000.00 transfer · Ngozi Okafor's deposit · matched automatically 25 Nov, unmatched by Kunle Ade · Reason: wrong account".
+- Tapping one opens Cash › Matching at that hotel.
+
 ## What can go wrong
 - **Report not sent:** if night audit hasn't finished at a property by the send time, she gets "Kora Victoria Island: night audit for 25 Nov not closed yet. Report will follow when it is." She never gets a report with half the numbers.
 - **WhatsApp delivery failed:** email still arrives; the failure shows in the message log (#43) and to the GM.

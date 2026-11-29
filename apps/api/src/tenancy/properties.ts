@@ -18,6 +18,7 @@ import { and, eq, ne, sql } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
 import { createFirstDrawer } from '../cash/drawers/service.ts'
 import { isUniqueViolation } from '../db/errors.ts'
+import { matchingSettings } from '../db/schema/matching.ts'
 import { reservations } from '../db/schema/reservations.ts'
 import { entities, memberProperties, properties } from '../db/schema/tenancy.ts'
 import { type Access, can, propertyScope, requirePermission } from './access.ts'
@@ -167,6 +168,10 @@ export async function createProperty(
           businessDate,
         })
         .returning({ checkInTime: properties.checkInTime, checkOutTime: properties.checkOutTime })
+      // Payment matching's defaults (±2 days, 0.50%, flag after 2 days; brick 11).
+      await tx
+        .insert(matchingSettings)
+        .values({ organizationId: access.organizationId, propertyId: id })
       const eventId = newId()
       await recordAudit(tx, access, {
         id: eventId,

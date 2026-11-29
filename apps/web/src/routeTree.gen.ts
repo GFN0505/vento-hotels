@@ -29,6 +29,7 @@ import { Route as AppWalkInRouteImport } from './routes/_app/walk-in'
 import { Route as JoinTokenRouteImport } from './routes/join.$token'
 import { Route as AppCashIndexRouteImport } from './routes/_app/cash/index'
 import { Route as AppCashDepositsRouteImport } from './routes/_app/cash/deposits'
+import { Route as AppCashMatchingRouteImport } from './routes/_app/cash/matching'
 import { Route as AppCashShiftsRouteImport } from './routes/_app/cash/shifts'
 import { Route as AppFolioStayIdRouteImport } from './routes/_app/folio.$stayId'
 import { Route as AppRatesIndexRouteImport } from './routes/_app/rates/index'
@@ -148,6 +149,11 @@ const AppCashDepositsRoute = AppCashDepositsRouteImport.update({
   path: '/deposits',
   getParentRoute: () => AppCashRoute,
 } as any)
+const AppCashMatchingRoute = AppCashMatchingRouteImport.update({
+  id: '/matching',
+  path: '/matching',
+  getParentRoute: () => AppCashRoute,
+} as any)
 const AppCashShiftsRoute = AppCashShiftsRouteImport.update({
   id: '/shifts',
   path: '/shifts',
@@ -264,6 +270,7 @@ export interface FileRoutesByFullPath {
   '/walk-in': typeof AppWalkInRoute
   '/join/$token': typeof JoinTokenRoute
   '/cash/deposits': typeof AppCashDepositsRoute
+  '/cash/matching': typeof AppCashMatchingRoute
   '/cash/shifts': typeof AppCashShiftsRoute
   '/folio/$stayId': typeof AppFolioStayIdRoute
   '/rates/calendar': typeof AppRatesCalendarRoute
@@ -300,6 +307,7 @@ export interface FileRoutesByTo {
   '/join/$token': typeof JoinTokenRoute
   '/': typeof AppIndexRoute
   '/cash/deposits': typeof AppCashDepositsRoute
+  '/cash/matching': typeof AppCashMatchingRoute
   '/cash/shifts': typeof AppCashShiftsRoute
   '/folio/$stayId': typeof AppFolioStayIdRoute
   '/rates/calendar': typeof AppRatesCalendarRoute
@@ -342,6 +350,7 @@ export interface FileRoutesById {
   '/join/$token': typeof JoinTokenRoute
   '/_app/': typeof AppIndexRoute
   '/_app/cash/deposits': typeof AppCashDepositsRoute
+  '/_app/cash/matching': typeof AppCashMatchingRoute
   '/_app/cash/shifts': typeof AppCashShiftsRoute
   '/_app/folio/$stayId': typeof AppFolioStayIdRoute
   '/_app/rates/calendar': typeof AppRatesCalendarRoute
@@ -384,6 +393,7 @@ export interface FileRouteTypes {
     | '/walk-in'
     | '/join/$token'
     | '/cash/deposits'
+    | '/cash/matching'
     | '/cash/shifts'
     | '/folio/$stayId'
     | '/rates/calendar'
@@ -420,6 +430,7 @@ export interface FileRouteTypes {
     | '/join/$token'
     | '/'
     | '/cash/deposits'
+    | '/cash/matching'
     | '/cash/shifts'
     | '/folio/$stayId'
     | '/rates/calendar'
@@ -461,6 +472,7 @@ export interface FileRouteTypes {
     | '/join/$token'
     | '/_app/'
     | '/_app/cash/deposits'
+    | '/_app/cash/matching'
     | '/_app/cash/shifts'
     | '/_app/folio/$stayId'
     | '/_app/rates/calendar'
@@ -636,6 +648,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCashDepositsRouteImport
       parentRoute: typeof AppCashRoute
     }
+    '/_app/cash/matching': {
+      id: '/_app/cash/matching'
+      path: '/matching'
+      fullPath: '/cash/matching'
+      preLoaderRoute: typeof AppCashMatchingRouteImport
+      parentRoute: typeof AppCashRoute
+    }
     '/_app/cash/shifts': {
       id: '/_app/cash/shifts'
       path: '/shifts'
@@ -774,12 +793,14 @@ declare module '@tanstack/react-router' {
 
 interface AppCashRouteChildren {
   AppCashDepositsRoute: typeof AppCashDepositsRoute
+  AppCashMatchingRoute: typeof AppCashMatchingRoute
   AppCashShiftsRoute: typeof AppCashShiftsRoute
   AppCashIndexRoute: typeof AppCashIndexRoute
 }
 
 const AppCashRouteChildren: AppCashRouteChildren = {
   AppCashDepositsRoute: AppCashDepositsRoute,
+  AppCashMatchingRoute: AppCashMatchingRoute,
   AppCashShiftsRoute: AppCashShiftsRoute,
   AppCashIndexRoute: AppCashIndexRoute,
 }

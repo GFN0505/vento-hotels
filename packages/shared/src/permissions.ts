@@ -44,6 +44,9 @@ export const PERMISSIONS = {
   'payment.take': { label: 'Take a payment or deposit' },
   // Never a transfer you took yourself (spec question 1).
   'payment.confirm_transfer': { label: 'Confirm a transfer was received' },
+  // Matching queue (brick 11): import statements, match, unmatch and set aside lines. Never a
+  // payment you took; importing needs a personal sign-in.
+  'payment.match': { label: 'Import statements and match payments' },
   'stay.check_out': { label: 'Check out a guest' },
   'stay.check_out_reverse': { label: 'Reverse a check-out (same business date)' },
   // Needs a personal sign-in, never a PIN session.
@@ -108,6 +111,7 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
       'folio.post',
       'payment.take',
       'payment.confirm_transfer',
+      'payment.match',
       'deposit.forfeit',
       'folio.void_own_same_day',
       'folio.void_same_day',
@@ -204,6 +208,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'folio.post': yes,
     'payment.take': yes,
     'payment.confirm_transfer': yes,
+    'payment.match': yes,
     'deposit.forfeit': yes,
     'folio.void_own_same_day': yes,
     'folio.void_same_day': yes,
@@ -255,6 +260,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'folio.post': yes,
     'payment.take': yes,
     'payment.confirm_transfer': yes,
+    'payment.match': yes,
     'deposit.forfeit': yes,
     'folio.void_own_same_day': yes,
     'folio.void_same_day': yes,

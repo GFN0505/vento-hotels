@@ -49,16 +49,23 @@ export function createApp(deps: AppDeps) {
 
   // No API call needs more than this; bigger bodies are refused before any work is done. An ID
   // photo or scan (5 MB, base64) is the one exception.
-  const ID_UPLOAD = '/rpc/registrations/uploadIdDocument'
-  app.use(
-    ID_UPLOAD,
-    bodyLimit({
-      maxSize: 7 * 1024 * 1024 + 64 * 1024,
-      onError: (c) => c.json({ message: 'That file is over 5 MB.' }, 413),
-    }),
-  )
+  // Brick 11's statement files (5 MB, base64) are the others.
+  const UPLOADS = new Set([
+    '/rpc/registrations/uploadIdDocument',
+    '/rpc/imports/statement/create',
+    '/rpc/imports/statement/mapping',
+  ])
+  for (const path of UPLOADS) {
+    app.use(
+      path,
+      bodyLimit({
+        maxSize: 7 * 1024 * 1024 + 64 * 1024,
+        onError: (c) => c.json({ message: 'That file is over 5 MB.' }, 413),
+      }),
+    )
+  }
   app.use('/rpc/*', async (c, next) => {
-    if (c.req.path === ID_UPLOAD) return next()
+    if (UPLOADS.has(c.req.path)) return next()
     return bodyLimit({
       maxSize: 1024 * 1024,
       onError: (ctx) => ctx.json({ message: 'That request is too large' }, 413),

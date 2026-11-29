@@ -9,6 +9,9 @@ Every customer arrives from another PMS or from spreadsheets. Import is how stag
 
 Known PMS export formats (Opera, eZee, Hotelogix and others) are an open question in `docs/DOMAIN.md`. Start with our own templates; a PMS format is later a **mapper** that turns that export into our template rows, never a separate apply path.
 
+## Built so far
+Brick 11 (payment matching) built the lifecycle with the first two kinds, **`bank_statement`** (per bank account) and **`terminal_report`** (per POS provider), in `apps/api/src/imports/` (create, columns, preview, apply, undo, read and the daily file purge; CSV and `.xlsx` read with no dependency: `csv.ts`, `xlsx.ts`, `zip.ts`) with the kinds' validation in `apps/api/src/matching/statements.ts`. Those two kinds have no fixed template: a **column mapping** is asked once per account or provider and remembered (`statement_mappings`), then asked again when a file's headers differ; only mapped cells are kept in `import_rows.raw`, and a card number column is never offered. Apply runs in the request in one transaction with batches of 500 and is idempotent on the job's status; brick 17 adds the other kinds and moves large files to pg-boss. Lines are deduplicated by fingerprint across files.
+
 ## Architecture
 ```
 packages/shared/src/imports/

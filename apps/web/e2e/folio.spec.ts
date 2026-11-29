@@ -48,6 +48,8 @@ test('posts a charge and undoes it, takes a POS payment, refuses an RRN used twi
   await expect(page.getByText(/^₦8,000\.00 posted to Room/)).toBeVisible()
   await page.getByRole('button', { name: 'Undo' }).first().click()
   await expect(page.getByText('Charge undone')).toBeVisible()
+  // The folio reloads after the undo; take the payment once it shows the balance again.
+  await expect(page.getByText(/Due at check-out ₦14,500\.00/)).toBeVisible()
 
   // Take payment: T, the RRN, Take.
   if (isMobile) await page.getByRole('button', { name: 'Take payment' }).first().click()

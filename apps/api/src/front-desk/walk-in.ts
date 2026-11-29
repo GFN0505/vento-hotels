@@ -22,6 +22,7 @@ import type { Database } from '../db/client.ts'
 import { isExclusionViolation, isUniqueViolation, violatedConstraint } from '../db/errors.ts'
 import { reservationChanges, stays } from '../db/schema/reservations.ts'
 import { noPermission, payLaterReasonRequired, TAKE_ONLY } from '../folios/errors.ts'
+import { matchAfterPayments } from '../matching/run.ts'
 import { takeInTx } from '../payments/take.ts'
 import { basePlanOf } from '../rates/plan-reads.ts'
 import { roomTaken, stayNotFound } from '../reservations/assign/errors.ts'
@@ -187,7 +188,16 @@ export async function walkInCheckIn(
       return checkedIn
     })
   try {
-    return await run()
+    const checkedIn = await run()
+    // Brick 11: a walk-in's transfer or card payment is matched if its line is already in.
+    if (parsed.payment) {
+      await matchAfterPayments(
+        deps.db,
+        access,
+        parsed.payment.lines.map((line) => line.id),
+      )
+    }
+    return checkedIn
   } catch (error) {
     if (
       isUniqueViolation(error) &&

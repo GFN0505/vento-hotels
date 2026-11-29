@@ -7,6 +7,7 @@ import {
   expectAccessible,
   linkFromEmail,
   seedDemoGroup,
+  seededStatement,
   signIn,
   signUpOwner,
   signUpOwnerWithGroup,
@@ -707,6 +708,70 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
       await page.getByRole('button', { name: 'Reveal' }).first().click()
       await page.getByRole('dialog', { name: 'Reveal passport number?' }).waitFor()
+      await expectAccessible(page)
+    })
+
+    test('matching: each segment, the import sheet (account, Columns, preview), Find a payment, Set aside, Unmatch, the Matching card and a matched deposit on its folio have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(`a11y-match-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
+      await signIn(page, `kunle@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/cash/matching')
+      await page.getByText('Payment matching is per hotel. Pick a hotel.').waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: /^Kora Victoria Island/ }).click()
+      await page.getByText('Shared with Kora Ikeja GRA').first().waitFor()
+      await expectAccessible(page)
+      for (const [segment, text] of [
+        ['Desk payments', /Kwame Asante/],
+        ['Matched', /Mrs Ngozi Okafor's deposit/],
+        ['Set aside', /No lines set aside/],
+        ['Imports', /Imported by Kunle Ade/],
+      ] as const) {
+        await page.getByRole('button', { name: segment, exact: true }).first().click()
+        await page.getByText(text).first().waitFor()
+        await expectAccessible(page)
+      }
+      await page.getByRole('button', { name: 'Matched', exact: true }).click()
+      await page
+        .getByRole('listitem')
+        .filter({ hasText: "Mrs Ngozi Okafor's deposit" })
+        .getByRole('button', { name: 'Unmatch' })
+        .click()
+      await page.getByRole('dialog', { name: /^Unmatch ₦150,000.00/ }).waitFor()
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: 'Bank lines', exact: true }).click()
+      const balogun = page.getByRole('listitem').filter({ hasText: 'BALOGUN T' }).first()
+      await balogun.getByRole('button', { name: 'Find a payment' }).click()
+      await page.getByRole('dialog', { name: /^Match bank line · ₦85,000.00/ }).waitFor()
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
+      await balogun.getByRole('button', { name: 'Set aside' }).click()
+      await page.getByRole('dialog', { name: 'Set aside ₦85,000.00?' }).waitFor()
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: 'Import statement' }).click()
+      const sheet = page.getByRole('dialog', { name: 'Import a statement' })
+      await sheet.getByRole('radio', { name: /^Zenith Bank ••••4471 · NGN/ }).check()
+      await expectAccessible(page)
+      await sheet.locator('input[type="file"]').setInputFiles(seededStatement())
+      await sheet.getByText('Match the columns in your file').waitFor()
+      await expectAccessible(page)
+      await sheet.getByLabel('Date format').selectOption('DD/MM/YYYY')
+      await sheet.getByRole('button', { name: 'Continue' }).click()
+      await sheet.getByText(/^Row 9: date/).waitFor()
+      await expectAccessible(page)
+      await page.goto('/settings/payments')
+      await page.getByRole('heading', { name: 'Matching' }).waitFor()
+      await page.getByLabel('Date window (± days)').waitFor()
+      await expectAccessible(page)
+      await page.goto('/cash/deposits')
+      await page.getByRole('link', { name: "Open Ngozi Okafor's folio" }).click()
+      await page.getByText('Matched · Zenith ••••4471').first().waitFor()
       await expectAccessible(page)
     })
 
