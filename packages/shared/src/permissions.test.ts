@@ -50,6 +50,8 @@ describe('default permissions matrix (docs/DOMAIN.md)', () => {
       'group_admin',
       'owner',
     ])
+    // Brick 11: the same people as confirming a transfer, so nobody loses anything.
+    expect(who('payment.match')).toEqual(who('payment.confirm_transfer'))
     expect(who('stay.check_out')).toEqual(['front_desk', 'general_manager', 'group_admin', 'owner'])
     expect(who('stay.check_out_reverse')).toEqual(['general_manager', 'group_admin', 'owner'])
     expect(who('deposit.forfeit')).toEqual(['finance', 'general_manager', 'group_admin', 'owner'])

@@ -42,6 +42,8 @@ import {
 import { stays } from '../db/schema/reservations.ts'
 import { loadHotel } from '../finance/context.ts'
 import { rulesInForceFor } from '../finance/taxes.ts'
+import { paymentMatched } from '../matching/errors.ts'
+import { isMatched } from '../matching/state.ts'
 import { type Access, can, scopeToProperties } from '../tenancy/access.ts'
 import { voidBinding } from './bindings.ts'
 import {
@@ -293,6 +295,9 @@ async function voidInTx(tx: Tx, access: Access, postingId: string, options: Void
     )
   if (original.kind !== 'charge' && !isPayment) throw postingNotFound()
   if (original.source === 'penalty' || original.source === 'forfeit') throw cantVoidRoomNight()
+  // A matched payment stays until finance or a GM unmatches it (brick 11); the match holds the
+  // same reservation lock, so the two never cross.
+  if (isPayment && (await isMatched(tx, original.paymentId as string))) throw paymentMatched()
   const now = new Date()
   const sameDay = original.businessDate === money.hotel.businessDate
   const roomNight = original.source === 'room_night'

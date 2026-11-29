@@ -43,7 +43,7 @@ Every transaction is initialized with our own `reference` and `metadata` (`organ
 - The job runs in one transaction: verify → post payment / record deposit → update reservation status → mark event processed.
 
 ## Reconciliation
-- Anything that can't be matched with certainty (unknown reference, amount mismatch, expired hold, closed folio, missing metadata) goes to the **Unmatched payments** review queue with the raw event. Never guess and never post to "a likely folio".
+- Anything that can't be matched with certainty (unknown reference, amount mismatch, expired hold, closed folio, missing metadata) goes to the **Unmatched payments** review queue with the raw event: the payment matching queue (Cash › Matching, brick 11, `apps/api/src/matching/`), whose lines Paystack's settlement feed will add to (Stage 4). Never guess and never post to "a likely folio".
 - A daily job compares Paystack settlements (net of fees) against recorded payments per entity and flags differences. Paystack fees are recorded as an expense, not deducted from the guest's payment.
 - Deposits paid online are recorded against the **business date** of the property when posted, not the Paystack timestamp.
 

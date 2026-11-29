@@ -112,6 +112,9 @@ export const paymentViewSchema = z.object({
     .nullable(),
   voided: z.boolean(),
   deposit: z.boolean(),
+  // Tied to a bank or terminal line (brick 11): "Matched · Zenith ••••4471 · 25 Nov",
+  // "Matched · Moniepoint report 24 Nov". A matched transfer counts as confirmed.
+  match: z.object({ words: z.string() }).nullable(),
 })
 export type PaymentView = z.infer<typeof paymentViewSchema>
 

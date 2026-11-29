@@ -275,6 +275,8 @@ export async function watchFolio(db: Reader, access: Access, input: { stayId: st
         (select count(*) || '-' || coalesce(max(p.created_at)::text, '') from folio_postings p
           join folios f on f.id = p.folio_id where f.stay_id = ${input.stayId}::uuid),
         (select count(*) from payment_confirmations c join payments p on p.id = c.payment_id
+          join folios f on f.id = p.folio_id where f.stay_id = ${input.stayId}::uuid),
+        (select count(*) || '-' || count(m.unmatched_at) from payment_matches m join payments p on p.id = m.payment_id
           join folios f on f.id = p.folio_id where f.stay_id = ${input.stayId}::uuid)
       ) as stamp`)
     .then((r) => r.rows)

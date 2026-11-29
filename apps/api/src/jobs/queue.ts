@@ -1,13 +1,14 @@
 // Background jobs on pg-boss, in the same Postgres (no Redis; see ARCHITECTURE.md). Each job type has
 // a zod schema for its data, its own queue and retry policy, and an idempotent handler. Stage 0 runs
 // two: sending email with retries, and a heartbeat that /health watches; Stage 1 adds the daily
-// clean-up of unconfirmed uploads and, with approvals, their expiry every minute. Night audit steps, ARI
+// clean-up of unconfirmed uploads (and, from brick 11, statement files) and, with approvals, their expiry every minute. Night audit steps, ARI
 // pushes, webhooks, messages and reports join from Stage 1.
 import { PgBoss } from 'pg-boss'
 import { z } from 'zod'
 import { expireApprovals } from '../approvals/expire.ts'
 import type { Database } from '../db/client.ts'
 import { purgePendingIdDocuments } from '../guests/registration/documents.ts'
+import { purgeImportFiles } from '../imports/read.ts'
 import { reportError } from '../observability/errors.ts'
 import { logger } from '../observability/log.ts'
 import type { EmailMessage, EmailProvider } from '../providers/email.ts'
@@ -123,6 +124,8 @@ export async function startJobs(options: {
     await boss.work('storage.purgeUnconfirmed', async () => {
       await purgeUnconfirmedUploads(db, storage)
       if (privateStorage) await purgePendingIdDocuments(db, privateStorage)
+      // Statement files after the 24-hour undo window (brick 11).
+      await purgeImportFiles(db, privateStorage)
     })
     await boss.schedule('storage.purgeUnconfirmed', PURGE_UPLOADS_AT)
   }

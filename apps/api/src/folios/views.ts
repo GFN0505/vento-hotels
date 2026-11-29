@@ -10,6 +10,7 @@ import {
   type FolioLetter,
   type FolioSummary,
   folioLabel,
+  formatRateDate,
   maskReference,
   type PaymentView,
   type PostingView,
@@ -35,6 +36,17 @@ const METHOD_LABELS = { cash: 'Cash', bank_transfer: 'Transfer', pos_terminal: '
 
 export const methodWords = (method: keyof typeof METHOD_LABELS) => METHOD_LABELS[method]
 
+function matchWords(
+  method: PaymentRow['method'],
+  row: { provider: string | null; bankName: string | null; accountNumber: string | null },
+  date: string,
+): string {
+  const day = formatRateDate(date, false)
+  if (method === 'pos_terminal') return `Matched · ${row.provider ?? 'Terminal'} report ${day}`
+  const bank = row.bankName ? row.bankName.replace(/\s+Bank$/i, '') : 'Bank'
+  return `Matched · ${bank} ••••${row.accountNumber?.slice(-4) ?? ''} · ${day}`
+}
+
 export async function paymentViews(
   db: Reader,
   ids: readonly string[],
@@ -51,6 +63,11 @@ export async function paymentViews(
       confirmedBy: paymentConfirmations.confirmedByName,
       confirmedAt: paymentConfirmations.createdAt,
       voided: sql<boolean>`exists (select 1 from ${payments} v where v.reverses_id = ${payments}.id)`,
+      // The active match's first line (brick 11): "Matched · Zenith ••••4471 · 25 Nov".
+      matchedOn: sql<string | null>`(select min(l.line_date)::text from payment_matches m
+        join payment_match_lines ml on ml.match_id = m.id and ml.released_at is null
+        join statement_lines l on l.id = ml.statement_line_id
+        where m.payment_id = ${payments}.id and m.unmatched_at is null)`,
     })
     .from(payments)
     .leftJoin(cashierShifts, eq(cashierShifts.id, payments.shiftId))
@@ -101,13 +118,15 @@ export async function paymentViews(
         businessDate: p.businessDate,
         transfer: transferIn
           ? {
-              confirmed: Boolean(row.confirmedBy),
+              // A match confirms a transfer as well as a person does (brick 11).
+              confirmed: Boolean(row.confirmedBy) || Boolean(row.matchedOn),
               byName: row.confirmedBy ?? null,
               at: row.confirmedAt?.toISOString() ?? null,
             }
           : null,
         voided: Boolean(row.voided),
         deposit: p.deposit,
+        match: row.matchedOn ? { words: matchWords(p.method, row, row.matchedOn) } : null,
       }
       return [p.id, view]
     }),
@@ -141,6 +160,12 @@ function voidAction(
   const sameDay = row.businessDate === ctx.businessDate
   const { access } = ctx
   if (payment) {
+    if (payment.match) {
+      return {
+        action: null,
+        blocked: `This ${payment.method === 'pos_terminal' ? 'card payment' : 'transfer'} is matched to a bank line. Ask finance or your GM to unmatch it first.`,
+      }
+    }
     if (!shiftOpen) {
       return {
         action: null,
@@ -361,6 +386,8 @@ export async function folioSummaries(
           isNull(payments.reversesId),
           isNull(paymentConfirmations.id),
           sql`not exists (select 1 from payments v where v.reverses_id = ${payments.id})`,
+          // A matched transfer is confirmed (brick 11): the check-out gate lets it through.
+          sql`not exists (select 1 from payment_matches m where m.payment_id = ${payments.id} and m.unmatched_at is null)`,
         ),
       )
       .orderBy(asc(payments.createdAt)),
