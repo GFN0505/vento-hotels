@@ -11,6 +11,12 @@ type EmailFieldProps = {
   autoComplete: 'username' | 'email'
   error?: string | undefined
   autoFocus?: boolean
+  // Controlled, for forms kept in state (e.g. a corporate account's billing email).
+  value?: string
+  onValueChange?: (value: string) => void
+  // Empty is fine (checked only when something is typed).
+  optional?: boolean
+  hint?: string
 }
 
 export function EmailField({
@@ -19,8 +25,14 @@ export function EmailField({
   autoComplete,
   error,
   autoFocus,
+  value: given,
+  onValueChange,
+  optional = false,
+  hint,
 }: EmailFieldProps) {
-  const [value, setValue] = useState('')
+  const [own, setOwn] = useState('')
+  const value = given ?? own
+  const setValue = onValueChange ?? setOwn
   const [suggestion, setSuggestion] = useState<string>()
   const inputId = useId()
   const suggestionId = `${inputId}-suggestion`
@@ -38,7 +50,8 @@ export function EmailField({
         autoCapitalize="none"
         autoCorrect="off"
         spellCheck={false}
-        required
+        required={!optional}
+        hint={hint}
         autoFocus={autoFocus}
         value={value}
         onChange={(event) => {
@@ -50,7 +63,9 @@ export function EmailField({
           // under a tap on the submit button.
           if (movingToAnotherField(event)) setSuggestion(suggestEmail(event.currentTarget.value))
         }}
-        validate={emailProblem}
+        validate={
+          optional ? (typed) => (typed.trim() ? emailProblem(typed) : undefined) : emailProblem
+        }
         error={error}
       />
       {suggestion ? (

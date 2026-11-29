@@ -353,7 +353,9 @@ export function ApprovalPrompt({
                   ? 'Save it without waiving. A manager can waive it later from the Penalty card.'
                   : cash
                     ? 'The shift stays as it is. Ask finance or the owner to approve it.'
-                    : 'Change the discount on Room & rate, or ask the owner to raise a limit.'}
+                    : folio
+                      ? 'Nothing changes. Take a payment instead, or ask finance or the owner.'
+                      : 'Change the discount on Room & rate, or ask the owner to raise a limit.'}
               </p>
             ) : data.canApproveHere ? (
               <>

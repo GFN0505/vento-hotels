@@ -163,7 +163,9 @@ export const rowTitle = (view: Pick<ApprovalView, 'subject'>) =>
   isCashSubject(view.subject)
     ? `${naira(view.subject.difference)} cash difference · ${forWhom(view.subject)}`
     : isFolioSubject(view.subject)
-      ? `${FOLIO_WORDS[view.subject.folioAction]} ${naira(view.subject.amount)} · ${view.subject.reservationNumber}`
+      ? view.subject.folioAction === 'credit_limit'
+        ? creditLimitRow(view.subject)
+        : `${FOLIO_WORDS[view.subject.folioAction]} ${naira(view.subject.amount)} · ${view.subject.reservationNumber}`
       : isWaiverSubject(view.subject)
         ? `Waive ${naira(view.subject.penalty.amount)} · ${view.subject.reservationNumber}`
         : `Discount ${view.subject.percent}% · ${view.subject.guestName}`
@@ -181,10 +183,31 @@ export const FOLIO_WORDS: Record<FolioApprovalSubject['folioAction'], string> = 
   refund: 'Refund',
   posting_void: 'Void',
   transfer_confirmation: 'Confirm transfer',
+  credit_limit: 'Settle',
 }
+
+// Brick 12: the account a credit_limit request settles to, from its `what` ("Settle to Acme Energy
+// Ltd"), and what it is over by ("₦310,000.00 over its ₦4,500,000.00 limit"), from its `detail`.
+export const settleAccount = (subject: Pick<FolioApprovalSubject, 'what'>) =>
+  subject.what.replace(/^Settle to /, '')
+const overLine = (subject: Pick<FolioApprovalSubject, 'detail'>) =>
+  subject.detail?.split(' · ')[0] ?? ''
+
+// "₦390,000.00 over Acme Energy Ltd's limit · Chiamaka Eze · Room 4xx"
+export const creditLimitRow = (subject: FolioApprovalSubject) =>
+  [
+    `${naira(subject.amount)} over ${settleAccount(subject)}'s limit`,
+    subject.requesterName,
+    subject.roomNumber ? `Room ${subject.roomNumber}` : subject.reservationNumber,
+  ].join(' · ')
 
 // "Refund ₦45,000.00 · VI-2611-0419 · Kola Shittu", "Confirm a ₦450,000.00 transfer for Kwame Asante?"
 export function folioTitle(subject: FolioApprovalSubject): string {
+  if (subject.folioAction === 'credit_limit') {
+    // "Settle ₦390,000.00 to Acme Energy Ltd, ₦310,000.00 over its ₦4,500,000.00 limit?"
+    const over = overLine(subject)
+    return `Settle ${naira(subject.amount)} to ${settleAccount(subject)}${over ? `, ${over}` : ''}?`
+  }
   if (subject.folioAction === 'transfer_confirmation') {
     return `Confirm ${withArticle(subject.amount)} transfer for ${subject.guestName}?`
   }
@@ -198,6 +221,11 @@ export function folioTitle(subject: FolioApprovalSubject): string {
 export function folioMeta(subject: FolioApprovalSubject, askedAt: Date, timeZone: string): string {
   const first = firstNameOf(subject.requesterName)
   const device = subject.deviceName ? ` on ${subject.deviceName}` : ''
+  if (subject.folioAction === 'credit_limit') {
+    // "Room 4xx · Kayode Ajibola · Requested by Chiamaka · Asked at 07:36 on FD-VI-01."
+    const room = subject.roomNumber ? `Room ${subject.roomNumber} · ` : ''
+    return `${room}${subject.guestName} · Requested by ${first} · Asked at ${clockAt(askedAt, timeZone)}${device}.`
+  }
   const limit =
     subject.folioAction === 'refund'
       ? subject.requesterLimit === null || dec(subject.requesterLimit).isZero()
@@ -226,11 +254,13 @@ export function folioFigures(subject: FolioApprovalSubject) {
     label:
       subject.folioAction === 'refund'
         ? 'Refund'
-        : subject.folioAction === 'posting_void'
-          ? subject.correction
-            ? 'Correction'
-            : 'Void'
-          : 'Transfer',
+        : subject.folioAction === 'credit_limit'
+          ? 'To settle'
+          : subject.folioAction === 'posting_void'
+            ? subject.correction
+              ? 'Correction'
+              : 'Void'
+            : 'Transfer',
     value: naira(subject.amount),
     strong: true,
   })
@@ -238,13 +268,15 @@ export function folioFigures(subject: FolioApprovalSubject) {
 }
 
 export const folioApproveLabel = (subject: FolioApprovalSubject) =>
-  subject.folioAction === 'refund'
-    ? `Approve and refund ${naira(subject.amount)}`
-    : subject.folioAction === 'posting_void'
-      ? subject.correction
-        ? 'Approve correction'
-        : 'Approve void'
-      : 'Confirm transfer received'
+  subject.folioAction === 'credit_limit'
+    ? 'Approve settlement'
+    : subject.folioAction === 'refund'
+      ? `Approve and refund ${naira(subject.amount)}`
+      : subject.folioAction === 'posting_void'
+        ? subject.correction
+          ? 'Approve correction'
+          : 'Approve void'
+        : 'Confirm transfer received'
 
 export const nobodyFolioLine = (subject: FolioApprovalSubject) =>
   `Nobody at ${subject.hotelName} can approve this right now. Ask finance or the owner.`

@@ -27,6 +27,7 @@ export type ModulePath =
   | '/tape-chart'
   | '/front-desk'
   | '/cash'
+  | '/corporate'
   | '/guests'
   | '/rates'
   | '/housekeeping'
@@ -125,6 +126,26 @@ export const MODULES: readonly NavGroup[] = [
         stage: 1,
         about:
           'Open a cashier shift with a counted float, count blind and close it; see deposits held and decide cancelled ones.',
+      },
+      {
+        to: '/corporate',
+        tagline: 'Company rates, credit and what each owes',
+        label: 'Corporate accounts',
+        icon: Landmark,
+        feature: 'front_desk',
+        roles: [...FRONT_DESK_TEAM, 'revenue_manager', 'sales', 'finance'],
+        // CORPORATE_READERS in @vento/shared (reservation readers, the people who manage accounts
+        // or settle to them, and the owner's report), written out so the menu loads without it.
+        needs: [
+          'reservation.manage',
+          'night_audit.run',
+          'leakage.view',
+          'corporate.manage',
+          'city_ledger.settle',
+        ],
+        stage: 1,
+        about:
+          "Each company's negotiated rates, credit limit and terms, invoices and what it owes.",
       },
       {
         to: '/guests',

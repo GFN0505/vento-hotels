@@ -16,7 +16,7 @@ import {
   stayRange,
 } from '../format'
 import { type Draft, updateDraft } from './booking-draft'
-import { restrictionLabel } from './booking-model'
+import { corporateLine, restrictionLabel } from './booking-model'
 
 type Props = {
   draft: Draft
@@ -60,6 +60,12 @@ export function StepReview({ draft, quote, hotel, showErrors }: Props) {
           {quote.roomTypeName} · {quote.terms.planName}
           <span className="block text-sm text-text-3">{mealLabel(quote.terms)}</span>
         </Item>
+        {draft.corporate ? (
+          <Item label="Corporate account">
+            {corporateLine(draft.corporate)}
+            <span className="num block text-sm text-text-3">{draft.corporate.number}</span>
+          </Item>
+        ) : null}
         <Item label="How they booked">
           {SOURCE_LABELS[draft.source]}
           {draft.notes.trim() ? (
@@ -115,7 +121,11 @@ export function StepReview({ draft, quote, hotel, showErrors }: Props) {
 
       <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
         <Item label="Deposit">
-          {quote.deposit ? naira(quote.deposit.amount) : 'No deposit'}
+          {quote.deposit
+            ? naira(quote.deposit.amount)
+            : draft.corporate?.billable && draft.corporate.paysFor !== 'nothing'
+              ? `No deposit · guaranteed by ${draft.corporate.name}`
+              : 'No deposit'}
           {quote.deposit ? (
             <span className="block text-sm text-text-3">
               {depositBasis(quote.terms.deposit, quote.deposit.dueAt, tz)}

@@ -25,6 +25,7 @@ function company(overrides: Partial<Entity> = {}): Entity {
     otherHotels: 0,
     canEdit: true,
     ownsLiveHotel: false,
+    invoiceNumbering: null,
     ...overrides,
   }
 }

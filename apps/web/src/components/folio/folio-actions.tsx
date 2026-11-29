@@ -1,5 +1,5 @@
 import type { FolioPage as FolioData, PostingView } from '@vento/shared'
-import { History, LogOut, Plus, Printer, Wallet } from 'lucide-react'
+import { History, LogOut, Plus, Printer, Undo2, Wallet } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api'
@@ -100,6 +100,18 @@ export function Actions({
         >
           <LogOut className="size-4" aria-hidden="true" />
           Check out
+        </Button>
+      ) : null}
+      {data.can.reverseCheckOut && data.stay.status === 'checked_out' ? (
+        <Button
+          variant="danger"
+          className="max-lg:h-11"
+          disabled={!online}
+          title={online ? undefined : 'Reversing needs a connection.'}
+          onClick={() => onOpen({ kind: 'reverse' })}
+        >
+          <Undo2 className="size-4" aria-hidden="true" />
+          Reverse check-out
         </Button>
       ) : null}
       {postBlocked && postBlocked !== POST_OFFLINE ? (

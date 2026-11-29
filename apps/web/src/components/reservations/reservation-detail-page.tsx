@@ -674,7 +674,24 @@ function DepositCard({ data }: { data: ReservationDetail }) {
         ) : null}
       </div>
       <dl className="flex flex-col gap-2 px-5 py-4">
-        <Line label="Guarantee">{data.guarantee === 'deposit' ? 'Deposit' : 'None'}</Line>
+        <Line label="Guarantee">
+          {data.guarantee === 'company'
+            ? `Company · ${data.corporate?.name ?? ''}`
+            : data.guarantee === 'deposit'
+              ? 'Deposit'
+              : 'None'}
+        </Line>
+        {data.corporate ? (
+          <Line label="Corporate account">
+            <Link
+              to="/corporate/$accountId"
+              params={{ accountId: data.corporate.id }}
+              className="text-pri-ink hover:underline"
+            >
+              {data.corporate.name} · {data.corporate.number}
+            </Link>
+          </Line>
+        ) : null}
         <Line label="Deposit rule">
           {stay && data.depositDue ? depositRuleWords(stay.terms.deposit) : 'Not required'}
         </Line>

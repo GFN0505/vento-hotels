@@ -845,7 +845,20 @@ function Flags({ row, pending }: { row: FrontDeskRow; pending: boolean }) {
   const balance = row.balance && row.status !== 'confirmed' ? dec(row.balance) : null
   return (
     <span className="flex flex-wrap gap-1.5">
-      {balance ? (
+      {row.company ? (
+        // Brick 12: the company's part goes to its city ledger ("₦4,500.00 + ₦390,000.00 to Acme").
+        <span className="num text-sm font-medium">
+          {balance && !balance.isZero() ? (
+            <span className={balance.isNegative() ? 'text-text-2' : 'text-ro'}>
+              {formatMoney({ amount: row.balance ?? '0', currency: 'NGN' })} +{' '}
+            </span>
+          ) : null}
+          <span className="text-text-2">
+            {formatMoney({ amount: row.company.amount, currency: 'NGN' })} to{' '}
+            {row.company.name.split(' ')[0]}
+          </span>
+        </span>
+      ) : balance ? (
         <span
           className={cn(
             'num text-sm font-medium',

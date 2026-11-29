@@ -25,7 +25,7 @@ Most hotels sell a few plans built on Best available, like Non-refundable at 10%
 
 A derived plan follows its parent automatically: change Best available, or close a date on it, and Non-refundable changes too. You never type its prices.
 
-Use **Duplicate** to start a new plan from an existing one. **Who can book it: Corporate accounts only** keeps a plan for companies with a contract; linking companies comes later.
+Use **Duplicate** to start a new plan from an existing one. **Who can book it: Corporate accounts only** keeps a plan for companies with a contract: it's offered only on bookings for the corporate accounts it's linked to. Link it from **Corporate accounts** › the account › **Add a rate** (see [Set up a corporate account](../finance/set-up-a-corporate-account.md)). The plan editor shows who it's for ("Offered only to the corporate accounts it's linked to: Acme Energy Ltd.") or "Not linked to a corporate account yet. Link it from Corporate accounts."
 
 ## Change prices for dates
 Go to **Rate calendar**. It shows 14 nights from today's business date (choose 30 nights if you like), with each room type's plans underneath. Friday and Saturday are tinted, and tonight's column says **Tonight**. A season sits above its dates with its range and min stay ("Festive season · 18 Dec–2 Jan · min 2"); click it to change those dates. On phones and tablets, **Key** explains the marks. Derived plans are greyed with a link icon: change their parent instead.

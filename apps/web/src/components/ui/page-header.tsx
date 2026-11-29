@@ -50,7 +50,7 @@ export function PageHeader({
 
 // Which hotel the page is about, on its own line above the title. Long names truncate, with the
 // full name on hover; the line keeps its height while the hotels load, so nothing jumps.
-function ScopeEyebrow({ kind }: { kind: 'page' | 'group-wide' | 'pick' }) {
+export function ScopeEyebrow({ kind }: { kind: 'page' | 'group-wide' | 'pick' }) {
   const property = useOptionalProperty()
   if (!property) return null
   const { scope } = property

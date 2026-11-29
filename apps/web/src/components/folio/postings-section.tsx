@@ -5,9 +5,10 @@ import {
   newId,
   type PostingView,
 } from '@vento/shared'
-import { ChevronDown, CircleCheck, ReceiptText, Undo2 } from 'lucide-react'
+import { ChevronDown, CircleCheck, Printer, ReceiptText, Undo2 } from 'lucide-react'
 import { type Dispatch, type ReactNode, type SetStateAction, useEffect, useState } from 'react'
 import { toast } from 'sonner'
+import { PRINT_OFFLINE, usePrintInvoice } from '@/components/corporate/print'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { StatusBadge } from '@/components/ui/status-badge'
@@ -218,6 +219,7 @@ export function PostingRow({
             {payment?.deposit && posting.kind === 'payment' ? (
               <StatusBadge tone="blue">Deposit</StatusBadge>
             ) : null}
+            {payment?.invoice?.void ? <StatusBadge tone="slate">Invoice void</StatusBadge> : null}
           </span>
           <span className="num text-sm text-text-3">
             {formatRateDate(posting.businessDate, false)} ·{' '}
@@ -280,6 +282,7 @@ export function PostingRow({
             Includes
           </Button>
         ) : null}
+        {payment?.invoice ? <PrintInvoice invoice={payment.invoice} online={online} /> : null}
         {undoLeft > 0 ? (
           <Button size="sm" className="max-lg:h-11" disabled={!online} onClick={onUndo}>
             <Undo2 className="size-3.5" aria-hidden="true" />
@@ -355,5 +358,31 @@ export function Total({
       <dt>{label}</dt>
       <dd className="text-right">{children}</dd>
     </div>
+  )
+}
+
+// Print invoice on a city ledger payment (brick 12): one audited print per press.
+function PrintInvoice({
+  invoice,
+  online,
+}: {
+  invoice: { id: string; number: string }
+  online: boolean
+}) {
+  const { print, printing } = usePrintInvoice()
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      className="max-lg:h-11"
+      disabled={!online}
+      title={online ? undefined : PRINT_OFFLINE}
+      loading={printing === invoice.id}
+      aria-label={`Print invoice ${invoice.number}`}
+      onClick={() => print(invoice.id)}
+    >
+      <Printer className="size-3.5" aria-hidden="true" />
+      Print invoice
+    </Button>
   )
 }

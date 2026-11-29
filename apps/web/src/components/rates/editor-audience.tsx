@@ -7,7 +7,16 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Segmented } from '@/components/ui/segmented'
 import { cn } from '@/lib/cn'
 import { EditorCard } from './editor-card'
+import { listNames } from './format'
 import type { PlanFormState } from './use-plan-form'
+
+// Which corporate accounts a corporate-only plan is offered to (brick 12). Linking is done from the
+// account (Corporate accounts › Add a rate), so the editor only says where it stands.
+export function linkedHint(accounts: readonly string[] | undefined): string {
+  if (!accounts?.length)
+    return 'Not linked to a corporate account yet. Link it from Corporate accounts.'
+  return `Offered only to the corporate accounts it's linked to: ${listNames(accounts)}.`
+}
 
 export function EditorAudience({ state, readOnly }: { state: PlanFormState; readOnly: boolean }) {
   const { form } = state
@@ -22,7 +31,7 @@ export function EditorAudience({ state, readOnly }: { state: PlanFormState; read
         disabled={readOnly}
         hint={
           form.bookableBy === 'corporate_only'
-            ? 'Offered only to linked corporate accounts. Linking accounts comes with corporate rates.'
+            ? linkedHint(state.base?.linkedAccounts)
             : 'Offered on every new booking.'
         }
         options={[

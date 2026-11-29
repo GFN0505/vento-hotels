@@ -4,7 +4,7 @@ When a guest calls, sends a WhatsApp or emails for a room, book it in **New rese
 
 ## Book a room
 1. Go to **Reservations** and click **New reservation** (or press **N**). If you see all your hotels, pick the **Hotel** first.
-2. **Dates & guests:** pick the arrival and departure dates and the number of adults and children. Arrival starts on today's business date. Press **Enter** or click **Continue**.
+2. **Dates & guests:** pick the arrival and departure dates and the number of adults and children. Arrival starts on today's business date. Booking for a company? Pick it in **Corporate account** and its negotiated rates come first: see [Book for a corporate account](book-for-a-corporate-account.md). Press **Enter** or click **Continue**.
 3. **Room & rate:** each room type shows how many rooms are left on each night of the stay: amber at 3 or fewer, red at 0. A type that's sold out on any night says so ("Sold out 11 Dec") and can't be picked. Click a plan to choose it. Prices per night show **Incl. taxes** or **Excl. taxes** (incl. by default; your choice is remembered on this computer); the total for the stay always includes taxes. The summary on the right shows every night, the total, the deposit due and the cancellation terms. Most plans' prices include taxes and service charge, so the summary leads with the total and lists what it **Includes** (the room, each tax and any rounding); a plan priced before taxes adds them on top instead. Counts refresh every 30 seconds while you're on this step.
 4. **Guest:** type 3 or more letters of the guest's name, phone or email in **Find a guest**. Pick them if they've stayed with the group before: their phone and email show partly hidden (+234 803 ••• 4567), so confirm them with the guest and type a new one only if it has changed. Or fill in a new guest: title, first and last name, a phone number or an email, and nationality. A Nigerian number can start with 0; foreign numbers need their country code (+44 7700 900123). Choose **How they booked** (Phone, WhatsApp, Email or In person) and add any **Notes**, like "Late arrival around 22:00". For a foreign guest the summary also shows the total in their currency at today's CBN rate, for reference only: bills are always in naira.
 If **Continue** can't go on yet, it says what's missing.
@@ -32,6 +32,7 @@ In **Reservations**, press **/** and type the guest's name, part of their phone 
 New bookings need a connection, because rooms left are only certain on the server. Offline, **New reservation** and **Book** are disabled, and the list shows what was last loaded. If the connection dropped just as you clicked **Book**, keep the window open: Vento checks whether it went through when you're back online, and never books twice.
 
 ## Related
+- [Book for a corporate account](book-for-a-corporate-account.md)
 - [Get a discount approved by a manager](get-a-discount-approved.md)
 - [Set up your rates](../getting-started/set-up-rates.md)
 - [Sign in on a shared device with your PIN](../getting-started/sign-in-on-a-shared-device.md)

@@ -15,7 +15,11 @@ A toast says "₦8,000.00 posted to Room 405 · Undo". **Undo** works for 8 seco
 Nothing on a folio is ever edited or deleted. A charge posted by mistake is **voided**: it stays on the folio struck through, with the reversal beneath, your name and the reason ("Posted to wrong room", "Duplicate", "Guest disputes charge"). Front desk can void their own charges on the same business date; anyone else's needs a manager, who approves with their PIN on your screen or from their inbox. A charge from an earlier business date is a **correction**, which finance makes. Every void is in the owner's daily report. **Show voids** on the folio shows them.
 
 ## Two folios
-A stay can have **Folio A · Guest** and **Folio B** for a second payer, for example the guest's company: **Add folio B** with the payer's name. Tick charges and **Move charges** (or **Move to other folio** on one) with a reason; the folio you move from shows the move, the other the same line with its taxes. Choose **Room nights to** Folio B when the company pays the room.
+A stay can have **Folio A · Guest** and **Folio B** for a second payer. **Add folio B** offers **A corporate account** (pick the company: its bill can go to its account at check-out) or **Another payer** (a name, paid at check-out). A stay booked for a corporate account gets its company folio by itself, the first time something posts to it.
+
+**Folio B pays** on the folio header says what goes there: **Room nights** (the room and any breakfast in the rate), **Everything**, or **Nothing**. It comes from the corporate account when the booking is made. With **Everything**, Post charge picks Folio B for you; you can still choose Folio A. Changing it while the guest is in house asks for a reason ("Company confirmed", "Guest request", "Booked wrong"), and it only affects what posts from now on.
+
+Tick charges and **Move charges** (or **Move to other folio** on one) with a reason; the folio you move from shows the move, the other the same line with its taxes. Use it when the company won't pay a charge that landed on its folio ("Guest request").
 
 ## Good to know
 - Posting needs a connection; taking payments doesn't.
@@ -25,3 +29,4 @@ A stay can have **Folio A · Guest** and **Folio B** for a second payer, for exa
 ## Related
 - [Take a payment](take-a-payment.md)
 - [Check out a guest](check-out-a-guest.md)
+- [Settle a bill to a corporate account](settle-to-a-corporate-account.md)

@@ -12,6 +12,7 @@ export type Open =
   | { kind: 'move'; postings: PostingView[] }
   | { kind: 'confirm'; posting: PostingView; mode: 'confirm' | 'ask' }
   | { kind: 'reverse' }
+  | { kind: 'settle' }
   | null
 
 export const POST_OFFLINE = 'Posting charges needs a connection.'

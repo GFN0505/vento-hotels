@@ -32,6 +32,7 @@ import {
   answerLine,
   cashLimitLine,
   cashLinesText,
+  folioApproveLabel,
   folioFigures,
   forWhom,
   NEEDS_CONNECTION,
@@ -393,7 +394,11 @@ function PinApprove({
         loading={approve.isPending}
         onClick={() => void submit()}
       >
-        {view.kind === 'penalty_waiver' ? 'Approve waiver' : 'Approve discount'}
+        {isFolioSubject(view.subject)
+          ? folioApproveLabel(view.subject)
+          : view.kind === 'penalty_waiver'
+            ? 'Approve waiver'
+            : 'Approve discount'}
       </Button>
     </div>
   )

@@ -1,9 +1,11 @@
 // Matched (spec: "The queue"): today's matches by default, how each was made, by whom and when, and
-// Unmatch with a reason (the line and payment go back to the queue).
+// Unmatch with a reason (the line and payment go back to the queue). A line received to a corporate
+// account (brick 12) offers Reverse receipt instead.
 import { useQuery } from '@tanstack/react-query'
 import { addDays, formatRateDate, type MatchView } from '@vento/shared'
 import { Link2, SearchX } from 'lucide-react'
 import { useState } from 'react'
+import { ReverseReceipt } from '@/components/corporate/reverse-receipt'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Pagination } from '@/components/ui/pagination'
@@ -20,6 +22,7 @@ import type { ListProps } from './segment-list'
 export function MatchedList({ propertyId, summary, search, onSearch }: ListProps) {
   const online = useOnline()
   const [unmatching, setUnmatching] = useState<MatchView>()
+  const [reversing, setReversing] = useState<MatchView>()
   const today = summary.hotel.businessDate
   const from = search.from ?? today
   const to = search.to ?? from
@@ -79,8 +82,18 @@ export function MatchedList({ propertyId, summary, search, onSearch }: ListProps
             <li key={m.id} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
               <div className="flex min-w-0 grow basis-64 flex-col gap-0.5">
                 <span className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium">{m.paymentWords}</span>
-                  <span className="num text-sm text-text-3">{m.reservationNumber}</span>
+                  {m.receipt ? (
+                    // Brick 12: "City ledger · Acme Energy Ltd · CL-0001 · received by Kunle Ade"
+                    <span className="font-medium">
+                      City ledger · {m.receipt.accountName} · {m.receipt.accountNumber} · received
+                      by {m.byName}
+                    </span>
+                  ) : (
+                    <>
+                      <span className="font-medium">{m.paymentWords}</span>
+                      <span className="num text-sm text-text-3">{m.reservationNumber}</span>
+                    </>
+                  )}
                   <StatusBadge tone="emerald">{m.howWords}</StatusBadge>
                 </span>
                 <span className="num text-sm text-text-2">
@@ -104,7 +117,19 @@ export function MatchedList({ propertyId, summary, search, onSearch }: ListProps
               </div>
               <div className="flex flex-wrap items-center justify-end gap-2">
                 <span className="num font-semibold">{money(m.amount, m.currency)}</span>
-                {m.canUnmatch ? (
+                {m.receipt?.canReverse ? (
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    className="max-lg:h-11"
+                    disabled={!online}
+                    title={online ? undefined : NEEDS_CONNECTION}
+                    onClick={() => setReversing(m)}
+                  >
+                    Reverse receipt
+                  </Button>
+                ) : null}
+                {m.canUnmatch && !m.receipt ? (
                   <Button
                     size="sm"
                     variant="danger"
@@ -127,6 +152,14 @@ export function MatchedList({ propertyId, summary, search, onSearch }: ListProps
         total={data.total}
         onPage={(page) => onSearch({ page })}
       />
+      {reversing?.receipt ? (
+        <ReverseReceipt
+          receiptId={reversing.receipt.receiptId}
+          amount={reversing.amount}
+          accountName={reversing.receipt.accountName}
+          onClose={() => setReversing(undefined)}
+        />
+      ) : null}
       {unmatching ? (
         <ReasonAction
           title={`Unmatch ${money(unmatching.amount, unmatching.currency)} from ${unmatching.paymentWords}?`}

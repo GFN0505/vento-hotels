@@ -18,12 +18,16 @@ Load the bank's statement and the terminal provider's report each morning, and V
 
 Nothing matches by itself when the amounts differ, when it takes two lines, or when the person who took the payment imported the statement.
 
+## Company transfers
+A transfer from a corporate account ("ACME ENERGY LTD PYT KHL-000118") isn't a desk payment: it pays what the company owes. When its narration or reference has the account number (CL-0001), one of the company's invoice numbers or its name, the line says **Suggested: City ledger · Acme Energy Ltd**. It's never received by itself, because a receipt changes what the company owes: someone presses **Receive to city ledger**. See [Receive a company payment](receive-a-company-payment.md).
+
 ## Undo an import
-On **Imports**, **Undo import** with a reason, within 24 hours. It's refused while one of its lines was matched or set aside by a person, or a guest checked out on one of its matches; unmatch it first. The uploaded file is deleted after 24 hours; the lines stay as accounting records.
+On **Imports**, **Undo import** with a reason, within 24 hours. It's refused while one of its lines was matched, set aside or received to the city ledger by a person, or a guest checked out on one of its matches; unmatch it (or reverse the receipt) first. The uploaded file is deleted after 24 hours; the lines stay as accounting records.
 
 Importing needs a connection.
 
 ## Related
 - [Match a payment by hand](match-a-payment-by-hand.md)
+- [Receive a company payment](receive-a-company-payment.md)
 - [Set a line aside](set-a-line-aside.md)
 - [Why isn't this transfer matched?](why-isnt-this-transfer-matched.md)

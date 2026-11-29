@@ -775,6 +775,115 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
+    test('corporate accounts: the list with figures, an account with one company, its sheets, Add a rate, the statement and receive sheets, a company folio and invoice numbers have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(`a11y-corp-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
+      await signIn(page, `adaeze@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/corporate')
+      await page.getByLabel('Hotel', { exact: true }).selectOption({ label: 'All hotels' })
+      await page.getByText('₦13,450,000.00 of ₦10,000,000.00').first().waitFor()
+      await expectAccessible(page)
+      await page
+        .getByRole('link', { name: /^Acme Energy Ltd/ })
+        .first()
+        .click()
+      await page.getByRole('heading', { name: 'Negotiated rates' }).waitFor()
+      await page.getByRole('heading', { name: 'Invoices' }).waitFor()
+      await page.getByText('KHL-000118').first().waitFor()
+      await expectAccessible(page)
+      for (const [button, dialog] of [
+        ['Edit', 'Edit Acme Energy Ltd'],
+        ['Credit and terms', 'Credit and terms · Acme Energy Ltd'],
+        ['Add a rate', 'Add a rate'],
+        ['Statement', 'Statement · Acme Energy Ltd'],
+        ['Receive payment', /^Receive (₦[\d,.]+ )?to city ledger$/],
+      ] as const) {
+        await page.getByRole('button', { name: button, exact: true }).first().click()
+        await page.getByRole('dialog', { name: dialog }).waitFor()
+        if (button === 'Receive payment')
+          await page.getByText(/owes Kora Hospitality Ltd/).waitFor()
+        await expectAccessible(page)
+        await page.keyboard.press('Escape')
+      }
+      // Mr Okonkwo's company folio: the credit line and the city ledger payment with Print invoice.
+      await page.getByRole('link', { name: 'Open folio' }).first().click()
+      await page.getByRole('heading', { name: 'Chinedu Okonkwo', level: 1 }).waitFor()
+      await page.getByText(/Payment · City ledger · Acme Energy Ltd · Invoice KHL-000118/).waitFor()
+      await expectAccessible(page)
+      await page.goto('/corporate')
+      await page.getByLabel('Hotel', { exact: true }).selectOption({ label: 'All hotels' })
+      await page
+        .getByRole('link', { name: /^Halden Oil Services/ })
+        .first()
+        .click()
+      await page.getByRole('heading', { name: 'Ageing' }).waitFor()
+      await expectAccessible(page)
+      await page.goto('/settings/companies')
+      await page.getByRole('button', { name: 'Kora Hospitality Ltd' }).click()
+      await page.getByRole('heading', { name: 'Invoice numbers' }).waitFor()
+      await expectAccessible(page)
+    })
+
+    test('corporate accounts at the desk: the list without figures, the New reservation corporate row, and the Settle step within and over the limit have no accessibility problems', async ({
+      page,
+      browser,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(
+        `a11y-corpdesk-${theme}-${testInfo.project.name}`,
+        'Demo-pass-42!',
+      )
+      await signIn(page, `chiamaka@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/corporate')
+      await page
+        .getByRole('link', { name: /^Acme Energy Ltd/ })
+        .first()
+        .waitFor()
+      await expectAccessible(page)
+      await page.goto('/reservations?sheet=new')
+      const sheet = page.getByRole('dialog', { name: 'New reservation' })
+      await sheet.getByRole('combobox', { name: 'Corporate account' }).fill('acme')
+      await sheet.getByRole('option', { name: /^Acme Energy Ltd/ }).waitFor()
+      await expectAccessible(page)
+      await sheet.getByRole('option', { name: /^Acme Energy Ltd/ }).click()
+      await sheet.getByText('pays for room nights · credit available').waitFor()
+      await expectAccessible(page)
+      await page.goto('/front-desk')
+      await page.getByRole('tab', { name: /^Departures/ }).click()
+      await page.getByRole('button', { name: 'Check out Kayode Ajibola' }).click()
+      const out = page.getByRole('dialog', { name: /^Check out · Kayode Ajibola/ })
+      await out.getByText(/^Owes ₦4,420,000\.00/).waitFor()
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
+
+      const context = await browser.newContext()
+      const owner = await context.newPage()
+      await signIn(owner, `adaeze@${domain}`, 'Demo-pass-42!')
+      await owner.getByRole('heading', { name: /^Good/ }).waitFor()
+      await owner.goto('/corporate')
+      await owner
+        .getByRole('link', { name: /^Acme Energy Ltd/ })
+        .first()
+        .click()
+      await owner.getByRole('button', { name: 'Credit and terms' }).click()
+      const credit = owner.getByRole('dialog', { name: 'Credit and terms · Acme Energy Ltd' })
+      await credit.getByLabel('Credit limit').fill('4500000')
+      await credit.getByLabel('Reason').fill('Lowered while three months are unpaid')
+      await credit.getByRole('button', { name: 'Save credit and terms' }).click()
+      await owner.getByText('Credit and terms saved').waitFor()
+      await context.close()
+
+      await page.getByRole('button', { name: 'Check out Kayode Ajibola' }).click()
+      await out.getByText(/^Over Acme Energy Ltd's ₦4,500,000\.00 limit/).waitFor()
+      await expectAccessible(page)
+    })
+
     test('the plan editor preview with Before taxes has no accessibility problems', async ({
       page,
     }, testInfo) => {

@@ -36,6 +36,7 @@ const bar: RatePlanView = {
   followers: [],
   datedFromBusinessDate: 0,
   canDelete: false,
+  linkedAccounts: [],
 }
 
 describe('plan form', () => {

@@ -1,17 +1,16 @@
 import type { FolioPage as FolioData, PostingView } from '@vento/shared'
-import { type dec, type FolioLetter, formatRateDate, nightsBetween, toAmount } from '@vento/shared'
+import { dec, formatRateDate, nightsBetween, toAmount } from '@vento/shared'
 import { Plus } from 'lucide-react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { StatusBadge } from '@/components/ui/status-badge'
-import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
-import { problemMessage } from '@/lib/errors'
+import { CompanyLine } from './company-line'
 import { Actions } from './folio-actions'
 import type { FolioSearch } from './folio-page'
 import type { Open } from './folio-types'
 import { naira } from './format'
+import { RoutingControl } from './routing-control'
 
 export function FolioHeader({
   data,
@@ -29,7 +28,7 @@ export function FolioHeader({
   onSearch,
   setPicked,
   setOpen,
-  refresh,
+  asOf,
 }: {
   data: FolioData
   folio: FolioData['folios'][number] | undefined
@@ -46,9 +45,16 @@ export function FolioHeader({
   onSearch: (patch: FolioSearch) => void
   setPicked: (picked: Set<string>) => void
   setOpen: (open: Open) => void
-  refresh: () => void
+  // "as of 17:32" on the company's credit line while offline.
+  asOf: string | undefined
 }) {
   const stay = data.stay
+  // A cancelled or no-show stay's company folio with a balance (a penalty): settled from here.
+  const settleable =
+    Boolean(folio?.company && folio.id && !folio.invoice) &&
+    (stay.status === 'cancelled' || stay.status === 'no_show') &&
+    dec(folio?.balance ?? '0').greaterThan(0) &&
+    data.can.take
   return (
     <Card>
       <div className="flex flex-wrap items-start justify-between gap-4 px-5 py-4">
@@ -96,7 +102,25 @@ export function FolioHeader({
           ) : null}
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-2 border-t border-border px-5 py-3">
+      {folio?.company ? (
+        <div className="flex flex-wrap items-center gap-3 border-t border-border px-5 py-3">
+          <div className="min-w-0 grow">
+            <CompanyLine company={folio.company} asOf={asOf} />
+          </div>
+          {settleable ? (
+            <Button
+              variant="primary"
+              className="max-lg:h-11"
+              disabled={!online}
+              title={online ? undefined : 'Settling needs a connection.'}
+              onClick={() => setOpen({ kind: 'settle' })}
+            >
+              Settle to {folio.company.name}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      <div className="flex flex-wrap items-end gap-2 border-t border-border px-5 py-3">
         <div
           role="tablist"
           aria-label="Folios"
@@ -134,30 +158,15 @@ export function FolioHeader({
             Add folio B
           </Button>
         ) : null}
-        {other && data.can.post && stay.status !== 'checked_out' ? (
-          <label className="flex items-center gap-2 text-sm text-text-2">
-            Room nights to
-            <select
-              className="h-11 rounded-sm border border-input bg-surface px-2 text-lg lg:h-8 lg:text-sm"
-              value={stay.roomNightsFolio}
-              disabled={!online}
-              onChange={(event) =>
-                void api.folios
-                  .setRoomNightsFolio({ stayId, letter: event.target.value as FolioLetter })
-                  .then(() => {
-                    toast.success(`Room nights post to Folio ${event.target.value}`)
-                    refresh()
-                  })
-                  .catch((error: unknown) => toast.error(problemMessage(error)))
-              }
-            >
-              {data.folios.map((f) => (
-                <option key={f.letter} value={f.letter}>
-                  Folio {f.letter}
-                </option>
-              ))}
-            </select>
-          </label>
+        {data.can.post &&
+        (stay.status === 'confirmed' || stay.status === 'checked_in') &&
+        (other || stay.billTo) ? (
+          <RoutingControl
+            stayId={stayId}
+            routing={stay.routing}
+            inHouse={stay.status === 'checked_in'}
+            online={online}
+          />
         ) : null}
         <span className="grow" />
         {!phone ? (

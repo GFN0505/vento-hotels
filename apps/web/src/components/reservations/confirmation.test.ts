@@ -34,6 +34,7 @@ function detail(overrides: Partial<ReservationDetail> = {}): ReservationDetail {
     },
     source: 'phone',
     guarantee: 'deposit',
+    corporate: null,
     notes: null,
     quotedTotal: '617400.00',
     depositDue: { amount: '205800.00', dueAt: '2026-11-27T09:32:00.000Z' },

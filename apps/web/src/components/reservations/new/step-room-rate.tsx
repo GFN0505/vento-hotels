@@ -121,8 +121,13 @@ export function StepRoomRate({ draft, availability, hotelName }: Props) {
     return <StateMessage>No rates set for {hotelName} yet. Ask your GM to set rates.</StateMessage>
   }
 
+  // Booking for a corporate account: room types with its negotiated plans come first (brick 12).
+  const negotiated = (type: AvailabilityRoomType) => type.plans.some((plan) => plan.negotiated)
+  const types = draft.corporate
+    ? [...data.roomTypes].sort((a, b) => Number(negotiated(b)) - Number(negotiated(a)))
+    : data.roomTypes
   // The chosen type, or the first that can be sold, starts open.
-  const open = opened ?? draft.roomTypeId ?? data.roomTypes.find((type) => type.sellable)?.id
+  const open = opened ?? draft.roomTypeId ?? types.find((type) => type.sellable)?.id
   return (
     <section aria-label="Room & rate" className="flex flex-col gap-3">
       {heading}
@@ -137,11 +142,12 @@ export function StepRoomRate({ draft, availability, hotelName }: Props) {
             : ''}
         </p>
       ) : null}
-      {data.roomTypes.map((type) => (
+      {types.map((type) => (
         <RoomTypeCard
           key={type.id}
           type={type}
           draft={draft}
+          accountName={draft.corporate?.name}
           basis={basis}
           expanded={type.id === open}
           onExpand={() => setOpened(type.id)}
@@ -221,10 +227,12 @@ function RoomTypeCard({
   onExpand,
   timeZone,
   checkInTime,
+  accountName,
 }: {
   type: AvailabilityRoomType
   draft: Draft
   basis: Basis
+  accountName: string | undefined
   expanded: boolean
   // Opens the card's plans without choosing one.
   onExpand: () => void
@@ -259,17 +267,27 @@ function RoomTypeCard({
       {expanded && type.sellable ? (
         <fieldset className="border-t border-border">
           <legend className="sr-only">Plans for {type.name}</legend>
-          {type.plans.map((plan) => (
-            <PlanOption
+          {type.plans.map((plan, index) => (
+            <PlanGroup
               key={plan.ratePlanId}
-              type={type}
-              plan={plan}
-              checked={selected && draft.ratePlanId === plan.ratePlanId}
-              basis={basis}
-              arrival={draft.arrival}
-              timeZone={timeZone}
-              checkInTime={checkInTime}
-            />
+              label={
+                accountName && plan.negotiated && index === 0
+                  ? `${accountName}'s rates`
+                  : accountName && !plan.negotiated && type.plans[index - 1]?.negotiated
+                    ? 'Other rates'
+                    : undefined
+              }
+            >
+              <PlanOption
+                type={type}
+                plan={plan}
+                checked={selected && draft.ratePlanId === plan.ratePlanId}
+                basis={basis}
+                arrival={draft.arrival}
+                timeZone={timeZone}
+                checkInTime={checkInTime}
+              />
+            </PlanGroup>
           ))}
         </fieldset>
       ) : !expanded && type.sellable ? (
@@ -284,6 +302,19 @@ function RoomTypeCard({
         </button>
       ) : null}
     </div>
+  )
+}
+
+// A heading over a run of plans ("Acme Energy Ltd's rates", then "Other rates").
+function PlanGroup({ label, children }: { label: string | undefined; children: ReactNode }) {
+  if (!label) return children
+  return (
+    <>
+      <p className="border-b border-border bg-surface-2 px-4 py-1.5 text-[11px] leading-4 font-semibold tracking-[0.05em] text-text-3 uppercase">
+        {label}
+      </p>
+      {children}
+    </>
   )
 }
 

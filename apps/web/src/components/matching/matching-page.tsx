@@ -5,7 +5,7 @@
 import { useQuery } from '@tanstack/react-query'
 import type { DeskPaymentView, StatementLineView } from '@vento/shared'
 import { AlertTriangle, Upload } from 'lucide-react'
-import { useCallback, useState } from 'react'
+import { lazy, Suspense, useCallback, useState } from 'react'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { type LeaveGuard, useLeaveGuard, useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -26,11 +26,17 @@ import { SegmentList } from './segment-list'
 import { SegmentTabs } from './segment-tabs'
 import { SetAsideDialog } from './set-aside-dialog'
 
+// Receive to city ledger (brick 12) loads when it's first opened.
+const ReceiveSheet = lazy(() =>
+  import('@/components/corporate/receive-sheet').then((m) => ({ default: m.ReceiveSheet })),
+)
+
 export type Opened =
   | { kind: 'import' }
   | { kind: 'find-payment'; line: StatementLineView }
   | { kind: 'find-line'; payment: DeskPaymentView }
   | { kind: 'set-aside'; line: StatementLineView }
+  | { kind: 'receive'; line: StatementLineView }
 
 export function MatchingPage({
   search,
@@ -181,6 +187,19 @@ function HotelMatching({
             setLeaving(undefined)
           }}
         />
+      ) : null}
+      {opened?.kind === 'receive' ? (
+        <Suspense fallback={null}>
+          <ReceiveSheet
+            from={{ line: opened.line }}
+            propertyId={propertyId}
+            onClose={() => {
+              setOpened(undefined)
+              leaving?.()
+              setLeaving(undefined)
+            }}
+          />
+        </Suspense>
       ) : null}
       {opened?.kind === 'set-aside' ? (
         <SetAsideDialog
