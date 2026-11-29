@@ -23,6 +23,7 @@ import {
   selectionCheck,
   when,
 } from './format'
+import { ListError } from './list-states'
 import { NEEDS_CONNECTION } from './matching-offline'
 import { useMatch } from './use-match'
 
@@ -61,9 +62,10 @@ export function MatchSheet({
     'line' in from ? [from.line] : chosen.flatMap((c) => (c.line ? [c.line] : []))
   const split = 'line' in from && (chosen[0]?.withLineIds.length ?? 0) > 0
   const check = payment
-    ? selectionCheck(payment, lines, settings.data?.posFeeMaxPercent ?? '0.50')
+    ? selectionCheck(payment, lines, settings.data?.posFeeMaxPercent ?? '0.00')
     : null
-  const window = settings.data?.dateWindowDays ?? 2
+  // Until the hotel's settings load, nothing can be checked, so Match waits for them.
+  const window = settings.data?.dateWindowDays ?? 0
   const outside = furthestDays(chosen) > window
   const mine = payment?.takenByMemberId === me.data?.member.id
   const title =
@@ -100,7 +102,7 @@ export function MatchSheet({
   const blocked = !payment
     ? null
     : mine
-      ? 'You took this transfer. Ask another manager to match it.'
+      ? `You took this ${payment.method === 'pos_terminal' ? 'card payment' : 'transfer'}. Ask another manager to match it.`
       : check && !check.agrees && !split && lines.length > 0
         ? `Amounts differ by ${money(check.difference, payment.currency)}. Lines and payments are matched only when they agree.`
         : null
@@ -126,7 +128,9 @@ export function MatchSheet({
               variant="primary"
               className="max-lg:h-11"
               loading={pending}
-              disabled={!online || !payment || Boolean(blocked) || chosen.length === 0}
+              disabled={
+                !online || !settings.data || !payment || Boolean(blocked) || chosen.length === 0
+              }
               title={online ? undefined : NEEDS_CONNECTION}
               onClick={() => void submit()}
             >
@@ -150,6 +154,8 @@ export function MatchSheet({
             aria-label="Loading"
             className="h-24 animate-pulse rounded-md bg-surface-2"
           />
+        ) : candidates.isError ? (
+          <ListError retry={() => candidates.refetch()} retrying={candidates.isFetching} />
         ) : items.length === 0 ? (
           <p className="text-text-2">
             {'line' in from
@@ -170,6 +176,14 @@ export function MatchSheet({
             ))}
           </fieldset>
         )}
+        {settings.isError ? (
+          <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-ro">
+            The hotel's matching settings didn't load, so amounts can't be checked yet.
+            <Button size="sm" className="max-lg:h-11" onClick={() => settings.refetch()}>
+              Try again
+            </Button>
+          </p>
+        ) : null}
         {blocked ? (
           <p role="alert" className="rounded-sm bg-am-bg px-3 py-2 text-sm text-am">
             {blocked}

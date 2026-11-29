@@ -9,7 +9,11 @@ function readSearch(search: Record<string, unknown>): MatchingSearch {
   const page = Number(search.page)
   const segment = SEGMENTS.filter((s) => s !== 'lines').find((s) => s === search.segment)
   const q = typeof search.q === 'string' && search.q.trim() ? search.q.slice(0, 60) : undefined
+  const day = (value: unknown) =>
+    typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : undefined
   return {
+    from: day(search.from),
+    to: day(search.to),
     segment,
     page: Number.isInteger(page) && page > 1 ? page : undefined,
     q,

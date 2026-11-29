@@ -15,7 +15,7 @@ Amounts must agree: a transfer exactly, a card payment by its gross or its settl
 You can't match a payment you took yourself: ask another manager.
 
 ## Unmatch
-On **Matched**, **Unmatch** with a reason. The line and the payment go back to the queue; a transfer nobody confirmed by hand is Not confirmed again. It's in the owner's daily report.
+**Matched** shows the hotel's business date; pick **Last 7 days** or another day. On a match, **Unmatch** with a reason. The line and the payment go back to the queue; a transfer nobody confirmed by hand is Not confirmed again. It's in the owner's daily report.
 
 Keys on Bank lines: ↑↓ move · ↵ match · F find · S set aside. Matching needs a connection.
 

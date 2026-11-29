@@ -7,4 +7,7 @@ export type MatchingSearch = {
   segment?: Exclude<Segment, 'lines'> | undefined
   page?: number | undefined
   q?: string | undefined
+  // Matched: the business dates shown (default the hotel's business date).
+  from?: string | undefined
+  to?: string | undefined
 }

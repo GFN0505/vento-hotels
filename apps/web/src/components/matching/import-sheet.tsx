@@ -2,7 +2,13 @@
 // provider, the file; the Columns step the first time (or when the headers changed); the preview
 // with every row problem; Import n lines; the result. Four clicks once the columns are remembered.
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { type ImportJobView, type ImportKind, newId, type StatementMapping } from '@vento/shared'
+import {
+  IMPORT_MAX_BYTES,
+  type ImportJobView,
+  type ImportKind,
+  newId,
+  type StatementMapping,
+} from '@vento/shared'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -64,9 +70,15 @@ export function ImportSheet({ propertyId, leaving, onLeaveCancelled, onClose, on
       ? (accounts.find((a) => a.id === chosen)?.short ?? '')
       : `${chosen ?? ''} report`
 
-  const upload = async (file: File | undefined) => {
+  const upload = async (input: HTMLInputElement) => {
+    const file = input.files?.[0]
     if (!file || !chosen) return
     setProblem(undefined)
+    // Checked here too, so a big file isn't read and sent only to be refused.
+    if (file.size > IMPORT_MAX_BYTES) {
+      input.value = ''
+      return setProblem('That file is over 5 MB. Split it into smaller files.')
+    }
     try {
       const encoded = await base64Of(file)
       setContent(encoded)
@@ -79,6 +91,8 @@ export function ImportSheet({ propertyId, leaving, onLeaveCancelled, onClose, on
       })
       setJob(made)
     } catch (error) {
+      // The same file can be chosen again once it's fixed.
+      input.value = ''
       setProblem(problemMessage(error))
     }
   }
@@ -165,6 +179,7 @@ export function ImportSheet({ propertyId, leaving, onLeaveCancelled, onClose, on
                 <label
                   className={cn(
                     'inline-flex h-11 w-fit cursor-pointer items-center rounded-sm border border-pri bg-pri px-4 font-medium text-white hover:bg-pri-hover lg:h-10',
+                    'has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring',
                     (!online || !chosen || create.isPending) && 'cursor-not-allowed opacity-45',
                   )}
                 >
@@ -174,7 +189,7 @@ export function ImportSheet({ propertyId, leaving, onLeaveCancelled, onClose, on
                     accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                     className="sr-only"
                     disabled={!online || !chosen || create.isPending}
-                    onChange={(event) => void upload(event.target.files?.[0])}
+                    onChange={(event) => void upload(event.target)}
                   />
                 </label>
                 <span className="text-sm text-text-3">

@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { PageHeader } from '@/components/ui/page-header'
 import { orpc } from '@/lib/api'
-import { problemMessage } from '@/lib/errors'
+import { errorCode, problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
 import { ImportSheet } from './import-sheet'
@@ -103,7 +103,7 @@ function HotelMatching({
             </Button>
           }
         >
-          {summary.error && problemMessage(summary.error).startsWith('Only')
+          {knownProblem(summary.error)
             ? problemMessage(summary.error)
             : "Matching didn't load. Nothing changed. Try again."}
         </EmptyState>
@@ -136,7 +136,13 @@ function HotelMatching({
       <SegmentTabs
         segment={segment}
         onChange={(next) =>
-          onSearch({ segment: next === 'lines' ? undefined : next, page: undefined, q: undefined })
+          onSearch({
+            segment: next === 'lines' ? undefined : next,
+            page: undefined,
+            q: undefined,
+            from: undefined,
+            to: undefined,
+          })
         }
       />
       <SegmentList
@@ -189,4 +195,14 @@ function HotelMatching({
       ) : null}
     </div>
   )
+}
+
+// A problem the API words for people (no access, the hotel archived or gone, the module off);
+// anything else is "didn't load".
+function knownProblem(error: unknown): boolean {
+  const code = errorCode(error)
+  if (code === 'PROPERTY_NOT_FOUND' || code === 'PROPERTY_ARCHIVED' || code === 'FEATURE_OFF') {
+    return true
+  }
+  return (error as { status?: unknown } | null)?.status === 403
 }

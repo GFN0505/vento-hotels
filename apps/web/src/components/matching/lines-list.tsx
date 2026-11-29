@@ -5,7 +5,7 @@
 import { useQuery } from '@tanstack/react-query'
 import type { StatementLineView } from '@vento/shared'
 import { CheckCircle2, Landmark, SearchX } from 'lucide-react'
-import { type KeyboardEvent, useRef } from 'react'
+import { type KeyboardEvent, useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -35,6 +35,19 @@ export function LinesList({ propertyId, summary, search, onSearch, onOpen }: Lis
   )
   const { match, pending } = useMatch(propertyId)
   const listRef = useRef<HTMLUListElement>(null)
+  // After ↵, F or S on a row: once that row leaves the list (matched or set aside), focus goes to
+  // its neighbour instead of the top of the page.
+  const handoff = useRef<{ from: string; to: string | undefined }>(undefined)
+  const items = list.data?.items
+  useEffect(() => {
+    const move = handoff.current
+    if (!move || !items || items.some((line) => line.id === move.from)) return
+    handoff.current = undefined
+    const target = move.to
+      ? listRef.current?.querySelector<HTMLLIElement>(`li[data-row="${move.to}"]`)
+      : listRef.current?.querySelector<HTMLLIElement>('li[data-row]')
+    target?.focus()
+  }, [items])
   if (list.isPending) return <RowsSkeleton label="Loading bank lines" />
   if (!list.data) return <ListError retry={() => list.refetch()} retrying={list.isFetching} />
   const data = list.data
@@ -114,7 +127,14 @@ export function LinesList({ propertyId, summary, search, onSearch, onOpen }: Lis
       rows[at + (event.key === 'ArrowDown' ? 1 : -1)]?.focus()
     } else if (!can) {
       return
-    } else if (event.key === 'Enter') {
+    } else if (['enter', 'f', 's'].includes(event.key.toLowerCase())) {
+      handoff.current = {
+        from: line.id,
+        to: (rows[at + 1] ?? rows[at - 1])?.dataset.row,
+      }
+    }
+    if (!can || event.key === 'ArrowDown' || event.key === 'ArrowUp') return
+    if (event.key === 'Enter') {
       event.preventDefault()
       void accept(line)
     } else if (event.key.toLowerCase() === 'f') {
@@ -134,7 +154,8 @@ export function LinesList({ propertyId, summary, search, onSearch, onOpen }: Lis
             return (
               <li
                 key={line.id}
-                data-row
+                data-row={line.id}
+                aria-keyshortcuts="ArrowUp ArrowDown Enter F S"
                 // biome-ignore lint/a11y/noNoninteractiveTabindex: the queue's keys work on the focused row.
                 tabIndex={0}
                 onKeyDown={(event) => onKey(event, line)}
