@@ -151,7 +151,7 @@ function InvoiceLine({
       <td className={cn(TD, 'num whitespace-nowrap text-text-2 max-lg:hidden')}>
         {formatRateDate(invoice.dueDate)}
       </td>
-      <td className={cn(TD, 'max-md:basis-full md:min-w-48')}>
+      <td className={cn(TD, 'max-md:basis-full')}>
         <span className="block break-words">{invoice.detail}</span>
         {invoice.hotelName ? (
           <span className="block text-sm text-text-3 2xl:hidden">{invoice.hotelName}</span>
