@@ -1,10 +1,13 @@
 // `pnpm db:seed`: loads the demo group (docs/journeys/README.md) into the local database.
 // Never in production. Sign in as any person with DEMO_PASSWORD (default in .env.example).
 // Browser tests load their own copy with DEMO_SLUG and DEMO_EMAIL_DOMAIN, so they never collide.
+import { mkdirSync, renameSync, writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { roleLabel } from '@vento/shared'
 import { createDatabase } from '../db/client.ts'
 import { S3StorageProvider } from '../providers/storage.ts'
 import { seedDemo } from './demo.ts'
+import { fixtureName, zenithStatementXlsx } from './statements.ts'
 
 async function main() {
   // Staging servers run production builds and may load the demo; production never does.
@@ -46,10 +49,12 @@ async function main() {
         `  ${person.name.padEnd(15)} ${roleLabel(person.role).padEnd(24)} ${person.email.padEnd(22)} PIN ${person.pin}`,
       )
     }
+    const fixture = writeStatementFixture(result.businessDate)
     if (result.tryToday.length) {
       console.log('\n  To try at Kora Victoria Island today:')
       for (const line of result.tryToday) console.log(`  · ${line}`)
     }
+    console.log(`\n  The statement to upload on Cash › Matching: ${fixture}`)
   } finally {
     await close()
   }
@@ -77,6 +82,18 @@ async function demoStorage(
   } catch {
     return undefined
   }
+}
+
+// The D statement for the owner to upload (brick 11), dated from the seed's business date. Written
+// beside the seed, git-ignored; the same bytes every time for the same date.
+function writeStatementFixture(businessDate: string): string {
+  const dir = fileURLToPath(new URL('./files/', import.meta.url))
+  mkdirSync(dir, { recursive: true })
+  const path = `${dir}${fixtureName(businessDate)}`
+  const temporary = `${path}.${process.pid}.tmp`
+  writeFileSync(temporary, zenithStatementXlsx(businessDate))
+  renameSync(temporary, path)
+  return path
 }
 
 main().catch((error: unknown) => {

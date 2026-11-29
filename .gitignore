@@ -16,6 +16,8 @@ test-results/
 
 # local data
 .data/
+# The demo's statement to upload, written by pnpm db:seed (dated from the seed's business date).
+apps/api/src/seed/files/
 
 # OS and editors
 .DS_Store

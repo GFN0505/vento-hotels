@@ -1,13 +1,18 @@
 // The demo seed loads a working group: people can sign in and see exactly what their role allows.
 import type {
+  AgedItem,
   AuditEventView,
   CheckInPrepare,
   DepositsList,
+  DeskPaymentView,
   Entity,
   FolioPage,
   FrontDeskList,
   FxSummary,
   HomeSummary,
+  ImportJobView,
+  ImportSources,
+  MatchingSummary,
   MemberView,
   MyShift,
   Page,
@@ -20,16 +25,18 @@ import type {
   RoomView,
   ShiftDetail,
   ShiftRow,
+  StatementLineView,
   TapeChart,
   TaxSetup,
 } from '@vento/shared'
-import { addDays, calendarDateIn, newId } from '@vento/shared'
+import { addDays, calendarDateIn, formatRateDate, newId } from '@vento/shared'
 import { eq, sql } from 'drizzle-orm'
 import { afterAll, describe, expect, it } from 'vitest'
 import { organizations } from '../db/schema/auth.ts'
 import { switchFeature } from '../features/switches.ts'
 import { createTestApp } from '../test/harness.ts'
 import { LIVE_DAYS_AGO, seedDemo } from './demo.ts'
+import { fixtureName, ZENITH_XLSX_MAPPING, zenithStatementXlsx } from './statements.ts'
 
 const url = process.env.TEST_DATABASE_URL
 const PASSWORD = 'Demo-pass-42!'
@@ -916,9 +923,104 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       held: '33750.00',
       needsDecision: true,
     })
+    // Brick 11: the statement Kunle imported matched her transfer by its reference.
     expect(held.data.items.find((row) => row.guestName === 'Ngozi Okafor')).toMatchObject({
       held: '150000.00',
-      notConfirmed: true,
+      notConfirmed: false,
+      paidBy: 'Transfer · matched',
     })
+  })
+
+  it('imports the statement and report as Kunle and matches two deposits; the fixture gives the spec’s result', async () => {
+    const [org] = await t.db
+      .select({ id: organizations.id })
+      .from(organizations)
+      .where(eq(organizations.slug, options.slug))
+    const orgId = org?.id ?? ''
+    const D = calendarDateIn('Africa/Lagos')
+    const matched = await t.db.execute<{ how: string; rule: string; guest: string }>(sql`
+      select after->>'how' as how, after->>'rule' as rule, after->>'guestName' as guest from audit_events
+      where organization_id = ${orgId} and action = 'payment.matched' order by created_at`)
+    expect(matched.rows).toEqual([
+      { how: 'auto', rule: 'reference', guest: 'Mrs Ngozi Okafor' },
+      { how: 'auto', rule: 'rrn', guest: 'Mr Kola Shittu' },
+    ])
+    const kunle = await signInAs(`kunle@kora-${run}.example`)
+    const tunde = await signInAs(`tunde@kora-${run}.example`)
+    const hotels = await t.rpc<{ items: Property[] }>(kunle, 'properties/list', {})
+    const vi = hotels.data.items.find((h) => h.name === 'Kora Victoria Island')?.id ?? ''
+    const ikeja = hotels.data.items.find((h) => h.name === 'Kora Ikeja GRA')?.id ?? ''
+    const summary = await t.rpc<MatchingSummary>(kunle, 'matching/summary', { propertyId: vi })
+    expect(summary.data).toMatchObject({ linesToMatch: 3, matchedToday: 2, neverImported: false })
+    const aged = await t.rpc<{ items: AgedItem[] }>(tunde, 'matching/aged', { propertyId: vi })
+    expect(aged.data.items.map((item) => item.words)).toContain(
+      `Bank line not matched · Zenith ••••4471 · ₦92,000.00 from A.B. TRADING · ${formatRateDate(addDays(D, -3), false)} · 3 days`,
+    )
+    const lines = await t.rpc<Page<StatementLineView>>(kunle, 'matching/lines/list', {
+      propertyId: vi,
+    })
+    const balogun = lines.data.items.find((line) => line.from === 'Transfer · BALOGUN T')
+    expect(balogun?.sharedWith).toEqual(['Kora Ikeja GRA'])
+    const atIkeja = await t.rpc<Page<StatementLineView>>(kunle, 'matching/lines/list', {
+      propertyId: ikeja,
+    })
+    expect(atIkeja.data.items.map((line) => line.from)).toContain('Transfer · BALOGUN T')
+    const desk = await t.rpc<Page<DeskPaymentView>>(kunle, 'matching/payments/list', {
+      propertyId: vi,
+    })
+    expect(desk.data.items.find((p) => p.guestName.endsWith('Kwame Asante'))?.confirmation).toBe(
+      'Not confirmed',
+    )
+    // The owner's file: the Columns step (another layout), then the spec's preview and result.
+    const sources = await t.rpc<ImportSources>(kunle, 'imports/statement/sources', {
+      propertyId: vi,
+    })
+    const zenith = sources.data.accounts.find((a) => a.short === 'Zenith Bank ••••4471')
+    expect(zenith?.label).toBe(
+      'Zenith Bank ••••4471 · NGN · guest transfers, Moniepoint settlements, OPay settlements',
+    )
+    const content = zenithStatementXlsx(D).toString('base64')
+    const created = await t.rpc<ImportJobView>(kunle, 'imports/statement/create', {
+      propertyId: vi,
+      kind: 'bank_statement',
+      bankAccountId: zenith?.id,
+      fileName: fixtureName(D),
+      content,
+    })
+    expect(created.data).toMatchObject({ status: 'uploaded', headersChanged: true })
+    const previewed = await t.rpc<ImportJobView>(kunle, 'imports/statement/mapping', {
+      jobId: created.data.id,
+      mapping: ZENITH_XLSX_MAPPING,
+      content,
+    })
+    expect(previewed.data.counts).toEqual({
+      rows: 9,
+      credits: 6,
+      debits: 1,
+      declined: 0,
+      duplicates: 1,
+      problems: 1,
+    })
+    expect(previewed.data.errors.map((e) => e.message)).toEqual([
+      "Row 9: date 31/11/2026 isn't a real date. Fix it in the file or skip the row.",
+    ])
+    const applied = await t.rpc<ImportJobView>(kunle, 'imports/apply', {
+      idempotencyKey: newId(),
+      jobId: created.data.id,
+      skipProblems: true,
+    })
+    expect(applied.data.result).toEqual({
+      imported: 6,
+      matched: 1,
+      settlements: 2,
+      suggestedLines: 2,
+      suggestedPayments: 1,
+      left: 1,
+    })
+    // No card number stored anywhere: the report's card column was never mapped.
+    const cards = await t.db.execute(sql`
+      select 1 from import_rows where organization_id = ${orgId} and raw::text like '%******%'
+      union all select 1 from statement_lines where organization_id = ${orgId} and narration like '%******%'`)
+    expect(cards.rows).toEqual([])
   })
 })
