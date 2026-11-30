@@ -379,10 +379,10 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       arrival: today,
       source: 'email',
     })
-    // 26 from bricks 4 and 6, and Mrs Okafor and Mrs Adebayo from brick 7 (Mr Kalu has been in
-    // house since D−2, brick 8).
+    // 26 from bricks 4 and 6, Mrs Okafor and Mrs Adebayo from brick 7 (Mr Kalu has been in house
+    // since D−2, brick 8), and Mrs Lawal from brick 13b.
     expect((await list({ propertyId: vi, arrivalFrom: today, arrivalTo: today })).data.total).toBe(
-      28,
+      29,
     )
     expect((await list({ propertyId: vi })).data.total).toBeGreaterThanOrEqual(140)
     const ikeja = (await list({ propertyId: hotel('Kora Ikeja GRA') })).data.total
@@ -1289,12 +1289,14 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     const paystackIds = await t.db.execute<{ id: string }>(
       sql`select id from payments where organization_id = ${orgId} and method = 'paystack'`,
     )
-    expect(paystackIds.rows.length).toBe(1)
-    expect(pool.data.items.some((p) => p.id === paystackIds.rows[0]?.id)).toBe(false)
+    // Mr Shittu's, and Mrs Lawal's after the settlement was fetched (brick 13b).
+    expect(paystackIds.rows.length).toBe(2)
+    expect(pool.data.items.some((p) => paystackIds.rows.some((row) => row.id === p.id))).toBe(false)
     const settlements = await t.db.execute<{ net: string }>(
       sql`select net_total::text as net from provider_settlements where organization_id = ${orgId}`,
     )
-    expect(settlements.rows).toEqual([{ net: '150000.00' }])
+    // Mr Shittu's ₦150,000.00 and Mrs Lawal's ₦216,000.00 (brick 13b), the guest paying the fees.
+    expect(settlements.rows).toEqual([{ net: '366000.00' }])
   })
 
   it('closed last night at every hotel; Kora Victoria Island has tonight’s checks to fix', async () => {
@@ -1330,5 +1332,43 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     const blocks = state.data.checks.filter((c) => c.tone === 'block').map((c) => c.kind)
     expect(blocks).toEqual(expect.arrayContaining(['departures', 'shifts']))
     expect(state.data.arrivals.length).toBeGreaterThan(0)
+  })
+
+  it('arrives four guests with the spec’s cover: not covered, part covered, Acme, a deposit', async () => {
+    const chiamaka = await signInAs(`chiamaka@kora-${run}.example`)
+    const vi = await viOf(chiamaka)
+    const arrivals = await t.rpc<FrontDeskList>(chiamaka, 'frontDesk/list', {
+      propertyId: vi,
+      tab: 'arrivals',
+    })
+    const row = (name: string) => arrivals.data.items.find((r) => r.guestName === name)
+    // Mrs Adebayo: nothing paid; Mrs Okafor: her matched ₦150,000.00 deposit counts.
+    expect(Number(row('Funmilayo Adebayo')?.cover?.notCovered)).toBeGreaterThan(0)
+    expect(row('Ngozi Okafor')?.cover).toEqual({ notCovered: '186000.00', companyName: null })
+    expect(row('Daniel Mensah')?.cover).toEqual({
+      notCovered: '0.00',
+      companyName: expect.stringMatching(/^Acme Energy/),
+    })
+    expect(row('Bisi Lawal')?.cover).toEqual({ notCovered: '0.00', companyName: null })
+    const prepared = await t.rpc<CheckInPrepare>(chiamaka, 'checkIn/prepare', {
+      stayId: row('Ngozi Okafor')?.stayId,
+    })
+    expect(prepared.data.cover).toMatchObject({
+      total: '336000.00',
+      received: '150000.00',
+      notCovered: '186000.00',
+    })
+    expect(prepared.data.cover?.payments[0]).toMatchObject({
+      amount: '150000.00',
+      method: 'bank_transfer',
+      deposit: true,
+      how: 'matched',
+    })
+    // No walk-in not paid written by brick 13b's code.
+    const orgId = await orgIdOf()
+    const unpaid = await t.db.execute(sql`
+      select id from audit_events where organization_id = ${orgId}
+        and after->>'exception' = 'walk_in_unpaid'`)
+    expect(unpaid.rows).toEqual([])
   })
 })

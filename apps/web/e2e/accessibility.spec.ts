@@ -778,7 +778,7 @@ for (const theme of ['light', 'dark'] as const) {
       await financeContext.close()
     })
 
-    test('front desk: the lists (each tab), the shortcuts, the check-in sheet (Verify ID, the foreign national section, Room), the walk-in page, an in-house Room move and the Reveal dialog have no accessibility problems', async ({
+    test('front desk: the lists (each tab), the shortcuts, the check-in sheet (Verify ID, the foreign national section, Room, the Stay covered block and Pay later), the walk-in page, an in-house Room move and the Reveal dialog have no accessibility problems', async ({
       page,
       isMobile,
     }, testInfo) => {
@@ -824,6 +824,16 @@ for (const theme of ['light', 'dark'] as const) {
         .waitFor()
       await expectAccessible(page)
       await sheet.getByRole('button', { name: 'Close' }).click()
+      // Brick 13b: the Stay covered block not covered (Mrs Okafor, ₦186,000.00 to cover).
+      await page.getByRole('button', { name: 'Check in Ngozi Okafor' }).click()
+      const okafor = page.getByRole('dialog', { name: 'Check in · Ngozi Okafor' })
+      await okafor.getByText('₦186,000.00 not covered yet').waitFor()
+      await expectAccessible(page)
+      await okafor.getByRole('button', { name: 'Pay later and check in' }).click()
+      await page.getByRole('dialog', { name: 'Pay later ₦186,000.00?' }).waitFor()
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
+      await okafor.getByRole('button', { name: 'Close' }).click()
       await page.goto('/walk-in')
       await page.getByRole('heading', { name: 'Walk-in', level: 1 }).waitFor()
       await page.getByRole('button', { name: /^Standard Queen/ }).click()

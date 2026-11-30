@@ -69,7 +69,7 @@ The report gains these lines, each with names and amounts, on the business date 
 - "Correction · Room 501 · ₦180,000.00 room night 23 Nov · Kunle Ade · Reason: …".
 - "Refund · VI-2611-0419 · ₦45,000.00 by transfer · Tunde Bello · Reason: double payment · Approved by Kunle Ade" (every refund, of any size).
 - "Market rate · Room 405 · $10.00 at ₦1,655/$ (CBN ₦1,620) · Chiamaka Eze · Reason: …".
-- "Walk-in not paid · Room 302 · ₦295,800.00 · Chiamaka Eze · Reason: guest paying by transfer shortly".
+- "Walk-in not paid · Room 302 · ₦295,800.00 · Chiamaka Eze · Reason: guest paying by transfer shortly" (historic: replaced by Pay later and Not covered in brick 13b).
 - "Check-out reversed · Room 405 · Kwame Asante · checked out 07:40 by Chiamaka Eze, reversed 08:05 by Tunde Bello · Reason: wrong guest".
 The audit events carry `exception` and `liveProperty`; brick 16 builds the report from them.
 
@@ -85,6 +85,9 @@ The audit events carry `exception` and `liveProperty`; brick 16 builds the repor
 - "Match undone · City ledger receipt · Acme Energy Ltd · ₦540,000.00 · Zenith ••••4471 · 24 Nov · Kunle Ade · Reason: wrong company" (the 8-second Undo isn't one).
 - "Check-out reversed · … · invoice KHL-000119 voided".
 - Settlements within the limit, invoices, receipts and prints aren't exceptions; overdue balances are the City ledger ageing report (brick 15).
+### Stay covered (brick 13b)
+- "Pay later · Room 404 · Ngozi Okafor · ₦186,000.00 not covered at check-in · Chiamaka Eze · Reason: Pays at check-out · Approved by Tunde Bello" (`stay.pay_later_used`, `exception: 'pay_later'`): every check-in, walk-in or in-house extension that went ahead without the stay covered, approved by a GM or finance, or by one of them on their own permission. A check-in undone within 8 seconds isn't one.
+- "Not covered · Room 302 · Emeka Okoro · Paystack transfer of ₦295,800.00 not received · Chiamaka Eze", "… checked in offline at 13:05, ₦186,000.00 not covered when it synced", "… extended 1 night at night audit · ₦147,000.00 · Ibrahim Musa" (`stay.not_covered`, `exception: 'not_covered'`): cover that fell through after the guest was already in the room.
 ### Paystack (brick 11b)
 - Setup changed: "Paystack key changed · Kora Hospitality Ltd · Kunle Ade · 09:14" (`paystack.key_changed` with `exception: 'setup_changed'`); connect, change key and disconnect also email her at once. Cash collected includes "Paystack ₦…"; automatic Paystack settlements and fee differences aren't exceptions.
 
