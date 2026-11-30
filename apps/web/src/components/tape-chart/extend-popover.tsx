@@ -2,7 +2,9 @@
 // "Drag to extend or shorten"). On release it asks brick 6's quoteChange with the stay's room, and
 // shows the new nights (or those dropped), their tax lines, what it adds or takes off, the
 // late-change penalty, and whether the room is free. Extend stay saves through reservations.modify
-// with the hash shown; nothing is saved when the room isn't free.
+// with the hash shown; nothing is saved when the room isn't free. Brick 13b: an in-house stay shows
+// whether the extra nights are covered ("+₦360,000.00 · Covered by Acme Energy Ltd"); when they
+// aren't, Extend stay waits and Modify (at the same departure) takes Pay later.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   type ChangeQuote,
@@ -117,10 +119,11 @@ export function ExtendPopover({
   const room = chart.rooms.find((r) => r.id === stay.roomId)
   const roomBusy = q?.room && !q.room.free
   const overLimit = Boolean(q?.discount && !q.discount.within)
+  const notCovered = q?.cover && !dec(q.cover.notCovered).isZero() ? q.cover.notCovered : null
   const figures = q ? extendFigures(q, stay) : null
 
   const submit = async () => {
-    if (!q || roomBusy || overLimit || !online || save.isPending) return
+    if (!q || roomBusy || overLimit || notCovered || !online || save.isPending) return
     setFailure(undefined)
     try {
       await save.mutateAsync()
@@ -226,6 +229,16 @@ export function ExtendPopover({
                 : ''}
               . Move the stay to a free room first, or extend in Modify and leave it unassigned.
             </p>
+          ) : notCovered ? (
+            <p className="num text-sm text-am">
+              {naira(notCovered)} not covered yet. Open Modify to ask for Pay later, or take a
+              payment on the folio first.
+            </p>
+          ) : q.cover ? (
+            <p className="num text-sm text-em">
+              {figures.total}
+              {q.cover.companyName ? ` · Covered by ${q.cover.companyName}` : ' · Covered'}
+            </p>
           ) : overLimit ? (
             <p className="text-sm text-am">
               The stay's {q.existingDiscount?.percent ?? q.discount?.percent}% discount on the new
@@ -251,7 +264,7 @@ export function ExtendPopover({
           <Button className="mr-auto max-lg:h-11" onClick={onMove}>
             Room move
           </Button>
-        ) : overLimit ? (
+        ) : overLimit || notCovered ? (
           <Button className="mr-auto max-lg:h-11" onClick={onModify}>
             Open Modify
           </Button>
@@ -263,7 +276,7 @@ export function ExtendPopover({
           variant="primary"
           className="max-lg:h-11"
           data-autofocus
-          disabled={!online || !q || Boolean(roomBusy) || overLimit}
+          disabled={!online || !q || Boolean(roomBusy) || overLimit || Boolean(notCovered)}
           loading={save.isPending}
           onClick={() => void submit()}
         >

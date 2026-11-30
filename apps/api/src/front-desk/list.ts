@@ -5,6 +5,7 @@
 // hundred such stays, so they're read in one query and paged here; the page is the shared shape.
 import {
   addDays,
+  type CoverSnapshot,
   dec,
   FOLIO_READERS,
   type FrontDeskHotel,
@@ -34,6 +35,7 @@ import { rulesByNight } from '../finance/taxes.ts'
 import { CHECK_IN_ONLY } from '../guests/registration/messages.ts'
 import { checkInProblem } from '../reservations/check-in/rules.ts'
 import { type Reader, readBookingHotel, requireReservationRead } from '../reservations/context.ts'
+import { type ListCover, listCovers } from '../reservations/cover/list.ts'
 import { type Access, can, propertyScope } from '../tenancy/access.ts'
 
 type StayLine = Awaited<ReturnType<typeof loadStays>>[number]
@@ -77,6 +79,8 @@ async function loadStays(
       checkedOutAt: stays.checkedOutAt,
       checkedOutByName: stays.checkedOutByName,
       payLaterReason: stays.payLaterReason,
+      cover: stays.cover,
+      ratePlanId: stays.ratePlanId,
       routing: stays.routing,
       billToAccountId: stays.billToAccountId,
     })
@@ -113,7 +117,7 @@ const READY_ORDER: Record<Readiness, number> = {
 }
 
 export async function frontDeskList(
-  db: Pick<Database, 'select'>,
+  db: Pick<Database, 'select' | 'execute'>,
   access: Access,
   input: FrontDeskListInput,
 ): Promise<FrontDeskList> {
@@ -159,6 +163,17 @@ export async function frontDeskList(
     hotel,
     all.filter((s) => s.status !== 'confirmed' || s.arrival <= bd),
   )
+  // Brick 13b: today's arrivals still to check in, as covered as the list can tell (batched), for
+  // those who may read folios.
+  const canFolio = FOLIO_READERS.some((permission) => can(access, permission))
+  const covers = canFolio
+    ? await listCovers(
+        db,
+        access,
+        hotel,
+        all.filter((s) => s.status === 'confirmed' && s.arrival === bd),
+      )
+    : new Map<string, ListCover>()
   const leadDocs = await registrationFlags(
     db,
     access,
@@ -252,7 +267,8 @@ export async function frontDeskList(
               : (problem?.message ?? null),
       balance: money.get(s.id)?.balance ?? null,
       company: money.get(s.id)?.company ?? null,
-      notPaid: Boolean(s.payLaterReason) && !money.get(s.id)?.paid,
+      cover: coverCell(s, covers),
+      inHouseCover: inHouseCoverOf(s, money.get(s.id)?.paid ?? false),
       checkedOut:
         s.status === 'checked_out' && s.checkedOutAt
           ? { at: s.checkedOutAt.toISOString(), byName: s.checkedOutByName ?? '' }
@@ -615,4 +631,28 @@ export async function frontDeskHotels(
     inHouse: byHotel.get(hotel.id)?.inHouse ?? 0,
     archived: hotel.archivedAt !== null,
   }))
+}
+
+// "Covered", "Acme Energy", or "₦186,000.00 to cover" (Arrivals).
+function coverCell(
+  s: Pick<StayLine, 'id' | 'status' | 'billToAccountId'>,
+  covers: ReadonlyMap<string, ListCover>,
+): FrontDeskRow['cover'] {
+  const cover = covers.get(s.id)
+  if (s.status !== 'confirmed' || !cover) return null
+  return { notCovered: cover.figures.notCovered, companyName: cover.companyName }
+}
+
+// In house: Pay later, or Not covered when a fallback let the stay through. A walk-in checked in
+// with brick 10's reason-only Pay later and nothing paid since still reads Pay later.
+function inHouseCoverOf(
+  s: Pick<StayLine, 'status' | 'cover' | 'payLaterReason'>,
+  paid: boolean,
+): FrontDeskRow['inHouseCover'] {
+  if (s.status !== 'checked_in') return null
+  const cover = s.cover as CoverSnapshot | null
+  if (cover?.payLater) return 'pay_later'
+  if (cover && dec(cover.notCovered).greaterThan(0)) return 'not_covered'
+  if (!cover && s.payLaterReason && !paid) return 'pay_later'
+  return null
 }

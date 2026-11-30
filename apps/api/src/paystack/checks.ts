@@ -12,12 +12,12 @@ import { requireMoney } from '../folios/context.ts'
 import { TAKE_ONLY } from '../folios/errors.ts'
 import { logger } from '../observability/log.ts'
 import { ProviderError } from '../providers/payments.ts'
+import { paystackLapsed } from '../reservations/cover/lapsed.ts'
 import type { Access } from '../tenancy/access.ts'
 import type { PaystackDeps } from './context.ts'
 import { checkTooSoon, unavailable } from './errors.ts'
 import { type RecordOutcome, recordProviderPayment } from './record.ts'
 import { findRequest, requestView } from './request-views.ts'
-import { walkInUnpaid } from './requests.ts'
 
 const EVERY_MS = 2 * 60 * 1000
 const GRACE_MS = PAYSTACK_RULES.graceMinutes * 60 * 1000
@@ -89,11 +89,12 @@ export async function expireRequest(deps: PaystackDeps, requestId: string): Prom
           applied: request.applied,
           requestedBy: request.memberName,
           walkIn: request.walkIn,
-          ...(await walkInUnpaid(tx, request, row.liveSince !== null)),
         },
       },
       'Paystack',
     )
+    // Brick 13b: a stay that counted this request at check-in and is still not covered.
+    await paystackLapsed(tx, { ...request, status: 'expired' })
     return true
   })
 }

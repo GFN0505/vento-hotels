@@ -23,6 +23,7 @@ import { stayNotFound } from '../assign/errors.ts'
 import { busyRooms, roomConflict } from '../assign/room-check.ts'
 import { loadForChange, termsOf } from '../change/load.ts'
 import { loadBookingHotel, type Reader } from '../context.ts'
+import { stayCover } from '../cover/cover.ts'
 import { requireCheckIn } from './check-in.ts'
 import { checkInProblem } from './rules.ts'
 
@@ -161,6 +162,8 @@ export async function prepareCheckIn(
   const terms = termsOf(stay)
   const first = loaded.nights.find((night) => night.stayId === stay.id)
   const problem = checkInProblem(stay, loaded.reservation.status, hotel)
+  // Brick 13b: is it covered (read without locks; the check-in works it out again under them).
+  const cover = problem ? null : (await stayCover(db, access, hotel, stay)).view
   const now = new Intl.DateTimeFormat('en-GB', {
     hour: '2-digit',
     minute: '2-digit',
@@ -217,6 +220,9 @@ export async function prepareCheckIn(
       changeRoom: can(access, 'room.move'),
       skipIdDocument: can(access, 'guest.id_skip'),
       swapGuest: can(access, 'reservation.manage'),
+      takePayment: can(access, 'payment.take'),
+      payLater: can(access, 'stay.pay_later'),
     },
+    cover,
   }
 }

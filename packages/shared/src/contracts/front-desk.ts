@@ -4,8 +4,8 @@
 // output except registrations.reveal; ID images are never in an output, only a 60-second link.
 import { oc } from '@orpc/contract'
 import { z } from 'zod'
+import { coverViewSchema, IN_HOUSE_COVER, payLaterInputSchema } from '../cover.ts'
 import { calendarDateSchema } from '../dates.ts'
-import { folioReasonSchema } from '../folios.ts'
 import { idSchema } from '../ids.ts'
 import { amountSchema } from '../money.ts'
 import { pageSchema } from '../pagination.ts'
@@ -46,6 +46,11 @@ export const CHECK_IN_ERROR_CODES = [
   'REVEAL_REASON_REQUIRED',
   'NOT_A_WALK_IN',
   'IDEMPOTENCY_CONFLICT',
+  // Brick 13b: the stay isn't covered (data: { amount }); Pay later without the permission needs an
+  // approval; the approval's amount is below what is now not covered (data: { amount, approved }).
+  'NOT_COVERED',
+  'PAY_LATER_APPROVAL_REQUIRED',
+  'PAY_LATER_APPROVAL_STALE',
 ] as const
 
 export const FRONT_DESK_TABS = ['arrivals', 'departures', 'in_house'] as const
@@ -124,7 +129,12 @@ export const frontDeskRowSchema = z.object({
   // goes to the company (Folio B and its room nights still to post), shown "+ ₦390,000.00 to Acme";
   // `balance` is then the guest's part only.
   company: z.object({ amount: z.string(), name: z.string() }).nullable(),
-  notPaid: z.boolean(),
+  // Brick 13b. Arrivals: what isn't covered yet as the lists see it (company credit is checked when
+  // the sheet opens), with the company named when it covers the rest; null once checked in. In
+  // house: checked in on Pay later, or not covered (an offline sync, a Paystack request that lapsed,
+  // night audit's Extend); null when covered.
+  cover: z.object({ notCovered: z.string(), companyName: z.string().nullable() }).nullable(),
+  inHouseCover: z.enum(IN_HOUSE_COVER).nullable(),
   checkedOut: z.object({ at: z.iso.datetime(), byName: z.string() }).nullable(),
 })
 export type FrontDeskRow = z.infer<typeof frontDeskRowSchema>
@@ -295,7 +305,12 @@ export const checkInPrepareSchema = z.object({
     changeRoom: z.boolean(),
     skipIdDocument: z.boolean(),
     swapGuest: z.boolean(),
+    // Brick 13b: Take payment (with an open shift), and Pay later on their own permission.
+    takePayment: z.boolean(),
+    payLater: z.boolean(),
   }),
+  // Brick 13b: is the stay covered, and how (null when the stay can't be checked in).
+  cover: coverViewSchema.nullable(),
 })
 export type CheckInPrepare = z.infer<typeof checkInPrepareSchema>
 
@@ -340,6 +355,9 @@ export const checkInInputSchema = z.object({
     .min(0)
     .max(24 * 3600),
   source: z.enum(CHECK_IN_SOURCES).default('arrivals'),
+  // Brick 13b: with an amount not covered, Pay later with a reason (and the approval, unless the
+  // person has `stay.pay_later`).
+  payLater: payLaterInputSchema.optional(),
 })
 export type CheckInInput = z.input<typeof checkInInputSchema>
 
@@ -433,10 +451,11 @@ export const walkInInputSchema = z.object({
     .int()
     .min(0)
     .max(24 * 3600),
-  // Brick 10's Payment card: taken in the walk-in's transaction on the taker's open shift, or Pay
-  // later with a reason (an exception at a live hotel). One of the two.
+  // Brick 10's Payment card: taken in the walk-in's transaction on the taker's open shift. Brick
+  // 13b: what it leaves not covered (a smaller amount, a typed transfer) needs Pay later, approved
+  // by a GM or finance or on the person's own `stay.pay_later`, with a reason.
   payment: z.object({ lines: z.array(paymentLineSchema).min(1).max(3) }).optional(),
-  payLater: z.object({ reason: folioReasonSchema }).optional(),
+  payLater: payLaterInputSchema.optional(),
   // Brick 11b: a Paystack transfer account or card link for Folio A, made in the walk-in's
   // transaction (the request's id is the device's); the provider is asked after it commits.
   paystack: z

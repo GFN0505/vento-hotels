@@ -318,6 +318,9 @@ export const stays = pgTable(
     checkedOutDeviceId: uuid().references(() => devices.id, { onDelete: 'set null' }),
     checkedOutBusinessDate: calendarDate(),
     payLaterReason: text(),
+    // Brick 13b: the cover at check-in or the last change that raised the total (CoverSnapshot in
+    // @vento/shared), for the lists: Pay later, or Not covered when a fallback let it through.
+    cover: jsonb(),
     // Rises with every change, cancel or no-show (brick 6): a change sent on an older version is
     // refused ("Sade Bakare changed this booking at 11:08").
     version: integer().notNull().default(1),

@@ -4,7 +4,9 @@
 // UPDATE (2b), the assigned and the chosen room FOR UPDATE in id order (3, re-checked free every
 // night), the guest row when corrected or swapped (6), the card counter (7b). The registrations
 // and the audit events are written in the same transaction. A walk-in runs the booking first and
-// then the same check-in (walk-in.ts).
+// then the same check-in (walk-in.ts). Brick 13b: before the rooms, the stay must be covered (its
+// folios FOR SHARE, the corporate account FOR UPDATE), or go ahead on Pay later; an offline
+// check-in that syncs not covered is accepted and reported (the guest is already in the room).
 import {
   type CheckedIn,
   type CheckInInput,
@@ -37,6 +39,15 @@ import {
 import { type Loaded, loadForChange, requireVersion, type StayRow } from '../change/load.ts'
 import { requestHashOf } from '../change/transaction.ts'
 import { type BookingHotel, holdBookingHotel, type Reader, type Tx } from '../context.ts'
+import { coverSnapshot, type StayCover, stayCover } from '../cover/cover.ts'
+import {
+  type GivenPayLater,
+  markPayLaterUsed,
+  notCoveredEvent,
+  payLaterEvent,
+  requireCoverOrPayLater,
+  snapshotPayLater,
+} from '../cover/pay-later.ts'
 import { noPermission } from '../errors.ts'
 import { type GuestChoice, resolveGuest } from '../guests.ts'
 import {
@@ -50,6 +61,19 @@ import { checkInProblem } from './rules.ts'
 
 export type CheckInFields = z.output<typeof checkInInputSchema>
 export type CheckInDeps = { db: Database; cardSecret?: string | undefined }
+
+// A replay from the outbox arrives late: two minutes covers a dropped request retried at once.
+export const OFFLINE_REPLAY_MS = 2 * 60 * 1000
+
+export function isOfflineReplay(
+  access: Pick<Access, 'deviceId'>,
+  input: Pick<CheckInFields, 'source' | 'occurredAt'>,
+  receivedAt: Date,
+): boolean {
+  if (input.source !== 'offline' || !access.deviceId) return false
+  const late = receivedAt.getTime() - new Date(input.occurredAt).getTime()
+  return late >= OFFLINE_REPLAY_MS
+}
 
 export function requireCheckIn(access: Access): void {
   requireFeature(access, 'front_desk')
@@ -141,12 +165,27 @@ export type CoreInput = Pick<
   | 'idempotencyKey'
 > & { walkIn: boolean }
 
+// The cover worked out under the check-in's locks, and how it went ahead (brick 13b).
+export type CheckInCover = {
+  cover: StayCover
+  payLater: GivenPayLater | null
+  // An offline check-in that synced not covered.
+  fallback: 'offline_sync' | null
+}
+
 // The check-in itself, inside a transaction that holds the hotel (2) and the reservation (2b).
 export async function checkInStay(
   tx: Tx,
   deps: Pick<CheckInDeps, 'cardSecret'>,
   access: Access,
-  context: { hotel: BookingHotel; loaded: Loaded; stay: StayRow; hash: string; at?: Date },
+  context: {
+    hotel: BookingHotel
+    loaded: Loaded
+    stay: StayRow
+    hash: string
+    at?: Date
+    cover: CheckInCover
+  },
   input: CoreInput,
 ): Promise<CheckedIn> {
   const { hotel, loaded, stay } = context
@@ -277,6 +316,7 @@ export async function checkInStay(
       checkedInDeviceId: access.deviceId,
       checkedInBusinessDate: hotel.businessDate,
       cardPrintedAt: input.printCard ? now : null,
+      cover: coverSnapshot(context.cover.cover, snapshotPayLater(context.cover.payLater)),
       version,
       updatedAt: now,
     })
@@ -368,9 +408,52 @@ export async function checkInStay(
       durationSeconds: input.durationSeconds,
       occurredAt: occurredAt.toISOString(),
       syncedAt: late ? now.toISOString() : null,
+      cover: coverSnapshot(context.cover.cover, snapshotPayLater(context.cover.payLater)),
       liveProperty: hotel.liveSince !== null,
     },
   })
+  const live = {
+    entityId: loaded.reservation.id,
+    propertyId: hotel.id,
+    businessDate: hotel.businessDate,
+    live: hotel.liveSince !== null,
+  }
+  if (context.cover.payLater) {
+    events.push(
+      payLaterEvent(
+        context.cover.payLater,
+        context.cover.cover,
+        live,
+        {
+          when: input.walkIn ? 'walk_in' : 'check_in',
+          stayId: stay.id,
+          reservationNumber: loaded.reservation.number,
+          guestName,
+          room: { id: target.id, number: target.number },
+          deviceName: await deviceName(tx, access),
+        },
+        access,
+      ),
+    )
+    await markPayLaterUsed(tx, context.cover.payLater, {
+      stayId: stay.id,
+      reference: loaded.reservation.number,
+      at: now,
+    })
+  }
+  if (context.cover.fallback && !context.cover.cover.figures.covered) {
+    // "… checked in offline at 13:05, ₦186,000.00 not covered when it synced".
+    events.push(
+      notCoveredEvent(context.cover.fallback, context.cover.cover.figures.notCovered, live, {
+        stayId: stay.id,
+        reservationNumber: loaded.reservation.number,
+        guestName,
+        room: { id: target.id, number: target.number },
+        byName: access.userName,
+        occurredAt: occurredAt.toISOString(),
+      }),
+    )
+  }
   if (input.printCard) {
     events.push({
       action: 'registration_card.printed',
@@ -397,6 +480,7 @@ async function checkInInTx(
   input: CheckInFields,
   hash: string,
   at?: Date,
+  history = false,
 ): Promise<CheckedIn> {
   await tx.execute(
     sql`select pg_advisory_xact_lock(hashtextextended(${`check-in:${access.organizationId}:${input.idempotencyKey}`}, 0))`,
@@ -423,11 +507,36 @@ async function checkInInTx(
   await requireVersion(tx, loaded, input.version, stay.version, hotel.timeZone)
   const problem = checkInProblem(stay, loaded.reservation.status, hotel)
   if (problem) throw notCheckable(problem)
+  // Brick 13b: the stay's folios (2d) and the company's account row (2e), before the rooms (3).
+  const now = at ?? new Date()
+  const cover = await stayCover(tx, access, hotel, stay, { lock: true, now })
+  // An offline check-in is accepted whatever the cover now (spec "Offline behaviour"), but only a
+  // genuine replay: from a registered shared device (a PIN session, decision 0022, where the
+  // outbox runs) and made at least OFFLINE_REPLAY_MS before the server got it. A body that only
+  // says `source: 'offline'` is held to the rule like any other (decision 0037).
+  const offline = isOfflineReplay(access, input, now)
+  const payLater =
+    offline || history
+      ? null
+      : await requireCoverOrPayLater(
+          tx,
+          access,
+          cover,
+          { when: 'check_in', hotel, target: stay.id, version: input.version, now },
+          input.payLater,
+        )
   return checkInStay(
     tx,
     deps,
     access,
-    { hotel, loaded, stay, hash, ...(at ? { at } : {}) },
+    {
+      hotel,
+      loaded,
+      stay,
+      hash,
+      ...(at ? { at } : {}),
+      cover: { cover, payLater, fallback: offline ? 'offline_sync' : null },
+    },
     { ...input, walkIn: false },
   )
 }
@@ -451,19 +560,21 @@ export function checkInHash(
   return requestHashOf(payload)
 }
 
-// `options.at` is the demo seed's: when the check-in happened (never sent by a client).
+// `options.at` is the demo seed's: when the check-in happened (never sent by a client). So is
+// `options.history`: the demo's stays checked in on the days before brick 13b's rule, recorded with
+// their cover but not held to it (no client can send it).
 export async function checkIn(
   deps: CheckInDeps,
   access: Access,
   input: CheckInInput,
-  options: { at?: Date } = {},
+  options: { at?: Date; history?: boolean } = {},
 ): Promise<CheckedIn> {
   requireCheckIn(access)
   const parsed = checkInInputSchema.parse(input)
   const hash = checkInHash(parsed)
   try {
     return await deps.db.transaction((tx) =>
-      checkInInTx(tx, deps, access, parsed, hash, options.at),
+      checkInInTx(tx, deps, access, parsed, hash, options.at, options.history),
     )
   } catch (error) {
     if (

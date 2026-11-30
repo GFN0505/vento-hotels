@@ -63,13 +63,18 @@
 
 6e. **11:12 Mr Mensah extends.**
    - *Does:* drags the end of his bar on 502 to 30 Nov.
-   - *Sees:* "+₦360,000.00" (2 nights on Acme Energy, all-in), "Room 502 is free both nights", Extend stay.
-   - *Behind the scenes:* brick 6's modify with room 502 locked; `reservation.modified`.
+   - *Sees:* "+₦360,000.00" (2 nights on Acme Energy, all-in), "Room 502 is free both nights", "+₦360,000.00 · Covered by Acme Energy Ltd" (brick 13b), Extend stay.
+   - *Behind the scenes:* brick 6's modify with room 502 locked, then (brick 13b) his folios FOR SHARE and Acme's account row: the two new nights are within Acme's credit left, so nothing more is asked; `reservation.modified`. A guest on Pay later dragging one more night sees "₦… not covered yet" and **Open Modify**, where Save asks for Pay later again.
 
 6d. **11:20 Late cancellation.**
    - *Does:* Mr Obi cancels VI-2611-0447 (Executive King, 26–28 Nov); free cancellation ended 24 Nov, 14:00. Chiamaka clicks Cancel, picks Guest request and cancels.
    - *Sees:* "Penalty: First night · ₦257,250.00*", "2 nights released (26 and 27 Nov)", Cancel booking · ₦257,250.00 penalty; then Cancelled with the Penalty card "To charge".
    - *Behind the scenes:* both nights released under the inventory lock; `reservation.cancelled` and `penalty.recorded`; the penalty is charged from the deposit once folios arrive (brick 10). If Tunde agrees to waive it, she ticks Waive the penalty with a reason, he enters his PIN on her screen (Approve waiver and cancel), and the owner sees "Penalty waived … Approved by Tunde Bello" tomorrow.
+
+6f. **10:38 Mrs Okafor's part payment (brick 13b).**
+   - *Does:* **Check in** on Mrs Ngozi Okafor (Deluxe King B&B, 25–27 Nov, ₦336,000.00*): her October NIN and ID photo are reused, so the sheet opens on Room 404. The primary reads **Take ₦186,000.00**; she clicks it, picks POS terminal, types the RRN from the slip and **Take ₦186,000.00 by POS**, then **Check in to 404**. Four clicks.
+   - *Sees:* the aside's amber "₦186,000.00 not covered yet", under it "Stay ₦336,000.00 incl. taxes · Deposit ₦150,000.00 · transfer · matched"; after the payment it turns emerald **Stay covered**. Had Mrs Okafor said she pays at check-out, **Ask for Pay later** → Pays at check-out → Tunde taps his name and PIN → "Pay later approved by Tunde Bello · ₦186,000.00" → Check in to 404 (six clicks); with Tunde away, **Send to Tunde** and "Waiting for Tunde…" until he approves from his phone.
+   - *Behind the scenes:* the payment is brick 10's on Folio A, saved on its own; the check-in works the cover out again inside its transaction (her folios FOR SHARE) and stores it on the stay and in `stay.checked_in` (`cover`). On Pay later: `approval.granted` (kind `pay_later`, bound to her stay and version and the reason), used inside the check-in, and `stay.pay_later_used` (`exception: 'pay_later'`) for tomorrow's owner's report.
 
 7. **10:40 Walk-in: the Okoro family.**
    - *Does:* **W** on the Front desk. Mr and Mrs Okoro with two children, 25–27 Nov · 2 nights. Picks Standard Queen (sofa bed) → room 302 (inspected) → Best available → Mr Okoro (Nigerian, NIN, home address typed, ID photo taken with the desk camera) → **Check in to 302**.
@@ -85,7 +90,7 @@
    - *Does:* Mr Okoro transfers the stay ₦249,900.00* plus a ₦50,000.00 deposit for extras, ₦299,900.00* in one transfer. She picks "Bank transfer", enters his bank and the session reference `100004251125104131234567`, then issues keys for 302.
    - *Sees:* stay balance ₦0.00, ₦50,000.00 in credit, and "Transfer ₦299,900.00 · Not confirmed".
    - *Behind the scenes:* `bank_transfer` payment with reference, unmatched until it appears in the payment matching queue (#34). Walk-in time on the clock: 58 seconds from W to the toast (recorded as `durationSeconds` on `stay.checked_in`), plus the wait for Tunde.
-   - *Stage 1 (brick 10):* she picks Bank transfer on the walk-in's Payment card, ₦299,900.00*, the session reference; the walk-in checks in with the payment on her shift in the same transaction; ₦50,000.00 sits as credit for extras. `payment.taken` (Not confirmed until Tunde confirms it or brick 11 matches it); no key is recorded (after v1). *Behind the scenes (brick 11):* Kunle's next statement import matches it by its reference and confirms it; until then Tunde can confirm it by hand. Without a payment, Pay later needs a reason and is in the owner's report.
+   - *Stage 1 (brick 10):* she picks Bank transfer on the walk-in's Payment card, ₦299,900.00*, the session reference; the walk-in checks in with the payment on her shift in the same transaction; ₦50,000.00 sits as credit for extras. `payment.taken` (Not confirmed until Tunde confirms it or brick 11 matches it); no key is recorded (after v1). *Behind the scenes (brick 11):* Kunle's next statement import matches it by its reference and confirms it; until then Tunde can confirm it by hand. **Brick 13b:** a transfer typed at the desk no longer covers the stay ("A transfer typed here isn't confirmed. Use Paystack, or ask for Pay later."): she uses Paystack (below), cash or POS, or asks Tunde for Pay later (**Check in to 302 · Pay later approved**), which is in the owner's report.
    - *Stage 1 (brick 11b):* she picks Bank transfer, sees "Paystack fee ₦2,000.00 · paid by the guest · Guest transfers ₦301,900.00", presses **Check in and show account**; Mr Okoro transfers to the one-time account; seconds later "Confirmed by Paystack". No reference typed, no wait for Tunde. *Behind the scenes:* `payment_request.created`, `payment.taken` (`confirmedBy: 'paystack'`) after Verify; the transfer is never in the matching queue. "Guest already transferred to Zenith ••••4471? Record it with the reference" keeps brick 10's form.
 
 10a. **11:10 502 is clean.**
@@ -95,7 +100,7 @@
 
 10. **11:35 Check in Mr Mensah.**
     - *Does:* 502 turned emerald (clean) at 11:10. She clicks "Check in" on his row, checks his Ghanaian passport and photographs it with the desk camera.
-    - *Sees:* the check-in sheet (#6): Verify ID (the photo's preview), Registration with the **foreign national section** (passport `G••••••12` once saved, Not required · ECOWAS citizen preset, occupation, arriving from Accra, next destination Accra), then Room 502 Clean · Chiamaka Eze · 11:10 and **Check in to 502**; the card prints.
+    - *Sees:* the check-in sheet (#6): Verify ID (the photo's preview), Registration with the **foreign national section** (passport `G••••••12` once saved, Not required · ECOWAS citizen preset, occupation, arriving from Accra, next destination Accra), then Room 502 Clean · Chiamaka Eze · 11:10 and **Check in to 502**; the card prints. The aside's emerald "Stay covered · Covered by Acme Energy Ltd · room nights" (brick 13b): nothing more to ask.
     - *Behind the scenes:* passport number encrypted at rest (decision 0031); the passport photo in the private bucket behind 60-second links for GMs and owners. One guest profile for the group. Audit events `guest.id_document_captured`, `guest.registration_captured`, `stay.checked_in`, `registration_card.printed`.
 
 11. **Folios and key.**
@@ -124,7 +129,10 @@
 - **Booking for a sold-out night:** the type shows 0 and "Sold out 11 Dec"; if two agents book the last room at once, the second sees "Deluxe King was just sold for 11 Dec" with what is still free, and nothing is saved.
 - **Approver not at the desk:** she sends it to Tunde's inbox; Review shows "Waiting for Tunde Bello · expires 11:06"; he approves from his phone with his PIN and she books. If he doesn't answer in 30 minutes it expires and she asks again or lowers it. The room isn't held while she waits.
 - **Internet down:** walk-ins are disabled with "Walk-ins need a connection to check live availability"; check-in of an arrival already in a room works (the typed numbers and the ID photo are kept encrypted on the PC) and shows "Will sync" until it goes through. Cash and POS-terminal payments come with brick 10.
-- **Transfer not yet in the bank:** Not confirmed until the statement import matches it, or Tunde confirms it; the guest can check in on it but not check out before (owner, 28 Nov 2026).
+- **Transfer not yet in the bank:** Not confirmed until the statement import matches it, or Tunde confirms it; it doesn't cover a check-in (owner, 30 Nov 2026, decision 0037, superseding 28 Nov): the check-in sheet lists it with **Ask to confirm**, and turns covered without reopening once Tunde confirms. The guest can't check out on it either.
+- **Stay not covered:** "₦186,000.00 not covered yet. Take a payment, or ask a GM or finance for Pay later." Nothing is saved. A Pay later approved for ₦186,000.00 is used for less if a part payment came in since; if more is now owed (a charge posted), "₦210,000.00 is now not covered, more than the ₦186,000.00 approved. Ask again." Chiamaka can't approve her own, and Sade (revenue) isn't asked: only a GM or finance.
+- **Company short of credit:** "Acme Energy Ltd has ₦120,000.00 credit left"; the rest is the guest's to cover.
+- **Offline and not covered:** "You're offline. Take cash or POS to cover ₦186,000.00. Pay later needs a connection." Cash or POS taken first counts; if the cover changed meanwhile (a deposit voided), the check-in is still accepted when it syncs and the owner's report shows **Not covered**.
 - **Transfer recorded for the wrong amount:** never matched; Chiamaka voids and re-records it while her shift is open (after that it ages and is in the owner's report).
 - **Same RRN typed twice:** "Reference 412038877195 was already recorded on VI-2611-0455 (₦183,750.00, 24 Nov). Check the receipt." Nothing is saved.
 - **A charge on the wrong room:** Undo within 8 seconds; after that Void with a reason (her own postings; anyone else's needs Tunde). A payment is voided only while her shift is open; after the count it's a refund.
@@ -149,7 +157,7 @@
 
 ## Targets
 - PIN sign-in to arrivals list: under 5 seconds.
-- Check-in of a pre-assigned returning guest: 2 clicks. Check-in of a first-time foreign national with the passport photo: under 2 minutes trained, under 5 minutes for a new agent with no training.
+- Check-in of a pre-assigned returning guest whose stay is covered: 2 clicks; part paid, 4 clicks (Take, take, Check in); Pay later with the GM at the desk, 6. Check-in of a first-time foreign national with the passport photo: under 2 minutes trained, under 5 minutes for a new agent with no training.
 - Walk-in: under 60 s from W to the toast, excluding payment (brick 10) and the approver's wait.
 - Assign a room: 1 drag. Room move: 3 clicks. Extend by drag: 2 actions. Mark clean: 2 clicks.
 - Check-out with split settlement: under 90 seconds. Post a charge: 3 clicks after typing. Take a payment: 2 clicks after typing the reference. Check out a settled guest: 2 clicks.
@@ -171,6 +179,7 @@
 - A transfer whose reference is on the imported statement is matched and passes check-out without a manager; nobody matches their own; a matched payment can't be voided (`apps/api/src/matching/*.test.ts`, `apps/web/e2e/matching.spec.ts`).
 - A charge stores its tax lines (net + lines + rounding = gross), Undo within 8 seconds, void with a reason, moves to Folio B; postings and payments can't be updated or deleted; a split of US$ cash and POS gives change in naira; a refund above ₦20,000.00 needs Tunde; Deposits held, penalties posted from deposits and forfeits; the shift's expected includes the payments (`apps/api/src/folios/*.test.ts`, `apps/api/src/deposits/*.test.ts`, `apps/web/e2e/folio.spec.ts`).
 - Paystack (brick 11b): webhook signature (valid, tampered, wrong key, unknown token), verify-before-record, duplicate and racing events record once, test mode refused on a live hotel, fallback when Paystack doesn't answer, check-out refused while waiting, never counted, never voided, never in the matching queue (`apps/api/src/paystack/*.test.ts`, `apps/api/src/integrations/paystack/*.test.ts`, `apps/web/e2e/paystack.spec.ts`).
+- Check-in needs the stay covered (brick 13b): refused `NOT_COVERED` with nothing paid; covered by a payment, a confirmed or matched transfer (a typed one doesn't count), a Paystack request waiting, or the company's credit left; Pay later approved by a GM or finance with a reason, never one's own, used once and for less after a part payment, asked again when more is owed; two check-ins can't both spend an account's last credit; an extension of an in-house stay is checked, shortening isn't; an offline check-in that syncs not covered is accepted and reported (`apps/api/src/reservations/cover/cover.test.ts`, `apps/web/e2e/stay-covered.spec.ts`, `apps/web/e2e/front-desk.spec.ts`).
 - Check-in of a Ghanaian guest shows the foreign national fields; the passport number is masked in the UI and never returned in plain text.
 - Routing (Room nights, from Acme's Pays for at booking) sends the room charge to the Acme folio and extras to the guest folio; no room charge exists before night audit.
 - Blind count hides the expected amount until submission; a non-zero variance requires a reason.
@@ -184,7 +193,7 @@
 - *Settled (rate plans spec):* Acme's **Executive King rate** (₦180,000.00, plan `ACME`) is room only; breakfast goes on the guest folio.
 - *Settled (rate plans spec):* a rate that includes breakfast (Acme's Deluxe King ₦130,000.00, plan `ACME-BB`) carries a **meal allocation** (₦18,000 per room per night) that night audit posts to food; the rest is rooms revenue.
 - The 502 departure needs a **second Acme guest**; the demo world names none. *Answered for Stage 1:* 503's guest is Mr Emeka Kalu, arriving 25 Nov, moved to 501 (brick 7 seed); brick 8 makes him in house 23–27 Nov (done).
-- *Settled (owner, 28 Nov 2026):* a guest can check in on a transfer not confirmed, but not check out until a GM, finance or the owner confirms it (brick 10); no key is recorded until key cards after v1.
+- *Settled (owner, 28 Nov 2026), superseded (owner, 30 Nov 2026, decision 0037):* a transfer not confirmed doesn't cover a check-in, and the guest can't check out until a GM, finance or the owner confirms it (brick 10); no key is recorded until key cards after v1.
 - *Settled (owner, 29 Nov 2026, city ledger spec question 1):* Acme's credit check counts what it owes with every company of the group **plus** in-house charges on its open company folios at every hotel (balances and nights slept not yet posted) plus this bill; over the limit needs a reason and a GM's, finance's or the owner's yes.
 - *Settled (owner, 29 Nov 2026, question 2):* a basic city ledger came into Stage 1 (brick 12): corporate accounts, settle to company at check-out with a numbered A4 invoice, receipts from bank lines and statements. E-invoicing, allocation and credit notes are Stage 5.
 - *Settled (brick 8):* the 60-second walk-in is measured from W to the toast, including the registration and the card's print request, excluding payment and the approver's wait.

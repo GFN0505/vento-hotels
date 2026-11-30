@@ -30,6 +30,9 @@ export const PERMISSIONS = {
   // Works in a PIN session, and offline for arrivals already in a room (front desk spec).
   'stay.check_in': { label: 'Check in a guest' },
   'stay.check_in_reverse': { label: 'Reverse a check-in (same business date)' },
+  // Brick 13b: check in, walk in or extend with an amount not covered, with a reason; works in a
+  // PIN session, needs a connection; nobody approves their own (kind pay_later).
+  'stay.pay_later': { label: 'Pay later: check in or extend with an amount not covered' },
   // Needs a connection and a reason; logged (spec question 4).
   'guest.id_view': { label: "See a guest's full ID or passport number, or their ID photo" },
   'guest.id_skip': { label: 'Check in without the required ID photo' },
@@ -111,6 +114,7 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
       'reservation.manage',
       'stay.check_in',
       'stay.check_in_reverse',
+      'stay.pay_later',
       'guest.id_view',
       'guest.id_skip',
       'stay.rate_override',
@@ -227,6 +231,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'reservation.manage': yes,
     'stay.check_in': yes,
     'stay.check_in_reverse': yes,
+    'stay.pay_later': yes,
     'guest.id_view': yes,
     'guest.id_skip': yes,
     'stay.rate_override': upTo('50'),
@@ -292,6 +297,8 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'finance.setup': yes,
     'fx.enter': yes,
     'audit.view': yes,
+    // Brick 13b: Pay later approvals come to finance as well as the GM.
+    'stay.pay_later': yes,
     'folio.post': yes,
     'payment.take': yes,
     'payment.confirm_transfer': yes,

@@ -162,7 +162,8 @@ describe.skipIf(!url)('deposits, penalties and walk-ins', () => {
       payLater: { reason: 'Guest paying by transfer shortly' },
     })
     expect(later.status).toBe(200)
-    const list = await rpc<{ items: { stayId: string; notPaid: boolean }[] }>(
+    // Brick 13b: the In house row reads Pay later (the GM's own permission, with the reason).
+    const list = await rpc<{ items: { stayId: string; inHouseCover: string | null }[] }>(
       t,
       k.gm.cookie,
       'frontDesk/list',
@@ -171,7 +172,10 @@ describe.skipIf(!url)('deposits, penalties and walk-ins', () => {
         tab: 'in_house',
       },
     )
-    expect(list.data.items.find((r) => r.stayId === later.data.stayId)?.notPaid).toBe(true)
+    expect(list.data.items.find((r) => r.stayId === later.data.stayId)?.inHouseCover).toBe(
+      'pay_later',
+    )
+    expect(list.data.items.find((r) => r.stayId === paid.data.stayId)?.inHouseCover).toBeNull()
   })
 
   it('checks out early, releasing the nights from the business date', async () => {

@@ -119,6 +119,8 @@ export async function checkInNamed(
     registration: RegistrationInput
     documentId: string | null
     skipReason?: string
+    // Today's demo check-ins follow the rule (brick 13b); the earlier days' are history.
+    coverRequired?: boolean
   },
 ) {
   await tx
@@ -145,7 +147,8 @@ export async function checkInNamed(
         durationSeconds: 70,
         source: 'arrivals',
       },
-      { at },
+      // Days before brick 13b: recorded with their cover, not held to it (decision 0037).
+      { at, history: !ask.coverRequired },
     )
   } finally {
     await tx
@@ -1005,9 +1008,10 @@ export async function seedFrontDesk(
     files,
     tryToday: [
       `Front desk: ${viHouse.length + 5} in house at Kora Victoria Island (Mr Kalu in 501 since the move, Mrs Dubois in ${duboisRoom.number}, Mr Asante due out of ${asanteTarget.number}), ${ikejaIn} at Kora Ikeja GRA (Mr Becker in ${beckerRoom.number})`,
-      `Check in Mrs Ngozi Okafor (404): her October NIN and ID photo are reused`,
-      `Mark 502 clean, then check in Mr Daniel Mensah: the foreign national section with ECOWAS "Not required"`,
-      `Check in Mrs Funmilayo Adebayo (no room): ready rooms first; pick a dirty one to see the warning`,
+      `Check in Mrs Ngozi Okafor (404): her October NIN and ID photo are reused; ₦186,000.00 not covered yet (her matched ₦150,000.00 deposit counts): Take ₦186,000.00 by POS, or Ask for Pay later with Tunde's PIN`,
+      `Mark 502 clean, then check in Mr Daniel Mensah: the foreign national section with ECOWAS "Not required"; Stay covered by Acme Energy Ltd`,
+      `Check in Mrs Bisi Lawal: covered by her Paystack deposit, two clicks`,
+      `Check in Mrs Funmilayo Adebayo (no room): ready rooms first; pick a dirty one to see the warning; nothing paid: Send to Tunde for Pay later and approve it in his inbox`,
       `Walk-in: the Okoro family, 2 adults 2 children, Standard Queen 302, 2 nights`,
       `Checked in early today: ${earlyNames.join(', ')}`,
       `As Tunde: Reveal and View ID photo for Mrs Claire Dubois; the reversed check-in of Femi Ogunleye is in the audit log`,

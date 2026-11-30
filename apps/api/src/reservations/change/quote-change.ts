@@ -11,6 +11,7 @@ import type { Database } from '../../db/client.ts'
 import { typesOnPlan } from '../../rates/quote.ts'
 import { type Access, can } from '../../tenancy/access.ts'
 import { type BookingHotel, loadBookingHotel, type Reader } from '../context.ts'
+import { changeCover } from '../cover/cover.ts'
 import { bookedFor, capacityOf, keyOf, leftOn, type Scope } from '../locks.ts'
 import { foreignEquivalent } from '../quote.ts'
 import { loadForChange, requireVersion, reservationHotel } from './load.ts'
@@ -128,12 +129,20 @@ export async function quoteChange(
   const scope = { organizationId: access.organizationId, propertyId: hotel.id }
   const terms = priced.stay.terms as { planName: string }
   const room = await quoteRoom(db, scope, priced.stay, input, priced.from)
+  const cover = await changeCover(db, access, hotel, priced)
   const keptFrom =
     input.keepBookedPrice && input.roomTypeId !== priced.stay.roomTypeId
       ? loaded.nights.find((night) => night.stayId === priced.stay.id)
       : undefined
   return {
     ...room,
+    cover: cover
+      ? {
+          notCovered: cover.figures.notCovered,
+          companyName: cover.company && cover.company.amount !== '0.00' ? cover.company.name : null,
+          canPayLater: can(access, 'stay.pay_later'),
+        }
+      : null,
     keptPrice: keptFrom
       ? { fromRoomTypeName: priced.stay.roomTypeName, perNight: keptFrom.soldPrice }
       : null,

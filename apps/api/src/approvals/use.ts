@@ -31,6 +31,8 @@ export type UsedApproval = {
   method: 'pin_here' | 'inbox'
   // Where the PIN was typed, for "Approved by Tunde Bello (PIN on FD-VI-01)".
   deviceName: string | null
+  // What was approved (a Pay later's ceiling, brick 13b).
+  value: string
 }
 
 export async function useApproval(
@@ -102,6 +104,7 @@ export async function useApproval(
     approverLimit: approver.limit,
     method: row.method,
     deviceName,
+    value: row.value,
   }
 }
 

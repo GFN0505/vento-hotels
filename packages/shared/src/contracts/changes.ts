@@ -12,6 +12,7 @@ import {
   penaltyKindSchema,
   WAIVER_REASON_MAX,
 } from '../changes.ts'
+import { payLaterInputSchema } from '../cover.ts'
 import { calendarDateSchema } from '../dates.ts'
 import { idSchema } from '../ids.ts'
 import { discountInputSchema, reservationStatusSchema } from '../reservations.ts'
@@ -82,8 +83,11 @@ export const modifyInputSchema = changeFieldsSchema
     approvalId: idSchema.optional(),
     // Waive a late-change penalty.
     waive: waiveInputSchema.optional(),
-    // Where it was made, for the audit trail.
+    // Where it was made, for the audit trail. (Night audit's Extend goes through nightAudit.extend,
+    // never a source a client can send.)
     source: z.enum(['dialog', 'tape_chart']).default('dialog'),
+    // Brick 13b: a change that raises an in-house stay's total and leaves an amount not covered.
+    payLater: payLaterInputSchema.optional(),
   })
   .refine(afterArrival, departureIssue)
 export type ModifyInput = z.input<typeof modifyInputSchema>
@@ -182,6 +186,15 @@ export const changeQuoteSchema = z.object({
   // Keeping the booked price on a better type: the old type's name, for "Keeping the Deluxe King
   // price is a 26.32% discount on Executive King".
   keptPrice: z.object({ fromRoomTypeName: z.string(), perNight: z.string() }).nullable(),
+  // Brick 13b: an in-house stay whose total goes up: what is not covered after the change, and by
+  // whom it is ("+₦360,000.00 · Covered by Acme Energy Ltd"). Null when it isn't checked.
+  cover: z
+    .object({
+      notCovered: z.string(),
+      companyName: z.string().nullable(),
+      canPayLater: z.boolean(),
+    })
+    .nullable(),
 })
 export type ChangeQuote = z.infer<typeof changeQuoteSchema>
 

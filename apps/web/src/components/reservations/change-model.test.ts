@@ -22,6 +22,7 @@ function quote(overrides: Partial<ChangeQuote> = {}): ChangeQuote {
     room: null,
     roomBefore: null,
     keptPrice: null,
+    cover: null,
     changeHash: 'h',
     changed: true,
     reservationId: ID,

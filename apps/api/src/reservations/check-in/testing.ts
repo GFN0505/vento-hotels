@@ -2,6 +2,7 @@
 // and the walk-in page do. Every number is made up, in a valid shape.
 import type { CheckedIn, IdDocument } from '@vento/shared'
 import { newId } from '@vento/shared'
+import { permissionOverrides } from '../../db/schema/governance.ts'
 import { pngFromPixels } from '../../storage/png.ts'
 import type { createTestApp } from '../../test/harness.ts'
 import { type Result, rpc } from '../change/testing.ts'
@@ -86,6 +87,19 @@ export async function checkIn(
     printCard: false,
     occurredAt: new Date().toISOString(),
     durationSeconds: 40,
+    // Brick 13b: tests about something else check in on Pay later when nothing covers the stay
+    // (the GM's own permission; a front desk suite grants it with allowPayLater). Pass
+    // `payLater: undefined` to test the cover itself.
+    payLater: { reason: 'Pays at check-out' },
     ...extra,
   })
+}
+
+// Lets a role give Pay later on its own permission in a test group (suites that check in as the
+// front desk to test something other than the cover).
+export async function allowPayLater(t: TestApp, organizationId: string, role = 'front_desk') {
+  await t.db
+    .insert(permissionOverrides)
+    .values({ organizationId, role, permission: 'stay.pay_later', allowed: true })
+    .onConflictDoNothing()
 }

@@ -49,5 +49,6 @@ Things still undecided stay under *Open questions* in `docs/DOMAIN.md` until the
 | [0034](0034-paystack-confirms-desk-payments.md) | Paystack confirms desk payments: one account per company, recorded only after Verify, fee off the folio | accepted |
 | [0035](0035-invoices-numbered-per-company.md) | Invoices are numbered per company without gaps and frozen when issued; e-invoicing comes through a provider interface | accepted |
 | [0036](0036-night-audit-freezes-a-day-close.md) | Night audit is run by a person from 23:00 and freezes a day close; the ledger posts from day closes in Stage 5 | accepted |
+| [0037](0037-check-in-needs-the-stay-covered.md) | A guest gets a room only when the stay is covered: paid, company credit, Paystack waiting, or Pay later approved by a GM or finance | accepted |
 
 Template: [0000-template.md](0000-template.md)

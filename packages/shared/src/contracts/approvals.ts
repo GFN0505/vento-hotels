@@ -13,11 +13,14 @@ import {
 } from '../approvals.ts'
 import { cashReasonSchema, noteCountSchema } from '../cash.ts'
 import { penaltyKindSchema } from '../changes.ts'
+import { payLaterReasonSchema } from '../cover.ts'
 import { calendarDateSchema } from '../dates.ts'
 import { idSchema } from '../ids.ts'
+import { amountSchema } from '../money.ts'
 import { pageQuerySchema, pageSchema } from '../pagination.ts'
 import { discountReasonSchema, MAX_STAYS } from '../reservations.ts'
 import { changeFieldsSchema } from './changes.ts'
+import { paymentLineSchema } from './folios.ts'
 import { createReservationSchema } from './reservations.ts'
 
 // `data.code` on errors from these procedures, so the web app can react.
@@ -137,7 +140,15 @@ export const folioSubjectSchema = z.object({
   // credit_limit (brick 12): a settlement to the city ledger over the account's limit; `amount` is
   // the settlement, `what` "Settle to Acme Energy Ltd", `detail` "₦310,000.00 over its
   // ₦4,500,000.00 limit · owes ₦4,420,000.00".
-  folioAction: z.enum(['refund', 'posting_void', 'transfer_confirmation', 'credit_limit']),
+  // pay_later (brick 13b): `amount` is the amount not covered, `what` "Check in", "Walk-in" or
+  // "Extend stay", `detail` "25–27 Nov 2026 · 2 nights · Deposit ₦150,000.00 received".
+  folioAction: z.enum([
+    'refund',
+    'posting_void',
+    'transfer_confirmation',
+    'credit_limit',
+    'pay_later',
+  ]),
   hotelName: z.string(),
   guestName: z.string(),
   reservationNumber: z.string(),
@@ -290,6 +301,33 @@ export const creditLimitTargetSchema = z.object({
 })
 export type CreditLimitTarget = z.input<typeof creditLimitTargetSchema>
 
+// Brick 13b: Pay later for a check-in (the stay and its version), a walk-in (the booking about to be
+// made, with the payment lines and Paystack request it carries) or a change to an in-house stay (the
+// change as Save would send it). The server works out the amount not covered; the client sends what
+// was typed and the reason.
+export const payLaterTargetSchema = z.discriminatedUnion('when', [
+  z.object({
+    when: z.literal('check_in'),
+    stayId: idSchema,
+    version: z.number().int().min(1),
+    reason: payLaterReasonSchema,
+  }),
+  z.object({
+    when: z.literal('walk_in'),
+    booking: createReservationSchema,
+    // What the Payment card takes in the walk-in (typed transfers never count).
+    payment: z.object({ lines: z.array(paymentLineSchema).min(1).max(3) }).optional(),
+    paystack: z.object({ applied: amountSchema }).optional(),
+    reason: payLaterReasonSchema,
+  }),
+  z.object({
+    when: z.literal('change'),
+    change: changeFieldsSchema.extend({ idempotencyKey: z.uuidv7() }),
+    reason: payLaterReasonSchema,
+  }),
+])
+export type PayLaterTarget = z.input<typeof payLaterTargetSchema>
+
 export const approvalActionSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('stay_discount'),
@@ -314,6 +352,7 @@ export const approvalActionSchema = z.discriminatedUnion('kind', [
     transfer: z.object({ paymentId: idSchema }),
   }),
   z.object({ kind: z.literal('credit_limit'), settlement: creditLimitTargetSchema }),
+  z.object({ kind: z.literal('pay_later'), payLater: payLaterTargetSchema }),
 ])
 export type ApprovalActionInput = z.input<typeof approvalActionSchema>
 

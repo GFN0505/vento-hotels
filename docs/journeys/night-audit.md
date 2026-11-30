@@ -87,7 +87,7 @@ Calendar date is **Thu 26 Nov 2026**, 00:30. Business date is still **Wed 25 Nov
 ## What can go wrong
 - **Audit started twice** (two PCs, double click): one run; the second sees its progress and "Night audit for 25 Nov is already running (Ibrahim Musa, FD-VI-02)."
 - **Before 23:00:** the checks and preview are read-only with "Night audit for 25 Nov opens at 23:00." If nobody ran last night, it opens at once: "Business date 23 Nov is 3 days behind the calendar. Close 23 Nov first; each day closes in turn."
-- **Departure still in the room:** **Extend** adds 1 night on the row, which tonight's audit charges.
+- **Departure still in the room:** **Extend** adds 1 night on the row, which tonight's audit charges. It is never refused for cover (brick 13b): the night is already being slept, so a night not paid for is saved and the owner's report shows "Not covered · … extended 1 night at night audit · ₦147,000.00 · Ibrahim Musa".
 - **Something changed after the checks** (a walk-in at 01:02): Run is refused, nothing is saved, and the wizard says what to decide.
 - **Check can't be fixed** (bar still trading at 01:00): the wizard keeps Run disabled and says which item blocks it (open POS bills from stage 3; see Open questions).
 - **Waiver not approved:** the no-show stands with the penalty to charge; Ibrahim or the day team can ask again from the Penalty card; once posted (brick 10), waiving it writes the reversal on the folio.

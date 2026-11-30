@@ -8,6 +8,7 @@ import {
   newId,
   type PaymentRequestView,
   type PaystackCard,
+  toAmount,
 } from '@vento/shared'
 import { and, eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -26,7 +27,9 @@ import { signatureOf } from '../integrations/paystack/mapping.ts'
 import type { JobData, JobName } from '../jobs/queue.ts'
 import { importFile, statementCsv } from '../matching/testing.ts'
 import { bookStay, rpc } from '../reservations/change/testing.ts'
-import { DAY } from '../reservations/testing.ts'
+import { nigerian } from '../reservations/check-in/testing.ts'
+import { DAY, quote } from '../reservations/testing.ts'
+import { roomsOf } from '../tape-chart/testing.ts'
 import { createTestApp } from '../test/harness.ts'
 import { sweepRequests } from './checks.ts'
 import { processEvent } from './events.ts'
@@ -590,6 +593,80 @@ describe.skipIf(!url)('Paystack at the desk', { timeout: 120_000 }, () => {
       })
       expect(view.data.status).toBe('expired')
       const [event] = await auditFor(t, k.orgId, 'payment_request.expired', request.id)
+      expect(event?.actorName).toBe('Paystack')
+    })
+
+    it('reports a walk-in checked in on a request that lapsed as Not covered; a request covers its own stay only', async () => {
+      // Brick 13b: Mr Okoro walks in on a Paystack transfer; it counts while it waits.
+      await openShift(t, k, k.gm, k.desk2.id).catch(() => undefined)
+      const departure = addDays(DAY, 1)
+      const quoted = await quote(t, k.gm.cookie, k.vi.id, {
+        roomTypeId: k.types.jrs.id,
+        ratePlanId: k.bar.id,
+        arrival: DAY,
+        departure,
+      })
+      const jrs = await roomsOf(t, k.owner.cookie, k.vi.id, k.types.jrs.id)
+      const requestId = newId()
+      const walked = await rpc<{ stayId: string; reservationId: string }>(
+        t,
+        k.gm.cookie,
+        'walkIn/checkIn',
+        {
+          booking: {
+            idempotencyKey: newId(),
+            propertyId: k.vi.id,
+            guest: {
+              kind: 'new',
+              fields: {
+                firstName: 'Emeka',
+                lastName: 'Okoro',
+                phone: '+2348031234567',
+                nationality: 'NG',
+              },
+            },
+            source: 'direct',
+            stays: [
+              {
+                roomTypeId: k.types.jrs.id,
+                ratePlanId: k.bar.id,
+                arrival: DAY,
+                departure,
+                adults: 1,
+                children: 0,
+                quoteHash: quoted.data.quoteHash,
+                roomId: jrs[jrs.length - 1]?.id,
+              },
+            ],
+          },
+          registrations: [nigerian({ firstName: 'Emeka', lastName: 'Okoro' })],
+          idDocument: { kind: 'skip', reason: 'Camera not working' },
+          printCard: false,
+          durationSeconds: 50,
+          paystack: { requestId, kind: 'transfer', applied: quoted.data.totals.total },
+        },
+      )
+      expect(walked.status, JSON.stringify(walked.data)).toBe(200)
+      // Another guest's stay never counts Mr Okoro's request.
+      const other = await guest()
+      const prepared = await rpc<{ cover: { paystackWaiting: string } | null }>(
+        t,
+        k.frontDesk.cookie,
+        'checkIn/prepare',
+        { stayId: other.stay.id },
+      )
+      expect(prepared.data.cover?.paystackWaiting ?? '0.00').toBe('0.00')
+      await t.db
+        .update(paymentRequests)
+        .set({ expiresAt: new Date(Date.now() - 11 * 60 * 1000) })
+        .where(eq(paymentRequests.id, requestId))
+      await sweepRequests(depsOf(t))
+      const [event] = await auditFor(t, k.orgId, 'stay.not_covered', walked.data.reservationId)
+      expect(event?.after).toMatchObject({
+        cause: 'paystack_lapsed',
+        exception: 'not_covered',
+        amount: toAmount(quoted.data.totals.total),
+      })
       expect(event?.actorName).toBe('Paystack')
     })
 

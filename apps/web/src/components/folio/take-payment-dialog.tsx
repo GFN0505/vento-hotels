@@ -48,7 +48,9 @@ type Props = {
   title: string
   context: string
   onClose: () => void
-  onTaken?: (taken: Taken | null) => void
+  // Offline (taken null): what the queued cash and POS lines pay in naira (brick 13b's cover
+  // offline counts them; a typed transfer doesn't).
+  onTaken?: (taken: Taken | null, queuedNgn?: string) => void
 }
 
 export function TakePaymentDialog(props: Props) {
@@ -144,7 +146,8 @@ export function TakePaymentDialog(props: Props) {
         label: `${label} · ${props.context}`,
       })
       toast(`${label} taken · Will sync`)
-      props.onTaken?.(null)
+      const counted = figures.filter((_, i) => lines[i]?.tender !== 'bank_transfer')
+      props.onTaken?.(null, toAmount(counted.reduce((sum, f) => sum.plus(f.appliedNgn), dec('0'))))
       props.onClose()
     }
     if (!online) return queue()

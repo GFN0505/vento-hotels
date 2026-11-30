@@ -16,7 +16,7 @@ import { LAGOS_ADDRESS } from '../../test/addresses.ts'
 import { createTestApp } from '../../test/harness.ts'
 import { bookStay } from '../change/testing.ts'
 import { DAY, type KoraBooking, koraBooking } from '../testing.ts'
-import { checkIn } from './testing.ts'
+import { allowPayLater, checkIn } from './testing.ts'
 
 const url = process.env.TEST_DATABASE_URL
 const ROUNDS = Number(process.env.RACE_ROUNDS ?? 100)
@@ -38,6 +38,7 @@ describe.skipIf(!url)('check-in under concurrency', { timeout: 900_000 }, () => 
   beforeAll(async () => {
     await gate.connect()
     k = await koraBooking(t)
+    await allowPayLater(t, k.orgId)
     lekki = (
       await t.rpc<Property>(k.owner.cookie, 'properties/create', {
         entityId: k.hospitality.id,

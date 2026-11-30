@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { calendarDateSchema } from '../dates.ts'
 import { idSchema } from '../ids.ts'
 import { pageQuerySchema, pageSchema } from '../pagination.ts'
+import { changedReservationSchema, modifyInputSchema } from './changes.ts'
 
 // `data.code` on errors from these procedures, so the web app can react.
 export const NIGHT_AUDIT_ERROR_CODES = [
@@ -322,6 +323,10 @@ export const nightAuditContract = {
     start: oc.input(startNightAuditSchema).output(nightAuditRunSchema),
     resume: oc.input(resumeNightAuditSchema).output(nightAuditRunSchema),
     markNoShows: oc.input(markNoShowsSchema).output(markNoShowsResultSchema),
+    // Brick 13b: Extend 1 night of a departure still in the room, from the audit's checks. Brick 6's
+    // modify, but never refused for cover (the night is being slept): reported as Not covered. Needs
+    // night_audit.run and the audit open (from 23:00).
+    extend: oc.input(modifyInputSchema).output(changedReservationSchema),
     closes: {
       list: oc.input(pageQuerySchema.extend(hotel)).output(pageSchema(dayCloseRowSchema)),
       get: oc.input(z.object({ id: idSchema })).output(dayCloseSchema),

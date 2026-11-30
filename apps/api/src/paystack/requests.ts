@@ -3,6 +3,7 @@
 // SHARE, the folio; then the connection FOR SHARE so a disconnect waits), one waiting per folio.
 // After it commits, Paystack is asked for the one-time account or card link (8 seconds, one retry);
 // a provider error marks the request failed and the desk falls back to brick 10's forms.
+
 import {
   type CreatePaymentRequestInput,
   createPaymentRequestSchema,
@@ -19,9 +20,7 @@ import { and, eq } from 'drizzle-orm'
 import { recordAudit, recordSystemAudit } from '../audit/record.ts'
 import { isUniqueViolation, violatedConstraint } from '../db/errors.ts'
 import { paymentProviderConnections, paymentRequests } from '../db/schema/paystack.ts'
-import { properties } from '../db/schema/tenancy.ts'
 import {
-  balanceOf,
   hashOf,
   holdStay,
   inMoneyTransaction,
@@ -33,6 +32,7 @@ import { TAKE_ONLY } from '../folios/errors.ts'
 import { folioFor, liveOf, requireOpenFolio, requireOpenStay } from '../folios/post.ts'
 import { holdMyShift } from '../payments/take.ts'
 import { ProviderError } from '../providers/payments.ts'
+import { paystackLapsed } from '../reservations/cover/lapsed.ts'
 import type { Access } from '../tenancy/access.ts'
 import { type PaystackDeps, providerFor, rateInForce, rateOf } from './context.ts'
 import {
@@ -215,12 +215,12 @@ export async function askProvider(deps: PaystackDeps, requestId: string): Promis
             detail: error instanceof ProviderError ? error.detail : 'error',
             requestedBy: request.memberName,
             walkIn: request.walkIn,
-            // A walk-in checked in on a request Paystack never made: walk-in not paid.
-            ...(await walkInUnpaid(tx, request, await isLive(tx, request.propertyId))),
           },
         },
         'Paystack',
       )
+      // Brick 13b: a stay checked in on a request Paystack never made is not covered.
+      await paystackLapsed(tx, { ...request, status: 'failed' })
     })
     if (code === 'amount_too_large') throw tooLarge(request.applied)
     throw unavailable()
@@ -255,26 +255,6 @@ export async function createPaymentRequest(
   return requestView(deps.db, result.requestId)
 }
 
-const isLive = async (db: Pick<Tx, 'select'>, propertyId: string) => {
-  const [row] = await db
-    .select({ liveSince: properties.liveSince })
-    .from(properties)
-    .where(eq(properties.id, propertyId))
-  return Boolean(row?.liveSince)
-}
-
-// The walk-in-not-paid exception (brick 10) when a walk-in's request ends without a payment and
-// Folio A still owes.
-export async function walkInUnpaid(
-  db: Pick<Tx, 'select' | 'execute'>,
-  request: { walkIn: boolean; folioId: string },
-  live: boolean,
-) {
-  if (!request.walkIn) return {}
-  const owed = dec(await balanceOf(db, request.folioId))
-  return owed.greaterThan(0) ? { exception: 'walk_in_unpaid', liveProperty: live } : {}
-}
-
 export async function stopRequest(
   deps: PaystackDeps,
   access: Access,
@@ -304,9 +284,9 @@ export async function stopRequest(
         kind: row.kind,
         gross: row.gross,
         applied: row.applied,
-        ...(await walkInUnpaid(tx, row, liveOf(money))),
       },
     })
+    await paystackLapsed(tx, { ...row, status: 'stopped' })
   })
   return requestView(deps.db, found.id)
 }

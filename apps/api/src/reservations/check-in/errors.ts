@@ -1,6 +1,6 @@
 // Check-in errors with the spec's words and a `data.code` (CHECK_IN_ERROR_CODES in @vento/shared).
 import { ORPCError } from '@orpc/server'
-import { clockAt, formatRateDate } from '@vento/shared'
+import { clockAt, formatMoney, formatRateDate } from '@vento/shared'
 
 const make = (
   status: 'BAD_REQUEST' | 'FORBIDDEN' | 'CONFLICT' | 'NOT_FOUND',
@@ -55,4 +55,31 @@ export const roomTypeDiffers = (number: string) =>
     'BAD_REQUEST',
     'ROOM_WRONG_TYPE',
     `${number} is another room type. Use Room move to upgrade the guest first.`,
+  )
+
+const naira = (amount: string) => formatMoney({ amount, currency: 'NGN' })
+
+// Brick 13b (spec "UI copy").
+export const notCovered = (amount: string) =>
+  make(
+    'CONFLICT',
+    'NOT_COVERED',
+    `${naira(amount)} not covered yet. Take a payment, or ask a GM or finance for Pay later.`,
+    { amount },
+  )
+
+export const payLaterApprovalRequired = (amount: string) =>
+  make(
+    'FORBIDDEN',
+    'PAY_LATER_APPROVAL_REQUIRED',
+    `Only a GM or finance can approve Pay later. Ask for Pay later ${naira(amount)}.`,
+    { amount },
+  )
+
+export const payLaterStale = (amount: string, approved: string) =>
+  make(
+    'CONFLICT',
+    'PAY_LATER_APPROVAL_STALE',
+    `${naira(amount)} is now not covered, more than the ${naira(approved)} approved. Ask again.`,
+    { amount, approved },
   )
