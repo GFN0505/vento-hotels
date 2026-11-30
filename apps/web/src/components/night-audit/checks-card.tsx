@@ -128,7 +128,12 @@ function CheckFix({ check, state, online, fixes }: Props & { check: AuditCheck }
                     Close for {firstNameOf(s.memberName)}
                   </Button>
                 )
-              ) : null}
+              ) : (
+                <span className="text-sm text-text-2">
+                  Ask a GM or finance to close it, or {firstNameOf(s.memberName)} to close their
+                  own.
+                </span>
+              )}
             </Item>
           ))}
       </ul>

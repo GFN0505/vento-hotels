@@ -9,7 +9,7 @@ Front desk, GMs, finance and the owner can run it, also with a PIN on the front 
 ## 1. Checks
 **Checks before posting** shows what's still open. Red rows stop the audit; each has a link that fixes it in place:
 - **Departure not checked out** (a guest due out who's still checked in): **Check out or extend**. Check them out as usual, or, if they're staying, **Extend** by 1 night, which tonight's audit then charges.
-- **Cashier shift not closed** (a colleague's shift still open, for example Chiamaka's from the morning): **Close for Chiamaka**. See [Close a shift for someone else](../finance/close-a-shift-for-someone-else.md).
+- **Cashier shift not closed** (a colleague's shift still open, for example Chiamaka's from the morning): **Close for Chiamaka** if you're a GM or finance; front desk sees "Ask a GM or finance to close it, or Chiamaka to close her own." See [Close a shift for someone else](../finance/close-a-shift-for-someone-else.md).
 - **Taxes:** if none are set up, or on the hotel's first audit a rate is still To verify, ask finance. The first audit also charges every night since each guest in house checked in, setup days included, so check the preview before you run it.
 
 Amber rows are notes and don't stop it: arrivals not checked in (you decide them in step 2), approvals still waiting (they expire when the day closes), Paystack payments still waiting (if paid after the audit, they land on tomorrow). Green rows tell you the taxes that will be charged and that **your own shift stays open** through the audit.

@@ -73,7 +73,8 @@ export const PERMISSIONS = {
     limit: 'amount_ngn',
   },
   // Brick 13: an absent cashier's shift, counted blind and closed by someone else with a reason;
-  // their own variance limit applies; always an exception on the owner's report.
+  // their own variance limit applies; always an exception on the owner's report. GM and finance
+  // only (owner, 30 Nov 2026); owner and group admin keep it as every permission.
   'cashier_shift.close_other': { label: "Close another person's cashier shift" },
   'rates.edit': { label: 'Edit rates and restrictions' },
   'night_audit.run': { label: 'Run night audit' },
@@ -285,7 +286,6 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'cashier_shift.operate': yes,
     'cashier_shift.variance': upTo('5000'),
     // Only for night-shift front desk; the shift check arrives with rosters.
-    'cashier_shift.close_other': yes,
     'night_audit.run': yes,
   },
   finance: {

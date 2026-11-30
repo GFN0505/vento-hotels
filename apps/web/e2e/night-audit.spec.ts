@@ -1,6 +1,7 @@
 // Night audit (spec: docs/specs/stage-1-night-audit.md, "Owner's review"), on the demo group:
-// at Kora Victoria Island Ibrahim can't run while checks block; he closes Chiamaka's Desk 1 shift
-// for her and marks the arrivals as no-shows, while the departures (all with balances) still block.
+// at Kora Victoria Island Ibrahim (front desk) is told to ask a GM or finance about Chiamaka's open
+// shift; Tunde (GM) can't run while checks block, closes Chiamaka's Desk 1 shift for her and marks
+// the arrivals as no-shows, while the departures (all with balances) still block.
 // Adaeze with All hotels picks Kora Abuja (no stays: a clean night), closes it in 3 clicks and sees
 // the business date move; a second Run from a page that hadn't caught up is told the day is
 // closed. Desktop and phone.
@@ -61,10 +62,20 @@ async function closeChiamakasShift(page: Page) {
 
 test('fixes checks at Kora Victoria Island: a shift closed for Chiamaka, the arrivals marked no-show', async ({
   page,
+  browser,
 }, testInfo) => {
   test.setTimeout(180_000)
   const domain = seedDemoGroup(`audit-${testInfo.project.name}`, PASSWORD)
-  await signedIn(page, 'ibrahim', domain)
+  // Front desk can't close a colleague's shift (owner, 30 Nov 2026): the row says who can.
+  const desk = await browser.newContext()
+  const ibrahim = await desk.newPage()
+  await signedIn(ibrahim, 'ibrahim', domain)
+  await openAudit(ibrahim)
+  await expect(ibrahim.getByText(/^Ask a GM or finance to close it, or Chiamaka/)).toBeVisible()
+  await expect(ibrahim.getByRole('link', { name: 'Close for Chiamaka' })).toHaveCount(0)
+  await desk.close()
+
+  await signedIn(page, 'tunde', domain)
   const D = await openAudit(page)
   const short = D.replace(/ \d{4}$/, '')
 

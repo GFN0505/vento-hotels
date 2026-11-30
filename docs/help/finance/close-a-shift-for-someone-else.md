@@ -1,6 +1,6 @@
 # Close a shift for someone else
 
-When a cashier goes home, or falls sick, without closing their shift, someone else counts the drawer and closes it for them. Front desk, GMs, finance and the owner can, also with a PIN on the front desk PC. It needs a connection.
+When a cashier goes home, or falls sick, without closing their shift, someone else counts the drawer and closes it for them. GMs, finance and the owner can (front desk can't: the owner decided on 30 Nov 2026 that it's for a GM or finance), also with a PIN on the front desk PC. It needs a connection.
 
 ## Close it
 1. Start from the night audit's **Checks** ("1 cashier shift not closed · Desk 1 · Chiamaka Eze") and press **Close for Chiamaka**, or open **Cash › Shifts**, click the shift and press **Close for Chiamaka**.

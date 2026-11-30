@@ -605,8 +605,8 @@ for (const theme of ['light', 'dark'] as const) {
     }, testInfo) => {
       test.setTimeout(150_000)
       const domain = seedDemoGroup(`a11y-audit-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
-      // Ibrahim at Kora Victoria Island: a departure, Chiamaka's shift and two arrivals block.
-      await signIn(page, `ibrahim@${domain}`, 'Demo-pass-42!')
+      // Tunde (GM) at Kora Victoria Island: departures, Chiamaka's shift and the arrivals block.
+      await signIn(page, `tunde@${domain}`, 'Demo-pass-42!')
       await page.getByRole('heading', { name: /^Good/ }).waitFor()
       if (theme === 'dark') await switchToDarkMode(page)
       await page.goto('/night-audit')

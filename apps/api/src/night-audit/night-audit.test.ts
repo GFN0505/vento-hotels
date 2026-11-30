@@ -30,7 +30,7 @@ import { FLOAT, inHouse, openShift, take } from '../folios/testing.ts'
 import { bookStay, rpc } from '../reservations/change/testing.ts'
 import { checkIn } from '../reservations/check-in/testing.ts'
 import { DAY } from '../reservations/testing.ts'
-import type { Person } from '../tenancy/testing.ts'
+import { limitTo, type Person, person } from '../tenancy/testing.ts'
 import { createTestApp } from '../test/harness.ts'
 import { openingOf, starterAccess } from './context.ts'
 import { followedDate } from './follow-calendar.ts'
@@ -160,6 +160,14 @@ describe.skipIf(!url)('night audit', () => {
     expect(noReason.data.data?.code).toBe('CLOSE_OTHER_REASON_REQUIRED')
     const cashier = await submit(t, k.cashier, { ...body, closeOtherReason: 'Went home' } as never)
     expect(cashier.status).toBe(403)
+    // Front desk can't either (owner, 30 Nov 2026: GM and finance only).
+    const colleague = await person(t, k.orgId, 'Ibrahim Musa', 'front_desk')
+    await limitTo(t, k.owner, colleague, [k.vi.id])
+    const desk = await submit(t, colleague, {
+      ...body,
+      closeOtherReason: 'Went home without closing',
+    } as never)
+    expect(desk.data.data?.code).toBe('NOT_YOUR_SHIFT')
     const own = await submit(t, k.frontDesk, {
       ...body,
       closeOtherReason: 'Went home without closing',
