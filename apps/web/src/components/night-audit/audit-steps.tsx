@@ -1,6 +1,7 @@
 // The five steps (design #15): a list on the left from lg, each with its number or a tick; on a
 // phone a bar across the top ("Step 2 of 5 · No-shows"). Checks, No-shows and Post room & tax open
-// when they can be reached; Reports and Roll business date are the run's own.
+// when they can be reached; Reports and Roll business date are the run's own. A step that can't
+// be opened is dimmed and says why ("Fix the checks first", "Runs after posting").
 import { Check } from 'lucide-react'
 import { cn } from '@/lib/cn'
 import { STEP_LABELS, type Step, type StepMark } from './model'
@@ -76,13 +77,20 @@ export function AuditSteps({ marks, canOpen, onOpen }: Props) {
                 {m.mark === 'done' ? <span className="sr-only">(done)</span> : null}
               </>
             )
+            const opens = key ? canOpen(key) : false
+            // A step that can't be opened is dimmed, so it doesn't read as a link.
+            const locked = !opens && m.mark === 'todo'
             const style = cn(
               'flex min-h-10 w-full items-center gap-2.5 rounded-sm px-2.5 py-1.5 text-left font-medium',
-              m.mark === 'current' ? 'bg-pri-soft text-pri-ink' : 'text-text-2',
+              m.mark === 'current'
+                ? 'bg-pri-soft text-pri-ink'
+                : locked
+                  ? 'text-text-3'
+                  : 'text-text-2',
             )
             return (
               <li key={label}>
-                {key && canOpen(key) && m.mark !== 'current' ? (
+                {key && opens && m.mark !== 'current' ? (
                   <button
                     type="button"
                     className={cn(style, 'hover:bg-surface-2 hover:text-text')}
