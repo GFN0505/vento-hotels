@@ -22,6 +22,7 @@ import { Route as AppApprovalsRouteImport } from './routes/_app/approvals'
 import { Route as AppCashRouteImport } from './routes/_app/cash'
 import { Route as AppCorporateRouteImport } from './routes/_app/corporate'
 import { Route as AppFrontDeskRouteImport } from './routes/_app/front-desk'
+import { Route as AppNightAuditRouteImport } from './routes/_app/night-audit'
 import { Route as AppRatesRouteImport } from './routes/_app/rates'
 import { Route as AppReservationsRouteImport } from './routes/_app/reservations'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
@@ -29,6 +30,7 @@ import { Route as AppTapeChartRouteImport } from './routes/_app/tape-chart'
 import { Route as AppWalkInRouteImport } from './routes/_app/walk-in'
 import { Route as JoinTokenRouteImport } from './routes/join.$token'
 import { Route as AppCashIndexRouteImport } from './routes/_app/cash/index'
+import { Route as AppCashCloseOtherRouteImport } from './routes/_app/cash/close-other'
 import { Route as AppCashDepositsRouteImport } from './routes/_app/cash/deposits'
 import { Route as AppCashMatchingRouteImport } from './routes/_app/cash/matching'
 import { Route as AppCashShiftsRouteImport } from './routes/_app/cash/shifts'
@@ -117,6 +119,11 @@ const AppFrontDeskRoute = AppFrontDeskRouteImport.update({
   path: '/front-desk',
   getParentRoute: () => AppRoute,
 } as any)
+const AppNightAuditRoute = AppNightAuditRouteImport.update({
+  id: '/night-audit',
+  path: '/night-audit',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppRatesRoute = AppRatesRouteImport.update({
   id: '/rates',
   path: '/rates',
@@ -150,6 +157,11 @@ const JoinTokenRoute = JoinTokenRouteImport.update({
 const AppCashIndexRoute = AppCashIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppCashRoute,
+} as any)
+const AppCashCloseOtherRoute = AppCashCloseOtherRouteImport.update({
+  id: '/close-other',
+  path: '/close-other',
   getParentRoute: () => AppCashRoute,
 } as any)
 const AppCashDepositsRoute = AppCashDepositsRouteImport.update({
@@ -282,12 +294,14 @@ export interface FileRoutesByFullPath {
   '/cash': typeof AppCashRouteWithChildren
   '/corporate': typeof AppCorporateRouteWithChildren
   '/front-desk': typeof AppFrontDeskRoute
+  '/night-audit': typeof AppNightAuditRoute
   '/rates': typeof AppRatesRouteWithChildren
   '/reservations': typeof AppReservationsRouteWithChildren
   '/settings': typeof AppSettingsRouteWithChildren
   '/tape-chart': typeof AppTapeChartRoute
   '/walk-in': typeof AppWalkInRoute
   '/join/$token': typeof JoinTokenRoute
+  '/cash/close-other': typeof AppCashCloseOtherRoute
   '/cash/deposits': typeof AppCashDepositsRoute
   '/cash/matching': typeof AppCashMatchingRoute
   '/cash/shifts': typeof AppCashShiftsRoute
@@ -323,10 +337,12 @@ export interface FileRoutesByTo {
   '/$section': typeof AppSectionRoute
   '/approvals': typeof AppApprovalsRoute
   '/front-desk': typeof AppFrontDeskRoute
+  '/night-audit': typeof AppNightAuditRoute
   '/tape-chart': typeof AppTapeChartRoute
   '/walk-in': typeof AppWalkInRoute
   '/join/$token': typeof JoinTokenRoute
   '/': typeof AppIndexRoute
+  '/cash/close-other': typeof AppCashCloseOtherRoute
   '/cash/deposits': typeof AppCashDepositsRoute
   '/cash/matching': typeof AppCashMatchingRoute
   '/cash/shifts': typeof AppCashShiftsRoute
@@ -366,6 +382,7 @@ export interface FileRoutesById {
   '/_app/cash': typeof AppCashRouteWithChildren
   '/_app/corporate': typeof AppCorporateRouteWithChildren
   '/_app/front-desk': typeof AppFrontDeskRoute
+  '/_app/night-audit': typeof AppNightAuditRoute
   '/_app/rates': typeof AppRatesRouteWithChildren
   '/_app/reservations': typeof AppReservationsRouteWithChildren
   '/_app/settings': typeof AppSettingsRouteWithChildren
@@ -373,6 +390,7 @@ export interface FileRoutesById {
   '/_app/walk-in': typeof AppWalkInRoute
   '/join/$token': typeof JoinTokenRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/cash/close-other': typeof AppCashCloseOtherRoute
   '/_app/cash/deposits': typeof AppCashDepositsRoute
   '/_app/cash/matching': typeof AppCashMatchingRoute
   '/_app/cash/shifts': typeof AppCashShiftsRoute
@@ -413,12 +431,14 @@ export interface FileRouteTypes {
     | '/cash'
     | '/corporate'
     | '/front-desk'
+    | '/night-audit'
     | '/rates'
     | '/reservations'
     | '/settings'
     | '/tape-chart'
     | '/walk-in'
     | '/join/$token'
+    | '/cash/close-other'
     | '/cash/deposits'
     | '/cash/matching'
     | '/cash/shifts'
@@ -454,10 +474,12 @@ export interface FileRouteTypes {
     | '/$section'
     | '/approvals'
     | '/front-desk'
+    | '/night-audit'
     | '/tape-chart'
     | '/walk-in'
     | '/join/$token'
     | '/'
+    | '/cash/close-other'
     | '/cash/deposits'
     | '/cash/matching'
     | '/cash/shifts'
@@ -496,6 +518,7 @@ export interface FileRouteTypes {
     | '/_app/cash'
     | '/_app/corporate'
     | '/_app/front-desk'
+    | '/_app/night-audit'
     | '/_app/rates'
     | '/_app/reservations'
     | '/_app/settings'
@@ -503,6 +526,7 @@ export interface FileRouteTypes {
     | '/_app/walk-in'
     | '/join/$token'
     | '/_app/'
+    | '/_app/cash/close-other'
     | '/_app/cash/deposits'
     | '/_app/cash/matching'
     | '/_app/cash/shifts'
@@ -633,6 +657,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppFrontDeskRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/night-audit': {
+      id: '/_app/night-audit'
+      path: '/night-audit'
+      fullPath: '/night-audit'
+      preLoaderRoute: typeof AppNightAuditRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/rates': {
       id: '/_app/rates'
       path: '/rates'
@@ -680,6 +711,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/cash/'
       preLoaderRoute: typeof AppCashIndexRouteImport
+      parentRoute: typeof AppCashRoute
+    }
+    '/_app/cash/close-other': {
+      id: '/_app/cash/close-other'
+      path: '/close-other'
+      fullPath: '/cash/close-other'
+      preLoaderRoute: typeof AppCashCloseOtherRouteImport
       parentRoute: typeof AppCashRoute
     }
     '/_app/cash/deposits': {
@@ -847,6 +885,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppCashRouteChildren {
+  AppCashCloseOtherRoute: typeof AppCashCloseOtherRoute
   AppCashDepositsRoute: typeof AppCashDepositsRoute
   AppCashMatchingRoute: typeof AppCashMatchingRoute
   AppCashShiftsRoute: typeof AppCashShiftsRoute
@@ -854,6 +893,7 @@ interface AppCashRouteChildren {
 }
 
 const AppCashRouteChildren: AppCashRouteChildren = {
+  AppCashCloseOtherRoute: AppCashCloseOtherRoute,
   AppCashDepositsRoute: AppCashDepositsRoute,
   AppCashMatchingRoute: AppCashMatchingRoute,
   AppCashShiftsRoute: AppCashShiftsRoute,
@@ -947,6 +987,7 @@ interface AppRouteChildren {
   AppCashRoute: typeof AppCashRouteWithChildren
   AppCorporateRoute: typeof AppCorporateRouteWithChildren
   AppFrontDeskRoute: typeof AppFrontDeskRoute
+  AppNightAuditRoute: typeof AppNightAuditRoute
   AppRatesRoute: typeof AppRatesRouteWithChildren
   AppReservationsRoute: typeof AppReservationsRouteWithChildren
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
@@ -962,6 +1003,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppCashRoute: AppCashRouteWithChildren,
   AppCorporateRoute: AppCorporateRouteWithChildren,
   AppFrontDeskRoute: AppFrontDeskRoute,
+  AppNightAuditRoute: AppNightAuditRoute,
   AppRatesRoute: AppRatesRouteWithChildren,
   AppReservationsRoute: AppReservationsRouteWithChildren,
   AppSettingsRoute: AppSettingsRouteWithChildren,

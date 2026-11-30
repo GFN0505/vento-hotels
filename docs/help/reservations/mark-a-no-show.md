@@ -12,6 +12,8 @@ Mark a no-show only when the guest won't arrive tonight. A guest who turns up af
 
 After midnight, before night audit, the business date hasn't moved: last night's arrivals are still that day's and can be marked.
 
+**At night audit** every arrival not checked in is listed in the **No-shows** step, with its deposit and penalty. Mark them one by one there (with a waiver if needed), or press **Mark {n} as no-show** for the rest: each is charged the penalty its terms give, never waived (a waiver is always one at a time, with a reason). See [Run the night audit](../front-desk/run-the-night-audit.md).
+
 ## Waive the penalty
 If the guest had a good reason (a cancelled flight), tick **Waive the penalty** and say why. Managers waive it themselves (**Mark no-show and waive ₦150,000.00**). At the front desk, **Ask to waive** sends it to a manager: their PIN at your desk does both at once; or **Not nearby? Mark no-show now and send the waiver to Tunde's inbox** marks the no-show now and he approves from his phone. The Penalty card turns to "Waived · Approved by Tunde Bello" when he does.
 
@@ -21,5 +23,6 @@ If the manager declines or doesn't answer in 30 minutes, the penalty stays to ch
 Marking a no-show needs a connection.
 
 ## Related
+- [Run the night audit](../front-desk/run-the-night-audit.md)
 - [Change or cancel a booking](change-or-cancel-a-booking.md)
 - [Get a discount approved by a manager](get-a-discount-approved.md)

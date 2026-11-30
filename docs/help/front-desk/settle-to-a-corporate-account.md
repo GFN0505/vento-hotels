@@ -4,7 +4,7 @@ When a company with credit pays for its guest's stay, its bill goes to its accou
 
 ## At check-out
 1. **Front desk › Departures**: a corporate guest shows both parts, "₦4,500.00 + ₦390,000.00 to Acme". Click **Check out** (or press **O**).
-2. **Room nights:** "3 nights to post: 22, 23, 24 Nov · ₦390,000.00 · to Folio B · Acme Energy Ltd".
+2. **Room nights:** night audit has already posted each night to Folio B · Acme Energy Ltd (₦390,000.00 for 22, 23 and 24 Nov). A night still uncharged would be listed here and post now.
 3. **Settle:** take the guest's own extras on Folio A as usual. On Folio B, **Settle to Acme Energy Ltd** is already chosen, with the company's credit line: "Owes ₦4,420,000.00 · in house ₦0.00 · this stay ₦390,000.00 · ₦10,190,000.00 left of ₦15,000,000.00". Type the company's **LPO number** if they sent one; it prints on the invoice. You can take a payment instead if the guest pays.
 4. **Check out Room 4xx** (Enter). The toast says "Kayode Ajibola checked out of 4xx · Invoice KHL-000119 to Acme Energy Ltd". **Print invoice** prints the A4 invoice; **Print folio** the guest's folio.
 

@@ -45,7 +45,12 @@ import {
 import { AUDIT_LINE, FigureBox, Pills, useDialogLeaveGuard, WaiveField } from './change-parts'
 import { dateLabel, naira } from './format'
 
-type Props = { detail: ReservationDetail; onClose: () => void }
+type Props = {
+  detail: ReservationDetail
+  onClose: () => void
+  // Night audit's Extend: the departure to start from (one night later).
+  departure?: string | undefined
+}
 
 const REASONS = DESK_DISCOUNT_REASONS.map((value) => ({
   value,
@@ -62,14 +67,14 @@ function useSettled<T>(value: T, ms = 250): T {
   return settled
 }
 
-export function ModifyDialog({ detail, onClose }: Props) {
+export function ModifyDialog({ detail, onClose, departure: prefill }: Props) {
   const online = useOnline()
   const queryClient = useQueryClient()
   const stay = detail.stays[0]
   const tz = detail.property.timeZone
   const key = useRef(newId())
   const [arrival, setArrival] = useState(stay?.arrival ?? '')
-  const [departure, setDeparture] = useState(stay?.departure ?? '')
+  const [departure, setDeparture] = useState(prefill ?? stay?.departure ?? '')
   const [roomTypeId, setRoomTypeId] = useState(stay?.roomTypeId ?? '')
   const [adults, setAdults] = useState(stay?.adults ?? 1)
   const [children, setChildren] = useState(stay?.children ?? 0)
@@ -99,8 +104,11 @@ export function ModifyDialog({ detail, onClose }: Props) {
   // Compared by value: a new object each render must not restart the wait.
   const settledJson = useSettled(JSON.stringify(fields))
   const settled = useMemo(() => JSON.parse(settledJson) as typeof fields, [settledJson])
+  // An in-house stay keeps its arrival (night audit's Extend); only its departure moves.
+  const inHouse = stay?.status === 'checked_in'
   const valid =
-    settled.departure > settled.arrival && settled.arrival >= detail.property.businessDate
+    settled.departure > settled.arrival &&
+    (inHouse || settled.arrival >= detail.property.businessDate)
   const quote = useQuery({
     ...orpc.reservations.quoteChange.queryOptions({ input: settled }),
     enabled: online && valid && Boolean(stay),
@@ -270,6 +278,7 @@ export function ModifyDialog({ detail, onClose }: Props) {
               type="date"
               min={detail.property.businessDate}
               value={arrival}
+              disabled={inHouse}
               onChange={(event) => {
                 const next = event.target.value
                 const length = stay ? nightsOf(stay.arrival, stay.departure) : 1

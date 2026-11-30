@@ -18,7 +18,7 @@ To add a logo, click **Upload** under **Hotel logo** (**Replace** once it has on
 
 The hotel joins the hotel switch at the top straight away, and Vento moves to it. Its settings show **Next steps**: **Set up rooms**, **Invite the team** (the invite is already limited to the new hotel) and **Register devices**. Each step ticks when it's done.
 
-A new hotel is **Setting up** until its first night audit, then **Live**.
+A new hotel is **Setting up** until its first night audit, then **Live**. While it's setting up, its business date follows the calendar, moving on at 06:00 each morning; the first night audit closes that day and makes the hotel live.
 
 ## Which hotel you see
 The hotel switch at the top decides what Settings › Hotels shows. With **All hotels**, you see the list of every hotel; click one to open its settings, and **All hotels** above the title to go back. With one hotel chosen, you go straight to its settings.
@@ -30,7 +30,7 @@ Change any field and click **Save changes** in the bar at the bottom of the scre
 
 If someone else saved the same hotel while you were editing (or you did, in another window), Vento says who and when, and keeps your changes on screen. Click **Reload** to see theirs, then make yours again.
 
-The business date shows under **Time and business date**. Only night audit moves it.
+The business date shows under **Time and business date**, with who rolled it and when ("Rolled by night audit at 01:01 · Ibrahim Musa"). Once the hotel is live, only night audit moves it.
 
 ## Archive and restore a hotel
 At the foot of a hotel's settings, click **Archive hotel**. Vento shows what happens first: how many rooms are kept, how many shared devices are signed out and revoked, and who works only at this hotel and will need another. Give a reason, which is recorded with your name, and click **Archive**. Nothing is deleted.

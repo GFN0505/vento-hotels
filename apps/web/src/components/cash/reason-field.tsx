@@ -4,6 +4,8 @@ import { cn } from '@/lib/cn'
 
 type Props = {
   id: string
+  // "Reason for the difference" unless the form asks something else.
+  label?: string
   value: string
   suggestions: readonly string[]
   hint: string
@@ -12,11 +14,20 @@ type Props = {
   onChange: (value: string) => void
 }
 
-export function ReasonField({ id, value, suggestions, hint, error, disabled, onChange }: Props) {
+export function ReasonField({
+  id,
+  label = 'Reason for the difference',
+  value,
+  suggestions,
+  hint,
+  error,
+  disabled,
+  onChange,
+}: Props) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <label htmlFor={id} className="text-sm font-medium text-text-2">
-        Reason for the difference
+        {label}
       </label>
       <textarea
         id={id}

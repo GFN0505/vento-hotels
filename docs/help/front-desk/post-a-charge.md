@@ -23,7 +23,7 @@ Tick charges and **Move charges** (or **Move to other folio** on one) with a rea
 
 ## Good to know
 - Posting needs a connection; taking payments doesn't.
-- Room nights aren't posted by hand: they post at check-out until night audit arrives, and the folio header shows them as "Plus 3 room nights to post at check-out".
+- Room nights aren't posted by hand: night audit posts each night with its taxes to the folio the stay's routing names. Only a night still uncharged shows on the folio header as "Plus 1 room night to post at check-out".
 - If the hotel's taxes aren't set up yet, Vento won't post: ask finance to set them up.
 
 ## Related

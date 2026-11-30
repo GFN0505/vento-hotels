@@ -599,6 +599,59 @@ for (const theme of ['light', 'dark'] as const) {
       await finance.close()
     })
 
+    test('night audit: the checks, the no-shows step and its confirm, the run confirm, closing a shift for someone else, Pick a hotel, the done state and Earlier closes have no accessibility problems', async ({
+      page,
+      browser,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(`a11y-audit-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
+      // Ibrahim at Kora Victoria Island: a departure, Chiamaka's shift and two arrivals block.
+      await signIn(page, `ibrahim@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/night-audit')
+      await page.getByRole('heading', { name: /^Night audit · business date / }).waitFor()
+      await page.getByText('Checks before posting').waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: /^Review \d/ }).click()
+      await page.getByRole('heading', { name: /arrivals? for .* not checked in$/ }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: /^Mark \d+ as no-show$/ }).click()
+      await page.getByRole('dialog', { name: /as no-show\?$/ }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: 'Keep deciding' }).click()
+      await page.goto('/night-audit')
+      await page.getByRole('link', { name: 'Close for Chiamaka' }).click()
+      await page.getByText(/^Closing Chiamaka Eze's shift 1 · Desk 1 · counted by you$/).waitFor()
+      await expectAccessible(page)
+      // Adaeze with All hotels: Pick a hotel, then Kora Abuja's clean night, run and done.
+      const context = await browser.newContext()
+      const owner = await context.newPage()
+      await signIn(owner, `adaeze@${domain}`, 'Demo-pass-42!')
+      await owner.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(owner)
+      await owner.goto('/night-audit?hotel=all')
+      await owner.getByText('Night audit is per hotel. Pick a hotel.').waitFor()
+      await owner
+        .getByText(/^Business date \d+ \w+ · Not started$/)
+        .first()
+        .waitFor()
+      await expectAccessible(owner)
+      await owner.getByRole('button', { name: /^Kora Abuja/ }).click()
+      await owner
+        .getByRole('button', { name: /^Run night audit for / })
+        .filter({ visible: true })
+        .click()
+      await owner.getByRole('dialog', { name: /^Close .* at Kora Abuja\?$/ }).waitFor()
+      await expectAccessible(owner)
+      await owner.getByRole('button', { name: /^Run audit and close / }).click()
+      await owner.getByRole('heading', { name: /^Night audit complete for / }).waitFor()
+      await owner.getByText('Occupancy', { exact: true }).first().waitFor()
+      await owner.getByRole('heading', { name: 'Earlier closes' }).waitFor()
+      await expectAccessible(owner)
+      await context.close()
+    })
+
     test('folios: a folio with Folio B and voids shown, Post charge, Take payment with foreign cash, the check-out sheet with the transfer blocker, and Deposits held have no accessibility problems', async ({
       page,
     }, testInfo) => {

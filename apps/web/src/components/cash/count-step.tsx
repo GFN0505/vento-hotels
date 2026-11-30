@@ -13,7 +13,7 @@ import {
   type ShiftView,
 } from '@vento/shared'
 import { EyeOff } from 'lucide-react'
-import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -57,14 +57,25 @@ function shortName(line: CountLine) {
 const shownIn = (line: CountLine, amount: string) =>
   cashAmount(amount, line.kind === 'cash' ? (line.currency as 'NGN' | FxCurrency) : 'NGN')
 
+// Counting another person's shift (brick 13): why they aren't, shown first and sent with the count.
+export type ForOther = {
+  reason: string
+  // Checks the reason; false (with its message showing) stops the submit.
+  check: () => boolean
+  top: ReactNode
+  backLabel: string
+}
+
 export function CountStep({
   shift,
   onCounted,
   onBack,
+  forOther,
 }: {
   shift: OpenShift
   onCounted: (shift: ShiftView) => void
   onBack: () => void
+  forOther?: ForOther
 }) {
   const online = useOnline()
   const client = useQueryClient()
@@ -107,6 +118,7 @@ export function CountStep({
           others[lineKey({ kind: 'bank_transfer', currency: 'NGN', posTerminalId: null })] ?? '',
         )
       : null,
+    ...(forOther ? { closeOtherReason: forOther.reason } : {}),
   })
 
   const submit = useMutation({
@@ -144,6 +156,7 @@ export function CountStep({
 
   function check(event: FormEvent) {
     event.preventDefault()
+    const reasonOk = forOther ? forOther.check() : true
     const found: Record<string, string> = { ...draftProblems(draft) }
     for (const line of otherLines) {
       const k = lineKey(line)
@@ -158,7 +171,7 @@ export function CountStep({
       }
     }
     setProblems(found)
-    if (Object.keys(found).length > 0) {
+    if (!reasonOk || Object.keys(found).length > 0) {
       focusFirstProblem(formId)
       return
     }
@@ -191,12 +204,13 @@ export function CountStep({
         description={`${shift.member.name} · ${shift.drawer.name}`}
         actions={
           <Button className="max-lg:h-11" onClick={onBack} disabled={submit.isPending}>
-            Back to my shift
+            {forOther?.backLabel ?? 'Back to my shift'}
           </Button>
         }
       />
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex min-w-0 flex-col gap-5">
+          {forOther?.top}
           <NoteCount
             title="Cash ₦ in the drawer, including float"
             hint="count by note"
