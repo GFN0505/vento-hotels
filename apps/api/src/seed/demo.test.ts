@@ -951,10 +951,11 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     const D = calendarDateIn('Africa/Lagos')
     const matched = await t.db.execute<{ how: string; rule: string; guest: string }>(sql`
       select after->>'how' as how, after->>'rule' as rule, after->>'guestName' as guest from audit_events
-      where organization_id = ${orgId} and action = 'payment.matched' order by created_at`)
+      where organization_id = ${orgId} and action = 'payment.matched' order by after->>'guestName'`)
+    // Both matches can share a timestamp, so order by name.
     expect(matched.rows).toEqual([
-      { how: 'auto', rule: 'reference', guest: 'Mrs Ngozi Okafor' },
       { how: 'auto', rule: 'rrn', guest: 'Mr Kola Shittu' },
+      { how: 'auto', rule: 'reference', guest: 'Mrs Ngozi Okafor' },
     ])
     const kunle = await signInAs(`kunle@kora-${run}.example`)
     const tunde = await signInAs(`tunde@kora-${run}.example`)
