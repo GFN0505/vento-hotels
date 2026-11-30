@@ -213,13 +213,16 @@ describe.skipIf(!url)('cashier shifts', () => {
       blind(lines.data.lines)
       // Errors are as blind as the shift.
       const notYours = await submit(t, k.gm, countOf(first, thousands(50)))
-      expect(notYours.data.message).toBe('Only Chiamaka Eze can count and close this shift.')
+      // A GM may close it for her (brick 13), but only with a reason.
+      expect(notYours.data.message).toBe("Add why Chiamaka Eze isn't closing it.")
       blind(notYours.data)
       const early = await close(t, k.frontDesk, first, { floatKept: '0' })
       expect(early.data.data?.code).toBe('SHIFT_NOT_OPEN')
       blind(early.data)
       const gmLines = await rpc(k.gm.cookie, 'cash/countLines', { shiftId: first.id })
-      expect(gmLines.data.data?.code).toBe('NOT_YOUR_SHIFT')
+      // A GM may count it for her (brick 13): the lines come back as blind as hers.
+      expect(gmLines.status).toBe(200)
+      expect(JSON.stringify(gmLines.data)).not.toMatch(/"(expected|counted|difference)/)
     })
   })
 

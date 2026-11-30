@@ -35,7 +35,7 @@ import {
 } from '../errors.ts'
 import { expectedFor, keyOf, type LineKey } from './expected.ts'
 import { linesFor } from './lines.ts'
-import { findShift, lockShift, requireOwn } from './load.ts'
+import { findShift, lockShift, mayCloseFor, requireOwn } from './load.ts'
 import { type ShiftRow, toShiftView } from './views.ts'
 
 type ServiceDb = Pick<Database, 'transaction' | 'select' | 'execute'>
@@ -48,7 +48,7 @@ export async function countLines(
 ): Promise<{ lines: CountLine[] }> {
   requireOperate(access)
   const row = await findShift(db, access, input.shiftId)
-  requireOwn(access, row)
+  if (row.memberId !== access.memberId && !mayCloseFor(access, row)) requireOwn(access, row)
   const hotel = await cashHotel(db, access, row.propertyId)
   if (row.status === 'closed' && row.closedAt)
     throw shiftClosed(row.number, row.closedAt, hotel.timeZone)
@@ -140,7 +140,7 @@ async function submitInTx(tx: Tx, access: Access, input: Input, now: Date): Prom
   const peek = await findShift(tx, access, input.shiftId)
   const hotel = await cashHotel(tx, access, peek.propertyId, { write: true, hold: true })
   const row = await lockShift(tx, access, input.shiftId)
-  requireOwn(access, row)
+  const forOther = requireOwn(access, row, input.closeOtherReason)
   if (row.countIdempotencyKey === input.idempotencyKey) {
     if (!(await sameCount(tx, row, input))) throw idempotencyConflict()
     return row
@@ -210,6 +210,13 @@ async function submitInTx(tx: Tx, access: Access, input: Input, now: Date): Prom
       cashCounted,
       totalDifference: total,
       countIdempotencyKey: input.idempotencyKey,
+      ...(forOther
+        ? {
+            closedByMemberId: access.memberId,
+            closedByName: access.userName,
+            closeOtherReason: forOther,
+          }
+        : {}),
       version: row.version + 1,
       updatedAt: now,
     })
@@ -241,6 +248,12 @@ async function submitInTx(tx: Tx, access: Access, input: Input, now: Date): Prom
       })),
       cashCounted,
       totalDifference: total,
+      ...(forOther
+        ? {
+            closedFor: { memberId: row.memberId, name: row.memberName },
+            closeOtherReason: forOther,
+          }
+        : {}),
     },
   })
   return updated

@@ -12,6 +12,7 @@ import { enterMarketRateSchema, foliosContract } from './folios.ts'
 import { frontDeskContract } from './front-desk.ts'
 import { governanceContract } from './governance.ts'
 import { matchingContract } from './matching.ts'
+import { nightAuditContract } from './night-audit.ts'
 import { paystackContract } from './paystack.ts'
 import { ratesContract } from './rates.ts'
 import { reservationsContract } from './reservations.ts'
@@ -50,6 +51,7 @@ export const contract = {
   cityLedger: corporateContract.cityLedger,
   documents: { ...frontDeskContract.documents, ...corporateContract.documents },
   ...paystackContract,
+  ...nightAuditContract,
   fxRates: { ...financeContract.fxRates, enterMarket: foliosMarket },
 }
 export type Contract = typeof contract
@@ -64,6 +66,7 @@ export * from './folios.ts'
 export * from './front-desk.ts'
 export * from './governance.ts'
 export * from './matching.ts'
+export * from './night-audit.ts'
 export * from './paystack.ts'
 export * from './rates.ts'
 export * from './reservations.ts'

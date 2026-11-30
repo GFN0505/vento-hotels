@@ -71,6 +71,12 @@ const envSchema = infraEnvSchema.extend({
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),
+  // Night audit opens at any hour instead of from 23:00 (decision 0036): development and browser
+  // tests only, so the demo can be run in the day. Refused in production.
+  NIGHT_AUDIT_ANY_TIME: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
 })
 
 export type Env = z.infer<typeof envSchema>
@@ -88,6 +94,12 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
     result.data.VENTO_ALL_FEATURES
   ) {
     throw new MissingSettingError('VENTO_ALL_FEATURES', 'must be off in production')
+  }
+  if (
+    (result.data.NODE_ENV === 'production' || result.data.DEPLOY_ENV === 'production') &&
+    result.data.NIGHT_AUDIT_ANY_TIME
+  ) {
+    throw new MissingSettingError('NIGHT_AUDIT_ANY_TIME', 'must be off in production')
   }
   // The fixed development key only by explicit opt-in, never by a default (crypto.ts).
   if (!result.data.GUEST_DATA_KEY && !devGuestKeyAllowed(source)) {

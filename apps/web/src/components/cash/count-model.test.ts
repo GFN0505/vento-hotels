@@ -141,6 +141,7 @@ describe('the Shifts list', () => {
     totalDifference: '0.00',
     cashDifference: '0.00',
     approvedBy: null,
+    closedByName: null,
     timeZone: 'Africa/Lagos',
   }
   it('says Balanced, short or over, and never a figure while open', () => {

@@ -1,0 +1,319 @@
+// The checks before posting (spec: "Checks"), computed on every read for the hotel and its business
+// date D; nothing is stored until Run. Blocking: departures not checked out (owner decision 2),
+// cashier shifts not closed except the runner's own, taxes (none set up; on the first audit, a rate
+// To verify), and in step 2 arrivals not checked in. Notes: approvals that will expire, Paystack
+// payments waiting. Done: the runner's own shift, the taxes in force.
+import { type AuditArrival, type AuditCheck, dec, formatRateDate, toAmount } from '@vento/shared'
+import { and, asc, eq, inArray, isNull, lte, or, sql } from 'drizzle-orm'
+import { approvals } from '../db/schema/approvals.ts'
+import { cashDrawers, cashierShifts } from '../db/schema/cash.ts'
+import { folioPostings, folios } from '../db/schema/folios.ts'
+import { paymentRequests } from '../db/schema/paystack.ts'
+import { guests, reservations, stays } from '../db/schema/reservations.ts'
+import { rooms, roomTypes } from '../db/schema/rooms.ts'
+import { rulesInForceFor, taxSetupFor } from '../finance/taxes.ts'
+import { endPenalties } from '../reservations/change/end.ts'
+import { loadForChange, versionOf } from '../reservations/change/load.ts'
+import type { BookingHotel } from '../reservations/context.ts'
+import type { Access } from '../tenancy/access.ts'
+import type { Reader } from './context.ts'
+import { naira, shortDate } from './errors.ts'
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+const stayBalance = sql<string>`coalesce((select sum(${folioPostings.gross}) from ${folioPostings}
+  join ${folios} f on f.id = ${folioPostings.folioId} where f.stay_id = ${stays.id}), 0)::numeric(14,2)::text`
+
+export async function departuresDue(db: Reader, access: Access, hotel: BookingHotel) {
+  return db
+    .select({
+      stayId: stays.id,
+      reservationId: stays.reservationId,
+      reservationNumber: reservations.number,
+      roomNumber: rooms.number,
+      firstName: guests.firstName,
+      lastName: guests.lastName,
+      departure: stays.departure,
+      balance: stayBalance,
+    })
+    .from(stays)
+    .innerJoin(reservations, eq(reservations.id, stays.reservationId))
+    .innerJoin(guests, eq(guests.id, stays.guestId))
+    .leftJoin(rooms, eq(rooms.id, stays.roomId))
+    .where(
+      and(
+        eq(stays.organizationId, access.organizationId),
+        eq(stays.propertyId, hotel.id),
+        eq(stays.status, 'checked_in'),
+        lte(stays.departure, hotel.businessDate),
+      ),
+    )
+    .orderBy(asc(stays.departure), asc(rooms.number))
+}
+
+export async function shiftsOpen(db: Reader, access: Access, hotel: BookingHotel) {
+  return db
+    .select({
+      shiftId: cashierShifts.id,
+      number: cashierShifts.number,
+      drawerName: cashDrawers.name,
+      memberId: cashierShifts.memberId,
+      memberName: cashierShifts.memberName,
+      openedAt: cashierShifts.openedAt,
+      status: cashierShifts.status,
+      version: cashierShifts.version,
+    })
+    .from(cashierShifts)
+    .innerJoin(cashDrawers, eq(cashDrawers.id, cashierShifts.drawerId))
+    .where(
+      and(
+        eq(cashierShifts.organizationId, access.organizationId),
+        eq(cashierShifts.propertyId, hotel.id),
+        inArray(cashierShifts.status, ['open', 'counted']),
+      ),
+    )
+    .orderBy(asc(cashierShifts.openedAt))
+}
+
+export async function arrivalsDue(
+  db: Reader,
+  access: Access,
+  hotel: BookingHotel,
+  now = new Date(),
+): Promise<AuditArrival[]> {
+  const rows = await db
+    .select({
+      stayId: stays.id,
+      reservationId: stays.reservationId,
+      reservationNumber: reservations.number,
+      firstName: guests.firstName,
+      lastName: guests.lastName,
+      roomTypeName: roomTypes.name,
+      roomNumber: rooms.number,
+      arrival: stays.arrival,
+      source: reservations.source,
+      guarantee: reservations.guarantee,
+      note: reservations.notes,
+      balance: stayBalance,
+    })
+    .from(stays)
+    .innerJoin(reservations, eq(reservations.id, stays.reservationId))
+    .innerJoin(guests, eq(guests.id, stays.guestId))
+    .innerJoin(roomTypes, eq(roomTypes.id, stays.roomTypeId))
+    .leftJoin(rooms, eq(rooms.id, stays.roomId))
+    .where(
+      and(
+        eq(stays.organizationId, access.organizationId),
+        eq(stays.propertyId, hotel.id),
+        eq(stays.status, 'confirmed'),
+        lte(stays.arrival, hotel.businessDate),
+      ),
+    )
+    .orderBy(asc(stays.arrival), asc(reservations.number))
+  const out: AuditArrival[] = []
+  for (const row of rows) {
+    // Brick 6's figure under the stored terms; the whole reservation is what Mark no-show ends.
+    const loaded = await loadForChange(db, access, row.reservationId)
+    const { penalties } = endPenalties(loaded, 'no_show', now)
+    const own = penalties.filter((p) => p.stayId === row.stayId)
+    const amount = toAmount(own.reduce((sum, p) => sum.plus(p.amount), dec('0')))
+    const held = dec(row.balance).isNegative() ? toAmount(dec(row.balance).abs()) : '0.00'
+    const first = own[0]
+    out.push({
+      stayId: row.stayId,
+      reservationId: row.reservationId,
+      reservationNumber: row.reservationNumber,
+      guestName: `${row.firstName} ${row.lastName}`,
+      roomTypeName: row.roomTypeName,
+      roomNumber: row.roomNumber,
+      arrival: row.arrival,
+      source: row.source,
+      guarantee: row.guarantee,
+      depositHeld: held,
+      penalty: first
+        ? {
+            amount,
+            label: `No-show penalty ${first.basisLabel} · ${naira(amount)}${dec(held).greaterThan(0) ? ` · paid from the ${naira(held)} deposit` : ''}`,
+          }
+        : null,
+      note: row.note,
+      version: versionOf(loaded),
+    })
+  }
+  return out
+}
+
+async function approvalsWaiting(db: Reader, access: Access, hotel: BookingHotel) {
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(approvals)
+    .where(
+      and(
+        eq(approvals.organizationId, access.organizationId),
+        eq(approvals.propertyId, hotel.id),
+        lte(approvals.businessDate, hotel.businessDate),
+        or(
+          eq(approvals.status, 'pending'),
+          and(eq(approvals.status, 'approved'), isNull(approvals.usedAt)),
+        ),
+      ),
+    )
+  return row?.n ?? 0
+}
+
+async function paystackWaiting(db: Reader, access: Access, hotel: BookingHotel) {
+  return db
+    .select({ gross: paymentRequests.gross, roomNumber: rooms.number })
+    .from(paymentRequests)
+    .leftJoin(stays, eq(stays.id, paymentRequests.stayId))
+    .leftJoin(rooms, eq(rooms.id, stays.roomId))
+    .where(
+      and(
+        eq(paymentRequests.organizationId, access.organizationId),
+        eq(paymentRequests.propertyId, hotel.id),
+        eq(paymentRequests.status, 'waiting'),
+      ),
+    )
+}
+
+// "service charge 10%, VAT 7.5%, Lagos consumption tax 5%", or the reason the taxes block.
+async function taxCheck(db: Reader, access: Access, hotel: BookingHotel, first: boolean) {
+  const setup = await taxSetupFor(db, access, hotel)
+  if (!setup.setUp) {
+    return {
+      blocks: `No taxes are set up for ${hotel.name}. Ask finance to set them up.`,
+      inForce: null,
+    }
+  }
+  if (first) {
+    const toVerify = setup.taxes.flatMap((t) => t.rates).filter((r) => r.toVerify).length
+    if (toVerify > 0) {
+      return {
+        blocks: `This is the first night audit, and ${plural(toVerify, 'rate')} ${toVerify === 1 ? 'is' : 'are'} still To verify. Ask finance to verify them.`,
+        inForce: null,
+      }
+    }
+  }
+  const rules = await rulesInForceFor(db, access, hotel, hotel.businessDate)
+  const words = rules.map(
+    (r) =>
+      `${r.name.toLowerCase().startsWith('vat') ? r.name : r.name.charAt(0).toLowerCase() + r.name.slice(1)} ${r.ratePercent}%`,
+  )
+  return { blocks: null, inForce: words.length ? words.join(', ') : 'none' }
+}
+
+export type CheckData = Awaited<ReturnType<typeof gatherChecks>>
+
+// Everything the checks step shows, and the rows it lists. The caller's own shift stays open.
+export async function gatherChecks(
+  db: Reader,
+  access: Access,
+  hotel: BookingHotel,
+  options: { firstAudit: boolean; now?: Date | undefined },
+) {
+  const [departures, shifts, arrivals, approvalCount, paystack, taxes] = await Promise.all([
+    departuresDue(db, access, hotel),
+    shiftsOpen(db, access, hotel),
+    arrivalsDue(db, access, hotel, options.now),
+    approvalsWaiting(db, access, hotel),
+    paystackWaiting(db, access, hotel),
+    taxCheck(db, access, hotel, options.firstAudit),
+  ])
+  const D = shortDate(hotel.businessDate)
+  const others = shifts.filter((s) => s.memberId !== access.memberId)
+  const own = shifts.find((s) => s.memberId === access.memberId)
+  const checks: AuditCheck[] = []
+  if (departures.length) {
+    checks.push({
+      kind: 'departures',
+      tone: 'block',
+      step: 1,
+      title: `${plural(departures.length, 'departure')} not checked out`,
+      detail: departures
+        .map(
+          (d) =>
+            `${d.roomNumber ?? 'No room'} · ${d.firstName} ${d.lastName} · due out ${formatRateDate(d.departure, false)} · balance ${naira(d.balance)}`,
+        )
+        .join('; '),
+    })
+  }
+  if (others.length) {
+    checks.push({
+      kind: 'shifts',
+      tone: 'block',
+      step: 1,
+      title: `${plural(others.length, 'cashier shift')} not closed`,
+      detail: others.map((s) => `${s.drawerName} · ${s.memberName}`).join('; '),
+    })
+  }
+  if (taxes.blocks) {
+    checks.push({ kind: 'taxes', tone: 'block', step: 1, title: taxes.blocks, detail: null })
+  }
+  if (arrivals.length) {
+    checks.push({
+      kind: 'arrivals',
+      tone: 'note',
+      step: 2,
+      title: `${plural(arrivals.length, 'arrival')} not checked in`,
+      detail: 'Decided in step 2',
+    })
+  }
+  if (approvalCount) {
+    checks.push({
+      kind: 'approvals',
+      tone: 'note',
+      step: 1,
+      title: `${plural(approvalCount, 'approval')} waiting will expire when ${D} closes`,
+      detail: null,
+    })
+  }
+  if (paystack.length) {
+    const first = paystack[0]
+    checks.push({
+      kind: 'paystack',
+      tone: 'note',
+      step: 1,
+      title: `${plural(paystack.length, 'Paystack payment')} waiting${paystack.length === 1 && first ? ` · ${first.roomNumber ? `Room ${first.roomNumber} · ` : ''}${naira(first.gross)}` : ''}`,
+      detail: `If paid after the audit, it lands on ${shortDate(nextDayOf(hotel.businessDate))}.`,
+    })
+  }
+  if (taxes.inForce) {
+    checks.push({
+      kind: 'taxes_in_force',
+      tone: 'done',
+      step: 1,
+      title: `Taxes in force on ${D}: ${taxes.inForce}`,
+      detail: null,
+    })
+  }
+  if (own) {
+    checks.push({
+      kind: 'own_shift',
+      tone: 'done',
+      step: 1,
+      title: 'Your shift stays open through the audit',
+      detail: `${own.drawerName} · shift ${own.number}`,
+    })
+  }
+  return { checks, departures, shifts, arrivals }
+}
+
+const nextDayOf = (date: string) => {
+  const d = new Date(`${date}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + 1)
+  return d.toISOString().slice(0, 10)
+}
+
+// The problems that refuse a Run, in words (the server's re-check under the hotel lock).
+export function blockingProblems(data: CheckData): string[] {
+  const problems: string[] = []
+  for (const check of data.checks) {
+    if (check.tone === 'block') problems.push(check.title)
+  }
+  if (data.arrivals.length) {
+    problems.push(
+      `${plural(data.arrivals.length, 'arrival')} not checked in: ${data.arrivals.map((a) => a.reservationNumber).join(', ')}`,
+    )
+  }
+  return problems
+}

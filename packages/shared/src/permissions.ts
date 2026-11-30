@@ -72,6 +72,9 @@ export const PERMISSIONS = {
     label: 'Close a cashier shift with a difference',
     limit: 'amount_ngn',
   },
+  // Brick 13: an absent cashier's shift, counted blind and closed by someone else with a reason;
+  // their own variance limit applies; always an exception on the owner's report.
+  'cashier_shift.close_other': { label: "Close another person's cashier shift" },
   'rates.edit': { label: 'Edit rates and restrictions' },
   'night_audit.run': { label: 'Run night audit' },
   // Restaurant & bar
@@ -133,6 +136,7 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
       'city_ledger.receive',
       'cashier_shift.operate',
       'cashier_shift.variance',
+      'cashier_shift.close_other',
       'rates.edit',
       'night_audit.run',
     ],
@@ -247,6 +251,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'cashier_shift.operate': yes,
     'cashier_shift.variance': upTo('100000'),
     'rates.edit': yes,
+    'cashier_shift.close_other': yes,
     'night_audit.run': yes,
     'fx.enter': yes,
     'pos.post_to_room': yes,
@@ -280,6 +285,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'cashier_shift.operate': yes,
     'cashier_shift.variance': upTo('5000'),
     // Only for night-shift front desk; the shift check arrives with rosters.
+    'cashier_shift.close_other': yes,
     'night_audit.run': yes,
   },
   finance: {
@@ -302,6 +308,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'city_ledger.receive': yes,
     'cashier_shift.operate': yes,
     'cashier_shift.variance': yes,
+    'cashier_shift.close_other': yes,
     'night_audit.run': yes,
     'payroll.approve': yes,
     'leakage.view': yes,

@@ -33,6 +33,8 @@ export const CASH_ERROR_CODES = [
   'DRAWER_NAME_TAKEN',
   'HANDOVER_CHANGED',
   'NOT_YOUR_SHIFT',
+  'OWN_SHIFT',
+  'CLOSE_OTHER_REASON_REQUIRED',
   'SHIFT_NOT_OPEN',
   'SHIFT_CLOSED',
   'COUNT_ALREADY_SUBMITTED',
@@ -108,6 +110,8 @@ const shiftBase = {
   terminals: z.array(terminalRefSchema),
   version: z.number().int(),
   timeZone: z.string(),
+  // Brick 13: counted and closed by another person for an absent cashier, with their reason.
+  closedBy: z.object({ name: z.string(), reason: z.string() }).nullable(),
 }
 
 // An open shift: the float and the hand-over, nothing about takings (the count is blind).
@@ -257,6 +261,8 @@ export const submitCountSchema = z.object({
   foreign: z.array(z.object({ currency: fxCurrencySchema, amount: foreignCashSchema })).max(3),
   pos: z.array(z.object({ posTerminalId: idSchema, amount: takingsSchema })).max(50),
   transfers: takingsSchema.nullable(),
+  // Brick 13: counting another person's shift (`cashier_shift.close_other`) needs why they aren't.
+  closeOtherReason: z.string().trim().min(5).max(200).optional(),
 })
 export type SubmitCountInput = z.input<typeof submitCountSchema>
 
@@ -268,6 +274,7 @@ export const closeShiftSchema = z.object({
   floatKept: amountSchema.refine((value) => !value.startsWith('-'), 'The float can’t be negative.'),
   bagNumber: bagNumberSchema.optional(),
   approvalId: idSchema.optional(),
+  closeOtherReason: z.string().trim().min(5).max(200).optional(),
 })
 export type CloseShiftInput = z.input<typeof closeShiftSchema>
 
@@ -300,6 +307,8 @@ export const shiftRowSchema = z.object({
   // Signed naira cash difference, for "short" / "over" when only cash differs.
   cashDifference: amount.nullable(),
   approvedBy: z.string().nullable(),
+  // Brick 13: "Closed by Ibrahim Musa" when someone else closed it.
+  closedByName: z.string().nullable(),
   timeZone: z.string(),
 })
 export type ShiftRow = z.infer<typeof shiftRowSchema>

@@ -33,6 +33,7 @@ import {
 } from '../../folios/errors.ts'
 import { stayView } from '../../folios/read.ts'
 import { writeReversal } from '../../folios/write.ts'
+import { requireNotClosing } from '../../night-audit/guard.ts'
 import type { Access } from '../../tenancy/access.ts'
 
 export async function reverseCheckOut(
@@ -48,6 +49,7 @@ export async function reverseCheckOut(
     async (tx) => {
       const money = await holdStay(tx, access, input.stayId)
       const { stay, hotel } = money
+      await requireNotClosing(tx, hotel)
       const guest = guestNameOf(money.loaded)
       if (stay.status !== 'checked_out' || !stay.checkedOutAt)
         throw stayNotOpen(`${guest} isn't checked out.`)

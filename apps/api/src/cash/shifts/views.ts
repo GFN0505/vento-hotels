@@ -171,6 +171,10 @@ export async function toShiftView(
     })),
     version: row.version,
     timeZone: context.timeZone,
+    closedBy:
+      row.closedByName && row.closeOtherReason && row.closedByMemberId !== row.memberId
+        ? { name: row.closedByName, reason: row.closeOtherReason }
+        : null,
   }
   // The blind count: nothing about takings for an open shift, not even a query for its lines.
   if (row.status === 'open') return { ...base, status: 'open' }
