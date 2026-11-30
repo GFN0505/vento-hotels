@@ -76,8 +76,9 @@ export async function seedGroups(
       children: 0,
       masterFolio: true,
       rooms: [
-        { roomTypeId: dlk, count: 6, quoteHash: 'seed' },
-        { roomTypeId: exk, count: 4, quoteHash: 'seed' },
+        // The seed's dates move with today: a restriction may fall on the wedding's arrival.
+        { roomTypeId: dlk, count: 6, quoteHash: 'seed', restrictionReason: 'Wedding party' },
+        { roomTypeId: exk, count: 4, quoteHash: 'seed', restrictionReason: 'Wedding party' },
       ],
     },
     { trustQuote: true },
