@@ -38,28 +38,26 @@ export type CoverMoney = {
   postedNights: Set<string>
 }
 
-export async function paymentsOf(
+// Reads for many stays at once (the Arrivals list) or one (the check-in): the posted nights, each
+// folio's balance and every payment, in one query each.
+export async function moneyRows(
   db: Reader,
-  stayId: string,
+  stayIds: readonly string[],
   folioIds: readonly string[],
-  bFolioId: string | null,
-): Promise<CoverMoney> {
-  const posted = await db
-    .select({ date: stayNights.date })
-    .from(roomNightCharges)
-    .innerJoin(stayNights, eq(stayNights.id, roomNightCharges.stayNightId))
-    .where(and(eq(roomNightCharges.stayId, stayId), isNull(roomNightCharges.reversalPostingId)))
-  const postedNights = new Set(posted.map((row) => row.date))
-  if (folioIds.length === 0) {
-    return {
-      charges: '0.00',
-      received: '0.00',
-      bBalance: '0.00',
-      counted: [],
-      unconfirmed: [],
-      postedNights,
-    }
-  }
+) {
+  const posted = stayIds.length
+    ? await db
+        .select({ stayId: roomNightCharges.stayId, date: stayNights.date })
+        .from(roomNightCharges)
+        .innerJoin(stayNights, eq(stayNights.id, roomNightCharges.stayNightId))
+        .where(
+          and(
+            inArray(roomNightCharges.stayId, [...stayIds]),
+            isNull(roomNightCharges.reversalPostingId),
+          ),
+        )
+    : []
+  if (folioIds.length === 0) return { posted, balances: [], rows: [] }
   const balances = await db
     .select({
       folioId: folioPostings.folioId,
@@ -71,6 +69,7 @@ export async function paymentsOf(
   const rows = await db
     .select({
       id: payments.id,
+      folioId: payments.folioId,
       direction: payments.direction,
       method: payments.method,
       amountNgn: payments.amountNgn,
@@ -85,6 +84,22 @@ export async function paymentsOf(
     .from(payments)
     .where(inArray(payments.folioId, [...folioIds]))
     .orderBy(payments.occurredAt, payments.id)
+  return { posted, balances, rows }
+}
+
+export type MoneyRows = Awaited<ReturnType<typeof moneyRows>>
+
+// One stay's money from the rows read: pure.
+export function moneyOfStay(
+  read: MoneyRows,
+  stayId: string,
+  folioIds: readonly string[],
+  bFolioId: string | null,
+): CoverMoney {
+  const postedNights = new Set(read.posted.filter((p) => p.stayId === stayId).map((p) => p.date))
+  const mine = new Set(folioIds)
+  const balances = read.balances.filter((b) => mine.has(b.folioId))
+  const rows = read.rows.filter((r) => mine.has(r.folioId))
   const balance = balances.reduce((sum, row) => sum.plus(row.balance), dec('0'))
   const bBalance = balances.find((row) => row.folioId === bFolioId)?.balance ?? '0.00'
   const signed = (row: (typeof rows)[number]) =>
@@ -131,4 +146,13 @@ export async function paymentsOf(
       })),
     postedNights,
   }
+}
+
+export async function paymentsOf(
+  db: Reader,
+  stayId: string,
+  folioIds: readonly string[],
+  bFolioId: string | null,
+): Promise<CoverMoney> {
+  return moneyOfStay(await moneyRows(db, [stayId], folioIds), stayId, folioIds, bFolioId)
 }

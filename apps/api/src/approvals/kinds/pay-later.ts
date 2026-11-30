@@ -55,7 +55,8 @@ export type EvaluatedPayLater = {
   actionKey: string
   requesterLimit: null
   order: 'credit'
-  excluded: null
+  // The requester: never asked (requireApprover also refuses self-approval).
+  excluded: string
   // Covered already: asking is refused.
   covered: boolean
 }
@@ -125,6 +126,7 @@ async function aboutStay(db: Reader, stayId: string) {
 }
 
 const evaluated = (
+  requester: string,
   hotel: BookingHotel,
   value: string,
   bindingHash: string,
@@ -141,7 +143,7 @@ const evaluated = (
   actionKey,
   requesterLimit: null,
   order: 'credit',
-  excluded: null,
+  excluded: requester,
   covered,
 })
 
@@ -195,6 +197,7 @@ export async function evaluatePayLater(
     const nights = loaded.nights.filter((n) => n.stayId === stay.id).length
     const value = cover.figures.notCovered
     return evaluated(
+      access.memberId,
       hotel,
       value,
       payLaterBinding({
@@ -236,6 +239,7 @@ export async function evaluatePayLater(
     const value = cover?.figures.notCovered ?? '0.00'
     const more = dec(priced.totals.total).minus(priced.beforeTotal)
     return evaluated(
+      access.memberId,
       hotel,
       value,
       payLaterBinding({
@@ -292,6 +296,7 @@ export async function evaluatePayLater(
       ? `${booking.guest.fields.firstName} ${booking.guest.fields.lastName}`.trim()
       : 'Walk-in guest'
   return evaluated(
+    access.memberId,
     hotel,
     value,
     payLaterBinding({

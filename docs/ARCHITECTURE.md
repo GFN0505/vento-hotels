@@ -71,7 +71,7 @@ apps/
                              walk-in), Undo and a GM's reversal, the offline command's outcomes
       reservations/cover/    the stay covered (Stage 1 brick 13b, decision 0037): stayCover (total, received,
                              Paystack waiting, company credit, under the check-in's locks), Pay later
-                             (requireCoverOrPayLater, approval kind pay_later), the Paystack lapse check
+                             (requireCoverOrPayLater, approval kind pay_later), the Paystack lapse check, the Arrivals list's batched cover (list.ts)
       reservations/in-house.ts  the nights an in-house stay keeps in its old room after a move (decision 0030)
       front-desk/            the Front desk lists and the Pick a hotel figures, the walk-in (Stage 1 brick 8)
       guests/registration/   registrations (brick 8): the rule set in force, capture, reveal, ID

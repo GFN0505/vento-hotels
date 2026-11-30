@@ -35,7 +35,7 @@ import { rulesByNight } from '../finance/taxes.ts'
 import { CHECK_IN_ONLY } from '../guests/registration/messages.ts'
 import { checkInProblem } from '../reservations/check-in/rules.ts'
 import { type Reader, readBookingHotel, requireReservationRead } from '../reservations/context.ts'
-import { type StayCover, stayCover } from '../reservations/cover/cover.ts'
+import { type ListCover, listCovers } from '../reservations/cover/list.ts'
 import { type Access, can, propertyScope } from '../tenancy/access.ts'
 
 type StayLine = Awaited<ReturnType<typeof loadStays>>[number]
@@ -163,16 +163,17 @@ export async function frontDeskList(
     hotel,
     all.filter((s) => s.status !== 'confirmed' || s.arrival <= bd),
   )
-  // Brick 13b: today's arrivals still to check in, as covered as the list can tell.
-  const covers = new Map(
-    await Promise.all(
-      all
-        .filter((s) => s.status === 'confirmed' && s.arrival === bd)
-        .map(
-          async (s) => [s.id, await stayCover(db, access, hotel, s, { credit: false })] as const,
-        ),
-    ),
-  )
+  // Brick 13b: today's arrivals still to check in, as covered as the list can tell (batched), for
+  // those who may read folios.
+  const canFolio = FOLIO_READERS.some((permission) => can(access, permission))
+  const covers = canFolio
+    ? await listCovers(
+        db,
+        access,
+        hotel,
+        all.filter((s) => s.status === 'confirmed' && s.arrival === bd),
+      )
+    : new Map<string, ListCover>()
   const leadDocs = await registrationFlags(
     db,
     access,
@@ -635,15 +636,11 @@ export async function frontDeskHotels(
 // "Covered", "Acme Energy", or "₦186,000.00 to cover" (Arrivals).
 function coverCell(
   s: Pick<StayLine, 'id' | 'status' | 'billToAccountId'>,
-  covers: ReadonlyMap<string, Pick<StayCover, 'figures' | 'company'>>,
+  covers: ReadonlyMap<string, ListCover>,
 ): FrontDeskRow['cover'] {
   const cover = covers.get(s.id)
   if (s.status !== 'confirmed' || !cover) return null
-  return {
-    notCovered: cover.figures.notCovered,
-    companyName:
-      cover.company && dec(cover.company.amount).greaterThan(0) ? cover.company.name : null,
-  }
+  return { notCovered: cover.figures.notCovered, companyName: cover.companyName }
 }
 
 // In house: Pay later, or Not covered when a fallback let the stay through. A walk-in checked in

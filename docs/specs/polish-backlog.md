@@ -149,3 +149,8 @@ Polish-level review findings, batched for one "polish pass" brick near the end o
 - A hotel's first audit catches up every night since its stays were checked in, setup days included (the help says so); importing in-house stays at go-live (brick 17) should bring earlier nights as an opening balance instead.
 - The `night_audit.run` worker uses pg-boss's default `localConcurrency`; two hotels closing at once run one after the other on a worker. Set it once there are many hotels.
 - Done in the review fixes: Resume refuses an older version; the second-Run and folio reads filter by organization.
+
+## Check-in needs the stay covered (brick 13b)
+- The Stay covered block's "N min left" on a waiting Paystack request is worked out at render and doesn't tick (`stay-cover.tsx`); refresh it each minute.
+- The offline "As of the last load" line isn't in a live region; announce it when the sheet goes offline.
+- Arrivals can show the company's name (emerald) while its credit is used up: the list doesn't check credit, the sheet does (`front-desk-page.tsx`). Show "Acme Energy · credit checked at check-in" or read the credit in the batched list.

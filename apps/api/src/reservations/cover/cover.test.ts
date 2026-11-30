@@ -42,7 +42,7 @@ describe.skipIf(!url)('check-in needs the stay covered', () => {
     return found.id
   }
   // An arrival tonight, 2 nights, nothing paid (Junior Suite; Standard Queen for the changes).
-  const arrival = (nights = 2, type: 'jrs' | 'stq' = 'jrs') =>
+  const arrival = (nights = 2, type: 'jrs' | 'stq' | 'exk' = 'jrs') =>
     bookStay(t, k.frontDesk.cookie, k.vi.id, {
       roomTypeId: k.types[type].id,
       ratePlanId: k.bar.id,
@@ -153,6 +153,20 @@ describe.skipIf(!url)('check-in needs the stay covered', () => {
     })
   })
 
+  it('shows on Arrivals the cover the sheet works out (one batched read for the list)', async () => {
+    const b = await arrival(2, 'exk')
+    await take(t, k.frontDesk, b.stay.id, [{ method: 'cash', amount: '40000' }])
+    const sheet = (await prepare(b.stay.id)).data.cover
+    const list = await rpc<{ items: { stayId: string; cover: { notCovered: string } | null }[] }>(
+      t,
+      k.frontDesk.cookie,
+      'frontDesk/list',
+      { propertyId: k.vi.id, tab: 'arrivals' },
+    )
+    const row = list.data.items.find((r) => r.stayId === b.stay.id)
+    expect(row?.cover).toEqual({ notCovered: sheet?.notCovered, companyName: null })
+  })
+
   it("doesn't count a typed transfer until it is confirmed", async () => {
     const b = await arrival()
     const r = room()
@@ -253,16 +267,18 @@ describe.skipIf(!url)('check-in needs the stay covered', () => {
       const self = await askHere(target, k.frontDesk.memberId, PINS.chiamaka)
       expect(self.data.data?.code).toBe('SELF_APPROVAL')
       // The list of approvers: GM, finance, group admin, owner.
-      const approvers = await rpc<{ approvers: { name: string; role: string }[] }>(
-        t,
-        `${k.frontDesk.cookie}; ${k.deviceCookie}`,
-        'approvals/approvers',
-        { kind: 'pay_later', payLater: target },
-      )
+      const approvers = await rpc<{
+        approvers: { memberId: string; name: string; role: string }[]
+      }>(t, `${k.frontDesk.cookie}; ${k.deviceCookie}`, 'approvals/approvers', {
+        kind: 'pay_later',
+        payLater: target,
+      })
       expect(approvers.data.approvers.map((a) => a.name)).toEqual(
         expect.arrayContaining(['Tunde Bello', 'Kunle Ade']),
       )
       expect(approvers.data.approvers.map((a) => a.name)).not.toContain('Sade Bakare')
+      // The requester is left out of the list (excluded), as well as refused.
+      expect(approvers.data.approvers.map((a) => a.memberId)).not.toContain(k.frontDesk.memberId)
       expect(approvers.data.approvers[0]?.name).toBe('Tunde Bello')
       // A GM checks in on his own permission, with a reason: still an exception.
       const own = await checkInAs(
