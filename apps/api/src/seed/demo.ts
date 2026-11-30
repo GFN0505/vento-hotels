@@ -38,6 +38,7 @@ import { seedFinance } from './finance.ts'
 import { type PendingFile, seedFrontDesk, writeIdPhotos } from './front-desk.ts'
 import { seedLogo } from './logo.ts'
 import { seedMatching } from './matching.ts'
+import { seedLastNight } from './night-audit.ts'
 import { seedPaystack } from './paystack.ts'
 import { seedRates } from './rates.ts'
 import { accessFor, seedReservations } from './reservations.ts'
@@ -550,6 +551,19 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       chiamaka: await accessFor(tx, booking, who('chiamaka')),
     })
 
+    // Last night closed at every hotel (stage-1-night-audit.md), after everything dated D − 1.
+    const adaeze = await groupAccess('adaeze')
+    const lastNight = await seedLastNight(tx, {
+      organizationId,
+      businessDate,
+      hotels: [
+        { id: hotelIds.vi, closer: await accessFor(tx, booking, who('ibrahim')), at: '01:10' },
+        { id: hotelIds.ikeja, closer: adaeze, at: '00:48' },
+        { id: hotelIds.abuja, closer: adaeze, at: '00:52' },
+        { id: hotelIds.ph, closer: adaeze, at: '00:55' },
+      ],
+    })
+
     return {
       status: 'seeded' as const,
       organizationId,
@@ -565,6 +579,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onMatching,
         ...onPaystack,
         ...received,
+        ...lastNight,
       ],
       businessDate,
       files,

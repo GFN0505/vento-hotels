@@ -100,12 +100,12 @@
     - *Does:* Chiamaka and the evening agent do every check-in, payment and check-out in both systems. Before the day starts, Tunde runs a top-up import of bookings taken since Saturday; existing source references are skipped.
     - *Sees:* at 22:00 Tunde opens the comparison: in-house 74 vs 75, room revenue and deposits held. The difference is a 15:10 walk-in entered only in the old PMS. Chiamaka enters it in Vento; the numbers match.
     - *Day 0 (brick 11b):* Kunle connects each company's Paystack on Settings › Payments (the live secret key, Paystack pays into Zenith ••••4471, the guest pays the fee), pastes the webhook URL in Paystack › Settings › API keys & webhooks and leaves "Pass fees to customers" off; Mrs Okafor gets the "Paystack account was changed" email at once. The legal checks (surcharging, tax on the fee, NDPA processor list) are done before the first live payment.
-    - *Behind the scenes:* business date 16 Nov is Vento's first business date. Tunde enters the day's CBN rates each morning on Settings › FX rates (a ⌘K entry comes with the command palette brick).
+    - *Behind the scenes:* business date 16 Nov is Vento's first business date because, until go-live, the hotel's business date follows its calendar, moving at 06:00 each morning (decision 0036); no audits run during setup and the top bar is never amber. Tunde enters the day's CBN rates each morning on Settings › FX rates (a ⌘K entry comes with the command palette brick).
 
 13. **Tue 17 Nov, 01:00 · Go-live at night audit.**
     - *Does:* Ibrahim runs the old PMS's last night audit, then Vento's first (#15) for 16 Nov.
-    - *Sees:* pre-checks, room and tax charges for 75 rooms, reports, "Business date is now 17 Nov 2026". Tunde sets the old PMS to read-only.
-    - *Behind the scenes:* ledger opening balances for Kora Hospitality Ltd (entered by Mrs Okafor, must balance or the job fails) are dated 16 Nov. The first owner's daily report goes out at the usual time.
+    - *Sees:* "This is Kora Victoria Island's first night audit. Closing 16 Nov makes the hotel live: from then on, setup changes need a reason and reach the owner's report." The checks (the first audit also refuses while any tax rate in force is To verify), room and tax charges for 75 rooms, then "Night audit complete for 16 Nov 2026!" and "Business date is now 17 Nov 2026". Tunde sets the old PMS to read-only.
+    - *Behind the scenes:* the first audit closes 16 Nov like any other night and sets the hotel's `live_since` to 16 Nov; from now on only night audit moves the date. Opening balances imported by brick 17 (city ledger, deposits held) are as of the start of 16 Nov, the old system's last close, and are the brought forward of 16 Nov's day close. Ledger opening balances for Kora Hospitality Ltd (entered by Mrs Okafor, must balance or the job fails) come with the ledger in Stage 5. The first owner's daily report goes out at the usual time (brick 16).
 
 14. **Tue 17 – Mon 23 Nov · First-week check-ins.**
     - *Does:* Tunde and the specialist talk for 15 minutes each morning.
@@ -165,13 +165,13 @@ If a hotel later closes, **Archive hotel** at the foot of its settings shows wha
 - Deposits from the import appear in the deposits held report with an opening marker.
 - Device registration binds to the property; a revoked device's queued commands are rejected.
 - Invited staff set a PIN and sign in on a shared device; default limits from the matrix apply.
-- First night audit rolls the business date from 16 to 17 Nov; ledger opening balances balance.
+- Before go-live the business date follows the calendar at 06:00; the first night audit closes 16 Nov, rolls the business date to 17 Nov and sets `live_since`; its day close brings forward the imported opening balances (`apps/api/src/night-audit/*.test.ts`). Ledger opening balances balance (Stage 5).
 
 ## Open questions
 - *Settled (rate plans spec, Open question 17):* rate plans come in with the brick 17 import (code, name, room types, meal plan, standard price per room type, cancellation policy, deposit rule); seasons and date prices are set in the Rate calendar afterwards. Until then plans are created by hand, which takes under 10 minutes.
-- **First business date:** what is the property's business date between setup (12 Nov) and go-live (16 Nov), and what date do deposits imported on 14 Nov post on? (The rooms spec walks step 3 on business date 13 Nov, while step 12 calls 16 Nov Vento's first business date.)
+- **First business date:** what is the property's business date between setup (12 Nov) and go-live (16 Nov), and what date do deposits imported on 14 Nov post on? *Answer (owner, 30 Nov 2026, night audit spec decision 4):* until the first night audit the business date follows the hotel's calendar, moving at 06:00 each morning, so it was 13 Nov on 13 Nov and 16 Nov on the parallel run day; the first night audit closes the go-live day and makes the hotel live (decision 0036).
 - **Room status at the start of the parallel run:** step 3b marks all 120 rooms inspected on 13 Nov, but on 16 Nov about 75 rooms are occupied in the old PMS and some are dirty. How do in-house stays and real room statuses reach Vento before the first check-out? Linked to the folio history question below. *Partly answered (tape chart, brick 7):* on go-live morning the GM marks the dirty rooms from the tape chart or the phone day list; in-house stays come with import (brick 17): on go-live morning in-house guests come in as checked-in stays with their room and a registration marked "Registered before Vento".
-- **Opening balances as-of date** when they're imported days before go-live and change during the parallel run: re-import the difference, or post adjustments?
+- **Opening balances as-of date** when they're imported days before go-live and change during the parallel run: re-import the difference, or post adjustments? *Partly answered (owner, 30 Nov 2026, night audit spec decision 4):* opening balances are as of the start of the first business date (the old system's last close) and are the first day close's brought forward. How a change during the parallel run is brought in stays with brick 17.
 - **Can Ibrahim's night limit be set at invite?** (Settled: staff set their own PIN from the account menu after joining; a manager can reset it. Decision 0022.)
 - Is there a **parallel-run comparison** screen, or does Tunde compare reports by hand?
 - Does the old PMS's **folio history** for in-house guests come across, or only balances?

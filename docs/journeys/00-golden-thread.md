@@ -75,7 +75,7 @@ Each hop lists the module, who acts, the screens, the record created or changed,
   - Next door, WO-0412 (AC compressor) put 503 out of order for 25–27 Nov on the morning of 25 Nov ([front desk morning](front-desk-morning.md), step 6). Vento refused the OOO until 503's guest had moved, and checked that Executive King wouldn't be short on 25 or 26 Nov, counting Mr Mensah's stay. *Stage 1 note:* Tunde puts 503 out of order from the tape chart; the work order link comes in Stage 2. The OOO removes one Executive King from inventory and sends a new ARI push (hop 2).
 - **Protected by:** *Availability lock:* OOO changes the same Executive King rows the booking holds. *Append-only posting* and *Business date* for the minibar charge, which follows routing to Folio A. *Audit event:* assignment status changes, `room.status_changed` with the work order linked, minibar posting naming Blessing. Offline, minibar posting is allowed only for a guest in the cached in-house list.
 
-### 8. Night audit posts the room, the ledger and the owner's report (each night; 25 Nov closed at 01:31 on 26 Nov)
+### 8. Night audit posts the room, the ledger and the owner's report (each night; 25 Nov closed at 01:01 on 26 Nov)
 - **Module:** 1 Reservations & Front Desk (night audit), 7 Finance (ledger).
 - **Who:** Ibrahim ([night audit](night-audit.md), steps 9–14); the night auditor again for 26 and 27 Nov.
 - **Screens:** 15 night audit wizard, 35 report viewer, 20 owner's daily report.

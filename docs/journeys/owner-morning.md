@@ -7,7 +7,7 @@
 - **Stage:** 1 (owner's daily report; corporate accounts with balances, ageing and statements in brick 12, the City ledger ageing report in brick 15). The bar void needs stage 3, group home stage 6 (see Open questions).
 - **Screens:** 20 owner's daily report and Leakage, 28 audit trail drawer, 45 receivables (city ledger), 15 city ledger ageing, 1 group executive home, 29 notifications.
 
-**Setting:** Thursday 26 Nov 2026, 07:00. Night audit closed business date 25 Nov at Kora Victoria Island at 01:31 (`night-audit.md`) and at Kora Abuja at 01:12. Everything in the report happened in `front-desk-morning.md`, `room-attendant-shift.md`, `waiter-dinner-service.md` and `night-audit.md`.
+**Setting:** Thursday 26 Nov 2026, 07:00. Night audit closed business date 25 Nov at Kora Victoria Island at 01:01 (`night-audit.md`) and at Kora Abuja at 01:12. Everything in the report happened in `front-desk-morning.md`, `room-attendant-shift.md`, `waiter-dinner-service.md` and `night-audit.md`.
 
 ## The walkthrough
 
@@ -128,7 +128,7 @@ Staff named in exceptions never get a notification that they were named; their m
 
 ## Open questions
 - **One WhatsApp message per property or one for the group?** The ux-writing example is per property; Mrs Okafor already gets four messages, and a bigger group may want one.
-- **Send time:** right after each audit (Kora Victoria Island 01:31) or batched at a fixed morning time?
+- **Send time:** right after each audit (Kora Victoria Island 01:01) or batched at a fixed morning time?
 - **Self-approved voids:** Femi rang and voided the bar bill himself. The F&B manager role needs no approver for a void after send. Should a void by the same person who rang the bill need a second person?
 - *Settled (brick 12):* **ageing basis:** buckets by issue date, and **Past terms** from the due date beside them: the 12 Oct opening balance is in 31–60 days and "15 days past terms".
 - **Notes vs resolution:** can the owner resolve an exception, or only comment? Who closes a note thread?
