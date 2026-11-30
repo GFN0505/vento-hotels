@@ -23,6 +23,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { ApprovalPrompt } from '@/components/approvals/approval-prompt'
 import { answerLine } from '@/components/approvals/format'
+import { type PayLater, PayLaterDialog, usePayLaterWait } from '@/components/front-desk/pay-later'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog } from '@/components/ui/dialog'
@@ -48,8 +49,10 @@ import { dateLabel, naira } from './format'
 type Props = {
   detail: ReservationDetail
   onClose: () => void
-  // Night audit's Extend: the departure to start from (one night later).
+  // Night audit's Extend: the departure to start from (one night later). It saves even when not
+  // covered (the night is being slept; brick 13b reports it).
   departure?: string | undefined
+  source?: 'night_audit'
 }
 
 const REASONS = DESK_DISCOUNT_REASONS.map((value) => ({
@@ -67,7 +70,7 @@ function useSettled<T>(value: T, ms = 250): T {
   return settled
 }
 
-export function ModifyDialog({ detail, onClose, departure: prefill }: Props) {
+export function ModifyDialog({ detail, onClose, departure: prefill, source }: Props) {
   const online = useOnline()
   const queryClient = useQueryClient()
   const stay = detail.stays[0]
@@ -89,6 +92,9 @@ export function ModifyDialog({ detail, onClose, departure: prefill }: Props) {
   const [problem, setProblem] = useState<string>()
   const [prompt, setPrompt] = useState<'discount' | 'waiver' | null>(null)
   const [waiting, setWaiting] = useState<ApprovalView | null>(null)
+  // Brick 13b: an in-house stay whose total goes up must stay covered, or go on Pay later.
+  const [askingPayLater, setAskingPayLater] = useState(false)
+  const payLaterWait = usePayLaterWait((given) => void save({ payLater: given }))
 
   const fields = {
     reservationId: detail.id,
@@ -120,7 +126,11 @@ export function ModifyDialog({ detail, onClose, departure: prefill }: Props) {
   const canWaive = Boolean(q?.canWaive)
   const state = saveState(q, { waive, canWaive, online })
   const modify = useMutation({
-    mutationFn: (extra: { approvalId?: string; waive?: { reason: string; approvalId?: string } }) =>
+    mutationFn: (extra: {
+      approvalId?: string
+      waive?: { reason: string; approvalId?: string }
+      payLater?: PayLater
+    }) =>
       api.reservations.modify({
         idempotencyKey: key.current,
         ...fields,
@@ -128,8 +138,18 @@ export function ModifyDialog({ detail, onClose, departure: prefill }: Props) {
         ...(restrictionReason.trim() ? { restrictionReason: restrictionReason.trim() } : {}),
         ...(extra.approvalId ? { approvalId: extra.approvalId } : {}),
         ...(extra.waive ? { waive: extra.waive } : {}),
+        ...(source ? { source } : {}),
+        ...(extra.payLater
+          ? {
+              payLater: {
+                reason: extra.payLater.reason,
+                ...(extra.payLater.approvalId ? { approvalId: extra.payLater.approvalId } : {}),
+              },
+            }
+          : {}),
       }),
   })
+  const notCovered = q?.cover && !dec(q.cover.notCovered).isZero() ? q.cover.notCovered : null
   const cancelRequest = useMutation(orpc.approvals.cancel.mutationOptions())
   const withdraw = () => {
     if (waiting?.status === 'pending') cancelRequest.mutate({ id: waiting.id, reason: 'discarded' })
@@ -187,6 +207,7 @@ export function ModifyDialog({ detail, onClose, departure: prefill }: Props) {
     setProblem(undefined)
     if (state.action === 'ask_discount') return setPrompt('discount')
     if (state.action === 'ask_waiver') return setPrompt('waiver')
+    if (notCovered && source !== 'night_audit') return setAskingPayLater(true)
     void save(waive && q.latePenalty ? { waive: { reason: waiveReason.trim() } } : {})
   }
 
@@ -225,7 +246,7 @@ export function ModifyDialog({ detail, onClose, departure: prefill }: Props) {
   return (
     <>
       <Dialog
-        open={prompt === null}
+        open={prompt === null && !askingPayLater}
         onClose={() => {
           withdraw()
           onClose()
@@ -237,6 +258,21 @@ export function ModifyDialog({ detail, onClose, departure: prefill }: Props) {
           leaveBar ?? (
             <div className="flex w-full flex-col gap-2">
               <div className="flex flex-wrap items-center justify-end gap-2 max-sm:flex-col-reverse max-sm:items-stretch">
+                {q?.cover && source !== 'night_audit' ? (
+                  <span
+                    className={`num mr-auto text-sm ${notCovered ? 'text-am' : 'text-em'}`}
+                    role="status"
+                  >
+                    {notCovered
+                      ? `${naira(notCovered)} not covered yet`
+                      : `+${naira(q.difference.amount)}${q.cover.companyName ? ` · Covered by ${q.cover.companyName}` : ' · Covered'}`}
+                  </span>
+                ) : null}
+                {payLaterWait.waiting ? (
+                  <span className="mr-auto text-sm text-bl" role="status">
+                    Waiting for {firstNameOf(payLaterWait.waiting.approverName)}…
+                  </span>
+                ) : null}
                 {state.hint ? (
                   <span className="mr-auto text-sm text-text-3" role="status">
                     {state.hint}
@@ -585,6 +621,31 @@ export function ModifyDialog({ detail, onClose, departure: prefill }: Props) {
             onClose()
           }}
           onClose={() => setPrompt(null)}
+        />
+      ) : null}
+      {askingPayLater && notCovered && q ? (
+        <PayLaterDialog
+          amount={notCovered}
+          own={q.cover?.canPayLater ?? false}
+          ownLabel="Pay later and save"
+          timeZone={tz}
+          actionFor={(reason) => ({
+            kind: 'pay_later',
+            payLater: {
+              when: 'change',
+              change: { ...fields, idempotencyKey: key.current },
+              reason,
+            },
+          })}
+          onGiven={(given) => {
+            setAskingPayLater(false)
+            void save({ payLater: given })
+          }}
+          onSent={(view, reason) => {
+            setAskingPayLater(false)
+            payLaterWait.hold(view, reason)
+          }}
+          onClose={() => setAskingPayLater(false)}
         />
       ) : null}
     </>

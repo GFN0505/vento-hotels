@@ -92,7 +92,16 @@ export const coverViewSchema = z.object({
     }),
   ),
   // Typed transfers not confirmed or matched: listed, never counted ("Ask to confirm").
-  unconfirmed: z.array(z.object({ paymentId: idSchema, amount: z.string() })),
+  unconfirmed: z.array(
+    z.object({
+      paymentId: idSchema,
+      amount: z.string(),
+      // Masked ("100004…1234"), who took it and when, for Ask to confirm.
+      reference: z.string().nullable(),
+      byName: z.string(),
+      businessDate: z.string(),
+    }),
+  ),
   paystack: z
     .object({
       kind: z.enum(['transfer', 'card']),

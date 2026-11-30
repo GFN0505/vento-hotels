@@ -129,7 +129,7 @@ type Open =
   | { kind: 'card'; stay: ChartStay; anchor: Anchor }
   | { kind: 'room'; room: ChartRoom; anchor: Anchor }
   | { kind: 'move'; stayId: string; version: number; roomId?: string }
-  | { kind: 'modify'; reservationId: string }
+  | { kind: 'modify'; reservationId: string; departure?: string }
   | { kind: 'extend'; stay: ChartStay; departure: string; anchor: Anchor }
   | { kind: 'ooo'; room: ChartRoom; mode: 'create' | 'change' | 'end'; period?: OutOfOrderView }
   | { kind: 'history'; room: ChartRoom }
@@ -505,7 +505,13 @@ function HotelTapeChart({ hotel, memberId }: { hotel: Property; memberId: string
           anchor={open.anchor}
           onClose={close}
           onMove={() => moveStay(open.stay)}
-          onModify={() => setOpen({ kind: 'modify', reservationId: open.stay.reservationId })}
+          onModify={() =>
+            setOpen({
+              kind: 'modify',
+              reservationId: open.stay.reservationId,
+              departure: open.departure,
+            })
+          }
         />
       ) : null}
       {open?.kind === 'move' ? (
@@ -518,7 +524,11 @@ function HotelTapeChart({ hotel, memberId }: { hotel: Property; memberId: string
         />
       ) : null}
       {open?.kind === 'modify' ? (
-        <ModifyFromChart reservationId={open.reservationId} onClose={close} />
+        <ModifyFromChart
+          reservationId={open.reservationId}
+          departure={open.departure}
+          onClose={close}
+        />
       ) : null}
       {open?.kind === 'ooo' ? (
         <OutOfOrderDialog

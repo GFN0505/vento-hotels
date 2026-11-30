@@ -16,14 +16,15 @@ import {
   DESK_DISCOUNT_REASONS,
   DISCOUNT_REASON_LABELS,
   type DiscountReason,
+  dec,
   formatMoney,
   type GuestMatch,
   newId,
   nightsBetween,
-  PAY_LATER_REASONS,
   type Property,
   type RoomOption,
   rangeLabel,
+  toAmount,
   UNDO_SECONDS,
 } from '@vento/shared'
 import { AlertTriangle, Check, Clock3, LogIn, Search, WifiOff } from 'lucide-react'
@@ -43,7 +44,6 @@ import {
   PaymentLines,
   toInput as paymentInput,
 } from '@/components/folio/payment-lines'
-import { ReasonPills } from '@/components/folio/reason-pills'
 import { PaystackRequestPanel } from '@/components/paystack/request-panel'
 import { Message } from '@/components/rooms/message'
 import { PickHotel } from '@/components/shell/pick-hotel'
@@ -64,6 +64,7 @@ import { errorCode, errorData, isConnectionProblem, problemMessage } from '@/lib
 import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
 import { IdPhoto, type IdPhotoChoice } from './id-photo'
+import { type PayLater, PayLaterDialog, usePayLaterWait } from './pay-later'
 import { printPdf, printPreferred, rememberPrint } from './print-card'
 import { RegistrationFields } from './registration-form'
 import {
@@ -138,8 +139,11 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
   )
   const [payLines, setPayLines] = useState<Line[]>([])
   const [payProblems, setPayProblems] = useState<Record<string, string | undefined>>({})
-  const [payLater, setPayLater] = useState(false)
-  const [payLaterReason, setPayLaterReason] = useState('')
+  // Brick 13b: what the Payment card leaves not covered needs Pay later approved by a GM or finance
+  // (or the person's own `stay.pay_later`), with a reason.
+  const [payLater, setPayLater] = useState<PayLater>()
+  const [askingPayLater, setAskingPayLater] = useState(false)
+  const wait = usePayLaterWait(setPayLater)
   // Brick 11b: a walk-in paying through Paystack is checked in, then the account or QR shows here.
   const [paystackShown, setPaystackShown] = useState<PaymentRequestView | null>(null)
   const paystackLine = payLines.find((line) => isPaystackLine(line, payOptions.data, online))
@@ -237,6 +241,31 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
     )
   }, [payOptions.data, total, online])
 
+  // Brick 13b: cash, POS and Paystack count; a transfer typed here doesn't (nobody has seen it).
+  const shiftOpen = Boolean(payOptions.data?.shift)
+  const payFigures = linesFigures(payLines, payOptions.data, total ?? '0.00')
+  const brought = shiftOpen
+    ? payLines.reduce(
+        (sum, line, i) =>
+          isPaystackLine(line, payOptions.data, online)
+            ? sum.plus(clean(line.amount) || '0')
+            : line.tender === 'bank_transfer'
+              ? sum
+              : sum.plus(payFigures[i]?.appliedNgn ?? '0'),
+        dec('0'),
+      )
+    : dec('0')
+  const left = dec(total ?? '0').minus(brought)
+  const notCovered = toAmount(left.greaterThan(0) ? left : dec('0'))
+  const typedTransfer =
+    shiftOpen &&
+    payLines.some(
+      (line) => line.tender === 'bank_transfer' && !isPaystackLine(line, payOptions.data, online),
+    )
+  const payLaterOk = Boolean(payLater && dec(payLater.amount).greaterThanOrEqualTo(notCovered))
+  const needsPayLater = Boolean(total) && !dec(notCovered).isZero() && !payLaterOk
+  const takesPayment = (shiftOpen && dec(brought).greaterThan(0)) || (shiftOpen && typedTransfer)
+
   // Phone first: finds returning guests (masked results).
   const digits = phone.replace(/\D/g, '')
   const search = useQuery({
@@ -314,12 +343,7 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
     if (Object.keys(problems).length) return setFailure(Object.values(problems)[0])
     if (photoProblem) return setFailure(photoProblem)
     if (overLimit && approval?.status !== 'approved') return setPrompt(true)
-    if (payLater && payLaterReason.trim().length < 3) {
-      return setFailure("Say why the guest isn't paying now.")
-    }
-    if (!payLater) {
-      if (!payOptions.data?.shift)
-        return setFailure('Open a shift to take payments, or choose Pay later.')
+    if (takesPayment) {
       const found = Object.fromEntries(
         payLines.map((line) => [
           line.id,
@@ -338,6 +362,8 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
         )
       }
     }
+    // Not covered: Pay later first (spec flow D).
+    if (needsPayLater) return setAskingPayLater(true)
     const requestId = paystackRequestId.current
     const input = booking()
     if (!input) return
@@ -366,8 +392,8 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
                 : { kind: 'none' },
         printCard: print,
         durationSeconds: seconds,
-        ...(payLater
-          ? { payLater: { reason: payLaterReason.trim() } }
+        ...(!takesPayment
+          ? {}
           : paystackLine
             ? {
                 paystack: {
@@ -377,6 +403,14 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
                 },
               }
             : { payment: { lines: paymentInput(payLines) } }),
+        ...(payLater && !dec(notCovered).isZero()
+          ? {
+              payLater: {
+                reason: payLater.reason,
+                ...(payLater.approvalId ? { approvalId: payLater.approvalId } : {}),
+              },
+            }
+          : {}),
       })
       void queryClient.invalidateQueries({ queryKey: orpc.frontDesk.key() })
       void queryClient.invalidateQueries({ queryKey: orpc.tapeChart.key() })
@@ -419,9 +453,14 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
         )
         return
       }
-      key.current = newId()
-      paystackRequestId.current = newId()
       const code = errorCode(error)
+      // The approval is bound to this walk-in's key: keep it unless it no longer covers.
+      if (code !== 'NOT_COVERED') key.current = newId()
+      if (code === 'PAY_LATER_APPROVAL_STALE' || code === 'APPROVAL_NOT_MATCHING') {
+        setPayLater(undefined)
+        key.current = newId()
+      }
+      paystackRequestId.current = newId()
       if (code === 'ROOM_TAKEN') {
         void options.refetch()
         const next = roomsOf(typeId).find((r) => r.id !== roomId)
@@ -839,23 +878,7 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
           </kbd>
           <span className="font-semibold">Payment</span>
         </h2>
-        {payLater ? (
-          <>
-            <ReasonPills
-              label="Reason the guest isn't paying now"
-              reasons={PAY_LATER_REASONS}
-              value={payLaterReason}
-              onChange={setPayLaterReason}
-            />
-            <button
-              type="button"
-              className="self-start text-sm font-medium text-pri-ink hover:underline"
-              onClick={() => setPayLater(false)}
-            >
-              Take a payment instead
-            </button>
-          </>
-        ) : !payOptions.data ? (
+        {!payOptions.data ? (
           <span className="h-16 animate-pulse rounded-sm bg-surface-2" />
         ) : !payOptions.data.shift ? (
           <p className="rounded-sm bg-am-bg px-3 py-2 text-sm text-am">
@@ -870,15 +893,25 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
             problems={payProblems}
           />
         )}
-        {payLater ? null : (
-          <button
-            type="button"
-            className="self-start text-sm font-medium text-pri-ink hover:underline"
-            onClick={() => setPayLater(true)}
-          >
-            Pay later
-          </button>
-        )}
+        {total && !dec(notCovered).isZero() ? (
+          <div className="flex flex-col gap-1.5 rounded-sm bg-am-bg px-3 py-2 text-sm">
+            <p className={cn('num font-semibold', payLaterOk ? 'text-em' : 'text-am')}>
+              {payLaterOk
+                ? `Pay later approved${payLater?.approverName ? ` by ${payLater.approverName}` : ''} · ${naira(notCovered)}`
+                : `${naira(notCovered)} not covered yet`}
+            </p>
+            {typedTransfer ? (
+              <p className="text-text-2">
+                A transfer typed here isn't confirmed. Use Paystack, or ask for Pay later.
+              </p>
+            ) : null}
+            {wait.waiting ? (
+              <p role="status" className="text-bl">
+                Waiting for {wait.waiting.approverName.split(' ')[0]}…
+              </p>
+            ) : null}
+          </div>
+        ) : null}
       </Card>
 
       <Card className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-4 p-4 max-sm:bottom-[env(safe-area-inset-bottom)]">
@@ -953,22 +986,26 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
             <LogIn className="size-4" aria-hidden="true" />
             {overLimit && approval?.status !== 'approved'
               ? `Ask for approval · ${quote.data?.discount?.percent ?? ''}%`
-              : room && paystackLine && !payLater && payOptions.data?.shift
-                ? paystackLine.tender === 'card'
-                  ? 'Check in and show QR'
-                  : 'Check in and show account'
-                : room
-                  ? `Check in to ${room.number}${
-                      payLater || !payOptions.data?.shift
-                        ? ''
-                        : ` · ${takeLabel(
-                            payLines,
-                            linesFigures(payLines, payOptions.data, total ?? '0.00'),
-                          )
-                            .replace(/^Take /, 'take ')
-                            .replace(/ by [\w$£€ ]+$/, '')}`
-                    }`
-                  : 'Check in'}
+              : room && needsPayLater
+                ? 'Ask for Pay later'
+                : room && payLaterOk && !dec(notCovered).isZero()
+                  ? `Check in to ${room.number} · Pay later approved`
+                  : room && paystackLine && payOptions.data?.shift
+                    ? paystackLine.tender === 'card'
+                      ? 'Check in and show QR'
+                      : 'Check in and show account'
+                    : room
+                      ? `Check in to ${room.number}${
+                          !payOptions.data?.shift
+                            ? ''
+                            : ` · ${takeLabel(
+                                payLines,
+                                linesFigures(payLines, payOptions.data, total ?? '0.00'),
+                              )
+                                .replace(/^Take /, 'take ')
+                                .replace(/ by [\w$£€ ]+$/, '')}`
+                        }`
+                      : 'Check in'}
             <kbd className="ml-1 hidden rounded-[4px] bg-white/20 px-1.5 text-xs lg:inline">⌘↵</kbd>
           </Button>
           {failure ? (
@@ -989,6 +1026,37 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
         </div>
       </Card>
 
+      {askingPayLater && booking() ? (
+        <PayLaterDialog
+          amount={notCovered}
+          own={me.can('stay.pay_later')}
+          ownLabel={`Pay later and check in to ${room?.number ?? ''}`}
+          timeZone={hotel.timeZone}
+          actionFor={(reason) => ({
+            kind: 'pay_later',
+            payLater: {
+              when: 'walk_in',
+              booking: booking() as CreateReservationInput,
+              ...(takesPayment && !paystackLine
+                ? { payment: { lines: paymentInput(payLines) } }
+                : {}),
+              ...(takesPayment && paystackLine
+                ? { paystack: { applied: clean(paystackLine.amount) } }
+                : {}),
+              reason,
+            },
+          })}
+          onGiven={(given) => {
+            setAskingPayLater(false)
+            setPayLater(given)
+          }}
+          onSent={(view, reason) => {
+            setAskingPayLater(false)
+            wait.hold(view, reason)
+          }}
+          onClose={() => setAskingPayLater(false)}
+        />
+      ) : null}
       {prompt && booking() ? (
         <ApprovalPrompt
           action={{

@@ -2,7 +2,7 @@
 // payment less refunds), what the hotel has received (a bank transfer counts once confirmed or
 // matched; one only typed at the desk is listed and left out, as is its void), Folio B's balance
 // and the nights already posted.
-import { dec, toAmount } from '@vento/shared'
+import { dec, maskReference, toAmount } from '@vento/shared'
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import {
   folioPostings,
@@ -27,7 +27,13 @@ export type CoverMoney = {
     deposit: boolean
     how: 'matched' | 'confirmed' | null
   }[]
-  unconfirmed: { paymentId: string; amount: string }[]
+  unconfirmed: {
+    paymentId: string
+    amount: string
+    reference: string | null
+    byName: string
+    businessDate: string
+  }[]
   // Dates of the stay's nights already charged (an unreversed room night charge).
   postedNights: Set<string>
 }
@@ -70,6 +76,9 @@ export async function paymentsOf(
       amountNgn: payments.amountNgn,
       deposit: payments.deposit,
       reversesId: payments.reversesId,
+      reference: payments.reference,
+      byName: payments.byName,
+      businessDate: payments.businessDate,
       confirmed: sql<boolean>`exists (select 1 from ${paymentConfirmations} c where c.payment_id = ${payments}.id)`,
       matched: sql<boolean>`exists (select 1 from ${paymentMatches} m where m.payment_id = ${payments}.id and m.unmatched_at is null)`,
     })
@@ -113,7 +122,13 @@ export async function paymentsOf(
       })),
     unconfirmed: live
       .filter((row) => pending.has(row.id))
-      .map((row) => ({ paymentId: row.id, amount: toAmount(row.amountNgn) })),
+      .map((row) => ({
+        paymentId: row.id,
+        amount: toAmount(row.amountNgn),
+        reference: row.reference ? maskReference(row.reference) : null,
+        byName: row.byName,
+        businessDate: row.businessDate,
+      })),
     postedNights,
   }
 }

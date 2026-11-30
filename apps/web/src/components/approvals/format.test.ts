@@ -171,3 +171,33 @@ describe('a settlement over a credit limit', () => {
     expect(folioApproveLabel(subject)).toBe('Approve settlement')
   })
 })
+
+describe('Pay later (brick 13b)', () => {
+  const subject = {
+    folioAction: 'pay_later' as const,
+    hotelName: 'Kora Victoria Island',
+    guestName: 'Ngozi Okafor',
+    reservationNumber: 'VI-2611-0405',
+    roomNumber: '404',
+    folioLabel: 'Folio A · Guest',
+    amount: '186000.00',
+    what: 'Check in',
+    detail: '25–27 Nov 2026 · 2 nights · ₦150,000.00 received',
+    correction: false,
+    reason: 'Pays at check-out',
+    requesterName: 'Chiamaka Eze',
+    requesterRole: 'front desk',
+    requesterLimit: null,
+    deviceName: 'FD-VI-01',
+  }
+
+  it('asks, lists and approves as the spec words it', () => {
+    expect(folioTitle(subject)).toBe('Approve Pay later ₦186,000.00 for Ngozi Okafor?')
+    expect(rowTitle({ subject })).toBe(
+      'Pay later · ₦186,000.00 · Ngozi Okafor · Room 404 · Chiamaka Eze',
+    )
+    expect(rowLabel({ kind: 'pay_later', subject })).toBe('Pay later · Kora Victoria Island')
+    expect(folioApproveLabel(subject)).toBe('Approve Pay later')
+    expect(rowAmount({ subject })).toBe('₦186,000.00')
+  })
+})

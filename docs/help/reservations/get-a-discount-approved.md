@@ -27,7 +27,7 @@ If your screen locked while you waited, sign back in and open the bell: **Your r
 - You can have up to 5 requests waiting at once.
 
 ## For managers: answer requests
-Open the bell, or **See all** for the **Approvals** page: **Waiting** (asked of you), **Asked by you** and **Done**. With All hotels you see every hotel you work at; pick a hotel to see just its requests. Decline needs a comment so the person who asked knows why.
+Open the bell, or **See all** for the **Approvals** page: **Waiting** (asked of you), **Asked by you** and **Done**. Besides discounts you'll see **Pay later** requests ("Pay later · ₦186,000.00 · Ngozi Okafor · Room 404 · Chiamaka Eze"): a guest checking in, walking in or staying longer without the stay covered, with the reason; **Approve Pay later** with your PIN, and the desk carries on at once. Only a GM or finance can approve Pay later, never their own, and every one is in the owner's report. With All hotels you see every hotel you work at; pick a hotel to see just its requests. Decline needs a comment so the person who asked knows why.
 
 ## Offline
 Approvals need a connection. Offline, **Ask for approval**, **Approve** and **Decline** are disabled, and the Approvals page shows what was loaded before you went offline.

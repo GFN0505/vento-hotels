@@ -83,7 +83,14 @@ function WithReservation({
     )
   }
   if (fix.kind === 'extend') {
-    return <ModifyDialog detail={detail.data} departure={extendTo} onClose={onClose} />
+    return (
+      <ModifyDialog
+        detail={detail.data}
+        departure={extendTo}
+        source="night_audit"
+        onClose={onClose}
+      />
+    )
   }
   if (fix.kind === 'modify') return <ModifyDialog detail={detail.data} onClose={onClose} />
   return <EndDialog detail={detail.data} mode={fix.kind} onClose={onClose} />

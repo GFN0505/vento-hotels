@@ -3,11 +3,15 @@
 // stay and the time at the desk in view. Check in saves the ID photo first, then the check-in, with
 // one key per sheet, so a resend after a dropped connection is never a second check-in. Offline, an
 // arrival already in a room is checked in on the device and queued (decision 0009): the typed
-// numbers and the photo travel sealed until the server answers.
+// numbers and the photo travel sealed until the server answers. Brick 13b: the stay must be covered
+// before the key is handed over: the Stay covered block shows how, and the Room step's primary takes
+// the payment, or asks for Pay later, until it is. Offline, only the cover cached on the list plus
+// cash or POS taken here first counts.
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   type CheckedIn,
   type CheckInPrepare,
+  dec,
   type FrontDeskRow,
   formatMoney,
   ID_TYPE_LABELS,
@@ -17,11 +21,14 @@ import {
   type RoomOption,
   type RuleSet,
   rangeLabel,
+  toAmount,
   UNDO_SECONDS,
 } from '@vento/shared'
 import { AlertTriangle, ArrowLeftRight, Check, Clock3, LogIn } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { ConfirmTransferDialog } from '@/components/folio/confirm-transfer-dialog'
+import { TakePaymentDialog } from '@/components/folio/take-payment-dialog'
 import { Message } from '@/components/rooms/message'
 import { RoomMoveDialog } from '@/components/rooms/room-move-dialog'
 import { Button } from '@/components/ui/button'
@@ -37,6 +44,7 @@ import { useOnline } from '@/offline/connection'
 import { enqueue } from '@/offline/outbox'
 import { seal } from '@/offline/sealed'
 import { IdPhoto, type IdPhotoChoice } from './id-photo'
+import { type PayLater, PayLaterDialog, usePayLaterWait } from './pay-later'
 import { printPdf, printPreferred, rememberPrint } from './print-card'
 import { RegistrationFields } from './registration-form'
 import {
@@ -49,6 +57,7 @@ import {
   toInput,
   warningsOf,
 } from './registration-model'
+import { CoverBlock } from './stay-cover'
 
 type Step = 'id' | 'registration' | 'room'
 const STEPS: { key: Step; label: string }[] = [
@@ -97,6 +106,8 @@ export function CheckInSheet({
     ...orpc.checkIn.prepare.queryOptions({ input: { stayId: target.stayId } }),
     enabled: online,
     retry: false,
+    // A transfer confirmed or a payment taken elsewhere shows without reopening the sheet.
+    refetchOnWindowFocus: true,
   })
   const cachedRules = useQuery({
     ...orpc.ruleSets.current.queryOptions({ input: { propertyId: target.propertyId } }),
@@ -122,6 +133,16 @@ export function CheckInSheet({
   const [print, setPrint] = useState(printPreferred)
   const [moving, setMoving] = useState(false)
   const [dirty, setDirty] = useState(false)
+  // Brick 13b: Take payment, Ask to confirm and Pay later, and cash or POS queued here offline.
+  const [taking, setTaking] = useState(false)
+  const [confirming, setConfirming] = useState<string>()
+  const [askingPayLater, setAskingPayLater] = useState(false)
+  const [payLater, setPayLater] = useState<PayLater>()
+  const [queued, setQueued] = useState('0.00')
+  const wait = usePayLaterWait((given) => {
+    setPayLater(given)
+    void prepared.refetch()
+  })
   const key = useRef(newId())
   const documentId = useRef(newId())
   const opened = useRef(Date.now())
@@ -219,17 +240,31 @@ export function CheckInSheet({
         ? `${roomLine.number} is dirty. The guest can register now and get the key when it's clean.`
         : null
   const roomProblem = data && roomId === data.room?.id ? data.room?.problem : null
+  // Brick 13b: online, the server's cover; offline, the list's less what was taken here.
+  const cover = data?.cover ?? null
+  const cachedLeft = row?.cover ? dec(row.cover.notCovered).minus(queued) : dec('0')
+  const notCovered = cover
+    ? cover.notCovered
+    : toAmount(cachedLeft.greaterThan(0) ? cachedLeft : dec('0'))
+  const covered = dec(notCovered).isZero()
+  const payLaterOk = Boolean(payLater && dec(payLater.amount).greaterThanOrEqualTo(notCovered))
+  const goAhead = covered || payLaterOk
+  const canTake = offline || Boolean(data?.can.takePayment)
   const index = STEPS.findIndex((s) => s.key === step)
   const primary =
     step === 'id'
       ? 'Continue to registration'
       : step === 'registration'
         ? 'Continue to room'
-        : roomLine
-          ? `Check in to ${roomLine.number}${notReady ? ' · room not ready' : ''}`
-          : 'Check in'
+        : !goAhead && canTake
+          ? `Take ${formatMoney({ amount: notCovered, currency: 'NGN' })}`
+          : !goAhead
+            ? 'Ask for Pay later'
+            : roomLine
+              ? `Check in to ${roomLine.number}${notReady ? ' · room not ready' : ''}`
+              : 'Check in'
 
-  async function checkInNow() {
+  async function checkInNow(given: PayLater | undefined = payLater) {
     if (!form || saving) return
     setSubmitted(true)
     if (photoProblem) return setStep('id')
@@ -278,6 +313,14 @@ export function CheckInSheet({
         businessDate: target.businessDate,
         durationSeconds: seconds,
         source: 'arrivals',
+        ...(given
+          ? {
+              payLater: {
+                reason: given.reason,
+                ...(given.approvalId ? { approvalId: given.approvalId } : {}),
+              },
+            }
+          : {}),
       })
       finished(done)
     } catch (error) {
@@ -291,6 +334,11 @@ export function CheckInSheet({
       const code = errorCode(error)
       if (code === 'REGISTRATION_INCOMPLETE') setStep('registration')
       if (code === 'ID_DOCUMENT_REQUIRED' || code?.startsWith('ID_DOCUMENT')) setStep('id')
+      if (code === 'NOT_COVERED' || code === 'PAY_LATER_APPROVAL_STALE') {
+        setStep('room')
+        if (code === 'PAY_LATER_APPROVAL_STALE') setPayLater(undefined)
+        void prepared.refetch()
+      }
       if (code === 'ROOM_TAKEN' || code === 'ROOM_OUT_OF_ORDER' || code === 'ROOM_TOO_SMALL') {
         setStep('room')
         void prepared.refetch()
@@ -395,6 +443,11 @@ export function CheckInSheet({
       }
       setFailure(undefined)
       return setStep('room')
+    }
+    // Not covered: take the payment first, or ask for Pay later (spec flows B and C).
+    if (!goAhead) {
+      if (canTake) return setTaking(true)
+      return setAskingPayLater(true)
     }
     void checkInNow()
   }
@@ -537,8 +590,9 @@ export function CheckInSheet({
             ) : null}
             {offline ? (
               <p role="status" className="rounded-sm bg-am-bg px-3 py-2 text-sm text-am">
-                Offline: this check-in saves on this computer and syncs later. Every required field
-                is typed here; picking another room needs a connection.
+                {goAhead
+                  ? 'Offline: this check-in saves on this computer and syncs later. Every required field is typed here; picking another room needs a connection.'
+                  : `You're offline. Take cash or POS to cover ${formatMoney({ amount: notCovered, currency: 'NGN' })}. Pay later needs a connection.`}
               </p>
             ) : null}
 
@@ -616,6 +670,20 @@ export function CheckInSheet({
           </div>
 
           <aside className="flex flex-col gap-4 rounded-md border border-border bg-surface-2/50 p-4 lg:self-start">
+            {cover || row?.cover ? (
+              <CoverBlock
+                cover={cover}
+                state={{ notCovered, covered }}
+                offline={
+                  cover ? null : { asOf: null, companyName: row?.cover?.companyName ?? null }
+                }
+                payLater={payLater}
+                waiting={wait.waiting}
+                canPayLater={Boolean(data?.can.payLater)}
+                {...(cover ? { onAskConfirm: setConfirming } : {})}
+                {...(cover ? { onPayLater: () => setAskingPayLater(true) } : {})}
+              />
+            ) : null}
             <div className="flex flex-col gap-1">
               <span className="text-xs font-semibold tracking-wide text-text-3 uppercase">
                 Room
@@ -675,6 +743,63 @@ export function CheckInSheet({
           }}
         />
       ) : null}
+      {taking ? (
+        <TakePaymentDialog
+          stayId={target.stayId}
+          letter="A"
+          propertyId={target.propertyId}
+          businessDate={target.businessDate}
+          balance={notCovered}
+          suggested={notCovered}
+          title="Take payment · Folio A"
+          context={`${name}${roomLine ? ` · ${roomLine.number}` : ''}`}
+          onClose={() => setTaking(false)}
+          onTaken={(taken, queuedNgn) => {
+            if (taken) void prepared.refetch()
+            else if (queuedNgn) setQueued((before) => toAmount(dec(before).plus(queuedNgn)))
+          }}
+        />
+      ) : null}
+      {askingPayLater && stay && data ? (
+        <PayLaterDialog
+          amount={notCovered}
+          own={data.can.payLater}
+          ownLabel="Pay later and check in"
+          timeZone={data.hotel.timeZone}
+          actionFor={(reason) => ({
+            kind: 'pay_later',
+            payLater: { when: 'check_in', stayId: stay.id, version: stay.version, reason },
+          })}
+          onGiven={(given) => {
+            setAskingPayLater(false)
+            setPayLater(given)
+            if (!given.approvalId) void checkInNow(given)
+          }}
+          onSent={(view, reason) => {
+            setAskingPayLater(false)
+            wait.hold(view, reason)
+          }}
+          onClose={() => setAskingPayLater(false)}
+        />
+      ) : null}
+      {confirming && data
+        ? (() => {
+            const transfer = data.cover?.unconfirmed.find((u) => u.paymentId === confirming)
+            if (!transfer) return null
+            return (
+              <ConfirmTransferDialog
+                payment={transfer}
+                guestName={name}
+                mode={me.can('payment.confirm_transfer') ? 'confirm' : 'ask'}
+                timeZone={data.hotel.timeZone}
+                onClose={() => {
+                  setConfirming(undefined)
+                  void prepared.refetch()
+                }}
+              />
+            )
+          })()
+        : null}
     </>
   )
 }

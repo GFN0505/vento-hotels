@@ -154,7 +154,9 @@ describe.skipIf(!url)('check-in needs the stay covered', () => {
     const paymentId = typed.data.payments[0]?.id ?? ''
     const before = (await prepare(b.stay.id)).data.cover
     expect(before).toMatchObject({ covered: false, received: '0.00' })
-    expect(before?.unconfirmed).toEqual([{ paymentId, amount: total }])
+    expect(before?.unconfirmed).toMatchObject([
+      { paymentId, amount: total, byName: 'Chiamaka Eze' },
+    ])
     expect((await checkInAs(b.stay, r)).data.data?.code).toBe('NOT_COVERED')
     // Ask to confirm: Tunde confirms it from his inbox.
     const asked = await rpc<{ id: string }>(t, k.frontDesk.cookie, 'approvals/request', {

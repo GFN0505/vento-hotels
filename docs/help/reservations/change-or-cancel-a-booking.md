@@ -13,6 +13,7 @@ What stays and what changes:
 - **The rate plan can't change.** To move a guest to another plan, cancel and book again; the cancellation follows the policy.
 - **Room types the plan doesn't sell aren't listed.** A type that is full on a new night shows "Sold out 12 Dec" and can't be picked; one too small for the party shows "Sleeps 2 adults".
 - **The deposit due and free cancellation** are worked out again from the booking's terms. If free cancellation has already ended, moving the dates doesn't start it again.
+- **A guest in house who stays longer** must have the extra nights covered, like a check-in: the box says "+₦360,000.00 · Covered by Acme Energy Ltd" or "₦168,000.00 not covered yet". Not covered, **Save** asks for Pay later (the reason, then a GM or finance with their PIN or from their inbox); or take a payment on the folio first. On the tape chart, dragging a bar longer shows the same line, and **Open Modify** asks for Pay later. Changes before arrival and shorter stays aren't checked.
 
 ### A discount on the new nights
 If the booking has a discount, new nights get the same %. That counts as a discount you give: within your limit it saves; over it, the button reads **Ask for approval · 15%** and a manager approves it with their PIN at your desk or from their inbox ([Get a discount approved by a manager](get-a-discount-approved.md)). Or tick **Price new nights without the discount**. **Change rate** sets a new discount on every night or removes it.
