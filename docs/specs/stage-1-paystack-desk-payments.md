@@ -147,7 +147,7 @@ Kora Victoria Island, business date 25 Nov 2026. Kora Hospitality Ltd's Paystack
 
 ### Leakage exceptions
 - **Setup changed** (existing): every Paystack connection change on a live company's hotels, with who and when; connect, change key and disconnect also email the owners at once. This is the control that matters: whoever controls the key controls where guests' money goes.
-- **Walk-in not paid** (existing): a walk-in's Paystack request that ended without a payment, as above.
+- **Walk-in not paid** (existing): a walk-in's Paystack request that ended without a payment, as above. Superseded by brick 13b ([stage-1-stay-covered.md](stage-1-stay-covered.md)): a request that ends unpaid after a check-in or walk-in counted it writes **Not covered** (`stay.not_covered`, cause `paystack_lapsed`) when the stay is still not covered.
 - **Refund** (existing): refunds of Paystack payments, unchanged.
 - No new type. A Paystack payment removes the "transfer not confirmed" risk instead of reporting it. Owner's daily report (brick 16): cash collected includes Paystack, shown "Paystack ₦…"; differences between guest fees and actual fees are not exceptions.
 

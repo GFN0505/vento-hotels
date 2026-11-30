@@ -110,6 +110,7 @@ import {
   folioApprovalNeeded,
   isFolioKind,
 } from './kinds/folio-kinds.ts'
+import { evaluatePayLater, payLaterNeeded } from './kinds/pay-later.ts'
 import { evaluateStayDiscount, STAY_DISCOUNT } from './kinds/stay-discount.ts'
 import { countWrongTry, wrongTriesLeft } from './wrong-tries.ts'
 
@@ -233,6 +234,8 @@ type Evaluated = {
   // A credit_limit settlement: over the limit at all, and the account's name (brick 12).
   over?: boolean
   accountName?: string
+  // A pay_later action already covered (brick 13b): asking is refused.
+  covered?: boolean
 }
 
 async function evaluate(
@@ -301,6 +304,10 @@ async function evaluate(
     const e = await evaluateCreditLimit(db, access, action.settlement, context)
     return { ...e, valueKind: CREDIT_LIMIT.valueKind, draft: null }
   }
+  if (action.kind === 'pay_later') {
+    const e = await evaluatePayLater(db, access, action.payLater, context)
+    return { ...e, valueKind: 'amount_ngn', draft: null }
+  }
   const e = await evaluateWaiver(db, access, action, context)
   return {
     ...e,
@@ -327,10 +334,16 @@ const whatOf = (kind: ApprovalKind, value: string) =>
             ? `this ${naira(value)} transfer`
             : kind === 'credit_limit'
               ? `a settlement ${naira(value)} over the credit limit`
-              : `${formatPercent(value)}%`
+              : kind === 'pay_later'
+                ? `Pay later ${naira(value)}`
+                : `${formatPercent(value)}%`
 
 // Asking only makes sense over the requester's own limit, or without the permission.
 function requireNeeded(access: Access, evaluated: Evaluated) {
+  if (evaluated.kind === 'pay_later') {
+    payLaterNeeded(access, { covered: evaluated.covered ?? false })
+    return
+  }
   if (evaluated.kind === 'credit_limit') {
     creditLimitNeeded(access, {
       ...evaluated,
@@ -980,6 +993,7 @@ async function applyInboxWaiver(tx: Tx, access: Access, row: Row, hotel: Booking
         approverLimit: null,
         method: 'inbox',
         deviceName: null,
+        value: row.value,
       },
     },
     { idempotencyKey: newId(), requestHash: row.id, requestedBy: requester, by: requester, now },

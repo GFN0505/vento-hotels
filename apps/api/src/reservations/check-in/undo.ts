@@ -117,6 +117,8 @@ async function backToConfirmed(
       checkedInDeviceId: null,
       checkedInBusinessDate: null,
       cardPrintedAt: null,
+      // Brick 13b: a Pay later used by this check-in is undone with it.
+      cover: null,
       version,
       updatedAt: now,
     })
@@ -175,7 +177,12 @@ async function backToConfirmed(
       action: 'stay.check_in_undone',
       ...at,
       before: { status: 'checked_in' },
-      after: { ...checkedIn, walkIn },
+      after: {
+        ...checkedIn,
+        walkIn,
+        // The owner's report leaves out a Pay later undone within the 8 seconds.
+        payLaterUndone: Boolean((stay.cover as { payLater?: unknown } | null)?.payLater),
+      },
     })
     if (cancelBooking) {
       await cancelReservation(tx, access, {

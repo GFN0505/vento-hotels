@@ -28,7 +28,16 @@ import { assign, roomsOf, setStatus } from '../../tape-chart/testing.ts'
 import { createTestApp } from '../../test/harness.ts'
 import { bookStay, detailOf, fieldsOf, modify, rpc } from '../change/testing.ts'
 import { DAY, quote } from '../testing.ts'
-import { british, checkIn, idPhoto, NIN, nigerian, PASSPORT, upload } from './testing.ts'
+import {
+  allowPayLater,
+  british,
+  checkIn,
+  idPhoto,
+  NIN,
+  nigerian,
+  PASSPORT,
+  upload,
+} from './testing.ts'
 
 const url = process.env.TEST_DATABASE_URL
 
@@ -62,6 +71,8 @@ describe.skipIf(!url)('check-in', () => {
 
   beforeAll(async () => {
     k = await koraApprovals(t)
+    // These tests are about the check-in itself; the cover has its own (cover/cover.test.ts).
+    await allowPayLater(t, k.orgId)
     dlk = await roomsOf(t, k.owner.cookie, k.vi.id, k.types.dlk.id)
     stq = await roomsOf(t, k.owner.cookie, k.vi.id, k.types.stq.id)
   })
@@ -618,6 +629,8 @@ describe.skipIf(!url)('check-in', () => {
             departure: addDays(businessDate, 4),
           },
         ),
+        // Brick 13b: an extension not covered goes ahead on Pay later.
+        { payLater: { reason: 'Pays at check-out' } },
       )
       expect(extended.status).toBe(200)
       const nights = await t.db.select().from(stays).where(eq(stays.id, b.stay.id))
@@ -680,7 +693,8 @@ describe.skipIf(!url)('check-in', () => {
         ...input,
         payLater: undefined,
       })
-      expect(unpaid.data.data?.code).toBe('PAY_LATER_REASON_REQUIRED')
+      // Brick 13b: nothing taken and no Pay later is not covered.
+      expect(unpaid.data.data?.code).toBe('NOT_COVERED')
       const done = await rpc<{
         reservationId: string
         stayId: string
@@ -701,7 +715,10 @@ describe.skipIf(!url)('check-in', () => {
       const [event] = await auditFor(t, k.orgId, 'stay.checked_in', done.data.reservationId)
       expect(event?.after).toMatchObject({ walkIn: true, durationSeconds: 52 })
       const [created] = await auditFor(t, k.orgId, 'reservation.created', done.data.reservationId)
-      expect(created?.after).toMatchObject({ paid: false, exception: 'walk_in_unpaid' })
+      // Brick 13b: walk-in not paid is historic; Pay later is the exception now.
+      expect(created?.after).not.toMatchObject({ exception: 'walk_in_unpaid' })
+      const [payLater] = await auditFor(t, k.orgId, 'stay.pay_later_used', done.data.reservationId)
+      expect(payLater?.after).toMatchObject({ when: 'walk_in', own: true, exception: 'pay_later' })
       // Not tonight: refused, nothing saved.
       const later = await rpc(t, k.frontDesk.cookie, 'walkIn/checkIn', {
         ...input,

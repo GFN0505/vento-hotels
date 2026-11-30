@@ -119,6 +119,8 @@ export async function checkInNamed(
     registration: RegistrationInput
     documentId: string | null
     skipReason?: string
+    // Today's demo check-ins follow the rule (brick 13b); the earlier days' are history.
+    coverRequired?: boolean
   },
 ) {
   await tx
@@ -145,7 +147,8 @@ export async function checkInNamed(
         durationSeconds: 70,
         source: 'arrivals',
       },
-      { at },
+      // Days before brick 13b: recorded with their cover, not held to it (decision 0037).
+      { at, history: !ask.coverRequired },
     )
   } finally {
     await tx

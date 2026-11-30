@@ -176,7 +176,7 @@ Kora Victoria Island, Wednesday 25 Nov 2026, business date 25 Nov 2026. Illustra
 
 **Walk-in (brick 8, changed)**
 - The walk-in page gains card **4 Payment** (design #6): method and amount (default the stay total incl. taxes), reference as above, in the same transaction as the walk-in (the shift lock joins its lock order). The button reads **Check in to 302 · take ₦295,800.00** (or "· take $191.11" style for foreign cash).
-- **Pay later** (a link under the card) with a required reason (pills "Company will pay", "Guest paying by transfer shortly", "Other"): the walk-in checks in with no payment; the In house row shows **Not paid**; an exception at a live hotel (walk-ins are where an unrecorded payment is easiest).
+- **Pay later** (superseded by brick 13b, [stage-1-stay-covered.md](stage-1-stay-covered.md): Pay later now needs a GM or finance's approval or `stay.pay_later`, and the exception is Pay later, not walk-in not paid) (a link under the card) with a required reason (pills "Company will pay", "Guest paying by transfer shortly", "Other"): the walk-in checks in with no payment; the In house row shows **Not paid**; an exception at a live hotel (walk-ins are where an unrecorded payment is easiest).
 - Without an open shift: the Payment card says "Open a shift to take payments." and only Pay later is possible.
 
 **Cashier shifts (brick 9, the seam)**

@@ -882,7 +882,22 @@ function Flags({ row, pending }: { row: FrontDeskRow; pending: boolean }) {
               : `Balance ${formatMoney({ amount: row.balance ?? '0', currency: 'NGN' })}`}
         </span>
       ) : null}
-      {row.notPaid ? <StatusBadge tone="rose">Not paid</StatusBadge> : null}
+      {/* Brick 13b: Arrivals say how the stay is covered; In house, Pay later or Not covered. */}
+      {row.status === 'confirmed' && row.cover ? (
+        dec(row.cover.notCovered).isZero() ? (
+          <StatusBadge tone="emerald">{row.cover.companyName ?? 'Covered'}</StatusBadge>
+        ) : (
+          <StatusBadge tone="amber">
+            <span className="num">
+              {formatMoney({ amount: row.cover.notCovered, currency: 'NGN' })} to cover
+            </span>
+          </StatusBadge>
+        )
+      ) : null}
+      {row.inHouseCover === 'pay_later' ? <StatusBadge tone="amber">Pay later</StatusBadge> : null}
+      {row.inHouseCover === 'not_covered' ? (
+        <StatusBadge tone="rose">Not covered</StatusBadge>
+      ) : null}
       {row.checkedOut ? (
         <StatusBadge tone="slate">
           Checked out {clockAt(row.checkedOut.at)} · {row.checkedOut.byName}

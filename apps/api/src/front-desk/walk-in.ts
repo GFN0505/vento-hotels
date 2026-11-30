@@ -3,7 +3,9 @@
 // from brick 4's availability and quote. walkIn.checkIn books (source walk_in, the room picked) and
 // checks in in one transaction: brick 4's booking takes locks 1 → 2 → 3 (the room) → 4 → 5 → 6 → 7,
 // then the check-in writes its registrations (7b) and the stay. Online only: it needs live
-// availability. Idempotent: the booking's key is the check-in's key.
+// availability. Idempotent: the booking's key is the check-in's key. Brick 13b: the Payment card's
+// lines and any Paystack request are made first, then the stay must be covered (a typed transfer
+// doesn't count) or go ahead on Pay later approved by a GM or finance; otherwise nothing is saved.
 import { ORPCError } from '@orpc/server'
 import {
   type CheckedIn,
@@ -20,8 +22,8 @@ import { and, eq, sql } from 'drizzle-orm'
 import type { z } from 'zod'
 import type { Database } from '../db/client.ts'
 import { isExclusionViolation, isUniqueViolation, violatedConstraint } from '../db/errors.ts'
-import { reservationChanges, stays } from '../db/schema/reservations.ts'
-import { noPermission, payLaterReasonRequired, TAKE_ONLY } from '../folios/errors.ts'
+import { reservationChanges } from '../db/schema/reservations.ts'
+import { noPermission, TAKE_ONLY } from '../folios/errors.ts'
 import { matchAfterPayments } from '../matching/run.ts'
 import { takeInTx } from '../payments/take.ts'
 import type { PaystackDeps } from '../paystack/context.ts'
@@ -43,6 +45,8 @@ import {
   loadBookingHotel,
   requireReservationManage,
 } from '../reservations/context.ts'
+import { stayCover } from '../reservations/cover/cover.ts'
+import { requireCoverOrPayLater, walkInTarget } from '../reservations/cover/pay-later.ts'
 import { hotelRooms } from '../tape-chart/hotel-rooms.ts'
 import { type Access, can } from '../tenancy/access.ts'
 
@@ -108,7 +112,6 @@ export async function walkInCheckIn(
   if (booking.stays.length !== 1 || !stay?.roomId) {
     throw notAWalkIn('A walk-in is one room, picked at the desk.')
   }
-  if (!parsed.payment && !parsed.payLater && !parsed.paystack) throw payLaterReasonRequired()
   const key = booking.idempotencyKey
   const hash = checkInHash({ ...parsed, idempotencyKey: key })
   const run = async () =>
@@ -139,12 +142,7 @@ export async function walkInCheckIn(
       }
       // Brick 4's booking, recorded as a walk-in, with the room picked (steps 1–7); the hotel is
       // held from step 2, so its business date can't move before the check-in below.
-      const made = await bookInTx(
-        tx,
-        access,
-        { ...booking, source: 'walk_in' },
-        { payLater: parsed.payment || parsed.paystack ? null : (parsed.payLater ?? null) },
-      )
+      const made = await bookInTx(tx, access, { ...booking, source: 'walk_in' }, { payLater: null })
       const hotel = await holdBookingHotel(tx, access, booking.propertyId)
       if (stay.arrival !== hotel.businessDate) {
         throw notAWalkIn('A walk-in arrives tonight. Use New reservation for a later arrival.')
@@ -152,57 +150,54 @@ export async function walkInCheckIn(
       const loaded = await loadForChange(tx, access, made.id, true)
       const stayRow = loaded.stays[0]
       if (!stayRow) throw stayNotFound()
+      const money = { hotel, loaded, stay: { ...stayRow, status: 'checked_in' as const } }
+      // Brick 10's Payment card, in the same transaction: the shift (2c), then Folio A (2d).
+      if (parsed.payment) {
+        if (!can(access, 'payment.take')) throw noPermission(TAKE_ONLY)
+        await takeInTx(tx, access, money, 'A', parsed.payment.lines, {
+          occurredAt: new Date(),
+          deviceBusinessDate: hotel.businessDate,
+          walkIn: true,
+        })
+      } else if (parsed.paystack) {
+        // Brick 11b: a Paystack account or card link for Folio A, in the same transaction.
+        if (!can(access, 'payment.take')) throw noPermission(TAKE_ONLY)
+        await requestInTx(tx, access, money, 'A', {
+          id: parsed.paystack.requestId,
+          kind: parsed.paystack.kind,
+          applied: parsed.paystack.applied,
+          idempotencyKey: key,
+          walkIn: true,
+        })
+      }
+      // Brick 13b: covered by what was just taken (a typed transfer doesn't count), or Pay later.
+      const now = new Date()
+      const cover = await stayCover(tx, access, hotel, stayRow, { lock: true, now })
+      const payLater = await requireCoverOrPayLater(
+        tx,
+        access,
+        cover,
+        { when: 'walk_in', hotel, target: walkInTarget(booking), version: null, now },
+        parsed.payLater,
+      )
       const checkedIn = await checkInStay(
         tx,
         deps,
         access,
-        { hotel, loaded, stay: stayRow, hash },
+        { hotel, loaded, stay: stayRow, hash, cover: { cover, payLater, fallback: null } },
         {
           idempotencyKey: key,
           roomId: stay.roomId as string,
           registrations: parsed.registrations,
           idDocument: parsed.idDocument,
           printCard: parsed.printCard,
-          occurredAt: new Date().toISOString(),
+          occurredAt: now.toISOString(),
           durationSeconds: parsed.durationSeconds,
           source: 'arrivals',
           guest: undefined,
           walkIn: true,
         },
       )
-      // Brick 10's Payment card, in the same transaction: the shift (2c), then Folio A (2d).
-      if (parsed.payment) {
-        if (!can(access, 'payment.take')) throw noPermission(TAKE_ONLY)
-        await takeInTx(
-          tx,
-          access,
-          { hotel, loaded, stay: { ...stayRow, status: 'checked_in' } },
-          'A',
-          parsed.payment.lines,
-          { occurredAt: new Date(), deviceBusinessDate: hotel.businessDate, walkIn: true },
-        )
-      } else if (parsed.paystack) {
-        // Brick 11b: a Paystack account or card link for Folio A, in the same transaction.
-        if (!can(access, 'payment.take')) throw noPermission(TAKE_ONLY)
-        await requestInTx(
-          tx,
-          access,
-          { hotel, loaded, stay: { ...stayRow, status: 'checked_in' } },
-          'A',
-          {
-            id: parsed.paystack.requestId,
-            kind: parsed.paystack.kind,
-            applied: parsed.paystack.applied,
-            idempotencyKey: key,
-            walkIn: true,
-          },
-        )
-      } else if (parsed.payLater) {
-        await tx
-          .update(stays)
-          .set({ payLaterReason: parsed.payLater.reason.trim() })
-          .where(eq(stays.id, stayRow.id))
-      }
       return checkedIn
     })
   try {

@@ -40,3 +40,4 @@ A spec that is dropped is deleted, with the reason in the commit message.
 | [Prices include taxes by default](stage-1-tax-inclusive-default.md) | 1 | Reservations & Front Desk | guest-stay, going-live | built |
 | [Payment matching](stage-1-payment-matching.md) | 1 | Finance, Reservations & Front Desk | front-desk-morning, going-live, owner-morning, guest-stay, golden thread | built |
 | [Paystack confirms desk payments](stage-1-paystack-desk-payments.md) | 1 | Finance, Reservations & Front Desk | front-desk-morning, going-live, guest-stay, owner-morning | approved |
+| [Check-in needs the stay covered](stage-1-stay-covered.md) | 1 | Reservations & Front Desk | front-desk-morning, night-audit, owner-morning | approved |

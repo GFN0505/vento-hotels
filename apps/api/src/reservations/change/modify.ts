@@ -1,7 +1,10 @@
 // reservations.modify: dates, room type, guests and the discount of one stay, in one transaction in
 // the lock order of locks.ts (rates → hotel → the reservation row → inventory for the union of old
 // and new nights → approval rows → the penalty row). The old nights are released and the new ones
-// taken as net counts per row; nothing is visible until it commits.
+// taken as net counts per row; nothing is visible until it commits. Brick 13b: a change that raises
+// an in-house stay's total is then checked for cover (the stay's folios FOR SHARE, the company's
+// account FOR UPDATE): not covered needs Pay later, except night audit's Extend 1 night of a
+// departure still in the room, which saves and is reported.
 import {
   type ChangedReservation,
   DISCOUNT_REASON_LABELS,
@@ -33,6 +36,7 @@ import {
   stayNights,
   stays,
 } from '../../db/schema/reservations.ts'
+import { devices } from '../../db/schema/tenancy.ts'
 import { setStatusInTx } from '../../rooms/status/set-status.ts'
 import {
   type Access,
@@ -41,6 +45,15 @@ import {
   requireWithinLimit,
 } from '../../tenancy/access.ts'
 import type { BookingHotel, Tx } from '../context.ts'
+import { changeRaisesInHouse, coverSnapshot, stayCover } from '../cover/cover.ts'
+import {
+  type GivenPayLater,
+  markPayLaterUsed,
+  notCoveredEvent,
+  payLaterEvent,
+  requireCoverOrPayLater,
+  snapshotPayLater,
+} from '../cover/pay-later.ts'
 import { noPermission, restrictionReasonRequired, roomTypeRemoved, soldOut } from '../errors.ts'
 import { keepEarlierNights } from '../in-house.ts'
 import { addBooked, capacityOf, leftOn, lockInventory, type Scope } from '../locks.ts'
@@ -213,7 +226,9 @@ export async function modifyInTx(
   await lockApprovals(
     tx,
     access,
-    [input.approvalId, input.waive?.approvalId].filter((id): id is string => Boolean(id)),
+    [input.approvalId, input.waive?.approvalId, input.payLater?.approvalId].filter(
+      (id): id is string => Boolean(id),
+    ),
   )
   const discountApproval = await requireChangeDiscount(tx, access, priced, input, { hotel, now })
   if (priced.hash !== input.changeHash) throw changePriceChanged(priceChangedMessage(priced))
@@ -314,6 +329,85 @@ export async function modifyInTx(
     .where(eq(reservations.id, loaded.reservation.id))
   await addBooked(tx, scope, net)
 
+  // Brick 13b: the stay as saved must be covered, or go ahead on Pay later.
+  const live = hotel.liveSince !== null
+  const guestName = `${loaded.guest.firstName} ${loaded.guest.lastName}`
+  const coverEvents: AuditEvent[] = []
+  let givenPayLater: GivenPayLater | null = null
+  if (changeRaisesInHouse(priced)) {
+    const cover = await stayCover(
+      tx,
+      access,
+      hotel,
+      { ...old, departure: input.departure },
+      { lock: true, now },
+    )
+    const at = {
+      entityId: loaded.reservation.id,
+      propertyId: hotel.id,
+      businessDate: hotel.businessDate,
+      live,
+    }
+    const roomRef = room.after ? { id: room.after.id, number: room.after.number } : null
+    // The night is already being slept: the audit is never blocked at 02:00.
+    const auditExtend = input.source === 'night_audit' && old.departure <= hotel.businessDate
+    if (auditExtend) {
+      if (!cover.figures.covered) {
+        coverEvents.push(
+          notCoveredEvent('night_audit_extend', cover.figures.notCovered, at, {
+            stayId: old.id,
+            reservationNumber: loaded.reservation.number,
+            guestName,
+            room: roomRef,
+            byName: access.userName,
+            departure: input.departure,
+          }),
+        )
+      }
+    } else {
+      givenPayLater = await requireCoverOrPayLater(
+        tx,
+        access,
+        cover,
+        { when: 'change', hotel, target: old.id, version: input.version, now },
+        input.payLater,
+      )
+      if (givenPayLater) {
+        const [device] = access.deviceId
+          ? await tx
+              .select({ name: devices.name })
+              .from(devices)
+              .where(eq(devices.id, access.deviceId))
+          : []
+        coverEvents.push(
+          payLaterEvent(
+            givenPayLater,
+            cover,
+            at,
+            {
+              when: 'change',
+              stayId: old.id,
+              reservationNumber: loaded.reservation.number,
+              guestName,
+              room: roomRef,
+              deviceName: device?.name ?? null,
+            },
+            access,
+          ),
+        )
+        await markPayLaterUsed(tx, givenPayLater, {
+          stayId: old.id,
+          reference: loaded.reservation.number,
+          at: now,
+        })
+      }
+    }
+    await tx
+      .update(stays)
+      .set({ cover: coverSnapshot(cover, snapshotPayLater(givenPayLater)) })
+      .where(eq(stays.id, old.id))
+  }
+
   const changeId = newId()
   const roomTypeName = priced.roomTypeName
   const before = {
@@ -384,8 +478,6 @@ export async function modifyInTx(
     propertyId: hotel.id,
     businessDate: hotel.businessDate,
   }
-  const live = hotel.liveSince !== null
-  const guestName = `${loaded.guest.firstName} ${loaded.guest.lastName}`
   const events: AuditEvent[] = [
     {
       action: 'reservation.modified',
@@ -506,6 +598,7 @@ export async function modifyInTx(
     )
     events.push(...recorded.events)
   }
+  events.push(...coverEvents)
   await recordAuditMany(tx, access, events)
   return changedView(tx, loaded.reservation.id, changeId)
 }
