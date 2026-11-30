@@ -46,6 +46,6 @@ export async function seedLastNight(tx: Tx, context: LastNightContext): Promise<
     })
   }
   return [
-    'Night audit: last night is closed at every hotel (Kora Victoria Island by Ibrahim Musa at 01:12); sign in as Ibrahim and open Night audit to run tonight’s at Kora Victoria Island (fix its checks first), or as Adaeze at Kora Ikeja GRA',
+    'Night audit: last night is closed at every hotel (Kora Victoria Island by Ibrahim Musa at 01:12); sign in as Ibrahim and open Night audit to run tonight’s at Kora Victoria Island (fix its checks first), or as Adaeze at Kora Abuja, a clean night',
   ]
 }
