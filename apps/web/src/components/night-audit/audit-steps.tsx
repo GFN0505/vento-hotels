@@ -77,7 +77,7 @@ export function AuditSteps({ marks, canOpen, onOpen }: Props) {
                 {m.mark === 'done' ? <span className="sr-only">(done)</span> : null}
               </>
             )
-            const opens = key !== null && canOpen(key)
+            const opens = key ? canOpen(key) : false
             // A step that can't be opened is dimmed, so it doesn't read as a link.
             const locked = !opens && m.mark === 'todo'
             const style = cn(
@@ -90,7 +90,7 @@ export function AuditSteps({ marks, canOpen, onOpen }: Props) {
             )
             return (
               <li key={label}>
-                {opens && m.mark !== 'current' ? (
+                {key && opens && m.mark !== 'current' ? (
                   <button
                     type="button"
                     className={cn(style, 'hover:bg-surface-2 hover:text-text')}
