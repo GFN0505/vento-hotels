@@ -79,7 +79,8 @@ test('imports the statement, matches Mr Asante and accepts the Lumière split', 
   await desk.getByRole('tab', { name: /^Departures/ }).click()
   await desk.getByRole('button', { name: 'Check out Kwame Asante' }).click()
   const out = desk.getByRole('dialog', { name: /^Check out · Kwame Asante/ })
-  await expect(out.getByText(/3 nights to post/)).toBeVisible()
+  // Last night's audit already posted his nights (brick 13), so none are left to post here.
+  await expect(out.getByText(/nights? to post/)).toHaveCount(0)
   await expect(out.getByText(/Not confirmed in the bank yet/)).toHaveCount(0)
   await out.getByRole('button', { name: 'Take payment' }).click()
   const take = desk.getByRole('dialog', { name: 'Take payment · Folio A' })
