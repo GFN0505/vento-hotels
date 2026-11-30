@@ -123,7 +123,8 @@ export function subtitle(state: NightAuditState, closed: NightAuditRun | null): 
 
 export type StepMark = 'done' | 'current' | 'todo'
 
-// The five steps' marks. While a run posts, 3–5 tick in turn; "Nothing to decide" on a clean step.
+// The five steps' marks. While a run posts, 3–5 tick in turn; "Nothing to decide" on a clean step,
+// and a locked step says why.
 export function stepMarks(
   state: NightAuditState,
   step: Step,
@@ -150,6 +151,11 @@ export function stepMarks(
     if (i === 2 && b.clean && step === 'checks') {
       return { mark: 'done' as const, hint: 'Nothing to decide' }
     }
+    // Say why a step can't be opened: posting waits on the checks; 4 and 5 are the run's own.
+    if (i === 2 && b.step1 > 0) return { mark: 'todo' as const, hint: 'Fix the checks first' }
+    if (i === 2 && b.arrivals > 0)
+      return { mark: 'todo' as const, hint: 'Decide the arrivals first' }
+    if (i > 2) return { mark: 'todo' as const, hint: 'Runs after posting' }
     return { mark: 'todo' as const, hint: null }
   })
 }

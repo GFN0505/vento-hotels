@@ -14,6 +14,8 @@ Front desk, GMs, finance and the owner can run it, also with a PIN on the front 
 
 Amber rows are notes and don't stop it: arrivals not checked in (you decide them in step 2), approvals still waiting (they expire when the day closes), Paystack payments still waiting (if paid after the audit, they land on tomorrow). Green rows tell you the taxes that will be charged and that **your own shift stays open** through the audit.
 
+The five steps are listed on the left. A step you can't open yet is dimmed and says why: **Post room & tax** opens once the checks are fixed and the arrivals decided, and **Reports** and **Roll business date** run on their own after you press **Run**.
+
 On the right, **Will post in step 3** shows how many rooms will be charged, the room revenue, each tax, and how much goes to guests' and to companies' folios. Postings are dated the business date, even after midnight.
 
 Press **Continue to no-shows** once nothing is red.

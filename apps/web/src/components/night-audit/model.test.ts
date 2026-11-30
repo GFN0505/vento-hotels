@@ -154,6 +154,19 @@ describe('the steps', () => {
     expect(marks[1]?.hint).toBe('Nothing to decide')
   })
 
+  it('says why a step is locked: checks first, then the arrivals; 4 and 5 run after posting', () => {
+    const blocked = stepMarks(state({ checks: [check({})] }), 'checks', null)
+    expect(blocked.map((m) => m.hint)).toEqual([
+      null,
+      null,
+      'Fix the checks first',
+      'Runs after posting',
+      'Runs after posting',
+    ])
+    const arrivals = state({ arrivals: [{} as NightAuditState['arrivals'][number]] })
+    expect(stepMarks(arrivals, 'no-shows', null)[2]?.hint).toBe('Decide the arrivals first')
+  })
+
   it('ticks posting, then reports, while a run goes', () => {
     const posting = state({ run: run() })
     expect(stepMarks(posting, 'checks', null).map((m) => m.mark)).toEqual([
