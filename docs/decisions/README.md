@@ -18,7 +18,7 @@ Things still undecided stay under *Open questions* in `docs/DOMAIN.md` until the
 | [0003](0003-organization-property-entity.md) | Organization, property and entity | accepted |
 | [0004](0004-money-folios-and-ledger.md) | Money as decimals, append-only folios and ledger | accepted |
 | [0005](0005-statutory-rules-as-data.md) | Statutory rules are data with effective dates | accepted |
-| [0006](0006-business-date-and-night-audit.md) | Business date moves only at night audit | accepted |
+| [0006](0006-business-date-and-night-audit.md) | Business date moves only at night audit | accepted (amended by 0036 for hotels not yet live and Stage 1's day close) |
 | [0007](0007-availability-locking-and-ota-overbookings.md) | Locked availability; OTA overbookings are accepted and flagged | accepted |
 | [0008](0008-permission-limits-approvals-audit.md) | Permission limits, approvals and audit events | accepted |
 | [0009](0009-offline-first-operations.md) | Offline-first front desk, POS and housekeeping | accepted |
@@ -48,5 +48,6 @@ Things still undecided stay under *Open questions* in `docs/DOMAIN.md` until the
 | [0033](0033-room-nights-post-once.md) | Room nights post once per stay night | accepted |
 | [0034](0034-paystack-confirms-desk-payments.md) | Paystack confirms desk payments: one account per company, recorded only after Verify, fee off the folio | accepted |
 | [0035](0035-invoices-numbered-per-company.md) | Invoices are numbered per company without gaps and frozen when issued; e-invoicing comes through a provider interface | accepted |
+| [0036](0036-night-audit-freezes-a-day-close.md) | Night audit is run by a person from 23:00 and freezes a day close; the ledger posts from day closes in Stage 5 | accepted |
 
 Template: [0000-template.md](0000-template.md)

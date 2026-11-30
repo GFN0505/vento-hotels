@@ -241,6 +241,9 @@ function ShiftsTable({ rows, onOpen }: { rows: ShiftRow[]; onOpen: (id: string) 
                   Float {naira(row.openingFloat)} · {rowDifference(row)}
                   {row.approvedBy ? ` · Approved by ${row.approvedBy}` : ''}
                 </span>
+                {row.closedByName ? (
+                  <span className="text-sm text-text-2">Closed by {row.closedByName}</span>
+                ) : null}
               </span>
               <ChevronRight className="size-4 flex-none text-text-3" aria-hidden="true" />
             </button>
@@ -293,6 +296,11 @@ function ShiftsTable({ rows, onOpen }: { rows: ShiftRow[]; onOpen: (id: string) 
                 <StatusBadge tone={STATUS_TONE[row.status]}>
                   {SHIFT_STATUS_LABELS[row.status]}
                 </StatusBadge>
+                {row.closedByName ? (
+                  <span className="mt-0.5 block text-sm whitespace-nowrap text-text-2">
+                    by {row.closedByName}
+                  </span>
+                ) : null}
               </td>
               <td className="px-4 py-2.5 text-text-2">{row.approvedBy ?? '–'}</td>
             </tr>

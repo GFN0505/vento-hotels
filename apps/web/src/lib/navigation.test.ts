@@ -27,6 +27,7 @@ describe('navigation', () => {
       'Tape chart',
       'Front desk',
       'Cash',
+      'Night audit',
       'Corporate accounts',
       'Guests & sales',
       'Housekeeping',

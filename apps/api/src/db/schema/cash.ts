@@ -134,6 +134,10 @@ export const cashierShifts = pgTable(
     closedBusinessDate: calendarDate(),
     closeReason: text(),
     closeApprovalId: uuid(),
+    // Brick 13: closed (counted) by another person for an absent cashier, with their reason.
+    closedByMemberId: uuid(),
+    closedByName: text(),
+    closeOtherReason: text(),
     floatKept: amount(),
     dropNgn: amount(),
     dropBagNumber: text(),
@@ -191,6 +195,10 @@ export const cashierShifts = pgTable(
       sql`${t.dropBagNumber} is null or ${t.dropBagNumber} ~ '^[A-Z0-9-]{1,20}$'`,
     ),
     check('cashier_shifts_currency', sql`${t.currency} = 'NGN'`),
+    check(
+      'cashier_shifts_close_other',
+      sql`${t.closedByMemberId} is null or ${t.closedByMemberId} = ${t.memberId} or (${t.closeOtherReason} is not null and ${t.closedByName} is not null)`,
+    ),
   ],
 )
 

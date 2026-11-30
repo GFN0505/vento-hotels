@@ -29,9 +29,12 @@ The drawer is then free, holding the float you left, and Cash offers **Open a ne
 ## Your shifts
 **Cash › Shifts** lists your shifts, newest first, with the float, any difference and who approved it. Click one to see its counts, reasons and history. GMs, finance and owners see every shift of the hotel.
 
+If you go home without closing, a colleague can count and close it for you with a reason ([Close a shift for someone else](../finance/close-a-shift-for-someone-else.md)); it stays your shift and its history says who closed it and why. It's in the owner's daily report, so close your own when you can.
+
 ## Offline
 You can keep typing your count while offline, and it stays on the screen; submitting, closing and approvals need a connection. If your connection dropped just as you submitted, Vento checks when it's back and never submits twice.
 
 ## Related
 - [Open your cashier shift](open-your-cashier-shift.md)
+- [Close a shift for someone else](../finance/close-a-shift-for-someone-else.md)
 - [Get a discount approved by a manager](../reservations/get-a-discount-approved.md)

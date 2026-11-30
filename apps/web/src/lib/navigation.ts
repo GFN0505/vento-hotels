@@ -12,6 +12,7 @@ import {
   IdCard,
   Landmark,
   type LucideIcon,
+  Moon,
   Package,
   ShieldCheck,
   Sparkles,
@@ -27,6 +28,7 @@ export type ModulePath =
   | '/tape-chart'
   | '/front-desk'
   | '/cash'
+  | '/night-audit'
   | '/corporate'
   | '/guests'
   | '/rates'
@@ -126,6 +128,19 @@ export const MODULES: readonly NavGroup[] = [
         stage: 1,
         about:
           'Open a cashier shift with a counted float, count blind and close it; see deposits held and decide cancelled ones.',
+      },
+      {
+        to: '/night-audit',
+        tagline: 'Close the day, post room and tax',
+        label: 'Night audit',
+        icon: Moon,
+        feature: 'front_desk',
+        roles: [...FRONT_DESK_TEAM, 'finance'],
+        // Running it, or reading it (managers and finance).
+        needs: ['night_audit.run', 'leakage.view'],
+        stage: 1,
+        about:
+          "Close the hotel's day: decide no-shows, post every room night with its taxes once, file the figures and move the business date.",
       },
       {
         to: '/corporate',

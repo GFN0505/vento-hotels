@@ -51,6 +51,8 @@ export default defineConfig({
         VENTO_ALL_FEATURES: 'true',
         // The fixed development key for guest ID numbers, shared with the seed (crypto.ts).
         ALLOW_DEV_GUEST_DATA_KEY: 'true',
+        // Night audit opens at any hour, so its journeys run in the day (decision 0036).
+        NIGHT_AUDIT_ANY_TIME: 'true',
       },
     },
     {

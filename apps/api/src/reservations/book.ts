@@ -40,6 +40,7 @@ import { isExclusionViolation, isUniqueViolation, violatedConstraint } from '../
 import { reservationCounters, reservations, stayNights, stays } from '../db/schema/reservations.ts'
 import { rooms, roomTypes } from '../db/schema/rooms.ts'
 import { rulesByNight } from '../finance/taxes.ts'
+import { requireNotClosing } from '../night-audit/guard.ts'
 import { lockHotelRatesShared } from '../rates/context.ts'
 import { quoteStay, requireStayDates } from '../rates/quote.ts'
 import { type Access, scopeToProperties } from '../tenancy/access.ts'
@@ -245,6 +246,12 @@ export async function bookInTx(
   // A replay is answered only after the hotel check, and only for the member's hotels.
   const existing = await existingBooking(tx, access, input.idempotencyKey)
   if (existing) return replay(existing, hash)
+  // Brick 13: no new arrival on the business date while night audit closes it.
+  await requireNotClosing(
+    tx,
+    hotel,
+    input.stays.some((s) => s.arrival <= hotel.businessDate),
+  )
   const scope = { organizationId: access.organizationId, propertyId: hotel.id }
   for (const stay of input.stays) requireStayDates(stay, hotel)
   const bookedAt = options.bookedAt ?? new Date()

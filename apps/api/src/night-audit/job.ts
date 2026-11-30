@@ -1,0 +1,141 @@
+// The `night_audit.run` job (one per run): post, then roll. The run is the server's from the moment
+// it starts: closing the browser or a power cut on the desk PC changes nothing. pg-boss retries it
+// (10 s, 30 s, 90 s); on the last failure, a reconciliation failure, or a worker that stopped (the
+// run seen idle for 10 minutes), the run is `interrupted` and anyone with night_audit.run resumes it.
+// Without a queue (tests, a server with jobs off) the run is worked inline.
+import { and, eq, inArray } from 'drizzle-orm'
+import { recordAudit } from '../audit/record.ts'
+import { members, users } from '../db/schema/auth.ts'
+import { nightAuditRuns } from '../db/schema/night-audit.ts'
+import { properties } from '../db/schema/tenancy.ts'
+import type { JobQueue } from '../jobs/queue.ts'
+import { reportError } from '../observability/errors.ts'
+import type { EmailProvider } from '../providers/email.ts'
+import { type AuditDb, type RunRow, starterAccess } from './context.ts'
+import { longDate } from './errors.ts'
+import { STALE_MS } from './guard.ts'
+import { postPass } from './post.ts'
+import { roll, StillToPost } from './roll.ts'
+
+export type AuditDeps = {
+  db: AuditDb
+  queue?: JobQueue | undefined
+  email?: EmailProvider | undefined
+  // NIGHT_AUDIT_ANY_TIME: development and browser tests only (refused in production).
+  anyTime?: boolean | undefined
+}
+
+export const isStale = (run: Pick<RunRow, 'status' | 'updatedAt'>, now = new Date()) =>
+  run.status === 'posting' && now.getTime() - run.updatedAt.getTime() > STALE_MS
+
+const errorCodeOf = (error: unknown) => {
+  const data = (error as { data?: { code?: unknown } }).data
+  return typeof data?.code === 'string' ? data.code : 'JOB_FAILED'
+}
+
+export async function markInterrupted(db: AuditDb, run: RunRow, code: string) {
+  await db.transaction(async (tx) => {
+    const [row] = await tx
+      .select()
+      .from(nightAuditRuns)
+      .where(eq(nightAuditRuns.id, run.id))
+      .for('update')
+    if (!row || row.status === 'completed') return
+    await tx
+      .update(nightAuditRuns)
+      .set({
+        status: 'interrupted',
+        errorCode: code,
+        version: row.version + 1,
+        updatedAt: new Date(),
+      })
+      .where(eq(nightAuditRuns.id, run.id))
+    await recordAudit(tx, await starterAccess(tx, row), {
+      action: 'night_audit.interrupted',
+      entityType: 'night_audit_run',
+      entityId: row.id,
+      propertyId: row.propertyId,
+      businessDate: row.businessDate,
+      after: {
+        step: row.step,
+        staysDone: row.staysDone,
+        staysTotal: row.staysTotal,
+        errorCode: code,
+        via: 'night_audit_job',
+      },
+    })
+  })
+}
+
+// The hotel's finance members and owners, told when the day's figures don't reconcile.
+async function tellFinance(deps: AuditDeps, run: RunRow, message: string) {
+  if (!deps.email) return
+  const people = await deps.db
+    .select({ email: users.email })
+    .from(members)
+    .innerJoin(users, eq(users.id, members.userId))
+    .where(
+      and(
+        eq(members.organizationId, run.organizationId),
+        inArray(members.role, ['finance', 'owner']),
+      ),
+    )
+  const [hotel] = await deps.db
+    .select({ name: properties.name })
+    .from(properties)
+    .where(eq(properties.id, run.propertyId))
+  for (const person of people) {
+    await deps.email.send({
+      to: person.email,
+      subject: `Night audit for ${longDate(run.businessDate)} at ${hotel?.name ?? 'your hotel'} stopped`,
+      text: `${message}\n\nOpen Night audit in Vento to see the run. Nothing was charged twice.`,
+    })
+  }
+}
+
+export async function runNightAudit(
+  deps: AuditDeps,
+  runId: string,
+  options: { final?: boolean; now?: Date } = {},
+): Promise<void> {
+  const [run] = await deps.db.select().from(nightAuditRuns).where(eq(nightAuditRuns.id, runId))
+  if (!run || run.status === 'completed') return
+  const access = await starterAccess(deps.db, run)
+  try {
+    for (let attempt = 0; ; attempt++) {
+      await postPass(deps.db, access, run)
+      await deps.db
+        .update(nightAuditRuns)
+        .set({ step: 'closing', updatedAt: new Date() })
+        .where(eq(nightAuditRuns.id, run.id))
+      try {
+        await roll(deps.db, access, run, options.now)
+        return
+      } catch (error) {
+        // A walk-in or check-in that slipped in before the run: post it, then roll again.
+        if (!(error instanceof StillToPost) || attempt >= 2) throw error
+      }
+    }
+  } catch (error) {
+    const code = errorCodeOf(error)
+    if (code === 'DAY_CLOSE_NOT_BALANCED') {
+      await markInterrupted(deps.db, run, code)
+      await tellFinance(deps, run, (error as Error).message).catch((e: unknown) =>
+        reportError(e, 'night_audit.email'),
+      )
+      return
+    }
+    reportError(error, `night_audit.run ${run.organizationId} ${run.propertyId} ${run.id}`)
+    if (options.final ?? true) await markInterrupted(deps.db, run, code)
+    throw error
+  }
+}
+
+// Queues the run's job, or works it inline without a queue (its failure is already recorded).
+export async function kickRun(deps: AuditDeps, runId: string) {
+  if (deps.queue) {
+    await deps.queue.send('night_audit.run', { runId })
+    return
+  }
+  await runNightAudit(deps, runId).catch(() => undefined)
+}

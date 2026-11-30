@@ -1,7 +1,7 @@
 # 0006 · Business date moves only at night audit
 
 - **Date:** 2026-11-25
-- **Status:** accepted
+- **Status:** accepted; amended by [0036](0036-night-audit-freezes-a-day-close.md) for hotels not yet live (the business date follows the calendar until the first night audit), and for Stage 1's ledger step (a frozen day close; journals post from it in Stage 5)
 
 ## Context
 Hotels account by a business day, not the calendar. Guests arrive after midnight, the bar runs late, and the day's room charges must post exactly once.

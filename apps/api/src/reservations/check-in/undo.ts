@@ -17,6 +17,7 @@ import { recordAudit } from '../../audit/record.ts'
 import type { Database } from '../../db/client.ts'
 import { reservationChanges, reservations, stays } from '../../db/schema/reservations.ts'
 import { REVERSE_ONLY } from '../../guests/registration/messages.ts'
+import { requireNotClosing } from '../../night-audit/guard.ts'
 import { lockHotelRatesShared } from '../../rates/context.ts'
 import { setStatusInTx } from '../../rooms/status/set-status.ts'
 import { type Access, can, requireFeature } from '../../tenancy/access.ts'
@@ -84,6 +85,7 @@ async function backToConfirmed(
   const where = await stayHotel(tx, access, input.stayId)
   await lockHotelRatesShared(tx, where.propertyId)
   const hotel = await holdBookingHotel(tx, access, where.propertyId)
+  await requireNotClosing(tx, hotel)
   const loaded = await loadForChange(tx, access, where.reservationId, true)
   const stay = loaded.stays.find((s) => s.id === input.stayId)
   if (!stay) throw stayNotFound()

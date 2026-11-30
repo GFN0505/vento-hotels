@@ -83,6 +83,7 @@ const app = createApp({
   webOrigin: env.WEB_ORIGIN,
   limiter,
   allFeatures: env.VENTO_ALL_FEATURES,
+  nightAuditAnyTime: env.NIGHT_AUDIT_ANY_TIME,
   payments: { ...payments, queue: jobs?.queue },
   checkHealth: healthCheck({
     databaseUrl: env.DATABASE_URL,

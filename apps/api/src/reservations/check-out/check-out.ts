@@ -64,6 +64,7 @@ import {
 import { hotelView, stayView } from '../../folios/read.ts'
 import { postRoomNight, priceNights, totalOf, unpostedNights } from '../../folios/room-nights.ts'
 import { folioSummaries } from '../../folios/views.ts'
+import { requireNotClosing } from '../../night-audit/guard.ts'
 import { stillWaiting } from '../../paystack/errors.ts'
 import { waitingOnStay } from '../../paystack/request-views.ts'
 import { lockHotelRatesShared } from '../../rates/context.ts'
@@ -256,6 +257,7 @@ async function checkOutInTx(
   const now = new Date()
   let money = await holdStay(tx, access, input.stayId)
   const { hotel } = money
+  await requireNotClosing(tx, hotel)
   if (money.stay.status !== 'checked_in')
     throw stayNotOpen(`${guestNameOf(money.loaded)} isn't in house.`)
   await requireVersion(tx, money.loaded, input.version, money.stay.version, hotel.timeZone)

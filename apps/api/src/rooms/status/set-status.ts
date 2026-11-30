@@ -229,7 +229,7 @@ export async function setStatusInTx(
     businessDate: string
     roomId: string
     status: 'clean' | 'dirty'
-    source: 'room_move' | 'check_in_reversed' | 'check_out'
+    source: 'room_move' | 'check_in_reversed' | 'check_out' | 'back_in_service'
     causedBy: Record<string, unknown>
   },
 ): Promise<void> {

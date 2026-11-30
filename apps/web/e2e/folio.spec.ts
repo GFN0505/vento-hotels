@@ -13,6 +13,13 @@ async function signedIn(page: Page, who: string, domain: string) {
   await page.getByRole('heading', { name: /^Good/ }).waitFor()
 }
 
+// The folio's totals: Balance and its amount.
+const balance = (page: Page) =>
+  page
+    .getByRole('term')
+    .filter({ hasText: /^Balance$/ })
+    .locator('xpath=following-sibling::dd[1]')
+
 async function asanteFolio(page: Page) {
   await page.goto('/front-desk')
   await page.getByRole('tab', { name: /^Departures/ }).click()
@@ -29,13 +36,8 @@ test('posts a charge and undoes it, takes a POS payment, refuses an RRN used twi
   const domain = seedDemoGroup(`folio-${testInfo.project.name}`, PASSWORD)
   await signedIn(page, 'chiamaka', domain)
   await asanteFolio(page)
-  // His transfer is credit until the nights post at check-out: ₦14,500.00 is due then.
-  await expect(page.getByText('Credit ₦435,500.00').first()).toBeVisible()
-  await expect(
-    page.getByText(
-      /Plus 3 room nights to post at check-out ₦450,000\.00 · Due at check-out ₦14,500\.00/,
-    ),
-  ).toBeVisible()
+  // Last night's audit posted his nights (brick 13): ₦14,500.00 is left after his transfer.
+  await expect(balance(page)).toHaveText('₦14,500.00')
   await expect(page.getByText('Not confirmed').first()).toBeVisible()
 
   // Post charge: P, the price, Post.
@@ -48,8 +50,11 @@ test('posts a charge and undoes it, takes a POS payment, refuses an RRN used twi
   await expect(page.getByText(/^₦8,000\.00 posted to Room/)).toBeVisible()
   await page.getByRole('button', { name: 'Undo' }).first().click()
   await expect(page.getByText('Charge undone')).toBeVisible()
+  // Its toast sits over the folio's buttons on a phone until it goes (and waits while hovered).
+  await page.mouse.move(0, 0)
+  await expect(page.getByText('Charge undone')).toBeHidden({ timeout: 15_000 })
   // The folio reloads after the undo; take the payment once it shows the balance again.
-  await expect(page.getByText(/Due at check-out ₦14,500\.00/)).toBeVisible()
+  await expect(balance(page)).toHaveText('₦14,500.00')
 
   // Take payment: T, the RRN, Take.
   if (isMobile) await page.getByRole('button', { name: 'Take payment' }).first().click()
@@ -59,7 +64,7 @@ test('posts a charge and undoes it, takes a POS payment, refuses an RRN used twi
   await take.getByLabel('RRN').fill('412038877195')
   await take.getByRole('button', { name: 'Take ₦14,500.00 by POS' }).click()
   await expect(page.getByText(/^₦14,500\.00 taken · POS · Moniepoint · Desk 1$/)).toBeVisible()
-  await expect(page.getByText(/Due at check-out ₦0\.00/)).toBeVisible()
+  await expect(balance(page)).toHaveText('₦0.00')
 
   // The same RRN on Mrs Dubois' folio is refused with the booking it was used on.
   await page.goto('/front-desk')

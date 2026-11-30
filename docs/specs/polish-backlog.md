@@ -139,3 +139,13 @@ Polish-level review findings, batched for one "polish pass" brick near the end o
 - Walkthrough prices outside Acme still add taxes on top instead of all-in (decision 0032): the golden thread's POS and minibar amounts and `front-desk-morning.md`'s penalty figures.
 - Between 768 and 1024px the account list hides its ageing columns, and from 1024 to about 1440px the list and the invoices table scroll sideways inside their card.
 - No concurrency test yet for a settlement racing a company's invoice numbering edit (the lock order is consistent: the company row FOR NO KEY UPDATE, then the counter).
+
+## Night audit (brick 13)
+- `closeFolios` closes a day's settled folios in one update with the count and ids on `night_audit.completed`, but writes no audit event per folio.
+- A failed posting preview (taxes not set up) shows as a ₦0.00 preview instead of an error; the taxes check says why.
+- `aria-live` sits on the whole checks list and on every progress update; announce only changes that matter (a row clearing, the run completing or stopping).
+- The no-shows row's More menu has no keyboard handling beyond Tab (no arrow keys, Esc to close).
+- The shift sheet's "Close for {name}" is a hand-rolled link styled as a button (`shift-sheet.tsx`); use the shared Button as a link.
+- A hotel's first audit catches up every night since its stays were checked in, setup days included (the help says so); importing in-house stays at go-live (brick 17) should bring earlier nights as an opening balance instead.
+- The `night_audit.run` worker uses pg-boss's default `localConcurrency`; two hotels closing at once run one after the other on a worker. Set it once there are many hotels.
+- Done in the review fixes: Resume refuses an older version; the second-Run and folio reads filter by organization.

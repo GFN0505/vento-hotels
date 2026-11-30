@@ -19,6 +19,7 @@ import type {
   MatchingSummary,
   MemberView,
   MyShift,
+  NightAuditState,
   Page,
   Property,
   RateCalendar,
@@ -896,10 +897,13 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
         and direction = 'in' and reverses_id is null group by method, pos_terminal_id, reference
         having count(*) > 1`)
     expect(twice.rows).toEqual([])
-    // Room nights: only Mr Okeke's one and Mr Okonkwo's three (brick 12), posted at check-out.
+    // Room nights posted at check-out: only Mr Okeke's one and Mr Okonkwo's three (brick 12); every
+    // other night was posted by last night's audit, on its business date (brick 13).
     const nights = await t.db.execute<{ n: number }>(sql`
-      select count(*)::int as n from room_night_charges where organization_id = ${orgId}`)
-    expect(nights.rows[0]?.n).toBe(4)
+      select (select count(*) from room_night_charges where organization_id = ${orgId})
+        - (select coalesce(sum(nights_posted), 0) from night_audit_runs where organization_id = ${orgId})
+        as n`)
+    expect(Number(nights.rows[0]?.n)).toBe(4)
     // The void and the refund carry their exceptions.
     const exceptions = await t.db.execute<{ exception: string }>(sql`
       select after->>'exception' as exception from audit_events
@@ -923,7 +927,8 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     })
     const kalu = house.data.items.find((row) => row.guestName === 'Emeka Kalu')
     const kaluFolio = await t.rpc<FolioPage>(cookie, 'folios/get', { stayId: kalu?.stayId })
-    expect(kaluFolio.data.folios[0]?.balance).toBe('-38000.00')
+    // ₦38,000.00 credit before last night's audit posted his nights (brick 13).
+    expect(kaluFolio.data.folios[0]?.balance).toBe('382000.00')
     const held = await t.rpc<DepositsList>(cookie, 'deposits/list', { propertyId: vi })
     expect(held.data.items.find((row) => row.guestName === 'Kola Shittu')).toMatchObject({
       held: '33750.00',
@@ -946,10 +951,11 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     const D = calendarDateIn('Africa/Lagos')
     const matched = await t.db.execute<{ how: string; rule: string; guest: string }>(sql`
       select after->>'how' as how, after->>'rule' as rule, after->>'guestName' as guest from audit_events
-      where organization_id = ${orgId} and action = 'payment.matched' order by created_at`)
+      where organization_id = ${orgId} and action = 'payment.matched' order by after->>'guestName'`)
+    // Both matches can share a timestamp, so order by name.
     expect(matched.rows).toEqual([
-      { how: 'auto', rule: 'reference', guest: 'Mrs Ngozi Okafor' },
       { how: 'auto', rule: 'rrn', guest: 'Mr Kola Shittu' },
+      { how: 'auto', rule: 'reference', guest: 'Mrs Ngozi Okafor' },
     ])
     const kunle = await signInAs(`kunle@kora-${run}.example`)
     const tunde = await signInAs(`tunde@kora-${run}.example`)
@@ -1222,7 +1228,8 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     const prep = await t.rpc<CheckOutPrep>(chiamaka, 'checkOut/prepare', {
       stayId: ajibola?.stayId,
     })
-    expect(prep.data.nightsTotal).toBe('390000.00')
+    // His nights were posted to Folio B by last night's audit (brick 13): none left for check-out.
+    expect(prep.data.nightsTotal).toBe('0.00')
     expect(
       prep.data.folios.map((f) => [f.letter, f.balance, f.cityLedger?.available ?? null]),
     ).toEqual([
@@ -1288,5 +1295,40 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       sql`select net_total::text as net from provider_settlements where organization_id = ${orgId}`,
     )
     expect(settlements.rows).toEqual([{ net: '150000.00' }])
+  })
+
+  it('closed last night at every hotel; Kora Victoria Island has tonight’s checks to fix', async () => {
+    const orgId = (await seedDemo(t.db, options)).organizationId
+    const D = calendarDateIn('Africa/Lagos')
+    const D1 = addDays(D, -1)
+    const closes = await t.db.execute<{
+      name: string
+      by: string
+      balanced: boolean
+      status: string
+    }>(sql`
+      select p.name, c.closed_by_name as by, (c.figures->>'balanced')::boolean as balanced,
+        r.status::text as status
+      from day_closes c join properties p on p.id = c.property_id
+      join night_audit_runs r on r.id = c.run_id
+      where c.organization_id = ${orgId} and c.business_date = ${D1}::date order by p.name`)
+    expect(closes.rows).toHaveLength(4)
+    for (const row of closes.rows)
+      expect(row).toMatchObject({ balanced: true, status: 'completed' })
+    expect(closes.rows.find((r) => r.name === 'Kora Victoria Island')?.by).toBe('Ibrahim Musa')
+    const uncharged = await t.db.execute(sql`
+      select n.id from stay_nights n join stays s on s.id = n.stay_id
+      left join room_night_charges c on c.stay_night_id = n.id and c.reversal_posting_id is null
+      where s.organization_id = ${orgId} and s.status = 'checked_in' and n.date <= ${D1}::date
+        and c.id is null`)
+    expect(uncharged.rows).toEqual([])
+    const ibrahim = await signInAs(`ibrahim@kora-${run}.example`)
+    const vi = await viOf(ibrahim)
+    const state = await t.rpc<NightAuditState>(ibrahim, 'nightAudit/state', { propertyId: vi })
+    expect(state.data.hotel.businessDate).toBe(D)
+    expect(state.data.lastClose?.closedByName).toBe('Ibrahim Musa')
+    const blocks = state.data.checks.filter((c) => c.tone === 'block').map((c) => c.kind)
+    expect(blocks).toEqual(expect.arrayContaining(['departures', 'shifts']))
+    expect(state.data.arrivals.length).toBeGreaterThan(0)
   })
 })

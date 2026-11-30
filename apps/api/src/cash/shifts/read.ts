@@ -43,7 +43,7 @@ import {
 } from '../context.ts'
 import { terminalsAt } from '../drawers/service.ts'
 import { shiftNotFound } from '../errors.ts'
-import { findShift } from './load.ts'
+import { findShift, mayCloseFor } from './load.ts'
 import { myOpenShift } from './open.ts'
 import { toShiftView } from './views.ts'
 
@@ -206,6 +206,9 @@ export async function listShifts(
         cashDifference,
         closeApprover: approvals.approverName,
         handoverApprovalId: cashierShifts.handoverApprovalId,
+        memberId: cashierShifts.memberId,
+        closedByMemberId: cashierShifts.closedByMemberId,
+        closedByName: cashierShifts.closedByName,
       })
       .from(cashierShifts)
       .innerJoin(cashDrawers, eq(cashDrawers.id, cashierShifts.drawerId))
@@ -244,6 +247,8 @@ export async function listShifts(
         approvedBy:
           row.closeApprover ??
           (row.handoverApprovalId ? (handoverApprovers.get(row.handoverApprovalId) ?? null) : null),
+        closedByName:
+          row.closedByMemberId && row.closedByMemberId !== row.memberId ? row.closedByName : null,
         timeZone: hotel.timeZone,
       }
     }),
@@ -260,12 +265,14 @@ export async function getShift(
   requireShiftReader(access)
   const row = await findShift(db, access, input.id)
   // Someone else's shift, to a reader without `leakage.view`, looks like an unknown one.
-  if (!readsAll(access) && row.memberId !== access.memberId) throw shiftNotFound()
-  const hotel = await cashHotel(db, access, row.propertyId)
   const own = row.memberId === access.memberId
+  const closer = !own && mayCloseFor(access, row)
+  if (!readsAll(access) && !own && !closer) throw shiftNotFound()
+  const hotel = await cashHotel(db, access, row.propertyId)
   const shift = await toShiftView(db, row, {
     timeZone: hotel.timeZone,
-    limit: own ? varianceLimit(access) : null,
+    // The closer's own limit applies to someone else's shift (brick 13).
+    limit: own || closer ? varianceLimit(access) : null,
   })
   const approvalIds = [row.handoverApprovalId, row.closeApprovalId].filter((id): id is string =>
     Boolean(id),

@@ -53,6 +53,15 @@ import { listSetAside } from './matching/read-set-asides.ts'
 import { bringBack, setAsideLine, settlementOptions } from './matching/set-aside.ts'
 import { getMatchingSettings, updateMatchingSettings } from './matching/settings.ts'
 import { undoMatch, unmatch } from './matching/unmatch.ts'
+import { markNoShows } from './night-audit/no-shows.ts'
+import {
+  getClose,
+  groupState,
+  listCloses,
+  nightAuditState,
+  printClose,
+} from './night-audit/read.ts'
+import { resumeNightAudit, startNightAudit } from './night-audit/start.ts'
 import { noteOrganization } from './observability/request-context.ts'
 import { confirmTransfer } from './payments/confirm.ts'
 import { paymentOptions } from './payments/options.ts'
@@ -130,6 +139,8 @@ export type AppDeps = {
   allFeatures?: boolean
   // Paystack (brick 11b): providers, the webhook base URL, Demo Paystack, the job queue.
   payments: PaymentSettings
+  // NIGHT_AUDIT_ANY_TIME: night audit opens at any hour (development and browser tests only).
+  nightAuditAnyTime?: boolean
 }
 export type RequestContext = AppDeps & { headers: Headers; resHeaders?: Headers }
 
@@ -163,6 +174,14 @@ const inOrganization = authed.use(async ({ context, next }) => {
   if (!access) throw new ORPCError('FORBIDDEN', { message: "You don't have access to this" })
   noteOrganization(organizationId)
   return next({ context: { access } })
+})
+
+// What night audit needs from a request's context: the job queue (Paystack's settings carry it).
+const audit = (context: RequestContext) => ({
+  db: context.db,
+  queue: context.payments.queue,
+  email: context.email,
+  anyTime: context.nightAuditAnyTime ?? false,
 })
 
 // What the Paystack services need from a request's context.
@@ -678,6 +697,36 @@ export const router = base.router({
       ),
       restore: inOrganization.cash.drawers.restore.handler(({ context, input }) =>
         drawers.restoreDrawer(context.db, context.access, input),
+      ),
+    },
+  },
+  nightAudit: {
+    state: inOrganization.nightAudit.state.handler(({ context, input }) =>
+      nightAuditState(context.db, context.access, input, {
+        anyTime: context.nightAuditAnyTime ?? false,
+      }),
+    ),
+    groupState: inOrganization.nightAudit.groupState.handler(({ context }) =>
+      groupState(context.db, context.access),
+    ),
+    start: inOrganization.nightAudit.start.handler(({ context, input }) =>
+      startNightAudit(audit(context), context.access, input),
+    ),
+    resume: inOrganization.nightAudit.resume.handler(({ context, input }) =>
+      resumeNightAudit(audit(context), context.access, input),
+    ),
+    markNoShows: inOrganization.nightAudit.markNoShows.handler(({ context, input }) =>
+      markNoShows(context.db, context.access, input),
+    ),
+    closes: {
+      list: inOrganization.nightAudit.closes.list.handler(({ context, input }) =>
+        listCloses(context.db, context.access, input),
+      ),
+      get: inOrganization.nightAudit.closes.get.handler(({ context, input }) =>
+        getClose(context.db, context.access, input),
+      ),
+      print: inOrganization.nightAudit.closes.print.handler(({ context, input }) =>
+        printClose(context.db, context.access, input),
       ),
     },
   },

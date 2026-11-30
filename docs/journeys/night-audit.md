@@ -1,10 +1,10 @@
 # Night audit
 
 ## Who, goal, device, stage
-- **Who:** Ibrahim Musa, night auditor at Kora Victoria Island (a `front_desk` member allowed to run night audit at night; see Open questions). Tunde Bello approves a waiver from his phone. A finance member corrects a mistake the next morning.
-- **Goal:** close business date 25 Nov 2026 cleanly: every arrival, departure, bill and shift accounted for, room and tax charges posted, reports out, ledger posted, business date moved to 26 Nov.
+- **Who:** Ibrahim Musa, night auditor at Kora Victoria Island (a `front_desk` member; any `front_desk` member has the run-night-audit permission in Stage 1, and a roster check comes with HR). Tunde Bello approves a waiver from his phone. Kunle Ade (finance) corrects a mistake the next morning.
+- **Goal:** close business date 25 Nov 2026 cleanly: every arrival, departure, bill and shift accounted for, room and tax charges posted, the day's figures filed and balanced, business date moved to 26 Nov.
 - **Device:** front desk PC 2 at Kora Victoria Island. Tunde on his own phone (password + 2FA). Night housekeeping on a housekeeping phone.
-- **Stage:** 1 (front office). The 22:00 room check is stage 2, the open bill at the Pool bar is stage 3, ledger posting is stage 5 (see Open questions).
+- **Stage:** 1 (front office, brick 13). The 22:00 room check is stage 2, the open bill and outlet shift at the Pool bar are stage 3, ledger posting from the day closes is stage 5 (decision 0036).
 - **Screens:** 15 night audit wizard, 30 arrivals/departures/in-house, 5 reservation detail, 31 cancel/no-show dialog, 39 room checks and discrepancy alert, 34 cash (shift close), 11 POS (open bill), 35 report viewer, 20 owner's daily report, 29 approvals inbox, 36 sync queue, 28 audit log, 7 folio (correction).
 
 Calendar date is **Thu 26 Nov 2026**, 00:30. Business date is still **Wed 25 Nov 2026**; the top bar shows both ("Business date 25 Nov · Today 26 Nov"). Amounts marked * include tax lines from the seed's tax configuration.
@@ -17,68 +17,67 @@ Calendar date is **Thu 26 Nov 2026**, 00:30. Business date is still **Wed 25 Nov
    - *Behind the scenes:* audit events `member.signed_in`, `cashier_shift.opened`.
 
 2. **00:30 Open the night audit wizard.**
-   - *Does:* ⌘K → "Night audit".
-   - *Sees:* #15 with four pre-checks, each with a count and a fix link: Arrivals not checked in (2), Departures not checked out (1), Open POS bills (1, Pool bar), Shifts not closed (1, Pool bar). Calabash is already clear: Femi and Halima settled table 15 at 23:10 (see `waiter-dinner-service.md`). Also a fifth check: Room discrepancies unresolved (1, from the 22:00 room check). "Run audit" is disabled until all are green or explicitly handled.
-   - *Behind the scenes:* the checks are queries for business date 25 Nov. Audit event `night_audit.started` (Ibrahim, PC 2, 25 Nov).
+   - *Does:* **Night audit** in the sidebar (Front office) or ⌘K → "Night audit".
+   - *Sees:* #15 "Night audit · business date 25 Nov 2026", steps Checks · No-shows · Post room & tax · Reports · Roll business date. **Checks before posting**, each with a count and a fix link: rose "1 departure not checked out · 611" → **Check out or extend**; rose "1 cashier shift not closed · Desk 1 · Chiamaka Eze · open since 06:55" → **Close for Chiamaka**; amber "2 arrivals not checked in · decided in step 2"; amber "2 approvals waiting will expire when 25 Nov closes"; emerald "Taxes in force on 25 Nov" and "Your shift stays open through the audit · Desk 2 · shift 1". The aside previews what step 3 will post (85 rooms, room revenue before taxes, each tax, to guest and company folios). **Continue to no-shows** is disabled: "2 checks block the audit". From stage 3 an open POS bill (Pool bar, Femi) and an outlet shift join the checks; from stage 2, room discrepancies from the 22:00 room check. Calabash is already clear: Femi and Halima settled table 15 at 23:10 (see `waiter-dinner-service.md`).
+   - *Behind the scenes:* the checks are queries for business date 25 Nov, re-read every 10 seconds; opening the wizard writes nothing. It opens from 23:00 on the business date.
 
-3. **Arrival not checked in: mark no-show with the policy charge.**
-   - *Does:* opens reservation VI-2611-0391, Standard Queen, 25–27 Nov, guaranteed by a ₦147,000.00* transfer deposit (first night with tax lines). No call, no message. Clicks "Mark no-show".
-   - *Sees:* the dialog (#31, the cancel dialog's no-show variant, from ⋯ More → Mark no-show): "Policy: Best available: a no-show is charged the first night. Penalty First night · ₦147,000.00*. 2 nights released (25 and 26 Nov)." He clicks Mark no-show · ₦147,000.00 penalty.
+3. **Arrival not checked in: mark no-show with the policy charge (wizard step 2, No-shows).**
+   - *Does:* after the fixes in steps 5 and 7, **Continue to no-shows** lists both arrivals with their deposit and penalty. VI-2611-0391, Standard Queen, 25–27 Nov, guaranteed by a ₦147,000.00* transfer deposit (first night with tax lines). No call, no message. He clicks **Mark no-show** on its row, or **Mark 1 as no-show** for the rest once VI-2611-0405 is decided.
+   - *Sees:* the dialog (#31, the cancel dialog's no-show variant, opened from the row; **Mark 1 as no-show** asks one confirm instead, "Mark 1 arrival as no-show? VI-2611-0391 · Standard Queen · penalty ₦147,000.00, paid from the deposit. Every night is released."): "Policy: Best available: a no-show is charged the first night. Penalty First night · ₦147,000.00*. 2 nights released (25 and 26 Nov)." He clicks Mark no-show · ₦147,000.00 penalty.
    - *Behind the scenes:* one transaction: status `no_show`, penalty recorded to charge on business date 25 Nov, Standard Queen released for 25 and 26 Nov (locked rows). From brick 10 the penalty is posted with tax lines in the no-show transaction and paid from the deposit held; any credit left is on Deposits held for a refund or forfeit. Audit events `reservation.no_show`, `penalty.recorded`.
 
-4. **Arrival not checked in: waive with permission.**
-   - *Does:* opens VI-2611-0405, Deluxe King, 25–26 Nov, deposit ₦150,000.00*. The reservation note from 21:30 says the guest's Abuja flight was cancelled. Ibrahim can't waive penalties, so he ticks Waive the penalty, reason "Flight cancelled, guest called 21:30", Ask to waive, picks Tunde and taps "Mark no-show now and send the waiver to Tunde's inbox".
+4. **Arrival not checked in: waive with permission (wizard step 2).**
+   - *Does:* **Mark no-show** on VI-2611-0405's row, Deluxe King, 25–26 Nov, deposit ₦150,000.00*. The reservation note from 21:30 says the guest's Abuja flight was cancelled. Ibrahim can't waive penalties, so he ticks Waive the penalty, reason "Flight cancelled, guest called 21:30", Ask to waive, picks Tunde and taps "Mark no-show now and send the waiver to Tunde's inbox".
    - *Sees:* "Marked no-show · waiver sent to Tunde"; the Penalty card reads "Waiver asked of Tunde Bello · expires 01:08". At 00:41 Tunde approves from the approvals inbox (#29) on his phone with his PIN; the card turns to "Waived · Approved by Tunde Bello".
-   - *Behind the scenes:* the no-show and release happen at once; the waiver is applied when Tunde approves, in his transaction (decision 0028). Audit event `reservation.penalty_waived` with requester Ibrahim, approver Tunde and `exception: 'penalty_waived'`.
+   - *Behind the scenes:* the no-show and release happen at once; the waiver is applied when Tunde approves, in his transaction (decision 0028). Audit event `reservation.penalty_waived` with requester Ibrahim, approver Tunde and `exception: 'penalty_waived'`. When both are decided the step reads "Every arrival for 25 Nov is decided."
 
 5. **Departure not checked out.**
-   - *Does:* room 611 was due out 25 Nov with a late check-out to 18:00. The key is in the drop box and the folio balance is ₦0.00 (prepaid). Clicks "Check out" from the fix link.
+   - *Does:* room 611 was due out 25 Nov with a late check-out to 18:00. The key is in the drop box and the folio balance is ₦0.00 (prepaid). Clicks **Check out or extend** on the row; brick 10's check-out sheet opens over the wizard; **Check out**. (Had the guest stayed, **Extend** adds one night, which tonight's audit charges.)
    - *Sees:* "611 checked out. Room is vacant and dirty."
-   - *Behind the scenes:* `stay.checked_out` at 00:44 against business date 25 Nov; no room charge for 25 Nov is posted to that stay.
+   - *Behind the scenes:* `stay.checked_out` at 00:44 against business date 25 Nov; no room charge for 25 Nov is posted to that stay. The row turns emerald.
 
-6. **Open POS bill at the Pool bar.**
+6. **Open POS bill at the Pool bar (from stage 3).**
    - *Does:* sees "Pool bar · Table 2 · ₦31,200.00 · open since 23:15 · Femi". Femi is covering the bar's last orders. Ibrahim has no POS permissions, so he calls him. Femi asks the guest to sign and posts the bill to room 401 (in house, name checked).
    - *Sees:* the check refreshes to green on its own within seconds.
    - *Behind the scenes:* check status `posted_to_room`; charge lands on the room 401 guest folio with tax lines on business date 25 Nov. Audit event `pos_check.posted_to_room` (Femi, bar tablet, Pool bar).
 
-7. **Shift not closed at the Pool bar.**
-   - *Does:* sees the Pool bar's cashier shift (Femi, bar tablet) still open. Femi closes the bar, does his blind count at 00:52 and submits.
-   - *Sees:* "Pool bar · Femi · Closed · Variance ₦0.00". The shifts list also shows Halima's Calabash shift, closed at 22:45 with "₦1,000.00 short · Reason: change given twice on table 2", which counts as balanced because the variance has a reason.
-   - *Behind the scenes:* `cashier_shift.closed` with counted, expected and variance. Halima's variance is already an exception for the owner's daily report; a variance without a reason would keep this check red. (Closing someone else's shift, e.g. a cashier who went home, is deferred to brick 13; until then only the shift's own person closes it.)
+7. **Shift not closed: Chiamaka went home.**
+   - *Does:* Chiamaka Eze's shift 1 on Desk 1 has been open since 06:55; she left at 15:10 without closing it. Front desk can't close a colleague's shift (GM and finance only, owner 30 Nov 2026), so Ibrahim's row reads "Ask a GM or finance to close it, or Chiamaka to close her own." He calls Tunde, who opens Night audit at Kora Victoria Island and clicks **Close for Chiamaka**. Brick 9's close opens with the banner "Closing Chiamaka Eze's shift 1 · Desk 1 · counted by you" and first asks **Why is Chiamaka Eze not closing it?**: "Went home without closing". Tunde counts Desk 1 blind, submits, sees the expected figures, gives a reason for any difference (over his own ₦5,000.00 limit Tunde approves from his inbox), keeps the float and bags the rest.
+   - *Sees:* "Chiamaka Eze's shift 1 closed by you · balanced". The row turns emerald. Chiamaka will see "Closed by Ibrahim Musa at 00:58 · Went home without closing" on her My shift history. Ibrahim's own Desk 2 shift stays open through the audit.
+   - *Behind the scenes:* `cashier_shift.count_submitted` and `cashier_shift.closed` with `closedFor` (Chiamaka), the reason and `exception: 'shift_closed_for_other'`: every shift closed for someone else is an exception for the owner's daily report, with both names. The shift stays Chiamaka's; the difference is measured against Ibrahim's limit, and neither of them can approve it. *From stage 3:* the Pool bar's outlet shift (Femi, bar tablet) joins this check; Halima's Calabash shift, closed at 22:45 with "₦1,000.00 short · Reason: change given twice on table 2", counts as closed.
 
-8. **Room discrepancy from the 22:00 check.**
+8. **Room discrepancy from the 22:00 check (from stage 2).**
    - *Does:* opens the alert (#39): "Room 402 found vacant at 22:00; shown occupied since 24 Nov." Calls the room at 00:55; the guest answers. Resolves with reason "Guest out at check time, confirmed in room 00:55".
    - *Sees:* alert resolved, his name and the reason in the timeline.
    - *Behind the scenes:* audit event `room_discrepancy.resolved` (type `sleeper`, reason, resolver Ibrahim). It is listed as resolved in the owner's report.
 
-9. **01:00 Run audit: post room and tax charges.**
-   - *Does:* all checks green. Clicks "Run audit for 25 Nov 2026".
-   - *Sees:* progress "Posting room charges · 40 of 85". 85 occupied rooms, 1 out of order (503, AC fault), 119 available. Mr Mensah in 502: ₦180,000.00 (all-in) to the Acme folio (Folio B · Acme Energy Ltd, by the stay's routing Room nights) with the VAT, Lagos consumption tax and service charge inside it as lines. The Okoros in 302: ₦102,000.00 with the same tax lines on their own folio.
-   - *Behind the scenes:* a pg-boss job per step. Each room charge carries a unique key (one unreversed charge per stay night, decision 0033), so a retry never posts twice. *Until brick 13, room nights post at check-out; the audit then posts each night once through the same function.* Each night goes to the folio the stay's routing names (brick 12: `room_nights` or `everything` send room nights and their meal allocation to Folio B, the company folio for a stay billed to a corporate account). Settled folios, company folios included, close with the date. Tax lines stored with rate, base and amount from the configuration in force on 25 Nov. Day use in 304 counts in revenue but not in room nights.
+9. **01:00 Run night audit: post room and tax charges, file the day, roll the date.**
+   - *Does:* all checks green and every arrival decided. Step 3 repeats the preview with the company split; he clicks **Run night audit for 25 Nov**, reads "Close 25 Nov 2026 at Kora Victoria Island? Vento posts 85 room nights (₦15,300,000.00* with taxes) to their folios, files the day's figures and moves the business date to 26 Nov 2026. Charges can't be unposted afterwards; mistakes are corrected on a later date." and clicks **Run audit and close 25 Nov**. One run does posting, the day close and the roll.
+   - *Sees:* progress "Running night audit for 25 Nov 2026… Posting room charges · 40 of 85"; steps 3, 4 and 5 tick in turn. 85 occupied rooms, 1 out of order (503, AC fault), 119 available. Mr Mensah in 502: ₦180,000.00 (all-in) to the Acme folio (Folio B · Acme Energy Ltd, by the stay's routing Room nights) with the VAT, Lagos consumption tax and service charge inside it as lines. The Okoros in 302: ₦102,000.00 with the same tax lines on their own folio.
+   - *Behind the scenes:* `night_audit.started` (Ibrahim, PC 2, 25 Nov, the checks and preview), then one pg-boss job for the run, on the server. Each room charge carries a unique key (one unreversed charge per stay night, decision 0033), so a retry never posts twice; check-out posts only a night still uncharged, through the same function. Each night goes to the folio the stay's routing names (brick 12: `room_nights` or `everything` send room nights and their meal allocation to Folio B, the company folio for a stay billed to a corporate account). Settled folios, company folios included, close with the date. Tax lines stored with rate, base and amount from the configuration in force on 25 Nov. While it posts, check-ins, check-outs and arrivals for 25 Nov wait about a minute ("Night audit is closing 25 Nov. Check-ins and check-outs open again in a moment."); payments and charges carry on.
 
-10. **01:07 The internet goes down.**
+10. **01:00 The internet goes down just after he confirms.**
     - *Does:* nothing he can do on the server side. The offline banner appears.
-    - *Sees:* "Offline · Last update 01:07 · Posting room charges 52 of 85". The wizard's buttons are disabled with "Night audit needs a connection." He can still read the in-house list (marked "as of 01:07"), change room status, and take cash on his shift; those show "Saved on this device".
-    - *Behind the scenes:* the audit runs on the server, so posting continues while the hotel is offline. Nothing on PC 2 can start, skip or repeat a step offline. Rolling the business date and closing a shift are blocked offline.
+    - *Sees:* "Offline since 01:00 · Showing night audit as of 01:00. Running, resuming and closing shifts need a connection." with "Posting room charges · 52 of 85". Run, Resume, Mark no-show, Close for… and Print are disabled with "Night audit needs a connection." He can still read the in-house list (marked "as of 01:07"), change room status, and take cash on his shift; those show "Saved on this device".
+    - *Behind the scenes:* the audit runs on the server, so posting continues while the hotel is offline. Nothing on PC 2 can start, skip or repeat a step offline. Nothing is queued.
 
-11. **01:22 Back online.**
-    - *Does:* the banner clears; the wizard refreshes.
-    - *Sees:* "Room and tax charges posted · 85 of 85 · ₦13,515,000.00 room revenue before tax lines". If the server job had stopped, the step shows "Interrupted at 52 of 85 · Resume", and resuming posts only the 33 missing charges.
-    - *Behind the scenes:* commands queued on PC 2 (a cash payment at 01:12) sync with their idempotency keys and post to business date 25 Nov, because 25 Nov isn't closed yet.
+11. **01:06 Back online.**
+    - *Does:* the banner clears; the wizard refreshes to the server's state.
+    - *Sees:* "Night audit complete for 25 Nov 2026!" · **Business date is now 26 Nov 2026** · "Posted ₦15,300,000.00* room and tax to 85 folios · 1 no-show charged · 1 waived · closed 01:01 by Ibrahim Musa" (₦13,515,000.00 room revenue before taxes). If the server job had stopped, the page shows "Night audit stopped at 52 of 85 rooms. Nothing was charged twice." → **Resume** (anyone who can run the audit), and resuming posts only the 33 missing charges.
+    - *Behind the scenes:* a cash payment queued on PC 2 at 01:03 syncs with its idempotency key after 25 Nov closed, so it posts on 26 Nov with its device time kept and is flagged for the auditor.
 
-12. **Reports.**
-    - *Does:* waits for the reports step, opens the manager's flash in the report viewer (#35).
-    - *Sees:* manager's flash, revenue by department and payment method, cashier/shift reports (Chiamaka, Halima, Femi, Ibrahim), guest register with foreign nationals section (Mr Mensah), no-shows and cancellations (VI-2611-0391 charged, VI-2611-0405 waived), rate override and discount report (Okoro 15%, approved by Tunde), deposits held.
-    - *Behind the scenes:* reports are frozen as of the close of 25 Nov and stored, so reprints match.
+12. **Reports: the day close.**
+    - *Does:* on the done screen, **Print summary**.
+    - *Sees:* the figures card (Occupancy 71%, 85 of 119 available · ADR · RevPAR · Revenue · Payments by method) and the one-page A4 **night audit summary**: rooms, revenue by department before taxes, each tax and the service charge, payments and refunds by method, city ledger and deposits held, no-shows (VI-2611-0391 charged, VI-2611-0405 waived), shifts closed on 25 Nov with their differences, and "Brought forward · movement · carried forward" with "Balanced". No guest names on it. The report viewer (#35) with the manager's flash, guest register and the other reports is brick 15; they read this day close.
+    - *Behind the scenes:* the **day close** for 25 Nov is written once, insert-only, in the same transaction that moves the date, so reprints and later reports always match.
 
-13. **Ledger posting.**
-    - *Sees:* "Posted to Kora Hospitality Ltd ledger · balanced". Room, F&B and penalty revenue by department; VAT payable, Lagos consumption tax payable, service charge payable; guest ledger and city ledger.
-    - *Behind the scenes:* one journal per property per business date, debits equal credits or the step fails and the date doesn't roll.
+13. **Day's figures filed · balanced.**
+    - *Sees:* "Balanced" on the summary: for guest folios, deposits held and the city ledger, brought forward + the day's movement = carried forward.
+    - *Behind the scenes:* the reconciliation runs inside the roll; a mismatch fails it and the date doesn't move. The ledger itself (one balanced journal per company per day, Room, F&B and penalty revenue by department, VAT, Lagos consumption tax and service charge payable, guest and city ledger) is posted from the day closes in stage 5 (decision 0036).
 
-14. **01:31 Roll the business date.**
-    - *Does:* clicks "Close 25 Nov and start 26 Nov".
-    - *Sees:* "Business date is now 26 Nov 2026." The top bar updates on every device at Kora Victoria Island as they reconnect.
-    - *Behind the scenes:* business date moves forward once; running the audit again for 25 Nov returns "Already closed". Audit event `night_audit.completed`. The owner's daily report for each property is queued to send by WhatsApp and email (Kora Abuja and the other properties close their own dates separately).
+14. **01:01 The business date rolls (no separate click).**
+    - *Sees:* "Business date is now 26 Nov 2026." The top bar updates on every device at Kora Victoria Island within a minute, or as they reconnect.
+    - *Behind the scenes:* the roll is the run's last step, in one transaction under the hotel row lock: approvals asked on 25 Nov still waiting expire, settled folios close, 503 comes back in service as dirty when its out-of-order period ends, any scheduled company change applies, the day close is written, and the business date moves forward exactly one day. Running the audit again for 25 Nov returns "25 Nov 2026 was closed at 01:01 by Ibrahim Musa." Audit event `night_audit.completed`. The owner's daily report is queued from the close from brick 16 (Kora Abuja and the other hotels close their own dates separately).
 
 15. **09:15 next morning: a mistake found after audit.**
     - *Does:* Chiamaka notices the Okoro folio has the same ₦18,000.00 laundry charge twice on 25 Nov. She can't void it: 25 Nov is closed and she only voids her own postings on the same business date. She requests a correction with reason "Duplicate laundry posting".
@@ -86,11 +85,15 @@ Calendar date is **Thu 26 Nov 2026**, 00:30. Business date is still **Wed 25 Nov
     - *Behind the scenes:* the original posting stays; a negative posting points to it. The ledger gets a reversing entry dated 26 Nov. The 25 Nov reports are not changed; the correction appears in the 26 Nov owner's report as an exception.
 
 ## What can go wrong
-- **Audit started twice** (two PCs, double click): the second gets "Night audit for 25 Nov is already running (Ibrahim, PC 2)."
-- **Check can't be fixed** (bar still trading at 01:00): the wizard keeps "Run audit" disabled and says which item blocks it; see Open questions.
+- **Audit started twice** (two PCs, double click): one run; the second sees its progress and "Night audit for 25 Nov is already running (Ibrahim Musa, FD-VI-02)."
+- **Before 23:00:** the checks and preview are read-only with "Night audit for 25 Nov opens at 23:00." If nobody ran last night, it opens at once: "Business date 23 Nov is 3 days behind the calendar. Close 23 Nov first; each day closes in turn."
+- **Departure still in the room:** **Extend** adds 1 night on the row, which tonight's audit charges.
+- **Something changed after the checks** (a walk-in at 01:02): Run is refused, nothing is saved, and the wizard says what to decide.
+- **Check can't be fixed** (bar still trading at 01:00): the wizard keeps Run disabled and says which item blocks it (open POS bills from stage 3; see Open questions).
 - **Waiver not approved:** the no-show stands with the penalty to charge; Ibrahim or the day team can ask again from the Penalty card; once posted (brick 10), waiving it writes the reversal on the folio.
-- **Ledger doesn't balance:** "Ledger is out by ₦… on 25 Nov. Business date not moved." Finance is notified; front desk keeps working on 25 Nov.
+- **Day's figures don't reconcile:** "The day's figures don't reconcile (₦… on guest folios). Business date not moved. Finance has been told." The run is interrupted; front desk keeps working on 25 Nov.
 - **Power cut on the PC:** the server keeps going; Ibrahim reopens on any registered PC and the wizard shows where it is.
+- **Shift's person off sick or removed:** **Close for {name}** still works, with a reason.
 - **Offline postings for a closed date:** if a device syncs after 25 Nov is closed, its postings go to 26 Nov with the original time kept and are flagged for the auditor in #36.
 - **Tax rule changes at midnight:** charges for 25 Nov use the rule in force on 25 Nov, never the one effective 26 Nov.
 
@@ -101,25 +104,27 @@ Calendar date is **Thu 26 Nov 2026**, 00:30. Business date is still **Wed 25 Nov
 - Resume after a connection drop: no manual cleanup, no duplicate postings.
 
 ## Becomes tests
-`apps/web/e2e/journeys/night-audit.spec.ts`
-- "Run audit" stays disabled while any pre-check is red; each fix link opens the right record.
-- No-show posts the policy penalty with tax lines on business date 25 Nov, applies the deposit and releases future inventory.
+`apps/web/e2e/journeys/night-audit.spec.ts` (desktop and phone) and the API tests in `apps/api/src/night-audit/`
+- Run stays disabled while a check blocks; each fix link opens the right record; check out 611, **Close for Chiamaka** with a reason, waive one and bulk-mark one no-show, run, see progress and done, business date moves to 26 Nov.
+- No-show posts the policy penalty with tax lines on business date 25 Nov, applies the deposit and releases future inventory; the bulk action marks each stay in its own transaction and reports any that changed.
 - Waiver is refused for front desk alone; with GM approval no penalty posts and the audit event has requester and approver.
-- Open POS bill and unbalanced shift block the audit until closed; the variance requires a reason.
-- Unresolved room discrepancy blocks the audit; resolution needs a reason.
-- Room charges post once per stay per date: running the step twice, or killing the job mid-step and resuming, yields exactly 85 charges.
+- Closing someone else's shift needs `cashier_shift.close_other` and a reason, uses the closer's limit, never your own shift, and is an exception with both names.
+- Room charges post once per stay night: posting twice, killing the job mid-step and resuming, two workers, or a check-out racing the audit yields exactly 85 charges.
+- Refused before 23:00 (unless `NIGHT_AUDIT_ANY_TIME`, refused in production); check-ins and check-outs for 25 Nov refused with `NIGHT_AUDIT_RUNNING` while it posts, payments accepted.
 - Offline during the audit: wizard actions are disabled, server state completes, the device catches up on reconnect.
-- Ledger journal for 25 Nov balances for Kora Hospitality Ltd.
-- Business date becomes 26 Nov; a second audit for 25 Nov is refused; the owner's daily report job is queued.
-- After audit, front desk can't void a 25 Nov posting; finance can post a linked correction dated 26 Nov, and 25 Nov reports are unchanged.
+- The day close for 25 Nov is written once, reconciles (brought forward + movement = carried forward) and holds no guest personal data; a mismatch leaves the date unmoved. Stage 5: the ledger journal for 25 Nov balances for Kora Hospitality Ltd.
+- Business date becomes 26 Nov; a second audit for 25 Nov is refused; approvals of 25 Nov expire; settled folios close.
+- After audit, front desk can't void a 25 Nov posting; finance can post a linked correction dated 26 Nov, and the 25 Nov day close is unchanged.
+- **All hotels** shows Pick a hotel with each hotel's state.
+- Stage 2 and 3 (fixme): unresolved room discrepancy and open POS bill block the audit.
 
 ## Open questions
-- **Night auditor role:** settled in `docs/DOMAIN.md`: the night auditor is a `front_desk` member on the night shift with the run-night-audit permission. Still open: is "night shift" a roster shift, a time window, or a flag on the member?
+- **Night auditor role:** settled in `docs/DOMAIN.md`: any `front_desk` member has the run-night-audit permission in Stage 1; "(night)" describes who uses it, and a roster check comes with HR (Stage 6). The owner can remove it from the role in Permissions and limits.
 - **Remote approval:** DOMAIN says the approver signs in or enters their PIN on the same device; screen 29 allows approving from a phone. Is remote approval allowed for waivers at night? *Answer:* yes: the inbox is the same mechanism for any kind (Stage 1 brick 5); waivers use it from brick 6.
-- Should an open POS bill be allowed to **carry over** to the next business date when an outlet trades past audit, or must every bill close first?
-- Can someone close **another person's cashier shift** (e.g. a cashier who went home)? Who, and with what witness? Deferred to brick 13 (night audit), which defines the absent-cashier close; until then only the shift's own person closes it.
+- Should an open POS bill be allowed to **carry over** to the next business date when an outlet trades past audit, or must every bill close first? Stays open for stage 3.
+- Can someone close **another person's cashier shift** (e.g. a cashier who went home)? *Answer (brick 13):* yes, with `cashier_shift.close_other` (GM, finance and the owner; not front desk, owner 30 Nov 2026) and a reason; the closer counts blind under their own limit, the shift stays the cashier's, and every one is an exception in the owner's report.
 - Is a **waived no-show penalty** an exception in the owner's daily report? *Answer:* yes, "penalty waived" (Stage 1 brick 6), with requester, approver, amount and reason.
 - What time is the owner's daily report sent: as soon as audit finishes, or at a fixed morning time? With four properties, one message or one per property?
-- Room discrepancy checks, POS and the ledger are stages 2, 3 and 5, but night audit is stage 1. Which checks and steps does the stage 1 audit include?
-- The demo world has no named **finance** member for the correction. Add one to the seed?
-- Is "post room and tax charges" allowed to start automatically at a set time if no one runs the audit?
+- Room discrepancy checks, POS and the ledger are stages 2, 3 and 5, but night audit is stage 1. Which checks and steps does the stage 1 audit include? *Answer (brick 13):* departures not checked out, cashier shifts not closed, taxes, and arrivals decided in step 2; posting, the day close and the roll. Room discrepancies join in stage 2, open POS bills in stage 3, ledger posting from the day closes in stage 5.
+- The demo world has no named **finance** member for the correction. Add one to the seed? *Answer:* Kunle Ade (finance, group) is in the seed.
+- Is "post room and tax charges" allowed to start automatically at a set time if no one runs the audit? *Answer (owner, 30 Nov 2026):* no, manual only, opening from 23:00 hotel time with no time setting (decision 0036). If nobody runs it the date stays and the owner's report says so.

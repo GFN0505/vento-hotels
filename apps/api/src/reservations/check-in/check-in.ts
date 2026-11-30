@@ -23,6 +23,7 @@ import { captureRegistrations } from '../../guests/registration/capture.ts'
 import { idFingerprint } from '../../guests/registration/crypto.ts'
 import { CHECK_IN_ONLY } from '../../guests/registration/messages.ts'
 import { ruleSetFor } from '../../guests/registration/rules.ts'
+import { requireNotClosing } from '../../night-audit/guard.ts'
 import { type Access, can, requireFeature } from '../../tenancy/access.ts'
 import { stayHotel } from '../assign/assign.ts'
 import { roomTaken, stayNotFound } from '../assign/errors.ts'
@@ -405,6 +406,7 @@ async function checkInInTx(
   const where = await stayHotel(tx, access, input.stayId)
   // Step 2: the hotel; 2b: the reservation row.
   const hotel = await holdBookingHotel(tx, access, where.propertyId)
+  await requireNotClosing(tx, hotel)
   const loaded = await loadForChange(tx, access, where.reservationId, true)
   const stay = loaded.stays.find((s) => s.id === input.stayId)
   if (!stay) throw stayNotFound()

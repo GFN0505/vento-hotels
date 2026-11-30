@@ -47,10 +47,8 @@ async function openAjibolaCheckOut(page: Page, payMinibar: boolean): Promise<Loc
   await page.getByRole('tab', { name: /^Departures/ }).click()
   await page.getByRole('button', { name: 'Check out Kayode Ajibola' }).click()
   const sheet = page.getByRole('dialog', { name: /^Check out · Kayode Ajibola/ })
-  // The second time round (after a reversal) the nights are already on Folio B.
-  await expect(
-    sheet.getByText(payMinibar ? /3 nights to post/ : 'Every night is already posted.'),
-  ).toBeVisible()
+  // Last night's audit already posted his nights to Folio B (brick 13).
+  await expect(sheet.getByText('Every night is already posted.')).toBeVisible()
   if (payMinibar) {
     await sheet.getByRole('button', { name: 'Take payment' }).click()
     const take = page.getByRole('dialog', { name: 'Take payment · Folio A' })
@@ -118,7 +116,13 @@ test('checks Mr Ajibola out to Acme, reverses it the same day and the next invoi
     .getAttribute('href')
 
   const sheet = await openAjibolaCheckOut(page, true)
-  await expect(sheet.getByText(/to Folio B · Acme Energy Ltd/)).toBeVisible()
+  await expect(
+    sheet
+      .getByRole('listitem')
+      .filter({ hasText: 'Folio B · Acme Energy Ltd' })
+      .filter({ hasText: '₦390,000.00' })
+      .first(),
+  ).toBeVisible()
   await expect(sheet.getByRole('checkbox', { name: /^Settle to Acme Energy Ltd/ })).toBeChecked()
   await expect(
     sheet.getByText(

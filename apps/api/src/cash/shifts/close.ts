@@ -69,7 +69,7 @@ async function closeInTx(tx: Tx, access: Access, input: Input, now: Date): Promi
   const peek = await findShift(tx, access, input.shiftId)
   const hotel = await cashHotel(tx, access, peek.propertyId, { write: true, hold: true })
   const row = await lockShift(tx, access, input.shiftId)
-  requireOwn(access, row)
+  const forOther = requireOwn(access, row, input.closeOtherReason)
   if (row.closeIdempotencyKey === input.idempotencyKey) {
     if (!sameClose(row, input)) throw idempotencyConflict()
     return row
@@ -108,6 +108,10 @@ async function closeInTx(tx: Tx, access: Access, input: Input, now: Date): Promi
       timeZone: hotel.timeZone,
       now,
     })
+    // Closing for someone else: the shift's own person never signs its difference either.
+    if (forOther && approval.approverMemberId === row.memberId) {
+      throw overLimit(total, varianceLimit(access), true)
+    }
   }
   const [updated] = await tx
     .update(cashierShifts)
@@ -121,6 +125,13 @@ async function closeInTx(tx: Tx, access: Access, input: Input, now: Date): Promi
       dropNgn,
       dropBagNumber: toSafe ? (input.bagNumber ?? null) : null,
       closeIdempotencyKey: input.idempotencyKey,
+      ...(forOther
+        ? {
+            closedByMemberId: access.memberId,
+            closedByName: access.userName,
+            closeOtherReason: forOther,
+          }
+        : {}),
       version: row.version + 1,
       updatedAt: now,
     })
@@ -175,6 +186,17 @@ async function closeInTx(tx: Tx, access: Access, input: Input, now: Date): Promi
             stage: 'close',
             liveProperty: hotel.live,
             summary: formatMoney({ amount: total, currency: 'NGN' }),
+          }
+        : {}),
+      // Brick 13: closed for an absent cashier, always an exception (its own, beside any variance).
+      ...(forOther
+        ? {
+            closedFor: { memberId: row.memberId, name: row.memberName },
+            closeOtherReason: forOther,
+            // The variance stays readable (`stage`, `summary`); the exception names the close.
+            exception: 'shift_closed_for_other',
+            cashVariance: differs,
+            liveProperty: hotel.live,
           }
         : {}),
     },

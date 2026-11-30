@@ -3,13 +3,23 @@
 // and how, the float kept, the safe drop and bag; who, where and the business dates; the audit
 // trail. An open shift shows its float and "Counted blind at close", nothing else.
 import { useQuery } from '@tanstack/react-query'
-import { type ApprovedBy, clockAt, dec, SHIFT_STATUS_LABELS, type ShiftView } from '@vento/shared'
+import { Link } from '@tanstack/react-router'
+import {
+  type ApprovedBy,
+  clockAt,
+  dec,
+  firstNameOf,
+  SHIFT_STATUS_LABELS,
+  type ShiftView,
+} from '@vento/shared'
 import type { ReactNode } from 'react'
 import { LoadError } from '@/components/settings/load-states'
 import { Sheet } from '@/components/ui/sheet'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { orpc } from '@/lib/api'
 import { problemMessage } from '@/lib/errors'
+import { useMe } from '@/lib/me'
+import { useOnline } from '@/offline/connection'
 import {
   compareWords,
   dateLabel,
@@ -45,6 +55,14 @@ const how = (by: ApprovedBy, tz: string) =>
 export function ShiftSheet({ id, onClose }: { id: string; onClose: () => void }) {
   const detail = useQuery(orpc.cash.shifts.get.queryOptions({ input: { id } }))
   const shift = detail.data?.shift
+  const me = useMe()
+  const online = useOnline()
+  // Brick 13: an absent cashier's shift, closed by someone else with a reason.
+  const closeFor =
+    shift &&
+    shift.status !== 'closed' &&
+    me.can('cashier_shift.close_other') &&
+    shift.member.memberId !== me.data?.member.id
   return (
     <Sheet
       open
@@ -73,7 +91,25 @@ export function ShiftSheet({ id, onClose }: { id: string; onClose: () => void })
           <LoadError onRetry={() => detail.refetch()} retrying={detail.isFetching} />
         </div>
       ) : (
-        <Detail shift={shift} events={detail.data.events} />
+        <>
+          {closeFor ? (
+            <div className="mb-5 flex flex-wrap items-center gap-3 rounded-sm bg-surface-2 px-3 py-2.5">
+              <span className="grow text-text-2">{shift.member.name} isn't here to close it?</span>
+              {online ? (
+                <Link
+                  to="/cash/close-other"
+                  search={{ shift: shift.id }}
+                  className="inline-flex h-11 items-center rounded-sm border border-pri bg-pri px-4 font-medium text-white hover:bg-pri-hover lg:h-9"
+                >
+                  Close for {firstNameOf(shift.member.name)}
+                </Link>
+              ) : (
+                <span className="text-sm text-text-3">Closing a shift needs a connection.</span>
+              )}
+            </div>
+          ) : null}
+          <Detail shift={shift} events={detail.data.events} />
+        </>
       )}
     </Sheet>
   )
@@ -133,6 +169,12 @@ function Detail({
             <Fact label="Closed">
               {clockAt(shift.closedAt, tz)} · business date {dateLabel(shift.closedBusinessDate)}
             </Fact>
+            {shift.closedBy ? (
+              <Fact label="Closed for the cashier">
+                Closed by {shift.closedBy.name} at {clockAt(shift.closedAt, tz)} ·{' '}
+                {shift.closedBy.reason}
+              </Fact>
+            ) : null}
             {shift.closeReason ? <Fact label="Reason">{shift.closeReason}</Fact> : null}
             {shift.closeApproval ? (
               <Fact label="Approved by">{how(shift.closeApproval, tz)}</Fact>

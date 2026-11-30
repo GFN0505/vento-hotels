@@ -68,6 +68,12 @@ export const handoverChanged = (drawer: string, by: string | null, at: Date | nu
 export const notYourShift = (name: string) =>
   make('FORBIDDEN', 'NOT_YOUR_SHIFT', `Only ${name} can count and close this shift.`)
 
+export const ownShift = () =>
+  make('BAD_REQUEST', 'OWN_SHIFT', 'This is your shift. Close it from My shift.')
+
+export const closeOtherReasonRequired = (name: string) =>
+  make('BAD_REQUEST', 'CLOSE_OTHER_REASON_REQUIRED', `Add why ${name} isn't closing it.`)
+
 export const shiftNotOpen = () =>
   make('CONFLICT', 'SHIFT_NOT_OPEN', "This shift isn't open, so there's nothing to count.")
 

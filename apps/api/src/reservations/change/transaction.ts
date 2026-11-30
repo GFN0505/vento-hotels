@@ -8,6 +8,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import type { Database } from '../../db/client.ts'
 import { isUniqueViolation, violatedConstraint } from '../../db/errors.ts'
 import { penalties, reservationChanges, reservations } from '../../db/schema/reservations.ts'
+import { requireNotClosing } from '../../night-audit/guard.ts'
 import { lockHotelRatesShared } from '../../rates/context.ts'
 import { type Access, scopeToProperties } from '../../tenancy/access.ts'
 import { type BookingHotel, holdBookingHotel, type Reader, type Tx } from '../context.ts'
@@ -92,6 +93,13 @@ export async function inChangeTransaction(
       const propertyId = await reservationHotel(tx, access, request.reservationId)
       await lockHotelRatesShared(tx, propertyId)
       const hotel = await holdBookingHotel(tx, access, propertyId)
+      // Brick 13: a change to a booking with a night on or before the date night audit is closing
+      // waits for it (the reservation's first arrival is enough: later stays start after it).
+      const [first] = await tx
+        .select({ arrival: reservations.arrival })
+        .from(reservations)
+        .where(eq(reservations.id, request.reservationId))
+      await requireNotClosing(tx, hotel, Boolean(first && first.arrival <= hotel.businessDate))
       return work(tx, hotel)
     })
   } catch (error) {

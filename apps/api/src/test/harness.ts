@@ -65,6 +65,8 @@ export function createTestApp(
     webOrigin: WEB_ORIGIN,
     limiter,
     payments,
+    // Night audit opens at any hour here; its tests pass their own clock for the 23:00 rule.
+    nightAuditAnyTime: true,
   })
 
   async function call(

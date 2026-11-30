@@ -25,6 +25,7 @@ import { errorCode, isConnectionProblem, problemMessage } from '@/lib/errors'
 import { useOnline } from '@/offline/connection'
 import { ApprovalLine, CashApprovalPrompt, useCashApproval } from './approval-flow'
 import { amountOf, amountProblem } from './count-model'
+import type { ForOther } from './count-step'
 import {
   closeBadge,
   closeLabel,
@@ -46,9 +47,12 @@ export const CLOSE_NEEDS_CONNECTION = 'Closing a shift needs a connection.'
 export function CloseStep({
   shift,
   onClosed,
+  forOther,
 }: {
   shift: CountedShift
   onClosed: (shift: ShiftView) => void
+  // Closing another person's shift (brick 13): their name in the toast, the reason sent along.
+  forOther?: Omit<ForOther, 'backLabel'>
 }) {
   const online = useOnline()
   const client = useQueryClient()
@@ -96,12 +100,16 @@ export function CloseStep({
         ...(differs ? { reason: reason.trim() } : {}),
         ...(anythingToSafe ? { bagNumber: bag.trim() } : {}),
         ...(approvalId ? { approvalId } : {}),
+        ...(forOther ? { closeOtherReason: forOther.reason } : {}),
       }),
     onSuccess: async (closed) => {
+      const whose = forOther ? `${shift.member.name}'s shift` : 'Shift'
       toast.success(
-        closed.status === 'closed' && dec(closed.dropNgn).greaterThan(0) && closed.dropBagNumber
-          ? `Shift ${closed.number} closed · ${naira(closed.dropNgn)} to the safe in bag ${closed.dropBagNumber}`
-          : `Shift ${closed.number} closed${differs ? '' : ' · balanced'}`,
+        forOther
+          ? `${whose} ${closed.number} closed by you${differs ? '' : ' · balanced'}`
+          : closed.status === 'closed' && dec(closed.dropNgn).greaterThan(0) && closed.dropBagNumber
+            ? `Shift ${closed.number} closed · ${naira(closed.dropNgn)} to the safe in bag ${closed.dropBagNumber}`
+            : `Shift ${closed.number} closed${differs ? '' : ' · balanced'}`,
       )
       onClosed(closed)
       await client.invalidateQueries({ queryKey: orpc.cash.key() })
@@ -127,6 +135,7 @@ export function CloseStep({
   function submit(event?: FormEvent) {
     event?.preventDefault()
     if (!online || close.isPending) return
+    const reasonOk = forOther ? forOther.check() : true
     const found: typeof problems = {}
     if (differs && reason.trim().length < 5) found.reason = 'Add a reason for the difference.'
     const floatProblem = amountProblem(floatKept)
@@ -139,7 +148,7 @@ export function CloseStep({
       found.bagNumber = 'Enter the safe bag number.'
     }
     setProblems(found)
-    if (Object.keys(found).length > 0) {
+    if (!reasonOk || Object.keys(found).length > 0) {
       focusFirstProblem(formId)
       return
     }
@@ -168,6 +177,7 @@ export function CloseStep({
       />
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex min-w-0 flex-col gap-5">
+          {forOther?.top}
           <TakingsTable lines={shift.lines} openingFloat={shift.openingFloat} />
           {shift.lines[0]?.notes ? (
             <NoteCount

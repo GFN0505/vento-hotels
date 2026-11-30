@@ -9,6 +9,8 @@ import { expireApprovals } from '../approvals/expire.ts'
 import type { Database } from '../db/client.ts'
 import { purgePendingIdDocuments } from '../guests/registration/documents.ts'
 import { purgeImportFiles } from '../imports/read.ts'
+import { followCalendar } from '../night-audit/follow-calendar.ts'
+import { runNightAudit } from '../night-audit/job.ts'
 import { reportError } from '../observability/errors.ts'
 import { logger } from '../observability/log.ts'
 import { sweepRequests } from '../paystack/checks.ts'
@@ -30,6 +32,9 @@ export const JOB_DATA = {
   'paystack.event': z.object({ eventId: z.uuid() }),
   'paystack.requests.check': z.object({}),
   'paystack.settlements.sync': z.object({}),
+  // Brick 13: one night audit run (posting, then the roll); the pre-go-live business date.
+  'night_audit.run': z.object({ runId: z.uuid() }),
+  'night_audit.followCalendar': z.object({}),
 } as const
 
 export type JobName = keyof typeof JOB_DATA
@@ -77,6 +82,16 @@ const QUEUES: Record<JobName, Parameters<PgBoss['createQueue']>[1]> = {
     expireInSeconds: 15 * 60,
     deleteAfterSeconds: 7 * 24 * 60 * 60,
   },
+  // Retried 3 times from 10 seconds (10, 30, 90 with backoff); then the run is interrupted and a
+  // person resumes it. Idempotent: each pass posts only what's missing.
+  'night_audit.run': {
+    retryLimit: 3,
+    retryDelay: 10,
+    retryBackoff: true,
+    expireInSeconds: 10 * 60,
+    deleteAfterSeconds: 7 * 24 * 60 * 60,
+  },
+  'night_audit.followCalendar': { retryLimit: 0, expireInSeconds: 60, deleteAfterSeconds: 60 * 60 },
 }
 
 const HEARTBEAT_EVERY = '* * * * *'
@@ -88,6 +103,8 @@ const HEARTBEAT_STALE_MS = 3 * 60 * 1000
 const PAYSTACK_CHECK_EVERY = '* * * * *'
 // 05:00 UTC, 06:00 in Lagos.
 const PAYSTACK_SETTLEMENTS_AT = '0 5 * * *'
+// Hotels not yet live follow the calendar at 06:00 local time (decision 0036).
+const FOLLOW_CALENDAR_EVERY = '*/15 * * * *'
 
 export type Jobs = {
   queue: JobQueue
@@ -167,6 +184,24 @@ export async function startJobs(options: {
       const id = await boss.send(name, parsed)
       if (!id) throw new Error(`The ${name} job was not queued`)
     },
+  }
+  if (db) {
+    const deps = { db, queue, email: options.email }
+    await boss.work(
+      'night_audit.run',
+      { pollingIntervalSeconds: 1, includeMetadata: true },
+      async ([job]) => {
+        if (!job) return
+        const { runId } = JOB_DATA['night_audit.run'].parse(job.data)
+        // The run is interrupted only when pg-boss won't try again.
+        await runNightAudit(deps, runId, { final: job.retryCount >= job.retryLimit })
+      },
+    )
+    await boss.work('night_audit.followCalendar', async () => {
+      const moved = await followCalendar(db)
+      if (moved) logger.info({ moved }, 'Business dates followed the calendar')
+    })
+    await boss.schedule('night_audit.followCalendar', FOLLOW_CALENDAR_EVERY)
   }
   if (db && options.payments) {
     const deps: PaystackDeps = {

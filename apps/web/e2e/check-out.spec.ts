@@ -24,7 +24,8 @@ test('checks out with the transfer confirmed by a manager and a split-free POS p
   const started = Date.now()
   await page.getByRole('button', { name: 'Check out Kwame Asante' }).click()
   const sheet = page.getByRole('dialog', { name: /^Check out · Kwame Asante/ })
-  await expect(sheet.getByText(/3 nights to post/)).toBeVisible()
+  // Last night's audit already posted his nights (brick 13).
+  await expect(sheet.getByText('Every night is already posted.')).toBeVisible()
   await expect(sheet.getByText(/Not confirmed in the bank yet/)).toBeVisible()
   await expect(sheet.getByRole('button', { name: /^Check out Room/ })).toBeDisabled()
 

@@ -20,6 +20,7 @@ import type { Database } from '../../db/client.ts'
 import { isExclusionViolation, isUniqueViolation, violatedConstraint } from '../../db/errors.ts'
 import { reservationChanges, stays } from '../../db/schema/reservations.ts'
 import { rooms } from '../../db/schema/rooms.ts'
+import { requireNotClosing } from '../../night-audit/guard.ts'
 import { setStatusInTx } from '../../rooms/status/set-status.ts'
 import { type Access, can, requireFeature, scopeToProperties } from '../../tenancy/access.ts'
 import { hotelNotFound } from '../../tenancy/errors.ts'
@@ -144,6 +145,7 @@ async function assignInTx(
   const loaded = await loadForChange(tx, access, where.reservationId, true)
   const stay = loaded.stays.find((s) => s.id === input.stayId)
   if (!stay) throw stayNotFound()
+  await requireNotClosing(tx, hotel, stay.arrival <= hotel.businessDate)
   await requireVersion(tx, loaded, input.version, stay.version, hotel.timeZone)
   const problem = movableProblem(loaded, stay, hotel)
   if (problem) {
