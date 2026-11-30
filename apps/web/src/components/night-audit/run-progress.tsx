@@ -74,10 +74,15 @@ export function RunProgress({ run, canRun, online, resuming, onResume }: Props) 
           </Button>
           {online ? null : <span className="text-sm text-text-3">{NEEDS_CONNECTION}</span>}
         </div>
+      ) : p.interrupted ? (
+        <p className="text-sm text-text-3">
+          Night audit stopped. Ask a night auditor, GM or finance to resume it. The desk works as
+          usual meanwhile.
+        </p>
       ) : (
         <p className="text-sm text-text-3">
-          The desk can take payments and post charges meanwhile. Check-ins and check-outs wait a
-          moment.
+          The desk can take payments and post charges meanwhile. Check-ins and check-outs wait until
+          it has posted.
         </p>
       )}
     </Card>

@@ -7,7 +7,10 @@ import { CheckInSheet } from '@/components/front-desk/check-in-sheet'
 import { CheckOutSheet } from '@/components/front-desk/check-out-sheet'
 import { EndDialog } from '@/components/reservations/end-dialog'
 import { ModifyDialog } from '@/components/reservations/modify-dialog'
+import { Button } from '@/components/ui/button'
+import { Sheet } from '@/components/ui/sheet'
 import { orpc } from '@/lib/api'
+import { problemMessage } from '@/lib/errors'
 
 export type Fix =
   | { kind: 'check_out'; stayId: string }
@@ -55,7 +58,30 @@ function WithReservation({
   onClose: () => void
 }) {
   const detail = useQuery(orpc.reservations.get.queryOptions({ input: { id: fix.reservationId } }))
-  if (!detail.data) return null
+  // The fix opens at once: a skeleton while the reservation loads, an error with Try again.
+  if (!detail.data) {
+    return (
+      <Sheet open onClose={onClose} title="Reservation">
+        {detail.isError ? (
+          <div role="alert" className="flex flex-col items-start gap-3">
+            <p className="text-sm text-text-2">{problemMessage(detail.error)}</p>
+            <Button onClick={() => void detail.refetch()}>Try again</Button>
+          </div>
+        ) : (
+          <div
+            role="status"
+            aria-busy="true"
+            aria-label="Loading the reservation"
+            className="flex flex-col gap-3"
+          >
+            <span className="h-4 w-48 animate-pulse rounded-sm bg-surface-2" />
+            <span className="h-3 w-64 animate-pulse rounded-sm bg-surface-2" />
+            <span className="h-24 w-full animate-pulse rounded-sm bg-surface-2" />
+          </div>
+        )}
+      </Sheet>
+    )
+  }
   if (fix.kind === 'extend') {
     return <ModifyDialog detail={detail.data} departure={extendTo} onClose={onClose} />
   }

@@ -3,7 +3,12 @@
 // no-show" (their terms' penalties, no waivers; one confirm lists each). A row that fails keeps its
 // message; the rest are marked. Nothing is marked without someone pressing a button.
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { type AuditArrival, type NightAuditState, newId } from '@vento/shared'
+import {
+  type AuditArrival,
+  type MarkNoShowsResult,
+  type NightAuditState,
+  newId,
+} from '@vento/shared'
 import { CircleCheck } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -22,6 +27,8 @@ type Props = {
   onAction: (action: ArrivalAction, arrival: AuditArrival) => void
 }
 
+const CHUNK = 100
+
 const arrivals = (n: number) => (n === 1 ? '1 arrival' : `${n} arrivals`)
 
 export function NoShowsStep({ state, online, onAction }: Props) {
@@ -31,16 +38,26 @@ export function NoShowsStep({ state, online, onAction }: Props) {
   const [confirming, setConfirming] = useState(false)
   const [failures, setFailures] = useState<Record<string, string>>({})
   const [problem, setProblem] = useState<string>()
-  const key = useRef(newId())
+  // One key per chunk of 100 (the server takes up to 200 a request), kept when the connection drops
+  // so a resend replays the chunks already marked.
+  const keys = useRef<string[]>([])
   const mark = useMutation({
-    mutationFn: () =>
-      api.nightAudit.markNoShows({
-        idempotencyKey: key.current,
-        propertyId: state.hotel.id,
-        reservations: rows.map((a) => ({ reservationId: a.reservationId, version: a.version })),
-      }),
+    mutationFn: async () => {
+      const results: MarkNoShowsResult['results'] = []
+      for (let i = 0; i * CHUNK < rows.length; i++) {
+        keys.current[i] ??= newId()
+        const chunk = rows.slice(i * CHUNK, (i + 1) * CHUNK)
+        const done = await api.nightAudit.markNoShows({
+          idempotencyKey: keys.current[i] as string,
+          propertyId: state.hotel.id,
+          reservations: chunk.map((a) => ({ reservationId: a.reservationId, version: a.version })),
+        })
+        results.push(...done.results)
+      }
+      return { results }
+    },
     onSuccess: async ({ results }) => {
-      key.current = newId()
+      keys.current = []
       setConfirming(false)
       setProblem(undefined)
       const marked = results.filter((r) => r.marked).length
@@ -55,7 +72,7 @@ export function NoShowsStep({ state, online, onAction }: Props) {
       }
     },
     onError: (error) => {
-      if (!isConnectionProblem(error as { status?: number })) key.current = newId()
+      if (!isConnectionProblem(error as { status?: number })) keys.current = []
       setConfirming(false)
       setProblem(problemMessage(error))
     },

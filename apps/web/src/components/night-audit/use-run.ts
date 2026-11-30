@@ -17,6 +17,8 @@ const REFRESH = new Set([
   'NIGHT_AUDIT_ALREADY_CLOSED',
   'NIGHT_AUDIT_WRONG_DATE',
   'NIGHT_AUDIT_NOT_INTERRUPTED',
+  'NIGHT_AUDIT_STOPPED',
+  'NIGHT_AUDIT_CHANGED',
 ])
 
 export function useRun(state: NightAuditState | undefined, audit: Audit) {
