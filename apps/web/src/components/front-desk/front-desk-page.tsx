@@ -443,13 +443,23 @@ function HotelFrontDesk({ hotel }: { hotel: Property }) {
               aria-keyshortcuts={item.kbd}
               onClick={() => setTab(item.key)}
               className={cn(
-                'inline-flex h-11 items-center gap-1.5 rounded-[6px] px-3 font-medium text-text-2 lg:h-8',
-                tab === item.key && 'bg-surface text-text shadow-[0_1px_2px_rgba(16,24,40,0.08)]',
+                'inline-flex h-11 items-center gap-1.5 rounded-[6px] px-3 font-medium text-text-2 hover:text-text lg:h-8',
+                // The list you're on stands out in the brand colour, like a chosen Segmented option.
+                tab === item.key && 'bg-pri-soft text-pri-ink shadow-card ring-1 ring-pri-line',
               )}
             >
               {item.label}
-              <span className="num text-text-3">{tabCount(item.key) ?? ''}</span>
-              <kbd className="text-xs text-text-3 max-lg:hidden">{item.kbd}</kbd>
+              <span className={cn('num', tab === item.key ? 'text-pri-ink' : 'text-text-3')}>
+                {tabCount(item.key) ?? ''}
+              </span>
+              <kbd
+                className={cn(
+                  'text-xs max-lg:hidden',
+                  tab === item.key ? 'text-pri-ink' : 'text-text-3',
+                )}
+              >
+                {item.kbd}
+              </kbd>
             </button>
           ))}
         </div>

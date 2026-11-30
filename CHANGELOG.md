@@ -7,6 +7,8 @@ User-visible changes, newest first, written for customers. Format: [Keep a Chang
 - Rate plan prices now include taxes and service charge by default, as most Nigerian hotels quote them: type your all-in price list and that's what guests are quoted and billed. Every price says **incl. taxes and service charge**, and under each price in the rates screens **Before taxes** shows what's left once VAT, consumption tax and service charge are taken out. The booking summary, reservation and walk-in lead with the total and list what it includes. A plan priced before taxes is still one tick away (More options in the plan editor) and is marked **Excl. taxes** everywhere. Plans you already have keep their setting. The demo group's prices are now all-in.
 
 ### Fixed
+- On the check-out sheet, **Take payment** opens the payment window again; before, it closed the whole sheet. Closing the payment window, or pressing Esc in it, now leaves the check-out open.
+- The list you're on (Front desk's Arrivals, Departures and In house; a folio's A and B; Approvals; the tape chart's range) is now marked in the brand colour, so it's easy to see which one is open.
 - Room move to another room type now asks for a reason when that type is closed to arrival, closed or has a min stay on the stay's dates; before, the move couldn't be saved.
 - Text and spacing across the app were about a fifth smaller than designed; fields, checkboxes and buttons are now their intended size.
 - Emails now name the product: "Confirm your email for Vento Hotels" and "Reset your Vento Hotels password".

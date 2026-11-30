@@ -139,7 +139,7 @@ export function FolioHeader({
               className={cn(
                 'min-h-11 rounded-sm px-3 text-sm font-medium lg:min-h-8',
                 f.letter === data.letter
-                  ? 'bg-surface text-text shadow-[0_1px_2px_rgba(16,24,40,0.08)]'
+                  ? 'bg-pri-soft text-pri-ink shadow-card ring-1 ring-pri-line'
                   : 'text-text-2 hover:text-text',
               )}
             >

@@ -140,7 +140,8 @@ export function ApprovalsPage({
                 }
                 className={cn(
                   'num min-h-11 rounded-[5px] px-3 text-sm font-medium text-text-2 lg:min-h-8',
-                  view === segment.value && 'bg-surface text-text shadow-card',
+                  view === segment.value &&
+                    'bg-pri-soft text-pri-ink shadow-card ring-1 ring-pri-line',
                 )}
               >
                 {segment.label}

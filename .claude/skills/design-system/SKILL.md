@@ -22,7 +22,7 @@ The quality bar is Linear, Stripe Dashboard, Mercury and Mews: calm, fast, preci
 ## Tokens (defined in `apps/web/src/styles.css`, consumed via Tailwind)
 | Purpose | Token / class |
 |---|---|
-| Brand / primary action | `bg-primary text-primary-foreground` (brand `#7677FB`; primary button `#6364F0`, hover `#5354DE`; soft tint for selected states) |
+| Brand / primary action | `bg-primary text-primary-foreground` (brand `#7677FB`; primary button `#6364F0`, hover `#5354DE`; soft tint for selected states: a chosen tab or segmented option is `bg-pri-soft text-pri-ink shadow-card ring-1 ring-pri-line`, never only a white pill) |
 | Page background | `bg-background` (light `#F5F6F8`, dark `#0A0F1E`); surfaces light `#FFFFFF` / dark `#111729` |
 | Text | primary, secondary and tertiary text tokens (light `#101828` / `#475467` / `#667085`) |
 | Card / surface | `bg-card text-card-foreground border` |
