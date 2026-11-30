@@ -79,6 +79,19 @@ describe.skipIf(!url)('check-in needs the stay covered', () => {
         pin,
       },
     )
+  // Chiamaka signed in with her PIN on FD-VI-01 (a registered shared device).
+  const pinSession = async () => {
+    const response = await t.call('/api/auth/device/pin-sign-in', {
+      cookie: k.deviceCookie,
+      body: { memberId: k.frontDesk.memberId, pin: PINS.chiamaka },
+    })
+    const session =
+      response.headers
+        .getSetCookie()
+        .find((c) => c.startsWith('better-auth.session_token'))
+        ?.split(';')[0] ?? ''
+    return { ...k.frontDesk, cookie: `${session}; ${k.deviceCookie}` }
+  }
   const stayStatus = async (id: string) =>
     (await t.db.select({ status: stays.status }).from(stays).where(eq(stays.id, id)))[0]?.status
 
@@ -307,11 +320,23 @@ describe.skipIf(!url)('check-in needs the stay covered', () => {
     expect(asked.status).toBe(404)
   })
 
-  it('accepts an offline check-in that syncs not covered, and reports it', async () => {
+  it("refuses a body that only says it's offline; accepts a real outbox replay and reports it", async () => {
     const b = await arrival()
     const r = room()
-    const done = await checkInAs(b.stay, r, { source: 'offline' })
-    expect(done.status).toBe(200)
+    // A password session online, then a PIN session with a fresh time: held to the rule.
+    const online = await checkInAs(b.stay, r, { source: 'offline' })
+    expect(online.data.data?.code).toBe('NOT_COVERED')
+    const pin = await pinSession()
+    const fresh = await checkInAs(b.stay, r, { source: 'offline' }, pin)
+    expect(fresh.data.data?.code).toBe('NOT_COVERED')
+    // Made on FD-VI-01 ten minutes ago, sent now by the outbox.
+    const done = await checkInAs(
+      b.stay,
+      r,
+      { source: 'offline', occurredAt: new Date(Date.now() - 10 * 60_000).toISOString() },
+      await pinSession(),
+    )
+    expect(done.status, JSON.stringify(done.data)).toBe(200)
     const [event] = await auditFor(t, k.orgId, 'stay.not_covered', b.id)
     expect(event?.after).toMatchObject({
       cause: 'offline_sync',
@@ -383,7 +408,23 @@ describe.skipIf(!url)('check-in needs the stay covered', () => {
           { id: g.id, number: g.number, stay, detail },
           { departure: addDays(DAY, 2) },
         )
-        const extended = await modify(t, k.frontDesk.cookie, fields, { source: 'night_audit' })
+        // reservations.modify takes no audit source: a desk member can't ask for the fallback.
+        const crafted = await modify(t, k.frontDesk.cookie, fields, { source: 'night_audit' })
+        expect(crafted.status).toBe(400)
+        const plain = await modify(t, k.frontDesk.cookie, fields)
+        expect(plain.data.data?.code).toBe('NOT_COVERED')
+        // The audit's own Extend (nightAudit.extend) saves it and reports it.
+        const quoted = await rpc<{ changeHash: string }>(
+          t,
+          k.frontDesk.cookie,
+          'reservations/quoteChange',
+          fields,
+        )
+        const extended = await rpc(t, k.frontDesk.cookie, 'nightAudit/extend', {
+          idempotencyKey: newId(),
+          ...fields,
+          changeHash: quoted.data.changeHash,
+        })
         expect(extended.status, JSON.stringify(extended.data)).toBe(200)
         const [event] = await auditFor(t, k.orgId, 'stay.not_covered', g.id)
         expect(event?.after).toMatchObject({

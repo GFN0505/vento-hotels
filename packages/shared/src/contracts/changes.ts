@@ -83,9 +83,9 @@ export const modifyInputSchema = changeFieldsSchema
     approvalId: idSchema.optional(),
     // Waive a late-change penalty.
     waive: waiveInputSchema.optional(),
-    // Where it was made, for the audit trail. Night audit's Extend 1 night of a departure still in
-    // the room saves even when not covered (brick 13b's audited fallback).
-    source: z.enum(['dialog', 'tape_chart', 'night_audit']).default('dialog'),
+    // Where it was made, for the audit trail. (Night audit's Extend goes through nightAudit.extend,
+    // never a source a client can send.)
+    source: z.enum(['dialog', 'tape_chart']).default('dialog'),
     // Brick 13b: a change that raises an in-house stay's total and leaves an amount not covered.
     payLater: payLaterInputSchema.optional(),
   })

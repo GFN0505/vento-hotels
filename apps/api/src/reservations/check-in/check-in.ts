@@ -62,6 +62,19 @@ import { checkInProblem } from './rules.ts'
 export type CheckInFields = z.output<typeof checkInInputSchema>
 export type CheckInDeps = { db: Database; cardSecret?: string | undefined }
 
+// A replay from the outbox arrives late: two minutes covers a dropped request retried at once.
+export const OFFLINE_REPLAY_MS = 2 * 60 * 1000
+
+export function isOfflineReplay(
+  access: Pick<Access, 'deviceId'>,
+  input: Pick<CheckInFields, 'source' | 'occurredAt'>,
+  receivedAt: Date,
+): boolean {
+  if (input.source !== 'offline' || !access.deviceId) return false
+  const late = receivedAt.getTime() - new Date(input.occurredAt).getTime()
+  return late >= OFFLINE_REPLAY_MS
+}
+
 export function requireCheckIn(access: Access): void {
   requireFeature(access, 'front_desk')
   if (!can(access, 'stay.check_in')) throw noPermission(CHECK_IN_ONLY)
@@ -497,8 +510,11 @@ async function checkInInTx(
   // Brick 13b: the stay's folios (2d) and the company's account row (2e), before the rooms (3).
   const now = at ?? new Date()
   const cover = await stayCover(tx, access, hotel, stay, { lock: true, now })
-  // An offline check-in is accepted whatever the cover now (spec "Offline behaviour").
-  const offline = input.source === 'offline'
+  // An offline check-in is accepted whatever the cover now (spec "Offline behaviour"), but only a
+  // genuine replay: from a registered shared device (a PIN session, decision 0022, where the
+  // outbox runs) and made at least OFFLINE_REPLAY_MS before the server got it. A body that only
+  // says `source: 'offline'` is held to the rule like any other (decision 0037).
+  const offline = isOfflineReplay(access, input, now)
   const payLater =
     offline || history
       ? null

@@ -53,6 +53,7 @@ import { listSetAside } from './matching/read-set-asides.ts'
 import { bringBack, setAsideLine, settlementOptions } from './matching/set-aside.ts'
 import { getMatchingSettings, updateMatchingSettings } from './matching/settings.ts'
 import { undoMatch, unmatch } from './matching/unmatch.ts'
+import { extendAtAudit } from './night-audit/extend.ts'
 import { markNoShows } from './night-audit/no-shows.ts'
 import {
   getClose,
@@ -717,6 +718,11 @@ export const router = base.router({
     ),
     markNoShows: inOrganization.nightAudit.markNoShows.handler(({ context, input }) =>
       markNoShows(context.db, context.access, input),
+    ),
+    extend: inOrganization.nightAudit.extend.handler(({ context, input }) =>
+      extendAtAudit(context.db, context.access, input, {
+        anyTime: context.nightAuditAnyTime ?? false,
+      }),
     ),
     closes: {
       list: inOrganization.nightAudit.closes.list.handler(({ context, input }) =>

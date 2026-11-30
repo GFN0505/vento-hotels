@@ -131,14 +131,13 @@ export function ModifyDialog({ detail, onClose, departure: prefill, source }: Pr
       waive?: { reason: string; approvalId?: string }
       payLater?: PayLater
     }) =>
-      api.reservations.modify({
+      (source === 'night_audit' ? api.nightAudit.extend : api.reservations.modify)({
         idempotencyKey: key.current,
         ...fields,
         changeHash: q?.changeHash ?? '',
         ...(restrictionReason.trim() ? { restrictionReason: restrictionReason.trim() } : {}),
         ...(extra.approvalId ? { approvalId: extra.approvalId } : {}),
         ...(extra.waive ? { waive: extra.waive } : {}),
-        ...(source ? { source } : {}),
         ...(extra.payLater
           ? {
               payLater: {

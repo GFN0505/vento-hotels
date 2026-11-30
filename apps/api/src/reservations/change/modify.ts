@@ -203,6 +203,8 @@ export async function modifyInTx(
   hotel: BookingHotel,
   input: Input,
   hash: string,
+  // Night audit's Extend (nightAudit.extend only): saved and reported even when not covered.
+  auditExtendCall = false,
 ): Promise<ChangedReservation> {
   const now = new Date()
   const scope = { organizationId: access.organizationId, propertyId: hotel.id }
@@ -350,7 +352,7 @@ export async function modifyInTx(
     }
     const roomRef = room.after ? { id: room.after.id, number: room.after.number } : null
     // The night is already being slept: the audit is never blocked at 02:00.
-    const auditExtend = input.source === 'night_audit' && old.departure <= hotel.businessDate
+    const auditExtend = auditExtendCall && old.departure <= hotel.businessDate
     if (auditExtend) {
       if (!cover.figures.covered) {
         coverEvents.push(
@@ -607,6 +609,7 @@ export async function modifyReservation(
   db: ChangeDb,
   access: Access,
   input: ModifyInput,
+  options: { auditExtend?: boolean } = {},
 ): Promise<ChangedReservation> {
   const parsed = modifyInputSchema.parse(input)
   requireChange(access, parsed)
@@ -615,6 +618,6 @@ export async function modifyReservation(
     db,
     access,
     { idempotencyKey: parsed.idempotencyKey, reservationId: parsed.reservationId, hash },
-    (tx, hotel) => modifyInTx(tx, access, hotel, parsed, hash),
+    (tx, hotel) => modifyInTx(tx, access, hotel, parsed, hash, options.auditExtend ?? false),
   )
 }
