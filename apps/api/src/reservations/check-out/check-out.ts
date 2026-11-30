@@ -22,10 +22,11 @@ import {
   type IssuedInvoice,
   newId,
   nightsOf,
+  reservationStatusFrom,
   roomNightsLetter,
   toAmount,
 } from '@vento/shared'
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, ne, sql } from 'drizzle-orm'
 import type { z } from 'zod'
 import { recordAuditMany } from '../../audit/record.ts'
 import { afterIssue } from '../../city-ledger/einvoice.ts'
@@ -50,6 +51,7 @@ import {
   lockFolios,
   type MoneyDb,
   type MoneyStay,
+  ownFolios,
   type Reader,
   requireMoney,
   type Tx,
@@ -63,6 +65,7 @@ import {
 } from '../../folios/errors.ts'
 import { hotelView, stayView } from '../../folios/read.ts'
 import { postRoomNight, priceNights, totalOf, unpostedNights } from '../../folios/room-nights.ts'
+import { roomNightsFolio } from '../../folios/routed.ts'
 import { folioSummaries } from '../../folios/views.ts'
 import { requireNotClosing } from '../../night-audit/guard.ts'
 import { stillWaiting } from '../../paystack/errors.ts'
@@ -113,10 +116,20 @@ const dayList = (dates: readonly string[]) => {
 // What Folio B pays and the account the stay is billed to (brick 12).
 async function billingOf(db: Reader, stayId: string) {
   const [row] = await db
-    .select({ routing: stays.routing, billTo: stays.billToAccountId })
+    .select({
+      routing: stays.routing,
+      billTo: stays.billToAccountId,
+      masterFolio: reservations.masterFolio,
+    })
     .from(stays)
+    .innerJoin(reservations, eq(reservations.id, stays.reservationId))
     .where(eq(stays.id, stayId))
-  return { routing: row?.routing ?? 'none', billTo: row?.billTo ?? null }
+  return {
+    routing: row?.routing ?? 'none',
+    billTo: row?.billTo ?? null,
+    // A group room's routed nights go to the group's master folio (brick 14).
+    toMaster: Boolean(row?.masterFolio) && row?.routing !== 'none',
+  }
 }
 
 export async function prepareCheckOut(
@@ -137,14 +150,22 @@ export async function prepareCheckOut(
     stay.terms,
     await unpostedNights(db, stay.id, until),
   )
-  const rows = await db.select().from(folios).where(eq(folios.stayId, stay.id))
+  const rows = ownFolios(await db.select().from(folios).where(eq(folios.stayId, stay.id)))
   const summaries = await folioSummaries(db, rows)
   const nightsTotal = totalOf(priced)
   const billing = await billingOf(db, stay.id)
   const hasB = rows.some((r) => r.letter === 'B')
   // A stay billed to an account gets its company Folio B at check-out when nights go to it.
-  const companyToBe = !hasB && billing.billTo !== null && roomNightsLetter(billing.routing) === 'B'
-  const nightsTo = hasB || companyToBe ? roomNightsLetter(billing.routing) : 'A'
+  const companyToBe =
+    !billing.toMaster &&
+    !hasB &&
+    billing.billTo !== null &&
+    roomNightsLetter(billing.routing) === 'B'
+  const nightsTo = billing.toMaster
+    ? 'M'
+    : hasB || companyToBe
+      ? roomNightsLetter(billing.routing)
+      : 'A'
   const released = until < stay.departure ? nightsOf(until, stay.departure) : []
   let penalty: { amount: string; label: string } | null = null
   if (released.length) {
@@ -165,7 +186,7 @@ export async function prepareCheckOut(
   const showB = hasB || (companyToBe && priced.length > 0)
   const letters = ['A', ...(showB ? ['B'] : [])] as ('A' | 'B')[]
   // Penalties of a stay billed to an account follow it to Folio B (spec: routing).
-  const penaltyTo = billing.billTo && showB ? 'B' : 'A'
+  const penaltyTo = billing.toMaster ? 'M' : billing.billTo && showB ? 'B' : 'A'
   const account = billing.billTo
     ? await accountFor(db, access.organizationId, billing.billTo)
     : null
@@ -309,10 +330,9 @@ async function checkOutInTx(
     )
     money = await holdStay(tx, access, input.stayId)
   }
-  const locked = await lockFolios(tx, money.stay.id)
-  const target =
-    locked.find((f) => f.letter === nightsLetter) ?? locked.find((f) => f.letter === 'A')
-  if (!target) throw new Error('no folio A')
+  // The stay's own folios: a group's master folio on its first stay isn't settled by its check-out.
+  const locked = ownFolios(await lockFolios(tx, money.stay.id))
+  const target = await roomNightsFolio(tx, access, money, locked)
   const nights = await unpostedNights(tx, money.stay.id, until)
   const priced = await priceNights(
     tx,
@@ -386,15 +406,16 @@ async function checkOutInTx(
       updatedAt: now,
     })
     .where(eq(stays.id, money.stay.id))
-  const othersOut = money.loaded.stays
-    .filter((s) => s.id !== money.stay.id)
-    .every((s) => s.status === 'checked_out' || s.status === 'cancelled' || s.status === 'no_show')
-  if (othersOut) {
-    await tx
-      .update(reservations)
-      .set({ status: 'checked_out', updatedAt: now })
-      .where(eq(reservations.id, money.loaded.reservation.id))
-  }
+  // The reservation follows its rooms (a group's others may still be booked or in house).
+  await tx
+    .update(reservations)
+    .set({
+      status: reservationStatusFrom(
+        money.loaded.stays.map((s) => (s.id === money.stay.id ? 'checked_out' : s.status)),
+      ),
+      updatedAt: now,
+    })
+    .where(eq(reservations.id, money.loaded.reservation.id))
   await tx
     .update(folios)
     .set({
@@ -403,7 +424,7 @@ async function checkOutInTx(
       settledBusinessDate: hotel.businessDate,
       updatedAt: now,
     })
-    .where(and(eq(folios.stayId, money.stay.id), eq(folios.status, 'open')))
+    .where(and(eq(folios.stayId, money.stay.id), eq(folios.status, 'open'), ne(folios.letter, 'M')))
   const guestName = guestNameOf(money.loaded)
   const causedBy = { stayId: money.stay.id, reservationNumber: number, guestName }
   await setStatusInTx(tx, access, {

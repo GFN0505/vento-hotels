@@ -27,10 +27,27 @@ export function requireAllowed(
   loaded: Loaded,
   hotel: BookingHotel,
   action: 'modify' | 'cancel' | 'no_show',
+  // One room of a group (brick 14): its own status and arrival decide.
+  stayId?: string,
 ) {
-  const r = loaded.reservation
+  const one = stayId ? loaded.stays.find((s) => s.id === stayId) : undefined
+  if (stayId && !one) throw notChangeable('We couldn’t find that room in this booking.')
+  const r = one
+    ? { ...loaded.reservation, status: one.status, arrival: one.arrival }
+    : loaded.reservation
   const allowed = allowedActions(r.status, r.arrival, hotel.businessDate)
-  if (allowed.blocked === 'ended') throw notChangeable(endedMessage(loaded, hotel.timeZone))
+  if (allowed.blocked === 'ended') {
+    if (one) {
+      throw notChangeable(
+        one.status === 'no_show'
+          ? 'This room was marked no-show.'
+          : one.status === 'checked_out'
+            ? 'This guest has checked out.'
+            : 'This room was cancelled.',
+      )
+    }
+    throw notChangeable(endedMessage(loaded, hotel.timeZone))
+  }
   if (allowed.blocked === 'in_house') {
     // In house (brick 8): the departure can change (and the room, through Room move); the
     // booking can't be cancelled or marked no-show: leaving early is a check-out.
@@ -46,9 +63,19 @@ export function requireAllowed(
   if (!allowed[action]) throw arrivalPassed(r.arrival)
 }
 
-export function blockedMessage(loaded: Loaded, hotel: BookingHotel, mode: 'cancel' | 'no_show') {
+// The room a change is about, when its booking is a group (brick 14): group rooms are changed one by
+// one, by their own status and arrival; a single booking goes by the reservation's.
+export const groupRoom = (loaded: Loaded, stayId: string | undefined) =>
+  loaded.reservation.groupName ? stayId : undefined
+
+export function blockedMessage(
+  loaded: Loaded,
+  hotel: BookingHotel,
+  mode: 'cancel' | 'no_show',
+  stayId?: string,
+) {
   try {
-    requireAllowed(loaded, hotel, mode)
+    requireAllowed(loaded, hotel, mode, stayId)
     return null
   } catch (error) {
     return error instanceof Error ? error.message : 'Not allowed'

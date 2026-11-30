@@ -144,7 +144,10 @@ export async function refund(db: MoneyDb, access: Access, raw: RefundInput): Pro
       if (!folio) throw folioNotFound()
       // A checked-out stay's credit (a Paystack payment recorded after check-out, brick 11b) is
       // refunded from Deposits held although its folio is settled.
-      if (money.stay.status !== 'checked_out') requireOpenFolio(folio, hotel.timeZone)
+      // A group's master folio is open or settled on its own, whatever its first room did (brick 14).
+      if (folio.letter === 'M' || money.stay.status !== 'checked_out') {
+        requireOpenFolio(folio, hotel.timeZone)
+      }
       const balance = await balanceOf(tx, folio.id)
       const credit = dec(balance).negated()
       if (credit.lessThanOrEqualTo(0) || dec(input.amount).greaterThan(credit)) {

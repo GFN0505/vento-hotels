@@ -167,15 +167,17 @@ function Folio({
     p.payment && p.payment.direction === 'in' && !p.payment.voided ? [p.payment] : [],
   )
   const badge =
-    stay.status === 'checked_out'
-      ? { tone: 'slate' as const, text: 'Checked out' }
-      : stay.status === 'checked_in'
-        ? stay.departure <= data.hotel.businessDate
-          ? { tone: 'amber' as const, text: 'Due out today' }
-          : { tone: 'emerald' as const, text: 'In house' }
-        : stay.status === 'confirmed'
-          ? { tone: 'blue' as const, text: `Arrives ${formatRateDate(stay.arrival, false)}` }
-          : { tone: 'slate' as const, text: stay.status === 'no_show' ? 'No-show' : 'Cancelled' }
+    data.letter === 'M'
+      ? { tone: 'blue' as const, text: 'Group master folio' }
+      : stay.status === 'checked_out'
+        ? { tone: 'slate' as const, text: 'Checked out' }
+        : stay.status === 'checked_in'
+          ? stay.departure <= data.hotel.businessDate
+            ? { tone: 'amber' as const, text: 'Due out today' }
+            : { tone: 'emerald' as const, text: 'In house' }
+          : stay.status === 'confirmed'
+            ? { tone: 'blue' as const, text: `Arrives ${formatRateDate(stay.arrival, false)}` }
+            : { tone: 'slate' as const, text: stay.status === 'no_show' ? 'No-show' : 'Cancelled' }
 
   const refresh = () => void client.invalidateQueries({ queryKey: orpc.folios.key() })
   const unconfirmed = data.folios.flatMap((f) => f.unconfirmed)

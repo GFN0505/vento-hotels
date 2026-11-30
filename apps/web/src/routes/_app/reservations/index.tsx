@@ -46,7 +46,7 @@ function readSearch(search: Record<string, unknown>): ReservationsSearch {
     arrivalTo: date(search.arrivalTo),
     depositDue: search.depositDue === true || search.depositDue === 'true' ? true : undefined,
     page: Number.isInteger(page) && page > 1 ? page : undefined,
-    sheet: search.sheet === 'new' ? 'new' : undefined,
+    sheet: search.sheet === 'new' || search.sheet === 'group' ? search.sheet : undefined,
     approval:
       search.sheet === 'new' &&
       typeof search.approval === 'string' &&

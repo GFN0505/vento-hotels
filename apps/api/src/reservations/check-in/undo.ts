@@ -8,6 +8,7 @@
 import {
   newId,
   REVERSE_REASON_LABELS,
+  reservationStatusFrom,
   type reverseCheckInInputSchema,
   type undoCheckInInputSchema,
 } from '@vento/shared'
@@ -125,7 +126,12 @@ async function backToConfirmed(
     .where(eq(stays.id, stay.id))
   await tx
     .update(reservations)
-    .set({ status: 'confirmed', updatedAt: now })
+    .set({
+      status: reservationStatusFrom(
+        loaded.stays.map((s) => (s.id === stay.id ? 'confirmed' : s.status)),
+      ),
+      updatedAt: now,
+    })
     .where(eq(reservations.id, loaded.reservation.id))
   const walkIn = loaded.reservation.source === 'walk_in'
   // A walk-in made by mistake: its booking goes too (brick 6's cancel, no penalty: no guarantee),

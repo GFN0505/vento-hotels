@@ -30,7 +30,7 @@ import { quoteStay, requireStayDates } from '../../rates/quote.ts'
 import { stayHotel } from '../../reservations/assign/assign.ts'
 import { loadForChange, requireVersion, reservationHotel } from '../../reservations/change/load.ts'
 import { priceChange } from '../../reservations/change/price-change.ts'
-import { requireAllowed, requireChange } from '../../reservations/change/rules.ts'
+import { groupRoom, requireAllowed, requireChange } from '../../reservations/change/rules.ts'
 import { requireCheckIn } from '../../reservations/check-in/check-in.ts'
 import { notCheckable } from '../../reservations/check-in/errors.ts'
 import { checkInProblem } from '../../reservations/check-in/rules.ts'
@@ -229,7 +229,7 @@ export async function evaluatePayLater(
     const propertyId = await reservationHotel(db, access, target.change.reservationId)
     const hotel = await loadBookingHotel(db, access, propertyId)
     const loaded = await loadForChange(db, access, target.change.reservationId)
-    requireAllowed(loaded, hotel, 'modify')
+    requireAllowed(loaded, hotel, 'modify', groupRoom(loaded, target.change.stayId))
     const stay = loaded.stays.find((s) => s.id === target.change.stayId)
     if (!stay) throw new ORPCError('NOT_FOUND', { message: "We couldn't find that stay" })
     await requireVersion(db, loaded, target.change.version, stay.version, hotel.timeZone)

@@ -240,7 +240,7 @@ export async function createPaymentRequest(
     { key: input.idempotencyKey, kind: 'paystack_request', hash: hashOf(input) },
     async (tx) => {
       const money = await holdStay(tx, access, input.stayId)
-      requireOpenStay(money)
+      requireOpenStay(money, input.letter)
       const id = await requestInTx(tx, access, money, input.letter, {
         id: input.id,
         kind: input.kind,

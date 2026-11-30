@@ -154,3 +154,9 @@ Polish-level review findings, batched for one "polish pass" brick near the end o
 - The Stay covered block's "N min left" on a waiting Paystack request is worked out at render and doesn't tick (`stay-cover.tsx`); refresh it each minute.
 - The offline "As of the last load" line isn't in a live region; announce it when the sheet goes offline.
 - Arrivals can show the company's name (emerald) while its credit is used up: the list doesn't check credit, the sheet does (`front-desk-page.tsx`). Show "Acme Energy · credit checked at check-in" or read the credit in the batched list.
+
+## Group reservations (brick 14)
+- Night audit's preview: a master folio without a corporate account is counted under "to guest folios"; give it its own line ("to group master folios").
+- Check-out sheet for a group room: say "n nights to the Ibekwe–Okoli wedding master folio" instead of listing the nights without a folio.
+- Check-in sheet: name the master folio in the cover block ("Covered by the master folio · ₦336,000.00").
+- Group page: a per-room Change dates (Modify) and Room move from the rooming list row.

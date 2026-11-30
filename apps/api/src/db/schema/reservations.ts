@@ -6,6 +6,7 @@
 import { sql } from 'drizzle-orm'
 import {
   type AnyPgColumn,
+  boolean,
   char,
   check,
   foreignKey,
@@ -84,6 +85,8 @@ export const reservationChangeKindEnum = pgEnum('reservation_change_kind', [
   'waive',
   // Assign, move or unassign a room within the stay's type (brick 7).
   'room',
+  // Names added to a group's rooms (brick 14).
+  'name',
   // Check in, its Undo and a GM's reversal (brick 8).
   'check_in',
   'check_in_undo',
@@ -204,6 +207,10 @@ export const reservations = pgTable(
     // First arrival and last departure of its stays.
     arrival: calendarDate().notNull(),
     departure: calendarDate().notNull(),
+    // Brick 14: a group booking's name, and whether its routed charges go to its master folio
+    // (Folio M of its first stay, decision 0038).
+    groupName: text(),
+    masterFolio: boolean().notNull().default(false),
     idempotencyKey: uuid().notNull(),
     // A hash of the request, so a reused key with a different booking is refused.
     requestHash: text().notNull(),
@@ -252,6 +259,11 @@ export const reservations = pgTable(
       sql`(${t.status} in ('cancelled', 'no_show')) = (${t.endedAt} is not null)`,
     ),
     check(
+      'reservations_group_name',
+      sql`${t.groupName} is null or char_length(${t.groupName}) between 2 and 60`,
+    ),
+    check('reservations_master_folio', sql`not ${t.masterFolio} or ${t.groupName} is not null`),
+    check(
       'reservations_end_text_length',
       sql`(${t.endReasonText} is null or char_length(${t.endReasonText}) <= 200) and (${t.endNote} is null or char_length(${t.endNote}) <= 500)`,
     ),
@@ -266,6 +278,9 @@ export const stays = pgTable(
     propertyId: propertyId(),
     reservationId: uuid().notNull(),
     guestId: uuid().notNull(),
+    // Brick 14: a group room booked before its guest is known. `guestId` is then the group's
+    // contact, never shown as the room's guest ("Name to come"); it can't be checked in.
+    nameToCome: boolean().notNull().default(false),
     roomTypeId: uuid().notNull(),
     ratePlanId: uuid().notNull(),
     ratePlanVersion: integer().notNull(),

@@ -148,7 +148,18 @@ export function HotelAudit({ hotel, search, onSearch }: Props) {
                   setFix(
                     action === 'check_in'
                       ? { kind: 'check_in', stayId: a.stayId }
-                      : { kind: action, reservationId: a.reservationId },
+                      : {
+                          kind: action,
+                          reservationId: a.reservationId,
+                          ...(a.group
+                            ? {
+                                room: {
+                                  stayId: a.stayId,
+                                  label: `${a.roomTypeName} · ${a.guestName}`,
+                                },
+                              }
+                            : {}),
+                        },
                   )
                 }
               />

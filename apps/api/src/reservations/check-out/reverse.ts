@@ -5,7 +5,7 @@
 // its invoice voided (it keeps its number) and its city ledger payment reversed on the folio. Lock
 // order: the hotel (2), the reservation (2b), the folios (2d), the corporate account (2e), the room (3).
 import type { FolioStay } from '@vento/shared'
-import { newId } from '@vento/shared'
+import { newId, reservationStatusFrom } from '@vento/shared'
 import { and, eq, gte, isNull, ne, sql } from 'drizzle-orm'
 import { recordAudit } from '../../audit/record.ts'
 import { activeInvoiceOf, voidInvoice } from '../../city-ledger/invoices.ts'
@@ -21,6 +21,8 @@ import {
   lockFolios,
   type MoneyDb,
   type MoneyStay,
+  masterFolioOf,
+  ownFolios,
   requireMoney,
   type Tx,
 } from '../../folios/context.ts'
@@ -55,7 +57,17 @@ export async function reverseCheckOut(
         throw stayNotOpen(`${guest} isn't checked out.`)
       if (stay.checkedOutBusinessDate !== hotel.businessDate) throw reverseNotSameDay()
       if (stay.checkedOutByMemberId === access.memberId) throw selfReverse(guest)
-      const locked = await lockFolios(tx, stay.id)
+      // The stay's own folios (a group's master folio on its first stay isn't this check-out's).
+      const locked = ownFolios(await lockFolios(tx, stay.id))
+      // Back in house means nights to post to the group's master folio: it must still be open.
+      if (money.loaded.reservation.masterFolio && stay.routing !== 'none') {
+        const master = await masterFolioOf(tx, money.loaded.reservation.id)
+        if (master && master.status !== 'open') {
+          throw stayNotOpen(
+            "The group's master folio is settled, so this check-out can't be reversed. Book the guest again.",
+          )
+        }
+      }
       const invoices = await activeInvoiceOf(
         tx,
         locked.map((f) => f.id),
@@ -117,12 +129,19 @@ export async function reverseCheckOut(
         .where(eq(stays.id, stay.id))
       await tx
         .update(reservations)
-        .set({ status: 'checked_in', updatedAt: now })
+        .set({
+          status: reservationStatusFrom(
+            money.loaded.stays.map((s) => (s.id === stay.id ? 'checked_in' : s.status)),
+          ),
+          updatedAt: now,
+        })
         .where(eq(reservations.id, money.loaded.reservation.id))
       await tx
         .update(folios)
         .set({ status: 'open', settledAt: null, settledBusinessDate: null, updatedAt: now })
-        .where(and(eq(folios.stayId, stay.id), eq(folios.status, 'settled')))
+        .where(
+          and(eq(folios.stayId, stay.id), eq(folios.status, 'settled'), ne(folios.letter, 'M')),
+        )
       await tx.insert(reservationChanges).values({
         organizationId: access.organizationId,
         propertyId: hotel.id,

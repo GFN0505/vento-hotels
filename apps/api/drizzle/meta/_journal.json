@@ -218,6 +218,13 @@
       "when": 1796055989087,
       "tag": "0030_stay_covered",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796076673993,
+      "tag": "0031_group_reservations",
+      "breakpoints": true
     }
   ]
 }

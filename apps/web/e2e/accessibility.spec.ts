@@ -652,6 +652,40 @@ for (const theme of ['light', 'dark'] as const) {
       await context.close()
     })
 
+    test('groups: a group with its rooming list, Add names with a pasted list, the master folio and New group booking have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(`a11y-group-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
+      await signIn(page, `chiamaka@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/reservations?view=all&q=ibekwe')
+      await page
+        .getByRole('link', { name: /Ibekwe–Okoli wedding/ })
+        .first()
+        .click()
+      await page.getByRole('heading', { name: 'Ibekwe–Okoli wedding', level: 1 }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: 'Add names' }).click()
+      await page
+        .getByRole('dialog', { name: 'Add names · rooming list' })
+        .getByLabel('The list')
+        .fill('Halima Garba, 0803 555 0201, Deluxe King\nOscar Mbeki')
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
+      await page.getByRole('link', { name: 'Open master folio' }).click()
+      await page.getByRole('heading', { name: 'Ibekwe–Okoli wedding', level: 1 }).waitFor()
+      await expectAccessible(page)
+      await page.goto('/reservations?sheet=group')
+      await page
+        .getByRole('dialog', { name: 'New group booking' })
+        .getByText(/ left/)
+        .first()
+        .waitFor()
+      await expectAccessible(page)
+    })
+
     test('folios: a folio with Folio B and voids shown, Post charge, Take payment with foreign cash, the check-out sheet with the transfer blocker, and Deposits held have no accessibility problems', async ({
       page,
     }, testInfo) => {

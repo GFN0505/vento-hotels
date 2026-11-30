@@ -14,7 +14,8 @@ export type ReservationsSearch = {
   arrivalTo?: string | undefined
   depositDue?: boolean | undefined
   page?: number | undefined
-  sheet?: 'new' | undefined
+  // 'group': New group booking (brick 14).
+  sheet?: 'new' | 'group' | undefined
   // With the sheet: the approval request whose booking reopens at Review ("Continue booking").
   approval?: string | undefined
 }

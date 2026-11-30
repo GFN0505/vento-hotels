@@ -15,6 +15,7 @@ type Row = {
   reservation_id: string
   number: string
   first_name: string
+  group_label: string | null
   last_name: string
   arrival: string
   status: 'confirmed' | 'cancelled' | 'no_show' | 'checked_out'
@@ -55,21 +56,29 @@ export async function listDeposits(
   // is needed; paged, counted and summed in SQL.
   const held = sql`
     with held as (
-      select f.id as folio_id, f.stay_id, f.reservation_id, s.status::text as status, s.arrival,
+      -- A group's master folio (brick 14) follows the group, not its first room.
+      select f.id as folio_id, f.stay_id, f.reservation_id,
+        case when f.letter = 'M' then mr.status::text else s.status::text end as status,
+        case when f.letter = 'M' then mr.arrival else s.arrival end as arrival,
         -coalesce((select sum(p.gross) from folio_postings p where p.folio_id = f.id), 0) as held,
         greatest(0, ${hotel.businessDate}::date - (select min(p.business_date) from payments p
           where p.folio_id = f.id and p.direction = 'in')) as age
       from folios f
       join stays s on s.id = f.stay_id
+      join reservations mr on mr.id = f.reservation_id
       where f.organization_id = ${access.organizationId}::uuid and f.property_id = ${hotel.id}::uuid
-        and ((s.status in ('confirmed', 'cancelled', 'no_show') and f.status = 'open')
+        and ((case when f.letter = 'M' then mr.status::text else s.status::text end
+              in ('confirmed', 'cancelled', 'no_show') and f.status = 'open')
           -- Brick 11b: a Paystack payment recorded after check-out leaves credit to decide on.
-          or s.status = 'checked_out')
+          or (case when f.letter = 'M' then mr.status::text else s.status::text end) = 'checked_out')
     ), credit as (select * from held where held > 0)`
   const segment = input.segment === 'decision' ? sql`where c.status <> 'confirmed'` : sql``
   const [page, counted, totals] = await Promise.all([
     db.execute<Row>(sql`${held}
       select c.folio_id, c.stay_id, c.reservation_id, r.number, g.first_name, g.last_name,
+        case when exists (select 1 from folios mf where mf.id = c.folio_id and mf.letter = 'M')
+          then r.group_name || ' · master folio'
+          when s.name_to_come then r.group_name || ' · name to come' end as group_label,
         c.arrival::text as arrival, c.status, r.ended_on_business_date::text as ended_on,
         c.held::numeric(14,2)::text as held, coalesce(c.age, 0)::int as age,
         (select case when p.method = 'paystack' then 'paystack_' || p.provider_channel else p.method::text end
@@ -103,7 +112,7 @@ export async function listDeposits(
     stayId: row.stay_id,
     reservationId: row.reservation_id,
     number: row.number,
-    guestName: `${row.first_name} ${row.last_name}`,
+    guestName: row.group_label ?? `${row.first_name} ${row.last_name}`,
     arrival: row.arrival,
     status: row.status,
     endedOn: row.ended_on,

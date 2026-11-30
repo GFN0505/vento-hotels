@@ -25,6 +25,7 @@ import type { Reader, Tx } from '../../folios/context.ts'
 import { priceNights, totalOf, unpostedNights } from '../../folios/room-nights.ts'
 import type { Access } from '../../tenancy/access.ts'
 import type { NightRow, StoredTerms } from '../change/load.ts'
+import { masterCover } from './master.ts'
 import { paymentsOf } from './payments.ts'
 
 export type CoverStay = {
@@ -33,6 +34,8 @@ export type CoverStay = {
   terms: unknown
   routing: 'none' | 'room_nights' | 'everything'
   billToAccountId: string | null
+  // A group room routes to its group's master folio when the reservation has one (brick 14).
+  reservationId?: string
 }
 
 export type StayCover = {
@@ -40,6 +43,8 @@ export type StayCover = {
   view: CoverView
   unconfirmedTransfers: string
   company: { accountId: string; name: string; amount: string } | null
+  // Brick 14: what the group's master folio covers of this room's routed nights.
+  master: { folioId: string; name: string; amount: string } | null
 }
 
 export type PlannedNight = Pick<NightRow, 'date' | 'soldPrice' | 'extraAdult' | 'mealAllocation'>
@@ -155,7 +160,14 @@ export async function stayCover(
   const folioQuery = db
     .select({ id: folios.id, letter: folios.letter })
     .from(folios)
-    .where(and(eq(folios.stayId, stay.id), eq(folios.organizationId, access.organizationId)))
+    .where(
+      and(
+        eq(folios.stayId, stay.id),
+        eq(folios.organizationId, access.organizationId),
+        // A group's master folio sits on its first stay but isn't that guest's (decision 0038).
+        ne(folios.letter, 'M'),
+      ),
+    )
   const stayFolios = options.lock ? await folioQuery.for('share') : await folioQuery
   const money = await paymentsOf(
     db,
@@ -191,6 +203,16 @@ export async function stayCover(
         )
     : []
   const paystackWaiting = toAmount(waiting.reduce((sum, r) => sum.plus(r.applied), dec('0')))
+  // Brick 14: a group room routing to the master folio, with no corporate account, is covered by
+  // what the master folio holds (master.ts).
+  const master =
+    stay.routing !== 'none' && !stay.billToAccountId && stay.reservationId
+      ? await masterCover(db, access, hotel, stay.reservationId, stay.id, {
+          lock: Boolean(options.lock),
+          now,
+        })
+      : null
+  const routedToMaster = master ? (stay.routing === 'everything' ? total : unposted) : null
   const company = await companyOf(db, access, stay, {
     bBalance: money.bBalance,
     unposted,
@@ -202,7 +224,11 @@ export async function stayCover(
     total,
     received: money.received,
     paystackWaiting,
-    company: company ? { routed: company.routed, creditLeft: company.creditLeft } : null,
+    company: company
+      ? { routed: company.routed, creditLeft: company.creditLeft }
+      : master && routedToMaster
+        ? { routed: routedToMaster, creditLeft: master.holds }
+        : null,
   })
   const first = waiting[0]
   return {
@@ -213,6 +239,10 @@ export async function stayCover(
     company: company
       ? { accountId: company.accountId, name: company.name, amount: figures.company }
       : null,
+    master:
+      master && !company
+        ? { folioId: master.folioId, name: master.name, amount: figures.company }
+        : null,
     view: {
       total: figures.total,
       received: figures.received,
@@ -234,6 +264,16 @@ export async function stayCover(
             pays: company.pays === 'everything' ? 'everything' : 'room_nights',
           }
         : null,
+      master:
+        master && !company
+          ? {
+              folioId: master.folioId,
+              name: master.name,
+              amount: figures.company,
+              holds: master.holds,
+              routed: routedToMaster ?? '0.00',
+            }
+          : null,
       at: now.toISOString(),
     },
   }
@@ -250,6 +290,7 @@ export function coverSnapshot(
     unconfirmedTransfers: cover.unconfirmedTransfers,
     paystackWaiting: cover.figures.paystackWaiting,
     company: cover.company,
+    ...(cover.master ? { master: cover.master } : {}),
     notCovered: cover.figures.notCovered,
     payLater,
   }

@@ -89,6 +89,9 @@ export const frontDeskRowSchema = z.object({
   guestId: idSchema,
   guestName: z.string(),
   guestShort: z.string(),
+  // A group's room (brick 14): the group's name, and whether its guest is still to come.
+  group: z.string().nullable(),
+  nameToCome: z.boolean(),
   nationality: z.string(),
   foreign: z.boolean(),
   roomTypeId: idSchema,

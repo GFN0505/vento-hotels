@@ -17,7 +17,8 @@ export type Fix =
   | { kind: 'extend'; reservationId: string; departure: string }
   | { kind: 'modify'; reservationId: string }
   | { kind: 'check_in'; stayId: string }
-  | { kind: 'no_show' | 'cancel'; reservationId: string }
+  // A group's room (brick 14) ends alone: its stayId and a label for the dialog.
+  | { kind: 'no_show' | 'cancel'; reservationId: string; room?: { stayId: string; label: string } }
 
 type Props = {
   fix: Fix | null
@@ -93,5 +94,12 @@ function WithReservation({
     )
   }
   if (fix.kind === 'modify') return <ModifyDialog detail={detail.data} onClose={onClose} />
-  return <EndDialog detail={detail.data} mode={fix.kind} onClose={onClose} />
+  return (
+    <EndDialog
+      detail={detail.data}
+      mode={fix.kind}
+      onClose={onClose}
+      {...(fix.room ? { room: fix.room } : {})}
+    />
+  )
 }

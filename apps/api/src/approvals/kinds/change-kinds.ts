@@ -28,7 +28,7 @@ import {
   versionOf,
 } from '../../reservations/change/load.ts'
 import { givenPercent, priceChange } from '../../reservations/change/price-change.ts'
-import { requireAllowed, requireChange } from '../../reservations/change/rules.ts'
+import { groupRoom, requireAllowed, requireChange } from '../../reservations/change/rules.ts'
 import { findPenalty } from '../../reservations/change/waive.ts'
 import { type BookingHotel, loadBookingHotel } from '../../reservations/context.ts'
 import { noPermission } from '../../reservations/errors.ts'
@@ -56,7 +56,7 @@ async function loadChange(db: Reader, access: Access, change: ModifyAction['chan
   const propertyId = await reservationHotel(db, access, change.reservationId)
   const hotel = await loadBookingHotel(db, access, propertyId)
   const loaded = await loadForChange(db, access, change.reservationId)
-  requireAllowed(loaded, hotel, 'modify')
+  requireAllowed(loaded, hotel, 'modify', groupRoom(loaded, change.stayId))
   const stay = loaded.stays.find((s) => s.id === change.stayId)
   if (stay) await requireVersion(db, loaded, change.version, stay.version, hotel.timeZone)
   return { hotel, loaded }

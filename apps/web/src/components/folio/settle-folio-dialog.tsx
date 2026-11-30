@@ -47,7 +47,7 @@ export function SettleFolioDialog({ folioId, accountName, balance, timeZone, onC
       }),
     onSuccess: (invoice) => {
       approval.used()
-      for (const k of [orpc.folios.key(), orpc.corporate.key()])
+      for (const k of [orpc.folios.key(), orpc.corporate.key(), orpc.groups.key()])
         void client.invalidateQueries({ queryKey: k })
       toast.success(`Invoice ${invoice.number} to ${invoice.accountName}`, {
         action: { label: 'Print invoice', onClick: () => print(invoice.id) },

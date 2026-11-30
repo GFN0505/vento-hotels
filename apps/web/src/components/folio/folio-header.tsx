@@ -1,6 +1,7 @@
+import { Link } from '@tanstack/react-router'
 import type { FolioPage as FolioData, PostingView } from '@vento/shared'
 import { dec, formatRateDate, nightsBetween, toAmount } from '@vento/shared'
-import { Plus } from 'lucide-react'
+import { ArrowRight, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { StatusBadge } from '@/components/ui/status-badge'
@@ -147,7 +148,7 @@ export function FolioHeader({
             </button>
           ))}
         </div>
-        {data.folios.length < 2 && data.can.post ? (
+        {data.folios.length < 2 && data.can.post && data.letter !== 'M' ? (
           <Button
             variant="ghost"
             className="max-lg:h-11"
@@ -158,7 +159,20 @@ export function FolioHeader({
             Add folio B
           </Button>
         ) : null}
+        {stay.roomNightsFolio === 'M' && stay.group?.masterStayId && data.letter !== 'M' ? (
+          <Link
+            to="/folio/$stayId"
+            params={{ stayId: stay.group.masterStayId }}
+            search={{ letter: 'M' }}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-sm px-2 text-sm text-text-2 hover:text-pri-ink hover:underline lg:min-h-8"
+          >
+            Room nights go to the {stay.group.name} master folio
+            <ArrowRight className="size-3.5" aria-hidden="true" />
+          </Link>
+        ) : null}
         {data.can.post &&
+        data.letter !== 'M' &&
+        stay.roomNightsFolio !== 'M' &&
         (stay.status === 'confirmed' || stay.status === 'checked_in') &&
         (other || stay.billTo) ? (
           <RoutingControl

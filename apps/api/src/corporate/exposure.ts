@@ -78,7 +78,10 @@ export async function inHouseCharges(
         eq(folios.corporateAccountId, accountId),
         eq(folios.status, 'open'),
         ...(except.folioId ? [ne(folios.id, except.folioId)] : []),
-        ...(except.stayId ? [ne(folios.stayId, except.stayId)] : []),
+        // The stay's own folios; a group's master folio on that stay is the group's (brick 14).
+        ...(except.stayId
+          ? [sql`(${folios.stayId} <> ${except.stayId} or ${folios.letter} = 'M')`]
+          : []),
       ),
     )
   let total = open.reduce((sum, row) => sum.plus(row.balance), dec('0'))

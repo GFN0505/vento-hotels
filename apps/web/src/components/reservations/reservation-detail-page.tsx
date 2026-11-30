@@ -29,6 +29,7 @@ import { AuditSheet } from '@/components/audit/audit-sheet'
 import { TakePaymentDialog } from '@/components/folio/take-payment-dialog'
 import { CheckInSheet } from '@/components/front-desk/check-in-sheet'
 import { ReverseDialog, StayRegistration } from '@/components/front-desk/stay-registration'
+import { GroupPage } from '@/components/groups/group-page'
 import { Message } from '@/components/rooms/message'
 import { RoomMoveDialog } from '@/components/rooms/room-move-dialog'
 import { FormSkeleton } from '@/components/settings/load-states'
@@ -82,7 +83,8 @@ export function ReservationDetailPage({ id }: { id: string }) {
   const [auditing, setAuditing] = useState(false)
   const [open, setOpen] = useState<Open>(null)
   const online = useOnline()
-  const canModify = Boolean(detail.data?.actions.modify)
+  // A group's page has no Modify of its own (its rooms change one by one).
+  const canModify = Boolean(detail.data?.actions.modify) && !detail.data?.group
   // M opens Modify (UX standard: keyboard first), unless typing or a dialog is open.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -119,6 +121,8 @@ export function ReservationDetailPage({ id }: { id: string }) {
     )
   }
   const data = detail.data
+  // A group booking has its own page (brick 14, design #32).
+  if (data.group) return <GroupPage detail={data} />
   return (
     <div className="flex flex-col gap-4">
       <ReservationsOffline savedAt={detail.dataUpdatedAt} />

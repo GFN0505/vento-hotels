@@ -103,6 +103,8 @@ export const auditArrivalSchema = z.object({
   reservationId: idSchema,
   reservationNumber: z.string(),
   guestName: z.string(),
+  // A group's room (brick 14): marked no-show on its own, with its stayId.
+  group: z.string().nullable(),
   roomTypeName: z.string(),
   roomNumber: z.string().nullable(),
   arrival: calendarDateSchema,
@@ -298,7 +300,14 @@ export const markNoShowsSchema = z.object({
   ...hotel,
   // Each reservation with its version (the sum of its stays', as brick 6's Mark no-show takes).
   reservations: z
-    .array(z.object({ reservationId: idSchema, version: z.number().int().min(1) }))
+    .array(
+      z.object({
+        reservationId: idSchema,
+        version: z.number().int().min(1),
+        // A group's room on its own (brick 14): the rest of the group isn't touched.
+        stayId: idSchema.optional(),
+      }),
+    )
     .min(1)
     .max(200),
 })

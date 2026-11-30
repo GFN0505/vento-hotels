@@ -60,7 +60,8 @@ export function chargeOf(code: ChargeCode): ChargeDefinition {
     : SYSTEM_CHARGES[code as SystemChargeCode]
 }
 
-export const FOLIO_LETTERS = ['A', 'B'] as const
+// M: a group's master folio (brick 14, decision 0038), on the group's first stay.
+export const FOLIO_LETTERS = ['A', 'B', 'M'] as const
 export type FolioLetter = (typeof FOLIO_LETTERS)[number]
 export const folioLetterSchema = z.enum(FOLIO_LETTERS)
 
@@ -92,8 +93,9 @@ export const PAYMENT_ROW_METHODS = [...PAYMENT_TAKE_METHODS, 'paystack', 'city_l
 export type PaymentRowMethod = (typeof PAYMENT_ROW_METHODS)[number]
 export const paymentRowMethodSchema = z.enum(PAYMENT_ROW_METHODS)
 
-// "Folio A · Guest", "Folio B · Lumière SARL"
+// "Folio A · Guest", "Folio B · Lumière SARL", "Master folio · Bello–Okafor wedding"
 export function folioLabel(letter: FolioLetter, payerName: string | null): string {
+  if (letter === 'M') return `Master folio · ${payerName ?? 'Group'}`
   return `Folio ${letter} · ${letter === 'A' ? 'Guest' : (payerName ?? 'Second payer')}`
 }
 

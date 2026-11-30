@@ -37,6 +37,7 @@ import {
 import { accountArchivedForBooking } from '../corporate/errors.ts'
 import type { Database } from '../db/client.ts'
 import { isExclusionViolation, isUniqueViolation, violatedConstraint } from '../db/errors.ts'
+import { folios } from '../db/schema/folios.ts'
 import { reservationCounters, reservations, stayNights, stays } from '../db/schema/reservations.ts'
 import { rooms, roomTypes } from '../db/schema/rooms.ts'
 import { rulesByNight } from '../finance/taxes.ts'
@@ -94,6 +95,9 @@ export type BookOptions = {
   // A walk-in checked in with Pay later (brick 10): recorded on reservation.created as the
   // owner's "walk-in not paid" exception.
   payLater?: { reason: string } | null
+  // A group booking (brick 14): its name, rooms booked "Name to come", and whether its routed
+  // charges go to one master folio (Folio M of its first stay, decision 0038).
+  group?: { name: string; masterFolio: boolean } | null
 }
 
 export type Booked = { id: string; number: string }
@@ -275,8 +279,11 @@ export async function bookInTx(
     : null
   // Guaranteed by the company: credit, and it pays for something. No deposit is asked then.
   const byCompany = corporate !== null && isBillable(corporate.account)
-  const routing = corporate ? routingFor(corporate.account.paysFor) : 'none'
-  const billToAccountId = corporate && routing !== 'none' ? corporate.account.id : null
+  const accountRouting = corporate ? routingFor(corporate.account.paysFor) : 'none'
+  const billToAccountId = corporate && accountRouting !== 'none' ? corporate.account.id : null
+  const group = options.group ?? null
+  // A group's master folio pays room nights at least; a corporate account may make it everything.
+  const routing = group?.masterFolio && accountRouting === 'none' ? 'room_nights' : accountRouting
 
   // Step 3: rooms picked on the tape chart, locked and checked free (brick 7); step 4: inventory.
   const picked = await holdPickedRooms(tx, scope, input)
@@ -365,6 +372,8 @@ export async function bookInTx(
     departure,
     idempotencyKey: input.idempotencyKey,
     requestHash: hash,
+    groupName: group?.name ?? null,
+    masterFolio: group?.masterFolio ?? false,
   })
   const events: AuditEvent[] = [...guest.events]
   const stayEvents: AuditEvent[] = []
@@ -380,6 +389,8 @@ export async function bookInTx(
       ...scope,
       reservationId,
       guestId: guest.id,
+      // A group's rooms wait for their names; the contact stands in, never shown as the guest.
+      nameToCome: group !== null,
       roomTypeId: stay.roomTypeId,
       ratePlanId: stay.ratePlanId,
       ratePlanVersion: result.quote.ratePlanVersion,
@@ -511,6 +522,19 @@ export async function bookInTx(
     }
   }
   await addBooked(tx, scope, wanted)
+  // A group's master folio, on its first stay (decision 0038), made now so deposits have a home.
+  if (group?.masterFolio) {
+    const first = [...stayIds].sort()[0] ?? ''
+    await tx.insert(folios).values({
+      ...scope,
+      reservationId,
+      stayId: first,
+      letter: 'M',
+      number: `${number}-M`,
+      payerName: billToAccountId && corporate ? corporate.account.name : group.name,
+      corporateAccountId: billToAccountId,
+    })
+  }
 
   // Step 9: the audit events, in the same transaction.
   events.push({
@@ -536,6 +560,9 @@ export async function bookInTx(
         : {}),
       guestId: guest.id,
       guestName: guest.name,
+      ...(group
+        ? { group: { name: group.name, rooms: input.stays.length, masterFolio: group.masterFolio } }
+        : {}),
       depositDue: depositDue ? { amount: depositDue, dueAt: depositDueAt?.toISOString() } : null,
       quotedTotal,
       idempotencyKey: input.idempotencyKey,
@@ -559,6 +586,17 @@ export async function createReservation(
 ): Promise<Booked> {
   requireReservationManage(access)
   const parsed = createReservationSchema.parse(input)
+  return bookWith(db, access, parsed, options)
+}
+
+// One booking in its own transaction, with a twin's or a room clash's error answered as the
+// booking sheet expects. Groups (brick 14) come through here too, past the 10-stay form limit.
+export async function bookWith(
+  db: Database,
+  access: Access,
+  parsed: CreateInput,
+  options: BookOptions = {},
+): Promise<Booked> {
   try {
     return await db.transaction((tx) => bookInTx(tx, access, parsed, options))
   } catch (error) {

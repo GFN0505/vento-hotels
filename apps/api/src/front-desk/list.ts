@@ -14,6 +14,7 @@ import {
   type FrontDeskRow,
   frontDeskListInputSchema,
   isForeign,
+  NAME_TO_COME,
   nightsBetween,
   nightTaxes,
   type Readiness,
@@ -55,6 +56,9 @@ async function loadStays(
       source: reservations.source,
       reservationStatus: reservations.status,
       notes: reservations.notes,
+      groupName: reservations.groupName,
+      masterFolio: reservations.masterFolio,
+      nameToCome: stays.nameToCome,
       status: stays.status,
       version: stays.version,
       guestId: stays.guestId,
@@ -211,7 +215,13 @@ export async function frontDeskList(
     const problem =
       s.status === 'confirmed'
         ? checkInProblem(
-            { status: s.status, arrival: s.arrival, checkedInAt: null, checkedInByName: null },
+            {
+              status: s.status,
+              arrival: s.arrival,
+              checkedInAt: null,
+              checkedInByName: null,
+              nameToCome: s.nameToCome,
+            },
             s.reservationStatus,
             { businessDate: bd, timeZone: hotel.timeZone },
           )
@@ -224,8 +234,11 @@ export async function frontDeskList(
       status: s.status === 'checked_in' || s.status === 'checked_out' ? s.status : 'confirmed',
       version: s.version,
       guestId: s.guestId,
-      guestName: `${s.firstName} ${s.lastName}`,
-      guestShort: shortGuestName(s.firstName, s.lastName),
+      // A group room not named yet never shows its group's contact (brick 14).
+      guestName: s.nameToCome ? NAME_TO_COME : `${s.firstName} ${s.lastName}`,
+      guestShort: s.nameToCome ? NAME_TO_COME : shortGuestName(s.firstName, s.lastName),
+      group: s.groupName,
+      nameToCome: s.nameToCome,
       nationality: s.nationality,
       foreign: isForeign(s.nationality),
       roomTypeId: s.roomTypeId,
@@ -285,6 +298,7 @@ export async function frontDeskList(
   const matches = (row: FrontDeskRow) =>
     !q ||
     row.guestName.toLowerCase().includes(q) ||
+    (row.group?.toLowerCase().includes(q) ?? false) ||
     row.number.toLowerCase().includes(q) ||
     (row.room?.number.toLowerCase() ?? '') === q ||
     (row.room?.number.toLowerCase().startsWith(q) ?? false)
@@ -391,7 +405,7 @@ async function moneyOf(
   hotel: Parameters<typeof rulesByNight>[2],
   list: readonly Pick<
     StayLine,
-    'id' | 'status' | 'departure' | 'terms' | 'routing' | 'billToAccountId'
+    'id' | 'status' | 'departure' | 'terms' | 'routing' | 'billToAccountId' | 'masterFolio'
   >[],
 ) {
   const out = new Map<string, Money>()
@@ -415,7 +429,8 @@ async function moneyOf(
   )
   for (const row of rows) {
     const part = parts.get(row.stayId)
-    if (!part) continue
+    // A group's master folio isn't its first room's guest's to pay (decision 0038).
+    if (!part || row.letter === 'M') continue
     if (row.letter === 'B') {
       part.b = part.b.plus(row.balance)
       part.hasB = true
@@ -456,6 +471,8 @@ async function moneyOf(
   for (const stay of inHouse) {
     const part = parts.get(stay.id)
     if (!part || !rules) continue
+    // A group room's routed nights go to the master folio, not to its guest (brick 14).
+    if (stay.masterFolio && stay.routing !== 'none') continue
     const terms = stay.terms as { pricesIncludeTaxes: boolean }
     const due = nights
       .filter((n) => n.stayId === stay.id && n.date < stay.departure)

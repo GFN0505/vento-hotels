@@ -19,6 +19,7 @@ import {
   penaltyApplies,
   penaltyBasisLabel,
   policyWords,
+  reservationStatusFrom,
   toAmount,
 } from '@vento/shared'
 import { eq } from 'drizzle-orm'
@@ -42,6 +43,7 @@ import {
 import { recordPenalty, resolveWaiver } from './penalty.ts'
 import {
   blockedMessage,
+  groupRoom,
   nightKeysOf,
   releaseCounts,
   requireAllowed,
@@ -62,11 +64,13 @@ export function endPenalties(
   loaded: Loaded,
   mode: EndMode,
   now: Date,
+  // One room of a group (brick 14).
+  stayId?: string,
 ): { penalties: EndPenalty[]; none: 'free' | 'unguaranteed' | 'zero' | null } {
   const guaranteed = loaded.reservation.guarantee !== 'none'
   const out: EndPenalty[] = []
   let zero = false
-  for (const stay of loaded.stays.filter((s) => s.status === 'confirmed')) {
+  for (const stay of endingStays(loaded, stayId)) {
     const terms = termsOf(stay)
     const amount = toAmount(terms.penaltyAmount)
     if (dec(amount).lessThanOrEqualTo(0)) zero = true
@@ -107,14 +111,17 @@ export function endPenalties(
 const totalOf = (list: EndPenalty[]) =>
   toAmount(list.reduce((sum, p) => sum.plus(p.amount), dec('0')))
 
-const releasedDates = (loaded: Loaded) =>
-  [
-    ...new Set(
-      loaded.stays
-        .filter((s) => s.status === 'confirmed')
-        .flatMap((s) => nightKeysOf(s).map((k) => k.date)),
-    ),
-  ].sort()
+// The version a cancel or no-show is sent with: the room's own for a group room, else the sum of
+// the reservation's stays.
+export const endVersion = (loaded: Loaded, room: string | undefined) =>
+  (room ? loaded.stays.find((s) => s.id === room)?.version : undefined) ?? versionOf(loaded)
+
+// The rooms an end touches: every confirmed one, or the one room of a group named.
+export const endingStays = (loaded: Loaded, stayId?: string) =>
+  loaded.stays.filter((s) => s.status === 'confirmed' && (!stayId || s.id === stayId))
+
+const releasedDates = (loaded: Loaded, stayId?: string) =>
+  [...new Set(endingStays(loaded, stayId).flatMap((s) => nightKeysOf(s).map((k) => k.date)))].sort()
 
 export async function endQuote(
   db: Database,
@@ -125,19 +132,21 @@ export async function endQuote(
   await reservationHotel(db, access, input.reservationId)
   const loaded = await loadForChange(db, access, input.reservationId)
   const hotel = await readBookingHotel(db, access, loaded.reservation.propertyId)
+  // A room of a group ends alone (brick 14); a single booking ends whole.
+  const room = groupRoom(loaded, input.stayId)
   const blocked = hotel.archived
     ? 'This hotel was archived.'
-    : blockedMessage(loaded, hotel, input.mode)
-  const first = loaded.stays[0]
+    : blockedMessage(loaded, hotel, input.mode, room)
+  const first = room ? loaded.stays.find((s) => s.id === room) : loaded.stays[0]
   const terms = first ? termsOf(first) : null
-  const { penalties, none } = endPenalties(loaded, input.mode, new Date())
+  const { penalties, none } = endPenalties(loaded, input.mode, new Date(), room)
   const total = penalties.length ? totalOf(penalties) : null
   return {
     reservationId: loaded.reservation.id,
     number: loaded.reservation.number,
     guestName: `${loaded.guest.firstName} ${loaded.guest.lastName}`,
     mode: input.mode,
-    version: versionOf(loaded),
+    version: endVersion(loaded, room),
     allowed: blocked === null,
     blocked,
     arrival: loaded.reservation.arrival,
@@ -151,7 +160,7 @@ export async function endQuote(
         ? { kind: penalties[0].kind, amount: total, basisLabel: penalties[0].basisLabel }
         : null,
     noPenalty: none,
-    released: releasedDates(loaded),
+    released: releasedDates(loaded, room),
     canWaive: can(access, 'penalty.waive'),
     fx: total ? await foreignEquivalent(db, access, hotel, loaded.guest.nationality, total) : null,
   }
@@ -172,15 +181,18 @@ async function endInTx(
   const scope = { organizationId: access.organizationId, propertyId: hotel.id }
   // Step 2b: the reservation row.
   const loaded = await loadForChange(tx, access, input.reservationId, true)
-  const version = versionOf(loaded)
+  // A room of a group ends alone (brick 14) and goes by its own version, so its siblings ending
+  // meanwhile (night audit marks them one after another) don't refuse it.
+  const room = groupRoom(loaded, input.stayId)
+  const version = endVersion(loaded, room)
   await requireVersion(tx, loaded, input.version, version, hotel.timeZone)
-  requireAllowed(loaded, hotel, input.mode)
-  const live = loaded.stays.filter((s) => s.status === 'confirmed')
+  requireAllowed(loaded, hotel, input.mode, room)
+  const live = endingStays(loaded, room)
 
   // Step 4: release every night of every stay.
   const keys = live.flatMap((stay) => nightKeysOf(stay))
   await lockInventory(tx, scope, keys)
-  const { penalties, none } = endPenalties(loaded, input.mode, now)
+  const { penalties, none } = endPenalties(loaded, input.mode, now, room)
   const total = penalties.length ? totalOf(penalties) : null
 
   // Step 5: a waiver's approval, bound to exactly this action.
@@ -215,23 +227,34 @@ async function endInTx(
       .set({ status, version: stay.version + 1, updatedAt: now })
       .where(eq(stays.id, stay.id))
   }
-  await tx
-    .update(reservations)
-    .set({
-      status,
-      endedAt: now,
-      endedByMemberId: access.memberId,
-      endedByName: access.userName,
-      endedOnBusinessDate: hotel.businessDate,
-      endReason: reason,
-      endReasonText: reasonText,
-      endNote: input.note || null,
-      updatedAt: now,
-    })
-    .where(eq(reservations.id, loaded.reservation.id))
+  // The reservation follows its rooms (brick 14): ended only when every room has; a group with rooms
+  // in house or still to come keeps its status from them.
+  const statuses = loaded.stays.map((s) => (live.some((l) => l.id === s.id) ? status : s.status))
+  const allEnded = statuses.every((s) => s === 'cancelled' || s === 'no_show')
+  if (!allEnded) {
+    await tx
+      .update(reservations)
+      .set({ status: reservationStatusFrom(statuses), updatedAt: now })
+      .where(eq(reservations.id, loaded.reservation.id))
+  } else {
+    await tx
+      .update(reservations)
+      .set({
+        status,
+        endedAt: now,
+        endedByMemberId: access.memberId,
+        endedByName: access.userName,
+        endedOnBusinessDate: hotel.businessDate,
+        endReason: reason,
+        endReasonText: reasonText,
+        endNote: input.note || null,
+        updatedAt: now,
+      })
+      .where(eq(reservations.id, loaded.reservation.id))
+  }
   await addBooked(tx, scope, releaseCounts(keys))
 
-  const released = releasedDates(loaded)
+  const released = releasedDates(loaded, room)
   const before = { status: loaded.reservation.status, version }
   const after = {
     status,
@@ -315,6 +338,7 @@ async function endInTx(
       ...after,
       changeId,
       reservationNumber: loaded.reservation.number,
+      ...(room ? { stayId: room, groupName: loaded.reservation.groupName } : {}),
       reasonLabel: reason ? END_REASON_LABELS[reason] : null,
       nightsReleased: released.length,
       penalty: penaltyAfter,

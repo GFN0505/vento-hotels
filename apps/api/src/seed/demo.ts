@@ -36,6 +36,7 @@ import { receiveAcmeTransfer, seedCityLedgerStays } from './city-ledger.ts'
 import { seedCorporate } from './corporate.ts'
 import { seedFinance } from './finance.ts'
 import { type PendingFile, seedFrontDesk, writeIdPhotos } from './front-desk.ts'
+import { seedGroups } from './groups.ts'
 import { seedLogo } from './logo.ts'
 import { seedMatching } from './matching.ts'
 import { seedLastNight } from './night-audit.ts'
@@ -551,6 +552,15 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       chiamaka: await accessFor(tx, booking, who('chiamaka')),
     })
 
+    // A wedding booked as a group with its master folio (stage-1-group-reservations.md), last of the
+    // bookings so no other demo number moves.
+    const onGroups = await seedGroups(tx, {
+      organizationId,
+      businessDate,
+      vi: hotelIds.vi,
+      sade: await accessFor(tx, booking, who('sade')),
+    })
+
     // Last night closed at every hotel (stage-1-night-audit.md), after everything dated D − 1.
     const adaeze = await groupAccess('adaeze')
     const lastNight = await seedLastNight(tx, {
@@ -579,6 +589,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onMatching,
         ...onPaystack,
         ...received,
+        ...onGroups,
         ...lastNight,
       ],
       businessDate,

@@ -152,6 +152,19 @@ export type InvoiceArgs = {
   now: Date
 }
 
+async function groupAbout(db: Reader, reservationId: string) {
+  const [row] = await db
+    .select({
+      name: reservations.groupName,
+      arrival: reservations.arrival,
+      departure: reservations.departure,
+      rooms: sql<number>`(select count(*)::int from stays s where s.reservation_id = ${reservations.id} and s.status not in ('cancelled', 'no_show'))`,
+    })
+    .from(reservations)
+    .where(eq(reservations.id, reservationId))
+  return row ? { ...row, name: row.name ?? '' } : null
+}
+
 // Built before the settlement's payment posting is written: `payments` are those already on the
 // folio, and `totalDue` is what goes to the city ledger.
 export async function buildInvoiceData(
@@ -188,6 +201,8 @@ export async function buildInvoiceData(
     .leftJoin(rooms, eq(rooms.id, stays.roomId))
     .where(and(eq(stays.id, folio.stayId), eq(stays.organizationId, who.organizationId)))
   if (!about) throw new Error('stay vanished under its lock')
+  // A group's master folio (brick 14) bills the group, not its first room's guest.
+  const group = folio.letter === 'M' ? await groupAbout(db, folio.reservationId) : null
   const postings = await db
     .select()
     .from(folioPostings)
@@ -268,12 +283,13 @@ export async function buildInvoiceData(
       contactName: account.contactName,
     },
     stay: {
-      guestName: [about.title, about.firstName, about.lastName].filter(Boolean).join(' '),
-      roomNumber: about.roomNumber,
-      roomTypeName: about.roomTypeName,
-      arrival: about.arrival,
-      departure: about.departure,
-      nights: nightsBetween(about.arrival, about.departure),
+      guestName:
+        group?.name ?? [about.title, about.firstName, about.lastName].filter(Boolean).join(' '),
+      roomNumber: group ? null : about.roomNumber,
+      roomTypeName: group ? `${group.rooms} rooms` : about.roomTypeName,
+      arrival: group?.arrival ?? about.arrival,
+      departure: group?.departure ?? about.departure,
+      nights: nightsBetween(group?.arrival ?? about.arrival, group?.departure ?? about.departure),
       bookingNumber: about.bookingNumber,
       folioNumber: folio.number,
       folioLabel: folioLabel(folio.letter, account.name),

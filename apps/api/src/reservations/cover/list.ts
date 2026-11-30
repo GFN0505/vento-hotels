@@ -3,7 +3,7 @@
 // then `coverOf` per stay in memory. Company credit isn't checked here (the sheet does): an active
 // account that pays for something covers its routed part.
 import { type CoverFigures, coverOf, dec, nightTaxes, toAmount } from '@vento/shared'
-import { and, eq, gt, inArray, isNull } from 'drizzle-orm'
+import { and, eq, gt, inArray, isNull, ne } from 'drizzle-orm'
 import { corporateAccounts } from '../../db/schema/corporate.ts'
 import { folios, roomNightCharges } from '../../db/schema/folios.ts'
 import { paymentRequests } from '../../db/schema/paystack.ts'
@@ -13,6 +13,7 @@ import { rulesByNight } from '../../finance/taxes.ts'
 import type { Reader } from '../../folios/context.ts'
 import type { Access } from '../../tenancy/access.ts'
 import type { CoverStay } from './cover.ts'
+import { type MasterCover, masterCover } from './master.ts'
 import { moneyOfStay, moneyRows } from './payments.ts'
 
 export type ListCover = { figures: CoverFigures; companyName: string | null }
@@ -30,7 +31,14 @@ export async function listCovers(
   const folioRows = await db
     .select({ id: folios.id, stayId: folios.stayId, letter: folios.letter })
     .from(folios)
-    .where(and(inArray(folios.stayId, ids), eq(folios.organizationId, access.organizationId)))
+    .where(
+      and(
+        inArray(folios.stayId, ids),
+        eq(folios.organizationId, access.organizationId),
+        // A group's master folio covers through masterCover below, not as a stay's own folio.
+        ne(folios.letter, 'M'),
+      ),
+    )
   const folioIds = folioRows.map((f) => f.id)
   const [read, nights, waiting, accounts] = await Promise.all([
     moneyRows(db, ids, folioIds),
@@ -85,6 +93,17 @@ export async function listCovers(
         : []
     })(),
   ])
+  // Brick 14: what each group's master folio holds, for its rooms that route to it.
+  const masters = new Map<string, MasterCover | null>()
+  for (const stay of list) {
+    if (stay.routing === 'none' || stay.billToAccountId || !stay.reservationId) continue
+    if (!masters.has(stay.reservationId)) {
+      masters.set(
+        stay.reservationId,
+        await masterCover(db, access, hotel, stay.reservationId, null, { now }),
+      )
+    }
+  }
   const rules = nights.length
     ? await rulesByNight(db, access, hotel, [...new Set(nights.map((n) => n.date))])
     : new Map()
@@ -115,15 +134,30 @@ export async function listCovers(
           ? total
           : toAmount(dec(money.bBalance).plus(unposted))
         : null
+    const master = stay.reservationId ? masters.get(stay.reservationId) : null
+    const routedToMaster = master
+      ? stay.routing === 'everything'
+        ? total
+        : toAmount(unposted)
+      : null
     const figures = coverOf({
       total,
       received: money.received,
       paystackWaiting: toAmount(paystack),
-      company: company ? { routed: company, creditLeft: company } : null,
+      company: company
+        ? { routed: company, creditLeft: company }
+        : master && routedToMaster
+          ? { routed: routedToMaster, creditLeft: master.holds }
+          : null,
     })
     out.set(stay.id, {
       figures,
-      companyName: account && dec(figures.company).greaterThan(0) ? account.name : null,
+      companyName:
+        account && dec(figures.company).greaterThan(0)
+          ? account.name
+          : master && dec(figures.company).greaterThan(0)
+            ? 'the master folio'
+            : null,
     })
   }
   return out

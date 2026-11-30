@@ -3,7 +3,14 @@
 // cashier shifts not closed except the runner's own, taxes (none set up; on the first audit, a rate
 // To verify), and in step 2 arrivals not checked in. Notes: approvals that will expire, Paystack
 // payments waiting. Done: the runner's own shift, the taxes in force.
-import { type AuditArrival, type AuditCheck, dec, formatRateDate, toAmount } from '@vento/shared'
+import {
+  type AuditArrival,
+  type AuditCheck,
+  dec,
+  formatRateDate,
+  NAME_TO_COME,
+  toAmount,
+} from '@vento/shared'
 import { and, asc, eq, inArray, isNull, lte, or, sql } from 'drizzle-orm'
 import { approvals } from '../db/schema/approvals.ts'
 import { cashDrawers, cashierShifts } from '../db/schema/cash.ts'
@@ -145,6 +152,9 @@ export async function arrivalsDue(
       reservationNumber: reservations.number,
       firstName: guests.firstName,
       lastName: guests.lastName,
+      nameToCome: stays.nameToCome,
+      groupName: reservations.groupName,
+      stayVersion: stays.version,
       roomTypeName: roomTypes.name,
       roomNumber: rooms.number,
       arrival: stays.arrival,
@@ -175,7 +185,13 @@ export async function arrivalsDue(
     // Brick 6's figure under the stored terms; the whole reservation is what Mark no-show ends.
     const loaded = loadedById.get(row.reservationId)
     if (!loaded) continue
-    const { penalties } = endPenalties(loaded, 'no_show', now)
+    // A group's room is marked alone (brick 14); a single booking is the whole reservation.
+    const { penalties } = endPenalties(
+      loaded,
+      'no_show',
+      now,
+      loaded.reservation.groupName ? row.stayId : undefined,
+    )
     const own = penalties.filter((p) => p.stayId === row.stayId)
     const amount = toAmount(own.reduce((sum, p) => sum.plus(p.amount), dec('0')))
     const held = dec(row.balance).isNegative() ? toAmount(dec(row.balance).abs()) : '0.00'
@@ -184,7 +200,10 @@ export async function arrivalsDue(
       stayId: row.stayId,
       reservationId: row.reservationId,
       reservationNumber: row.reservationNumber,
-      guestName: `${row.firstName} ${row.lastName}`,
+      guestName: row.nameToCome
+        ? `${row.groupName ?? ''} · ${NAME_TO_COME}`
+        : `${row.firstName} ${row.lastName}`,
+      group: row.groupName,
       roomTypeName: row.roomTypeName,
       roomNumber: row.roomNumber,
       arrival: row.arrival,
@@ -198,7 +217,8 @@ export async function arrivalsDue(
           }
         : null,
       note: row.note,
-      version: versionOf(loaded),
+      // A group's room is marked alone, on its own version (brick 14).
+      version: loaded.reservation.groupName ? row.stayVersion : versionOf(loaded),
     })
   }
   return out

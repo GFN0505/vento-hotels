@@ -51,6 +51,7 @@ import { liveOf, requireOpenFolio } from '../folios/post.ts'
 import { writePaymentPosting } from '../folios/write.ts'
 import { findFolio } from '../payments/refund.ts'
 import type { BookingHotel } from '../reservations/context.ts'
+import { masterSettleBlocked } from '../reservations/group/read.ts'
 import { type Access, can } from '../tenancy/access.ts'
 import { creditLimitBinding } from './bindings.ts'
 import { afterIssue } from './einvoice.ts'
@@ -165,6 +166,8 @@ export async function ensureCompanyFolio(
 ): Promise<FolioRow | null> {
   const { stay } = money
   if (!stay.billToAccountId || roomNightsLetter(stay.routing) !== 'B') return null
+  // A group with a master folio bills the account there, not on each room's Folio B (brick 14).
+  if (money.loaded.reservation.masterFolio) return null
   const account = await accountFor(tx, access.organizationId, stay.billToAccountId)
   await tx
     .insert(folios)
@@ -198,7 +201,8 @@ export async function holdSettlement(
   folio: FolioRow,
   hotel: Pick<BookingHotel, 'entityId'>,
 ): Promise<HeldSettlement> {
-  if (folio.letter !== 'B' || !folio.corporateAccountId) throw notACompanyFolio()
+  // B, or a group's master folio linked to the account (brick 14, decision 0038).
+  if (folio.letter === 'A' || !folio.corporateAccountId) throw notACompanyFolio()
   const [account] = await tx
     .select()
     .from(corporateAccounts)
@@ -474,7 +478,8 @@ export async function settleInTx(
 }
 
 // cityLedger.settleFolio: a cancelled or no-show stay's company folio (its penalty), from the folio
-// header. Check-out settles inside checkOut.checkOut instead.
+// header; or a group's master folio once no room is booked or in house (brick 14). Check-out settles
+// inside checkOut.checkOut instead.
 export async function settleFolio(
   db: MoneyDb,
   access: Access,
@@ -489,7 +494,10 @@ export async function settleFolio(
     { key: input.idempotencyKey, kind: 'city_ledger_settle', hash: hashOf(input) },
     async (tx) => {
       const money = await holdStay(tx, access, found.stayId)
-      if (money.stay.status !== 'cancelled' && money.stay.status !== 'no_show') {
+      if (found.letter === 'M') {
+        const blocked = masterSettleBlocked(money.loaded.stays.map((s) => s.status))
+        if (blocked) throw stayNotOpen(blocked)
+      } else if (money.stay.status !== 'cancelled' && money.stay.status !== 'no_show') {
         throw stayNotOpen(
           money.stay.status === 'checked_out'
             ? `${guestNameOf(money.loaded)} has checked out. The folio is settled.`

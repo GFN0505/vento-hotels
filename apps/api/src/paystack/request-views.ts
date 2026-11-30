@@ -2,7 +2,7 @@
 // one-time account or the card QR (an SVG made here, so the web bundle carries no QR library), the
 // countdown's end, who asked, and the payment once Paystack verified it.
 import { PAYSTACK_RULES, type PaymentRequestView } from '@vento/shared'
-import { and, desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm'
 import { renderSVG } from 'uqr'
 import { folios, payments } from '../db/schema/folios.ts'
 import { paymentProviderConnections, paymentRequests } from '../db/schema/paystack.ts'
@@ -145,7 +145,15 @@ export async function waitingOnStay(db: Reader, stayId: string) {
   const [row] = await db
     .select({ id: paymentRequests.id, gross: paymentRequests.gross, kind: paymentRequests.kind })
     .from(paymentRequests)
-    .where(and(eq(paymentRequests.stayId, stayId), eq(paymentRequests.status, 'waiting')))
+    .innerJoin(folios, eq(folios.id, paymentRequests.folioId))
+    .where(
+      and(
+        eq(paymentRequests.stayId, stayId),
+        eq(paymentRequests.status, 'waiting'),
+        // A group's master folio, on its first stay, isn't that guest's to wait for (brick 14).
+        ne(folios.letter, 'M'),
+      ),
+    )
     .limit(1)
   return row
 }
