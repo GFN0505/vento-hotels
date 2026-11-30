@@ -9,11 +9,11 @@ import { approvals } from '../db/schema/approvals.ts'
 import { cashDrawers, cashierShifts } from '../db/schema/cash.ts'
 import { folioPostings, folios } from '../db/schema/folios.ts'
 import { paymentRequests } from '../db/schema/paystack.ts'
-import { guests, reservations, stays } from '../db/schema/reservations.ts'
+import { guests, reservations, stayNights, stays } from '../db/schema/reservations.ts'
 import { rooms, roomTypes } from '../db/schema/rooms.ts'
 import { rulesInForceFor, taxSetupFor } from '../finance/taxes.ts'
 import { endPenalties } from '../reservations/change/end.ts'
-import { loadForChange, versionOf } from '../reservations/change/load.ts'
+import { type Loaded, versionOf } from '../reservations/change/load.ts'
 import type { BookingHotel } from '../reservations/context.ts'
 import type { Access } from '../tenancy/access.ts'
 import type { Reader } from './context.ts'
@@ -75,6 +75,63 @@ export async function shiftsOpen(db: Reader, access: Access, hotel: BookingHotel
     .orderBy(asc(cashierShifts.openedAt))
 }
 
+// What brick 6's penalty needs for many reservations, in three queries (the page polls this).
+async function loadForPenalties(
+  db: Reader,
+  access: Access,
+  ids: readonly string[],
+): Promise<Map<string, Loaded>> {
+  if (!ids.length) return new Map()
+  const [resRows, stayRows] = await Promise.all([
+    db
+      .select()
+      .from(reservations)
+      .where(
+        and(
+          eq(reservations.organizationId, access.organizationId),
+          inArray(reservations.id, [...ids]),
+        ),
+      ),
+    db
+      .select({ stay: stays, roomTypeName: roomTypes.name })
+      .from(stays)
+      .innerJoin(roomTypes, eq(roomTypes.id, stays.roomTypeId))
+      .where(
+        and(
+          eq(stays.organizationId, access.organizationId),
+          inArray(stays.reservationId, [...ids]),
+        ),
+      )
+      .orderBy(asc(stays.arrival), asc(stays.id)),
+  ])
+  const nightRows = stayRows.length
+    ? await db
+        .select()
+        .from(stayNights)
+        .where(
+          inArray(
+            stayNights.stayId,
+            stayRows.map((r) => r.stay.id),
+          ),
+        )
+    : []
+  const out = new Map<string, Loaded>()
+  for (const reservation of resRows) {
+    const own = stayRows
+      .filter((r) => r.stay.reservationId === reservation.id)
+      .map((r) => ({ ...r.stay, roomTypeName: r.roomTypeName }))
+    const stayIds = new Set(own.map((s) => s.id))
+    out.set(reservation.id, {
+      reservation,
+      stays: own,
+      nights: nightRows.filter((n) => stayIds.has(n.stayId)),
+      // Not read by the penalty.
+      guest: { firstName: '', lastName: '', nationality: '' },
+    })
+  }
+  return out
+}
+
 export async function arrivalsDue(
   db: Reader,
   access: Access,
@@ -110,10 +167,14 @@ export async function arrivalsDue(
       ),
     )
     .orderBy(asc(stays.arrival), asc(reservations.number))
+  const loadedById = await loadForPenalties(db, access, [
+    ...new Set(rows.map((row) => row.reservationId)),
+  ])
   const out: AuditArrival[] = []
   for (const row of rows) {
     // Brick 6's figure under the stored terms; the whole reservation is what Mark no-show ends.
-    const loaded = await loadForChange(db, access, row.reservationId)
+    const loaded = loadedById.get(row.reservationId)
+    if (!loaded) continue
     const { penalties } = endPenalties(loaded, 'no_show', now)
     const own = penalties.filter((p) => p.stayId === row.stayId)
     const amount = toAmount(own.reduce((sum, p) => sum.plus(p.amount), dec('0')))

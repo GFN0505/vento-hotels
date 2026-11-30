@@ -19,6 +19,19 @@ import { pendingStayIds } from './pending.ts'
 
 type Posted = { nights: number; gross: string }
 
+async function countStay(db: Pick<Tx, 'update'>, runId: string, posted: Posted) {
+  await db
+    .update(nightAuditRuns)
+    .set({
+      staysDone: sql`${nightAuditRuns.staysDone} + 1`,
+      staysTotal: sql`greatest(${nightAuditRuns.staysTotal}, ${nightAuditRuns.staysDone} + 1)`,
+      nightsPosted: sql`${nightAuditRuns.nightsPosted} + ${posted.nights}`,
+      grossPosted: sql`${nightAuditRuns.grossPosted} + ${posted.gross}::numeric`,
+      updatedAt: new Date(),
+    })
+    .where(eq(nightAuditRuns.id, runId))
+}
+
 async function postStayInTx(
   tx: Tx,
   access: Access,
@@ -80,6 +93,9 @@ async function postStayInTx(
       via: 'night_audit_job',
     },
   })
+  // The run's progress moves in the same transaction as the postings, so a crash never leaves a
+  // night posted but not counted.
+  await countStay(tx, run.id, { nights: priced.length, gross })
   return { nights: priced.length, gross }
 }
 
@@ -108,24 +124,17 @@ export async function postPass(
         .where(eq(nightAuditRuns.id, run.id))
     }
     for (const stayId of ids) {
-      let posted: Posted = { nights: 0, gross: '0.00' }
+      let counted = false
       try {
-        posted = await db.transaction((tx) =>
-          postStayInTx(tx, access, run, stayId, options.past ?? false),
-        )
+        counted = await db.transaction(async (tx) => {
+          const posted = await postStayInTx(tx, access, run, stayId, options.past ?? false)
+          return posted.nights > 0
+        })
       } catch (error) {
         if (!alreadyCharged(error)) throw error
       }
-      await db
-        .update(nightAuditRuns)
-        .set({
-          staysDone: sql`${nightAuditRuns.staysDone} + 1`,
-          staysTotal: sql`greatest(${nightAuditRuns.staysTotal}, ${nightAuditRuns.staysDone} + 1)`,
-          nightsPosted: sql`${nightAuditRuns.nightsPosted} + ${posted.nights}`,
-          grossPosted: sql`${nightAuditRuns.grossPosted} + ${posted.gross}::numeric`,
-          updatedAt: new Date(),
-        })
-        .where(eq(nightAuditRuns.id, run.id))
+      // Nothing posted for this stay (charged meanwhile, or it left): the progress still moves.
+      if (!counted) await countStay(db, run.id, { nights: 0, gross: '0.00' })
     }
   }
 }

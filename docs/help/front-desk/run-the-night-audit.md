@@ -32,7 +32,7 @@ Press **Run night audit for 25 Nov**, read what will happen, and press **Run aud
 
 You see the progress ("Posting room charges · 40 of 85"), then the day's figures being filed and the date moving. It runs on Vento's server: closing the browser, a power cut on the PC or the internet going down doesn't stop it, and no room is ever charged twice. If someone else presses Run, they see your run's progress.
 
-While it posts, about a minute, check-ins, check-outs, no-shows and room moves for the date wait: "Night audit is closing 25 Nov. Check-ins and check-outs open again in a moment." Payments, deposits and charges carry on.
+While it posts, about a minute, check-ins, check-outs, no-shows and room moves for the date wait: "Night audit is closing 25 Nov. Check-ins and check-outs open again in a moment." If the run stops, the desk carries on as usual and anyone who can run night audit (a night auditor, GM or finance) presses **Resume**; it charges whatever the desk added meanwhile, and never a night twice. Payments, deposits and charges carry on.
 
 ## If it stops
 "Night audit stopped at 52 of 85 rooms. Nothing was charged twice." Press **Resume**: anyone who can run the audit can, on any device. It carries on where it stopped. If the day's figures don't add up, the date doesn't move and finance is told by email; keep working on the same date and ask finance.

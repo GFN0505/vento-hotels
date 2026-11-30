@@ -63,13 +63,24 @@ export const notInterrupted = () =>
     "This night audit isn't stopped, so there's nothing to resume.",
   )
 
-// The desk while a run posts (requireNotClosing).
+// The desk while a run posts (requireNotClosing): only while it is actively posting.
 export const closing = (date: string) =>
   make(
     'CONFLICT',
-    'NIGHT_AUDIT_RUNNING',
+    'NIGHT_AUDIT_CLOSING',
     `Night audit is closing ${shortDate(date)}. Check-ins and check-outs open again in a moment.`,
   )
+
+// A run that stopped: the desk carries on; a night auditor, GM or finance resumes it.
+export const stopped = () =>
+  make(
+    'CONFLICT',
+    'NIGHT_AUDIT_STOPPED',
+    'Night audit stopped. Ask a night auditor, GM or finance to resume it.',
+  )
+
+export const runChanged = () =>
+  make('CONFLICT', 'NIGHT_AUDIT_CHANGED', 'This night audit changed meanwhile. Reload it.')
 
 export const notBalanced = (words: string) =>
   make(

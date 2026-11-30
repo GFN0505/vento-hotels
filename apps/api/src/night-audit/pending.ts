@@ -11,7 +11,7 @@ import {
   roomNightsLetter,
   toAmount,
 } from '@vento/shared'
-import { and, asc, eq, getTableColumns, isNull, lte } from 'drizzle-orm'
+import { and, asc, eq, getTableColumns, inArray, isNull, lte } from 'drizzle-orm'
 import { corporateAccounts } from '../db/schema/corporate.ts'
 import { folios, roomNightCharges } from '../db/schema/folios.ts'
 import { stayNights, stays } from '../db/schema/reservations.ts'
@@ -104,7 +104,13 @@ export async function previewOf(db: Reader, access: Pick<Access, 'organizationId
       await db
         .select({ stayId: folios.stayId })
         .from(folios)
-        .where(and(eq(folios.propertyId, hotel.id), eq(folios.letter, 'B')))
+        .where(
+          and(
+            eq(folios.organizationId, access.organizationId),
+            eq(folios.propertyId, hotel.id),
+            eq(folios.letter, 'B'),
+          ),
+        )
     ).map((row) => row.stayId),
   )
   const priced: Priced[] = rows.map((row) => ({
@@ -119,12 +125,17 @@ export async function previewOf(db: Reader, access: Pick<Access, 'organizationId
   }))
   const names = new Map<string, string>()
   const accountIds = [...new Set(priced.map((p) => p.billTo).filter((id): id is string => !!id))]
-  for (const id of accountIds) {
-    const [account] = await db
-      .select({ name: corporateAccounts.name })
+  if (accountIds.length) {
+    const accounts = await db
+      .select({ id: corporateAccounts.id, name: corporateAccounts.name })
       .from(corporateAccounts)
-      .where(eq(corporateAccounts.id, id))
-    names.set(id, account?.name ?? 'Company')
+      .where(
+        and(
+          eq(corporateAccounts.organizationId, access.organizationId),
+          inArray(corporateAccounts.id, accountIds),
+        ),
+      )
+    for (const account of accounts) names.set(account.id, account.name)
   }
   const out = { ...empty, stays: new Set(priced.map((p) => p.stayId)).size, nights: priced.length }
   const taxes = new Map<string, { name: string; ratePercent: string; amount: string }>()

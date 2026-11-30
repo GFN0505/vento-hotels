@@ -153,7 +153,6 @@ export async function rollInTx(
     tx,
     { organizationId: access.organizationId, propertyId: hotel.id },
     D,
-    { stays: run.staysDone, nights: run.nightsPosted, gross: toAmount(run.grossPosted) },
   )
   if (off) throw notBalanced(`${naira(off.difference)} on ${off.label}`)
   const firstClose = hotel.liveSince === null
@@ -211,9 +210,9 @@ export async function rollInTx(
     after: {
       businessDate: next,
       dayCloseId: close.id,
-      staysPosted: run.staysDone,
-      nightsPosted: run.nightsPosted,
-      grossPosted: toAmount(run.grossPosted),
+      staysPosted: figures.posted.stays,
+      nightsPosted: figures.posted.nights,
+      grossPosted: figures.posted.gross,
       roomRevenue: toAmount(
         figures.revenue
           .filter((r) => r.source === 'room_night')

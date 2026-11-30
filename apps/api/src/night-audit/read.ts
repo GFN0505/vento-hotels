@@ -28,6 +28,7 @@ import {
   requireAuditRead,
 } from './context.ts'
 import { closeNotFound } from './errors.ts'
+import { isStale } from './job.ts'
 import { emptyPreview, previewOf } from './pending.ts'
 import { runView } from './start.ts'
 
@@ -78,9 +79,17 @@ export async function nightAuditState(
     currentRun(db, hotel.id, hotel.businessDate),
   ])
   const firstAudit = hotel.liveSince === null && lastClose === null
-  const data = await gatherChecks(db, access, hotel, { firstAudit, now: clock.now })
+  // While a run posts (polled every 2 seconds) only its progress is read: the checks and preview
+  // are the run's now.
+  const posting =
+    run?.businessDate === hotel.businessDate && run.status === 'posting' && !isStale(run, clock.now)
+  const data = posting
+    ? { checks: [], departures: [], shifts: [], arrivals: [] }
+    : await gatherChecks(db, access, hotel, { firstAudit, now: clock.now })
   // The preview prices with the taxes in force; without them there's nothing to price yet.
-  const preview = await previewOf(db, access, hotel).catch(() => emptyPreview())
+  const preview = posting
+    ? emptyPreview()
+    : await previewOf(db, access, hotel).catch(() => emptyPreview())
   const write = !hotel.archived
   return {
     hotel: {

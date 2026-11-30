@@ -126,9 +126,24 @@ export async function buildFigures(
   db: Reader,
   s: Scope,
   D: string,
-  posted: { stays: number; nights: number; gross: string },
 ): Promise<{ figures: DayCloseFigures; off: { label: string; difference: string } | null }> {
   const rooms = await roomFigures(db, s, D)
+  // Room nights charged on D (by the audit, its catch-up, or a check-out), read from the charges
+  // themselves rather than the run's counters.
+  const [nights] = await rows<Row>(
+    db,
+    sql`select count(distinct c.stay_id) as stays, count(*) as nights,
+        coalesce(sum(p.gross + coalesce(m.gross, 0)), 0) as gross
+      from room_night_charges c join folio_postings p on p.id = c.posting_id
+      left join folio_postings m on m.id = c.meal_posting_id
+      where c.property_id = ${s.propertyId}::uuid and c.reversal_posting_id is null
+        and p.business_date = ${D}::date`,
+  )
+  const posted = {
+    stays: int(nights?.stays),
+    nights: int(nights?.nights),
+    gross: amt(nights?.gross),
+  }
   const revenue = await rows<Row>(
     db,
     sql`select coalesce(department, 'other') as department, source, sum(net + rounding) as net, sum(rounding) as rounding

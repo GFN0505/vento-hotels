@@ -5,20 +5,25 @@
 import {
   addDays,
   calendarDateIn,
-  DEFAULT_MATRIX,
   featuresOn,
   instantAt,
+  type MemberRole,
   nightsBetween,
-  type Permission,
-  type PermissionRule,
 } from '@vento/shared'
 import { and, eq } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
+import { members } from '../db/schema/auth.ts'
 import type { nightAuditRuns } from '../db/schema/night-audit.ts'
 import { entities, properties } from '../db/schema/tenancy.ts'
 import type { Tx } from '../folios/context.ts'
 import { type BookingHotel, readBookingHotel } from '../reservations/context.ts'
-import { type Access, can, propertyScope, requireFeature } from '../tenancy/access.ts'
+import {
+  type Access,
+  can,
+  effectiveRules,
+  propertyScope,
+  requireFeature,
+} from '../tenancy/access.ts'
 import { hotelArchived, hotelNotFound } from '../tenancy/errors.ts'
 import { noPermission, READ_ONLY, RUN_ONLY } from './errors.ts'
 
@@ -89,17 +94,25 @@ export function openingOf(
 export const nextDay = (date: string) => addDays(date, 1)
 
 // The starter's access, for what the job writes on their behalf (postings name them, as a person's
-// own posting would). Scoped to the run's hotel by the run itself.
-export function starterAccess(run: RunRow): Access {
+// own posting would): their own role and rules, narrowed to the run's one hotel. A starter removed
+// since keeps no permissions; the job's writes check none (the run was authorised at Run).
+export async function starterAccess(db: Pick<Database, 'select'>, run: RunRow): Promise<Access> {
+  const [member] = await db
+    .select({ role: members.role })
+    .from(members)
+    .where(
+      and(eq(members.id, run.startedByMemberId), eq(members.organizationId, run.organizationId)),
+    )
+  const role = (member?.role ?? 'viewer') as MemberRole
   return {
     organizationId: run.organizationId,
     userId: run.startedByUserId,
     userName: run.startedByName,
     memberId: run.startedByMemberId,
-    role: 'owner',
-    allProperties: true,
-    propertyIds: [],
-    rules: DEFAULT_MATRIX.owner as Record<Permission, PermissionRule>,
+    role,
+    allProperties: false,
+    propertyIds: [run.propertyId],
+    rules: await effectiveRules(db, run.organizationId, role),
     features: featuresOn(new Map(), true),
     deviceId: run.deviceId,
   }

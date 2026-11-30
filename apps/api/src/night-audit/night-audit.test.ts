@@ -140,8 +140,9 @@ describe.skipIf(!url)('night audit', () => {
   it('refuses before 23:00 unless the date is behind', async () => {
     const before = startNightAudit(
       { db: t.db },
-      starterAccess({
+      await starterAccess(t.db, {
         organizationId: k.orgId,
+        propertyId: k.vi.id,
         startedByUserId: k.gm.userId,
         startedByName: 'Tunde Bello',
         startedByMemberId: k.gm.memberId,
@@ -219,7 +220,7 @@ describe.skipIf(!url)('night audit', () => {
           businessDate: D,
         },
       )
-      expect(checkedIn.data.data?.code).toBe('NIGHT_AUDIT_RUNNING')
+      expect(checkedIn.data.data?.code).toBe('NIGHT_AUDIT_CLOSING')
       const later = await bookStay(t, k.frontDesk.cookie, k.vi.id, {
         roomTypeId: k.types.dlk.id,
         ratePlanId: k.bar.id,
@@ -302,7 +303,7 @@ describe.skipIf(!url)('night audit', () => {
       .from(nightAuditRuns)
       .where(eq(nightAuditRuns.propertyId, k.vi.id))
     if (!row) throw new Error('no run')
-    await postPass(t.db, starterAccess(row), { ...row, businessDate: D })
+    await postPass(t.db, await starterAccess(t.db, row), { ...row, businessDate: D })
     expect(await chargesOf(guest.stay.id)).toHaveLength(1)
   })
 
@@ -369,9 +370,9 @@ describe.skipIf(!url)('night audit', () => {
     if (!row) throw new Error('no run')
     const pass = row
     await Promise.all([
-      postPass(t.db, starterAccess(row), pass),
-      postPass(t.db, starterAccess(row), pass),
-      postPass(t.db, starterAccess(row), pass),
+      postPass(t.db, await starterAccess(t.db, row), pass),
+      postPass(t.db, await starterAccess(t.db, row), pass),
+      postPass(t.db, await starterAccess(t.db, row), pass),
     ])
     expect((await chargesOf(late.stay.id)).map((n) => n.date)).toEqual([D1])
     // Never ahead: the second night (D + 2) waits for its own audit.

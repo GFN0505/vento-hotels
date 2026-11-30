@@ -27,7 +27,9 @@ import {
   idempotencyConflict,
   notInterrupted,
   notOpen,
+  runChanged,
   runNotFound,
+  stopped,
   wrongDate,
 } from './errors.ts'
 import { type AuditDeps, isStale, kickRun } from './job.ts'
@@ -64,7 +66,10 @@ async function startInTx(
   access: Access,
   input: z.output<typeof startNightAuditSchema>,
   clock: AuditClock,
-): Promise<RunRow> {
+): Promise<{ run: RunRow; created: boolean }> {
+  // The hotel first: its scope check (a member limited to other hotels learns nothing), then its
+  // lock, under which a resend of the same key finds the run its twin made (a replay, not a clash).
+  const locked = await lockHotel(tx, access, input.propertyId)
   const [byKey] = await tx
     .select()
     .from(nightAuditRuns)
@@ -75,12 +80,11 @@ async function startInTx(
       ),
     )
   if (byKey) {
-    if (byKey.propertyId !== input.propertyId || byKey.businessDate !== input.businessDate) {
+    if (byKey.propertyId !== locked.id || byKey.businessDate !== input.businessDate) {
       throw idempotencyConflict()
     }
-    return byKey
+    return { run: byKey, created: false }
   }
-  const locked = await lockHotel(tx, access, input.propertyId)
   const existing = await existingFor(tx, locked.id, input.businessDate)
   if (existing?.status === 'completed' && existing.completedAt) {
     throw alreadyClosed(
@@ -89,6 +93,7 @@ async function startInTx(
       existing.startedByName,
     )
   }
+  if (existing?.status === 'interrupted' || (existing && isStale(existing))) throw stopped()
   if (existing)
     throw alreadyRunning(existing.businessDate, existing.startedByName, existing.deviceName)
   if (locked.businessDate !== input.businessDate) throw wrongDate(locked.businessDate)
@@ -138,7 +143,7 @@ async function startInTx(
       firstAudit,
     },
   })
-  return run
+  return { run, created: true }
 }
 
 export async function startNightAudit(
@@ -150,9 +155,9 @@ export async function startNightAudit(
   requireAuditRun(access)
   const input = startNightAuditSchema.parse(raw)
   const anyTime = clock.anyTime ?? deps.anyTime ?? false
-  let run: RunRow
+  let started: { run: RunRow; created: boolean }
   try {
-    run = await deps.db.transaction((tx) => startInTx(tx, access, input, { ...clock, anyTime }))
+    started = await deps.db.transaction((tx) => startInTx(tx, access, input, { ...clock, anyTime }))
   } catch (error) {
     // Two people pressing Run at once: the second sees the first's run.
     if (isUniqueViolation(error) && violatedConstraint(error) === 'night_audit_runs_one_per_date') {
@@ -161,6 +166,7 @@ export async function startNightAudit(
         .from(nightAuditRuns)
         .where(
           and(
+            eq(nightAuditRuns.organizationId, access.organizationId),
             eq(nightAuditRuns.propertyId, input.propertyId),
             eq(nightAuditRuns.businessDate, input.businessDate),
           ),
@@ -169,7 +175,10 @@ export async function startNightAudit(
     }
     throw error
   }
-  if (run.status === 'posting') await kickRun(deps, run.id)
+  const { run } = started
+  // A replay answers with the run as it stands; only a new run's job is queued here (a run whose
+  // job was lost shows as stopped after 10 minutes and is resumed).
+  if (started.created) await kickRun(deps, run.id)
   const [fresh] = await deps.db.select().from(nightAuditRuns).where(eq(nightAuditRuns.id, run.id))
   return runView(fresh ?? run)
 }
@@ -203,6 +212,7 @@ export async function resumeNightAudit(
     // A resend of the same Resume: already resumed.
     if (row.version === input.version + 1 && row.status === 'posting') return row
     if (row.status !== 'interrupted' && !isStale(row)) throw notInterrupted()
+    if (row.version !== input.version) throw runChanged()
     const [updated] = await tx
       .update(nightAuditRuns)
       .set({ status: 'posting', errorCode: null, version: row.version + 1, updatedAt: new Date() })

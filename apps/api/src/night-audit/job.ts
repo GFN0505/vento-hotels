@@ -13,6 +13,7 @@ import { reportError } from '../observability/errors.ts'
 import type { EmailProvider } from '../providers/email.ts'
 import { type AuditDb, type RunRow, starterAccess } from './context.ts'
 import { longDate } from './errors.ts'
+import { STALE_MS } from './guard.ts'
 import { postPass } from './post.ts'
 import { roll, StillToPost } from './roll.ts'
 
@@ -24,8 +25,6 @@ export type AuditDeps = {
   anyTime?: boolean | undefined
 }
 
-// A run still `posting` that hasn't moved for this long lost its worker.
-export const STALE_MS = 10 * 60 * 1000
 export const isStale = (run: Pick<RunRow, 'status' | 'updatedAt'>, now = new Date()) =>
   run.status === 'posting' && now.getTime() - run.updatedAt.getTime() > STALE_MS
 
@@ -51,7 +50,7 @@ export async function markInterrupted(db: AuditDb, run: RunRow, code: string) {
         updatedAt: new Date(),
       })
       .where(eq(nightAuditRuns.id, run.id))
-    await recordAudit(tx, starterAccess(row), {
+    await recordAudit(tx, await starterAccess(tx, row), {
       action: 'night_audit.interrupted',
       entityType: 'night_audit_run',
       entityId: row.id,
@@ -101,7 +100,7 @@ export async function runNightAudit(
 ): Promise<void> {
   const [run] = await deps.db.select().from(nightAuditRuns).where(eq(nightAuditRuns.id, runId))
   if (!run || run.status === 'completed') return
-  const access = starterAccess(run)
+  const access = await starterAccess(deps.db, run)
   try {
     for (let attempt = 0; ; attempt++) {
       await postPass(deps.db, access, run)
