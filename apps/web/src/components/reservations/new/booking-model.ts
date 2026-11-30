@@ -2,6 +2,7 @@
 // check on the device (the server checks again inside the booking), the linked Discount / Rate per
 // night fields, what goes to the API, and which step a refusal belongs to.
 import {
+  type AccountSearchItem,
   type ApprovalDetail,
   type ApprovalView,
   type Availability,
@@ -306,6 +307,7 @@ export function createInput(
       : { kind: 'new', fields: guest },
     source: draft.source,
     ...(draft.notes.trim() ? { notes: draft.notes.trim() } : {}),
+    ...(draft.corporate ? { corporateAccountId: draft.corporate.id } : {}),
     stays: [
       {
         roomTypeId: draft.roomTypeId ?? '',
@@ -331,6 +333,8 @@ export function createInput(
 // Which step shows a refusal from Book.
 export function stepFor(code: string | undefined): Draft['step'] {
   switch (code) {
+    case 'ACCOUNT_NOT_FOUND':
+    case 'ACCOUNT_ARCHIVED':
     case 'PAST_DATE':
     case 'TOO_FAR_AHEAD':
     case 'STAY_TOO_LONG':
@@ -342,6 +346,7 @@ export function stepFor(code: string | undefined): Draft['step'] {
     case 'PLAN_ARCHIVED':
     case 'ROOM_TYPE_NOT_FOUND':
     case 'PLAN_CORPORATE_ONLY':
+    case 'PLAN_NOT_LINKED':
     case 'DISCOUNT_ABOVE_PLAN':
     case 'DISCOUNT_ZERO':
     case 'DISCOUNT_BELOW_MEAL':
@@ -374,4 +379,17 @@ export function roomClash(draft: Pick<Draft, 'room' | 'roomTypeId' | 'arrival' |
   if (!hit) return null
   const date = [hit.from, draft.arrival].sort().at(-1) ?? draft.arrival
   return { date, why: hit.why }
+}
+
+// Review's line for a corporate booking: "Bill to Acme Energy Ltd · room nights · guaranteed by
+// Acme" when the account has credit and pays for something, else "Acme Energy Ltd · rates only · the
+// guest pays".
+export function corporateLine(
+  account: Pick<AccountSearchItem, 'name' | 'paysFor' | 'billable'>,
+): string {
+  if (!account.billable || account.paysFor === 'nothing') {
+    return `${account.name} · rates only · the guest pays`
+  }
+  const what = account.paysFor === 'everything' ? 'everything' : 'room nights'
+  return `Bill to ${account.name} · ${what} · guaranteed by ${account.name.split(' ')[0]}`
 }

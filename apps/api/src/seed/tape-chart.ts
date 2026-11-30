@@ -46,11 +46,12 @@ export type TapeChartSeedContext = {
   files: PendingFile[]
 }
 
-// Delegates of the Lagos Fintech Summit, who fill Deluxe King for a night.
+// Delegates of the Lagos Fintech Summit, who fill Deluxe King for a night (none shares a name with
+// the city ledger seed's guests, so each name is one guest).
 const SUMMIT: [string, string][] = [
   ['Ada', 'Nwachukwu'],
   ['Bayo', 'Ogunleye'],
-  ['Chinedu', 'Okonkwo'],
+  ['Chuka', 'Anyanwu'],
   ['Damilola', 'Adeyemi'],
   ['Efe', 'Omoregie'],
   ['Femi', 'Bakare'],

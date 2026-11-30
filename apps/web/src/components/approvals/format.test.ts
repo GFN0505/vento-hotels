@@ -5,6 +5,8 @@ import {
   cashLimitLine,
   cashMeta,
   cashTitle,
+  folioApproveLabel,
+  folioTitle,
   nobodyLine,
   promptMeta,
   promptTitle,
@@ -137,5 +139,35 @@ describe('cash differences', () => {
     expect(cashMeta(subject)).toBe('Desk 2 · Ibrahim Musa · Cash ₦12,500.00 over')
     expect(cashLimitLine(subject)).toBe("Ibrahim's limit is ₦5,000.00.")
     expect(rowTitle({ subject })).toBe('₦12,500.00 cash difference · Ibrahim Musa · Shift 3')
+  })
+})
+
+describe('a settlement over a credit limit', () => {
+  const subject = {
+    folioAction: 'credit_limit' as const,
+    hotelName: 'Kora Victoria Island',
+    guestName: 'Kayode Ajibola',
+    reservationNumber: 'VI-2611-0471',
+    roomNumber: '412',
+    folioLabel: 'Folio B · Acme Energy Ltd',
+    amount: '390000.00',
+    what: 'Settle to Acme Energy Ltd',
+    detail: '₦310,000.00 over its ₦4,500,000.00 limit · owes ₦4,420,000.00',
+    correction: false,
+    reason: 'Company confirmed payment',
+    requesterName: 'Chiamaka Eze',
+    requesterRole: 'front desk',
+    requesterLimit: null,
+    deviceName: null,
+  }
+
+  it('asks, lists and approves as the spec words it', () => {
+    expect(folioTitle(subject)).toBe(
+      'Settle ₦390,000.00 to Acme Energy Ltd, ₦310,000.00 over its ₦4,500,000.00 limit?',
+    )
+    expect(rowTitle({ subject })).toBe(
+      "₦390,000.00 over Acme Energy Ltd's limit · Chiamaka Eze · Room 412",
+    )
+    expect(folioApproveLabel(subject)).toBe('Approve settlement')
   })
 })

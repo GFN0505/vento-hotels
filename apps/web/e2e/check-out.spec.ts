@@ -42,8 +42,14 @@ test('checks out with the transfer confirmed by a manager and a split-free POS p
 
   // Chiamaka takes the balance inline and checks out.
   await expect(sheet.getByText(/Not confirmed in the bank yet/)).toHaveCount(0, { timeout: 15_000 })
+  // Esc closes only the payment dialog: the check-out sheet under it stays open.
   await sheet.getByRole('button', { name: 'Take payment' }).click()
   const take = page.getByRole('dialog', { name: 'Take payment · Folio A' })
+  await expect(take).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(take).toHaveCount(0)
+  await expect(sheet).toBeVisible()
+  await sheet.getByRole('button', { name: 'Take payment' }).click()
   await take.getByRole('radio', { name: 'POS terminal' }).check()
   await take.getByLabel('RRN').fill('412038877201')
   await take.getByRole('button', { name: 'Take ₦14,500.00 by POS' }).click()

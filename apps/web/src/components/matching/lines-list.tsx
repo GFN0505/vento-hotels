@@ -1,12 +1,14 @@
 // Bank lines (spec: "The queue"): bank and terminal lines not tied to a desk payment yet, oldest
 // first, each with its best suggestion and confidence, its age (rose past the hotel's threshold),
-// and Match (the suggestion, one click with Undo), Find a payment and Set aside. Keys: ↑↓ move,
-// ↵ match, F find, S set aside. A table on wide screens, cards on phones (one list for both).
+// and Match (the suggestion, one click with Undo), Find a payment and Set aside. A company's
+// transfer also offers Receive to city ledger (brick 12, R). Keys: ↑↓ move, ↵ match, F find,
+// S set aside, R receive. A table on wide screens, cards on phones (one list for both).
 import { useQuery } from '@tanstack/react-query'
 import type { StatementLineView } from '@vento/shared'
 import { CheckCircle2, Landmark, SearchX } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useRef } from 'react'
 import { toast } from 'sonner'
+import { SUGGESTION_REASONS } from '@/components/corporate/format'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Pagination } from '@/components/ui/pagination'
@@ -20,6 +22,8 @@ import { ListError, RowsSkeleton } from './list-states'
 import { NEEDS_CONNECTION } from './matching-offline'
 import type { ListProps } from './segment-list'
 import { useMatch } from './use-match'
+
+const RECEIVE_OFFLINE = 'Receiving needs a connection.'
 
 export function LinesList({ propertyId, summary, search, onSearch, onOpen }: ListProps) {
   const online = useOnline()
@@ -127,7 +131,7 @@ export function LinesList({ propertyId, summary, search, onSearch, onOpen }: Lis
       rows[at + (event.key === 'ArrowDown' ? 1 : -1)]?.focus()
     } else if (!can) {
       return
-    } else if (['enter', 'f', 's'].includes(event.key.toLowerCase())) {
+    } else if (['enter', 'f', 's', 'r'].includes(event.key.toLowerCase())) {
       handoff.current = {
         from: line.id,
         to: (rows[at + 1] ?? rows[at - 1])?.dataset.row,
@@ -143,6 +147,9 @@ export function LinesList({ propertyId, summary, search, onSearch, onOpen }: Lis
     } else if (event.key.toLowerCase() === 's') {
       event.preventDefault()
       onOpen({ kind: 'set-aside', line })
+    } else if (event.key.toLowerCase() === 'r' && line.canReceive) {
+      event.preventDefault()
+      onOpen({ kind: 'receive', line })
     }
   }
   return (
@@ -155,7 +162,7 @@ export function LinesList({ propertyId, summary, search, onSearch, onOpen }: Lis
               <li
                 key={line.id}
                 data-row={line.id}
-                aria-keyshortcuts="ArrowUp ArrowDown Enter F S"
+                aria-keyshortcuts={`ArrowUp ArrowDown Enter F S${line.canReceive ? ' R' : ''}`}
                 // biome-ignore lint/a11y/noNoninteractiveTabindex: the queue's keys work on the focused row.
                 tabIndex={0}
                 onKeyDown={(event) => onKey(event, line)}
@@ -192,9 +199,30 @@ export function LinesList({ propertyId, summary, search, onSearch, onOpen }: Lis
                     </span>
                   ) : null}
                   {s?.note ? <span className="text-sm text-am">{s.note}</span> : null}
+                  {line.cityLedger ? (
+                    <span className="text-sm break-words">
+                      Suggested: City ledger · {line.cityLedger.name} ·{' '}
+                      {SUGGESTION_REASONS[line.cityLedger.reason]}
+                    </span>
+                  ) : null}
                 </div>
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   <span className="num font-semibold">{money(line.amount, line.currency)}</span>
+                  {line.canReceive ? (
+                    <Button
+                      size="sm"
+                      variant={
+                        line.cityLedger && !(s?.paymentId && s.canAccept) ? 'primary' : 'default'
+                      }
+                      className="max-lg:h-11"
+                      disabled={!online}
+                      title={online ? undefined : RECEIVE_OFFLINE}
+                      aria-keyshortcuts="R"
+                      onClick={() => onOpen({ kind: 'receive', line })}
+                    >
+                      Receive to city ledger
+                    </Button>
+                  ) : null}
                   {summary.can.match ? (
                     <>
                       {s?.paymentId && s.canAccept ? (

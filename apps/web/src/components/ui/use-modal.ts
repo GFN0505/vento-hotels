@@ -30,7 +30,11 @@ export function useModal(open: boolean, onClose: () => void) {
 
   return {
     ref,
-    onClose: () => {
+    // React passes a nested dialog's close and cancel up to its parents (Take payment inside the
+    // check-out sheet), so each dialog answers only its own: otherwise closing the inner one, or
+    // Esc on it, would close the sheet too.
+    onClose: (event: SyntheticEvent) => {
+      if (event.target !== event.currentTarget) return
       if (silentClose.current) {
         silentClose.current = false
         return
@@ -38,6 +42,7 @@ export function useModal(open: boolean, onClose: () => void) {
       onClose()
     },
     onCancel: (event: SyntheticEvent) => {
+      if (event.target !== event.currentTarget) return
       event.preventDefault()
       onClose()
     },

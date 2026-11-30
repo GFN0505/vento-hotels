@@ -62,7 +62,7 @@ export function expectedFromPayments(
 
 // The shift's payment rows as lines: cash in naira (applied), foreign notes in their currency with
 // the change given back in naira out of the drawer, POS per terminal, transfers per currency, and
-// cash refunds out. A void's row has the opposite direction, so it cancels its original. Transfer
+// cash refunds out (never a city ledger settlement, brick 12). A void's row has the opposite direction, so it cancels its original. Transfer
 // refunds have no shift and never appear here.
 export async function shiftPayments(db: Reader, shiftId: string): Promise<ShiftPayment[]> {
   const rows = await db
@@ -80,6 +80,8 @@ export async function shiftPayments(db: Reader, shiftId: string): Promise<ShiftP
     .where(and(eq(payments.shiftId, shiftId), ne(payments.method, 'paystack')))
   const out: ShiftPayment[] = []
   for (const row of rows) {
+    // A city ledger settlement never has a shift (a check on payments); never counted if one did.
+    if (row.method === 'city_ledger') continue
     const currency = row.currency as LineKey['currency']
     const opposite = row.direction === 'in' ? 'out' : 'in'
     if (row.method === 'cash' && currency !== 'NGN') {

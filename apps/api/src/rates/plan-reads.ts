@@ -4,6 +4,7 @@ import type { PageQuery, RatePlanView, RatesOverview } from '@vento/shared'
 import { lastRateDate, pageOffset, toAmount, toPage } from '@vento/shared'
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
+import { corporateAccountPlans, corporateAccounts } from '../db/schema/corporate.ts'
 import { auditEvents } from '../db/schema/governance.ts'
 import { rateDates, ratePlanRoomTypes, ratePlans } from '../db/schema/rates.ts'
 import { stays } from '../db/schema/reservations.ts'
@@ -64,7 +65,7 @@ export async function planViews(
   if (rows.length === 0) return []
   const ids = rows.map((row) => row.id)
   const parentIds = rows.flatMap((row) => (row.parentId ? [row.parentId] : []))
-  const [types, parents, children, dated, used] = await Promise.all([
+  const [types, parents, children, dated, used, linked] = await Promise.all([
     db
       .select({
         ratePlanId: ratePlanRoomTypes.ratePlanId,
@@ -101,6 +102,15 @@ export async function planViews(
       db,
       rows.filter((row) => row.archivedAt !== null).map((row) => row.id),
     ),
+    // Corporate-only plans: the active accounts they're offered to (the editor's audience hint).
+    db
+      .select({ ratePlanId: corporateAccountPlans.ratePlanId, name: corporateAccounts.name })
+      .from(corporateAccountPlans)
+      .innerJoin(corporateAccounts, eq(corporateAccounts.id, corporateAccountPlans.accountId))
+      .where(
+        and(inArray(corporateAccountPlans.ratePlanId, ids), isNull(corporateAccounts.archivedAt)),
+      )
+      .orderBy(asc(corporateAccounts.name)),
   ])
   const parentBy = new Map(parents.map((p) => [p.id, p]))
   const datedBy = new Map(dated.map((d) => [d.ratePlanId, d.value]))
@@ -128,6 +138,7 @@ export async function planViews(
         .map((child) => ({ id: child.id, name: child.name })),
       datedFromBusinessDate: datedBy.get(row.id) ?? 0,
       canDelete: row.archivedAt !== null && mine.length === 0 && !used.has(row.id),
+      linkedAccounts: linked.filter((l) => l.ratePlanId === row.id).map((l) => l.name),
     }
   })
 }

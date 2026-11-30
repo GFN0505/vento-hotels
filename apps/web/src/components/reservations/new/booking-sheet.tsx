@@ -4,7 +4,13 @@
 // and again, under lock, at Book. Offline, Book is disabled: nothing is queued.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { type ApprovalView, addDays, firstNameOf, type Property } from '@vento/shared'
+import {
+  type AccountSearchItem,
+  type ApprovalView,
+  addDays,
+  firstNameOf,
+  type Property,
+} from '@vento/shared'
 import { Check } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -45,6 +51,7 @@ import {
   stepFor,
 } from './booking-model'
 import { createRequestKeeper } from './request-keeper'
+import { StepCorporate } from './step-corporate'
 import { StepDates } from './step-dates'
 import { StepGuest } from './step-guest'
 import { StepReview } from './step-review'
@@ -96,10 +103,23 @@ type SheetProps = {
   preset?: BookingPreset | undefined
   // "Continue booking" from the bell: the request whose stored booking reopens at Review.
   resume?: string | undefined
+  // New booking from a corporate account's page (brick 12): a fresh draft with the account picked.
+  account?: AccountSearchItem | undefined
 }
 
-export function BookingSheet({ onClose, resume, preset }: SheetProps) {
+export function BookingSheet({ onClose, resume, preset, account }: SheetProps) {
   const { scope, properties } = useProperty()
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per account page opened.
+  useEffect(() => {
+    if (!account || !scope) return
+    const hotelId = scope.kind === 'hotel' ? scope.hotel.id : undefined
+    const day =
+      scope.kind === 'hotel' ? scope.hotel.businessDate : new Date().toISOString().slice(0, 10)
+    startDraft({
+      ...newDraft(hotelId ?? 'all', hotelId, day, addDays(day, 1)),
+      corporate: account,
+    })
+  }, [account?.id])
   // A cell's booking starts a fresh draft for that room and night.
   const presetKey = preset ? `${preset.room.id}:${preset.arrival}` : undefined
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per cell opened.
@@ -143,6 +163,7 @@ export function BookingSheet({ onClose, resume, preset }: SheetProps) {
         departure: draft?.departure ?? '',
         adults: draft?.adults ?? 1,
         children: draft?.children ?? 0,
+        ...(draft?.corporate ? { corporateAccountId: draft.corporate.id } : {}),
       },
     }),
     enabled: Boolean(draft && hotel && datesOk && step >= 2 && online),
@@ -169,6 +190,7 @@ export function BookingSheet({ onClose, resume, preset }: SheetProps) {
         ...(discount ? { discount } : {}),
         ...(step >= 3 ? { nationality: draft?.guest.nationality } : {}),
         ...(draft?.guest.picked ? { guestId: draft.guest.picked.id } : {}),
+        ...(draft?.corporate ? { corporateAccountId: draft.corporate.id } : {}),
       },
     }),
     enabled: quoteEnabled && online,
@@ -530,12 +552,15 @@ export function BookingSheet({ onClose, resume, preset }: SheetProps) {
             )
           ) : null}
           {step === 1 ? (
-            <StepDates
-              draft={draft}
-              hotels={scopedHotel ? undefined : hotels}
-              hotel={hotel}
-              problems={dates}
-            />
+            <>
+              <StepDates
+                draft={draft}
+                hotels={scopedHotel ? undefined : hotels}
+                hotel={hotel}
+                problems={dates}
+              />
+              <StepCorporate draft={draft} propertyId={hotel?.id ?? ''} />
+            </>
           ) : step === 2 ? (
             <StepRoomRate draft={draft} availability={availability} hotelName={hotel?.name ?? ''} />
           ) : step === 3 ? (

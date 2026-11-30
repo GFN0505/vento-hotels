@@ -5,6 +5,7 @@
 // with client ids and an idempotency key, so a double press or an offline resend gives one result.
 import { oc } from '@orpc/contract'
 import { z } from 'zod'
+import { creditStatusSchema, lpoNumberSchema, routingSchema } from '../corporate.ts'
 import { calendarDateSchema } from '../dates.ts'
 import {
   accountLast4Schema,
@@ -57,6 +58,17 @@ export const FOLIO_ERROR_CODES = [
   'MOVE_OTHER_STAY',
   'PAY_LATER_REASON_REQUIRED',
   'IDEMPOTENCY_CONFLICT',
+  // Brick 12: company folios, routing and settling to the city ledger.
+  'ACCOUNT_NOT_FOUND',
+  'ACCOUNT_ARCHIVED',
+  'NOT_A_COMPANY_FOLIO',
+  'NO_CREDIT',
+  'CITY_LEDGER_OFF',
+  'CREDIT_LIMIT_EXCEEDED', // data: { limit, exposure, overBy, canAsk }
+  'CREDIT_REASON_REQUIRED',
+  'NOTHING_TO_SETTLE',
+  'CANT_VOID_CITY_LEDGER',
+  'ROUTING_REASON_REQUIRED',
   'WRONG_HOTEL',
   'PROPERTY_NOT_FOUND',
   'PROPERTY_ARCHIVED',
@@ -118,6 +130,11 @@ export const paymentViewSchema = z.object({
   // Tied to a bank or terminal line (brick 11): "Matched · Zenith ••••4471 · 25 Nov",
   // "Matched · Moniepoint report 24 Nov". A matched transfer counts as confirmed.
   match: z.object({ words: z.string() }).nullable(),
+  // A city ledger settlement: its invoice ("Payment · City ledger · Acme Energy Ltd · Invoice
+  // KHL-000119").
+  invoice: z
+    .object({ id: idSchema, number: z.string(), accountName: z.string(), void: z.boolean() })
+    .nullable(),
   // Recorded after Paystack verified it (brick 11b): "Paystack transfer", "Paystack card · Visa
   // ••••4081", the guest's fee (never on the folio), what Paystack received, and the flags.
   paystack: z
@@ -180,6 +197,20 @@ export const postingViewSchema = z.object({
 })
 export type PostingView = z.infer<typeof postingViewSchema>
 
+// A company folio's account and its credit line (brick 12): "Acme Energy Ltd · CL-0001 · Credit
+// used ₦4,420,000.00 of ₦15,000,000.00". `used` is the group-wide exposure without this folio's own
+// bill; accounts without credit show "Rates only".
+export const folioCompanySchema = z.object({
+  accountId: idSchema,
+  number: z.string(),
+  name: z.string(),
+  archived: z.boolean(),
+  limit: amount,
+  used: amount,
+  status: creditStatusSchema,
+})
+export type FolioCompany = z.infer<typeof folioCompanySchema>
+
 export const folioSummarySchema = z.object({
   // Null for Folio A before its first posting.
   id: idSchema.nullable(),
@@ -194,6 +225,18 @@ export const folioSummarySchema = z.object({
   // Totals per tax over the folio's charges, in bill order.
   taxes: z.array(z.object({ name: z.string(), kind: z.string(), amount })),
   settledAt: at.nullable(),
+  // Folio B linked to a corporate account.
+  company: folioCompanySchema.nullable(),
+  // The folio's active (or voided) invoice once settled to the city ledger.
+  invoice: z
+    .object({
+      id: idSchema,
+      number: z.string(),
+      status: z.enum(['issued', 'void']),
+      amount,
+      accountName: z.string(),
+    })
+    .nullable(),
   // Transfers on this folio not yet confirmed in the bank.
   unconfirmed: z.array(
     z.object({
@@ -220,7 +263,11 @@ export const folioStaySchema = z.object({
   nights: z.number().int(),
   status: z.enum(['confirmed', 'checked_in', 'checked_out', 'cancelled', 'no_show']),
   version: z.number().int(),
+  // Derived from routing: B when Folio B pays room nights or everything.
   roomNightsFolio: folioLetterSchema,
+  // What Folio B pays (brick 12) and the corporate account the stay is billed to.
+  routing: routingSchema,
+  billTo: z.object({ accountId: idSchema, number: z.string(), name: z.string() }).nullable(),
   checkedOut: z.object({ at, byName: z.string(), byMemberId: idSchema }).nullable(),
 })
 export type FolioStay = z.infer<typeof folioStaySchema>
@@ -437,6 +484,70 @@ export const depositsListSchema = pageSchema(depositRowSchema).extend({
 })
 export type DepositsList = z.infer<typeof depositsListSchema>
 
+export const addFolioBSchema = z
+  .object({
+    stayId: idSchema,
+    payerName: payerNameSchema.optional(),
+    corporateAccountId: idSchema.optional(),
+  })
+  .refine((input) => Boolean(input.payerName) !== Boolean(input.corporateAccountId), {
+    message: 'Pick a corporate account or type who pays.',
+    path: ['payerName'],
+  })
+export type AddFolioBInput = z.input<typeof addFolioBSchema>
+
+export const setRoutingSchema = z.object({
+  stayId: idSchema,
+  routing: routingSchema,
+  reason: z.string().trim().min(3, 'Say why, in a few words').max(200).optional(),
+})
+export type SetRoutingInput = z.input<typeof setRoutingSchema>
+
+// The city ledger's credit check as the settler sees it (brick 12): exposure = what the account
+// owes with every company + in-house charges on its other open company folios + this bill.
+export const creditCheckSchema = z.object({
+  accountId: idSchema,
+  accountName: z.string(),
+  accountNumber: z.string(),
+  limit: amount,
+  owes: amount,
+  inHouse: amount,
+  thisBill: amount,
+  exposure: amount,
+  // limit − exposure (negative when over).
+  left: amount,
+  overBy: amount.nullable(),
+  status: creditStatusSchema,
+  // Over the limit: the settler acts with a reason ('exceed'), or must ask ('ask').
+  over: z.enum(['exceed', 'ask']).nullable(),
+})
+export type CreditCheck = z.infer<typeof creditCheckSchema>
+
+// Settle to city ledger for a folio: offered (with the check), or why not ("Acme Energy Ltd has no
+// credit. Take payment.").
+export const settleOptionSchema = z.object({
+  available: z.boolean(),
+  blocked: z.string().nullable(),
+  check: creditCheckSchema.nullable(),
+})
+export type SettleOption = z.infer<typeof settleOptionSchema>
+
+export const cityLedgerChoiceSchema = z.object({
+  folioId: idSchema,
+  lpoNumber: lpoNumberSchema.optional(),
+  // Required over the limit.
+  reason: z.string().trim().min(3, 'Say why, in a few words').max(200).optional(),
+  approvalId: idSchema.optional(),
+})
+
+export const issuedInvoiceSchema = z.object({
+  id: idSchema,
+  number: z.string(),
+  accountName: z.string(),
+  amount,
+})
+export type IssuedInvoice = z.infer<typeof issuedInvoiceSchema>
+
 export const checkOutFolioSchema = z.object({
   letter: folioLetterSchema,
   label: z.string(),
@@ -444,6 +555,8 @@ export const checkOutFolioSchema = z.object({
   // After the room nights to post.
   balance: amount,
   unconfirmed: folioSummarySchema.shape.unconfirmed,
+  // A company folio (brick 12): Settle to city ledger, the default when available.
+  cityLedger: settleOptionSchema.nullable(),
 })
 
 export const checkOutPrepSchema = z.object({
@@ -471,6 +584,8 @@ export const checkOutInputSchema = z.object({
   stayId: idSchema,
   version: z.number().int().min(1),
   durationSeconds: z.number().int().min(0).max(86_400).optional(),
+  // Settle the company folio's whole balance to the city ledger in the same transaction.
+  cityLedger: cityLedgerChoiceSchema.optional(),
 })
 export type CheckOutInput = z.input<typeof checkOutInputSchema>
 
@@ -480,6 +595,7 @@ export const checkedOutSchema = z.object({
   roomNumber: z.string(),
   nightsPosted: z.number().int(),
   early: z.boolean(),
+  invoice: issuedInvoiceSchema.nullable(),
 })
 export type CheckedOut = z.infer<typeof checkedOutSchema>
 
@@ -518,15 +634,13 @@ export const foliosContract = {
     // check-out): what the folio page and the check-out sheet poll, as a background read that
     // doesn't keep a shared PC's PIN session awake.
     watch: oc.input(z.object({ stayId: idSchema })).output(z.object({ stamp: z.string() })),
-    addB: oc
-      .input(z.object({ stayId: idSchema, payerName: payerNameSchema }))
-      .output(folioSummarySchema),
+    // Folio B for another payer by name, or a company folio linked to a corporate account.
+    addB: oc.input(addFolioBSchema).output(folioSummarySchema),
     setPayer: oc
       .input(z.object({ folioId: idSchema, payerName: payerNameSchema }))
       .output(folioSummarySchema),
-    setRoomNightsFolio: oc
-      .input(z.object({ stayId: idSchema, letter: folioLetterSchema }))
-      .output(folioStaySchema),
+    // What Folio B pays; a reason while the guest is in house.
+    setRouting: oc.input(setRoutingSchema).output(folioStaySchema),
     print: oc.input(folioTargetSchema).output(folioPrintSchema),
   },
   postings: {

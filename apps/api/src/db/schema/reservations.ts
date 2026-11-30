@@ -23,6 +23,7 @@ import {
 } from 'drizzle-orm/pg-core'
 import { amount, archivedAt, calendarDate, currency, id, timestamps } from '../columns.ts'
 import { members, organizations } from './auth.ts'
+import { corporateAccounts, stayRoutingEnum } from './corporate.ts'
 import { ratePlans } from './rates.ts'
 import { rooms, roomTypes } from './rooms.ts'
 import { devices, properties } from './tenancy.ts'
@@ -53,7 +54,12 @@ export const reservationSourceEnum = pgEnum('reservation_source', [
   'corporate',
   'travel_agent',
 ])
-export const reservationGuaranteeEnum = pgEnum('reservation_guarantee', ['none', 'deposit'])
+// `company`: a corporate account with credit guarantees it, so no deposit is asked (brick 12).
+export const reservationGuaranteeEnum = pgEnum('reservation_guarantee', [
+  'none',
+  'deposit',
+  'company',
+])
 export const discountReasonEnum = pgEnum('discount_reason', [
   'repeat_guest',
   'corporate_rate_match',
@@ -180,6 +186,8 @@ export const reservations = pgTable(
     source: reservationSourceEnum().notNull(),
     guestId: uuid().notNull(),
     guarantee: reservationGuaranteeEnum().notNull(),
+    // The corporate account it was booked for (brick 12).
+    corporateAccountId: uuid(),
     depositDue: amount(),
     depositDueAt: timestamptz(),
     // Incl. taxes, for reference: folios are the bill from brick 10.
@@ -211,6 +219,12 @@ export const reservations = pgTable(
   },
   (t) => [
     inProperty('reservations_property_fk', t),
+    foreignKey({
+      name: 'reservations_corporate_account_fk',
+      columns: [t.organizationId, t.corporateAccountId],
+      foreignColumns: [corporateAccounts.organizationId, corporateAccounts.id],
+    }).onDelete('restrict'),
+    index().on(t.corporateAccountId).where(sql`${t.corporateAccountId} is not null`),
     foreignKey({
       name: 'reservations_guest_fk',
       columns: [t.organizationId, t.guestId],
@@ -292,9 +306,12 @@ export const stays = pgTable(
     discountByName: text(),
     // { kind, date, reason }: a restriction the desk booked through.
     restrictionOverride: jsonb(),
-    // Brick 10: which folio room nights post to, and the check-out (cleared by a reversal; the
-    // audit events keep it). A walk-in checked in with Pay later keeps its reason.
-    roomNightsFolio: char({ length: 1 }).notNull().default('A'),
+    // Brick 10: the check-out (cleared by a reversal; the audit events keep it). A walk-in checked
+    // in with Pay later keeps its reason.
+    // Brick 12: what Folio B pays (none, room nights with their meal allocation, or everything) and
+    // the corporate account the stay is billed to; set from the account's Pays for at booking.
+    routing: stayRoutingEnum().notNull().default('none'),
+    billToAccountId: uuid(),
     checkedOutAt: timestamptz(),
     checkedOutByMemberId: uuid(),
     checkedOutByName: text(),
@@ -313,6 +330,12 @@ export const stays = pgTable(
       columns: [t.propertyId, t.reservationId],
       foreignColumns: [reservations.propertyId, reservations.id],
     }).onDelete('restrict'),
+    foreignKey({
+      name: 'stays_bill_to_account_fk',
+      columns: [t.organizationId, t.billToAccountId],
+      foreignColumns: [corporateAccounts.organizationId, corporateAccounts.id],
+    }).onDelete('restrict'),
+    index().on(t.billToAccountId).where(sql`${t.billToAccountId} is not null`),
     foreignKey({
       name: 'stays_guest_fk',
       columns: [t.organizationId, t.guestId],
@@ -362,7 +385,6 @@ export const stays = pgTable(
     ),
     index().on(t.organizationId, t.propertyId, t.checkedInBusinessDate),
     index().on(t.organizationId, t.propertyId, t.checkedOutBusinessDate),
-    check('stays_room_nights_folio', sql`${t.roomNightsFolio} in ('A', 'B')`),
     check(
       'stays_checked_out',
       sql`${t.status} <> 'checked_out' or (${t.checkedOutAt} is not null and ${t.checkedOutByName} is not null and ${t.checkedOutBusinessDate} is not null)`,

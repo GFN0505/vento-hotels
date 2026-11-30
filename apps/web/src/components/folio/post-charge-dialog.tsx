@@ -18,6 +18,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/field'
+import { Segmented } from '@/components/ui/segmented'
 import { SelectField } from '@/components/ui/select-field'
 import { api, orpc } from '@/lib/api'
 import { problemMessage } from '@/lib/errors'
@@ -25,7 +26,10 @@ import { clean, naira } from './format'
 
 type Props = {
   stayId: string
+  // The folio it posts to unless the agent picks the other one.
   letter: FolioLetter
+  // Both folios, to choose from ("Post to Folio A · Guest / Folio B · Acme Energy Ltd").
+  choices?: readonly { letter: FolioLetter; label: string }[] | undefined
   propertyId: string
   title: string
   context: string
@@ -38,6 +42,7 @@ const valid = (value: string) =>
 
 export function PostChargeDialog(props: Props) {
   const client = useQueryClient()
+  const [letter, setLetter] = useState<FolioLetter>(props.letter)
   const [code, setCode] = useState<DeskChargeCode>('laundry')
   const [qty, setQty] = useState('1')
   const [price, setPrice] = useState('')
@@ -78,7 +83,7 @@ export function PostChargeDialog(props: Props) {
         idempotencyKey: key.current,
         id: id.current,
         stayId: props.stayId,
-        letter: props.letter,
+        letter,
         chargeCode: code,
         qty: count,
         unitGross: toAmount(clean(price)),
@@ -88,7 +93,7 @@ export function PostChargeDialog(props: Props) {
       void client.invalidateQueries({ queryKey: orpc.folios.key() })
       void client.invalidateQueries({ queryKey: orpc.frontDesk.key() })
       toast.success(
-        `${naira(posted.gross)} posted to ${props.roomNumber ? `Room ${props.roomNumber}` : `Folio ${props.letter}`}`,
+        `${naira(posted.gross)} posted to ${props.roomNumber ? `Room ${props.roomNumber}` : `Folio ${letter}`}${props.choices ? ` · Folio ${letter}` : ''}`,
         {
           duration: CHARGE_UNDO_SECONDS * 1000,
           action: {
@@ -116,7 +121,7 @@ export function PostChargeDialog(props: Props) {
     <Dialog
       open
       onClose={props.onClose}
-      title={props.title}
+      title={props.choices ? `Post charge · Folio ${letter}` : props.title}
       description={props.context}
       className="max-w-[560px]"
       footer={
@@ -151,6 +156,14 @@ export function PostChargeDialog(props: Props) {
           <p role="alert" className="rounded-sm bg-ro-bg px-3 py-2 text-sm text-ro">
             {problem.message}
           </p>
+        ) : null}
+        {props.choices ? (
+          <Segmented
+            label="Post to"
+            value={letter}
+            options={props.choices.map((c) => ({ value: c.letter, label: c.label }))}
+            onChange={setLetter}
+          />
         ) : null}
         <SelectField
           label="Charge"
@@ -204,12 +217,12 @@ export function PostChargeDialog(props: Props) {
                   ` · ${line.name} ${dec(line.ratePercent).toString()}% ${naira(line.amount)}`,
               )}
               {dec(q.rounding).isZero() ? '' : ` · Rounding ${naira(q.rounding)}`} · Posts to Folio{' '}
-              {props.letter} <strong className="text-text">{naira(q.gross)}</strong>
+              {letter} <strong className="text-text">{naira(q.gross)}</strong>
             </>
           ) : quote.isError ? (
             problemMessage(quote.error)
           ) : (
-            `Posts to Folio ${props.letter}. Type the price to see what it includes.`
+            `Posts to Folio ${letter}. Type the price to see what it includes.`
           )}
         </div>
         <button type="submit" hidden />

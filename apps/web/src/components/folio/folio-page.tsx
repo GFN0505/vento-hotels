@@ -35,6 +35,7 @@ import { MoveDialog } from './move-dialog'
 import { PostChargeDialog } from './post-charge-dialog'
 import { PostingsSection } from './postings-section'
 import { RefundDialog } from './refund-dialog'
+import { SettleFolioDialog } from './settle-folio-dialog'
 import { TakePaymentDialog } from './take-payment-dialog'
 import { useFolioWatch } from './use-folio-watch'
 import { VoidDialog } from './void-dialog'
@@ -222,7 +223,14 @@ function Folio({
         onSearch={onSearch}
         setPicked={setPicked}
         setOpen={setOpen}
-        refresh={refresh}
+        asOf={
+          online
+            ? undefined
+            : new Date(query.dataUpdatedAt).toLocaleTimeString('en-GB', {
+                hour: '2-digit',
+                minute: '2-digit',
+              })
+        }
       />
 
       {unconfirmed.length ? (
@@ -296,7 +304,9 @@ function Folio({
       {open?.kind === 'post' && folio ? (
         <PostChargeDialog
           stayId={stayId}
-          letter={folio.letter}
+          // Folio B pays everything: desk charges default to it (the agent can pick Folio A).
+          letter={stay.routing === 'everything' && other ? 'B' : folio.letter}
+          choices={data.folios.length > 1 ? data.folios : undefined}
           propertyId={data.hotel.id}
           title={`Post charge · Folio ${folio.letter}`}
           context={`${stay.guestName}${stay.roomNumber ? ` · ${stay.roomNumber}` : ''} · business date ${formatRateDate(data.hotel.businessDate)}`}
@@ -371,12 +381,23 @@ function Folio({
           stayId={stayId}
           guestName={stay.guestName}
           roomNumber={stay.roomNumber}
+          invoice={data.folios.find((f) => f.invoice?.status === 'issued')?.invoice ?? null}
+          onClose={() => setOpen(null)}
+        />
+      ) : null}
+      {open?.kind === 'settle' && folio?.id && folio.company ? (
+        <SettleFolioDialog
+          folioId={folio.id}
+          accountName={folio.company.name}
+          balance={folio.balance}
+          timeZone={data.hotel.timeZone}
           onClose={() => setOpen(null)}
         />
       ) : null}
       {open?.kind === 'add_b' ? (
         <AddFolioB
           stayId={stayId}
+          propertyId={data.hotel.id}
           onClose={() => setOpen(null)}
           onDone={() => onSearch({ letter: 'B' })}
         />

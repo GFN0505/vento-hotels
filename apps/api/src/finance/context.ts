@@ -2,7 +2,7 @@
 // the hotel the request is about (in the caller's organization and hotels, else NOT_FOUND). Also the
 // group's hotels, for the scope rules: VAT covers every hotel, a state tax every hotel in its state.
 import { calendarDateIn, DEFAULT_TIME_ZONE, stateCodeOf, stateShortName } from '@vento/shared'
-import { and, asc, eq, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
 import { entities, properties } from '../db/schema/tenancy.ts'
 import { type Access, can, propertyScope, requireFeature } from '../tenancy/access.ts'
@@ -156,4 +156,20 @@ export const stateName = (code: string | null) => (code ? stateShortName(code) :
 // people saving at once can't both pass the check.
 export async function lockKey(tx: Tx, key: string): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`)
+}
+
+// Hotels of the group by id, whatever the member's access, for group-wide figures that never show a
+// hotel's own rows (the city ledger's exposure, brick 12). Never use it to authorize a read.
+export async function groupHotelsById(
+  db: Reader | Tx,
+  organizationId: string,
+  ids: readonly string[],
+): Promise<Map<string, Hotel>> {
+  if (ids.length === 0) return new Map()
+  const rows = await db
+    .select(hotelColumns)
+    .from(properties)
+    .innerJoin(entities, eq(entities.id, properties.entityId))
+    .where(and(eq(properties.organizationId, organizationId), inArray(properties.id, [...ids])))
+  return new Map(rows.map((row) => [row.id, toHotel(row)]))
 }

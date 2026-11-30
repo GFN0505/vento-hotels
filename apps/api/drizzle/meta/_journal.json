@@ -197,6 +197,13 @@
       "when": 1795976162591,
       "tag": "0027_paystack_desk_payments",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1795990155063,
+      "tag": "0028_city_ledger",
+      "breakpoints": true
     }
   ]
 }

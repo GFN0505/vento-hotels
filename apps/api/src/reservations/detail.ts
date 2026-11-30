@@ -7,6 +7,7 @@ import {
   allowedActions,
   type DiscountReason,
   type EndReason,
+  formatAccountNumber,
   formatMoney,
   formatPercent,
   formatRateDate,
@@ -20,6 +21,7 @@ import {
 import { and, asc, desc, eq, inArray, ne, or, sql } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
 import { approvals } from '../db/schema/approvals.ts'
+import { corporateAccounts } from '../db/schema/corporate.ts'
 import { bankAccounts } from '../db/schema/finance.ts'
 import { auditEvents } from '../db/schema/governance.ts'
 import { guests, reservations, stayNights, stays } from '../db/schema/reservations.ts'
@@ -321,6 +323,16 @@ export async function getReservation(
   const hotel = await readBookingHotel(db, access, reservation.propertyId)
   const [guest] = await db.select().from(guests).where(eq(guests.id, reservation.guestId))
   if (!guest) throw reservationNotFound()
+  const [account] = reservation.corporateAccountId
+    ? await db
+        .select({
+          id: corporateAccounts.id,
+          number: corporateAccounts.number,
+          name: corporateAccounts.name,
+        })
+        .from(corporateAccounts)
+        .where(eq(corporateAccounts.id, reservation.corporateAccountId))
+    : []
   const stayRows = await db
     .select({ stay: stays, roomTypeName: roomTypes.name, roomNumber: rooms.number })
     .from(stays)
@@ -525,6 +537,9 @@ export async function getReservation(
     },
     source: reservation.source,
     guarantee: reservation.guarantee,
+    corporate: account
+      ? { id: account.id, number: formatAccountNumber(account.number), name: account.name }
+      : null,
     notes: reservation.notes,
     quotedTotal: reservation.quotedTotal,
     depositDue:

@@ -4,6 +4,7 @@ import { RPCHandler } from '@orpc/server/fetch'
 import { ResponseHeadersPlugin } from '@orpc/server/plugins'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
+import { invoiceResponse, statementResponse } from './documents/city-ledger-links.ts'
 import { registrationCardResponse } from './documents/service.ts'
 import { paystackWebhook } from './integrations/paystack/webhook.ts'
 import { reportError } from './observability/errors.ts'
@@ -46,6 +47,11 @@ export function createApp(deps: AppDeps) {
   // permission, bound to the group, hotel and stay).
   app.get('/api/files/registration-card', (c) =>
     registrationCardResponse(deps.db, deps.cardSecret, c.req.query('t')),
+  )
+  // The city ledger's invoice and statement PDFs, the same way (documents/city-ledger-links.ts).
+  app.get('/api/files/invoice', (c) => invoiceResponse(deps.db, deps.cardSecret, c.req.query('t')))
+  app.get('/api/files/statement', (c) =>
+    statementResponse(deps.db, deps.cardSecret, c.req.query('t')),
   )
 
   // Paystack's events (brick 11b): no session, the raw body, the URL's token picks the connection.

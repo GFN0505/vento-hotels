@@ -134,7 +134,10 @@ export type CashVarianceSubject = z.infer<typeof cashVarianceSubjectSchema>
 // correction they can't make, or a desk transfer to confirm in the bank app. Masked references and
 // account numbers only.
 export const folioSubjectSchema = z.object({
-  folioAction: z.enum(['refund', 'posting_void', 'transfer_confirmation']),
+  // credit_limit (brick 12): a settlement to the city ledger over the account's limit; `amount` is
+  // the settlement, `what` "Settle to Acme Energy Ltd", `detail` "₦310,000.00 over its
+  // ₦4,500,000.00 limit · owes ₦4,420,000.00".
+  folioAction: z.enum(['refund', 'posting_void', 'transfer_confirmation', 'credit_limit']),
   hotelName: z.string(),
   guestName: z.string(),
   reservationNumber: z.string(),
@@ -276,6 +279,17 @@ export const voidTargetSchema = z.object({
 })
 export type VoidTarget = z.input<typeof voidTargetSchema>
 
+// Brick 12: settling a company folio to the city ledger over the account's limit, at check-out
+// (`checkOut: true`, the balance includes the room nights still to post) or from the folio of a
+// cancelled or no-show stay. The settlement's own idempotency key: one open request per settlement.
+export const creditLimitTargetSchema = z.object({
+  idempotencyKey: z.uuidv7(),
+  folioId: idSchema,
+  checkOut: z.boolean(),
+  reason: z.string().trim().min(3).max(200),
+})
+export type CreditLimitTarget = z.input<typeof creditLimitTargetSchema>
+
 export const approvalActionSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('stay_discount'),
@@ -299,6 +313,7 @@ export const approvalActionSchema = z.discriminatedUnion('kind', [
     kind: z.literal('transfer_confirmation'),
     transfer: z.object({ paymentId: idSchema }),
   }),
+  z.object({ kind: z.literal('credit_limit'), settlement: creditLimitTargetSchema }),
 ])
 export type ApprovalActionInput = z.input<typeof approvalActionSchema>
 

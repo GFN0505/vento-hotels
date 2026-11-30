@@ -85,8 +85,10 @@ export type PostingSource = (typeof POSTING_SOURCES)[number]
 export const PAYMENT_TAKE_METHODS = ['cash', 'bank_transfer', 'pos_terminal'] as const
 export type PaymentTakeMethod = (typeof PAYMENT_TAKE_METHODS)[number]
 export const paymentTakeMethodSchema = z.enum(PAYMENT_TAKE_METHODS)
-// A payment row's method: what the desk takes, plus Paystack (recorded only after Paystack verifies).
-export const PAYMENT_ROW_METHODS = [...PAYMENT_TAKE_METHODS, 'paystack'] as const
+// A payment row's method: what the desk takes, plus Paystack (brick 11b: recorded only after
+// Paystack verifies) and a settlement to the city ledger (brick 12: written only by Settle to city
+// ledger, never taken, no shift, reference = the invoice number).
+export const PAYMENT_ROW_METHODS = [...PAYMENT_TAKE_METHODS, 'paystack', 'city_ledger'] as const
 export type PaymentRowMethod = (typeof PAYMENT_ROW_METHODS)[number]
 export const paymentRowMethodSchema = z.enum(PAYMENT_ROW_METHODS)
 

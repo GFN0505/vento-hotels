@@ -30,13 +30,7 @@ import { folios } from '../db/schema/folios.ts'
 import { guests, ratePlans, stays } from '../db/schema/index.ts'
 import { roomTypes } from '../db/schema/rooms.ts'
 import { properties } from '../db/schema/tenancy.ts'
-import {
-  addFolioB,
-  movePostings,
-  postCharge,
-  setRoomNightsFolio,
-  voidPosting,
-} from '../folios/post.ts'
+import { addFolioB, movePostings, postCharge, setRouting, voidPosting } from '../folios/post.ts'
 import { refund } from '../payments/refund.ts'
 import { takePayment } from '../payments/take.ts'
 import { bookInTx } from '../reservations/book.ts'
@@ -341,7 +335,11 @@ export async function foliosToday(tx: Tx, context: FolioSeedContext): Promise<st
   const { vi } = context
   const dubois = await stayOf(tx, vi, 'Claire', 'Dubois')
   await addFolioB(db(tx), chiamaka, { stayId: dubois, payerName: 'Lumière SARL' })
-  await setRoomNightsFolio(db(tx), chiamaka, { stayId: dubois, letter: 'B' })
+  await setRouting(db(tx), chiamaka, {
+    stayId: dubois,
+    routing: 'room_nights',
+    reason: 'Company confirmed',
+  })
   const laundry = await charge(tx, chiamaka, dubois, 'laundry', '8000', { reference: 'LDR-1882' })
   await movePostings(db(tx), chiamaka, {
     idempotencyKey: newId(),

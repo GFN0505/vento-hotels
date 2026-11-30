@@ -47,5 +47,6 @@ Things still undecided stay under *Open questions* in `docs/DOMAIN.md` until the
 | [0032](0032-prices-include-taxes-by-default.md) | Rate plan prices include taxes and service charge by default | accepted |
 | [0033](0033-room-nights-post-once.md) | Room nights post once per stay night | accepted |
 | [0034](0034-paystack-confirms-desk-payments.md) | Paystack confirms desk payments: one account per company, recorded only after Verify, fee off the folio | accepted |
+| [0035](0035-invoices-numbered-per-company.md) | Invoices are numbered per company without gaps and frozen when issued; e-invoicing comes through a provider interface | accepted |
 
 Template: [0000-template.md](0000-template.md)

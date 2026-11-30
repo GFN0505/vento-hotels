@@ -102,6 +102,7 @@ import {
   PENALTY_WAIVER,
 } from './kinds/change-kinds.ts'
 import { waiverBinding } from './kinds/change-rules.ts'
+import { CREDIT_LIMIT, creditLimitNeeded, evaluateCreditLimit } from './kinds/credit-limit.ts'
 import {
   evaluateRefund,
   evaluateTransfer,
@@ -226,9 +227,12 @@ type Evaluated = {
   // The booking to resume it ("Continue booking"); only for a new booking's discount.
   draft: unknown
   requesterLimit: string | null
-  order: 'limit' | 'role'
+  order: 'limit' | 'role' | 'credit'
   // Never an approver for this one (a transfer's taker).
   excluded?: string | null
+  // A credit_limit settlement: over the limit at all, and the account's name (brick 12).
+  over?: boolean
+  accountName?: string
 }
 
 async function evaluate(
@@ -293,6 +297,10 @@ async function evaluate(
           : await evaluateTransfer(db, access, action.transfer, context)
     return { ...e, valueKind: 'amount_ngn', draft: null }
   }
+  if (action.kind === 'credit_limit') {
+    const e = await evaluateCreditLimit(db, access, action.settlement, context)
+    return { ...e, valueKind: CREDIT_LIMIT.valueKind, draft: null }
+  }
   const e = await evaluateWaiver(db, access, action, context)
   return {
     ...e,
@@ -317,15 +325,30 @@ const whatOf = (kind: ApprovalKind, value: string) =>
           ? `this ${naira(value)} void`
           : kind === 'transfer_confirmation'
             ? `this ${naira(value)} transfer`
-            : `${formatPercent(value)}%`
+            : kind === 'credit_limit'
+              ? `a settlement ${naira(value)} over the credit limit`
+              : `${formatPercent(value)}%`
 
 // Asking only makes sense over the requester's own limit, or without the permission.
 function requireNeeded(access: Access, evaluated: Evaluated) {
+  if (evaluated.kind === 'credit_limit') {
+    creditLimitNeeded(access, {
+      ...evaluated,
+      kind: 'credit_limit',
+      order: 'credit',
+      subject: evaluated.subject as never,
+      excluded: null,
+      over: evaluated.over ?? false,
+      accountName: evaluated.accountName ?? '',
+    })
+    return
+  }
   if (isFolioKind(evaluated.kind)) {
     if (
       !folioApprovalNeeded(access, {
         ...evaluated,
         kind: evaluated.kind,
+        order: evaluated.order === 'credit' ? 'role' : evaluated.order,
         subject: evaluated.subject as never,
         excluded: evaluated.excluded ?? null,
       })

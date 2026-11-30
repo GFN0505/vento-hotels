@@ -38,6 +38,10 @@ const KEPT = new Set([
   // load (no contact or ID details; references masked), so a payment can be taken offline.
   'folios.get',
   'payments.options',
+  // Corporate accounts (brick 12): the list and the account pages already opened, readable
+  // offline under the banner; company figures only, no guest names (invoices aren't kept).
+  'corporate.list',
+  'corporate.get',
 ])
 
 // What survives a PIN lock on a shared device (decision 0029).

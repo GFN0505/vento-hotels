@@ -174,7 +174,17 @@ export function rateLine(
 }
 
 // "Payment · POS terminal · Moniepoint · Desk 1 · RRN 412038877195 · Chiamaka Eze · shift 1"
+// A city ledger settlement (brick 12): "Payment · City ledger · Acme Energy Ltd · Invoice KHL-000119".
 export function paymentLine(payment: PaymentView): string {
+  if (payment.method === 'city_ledger') {
+    return [
+      'Payment · City ledger',
+      payment.invoice?.accountName,
+      payment.invoice ? `Invoice ${payment.invoice.number}` : null,
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  }
   const how =
     payment.method === 'cash'
       ? payment.currency === 'NGN'

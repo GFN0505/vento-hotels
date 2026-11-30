@@ -20,6 +20,7 @@ import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppSectionRouteImport } from './routes/_app/$section'
 import { Route as AppApprovalsRouteImport } from './routes/_app/approvals'
 import { Route as AppCashRouteImport } from './routes/_app/cash'
+import { Route as AppCorporateRouteImport } from './routes/_app/corporate'
 import { Route as AppFrontDeskRouteImport } from './routes/_app/front-desk'
 import { Route as AppRatesRouteImport } from './routes/_app/rates'
 import { Route as AppReservationsRouteImport } from './routes/_app/reservations'
@@ -31,6 +32,8 @@ import { Route as AppCashIndexRouteImport } from './routes/_app/cash/index'
 import { Route as AppCashDepositsRouteImport } from './routes/_app/cash/deposits'
 import { Route as AppCashMatchingRouteImport } from './routes/_app/cash/matching'
 import { Route as AppCashShiftsRouteImport } from './routes/_app/cash/shifts'
+import { Route as AppCorporateIndexRouteImport } from './routes/_app/corporate/index'
+import { Route as AppCorporateAccountIdRouteImport } from './routes/_app/corporate/$accountId'
 import { Route as AppFolioStayIdRouteImport } from './routes/_app/folio.$stayId'
 import { Route as AppRatesIndexRouteImport } from './routes/_app/rates/index'
 import { Route as AppRatesCalendarRouteImport } from './routes/_app/rates/calendar'
@@ -104,6 +107,11 @@ const AppCashRoute = AppCashRouteImport.update({
   path: '/cash',
   getParentRoute: () => AppRoute,
 } as any)
+const AppCorporateRoute = AppCorporateRouteImport.update({
+  id: '/corporate',
+  path: '/corporate',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppFrontDeskRoute = AppFrontDeskRouteImport.update({
   id: '/front-desk',
   path: '/front-desk',
@@ -158,6 +166,16 @@ const AppCashShiftsRoute = AppCashShiftsRouteImport.update({
   id: '/shifts',
   path: '/shifts',
   getParentRoute: () => AppCashRoute,
+} as any)
+const AppCorporateIndexRoute = AppCorporateIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppCorporateRoute,
+} as any)
+const AppCorporateAccountIdRoute = AppCorporateAccountIdRouteImport.update({
+  id: '/$accountId',
+  path: '/$accountId',
+  getParentRoute: () => AppCorporateRoute,
 } as any)
 const AppFolioStayIdRoute = AppFolioStayIdRouteImport.update({
   id: '/folio/$stayId',
@@ -262,6 +280,7 @@ export interface FileRoutesByFullPath {
   '/$section': typeof AppSectionRoute
   '/approvals': typeof AppApprovalsRoute
   '/cash': typeof AppCashRouteWithChildren
+  '/corporate': typeof AppCorporateRouteWithChildren
   '/front-desk': typeof AppFrontDeskRoute
   '/rates': typeof AppRatesRouteWithChildren
   '/reservations': typeof AppReservationsRouteWithChildren
@@ -272,6 +291,7 @@ export interface FileRoutesByFullPath {
   '/cash/deposits': typeof AppCashDepositsRoute
   '/cash/matching': typeof AppCashMatchingRoute
   '/cash/shifts': typeof AppCashShiftsRoute
+  '/corporate/$accountId': typeof AppCorporateAccountIdRoute
   '/folio/$stayId': typeof AppFolioStayIdRoute
   '/rates/calendar': typeof AppRatesCalendarRoute
   '/rates/rooms': typeof AppRatesRoomsRoute
@@ -285,6 +305,7 @@ export interface FileRoutesByFullPath {
   '/settings/permissions': typeof AppSettingsPermissionsRoute
   '/settings/taxes': typeof AppSettingsTaxesRoute
   '/cash/': typeof AppCashIndexRoute
+  '/corporate/': typeof AppCorporateIndexRoute
   '/rates/': typeof AppRatesIndexRoute
   '/reservations/': typeof AppReservationsIndexRoute
   '/settings/': typeof AppSettingsIndexRoute
@@ -309,6 +330,7 @@ export interface FileRoutesByTo {
   '/cash/deposits': typeof AppCashDepositsRoute
   '/cash/matching': typeof AppCashMatchingRoute
   '/cash/shifts': typeof AppCashShiftsRoute
+  '/corporate/$accountId': typeof AppCorporateAccountIdRoute
   '/folio/$stayId': typeof AppFolioStayIdRoute
   '/rates/calendar': typeof AppRatesCalendarRoute
   '/rates/rooms': typeof AppRatesRoomsRoute
@@ -322,6 +344,7 @@ export interface FileRoutesByTo {
   '/settings/permissions': typeof AppSettingsPermissionsRoute
   '/settings/taxes': typeof AppSettingsTaxesRoute
   '/cash': typeof AppCashIndexRoute
+  '/corporate': typeof AppCorporateIndexRoute
   '/rates': typeof AppRatesIndexRoute
   '/reservations': typeof AppReservationsIndexRoute
   '/settings': typeof AppSettingsIndexRoute
@@ -341,6 +364,7 @@ export interface FileRoutesById {
   '/_app/$section': typeof AppSectionRoute
   '/_app/approvals': typeof AppApprovalsRoute
   '/_app/cash': typeof AppCashRouteWithChildren
+  '/_app/corporate': typeof AppCorporateRouteWithChildren
   '/_app/front-desk': typeof AppFrontDeskRoute
   '/_app/rates': typeof AppRatesRouteWithChildren
   '/_app/reservations': typeof AppReservationsRouteWithChildren
@@ -352,6 +376,7 @@ export interface FileRoutesById {
   '/_app/cash/deposits': typeof AppCashDepositsRoute
   '/_app/cash/matching': typeof AppCashMatchingRoute
   '/_app/cash/shifts': typeof AppCashShiftsRoute
+  '/_app/corporate/$accountId': typeof AppCorporateAccountIdRoute
   '/_app/folio/$stayId': typeof AppFolioStayIdRoute
   '/_app/rates/calendar': typeof AppRatesCalendarRoute
   '/_app/rates/rooms': typeof AppRatesRoomsRoute
@@ -365,6 +390,7 @@ export interface FileRoutesById {
   '/_app/settings/permissions': typeof AppSettingsPermissionsRoute
   '/_app/settings/taxes': typeof AppSettingsTaxesRoute
   '/_app/cash/': typeof AppCashIndexRoute
+  '/_app/corporate/': typeof AppCorporateIndexRoute
   '/_app/rates/': typeof AppRatesIndexRoute
   '/_app/reservations/': typeof AppReservationsIndexRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
@@ -385,6 +411,7 @@ export interface FileRouteTypes {
     | '/$section'
     | '/approvals'
     | '/cash'
+    | '/corporate'
     | '/front-desk'
     | '/rates'
     | '/reservations'
@@ -395,6 +422,7 @@ export interface FileRouteTypes {
     | '/cash/deposits'
     | '/cash/matching'
     | '/cash/shifts'
+    | '/corporate/$accountId'
     | '/folio/$stayId'
     | '/rates/calendar'
     | '/rates/rooms'
@@ -408,6 +436,7 @@ export interface FileRouteTypes {
     | '/settings/permissions'
     | '/settings/taxes'
     | '/cash/'
+    | '/corporate/'
     | '/rates/'
     | '/reservations/'
     | '/settings/'
@@ -432,6 +461,7 @@ export interface FileRouteTypes {
     | '/cash/deposits'
     | '/cash/matching'
     | '/cash/shifts'
+    | '/corporate/$accountId'
     | '/folio/$stayId'
     | '/rates/calendar'
     | '/rates/rooms'
@@ -445,6 +475,7 @@ export interface FileRouteTypes {
     | '/settings/permissions'
     | '/settings/taxes'
     | '/cash'
+    | '/corporate'
     | '/rates'
     | '/reservations'
     | '/settings'
@@ -463,6 +494,7 @@ export interface FileRouteTypes {
     | '/_app/$section'
     | '/_app/approvals'
     | '/_app/cash'
+    | '/_app/corporate'
     | '/_app/front-desk'
     | '/_app/rates'
     | '/_app/reservations'
@@ -474,6 +506,7 @@ export interface FileRouteTypes {
     | '/_app/cash/deposits'
     | '/_app/cash/matching'
     | '/_app/cash/shifts'
+    | '/_app/corporate/$accountId'
     | '/_app/folio/$stayId'
     | '/_app/rates/calendar'
     | '/_app/rates/rooms'
@@ -487,6 +520,7 @@ export interface FileRouteTypes {
     | '/_app/settings/permissions'
     | '/_app/settings/taxes'
     | '/_app/cash/'
+    | '/_app/corporate/'
     | '/_app/rates/'
     | '/_app/reservations/'
     | '/_app/settings/'
@@ -585,6 +619,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCashRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/corporate': {
+      id: '/_app/corporate'
+      path: '/corporate'
+      fullPath: '/corporate'
+      preLoaderRoute: typeof AppCorporateRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/front-desk': {
       id: '/_app/front-desk'
       path: '/front-desk'
@@ -661,6 +702,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/cash/shifts'
       preLoaderRoute: typeof AppCashShiftsRouteImport
       parentRoute: typeof AppCashRoute
+    }
+    '/_app/corporate/': {
+      id: '/_app/corporate/'
+      path: '/'
+      fullPath: '/corporate/'
+      preLoaderRoute: typeof AppCorporateIndexRouteImport
+      parentRoute: typeof AppCorporateRoute
+    }
+    '/_app/corporate/$accountId': {
+      id: '/_app/corporate/$accountId'
+      path: '/$accountId'
+      fullPath: '/corporate/$accountId'
+      preLoaderRoute: typeof AppCorporateAccountIdRouteImport
+      parentRoute: typeof AppCorporateRoute
     }
     '/_app/folio/$stayId': {
       id: '/_app/folio/$stayId'
@@ -808,6 +863,20 @@ const AppCashRouteChildren: AppCashRouteChildren = {
 const AppCashRouteWithChildren =
   AppCashRoute._addFileChildren(AppCashRouteChildren)
 
+interface AppCorporateRouteChildren {
+  AppCorporateAccountIdRoute: typeof AppCorporateAccountIdRoute
+  AppCorporateIndexRoute: typeof AppCorporateIndexRoute
+}
+
+const AppCorporateRouteChildren: AppCorporateRouteChildren = {
+  AppCorporateAccountIdRoute: AppCorporateAccountIdRoute,
+  AppCorporateIndexRoute: AppCorporateIndexRoute,
+}
+
+const AppCorporateRouteWithChildren = AppCorporateRoute._addFileChildren(
+  AppCorporateRouteChildren,
+)
+
 interface AppRatesRouteChildren {
   AppRatesCalendarRoute: typeof AppRatesCalendarRoute
   AppRatesRoomsRoute: typeof AppRatesRoomsRoute
@@ -876,6 +945,7 @@ interface AppRouteChildren {
   AppSectionRoute: typeof AppSectionRoute
   AppApprovalsRoute: typeof AppApprovalsRoute
   AppCashRoute: typeof AppCashRouteWithChildren
+  AppCorporateRoute: typeof AppCorporateRouteWithChildren
   AppFrontDeskRoute: typeof AppFrontDeskRoute
   AppRatesRoute: typeof AppRatesRouteWithChildren
   AppReservationsRoute: typeof AppReservationsRouteWithChildren
@@ -890,6 +960,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppSectionRoute: AppSectionRoute,
   AppApprovalsRoute: AppApprovalsRoute,
   AppCashRoute: AppCashRouteWithChildren,
+  AppCorporateRoute: AppCorporateRouteWithChildren,
   AppFrontDeskRoute: AppFrontDeskRoute,
   AppRatesRoute: AppRatesRouteWithChildren,
   AppReservationsRoute: AppReservationsRouteWithChildren,

@@ -10,8 +10,9 @@ import { useProperty } from './property-context'
 
 const keyOf = (scope: Scope) => (scope.kind === 'all' ? 'all' : scope.hotel.id)
 // What belongs to the old hotel: the page number, an open record sheet, and filters that name the
-// old hotel's records (a room type). Search text and other filters stay.
-const RESET = ['page', 'sheet', 'id', 'type'] as const
+// old hotel's records (a room type, a corporate account's company and its invoice and receipt
+// pages). Search text and other filters stay.
+const RESET = ['page', 'sheet', 'id', 'type', 'company', 'ipage', 'rpage'] as const
 
 export function HotelChange() {
   const { scope, takeFocusRequest } = useProperty()

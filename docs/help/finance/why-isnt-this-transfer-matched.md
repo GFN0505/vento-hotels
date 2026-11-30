@@ -11,6 +11,10 @@ Paystack payments never wait here: Paystack confirmed them, and Paystack's daily
 
 An item not matched for more than 2 days (the hotel's setting) is marked "over 2 days" and is in the owner's daily report.
 
+## A company's transfer
+A transfer from a corporate account to pay its invoices is never matched to a desk payment, and isn't received by itself. It waits on **Bank lines**, often with "Suggested: City ledger · Acme Energy Ltd", until a GM, finance or the owner presses **Receive to city ledger**. Until then it ages like any other line. Transfers in dollars, pounds or euros can't be received to the city ledger: it's in naira only. See [Receive a company payment](receive-a-company-payment.md).
+
 ## Related
 - [Import a bank statement](import-a-bank-statement.md)
+- [Receive a company payment](receive-a-company-payment.md)
 - [Check out a guest](../front-desk/check-out-a-guest.md)

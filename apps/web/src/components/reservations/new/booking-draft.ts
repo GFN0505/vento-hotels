@@ -4,6 +4,7 @@
 // draft holds no rooms. The idempotency key is made when the draft starts, so a double press or a
 // retry after a timeout returns the same reservation.
 import {
+  type AccountSearchItem,
   DESK_SOURCES,
   type DeskSource,
   type DiscountReason,
@@ -63,6 +64,9 @@ export type Draft = {
   notes: string
   restrictionReason: string
   approval?: ApprovalDraft | undefined
+  // The corporate account the booking is for (brick 12): its negotiated plans first, guarantee
+  // Company when it has credit, routing from its Pays for. Not on walk-ins.
+  corporate?: AccountSearchItem | undefined
   // Booked from a tape chart cell (brick 7): the room, assigned in the booking's transaction while
   // the draft stays on its room type.
   room?:

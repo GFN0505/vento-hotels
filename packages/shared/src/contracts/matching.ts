@@ -95,6 +95,19 @@ export const statementLineViewSchema = z.object({
   // Other hotels that use the account ("Shared with Kora Ikeja GRA").
   sharedWith: z.array(z.string()),
   suggestion: suggestionSchema.nullable(),
+  // Brick 12: an unmatched naira line that looks like a company's transfer ("Suggested: City ledger ·
+  // Acme Energy Ltd · invoice number"); never received by itself. Null without
+  // `city_ledger.receive` or access to every hotel of the line's company.
+  cityLedger: z
+    .object({
+      accountId: idSchema,
+      name: z.string(),
+      number: z.string(),
+      reason: z.enum(['account_number', 'invoice_number', 'name']),
+    })
+    .nullable(),
+  // The reader may Receive to city ledger from this line (R).
+  canReceive: z.boolean(),
 })
 export type StatementLineView = z.infer<typeof statementLineViewSchema>
 
@@ -153,11 +166,15 @@ export const matchLineSchema = z.object({
   amount,
 })
 
+// A row of Matched: a desk payment tied to its lines, or (brick 12, kind city_ledger) a line
+// received to a corporate account ("City ledger · Acme Energy Ltd · CL-0001 · received by Kunle
+// Ade"): then paymentId and stayId are null, `receipt` is set, and Unmatch isn't offered (Reverse
+// receipt is, with a reason).
 export const matchViewSchema = z.object({
   id: idSchema,
-  paymentId: idSchema,
-  stayId: idSchema,
-  kind: z.enum(['transfer', 'pos']),
+  paymentId: idSchema.nullable(),
+  stayId: idSchema.nullable(),
+  kind: z.enum(['transfer', 'pos', 'city_ledger']),
   guestName: z.string(),
   reservationNumber: z.string(),
   // "Mrs Ngozi Okafor's deposit"
@@ -176,6 +193,15 @@ export const matchViewSchema = z.object({
   // Seconds of Undo left for the person who made it (8 after Match), 0 when gone.
   undoSeconds: z.number().int(),
   canUnmatch: z.boolean(),
+  receipt: z
+    .object({
+      receiptId: idSchema,
+      accountId: idSchema,
+      accountName: z.string(),
+      accountNumber: z.string(),
+      canReverse: z.boolean(),
+    })
+    .nullable(),
 })
 export type MatchView = z.infer<typeof matchViewSchema>
 

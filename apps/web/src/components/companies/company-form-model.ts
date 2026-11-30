@@ -1,6 +1,12 @@
 // The company sheet's form (spec: "Add or edit a company"): values as typed, the checks on save,
 // how RC numbers and TINs will be stored, and only what changed for an edit.
-import { type Entity, normalizeRcNumber, normalizeTin } from '@vento/shared'
+import {
+  type Entity,
+  firstInvoiceNumberSchema,
+  invoicePrefixSchema,
+  normalizeRcNumber,
+  normalizeTin,
+} from '@vento/shared'
 
 export type CompanyForm = {
   name: string
@@ -8,11 +14,21 @@ export type CompanyForm = {
   tin: string
   vatRegistered: boolean
   reason: string
+  // City ledger invoice numbers (brick 12), until the company's first invoice is issued.
+  invoicePrefix: string
+  invoiceFirst: string
 }
 
 export type CompanyProblems = Partial<Record<keyof CompanyForm | 'form', string>>
 
-export const COMPANY_FIELDS: readonly (keyof CompanyForm)[] = ['name', 'rcNumber', 'tin', 'reason']
+export const COMPANY_FIELDS: readonly (keyof CompanyForm)[] = [
+  'name',
+  'rcNumber',
+  'tin',
+  'reason',
+  'invoicePrefix',
+  'invoiceFirst',
+]
 
 export function companyForm(company?: Entity): CompanyForm {
   return {
@@ -22,7 +38,23 @@ export function companyForm(company?: Entity): CompanyForm {
     // A waiting VAT change shows as the value it's heading for (choosing the other cancels it).
     vatRegistered: company ? vatHeading(company) : false,
     reason: '',
+    invoicePrefix: company?.invoiceNumbering?.prefix ?? '',
+    invoiceFirst: company?.invoiceNumbering ? String(company.invoiceNumbering.firstNumber) : '',
   }
+}
+
+// Numbering can still change: the company has it and hasn't issued its first invoice.
+export const numberingOpen = (company: Entity | undefined) =>
+  Boolean(company?.invoiceNumbering && !company.invoiceNumbering.fixed)
+
+export function prefixProblem(value: string): string | undefined {
+  const parsed = invoicePrefixSchema.safeParse(value)
+  return parsed.success ? undefined : parsed.error.issues[0]?.message
+}
+
+export function firstNumberProblem(value: string): string | undefined {
+  const parsed = firstInvoiceNumberSchema.safeParse(Number(value.trim() || 'x'))
+  return parsed.success ? undefined : (parsed.error.issues[0]?.message ?? 'Use a whole number')
 }
 
 export function vatHeading(company: Pick<Entity, 'vatRegistered' | 'pendingVat'>): boolean {
@@ -76,6 +108,8 @@ export function checkCompany(form: CompanyForm, company?: Entity): CompanyProble
         ? 'Say why, in a few words'
         : undefined,
     ],
+    ['invoicePrefix', numberingOpen(company) ? prefixProblem(form.invoicePrefix) : undefined],
+    ['invoiceFirst', numberingOpen(company) ? firstNumberProblem(form.invoiceFirst) : undefined],
   ]
   const problems: CompanyProblems = {}
   for (const [field, message] of found) if (message) problems[field] = message
@@ -103,6 +137,18 @@ export function updateInput(company: Entity, form: CompanyForm) {
     ...(tin !== company.tin ? { tin: form.tin.trim() || null } : {}),
     ...(form.vatRegistered !== vatHeading(company) ? { vatRegistered: form.vatRegistered } : {}),
     ...(companyNeedsReason(company, form) ? { reason: form.reason.trim() } : {}),
+    ...numberingChanges(company, form),
+  }
+}
+
+function numberingChanges(company: Entity, form: CompanyForm) {
+  const numbering = company.invoiceNumbering
+  if (!numbering || numbering.fixed) return {}
+  const prefix = form.invoicePrefix.trim().toUpperCase()
+  const first = Number(form.invoiceFirst.trim())
+  return {
+    ...(prefix !== numbering.prefix ? { invoicePrefix: prefix } : {}),
+    ...(first !== numbering.firstNumber ? { invoiceFirstNumber: first } : {}),
   }
 }
 

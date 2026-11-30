@@ -27,6 +27,7 @@ export const approvalKindEnum = pgEnum('approval_kind', [
   'refund',
   'posting_void',
   'transfer_confirmation',
+  'credit_limit',
 ])
 export const approvalStatusEnum = pgEnum('approval_status', [
   'pending',

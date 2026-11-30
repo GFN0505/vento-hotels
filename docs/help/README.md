@@ -69,5 +69,10 @@ docs/help/
 | [Match a payment by hand](finance/match-a-payment-by-hand.md) | `front-desk-morning.md` step 9, `owner-morning.md` | written |
 | [Set a line aside](finance/set-a-line-aside.md) | `owner-morning.md` | written |
 | [Why isn't this transfer matched?](finance/why-isnt-this-transfer-matched.md) | `front-desk-morning.md` step 9, `guest-stay.md` | written |
+| [Book for a corporate account](reservations/book-for-a-corporate-account.md) | `00-golden-thread.md` hop 1 | written |
+| [Settle a bill to a corporate account](front-desk/settle-to-a-corporate-account.md) | `front-desk-morning.md` steps 4 and 5, `00-golden-thread.md` hop 9 | written |
+| [Set up a corporate account](finance/set-up-a-corporate-account.md) | `going-live.md` step 6, `owner-morning.md` step 6 | written |
+| [Receive a company payment](finance/receive-a-company-payment.md) | `00-golden-thread.md` hop 10 | written |
+| [Print a statement](finance/print-a-statement.md) | `owner-morning.md` step 6 | written |
 
 Status: `todo` · `written` · `published`

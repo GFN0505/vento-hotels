@@ -42,3 +42,125 @@ export function registrationCardTerms(checkOutTime: string): string[] {
 // "RC-VI-26-000147": per hotel per year, gaps allowed (not a financial document).
 export const registrationCardNumber = (prefix: string, year: string, sequence: number) =>
   `RC-${prefix}-${year.slice(-2)}-${String(sequence).padStart(6, '0')}`
+
+// --- City ledger (brick 12) -----------------------------------------------------------------------
+
+const payTo = z.object({ bank: z.string(), accountNumber: z.string(), accountName: z.string() })
+
+// An invoice's frozen content (spec: "Frozen"): written once when the invoice is issued, hashed
+// (SHA-256 of its canonical JSON) and never changed; every print renders from it, so a reprint is
+// the same document. The copy number and the VOID stamp are not part of it: they come with each
+// print. Money is signed naira as stored; taxes are the stored tax lines summed, never recomputed.
+export const invoiceDataSchema = z.object({
+  number: z.string(),
+  issueDate: calendarDateSchema,
+  dueDate: calendarDateSchema,
+  termsDays: z.number().int(),
+  lpoNumber: z.string().nullable(),
+  issuer: z.object({
+    hotelName: z.string(),
+    hotelAddress: z.string().nullable(),
+    entityName: z.string(),
+    rcNumber: z.string().nullable(),
+    tin: z.string().nullable(),
+    // As on the issue date (brick 0's scheduled change rule).
+    vatRegistered: z.boolean(),
+  }),
+  billTo: z.object({
+    name: z.string(),
+    accountNumber: z.string(),
+    billingAddress: z.string().nullable(),
+    tin: z.string().nullable(),
+    rcNumber: z.string().nullable(),
+    contactName: z.string().nullable(),
+  }),
+  stay: z.object({
+    guestName: z.string(),
+    roomNumber: z.string().nullable(),
+    roomTypeName: z.string(),
+    arrival: calendarDateSchema,
+    departure: calendarDateSchema,
+    nights: z.number().int(),
+    bookingNumber: z.string(),
+    folioNumber: z.string(),
+    // "Folio B · Acme Energy Ltd"
+    folioLabel: z.string(),
+  }),
+  // The folio's charges in business-date order: voids as their own negative lines, moves in as
+  // "Moved from Folio A".
+  lines: z.array(
+    z.object({
+      date: calendarDateSchema,
+      description: z.string(),
+      qty: z.number().int().nullable(),
+      amount: z.string(),
+    }),
+  ),
+  // Payments already on the folio before the city ledger settlement (positive amounts paid).
+  payments: z.array(
+    z.object({ date: calendarDateSchema, description: z.string(), amount: z.string() }),
+  ),
+  total: z.string(),
+  // Summed per tax from the stored lines, in bill order.
+  taxes: z.array(z.object({ name: z.string(), ratePercent: z.string(), amount: z.string() })),
+  pricesIncludeTaxes: z.boolean(),
+  paid: z.string(),
+  totalDue: z.string(),
+  amountInWords: z.string(),
+  // The hotel's guest transfer account.
+  payTo: payTo.nullable(),
+  issuedBy: z.string(),
+  issuedAt: z.iso.datetime(),
+  timeZone: z.string(),
+})
+export type InvoiceData = z.infer<typeof invoiceDataSchema>
+
+// A statement of account, built when it is printed (not stored): per account per company for a
+// period, from the opening balance (before From) through invoices, voids and receipts.
+export const statementDataSchema = z.object({
+  issuer: z.object({
+    entityName: z.string(),
+    rcNumber: z.string().nullable(),
+    tin: z.string().nullable(),
+  }),
+  account: z.object({
+    name: z.string(),
+    number: z.string(),
+    billingAddress: z.string().nullable(),
+    contactName: z.string().nullable(),
+    creditLimit: z.string(),
+    termsDays: z.number().int(),
+  }),
+  from: calendarDateSchema,
+  to: calendarDateSchema,
+  issuedOn: calendarDateSchema,
+  openingBalance: z.string(),
+  lines: z.array(
+    z.object({
+      date: calendarDateSchema,
+      reference: z.string(),
+      detail: z.string(),
+      charges: z.string().nullable(),
+      payments: z.string().nullable(),
+      balance: z.string(),
+    }),
+  ),
+  closingBalance: z.string(),
+  ageing: z.object({
+    d0_30: z.string(),
+    d31_60: z.string(),
+    d61_90: z.string(),
+    d90: z.string(),
+    pastTerms: z.string(),
+    credit: z.string(),
+    total: z.string(),
+  }),
+  // One block per transfer account; hotels sharing one account share the block.
+  payTo: z.array(payTo.extend({ hotels: z.array(z.string()) })),
+  generatedLine: z.string(),
+  timeZone: z.string(),
+})
+export type StatementData = z.infer<typeof statementDataSchema>
+
+// The most lines a statement prints (spec: STATEMENT_TOO_LONG).
+export const STATEMENT_MAX_LINES = 500

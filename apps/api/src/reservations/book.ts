@@ -8,11 +8,13 @@ import {
   createReservationSchema,
   DISCOUNT_REASON_LABELS,
   dec,
+  formatAccountNumber,
   newId,
   nightsBetween,
   periodOf,
   rangesOverlap,
   reservationNumber,
+  routingFor,
   toAmount,
 } from '@vento/shared'
 import { and, eq, isNull, sql } from 'drizzle-orm'
@@ -25,6 +27,14 @@ import {
   type UsedApproval,
 } from '../approvals/use.ts'
 import { type AuditEvent, recordAuditMany } from '../audit/record.ts'
+import {
+  type BookingCorporate,
+  isBillable,
+  linkedPlanIds,
+  requireBookablePlan,
+  shareActiveAccount,
+} from '../corporate/account-row.ts'
+import { accountArchivedForBooking } from '../corporate/errors.ts'
 import type { Database } from '../db/client.ts'
 import { isExclusionViolation, isUniqueViolation, violatedConstraint } from '../db/errors.ts'
 import { reservationCounters, reservations, stayNights, stays } from '../db/schema/reservations.ts'
@@ -46,7 +56,6 @@ import {
   type Alternative,
   idempotencyConflict,
   keyUsedElsewhere,
-  planCorporateOnly,
   priceChanged,
   restrictionReasonRequired,
   roomTypeRemoved,
@@ -75,12 +84,10 @@ export type CreateInput = Omit<z.output<typeof createReservationSchema>, 'source
   source: z.output<typeof createReservationSchema>['source'] | 'walk_in'
 }
 
-// Internal options (not in the contract): the demo seed books "on earlier dates", and corporate
-// plans are booked by the seed until corporate accounts arrive (brick 12).
+// Internal options (not in the contract): the demo seed books "on earlier dates".
 export type BookOptions = {
   bookedAt?: Date
   bookedOnBusinessDate?: string
-  allowCorporate?: boolean
   // The seed prices from the same quote it books with, so it skips the "still the price?" check.
   trustQuote?: boolean
   // A walk-in checked in with Pay later (brick 10): recorded on reservation.created as the
@@ -243,6 +250,27 @@ export async function bookInTx(
   const bookedAt = options.bookedAt ?? new Date()
   const businessDate = options.bookedOnBusinessDate ?? hotel.businessDate
 
+  // Step 2e (brick 12): the corporate account FOR SHARE, before any inventory lock (as check-out's
+  // 2e comes before 4): archived meanwhile is refused, and its negotiated plans here are read.
+  const corporate: BookingCorporate = input.corporateAccountId
+    ? await (async () => {
+        const account = await shareActiveAccount(
+          tx,
+          access,
+          input.corporateAccountId as string,
+          accountArchivedForBooking,
+        )
+        return {
+          account,
+          planIds: await linkedPlanIds(tx, access.organizationId, account.id, hotel.id),
+        }
+      })()
+    : null
+  // Guaranteed by the company: credit, and it pays for something. No deposit is asked then.
+  const byCompany = corporate !== null && isBillable(corporate.account)
+  const routing = corporate ? routingFor(corporate.account.paysFor) : 'none'
+  const billToAccountId = corporate && routing !== 'none' ? corporate.account.id : null
+
   // Step 3: rooms picked on the tape chart, locked and checked free (brick 7); step 4: inventory.
   const picked = await holdPickedRooms(tx, scope, input)
   const wanted = await holdRooms(tx, scope, input)
@@ -261,9 +289,7 @@ export async function bookInTx(
   await lockApprovals(tx, access, approvalIds)
   for (const [index, stay] of input.stays.entries()) {
     const quote = await quoteStay(tx, access, { propertyId: hotel.id, ...stay })
-    if (quote.terms.bookableBy === 'corporate_only' && !options.allowCorporate) {
-      throw planCorporateOnly(quote.planName)
-    }
+    requireBookablePlan(quote, corporate)
     const broken = quote.breaks[0]
     if (broken && !stay.restrictionReason) throw restrictionReasonRequired(broken.kind, broken.date)
     const result = priceStay(quote, stay.discount, rules, hotel, bookedAt)
@@ -295,7 +321,8 @@ export async function bookInTx(
   await noteApprovalsUsedFor(tx, approvalIds, number)
 
   // Step 8: the reservation, its stays and nights; the rooms booked.
-  const deposits = priced.flatMap((stay) => (stay.deposit ? [stay.deposit] : []))
+  const deposits = byCompany ? [] : priced.flatMap((stay) => (stay.deposit ? [stay.deposit] : []))
+  const guarantee = byCompany ? 'company' : deposits.length ? 'deposit' : 'none'
   const depositDue = deposits.length
     ? toAmount(deposits.reduce((sum, d) => sum.plus(d.amount), dec('0')))
     : null
@@ -316,7 +343,8 @@ export async function bookInTx(
     status: 'confirmed',
     source: input.source,
     guestId: guest.id,
-    guarantee: depositDue ? 'deposit' : 'none',
+    guarantee,
+    corporateAccountId: corporate?.account.id ?? null,
     depositDue,
     depositDueAt,
     quotedTotal,
@@ -370,6 +398,8 @@ export async function bookInTx(
           ? { kind: broken.kind, date: broken.date, reason: stay.restrictionReason }
           : null,
       roomId: stay.roomId ?? null,
+      routing,
+      billToAccountId,
     })
     await tx.insert(stayNights).values(
       result.nights.map((night) => ({
@@ -486,7 +516,17 @@ export async function bookInTx(
       number,
       status: 'confirmed',
       source: input.source,
-      guarantee: depositDue ? 'deposit' : 'none',
+      guarantee,
+      corporateAccountId: corporate?.account.id ?? null,
+      ...(corporate
+        ? {
+            corporateAccount: {
+              number: formatAccountNumber(corporate.account.number),
+              name: corporate.account.name,
+            },
+            routing,
+          }
+        : {}),
       guestId: guest.id,
       guestName: guest.name,
       depositDue: depositDue ? { amount: depositDue, dueAt: depositDueAt?.toISOString() } : null,

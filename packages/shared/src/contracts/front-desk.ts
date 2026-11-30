@@ -120,6 +120,10 @@ export const frontDeskRowSchema = z.object({
   // Brick 10: the stay's folios summed (null before any posting), and a walk-in checked in with
   // Pay later and nothing paid since.
   balance: z.string().nullable(),
+  // Brick 12: a stay billed to a corporate account whose Folio B can settle to the city ledger: what
+  // goes to the company (Folio B and its room nights still to post), shown "+ ₦390,000.00 to Acme";
+  // `balance` is then the guest's part only.
+  company: z.object({ amount: z.string(), name: z.string() }).nullable(),
   notPaid: z.boolean(),
   checkedOut: z.object({ at: z.iso.datetime(), byName: z.string() }).nullable(),
 })

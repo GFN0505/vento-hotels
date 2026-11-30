@@ -114,17 +114,29 @@ function byRoleThenName(a: Candidate, b: Candidate): number {
   return rank(a.role) - rank(b.role) || a.name.localeCompare(b.name)
 }
 
+// A settlement over a credit limit (brick 12): the GM first, then finance, the group admin, the owner.
+const CREDIT_ORDER: MemberRole[] = ['general_manager', 'finance', 'group_admin', 'owner']
+const creditRank = (role: MemberRole) => {
+  const at = CREDIT_ORDER.indexOf(role)
+  return at === -1 ? CREDIT_ORDER.length : at
+}
+function byCreditRoleThenName(a: Candidate, b: Candidate): number {
+  return creditRank(a.role) - creditRank(b.role) || a.name.localeCompare(b.name)
+}
+
 export async function approversFor(
   db: Reader,
   where: { organizationId: string; propertyId: string },
   permission: Permission,
   value: string,
   requesterMemberId: string,
-  order: 'limit' | 'role' = 'limit',
+  order: 'limit' | 'role' | 'credit' = 'limit',
 ): Promise<{ approvers: Candidate[]; withoutPin: string[] }> {
+  const sort =
+    order === 'credit' ? byCreditRoleThenName : order === 'role' ? byRoleThenName : byLimitThenName
   const all = (await candidates(db, where.organizationId, where.propertyId, permission, value))
     .filter((c) => c.memberId !== requesterMemberId)
-    .sort(order === 'role' ? byRoleThenName : byLimitThenName)
+    .sort(sort)
   return {
     approvers: all.filter((c) => c.hasPin && !c.pinNeedsReset),
     withoutPin: all.filter((c) => !c.hasPin).map((c) => c.name),

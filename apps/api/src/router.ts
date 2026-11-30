@@ -9,11 +9,17 @@ import { closeShift } from './cash/shifts/close.ts'
 import { countLines, submitCount } from './cash/shifts/count.ts'
 import { openShift } from './cash/shifts/open.ts'
 import { getShift, listShifts, myShift } from './cash/shifts/read.ts'
+import * as receipts from './city-ledger/receive.ts'
+import { settleFolio } from './city-ledger/settle.ts'
+import * as accounts from './corporate/accounts.ts'
+import * as plans from './corporate/plans.ts'
+import * as corporateRead from './corporate/read.ts'
 import type { Database } from './db/client.ts'
 import { forfeitDeposit } from './deposits/forfeit.ts'
 import { listDeposits } from './deposits/list.ts'
 import * as devices from './devices/service.ts'
 import { BACKGROUND_PROCEDURES, guardDeviceSession } from './devices/session-guard.ts'
+import { invoiceLink, statementLink } from './documents/city-ledger-links.ts'
 import { printRegistrationCard } from './documents/service.ts'
 import * as bankAccounts from './finance/bank-accounts.ts'
 import * as fx from './finance/fx-rates.ts'
@@ -726,6 +732,76 @@ export const router = base.router({
     registrationCard: inOrganization.documents.registrationCard.handler(({ context, input }) =>
       printRegistrationCard(context, context.access, input),
     ),
+    invoiceLink: inOrganization.documents.invoiceLink.handler(({ context, input }) =>
+      invoiceLink(context, context.access, input),
+    ),
+    statementLink: inOrganization.documents.statementLink.handler(({ context, input }) =>
+      statementLink(context, context.access, input),
+    ),
+  },
+  corporate: {
+    list: inOrganization.corporate.list.handler(({ context, input }) =>
+      corporateRead.listAccounts(context.db, context.access, input),
+    ),
+    search: inOrganization.corporate.search.handler(({ context, input }) =>
+      corporateRead.searchAccounts(context.db, context.access, input),
+    ),
+    get: inOrganization.corporate.get.handler(({ context, input }) =>
+      corporateRead.getAccount(context.db, context.access, input),
+    ),
+    invoices: inOrganization.corporate.invoices.handler(({ context, input }) =>
+      corporateRead.listInvoices(context.db, context.access, input),
+    ),
+    receipts: inOrganization.corporate.receipts.handler(({ context, input }) =>
+      corporateRead.listReceipts(context.db, context.access, input),
+    ),
+    create: inOrganization.corporate.create.handler(({ context, input }) =>
+      accounts.createAccount(context.db, context.access, input),
+    ),
+    update: inOrganization.corporate.update.handler(({ context, input }) =>
+      accounts.updateAccount(context.db, context.access, input),
+    ),
+    setCredit: inOrganization.corporate.setCredit.handler(({ context, input }) =>
+      accounts.setCredit(context.db, context.access, input),
+    ),
+    archive: inOrganization.corporate.archive.handler(({ context, input }) =>
+      accounts.archiveAccount(context.db, context.access, input),
+    ),
+    restore: inOrganization.corporate.restore.handler(({ context, input }) =>
+      accounts.restoreAccount(context.db, context.access, input),
+    ),
+    linkPlan: inOrganization.corporate.linkPlan.handler(({ context, input }) =>
+      plans.linkPlan(context.db, context.access, input),
+    ),
+    unlinkPlan: inOrganization.corporate.unlinkPlan.handler(({ context, input }) =>
+      plans.unlinkPlan(context.db, context.access, input),
+    ),
+    linkablePlans: inOrganization.corporate.linkablePlans.handler(({ context, input }) =>
+      plans.linkablePlans(context.db, context.access, input),
+    ),
+  },
+  cityLedger: {
+    suggestAccounts: inOrganization.cityLedger.suggestAccounts.handler(({ context, input }) =>
+      receipts.suggestAccounts(context.db, context.access, input),
+    ),
+    lines: inOrganization.cityLedger.lines.handler(({ context, input }) =>
+      receipts.receivableLines(context.db, context.access, input),
+    ),
+    preview: inOrganization.cityLedger.preview.handler(({ context, input }) =>
+      receipts.previewReceipt(context.db, context.access, input),
+    ),
+    receive: inOrganization.cityLedger.receive.handler(({ context, input }) =>
+      receipts.receive(context.db, context.access, input),
+    ),
+    undoReceipt: inOrganization.cityLedger.undoReceipt.handler(({ context, input }) =>
+      receipts.undoReceipt(context.db, context.access, input),
+    ),
+    reverseReceipt: inOrganization.cityLedger.reverseReceipt.handler(({ context, input }) =>
+      receipts.reverseReceipt(context.db, context.access, input),
+    ),
+    settleFolio: inOrganization.cityLedger.settleFolio.handler(({ context, input }) =>
+      settleFolio(context.db, context.access, input),
+    ),
   },
   ruleSets: {
     current: inOrganization.ruleSets.current.handler(async ({ context, input }) => {
@@ -774,13 +850,11 @@ export const router = base.router({
       await posting.setPayer(context.db, context.access, input)
       return folioSummaryById(context.db, context.access, input.folioId)
     }),
-    setRoomNightsFolio: inOrganization.folios.setRoomNightsFolio.handler(
-      async ({ context, input }) => {
-        await posting.setRoomNightsFolio(context.db, context.access, input)
-        const { stay } = await getFolio(context.db, context.access, { stayId: input.stayId })
-        return stay
-      },
-    ),
+    setRouting: inOrganization.folios.setRouting.handler(async ({ context, input }) => {
+      await posting.setRouting(context.db, context.access, input)
+      const { stay } = await getFolio(context.db, context.access, { stayId: input.stayId })
+      return stay
+    }),
     print: inOrganization.folios.print.handler(({ context, input }) =>
       printFolio(context.db, context.access, input),
     ),

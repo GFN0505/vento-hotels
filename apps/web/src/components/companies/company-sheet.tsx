@@ -19,6 +19,7 @@ import { focusFirstProblem } from '@/lib/forms'
 import { useOnline } from '@/offline/connection'
 import { ArchiveCompany } from './company-archive'
 import * as F from './company-form-model'
+import { InvoiceNumbers } from './invoice-numbers'
 
 type Props = {
   company?: Entity | undefined
@@ -33,6 +34,7 @@ const FIELD_FOR_CODE: Record<string, keyof F.CompanyForm> = {
   RC_NUMBER_TAKEN: 'rcNumber',
   TIN_TAKEN: 'tin',
   REASON_REQUIRED: 'reason',
+  INVOICE_PREFIX_TAKEN: 'invoicePrefix',
 }
 
 export function CompanySheet({ company: given, onClose, onCreated }: Props) {
@@ -216,6 +218,15 @@ export function CompanySheet({ company: given, onClose, onCreated }: Props) {
             validate={reasonProblem}
             onChange={(event) => set({ reason: event.target.value })}
             className="max-lg:h-11"
+          />
+        ) : null}
+        {company?.invoiceNumbering ? (
+          <InvoiceNumbers
+            numbering={company.invoiceNumbering}
+            form={form}
+            problems={problems}
+            readOnly={readOnly}
+            onChange={set}
           />
         ) : null}
         <dl className="flex flex-col gap-1">

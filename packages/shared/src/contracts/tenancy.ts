@@ -1,8 +1,10 @@
 // Organization, companies (entities), hotels (properties) and property access (specs:
 // stage-0-auth-and-tenancy.md, stage-1-hotels-and-companies.md).
 // No input here ever carries an organizationId: the API always takes it from the session.
+
 import { oc } from '@orpc/contract'
 import { z } from 'zod'
+import { firstInvoiceNumberSchema, invoicePrefixSchema } from '../city-ledger.ts'
 import { rcNumberSchema, tinSchema } from '../company-ids.ts'
 import { calendarDateSchema } from '../dates.ts'
 import { featureSchema } from '../features.ts'
@@ -55,6 +57,18 @@ export const entitySchema = z.object({
   canEdit: z.boolean(),
   // At least one hotel it owns is live, so TIN and VAT changes need a reason.
   ownsLiveHotel: z.boolean(),
+  // Brick 12: city ledger invoice numbers, per company, gapless. Fixed once the first is issued
+  // ("Numbering is fixed: KHL-000118 was the first invoice."). Null when the caller can't see them.
+  invoiceNumbering: z
+    .object({
+      prefix: z.string(),
+      firstNumber: z.number().int(),
+      // "KHL-000118"
+      next: z.string(),
+      first: z.string().nullable(),
+      fixed: z.boolean(),
+    })
+    .nullable(),
 })
 export type Entity = z.infer<typeof entitySchema>
 
@@ -74,6 +88,9 @@ export const updateEntitySchema = z.object({
   tin: tinSchema.nullable().optional(),
   vatRegistered: z.boolean().optional(),
   reason: reasonSchema.optional(),
+  // Brick 12: until the company's first invoice is issued.
+  invoicePrefix: invoicePrefixSchema.optional(),
+  invoiceFirstNumber: firstInvoiceNumberSchema.optional(),
 })
 
 export const listEntitiesSchema = pageQuerySchema.extend({

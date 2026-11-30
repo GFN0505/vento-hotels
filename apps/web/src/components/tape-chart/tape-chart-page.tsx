@@ -585,7 +585,7 @@ function RangePicker({
           onClick={() => onChange(days)}
           className={cn(
             'h-11 rounded-[6px] px-3 font-medium text-text-2 lg:h-8',
-            value === days && 'bg-surface text-text shadow-[0_1px_2px_rgba(16,24,40,0.08)]',
+            value === days && 'bg-pri-soft text-pri-ink shadow-card ring-1 ring-pri-line',
           )}
         >
           {days} days

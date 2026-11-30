@@ -8,7 +8,7 @@
 // room statuses and rooms out of order (brick 7); guests in house with registrations and ID photos,
 // a reversed check-in and the early check-ins of the day (brick 8); cash drawers and cashier shifts
 // (brick 9); folios and payments (brick 10); bank statements and a terminal report imported and
-// matched (brick 11); a pending
+// matched (brick 11); corporate accounts, invoice numbering and the city ledger (brick 12); a pending
 // invite; and one permission change with its reason. Used for local development, browser tests and sales demos. Everything here is
 // made up.
 import { createHash, randomBytes } from 'node:crypto'
@@ -32,6 +32,8 @@ import type { StorageProvider } from '../providers/storage.ts'
 import { seedApprovals } from './approvals.ts'
 import { seedCash } from './cash.ts'
 import { seedChanges } from './changes.ts'
+import { receiveAcmeTransfer, seedCityLedgerStays } from './city-ledger.ts'
+import { seedCorporate } from './corporate.ts'
 import { seedFinance } from './finance.ts'
 import { type PendingFile, seedFrontDesk, writeIdPhotos } from './front-desk.ts'
 import { seedLogo } from './logo.ts'
@@ -397,10 +399,32 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       return { userId: found.userId, memberId: found.memberId, name: found.name, role: found.role }
     }
     const booking = { organizationId, hotels: { vi: hotelIds.vi, ikeja: hotelIds.ikeja } }
+    // The owner and Kunle work at every hotel (accessFor gives the two hotels the bookings use).
+    const groupAccess = async (email: string) => ({
+      ...(await accessFor(tx, booking, who(email))),
+      allProperties: true,
+      propertyIds: Object.values(hotelIds),
+    })
+
+    // Corporate accounts, before the bookings: Mr Mensah's plan is Acme's (stage-1-city-ledger.md).
+    const corporate = await seedCorporate(tx, {
+      organizationId,
+      businessDate,
+      setupDate: addDays(businessDate, -(LIVE_DAYS_AGO + 3)),
+      hotels: hotelIds,
+      companies: companyIds,
+      access: {
+        adaeze: await groupAccess('adaeze'),
+        kunle: await groupAccess('kunle'),
+        sade: await accessFor(tx, booking, who('sade')),
+      },
+    })
+
     await seedReservations(tx, {
       ...booking,
       businessDate,
       people: { chiamaka: who('chiamaka'), sade: who('sade'), tunde: who('tunde') },
+      acmeId: corporate.acmeId,
     })
 
     // Approvals: over-limit discounts approved, declined and expired (stage-1-approvals.md).
@@ -490,12 +514,32 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       },
     })
 
+    // Acme's guests: an invoice issued at check-out and a guest due out today (stage-1-city-ledger.md).
+    const onTheLedger = await seedCityLedgerStays(tx, {
+      organizationId,
+      businessDate,
+      vi: hotelIds.vi,
+      acmeId: corporate.acmeId,
+      files,
+      access: {
+        chiamaka: await accessFor(tx, booking, who('chiamaka')),
+        sade: await accessFor(tx, booking, who('sade')),
+      },
+    })
+
     // Statements imported and matched (stage-1-payment-matching.md).
     const onMatching = await seedMatching(tx, {
       organizationId,
       businessDate,
       vi: hotelIds.vi,
       kunle: await accessFor(tx, booking, who('kunle')),
+    })
+    // Acme's transfer received to its city ledger, after the import (stage-1-city-ledger.md).
+    const received = await receiveAcmeTransfer(tx, {
+      organizationId,
+      vi: hotelIds.vi,
+      acmeId: corporate.acmeId,
+      kunle: await groupAccess('kunle'),
     })
 
     // Paystack at the desk with Demo Paystack (stage-1-paystack-desk-payments.md).
@@ -517,8 +561,10 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onTheChart,
         ...atTheDesk.tryToday,
         ...onTheDesk,
+        ...onTheLedger,
         ...onMatching,
         ...onPaystack,
+        ...received,
       ],
       businessDate,
       files,

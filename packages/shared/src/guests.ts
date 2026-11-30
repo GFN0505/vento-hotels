@@ -121,7 +121,7 @@ export function maskEmail(email: string): string {
 const nameField = (label: string) =>
   z.string().trim().min(1, `Enter the ${label}`).max(60, 'Use 60 characters or fewer')
 
-const phoneField = z
+export const phoneField = z
   .string()
   .trim()
   .max(30)
@@ -135,7 +135,7 @@ const phoneField = z
     return phone
   })
 
-const emailField = z
+export const emailField = z
   .string()
   .trim()
   .max(254)

@@ -6,10 +6,13 @@ import {
   CHARGE_UNDO_SECONDS,
   type ChargeCode,
   chargeOf,
+  creditStatus,
   dec,
+  type FolioCompany,
   type FolioLetter,
   type FolioSummary,
   folioLabel,
+  formatAccountNumber,
   formatRateDate,
   maskReference,
   type PaymentView,
@@ -18,8 +21,11 @@ import {
   terminalLabel,
   toAmount,
 } from '@vento/shared'
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { exposureOf } from '../corporate/exposure.ts'
 import { cashierShifts } from '../db/schema/cash.ts'
+import { cityLedgerInvoices } from '../db/schema/city-ledger.ts'
+import { corporateAccounts } from '../db/schema/corporate.ts'
 import { bankAccounts, posTerminals } from '../db/schema/finance.ts'
 import {
   folioPostings,
@@ -33,7 +39,12 @@ import type { PostingRow } from './write.ts'
 
 export type PaymentRow = typeof payments.$inferSelect
 
-const METHOD_LABELS = { cash: 'Cash', bank_transfer: 'Transfer', pos_terminal: 'POS terminal' }
+const METHOD_LABELS = {
+  cash: 'Cash',
+  bank_transfer: 'Transfer',
+  pos_terminal: 'POS terminal',
+  city_ledger: 'City ledger',
+}
 
 export const methodWords = (method: keyof typeof METHOD_LABELS) => METHOD_LABELS[method]
 
@@ -64,6 +75,10 @@ export async function paymentViews(
       confirmedBy: paymentConfirmations.confirmedByName,
       confirmedAt: paymentConfirmations.createdAt,
       voided: sql<boolean>`exists (select 1 from ${payments} v where v.reverses_id = ${payments}.id)`,
+      // A city ledger settlement's invoice (brick 12).
+      invoiceNumber: cityLedgerInvoices.numberText,
+      invoiceStatus: cityLedgerInvoices.status,
+      invoiceAccount: corporateAccounts.name,
       // The active match's first line (brick 11): "Matched · Zenith ••••4471 · 25 Nov".
       matchedOn: sql<string | null>`(select min(l.line_date)::text from payment_matches m
         join payment_match_lines ml on ml.match_id = m.id and ml.released_at is null
@@ -75,6 +90,8 @@ export async function paymentViews(
     .leftJoin(posTerminals, eq(posTerminals.id, payments.posTerminalId))
     .leftJoin(bankAccounts, eq(bankAccounts.id, payments.bankAccountId))
     .leftJoin(paymentConfirmations, eq(paymentConfirmations.paymentId, payments.id))
+    .leftJoin(cityLedgerInvoices, eq(cityLedgerInvoices.id, payments.invoiceId))
+    .leftJoin(corporateAccounts, eq(corporateAccounts.id, cityLedgerInvoices.accountId))
     .where(inArray(payments.id, [...ids]))
   return new Map(
     rows.map((row) => {
@@ -128,6 +145,15 @@ export async function paymentViews(
         voided: Boolean(row.voided),
         deposit: p.deposit,
         match: row.matchedOn ? { words: matchWords(p.method, row, row.matchedOn) } : null,
+        invoice:
+          p.invoiceId && row.invoiceNumber
+            ? {
+                id: p.invoiceId,
+                number: row.invoiceNumber,
+                accountName: row.invoiceAccount ?? '',
+                void: row.invoiceStatus === 'void',
+              }
+            : null,
         paystack:
           p.method === 'paystack' && p.grossPaid
             ? {
@@ -405,6 +431,37 @@ export async function folioSummaries(
       .orderBy(asc(payments.createdAt)),
   ])
   const ORDER: Record<string, number> = { service_charge: 0, vat: 1, state_tax: 2 }
+  const [companies, invoices] = await Promise.all([
+    companiesOf(db, rows),
+    db
+      .select({
+        folioId: cityLedgerInvoices.folioId,
+        id: cityLedgerInvoices.id,
+        number: cityLedgerInvoices.numberText,
+        status: cityLedgerInvoices.status,
+        amount: cityLedgerInvoices.amount,
+        accountName: corporateAccounts.name,
+        createdAt: cityLedgerInvoices.createdAt,
+      })
+      .from(cityLedgerInvoices)
+      .innerJoin(corporateAccounts, eq(corporateAccounts.id, cityLedgerInvoices.accountId))
+      .where(inArray(cityLedgerInvoices.folioId, ids))
+      .orderBy(desc(cityLedgerInvoices.createdAt)),
+  ])
+  // The active invoice, else the latest voided one.
+  const invoiceOf = (folioId: string) => {
+    const mine = invoices.filter((i) => i.folioId === folioId)
+    const shown = mine.find((i) => i.status === 'issued') ?? mine[0]
+    return shown
+      ? {
+          id: shown.id,
+          number: shown.number,
+          status: shown.status,
+          amount: shown.amount,
+          accountName: shown.accountName,
+        }
+      : null
+  }
   return new Map(
     rows.map((row) => {
       const sum = sums.find((s) => s.folioId === row.id)
@@ -427,6 +484,8 @@ export async function folioSummaries(
             )
             .map((t) => ({ name: t.name, kind: t.kind, amount: toAmount(t.amount) })),
           settledAt: row.settledAt?.toISOString() ?? null,
+          company: companies.get(row.id) ?? null,
+          invoice: invoiceOf(row.id),
           unconfirmed: unconfirmed
             .filter((u) => u.folioId === row.id)
             .map((u) => ({
@@ -457,8 +516,49 @@ export function emptySummary(letter: FolioLetter, number: string): FolioSummary 
     payments: '0.00',
     taxes: [],
     settledAt: null,
+    company: null,
+    invoice: null,
     unconfirmed: [],
   }
+}
+
+// Company folios' accounts and credit lines (brick 12): "Acme Energy Ltd · CL-0001 · Credit used
+// ₦4,420,000.00 of ₦15,000,000.00". Used is the group-wide exposure without this stay's own bill.
+async function companiesOf(
+  db: Reader,
+  rows: readonly FolioRow[],
+): Promise<Map<string, FolioCompany>> {
+  const out = new Map<string, FolioCompany>()
+  const linked = rows.filter((row) => row.corporateAccountId)
+  if (linked.length === 0) return out
+  const accounts = await db
+    .select()
+    .from(corporateAccounts)
+    .where(
+      inArray(
+        corporateAccounts.id,
+        linked.map((row) => row.corporateAccountId as string),
+      ),
+    )
+  for (const row of linked) {
+    const account = accounts.find((a) => a.id === row.corporateAccountId)
+    if (!account) continue
+    const parts = await exposureOf(db, row.organizationId, account.id, {
+      stayId: row.stayId,
+      folioId: row.id,
+    })
+    const used = toAmount(dec(parts.owes).plus(parts.inHouse))
+    out.set(row.id, {
+      accountId: account.id,
+      number: formatAccountNumber(account.number),
+      name: account.name,
+      archived: account.archivedAt !== null,
+      limit: account.creditLimit,
+      used,
+      status: creditStatus(used, account.creditLimit),
+    })
+  }
+  return out
 }
 
 // Of these payments, those whose shift is still open.

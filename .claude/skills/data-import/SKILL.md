@@ -38,7 +38,7 @@ Tables: `import_jobs` (id, organizationId, propertyId?, entityId?, kind, status,
 4. **applied** — writes in batches; every created record keeps its `importJobId`.
 5. **undone** — allowed within 24 hours if nothing depends on the rows.
 
-Permission is per kind (e.g. `imports.guests`, `imports.opening_balances`), and opening balances need `finance` or `owner`. Each transition is an audit event.
+Permission is per kind (e.g. `imports.guests`, `imports.opening_balances`), and opening balances need `finance` or `owner` (city ledger opening balances: `corporate.credit`, owner 29 Nov 2026). Each transition is an audit event.
 
 ## Templates per kind
 Generated from the row schemas so the template, the validator and the docs never drift. Excel templates have a notes sheet with column meaning, allowed values and an example row; CSV is UTF-8 with a header row.
@@ -49,9 +49,9 @@ Generated from the row schemas so the template, the validator and the docs never
 | Rate plans | property | **code**, name, room types, meal plan, rate per room type (flat, from a date), cancellation policy, deposit rule | Before corporate accounts and reservations. Seasonal and daily rates are set in the rates grid after import. |
 | Rooms | property | **room number**, room type code, floor, features | Room type must exist (in DB or same file). |
 | Guests | organization | name, phone (E.164), email, nationality, ID type, ID number, vip, notes | ID numbers encrypted on write; dedupe on phone/email, flagged not merged. |
-| Corporate accounts | organization | **name**/RC number, credit limit, payment terms, contacts, negotiated rate per property | Rate plans must exist. |
+| Corporate accounts | organization | **name**, TIN, RC number, billing address, contact name and phone, billing email, Pays for (`room_nights`, `everything`, `nothing`), credit limit, payment terms (days), linked corporate-only plan codes per hotel | Rate plans must exist. Applied through brick 12's services: `corporate.create` (account number CL-0001… given in order), then `corporate.setCredit` (credit needs a TIN), then the plan links. |
 | Future reservations with deposits | property | **source reference**, guest, arrival, departure, room type, rate plan, rate, guarantee, deposit amount, currency, deposit date, payment method, reference | Availability locked; see below. |
-| City ledger opening balances | entity | company, **invoice number**, invoice date, due date, amount, currency | Feeds ageing by original dates. |
+| City ledger opening balances | entity | corporate account (number or name), **old invoice number**, invoice date, **amount outstanding** (not the invoice total), NGN only | Feeds ageing by original dates. Applied through `cityLedger.addOpeningBalance` (an invoice of kind `opening`, old number kept, no tax lines, no hotel, no number from the sequence), with the job id. Set each company's invoice prefix and first number on Settings › Companies before go-live. |
 | Stock items and opening stock | property | **item code**, name, purchase/issue unit, conversion, store, quantity, unit cost | Sets average cost. |
 | Employees | entity | **staff number**, name, department, property, grade, pay components, pension PIN, bank (name + masked) | Sensitive; `hr` permission. |
 | Ledger opening balances | entity | **account code**, debit, credit, currency, as-of date | Must balance per entity. |
@@ -81,6 +81,7 @@ Dates accept `25/11/2026` and ISO `2026-11-25` (ambiguous formats rejected, neve
 - Ledger opening balances must balance per entity (debits = credits) or the whole job fails validation; any difference must be put explicitly on an opening balance equity/suspense account by the user, never auto-plugged.
 - Amounts in foreign currency store the FX rate, source and date (non-negotiable 5).
 - Opening entries are append-only like every other posting; undo creates reversals, it doesn't delete.
+- **City ledger opening balances (brick 12):** stored as `city_ledger_invoices` of kind `opening` with the old system's number ("VI/2610/0214") and date, through `cityLedger.addOpeningBalance` (the seed uses the same service). Invoice rows refuse deletes and every update except the void and e-invoice columns (trigger), so brick 17's undo must void them (or the trigger must gain a narrow rule for opening rows with an import job id) and is blocked once a receipt is applied to them. Future reservations carry the corporate account number, so routing and guarantee come from the account.
 - One set of opening balances per kind per entity/property: a second job is rejected unless the first was undone.
 
 ## Undo (24 hours, only if nothing depends)
