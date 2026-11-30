@@ -135,6 +135,9 @@ export const frontDeskRowSchema = z.object({
   // night audit's Extend); null when covered.
   cover: z.object({ notCovered: z.string(), companyName: z.string().nullable() }).nullable(),
   inHouseCover: z.enum(IN_HOUSE_COVER).nullable(),
+  // Brick 13c: checked in, due out, and the hotel's clock is past its check-out time on the
+  // business date (worked out on the server in the hotel's time zone).
+  pastCheckOut: z.boolean(),
   checkedOut: z.object({ at: z.iso.datetime(), byName: z.string() }).nullable(),
 })
 export type FrontDeskRow = z.infer<typeof frontDeskRowSchema>
@@ -158,6 +161,8 @@ export const frontDeskListSchema = pageSchema(frontDeskRowSchema).extend({
     businessDate: calendarDateSchema,
     timeZone: z.string(),
     checkInTime: z.string(),
+    // "12:00": Departures' "Past 12:00".
+    checkOutTime: z.string(),
     archived: z.boolean(),
   }),
   day: calendarDateSchema,
@@ -166,6 +171,8 @@ export const frontDeskListSchema = pageSchema(frontDeskRowSchema).extend({
     toCome: z.number().int(),
     checkedInToday: z.number().int(),
     departures: z.number().int(),
+    // Departures still in after the check-out time ("2 past check-out").
+    pastCheckOut: z.number().int(),
     checkedOutToday: z.number().int(),
     inHouse: z.number().int(),
     inHouseGuests: z.number().int(),
@@ -185,6 +192,8 @@ export const frontDeskListSchema = pageSchema(frontDeskRowSchema).extend({
     viewId: z.boolean(),
     checkOut: z.boolean(),
     folio: z.boolean(),
+    // Post charge (Charge late check-out on Departures).
+    post: z.boolean(),
   }),
 })
 export type FrontDeskList = z.infer<typeof frontDeskListSchema>

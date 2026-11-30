@@ -2,6 +2,14 @@
 
 A guest leaves when every one of their folios is at ₦0.00. Open **Front desk › Departures**: each guest due out shows their **Balance** ("₦14,500.00", "Settled", "Credit ₦5,000.00"). Click **Check out** (or select the row and press **O**).
 
+## Still in after check-out time
+Once the hotel's check-out time has passed (Settings › Hotels, 12:00 unless your hotel changed it), a guest due out today who is still checked in turns amber on Departures: **Past 12:00**. The Departures heading and the Tonight strip say how many ("2 past check-out"). The row offers three things:
+- **Check out** when they're leaving.
+- **Extend** to keep them another night: the reservation's Modify opens at one more night with the new price; if the extra night isn't paid for, it asks for a payment or Pay later as usual.
+- **Charge late check-out** to bill a late departure: Post charge opens with **Late check-out** chosen; type your hotel's fee.
+
+Vento never charges late check-out by itself. Guests still in after midnight stay amber until night audit, which asks you to check them out or extend them first.
+
 ## The check-out sheet
 1. **Room nights:** night audit posts each night on its own business date, so normally there's nothing left to post. If a night is still uncharged (the hotel's first days on Vento, or an audit that hasn't run), the sheet lists it ("1 night to post: 24 Nov · ₦150,000.00") and it posts now, once. Leaving early? It says which nights are released, and any late-change penalty from the booking's terms.
 2. **Settle:** each folio's balance once the nights are on it. **Take payment** right there for what's owed; **Refund the credit** if the guest paid too much (or move it to the other folio). A bank transfer that isn't confirmed yet shows in amber with **Ask to confirm**: a GM, finance or the owner checks the bank app and confirms it, from their phone or with their PIN at your desk. A transfer already matched to the bank statement ("Matched · Zenith ••••4471 · 25 Nov") needs nobody. A company folio (**Folio B · Acme Energy Ltd**) comes with **Settle to Acme Energy Ltd** already chosen: see [Settle a bill to a corporate account](settle-to-a-corporate-account.md).

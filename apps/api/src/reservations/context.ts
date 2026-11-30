@@ -29,6 +29,8 @@ export function requireReservationRead(access: Access): void {
 // The finance view of a hotel (for tax rules) plus what a booking needs.
 export type BookingHotel = Hotel & {
   checkInTime: string
+  // Brick 13c: Departures' past check-out flag.
+  checkOutTime: string
   bookingPrefix: string
   liveSince: string | null
   address: string | null
@@ -43,6 +45,7 @@ const columns = {
   archivedAt: properties.archivedAt,
   timeZone: properties.timeZone,
   checkInTime: properties.checkInTime,
+  checkOutTime: properties.checkOutTime,
   bookingPrefix: properties.bookingPrefix,
   addressLine1: properties.addressLine1,
   area: properties.area,
@@ -71,6 +74,7 @@ function toHotel(row: Awaited<ReturnType<typeof query>>[number]): BookingHotel {
     archived: row.archivedAt !== null,
     timeZone: row.timeZone,
     checkInTime: row.checkInTime.slice(0, 5),
+    checkOutTime: row.checkOutTime.slice(0, 5),
     bookingPrefix: row.bookingPrefix,
     address: [row.addressLine1, row.area].filter(Boolean).join(', ') || null,
     entityId: row.entityId,

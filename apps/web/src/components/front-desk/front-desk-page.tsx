@@ -131,10 +131,15 @@ type Open =
   | { kind: 'book' }
   | { kind: 'shortcuts' }
   | { kind: 'check-out'; row: FrontDeskRow }
+  | { kind: 'extend' | 'charge'; row: FrontDeskRow }
   | null
 
 const CheckOutSheet = lazy(() =>
   import('./check-out-sheet').then((m) => ({ default: m.CheckOutSheet })),
+)
+const ExtendStay = lazy(() => import('./past-check-out').then((m) => ({ default: m.ExtendStay })))
+const LateCheckOutCharge = lazy(() =>
+  import('./past-check-out').then((m) => ({ default: m.LateCheckOutCharge })),
 )
 
 function HotelFrontDesk({ hotel }: { hotel: Property }) {
@@ -572,6 +577,8 @@ function HotelFrontDesk({ hotel }: { hotel: Property }) {
           onCheckIn={checkIn}
           onMove={(row) => setOpen({ kind: 'move', row })}
           onCheckOut={(row) => setOpen({ kind: 'check-out', row })}
+          onExtend={(row) => setOpen({ kind: 'extend', row })}
+          onCharge={(row) => setOpen({ kind: 'charge', row })}
           onWalkIn={canWalkIn && online ? () => void navigate({ to: '/walk-in' }) : undefined}
           onPage={setPage}
         />
@@ -638,6 +645,21 @@ function HotelFrontDesk({ hotel }: { hotel: Property }) {
           <CheckOutSheet stayId={open.row.stayId} onClose={() => setOpen(null)} />
         </Suspense>
       ) : null}
+      {(open?.kind === 'extend' || open?.kind === 'charge') && data ? (
+        <Suspense fallback={null}>
+          {(() => {
+            const Opened = open.kind === 'extend' ? ExtendStay : LateCheckOutCharge
+            return (
+              <Opened
+                reservationId={open.row.reservationId}
+                stayId={open.row.stayId}
+                businessDate={data.hotel.businessDate}
+                onClose={() => setOpen(null)}
+              />
+            )
+          })()}
+        </Suspense>
+      ) : null}
     </div>
   )
 }
@@ -650,6 +672,14 @@ function TonightStrip({ list }: { list: FrontDeskList }) {
     { key: 'vacant', n: t.vacant, words: 'vacant', dot: 'bg-em-dot' },
     { key: 'out_of_order', n: t.outOfOrder, words: 'out of order', dot: 'bg-ro-dot' },
     { key: 'unassigned', n: t.unassigned, words: 'not in a room yet', dot: 'bg-am-dot' },
+    // Brick 13c: due out and still in after the hotel's check-out time.
+    {
+      key: 'past_check_out',
+      // A list saved offline before this brick has no figure.
+      n: list.counts.pastCheckOut ?? 0,
+      words: 'past check-out',
+      dot: 'bg-am-dot',
+    },
   ]
   return (
     <section
@@ -658,7 +688,7 @@ function TonightStrip({ list }: { list: FrontDeskList }) {
     >
       <span className="font-semibold">Tonight · {formatRateDate(t.date, false)}</span>
       {items.map((item) =>
-        item.key === 'unassigned' && item.n === 0 ? null : (
+        (item.key === 'unassigned' || item.key === 'past_check_out') && item.n === 0 ? null : (
           <span key={item.key} className="inline-flex items-center gap-1.5 text-sm">
             <span aria-hidden="true" className={cn('size-2 rounded-full', item.dot)} />
             <span className="num font-semibold">{item.n}</span> {item.words}
@@ -685,6 +715,8 @@ type BodyProps = {
   onCheckIn: (row: FrontDeskRow, startAt?: 'room') => void
   onMove: (row: FrontDeskRow) => void
   onCheckOut: (row: FrontDeskRow) => void
+  onExtend: (row: FrontDeskRow) => void
+  onCharge: (row: FrontDeskRow) => void
   onWalkIn: (() => void) | undefined
   onPage: (page: number) => void
 }
@@ -697,7 +729,7 @@ function ListBody(props: BodyProps) {
     tab === 'arrivals'
       ? `Arrivals · ${c.toCome} to come, ${c.checkedInToday} checked in`
       : tab === 'departures'
-        ? `Departures · ${c.departures} due`
+        ? `Departures · ${c.departures} due${c.pastCheckOut ? ` · ${c.pastCheckOut} past check-out` : ''}`
         : `In house · ${c.inHouse} ${c.inHouse === 1 ? 'room' : 'rooms'} · ${c.inHouseGuests} ${c.inHouseGuests === 1 ? 'guest' : 'guests'}`
   if (primaryRows.length === 0 && checkedToday.length === 0) {
     if (filtered) {
@@ -851,10 +883,19 @@ function Ready({ row }: { row: FrontDeskRow }) {
   return <StatusBadge tone={r.tone}>{r.words}</StatusBadge>
 }
 
-function Flags({ row, pending }: { row: FrontDeskRow; pending: boolean }) {
+function Flags({
+  row,
+  pending,
+  checkOutTime,
+}: {
+  row: FrontDeskRow
+  pending: boolean
+  checkOutTime: string
+}) {
   const balance = row.balance && row.status !== 'confirmed' ? dec(row.balance) : null
   return (
     <span className="flex flex-wrap gap-1.5">
+      {row.pastCheckOut ? <StatusBadge tone="amber">Past {checkOutTime}</StatusBadge> : null}
       {row.company ? (
         // Brick 12: the company's part goes to its city ledger ("₦4,500.00 + ₦390,000.00 to Acme").
         <span className="num text-sm font-medium">
@@ -957,28 +998,66 @@ function RowAction({ row, props }: { row: FrontDeskRow; props: BodyProps }) {
       </WithReason>
     )
   }
-  if (props.tab === 'departures' && row.status === 'checked_in' && props.data.can.checkOut) {
+  const perm = props.data.can
+  // Brick 13c: past check-out, the desk extends or charges late check-out from the row.
+  const extend = row.pastCheckOut && perm.manage
+  const charge = row.pastCheckOut && perm.post
+  if (
+    props.tab === 'departures' &&
+    row.status === 'checked_in' &&
+    (perm.checkOut || extend || charge)
+  ) {
+    // Offline: every action here needs the server; one reason under them says so.
     const reason = props.online
       ? undefined
-      : 'Check-out needs a connection to settle the final balance.'
+      : perm.checkOut
+        ? 'Check-out needs a connection to settle the final balance.'
+        : 'Extending and charging need a connection.'
+    const why = reason ? `check-out-why-${row.stayId}` : undefined
     return (
-      <span className="flex flex-wrap justify-end gap-2">
-        <FolioLink row={row} />
-        <WithReason id={`check-out-why-${row.stayId}`} reason={reason}>
-          <Button
-            size="sm"
-            variant="primary"
-            className="max-lg:h-11"
-            disabled={Boolean(reason)}
-            aria-describedby={reason ? `check-out-why-${row.stayId}` : undefined}
-            aria-label={`Check out ${row.guestName}`}
-            aria-keyshortcuts="O"
-            onClick={() => props.onCheckOut(row)}
-          >
-            Check out
-          </Button>
-        </WithReason>
-      </span>
+      <WithReason id={`check-out-why-${row.stayId}`} reason={reason}>
+        <span className="flex flex-wrap justify-end gap-2 max-lg:w-full max-lg:[&>*]:grow">
+          <FolioLink row={row} />
+          {extend ? (
+            <Button
+              size="sm"
+              className="max-lg:h-11"
+              disabled={Boolean(reason)}
+              aria-describedby={why}
+              aria-label={`Extend ${row.guestName}`}
+              onClick={() => props.onExtend(row)}
+            >
+              Extend
+            </Button>
+          ) : null}
+          {charge ? (
+            <Button
+              size="sm"
+              className="max-lg:h-11"
+              disabled={Boolean(reason)}
+              aria-describedby={why}
+              aria-label={`Charge late check-out to ${row.guestName}`}
+              onClick={() => props.onCharge(row)}
+            >
+              Charge late check-out
+            </Button>
+          ) : null}
+          {perm.checkOut ? (
+            <Button
+              size="sm"
+              variant="primary"
+              className="max-lg:h-11"
+              disabled={Boolean(reason)}
+              aria-describedby={why}
+              aria-label={`Check out ${row.guestName}`}
+              aria-keyshortcuts="O"
+              onClick={() => props.onCheckOut(row)}
+            >
+              Check out
+            </Button>
+          ) : null}
+        </span>
+      </WithReason>
     )
   }
   if (
@@ -1086,7 +1165,11 @@ function Table({ rows, ...props }: BodyProps & { rows: FrontDeskRow[] }) {
                   <td className="px-4 py-2.5">
                     <span className="flex flex-wrap gap-1.5">
                       <Ready row={row} />
-                      <Flags row={row} pending={props.pending.has(row.stayId)} />
+                      <Flags
+                        row={row}
+                        pending={props.pending.has(row.stayId)}
+                        checkOutTime={props.data.hotel.checkOutTime}
+                      />
                     </span>
                   </td>
                   <td className="num px-4 py-2.5 text-sm whitespace-nowrap text-text-2">
@@ -1107,7 +1190,12 @@ function Table({ rows, ...props }: BodyProps & { rows: FrontDeskRow[] }) {
                   <td className="max-w-[280px] px-4 py-2.5">
                     <GuestCell row={row} />
                   </td>
-                  <td className="num px-4 py-2.5 text-sm whitespace-nowrap">
+                  <td
+                    className={cn(
+                      'num px-4 py-2.5 text-sm whitespace-nowrap',
+                      row.pastCheckOut && 'font-medium text-am',
+                    )}
+                  >
                     {row.departure <= bd
                       ? row.departure < bd
                         ? `Due out ${formatRateDate(row.departure, false)}`
@@ -1120,7 +1208,7 @@ function Table({ rows, ...props }: BodyProps & { rows: FrontDeskRow[] }) {
                     {stayWords(row)}
                   </td>
                   <td className="px-4 py-2.5">
-                    <Flags row={row} pending={false} />
+                    <Flags row={row} pending={false} checkOutTime={props.data.hotel.checkOutTime} />
                   </td>
                 </>
               )}
@@ -1150,7 +1238,11 @@ function Cards({ rows, ...props }: BodyProps & { rows: FrontDeskRow[] }) {
           </div>
           <div className="flex flex-wrap items-center gap-1.5 text-sm text-text-2">
             {props.tab === 'arrivals' ? <Ready row={row} /> : null}
-            <Flags row={row} pending={props.pending.has(row.stayId)} />
+            <Flags
+              row={row}
+              pending={props.pending.has(row.stayId)}
+              checkOutTime={props.data.hotel.checkOutTime}
+            />
             <span className="num">{stayWords(row)}</span>
           </div>
           <div className="[&>*]:w-full">

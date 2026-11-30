@@ -126,6 +126,7 @@ The matrix lives as data in `packages/shared/src/permissions.ts` (keys like `sta
 | **In house** | A `checked_in` stay over the business date night, or leaving today. | |
 | **Arriving** | A `confirmed` stay arriving on the business date. | |
 | **Due out** | An in-house stay whose departure is the business date. | Its room shows "Due out" to the arrival assigned to it. |
+| **Past check-out** | A due-out stay still checked in once the hotel's own clock (its time zone) is later than its check-out time (Settings › Hotels, default 12:00) on the business date; or still in after midnight before night audit closes the day, or due out before the business date. | Worked out on the server (`pastCheckOut`), never from the browser clock; a business date ahead of the calendar (an early audit) flags nobody early. Departures shows it in amber ("Past 12:00") with Extend and Charge late check-out (the `late_check_out` desk charge, typed by the desk; nothing is charged automatically), and "n past check-out" on the Departures heading and the Tonight strip (brick 13c). |
 | **Waiting for room** | Checked in today into a room not yet clean or inspected. | |
 | **Registration card** | The A4 card printed at check-in for the guest's signature. | Numbered per hotel per year (RC-VI-26-000147); ID numbers masked; the ID photo never prints; reprints say "REPRINT · copy 2". |
 | **Check-in reversal** | Undoing a check-in after the 8-second Undo, same business date, by a GM, with a reason. | An exception. The room is set dirty. Nobody reverses their own. |

@@ -34,6 +34,8 @@ type Props = {
   title: string
   context: string
   roomNumber: string | null
+  // The charge chosen when it opens (Departures' Charge late check-out, brick 13c).
+  code?: DeskChargeCode | undefined
   onClose: () => void
 }
 
@@ -43,7 +45,7 @@ const valid = (value: string) =>
 export function PostChargeDialog(props: Props) {
   const client = useQueryClient()
   const [letter, setLetter] = useState<FolioLetter>(props.letter)
-  const [code, setCode] = useState<DeskChargeCode>('laundry')
+  const [code, setCode] = useState<DeskChargeCode>(props.code ?? 'laundry')
   const [qty, setQty] = useState('1')
   const [price, setPrice] = useState('')
   const [description, setDescription] = useState('')

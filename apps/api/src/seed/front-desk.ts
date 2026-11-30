@@ -1008,6 +1008,7 @@ export async function seedFrontDesk(
     files,
     tryToday: [
       `Front desk: ${viHouse.length + 5} in house at Kora Victoria Island (Mr Kalu in 501 since the move, Mrs Dubois in ${duboisRoom.number}, Mr Asante due out of ${asanteTarget.number}), ${ikejaIn} at Kora Ikeja GRA (Mr Becker in ${beckerRoom.number})`,
+      `After 12:00 (Kora Victoria Island's check-out time), Departures shows Mr Asante and Mr Ajibola in amber "Past 12:00" and "2 past check-out": Charge late check-out, Extend or Check out from the row`,
       `Check in Mrs Ngozi Okafor (404): her October NIN and ID photo are reused; ₦186,000.00 not covered yet (her matched ₦150,000.00 deposit counts): Take ₦186,000.00 by POS, or Ask for Pay later with Tunde's PIN`,
       `Mark 502 clean, then check in Mr Daniel Mensah: the foreign national section with ECOWAS "Not required"; Stay covered by Acme Energy Ltd`,
       `Check in Mrs Bisi Lawal: covered by her Paystack deposit, two clicks`,

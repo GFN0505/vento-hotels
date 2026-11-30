@@ -1,6 +1,6 @@
 // frontDesk.list and frontDesk.hotels (spec: "Front desk lists (#30)"). One hotel, its business
 // date: Arrivals (to come, then checked in today), Departures (checked in and leaving today, or
-// overdue until check-out exists) and In house (checked in over tonight or leaving today), with
+// overdue: brick 13c flags those still in after the hotel's check-out time) and In house (checked in over tonight or leaving today), with
 // search, pills, counts and the Tonight figures the tape chart shows. A hotel has at most a few
 // hundred such stays, so they're read in one query and paged here; the page is the shared shape.
 import {
@@ -37,6 +37,7 @@ import { checkInProblem } from '../reservations/check-in/rules.ts'
 import { type Reader, readBookingHotel, requireReservationRead } from '../reservations/context.ts'
 import { type ListCover, listCovers } from '../reservations/cover/list.ts'
 import { type Access, can, propertyScope } from '../tenancy/access.ts'
+import { pastCheckOut } from './past-check-out.ts'
 
 type StayLine = Awaited<ReturnType<typeof loadStays>>[number]
 
@@ -120,6 +121,7 @@ export async function frontDeskList(
   db: Pick<Database, 'select' | 'execute'>,
   access: Access,
   input: FrontDeskListInput,
+  now: Date = new Date(),
 ): Promise<FrontDeskList> {
   requireReservationRead(access)
   const ask = frontDeskListInputSchema.parse(input)
@@ -185,6 +187,8 @@ export async function frontDeskList(
     (s.status === 'confirmed' || (ask.day === 'today' && s.checkedInBusinessDate === bd))
   const inHouse = (s: StayLine) => s.status === 'checked_in' && s.departure >= bd
   const departing = (s: StayLine) => s.status === 'checked_in' && s.departure <= bd
+  // Brick 13c: still in the room after the hotel's check-out time (its clock, the business date).
+  const overdue = (s: StayLine) => departing(s) && pastCheckOut(s.departure, hotel, now)
 
   const canCheckIn = can(access, 'stay.check_in') && !hotel.archived
   const rowOf = (s: StayLine): FrontDeskRow => {
@@ -269,6 +273,7 @@ export async function frontDeskList(
       company: money.get(s.id)?.company ?? null,
       cover: coverCell(s, covers),
       inHouseCover: inHouseCoverOf(s, money.get(s.id)?.paid ?? false),
+      pastCheckOut: overdue(s),
       checkedOut:
         s.status === 'checked_out' && s.checkedOutAt
           ? { at: s.checkedOutAt.toISOString(), byName: s.checkedOutByName ?? '' }
@@ -342,6 +347,7 @@ export async function frontDeskList(
       businessDate: bd,
       timeZone: hotel.timeZone,
       checkInTime: hotel.checkInTime,
+      checkOutTime: hotel.checkOutTime,
       archived: hotel.archived,
     },
     day,
@@ -349,6 +355,7 @@ export async function frontDeskList(
       toCome: toCome.length,
       checkedInToday: checkedToday.length,
       departures: all.filter(departing).length,
+      pastCheckOut: all.filter(overdue).length,
       checkedOutToday: all.filter((s) => s.status === 'checked_out').length,
       inHouse: housed.length,
       inHouseGuests: housed.reduce((sum, s) => sum + s.adults + s.children, 0),
@@ -366,6 +373,7 @@ export async function frontDeskList(
       viewId: can(access, 'guest.id_view'),
       checkOut: can(access, 'stay.check_out') && !hotel.archived,
       folio: FOLIO_READERS.some((permission) => can(access, permission)),
+      post: can(access, 'folio.post') && !hotel.archived,
     },
   }
 }
