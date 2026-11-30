@@ -61,7 +61,8 @@ async function stayOf(tx: Tx, organizationId: string, lastName: string, firstNam
 }
 
 // Mrs Bisi Lawal: booked yesterday by Chiamaka on Non-refundable (full-stay deposit at booking),
-// put in the last Standard Queen free for both nights (302 stays free for the walk-in).
+// put in the last Standard Queen free for both nights except 808 (302 stays free for the walk-in;
+// 808 is never booked, so the rooms e2e can remove it: brick 7 refuses a room with a booking).
 async function bookLawal(tx: Tx, context: PaystackSeedContext) {
   const [hotel] = await tx
     .select({ businessDate: properties.businessDate })
@@ -115,12 +116,12 @@ async function bookLawal(tx: Tx, context: PaystackSeedContext) {
     .where(eq(stays.reservationId, made.id))
   if (!stay) throw new Error('The demo booking has no stay')
   const free = await tx
-    .select({ id: rooms.id })
+    .select({ id: rooms.id, number: rooms.number })
     .from(rooms)
     .where(and(eq(rooms.propertyId, context.vi), eq(rooms.roomTypeId, type.id)))
     .orderBy(desc(rooms.number))
   const busy = await busyRooms(tx, context.vi, D, addDays(D, 2), stay.id)
-  const room = free.find((r) => !busy.has(r.id))
+  const room = free.find((r) => !busy.has(r.id) && r.number !== '808')
   if (room) {
     await assignRoom(tx, context.chiamaka, {
       idempotencyKey: newId(),
