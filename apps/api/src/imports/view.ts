@@ -1,5 +1,10 @@
 // How an import job reads: the sheet's preview and result, and the Imports segment's rows.
-import { IMPORT_UNDO_HOURS, type ImportJobView, type StatementMapping } from '@vento/shared'
+import {
+  IMPORT_UNDO_HOURS,
+  type ImportJobView,
+  type ImportKind,
+  type StatementMapping,
+} from '@vento/shared'
 import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { bankAccounts } from '../db/schema/finance.ts'
 import { type importJobs, importRows } from '../db/schema/matching.ts'
@@ -62,7 +67,8 @@ export async function jobViews(
       job.appliedAt !== null && now - job.appliedAt.getTime() < IMPORT_UNDO_HOURS * 3600_000
     return {
       id: job.id,
-      kind: job.kind,
+      // Statement jobs only (loadJob and the list filter on these kinds).
+      kind: job.kind as ImportKind,
       status: job.status === 'validated' ? 'previewed' : job.status,
       source: account
         ? shortAccount(account.bankName, account.accountNumber.slice(-4))

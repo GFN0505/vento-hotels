@@ -81,9 +81,10 @@ import {
   requireDiscountAllowed,
 } from './pricing.ts'
 
-// A walk-in (brick 8) books through here with source walk_in, which the desk's own form never sends.
+// A walk-in (brick 8) books through here with source walk_in, and a data import (brick 17) with
+// source imported; the desk's own form sends neither.
 export type CreateInput = Omit<z.output<typeof createReservationSchema>, 'source'> & {
-  source: z.output<typeof createReservationSchema>['source'] | 'walk_in'
+  source: z.output<typeof createReservationSchema>['source'] | 'walk_in' | 'imported'
 }
 
 // Internal options (not in the contract): the demo seed books "on earlier dates".

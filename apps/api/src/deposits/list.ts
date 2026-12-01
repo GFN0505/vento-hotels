@@ -42,6 +42,8 @@ const METHOD = {
   pos_terminal: 'POS terminal',
   paystack_bank_transfer: 'Paystack transfer',
   paystack_card: 'Paystack card',
+  // Brick 17: paid on the old system, imported with the booking.
+  brought_forward: 'Brought forward',
 } as const
 
 export async function listDeposits(

@@ -50,6 +50,7 @@ import { Route as AppSettingsCompaniesRouteImport } from './routes/_app/settings
 import { Route as AppSettingsDevicesRouteImport } from './routes/_app/settings/devices'
 import { Route as AppSettingsFxRatesRouteImport } from './routes/_app/settings/fx-rates'
 import { Route as AppSettingsHotelsRouteImport } from './routes/_app/settings/hotels'
+import { Route as AppSettingsImportRouteImport } from './routes/_app/settings/import'
 import { Route as AppSettingsMembersRouteImport } from './routes/_app/settings/members'
 import { Route as AppSettingsPaymentsRouteImport } from './routes/_app/settings/payments'
 import { Route as AppSettingsPermissionsRouteImport } from './routes/_app/settings/permissions'
@@ -263,6 +264,11 @@ const AppSettingsHotelsRoute = AppSettingsHotelsRouteImport.update({
   path: '/hotels',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const AppSettingsImportRoute = AppSettingsImportRouteImport.update({
+  id: '/import',
+  path: '/import',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
 const AppSettingsMembersRoute = AppSettingsMembersRouteImport.update({
   id: '/members',
   path: '/members',
@@ -334,6 +340,7 @@ export interface FileRoutesByFullPath {
   '/settings/devices': typeof AppSettingsDevicesRoute
   '/settings/fx-rates': typeof AppSettingsFxRatesRoute
   '/settings/hotels': typeof AppSettingsHotelsRoute
+  '/settings/import': typeof AppSettingsImportRoute
   '/settings/members': typeof AppSettingsMembersRoute
   '/settings/payments': typeof AppSettingsPaymentsRoute
   '/settings/permissions': typeof AppSettingsPermissionsRoute
@@ -378,6 +385,7 @@ export interface FileRoutesByTo {
   '/settings/devices': typeof AppSettingsDevicesRoute
   '/settings/fx-rates': typeof AppSettingsFxRatesRoute
   '/settings/hotels': typeof AppSettingsHotelsRoute
+  '/settings/import': typeof AppSettingsImportRoute
   '/settings/members': typeof AppSettingsMembersRoute
   '/settings/payments': typeof AppSettingsPaymentsRoute
   '/settings/permissions': typeof AppSettingsPermissionsRoute
@@ -429,6 +437,7 @@ export interface FileRoutesById {
   '/_app/settings/devices': typeof AppSettingsDevicesRoute
   '/_app/settings/fx-rates': typeof AppSettingsFxRatesRoute
   '/_app/settings/hotels': typeof AppSettingsHotelsRoute
+  '/_app/settings/import': typeof AppSettingsImportRoute
   '/_app/settings/members': typeof AppSettingsMembersRoute
   '/_app/settings/payments': typeof AppSettingsPaymentsRoute
   '/_app/settings/permissions': typeof AppSettingsPermissionsRoute
@@ -480,6 +489,7 @@ export interface FileRouteTypes {
     | '/settings/devices'
     | '/settings/fx-rates'
     | '/settings/hotels'
+    | '/settings/import'
     | '/settings/members'
     | '/settings/payments'
     | '/settings/permissions'
@@ -524,6 +534,7 @@ export interface FileRouteTypes {
     | '/settings/devices'
     | '/settings/fx-rates'
     | '/settings/hotels'
+    | '/settings/import'
     | '/settings/members'
     | '/settings/payments'
     | '/settings/permissions'
@@ -574,6 +585,7 @@ export interface FileRouteTypes {
     | '/_app/settings/devices'
     | '/_app/settings/fx-rates'
     | '/_app/settings/hotels'
+    | '/_app/settings/import'
     | '/_app/settings/members'
     | '/_app/settings/payments'
     | '/_app/settings/permissions'
@@ -889,6 +901,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsHotelsRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/_app/settings/import': {
+      id: '/_app/settings/import'
+      path: '/import'
+      fullPath: '/settings/import'
+      preLoaderRoute: typeof AppSettingsImportRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
     '/_app/settings/members': {
       id: '/_app/settings/members'
       path: '/members'
@@ -1015,6 +1034,7 @@ interface AppSettingsRouteChildren {
   AppSettingsDevicesRoute: typeof AppSettingsDevicesRoute
   AppSettingsFxRatesRoute: typeof AppSettingsFxRatesRoute
   AppSettingsHotelsRoute: typeof AppSettingsHotelsRoute
+  AppSettingsImportRoute: typeof AppSettingsImportRoute
   AppSettingsMembersRoute: typeof AppSettingsMembersRoute
   AppSettingsPaymentsRoute: typeof AppSettingsPaymentsRoute
   AppSettingsPermissionsRoute: typeof AppSettingsPermissionsRoute
@@ -1027,6 +1047,7 @@ const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsDevicesRoute: AppSettingsDevicesRoute,
   AppSettingsFxRatesRoute: AppSettingsFxRatesRoute,
   AppSettingsHotelsRoute: AppSettingsHotelsRoute,
+  AppSettingsImportRoute: AppSettingsImportRoute,
   AppSettingsMembersRoute: AppSettingsMembersRoute,
   AppSettingsPaymentsRoute: AppSettingsPaymentsRoute,
   AppSettingsPermissionsRoute: AppSettingsPermissionsRoute,

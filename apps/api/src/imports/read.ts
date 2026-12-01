@@ -1,7 +1,8 @@
 // imports.get, imports.errors and the Imports segment; and the daily purge of uploaded files after
 // the undo window (NDPA: sender names are personal data; the mapped lines stay as accounting
-// records, the file and the rows' raw cells go).
+// records, the file and the rows' raw cells go). Brick 17's data imports are purged the same way.
 import {
+  IMPORT_KINDS,
   IMPORT_UNDO_HOURS,
   type ImportJobView,
   MAPPING_FIELD_LABELS,
@@ -37,6 +38,7 @@ export async function listImports(
   const accounts = accountsAt(await accountUses(db, access.organizationId), hotel.id)
   const where = and(
     eq(importJobs.organizationId, access.organizationId),
+    inArray(importJobs.kind, IMPORT_KINDS),
     inArray(importJobs.status, ['applied', 'undone']),
     or(
       eq(importJobs.propertyId, hotel.id),
@@ -92,12 +94,21 @@ export async function purgeImportFiles(
 ): Promise<number> {
   const before = new Date(now.getTime() - IMPORT_UNDO_HOURS * 3600_000)
   const due = await db
-    .select({ id: importJobs.id, fileKey: importJobs.fileKey })
+    .select({
+      id: importJobs.id,
+      fileKey: importJobs.fileKey,
+      dataKind: sql<boolean>`${importJobs.kind}::text not in ('bank_statement', 'terminal_report')`,
+    })
     .from(importJobs)
     .where(and(isNull(importJobs.filePurgedAt), lt(importJobs.createdAt, before)))
   for (const job of due) {
     if (job.fileKey && storage) await storage.delete(job.fileKey)
-    await db.update(importRows).set({ raw: null }).where(eq(importRows.jobId, job.id))
+    // Data imports (brick 17) keep names and contact details in `normalized` too: cleared with the
+    // file, leaving row numbers, statuses, errors and what each row created.
+    await db
+      .update(importRows)
+      .set(job.dataKind ? { raw: null, normalized: null } : { raw: null })
+      .where(eq(importRows.jobId, job.id))
     await db
       .update(importJobs)
       .set({ fileKey: null, filePurgedAt: now })

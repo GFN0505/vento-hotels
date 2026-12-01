@@ -88,8 +88,14 @@ export type PaymentTakeMethod = (typeof PAYMENT_TAKE_METHODS)[number]
 export const paymentTakeMethodSchema = z.enum(PAYMENT_TAKE_METHODS)
 // A payment row's method: what the desk takes, plus Paystack (brick 11b: recorded only after
 // Paystack verifies) and a settlement to the city ledger (brick 12: written only by Settle to city
-// ledger, never taken, no shift, reference = the invoice number).
-export const PAYMENT_ROW_METHODS = [...PAYMENT_TAKE_METHODS, 'paystack', 'city_ledger'] as const
+// ledger, never taken, no shift, reference = the invoice number), and a deposit brought forward
+// from the old system (brick 17: written only by a data import, no shift, no matching).
+export const PAYMENT_ROW_METHODS = [
+  ...PAYMENT_TAKE_METHODS,
+  'paystack',
+  'city_ledger',
+  'brought_forward',
+] as const
 export type PaymentRowMethod = (typeof PAYMENT_ROW_METHODS)[number]
 export const paymentRowMethodSchema = z.enum(PAYMENT_ROW_METHODS)
 

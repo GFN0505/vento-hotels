@@ -43,6 +43,8 @@ export type Access = {
 // What a PIN session on a shared device may never do: those need a password sign-in.
 const NOT_ON_SHARED_DEVICES: Permission[] = [
   'setup.manage',
+  // Brick 17: bringing data in from another system is setup work.
+  'data.import',
   'permissions.manage',
   'rooms.setup',
   'property.operating_times',

@@ -77,7 +77,13 @@ const clock = (at: Date, timeZone: string) =>
 
 export const methodLabel = (method: string) =>
   PAYMENT_METHOD_INFO[method as PaymentMethod]?.label ??
-  (method === 'paystack' ? 'Paystack' : method === 'city_ledger' ? 'City ledger' : method)
+  (method === 'paystack'
+    ? 'Paystack'
+    : method === 'city_ledger'
+      ? 'City ledger'
+      : method === 'brought_forward'
+        ? 'Brought forward'
+        : method)
 
 const departmentLabel = (department: string) =>
   DEPARTMENT_LABELS[department as Department] ?? 'Other'

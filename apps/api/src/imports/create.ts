@@ -10,13 +10,14 @@ import {
   createImportSchema,
   guessBankMapping,
   guessTerminalMapping,
+  IMPORT_KINDS,
   type ImportJobView,
   type ImportSources,
   newId,
   type StatementMapping,
   statementMappingSchema,
 } from '@vento/shared'
-import { and, desc, eq, isNull, ne, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { bankAccounts, posTerminals } from '../db/schema/finance.ts'
@@ -344,7 +345,14 @@ export async function loadJob(db: Reader, access: Access, jobId: string): Promis
   const [job] = await db
     .select()
     .from(importJobs)
-    .where(and(eq(importJobs.id, jobId), eq(importJobs.organizationId, access.organizationId)))
+    .where(
+      and(
+        eq(importJobs.id, jobId),
+        eq(importJobs.organizationId, access.organizationId),
+        // Statement imports only: data imports (brick 17) have their own procedures.
+        inArray(importJobs.kind, IMPORT_KINDS),
+      ),
+    )
   if (!job || !canAccess(access, job.propertyId)) throw importNotFound()
   return job
 }

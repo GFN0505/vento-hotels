@@ -25,6 +25,9 @@ export const PERMISSIONS = {
   },
   'permissions.manage': { label: 'Change permissions or limits' },
   'audit.view': { label: 'View the audit log' },
+  // Brick 17: bring records from another system or spreadsheets; each kind also needs its own
+  // permission (rooms.setup, reservation.manage, corporate.manage, corporate.credit). Personal sign-in.
+  'data.import': { label: 'Import data from another system or spreadsheets' },
   // Front office
   'reservation.manage': { label: 'Create, modify or cancel a reservation; mark a no-show' },
   // Works in a PIN session, and offline for arrivals already in a room (front desk spec).
@@ -109,6 +112,7 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
       'finance.setup',
       'permissions.manage',
       'audit.view',
+      'data.import',
     ],
   },
   {
@@ -230,6 +234,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
   group_admin: groupAdminAll,
   general_manager: {
     'rooms.setup': yes,
+    'data.import': yes,
     'property.operating_times': yes,
     'audit.view': yes,
     'reservation.manage': yes,
@@ -301,6 +306,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
   },
   finance: {
     'finance.setup': yes,
+    'data.import': yes,
     'fx.enter': yes,
     'audit.view': yes,
     // Brick 13b: Pay later approvals come to finance as well as the GM.

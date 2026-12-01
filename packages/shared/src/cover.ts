@@ -85,7 +85,14 @@ export const coverViewSchema = z.object({
     z.object({
       id: idSchema,
       amount: z.string(),
-      method: z.enum(['cash', 'bank_transfer', 'pos_terminal', 'paystack', 'city_ledger']),
+      method: z.enum([
+        'cash',
+        'bank_transfer',
+        'pos_terminal',
+        'paystack',
+        'city_ledger',
+        'brought_forward',
+      ]),
       deposit: z.boolean(),
       // A transfer: matched (brick 11) or confirmed (brick 10); null for other methods.
       how: z.enum(['matched', 'confirmed']).nullable(),

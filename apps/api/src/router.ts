@@ -38,6 +38,11 @@ import { ruleSetFor } from './guests/registration/rules.ts'
 import * as registrations from './guests/registration/service.ts'
 import { applyImport } from './imports/apply.ts'
 import { createImport, importSources, saveMapping } from './imports/create.ts'
+import { applyDataImport } from './imports/data/apply.ts'
+import { createDataImport } from './imports/data/create.ts'
+import { dataImportProblems, getDataImport, listDataImports } from './imports/data/read.ts'
+import { dataImportTemplate } from './imports/data/template.ts'
+import { dataUndoPlan, undoDataImport } from './imports/data/undo.ts'
 import { getImport, importErrors, listImports } from './imports/read.ts'
 import { undoImport } from './imports/undo.ts'
 import { agedUnmatched } from './matching/aged.ts'
@@ -1113,6 +1118,32 @@ export const router = base.router({
     ),
     undo: inOrganization.imports.undo.handler(({ context, input }) =>
       undoImport(context.db, context.access, input),
+    ),
+  },
+  dataImport: {
+    create: inOrganization.dataImport.create.handler(({ context, input }) =>
+      createDataImport(context.db, context.access, context.privateStorage, input),
+    ),
+    get: inOrganization.dataImport.get.handler(({ context, input }) =>
+      getDataImport(context.db, context.access, input),
+    ),
+    list: inOrganization.dataImport.list.handler(({ context, input }) =>
+      listDataImports(context.db, context.access, input),
+    ),
+    apply: inOrganization.dataImport.apply.handler(({ context, input }) =>
+      applyDataImport(context.db, context.access, input),
+    ),
+    undoPlan: inOrganization.dataImport.undoPlan.handler(({ context, input }) =>
+      dataUndoPlan(context.db, context.access, input),
+    ),
+    undo: inOrganization.dataImport.undo.handler(({ context, input }) =>
+      undoDataImport(context.db, context.access, input),
+    ),
+    problems: inOrganization.dataImport.problems.handler(({ context, input }) =>
+      dataImportProblems(context.db, context.access, input),
+    ),
+    template: inOrganization.dataImport.template.handler(({ context, input }) =>
+      dataImportTemplate(context.db, context.access, input),
     ),
   },
   matchingSettings: {

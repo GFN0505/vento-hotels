@@ -4,6 +4,7 @@
 // Lock order (reservations/locks.ts): the hotel (2), the reservation (2b), a voided payment's shift
 // FOR SHARE (2c), the stay's folios (2d), then any approval row (5).
 
+import { ORPCError } from '@orpc/server'
 import {
   CHARGE_UNDO_SECONDS,
   type ChargeInput,
@@ -289,6 +290,13 @@ async function voidInTx(tx: Tx, access: Access, postingId: string, options: Void
     if (payment?.method === 'city_ledger') throw await cityLedgerRefusal(tx, payment.invoiceId)
     // Paystack verified it (brick 11b): never voided, refunded instead.
     if (payment?.method === 'paystack') throw noVoid()
+    // Brick 17: received on the old system, so no drawer to take it back from: undo the import or refund.
+    if (payment?.method === 'brought_forward') {
+      throw new ORPCError('CONFLICT', {
+        message: "A deposit brought forward can't be voided. Refund the guest, or undo its import.",
+        data: { code: 'BROUGHT_FORWARD_NO_VOID' },
+      })
+    }
     if (payment?.shiftId) {
       ;[shift] = await tx
         .select({
