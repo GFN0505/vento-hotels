@@ -22,6 +22,7 @@ import { Route as AppApprovalsRouteImport } from './routes/_app/approvals'
 import { Route as AppCashRouteImport } from './routes/_app/cash'
 import { Route as AppCorporateRouteImport } from './routes/_app/corporate'
 import { Route as AppFrontDeskRouteImport } from './routes/_app/front-desk'
+import { Route as AppLeakageRouteImport } from './routes/_app/leakage'
 import { Route as AppNightAuditRouteImport } from './routes/_app/night-audit'
 import { Route as AppRatesRouteImport } from './routes/_app/rates'
 import { Route as AppReservationsRouteImport } from './routes/_app/reservations'
@@ -119,6 +120,11 @@ const AppCorporateRoute = AppCorporateRouteImport.update({
 const AppFrontDeskRoute = AppFrontDeskRouteImport.update({
   id: '/front-desk',
   path: '/front-desk',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppLeakageRoute = AppLeakageRouteImport.update({
+  id: '/leakage',
+  path: '/leakage',
   getParentRoute: () => AppRoute,
 } as any)
 const AppNightAuditRoute = AppNightAuditRouteImport.update({
@@ -306,6 +312,7 @@ export interface FileRoutesByFullPath {
   '/cash': typeof AppCashRouteWithChildren
   '/corporate': typeof AppCorporateRouteWithChildren
   '/front-desk': typeof AppFrontDeskRoute
+  '/leakage': typeof AppLeakageRoute
   '/night-audit': typeof AppNightAuditRoute
   '/rates': typeof AppRatesRouteWithChildren
   '/reservations': typeof AppReservationsRouteWithChildren
@@ -351,6 +358,7 @@ export interface FileRoutesByTo {
   '/$section': typeof AppSectionRoute
   '/approvals': typeof AppApprovalsRoute
   '/front-desk': typeof AppFrontDeskRoute
+  '/leakage': typeof AppLeakageRoute
   '/night-audit': typeof AppNightAuditRoute
   '/tape-chart': typeof AppTapeChartRoute
   '/walk-in': typeof AppWalkInRoute
@@ -398,6 +406,7 @@ export interface FileRoutesById {
   '/_app/cash': typeof AppCashRouteWithChildren
   '/_app/corporate': typeof AppCorporateRouteWithChildren
   '/_app/front-desk': typeof AppFrontDeskRoute
+  '/_app/leakage': typeof AppLeakageRoute
   '/_app/night-audit': typeof AppNightAuditRoute
   '/_app/rates': typeof AppRatesRouteWithChildren
   '/_app/reservations': typeof AppReservationsRouteWithChildren
@@ -449,6 +458,7 @@ export interface FileRouteTypes {
     | '/cash'
     | '/corporate'
     | '/front-desk'
+    | '/leakage'
     | '/night-audit'
     | '/rates'
     | '/reservations'
@@ -494,6 +504,7 @@ export interface FileRouteTypes {
     | '/$section'
     | '/approvals'
     | '/front-desk'
+    | '/leakage'
     | '/night-audit'
     | '/tape-chart'
     | '/walk-in'
@@ -540,6 +551,7 @@ export interface FileRouteTypes {
     | '/_app/cash'
     | '/_app/corporate'
     | '/_app/front-desk'
+    | '/_app/leakage'
     | '/_app/night-audit'
     | '/_app/rates'
     | '/_app/reservations'
@@ -679,6 +691,13 @@ declare module '@tanstack/react-router' {
       path: '/front-desk'
       fullPath: '/front-desk'
       preLoaderRoute: typeof AppFrontDeskRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/leakage': {
+      id: '/_app/leakage'
+      path: '/leakage'
+      fullPath: '/leakage'
+      preLoaderRoute: typeof AppLeakageRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/night-audit': {
@@ -1025,6 +1044,7 @@ interface AppRouteChildren {
   AppCashRoute: typeof AppCashRouteWithChildren
   AppCorporateRoute: typeof AppCorporateRouteWithChildren
   AppFrontDeskRoute: typeof AppFrontDeskRoute
+  AppLeakageRoute: typeof AppLeakageRoute
   AppNightAuditRoute: typeof AppNightAuditRoute
   AppRatesRoute: typeof AppRatesRouteWithChildren
   AppReservationsRoute: typeof AppReservationsRouteWithChildren
@@ -1043,6 +1063,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppCashRoute: AppCashRouteWithChildren,
   AppCorporateRoute: AppCorporateRouteWithChildren,
   AppFrontDeskRoute: AppFrontDeskRoute,
+  AppLeakageRoute: AppLeakageRoute,
   AppNightAuditRoute: AppNightAuditRoute,
   AppRatesRoute: AppRatesRouteWithChildren,
   AppReservationsRoute: AppReservationsRouteWithChildren,

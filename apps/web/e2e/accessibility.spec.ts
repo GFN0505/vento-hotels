@@ -1120,6 +1120,24 @@ for (const theme of ['light', 'dark'] as const) {
       await context.close()
     })
 
+    test("leakage: Pick a hotel, the owner's daily report and a hotel with no exceptions have no accessibility problems", async ({
+      page,
+    }, testInfo) => {
+      const domain = seedDemoGroup(`a11y-leak-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
+      await signIn(page, `adaeze@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/leakage?hotel=all')
+      await page.getByText("The owner's daily report is per hotel. Pick a hotel.").waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: /^Kora Victoria Island/ }).click()
+      await page.getByRole('heading', { name: /^\d+ exceptions?$/ }).waitFor()
+      await expectAccessible(page)
+      await page.getByLabel('Hotel', { exact: true }).selectOption({ label: 'Kora Abuja' })
+      await page.getByText(/^No exceptions for /).waitFor()
+      await expectAccessible(page)
+    })
+
     test('home, signed in, with the account menu open, has no accessibility problems', async ({
       page,
     }, testInfo) => {

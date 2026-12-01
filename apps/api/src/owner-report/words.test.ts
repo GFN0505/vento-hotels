@@ -1,0 +1,83 @@
+// How exceptions read (spec: "The exceptions"): facts with names and amounts, no alarm words.
+import { ALARM_WORDS, compactNaira } from '@vento/shared'
+import { describe, expect, it } from 'vitest'
+import { type EventRow, typeOf, describe as words } from './words.ts'
+
+const row = (action: string, after: Record<string, unknown>, extra: Partial<EventRow> = {}) =>
+  ({
+    id: '01a22f7d-0000-7000-8000-000000000001',
+    action,
+    actorName: 'Ibrahim Musa',
+    reason: null,
+    after,
+    createdAt: new Date('2026-11-25T23:58:00Z'),
+    approverName: null,
+    reservationId: null,
+    drawerName: 'Desk 1',
+    ...extra,
+  }) satisfies EventRow
+
+describe('exception words', () => {
+  it('lists a shift closed for someone else once, with its difference', () => {
+    const closed = row(
+      'cashier_shift.closed',
+      {
+        exception: 'shift_closed_for_other',
+        cashVariance: true,
+        number: 3,
+        cashierName: 'Chiamaka Eze',
+        totalDifference: '-2000.00',
+        closeOtherReason: 'Went home without closing',
+      },
+      { reason: 'Change given twice' },
+    )
+    expect(typeOf(closed)).toBe('shift_closed_for_other')
+    expect(words('shift_closed_for_other', closed)).toMatchObject({
+      title: 'Shift 3 · Desk 1 · Chiamaka Eze · counted by Ibrahim Musa',
+      reason: 'Went home without closing · Difference: Change given twice',
+      amount: '2000.00',
+      sign: 'short',
+    })
+  })
+
+  it('names a cash variance over, a handover, and a room count change', () => {
+    const over = row('cashier_shift.closed', {
+      exception: 'cash_variance',
+      number: 2,
+      cashierName: 'Halima Bello',
+      totalDifference: '500.00',
+    })
+    expect(words('cash_variance', over)).toMatchObject({ amount: '500.00', sign: 'over' })
+    const handover = row('cashier_shift.opened', {
+      exception: 'cash_variance',
+      stage: 'handover',
+      number: 4,
+      cashierName: 'Emeka Okoro',
+      handover: { difference: '-1000.00', previousCashierName: 'Halima Bello' },
+    })
+    expect(words('cash_variance', handover).title).toContain('handed over by Halima Bello')
+    const archived = row('room.archived', {
+      roomCountChange: true,
+      liveProperty: true,
+      number: '503',
+    })
+    expect(typeOf(archived)).toBe('room_count_changed')
+    expect(words('room_count_changed', archived).title).toBe('Room archived · Room 503')
+  })
+
+  it('never uses an alarm word for any type', () => {
+    const text = JSON.stringify(
+      ['discount', 'refund', 'void', 'not_covered', 'credit_limit_exceeded'].map((type) =>
+        words(type as never, row('x.y', { exception: type, guestName: 'Ngozi Okafor' })),
+      ),
+    ).toLowerCase()
+    for (const word of ALARM_WORDS) expect(text).not.toContain(word)
+  })
+
+  it('writes compact naira for the summary', () => {
+    expect(compactNaira('18612345.00')).toBe('₦18.6M')
+    expect(compactNaira('2000000.00')).toBe('₦2M')
+    expect(compactNaira('159000.00')).toBe('₦159k')
+    expect(compactNaira('950.00')).toBe('₦950')
+  })
+})

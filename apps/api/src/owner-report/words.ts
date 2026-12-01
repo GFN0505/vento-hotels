@@ -1,0 +1,335 @@
+// How each exception reads in the owner's daily report (spec: "The exceptions"). One audit event
+// in, one line out: what happened, then who, the reason, the approver and the amount, each from
+// what the event recorded at the time (names are snapshots). Facts only, never a judgement
+// (ux-writing rule 12). An event missing a detail still reads: its type, who, when and why.
+import {
+  DESK_CHARGES,
+  DISCOUNT_REASON_LABELS,
+  type DiscountReason,
+  type ExceptionItem,
+  type ExceptionType,
+  formatMoney,
+  formatRateDate,
+  PAYMENT_METHOD_INFO,
+  type PaymentMethod,
+  REVERSE_REASON_LABELS,
+  type ReverseReason,
+} from '@vento/shared'
+
+export type EventRow = {
+  id: string
+  action: string
+  actorName: string | null
+  reason: string | null
+  after: Record<string, unknown>
+  createdAt: Date
+  approverName: string | null
+  reservationId: string | null
+  drawerName: string | null
+}
+
+type Out = Pick<ExceptionItem, 'title' | 'amount' | 'sign' | 'approvedBy' | 'reason' | 'by'> & {
+  currency?: ExceptionItem['currency']
+  opens?: ExceptionItem['opens']
+}
+
+const str = (v: unknown): string | null =>
+  typeof v === 'string' && v.trim() !== '' ? v : typeof v === 'number' ? String(v) : null
+const obj = (v: unknown): Record<string, unknown> =>
+  v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {}
+const naira = (amount: string | null) => (amount ? formatMoney({ amount, currency: 'NGN' }) : null)
+const join = (...parts: (string | null | undefined | false)[]) =>
+  parts.filter((p): p is string => Boolean(p)).join(' · ')
+const currencyOf = (v: unknown): ExceptionItem['currency'] =>
+  v === 'USD' || v === 'GBP' || v === 'EUR' ? v : 'NGN'
+const short = (date: string | null) => (date ? formatRateDate(date, false) : null)
+const method = (m: string | null) =>
+  m ? (PAYMENT_METHOD_INFO[m as PaymentMethod]?.label ?? m.replaceAll('_', ' ')) : null
+const charge = (code: string | null) =>
+  code
+    ? (DESK_CHARGES[code as keyof typeof DESK_CHARGES]?.label ?? code.replaceAll('_', ' '))
+    : null
+const roomOf = (a: Record<string, unknown>) => {
+  const number = str(obj(a.room).number) ?? str(a.room) ?? str(a.roomNumber)
+  return number ? `Room ${number}` : null
+}
+const absolute = (amount: string) => amount.replace(/^-/, '')
+
+// The type an event is listed under. A shift closed for someone else is one event with any
+// variance on it, listed once under its own type.
+export function typeOf(row: EventRow): ExceptionType | null {
+  const exception = str(row.after.exception)
+  if (!exception) return row.after.roomCountChange === true ? 'room_count_changed' : null
+  if (exception === 'walk_in_unpaid') return 'pay_later'
+  return exception as ExceptionType
+}
+
+// "Paystack key changed", "Bank account archived": setup events name themselves by their action.
+function actionWords(action: string): string {
+  const [thing = '', verb = ''] = action.split('.')
+  const words = `${thing.replaceAll('_', ' ')} ${verb.replaceAll('_', ' ')}`.trim()
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+export function describe(type: ExceptionType, row: EventRow): Out {
+  const a = row.after
+  const base: Out = {
+    title: '',
+    by: row.actorName,
+    approvedBy: str(a.approverName) ?? str(obj(a.approval).approverName) ?? row.approverName,
+    reason: row.reason,
+    amount: null,
+    sign: null,
+  }
+  const reservation = join(str(a.reservationNumber), str(a.guestName))
+  switch (type) {
+    case 'discount': {
+      const nights = Array.isArray(a.nights) ? a.nights.length : str(a.nights)
+      return {
+        ...base,
+        title: join(
+          reservation,
+          str(a.percent) ? `${a.percent}% off ${str(a.planName) ?? 'the plan price'}` : null,
+          str(a.roomTypeName),
+          nights ? `${nights} ${nights === 1 || nights === '1' ? 'night' : 'nights'}` : null,
+        ),
+        reason:
+          join(
+            DISCOUNT_REASON_LABELS[str(a.discountReason) as DiscountReason] ??
+              str(a.discountReason),
+            str(a.note),
+          ) || row.reason,
+      }
+    }
+    case 'rate_lowered_tonight': {
+      const lowered = Array.isArray(a.lowered) ? a.lowered.map(obj) : []
+      return {
+        ...base,
+        title:
+          lowered
+            .map((l) =>
+              join(
+                str(l.planName),
+                str(l.roomTypeName),
+                str(l.before) && str(l.after)
+                  ? `${naira(str(l.before))} → ${naira(str(l.after))}`
+                  : null,
+              ),
+            )
+            .join('; ') || actionWords(row.action),
+      }
+    }
+    case 'void':
+    case 'correction': {
+      const amount = str(a.gross)
+      return {
+        ...base,
+        title: join(
+          roomOf(a) ?? str(a.reservationNumber),
+          str(a.guestName),
+          str(a.description) ?? charge(str(a.chargeCode)) ?? method(str(a.method)),
+          str(a.postedBy)
+            ? `posted by ${a.postedBy}${str(a.postedOn) ? ` ${short(str(a.postedOn))}` : ''}`
+            : null,
+        ),
+        amount: amount ? absolute(amount) : null,
+      }
+    }
+    case 'refund':
+      return {
+        ...base,
+        title: join(
+          reservation,
+          method(str(a.method)) && `by ${method(str(a.method))?.toLowerCase()}`,
+          str(a.account),
+        ),
+        amount: str(a.amount),
+      }
+    case 'penalty_waived':
+      return {
+        ...base,
+        title: join(
+          reservation,
+          str(a.kindLabel),
+          str(a.requestedBy) && `requested by ${a.requestedBy}`,
+        ),
+        amount: str(a.amount),
+      }
+    case 'pay_later': {
+      const when = { check_in: 'check-in', walk_in: 'walk-in', change: 'a change of stay' }[
+        str(a.when) ?? ''
+      ]
+      return {
+        ...base,
+        title: join(roomOf(a), reservation, when ? `not covered at ${when}` : 'not covered'),
+        amount: str(a.amount),
+      }
+    }
+    case 'not_covered': {
+      const cause = str(a.cause)
+      const words =
+        cause === 'offline_sync'
+          ? 'checked in offline, not covered when it synced'
+          : cause === 'paystack_lapsed'
+            ? 'Paystack payment not received'
+            : cause === 'night_audit_extend'
+              ? 'extended at night audit'
+              : 'not covered'
+      return {
+        ...base,
+        title: join(roomOf(a), reservation, words),
+        by: str(a.byName) ?? row.actorName,
+        amount: str(a.amount),
+      }
+    }
+    case 'check_in_reversed':
+      return {
+        ...base,
+        title: join(
+          roomOf(a),
+          reservation,
+          str(a.checkedInByName) && `checked in by ${a.checkedInByName}`,
+        ),
+        reason:
+          str(a.reasonText) ??
+          REVERSE_REASON_LABELS[str(a.reverseReason) as ReverseReason] ??
+          row.reason,
+      }
+    case 'check_out_reversed': {
+      const voided = Array.isArray(a.invoicesVoided)
+        ? a.invoicesVoided.map(str).filter(Boolean)
+        : []
+      return {
+        ...base,
+        title: join(
+          reservation,
+          str(a.checkedOutBy) && `checked out by ${a.checkedOutBy}`,
+          voided.length > 0 && `invoice ${voided.join(', ')} voided`,
+        ),
+      }
+    }
+    case 'credit_limit_exceeded':
+      return {
+        ...base,
+        title: join(
+          str(a.accountName),
+          roomOf(a) && str(a.guestName) ? `${roomOf(a)} (${a.guestName})` : str(a.guestName),
+          str(a.exposureAfter) && str(a.limit)
+            ? `now ${naira(str(a.exposureAfter))} of ${naira(str(a.limit))}`
+            : null,
+        ),
+        amount: str(a.amount),
+      }
+    case 'market_fx_rate': {
+      const currency = currencyOf(a.currency)
+      const foreign = str(a.amount)
+      return {
+        ...base,
+        title: join(
+          reservation,
+          foreign ? formatMoney({ amount: foreign, currency }) : null,
+          str(a.fxRate) && `at ₦${a.fxRate}${str(a.cbnRate) ? ` (CBN ₦${a.cbnRate})` : ''}`,
+        ),
+        amount: str(a.amountNgn),
+      }
+    }
+    case 'cash_variance':
+    case 'shift_closed_for_other': {
+      const handover = a.stage === 'handover'
+      const difference = handover ? str(obj(a.handover).difference) : str(a.totalDifference)
+      const shift = join(
+        str(a.number) && `Shift ${a.number}`,
+        str(a.drawerName) ?? row.drawerName,
+        str(a.cashierName),
+      )
+      const forOther = type === 'shift_closed_for_other'
+      return {
+        ...base,
+        title: forOther
+          ? join(shift, `counted by ${row.actorName ?? 'someone else'}`)
+          : handover
+            ? join(
+                shift,
+                str(obj(a.handover).previousCashierName) &&
+                  `handed over by ${obj(a.handover).previousCashierName}`,
+              )
+            : shift,
+        reason: forOther
+          ? join(str(a.closeOtherReason), row.reason && `Difference: ${row.reason}`) || null
+          : row.reason,
+        amount: difference && difference !== '0.00' ? absolute(difference) : null,
+        sign:
+          difference && difference !== '0.00'
+            ? difference.startsWith('-')
+              ? 'short'
+              : 'over'
+            : null,
+      }
+    }
+    case 'line_set_aside': {
+      const line = obj(a.line)
+      return {
+        ...base,
+        title: join(
+          str(a.terminal) ?? str(line.account),
+          str(line.from),
+          short(str(line.date)),
+          str(a.category) && `set aside as ${String(a.category).replaceAll('_', ' ')}`,
+        ),
+        amount: str(a.amount),
+        currency: currencyOf(a.currency),
+        opens: 'matching',
+      }
+    }
+    case 'match_undone': {
+      const lines = Array.isArray(a.lines) ? a.lines.map(obj) : []
+      const first = lines[0] ?? obj(a.line)
+      return {
+        ...base,
+        title:
+          a.kind === 'city_ledger_receipt'
+            ? join(
+                'City ledger receipt',
+                str(a.accountName),
+                str(a.bankAccount),
+                str(a.receivedBy) && `received by ${a.receivedBy}`,
+              )
+            : join(
+                reservation || null,
+                str(first.from),
+                short(str(first.date)),
+                str(a.matchedBy) && `matched by ${a.matchedBy}`,
+                str(a.setAsideBy) && `set aside by ${a.setAsideBy}`,
+              ),
+        amount: str(a.amount) ?? str(first.amount),
+        opens: 'matching',
+      }
+    }
+    case 'out_of_order': {
+      const nights = str(a.nights) ?? str(a.nightsAdded)
+      return {
+        ...base,
+        title: join(
+          str(a.number) && `Room ${a.number}`,
+          str(a.roomTypeName),
+          str(a.from) && str(a.backInService)
+            ? `${short(str(a.from))}–${short(str(a.backInService))}`
+            : null,
+          nights &&
+            `${nights} ${nights === '1' ? 'night' : 'nights'}${a.nightsAdded ? ' added' : ''}`,
+        ),
+        reason: join(str(a.reasonText) ?? str(a.reason)?.replaceAll('_', ' ')) || row.reason,
+      }
+    }
+    case 'room_count_changed':
+      return { ...base, title: join(actionWords(row.action), str(a.number) && `Room ${a.number}`) }
+    default:
+      return {
+        ...base,
+        title: join(
+          actionWords(row.action),
+          str(a.name) ?? str(a.accountName) ?? str(a.entityName),
+        ),
+      }
+  }
+}

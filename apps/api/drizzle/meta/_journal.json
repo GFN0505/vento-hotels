@@ -225,6 +225,13 @@
       "when": 1796076673993,
       "tag": "0031_group_reservations",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796092995524,
+      "tag": "0032_owner_report",
+      "breakpoints": true
     }
   ]
 }

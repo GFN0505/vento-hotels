@@ -48,6 +48,10 @@ export const auditEvents = pgTable(
     index().on(t.organizationId, t.entityType, t.entityId),
     index().on(t.organizationId, t.actorMemberId),
     index().on(t.organizationId, t.propertyId).where(sql`${t.propertyId} is not null`),
+    // The owner's daily report reads one business date's events (brick 16).
+    index('audit_events_business_date_idx')
+      .on(t.organizationId, t.businessDate)
+      .where(sql`${t.businessDate} is not null`),
   ],
 )
 
