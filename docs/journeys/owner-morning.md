@@ -125,16 +125,16 @@ Staff named in exceptions never get a notification that they were named; their m
 - Report sent within 10 minutes of night audit finishing (or at the configured time).
 
 ## Becomes tests
-`apps/web/e2e/journeys/owner-morning.spec.ts` (Stage 1 so far: `apps/api/src/owner-report/owner-report.test.ts` for the job, recipients and copy; `apps/web/e2e/leakage.spec.ts` for the page)
-- After night audit, the owner's daily report job produces one summary per property with occupancy, ADR, revenue, collected and exceptions grouped by type with staff names.
-- Kora Abuja with no exceptions renders "No exceptions for 25 Nov 2026."
-- Report copy contains no alarm words ("fraud", "suspicious", "theft", "caught").
-- Owner sees all four properties; Tunde sees only Kora Victoria Island; a front desk member gets "no access" on the report URL and on the leakage API.
-- Quick turn exception opens the stay's audit trail with times, actor, device and reason.
-- Adding a note notifies the GM and records an audit event; the exception shows "Asked Tunde".
-- POS void exception shows actor, approver, reason and the linked re-rung bill.
-- Acme ageing puts the 12 Oct opening balance invoice in 31–60 and the 25 Nov invoice in 0–30; totals equal the balance.
-- Mobile layout at 375px: no horizontal scroll on the report and Leakage screens.
+No journey spec of its own: each item names the feature specs that prove it (API tests under `apps/api/src/`, browser specs under `apps/web/e2e/`). Quick turns and the owner's notes (steps 3–4) come with Stage 2 and are tested there.
+- After night audit, the owner's daily report job produces one summary per property with occupancy, ADR, revenue, collected and exceptions grouped by type with staff names (`apps/api/src/owner-report/owner-report.test.ts`).
+- Kora Abuja with no exceptions renders "No exceptions for 25 Nov 2026." (`apps/api/src/owner-report/owner-report.test.ts`)
+- Report copy contains no alarm words ("fraud", "suspicious", "theft", "caught") (`apps/api/src/owner-report/words.test.ts`).
+- Owner sees all four properties; Tunde sees only Kora Victoria Island; a front desk member gets "no access" on the report URL and on the leakage API (`apps/api/src/owner-report/owner-report.test.ts`, `apps/web/e2e/leakage.spec.ts`).
+- Quick turn exception opens the stay's audit trail with times, actor, device and reason (Stage 2).
+- Adding a note notifies the GM and records an audit event; the exception shows "Asked Tunde" (Stage 2).
+- POS void exception shows actor, approver, reason and the linked re-rung bill (Stage 3).
+- Acme ageing puts the 12 Oct opening balance invoice in 31–60 and the 25 Nov invoice in 0–30; totals equal the balance (`apps/api/src/city-ledger/invoices.test.ts`, `apps/api/src/seed/demo.test.ts`, `apps/web/e2e/city-ledger.spec.ts`).
+- Mobile layout at 375px: no horizontal scroll on the report and Leakage screens (`apps/web/e2e/accessibility.spec.ts`, `apps/web/e2e/leakage.spec.ts`).
 
 ## Open questions
 - **One WhatsApp message per property or one for the group?** *Decided (owner, 1 Dec 2026):* one per hotel. The ux-writing example is per property; Mrs Okafor already gets four messages, and a bigger group may want one.

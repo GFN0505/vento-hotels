@@ -111,7 +111,7 @@ Query by role and label (`getByRole('button', { name: 'Check in' })`). Use `user
 - One spec per journey: `reservations.spec.ts` → create, find in list, edit dates, cancel; `check-in.spec.ts` → walk-in to checked-in in one flow; `pos.spec.ts` → order, send, post to room, appears on folio.
 - Log in through a stored auth state (`e2e/.auth`) per role, not the UI in every test.
 - Selectors: `getByRole`, `getByLabel`, `getByText`. No CSS selectors, and no `waitForTimeout`.
-- Each spec seeds its own data through the API. The exceptions are `smoke.spec.ts` and the walkthrough journeys in `e2e/journeys/` (one per file in `docs/journeys/`), which run against a fresh `pnpm db:seed` demo group so names and numbers match the walkthroughs; each journey file starts from a fresh seed and freezes the business date.
+- Each spec seeds its own data through the API. The exceptions are `smoke.spec.ts` and the golden thread in `e2e/journeys/golden-thread.spec.ts` and the feature specs that call `seedDemoGroup` (`e2e/support.ts`), which run against a fresh `pnpm db:seed` demo group so names and numbers match the walkthroughs; each seeds its own copy of the group and moves business dates only with the night audit.
 - Shared-device journeys sign in with the PIN pad, and cover an over-limit action approved by a second member's PIN.
 - Offline journeys use `context.setOffline(true)`, perform the action, go back online, and assert the server state.
 

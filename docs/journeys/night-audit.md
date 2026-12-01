@@ -104,19 +104,19 @@ Calendar date is **Thu 26 Nov 2026**, 00:30. Business date is still **Wed 25 Nov
 - Resume after a connection drop: no manual cleanup, no duplicate postings.
 
 ## Becomes tests
-`apps/web/e2e/journeys/night-audit.spec.ts` (desktop and phone) and the API tests in `apps/api/src/night-audit/`
-- Run stays disabled while a check blocks; each fix link opens the right record; check out 611, **Close for Chiamaka** with a reason, waive one and bulk-mark one no-show, run, see progress and done, business date moves to 26 Nov.
-- No-show posts the policy penalty with tax lines on business date 25 Nov, applies the deposit and releases future inventory; the bulk action marks each stay in its own transaction and reports any that changed.
-- Waiver is refused for front desk alone; with GM approval no penalty posts and the audit event has requester and approver.
-- Closing someone else's shift needs `cashier_shift.close_other` and a reason, uses the closer's limit, never your own shift, and is an exception with both names.
-- Room charges post once per stay night: posting twice, killing the job mid-step and resuming, two workers, or a check-out racing the audit yields exactly 85 charges.
-- Refused before 23:00 (unless `NIGHT_AUDIT_ANY_TIME`, refused in production); check-ins and check-outs for 25 Nov refused with `NIGHT_AUDIT_RUNNING` while it posts, payments accepted.
-- Offline during the audit: wizard actions are disabled, server state completes, the device catches up on reconnect.
-- The day close for 25 Nov is written once, reconciles (brought forward + movement = carried forward) and holds no guest personal data; a mismatch leaves the date unmoved. Stage 5: the ledger journal for 25 Nov balances for Kora Hospitality Ltd.
-- Business date becomes 26 Nov; a second audit for 25 Nov is refused; approvals of 25 Nov expire; settled folios close.
-- After audit, front desk can't void a 25 Nov posting; finance can post a linked correction dated 26 Nov, and the 25 Nov day close is unchanged.
-- **All hotels** shows Pick a hotel with each hotel's state.
-- Stage 2 and 3 (fixme): unresolved room discrepancy and open POS bill block the audit.
+No journey spec of its own: each item names the feature specs that prove it (API tests under `apps/api/src/`, browser specs under `apps/web/e2e/`). Three nights at Kora Victoria Island also run end to end on Mr Mensah's stay in `apps/web/e2e/journeys/golden-thread.spec.ts` (hop 8).
+- Run stays disabled while a check blocks; each fix link opens the right record; check out 611, **Close for Chiamaka** with a reason, waive one and bulk-mark one no-show, run, see progress and done, business date moves to 26 Nov (`apps/api/src/night-audit/night-audit.test.ts`, `apps/web/e2e/night-audit.spec.ts`).
+- No-show posts the policy penalty with tax lines on business date 25 Nov, applies the deposit and releases future inventory; the bulk action marks each stay in its own transaction and reports any that changed (`apps/api/src/reservations/change/change.test.ts`, `apps/web/e2e/night-audit.spec.ts`, `apps/web/e2e/modify-cancel.spec.ts`).
+- Waiver is refused for front desk alone; with GM approval no penalty posts and the audit event has requester and approver (`apps/api/src/reservations/change/change.test.ts`, `apps/web/e2e/modify-cancel.spec.ts`).
+- Closing someone else's shift needs `cashier_shift.close_other` and a reason, uses the closer's limit, never your own shift, and is an exception with both names (`apps/api/src/night-audit/night-audit.test.ts`, `apps/web/e2e/night-audit.spec.ts`).
+- Room charges post once per stay night: posting twice, killing the job mid-step and resuming, two workers, or a check-out racing the audit yields exactly 85 charges (`apps/api/src/night-audit/night-audit.test.ts`, `apps/api/src/night-audit/runs.test.ts`).
+- Refused before 23:00 (unless `NIGHT_AUDIT_ANY_TIME`, refused in production); check-ins and check-outs for 25 Nov refused with `NIGHT_AUDIT_RUNNING` while it posts, payments accepted (`apps/api/src/night-audit/night-audit.test.ts`, `apps/api/src/night-audit/runs.test.ts`).
+- Offline during the audit: wizard actions are disabled, server state completes, the device catches up on reconnect (`apps/web/e2e/night-audit.spec.ts` "keeps running on the server when the device goes offline mid-run"; resume after a stopped job in `apps/api/src/night-audit/runs.test.ts`).
+- The day close for 25 Nov is written once, reconciles (brought forward + movement = carried forward) and holds no guest personal data; a mismatch leaves the date unmoved (`apps/api/src/night-audit/night-audit.test.ts`, `apps/api/src/night-audit/runs.test.ts`). Stage 5: the ledger journal for 25 Nov balances for Kora Hospitality Ltd.
+- Business date becomes 26 Nov; a second audit for 25 Nov is refused; approvals of 25 Nov expire; settled folios close (`apps/api/src/night-audit/night-audit.test.ts`, `apps/web/e2e/night-audit.spec.ts`).
+- After audit, front desk can't void a 25 Nov posting; finance can post a linked correction dated 26 Nov, with the tax lines reversed at the rates stored on the posting, and the 25 Nov day close is unchanged; front desk needs finance's approval (`apps/api/src/folios/correction.test.ts`).
+- **All hotels** shows Pick a hotel with each hotel's state (`apps/web/e2e/night-audit.spec.ts`).
+- Stage 2 and 3 (tested with those stages): unresolved room discrepancy and open POS bill block the audit.
 
 ## Open questions
 - **Night auditor role:** settled in `docs/DOMAIN.md`: any `front_desk` member has the run-night-audit permission in Stage 1; "(night)" describes who uses it, and a roster check comes with HR (Stage 6). The owner can remove it from the role in Permissions and limits.

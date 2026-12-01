@@ -162,3 +162,66 @@ test('asks for a hotel with All hotels, closes a clean night in 3 clicks, and re
   await expect(stale.getByRole('alert').filter({ hasText: /was closed at/ })).toBeVisible()
   await other.close()
 })
+
+// Night audit steps 10–11: the connection drops just after Run. The audit runs on the server, so it
+// finishes while the device is offline; the page says so, offers nothing to press, and catches up
+// when the connection comes back. Kora Abuja, a clean night.
+test('keeps running on the server when the device goes offline mid-run, and catches up after', async ({
+  page,
+  context,
+  browser,
+}, testInfo) => {
+  test.setTimeout(150_000)
+  const domain = seedDemoGroup(`audit-offline-${testInfo.project.name}`, PASSWORD)
+  await signedIn(page, 'adaeze', domain)
+  // Another device in the office stays online, to watch the server.
+  const other = await browser.newContext()
+  const office = await other.newPage()
+  await signedIn(office, 'adaeze', domain)
+  const abuja = async () => {
+    const response = await office.request.post('/rpc/nightAudit/groupState', {
+      data: { json: {} },
+    })
+    const body = (await response.json()) as {
+      json: {
+        hotels: { name: string; businessDate: string; lastClose: { businessDate: string } | null }[]
+      }
+    }
+    return body.json.hotels.find((h) => h.name === 'Kora Abuja')
+  }
+  const before = (await abuja())?.businessDate
+
+  await page.goto('/night-audit?hotel=all')
+  await page.getByRole('button', { name: /^Kora Abuja/ }).click()
+  const heading = page.getByRole('heading', { name: /^Night audit · business date / })
+  await expect(heading).toBeVisible()
+  const D = ((await heading.textContent()) ?? '').replace(/^Night audit · business date /, '')
+  await visible(page, /^Run night audit for /).click()
+  const started = page.waitForResponse((r) => r.url().includes('/rpc/nightAudit/start'))
+  await page
+    .getByRole('dialog', { name: `Close ${D} at Kora Abuja?` })
+    .getByRole('button', { name: /^Run audit and close / })
+    .click()
+  expect((await started).ok()).toBe(true)
+
+  await context.setOffline(true)
+  await expect(
+    page.getByText(/Running, resuming and closing shifts need a connection\.$/),
+  ).toBeVisible({ timeout: 15_000 })
+  await expect(visible(page, /^(Run night audit for |Resume)/)).toHaveCount(0)
+
+  // The server closes the day while this device is offline.
+  await expect(async () => {
+    const hotel = await abuja()
+    expect(hotel?.lastClose?.businessDate).toBe(before)
+    expect(hotel?.businessDate).not.toBe(before)
+  }).toPass({ timeout: 60_000 })
+  await other.close()
+
+  // Back online: the page catches up with the server, with nothing to redo.
+  await context.setOffline(false)
+  await expect(page.getByRole('heading', { name: `Night audit complete for ${D}!` })).toBeVisible({
+    timeout: 30_000,
+  })
+  await expect(page.getByText(/^Business date is now \d+ \w+ \d{4}$/).first()).toBeVisible()
+})
