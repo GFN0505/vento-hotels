@@ -1,6 +1,6 @@
 # Data import
 
-- **Status:** built (Stage 1 brick 17; three open questions below for the owner, each with a recommendation the build follows)
+- **Status:** built (Stage 1 brick 17; the owner answered the three open questions on 1 Dec 2026, each as recommended)
 - **Stage:** 1, brick 17 in [stage-1-plan.md](stage-1-plan.md), the last Stage 1 brick. Reuses brick 11's import job lifecycle (`apps/api/src/imports/`: the file reader, `import_jobs`/`import_rows`, the 24-hour undo window and the daily file purge) and every service before it: rooms (brick 1), bookings and the inventory lock (brick 3), corporate accounts and city ledger opening balances (brick 12).
 - **Module:** Platform (onboarding), writing Reservations & Front Desk, Guests & Sales and Finance data.
 - **Walkthroughs:** `going-live.md` steps 3 (rooms from a file), 5–9 and 12, "What can go wrong".
@@ -109,14 +109,18 @@ One import per kind, each from our own template (CSV, or the first sheet of an `
 - Errors: "Upload a CSV or Excel (.xlsx) file." · "This file has no Arrival column. Use the template." · "Row 58: room type EXEC doesn't exist at Kora Victoria Island. Did you mean EXK?"
 
 ## Out of scope
-- Mapping another system's export (Opera, eZee, Hotelogix) and a column mapping step: Open question 1.
-- Rate plans and room types: set up by hand (Open question 2). Corporate plan links: Settings › Companies.
+- Mapping another system's export (Opera, eZee, Hotelogix) and a column mapping step: Owner decision 1.
+- Rate plans and room types: set up by hand (Owner decision 2). Corporate plan links: Settings › Companies.
 - Merging duplicate guest profiles (#41's merge): Stage 4 with the guest list.
 - In-house guests on go-live morning: booked as arrivals of the go-live day and checked in at the desk.
 - Stock, employees and ledger opening balances: with their modules (Stages 3, 5, 6).
 - pg-boss for imports: 5,000 rows apply in the request; a job comes when files grow.
 
+## Owner decisions
+Answered by the owner on 1 Dec 2026, each as recommended. The build already follows them.
+1. **First legacy PMS format:** our Excel/CSV templates only in Stage 1. A PMS format comes later as a mapper that turns its export into our template rows, once a pilot hotel sends a real file.
+2. **Rate plan import:** rate plans aren't imported; they're set up by hand with the plan builder (under 10 minutes, and it gets prices, taxes, deposits and cancellation right). The reservations import refers to plans by code. This settles the rate plans spec's Open question 17 the other way.
+3. **Opening balances as-of date:** the go-live business date (decision 0036). Import before the first night audit; deposits post on the business date at import and the first close brings them forward; after go-live, deposits are refused (taken at the desk) while opening invoices can still be added.
+
 ## Open questions
-1. **First legacy PMS format.** Which old system's export do we read first? *Recommendation:* our Excel/CSV templates only in Stage 1. A PMS format later becomes a mapper that turns its export into our template rows, once a pilot hotel sends a real file.
-2. **Rate plan import.** The rate plans spec (Open question 17) expected brick 17 to import plans. *Recommendation:* don't; a hotel has a handful of plans, the plan builder takes under 10 minutes and gets prices, taxes, deposits and cancellation right, and the reservations import refers to plans by code.
-3. **Opening balances as-of date.** *Recommendation:* the go-live business date (decision 0036): import before the first night audit; deposits post on the business date at import and are brought forward by the first close; after go-live, deposits are refused (taken at the desk) while opening invoices can still be added.
+None.
