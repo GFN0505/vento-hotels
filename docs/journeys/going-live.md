@@ -151,21 +151,21 @@ If a hotel later closes, **Archive hotel** at the foot of its settings shows wha
 - Zero overbooked dates and zero unbalanced opening entries at go-live.
 
 ## Becomes tests
-`apps/web/e2e/journeys/going-live.spec.ts`
-- Onboarding creates organization, entity and property in one go; the creator is `owner`; audit events exist.
+No journey spec of its own: each item names the feature specs that prove it (API tests under `apps/api/src/`, browser specs under `apps/web/e2e/`).
+- Onboarding creates organization, entity and property in one go; the creator is `owner`; audit events exist (`apps/api/src/tenancy/tenancy.test.ts`, `apps/web/e2e/onboarding.spec.ts`).
 - Completing the hotel's address and the company's RC number and TIN ticks the checklist step; an added hotel appears in the hotel switch and the switch moves to it; archiving a hotel revokes its devices; a GM edits only the check-in and check-out times (`apps/web/e2e/hotels.spec.ts`).
 - Members and Devices follow the hotel switch, and Home's per-hotel people and device counts match them (`apps/web/e2e/hotel-switch.spec.ts`, `apps/api/src/tenancy/hotel-switch.test.ts`).
-- Tunde (GM, `rooms.setup`) creates the 4 room types (`STQ`, `DLK`, `EXK`, `JRS`) and 120 rooms with the builder in one transaction; the per-type counts are 36 / 48 / 28 / 8; a room in two lines keeps **Create** disabled; a front desk member is refused by the server.
-- **Mark 120 inspected** writes one `room.status_changed` per room with reason "Set up" and can be undone; before go-live no reason is asked and no exception is raised.
+- Tunde (GM, `rooms.setup`) creates the 4 room types (`STQ`, `DLK`, `EXK`, `JRS`) and 120 rooms with the builder in one transaction; the per-type counts are 36 / 48 / 28 / 8; a room in two lines keeps **Create** disabled; a front desk member is refused by the server (`apps/api/src/rooms/room-batch.test.ts`, `apps/api/src/rooms/rooms.test.ts`, `apps/web/e2e/rooms.spec.ts`).
+- **Mark 120 inspected** writes one `room.status_changed` per room with reason "Set up" and can be undone; before go-live no reason is asked and no exception is raised (`apps/api/src/rooms/room-batch.test.ts`, `apps/web/e2e/rooms.spec.ts`).
 - Set up for Lagos adds VAT, Lagos consumption tax and service charge marked To verify; the checklist step is done only once each is verified and a guest transfer account exists (`apps/api/src/finance/taxes.test.ts`, `apps/api/src/finance/payments.test.ts`).
 - Room import reports duplicate room numbers and unknown room type codes by row ("Did you mean EXK?"); undo removes rooms with no history (`apps/api/src/imports/data/data-import.test.ts`, `apps/web/e2e/data-import.spec.ts`).
 - Guest import skips invalid rows and flags rows already in Vento by phone or email without changing them; name-only matches are listed to check (same test). Merge on #41 comes with the guest list (Stage 4).
 - City ledger opening balances need the right to set credit (owner or finance); undo within 24 hours voids them; the same old invoice number is already in Vento until then; ageing uses original invoice dates (same test).
 - Future reservation import reports an over-capacity row with room type and date, imports the rest, a night sold meanwhile is a conflict, and never exceeds the overbooking limit; re-import is idempotent by booking reference (same test).
 - Deposits from the import appear in Deposits held as Brought forward, refused once the hotel is live (same test).
-- Device registration binds to the property; a revoked device's queued commands are rejected.
-- Invited staff set a PIN and sign in on a shared device; default limits from the matrix apply.
-- Before go-live the business date follows the calendar at 06:00; the first night audit closes 16 Nov, rolls the business date to 17 Nov and sets `live_since`; its day close brings forward the imported opening balances (`apps/api/src/night-audit/*.test.ts`). Ledger opening balances balance (Stage 5).
+- Device registration binds to the property; a revoked device's queued commands are rejected and none is applied, a replay of one already applied included, and a fresh PIN sign-in on it is refused (`apps/api/src/devices/devices.test.ts`, `apps/api/src/devices/revoked-queue.test.ts`, `apps/web/e2e/devices.spec.ts`). The server keeps no list of the rejected commands; showing them to a manager is the device's job.
+- Invited staff set a PIN and sign in on a shared device; default limits from the matrix apply (`apps/api/src/devices/devices.test.ts`, `apps/web/e2e/team.spec.ts`, `apps/web/e2e/devices.spec.ts`).
+- Before go-live the business date follows the calendar at 06:00; the first night audit closes 16 Nov, rolls the business date to 17 Nov and sets `live_since`; its day close brings forward the imported opening balances: deposits on guest folios and the city ledger opening invoices, counted at the hotel they were imported at (`apps/api/src/night-audit/night-audit.test.ts`, `apps/api/src/night-audit/first-audit.test.ts`). Ledger opening balances balance (Stage 5).
 
 ## Open questions
 - *Settled (owner, 1 Dec 2026, data import spec decision 2):* rate plans aren't imported; they're created by hand with the plan builder, which takes under 10 minutes (the rate plans spec's Open question 17 had expected them in the brick 17 import). Seasons and date prices are set in the Rate calendar.

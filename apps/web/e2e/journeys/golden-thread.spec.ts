@@ -1,0 +1,359 @@
+// The golden thread (docs/journeys/00-golden-thread.md, "Becomes tests"): Mr Daniel Mensah's own
+// Acme stay on the demo seed (VI-…-0482, Executive King 502, D → D+3, where D is the seed's business
+// date and stands for 25 Nov), followed hop by hop. A hop whose stage hasn't landed is fixme. Business
+// dates move with the night audit itself, never by editing the database. Desktop only: every screen
+// here is covered on a phone by its feature spec, and the thread has a 5-minute budget in CI.
+
+import { type Browser, expect, type Page, test } from '@playwright/test'
+import {
+  type AccountDetail,
+  addDays,
+  type FolioPage,
+  type InvoiceRow,
+  type NightAuditState,
+  newId,
+  type ReservationDetail,
+} from '@vento/shared'
+import { seedDemoGroup, signIn } from '../support'
+
+const PASSWORD = 'Demo-pass-42!'
+const ID_CARD = new URL('../fixtures/id-card.png', import.meta.url).pathname
+
+type Rpc = <T>(path: string, input: unknown) => Promise<T>
+
+// The API as the signed-in person sees it (same cookies as the page), for the figures behind a hop.
+const rpcAs =
+  (page: Page): Rpc =>
+  async <T>(path: string, input: unknown) => {
+    const response = await page.request.post(`/rpc/${path}`, { data: { json: input } })
+    const body = (await response.json()) as { json: T & { message?: string } }
+    if (!response.ok()) throw new Error(`${path}: ${response.status()} ${body.json?.message}`)
+    return body.json
+  }
+
+async function signedIn(browser: Browser, who: string, domain: string): Promise<Page> {
+  const page = await (await browser.newContext()).newPage()
+  // The registration card's print dialog stays out of the browser tests (it's tested on the API).
+  await page.addInitScript(() => {
+    localStorage.setItem('vento.printCard', 'off')
+    window.print = () => undefined
+  })
+  await signIn(page, `${who}@${domain}`, PASSWORD)
+  await page.getByRole('heading', { name: /^Good/ }).waitFor()
+  return page
+}
+
+// Room charges ("room" postings) on one folio, as dated by the night audit.
+const roomCharges = (folio: FolioPage) =>
+  folio.postings.items.filter((p) => p.kind === 'charge' && p.department === 'rooms')
+
+// The audit's Extend 1 night, quoted first as the dialog does. False when the server refuses it.
+async function extended(rpc: Rpc, fields: Record<string, unknown>): Promise<boolean> {
+  try {
+    const quote = await rpc<{ changeHash: string; breaks: unknown[] }>(
+      'reservations/quoteChange',
+      fields,
+    )
+    await rpc('nightAudit/extend', {
+      ...fields,
+      idempotencyKey: newId(),
+      changeHash: quote.changeHash,
+      ...(quote.breaks.length ? { restrictionReason: 'Guest stayed on' } : {}),
+    })
+    return true
+  } catch {
+    return false
+  }
+}
+
+// Everything that would stop tonight's audit at the hotel, cleared the way the auditor does from the
+// checks: arrivals that didn't come marked no-show, departures still in a room extended one night.
+// The checks' own screens are proven in night-audit.spec.ts; here they only make room for the run.
+async function clearTonight(rpc: Rpc, propertyId: string, gm: Rpc) {
+  const state = await rpc<NightAuditState>('nightAudit/state', { propertyId })
+  const D = state.hotel.businessDate
+  if (state.arrivals.length) {
+    await rpc('nightAudit/markNoShows', {
+      idempotencyKey: newId(),
+      propertyId,
+      reservations: state.arrivals.map((a) => ({
+        reservationId: a.reservationId,
+        version: a.version,
+        ...(a.group ? { stayId: a.stayId } : {}),
+      })),
+    })
+  }
+  for (const departure of state.departures) {
+    const detail = await rpc<ReservationDetail>('reservations/get', {
+      id: departure.reservationId,
+    })
+    const stay = detail.stays.find((s) => s.id === departure.stayId)
+    if (!stay) continue
+    const fields = {
+      reservationId: detail.id,
+      stayId: stay.id,
+      version: stay.version,
+      arrival: stay.arrival,
+      departure: addDays(D, 1),
+      roomTypeId: stay.roomTypeId,
+      adults: stay.adults,
+      children: stay.children,
+      discount: { mode: 'keep' },
+    }
+    if (await extended(rpc, fields)) continue
+    // Their room is booked from tomorrow: they move to a free room of the same type, as the audit
+    // asks ("Move the stay to a free room first").
+    // The room list is the GM's (rooms setup); the move itself is Chiamaka's.
+    const rooms = await gm<{ items: { id: string }[] }>('rooms/list', {
+      propertyId,
+      roomTypeId: stay.roomTypeId,
+    })
+    let moved = false
+    for (const room of rooms.items) {
+      if (room.id === stay.room?.id) continue
+      moved = await extended(rpc, { ...fields, roomId: room.id })
+      if (moved) break
+    }
+    expect(moved, `${departure.reservationNumber} could stay on one more night`).toBe(true)
+  }
+  const after = await rpc<NightAuditState>('nightAudit/state', { propertyId })
+  expect(after.checks.filter((c) => c.tone === 'block').map((c) => c.title)).toEqual([])
+}
+
+// One night audit at Kora Victoria Island from its screen: Run, confirm, wait for the close.
+async function runTonight(page: Page, rpc: Rpc, propertyId: string, gm: Rpc): Promise<string> {
+  await clearTonight(rpc, propertyId, gm)
+  await page.goto('/night-audit')
+  const heading = page.getByRole('heading', { name: /^Night audit · business date / })
+  await expect(heading).toBeVisible()
+  const D = ((await heading.textContent()) ?? '').replace(/^Night audit · business date /, '')
+  await page
+    .getByRole('button', { name: /^Run night audit for / })
+    .filter({ visible: true })
+    .click()
+  await page
+    .getByRole('dialog', { name: `Close ${D} at Kora Victoria Island?` })
+    .getByRole('button', { name: /^Run audit and close / })
+    .click()
+  await expect(page.getByRole('heading', { name: `Night audit complete for ${D}!` })).toBeVisible({
+    timeout: 60_000,
+  })
+  return D
+}
+
+test.describe
+  .serial("golden thread: Mr Mensah's Acme stay", () => {
+    test.describe.configure({ timeout: 150_000 })
+    let domain = ''
+    // Chiamaka at the desk. She also runs the three audits, so her shift carries to check-out (the
+    // runner's own shift doesn't block); handing over a colleague's shift is in night-audit.spec.ts.
+    let desk: Page
+    let deskRpc: Rpc
+    // Kunle (finance, group): Acme's figures. Tunde (GM): the room list.
+    let financeRpc: Rpc
+    let gmRpc: Rpc
+    let D = ''
+    let stayId = ''
+    let propertyId = ''
+    let acmeId = ''
+    let acmeOwedBefore = ''
+
+    test.beforeAll(async ({ browser }, testInfo) => {
+      test.skip(testInfo.project.name !== 'desktop', 'One run of the thread, on desktop.')
+      // Loading the demo group takes about half a minute.
+      test.setTimeout(120_000)
+      domain = seedDemoGroup('golden', PASSWORD)
+      desk = await signedIn(browser, 'chiamaka', domain)
+      deskRpc = rpcAs(desk)
+      financeRpc = rpcAs(await signedIn(browser, 'kunle', domain))
+      gmRpc = rpcAs(await signedIn(browser, 'tunde', domain))
+    })
+
+    test('1 · Acme booking holds Executive King D → D+3 at ₦180,000 room only', async () => {
+      const found = await deskRpc<{ items: { id: string; number: string; guestName: string }[] }>(
+        'reservations/list',
+        { q: 'Mensah', view: 'upcoming' },
+      )
+      const row = found.items.find((r) => r.guestName === 'Daniel Mensah')
+      expect(row?.number).toMatch(/^VI-\d{4}-0482$/)
+      const detail = await deskRpc<ReservationDetail>('reservations/get', { id: row?.id })
+      const [stay] = detail.stays
+      D = detail.property.businessDate
+      propertyId = detail.property.id
+      stayId = stay?.id ?? ''
+      expect(detail).toMatchObject({
+        status: 'confirmed',
+        guarantee: 'company',
+        corporate: { number: 'CL-0001', name: 'Acme Energy Ltd' },
+      })
+      expect(stay).toMatchObject({
+        roomTypeName: 'Executive King',
+        arrival: D,
+        departure: addDays(D, 3),
+        room: { number: '502' },
+      })
+      expect(stay?.nights.map((n) => n.gross)).toEqual(['180000.00', '180000.00', '180000.00'])
+      // Routing from Acme's Pays for: room nights to Folio B, billed to the account.
+      const folio = await deskRpc<FolioPage>('folios/get', { stayId })
+      expect(folio.stay).toMatchObject({ routing: 'room_nights', roomNightsFolio: 'B' })
+      expect(folio.stay.billTo).toMatchObject({ number: 'CL-0001', name: 'Acme Energy Ltd' })
+      acmeId = folio.stay.billTo?.accountId ?? ''
+
+      await desk.goto(`/reservations/${row?.id}`)
+      await expect(desk.getByText('Company · Acme Energy Ltd')).toBeVisible()
+      await expect(desk.getByText('Acme Energy Ltd · CL-0001')).toBeVisible()
+    })
+
+    test.fixme('2 · ARI push for Executive King D → D+2', () => {}) // stage 4
+    test.fixme('3 · pre-arrival WhatsApp logged; guest app sets ETA 11:30', () => {}) // stage 4
+
+    test('4 · check-in to 502: two folios, room routed to Acme, ₦30,000 deposit', async () => {
+      await desk.goto('/front-desk')
+      await desk.getByRole('button', { name: 'Check in Daniel Mensah' }).click()
+      const sheet = desk.getByRole('dialog', { name: 'Check in · Daniel Mensah' })
+      await sheet.getByTestId('id-upload').setInputFiles(ID_CARD)
+      await sheet.getByRole('button', { name: 'Continue to registration' }).click()
+      await expect(
+        sheet.getByRole('heading', { name: 'Foreign national registration' }),
+      ).toBeVisible()
+      await sheet.getByLabel('Passport number').fill('G1234512')
+      await sheet.getByLabel('Passport expiry').fill('2030-05-01')
+      await sheet.getByLabel('Occupation').fill('Engineer')
+      await sheet.getByLabel('Home address').fill('7 Oxford Street, Osu')
+      await sheet.getByLabel('Town or city').fill('Accra')
+      await sheet.getByLabel('Arriving from').fill('Accra')
+      await sheet.getByLabel('Next destination').fill('Accra')
+      await sheet.getByRole('button', { name: 'Continue to room' }).click()
+      await sheet.getByRole('button', { name: /^Check in to 502/ }).click()
+      await expect(desk.getByText('Daniel Mensah checked in to 502')).toBeVisible()
+
+      // The ₦30,000.00 cash deposit for extras, on Folio A.
+      await desk.goto(`/folio/${stayId}`)
+      await expect(desk.getByRole('heading', { name: 'Daniel Mensah', level: 1 })).toBeVisible()
+      await desk.getByRole('button', { name: 'Take payment' }).first().click()
+      const take = desk.getByRole('dialog', { name: 'Take payment · Folio A' })
+      await take.getByRole('radio', { name: 'Cash ₦' }).check()
+      await take.getByLabel('Amount').fill('30000')
+      await take.getByRole('button', { name: /^Take ₦30,000\.00/ }).click()
+      await expect(desk.getByText('₦30,000.00 taken', { exact: true })).toBeVisible()
+
+      const a = await deskRpc<FolioPage>('folios/get', { stayId, letter: 'A' })
+      expect(a.stay.status).toBe('checked_in')
+      expect(a.stay.roomNightsFolio).toBe('B')
+      expect(a.folios.find((f) => f.letter === 'A')?.payments).toBe('30000.00')
+      // No room charge before night audit, on either folio.
+      expect(roomCharges(a)).toEqual([])
+      expect(a.unposted.total).toBe('540000.00')
+      // The passport number is masked on screen and never sent in plain text.
+      await desk.goto(`/reservations/${a.stay.reservationId}`)
+      await expect(desk.getByText('G1••••12')).toBeVisible()
+      expect(await desk.content()).not.toContain('G1234512')
+    })
+
+    test.fixme('5 · Calabash table 12 posts ₦33,075.00 to Folio A, not Folio B', () => {}) // stage 3
+    test.fixme('6 · recipe deducts stock; low tilapia leads to a received PO', () => {}) // stage 5
+    test.fixme('7 · stayover clean, minibar ₦9,187.50 on Folio A, 503 OOO pushes ARI', () => {}) // stage 2
+
+    test('8 · night audit posts one room charge per night to Folio B', async () => {
+      test.setTimeout(240_000)
+      const closed: string[] = []
+      for (let night = 0; night < 3; night++)
+        closed.push(await runTonight(desk, deskRpc, propertyId, gmRpc))
+      expect(closed).toHaveLength(3)
+
+      const b = await deskRpc<FolioPage>('folios/get', { stayId, letter: 'B' })
+      const nights = roomCharges(b)
+      expect(nights.map((p) => p.businessDate).sort()).toEqual([D, addDays(D, 1), addDays(D, 2)])
+      expect(nights.map((p) => p.gross)).toEqual(['180000.00', '180000.00', '180000.00'])
+      // The tax lines are inside each night (all-in price), from configuration.
+      for (const p of nights) expect(p.taxLines.length).toBeGreaterThan(0)
+      expect(b.folios.find((f) => f.letter === 'B')?.label).toBe('Folio B · Acme Energy Ltd')
+      const a = await deskRpc<FolioPage>('folios/get', { stayId, letter: 'A' })
+      expect(roomCharges(a)).toEqual([])
+
+      // The day close for D is frozen and balances.
+      const closes = await deskRpc<{ items: { id: string; businessDate: string }[] }>(
+        'nightAudit/closes/list',
+        { propertyId },
+      )
+      const first = closes.items.find((c) => c.businessDate === D)
+      const close = await deskRpc<{ figures: { balanced: boolean } }>('nightAudit/closes/get', {
+        id: first?.id,
+      })
+      expect(close.figures.balanced).toBe(true)
+    })
+
+    // Stage 5: the journal for Kora Hospitality Ltd, business date D, with the lines in hop 8.
+    test.fixme('8 · the D journal for Kora Hospitality Ltd balances with Mr Mensah’s lines', () => {})
+
+    test('9 · check-out settles ₦540,000.00 to Acme within the credit limit; invoice issued', async () => {
+      const before = await financeRpc<AccountDetail>('corporate/get', { accountId: acmeId })
+      acmeOwedBefore = before.figures?.balance ?? ''
+      expect(acmeOwedBefore).not.toBe('')
+
+      // Until POS (stage 3) and housekeeping (stage 2), the dinner and the minibar are posted by hand.
+      await desk.goto(`/folio/${stayId}`)
+      await expect(desk.getByRole('heading', { name: 'Daniel Mensah', level: 1 })).toBeVisible()
+      for (const price of ['33075', '9187.50']) {
+        await desk.getByRole('button', { name: 'Post charge' }).first().click()
+        const post = desk.getByRole('dialog', { name: 'Post charge · Folio A' })
+        await post.getByLabel('Price incl. taxes').fill(price)
+        await post.getByRole('button', { name: /^Post ₦/ }).click()
+        await expect(post).toHaveCount(0)
+      }
+
+      await desk.goto('/front-desk')
+      await desk.getByRole('tab', { name: /^Departures/ }).click()
+      await desk.getByRole('button', { name: 'Check out Daniel Mensah' }).click()
+      const sheet = desk.getByRole('dialog', { name: /^Check out · Daniel Mensah/ })
+      await expect(sheet.getByText('Every night is already posted.')).toBeVisible()
+      // Folio A: ₦42,262.50 of extras less the ₦30,000.00 deposit, paid on the POS terminal.
+      await sheet.getByRole('button', { name: 'Take payment' }).click()
+      const take = desk.getByRole('dialog', { name: 'Take payment · Folio A' })
+      await take.getByRole('radio', { name: 'POS terminal' }).check()
+      await take.getByLabel('RRN').fill('412038877482')
+      await take.getByRole('button', { name: 'Take ₦12,262.50 by POS' }).click()
+      await expect(
+        sheet
+          .getByRole('listitem')
+          .filter({ hasText: 'Folio B · Acme Energy Ltd' })
+          .filter({ hasText: '₦540,000.00' })
+          .first(),
+      ).toBeVisible()
+      await expect(
+        sheet.getByRole('checkbox', { name: /^Settle to Acme Energy Ltd/ }),
+      ).toBeChecked()
+      await expect(
+        sheet.getByText(/· this stay ₦540,000\.00 · ₦[\d,.]+ left of ₦15,000,000\.00$/),
+      ).toBeVisible()
+      await sheet.getByRole('button', { name: /^Check out Room/ }).click()
+      await expect(
+        desk.getByText(/^Daniel Mensah checked out of 502 · Invoice KHL-\d{6} to Acme Energy Ltd$/),
+      ).toBeVisible()
+
+      // Both folios at ₦0.00; Folio B's settlement is a city ledger payment with no shift.
+      const b = await deskRpc<FolioPage>('folios/get', { stayId, letter: 'B' })
+      expect(b.stay.status).toBe('checked_out')
+      expect(b.folios.map((f) => f.balance)).toEqual(b.folios.map(() => '0.00'))
+      const settlement = b.postings.items.find((p) => p.payment?.method === 'city_ledger')
+      expect(settlement?.payment).toMatchObject({ amountNgn: '540000.00', shiftNumber: null })
+
+      // Acme owes ₦540,000.00 more, on a new invoice at 30 days.
+      const after = await financeRpc<AccountDetail>('corporate/get', { accountId: acmeId })
+      expect(Number(after.figures?.balance) - Number(acmeOwedBefore)).toBe(540_000)
+      const invoices = await financeRpc<{ items: InvoiceRow[] }>('corporate/invoices', {
+        accountId: acmeId,
+      })
+      const invoice = invoices.items.find((i) => i.stayId === stayId)
+      expect(invoice).toMatchObject({ kind: 'stay', amount: '540000.00', issueDate: addDays(D, 3) })
+      expect(invoice?.number).toMatch(/^KHL-\d{6}$/)
+      expect(invoice?.dueDate).toBe(addDays(D, 33))
+    })
+
+    // Stage 5: city ledger (Acme) Dr ₦540,000.00, guest ledger Cr ₦540,000.00 on D+3.
+    test.fixme('9 · the check-out posts Acme’s ₦540,000.00 to the city ledger in the journal', () => {})
+
+    test.fixme('10 · invoice ages; ₦2,260,000.00 transfer received oldest first, allocated', () => {}) // receipt stage 1 (brick 12, city-ledger.spec.ts), allocation stage 5
+    test.fixme('11 · ₦47,531.64 service charge in November’s pool and payroll run', () => {}) // stage 5
+    test.fixme('12 · group home shows D: 71%, ADR ₦159,000, Acme in ageing', () => {}) // stage 6
+  })

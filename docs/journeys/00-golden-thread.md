@@ -186,6 +186,8 @@ Modules: 1 Reservations & Front Desk · 2 Booking Engine & Channel Manager · 3 
 ## Becomes tests
 `apps/web/e2e/journeys/golden-thread.spec.ts`, on the demo seed, one `test.describe.serial` with one test per hop. A hop whose stage hasn't landed is `test.fixme`; the stage isn't done until its hops pass. Business dates are moved with the night audit itself, not by editing the database.
 
+Stage 1 (hops 1, 4, 8, 9) runs on the seed's own VI-…-0482, desktop only (each screen is covered on a phone by its feature spec), with the seed's business date D standing for 25 Nov. Chiamaka runs the three audits so her shift carries to check-out; the checks' own screens are proven in `night-audit.spec.ts`, so the spec clears tonight's arrivals and departures through the audit's Mark no-show and Extend 1 night. Until POS (Stage 3) and housekeeping (Stage 2), the dinner and the minibar are posted on Folio A by hand before check-out. A few assertions are left to the feature specs rather than repeated: `PLAN_NOT_LINKED` and availability per night (`apps/api/src/corporate/booking.test.ts`, `apps/api/src/reservations/*.test.ts`), the retried or resumed audit (`apps/api/src/night-audit/runs.test.ts`) and the invoice's content hash (`apps/api/src/city-ledger/invoices.test.ts`).
+
 ```ts
 test.describe.serial("golden thread: Mr Mensah's Acme stay", () => {
   test("1 · Acme booking holds Executive King 25–27 Nov at ₦180,000 room only", ...);  // stage 1
