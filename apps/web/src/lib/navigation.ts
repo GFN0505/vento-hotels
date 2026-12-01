@@ -8,6 +8,7 @@ import {
   CalendarDays,
   ChartColumn,
   ChartGantt,
+  ChartNoAxesColumn,
   House,
   IdCard,
   Landmark,
@@ -29,6 +30,7 @@ export type ModulePath =
   | '/front-desk'
   | '/cash'
   | '/night-audit'
+  | '/reports'
   | '/corporate'
   | '/guests'
   | '/rates'
@@ -141,6 +143,31 @@ export const MODULES: readonly NavGroup[] = [
         stage: 1,
         about:
           "Close the hotel's day: decide no-shows, post every room night with its taxes once, file the figures and move the business date.",
+      },
+      {
+        to: '/reports',
+        tagline: 'Flash, register, revenue and more',
+        label: 'Reports',
+        icon: ChartNoAxesColumn,
+        feature: 'front_desk',
+        roles: [...FRONT_DESK_TEAM, 'revenue_manager', 'finance', 'cashier'],
+        // Anyone who can open at least one report (REPORTS in @vento/shared lists each report's
+        // readers), written out so the menu loads without it.
+        needs: [
+          'reservation.manage',
+          'night_audit.run',
+          'leakage.view',
+          'guest_register.export',
+          'payment.take',
+          'rates.edit',
+          'cashier_shift.operate',
+          'corporate.manage',
+          'corporate.credit',
+          'city_ledger.receive',
+        ],
+        stage: 1,
+        about:
+          "The manager's flash, the guest register, arrivals, revenue, taxes, deposits, ageing, shifts, no-shows and discounts: one layout, print or Excel.",
       },
       {
         to: '/corporate',

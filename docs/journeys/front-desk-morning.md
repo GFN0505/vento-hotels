@@ -5,7 +5,7 @@
 - **Goal:** get every arrival into a ready room, settle every departure, and hand over a drawer that balances.
 - **Device:** front desk PC 1 (registered to Kora Victoria Island), A4 printer, a Moniepoint POS terminal on the counter, desk camera for ID scans.
 - **Stage:** 1 (front office). The AC fault, work order and OOO come from stage 2; settling to the city ledger is Stage 1 brick 12 (allocation, credit notes and e-invoicing are Stage 5).
-- **Screens:** 22 sign-in and manager PIN approval, 34 cash and deposits (open shift, blind count, matching queue), 30 arrivals/departures/in-house, 7 folio and check-out, 6 check-in and 60-second walk-in, 21 registration card, 31 front desk dialogs (room move, take payment), 13 work orders, 29 approvals inbox, 28 audit drawer.
+- **Screens:** 22 sign-in and manager PIN approval, 35 report viewer (guest register), 34 cash and deposits (open shift, blind count, matching queue), 30 arrivals/departures/in-house, 7 folio and check-out, 6 check-in and 60-second walk-in, 21 registration card, 31 front desk dialogs (room move, take payment), 13 work orders, 29 approvals inbox, 28 audit drawer.
 
 **Setting:** Wednesday 25 Nov 2026. Calendar date and business date are both 25 Nov 2026 (Ibrahim closed 24 Nov at 01:05). This is the same day as `room-attendant-shift.md` and `waiter-dinner-service.md`. Amounts marked * include tax lines; like the dinner walkthrough they use service charge 10% and, for illustration only, VAT 7.5% and Lagos consumption tax 5%. Tests read rates from configuration.
 
@@ -120,9 +120,14 @@
     - *Sees:* "3 names added"; **Named 10 of 10**; the rooming list shows every guest. **Open master folio** shows "Master folio · Ibekwe–Okoli wedding" at ₦0.00; she takes the organiser's deposit there with **Take payment**, as on any folio.
     - *Behind the scenes:* one reservation with ten stays; each name finds or adds a guest (`stay.guest_named`). On arrival day each guest checks in from Arrivals; their room is covered by what the master folio holds, first come first served (decision 0037's rule; owner, 1 Dec 2026). Night audit posts every room night to Folio M (decision 0038); guests' own folios have only their extras.
 
+11d. **13:20 The police ask for the guest register (brick 15).**
+    - *Does:* two officers from the Bar Beach division ask for the foreign guests staying last night. **Reports › Guest register** (click 1–2), **Foreign nationals only** (click 3), **Print or PDF** (click 4); she types "Police request, Bar Beach division" and presses **Print register** (click 5).
+    - *Sees:* the register for the night of 24 Nov: room, guest, nationality, passport (masked: "Passport A0•••••67"), visa or permit ("ECOWAS · not required" for a Ghanaian guest), arrived from, next destination ("Missing" in rose for one guest), stay; the A4 print; "Register exported · recorded".
+    - *Behind the scenes:* `reports.exportRegister` records `guest_register.exported` (Chiamaka, PC 1, the night, foreign only, print, 4 rows, the reason) before the print opens. ID numbers never leave Vento unmasked (open question 1 in `stage-1-reports.md`).
+
 12. **14:45 Close her shift with a blind count.**
     - *Does:* Cash → Count and close; counts the drawer by note and enters each POS terminal's merchant slips and her confirmed transfers, without seeing what is expected; Submit count, confirm.
-    - *Sees:* only then "Expected ₦80,000.00 · Counted ₦80,000.00 · Balanced" and takings by method; Close shift with ₦50,000.00 float kept and ₦30,000.00 to the safe in bag S-2211. (Figures beyond the float arrive with brick 10's payments; in Stage 1 brick 9 the expected is ₦50,000.00. The printed shift report is brick 15.)
+    - *Sees:* only then "Expected ₦80,000.00 · Counted ₦80,000.00 · Balanced" and takings by method; Close shift with ₦50,000.00 float kept and ₦30,000.00 to the safe in bag S-2211. (Figures beyond the float arrive with brick 10's payments; in Stage 1 brick 9 the expected is ₦50,000.00. **Reports › Cashier shifts** lists her shift with its takings by method once counted.)
     - *Stage 1 (brick 11b):* Paystack payments aren't counted; they're listed after the count as "Paystack · not counted".
     - *Behind the scenes:* expected snapshotted at submit, count locked; `cashier_shift.count_submitted`, `cashier_shift.closed` with counted, expected and difference. A difference would need a reason (and Tunde's PIN above ₦5,000.00) and would appear in the owner's daily report.
 

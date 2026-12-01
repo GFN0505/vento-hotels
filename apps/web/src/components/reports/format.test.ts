@@ -1,0 +1,93 @@
+import type { ReportView } from '@vento/shared'
+import { describe, expect, it } from 'vitest'
+import { cellText, coverLabel, reportCsv, reportFileName } from './format'
+
+const view = {
+  report: 'revenue',
+  title: 'Revenue by department and payment method',
+  hotel: {
+    id: '0190a0a0-0000-7000-8000-000000000001',
+    name: 'Kora Victoria Island',
+    entityName: 'Kora Hospitality Ltd',
+    businessDate: '2026-12-01',
+    timeZone: 'Africa/Lagos',
+  },
+  date: null,
+  from: '2026-11-02',
+  to: '2026-11-30',
+  latest: '2026-12-01',
+  foreignOnly: false,
+  figures: [{ label: 'Received', value: '1500.00', kind: 'money', context: null, tone: null }],
+  tables: [
+    {
+      title: 'Revenue by department',
+      columns: [
+        { key: 'department', label: 'Department', kind: 'text' },
+        { key: 'net', label: 'Revenue before taxes', kind: 'signed' },
+      ],
+      rows: [
+        { cells: { department: 'Rooms, "main"', net: '1200.00' }, tone: null, reservationId: null },
+        { cells: { department: 'Corrections', net: '-50.00' }, tone: 'muted', reservationId: null },
+      ],
+      total: { department: 'Total', net: '1150.00' },
+      empty: 'No revenue.',
+    },
+  ],
+  notes: ['Revenue excludes service charge and taxes.'],
+  source: "From night audit's 29 day closes",
+  empty: null,
+  truncated: false,
+  generatedAt: '2026-12-01T07:00:00.000Z',
+} satisfies ReportView
+
+describe('report cells', () => {
+  it('formats money with a true minus, counts, percents and dates', () => {
+    expect(cellText('money', '166200.00')).toBe('₦166,200.00')
+    expect(cellText('signed', '-50.00')).toBe('−₦50.00')
+    expect(cellText('percent', '82.5')).toBe('82.5%')
+    expect(cellText('date', '2026-11-30')).toBe('30 Nov')
+    expect(cellText('text', null)).toBe('–')
+  })
+  it('names what a report covers', () => {
+    expect(coverLabel(view)).toBe('2 Nov–30 Nov 2026')
+    expect(coverLabel({ date: '2026-11-30', from: null, to: null })).toBe('30 Nov 2026')
+    expect(coverLabel({ date: null, from: null, to: null })).toBe('As of now')
+  })
+})
+
+describe('the Excel file', () => {
+  it('keeps raw numbers, quotes commas and quotes, and ends each table with its total', () => {
+    const csv = reportCsv(view)
+    expect(csv.startsWith('﻿')).toBe(true)
+    expect(csv).toContain('"Rooms, ""main""",1200.00')
+    expect(csv).toContain('Corrections,-50.00')
+    expect(csv).toContain('Total,1150.00')
+    expect(csv).toContain('Received,1500.00')
+  })
+  it('keeps a typed formula from running in Excel', () => {
+    const table = view.tables[0]
+    if (!table) throw new Error('no table')
+    const csv = reportCsv({
+      ...view,
+      tables: [
+        {
+          ...table,
+          rows: [
+            {
+              ...table.rows[0],
+              cells: { department: '=HYPERLINK("x")', net: '-5.00' },
+              tone: null,
+              reservationId: null,
+            },
+          ],
+        },
+      ],
+    })
+    expect(csv).toContain(`"'=HYPERLINK(""x"")",-5.00`)
+  })
+  it('names the file after the report, hotel and date', () => {
+    expect(reportFileName(view, 'csv')).toBe(
+      'revenue-by-department-and-payment-method-kora-victoria-island-2026-11-30.csv',
+    )
+  })
+})

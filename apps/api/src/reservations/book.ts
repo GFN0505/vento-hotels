@@ -470,6 +470,14 @@ export async function bookInTx(
           planName: result.quote.planName,
           nights,
           percent: discount.percent.toDecimalPlaces(4).toString(),
+          // Brick 15: the room price under the plan's on the nights as booked, so the Discounts
+          // report reads it as it was, whatever later changes do to the stay.
+          belowPlan: toAmount(
+            result.nights.reduce(
+              (sum, n) => sum.plus(dec(n.planPrice).minus(n.soldPrice).clampedTo(0, Infinity)),
+              dec('0'),
+            ),
+          ),
           limit: access.rules['stay.rate_override'].limit,
           discountReason: discount.input.reason,
           note: discount.input.note ?? null,

@@ -1,0 +1,145 @@
+// The reports catalogue (spec: docs/specs/stage-1-reports.md, design #35): every Stage 1 report,
+// what it's for, how it is dated and who may open it. The API checks the readers; the web hides
+// what a person can't open. One layout for all of them (the report viewer).
+import {
+  CITY_LEDGER_READERS,
+  FOLIO_READERS,
+  type Permission,
+  RESERVATION_READERS,
+} from './permissions.ts'
+
+export const REPORT_KEYS = [
+  'flash',
+  'arrivals',
+  'departures',
+  'in_house',
+  'register',
+  'revenue',
+  'tax',
+  'no_shows',
+  'discounts',
+  'shifts',
+  'deposits',
+  'ageing',
+] as const
+export type ReportKey = (typeof REPORT_KEYS)[number]
+
+// How a report is dated: one closed business date (read from its day close), one date, one night
+// (the business date or earlier), a period of business dates (up to MAX_REPORT_DAYS), a period of
+// closed dates, or now.
+export type ReportDating = 'closed_day' | 'day' | 'night' | 'period' | 'closed_period' | 'now'
+
+export type ReportGroup = 'front_office' | 'money' | 'control'
+export const REPORT_GROUP_LABELS: Record<ReportGroup, string> = {
+  front_office: 'Front office',
+  money: 'Money',
+  control: 'Control',
+}
+
+type ReportDefinition = {
+  label: string
+  about: string
+  group: ReportGroup
+  dating: ReportDating
+  readers: readonly Permission[]
+}
+
+export const REPORTS: Record<ReportKey, ReportDefinition> = {
+  arrivals: {
+    label: 'Arrivals',
+    about: 'Who arrives on a date, with room, nights and deposit',
+    group: 'front_office',
+    dating: 'day',
+    readers: RESERVATION_READERS,
+  },
+  departures: {
+    label: 'Departures',
+    about: 'Who leaves on a date, with what they owe',
+    group: 'front_office',
+    dating: 'day',
+    readers: RESERVATION_READERS,
+  },
+  in_house: {
+    label: 'In house',
+    about: 'Every room occupied on a night, with its balance',
+    group: 'front_office',
+    dating: 'night',
+    readers: RESERVATION_READERS,
+  },
+  register: {
+    label: 'Guest register',
+    about: 'Registered guests on a night, for the authorities',
+    group: 'front_office',
+    dating: 'night',
+    readers: ['guest_register.export'],
+  },
+  flash: {
+    label: "Manager's flash",
+    about: 'A closed day: rooms, revenue and cash, with the month to date',
+    group: 'money',
+    dating: 'closed_day',
+    readers: ['leakage.view'],
+  },
+  revenue: {
+    label: 'Revenue by department and payment method',
+    about: 'Revenue before taxes and money received, from closed days',
+    group: 'money',
+    dating: 'closed_period',
+    readers: ['leakage.view'],
+  },
+  tax: {
+    label: 'Tax summary',
+    about: 'VAT, consumption tax and service charge, from closed days',
+    group: 'money',
+    dating: 'closed_period',
+    readers: ['leakage.view'],
+  },
+  deposits: {
+    label: 'Deposits held',
+    about: 'Money received for stays not yet started, as of now',
+    group: 'money',
+    dating: 'now',
+    readers: FOLIO_READERS,
+  },
+  ageing: {
+    label: 'City ledger ageing',
+    about: 'What each company owes at this hotel, by age',
+    group: 'money',
+    dating: 'now',
+    readers: CITY_LEDGER_READERS,
+  },
+  shifts: {
+    label: 'Cashier shifts',
+    about: 'Takings by method, float and difference per shift',
+    group: 'money',
+    dating: 'period',
+    readers: ['leakage.view', 'cashier_shift.operate'],
+  },
+  no_shows: {
+    label: 'No-shows and cancellations',
+    about: 'Stays that never came, with penalties charged or waived',
+    group: 'control',
+    dating: 'period',
+    readers: ['leakage.view', 'rates.edit'],
+  },
+  discounts: {
+    label: 'Discounts',
+    about: 'Stays sold below the plan price, by whom and why',
+    group: 'control',
+    dating: 'period',
+    readers: ['leakage.view'],
+  },
+}
+
+// A period report covers at most this many business dates (a quarter); the last 30 by default.
+export const MAX_REPORT_DAYS = 92
+export const DEFAULT_REPORT_DAYS = 30
+// A report is a document to print, not a paged list: complete up to this many rows.
+export const MAX_REPORT_ROWS = 2000
+
+export function canOpenReport(key: ReportKey, can: (permission: Permission) => boolean): boolean {
+  return REPORTS[key].readers.some(can)
+}
+
+// The first day of a date's month: the default start of a period, and the flash's month to date.
+export const monthStart = (date: string) => `${date.slice(0, 8)}01`
