@@ -33,7 +33,8 @@ import { bankAccounts, fxRateSourceEnum, posTerminals } from './finance.ts'
 import { reservations, stayNights, stays } from './reservations.ts'
 import { devices, properties } from './tenancy.ts'
 
-export const folioLetterEnum = pgEnum('folio_letter', ['A', 'B'])
+// M: a group's master folio, on the group's first stay (decision 0038).
+export const folioLetterEnum = pgEnum('folio_letter', ['A', 'B', 'M'])
 export const folioStatusEnum = pgEnum('folio_status', ['open', 'settled', 'closed'])
 export const postingKindEnum = pgEnum('posting_kind', ['charge', 'payment', 'refund', 'reversal'])
 export const reversalKindEnum = pgEnum('reversal_kind', ['undo', 'void', 'correction', 'move'])
@@ -112,7 +113,10 @@ export const folios = pgTable(
       foreignColumns: [corporateAccounts.organizationId, corporateAccounts.id],
     }).onDelete('restrict'),
     index().on(t.corporateAccountId).where(sql`${t.corporateAccountId} is not null`),
-    check('folios_company_b', sql`${t.corporateAccountId} is null or ${t.letter} = 'B'`),
+    // B or M (a group's master folio, decision 0038; one per group through folios_stay_letter_unique,
+    // as it always sits on the group's first stay). Written as "not A": a new enum value can't be
+    // used in the migration that adds it.
+    check('folios_company_b', sql`${t.corporateAccountId} is null or ${t.letter} <> 'A'`),
   ],
 )
 

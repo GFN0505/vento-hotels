@@ -45,11 +45,13 @@ type Props = {
   detail: ReservationDetail
   mode: Mode
   onClose: () => void
+  // One room of a group (brick 14): only it ends.
+  room?: { stayId: string; label: string }
 }
 
 const REASONS = END_REASONS.map((value) => ({ value, label: END_REASON_LABELS[value] }))
 
-export function EndDialog({ detail, mode, onClose }: Props) {
+export function EndDialog({ detail, mode, onClose, room }: Props) {
   const online = useOnline()
   const queryClient = useQueryClient()
   const cancel = mode === 'cancel'
@@ -66,7 +68,9 @@ export function EndDialog({ detail, mode, onClose }: Props) {
   const [failure, setFailure] = useState<string>()
   const [asking, setAsking] = useState(false)
   const quote = useQuery({
-    ...orpc.reservations.endQuote.queryOptions({ input: { reservationId: detail.id, mode } }),
+    ...orpc.reservations.endQuote.queryOptions({
+      input: { reservationId: detail.id, mode, ...(room ? { stayId: room.stayId } : {}) },
+    }),
     enabled: online,
     staleTime: 0,
     retry: false,
@@ -97,6 +101,7 @@ export function EndDialog({ detail, mode, onClose }: Props) {
       const body = {
         idempotencyKey: key.current,
         reservationId: detail.id,
+        ...(room ? { stayId: room.stayId } : {}),
         version: q?.version ?? 1,
         ...(note.trim() ? { note: note.trim() } : {}),
         ...(input.waive ? { waive: input.waive } : {}),
@@ -116,6 +121,8 @@ export function EndDialog({ detail, mode, onClose }: Props) {
     Promise.all([
       queryClient.invalidateQueries({ queryKey: orpc.reservations.key() }),
       queryClient.invalidateQueries({ queryKey: orpc.approvals.key() }),
+      // A group's room (brick 14): the group page and its master folio change too.
+      queryClient.invalidateQueries({ queryKey: orpc.groups.key() }),
     ])
 
   const done = (result: ChangedReservation, waived: boolean) => {
@@ -163,7 +170,9 @@ export function EndDialog({ detail, mode, onClose }: Props) {
     }
   }
 
-  const title = `${cancel ? 'Cancel reservation' : 'Mark no-show'} · ${detail.number}`
+  const title = room
+    ? `${cancel ? 'Cancel room' : 'Mark no-show'} · ${room.label}`
+    : `${cancel ? 'Cancel reservation' : 'Mark no-show'} · ${detail.number}`
   return (
     <>
       <Dialog

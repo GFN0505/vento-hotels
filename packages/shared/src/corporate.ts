@@ -38,6 +38,10 @@ export function routingFor(paysFor: PaysFor): Routing {
 
 // Room nights (and their meal allocation lines) go to Folio B with either routing but none.
 export const roomNightsLetter = (routing: Routing): 'A' | 'B' => (routing === 'none' ? 'A' : 'B')
+// Where a stay's routed charges go: Folio B, or the group's master folio (Folio M of the group's
+// first stay) when its reservation has one (brick 14, decision 0038).
+export const routedLetter = (routing: Routing, masterFolio: boolean): 'A' | 'B' | 'M' =>
+  routing === 'none' ? 'A' : masterFolio ? 'M' : 'B'
 
 // Why routing changed while the guest is in house (pills).
 export const ROUTING_REASONS = ['Company confirmed', 'Guest request', 'Booked wrong'] as const

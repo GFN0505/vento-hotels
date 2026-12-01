@@ -15,14 +15,14 @@ import { penalties, reservationChanges, reservations, stays } from '../db/schema
 import { properties } from '../db/schema/tenancy.ts'
 import { loadHotel } from '../finance/context.ts'
 import { rulesInForceFor } from '../finance/taxes.ts'
-import { ensureFolio, lockFolios, type Tx } from '../folios/context.ts'
+import { ensureFolio, lockFolios, masterFolioOf, type Tx } from '../folios/context.ts'
 import { writeCharge, writeReversal } from '../folios/write.ts'
 import type { Access } from '../tenancy/access.ts'
 
 type Who = Pick<Access, 'organizationId' | 'memberId' | 'userName' | 'deviceId'>
 type PenaltyRow = typeof penalties.$inferSelect
 
-// The folio a penalty posts to: a stay billed to a corporate account sends it to its Folio B (made
+// The folio a penalty posts to: a group room's goes to the master folio; a stay billed to a corporate account sends it to its Folio B (made
 // on first use as the company folio, linked to the account, when Folio B pays something), as the
 // check-out sheet shows it; otherwise Folio A. The caller holds the reservation row (lock 2b); the
 // folios are locked here (2d).
@@ -42,9 +42,19 @@ async function penaltyFolio(
     number: reservationNumber,
   }
   const [stay] = await tx
-    .select({ billTo: stays.billToAccountId, routing: stays.routing })
+    .select({
+      billTo: stays.billToAccountId,
+      routing: stays.routing,
+      masterFolio: reservations.masterFolio,
+    })
     .from(stays)
+    .innerJoin(reservations, eq(reservations.id, stays.reservationId))
     .where(eq(stays.id, penalty.stayId))
+  // A group room's penalty goes to the group's master folio with its room nights (brick 14).
+  if (stay?.masterFolio && stay.routing !== 'none') {
+    const master = await masterFolioOf(tx, penalty.reservationId)
+    if (master) return master
+  }
   const b = locked.find((row) => row.letter === 'B')
   if (stay?.billTo && b) return b
   if (stay?.billTo && roomNightsLetter(stay.routing) === 'B') {

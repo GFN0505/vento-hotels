@@ -421,7 +421,7 @@ export async function takePayment(
     { key: input.idempotencyKey, kind: 'take', hash: hashOf(input) },
     async (tx) => {
       const money = await holdStay(tx, access, input.stayId)
-      requireOpenStay(money)
+      requireOpenStay(money, input.letter)
       const taken = await takeInTx(tx, access, money, input.letter, input.lines, {
         occurredAt: new Date(input.occurredAt),
         deviceBusinessDate: input.businessDate,

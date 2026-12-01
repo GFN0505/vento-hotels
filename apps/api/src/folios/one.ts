@@ -27,7 +27,10 @@ export async function getPostingView(
     )
   if (!row) throw postingNotFound()
   const others = await db.select().from(folios).where(eq(folios.stayId, row.folio.stayId))
-  const other = others.find((f) => f.id !== row.folio.id)
+  // A group's master folio on the same stay isn't a move target (decision 0038).
+  const other = others.find(
+    (f) => f.id !== row.folio.id && f.letter !== 'M' && row.folio.letter !== 'M',
+  )
   const [view] = await postingViews(
     db,
     [row.posting],

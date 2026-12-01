@@ -55,9 +55,10 @@ export async function markNoShows(
     }
     try {
       await markNoShow(db, access, {
-        idempotencyKey: keyFor(input.idempotencyKey, item.reservationId),
+        idempotencyKey: keyFor(input.idempotencyKey, item.stayId ?? item.reservationId),
         reservationId: item.reservationId,
         version: item.version,
+        ...(item.stayId ? { stayId: item.stayId } : {}),
       })
       results.push({
         reservationId: item.reservationId,

@@ -39,8 +39,9 @@ export async function forfeitDeposit(
     { key: input.idempotencyKey, kind: 'forfeit', hash: hashOf(input) },
     async (tx) => {
       const money = await holdStay(tx, access, found.stayId)
-      if (money.stay.status !== 'cancelled' && money.stay.status !== 'no_show')
-        throw forfeitNotAllowed()
+      // A group's master folio follows the group, not its first room (brick 14).
+      const status = found.letter === 'M' ? money.loaded.reservation.status : money.stay.status
+      if (status !== 'cancelled' && status !== 'no_show') throw forfeitNotAllowed()
       const locked = await lockFolios(tx, money.stay.id)
       const folio = locked.find((row) => row.id === found.id)
       if (!folio) throw folioNotFound()

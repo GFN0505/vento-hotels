@@ -1,18 +1,18 @@
 // Step 3 (spec: "Step 3: post room and tax"): every in-house stay's nights not yet charged, dated on
 // or before the business date D, posted through `postRoomNight` on business date D to the folio the
-// stay's routing names, exactly as check-out does (Folio B, the company folio, made if a stay billed
-// to an account has none yet). One transaction per stay, in brick 10's lock order: the hotel FOR
+// stay's routing names, exactly as check-out does (a group's master folio; Folio B, the company folio,
+// made if a stay billed to an account has none yet). One transaction per stay, in brick 10's lock order: the hotel FOR
 // SHARE, the reservation, the folios (and the corporate account only when making its folio). No
 // cursor: each pass asks which stays still have a night to post, so a retry, a resumed run or a
 // second worker posts only what's missing; decision 0033's partial unique index is the guarantee.
-import { dec, roomNightsLetter, toAmount } from '@vento/shared'
+import { dec, toAmount } from '@vento/shared'
 import { eq, sql } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
-import { ensureCompanyFolio } from '../city-ledger/settle.ts'
 import { isUniqueViolation, violatedConstraint } from '../db/errors.ts'
 import { nightAuditRuns } from '../db/schema/night-audit.ts'
-import { ensureFolio, holdStay, lockFolios, type Tx } from '../folios/context.ts'
+import { holdStay, lockFolios, type Tx } from '../folios/context.ts'
 import { postRoomNight, priceNights, totalOf, unpostedNights } from '../folios/room-nights.ts'
+import { roomNightsFolio } from '../folios/routed.ts'
 import type { Access } from '../tenancy/access.ts'
 import { type AuditDb, nextDay, type RunRow } from './context.ts'
 import { pendingStayIds } from './pending.ts'
@@ -50,10 +50,7 @@ async function postStayInTx(
   const number = money.loaded.reservation.number
   const nights = await unpostedNights(tx, stay.id, nextDay(D))
   if (nights.length === 0) return { nights: 0, gross: '0.00' }
-  const letter = roomNightsLetter(stay.routing)
-  let target = locked.find((f) => f.letter === letter) ?? null
-  if (!target && letter === 'B') target = await ensureCompanyFolio(tx, access, money)
-  if (!target) target = await ensureFolio(tx, access, { stay, number }, 'A')
+  const target = await roomNightsFolio(tx, access, money, locked)
   const priced = await priceNights(
     tx,
     access,

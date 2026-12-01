@@ -15,6 +15,7 @@ function detail(overrides: Partial<ReservationDetail> = {}): ReservationDetail {
   return {
     id: ID,
     number: 'VI-2611-0483',
+    group: null,
     status: 'confirmed',
     version: 1,
     end: null,

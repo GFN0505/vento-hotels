@@ -413,6 +413,8 @@ export type PenaltyView = z.infer<typeof penaltyViewSchema>
 export const reservationDetailSchema = z.object({
   id: idSchema,
   number: z.string(),
+  // A group booking's name (brick 14): the page is the group's (#32).
+  group: z.string().nullable(),
   status: reservationStatusSchema,
   source: reservationSourceSchema,
   guarantee: z.enum(['none', 'deposit', 'company']),

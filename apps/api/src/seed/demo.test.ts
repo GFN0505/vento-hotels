@@ -12,6 +12,7 @@ import type {
   FolioPage,
   FrontDeskList,
   FxSummary,
+  GroupView,
   HomeSummary,
   ImportJobView,
   ImportSources,
@@ -388,6 +389,14 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     const ikeja = (await list({ propertyId: hotel('Kora Ikeja GRA') })).data.total
     expect(ikeja).toBeGreaterThanOrEqual(15)
     expect((await list({ propertyId: hotel('Kora Abuja') })).data.total).toBe(0)
+    // Brick 14: the Ibekwe–Okoli wedding, one booking of 10 rooms with its master folio.
+    const wedding = (await list({ propertyId: vi, q: 'ibekwe' })).data.items[0]
+    expect(wedding).toMatchObject({ guestName: 'Ibekwe–Okoli wedding', roomTypeName: '10 rooms' })
+    const group = await t.rpc<GroupView>(cookie, 'groups/get', {
+      reservationId: wedding?.id ?? '',
+    })
+    expect(group.data).toMatchObject({ named: 7, live: 10, arrival: addDays(today, 10) })
+    expect(group.data.master).toMatchObject({ balance: '0.00', status: 'open' })
 
     const at = async (code: string, date: string) => {
       const result = await t.db.execute<{ booked: number }>(sql`

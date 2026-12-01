@@ -8,6 +8,7 @@ import { ORPCError } from '@orpc/server'
 import {
   addDays,
   chartStartFor,
+  NAME_TO_COME,
   nightsOf,
   RESERVATION_READERS,
   shortGuestName,
@@ -79,6 +80,7 @@ export async function getTapeChart(
         number: reservations.number,
         firstName: guests.firstName,
         lastName: guests.lastName,
+        nameToCome: stays.nameToCome,
         roomTypeId: stays.roomTypeId,
         terms: stays.terms,
         arrival: stays.arrival,
@@ -197,8 +199,9 @@ export async function getTapeChart(
       id: stay.id,
       reservationId: stay.reservationId,
       number: stay.number,
-      guestName: `${stay.firstName} ${stay.lastName}`,
-      guestShort: shortGuestName(stay.firstName, stay.lastName),
+      // A group room not named yet never shows the group's contact (brick 14).
+      guestName: stay.nameToCome ? NAME_TO_COME : `${stay.firstName} ${stay.lastName}`,
+      guestShort: stay.nameToCome ? NAME_TO_COME : shortGuestName(stay.firstName, stay.lastName),
       roomTypeId: stay.roomTypeId,
       planName: (stay.terms as { planName: string }).planName,
       arrival: stay.arrival,

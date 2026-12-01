@@ -3,6 +3,7 @@
 // as a linked reversal, a payment voided while its shift is open, and moves between a stay's folios.
 // Lock order (reservations/locks.ts): the hotel (2), the reservation (2b), a voided payment's shift
 // FOR SHARE (2c), the stay's folios (2d), then any approval row (5).
+
 import {
   CHARGE_UNDO_SECONDS,
   type ChargeInput,
@@ -49,6 +50,7 @@ import { rulesInForceFor } from '../finance/taxes.ts'
 import { paymentMatched } from '../matching/errors.ts'
 import { isMatched } from '../matching/state.ts'
 import { noVoid } from '../paystack/errors.ts'
+import { masterMoveRefused, noMasterFolio } from '../reservations/group/errors.ts'
 import { type Access, can, scopeToProperties } from '../tenancy/access.ts'
 import { voidBinding } from './bindings.ts'
 import {
@@ -60,6 +62,7 @@ import {
   lockFolios,
   type MoneyDb,
   type MoneyStay,
+  ownFolios,
   type Reader,
   requireMoney,
   type Tx,
@@ -86,8 +89,11 @@ import { type PostingRow, writeCharge, writeMovedCopy, writeReversal } from './w
 
 export const liveOf = (money: Pick<MoneyStay, 'hotel'>) => money.hotel.liveSince !== null
 
-export function requireOpenStay(money: MoneyStay) {
+export function requireOpenStay(money: MoneyStay, letter?: FolioLetter) {
   const { stay } = money
+  // A group's master folio stays open after its first room's guest has gone (decision 0038): only
+  // its own status counts (requireOpenFolio).
+  if (letter === 'M') return
   if (stay.status === 'checked_in' || stay.status === 'confirmed') return
   const guest = guestNameOf(money.loaded)
   throw stayNotOpen(
@@ -106,6 +112,7 @@ export async function folioFor(tx: Tx, access: Access, money: MoneyStay, letter:
   const locked = await lockFolios(tx, money.stay.id)
   const found = locked.find((row) => row.letter === letter)
   if (found) return found
+  if (letter === 'M') throw noMasterFolio()
   if (letter === 'B') throw noFolioB()
   return ensureFolio(tx, access, { stay: money.stay, number: money.loaded.reservation.number }, 'A')
 }
@@ -158,7 +165,7 @@ export async function postCharge(
     { key: input.idempotencyKey, kind: 'charge', hash: hashOf(input) },
     async (tx) => {
       const money = await holdStay(tx, access, input.stayId)
-      requireOpenStay(money)
+      requireOpenStay(money, input.letter)
       const folio = await folioFor(tx, access, money, input.letter)
       requireOpenFolio(folio, money.hotel.timeZone)
       const breakdown = await chargeBreakdown(tx, access, money.hotel, input)
@@ -535,8 +542,10 @@ export async function movePostings(db: MoneyDb, access: Access, raw: MoveInput) 
     async (tx) => {
       const first = await findPosting(tx, access, input.postingIds[0] as string)
       const money = await holdStay(tx, access, first.stayId)
+      // Moves stay within a guest's own folios; the master folio isn't one (decision 0038).
+      if (input.toLetter === 'M' || first.letter === 'M') throw masterMoveRefused()
       requireOpenStay(money)
-      const locked = await lockFolios(tx, money.stay.id)
+      const locked = ownFolios(await lockFolios(tx, money.stay.id))
       const target = locked.find((row) => row.letter === input.toLetter)
       if (!target) throw noFolioB()
       requireOpenFolio(target, money.hotel.timeZone)

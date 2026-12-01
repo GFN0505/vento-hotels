@@ -269,6 +269,8 @@ export const folioStaySchema = z.object({
   routing: routingSchema,
   billTo: z.object({ accountId: idSchema, number: z.string(), name: z.string() }).nullable(),
   checkedOut: z.object({ at, byName: z.string(), byMemberId: idSchema }).nullable(),
+  // A group's room (brick 14): the group, and where its master folio lives (its first stay), if any.
+  group: z.object({ name: z.string(), masterStayId: idSchema.nullable() }).nullable().optional(),
 })
 export type FolioStay = z.infer<typeof folioStaySchema>
 

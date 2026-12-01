@@ -11,8 +11,9 @@ import {
   formatAccountNumber,
   type GetFolioInput,
   getFolioSchema,
+  NAME_TO_COME,
   nightsBetween,
-  roomNightsLetter,
+  routedLetter,
 } from '@vento/shared'
 import { and, asc, count, eq, sql } from 'drizzle-orm'
 import { corporateAccounts } from '../db/schema/corporate.ts'
@@ -47,6 +48,8 @@ export async function stayView(
       stay: stays,
       number: reservations.number,
       source: reservations.source,
+      groupName: reservations.groupName,
+      masterFolio: reservations.masterFolio,
       firstName: guests.firstName,
       lastName: guests.lastName,
       roomNumber: rooms.number,
@@ -63,6 +66,13 @@ export async function stayView(
     .where(eq(stays.id, stayId))
   if (!row) throw new Error('stay not found')
   const s = row.stay
+  const [master] =
+    row.groupName && row.masterFolio
+      ? await db
+          .select({ stayId: folios.stayId })
+          .from(folios)
+          .where(and(eq(folios.reservationId, s.reservationId), eq(folios.letter, 'M')))
+      : []
   return {
     id: s.id,
     reservationId: s.reservationId,
@@ -72,7 +82,7 @@ export async function stayView(
     source: row.source,
     payLaterReason: s.payLaterReason,
     number: row.number,
-    guestName: `${row.firstName} ${row.lastName}`,
+    guestName: s.nameToCome ? NAME_TO_COME : `${row.firstName} ${row.lastName}`,
     roomNumber: row.roomNumber,
     roomTypeName: row.roomTypeName,
     arrival: s.arrival,
@@ -80,7 +90,7 @@ export async function stayView(
     nights: nightsBetween(s.arrival, s.departure),
     status: s.status,
     version: s.version,
-    roomNightsFolio: roomNightsLetter(s.routing),
+    roomNightsFolio: routedLetter(s.routing, row.masterFolio && Boolean(master)),
     routing: s.routing,
     billTo:
       s.billToAccountId && row.accountName !== null && row.accountNumber !== null
@@ -98,6 +108,7 @@ export async function stayView(
             byMemberId: s.checkedOutByMemberId ?? s.checkedInByMemberId ?? '',
           }
         : null,
+    group: row.groupName ? { name: row.groupName, masterStayId: master?.stayId ?? null } : null,
     terms: s.terms as StoredTerms,
   }
 }
@@ -144,11 +155,15 @@ export async function getFolio(db: Reader, access: Access, raw: GetFolioInput): 
   const where = await stayHotel(db, access, input.stayId)
   const hotel = await readBookingHotel(db, access, where.propertyId)
   const stay = await stayView(db, input.stayId)
-  const rows: FolioRow[] = await db
+  const all: FolioRow[] = await db
     .select()
     .from(folios)
     .where(and(eq(folios.stayId, stay.id), eq(folios.organizationId, access.organizationId)))
     .orderBy(asc(folios.letter))
+  const masterRow = input.letter === 'M' ? all.find((row) => row.letter === 'M') : undefined
+  if (masterRow) return masterPage(db, access, hotel, stay, masterRow, input)
+  // The guest's own folios: a group's master folio on its first stay has a page of its own.
+  const rows = all.filter((row) => row.letter !== 'M')
   const summaries = await folioSummaries(db, rows)
   const byLetter = new Map(rows.map((row) => [row.letter, row]))
   const list = (['A', 'B'] as const)
@@ -208,7 +223,11 @@ export async function getFolio(db: Reader, access: Access, raw: GetFolioInput): 
         letters,
       )
     : []
-  const unposted = await unpostedFor(db, access, hotel, stay)
+  // A group room's nights go to the master folio (brick 14): nothing of them is the guest's to pay.
+  const unposted =
+    stay.roomNightsFolio === 'M'
+      ? { nights: [], total: '0.00' }
+      : await unpostedFor(db, access, hotel, stay)
   // Due at check-out covers every folio of the stay.
   const balance = folioBalance(list.map((s) => ({ gross: s.balance })))
   const writable = !hotel.archived && (stay.status === 'checked_in' || stay.status === 'confirmed')
@@ -254,6 +273,126 @@ export async function getFolio(db: Reader, access: Access, raw: GetFolioInput): 
           ? 'This booking has ended. Refund or forfeit its credit from Deposits held.'
           : null,
     paymentRequest: folio ? await folioRequest(db, folio.id, hotel.businessDate) : null,
+  }
+}
+
+async function postingsPage(
+  db: Reader,
+  folio: FolioRow,
+  input: { showVoids: boolean; page: number; pageSize: number },
+) {
+  const filter = and(eq(folioPostings.folioId, folio.id), visible(input.showVoids))
+  const [page, [counted], [voided]] = await Promise.all([
+    db
+      .select()
+      .from(folioPostings)
+      .where(filter)
+      .orderBy(asc(folioPostings.businessDate), asc(folioPostings.createdAt), asc(folioPostings.id))
+      .limit(input.pageSize)
+      .offset((input.page - 1) * input.pageSize),
+    db.select({ n: count() }).from(folioPostings).where(filter),
+    db
+      .select({ n: count() })
+      .from(folioPostings)
+      .where(
+        and(eq(folioPostings.folioId, folio.id), sql`${folioPostings.reversesId} is not null`),
+      ),
+  ])
+  return { rows: page, total: counted?.n ?? 0, voids: voided?.n ?? 0 }
+}
+
+// A group's master folio (brick 14, decision 0038): the folio page about the group, not its first
+// room's guest. Open for posting and payments while the folio is open, whoever has left.
+async function masterPage(
+  db: Reader,
+  access: Access,
+  hotel: BookingHotel,
+  first: Awaited<ReturnType<typeof stayView>>,
+  folio: FolioRow,
+  input: { showVoids: boolean; page: number; pageSize: number },
+): Promise<FolioPage> {
+  const [group] = await db
+    .select({
+      name: reservations.groupName,
+      arrival: reservations.arrival,
+      departure: reservations.departure,
+      status: reservations.status,
+      rooms: sql<number>`(select count(*)::int from stays s where s.reservation_id = ${reservations.id} and s.status not in ('cancelled', 'no_show'))`,
+    })
+    .from(reservations)
+    .where(eq(reservations.id, folio.reservationId))
+  const summary =
+    (await folioSummaries(db, [folio])).get(folio.id) ?? emptySummary('M', first.number)
+  const posted = await postingsPage(db, folio, input)
+  const items = await postingViews(
+    db,
+    posted.rows,
+    {
+      access,
+      businessDate: hotel.businessDate,
+      folio,
+      otherOpen: false,
+      openShiftPayments: await onOpenShift(
+        db,
+        posted.rows.map((row) => row.paymentId).filter((id): id is string => Boolean(id)),
+      ),
+    },
+    new Map([[folio.id, folio.letter]]),
+  )
+  const open = folio.status === 'open'
+  const writable = !hotel.archived && open
+  const {
+    terms: _terms,
+    propertyId: _p,
+    guestId: _g,
+    roomId: _r,
+    source: _s,
+    payLaterReason: _l,
+    ...stayOut
+  } = first
+  const arrival = group?.arrival ?? first.arrival
+  const departure = group?.departure ?? first.departure
+  return {
+    hotel: hotelView(hotel),
+    stay: {
+      ...stayOut,
+      guestName: group?.name ?? first.number,
+      roomNumber: null,
+      roomTypeName: `${group?.rooms ?? 0} rooms`,
+      arrival,
+      departure,
+      nights: nightsBetween(arrival, departure),
+      status:
+        group?.status === 'cancelled' || group?.status === 'no_show'
+          ? group.status
+          : group?.status === 'checked_out'
+            ? 'checked_out'
+            : 'checked_in',
+      roomNightsFolio: 'M',
+      checkedOut: null,
+      group: { name: group?.name ?? '', masterStayId: folio.stayId },
+    },
+    folios: [summary],
+    letter: 'M',
+    postings: { items, page: input.page, pageSize: input.pageSize, total: posted.total },
+    voids: posted.voids,
+    unposted: { nights: [], total: '0.00' },
+    dueAtCheckOut: dueAtCheckOut(summary.balance, []),
+    can: {
+      post: writable && can(access, 'folio.post'),
+      take: writable && can(access, 'payment.take'),
+      refund: !hotel.archived && can(access, 'refund'),
+      checkOut: false,
+      reverseCheckOut: false,
+      forfeit: false,
+      auditTrail: can(access, 'audit.view'),
+    },
+    postBlocked: hotel.archived
+      ? 'This hotel was archived.'
+      : open
+        ? null
+        : 'The master folio is settled.',
+    paymentRequest: await folioRequest(db, folio.id, hotel.businessDate),
   }
 }
 

@@ -495,6 +495,7 @@ export async function getReservation(
   return {
     id: reservation.id,
     number: reservation.number,
+    group: reservation.groupName,
     status: reservation.status,
     version: stayRows.reduce((sum, row) => sum + row.stay.version, 0),
     end:

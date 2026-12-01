@@ -7,7 +7,7 @@ import { FolioPage, type FolioSearch } from '@/components/folio/folio-page'
 // Hand-written rather than zod: route options load with the first page (bundle-budget.json).
 function readSearch(search: Record<string, unknown>): FolioSearch {
   return {
-    letter: search.letter === 'B' ? 'B' : undefined,
+    letter: search.letter === 'B' || search.letter === 'M' ? search.letter : undefined,
     voids: search.voids === true || search.voids === 'true' ? true : undefined,
   }
 }

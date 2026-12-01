@@ -206,6 +206,8 @@ export type EndMode = (typeof END_MODES)[number]
 export const endQuoteInputSchema = z.object({
   reservationId: idSchema,
   mode: z.enum(END_MODES),
+  // One room of a group (brick 14); the whole reservation when left out.
+  stayId: idSchema.optional(),
 })
 
 export const endQuoteSchema = z.object({
@@ -245,6 +247,8 @@ export const cancelInputSchema = z
   .object({
     idempotencyKey: z.uuidv7(),
     reservationId: idSchema,
+    // One room of a group (brick 14); the whole reservation when left out.
+    stayId: idSchema.optional(),
     version: z.number().int().min(1),
     reason: endReasonSchema,
     reasonText: z
@@ -264,6 +268,7 @@ export type CancelInput = z.input<typeof cancelInputSchema>
 export const markNoShowInputSchema = z.object({
   idempotencyKey: z.uuidv7(),
   reservationId: idSchema,
+  stayId: idSchema.optional(),
   version: z.number().int().min(1),
   note,
   waive: waiveInputSchema.optional(),

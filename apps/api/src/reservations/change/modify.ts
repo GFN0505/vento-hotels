@@ -63,7 +63,7 @@ import { loadForChange, requireVersion, termsOf } from './load.ts'
 import { recordPenalty, resolveWaiver } from './penalty.ts'
 import { givenPercent, type PricedChange, priceChange } from './price-change.ts'
 import { roomChanges, roomEvent, settleRoom } from './room-write.ts'
-import { netCounts, nightKeysOf, requireAllowed, requireChange } from './rules.ts'
+import { groupRoom, netCounts, nightKeysOf, requireAllowed, requireChange } from './rules.ts'
 import { type ChangeDb, changedView, inChangeTransaction, requestHashOf } from './transaction.ts'
 
 type Input = ReturnType<typeof modifyInputSchema.parse>
@@ -212,7 +212,7 @@ export async function modifyInTx(
   const loaded = await loadForChange(tx, access, input.reservationId, true)
   const stay = loaded.stays.find((s) => s.id === input.stayId)
   if (stay) await requireVersion(tx, loaded, input.version, stay.version, hotel.timeZone)
-  requireAllowed(loaded, hotel, 'modify')
+  requireAllowed(loaded, hotel, 'modify', groupRoom(loaded, input.stayId))
   const priced = await priceChange(tx, access, hotel, loaded, input, now)
   if (!priced.changed && !(stay && roomChanges(stay, input))) throw nothingChanged()
   const broken = priced.breaks[0]

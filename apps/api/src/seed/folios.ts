@@ -174,6 +174,9 @@ export async function foliosMorning(tx: Tx, context: FolioSeedContext): Promise<
         adults: 1,
         children: 0,
         quoteHash: 'seed',
+        // The demo's restrictions sit on fixed dates while its bookings move with today (only
+        // recorded when one applies).
+        restrictionReason: 'Guest asked for these dates',
       },
     ],
   }
@@ -271,6 +274,9 @@ export async function foliosAfternoon(tx: Tx, context: FolioSeedContext): Promis
             adults: 1,
             children: 0,
             quoteHash: 'seed',
+            // The demo's restrictions sit on fixed dates while its bookings move with today (only
+            // recorded when one applies).
+            restrictionReason: 'Guest asked for these dates',
           },
         ],
       } satisfies CreateReservationInput),

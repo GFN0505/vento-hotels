@@ -47,7 +47,7 @@ function searchFilter(q: string | undefined): SQL | undefined {
     return sql`(${reservations.number} like ${`%${digits}`} or (${phone.length >= 3} and regexp_replace(coalesce(${guests.phone}, ''), '\\D', '', 'g') like ${containsPattern(phone)}))`
   }
   if (text.length < 3) return undefined
-  return sql`(${guests.search} like ${containsPattern(text)} or lower(${reservations.number}) like ${containsPattern(text)})`
+  return sql`(${guests.search} like ${containsPattern(text)} or lower(${reservations.number}) like ${containsPattern(text)} or lower(coalesce(${reservations.groupName}, '')) like ${containsPattern(text)})`
 }
 
 // The first stay's room type (one room per reservation in this brick's screens).
@@ -109,6 +109,8 @@ export async function listReservations(
         firstName: guests.firstName,
         lastName: guests.lastName,
         nationality: guests.nationality,
+        groupName: reservations.groupName,
+        rooms: sql<number>`(select count(*)::int from ${stays} s where s.reservation_id = ${reservations}.id and s.status not in ('cancelled', 'no_show'))`,
         arrival: reservations.arrival,
         departure: reservations.departure,
         roomTypeName,
@@ -143,11 +145,12 @@ export async function listReservations(
     number: row.number,
     propertyId: row.propertyId,
     propertyName: row.propertyName,
-    guestName: `${row.firstName} ${row.lastName}`,
+    // A group shows as the group (brick 14): its name and how many rooms.
+    guestName: row.groupName ?? `${row.firstName} ${row.lastName}`,
     foreign: row.nationality !== 'NG',
     arrival: row.arrival,
     departure: row.departure,
-    roomTypeName: row.roomTypeName ?? '',
+    roomTypeName: row.groupName ? `${row.rooms} rooms` : (row.roomTypeName ?? ''),
     source: row.source,
     status: row.status,
     depositDue:

@@ -50,7 +50,12 @@ export function NoShowsStep({ state, online, onAction }: Props) {
         const done = await api.nightAudit.markNoShows({
           idempotencyKey: keys.current[i] as string,
           propertyId: state.hotel.id,
-          reservations: chunk.map((a) => ({ reservationId: a.reservationId, version: a.version })),
+          // A group's rooms are marked one by one (brick 14).
+          reservations: chunk.map((a) => ({
+            reservationId: a.reservationId,
+            version: a.version,
+            ...(a.group ? { stayId: a.stayId } : {}),
+          })),
         })
         results.push(...done.results)
       }

@@ -17,7 +17,7 @@ import { foreignEquivalent } from '../quote.ts'
 import { loadForChange, requireVersion, reservationHotel } from './load.ts'
 import { changeDiscountCheck, type PricedChange, priceChange } from './price-change.ts'
 import { quoteRoom } from './room.ts'
-import { nightKeysOf, requireAllowed, requireChange } from './rules.ts'
+import { groupRoom, nightKeysOf, requireAllowed, requireChange } from './rules.ts'
 
 type Input = z.output<typeof quoteChangeInputSchema>
 
@@ -124,7 +124,7 @@ export async function quoteChange(
   const loaded = await loadForChange(db, access, input.reservationId)
   const stay = loaded.stays.find((s) => s.id === input.stayId)
   if (stay) await requireVersion(db, loaded, input.version, stay.version, hotel.timeZone)
-  requireAllowed(loaded, hotel, 'modify')
+  requireAllowed(loaded, hotel, 'modify', groupRoom(loaded, input.stayId))
   const priced = await priceChange(db, access, hotel, loaded, input, new Date())
   const scope = { organizationId: access.organizationId, propertyId: hotel.id }
   const terms = priced.stay.terms as { planName: string }

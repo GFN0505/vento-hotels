@@ -6,7 +6,14 @@
 // an LPO number, and over the limit a reason and a manager's approval; the last step then offers
 // Print invoice and Print folio. Needs a connection.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { type CheckedOut, dec, formatRateDate, newId, toAmount } from '@vento/shared'
+import {
+  type CheckedOut,
+  dec,
+  type FolioLetter,
+  formatRateDate,
+  newId,
+  toAmount,
+} from '@vento/shared'
 import { AlertTriangle, CircleCheck } from 'lucide-react'
 import { useCallback, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -32,7 +39,7 @@ import { checkedOutToast, REASON_MIN, settleButton } from './settle-model'
 type Props = { stayId: string; onClose: () => void; onDone?: () => void }
 
 type Inner =
-  | { kind: 'take'; letter: 'A' | 'B'; balance: string }
+  | { kind: 'take'; letter: FolioLetter; balance: string }
   | { kind: 'refund'; folioId: string; credit: string }
   | {
       kind: 'confirm'

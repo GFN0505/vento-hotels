@@ -120,6 +120,18 @@ export const coverViewSchema = z.object({
       pays: z.enum(['room_nights', 'everything']),
     })
     .nullable(),
+  // A group room's routed nights covered by the group's master folio (brick 14).
+  master: z
+    .object({
+      folioId: idSchema,
+      name: z.string(),
+      amount: z.string(),
+      // What the master folio holds for rooms checking in (negative when short).
+      holds: z.string(),
+      routed: z.string(),
+    })
+    .nullable()
+    .optional(),
   // When the server worked it out (the offline sheet says "Covered as of 13:02").
   at: z.iso.datetime(),
 })
@@ -132,6 +144,7 @@ export type CoverSnapshot = {
   unconfirmedTransfers: string
   paystackWaiting: string
   company: { accountId: string; name: string; amount: string } | null
+  master?: { folioId: string; name: string; amount: string }
   notCovered: string
   payLater: {
     amount: string

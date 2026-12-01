@@ -3,7 +3,7 @@
 // URL; New reservation (N) opens the booking sheet for members who make bookings.
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { CalendarDays, Plus, SearchX } from 'lucide-react'
+import { CalendarDays, Plus, SearchX, Users } from 'lucide-react'
 import { lazy, Suspense, useEffect } from 'react'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
 import { useProperty } from '@/components/shell/property-context'
@@ -34,6 +34,13 @@ import { ReservationsToolbar } from './reservations-toolbar'
 // The booking sheet loads when it's first opened.
 const BookingSheet = lazy(() =>
   import('./new/booking-sheet').then((module) => ({ default: module.BookingSheet })),
+)
+
+// New group booking (brick 14), loaded when first opened too.
+const GroupBookingSheet = lazy(() =>
+  import('@/components/groups/group-booking-sheet').then((module) => ({
+    default: module.GroupBookingSheet,
+  })),
 )
 
 const READERS = ['reservation.manage', 'night_audit.run', 'leakage.view'] as const
@@ -114,6 +121,15 @@ export function ReservationsPage({ search, onSearch }: Props) {
           showNew ? (
             <span className="flex items-center gap-3">
               {!online ? <span className="text-sm text-text-3">{NEEDS_LIVE}</span> : null}
+              <Button
+                size="lg"
+                className="max-lg:h-11"
+                disabled={!online}
+                onClick={() => onSearch({ sheet: 'group' }, { push: true })}
+              >
+                <Users className="size-4" aria-hidden="true" />
+                New group
+              </Button>
               <Button
                 variant="primary"
                 size="lg"
@@ -201,6 +217,11 @@ export function ReservationsPage({ search, onSearch }: Props) {
             resume={search.approval}
             onClose={() => onSearch({ sheet: undefined, approval: undefined })}
           />
+        </Suspense>
+      ) : null}
+      {search.sheet === 'group' && showNew ? (
+        <Suspense fallback={null}>
+          <GroupBookingSheet onClose={() => onSearch({ sheet: undefined })} />
         </Suspense>
       ) : null}
       {search.sheet === 'new' && !canBook ? (

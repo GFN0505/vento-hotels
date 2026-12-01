@@ -99,6 +99,10 @@ import { checkOut, prepareCheckOut } from './reservations/check-out/check-out.ts
 import { reverseCheckOut } from './reservations/check-out/reverse.ts'
 import { loadBookingHotel, requireReservationRead } from './reservations/context.ts'
 import { getReservation } from './reservations/detail.ts'
+import { createGroup } from './reservations/group/book.ts'
+import { nameRooms } from './reservations/group/names.ts'
+import { getGroup } from './reservations/group/read.ts'
+import { settleMaster } from './reservations/group/settle.ts'
 import { searchGuests } from './reservations/guests.ts'
 import { listReservations } from './reservations/list.ts'
 import { quoteReservation } from './reservations/quote.ts'
@@ -700,6 +704,20 @@ export const router = base.router({
         drawers.restoreDrawer(context.db, context.access, input),
       ),
     },
+  },
+  groups: {
+    create: inOrganization.groups.create.handler(({ context, input }) =>
+      createGroup(context.db, context.access, input),
+    ),
+    get: inOrganization.groups.get.handler(({ context, input }) =>
+      getGroup(context.db, context.access, input),
+    ),
+    name: inOrganization.groups.name.handler(({ context, input }) =>
+      nameRooms(context.db, context.access, input),
+    ),
+    settleMaster: inOrganization.groups.settleMaster.handler(({ context, input }) =>
+      settleMaster(context.db, context.access, input),
+    ),
   },
   nightAudit: {
     state: inOrganization.nightAudit.state.handler(({ context, input }) =>

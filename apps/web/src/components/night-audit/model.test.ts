@@ -77,6 +77,7 @@ const arrival = {
   reservationId: '0193a000-0000-7000-8000-0000000000b2',
   reservationNumber: 'VI-2611-0391',
   guestName: 'Ngozi Eze',
+  group: null,
   roomTypeName: 'Standard Queen',
   roomNumber: null,
   arrival: '2026-11-25',

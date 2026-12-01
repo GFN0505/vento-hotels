@@ -7,6 +7,8 @@ export type CheckInCandidate = {
   arrival: string
   checkedInAt: Date | null
   checkedInByName: string | null
+  // A group room whose guest isn't known yet (brick 14).
+  nameToCome?: boolean
 }
 
 export function checkInProblem(
@@ -28,6 +30,12 @@ export function checkInProblem(
     return { code: 'NOT_CHECKABLE', message: 'This booking was marked no-show.' }
   }
   if (stay.status !== 'confirmed') return { code: 'NOT_CHECKABLE', message: 'This stay has ended.' }
+  if (stay.nameToCome) {
+    return {
+      code: 'NAME_TO_COME',
+      message: 'Add the guest’s name first. Open the group to add it.',
+    }
+  }
   if (stay.arrival > hotel.businessDate) {
     return {
       code: 'NOT_ARRIVING_TODAY',

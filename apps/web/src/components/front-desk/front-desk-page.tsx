@@ -862,7 +862,11 @@ function GuestCell({ row }: { row: FrontDeskRow }) {
           className="truncate font-medium hover:text-pri-ink hover:underline"
           title={row.guestName}
         >
-          {row.guestName}
+          {row.nameToCome ? (
+            <span className="font-normal text-text-3 italic">{row.guestName}</span>
+          ) : (
+            row.guestName
+          )}
         </Link>
         {row.foreign ? (
           <span className="rounded-sm bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium ring-1 ring-border">
@@ -871,6 +875,7 @@ function GuestCell({ row }: { row: FrontDeskRow }) {
         ) : null}
       </span>
       <span className="num truncate text-sm text-text-3">
+        {row.group ? `${row.group} · ` : ''}
         {row.number} · {row.planName}
       </span>
     </div>

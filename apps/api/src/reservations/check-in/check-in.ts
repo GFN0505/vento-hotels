@@ -12,6 +12,7 @@ import {
   type CheckInInput,
   checkInInputSchema,
   type RegistrationValues,
+  reservationStatusFrom,
 } from '@vento/shared'
 import { and, eq, sql } from 'drizzle-orm'
 import type { z } from 'zod'
@@ -321,15 +322,16 @@ export async function checkInStay(
       updatedAt: now,
     })
     .where(eq(stays.id, stay.id))
-  const othersIn = loaded.stays
-    .filter((s) => s.id !== stay.id)
-    .every((s) => s.status === 'checked_in' || s.status === 'cancelled')
-  if (othersIn) {
-    await tx
-      .update(reservations)
-      .set({ status: 'checked_in', updatedAt: now })
-      .where(eq(reservations.id, loaded.reservation.id))
-  }
+  // The reservation follows its rooms (brick 14: a group's other rooms may still be to come).
+  await tx
+    .update(reservations)
+    .set({
+      status: reservationStatusFrom(
+        loaded.stays.map((s) => (s.id === stay.id ? 'checked_in' : s.status)),
+      ),
+      updatedAt: now,
+    })
+    .where(eq(reservations.id, loaded.reservation.id))
   const result: Omit<CheckedIn, 'cardUrl'> = {
     stayId: stay.id,
     reservationId: loaded.reservation.id,

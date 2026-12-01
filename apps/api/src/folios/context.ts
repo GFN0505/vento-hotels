@@ -9,6 +9,7 @@ import { and, asc, eq, sql } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
 import { isUniqueViolation, violatedConstraint } from '../db/errors.ts'
 import { folioCommands, folios } from '../db/schema/folios.ts'
+import { guests } from '../db/schema/reservations.ts'
 import { stayHotel } from '../reservations/assign/assign.ts'
 import { type Loaded, loadForChange, type StayRow } from '../reservations/change/load.ts'
 import { type BookingHotel, holdBookingHotel } from '../reservations/context.ts'
@@ -115,6 +116,21 @@ export async function holdStay(tx: Tx, access: Access, stayId: string): Promise<
   const loaded = await loadForChange(tx, access, where.reservationId, true)
   const stay = loaded.stays.find((s) => s.id === stayId)
   if (!stay) throw new Error('stay vanished under its reservation lock')
+  // A group room's guest is its own, not the group's contact (brick 14); "Name to come" rooms go by
+  // the group's name.
+  if (loaded.reservation.groupName) {
+    const [guest] = stay.nameToCome
+      ? [{ firstName: loaded.reservation.groupName, lastName: '', nationality: 'NG' }]
+      : await tx
+          .select({
+            firstName: guests.firstName,
+            lastName: guests.lastName,
+            nationality: guests.nationality,
+          })
+          .from(guests)
+          .where(eq(guests.id, stay.guestId))
+    if (guest) return { hotel, loaded: { ...loaded, guest }, stay }
+  }
   return { hotel, loaded, stay }
 }
 
@@ -127,6 +143,22 @@ export async function lockFolios(tx: Tx, stayId: string): Promise<FolioRow[]> {
     .orderBy(asc(folios.id))
     .for('update')
 }
+
+// A group's master folio (brick 14, decision 0038): Folio M of the reservation, FOR UPDATE. The
+// caller holds the reservation row (2b), which is the whole group, so taking it after the stay's own
+// folios keeps the lock order.
+export async function masterFolioOf(tx: Tx, reservationId: string): Promise<FolioRow | null> {
+  const [row] = await tx
+    .select()
+    .from(folios)
+    .where(and(eq(folios.reservationId, reservationId), eq(folios.letter, 'M')))
+    .for('update')
+  return row ?? null
+}
+
+// A stay's own folios: everything but its group's master folio, which sits on the group's first stay.
+export const ownFolios = <T extends { letter: string }>(rows: readonly T[]): T[] =>
+  rows.filter((row) => row.letter !== 'M')
 
 // Folio A on first use (a deposit, a charge, a payment, a penalty, check-out), in the caller's
 // transaction, which holds the reservation lock, so two can't make it at once. Locked when returned.
@@ -169,4 +201,4 @@ export async function balanceOf(db: Reader, folioId: string): Promise<string> {
 }
 
 export const guestNameOf = (loaded: Pick<Loaded, 'guest'>) =>
-  `${loaded.guest.firstName} ${loaded.guest.lastName}`
+  `${loaded.guest.firstName} ${loaded.guest.lastName}`.trim()
