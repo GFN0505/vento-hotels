@@ -21,6 +21,8 @@ type StatTileProps = {
   context?: ReactNode
   tone?: keyof typeof TONES
   to?: string
+  // Search params for the linked page, e.g. the Front desk tab a figure opens.
+  search?: Record<string, string> | undefined
   // Extra content under the figure, e.g. a progress bar.
   children?: ReactNode
   className?: string
@@ -33,6 +35,7 @@ export function StatTile({
   context,
   tone = 'violet',
   to,
+  search,
   children,
   className,
 }: StatTileProps) {
@@ -74,7 +77,7 @@ export function StatTile({
     className,
   )
   return to ? (
-    <Link to={to} className={classes}>
+    <Link to={to} search={search ?? {}} className={classes}>
       {body}
     </Link>
   ) : (

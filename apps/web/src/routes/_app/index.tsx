@@ -3,14 +3,19 @@
 //   hotel as a row that opens that hotel's Home, and what needs attention across the group.
 // - One hotel (design: GMHome): that role's figures and first actions, the hotel itself, and what
 //   needs attention there.
-// Figures come from modules that ship from Stage 1, so their tiles say which module brings them.
+// Front desk and the people who run a hotel see real figures from one summary endpoint per role, and
+// the owner's group view the group's figures and the exceptions strip (spec: docs/specs/stage-1-home-figures.md). Other
+// roles' figures come with their modules, so their tiles say which module brings them.
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
+import { RESERVATION_READERS } from '@vento/shared'
 import { Building2, Layers } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { attentionItems, NeedsAttention } from '@/components/home/attention'
+import { ExceptionsStrip } from '@/components/home/exceptions-strip'
 import { FigureTile } from '@/components/home/figure-tile'
 import { HotelCard, HotelsBoard } from '@/components/home/hotels'
+import { DeskFigures, GroupFigures, HotelFigures } from '@/components/home/live-figures'
 import { QuickActions } from '@/components/home/quick-actions'
 import { type Figure, groupFigures, roleFocus } from '@/components/home/role-focus'
 import { SetupChecklist } from '@/components/home/setup-checklist'
@@ -46,6 +51,8 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 // Roles that run a hotel see its setup facts; everyone else just which hotel and its business date.
 const RUNS_HOTEL = new Set(['owner', 'group_admin', 'general_manager', 'front_desk', 'finance'])
+// The owner's group view: real group figures, then yesterday's exceptions (design: ExecHome).
+const EXCEPTIONS_STRIP = new Set(['owner', 'group_admin'])
 
 function Home() {
   const me = useMe()
@@ -59,6 +66,10 @@ function Home() {
   const group = me.data?.organization.name ?? ''
   // Team and device prompts are for people who run the setup (and not while previewing a role).
   const managesTeam = me.can('setup.manage') && summary.data?.members != null
+  // Real figures need the front desk module and reservation read; the server checks it again.
+  const readsDay = me.has('front_desk') && RESERVATION_READERS.some((p) => me.can(p))
+  const showStrip =
+    !!role && EXCEPTIONS_STRIP.has(role) && me.has('front_desk') && me.can('leakage.view')
   const groupView = allHotels
   const viewName = groupView ? 'All hotels' : current?.name
   usePageTitle(viewName ? `Home · ${viewName}` : 'Home')
@@ -116,7 +127,14 @@ function Home() {
           title={title}
           subtitle={[group, plural(properties.length, 'hotel')].filter(Boolean).join(' · ')}
         />
-        <Figures heading="Across the group" figures={role ? groupFigures(role) : []} />
+        {showStrip ? (
+          <>
+            <GroupFigures heading="Across the group" />
+            <ExceptionsStrip />
+          </>
+        ) : (
+          <Figures heading="Across the group" figures={role ? groupFigures(role) : []} />
+        )}
         <Columns
           // The hotels come first on phones: picking one is the group view's main job.
           mainFirst
@@ -165,7 +183,13 @@ function Home() {
         }
       />
       {focus && current ? (
-        <Figures heading={focus.today(current.name)} figures={focus.figures} />
+        focus.live === 'desk' && readsDay ? (
+          <DeskFigures heading={focus.today(current.name)} propertyId={current.id} />
+        ) : focus.live === 'hotel' && readsDay ? (
+          <HotelFigures heading={focus.today(current.name)} propertyId={current.id} />
+        ) : (
+          <Figures heading={focus.today(current.name)} figures={focus.figures} />
+        )
       ) : null}
       <Columns
         main={

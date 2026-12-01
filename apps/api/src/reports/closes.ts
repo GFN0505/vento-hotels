@@ -30,7 +30,7 @@ import {
   table,
 } from './context.ts'
 
-type Close = {
+export type Close = {
   businessDate: string
   closedAt: Date
   closedByName: string
@@ -40,7 +40,7 @@ type Close = {
 const D = dec
 const naira = (amount: string) => formatMoney({ amount, currency: 'NGN' })
 
-async function closesIn(
+export async function closesIn(
   db: Reader,
   organizationId: string,
   hotel: BookingHotel,
@@ -88,8 +88,8 @@ export const methodLabel = (method: string) =>
 const departmentLabel = (department: string) =>
   DEPARTMENT_LABELS[department as Department] ?? 'Other'
 
-// What a set of closes adds up to.
-function sumCloses(list: readonly Close[]) {
+// What a set of closes adds up to (also Home's group figures, across hotels).
+export function sumCloses(list: readonly Close[]) {
   const sum = {
     available: 0,
     occupied: 0,
@@ -165,10 +165,10 @@ function sumCloses(list: readonly Close[]) {
 
 type Sum = ReturnType<typeof sumCloses>
 
-const occupancy = (s: Sum) =>
+export const occupancy = (s: Sum) =>
   s.available ? D(String(s.occupied)).div(s.available).times(100).toFixed(1) : '0.0'
-const adr = (s: Sum) => (s.occupied ? toAmount(s.roomNights.div(s.occupied)) : '0.00')
-const revpar = (s: Sum) => (s.available ? toAmount(s.roomNights.div(s.available)) : '0.00')
+export const adr = (s: Sum) => (s.occupied ? toAmount(s.roomNights.div(s.occupied)) : '0.00')
+export const revpar = (s: Sum) => (s.available ? toAmount(s.roomNights.div(s.available)) : '0.00')
 const dept = (s: Sum, label: string) => toAmount(s.departments.get(label) ?? D('0'))
 const otherRevenue = (s: Sum) =>
   toAmount(

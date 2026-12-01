@@ -44,3 +44,4 @@ A spec that is dropped is deleted, with the reason in the commit message.
 | [Guest register and core reports](stage-1-reports.md) | 1 | Executive Analytics | night-audit, owner-morning, front-desk-morning | built |
 | [Owner's daily report and leakage view](stage-1-owner-report.md) | 1 | Executive Analytics | owner-morning, night-audit | built |
 | [Data import](stage-1-data-import.md) | 1 | Platform | going-live | built |
+| [Home figures (front desk, GM, owner's exceptions)](stage-1-home-figures.md) | 1 | Executive Analytics | front-desk-morning, owner-morning | built |
