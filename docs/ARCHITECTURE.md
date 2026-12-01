@@ -103,6 +103,11 @@ apps/
                              pre-go-live business date (follow-calendar.ts), the page's reads and
                              Earlier closes (read.ts), the A4 night audit summary (print.tsx), and
                              `requireNotClosing`, the guard desk services call while a run is open
+      reports/               reports (Stage 1 brick 15): the readers, hotel and dates every report checks and the
+                             generic view's builders (context.ts), the reports that read only day closes (closes.ts:
+                             flash, revenue, tax summary), arrivals / departures / in house (stays.ts), the guest
+                             register and its recorded export (register.ts), no-shows and discounts (control.ts),
+                             shifts, deposits held and city ledger ageing (money.ts), reports.get (service.ts)
       reservations/          availability and new reservations (Stage 1 brick 4): the inventory locks and
                              their order (locks.ts), the booking service bookInTx (book.ts), pricing a stay
                              (pricing.ts: discount, tax lines per night, deposit, cancellation, the hash),

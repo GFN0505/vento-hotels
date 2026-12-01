@@ -84,6 +84,8 @@ import * as firstRate from './rates/first-rate.ts'
 import * as planReads from './rates/plan-reads.ts'
 import * as planWrites from './rates/plan-writes.ts'
 import * as rateDates from './rates/rate-dates.ts'
+import { exportRegister } from './reports/register.ts'
+import { getReport } from './reports/service.ts'
 import { assignRoom } from './reservations/assign/assign.ts'
 import { roomOptions } from './reservations/assign/options.ts'
 import { availability } from './reservations/availability.ts'
@@ -753,6 +755,14 @@ export const router = base.router({
         printClose(context.db, context.access, input),
       ),
     },
+  },
+  reports: {
+    get: inOrganization.reports.get.handler(({ context, input }) =>
+      getReport(context.db, context.access, input),
+    ),
+    exportRegister: inOrganization.reports.exportRegister.handler(({ context, input }) =>
+      exportRegister(context.db, context.access, input),
+    ),
   },
   frontDesk: {
     list: inOrganization.frontDesk.list.handler(({ context, input }) =>

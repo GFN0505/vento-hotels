@@ -36,6 +36,9 @@ export const PERMISSIONS = {
   // Needs a connection and a reason; logged (spec question 4).
   'guest.id_view': { label: "See a guest's full ID or passport number, or their ID photo" },
   'guest.id_skip': { label: 'Check in without the required ID photo' },
+  // Brick 15: the guest register on screen, and its print or download (a reason every time,
+  // recorded; ID numbers stay masked). Works in a PIN session; exporting needs a connection.
+  'guest_register.export': { label: 'View and export the guest register' },
   'stay.rate_override': { label: 'Rate override / discount on a stay', limit: 'percent' },
   'penalty.waive': { label: 'Waive cancellation / no-show penalty' },
   'room.move': { label: 'Assign or move a room (from the business date on)' },
@@ -117,6 +120,7 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
       'stay.pay_later',
       'guest.id_view',
       'guest.id_skip',
+      'guest_register.export',
       'stay.rate_override',
       'penalty.waive',
       'room.move',
@@ -234,6 +238,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'stay.pay_later': yes,
     'guest.id_view': yes,
     'guest.id_skip': yes,
+    'guest_register.export': yes,
     'stay.rate_override': upTo('50'),
     'penalty.waive': yes,
     'room.move': yes,
@@ -278,6 +283,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
   front_desk: {
     'reservation.manage': yes,
     'stay.check_in': yes,
+    'guest_register.export': yes,
     'stay.rate_override': upTo('10'),
     'room.move': yes,
     'room.status': yes,

@@ -19,6 +19,11 @@
      Kora Abuja: "Kora Abuja · 25 Nov 2026: Occupancy 73% (76 of 104) · ADR ₦142,000 · Revenue ₦14.6M · Collected ₦6.9M. No exceptions for 25 Nov 2026." Kora Ikeja GRA and Kora Port Harcourt follow the same format.
    - *Behind the scenes:* queued by each property's night audit, rendered from the frozen 25 Nov reports, sent through the `WhatsAppProvider` and by email. Available room nights exclude 503 (out of order). The day use in 304 adds to revenue but not to room nights. Delivery status logged (#43).
 
+1b. **06:59 (until brick 16) The manager's flash.**
+   - *Does:* before the daily report is sent (brick 16), Adaeze opens **Reports › Manager's flash** at Kora Victoria Island.
+   - *Sees:* 25 Nov from its day close: Occupancy 71% (85 of 119 rooms · month to date), ADR, RevPAR, total revenue; room revenue, food, drinks, other, taxes and service charge, payments received and refunds for the day and the month to date; "From night audit's close of 25 Nov 2026 · closed 01:01 by Ibrahim Musa". **Discounts** lists Chiamaka's discount with Tunde as approver, and a By staff table.
+   - *Behind the scenes:* read from the frozen day closes (decision 0036), so the flash and the owner's report always agree.
+
 2. **07:00 Open the full report.**
    - *Does:* taps the link. The app opens signed in.
    - *Sees:* #20 on mobile: the numbers first, then exceptions grouped by type, each a row: type, amount, staff, reason, approver. Calm colours: rose only for unresolved items. Right now, nothing is unresolved.

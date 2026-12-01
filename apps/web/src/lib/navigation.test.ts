@@ -28,10 +28,19 @@ describe('navigation', () => {
       'Front desk',
       'Cash',
       'Night audit',
+      'Reports',
       'Corporate accounts',
       'Guests & sales',
       'Housekeeping',
     ])
+  })
+
+  it('shows Reports to whoever can open at least one report', () => {
+    const reports = (role: Parameters<typeof visibleGroups>[0], can: (p: string) => boolean) =>
+      labels(role, allOn, can).includes('Reports')
+    expect(reports('front_desk', (p) => p === 'guest_register.export')).toBe(true)
+    expect(reports('finance', (p) => p === 'leakage.view')).toBe(true)
+    expect(reports('housekeeping_supervisor', (p) => p === 'room.status')).toBe(false)
   })
 
   it('shows Cash to whoever runs a shift or reads every shift', () => {

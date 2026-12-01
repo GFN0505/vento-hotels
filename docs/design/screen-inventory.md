@@ -48,7 +48,7 @@ Covered by round 4 of the design prompt (screens 24–29).
 | Night audit wizard | designed #15 · **built (Stage 1 brick 13)** | 1 | Front office › Night audit (`/night-audit`, ⌘K): checks with fix links (Check out or extend, Close for {name}), no-shows with Mark {n} as no-show, posting preview with the guest/company split, one Run with a confirm, progress from the server, interrupted and Resume, done with figures, Last night card, Earlier closes, the A4 night audit summary print, Pick a hotel under All hotels, phone, loading, error and offline states. Room discrepancies (Stage 2), open POS bills (Stage 3) and unsynced devices join later |
 | Room types and rooms (ongoing management) | designed #33 · **built (Stage 1 brick 1)** | 1 | Rates & channels › Rooms: room types (reorder, edit, remove, restore), rooms table with search, quick views, type and floor filters and bulk change type / remove, room and room type sheets, "Add rooms by floor" builder (OnbRooms) as the empty page and a sheet, reason dialog after go-live. Base rate column built with rate plans (brick 2); Sold on and out-of-order dates come with their bricks. Audit trail on a room (`AuditOnRoom`) built as a sheet from the room; ⌘K entries come with the search brick |
 | **Rate plans list and editor** | designed #33 · **built (Stage 1 brick 2)** | 1 | Rates & channels › Rate plans: the list (reorder, Active / Archived, corporate-only and incl. taxes badges, who follows each plan, "isn't priced on any plan" with Add to Best available), "Your first rate" (#19, OnbRate) as the empty page, and the editor as a page (own or derived prices with live preview, room types with weekday and Fri–Sat prices, meal plan and allocation, cancellation, deposit, min stay, extra adult, who can book it, prices-include-taxes under More options, Duplicate, archive / restore / delete for good, Change history). Read-only for the front desk and offline. **Guest pays per night** (#19 first-rate table and aside, #33 derived-plan preview) built with reservations (brick 4) |
-| Guest register export | designed #35 | 1 | For authorities; foreign nationals section |
+| Guest register export | designed #35 · **built (brick 15)** | 1 | For authorities; foreign nationals section. Built: Reports › Guest register, a reason before every print or download, recorded; ID numbers masked |
 
 ## 2. Booking engine & channel manager
 | Screen | Status | Stage | Notes |
@@ -139,7 +139,7 @@ Covered by round 4 of the design prompt (screens 24–29).
 | Group executive home | designed #1 · **shape built (brick 15)** | 6 | Built: the "All hotels" Home for group-wide people: figures, hotels as rows that open each hotel's Home, Needs attention across the group. Period switch, department and channel mix, pace and city ledger ageing come with their modules |
 | Owner's daily report, leakage view | designed #20 | 1 | |
 | Board pack | designed #18 | 6 | |
-| **Report viewer template** | designed #35 | 1 | One layout for all 14 catalogue reports: filters, totals, export PDF/Excel, print |
+| **Report viewer template** | designed #35 · **built (brick 15)** | 1 | One layout for all catalogue reports: filters, totals, export PDF/Excel, print. Built: Reports (catalogue grouped Front office, Money, Control) and twelve reports; room status, exceptions, POS and stock reports come with their modules |
 | KPI drill-down | partial #35 | 6 | From a stat to the records behind it |
 
 ## Compliance

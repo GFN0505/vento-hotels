@@ -40,6 +40,8 @@ import { Route as AppFolioStayIdRouteImport } from './routes/_app/folio.$stayId'
 import { Route as AppRatesIndexRouteImport } from './routes/_app/rates/index'
 import { Route as AppRatesCalendarRouteImport } from './routes/_app/rates/calendar'
 import { Route as AppRatesRoomsRouteImport } from './routes/_app/rates/rooms'
+import { Route as AppReportsIndexRouteImport } from './routes/_app/reports/index'
+import { Route as AppReportsReportRouteImport } from './routes/_app/reports/$report'
 import { Route as AppReservationsIndexRouteImport } from './routes/_app/reservations/index'
 import { Route as AppReservationsReservationIdRouteImport } from './routes/_app/reservations/$reservationId'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings/index'
@@ -209,6 +211,16 @@ const AppRatesRoomsRoute = AppRatesRoomsRouteImport.update({
   path: '/rooms',
   getParentRoute: () => AppRatesRoute,
 } as any)
+const AppReportsIndexRoute = AppReportsIndexRouteImport.update({
+  id: '/reports/',
+  path: '/reports/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppReportsReportRoute = AppReportsReportRouteImport.update({
+  id: '/reports/$report',
+  path: '/reports/$report',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppReservationsIndexRoute = AppReservationsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -309,6 +321,7 @@ export interface FileRoutesByFullPath {
   '/folio/$stayId': typeof AppFolioStayIdRoute
   '/rates/calendar': typeof AppRatesCalendarRoute
   '/rates/rooms': typeof AppRatesRoomsRoute
+  '/reports/$report': typeof AppReportsReportRoute
   '/reservations/$reservationId': typeof AppReservationsReservationIdRoute
   '/settings/companies': typeof AppSettingsCompaniesRoute
   '/settings/devices': typeof AppSettingsDevicesRoute
@@ -321,6 +334,7 @@ export interface FileRoutesByFullPath {
   '/cash/': typeof AppCashIndexRoute
   '/corporate/': typeof AppCorporateIndexRoute
   '/rates/': typeof AppRatesIndexRoute
+  '/reports/': typeof AppReportsIndexRoute
   '/reservations/': typeof AppReservationsIndexRoute
   '/settings/': typeof AppSettingsIndexRoute
   '/rates/plans/$planId': typeof AppRatesPlansPlanIdRoute
@@ -350,6 +364,7 @@ export interface FileRoutesByTo {
   '/folio/$stayId': typeof AppFolioStayIdRoute
   '/rates/calendar': typeof AppRatesCalendarRoute
   '/rates/rooms': typeof AppRatesRoomsRoute
+  '/reports/$report': typeof AppReportsReportRoute
   '/reservations/$reservationId': typeof AppReservationsReservationIdRoute
   '/settings/companies': typeof AppSettingsCompaniesRoute
   '/settings/devices': typeof AppSettingsDevicesRoute
@@ -362,6 +377,7 @@ export interface FileRoutesByTo {
   '/cash': typeof AppCashIndexRoute
   '/corporate': typeof AppCorporateIndexRoute
   '/rates': typeof AppRatesIndexRoute
+  '/reports': typeof AppReportsIndexRoute
   '/reservations': typeof AppReservationsIndexRoute
   '/settings': typeof AppSettingsIndexRoute
   '/rates/plans/$planId': typeof AppRatesPlansPlanIdRoute
@@ -398,6 +414,7 @@ export interface FileRoutesById {
   '/_app/folio/$stayId': typeof AppFolioStayIdRoute
   '/_app/rates/calendar': typeof AppRatesCalendarRoute
   '/_app/rates/rooms': typeof AppRatesRoomsRoute
+  '/_app/reports/$report': typeof AppReportsReportRoute
   '/_app/reservations/$reservationId': typeof AppReservationsReservationIdRoute
   '/_app/settings/companies': typeof AppSettingsCompaniesRoute
   '/_app/settings/devices': typeof AppSettingsDevicesRoute
@@ -410,6 +427,7 @@ export interface FileRoutesById {
   '/_app/cash/': typeof AppCashIndexRoute
   '/_app/corporate/': typeof AppCorporateIndexRoute
   '/_app/rates/': typeof AppRatesIndexRoute
+  '/_app/reports/': typeof AppReportsIndexRoute
   '/_app/reservations/': typeof AppReservationsIndexRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
   '/_app/rates/plans/$planId': typeof AppRatesPlansPlanIdRoute
@@ -446,6 +464,7 @@ export interface FileRouteTypes {
     | '/folio/$stayId'
     | '/rates/calendar'
     | '/rates/rooms'
+    | '/reports/$report'
     | '/reservations/$reservationId'
     | '/settings/companies'
     | '/settings/devices'
@@ -458,6 +477,7 @@ export interface FileRouteTypes {
     | '/cash/'
     | '/corporate/'
     | '/rates/'
+    | '/reports/'
     | '/reservations/'
     | '/settings/'
     | '/rates/plans/$planId'
@@ -487,6 +507,7 @@ export interface FileRouteTypes {
     | '/folio/$stayId'
     | '/rates/calendar'
     | '/rates/rooms'
+    | '/reports/$report'
     | '/reservations/$reservationId'
     | '/settings/companies'
     | '/settings/devices'
@@ -499,6 +520,7 @@ export interface FileRouteTypes {
     | '/cash'
     | '/corporate'
     | '/rates'
+    | '/reports'
     | '/reservations'
     | '/settings'
     | '/rates/plans/$planId'
@@ -534,6 +556,7 @@ export interface FileRouteTypes {
     | '/_app/folio/$stayId'
     | '/_app/rates/calendar'
     | '/_app/rates/rooms'
+    | '/_app/reports/$report'
     | '/_app/reservations/$reservationId'
     | '/_app/settings/companies'
     | '/_app/settings/devices'
@@ -546,6 +569,7 @@ export interface FileRouteTypes {
     | '/_app/cash/'
     | '/_app/corporate/'
     | '/_app/rates/'
+    | '/_app/reports/'
     | '/_app/reservations/'
     | '/_app/settings/'
     | '/_app/rates/plans/$planId'
@@ -783,6 +807,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppRatesRoomsRouteImport
       parentRoute: typeof AppRatesRoute
     }
+    '/_app/reports/': {
+      id: '/_app/reports/'
+      path: '/reports'
+      fullPath: '/reports/'
+      preLoaderRoute: typeof AppReportsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/reports/$report': {
+      id: '/_app/reports/$report'
+      path: '/reports/$report'
+      fullPath: '/reports/$report'
+      preLoaderRoute: typeof AppReportsReportRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/reservations/': {
       id: '/_app/reservations/'
       path: '/'
@@ -995,6 +1033,8 @@ interface AppRouteChildren {
   AppWalkInRoute: typeof AppWalkInRoute
   AppIndexRoute: typeof AppIndexRoute
   AppFolioStayIdRoute: typeof AppFolioStayIdRoute
+  AppReportsReportRoute: typeof AppReportsReportRoute
+  AppReportsIndexRoute: typeof AppReportsIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -1011,6 +1051,8 @@ const AppRouteChildren: AppRouteChildren = {
   AppWalkInRoute: AppWalkInRoute,
   AppIndexRoute: AppIndexRoute,
   AppFolioStayIdRoute: AppFolioStayIdRoute,
+  AppReportsReportRoute: AppReportsReportRoute,
+  AppReportsIndexRoute: AppReportsIndexRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

@@ -652,6 +652,31 @@ for (const theme of ['light', 'dark'] as const) {
       await context.close()
     })
 
+    test("reports: the catalogue, the manager's flash, the guest register and its export dialog have no accessibility problems", async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(120_000)
+      const domain = seedDemoGroup(
+        `a11y-reports-${theme}-${testInfo.project.name}`,
+        'Demo-pass-42!',
+      )
+      await signIn(page, `tunde@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/reports')
+      await page.getByRole('link', { name: /^Manager's flash/ }).waitFor()
+      await expectAccessible(page)
+      await page.goto('/reports/flash')
+      await page.getByText(/^From night audit's close of /).waitFor()
+      await expectAccessible(page)
+      await page.goto('/reports/register')
+      await page.getByText('Foreign nationals', { exact: true }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: /^Print or PDF/ }).click()
+      await page.getByRole('dialog', { name: 'Export the guest register' }).waitFor()
+      await expectAccessible(page)
+    })
+
     test('groups: a group with its rooming list, Add names with a pasted list, the master folio and New group booking have no accessibility problems', async ({
       page,
     }, testInfo) => {
