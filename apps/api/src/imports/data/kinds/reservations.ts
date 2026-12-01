@@ -438,7 +438,14 @@ export const reservationsKind: Kind<ReservationRow> = {
       .update(reservations)
       .set({ sourceReference: row.reference })
       .where(eq(reservations.id, booked.id))
-      .returning({ guestId: reservations.guestId })
+      .returning({ guestId: reservations.guestId, quotedTotal: reservations.quotedTotal })
+    // A deposit above what the stay costs is a typo, not a deposit (it would become cover and a
+    // refund owed): the row is refused and its booking rolled back with its savepoint.
+    if (row.deposit && made && dec(row.deposit.amount).greaterThan(made.quotedTotal)) {
+      throw new ORPCError('BAD_REQUEST', {
+        message: `Deposit ${formatMoney({ amount: row.deposit.amount, currency: 'NGN' })} is more than the stay's ${formatMoney({ amount: made.quotedTotal, currency: 'NGN' })}. Check the amount.`,
+      })
+    }
     const created: { kind: string; id: string }[] = [{ kind: 'reservation', id: booked.id }]
     if (!existing && made) created.push({ kind: 'guest', id: made.guestId })
     if (row.deposit) {

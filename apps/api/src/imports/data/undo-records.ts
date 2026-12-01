@@ -38,6 +38,7 @@ async function assessRoom(c: UndoContext, id: string): Promise<Assessed> {
   const [room] = await c.tx.select().from(rooms).where(eq(rooms.id, id))
   if (!room) return { keep: null }
   if (await hasHistory(c.tx, id)) return { keep: `Room ${room.number} has a stay` }
+  if (room.updatedAt > c.appliedAt) return { keep: `Room ${room.number} was changed since` }
   return { keep: null }
 }
 
@@ -57,6 +58,7 @@ async function assessGuest(c: UndoContext, id: string): Promise<Assessed> {
   const [guest] = await c.tx.select().from(guests).where(eq(guests.id, id))
   if (!guest) return { keep: null }
   if (await guestInUse(c.tx, id)) return { keep: `${guestName(guest)} has a booking` }
+  if (guest.updatedAt > c.appliedAt) return { keep: `${guestName(guest)} was changed since` }
   return { keep: null }
 }
 
@@ -269,6 +271,8 @@ async function reverseDeposit(c: UndoContext, paymentId: string, reservationNumb
     .select()
     .from(folioPostings)
     .where(eq(folioPostings.paymentId, paymentId))
+  // Payments and postings move together: a deposit without its posting fails the undo whole.
+  if (!posting) throw new Error(`deposit ${payment.id} has no posting`)
   const id = newId()
   await c.tx.insert(payments).values({
     id,
@@ -292,13 +296,11 @@ async function reverseDeposit(c: UndoContext, paymentId: string, reservationNumb
     businessDate: c.hotel.businessDate,
     occurredAt: new Date(),
   })
-  if (posting) {
-    await writeReversal(c.tx, c.access, at(c), posting, {
-      kind: 'void',
-      reason: why(c),
-      paymentId: id,
-    })
-  }
+  await writeReversal(c.tx, c.access, at(c), posting, {
+    kind: 'void',
+    reason: why(c),
+    paymentId: id,
+  })
   await recordAudit(c.tx, c.access, {
     action: 'payment.reversed',
     entityType: 'folio',

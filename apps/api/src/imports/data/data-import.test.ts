@@ -136,6 +136,41 @@ describe.skipIf(!url)('data import', { timeout: 180_000 }, () => {
     expect(left).toHaveLength(0)
   })
 
+  it('refuses a row that fails in its own way and imports the rest', async () => {
+    const job = await upload(
+      k.gm,
+      'rooms',
+      file('rooms', [
+        { number: '961', roomType: 'DLK', floor: '9' },
+        { number: '962', roomType: 'DLK', floor: '9' },
+      ]),
+    )
+    // A value the database refuses where the service expects none (a floor past smallint).
+    await t.db.execute(
+      sql`update import_rows set normalized = jsonb_set(normalized, '{floor}', '99999'::jsonb)
+          where job_id = ${job.data.id}::uuid and row_number = 2`,
+    )
+    const done = await apply(k.gm, job.data.id)
+    expect(done.status).toBe(200)
+    expect(done.data.counts).toMatchObject({ applied: 1, conflicts: 1 })
+    expect(done.data.conflicts[0]).toEqual({
+      row: 2,
+      message: "This row couldn't be imported. Check it, then import it on its own.",
+    })
+  })
+
+  it('keeps a guest edited since the import when undoing', async () => {
+    const done = await imported(k.gm, 'guests', [
+      { firstName: 'Edited', lastName: 'Later', email: 'edited.later@example.com' },
+    ])
+    await t.db.execute(
+      sql`update guests set title = 'Dr', updated_at = now() + interval '1 second' where email = 'edited.later@example.com'`,
+    )
+    const undone = await undo(k.gm, done.id)
+    expect(undone.data.undo).toMatchObject({ removed: 0 })
+    expect(undone.data.undo?.kept[0]?.message).toBe('Edited Later was changed since')
+  })
+
   it('flags guests already in Vento by phone or email, never changing them', async () => {
     const first = await imported(k.gm, 'guests', [
       { firstName: 'Daniel', lastName: 'Mensah', phone: '+233 24 555 0123', nationality: 'gh' },
@@ -352,6 +387,20 @@ describe.skipIf(!url)('data import', { timeout: 180_000 }, () => {
       // The same file again: already imported.
       const again = await upload(k.gm, 'reservations', file('reservations', [row(1)]))
       expect(again.data.duplicates[0]?.message).toMatch(/^Already imported as /)
+    })
+
+    it('refuses a deposit above what the stay costs', async () => {
+      const day = addDays(DAY, 60)
+      const done = await imported(k.gm, 'reservations', [
+        row(25, {
+          arrival: day,
+          departure: addDays(day, 1),
+          deposit: '5,000,000',
+          depositDate: DAY,
+        }),
+      ])
+      expect(done.counts).toMatchObject({ applied: 0, conflicts: 1 })
+      expect(done.conflicts[0]?.message).toMatch(/^Deposit ₦5,000,000\.00 is more than the stay's /)
     })
 
     it('makes a row the desk sold meanwhile a conflict, never an overbooking', async () => {

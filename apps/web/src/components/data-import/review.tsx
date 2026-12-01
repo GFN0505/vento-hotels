@@ -180,7 +180,10 @@ function Preview({ job, onChange, onDone }: Props) {
                   style={{ width: `${Math.max(4, percent)}%` }}
                 />
               </div>
-              <span className="text-sm text-text-3">Importing… you can leave this page.</span>
+              <span className="text-sm text-text-3">
+                Importing… Keep this page open until it finishes. If it stops, press Import again:
+                rows already imported are skipped.
+              </span>
             </div>
           ) : null}
           <Button
