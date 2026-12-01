@@ -133,7 +133,8 @@ export async function runNightAudit(
 }
 
 // Brick 16: the owner's daily report, once the day close has committed. Queued only: a report
-// problem never touches the close (without a queue, as in tests, nothing is sent).
+// problem never touches the close (without a queue, as in tests, nothing is sent). If queueing
+// fails, the owner_report.sweep job finds the close unsent and queues it.
 async function queueOwnerReport(deps: AuditDeps, dayCloseId: string) {
   await deps.queue
     ?.send('owner_report.send', { dayCloseId })

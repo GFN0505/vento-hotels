@@ -97,7 +97,7 @@ Not listed: Undo within 8 seconds, imports' undo, automatic set asides and settl
 ## Behind the scenes
 - **Folio postings / ledger:** nothing posted.
 - **Night audit:** after the run completes (`roll` commits), `owner_report.send` is queued with the day close. Its failure never affects the close.
-- **Jobs:** `owner_report.send` `{ dayCloseId }`: retried 3 times from 30 s. Under a row lock on the day close it checks `owner_report.sent`, builds the report, queues one `email.send` per recipient and records `owner_report.sent`, in one transaction.
+- **Jobs:** `owner_report.send` `{ dayCloseId }`: retried 3 times from 30 s. Under a row lock on the day close it checks `owner_report.sent`, builds the report and records `owner_report.sent`; after that commits it queues one `email.send` per recipient (at most once each). `owner_report.sweep` every 15 minutes queues any day close of the last two days with no report recorded, in case the audit couldn't queue it. Without a web address configured the email says "Open Leakage in Vento" instead of a link.
 - **Notifications:** email through `EmailProvider`. WhatsApp sits behind a new `WhatsAppProvider` with no provider (`NoWhatsAppProvider`): nothing is sent until one is chosen.
 - **Code:** `apps/api/src/owner-report/` (`exceptions.ts` reads and words the events, `figures.ts` reads the day close, `read.ts` the page, `send.ts` the job and email text); contract `packages/shared/src/contracts/owner-report.ts`. Web: `routes/_app/leakage.tsx`, `components/leakage/`. WhatsApp: `providers/whatsapp.ts` (`NoWhatsAppProvider`); the email opens with the one-line WhatsApp summary meanwhile. An index on `audit_events (organization_id, property_id, business_date)` for the date read.
 

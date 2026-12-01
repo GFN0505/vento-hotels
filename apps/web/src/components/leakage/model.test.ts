@@ -44,7 +44,7 @@ describe('leakage words', () => {
   })
 
   it('shows variances as short or over, never as missing money', () => {
-    expect(amountOf(item({ amount: '1000.00', sign: 'short' }))).toBe('−₦1,000.00 short')
+    expect(amountOf(item({ amount: '1000.00', sign: 'short' }))).toBe('₦1,000.00 short')
     expect(amountOf(item({ amount: '500.00', sign: 'over' }))).toBe('₦500.00 over')
     expect(amountOf(item({ amount: '8000.00' }))).toBe('₦8,000.00')
     expect(amountOf(item({}))).toBeNull()

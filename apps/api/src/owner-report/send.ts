@@ -4,7 +4,7 @@
 // second job sends nothing more. WhatsApp waits behind its provider (providers/whatsapp.ts) until one
 // is chosen and members have numbers; its one-line summary opens the email meanwhile.
 import { compactNaira, formatMoney, formatRateDate, type OwnerReport } from '@vento/shared'
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 import { recordSystemAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { members, users } from '../db/schema/auth.ts'
@@ -91,10 +91,11 @@ export function summaryOf(report: OwnerReport): string {
 
 // The email body: the numbers, then every exception by type with names and amounts, then the link.
 // Plain text: readable on any phone, and nothing in it an email client can hide.
-export function textOf(report: OwnerReport, link: string): string {
+export function textOf(report: OwnerReport, link: string | null): string {
   const f = report.figures
   const date = report.date ? formatRateDate(report.date) : ''
-  if (!f || !report.close) return `${report.hotel.name} · ${date}\n\nOpen the report: ${link}`
+  const open = link ? `Open the full report: ${link}` : 'Open Leakage in Vento for the full report.'
+  if (!f || !report.close) return `${report.hotel.name} · ${date}\n\n${open}`
   const lines = [
     summaryOf(report),
     '',
@@ -138,7 +139,7 @@ export function textOf(report: OwnerReport, link: string): string {
   }).format(new Date(report.close.closedAt))
   lines.push(
     '',
-    `Open the full report: ${link}`,
+    open,
     '',
     `Sent by Vento after night audit closed ${date} at ${closedAt} (${report.close.closedByName}).`,
   )
@@ -148,11 +149,14 @@ export function textOf(report: OwnerReport, link: string): string {
 export const reportLink = (webOrigin: string, propertyId: string, date: string) =>
   `${webOrigin}/leakage?hotel=${propertyId}&date=${date}`
 
+// Records `owner_report.sent` and builds the message under the day close's lock, then sends after
+// the commit: a retry, a second job or the sweep finds it recorded and sends nothing more (at most
+// once per recipient; each email is then retried by its own email.send job).
 export async function sendOwnerReport(
   deps: OwnerReportDeps,
   dayCloseId: string,
 ): Promise<{ sent: number } | null> {
-  return deps.db.transaction(async (tx) => {
+  const prepared = await deps.db.transaction(async (tx) => {
     const [close] = await tx
       .select({
         id: dayCloses.id,
@@ -182,19 +186,27 @@ export async function sendOwnerReport(
       close.propertyId,
       deps.allFeatures,
     )
+    // Every recipient passed the same check (leakage.view at this hotel), so one report built with
+    // the first one's access is what each of them could read. Build per person if that changes.
     const first = recipients[0]
+    let message: { subject: string; text: string } | null = null
     let exceptions = 0
     if (first) {
       const hotel = await readBookingHotel(tx, first.access, close.propertyId)
       const report = await buildOwnerReport(tx, first.access, hotel, close.businessDate)
       exceptions = report.exceptions
-      const message = {
+      message = {
         subject: subjectOf(report),
-        text: textOf(report, reportLink(deps.webOrigin, close.propertyId, close.businessDate)),
+        text: textOf(
+          report,
+          deps.webOrigin ? reportLink(deps.webOrigin, close.propertyId, close.businessDate) : null,
+        ),
       }
-      for (const person of recipients) {
-        await deps.email.send({ to: person.email, ...message })
-      }
+    } else {
+      logger.warn(
+        { organizationId: close.organizationId, propertyId: close.propertyId },
+        "Owner's daily report has no recipients",
+      )
     }
     await recordSystemAudit(
       tx,
@@ -210,14 +222,34 @@ export async function sendOwnerReport(
       },
       'Vento',
     )
-    logger.info(
-      {
-        organizationId: close.organizationId,
-        propertyId: close.propertyId,
-        sent: recipients.length,
-      },
-      "Owner's daily report sent",
-    )
-    return { sent: recipients.length }
+    return { close, message, to: recipients.map((r) => r.email) }
   })
+  if (!prepared) return null
+  const { close, message, to } = prepared
+  if (message) {
+    for (const email of to) await deps.email.send({ to: email, ...message })
+  }
+  logger.info(
+    { organizationId: close.organizationId, propertyId: close.propertyId, sent: to.length },
+    "Owner's daily report sent",
+  )
+  return { sent: to.length }
+}
+
+// Day closes of the last two days whose report was never recorded (the job couldn't be queued
+// after the close, or it failed every retry). The sweep queues them again.
+export async function unsentCloses(db: Pick<Database, 'execute'>): Promise<string[]> {
+  const result = await db.execute<{ id: string }>(sql`
+    select dc.id from day_closes dc
+    where dc.closed_at > now() - interval '2 days'
+      and dc.closed_at < now() - interval '10 minutes'
+      and not exists (
+        select 1 from audit_events e
+        where e.organization_id = dc.organization_id and e.entity_type = 'day_close'
+          and e.entity_id = dc.id and e.action = 'owner_report.sent'
+      )
+    order by dc.closed_at
+    limit 100
+  `)
+  return result.rows.map((r) => r.id)
 }

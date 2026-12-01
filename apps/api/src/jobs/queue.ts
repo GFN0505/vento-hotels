@@ -13,7 +13,7 @@ import { followCalendar } from '../night-audit/follow-calendar.ts'
 import { runNightAudit } from '../night-audit/job.ts'
 import { reportError } from '../observability/errors.ts'
 import { logger } from '../observability/log.ts'
-import { sendOwnerReport } from '../owner-report/send.ts'
+import { sendOwnerReport, unsentCloses } from '../owner-report/send.ts'
 import { sweepRequests } from '../paystack/checks.ts'
 import type { PaymentSettings, PaystackDeps } from '../paystack/context.ts'
 import { processEvent, RetryLater } from '../paystack/events.ts'
@@ -38,6 +38,7 @@ export const JOB_DATA = {
   'night_audit.followCalendar': z.object({}),
   // Brick 16: the owner's daily report for one day close, emailed once.
   'owner_report.send': z.object({ dayCloseId: z.uuid() }),
+  'owner_report.sweep': z.object({}),
 } as const
 
 export type JobName = keyof typeof JOB_DATA
@@ -103,6 +104,8 @@ const QUEUES: Record<JobName, Parameters<PgBoss['createQueue']>[1]> = {
     expireInSeconds: 5 * 60,
     deleteAfterSeconds: 7 * 24 * 60 * 60,
   },
+  // Every 15 minutes: queues a report for any recent close that has none recorded.
+  'owner_report.sweep': { retryLimit: 0, expireInSeconds: 60, deleteAfterSeconds: 60 * 60 },
 }
 
 const HEARTBEAT_EVERY = '* * * * *'
@@ -116,6 +119,8 @@ const PAYSTACK_CHECK_EVERY = '* * * * *'
 const PAYSTACK_SETTLEMENTS_AT = '0 5 * * *'
 // Hotels not yet live follow the calendar at 06:00 local time (decision 0036).
 const FOLLOW_CALENDAR_EVERY = '*/15 * * * *'
+// Brick 16: a report the night audit couldn't queue still goes out.
+const OWNER_REPORT_SWEEP_EVERY = '*/15 * * * *'
 
 export type Jobs = {
   queue: JobQueue
@@ -226,6 +231,12 @@ export async function startJobs(options: {
       const { dayCloseId } = JOB_DATA['owner_report.send'].parse(job.data)
       await sendOwnerReport(reportDeps, dayCloseId)
     })
+    await boss.work('owner_report.sweep', async () => {
+      for (const dayCloseId of await unsentCloses(db)) {
+        await queue.send('owner_report.send', { dayCloseId })
+      }
+    })
+    await boss.schedule('owner_report.sweep', OWNER_REPORT_SWEEP_EVERY)
   }
   if (db && options.payments) {
     const deps: PaystackDeps = {

@@ -33,7 +33,7 @@ export function ReportBody({ report }: { report: OwnerReport }) {
         />
         <StatTile
           icon={Banknote}
-          tone="amber"
+          tone="slate"
           label="Revenue"
           value={naira(f.revenueNet)}
           context="Before taxes"

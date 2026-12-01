@@ -34,11 +34,11 @@ export function metaOf(item: ExceptionItem): string {
     .join(' · ')
 }
 
-// "₦8,000.00", "−₦1,000.00 short", "₦500.00 over"
+// "₦8,000.00", "₦1,000.00 short", "₦500.00 over" (ux-writing: variances are neutral)
 export function amountOf(item: ExceptionItem): string | null {
   if (!item.amount) return null
   const money = formatMoney({ amount: item.amount, currency: item.currency })
-  if (item.sign === 'short') return `−${money} short`
+  if (item.sign === 'short') return `${money} short`
   if (item.sign === 'over') return `${money} over`
   return money
 }

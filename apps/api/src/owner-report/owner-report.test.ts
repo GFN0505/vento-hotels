@@ -13,7 +13,7 @@ import { rpc } from '../reservations/change/testing.ts'
 import { DAY } from '../reservations/testing.ts'
 import { limitTo, type Person, person } from '../tenancy/testing.ts'
 import { createTestApp } from '../test/harness.ts'
-import { sendOwnerReport, summaryOf } from './send.ts'
+import { sendOwnerReport, summaryOf, textOf, unsentCloses } from './send.ts'
 
 const url = process.env.TEST_DATABASE_URL
 
@@ -155,6 +155,8 @@ describe.skipIf(!url)("owner's daily report", () => {
       .from(auditEvents)
       .where(and(eq(auditEvents.entityId, closeId), eq(auditEvents.action, 'owner_report.sent')))
     expect(recorded).toHaveLength(1)
+    // The sweep only picks closes with no report recorded.
+    expect(await unsentCloses(t.db)).not.toContain(closeId)
   })
 
   it('writes the one-line summary with counts and names, or says there were none', async () => {
@@ -162,6 +164,8 @@ describe.skipIf(!url)("owner's daily report", () => {
     expect(summaryOf(r)).toMatch(
       /Exceptions \(3\): 1 void \(Tunde Bello\) · 1 pay later \(Tunde Bello\) · 1 setup changed \(Kunle Ade\)/,
     )
+    // Without a web address the email points to Leakage instead of a broken link.
+    expect(textOf(r, null)).toContain('Open Leakage in Vento for the full report.')
     expect(summaryOf({ ...r, groups: [], exceptions: 0 })).toMatch(
       /No exceptions for \d+ \w+ \d{4}\.$/,
     )

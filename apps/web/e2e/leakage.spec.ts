@@ -39,7 +39,7 @@ test("reads last night's report at Kora Victoria Island, with names and reasons"
   await expect(page.getByText(/Kola Bankole · 15% off/)).toBeVisible()
   await expect(page.getByText(/^Sade Bakare · Reason: Long stay/)).toBeVisible()
   await expect(page.getByRole('heading', { level: 3, name: 'Cash variances' })).toBeVisible()
-  await expect(page.getByText(/^−₦2,500\.00 short$|^₦2,500\.00 over$/).first()).toBeVisible()
+  await expect(page.getByText(/^₦2,500\.00 (short|over)$/).first()).toBeVisible()
   const body = (await page.locator('main').textContent())?.toLowerCase() ?? ''
   for (const word of ['fraud', 'suspicious', 'theft', 'caught']) expect(body).not.toContain(word)
 

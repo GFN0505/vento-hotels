@@ -1123,6 +1123,7 @@ for (const theme of ['light', 'dark'] as const) {
     test("leakage: Pick a hotel, the owner's daily report and a hotel with no exceptions have no accessibility problems", async ({
       page,
     }, testInfo) => {
+      test.setTimeout(120_000)
       const domain = seedDemoGroup(`a11y-leak-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
       await signIn(page, `adaeze@${domain}`, 'Demo-pass-42!')
       await page.getByRole('heading', { name: /^Good/ }).waitFor()

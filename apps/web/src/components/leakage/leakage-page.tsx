@@ -13,11 +13,16 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { PageHeader } from '@/components/ui/page-header'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { orpc } from '@/lib/api'
-import { problemMessage } from '@/lib/errors'
+import { cn } from '@/lib/cn'
+import { errorCode, problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
 import { offlineSince, useOnline } from '@/offline/connection'
 import { clock, longDate, noReportOf, plural, subtitleOf } from './model'
 import { ReportBody, ReportSkeleton } from './report-body'
+
+// A hotel no longer within reach, or the permission taken away: say so, not "try again".
+const isAccessProblem = (error: unknown) =>
+  ['PROPERTY_NOT_FOUND', 'FORBIDDEN', 'NOT_FOUND'].includes(errorCode(error) ?? '')
 
 type Props = { date: string | undefined; onDate: (date: string | undefined) => void }
 
@@ -61,7 +66,9 @@ function HotelReport({ propertyId, date, onDate }: Props & { propertyId: string 
           ) : null
         }
         description={report ? subtitleOf(report) : "Owner's daily report"}
-        actions={report?.date ? <DateStepper report={report} onDate={onDate} /> : null}
+        actions={
+          report?.date ? <DateStepper report={report} requested={date} onDate={onDate} /> : null
+        }
       />
       {!online && report ? (
         <p className="flex items-center gap-2 rounded-md bg-am-bg px-3 py-2 text-sm text-am">
@@ -70,6 +77,15 @@ function HotelReport({ propertyId, date, onDate }: Props & { propertyId: string 
           {clock(new Date(offlineSince() ?? Date.now()).toISOString(), report.hotel.timeZone)}.
           Showing the report as loaded at{' '}
           {clock(new Date(query.dataUpdatedAt).toISOString(), report.hotel.timeZone)}.
+        </p>
+      ) : null}
+      {online && query.isError && report ? (
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md bg-surface-2 px-3 py-2 text-sm text-text-2">
+          Couldn't refresh. Showing the report as loaded at{' '}
+          {clock(new Date(query.dataUpdatedAt).toISOString(), report.hotel.timeZone)}.
+          <Button size="sm" className="max-lg:h-11" onClick={() => void query.refetch()}>
+            Try again
+          </Button>
         </p>
       ) : null}
       {query.isError && !report ? (
@@ -81,9 +97,9 @@ function HotelReport({ propertyId, date, onDate }: Props & { propertyId: string 
             </Button>
           }
         >
-          {online
-            ? "Couldn't build the report. Nothing changed. Try again."
-            : problemMessage(query.error)}
+          {!online || isAccessProblem(query.error)
+            ? problemMessage(query.error)
+            : "Couldn't build the report. Nothing changed. Try again."}
         </EmptyState>
       ) : !report ? (
         <ReportSkeleton bare />
@@ -105,15 +121,33 @@ function HotelReport({ propertyId, date, onDate }: Props & { propertyId: string 
           {noReportOf(report)}
         </EmptyState>
       ) : (
-        <ReportBody report={report} />
+        // While another day loads, the one on screen dims and says so.
+        <div
+          aria-busy={query.isPlaceholderData}
+          className={cn(
+            'flex flex-col gap-5 transition-opacity',
+            query.isPlaceholderData && 'opacity-60',
+          )}
+        >
+          <ReportBody report={report} />
+        </div>
       )}
     </div>
   )
 }
 
 // Previous and next day around the date, up to the last closed one.
-function DateStepper({ report, onDate }: { report: OwnerReport; onDate: Props['onDate'] }) {
-  const date = report.date ?? report.hotel.businessDate
+// Steps from the date asked for (the URL), not the one on screen, so quick taps never skip a day.
+function DateStepper({
+  report,
+  requested,
+  onDate,
+}: {
+  report: OwnerReport
+  requested: string | undefined
+  onDate: Props['onDate']
+}) {
+  const date = requested ?? report.date ?? report.hotel.businessDate
   const latest = report.lastClosed ?? report.hotel.businessDate
   const go = (next: string) => onDate(next === report.lastClosed ? undefined : next)
   return (

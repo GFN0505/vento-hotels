@@ -28,6 +28,8 @@ export type EventRow = {
   drawerName: string | null
 }
 
+// Folio, refund, penalty, cover and city ledger amounts are naira (DOMAIN: folios and refunds are
+// naira only); only a market-rate payment and a statement line carry their own currency.
 type Out = Pick<ExceptionItem, 'title' | 'amount' | 'sign' | 'approvedBy' | 'reason' | 'by'> & {
   currency?: ExceptionItem['currency']
   opens?: ExceptionItem['opens']

@@ -46,6 +46,7 @@ async function eventsOf(
     left join reservations r on r.organization_id = e.organization_id
       and r.property_id = ${hotel.id}::uuid and r.number = e.after->>'reservationNumber'
     left join cash_drawers d on d.organization_id = e.organization_id
+      and d.property_id = ${hotel.id}::uuid
       and d.id = case when e.after->>'drawerId' ~ '^[0-9a-f-]{36}$' then (e.after->>'drawerId')::uuid end
     where e.organization_id = ${organizationId}::uuid
       and (e.after->>'exception' is not null or e.after->>'roomCountChange' = 'true')
