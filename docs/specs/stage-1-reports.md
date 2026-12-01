@@ -1,6 +1,6 @@
 # Guest register and core reports
 
-- **Status:** draft (built for the owner's hands-on review; open questions below)
+- **Status:** built (Stage 1 brick 15; owner answered the three open questions on 1 Dec 2026, each as recommended)
 - **Stage:** 1, brick 15 in [stage-1-plan.md](stage-1-plan.md). Reads what earlier bricks recorded: night audit's day closes (13), folios, payments and Deposits held (10), cashier shifts (9, 13), the city ledger (12), no-shows, cancellations, penalties and discounts (4–6), registrations (8) and groups (14). Brick 16 (owner's daily report, leakage view) follows and reuses the same reads.
 - **Module:** Executive Analytics (reports), reading Reservations & Front Desk and Finance data.
 - **Walkthroughs:** `night-audit.md` steps 12–13 (reports after the close), `owner-morning.md` (the manager's flash), `front-desk-morning.md` (arrivals list and the guest register on request).
@@ -109,6 +109,7 @@ Room status and discrepancy (Stage 2), Exceptions (brick 16's leakage view), POS
 - An unmasked register (open question 1), emailing or scheduling reports, a native .xlsx file (Excel opens the CSV), group-wide (All hotels) totals, drill-down from a figure (Stage 6, #35 "KPI drill-down").
 
 ## Open questions
-1. **Do the authorities need full passport and ID numbers in the register?** The design says "Unmasked copies need an owner and are logged." Recommendation: keep exports masked in Stage 1; if a hotel's police or immigration contact insists on full numbers, add an owner-only unmasked print with a reason (as the ID reveal does today) in a small follow-up brick. To confirm with the lawyer (hotel guest register rules in Lagos and the NDPA 2023).
-2. **Should every register export appear on the owner's daily report?** Recommendation: no, it stays in the audit log (it's routine when the police visit), unless an unmasked copy is added later, which would be an exception.
-3. **Who can see the register?** Built as front desk, GM, owner and group admin (`guest_register.export`). Recommendation: keep finance out (they don't need guests' nationalities and IDs).
+None. Answered by the owner on 1 Dec 2026, each as recommended:
+1. **Full ID numbers in the register:** exports stay masked in Stage 1. If a hotel's police or immigration contact insists on full numbers, an owner-only unmasked print with a reason comes in a small follow-up brick, after the lawyer confirms the Lagos guest register rules and the NDPA 2023.
+2. **Register exports in the owner's daily report:** no; they stay in the audit log. An unmasked copy, if added later, would be an exception.
+3. **Who sees the register:** front desk, GM, owner and group admin (`guest_register.export`); finance stays out.

@@ -1,6 +1,6 @@
 # Owner's daily report and leakage view
 
-- **Status:** draft (built for the owner's hands-on review; open questions below)
+- **Status:** built (Stage 1 brick 16; owner answered the open questions on 1 Dec 2026, each as recommended)
 - **Stage:** 1, brick 16 in [stage-1-plan.md](stage-1-plan.md). Reads what earlier bricks recorded: night audit's day closes (13), the exception audit events of bricks 4–14, and the matching state (11, `matching.aged`). Reuses brick 15's day-close reading (`apps/api/src/reports/`). Plan note: the WhatsApp provider isn't chosen, so email first.
 - **Module:** Executive Analytics, reading Reservations & Front Desk and Finance data.
 - **Walkthroughs:** `owner-morning.md` steps 1–3 and 8, "What can go wrong" and "Who sees what"; `night-audit.md` (the report is queued when a day closes).
@@ -111,9 +111,11 @@ Not listed: Undo within 8 seconds, imports' undo, automatic set asides and settl
 - Notes, "Mark reviewed" and resolving exceptions; the 30-day leakage trends, by-staff rates and weekly chart in the design; quick turns, comps, POS voids and room discrepancies (they come with their modules); a PDF attachment; recipient and time settings (Settings › Reports); a "night audit hasn't run" message at a fixed send time; group (All hotels) totals.
 
 ## Open questions
-1. **Send time:** right after each hotel's night audit (built), or batched at a fixed morning time (e.g. 06:30) with "Night audit for 25 Nov hasn't run" for hotels not closed?
-2. **One email per hotel (built) or one for the group?** Mrs Okafor gets four emails each morning.
-3. **What does the Stage 1 report contain?** Built: the figures and the exceptions above. Quick turns, comps, POS voids and room discrepancies wait for their modules (stages 2–3).
-4. **Should finance get the email too?** Built: owners, group admins and GMs; finance reads the page.
-5. **Should opening the report be audited** (the journey's `report.viewed`)? Built: no, like brick 15's reports.
-6. **WhatsApp provider** and its approved template, before the WhatsApp message is sent.
+None blocking. Answered by the owner on 1 Dec 2026, each as recommended (as built):
+1. **Send time:** right after each hotel's night audit closes the day. No fixed morning time, so no "night audit hasn't run" message.
+2. **One email per hotel**, not one for the group.
+3. **Stage 1 contents:** the day close's figures and the exceptions listed above. Quick turns, comps, POS voids and room discrepancies join with their modules (stages 2–3).
+4. **Recipients:** owners, group admins and the hotel's GM. Finance reads the Leakage page but isn't emailed.
+5. **Opening the report isn't audited**, like brick 15's reports (the journey's `report.viewed` is dropped).
+
+Still to choose, not blocking this brick: the **WhatsApp provider** and its approved template (an open question in `docs/DOMAIN.md`); until then the report goes by email only.

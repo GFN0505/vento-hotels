@@ -137,12 +137,12 @@ Staff named in exceptions never get a notification that they were named; their m
 - Mobile layout at 375px: no horizontal scroll on the report and Leakage screens.
 
 ## Open questions
-- **One WhatsApp message per property or one for the group?** *Built (brick 16, email):* one per hotel; open question 2 of `stage-1-owner-report.md`. The ux-writing example is per property; Mrs Okafor already gets four messages, and a bigger group may want one.
-- **Send time:** right after each audit (Kora Victoria Island 01:01) or batched at a fixed morning time? *Built (brick 16):* right after each audit; open question 1 of `stage-1-owner-report.md`.
+- **One WhatsApp message per property or one for the group?** *Decided (owner, 1 Dec 2026):* one per hotel. The ux-writing example is per property; Mrs Okafor already gets four messages, and a bigger group may want one.
+- **Send time:** right after each audit (Kora Victoria Island 01:01) or batched at a fixed morning time? *Decided (owner, 1 Dec 2026):* right after each audit.
 - **Self-approved voids:** Femi rang and voided the bar bill himself. The F&B manager role needs no approver for a void after send. Should a void by the same person who rang the bill need a second person?
 - *Settled (brick 12):* **ageing basis:** buckets by issue date, and **Past terms** from the due date beside them: the 12 Oct opening balance is in 31–60 days and "15 days past terms".
 - **Notes vs resolution:** can the owner resolve an exception, or only comment? Who closes a note thread?
 - Is a **waived no-show** an exception? *Answer:* yes, "penalty waived" (Stage 1 brick 6). Is a **post-audit correction**? Neither is in DOMAIN's exception list.
 - ADR here excludes the day use from room nights but its revenue is in room revenue. Confirm whether day-use revenue counts in ADR.
 - Kora Abuja's GM and staff aren't named in the demo world.
-- Stage 1 promises the owner's daily report, but POS voids, comps, room discrepancies, city ledger ageing and group home come in stages 2–6. What does the stage 1 report contain?
+- Stage 1 promises the owner's daily report, but POS voids, comps, room discrepancies, city ledger ageing and group home come in stages 2–6. What does the stage 1 report contain? *Decided (owner, 1 Dec 2026):* the figures and the exceptions built so far; the rest join with their stages.

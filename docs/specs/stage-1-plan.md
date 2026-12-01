@@ -40,7 +40,7 @@
 - **Brick 7 (decided 2026-11-26):** minimal room status (clean or dirty, out of order with dates and reason) is in Stage 1.
 - **Brick 3 and 10:** finance or legal confirms VAT and Lagos consumption tax under the 2025 acts before the pilot; and whether foreign guests settle in USD at the desk or in NGN at a set rate.
 - **Brick 12:** Stage 1 city ledger = balances, credit limit and statements only, with invoices (and any e-invoicing) in Stage 5? And does the credit check count charges already routed to the company on open folios?
-- **Brick 16:** owner's daily report by email first, WhatsApp once a provider is chosen.
+- **Brick 16:** owner's daily report by email first, WhatsApp once a provider is chosen. *Decided 1 Dec 2026:* sent right after each hotel's night audit, one email per hotel, to owners, group admins and GMs (finance reads the page); opening it isn't audited.
 - Also needed before their bricks: is the front desk PC a shared PIN device (8); can keys be issued before a transfer is matched (10); POS terminal providers and matching method (11); the go-live business date and opening balances as-of date (13, 17); rate plan import and first legacy PMS format (17).
 
 **Demo-world conflicts to settle in the bricks that seed them:** the Okoro family (4 guests) in a 2-guest Standard Queen (brick 2/8); 25 Nov out-of-order rooms are 305 and 406 in the designs but only 503 in the walkthroughs ("85 of 119") (brick 7).
