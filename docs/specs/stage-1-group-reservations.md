@@ -1,6 +1,6 @@
 # Group reservations and rooming list
 
-- **Status:** built (Stage 1 brick 14, 2026-11-30), waiting for the owner's answers to the open questions below; built as recommended.
+- **Status:** built and approved (Stage 1 brick 14, 2026-11-30; merged in PR 51). Owner, 1 Dec 2026: the three open questions are settled as recommended (see Decisions below).
 - **Stage:** 1, brick 14 in [stage-1-plan.md](stage-1-plan.md). Depends on New reservations (4), Modify, cancel and no-show (6), Check-in (8), Folios and check-out (10), Corporate accounts (12), Night audit (13), Stay covered (13b).
 - **Module:** Reservations & Front Desk
 - **Walkthroughs:** `front-desk-morning.md` ("A wedding books ten rooms"); demo world in `docs/journeys/README.md`.
@@ -133,7 +133,10 @@ The **Ibekwe–Okoli wedding** at Kora Victoria Island, booked by Sade on D thro
 - Different dates or rate plans per room at booking; a group rate typed for the whole group (use a plan, or a discount per room through Modify).
 - Moving postings to or from the master folio.
 
+## Decisions (owner, 1 Dec 2026, as recommended)
+1. **Names need a phone or email.** A rooming-list name follows the guest rule; the desk collects contact details at check-in anyway.
+2. **Group rooms are covered first come, first served** from what the master folio holds (the same rule as a corporate account's credit), not only once the whole master folio is paid.
+3. **The master folio stays open** after the last guest leaves until someone settles it from the group page, so the organiser's late payment never holds up a guest's check-out. Night audit flagging one left open after 7 days is a later idea, not built.
+
 ## Open questions
-1. **Names without contact details.** Rooming lists often have names only. As built, every name needs a phone or email (today's guest rule). Recommendation: keep it; the desk collects one at check-in anyway. Alternative: allow a name alone until check-in.
-2. **When is a group room covered?** As built, the master folio covers rooms as they arrive, first come first served, up to what it holds (the same rule as a corporate account's credit). Recommendation: keep it. Alternative: no group room checks in until the whole master folio is paid.
-3. **When does the master folio close?** As built, it stays open after the last guest leaves until someone settles it from the group page, so a late payment from the organiser doesn't hold up the last guest's check-out. Recommendation: keep it; night audit could flag an open master folio after 7 days (later).
+None.
