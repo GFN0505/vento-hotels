@@ -6,6 +6,7 @@ import { approvalsContract } from './approvals.ts'
 import { cashContract } from './cash.ts'
 import { changesContract } from './changes.ts'
 import { corporateContract } from './corporate.ts'
+import { dataImportContract } from './data-import.ts'
 import { devicesContract } from './devices.ts'
 import { financeContract } from './finance.ts'
 import { enterMarketRateSchema, foliosContract } from './folios.ts'
@@ -58,6 +59,7 @@ export const contract = {
   ...groupsContract,
   ...reportsContract,
   ...ownerReportContract,
+  ...dataImportContract,
   fxRates: { ...financeContract.fxRates, enterMarket: foliosMarket },
 }
 export type Contract = typeof contract

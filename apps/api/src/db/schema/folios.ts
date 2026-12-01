@@ -47,6 +47,9 @@ export const paymentTakeMethodEnum = pgEnum('payment_take_method', [
   'paystack',
   // Brick 12: a company folio settled to the city ledger (no shift, reference = invoice number).
   'city_ledger',
+  // Brick 17: a deposit paid on the old system, imported with its reservation (no shift; the
+  // original method, date and reference kept).
+  'brought_forward',
 ])
 export const confirmationHowEnum = pgEnum('transfer_confirmation_how', ['direct', 'here', 'inbox'])
 
@@ -171,6 +174,9 @@ export const payments = pgTable(
     late: boolean().notNull().default(false),
     // A city ledger settlement's invoice (brick 12; the invoice row points back with its key).
     invoiceId: uuid(),
+    // Brick 17: a deposit brought forward by an import, and the date the old system received it.
+    importJobId: uuid(),
+    receivedOn: calendarDate(),
     byMemberId: uuid().notNull(),
     byName: text().notNull(),
     deviceId: uuid().references(() => devices.id, { onDelete: 'set null' }),
@@ -209,13 +215,17 @@ export const payments = pgTable(
     unique('payments_reverses_unique').on(t.reversesId),
     check(
       'payments_shift',
-      sql`${t.shiftId} is not null or (${t.method} = 'bank_transfer' and ${t.direction} = 'out') or ${t.method}::text = 'city_ledger'`,
+      sql`${t.shiftId} is not null or (${t.method} = 'bank_transfer' and ${t.direction} = 'out') or ${t.method}::text in ('city_ledger', 'brought_forward')`,
     ),
     check('payments_currency', sql`${t.currency} in ('NGN','USD','GBP','EUR')`),
     // Written with ::text: the enum value is new in the same migration.
     check(
       'payments_city_ledger',
       sql`${t.method}::text <> 'city_ledger' or (${t.invoiceId} is not null and ${t.currency} = 'NGN' and ${t.shiftId} is null)`,
+    ),
+    check(
+      'payments_brought_forward',
+      sql`${t.method}::text <> 'brought_forward' or (${t.importJobId} is not null and ${t.currency} = 'NGN' and ${t.shiftId} is null and ${t.reference} is not null)`,
     ),
     check('payments_amounts', sql`${t.amount} > 0 and ${t.amountNgn} >= 0 and ${t.changeNgn} >= 0`),
     check(

@@ -14,7 +14,13 @@ import { paymentMatches } from '../../db/schema/matching.ts'
 import { stayNights } from '../../db/schema/reservations.ts'
 import type { Reader } from '../../folios/context.ts'
 
-type Method = 'cash' | 'bank_transfer' | 'pos_terminal' | 'paystack' | 'city_ledger'
+type Method =
+  | 'cash'
+  | 'bank_transfer'
+  | 'pos_terminal'
+  | 'paystack'
+  | 'city_ledger'
+  | 'brought_forward'
 
 export type CoverMoney = {
   charges: string

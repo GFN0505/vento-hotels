@@ -224,6 +224,53 @@ async function takeAccountNumber(tx: Tx, organizationId: string): Promise<number
   return (row?.next ?? 2) - 1
 }
 
+// The insert, number and audit event, inside the caller's transaction (brick 17's import calls it
+// in a savepoint per row).
+export async function createAccountInTx(
+  tx: Tx,
+  access: Access,
+  input: ReturnType<typeof createAccountSchema.parse>,
+): Promise<{ id: string; number: number }> {
+  await requireUnique(tx, access, input)
+  const number = await takeAccountNumber(tx, access.organizationId)
+  const [row] = await tx
+    .insert(corporateAccounts)
+    .values({
+      organizationId: access.organizationId,
+      number,
+      name: input.name,
+      tin: input.tin ?? null,
+      rcNumber: input.rcNumber ?? null,
+      billingAddress: input.billingAddress ?? null,
+      contactName: input.contactName ?? null,
+      contactPhone: input.contactPhone ?? null,
+      billingEmail: input.billingEmail ?? null,
+      paysFor: input.paysFor,
+    })
+    .returning({ id: corporateAccounts.id })
+  if (!row) throw new Error('account insert returned nothing')
+  await recordAudit(tx, access, {
+    action: 'corporate_account.created',
+    ...at(row.id),
+    after: {
+      number: formatAccountNumber(number),
+      ...auditedFields({
+        name: input.name,
+        tin: input.tin,
+        rcNumber: input.rcNumber,
+        billingAddress: input.billingAddress,
+        contactName: input.contactName,
+        contactPhone: input.contactPhone,
+        billingEmail: input.billingEmail,
+        paysFor: input.paysFor,
+      }),
+      creditLimit: '0.00',
+      paymentTermsDays: 30,
+    },
+  })
+  return { id: row.id, number }
+}
+
 export async function createAccount(
   db: MoneyDb,
   access: Access,
@@ -233,44 +280,8 @@ export async function createAccount(
   const input = createAccountSchema.parse(raw)
   try {
     return await db.transaction(async (tx) => {
-      await requireUnique(tx, access, input)
-      const number = await takeAccountNumber(tx, access.organizationId)
-      const [row] = await tx
-        .insert(corporateAccounts)
-        .values({
-          organizationId: access.organizationId,
-          number,
-          name: input.name,
-          tin: input.tin ?? null,
-          rcNumber: input.rcNumber ?? null,
-          billingAddress: input.billingAddress ?? null,
-          contactName: input.contactName ?? null,
-          contactPhone: input.contactPhone ?? null,
-          billingEmail: input.billingEmail ?? null,
-          paysFor: input.paysFor,
-        })
-        .returning({ id: corporateAccounts.id })
-      if (!row) throw new Error('account insert returned nothing')
-      await recordAudit(tx, access, {
-        action: 'corporate_account.created',
-        ...at(row.id),
-        after: {
-          number: formatAccountNumber(number),
-          ...auditedFields({
-            name: input.name,
-            tin: input.tin,
-            rcNumber: input.rcNumber,
-            billingAddress: input.billingAddress,
-            contactName: input.contactName,
-            contactPhone: input.contactPhone,
-            billingEmail: input.billingEmail,
-            paysFor: input.paysFor,
-          }),
-          creditLimit: '0.00',
-          paymentTermsDays: 30,
-        },
-      })
-      return accountDetail(tx, access, { accountId: row.id })
+      const made = await createAccountInTx(tx, access, input)
+      return accountDetail(tx, access, { accountId: made.id })
     })
   } catch (error) {
     return explainClash(db, access, error, input)
@@ -350,52 +361,59 @@ export async function setCredit(
   requireCredit(access)
   const input = setCreditSchema.parse(raw)
   return db.transaction(async (tx) => {
-    const row = await lockAccount(tx, access, input.accountId)
-    if (row.archivedAt) throw accountIsArchived(row.name)
-    if (row.version !== input.version) throw await staleAccount(tx, access, row)
-    const limit = toAmount(input.creditLimit)
-    if (dec(limit).greaterThan(0) && !row.tin) throw tinRequiredForCredit(row.name)
-    const before = {
-      creditLimit: toAmount(row.creditLimit),
-      paymentTermsDays: row.paymentTermsDays,
-    }
-    if (before.creditLimit === limit && before.paymentTermsDays === input.paymentTermsDays) {
-      return accountDetail(tx, access, { accountId: row.id })
-    }
-    await tx
-      .update(corporateAccounts)
-      .set({
-        creditLimit: limit,
-        paymentTermsDays: input.paymentTermsDays,
-        version: row.version + 1,
-        updatedAt: new Date(),
-      })
-      .where(eq(corporateAccounts.id, row.id))
-    // An exception for the owner's report (setup changed) when any hotel of the group is live, on
-    // the live hotels' business date.
-    const live = (await groupHotels(tx, access.organizationId)).filter((hotel) => hotel.live)
-    const businessDate =
-      live
-        .map((hotel) => hotel.businessDate)
-        .sort()
-        .at(-1) ?? null
-    await recordAudit(tx, access, {
-      action: 'corporate_account.credit_changed',
-      ...at(row.id),
-      businessDate,
-      reason: input.reason,
-      before,
-      after: {
-        name: row.name,
-        number: formatAccountNumber(row.number),
-        creditLimit: limit,
-        paymentTermsDays: input.paymentTermsDays,
-        exception: 'setup_changed',
-        liveProperty: live.length > 0,
-        liveProperties: live.map(({ id, name }) => ({ id, name })),
-      },
+    await setCreditInTx(tx, access, input)
+    return accountDetail(tx, access, { accountId: input.accountId })
+  })
+}
+
+// The rules, update and audit event, inside the caller's transaction (brick 17's import too).
+export async function setCreditInTx(
+  tx: Tx,
+  access: Access,
+  input: ReturnType<typeof setCreditSchema.parse>,
+): Promise<void> {
+  const row = await lockAccount(tx, access, input.accountId)
+  if (row.archivedAt) throw accountIsArchived(row.name)
+  if (row.version !== input.version) throw await staleAccount(tx, access, row)
+  const limit = toAmount(input.creditLimit)
+  if (dec(limit).greaterThan(0) && !row.tin) throw tinRequiredForCredit(row.name)
+  const before = {
+    creditLimit: toAmount(row.creditLimit),
+    paymentTermsDays: row.paymentTermsDays,
+  }
+  if (before.creditLimit === limit && before.paymentTermsDays === input.paymentTermsDays) return
+  await tx
+    .update(corporateAccounts)
+    .set({
+      creditLimit: limit,
+      paymentTermsDays: input.paymentTermsDays,
+      version: row.version + 1,
+      updatedAt: new Date(),
     })
-    return accountDetail(tx, access, { accountId: row.id })
+    .where(eq(corporateAccounts.id, row.id))
+  // An exception for the owner's report (setup changed) when any hotel of the group is live, on
+  // the live hotels' business date.
+  const live = (await groupHotels(tx, access.organizationId)).filter((hotel) => hotel.live)
+  const businessDate =
+    live
+      .map((hotel) => hotel.businessDate)
+      .sort()
+      .at(-1) ?? null
+  await recordAudit(tx, access, {
+    action: 'corporate_account.credit_changed',
+    ...at(row.id),
+    businessDate,
+    reason: input.reason,
+    before,
+    after: {
+      name: row.name,
+      number: formatAccountNumber(row.number),
+      creditLimit: limit,
+      paymentTermsDays: input.paymentTermsDays,
+      exception: 'setup_changed',
+      liveProperty: live.length > 0,
+      liveProperties: live.map(({ id, name }) => ({ id, name })),
+    },
   })
 }
 

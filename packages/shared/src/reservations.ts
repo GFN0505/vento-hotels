@@ -48,6 +48,8 @@ export const RESERVATION_SOURCES = [
   'ota',
   'corporate',
   'travel_agent',
+  // Brick 17: brought from the old system by a data import.
+  'imported',
 ] as const
 export type ReservationSource = (typeof RESERVATION_SOURCES)[number]
 export const reservationSourceSchema = z.enum(RESERVATION_SOURCES)
@@ -67,6 +69,7 @@ export const SOURCE_LABELS: Record<ReservationSource, string> = {
   ota: 'OTA',
   corporate: 'Corporate',
   travel_agent: 'Travel agent',
+  imported: 'Imported',
 }
 
 export const GUARANTEES = ['none', 'deposit'] as const

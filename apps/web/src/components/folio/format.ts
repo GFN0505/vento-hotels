@@ -185,6 +185,13 @@ export function paymentLine(payment: PaymentView): string {
       .filter(Boolean)
       .join(' · ')
   }
+  // Brick 17: a deposit paid on the old system, imported with its booking.
+  if (payment.method === 'brought_forward') {
+    const out = payment.direction === 'out' ? 'Reversed' : 'Deposit brought forward'
+    return [out, payment.reference ? `Ref ${payment.reference}` : null, payment.byName]
+      .filter(Boolean)
+      .join(' · ')
+  }
   const how =
     payment.method === 'cash'
       ? payment.currency === 'NGN'

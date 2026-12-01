@@ -20,6 +20,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core'
 import { amount, archivedAt, calendarDate, currency, id, timestamps } from '../columns.ts'
@@ -54,6 +55,8 @@ export const reservationSourceEnum = pgEnum('reservation_source', [
   'ota',
   'corporate',
   'travel_agent',
+  // Brick 17: brought from the old system by a data import.
+  'imported',
 ])
 // `company`: a corporate account with credit guarantees it, so no deposit is asked (brick 12).
 export const reservationGuaranteeEnum = pgEnum('reservation_guarantee', [
@@ -210,6 +213,8 @@ export const reservations = pgTable(
     // Brick 14: a group booking's name, and whether its routed charges go to its master folio
     // (Folio M of its first stay, decision 0038).
     groupName: text(),
+    // Brick 17: the old system's booking reference, for an imported reservation (once per hotel).
+    sourceReference: text(),
     masterFolio: boolean().notNull().default(false),
     idempotencyKey: uuid().notNull(),
     // A hash of the request, so a reused key with a different booking is refused.
@@ -243,6 +248,9 @@ export const reservations = pgTable(
       t.idempotencyKey,
     ),
     unique('reservations_property_id_id_unique').on(t.propertyId, t.id),
+    uniqueIndex('reservations_source_reference_unique')
+      .on(t.propertyId, t.sourceReference)
+      .where(sql`${t.sourceReference} is not null`),
     index().on(t.organizationId, t.propertyId, t.arrival),
     index().on(t.organizationId, t.propertyId, t.bookedOnBusinessDate),
     index().on(t.organizationId, t.propertyId, t.status),

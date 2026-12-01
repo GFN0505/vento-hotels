@@ -107,22 +107,24 @@ function cellsOf(row: string, strings: readonly string[]): string[] {
   return cells
 }
 
-// A one-sheet workbook of text and numbers (numbers as typed, e.g. '450000.00').
-export function writeXlsx(rows: readonly (readonly (string | { number: string })[])[]): Buffer {
-  const col = (i: number) => {
-    let s = ''
-    let n = i + 1
-    while (n > 0) {
-      s = String.fromCharCode(65 + ((n - 1) % 26)) + s
-      n = Math.floor((n - 1) / 26)
-    }
-    return s
+type Cell = string | { number: string }
+
+const colName = (i: number) => {
+  let s = ''
+  let n = i + 1
+  while (n > 0) {
+    s = String.fromCharCode(65 + ((n - 1) % 26)) + s
+    n = Math.floor((n - 1) / 26)
   }
-  const sheetRows = rows
+  return s
+}
+
+function sheetXml(rows: readonly (readonly Cell[])[]): string {
+  return rows
     .map((row, r) => {
       const cells = row
         .map((cell, c) => {
-          const ref = `${col(c)}${r + 1}`
+          const ref = `${colName(c)}${r + 1}`
           return typeof cell === 'string'
             ? `<c r="${ref}" t="inlineStr"><is><t>${escapeXml(cell)}</t></is></c>`
             : `<c r="${ref}"><v>${cell.number}</v></c>`
@@ -131,15 +133,28 @@ export function writeXlsx(rows: readonly (readonly (string | { number: string })
       return `<row r="${r + 1}">${cells}</row>`
     })
     .join('')
+}
+
+// A one-sheet workbook of text and numbers (numbers as typed, e.g. '450000.00').
+export function writeXlsx(rows: readonly (readonly Cell[])[]): Buffer {
+  return writeWorkbook([{ name: 'Statement', rows }])
+}
+
+// A workbook of text sheets (brick 17's templates: the columns, then Notes).
+export function writeWorkbook(
+  sheets: readonly { name: string; rows: readonly (readonly Cell[])[] }[],
+): Buffer {
   const xml = (body: string) =>
     Buffer.from(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>${body}`)
   const main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
   const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+  const sheetType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml'
+  const n = sheets.map((_, i) => i + 1)
   return writeZip([
     {
       name: '[Content_Types].xml',
       data: xml(
-        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
+        `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${n.map((i) => `<Override PartName="/xl/worksheets/sheet${i}.xml" ContentType="${sheetType}"/>`).join('')}</Types>`,
       ),
     },
     {
@@ -151,18 +166,20 @@ export function writeXlsx(rows: readonly (readonly (string | { number: string })
     {
       name: 'xl/workbook.xml',
       data: xml(
-        `<workbook xmlns="${main}" xmlns:r="${rel}"><sheets><sheet name="Statement" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+        `<workbook xmlns="${main}" xmlns:r="${rel}"><sheets>${sheets.map((sheet, i) => `<sheet name="${escapeXml(sheet.name.slice(0, 31))}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`,
       ),
     },
     {
       name: 'xl/_rels/workbook.xml.rels',
       data: xml(
-        `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${rel}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
+        `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${n.map((i) => `<Relationship Id="rId${i}" Type="${rel}/worksheet" Target="worksheets/sheet${i}.xml"/>`).join('')}</Relationships>`,
       ),
     },
-    {
-      name: 'xl/worksheets/sheet1.xml',
-      data: xml(`<worksheet xmlns="${main}"><sheetData>${sheetRows}</sheetData></worksheet>`),
-    },
+    ...sheets.map((sheet, i) => ({
+      name: `xl/worksheets/sheet${i + 1}.xml`,
+      data: xml(
+        `<worksheet xmlns="${main}"><sheetData>${sheetXml(sheet.rows)}</sheetData></worksheet>`,
+      ),
+    })),
   ])
 }

@@ -16,6 +16,7 @@ const METHOD_WORDS: Record<CoverView['payments'][number]['method'], string> = {
   pos_terminal: 'POS',
   paystack: 'Paystack',
   city_ledger: 'city ledger',
+  brought_forward: 'brought forward',
 }
 
 // "Deposit ₦150,000.00 · transfer · matched", "Paid today ₦186,000.00 · POS"

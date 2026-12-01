@@ -118,7 +118,8 @@ async function appliedBatch(
   }
 }
 
-async function createTypesAndRooms(
+// Brick 17's rooms import calls this inside its own batch transaction, after holdProperty.
+export async function createTypesAndRooms(
   tx: Parameters<Parameters<Database['transaction']>[0]>[0],
   access: Access,
   property: RoomsProperty,

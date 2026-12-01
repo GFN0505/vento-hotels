@@ -64,7 +64,7 @@ Covered by round 4 of the design prompt (screens 24–29).
 | Screen | Status | Stage | Notes |
 |---|---|---|---|
 | Guest profile, corporates, group blocks, events | designed #10 · **corporates built (Stage 1 brick 12)** | 4 | Corporate accounts built in Stage 1 (row below); guest profiles, group blocks and events in Stage 4 |
-| Guest list and **merge duplicates** | designed #41 | 4 | Duplicates are certain after import |
+| Guest list and **merge duplicates** | designed #41 · partly built (data import) | 4 | Duplicates are certain after import. Brick 17: the guests import shows each row matching a profile by phone or email (skipped) or by name only ("Check"); the merge itself comes with the guest list |
 | Corporate account detail and statement | designed #10, #21 · **built (Stage 1 brick 12)** | 1 | `/corporate`: the account list with credit meters, segments (All, Owes, Over limit, Archived), ageing columns under All hotels, cards on phones; the account page (Balance, Credit limit, Past terms, Room nights this year, Negotiated rates with Add a rate, Ageing, Contact, Invoices, Payments received, the company control); account sheet, Credit and terms, the statement PDF (#21). Front desk sees names, rates and a credit status without figures. Moves under Guests & sales in Stage 4 |
 | Travel agents and commissions | pattern | 4 | |
 | Event booking flow (enquiry → definite) and spaces setup | partial #10 | 4 | |
@@ -150,7 +150,7 @@ Covered by round 4 of the design prompt (screens 24–29).
 ## Running Vento as a business (internal)
 | Screen | Status | Stage | Notes |
 |---|---|---|---|
-| Data import | designed #23 | 1 | |
+| Data import | designed #23 · **built (data import)** | 1 | Settings › Data import: rooms, guests, companies, future reservations with deposits and city ledger opening balances from our templates (.xlsx with a Notes sheet, or .csv); preview with problems by row, column and value, rows already in Vento, the first rows as they'll be created; Import with progress; result with Undo for 24 hours (kept rows listed). No column mapping step and no stock or employees yet (spec, Out of scope) |
 | Customer billing (plan, invoices) | designed #46 | 6 | Pricing model still open |
 | Support access consent (customer side) | designed #46 | 6 | Grant time-limited access |
 | Support console (Vento staff) | pattern | 6 | Internal; plain design is fine |

@@ -37,6 +37,12 @@ const SECTIONS = [
     feature: 'front_desk',
   },
   {
+    to: '/settings/import',
+    label: 'Data import',
+    needs: ['data.import'],
+    feature: 'front_desk',
+  },
+  {
     to: '/settings/permissions',
     label: 'Permissions and limits',
     needs: ['setup.manage', 'permissions.manage'],

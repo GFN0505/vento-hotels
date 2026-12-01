@@ -31,7 +31,16 @@ import { bankAccounts, posTerminals } from './finance.ts'
 import { payments } from './folios.ts'
 import { properties } from './tenancy.ts'
 
-export const importKindEnum = pgEnum('import_kind', ['bank_statement', 'terminal_report'])
+export const importKindEnum = pgEnum('import_kind', [
+  'bank_statement',
+  'terminal_report',
+  // Brick 17: data import (docs/specs/stage-1-data-import.md).
+  'rooms',
+  'guests',
+  'companies',
+  'reservations',
+  'opening_balances',
+])
 export const importStatusEnum = pgEnum('import_status', [
   'uploaded',
   'validated',
@@ -47,6 +56,8 @@ export const importRowStatusEnum = pgEnum('import_row_status', [
   'duplicate',
   'applied',
   'undone',
+  // Brick 17: a reservation the inventory no longer had room for when it was imported.
+  'conflict',
 ])
 export const statementLineKindEnum = pgEnum('statement_line_kind', ['bank', 'terminal'])
 export const statementLineStatusEnum = pgEnum('statement_line_status', [
@@ -146,6 +157,8 @@ export const importRows = pgTable(
     normalized: jsonb(),
     status: importRowStatusEnum().notNull(),
     errors: jsonb().$type<{ field: string | null; message: string }[]>(),
+    // Brick 17: what applying the row created ({ kind, id }), for its undo.
+    created: jsonb().$type<{ kind: string; id: string }[]>(),
     ...timestamps,
   },
   (t) => [

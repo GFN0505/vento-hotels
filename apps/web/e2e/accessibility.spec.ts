@@ -1,6 +1,7 @@
 // Every page the app has, scanned for accessibility problems in light and dark mode, on desktop and
 // phone (docs/UX-STANDARD.md, section 5). New pages get a line here when they're built.
 import { test } from '@playwright/test'
+import { openImport, roomsFile } from './data-import-files'
 import {
   buildRooms,
   choose,
@@ -971,6 +972,27 @@ for (const theme of ['light', 'dark'] as const) {
       await page.goto('/cash/deposits')
       await page.getByRole('link', { name: "Open Ngozi Okafor's folio" }).click()
       await page.getByText('Matched · Zenith ••••4471').first().waitFor()
+      await expectAccessible(page)
+    })
+
+    test('data import: the start, a preview with a problem, the result and the undo dialog have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(`a11y-import-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
+      await signIn(page, `tunde@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await openImport(page)
+      await expectAccessible(page)
+      await page.locator('input[type="file"]').setInputFiles(roomsFile(['B901', 'B902']))
+      await page.getByRole('list', { name: 'Rows to fix' }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: 'Import 2 rooms' }).click()
+      await page.getByRole('heading', { name: '2 rooms created' }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: 'Undo this import' }).click()
+      await page.getByRole('button', { name: 'Undo 2 rooms' }).waitFor()
       await expectAccessible(page)
     })
 
