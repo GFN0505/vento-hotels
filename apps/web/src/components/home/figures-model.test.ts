@@ -1,6 +1,16 @@
 import type { HomeDesk, HomeGroup, HomeHotel } from '@vento/shared'
 import { describe, expect, it } from 'vitest'
-import { basisOf, deskTiles, hotelTiles, occupancyOf, stripBasisOf, totalOf } from './figures-model'
+import {
+  basisOf,
+  deskTiles,
+  groupBasisOf,
+  groupTiles,
+  hotelTiles,
+  occupancyOf,
+  stripBasisOf,
+  totalOf,
+  wholeNaira,
+} from './figures-model'
 
 const day = {
   hotel: {
@@ -81,6 +91,9 @@ describe("Home's figures", () => {
   it("words the owner's strip: which hotels, which day, and totals with a true minus", () => {
     const group: HomeGroup = {
       asOf: day.asOf,
+      tonight: { sold: 0, sellable: 0 },
+      lastDay: null,
+      month: null,
       hotels: 4,
       closed: 4,
       date: '2026-11-24',
@@ -96,5 +109,52 @@ describe("Home's figures", () => {
     expect(totalOf({ ...variance, total: '-26000.00' })).toBe('−₦26,000.00')
     expect(totalOf({ ...variance, total: '86500.00' })).toBe('₦86,500.00')
     expect(totalOf({ ...variance, total: null })).toBeNull()
+  })
+
+  it('gives the owner the group: occupancy tonight, then ADR, RevPAR and revenue from closed days', () => {
+    const closed = {
+      occupied: 280,
+      available: 382,
+      occupancyPercent: '73.3',
+      adr: '140132.40',
+      revpar: '102714.50',
+      revenue: '48600000.00',
+    }
+    const group: HomeGroup = {
+      asOf: day.asOf,
+      tonight: { sold: 280, sellable: 382 },
+      lastDay: closed,
+      month: {
+        ...closed,
+        occupancyPercent: '72.0',
+        adr: '137450.00',
+        revpar: '98964.49',
+        revenue: '1463400000.00',
+        from: '2026-11-01',
+      },
+      hotels: 4,
+      closed: 4,
+      date: '2026-11-24',
+      count: 0,
+      types: [],
+    }
+    expect(groupTiles(group).map((t) => [t.label, t.value, t.context, t.to])).toEqual([
+      ['Occupancy tonight', '73.3%', '280 of 382 rooms · month 72.0%', '/tape-chart'],
+      ['ADR', '₦140,132', 'Month ₦137,450', '/reports'],
+      ['RevPAR', '₦102,715', 'Month ₦98,964', '/reports'],
+      ['Revenue this month', '₦1463.4M', 'Last closed day ₦48.6M · before taxes', '/reports'],
+    ])
+    expect(groupBasisOf(group)).toBe('Last closed day 24 Nov · as of 17:50')
+    // Before any hotel closes a day.
+    const first = groupTiles({ ...group, lastDay: null, month: null, closed: 0, date: null })
+    expect(first.slice(1).map((t) => t.value)).toEqual(['Not yet', 'Not yet', 'Not yet'])
+    expect(first[0]?.context).toBe('280 of 382 rooms')
+    expect(groupBasisOf({ ...group, closed: 0 })).toBe('No day closed yet · as of 17:50')
+  })
+
+  it('rounds whole naira half-up once, with a true minus', () => {
+    expect(wholeNaira('140132.50')).toBe('₦140,133')
+    expect(wholeNaira('999.49')).toBe('₦999')
+    expect(wholeNaira('-1500.00')).toBe('−₦1,500')
   })
 })

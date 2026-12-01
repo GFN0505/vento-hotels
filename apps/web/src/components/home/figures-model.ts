@@ -1,7 +1,11 @@
 // Home's real figures as tiles (spec: docs/specs/stage-1-home-figures.md), kept pure so the words
-// are unit-tested: front desk's day, the GM's hotel today, and the owner's exceptions strip. Each
+// are unit-tested: front desk's day, the GM's hotel today, and the owner's group figures and
+// exceptions strip. Each
 // tile opens the screen its figure comes from.
 import {
+  compactNaira,
+  Decimal,
+  dec,
   formatMoney,
   formatRateDate,
   type HomeDesk,
@@ -20,6 +24,9 @@ export type TileIcon =
   | 'audit'
   | 'approvals'
   | 'exceptions'
+  | 'adr'
+  | 'revpar'
+  | 'revenue'
 
 export type Tile = {
   key: TileIcon
@@ -27,7 +34,14 @@ export type Tile = {
   value: string
   context: string
   tone: 'violet' | 'emerald' | 'blue' | 'amber' | 'slate'
-  to: '/front-desk' | '/tape-chart' | '/cash' | '/night-audit' | '/approvals' | '/leakage'
+  to:
+    | '/front-desk'
+    | '/tape-chart'
+    | '/cash'
+    | '/night-audit'
+    | '/approvals'
+    | '/leakage'
+    | '/reports'
   search?: { tab: 'arrivals' | 'departures' | 'in_house' } | { date: string } | undefined
   // Done so far out of the total: a thin progress line under the figure.
   progress?: { done: number; of: number; label: string } | undefined
@@ -209,4 +223,70 @@ export function totalOf(type: HomeExceptionType): string | null {
     currency: 'NGN',
   })
   return negative ? `−${amount}` : amount
+}
+
+// "₦140,132": whole naira for a tile, rounded half-up once (the full amount is on the report).
+export function wholeNaira(amount: string): string {
+  const whole = dec(amount).toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toFixed(0)
+  const negative = whole.startsWith('-')
+  const digits = (negative ? whole.slice(1) : whole).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+  return `${negative ? '−' : ''}₦${digits}`
+}
+
+// "Last closed day 29 Nov · as of 21:25": the group's figures come from closed days, and tonight.
+export function groupBasisOf(group: HomeGroup): string {
+  const asOf = `as of ${clock(group.asOf, 'Africa/Lagos')}`
+  if (group.closed === 0) return `No day closed yet · ${asOf}`
+  if (group.date) return `Last closed day ${shortDate(group.date)} · ${asOf}`
+  return `Each hotel's last closed day · ${asOf}`
+}
+
+// The owner's group figures (design: ExecHome): occupancy tonight, then ADR, RevPAR and revenue
+// from closed days, each with its month to date. Before the first close they say so.
+export function groupTiles(group: HomeGroup): Tile[] {
+  const { sold, sellable } = group.tonight
+  const { lastDay, month } = group
+  const notYet = { value: 'Not yet', context: 'From the first night audit' }
+  return [
+    {
+      key: 'occupancy',
+      label: 'Occupancy tonight',
+      value: occupancyOf(sold, sellable),
+      context: `${sold} of ${plural(sellable, 'room')}${month ? ` · month ${month.occupancyPercent}%` : ''}`,
+      tone: 'violet',
+      to: '/tape-chart',
+      progress:
+        sellable > 0 ? { done: Math.min(sold, sellable), of: sellable, label: 'Sold' } : undefined,
+    },
+    {
+      key: 'adr',
+      label: 'ADR',
+      ...(lastDay && month
+        ? { value: wholeNaira(lastDay.adr), context: `Month ${wholeNaira(month.adr)}` }
+        : notYet),
+      tone: 'blue',
+      to: '/reports',
+    },
+    {
+      key: 'revpar',
+      label: 'RevPAR',
+      ...(lastDay && month
+        ? { value: wholeNaira(lastDay.revpar), context: `Month ${wholeNaira(month.revpar)}` }
+        : notYet),
+      tone: 'emerald',
+      to: '/reports',
+    },
+    {
+      key: 'revenue',
+      label: 'Revenue this month',
+      ...(lastDay && month
+        ? {
+            value: compactNaira(month.revenue),
+            context: `Last closed day ${compactNaira(lastDay.revenue)} · before taxes`,
+          }
+        : notYet),
+      tone: 'amber',
+      to: '/reports',
+    },
+  ]
 }

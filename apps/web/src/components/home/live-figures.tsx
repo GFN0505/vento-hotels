@@ -1,5 +1,6 @@
-// Home's real figures for one hotel (spec: docs/specs/stage-1-home-figures.md; design: GMHome's
-// tiles): front desk's day from `home.desk`, everyone who runs the hotel from `home.hotel`. Each
+// Home's real figures (spec: docs/specs/stage-1-home-figures.md; designs: GMHome's and ExecHome's
+// tiles): front desk's day from `home.desk`, everyone who runs the hotel from `home.hotel`, the
+// owner's group from `home.group` (shared with the exceptions strip). Each
 // tile opens the screen its figure comes from, and the heading says the basis (business date, as
 // of when). The last copy is kept on the device (offline/saved-data.ts), so a power cut shows it
 // with its time rather than nothing.
@@ -7,6 +8,8 @@ import { useQuery } from '@tanstack/react-query'
 import {
   Ban,
   BedDouble,
+  ChartLine,
+  Coins,
   DoorOpen,
   LogIn,
   LogOut,
@@ -15,13 +18,22 @@ import {
   Percent,
   RotateCw,
   ShieldCheck,
+  TrendingUp,
   Wallet,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { StatTile } from '@/components/ui/stat-tile'
 import { orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
-import { basisOf, deskTiles, hotelTiles, type Tile, type TileIcon } from './figures-model'
+import {
+  basisOf,
+  deskTiles,
+  groupBasisOf,
+  groupTiles,
+  hotelTiles,
+  type Tile,
+  type TileIcon,
+} from './figures-model'
 
 const ICONS: Record<TileIcon, LucideIcon> = {
   arrivals: LogIn,
@@ -33,6 +45,9 @@ const ICONS: Record<TileIcon, LucideIcon> = {
   audit: MoonStar,
   approvals: ShieldCheck,
   exceptions: Ban,
+  adr: Coins,
+  revpar: ChartLine,
+  revenue: TrendingUp,
 }
 
 type Props = { heading: string; propertyId: string }
@@ -59,6 +74,20 @@ export function HotelFigures({ heading, propertyId }: Props) {
       basis={query.data ? basisOf(query.data) : null}
       tiles={query.data ? hotelTiles(query.data) : null}
       placeholders={6}
+      failed={query.isError && !query.data}
+      onRetry={() => void query.refetch()}
+    />
+  )
+}
+
+export function GroupFigures({ heading }: { heading: string }) {
+  const query = useQuery(orpc.home.group.queryOptions())
+  return (
+    <LiveFigures
+      heading={heading}
+      basis={query.data ? groupBasisOf(query.data) : null}
+      tiles={query.data ? groupTiles(query.data) : null}
+      placeholders={4}
       failed={query.isError && !query.data}
       onRetry={() => void query.refetch()}
     />

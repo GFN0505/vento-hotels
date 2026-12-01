@@ -35,7 +35,15 @@ test('the owner sees the group, opens a hotel, and goes back to all hotels', asy
   await signIn(page, `adaeze@${domain}`, PASSWORD)
   await expect(page.getByRole('heading', { name: greeting })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Across the group' })).toBeVisible()
-  // Every hotel closed last night in the seed: the strip reads each one's closed day.
+  // Every hotel closed last night in the seed: the group's figures and the strip read those days.
+  await expect(
+    page.getByRole('link', { name: /^Occupancy tonight \d+(\.\d)?% \d+ of \d+ rooms · month / }),
+  ).toBeVisible()
+  await expect(page.getByRole('link', { name: /^ADR ₦[\d,]+ Month ₦[\d,]+/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: /^RevPAR ₦[\d,]+ Month ₦[\d,]+/ })).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: /^Revenue this month ₦[\d.,]+[kM]? Last closed day / }),
+  ).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Exceptions yesterday' })).toBeVisible()
   await expect(page.getByText(/^All 4 hotels · business date \d+ \w+$/)).toBeVisible()
   await expect(page.getByRole('link', { name: 'Open Leakage' })).toBeVisible()

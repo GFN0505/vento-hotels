@@ -1,9 +1,18 @@
 // Home's figures (spec: docs/specs/stage-1-home-figures.md): front desk's day, the GM's hotel and
 // the owner's exceptions strip, each from the service whose screen it opens, and only for hotels
 // within the reader's access. Kora Victoria Island on 25 Nov 2026, live since 16 Nov.
-import type { FrontDeskList, HomeDesk, HomeGroup, HomeHotel, NightAuditRun } from '@vento/shared'
+import type {
+  DayCloseFigures,
+  FrontDeskList,
+  HomeDesk,
+  HomeGroup,
+  HomeHotel,
+  NightAuditRun,
+} from '@vento/shared'
 import { newId } from '@vento/shared'
+import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { dayCloses } from '../db/schema/night-audit.ts'
 import { charge, inHouse, type KoraFolios, koraFolios, openShift } from '../folios/testing.ts'
 import { type Booked, bookStay, rpc } from '../reservations/change/testing.ts'
 import { checkIn } from '../reservations/check-in/testing.ts'
@@ -153,7 +162,31 @@ describe.skipIf(!url)("Home's figures", () => {
     })
     expect(strip.count).toBe(strip.types.reduce((sum, type) => sum + type.count, 0))
     // The limited GM only sees their own hotel, which hasn't closed a day.
-    expect((await group(ikejaGm)).data).toMatchObject({ hotels: 1, closed: 0, count: 0 })
+    expect((await group(ikejaGm)).data).toMatchObject({
+      hotels: 1,
+      closed: 0,
+      count: 0,
+      lastDay: null,
+      month: null,
+    })
+    // The group's rooms and money come from the closed day, summed as the Manager's flash sums it.
+    const flash = await t.db
+      .select({ figures: dayCloses.figures })
+      .from(dayCloses)
+      .where(and(eq(dayCloses.propertyId, k.vi.id), eq(dayCloses.businessDate, DAY)))
+    if (!flash[0]) throw new Error('no day close')
+    const close = flash[0].figures as DayCloseFigures
+    const rooms = close.rooms
+    expect(strip.lastDay).toMatchObject({
+      occupied: rooms.occupied,
+      available: rooms.available,
+      adr: rooms.adr,
+      revpar: rooms.revpar,
+      revenue: close.revenueNet,
+    })
+    expect(strip.month).toMatchObject({ from: '2026-11-01', occupied: rooms.occupied })
+    expect(strip.tonight.sellable).toBeGreaterThan(0)
+    expect(strip.tonight.sold).toBeGreaterThanOrEqual(after.tonight.sold)
   }, 180_000)
 
   // After the audit: an open shift blocks it.

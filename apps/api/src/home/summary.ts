@@ -12,6 +12,7 @@ import {
   type HomeExceptionType,
   type HomeGroup,
   type HomeHotel,
+  monthStart,
   toAmount,
 } from '@vento/shared'
 import { and, eq, isNull } from 'drizzle-orm'
@@ -25,6 +26,7 @@ import { canRead as canReadAudit } from '../night-audit/context.ts'
 import { isStale } from '../night-audit/job.ts'
 import { currentRun, lastCloseOf } from '../night-audit/read.ts'
 import { buildOwnerReport, requireOwnerReport } from '../owner-report/read.ts'
+import { adr, type Close, closesIn, occupancy, revpar, sumCloses } from '../reports/closes.ts'
 import { type BookingHotel, readBookingHotel } from '../reservations/context.ts'
 import { bookedFor, capacityOf, leftOn, roomsOn } from '../reservations/locks.ts'
 import { type Access, can, propertyScope } from '../tenancy/access.ts'
@@ -152,8 +154,9 @@ async function exceptionCount(db: Db, access: Access, hotel: BookingHotel) {
   return { date: report.state === 'closed' ? report.date : null, count: report.exceptions }
 }
 
-// The owner's strip: every live hotel in the person's access, each on its own last closed day,
-// added up by exception type in the report's order.
+// The owner's group view: every live hotel in the person's access, each on its own last closed day:
+// tonight's occupancy, the closed day's and month's rooms and revenue (the Manager's flash sums),
+// and the exceptions added up by type in the report's order.
 export async function homeGroup(
   db: Db,
   access: Access,
@@ -165,27 +168,58 @@ export async function homeGroup(
     .from(properties)
     .where(and(propertyScope(access), isNull(properties.archivedAt)))
   // A few hotels at a time, so a large group doesn't take every pooled connection at once.
-  const reports = []
+  const each = []
   for (let i = 0; i < hotels.length; i += GROUP_BATCH) {
     const batch = hotels.slice(i, i + GROUP_BATCH)
-    reports.push(
-      ...(await Promise.all(
-        batch.map(async ({ id }) =>
-          buildOwnerReport(db, access, await readBookingHotel(db, access, id), undefined),
-        ),
-      )),
-    )
+    each.push(...(await Promise.all(batch.map(({ id }) => hotelForGroup(db, access, id)))))
   }
+  const reports = each.map((h) => h.report)
   const closed = reports.filter((r) => r.state === 'closed')
   const dates = new Set(closed.map((r) => r.date))
   const types = sumByType(closed.flatMap((r) => r.groups))
+  const days = each.flatMap((h) => h.closes.filter((c) => c.businessDate === h.report.date))
+  const months = each.flatMap((h) => h.closes)
+  const froms = months.map((c) => monthStart(c.businessDate)).sort()
   return {
     asOf: now.toISOString(),
+    tonight: {
+      sold: each.reduce((sum, h) => sum + h.tonight.sold, 0),
+      sellable: each.reduce((sum, h) => sum + h.tonight.sellable, 0),
+    },
+    lastDay: days.length > 0 ? closedOf(days) : null,
+    month: months.length > 0 ? { ...closedOf(months), from: froms[0] ?? '' } : null,
     hotels: hotels.length,
     closed: closed.length,
     date: dates.size === 1 ? ([...dates][0] ?? null) : null,
     count: types.reduce((sum, t) => sum + t.count, 0),
     types,
+  }
+}
+
+// One hotel for the group view: its owner's report on the last closed day (exceptions), that
+// month's closes up to it, and tonight.
+async function hotelForGroup(db: Db, access: Access, id: string) {
+  const hotel = await readBookingHotel(db, access, id)
+  const [report, tonight] = await Promise.all([
+    buildOwnerReport(db, access, hotel, undefined),
+    tonightOf(db, access, hotel.id, hotel.businessDate),
+  ])
+  const closes =
+    report.state === 'closed' && report.date
+      ? await closesIn(db, access.organizationId, hotel, monthStart(report.date), report.date)
+      : []
+  return { report, tonight, closes }
+}
+
+function closedOf(list: readonly Close[]) {
+  const sum = sumCloses(list)
+  return {
+    occupied: sum.occupied,
+    available: sum.available,
+    occupancyPercent: occupancy(sum),
+    adr: adr(sum),
+    revpar: revpar(sum),
+    revenue: toAmount(sum.revenue),
   }
 }
 

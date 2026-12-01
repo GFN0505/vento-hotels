@@ -98,8 +98,24 @@ export const homeHotelSchema = daySchema.extend({
 })
 export type HomeHotel = z.infer<typeof homeHotelSchema>
 
+// Rooms and money over a set of closed days, added up across hotels as the Manager's flash adds
+// them: occupancy and RevPAR over rooms available, ADR over rooms sold, revenue before taxes.
+const closedSchema = z.object({
+  occupied: z.number().int(),
+  available: z.number().int(),
+  occupancyPercent: z.string(),
+  adr: amountSchema,
+  revpar: amountSchema,
+  revenue: amountSchema,
+})
+
 export const homeGroupSchema = z.object({
   asOf: z.iso.datetime(),
+  // Tonight across the hotels, as the room-type inventory counts it.
+  tonight: z.object({ sold: z.number().int(), sellable: z.number().int() }),
+  // Each hotel's last closed day, and its month up to that day. Null before any hotel closes one.
+  lastDay: closedSchema.nullable(),
+  month: closedSchema.extend({ from: calendarDateSchema }).nullable(),
   // Hotels read (live ones in the person's access) and those that have closed a day.
   hotels: z.number().int(),
   closed: z.number().int(),
