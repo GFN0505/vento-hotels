@@ -64,6 +64,7 @@ import {
 } from './night-audit/read.ts'
 import { resumeNightAudit, startNightAudit } from './night-audit/start.ts'
 import { noteOrganization } from './observability/request-context.ts'
+import { readOwnerReport } from './owner-report/read.ts'
 import { confirmTransfer } from './payments/confirm.ts'
 import { paymentOptions } from './payments/options.ts'
 import { refund } from './payments/refund.ts'
@@ -719,6 +720,11 @@ export const router = base.router({
     ),
     settleMaster: inOrganization.groups.settleMaster.handler(({ context, input }) =>
       settleMaster(context.db, context.access, input),
+    ),
+  },
+  ownerReport: {
+    get: inOrganization.ownerReport.get.handler(({ context, input }) =>
+      readOwnerReport(context.db, context.access, input),
     ),
   },
   nightAudit: {

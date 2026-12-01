@@ -1,0 +1,230 @@
+// The report itself (design #20 OwnerReport): four key figures, then revenue and cash collected
+// side by side, then the exceptions, one card per type, each line what happened, who, why and who
+// approved it, with its amount. Lines about a reservation open it (its audit trail is one more
+// tap); matching lines open Cash › Matching. Calm colours: amber only for what is still open.
+import { Link } from '@tanstack/react-router'
+import type { ExceptionGroup, ExceptionItem, OwnerReport } from '@vento/shared'
+import { Banknote, BedDouble, ChevronRight, CircleCheck, Tag, TrendingUp } from 'lucide-react'
+import { Card } from '@/components/ui/card'
+import { StatTile } from '@/components/ui/stat-tile'
+import { StatusBadge } from '@/components/ui/status-badge'
+import { cn } from '@/lib/cn'
+import { amountOf, longDate, metaOf, naira, plural } from './model'
+
+export function ReportBody({ report }: { report: OwnerReport }) {
+  const f = report.figures
+  if (!f) return null
+  return (
+    <>
+      <section aria-label="Key figures" className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+        <StatTile
+          icon={BedDouble}
+          label="Occupancy"
+          value={`${f.occupancyPercent}%`}
+          context={`${f.occupied} of ${plural(f.available, 'room')}`}
+        />
+        <StatTile icon={Tag} tone="blue" label="ADR" value={naira(f.adr)} context="Per room sold" />
+        <StatTile
+          icon={TrendingUp}
+          tone="emerald"
+          label="RevPAR"
+          value={naira(f.revpar)}
+          context="Per room available"
+        />
+        <StatTile
+          icon={Banknote}
+          tone="slate"
+          label="Revenue"
+          value={naira(f.revenueNet)}
+          context="Before taxes"
+        />
+      </section>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <MoneyCard
+          title="Revenue"
+          lines={f.revenue}
+          total={f.revenueNet}
+          foot={f.taxes !== '0.00' ? `Plus ${naira(f.taxes)} taxes and service charge` : null}
+        />
+        <MoneyCard
+          title="Cash collected"
+          lines={f.collected}
+          total={f.collectedTotal}
+          foot={[
+            f.chargedToCompanies !== '0.00'
+              ? `Plus ${naira(f.chargedToCompanies)} charged to company accounts`
+              : null,
+            f.refunded !== '0.00' ? `${naira(f.refunded)} refunded` : null,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        />
+      </div>
+      <Exceptions report={report} />
+    </>
+  )
+}
+
+function MoneyCard({
+  title,
+  lines,
+  total,
+  foot,
+}: {
+  title: string
+  lines: { label: string; amount: string }[]
+  total: string
+  foot: string | null
+}) {
+  return (
+    <Card className="flex flex-col">
+      <h2 className="border-b border-border px-4 py-3 font-semibold">{title}</h2>
+      <dl className="num flex flex-col gap-1.5 px-4 py-3">
+        {lines.length === 0 ? (
+          <div className="flex justify-between gap-3">
+            <dt className="text-text-2">Nothing recorded</dt>
+            <dd className="text-right">{naira('0.00')}</dd>
+          </div>
+        ) : null}
+        {lines.map((line) => (
+          <div key={line.label} className="flex justify-between gap-3">
+            <dt className="min-w-0 text-text-2">{line.label}</dt>
+            <dd className="text-right whitespace-nowrap">{naira(line.amount)}</dd>
+          </div>
+        ))}
+        <div className="mt-1 flex justify-between gap-3 border-t border-border pt-2 font-semibold">
+          <dt>Total</dt>
+          <dd className="text-right whitespace-nowrap">{naira(total)}</dd>
+        </div>
+      </dl>
+      {foot ? (
+        <p className="border-t border-border px-4 py-2.5 text-sm text-text-2">{foot}</p>
+      ) : null}
+    </Card>
+  )
+}
+
+function Exceptions({ report }: { report: OwnerReport }) {
+  const date = report.date ? longDate(report.date) : ''
+  return (
+    <section aria-labelledby="exceptions" className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="exceptions" className="text-lg font-semibold">
+          {report.exceptions === 0 ? 'Exceptions' : plural(report.exceptions, 'exception')}
+        </h2>
+        {report.exceptions > 0 ? (
+          <p className="text-sm text-text-2">Each line is what Vento recorded, with who and why.</p>
+        ) : null}
+      </div>
+      {report.exceptions === 0 ? (
+        <Card className="flex items-center gap-3 px-4 py-5">
+          <span className="grid size-9 flex-none place-items-center rounded-lg bg-em-bg text-em">
+            <CircleCheck className="size-5" aria-hidden="true" />
+          </span>
+          <p className="font-medium">No exceptions for {date}.</p>
+        </Card>
+      ) : (
+        report.groups.map((group) => (
+          <GroupCard key={group.type} group={group} hotelId={report.hotel.id} />
+        ))
+      )}
+    </section>
+  )
+}
+
+function GroupCard({ group, hotelId }: { group: ExceptionGroup; hotelId: string }) {
+  const open = group.type === 'unmatched_payment'
+  return (
+    <Card className="overflow-hidden">
+      <div className="flex items-center justify-between gap-3 border-b border-border bg-surface-2/60 px-4 py-2.5">
+        <h3 className="font-semibold">{group.label}</h3>
+        {open ? (
+          <StatusBadge tone="amber">{group.items.length} open</StatusBadge>
+        ) : (
+          <span className="num text-sm text-text-2">{group.items.length}</span>
+        )}
+      </div>
+      <ul className="divide-y divide-border">
+        {group.items.map((item) => (
+          <li key={item.id}>
+            <ItemRow item={item} hotelId={hotelId} />
+          </li>
+        ))}
+      </ul>
+    </Card>
+  )
+}
+
+function ItemRow({ item, hotelId }: { item: ExceptionItem; hotelId: string }) {
+  const meta = metaOf(item)
+  const amount = amountOf(item)
+  const body = (
+    <>
+      <div className="min-w-0 grow">
+        <p className="font-medium break-words">{item.title}</p>
+        {meta ? <p className="mt-0.5 text-sm break-words text-text-2">{meta}</p> : null}
+      </div>
+      {amount ? (
+        <span
+          className={cn(
+            'num flex-none text-right whitespace-nowrap',
+            item.sign === 'short' && 'text-am',
+          )}
+        >
+          {amount}
+        </span>
+      ) : null}
+    </>
+  )
+  const row = 'flex items-start gap-3 px-4 py-3'
+  if (item.opens === 'reservation' && item.reservationId) {
+    return (
+      <Link
+        to="/reservations/$reservationId"
+        params={{ reservationId: item.reservationId }}
+        search={{ hotel: hotelId }}
+        className={cn(row, 'group hover:bg-surface-2 focus-visible:bg-surface-2')}
+      >
+        {body}
+        <ChevronRight
+          className="mt-0.5 size-4 flex-none text-text-3 group-hover:text-pri-ink"
+          aria-hidden="true"
+        />
+      </Link>
+    )
+  }
+  if (item.opens === 'matching') {
+    return (
+      <Link
+        to="/cash/matching"
+        search={{ hotel: hotelId }}
+        className={cn(row, 'group hover:bg-surface-2 focus-visible:bg-surface-2')}
+      >
+        {body}
+        <ChevronRight
+          className="mt-0.5 size-4 flex-none text-text-3 group-hover:text-pri-ink"
+          aria-hidden="true"
+        />
+      </Link>
+    )
+  }
+  return <div className={row}>{body}</div>
+}
+
+export function ReportSkeleton({ bare = false }: { bare?: boolean }) {
+  return (
+    <div className="flex flex-col gap-5" aria-busy="true">
+      {bare ? null : <div className="h-14 w-48 animate-pulse rounded-sm bg-surface-2" />}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="h-[120px] animate-pulse rounded-lg bg-surface-2 sm:h-[140px]" />
+        ))}
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div className="h-44 animate-pulse rounded-md bg-surface-2" />
+        <div className="h-44 animate-pulse rounded-md bg-surface-2" />
+      </div>
+      <div className="h-40 animate-pulse rounded-md bg-surface-2" />
+    </div>
+  )
+}

@@ -13,6 +13,7 @@ import { followCalendar } from '../night-audit/follow-calendar.ts'
 import { runNightAudit } from '../night-audit/job.ts'
 import { reportError } from '../observability/errors.ts'
 import { logger } from '../observability/log.ts'
+import { sendOwnerReport, unsentCloses } from '../owner-report/send.ts'
 import { sweepRequests } from '../paystack/checks.ts'
 import type { PaymentSettings, PaystackDeps } from '../paystack/context.ts'
 import { processEvent, RetryLater } from '../paystack/events.ts'
@@ -35,6 +36,9 @@ export const JOB_DATA = {
   // Brick 13: one night audit run (posting, then the roll); the pre-go-live business date.
   'night_audit.run': z.object({ runId: z.uuid() }),
   'night_audit.followCalendar': z.object({}),
+  // Brick 16: the owner's daily report for one day close, emailed once.
+  'owner_report.send': z.object({ dayCloseId: z.uuid() }),
+  'owner_report.sweep': z.object({}),
 } as const
 
 export type JobName = keyof typeof JOB_DATA
@@ -92,6 +96,16 @@ const QUEUES: Record<JobName, Parameters<PgBoss['createQueue']>[1]> = {
     deleteAfterSeconds: 7 * 24 * 60 * 60,
   },
   'night_audit.followCalendar': { retryLimit: 0, expireInSeconds: 60, deleteAfterSeconds: 60 * 60 },
+  // Retried 3 times from 30 seconds; idempotent (sends nothing once `owner_report.sent` exists).
+  'owner_report.send': {
+    retryLimit: 3,
+    retryDelay: 30,
+    retryBackoff: true,
+    expireInSeconds: 5 * 60,
+    deleteAfterSeconds: 7 * 24 * 60 * 60,
+  },
+  // Every 15 minutes: queues a report for any recent close that has none recorded.
+  'owner_report.sweep': { retryLimit: 0, expireInSeconds: 60, deleteAfterSeconds: 60 * 60 },
 }
 
 const HEARTBEAT_EVERY = '* * * * *'
@@ -105,6 +119,8 @@ const PAYSTACK_CHECK_EVERY = '* * * * *'
 const PAYSTACK_SETTLEMENTS_AT = '0 5 * * *'
 // Hotels not yet live follow the calendar at 06:00 local time (decision 0036).
 const FOLLOW_CALENDAR_EVERY = '*/15 * * * *'
+// Brick 16: a report the night audit couldn't queue still goes out.
+const OWNER_REPORT_SWEEP_EVERY = '*/15 * * * *'
 
 export type Jobs = {
   queue: JobQueue
@@ -124,6 +140,8 @@ export async function startJobs(options: {
   // Paystack's settings (brick 11b): its event, check and settlement jobs run when given.
   payments?: Omit<PaymentSettings, 'queue'> | undefined
   webOrigin?: string
+  // VENTO_ALL_FEATURES: who gets the owner's report reads the modules as the API does.
+  allFeatures?: boolean
   // A separate schema lets tests run their own pg-boss without touching anyone else's.
   schema?: string
 }): Promise<Jobs> {
@@ -202,6 +220,23 @@ export async function startJobs(options: {
       if (moved) logger.info({ moved }, 'Business dates followed the calendar')
     })
     await boss.schedule('night_audit.followCalendar', FOLLOW_CALENDAR_EVERY)
+    const reportDeps = {
+      db,
+      email: new QueuedEmailProvider(queue),
+      webOrigin: options.webOrigin ?? '',
+      allFeatures: options.allFeatures ?? false,
+    }
+    await boss.work('owner_report.send', async ([job]) => {
+      if (!job) return
+      const { dayCloseId } = JOB_DATA['owner_report.send'].parse(job.data)
+      await sendOwnerReport(reportDeps, dayCloseId)
+    })
+    await boss.work('owner_report.sweep', async () => {
+      for (const dayCloseId of await unsentCloses(db)) {
+        await queue.send('owner_report.send', { dayCloseId })
+      }
+    })
+    await boss.schedule('owner_report.sweep', OWNER_REPORT_SWEEP_EVERY)
   }
   if (db && options.payments) {
     const deps: PaystackDeps = {

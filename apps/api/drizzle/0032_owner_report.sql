@@ -1,0 +1,1 @@
+CREATE INDEX "audit_events_business_date_idx" ON "audit_events" USING btree ("organization_id","business_date") WHERE "audit_events"."business_date" is not null;

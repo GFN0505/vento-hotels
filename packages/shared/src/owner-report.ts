@@ -1,0 +1,71 @@
+// The owner's daily report (spec: docs/specs/stage-1-owner-report.md): the exception types it
+// groups by, in the order the owner reads them, and the compact naira the summary lines use.
+import { dec } from './money.ts'
+
+export const EXCEPTION_TYPES = [
+  'discount',
+  'rate_lowered_tonight',
+  'void',
+  'correction',
+  'refund',
+  'penalty_waived',
+  'pay_later',
+  'not_covered',
+  'check_in_reversed',
+  'check_out_reversed',
+  'credit_limit_exceeded',
+  'market_fx_rate',
+  'shift_closed_for_other',
+  'cash_variance',
+  'unmatched_payment',
+  'line_set_aside',
+  'match_undone',
+  'out_of_order',
+  'room_count_changed',
+  'setup_changed',
+] as const
+export type ExceptionType = (typeof EXCEPTION_TYPES)[number]
+
+export const EXCEPTION_LABELS: Record<ExceptionType, { one: string; many: string }> = {
+  discount: { one: 'Discount', many: 'Discounts' },
+  rate_lowered_tonight: { one: 'Rate lowered for tonight', many: 'Rates lowered for tonight' },
+  void: { one: 'Void', many: 'Voids' },
+  correction: { one: 'Correction', many: 'Corrections' },
+  refund: { one: 'Refund', many: 'Refunds' },
+  penalty_waived: { one: 'Penalty waived', many: 'Penalties waived' },
+  pay_later: { one: 'Pay later', many: 'Pay later' },
+  not_covered: { one: 'Not covered', many: 'Not covered' },
+  check_in_reversed: { one: 'Check-in reversed', many: 'Check-ins reversed' },
+  check_out_reversed: { one: 'Check-out reversed', many: 'Check-outs reversed' },
+  credit_limit_exceeded: { one: 'Credit limit exceeded', many: 'Credit limits exceeded' },
+  market_fx_rate: { one: 'Market FX rate', many: 'Market FX rates' },
+  shift_closed_for_other: {
+    one: 'Shift closed for someone else',
+    many: 'Shifts closed for someone else',
+  },
+  cash_variance: { one: 'Cash variance', many: 'Cash variances' },
+  unmatched_payment: { one: 'Unmatched payment', many: 'Unmatched payments' },
+  line_set_aside: { one: 'Line set aside', many: 'Lines set aside' },
+  match_undone: { one: 'Match undone', many: 'Matches undone' },
+  out_of_order: { one: 'Out of order', many: 'Out of order' },
+  room_count_changed: { one: 'Room count changed', many: 'Room count changed' },
+  setup_changed: { one: 'Setup changed', many: 'Setup changes' },
+}
+
+export const exceptionLabel = (type: ExceptionType, count: number) =>
+  count === 1 ? EXCEPTION_LABELS[type].one : EXCEPTION_LABELS[type].many
+
+// Words that never appear in leakage copy (ux-writing rule 12); tests check the report against it.
+export const ALARM_WORDS = ['fraud', 'suspicious', 'theft', 'caught', 'stolen', 'cheat'] as const
+
+// "₦18.6M", "₦159k", "₦950": the summary's compact naira. Amounts in full everywhere else.
+export function compactNaira(amount: string): string {
+  const value = dec(amount)
+  const sign = value.isNegative() ? '−' : ''
+  const abs = value.abs()
+  if (abs.gte(1_000_000)) return `${sign}₦${trim(abs.div(1_000_000).toFixed(1))}M`
+  if (abs.gte(1_000)) return `${sign}₦${trim(abs.div(1_000).toFixed(0))}k`
+  return `${sign}₦${abs.toFixed(0)}`
+}
+
+const trim = (n: string) => n.replace(/\.0$/, '')

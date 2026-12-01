@@ -41,4 +41,5 @@ A spec that is dropped is deleted, with the reason in the commit message.
 | [Payment matching](stage-1-payment-matching.md) | 1 | Finance, Reservations & Front Desk | front-desk-morning, going-live, owner-morning, guest-stay, golden thread | built |
 | [Paystack confirms desk payments](stage-1-paystack-desk-payments.md) | 1 | Finance, Reservations & Front Desk | front-desk-morning, going-live, guest-stay, owner-morning | approved |
 | [Check-in needs the stay covered](stage-1-stay-covered.md) | 1 | Reservations & Front Desk | front-desk-morning, night-audit, owner-morning | built |
-| [Guest register and core reports](stage-1-reports.md) | 1 | Executive Analytics | night-audit, owner-morning, front-desk-morning | draft (built for review) |
+| [Guest register and core reports](stage-1-reports.md) | 1 | Executive Analytics | night-audit, owner-morning, front-desk-morning | built |
+| [Owner's daily report and leakage view](stage-1-owner-report.md) | 1 | Executive Analytics | owner-morning, night-audit | built |

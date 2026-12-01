@@ -305,6 +305,8 @@ export const MODULES: readonly NavGroup[] = [
         icon: ShieldCheck,
         feature: 'front_desk',
         roles: ['general_manager', 'finance'],
+        // The owner's daily report on screen (brick 16).
+        needs: ['leakage.view'],
         stage: 1,
         about: "The owner's daily report: voids, discounts, comps and anything unusual, by name.",
       },

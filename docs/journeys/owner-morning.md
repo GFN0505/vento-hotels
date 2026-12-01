@@ -9,6 +9,8 @@
 
 **Setting:** Thursday 26 Nov 2026, 07:00. Night audit closed business date 25 Nov at Kora Victoria Island at 01:01 (`night-audit.md`) and at Kora Abuja at 01:12. Everything in the report happened in `front-desk-morning.md`, `room-attendant-shift.md`, `waiter-dinner-service.md` and `night-audit.md`.
 
+**As built in Stage 1 (brick 16, `stage-1-owner-report.md`):** step 1 arrives by **email**, not WhatsApp (no provider yet), within a few minutes of each hotel's night audit closing, one email per hotel to owners, group admins and that hotel's GM. Its subject is "Kora Victoria Island · 25 Nov 2026: 71% occupied, ₦18.6M revenue, 9 exceptions"; its first line is the WhatsApp summary below, then the numbers, the exceptions by type with names, reasons, approvers and amounts, and "Open the full report: {link}". Step 2 is **Leakage** (`/leakage?hotel=…&date=…`), the same report on screen with date arrows. Step 3's line opens the reservation, whose Audit trail shows the steps (one more tap). Notes and Mark reviewed (steps 4–5, 8) and quick turns, comps and POS voids wait for their bricks; `report.viewed` isn't recorded. Try it on the demo: sign in as `adaeze@kora.example`, open Leakage, pick Kora Victoria Island (last night: a discount, a refund, a waived penalty, a reversed check-in and two cash variances); Kora Abuja says "No exceptions for …".
+
 ## The walkthrough
 
 1. **06:58 The report arrives.**
@@ -123,7 +125,7 @@ Staff named in exceptions never get a notification that they were named; their m
 - Report sent within 10 minutes of night audit finishing (or at the configured time).
 
 ## Becomes tests
-`apps/web/e2e/journeys/owner-morning.spec.ts`
+`apps/web/e2e/journeys/owner-morning.spec.ts` (Stage 1 so far: `apps/api/src/owner-report/owner-report.test.ts` for the job, recipients and copy; `apps/web/e2e/leakage.spec.ts` for the page)
 - After night audit, the owner's daily report job produces one summary per property with occupancy, ADR, revenue, collected and exceptions grouped by type with staff names.
 - Kora Abuja with no exceptions renders "No exceptions for 25 Nov 2026."
 - Report copy contains no alarm words ("fraud", "suspicious", "theft", "caught").
@@ -135,12 +137,12 @@ Staff named in exceptions never get a notification that they were named; their m
 - Mobile layout at 375px: no horizontal scroll on the report and Leakage screens.
 
 ## Open questions
-- **One WhatsApp message per property or one for the group?** The ux-writing example is per property; Mrs Okafor already gets four messages, and a bigger group may want one.
-- **Send time:** right after each audit (Kora Victoria Island 01:01) or batched at a fixed morning time?
+- **One WhatsApp message per property or one for the group?** *Decided (owner, 1 Dec 2026):* one per hotel. The ux-writing example is per property; Mrs Okafor already gets four messages, and a bigger group may want one.
+- **Send time:** right after each audit (Kora Victoria Island 01:01) or batched at a fixed morning time? *Decided (owner, 1 Dec 2026):* right after each audit.
 - **Self-approved voids:** Femi rang and voided the bar bill himself. The F&B manager role needs no approver for a void after send. Should a void by the same person who rang the bill need a second person?
 - *Settled (brick 12):* **ageing basis:** buckets by issue date, and **Past terms** from the due date beside them: the 12 Oct opening balance is in 31–60 days and "15 days past terms".
 - **Notes vs resolution:** can the owner resolve an exception, or only comment? Who closes a note thread?
 - Is a **waived no-show** an exception? *Answer:* yes, "penalty waived" (Stage 1 brick 6). Is a **post-audit correction**? Neither is in DOMAIN's exception list.
 - ADR here excludes the day use from room nights but its revenue is in room revenue. Confirm whether day-use revenue counts in ADR.
 - Kora Abuja's GM and staff aren't named in the demo world.
-- Stage 1 promises the owner's daily report, but POS voids, comps, room discrepancies, city ledger ageing and group home come in stages 2–6. What does the stage 1 report contain?
+- Stage 1 promises the owner's daily report, but POS voids, comps, room discrepancies, city ledger ageing and group home come in stages 2–6. What does the stage 1 report contain? *Decided (owner, 1 Dec 2026):* the figures and the exceptions built so far; the rest join with their stages.

@@ -58,6 +58,7 @@ const jobs: Jobs | undefined = env.JOBS_ENABLED
       privateStorage,
       payments,
       webOrigin: env.WEB_ORIGIN,
+      allFeatures: env.VENTO_ALL_FEATURES,
     })
   : undefined
 const email = jobs ? new QueuedEmailProvider(jobs.queue) : deliver

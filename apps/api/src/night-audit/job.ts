@@ -109,7 +109,8 @@ export async function runNightAudit(
         .set({ step: 'closing', updatedAt: new Date() })
         .where(eq(nightAuditRuns.id, run.id))
       try {
-        await roll(deps.db, access, run, options.now)
+        const closed = await roll(deps.db, access, run, options.now)
+        if (closed) await queueOwnerReport(deps, closed.dayCloseId)
         return
       } catch (error) {
         // A walk-in or check-in that slipped in before the run: post it, then roll again.
@@ -129,6 +130,15 @@ export async function runNightAudit(
     if (options.final ?? true) await markInterrupted(deps.db, run, code)
     throw error
   }
+}
+
+// Brick 16: the owner's daily report, once the day close has committed. Queued only: a report
+// problem never touches the close (without a queue, as in tests, nothing is sent). If queueing
+// fails, the owner_report.sweep job finds the close unsent and queues it.
+async function queueOwnerReport(deps: AuditDeps, dayCloseId: string) {
+  await deps.queue
+    ?.send('owner_report.send', { dayCloseId })
+    .catch((error: unknown) => reportError(error, 'owner_report.queue'))
 }
 
 // Queues the run's job, or works it inline without a queue (its failure is already recorded).
