@@ -23,7 +23,10 @@ apps/
       db/migrate.ts          applies migrations as a release step, never on app start (brick 4)
       auth/auth.ts           Better Auth: email + password, organizations, two-step, /api/auth/* (bricks 5, 12)
       tenancy/access.ts      loadAccess, scopeToProperties, requirePermission, requireWithinLimit (bricks 5–6)
-      tenancy/service.ts     the member's organization, Home figures                  (bricks 5, 15)
+      tenancy/service.ts     the member's organization, Home's setup counts           (bricks 5, 15)
+      home/summary.ts        Home's figures, one read-only summary per role: home.desk, home.hotel,
+                             home.group; reuses the front desk lists, the inventory readers, night
+                             audit, approvals, the cashier's shift and the owner's report (Stage 1)
       tenancy/properties.ts  hotels: list, read, add, edit, scheduled company change (Stage 1); property-views.ts
                              reads a hotel with its company, logo link and room count in one query
       tenancy/property-archive.ts  archive (revokes devices, cancels invites for it alone) and restore;
@@ -178,7 +181,8 @@ apps/
       routes/                sign-in, get-started, setup, forgot/reset password, join, lock, _app (shell): Home, module pages, settings (bricks 7–12)
       components/ui/         Button, Field, Card, Dialog, PageHeader, StatTile, EmptyState…: design tokens only (bricks 7–13)
       components/shell/      sidebar, top bar, hotel switch, account menu, preview and offline banners (bricks 7–16)
-      components/home/       Home by role and hotel: banner, figures, hotels, attention, workspace (bricks 13, 15)
+      components/home/       Home by role and hotel: banner, figures, hotels, attention, workspace (bricks 13, 15);
+                             live-figures.tsx and exceptions-strip.tsx with figures-model.ts (Stage 1)
       components/team/, two-step/  invite and member dialogs, two-step set-up          (bricks 8, 12)
       components/logo.tsx    the Vento mark from the designs                          (brick 7)
       styles.css             tokens ported from design/export/vento.css, light + dark (brick 7)
@@ -354,4 +358,4 @@ Every variable is listed in `.env.example` and validated on start. Secrets never
 *Built in brick 1: pnpm workspace, Turborepo, strict TypeScript, Biome, Vitest and a CI workflow. Built in brick 2: CI runs Postgres and RustFS as service containers. Built in brick 4: CI checks migrations match the schema and apply cleanly. Built in brick 7: Playwright end-to-end tests on desktop and phone in CI, with the report kept on failure; since brick 16 they run against the production build. UX gates (accessibility scans, light and dark, desktop and phone, and speed budgets) added between bricks 7 and 8.*
 - `pnpm check` (Biome lint + format), `pnpm typecheck` (strict TS), `pnpm test` (Vitest), `pnpm e2e` (Playwright, desktop and 375px mobile).
 - Run before every commit: `pnpm check && pnpm typecheck && pnpm test`.
-- CI (`.github/workflows/ci.yml`) runs the same gates on every pull request, with Postgres and RustFS as service containers (same images and ports as `docker-compose.yml`) a `pnpm db:status` step, a check that every schema change has a committed migration, and a migration run. End-to-end and accessibility tests run in a separate job, split in three parts side by side (`--shard`, each with its own services), so the suite stays inside the 25-minute limit as bricks add screens (two from brick 7, three from brick 13). The test database is rebuilt and migrated before every run (only a database named `*_test`). From brick 5, tests cover organization isolation and property scoping through the real sign-in flow (`src/test/harness.ts`); no-overbooking concurrency arrives with reservations (`testing-patterns` skill).
+- CI (`.github/workflows/ci.yml`) runs the same gates on every pull request, with Postgres and RustFS as service containers (same images and ports as `docker-compose.yml`) a `pnpm db:status` step, a check that every schema change has a committed migration, and a migration run. End-to-end and accessibility tests run in a separate job, split in four parts side by side (`--shard`, each with its own services), so the suite stays inside the 25-minute limit as bricks add screens (two from brick 7, three from brick 13, four from the Stage 1 close-out tests). The test database is rebuilt and migrated before every run (only a database named `*_test`). From brick 5, tests cover organization isolation and property scoping through the real sign-in flow (`src/test/harness.ts`); no-overbooking concurrency arrives with reservations (`testing-patterns` skill).

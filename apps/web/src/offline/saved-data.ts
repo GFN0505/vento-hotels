@@ -15,6 +15,10 @@ const SESSION_KEY = 'vento.lastSession'
 const KEPT = new Set([
   'organization.current',
   'organization.home',
+  // Home's figures (Stage 1 close-out): counts and naira totals only, never names.
+  'home.desk',
+  'home.hotel',
+  'home.group',
   'properties.list',
   'properties.get',
   'entities.list',

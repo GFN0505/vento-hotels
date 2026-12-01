@@ -32,7 +32,7 @@ import { isStale } from './job.ts'
 import { emptyPreview, previewOf } from './pending.ts'
 import { runView } from './start.ts'
 
-async function lastCloseOf(db: Reader, propertyId: string) {
+export async function lastCloseOf(db: Reader, propertyId: string) {
   const [close] = await db
     .select({
       id: dayCloses.id,
@@ -48,7 +48,7 @@ async function lastCloseOf(db: Reader, propertyId: string) {
 }
 
 // The run for the business date, else the latest one (the done state after the roll).
-async function currentRun(db: Reader, propertyId: string, businessDate: string) {
+export async function currentRun(db: Reader, propertyId: string, businessDate: string) {
   const [forDate] = await db
     .select()
     .from(nightAuditRuns)

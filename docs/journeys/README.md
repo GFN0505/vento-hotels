@@ -5,7 +5,7 @@ Real people doing real work in Vento, step by step. Each walkthrough ties screen
 They are used for:
 - **Specs:** the product-manager writes stage specs from them.
 - **Design reviews:** walk the designs through them screen by screen.
-- **End-to-end tests:** each walkthrough becomes a Playwright journey in `apps/web/e2e/journeys/`.
+- **End-to-end tests:** the golden thread is one Playwright journey, `apps/web/e2e/journeys/golden-thread.spec.ts`, that grows hop by hop. The other walkthroughs don't get a journey spec of their own: their **Becomes tests** name the feature specs that prove each step, so nothing is tested twice (Stage 1 close-out, owner 1 Dec 2026).
 - **Training and sales demos:** they run on the demo seed (`pnpm db:seed`).
 
 When a feature changes how someone works, update the walkthrough in the same change.
@@ -94,5 +94,5 @@ All walkthroughs use the demo seed, so names and numbers match across documents,
 2. **The walkthrough:** numbered steps. Each says what the person does, what they see, and what Vento does behind the scenes (locks, audit events, tax lines, business date, sync).
 3. **What can go wrong:** the edge cases, and what the person sees when they happen.
 4. **Targets:** time and clicks this journey must meet.
-5. **Becomes tests:** the e2e journey and the key assertions.
+5. **Becomes tests:** the key assertions, each with the tests that prove it (the golden thread: its journey spec).
 6. **Open questions:** anything the walkthrough exposed that isn't decided yet.

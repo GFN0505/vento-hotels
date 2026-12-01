@@ -1,6 +1,7 @@
 // What each role's Home leads with (designs: GMHome for a hotel, ExecHome for the group): the
-// figures that matter to that job and the actions they reach for first. Figures come from the
-// modules that produce them, so until a module ships its tile says which one brings it.
+// figures that matter to that job and the actions they reach for first. Front desk and the people
+// who run a hotel get real figures (`live`); other roles' figures come with their modules, so until
+// a module ships its tile says which one brings it.
 import type { MemberRole, Permission } from '@vento/shared'
 import {
   Ban,
@@ -53,6 +54,10 @@ export type RoleFocus = {
   today: (hotel: string) => string
   figures: Figure[]
   actions: QuickAction[]
+  // Real figures from one summary endpoint (Stage 1 close-out): front desk's day, or the hotel
+  // today for those who run it. The placeholder `figures` stand in without the front desk module
+  // or reservation read.
+  live?: 'desk' | 'hotel'
 }
 
 const ARRIVALS: Figure = { label: 'Arrivals', icon: LogIn, from: '/front-desk' }
@@ -85,6 +90,7 @@ const HOTEL_LEAD: RoleFocus = {
     { label: 'Revenue today', icon: TrendingUp, from: '/finance' },
   ],
   actions: [NEW_RESERVATION, WALK_IN, TAPE_CHART],
+  live: 'hotel',
 }
 
 const FOCUS: Record<MemberRole, RoleFocus> = {
@@ -128,6 +134,7 @@ const FOCUS: Record<MemberRole, RoleFocus> = {
       { label: 'Rooms ready', icon: ClipboardCheck, from: '/housekeeping' },
     ],
     actions: [NEW_RESERVATION, WALK_IN, TAPE_CHART],
+    live: 'desk',
   },
   fnb_manager: {
     job: 'Restaurant & bar',
