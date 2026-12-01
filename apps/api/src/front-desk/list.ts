@@ -112,6 +112,30 @@ async function loadStays(
     )
 }
 
+// Home's counts (spec: docs/specs/stage-1-home-figures.md): the same stays and rules as the lists'
+// counts below, without the money, cover and registration reads the rows need.
+export async function frontDeskCounts(db: Reader, access: Access, propertyId: string) {
+  requireReservationRead(access)
+  const hotel = await readBookingHotel(db, access, propertyId)
+  const bd = hotel.businessDate
+  const all = await loadStays(
+    db,
+    { organizationId: access.organizationId, propertyId: hotel.id },
+    bd,
+  )
+  const arrivedToday = all.filter((s) => s.arrival === bd && s.checkedInBusinessDate === bd)
+  const housed = all.filter((s) => s.status === 'checked_in' && s.departure >= bd)
+  return {
+    hotel,
+    toCome: all.filter((s) => s.status === 'confirmed' && s.arrival === bd).length,
+    checkedInToday: arrivedToday.filter((s) => s.status === 'checked_in').length,
+    departures: all.filter((s) => s.status === 'checked_in' && s.departure <= bd).length,
+    checkedOutToday: all.filter((s) => s.status === 'checked_out').length,
+    inHouse: housed.length,
+    inHouseGuests: housed.reduce((sum, s) => sum + s.adults + s.children, 0),
+  }
+}
+
 const READY_ORDER: Record<Readiness, number> = {
   inspected: 0,
   clean: 0,

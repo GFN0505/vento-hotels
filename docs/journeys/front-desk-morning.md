@@ -22,7 +22,8 @@
    - *Behind the scenes:* Desk 1 locked, one shift per drawer and per person checked; `cashier_shift` with float by note, hand-over, device and business date; audit event `cashier_shift.opened`. Brick 10 adds: before this, Take payment and Check out said "Open a shift to take payments". (⌘K "Open shift" returns with the command palette brick.)
 
 3. **07:05 Read the day.**
-   - *Sees:* the tabs Arrivals, Departures and In house with their counts, and "Tonight · 25 Nov — occupied · arriving · vacant · 1 out of order · not in a room yet" (the tape chart's figures). Each arrival shows room readiness (emerald Inspected or Clean, amber Dirty, "Due out · Asante K.", "Not in a room") and the booking's notes. Mr Daniel Mensah · Acme Energy · 502 · amber "Dirty" · "Early arrival 11:30, quiet room".
+   - *Sees first, on Home:* "Today at Kora Victoria Island · Business date 25 Nov 2026 · as of 07:05": **Arrivals** 38 (12 checked in · 26 to come), **Departures** 31 (19 checked out · 12 due), **In house** 89 rooms, **Rooms left tonight** 16 of 117 rooms to sell, and **Your shift** Open · Shift 1 · Desk 1. Each figure opens its list: Departures opens the Front desk on its Departures tab.
+   - *Then sees, on the Front desk:* the tabs Arrivals, Departures and In house with their counts, and "Tonight · 25 Nov — occupied · arriving · vacant · 1 out of order · not in a room yet" (the tape chart's figures). Each arrival shows room readiness (emerald Inspected or Clean, amber Dirty, "Due out · Asante K.", "Not in a room") and the booking's notes. Mr Daniel Mensah · Acme Energy · 502 · amber "Dirty" · "Early arrival 11:30, quiet room".
    - *Behind the scenes:* stays with arrival = business date; readiness is the room's housekeeping status, and "Due out" when its in-house guest leaves today. (Balance due comes with brick 10.)
 
 3a. **07:10 Assign today's arrivals.**

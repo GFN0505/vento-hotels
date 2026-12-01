@@ -174,7 +174,7 @@ Stage numbers follow the release plan in `docs/PRODUCT.md`: 1 front office, 2 ho
 
 ## 6. Build order
 
-1. **Stage 1:** add `needs` (the needs-attention list), `vs` and `basis` to `RoleFocus`. Ship a single home-summary endpoint per role with an IndexedDB cache and an "as of" stamp. Make the front desk and GM homes real, and add the owner's exceptions strip, sharing data with the owner's daily report.
+1. **Stage 1:** add `needs` (the needs-attention list), `vs` and `basis` to `RoleFocus`. Ship a single home-summary endpoint per role with an IndexedDB cache and an "as of" stamp. Make the front desk and GM homes real, and add the owner's exceptions strip, sharing data with the owner's daily report. *Built (Stage 1 close-out, [spec](../specs/stage-1-home-figures.md)):* `home.desk`, `home.hotel` and `home.group`, kept on the device with an "as of" line; front desk and GM figures real; the owner's strip from the owner's report. Left for the full pass: `needs` from live data, and `vs` comparisons (budgets come with Stage 5).
 2. **Stage 2:** the housekeeping supervisor room grid, the attendant's Next room card, maintenance urgency and diesel, and discrepancies on the GM home.
 3. **Stage 3:** the waiter table map, the cashier checklist (blind-count safe), and live F&B outlet cards.
 4. **Stage 4:** the revenue pace strip and pickup, sales targets and quotes.

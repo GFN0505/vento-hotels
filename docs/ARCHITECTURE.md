@@ -23,7 +23,10 @@ apps/
       db/migrate.ts          applies migrations as a release step, never on app start (brick 4)
       auth/auth.ts           Better Auth: email + password, organizations, two-step, /api/auth/* (bricks 5, 12)
       tenancy/access.ts      loadAccess, scopeToProperties, requirePermission, requireWithinLimit (bricks 5–6)
-      tenancy/service.ts     the member's organization, Home figures                  (bricks 5, 15)
+      tenancy/service.ts     the member's organization, Home's setup counts           (bricks 5, 15)
+      home/summary.ts        Home's figures, one read-only summary per role: home.desk, home.hotel,
+                             home.group; reuses the front desk lists, the inventory readers, night
+                             audit, approvals, the cashier's shift and the owner's report (Stage 1)
       tenancy/properties.ts  hotels: list, read, add, edit, scheduled company change (Stage 1); property-views.ts
                              reads a hotel with its company, logo link and room count in one query
       tenancy/property-archive.ts  archive (revokes devices, cancels invites for it alone) and restore;
@@ -178,7 +181,8 @@ apps/
       routes/                sign-in, get-started, setup, forgot/reset password, join, lock, _app (shell): Home, module pages, settings (bricks 7–12)
       components/ui/         Button, Field, Card, Dialog, PageHeader, StatTile, EmptyState…: design tokens only (bricks 7–13)
       components/shell/      sidebar, top bar, hotel switch, account menu, preview and offline banners (bricks 7–16)
-      components/home/       Home by role and hotel: banner, figures, hotels, attention, workspace (bricks 13, 15)
+      components/home/       Home by role and hotel: banner, figures, hotels, attention, workspace (bricks 13, 15);
+                             live-figures.tsx and exceptions-strip.tsx with figures-model.ts (Stage 1)
       components/team/, two-step/  invite and member dialogs, two-step set-up          (bricks 8, 12)
       components/logo.tsx    the Vento mark from the designs                          (brick 7)
       styles.css             tokens ported from design/export/vento.css, light + dark (brick 7)

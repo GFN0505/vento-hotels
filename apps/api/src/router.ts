@@ -36,6 +36,7 @@ import * as governance from './governance/service.ts'
 import { uploadIdDocument, viewIdDocument } from './guests/registration/documents.ts'
 import { ruleSetFor } from './guests/registration/rules.ts'
 import * as registrations from './guests/registration/service.ts'
+import { homeDesk, homeGroup, homeHotel } from './home/summary.ts'
 import { applyImport } from './imports/apply.ts'
 import { createImport, importSources, saveMapping } from './imports/create.ts'
 import { applyDataImport } from './imports/data/apply.ts'
@@ -730,6 +731,17 @@ export const router = base.router({
   ownerReport: {
     get: inOrganization.ownerReport.get.handler(({ context, input }) =>
       readOwnerReport(context.db, context.access, input),
+    ),
+  },
+  home: {
+    desk: inOrganization.home.desk.handler(({ context, input }) =>
+      homeDesk(context.db, context.access, input),
+    ),
+    hotel: inOrganization.home.hotel.handler(({ context, input }) =>
+      homeHotel(context.db, context.access, input),
+    ),
+    group: inOrganization.home.group.handler(({ context }) =>
+      homeGroup(context.db, context.access),
     ),
   },
   nightAudit: {

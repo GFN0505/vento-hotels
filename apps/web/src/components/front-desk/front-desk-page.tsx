@@ -89,7 +89,8 @@ const typing = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
 
-export function FrontDeskPage() {
+// `tab` comes from the link that opened the page (Home's Departures and In house figures).
+export function FrontDeskPage({ tab }: { tab?: FrontDeskTab | undefined } = {}) {
   const me = useMe()
   const { scope } = useProperty()
   useScopedTitle('Front desk')
@@ -98,7 +99,7 @@ export function FrontDeskPage() {
     return <NoAccess what="the front desk" ask="Ask your GM if you need it." />
   }
   if (scope.kind === 'all') return <AllHotels />
-  return <HotelFrontDesk key={scope.hotel.id} hotel={scope.hotel} />
+  return <HotelFrontDesk key={scope.hotel.id} hotel={scope.hotel} initialTab={tab} />
 }
 
 function AllHotels() {
@@ -142,13 +143,19 @@ const LateCheckOutCharge = lazy(() =>
   import('./past-check-out').then((m) => ({ default: m.LateCheckOutCharge })),
 )
 
-function HotelFrontDesk({ hotel }: { hotel: Property }) {
+function HotelFrontDesk({
+  hotel,
+  initialTab,
+}: {
+  hotel: Property
+  initialTab?: FrontDeskTab | undefined
+}) {
   const online = useOnline()
   const { user } = useRouteContext({ from: '/_app' })
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const phone = useMediaQuery('(max-width: 767px)')
-  const [tab, setTabState] = useState<FrontDeskTab>(rememberedTab)
+  const [tab, setTabState] = useState<FrontDeskTab>(() => initialTab ?? rememberedTab())
   const [pill, setPill] = useState<FrontDeskPill>('all')
   const [typed, setTyped] = useState('')
   const [search, setSearch] = useState('')

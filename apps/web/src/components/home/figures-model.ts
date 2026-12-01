@@ -1,0 +1,212 @@
+// Home's real figures as tiles (spec: docs/specs/stage-1-home-figures.md), kept pure so the words
+// are unit-tested: front desk's day, the GM's hotel today, and the owner's exceptions strip. Each
+// tile opens the screen its figure comes from.
+import {
+  formatMoney,
+  formatRateDate,
+  type HomeDesk,
+  type HomeExceptionType,
+  type HomeGroup,
+  type HomeHotel,
+} from '@vento/shared'
+
+export type TileIcon =
+  | 'arrivals'
+  | 'departures'
+  | 'inHouse'
+  | 'roomsLeft'
+  | 'occupancy'
+  | 'shift'
+  | 'audit'
+  | 'approvals'
+  | 'exceptions'
+
+export type Tile = {
+  key: TileIcon
+  label: string
+  value: string
+  context: string
+  tone: 'violet' | 'emerald' | 'blue' | 'amber' | 'slate'
+  to: '/front-desk' | '/tape-chart' | '/cash' | '/night-audit' | '/approvals' | '/leakage'
+  search?: { tab: 'arrivals' | 'departures' | 'in_house' } | { date: string } | undefined
+  // Done so far out of the total: a thin progress line under the figure.
+  progress?: { done: number; of: number; label: string } | undefined
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+const shortDate = (date: string) => formatRateDate(date, false)
+
+export const clock = (at: string, timeZone: string) =>
+  new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(new Date(at))
+
+// "Business date 25 Nov 2026 · as of 17:50": every figure's basis, honest about a saved copy.
+export function basisOf(summary: Pick<HomeDesk, 'hotel' | 'asOf'>): string {
+  const { hotel } = summary
+  return `Business date ${formatRateDate(hotel.businessDate, true)} · as of ${clock(summary.asOf, hotel.timeZone)}`
+}
+
+type Day = Pick<HomeDesk, 'arrivals' | 'departures' | 'inHouse' | 'tonight'>
+
+function arrivals(day: Day): Tile {
+  const { total, checkedIn, toCome } = day.arrivals
+  return {
+    key: 'arrivals',
+    label: 'Arrivals',
+    value: String(total),
+    context: total === 0 ? 'None today' : `${checkedIn} checked in · ${toCome} to come`,
+    tone: 'violet',
+    to: '/front-desk',
+    search: { tab: 'arrivals' },
+    progress: total > 0 ? { done: checkedIn, of: total, label: 'Checked in' } : undefined,
+  }
+}
+
+function departures(day: Day): Tile {
+  const { total, checkedOut, due } = day.departures
+  return {
+    key: 'departures',
+    label: 'Departures',
+    value: String(total),
+    context: total === 0 ? 'None today' : `${checkedOut} checked out · ${due} due`,
+    tone: 'blue',
+    to: '/front-desk',
+    search: { tab: 'departures' },
+    progress: total > 0 ? { done: checkedOut, of: total, label: 'Checked out' } : undefined,
+  }
+}
+
+export function deskTiles(desk: HomeDesk): Tile[] {
+  const tiles: Tile[] = [
+    arrivals(desk),
+    departures(desk),
+    {
+      key: 'inHouse',
+      label: 'In house',
+      value: plural(desk.inHouse.rooms, 'room'),
+      context: plural(desk.inHouse.guests, 'guest'),
+      tone: 'emerald',
+      to: '/front-desk',
+      search: { tab: 'in_house' },
+    },
+    {
+      key: 'roomsLeft',
+      label: 'Rooms left tonight',
+      value: String(desk.tonight.left),
+      context: `of ${plural(desk.tonight.sellable, 'room')} to sell`,
+      tone: 'slate',
+      to: '/tape-chart',
+    },
+  ]
+  if (desk.shift) tiles.push(shiftTile(desk.shift))
+  return tiles
+}
+
+function shiftTile(shift: NonNullable<HomeDesk['shift']>): Tile {
+  const base = { key: 'shift', label: 'Your shift', to: '/cash' } as const
+  if (shift.state === 'open') {
+    return {
+      ...base,
+      value: 'Open',
+      context: `Shift ${shift.number} · ${shift.drawerName}`,
+      tone: 'emerald',
+    }
+  }
+  if (shift.state === 'elsewhere') {
+    return {
+      ...base,
+      value: 'Open elsewhere',
+      context: `Shift ${shift.number} at ${shift.hotelName}`,
+      tone: 'amber',
+    }
+  }
+  return { ...base, value: 'Not open', context: 'Open one to take payments', tone: 'amber' }
+}
+
+// "84.2%": one decimal, as the owner's report shows occupancy.
+export function occupancyOf(sold: number, sellable: number): string {
+  if (sellable <= 0) return '0%'
+  return `${(Math.round((sold * 1000) / sellable) / 10).toFixed(1)}%`
+}
+
+export function hotelTiles(hotel: HomeHotel): Tile[] {
+  const { sold, sellable, left } = hotel.tonight
+  const tiles: Tile[] = [
+    arrivals(hotel),
+    departures(hotel),
+    {
+      key: 'occupancy',
+      label: 'Occupancy tonight',
+      value: occupancyOf(sold, sellable),
+      context:
+        sellable === 0
+          ? 'No rooms to sell tonight'
+          : `${sold} of ${plural(sellable, 'room')} · ${left} left`,
+      tone: 'violet',
+      to: '/tape-chart',
+      progress:
+        sellable > 0 ? { done: Math.min(sold, sellable), of: sellable, label: 'Sold' } : undefined,
+    },
+  ]
+  if (hotel.nightAudit) tiles.push(auditTile(hotel, hotel.nightAudit))
+  tiles.push({
+    key: 'approvals',
+    label: 'Approvals waiting',
+    value: String(hotel.approvals),
+    context: hotel.approvals === 0 ? 'Nothing waiting on you' : 'Waiting on you',
+    tone: hotel.approvals === 0 ? 'emerald' : 'amber',
+    to: '/approvals',
+  })
+  if (hotel.exceptions) {
+    const { date, count } = hotel.exceptions
+    tiles.push({
+      key: 'exceptions',
+      label: 'Exceptions yesterday',
+      value: date ? String(count) : '0',
+      context: date ? `Business date ${shortDate(date)}` : 'No day closed yet',
+      tone: count > 0 ? 'amber' : 'emerald',
+      to: '/leakage',
+      search: date ? { date } : undefined,
+    })
+  }
+  return tiles
+}
+
+function auditTile(hotel: HomeHotel, audit: NonNullable<HomeHotel['nightAudit']>): Tile {
+  const base = { key: 'audit', label: 'Night audit', to: '/night-audit', tone: 'slate' } as const
+  if (audit.running) {
+    return { ...base, value: 'Running', context: `Closing ${shortDate(hotel.hotel.businessDate)}` }
+  }
+  if (!audit.lastClose) {
+    return { ...base, value: 'Not run yet', context: 'The first audit closes the day' }
+  }
+  const { businessDate, closedAt, closedByName } = audit.lastClose
+  return {
+    ...base,
+    value: shortDate(businessDate),
+    context: `Closed ${clock(closedAt, hotel.hotel.timeZone)} by ${closedByName}`,
+  }
+}
+
+// The strip's line under its heading: which hotels and which day.
+export function stripBasisOf(group: HomeGroup): string {
+  const where = group.hotels === 1 ? 'Your hotel' : `All ${group.hotels} hotels`
+  if (group.closed === 0) return where
+  if (group.date) return `${where} · business date ${shortDate(group.date)}`
+  return `${where} · each on its last closed day`
+}
+
+// "₦86,500.00", or "−₦7,500.00" for cash short; null when the type has no naira amount.
+export function totalOf(type: HomeExceptionType): string | null {
+  if (type.total === null) return null
+  const negative = type.total.startsWith('-')
+  const amount = formatMoney({
+    amount: negative ? type.total.slice(1) : type.total,
+    currency: 'NGN',
+  })
+  return negative ? `−${amount}` : amount
+}
