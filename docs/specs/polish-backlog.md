@@ -2,6 +2,8 @@
 
 Polish-level review findings, batched for one "polish pass" brick near the end of the release plan (owner's lean working style, 2026-11-26). Must and should findings are fixed in their own brick; only polish waits here. Add to it from every review; remove items when done.
 
+**Security items come out first (owner, 1 Dec 2026):** brick 8's upload body read before the session check, the replayed check-in answered before the hotel scope check, PNG and WebP metadata kept and Reveal without a rate limit go to the **security** agent's pre-pilot audit, not the polish pass. The pass itself falls after Stage 5, beside the role homes (`stage-1-plan.md`, close-out).
+
 ## Rate plans and rates (brick 2)
 - Change dates sheet: day chips need a clear selected state (check icon, aria-pressed); helper text names the following plans ("Bed & breakfast and Non-refundable change with it").
 - Keep / On / Off segmented controls: stronger selected style.

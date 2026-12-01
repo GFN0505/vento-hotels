@@ -44,3 +44,81 @@
 - Also needed before their bricks: is the front desk PC a shared PIN device (8); can keys be issued before a transfer is matched (10); POS terminal providers and matching method (11); the go-live business date and opening balances as-of date (13, 17; settled 1 Dec 2026); rate plan import and first legacy PMS format (17; settled 1 Dec 2026: no plan import, templates only).
 
 **Demo-world conflicts to settle in the bricks that seed them:** the Okoro family (4 guests) in a 2-guest Standard Queen (brick 2/8); 25 Nov out-of-order rooms are 305 and 406 in the designs but only 503 in the walkthroughs ("85 of 119") (brick 7).
+
+## Stage 1 close-out (1 Dec 2026)
+
+Every brick above is merged, the last being brick 17 (PR #55). This check compares what's built with the "done when" rule: each walkthrough's Stage 1 steps and golden-thread hops 1, 4, 8 and 9. Paths are relative to `apps/api/src/` (API tests) and `apps/web/e2e/` (end-to-end specs).
+
+**Verdict.** The code covers every Stage 1 step except owner-morning steps 3–4 and going-live's support access (gaps 2 and 3 below). Most steps are proved by the feature specs. The journey specs the walkthroughs name (`e2e/journeys/front-desk-morning.spec.ts`, `night-audit.spec.ts`, `owner-morning.spec.ts`, `going-live.spec.ts`, `golden-thread.spec.ts`) were never written, and a few built rules have no test. Stage 1 is done for the pilot once gap 1's small brick lands. The other gaps can move to later stages.
+
+### Front desk morning (steps 1–12; the work order in step 6 is Stage 2)
+| Step | Covered | Proof |
+|---|---|---|
+| 1 PIN sign-in | yes | `devices/devices.test.ts`, `devices.spec.ts` |
+| 2 Open shift | yes | `cash/shifts.test.ts`, `cash/open.concurrency.test.ts`, `cash.spec.ts` |
+| 3 Read the day | yes | `front-desk/list.test.ts`, `front-desk.spec.ts`, `reports.spec.ts` (register) |
+| 4–5 Acme departure, split settlement | yes | `city-ledger/settle.test.ts`, `settle.concurrency.test.ts`, `city-ledger.spec.ts`, `check-out.spec.ts` |
+| 6 Room move, 503 out of order | yes (work order link is Stage 2) | `rooms/out-of-order/out-of-order.test.ts`, `reservations/assign/*.test.ts`, `tape-chart.spec.ts` |
+| 7 Walk-in, the Okoro family | yes | `reservations/check-in/*.test.ts`, `front-desk.spec.ts` ("books and checks in a walk-in") |
+| 8 Discount above her limit | yes | `approvals/*.test.ts`, `approvals.spec.ts`, `reservations.spec.ts` |
+| 9 Transfer and deposit (brick 10, 11b) | yes | `folios/folios.test.ts`, `paystack/paystack.test.ts`, `paystack.spec.ts`, `matching.spec.ts`, `stay-covered.spec.ts` |
+| 10a 502 marked clean | yes | `rooms/status/status.test.ts`, `tape-chart.spec.ts` (offline) |
+| 10–11 Mr Mensah: registration, folios, routing | yes | `reservations/check-in/check-in.test.ts`, `guests/registration/*.test.ts`, `corporate/booking.test.ts`, `front-desk.spec.ts` (foreign national) |
+| 12 Blind count, close | yes | `cash/**/*.test.ts`, `cash.spec.ts` |
+
+### Night audit (steps 1–5, 7, 9–15; step 6 is Stage 3, step 8 Stage 2)
+| Step | Covered | Proof |
+|---|---|---|
+| 2 Checks with fix links | yes | `night-audit/night-audit.test.ts`, `night-audit.spec.ts` |
+| 3–4 No-shows, waiver | yes | `reservations/change/change.test.ts`, `night-audit.spec.ts`, `modify-cancel.spec.ts` |
+| 5 Departure not checked out | yes | `night-audit/night-audit.test.ts` |
+| 7 Shift closed for Chiamaka | yes | `night-audit/night-audit.test.ts`, `night-audit.spec.ts` |
+| 9, 12–14 Post, day close, roll | yes | `night-audit/night-audit.test.ts` (one charge per night, frozen close, two workers), `night-audit/runs.test.ts` (races, reconcile) |
+| 10–11 Offline during the run | server side only | Resume is proved in `runs.test.ts`; no e2e takes the device offline mid-run (gap 1) |
+| 15 Correction after audit | built, untested | `folio.correct_after_audit`, `folios/post.ts`, `approvals/kinds/folio-kinds.ts`; no test (gap 1) |
+
+### Owner's morning (steps 1, 1b, 2, 3, 4, 6; step 5 is Stage 3, step 7 Stage 6)
+| Step | Covered | Proof |
+|---|---|---|
+| 1 Report arrives (by email) | yes | `owner-report/owner-report.test.ts`, `owner-report/words.test.ts` |
+| 1b Manager's flash | yes | `reports/reports.test.ts`, `reports.spec.ts` |
+| 2 Full report | yes | `leakage.spec.ts` |
+| 3 Quick turn | **no** | not built; brick 16 left quick turns "with their modules" (gap 2) |
+| 4 Add note, "Asked Tunde" | **no** | out of brick 16's scope (gap 2) |
+| 6 Acme's balance, ageing, statement | yes | `city-ledger/invoices.test.ts`, `seed/demo.test.ts` (ageing), `city-ledger.spec.ts` (statement) |
+
+### Going live (steps 1–14)
+| Step | Covered | Proof |
+|---|---|---|
+| 1 Create the group | yes | `onboarding.spec.ts`, `tenancy/tenancy.test.ts` |
+| 2 Invite Tunde, support access | invite yes, **support access no** | `team.spec.ts`; no support access (gap 3) |
+| 3 Rooms by floor, Mark inspected | yes | `rooms/room-batch.test.ts`, `rooms/rooms.test.ts`, `rooms.spec.ts` |
+| 4 Rate plans by hand | yes | `rates/plans.test.ts`, `rates.spec.ts` |
+| 5–9 Guests, companies, opening balances, undo, future reservations | yes | `imports/data/data-import.test.ts`, `data-import.spec.ts` |
+| 10–11 Devices, staff and PINs | yes; a revoked device's queued commands aren't tested | `devices/devices.test.ts`, `devices.spec.ts`, `team.spec.ts` (gap 1) |
+| 12 Parallel run (date follows the calendar) | yes | `night-audit/night-audit.test.ts` ("follows the calendar from 06:00") |
+| 13 Go-live at the first audit | built, untested | `live_since` and the imported balances brought forward (`night-audit/roll.ts`); no test (gap 1) |
+| 14 First week | yes | the steps above |
+
+### Golden thread
+| Hop | Covered | Proof |
+|---|---|---|
+| 1 Acme booking | yes | `corporate/booking.test.ts`, `imports/data/data-import.test.ts`, `seed/demo.test.ts`, `city-ledger.spec.ts` |
+| 4 Check-in with routing | yes | `reservations/check-in/check-in.test.ts`, `corporate/booking.test.ts`, `front-desk.spec.ts` |
+| 8 Night audit, one charge per night to Folio B | yes | `night-audit/night-audit.test.ts`, `night-audit/runs.test.ts` |
+| 9 Check-out settles to Acme | yes, on Mr Ajibola's stay | `city-ledger/settle*.test.ts`, `city-ledger/invoices.test.ts`, `city-ledger.spec.ts` |
+
+`e2e/journeys/golden-thread.spec.ts` doesn't exist, so no single test follows Mr Mensah's own stay from hop to hop.
+
+### Gaps and recommendations
+*Decided (owner, 1 Dec 2026):* every recommendation below and under *Pending*, as written.
+
+1. **Journey tests (small fix brick, before Stage 2's first brick).** Write `e2e/journeys/golden-thread.spec.ts` with hops 1, 4, 8 and 9 running on Mr Mensah's stay and the other hops as `test.fixme`. Add the four untested rules: a correction after audit (night-audit step 15), the first audit setting `live_since` and bringing forward the imported balances (going-live step 13), a device offline mid-run catching up (night-audit 10–11), and a revoked device's queued commands rejected (going-live 10). Don't copy the feature specs into four journey specs. Change each walkthrough's **Becomes tests** to name the feature specs that already prove it. Lead: tester.
+2. **Quick turns and owner's notes (move to Stage 2).** Part of a quick turn is "re-made without a check-out", which needs housekeeping's data. Notes and "Asked Tunde" use the same notify-and-resolve pattern as room discrepancies. Both go into Stage 2 (see `stage-2-plan.md`).
+3. **Support access (move to Stage 6).** Going-live step 2 is the support console from *Running Vento as a business* (Stage 6). Until then a Vento specialist helps as an invited member. Update the walkthrough's Stage note to say so.
+4. **Security items in the polish backlog (pre-pilot security audit, not the polish pass).** Brick 8's list includes the upload body read before the session check, a replayed check-in answered before the hotel scope check, PNG and WebP metadata kept, and no rate limit on Reveal. The **security** agent should check these with its pre-release audit before a pilot goes live.
+5. **Before the pilot, outside the code:** deploy to Contabo (`docs/ops/deploy.md`), finance or legal verifies VAT and Lagos consumption tax, and a lawyer checks the registration fields (both seeded To verify).
+
+### Pending, by plan
+- **Polish backlog** ([polish-backlog.md](polish-backlog.md)): 116 polish findings from bricks 2–14 (none yet from 13c and 15–17), waiting for one polish pass. *Where:* near the end of the release plan, beside the role homes (owner, 26 Nov 2026), after Stage 5 and before Stage 6's final design pass. The security items in gap 4 come out first. Stage 2 reviews keep adding to the list.
+- **World-class role homes** ([research](../research/role-homes.md), §6 build order): Stage 0 built the shape. Today Home shows placeholders for front desk and GM figures. *Where:* the full world-class pass stays near the end (research step 6, Stage 6), as the owner asked. Each stage feeds its own figures in as it lands: step 2 (housekeeping supervisor, attendant, maintenance, discrepancies on the GM home) is the last Stage 2 brick. *Decided (owner, 1 Dec 2026):* step 1 (real front desk and GM figures, the owner's exceptions strip, one summary endpoint per role) is small. It should land before a pilot hotel opens Vento every morning, so it doesn't open on placeholders. It is a small brick after the journey tests brick (gap 1), before Stage 2's brick 1.
