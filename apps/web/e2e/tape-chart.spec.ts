@@ -152,14 +152,15 @@ test.describe('desktop', () => {
       .getByRole('radio', { name: /Executive King/ })
       .first()
       .check()
-    await move.getByRole('radio', { name: /^Keep ₦168,000\.00 a night/ }).check()
+    // His booked price depends on the weekday his stay falls on, so the figures aren't fixed.
+    await move.getByRole('radio', { name: /^Keep ₦[\d,]+\.00 a night/ }).check()
     await expect(
-      move.getByText(/26\.32% discount on Executive King, over your 12(\.00)?% limit/),
+      move.getByText(/[\d.]+% discount on Executive King, over your 12(\.00)?% limit/),
     ).toBeVisible()
     // The seed closes Executive King to arrivals on Wed 2 Dec: when his arrival lands on it, say why.
     const restriction = move.getByLabel('Reason for booking through the closed-to-arrival day')
     if (await restriction.isVisible()) await restriction.fill('Deluxe King is full')
-    await move.getByRole('button', { name: /^Ask for approval · 26\.32%/ }).click()
+    await move.getByRole('button', { name: /^Ask for approval · [\d.]+%/ }).click()
     const prompt = page.getByRole('dialog', { name: 'Needs a manager' })
     await prompt
       .getByRole('group', { name: 'Approving manager' })

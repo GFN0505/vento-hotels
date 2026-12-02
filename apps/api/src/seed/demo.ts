@@ -194,6 +194,9 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
     .from(organizations)
     .where(eq(organizations.slug, slug))
   if (existing) return { status: 'exists', organizationId: existing.id }
+  // Changes the seed makes "this morning" are clamped to the real time when it runs before them;
+  // the stayover step of last night's close must not override them either way.
+  const seedStartedAt = new Date()
 
   const passwordHash = await hashPassword(options.password)
   const pinHashes = await Promise.all(PEOPLE.map((person) => hashPassword(person.pin)))
@@ -566,6 +569,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
     const lastNight = await seedLastNight(tx, {
       organizationId,
       businessDate,
+      seedStartedAt,
       hotels: [
         { id: hotelIds.vi, closer: await accessFor(tx, booking, who('ibrahim')), at: '01:10' },
         { id: hotelIds.ikeja, closer: adaeze, at: '00:48' },

@@ -229,8 +229,10 @@ export async function setStatusInTx(
     businessDate: string
     roomId: string
     status: 'clean' | 'dirty'
-    source: 'room_move' | 'check_in_reversed' | 'check_out' | 'back_in_service'
+    source: 'room_move' | 'check_in_reversed' | 'check_out' | 'back_in_service' | 'stayover'
     causedBy: Record<string, unknown>
+    // When it happened, if not now (the seed's closed last night).
+    at?: Date
   },
 ): Promise<void> {
   const [room] = await tx
@@ -238,7 +240,7 @@ export async function setStatusInTx(
     .from(rooms)
     .where(and(eq(rooms.id, change.roomId), eq(rooms.organizationId, access.organizationId)))
   if (!room) return
-  const now = new Date()
+  const now = change.at ?? new Date()
   await tx.insert(roomStatusCommands).values({
     organizationId: access.organizationId,
     propertyId: change.propertyId,

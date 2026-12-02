@@ -46,3 +46,4 @@ A spec that is dropped is deleted, with the reason in the commit message.
 | [Data import](stage-1-data-import.md) | 1 | Platform | going-live | built |
 | [Home figures (front desk, GM, owner's group)](stage-1-home-figures.md) | 1 | Executive Analytics | front-desk-morning, owner-morning | built |
 | [Stage 2 plan: housekeeping and maintenance bricks](stage-2-plan.md) | 2 | Housekeeping & Maintenance | room-attendant-shift, golden thread, night-audit, front-desk-morning, owner-morning | approved (owner, 1 Dec 2026) |
+| [Room status board](stage-2-room-status-board.md) | 2 | Housekeeping & Maintenance | room-attendant-shift, night-audit | built |

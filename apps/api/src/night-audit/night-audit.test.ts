@@ -12,6 +12,7 @@ import {
 } from '@vento/shared'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { auditFor } from '../approvals/testing.ts'
 import { countOf, submit, thousands } from '../cash/testing.ts'
 import {
   addAccount,
@@ -24,12 +25,14 @@ import { folioPostings, folios, roomNightCharges } from '../db/schema/folios.ts'
 import { auditEvents } from '../db/schema/governance.ts'
 import { dayCloses, nightAuditRuns } from '../db/schema/night-audit.ts'
 import { stayNights } from '../db/schema/reservations.ts'
+import { rooms } from '../db/schema/rooms.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import { setHotel } from '../finance/testing.ts'
 import { FLOAT, inHouse, openShift, take } from '../folios/testing.ts'
 import { bookStay, rpc } from '../reservations/change/testing.ts'
 import { checkIn } from '../reservations/check-in/testing.ts'
 import { DAY } from '../reservations/testing.ts'
+import { setStatus } from '../tape-chart/testing.ts'
 import { limitTo, type Person, person } from '../tenancy/testing.ts'
 import { createTestApp } from '../test/harness.ts'
 import { openingOf, starterAccess } from './context.ts'
@@ -108,6 +111,10 @@ describe.skipIf(!url)('night audit', () => {
       departure: addDays(D, 1),
     })
     shift = await openShift(t, k, k.frontDesk)
+    // Stayover rooms made up during the day: the roll turns them dirty for the morning (⚑ 4).
+    for (const room of [guest.room, company.room]) {
+      await setStatus(t, k.frontDesk.cookie, k.vi.id, room.id, 'clean')
+    }
   }, 120_000)
 
   it('lists the checks: the departure and the shift block, the arrival waits for step 2', async () => {
@@ -288,6 +295,29 @@ describe.skipIf(!url)('night audit', () => {
     // A resend of the same Run answers with the same run.
     const again = await start(k.gm, D, key)
     expect(again.data.id).toBe(run.data.id)
+  })
+
+  it('turns rooms occupied tonight dirty at the roll, one audited change per room', async () => {
+    const statusOf = async (roomId: string) =>
+      (await t.db.select().from(rooms).where(eq(rooms.id, roomId)))[0]?.housekeepingStatus
+    for (const stayover of [guest, company]) {
+      expect(await statusOf(stayover.room.id)).toBe('dirty')
+      const events = (await auditFor(t, k.orgId, 'room.status_changed', stayover.room.id)).filter(
+        (event) => (event.after as { source?: string }).source === 'stayover',
+      )
+      expect(events).toHaveLength(1)
+      expect(events[0]).toMatchObject({ propertyId: k.vi.id, businessDate: D })
+      expect(events[0]?.before).toMatchObject({ housekeepingStatus: 'clean' })
+      expect(events[0]?.after).toMatchObject({
+        housekeepingStatus: 'dirty',
+        via: 'night_audit_job',
+      })
+    }
+    const [completed] = await auditFor(t, k.orgId, 'night_audit.completed')
+    const after = completed?.after as { stayoversDirty?: string[] } | undefined
+    expect([...(after?.stayoversDirty ?? [])].sort()).toEqual(
+      [guest.room.number, company.room.number].sort(),
+    )
   })
 
   it('posts exactly one charge per night, to the routed folio, and never ahead', async () => {

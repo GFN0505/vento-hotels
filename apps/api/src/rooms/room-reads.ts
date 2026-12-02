@@ -33,7 +33,8 @@ const roomColumns = {
   features: rooms.features,
   accessible: rooms.accessible,
   frontOfficeStatus: rooms.frontOfficeStatus,
-  housekeepingStatus: rooms.housekeepingStatus,
+  // The enum still holds the unused out_of_service; a check keeps only clean, inspected and dirty.
+  housekeepingStatus: sql<HousekeepingStatus>`${rooms.housekeepingStatus}`,
   archivedAt: rooms.archivedAt,
 }
 

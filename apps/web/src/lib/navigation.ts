@@ -230,6 +230,15 @@ export const MODULES: readonly NavGroup[] = [
         icon: Sparkles,
         feature: 'housekeeping',
         roles: ['general_manager', 'housekeeping_supervisor', 'room_attendant', 'front_desk'],
+        // The board's readers (Stage 2 brick 1): TAPE_CHART_READERS in @vento/shared, written out so
+        // the menu loads without it.
+        needs: [
+          'reservation.manage',
+          'night_audit.run',
+          'leakage.view',
+          'room.status',
+          'room.out_of_order',
+        ],
         stage: 2,
         about: 'Room status board, attendant assignments, inspections and minibar.',
       },

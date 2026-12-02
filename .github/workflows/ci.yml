@@ -96,14 +96,17 @@ jobs:
     # End-to-end tests on desktop and phone, light and dark, grow with every brick: brick 7 ran past
     # 25 minutes in one job, so they run in parts side by side, each with its own services. Brick 13's
     # night audit pushed one half past 25 minutes, so there were three; the Stage 1 close-out tests
-    # pushed one third past it, so there are four.
-    name: End-to-end and accessibility (${{ matrix.shard }} of 4)
+    # pushed one third past it, so there were four; Stage 2's room status board pushed one quarter past
+    # it, so there are five.
+    # Shards split by test count, and the desktop accessibility scans (each seeds a demo group) are the
+    # slowest tests, so the part holding them takes 21-26 minutes: the limit is 35.
+    name: End-to-end and accessibility (${{ matrix.shard }} of 5)
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5]
     # Same images and ports as docker-compose.yml, so tests run against the same services as locally.
     services:
       postgres:
@@ -161,7 +164,7 @@ jobs:
         run: pnpm --filter @vento/web exec playwright install --with-deps chromium
 
       - name: End-to-end and accessibility tests (desktop and phone, light and dark)
-        run: pnpm e2e --shard=${{ matrix.shard }}/4
+        run: pnpm e2e --shard=${{ matrix.shard }}/5
 
       - name: Keep the browser test report on failure
         if: failure()

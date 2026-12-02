@@ -15,6 +15,10 @@ import {
   switchToDarkMode,
 } from './support'
 
+// Each test seeds or signs up its own group, so they're independent: run as separate tests, CI's
+// shards spread this long file instead of giving it all to one shard.
+test.describe.configure({ mode: 'parallel' })
+
 const PUBLIC_PAGES = [
   '/sign-in',
   '/get-started',
@@ -496,7 +500,7 @@ for (const theme of ['light', 'dark'] as const) {
         .getByRole('radio', { name: /Executive King/ })
         .first()
         .check()
-      await upgrade.getByRole('radio', { name: /^Keep ₦168,000\.00 a night/ }).check()
+      await upgrade.getByRole('radio', { name: /^Keep ₦[\d,]+\.00 a night/ }).check()
       await upgrade.getByText(/discount on Executive King/).waitFor()
       await expectAccessible(page)
       await upgrade.getByRole('button', { name: /^Cancel/ }).click()
@@ -526,6 +530,36 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByRole('button', { name: 'Put out of order' }).click()
       const ooo = page.getByRole('dialog', { name: 'Put 501 out of order' })
       await ooo.getByText(/Move the booking first\.$/).waitFor()
+      await expectAccessible(page)
+    })
+
+    test('housekeeping: the room status board, a chip, the room card, Select with rooms picked, and Pick a hotel have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(`a11y-hk-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
+      await signIn(page, `grace@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/housekeeping')
+      await page.getByRole('heading', { name: 'Floor 5' }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: /^Rush \d+$/ }).click()
+      await page.getByRole('button', { name: /^Room 502, / }).click()
+      await page.getByRole('dialog', { name: 'Room 502' }).waitFor()
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: /^All \d+$/ }).click()
+      await page.getByRole('button', { name: 'Select rooms' }).click()
+      await page.getByRole('button', { name: /^Room 503, / }).click()
+      await page.getByText('1 room selected').waitFor()
+      await expectAccessible(page)
+      // The owner with All hotels.
+      await page.context().clearCookies()
+      await signIn(page, `adaeze@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      await page.goto('/housekeeping')
+      await page.getByText('Room status is per hotel. Pick a hotel.').waitFor()
       await expectAccessible(page)
     })
 

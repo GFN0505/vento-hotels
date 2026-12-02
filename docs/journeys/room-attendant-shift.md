@@ -7,7 +7,7 @@
 - **Stage:** 2 (Housekeeping & maintenance).
 - **Screens:** 22 (shared device sign-in), 12 (housekeeping board and attendant view, supervisor inspection), 39 (room checks, discrepancy alert, lost and found), 13 (maintenance work orders), 30 (arrivals with room readiness), 20 (leakage: room discrepancy alert), 29 (notifications), 36 (sync queue), 28 (audit drawer on a room).
 
-**Setting:** Wednesday 25 Nov 2026, Kora Victoria Island, business date 25 Nov 2026. Shift 07:00–15:00. Grace assigned the day's rooms on the board (screen 12) at 06:45. Blessing has 8 rooms on floors 4 and 5 (Deluxe King on 4, Executive King on 5).
+**Setting:** Wednesday 25 Nov 2026, Kora Victoria Island, business date 25 Nov 2026. Shift 07:00–15:00. Grace assigned the day's rooms on the board (screen 12) at 06:45. Blessing has 8 rooms on floors 4 and 5 (Deluxe King on 4, Executive King on 5). The stayovers are dirty because last night's audit turned every occupied room dirty (one audited change per room). **Built (Stage 2 brick 1):** the room status board at Housekeeping shows every room by floor with these statuses, Rush on 502 (an arrival in a dirty room), and marks rooms clean or dirty one at a time or in bulk; assignment to attendants arrives with brick 2.
 
 | Room | Front office | Housekeeping | Why it is where it is |
 |---|---|---|---|
@@ -70,7 +70,7 @@
 10. **Front desk sees 502 ready (11:10).**
     - *Does:* Chiamaka has Mr Mensah's arrival open.
     - *Sees:* room 502 now "Vacant · inspected" with a green tile; it is the first suggestion in room assignment (screen 6). At 11:35 she checks him in.
-    - *Behind the scenes:* the status change reached the front desk through the normal data refresh (target below). Blessing redoes 404 by 11:30; Grace passes it at 11:45.
+    - *Behind the scenes:* the status change reached the front desk through the normal data refresh (target below); the room status board refetches every 5 seconds. Blessing redoes 404 by 11:30; Grace passes it at 11:45.
 
 11. **Power cut (12:10–12:55).**
     - *Does:* the grid drops; the generator takes about a minute and the Wi-Fi router stays down for 45 minutes. Blessing keeps working: Start/Done on 504 (guest left at 11:55) and 402, the checklist, a minibar posting in 402 (Chivita juice ×1, ₦3,000).
