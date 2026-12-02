@@ -43,6 +43,12 @@ const SECTIONS = [
     feature: 'front_desk',
   },
   {
+    to: '/settings/housekeeping',
+    label: 'Housekeeping',
+    needs: ['housekeeping.assign'],
+    feature: 'housekeeping',
+  },
+  {
     to: '/settings/permissions',
     label: 'Permissions and limits',
     needs: ['setup.manage', 'permissions.manage'],

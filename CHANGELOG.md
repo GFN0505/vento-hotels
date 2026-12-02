@@ -4,6 +4,7 @@ User-visible changes, newest first, written for customers. Format: [Keep a Chang
 
 ## [Unreleased]
 ### Added
+- **Assign rooms** on Housekeeping: a supervisor or GM selects rooms (a floor, or a chip such as Dirty or Unassigned, then Select all shown) and picks **Assign to** an attendant, with Undo. Each room shows whose it is this shift, **Unassigned** counts what's left, and **Attendants on shift** shows each attendant's rooms, room credits, floors and how many are done; tap one to see only their rooms. A room an attendant has started stays theirs. **Settings › Housekeeping** sets room credits per room type (a suite can count for two). The front desk sees the names; only supervisors and GMs assign (a new permission, Assign rooms to attendants and set room credits).
 - **Housekeeping** shows every room of the hotel by floor: clean, inspected, dirty or out of order, and whether it's vacant, a stayover, due out or has an arrival today. **Rush** marks an arrival whose room is still dirty. Chips filter the board (Dirty, Clean not inspected, Inspected, Arrival today, Rush, Due out, Out of order), tapping a room shows who set its status and when, with **Mark clean** or **Mark dirty** and its history, and **Select rooms** marks many at once ("Mark 12 clean", with Undo). It refreshes every 5 seconds, works on a phone, and marks keep working offline and sync when you're back. It follows the hotel switch; with All hotels it asks for a hotel.
 
 ### Changed

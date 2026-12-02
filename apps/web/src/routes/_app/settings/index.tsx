@@ -18,5 +18,8 @@ function SettingsIndex() {
     if (me.can('fx.enter')) return <Navigate to="/settings/fx-rates" replace />
     if (me.can('rates.edit')) return <Navigate to="/settings/taxes" replace />
   }
+  if (me.has('housekeeping') && me.can('housekeeping.assign') && !me.can('setup.manage')) {
+    return <Navigate to="/settings/housekeeping" replace />
+  }
   return <Navigate to="/settings/members" replace />
 }

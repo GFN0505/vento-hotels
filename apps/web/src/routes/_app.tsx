@@ -61,7 +61,9 @@ function Shell() {
     (organization.has('front_desk') &&
       (organization.can('finance.setup') ||
         organization.can('fx.enter') ||
-        organization.can('rates.edit')))
+        organization.can('rates.edit'))) ||
+    // Room credits (Stage 2 brick 2) ship behind housekeeping.
+    (organization.has('housekeeping') && organization.can('housekeeping.assign'))
   const groups = organization.role
     ? visibleGroups(organization.role, organization.has, organization.can)
     : []

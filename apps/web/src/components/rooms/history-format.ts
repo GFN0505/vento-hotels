@@ -14,6 +14,8 @@ const TITLES: Record<string, string> = {
   'room.out_of_order': 'Out of order',
   'room.out_of_order_changed': 'Out-of-order dates changed',
   'room.back_in_service': 'Back in service',
+  'room.assigned': 'Assigned',
+  'room.unassigned': 'Unassigned',
 }
 
 // "25 Nov" from a stored date.
@@ -87,6 +89,11 @@ export function describe(event: AuditEventView): HistoryLine {
       after.applied === false
         ? `${show('housekeepingStatus', after.requested)} from a device, kept as ${show('housekeepingStatus', after.housekeepingStatus).toLowerCase()} (a later change won)`
         : `${show('housekeepingStatus', before.housekeepingStatus)} → ${show('housekeepingStatus', after.housekeepingStatus)}${SOURCE_NOTE[String(after.source)] ?? ''}`,
+    ]
+  } else if (event.action === 'room.assigned' || event.action === 'room.unassigned') {
+    // "Nobody → Blessing Udo · 25 Nov shift"
+    changes = [
+      `${show('attendantName', before.attendantName).replace(/^none$/, 'Nobody')} → ${show('attendantName', after.attendantName).replace(/^none$/, 'Nobody')}${after.shift ? ` · ${day(after.shift)} shift` : ''}`,
     ]
   } else if (event.action === 'room.out_of_order') {
     changes = [

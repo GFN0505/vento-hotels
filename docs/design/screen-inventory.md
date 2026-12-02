@@ -84,12 +84,12 @@ Covered by round 4 of the design prompt (screens 24–29).
 ## 5. Housekeeping & maintenance
 | Screen | Status | Stage | Notes |
 |---|---|---|---|
-| Housekeeping board, attendant view | designed #12 · **board built (Stage 2 brick 1)** | 2 | Board at `/housekeeping`: rooms by floor with status, front office state (Stayover, Due out, Vacant · arrival), out of order and Rush; chips (All, Dirty, Clean not inspected, Inspected, Arrival today, Rush, Due out, Out of order); the room card (Mark clean / dirty, History); Select and mark in bulk; refreshes every 5 s; offline marks. The design's attendant names, In progress, Unassigned, Assign, Print room sheets and the side panel (attendants, inspections, discrepancy) come with bricks 2–8 |
+| Housekeeping board, attendant view | designed #12 · **board built (Stage 2 brick 1)** | 2 | Board at `/housekeeping`: rooms by floor with status, front office state (Stayover, Due out, Vacant · arrival), out of order and Rush; chips (All, Dirty, Clean not inspected, Inspected, Arrival today, Rush, Due out, Out of order); the room card (Mark clean / dirty, History); Select and mark in bulk; refreshes every 5 s; offline marks. **Brick 2:** Assign to in the selection bar, the attendant's name on tiles, the Unassigned chip and "Attendants on shift" (rooms, credits, floors, done; tap to show one attendant's rooms, `?attendant=`). In progress, Print room sheets, Auto-assign and the side panel's inspections and discrepancy come with bricks 3–8 or after go-live |
 | Maintenance and power log | designed #13 | 2 | |
 | **Discrepancy check (attendant's physical check)** | designed #39 | 2 | Phone flow: walk the floor, mark occupied/vacant |
 | Lost and found list | designed #39 | 2 | |
 | Laundry | designed #39 | 2 | Guest laundry charges and linen counts |
-| Housekeeping settings | pattern | 2 | Room credits, checklists, check times |
+| Housekeeping settings | pattern · **room credits built (Stage 2 brick 2)** | 2 | Settings › Housekeeping: room credits per room type (0.5–5), per hotel, for supervisors and GMs. Checklists and check times come with bricks 3 and 8 |
 | Asset detail and preventive schedule setup | partial #13 | 2 | |
 
 ## 6. Inventory & procurement

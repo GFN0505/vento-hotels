@@ -37,6 +37,7 @@ import { seedCorporate } from './corporate.ts'
 import { seedFinance } from './finance.ts'
 import { type PendingFile, seedFrontDesk, writeIdPhotos } from './front-desk.ts'
 import { seedGroups } from './groups.ts'
+import { seedHousekeeping } from './housekeeping.ts'
 import { seedLogo } from './logo.ts'
 import { seedMatching } from './matching.ts'
 import { seedLastNight } from './night-audit.ts'
@@ -130,6 +131,8 @@ const PEOPLE: {
   { name: 'Chiamaka Eze', email: 'chiamaka', role: 'front_desk', hotels: ['vi'], pin: '2948' },
   { name: 'Ibrahim Musa', email: 'ibrahim', role: 'front_desk', hotels: ['vi'], pin: '6153' },
   { name: 'Blessing Udo', email: 'blessing', role: 'room_attendant', hotels: ['vi'], pin: '3807' },
+  // A second room attendant (Stage 2 brick 2), with no rooms this morning.
+  { name: 'Peter Eko', email: 'peter', role: 'room_attendant', hotels: ['vi'], pin: '6038' },
   {
     name: 'Grace Akpan',
     email: 'grace',
@@ -578,6 +581,16 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       ],
     })
 
+    // 06:45: Grace assigns the day's rooms (room-attendant-shift.md), after last night's roll.
+    const onTheBoard = await seedHousekeeping(tx, {
+      organizationId,
+      businessDate,
+      vi: hotelIds.vi,
+      seedStartedAt,
+      grace: await accessFor(tx, booking, who('grace')),
+      blessingMemberId: who('blessing').memberId,
+    })
+
     return {
       status: 'seeded' as const,
       organizationId,
@@ -595,6 +608,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...received,
         ...onGroups,
         ...lastNight,
+        ...onTheBoard,
       ],
       businessDate,
       files,
