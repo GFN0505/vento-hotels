@@ -2,12 +2,20 @@
 // on the device as commands, each with the key the device made and the time it happened, and sent
 // in order when the connection is back. The server applies each once and decides the outcome. Only
 // the allow-list below can be queued (Mark clean / Mark dirty, brick 7; check-in of an arrival
-// already in a room, brick 8); everything else is
+// already in a room, brick 8; payments, brick 10; the attendant's Start, Done and Do not disturb,
+// Stage 2 brick 3, which always go through here, online too); everything else is
 // disabled offline with its reason. A command is sent only by the person who made it, so a shared
 // device never sends Grace's change under Chiamaka's name.
 
 import { useQueryClient } from '@tanstack/react-query'
-import type { CheckInInput } from '@vento/shared'
+import {
+  applyStep,
+  type CheckInInput,
+  type MyRooms,
+  orderShiftRooms,
+  type ProgressInput,
+  shiftGroup,
+} from '@vento/shared'
 import { useEffect, useSyncExternalStore } from 'react'
 import { api, orpc } from '@/lib/api'
 import { isConnectionProblem } from '@/lib/errors'
@@ -22,13 +30,19 @@ import {
   type PaymentCommand,
   type Queued,
   type RoomStatusCommand,
+  type ShiftCommand,
 } from './outbox-rules'
 import { forgetSealKey, unseal } from './sealed'
 import { getOutboxItem, setOutboxItem } from './store'
 
-export type { CheckInCommand, Command, PaymentCommand, Queued, RoomStatusCommand }
+export type { CheckInCommand, Command, PaymentCommand, Queued, RoomStatusCommand, ShiftCommand }
 
-export const OFFLINE_COMMANDS = ['rooms.setStatus', 'stays.checkIn', 'payments.take'] as const
+export const OFFLINE_COMMANDS = [
+  'rooms.setStatus',
+  'stays.checkIn',
+  'payments.take',
+  'housekeeping.progress',
+] as const
 
 type Sender = (command: Command) => Promise<{ outcome: string; message: string | null }>
 
@@ -82,7 +96,8 @@ export async function flush() {
       try {
         const result = await sender(next)
         markReachable()
-        if (result.outcome === 'applied') onApplied?.()
+        // Applied, unchanged or kept out by a later change: the server has news either way.
+        onApplied?.()
         items = afterAnswer(
           items,
           next.input.idempotencyKey,
@@ -122,6 +137,9 @@ export function startOutbox(send: Sender, memberId: string | undefined, applied?
   onApplied = applied
   void flush()
 }
+
+// What's on this device now, for a check before adding a command (a double tap).
+export const queuedNow = (): readonly Queued[] => items
 
 export async function enqueue(command: Command) {
   await load()
@@ -174,6 +192,15 @@ export function useOutboxRunner(memberId: string | undefined) {
           const result = await api.rooms.setStatus(command.input)
           return { outcome: result.outcome, message: result.message }
         }
+        if (command.kind === 'housekeeping.progress') {
+          const result = await api.housekeeping.progress(command.input)
+          // The list shows the step from the queue until the refetch lands, so nothing flickers back.
+          queryClient.setQueriesData<MyRooms>(
+            { queryKey: orpc.housekeeping.myRooms.key() },
+            (data) => data && withStep(data, command.input),
+          )
+          return { outcome: result.outcome, message: result.message }
+        }
         if (command.kind === 'payments.take') {
           const taken = await api.payments.take(command.input)
           return { outcome: 'applied', message: taken.notes[0] ?? null }
@@ -223,4 +250,14 @@ async function sendCheckIn(command: CheckInCommand) {
 
 export function onCheckInSending(listener: ((command: CheckInCommand) => void) | undefined) {
   onSending = listener
+}
+
+// A step the server applied, written into the cached My rooms list.
+function withStep(data: MyRooms, input: ProgressInput): MyRooms {
+  const rooms = data.rooms.map((room) => {
+    if (room.assignmentId !== input.assignmentId) return room
+    const next = applyStep(room, input.step, input.occurredAt)
+    return next ? { ...next, group: shiftGroup(next) } : room
+  })
+  return { ...data, rooms: orderShiftRooms(rooms) }
 }

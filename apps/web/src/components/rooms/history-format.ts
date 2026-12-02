@@ -16,6 +16,9 @@ const TITLES: Record<string, string> = {
   'room.back_in_service': 'Back in service',
   'room.assigned': 'Assigned',
   'room.unassigned': 'Unassigned',
+  'room.cleaning_started': 'Cleaning started',
+  'room.cleaning_done': 'Cleaning done',
+  'room.do_not_disturb': 'Do not disturb',
 }
 
 // "25 Nov" from a stored date.
@@ -35,6 +38,7 @@ const STATUS: Record<string, string> = {
 // Where a status change came from, when it wasn't a person's mark on the chart.
 const SOURCE_NOTE: Record<string, string> = {
   stayover: ' · stayover, at night audit',
+  attendant: ' · Done on My rooms',
   back_in_service: ' · back in service',
   check_out: ' · check-out',
 }
@@ -94,6 +98,26 @@ export function describe(event: AuditEventView): HistoryLine {
     // "Nobody → Blessing Udo · 25 Nov shift"
     changes = [
       `${show('attendantName', before.attendantName).replace(/^none$/, 'Nobody')} → ${show('attendantName', after.attendantName).replace(/^none$/, 'Nobody')}${after.shift ? ` · ${day(after.shift)} shift` : ''}`,
+    ]
+  } else if (
+    event.action === 'room.cleaning_started' ||
+    event.action === 'room.cleaning_done' ||
+    event.action === 'room.do_not_disturb'
+  ) {
+    // "Blessing Udo · 32 min · checklist 7 of 8 · guest may have been in · synced later"
+    const checklist = asFields(after.checklist)
+    changes = [
+      [
+        show('attendantName', after.attendantName),
+        typeof after.minutes === 'number' ? `${after.minutes} min` : null,
+        typeof checklist.total === 'number' && checklist.total > 0
+          ? `checklist ${String(checklist.ticked)} of ${String(checklist.total)}`
+          : null,
+        after.guestMayBeIn ? 'guest may have been in' : null,
+        after.syncedAt ? 'synced later' : null,
+      ]
+        .filter(Boolean)
+        .join(' · '),
     ]
   } else if (event.action === 'room.out_of_order') {
     changes = [

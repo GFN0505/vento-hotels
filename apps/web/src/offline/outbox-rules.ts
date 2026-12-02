@@ -1,5 +1,10 @@
 // The outbox's rules, kept apart so they're tested without a browser (outbox.ts).
-import type { CheckInInput, SetRoomStatusInput, TakePaymentInput } from '@vento/shared'
+import type {
+  CheckInInput,
+  ProgressInput,
+  SetRoomStatusInput,
+  TakePaymentInput,
+} from '@vento/shared'
 
 export type RoomStatusCommand = {
   kind: 'rooms.setStatus'
@@ -38,7 +43,17 @@ export type PaymentCommand = {
   label: string
 }
 
-export type Command = RoomStatusCommand | CheckInCommand | PaymentCommand
+// Start, Done or Do not disturb on one of the attendant's rooms (Stage 2 brick 3, decision 0009's
+// allow-list). My rooms shows the change at once from the queue (my-rooms-model.ts).
+export type ShiftCommand = {
+  kind: 'housekeeping.progress'
+  input: ProgressInput & { idempotencyKey: string; occurredAt: string }
+  memberId: string
+  // "502 started"
+  label: string
+}
+
+export type Command = RoomStatusCommand | CheckInCommand | PaymentCommand | ShiftCommand
 
 // Payments still on this device for a shift: its count waits for them.
 export const waitingPayments = (list: readonly Queued[], shiftId: string) =>

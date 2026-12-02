@@ -104,6 +104,9 @@ export async function getBoard(
         attendantName: users.name,
         status: assignments.status,
         credits: assignments.credits,
+        startedAt: assignments.startedAt,
+        doneAt: assignments.doneAt,
+        dndAt: assignments.dndAt,
       })
       .from(assignments)
       .innerJoin(members, eq(members.id, assignments.attendantMemberId))
@@ -118,13 +121,7 @@ export async function getBoard(
     hotelAttendants(db, scope),
   ])
 
-  const occupancy = new Map<string, BoardOccupancy>()
-  for (const stay of stayRows) {
-    if (!stay.roomId) continue
-    const state = occupancyOf(stay, D)
-    const current = occupancy.get(stay.roomId) ?? 'vacant'
-    if (state && RANK[state] > RANK[current]) occupancy.set(stay.roomId, state)
-  }
+  const occupancy = occupancyByRoom(stayRows, D)
   const typeOf = new Map(types.map((type) => [type.id, type]))
   const outOf = new Map(periods.map((period) => [period.roomId, period]))
   const assignmentOf = new Map(assigned.map((row) => [row.roomId, row]))
@@ -178,6 +175,9 @@ type AssignedRow = {
   attendantName: string
   status: AssignmentStatus
   credits: string
+  startedAt: Date | null
+  doneAt: Date | null
+  dndAt: Date | null
 }
 
 function assignmentFor(row: AssignedRow | undefined): Board['rooms'][number]['assignment'] {
@@ -188,6 +188,9 @@ function assignmentFor(row: AssignedRow | undefined): Board['rooms'][number]['as
     attendantName: row.attendantName,
     status: row.status,
     credits: row.credits,
+    startedAt: row.startedAt?.toISOString() ?? null,
+    doneAt: row.doneAt?.toISOString() ?? null,
+    dndAt: row.dndAt?.toISOString() ?? null,
   }
 }
 
@@ -229,6 +232,27 @@ function attendantsOf(
 // for a workload count (it is not money).
 const toTenths = (value: string) => Math.round(Number(value) * 10)
 const tenths = (value: number) => `${Math.floor(value / 10)}.${value % 10}`
+
+// Each room's front office state on the business date, from its checked-in and arriving stays (the
+// attendant's rooms read it the same way).
+export function occupancyByRoom(
+  stayRows: readonly {
+    roomId: string | null
+    status: string
+    arrival: string
+    departure: string
+  }[],
+  D: string,
+): Map<string, BoardOccupancy> {
+  const occupancy = new Map<string, BoardOccupancy>()
+  for (const stay of stayRows) {
+    if (!stay.roomId) continue
+    const state = occupancyOf(stay, D)
+    const current = occupancy.get(stay.roomId) ?? 'vacant'
+    if (state && RANK[state] > RANK[current]) occupancy.set(stay.roomId, state)
+  }
+  return occupancy
+}
 
 // A confirmed stay counts only on its arrival day: one that arrived earlier and wasn't checked in is
 // a no-show for night audit, and its room is vacant.

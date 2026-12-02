@@ -90,6 +90,9 @@ export const PERMISSIONS = {
   // Housekeeping (Stage 2 brick 2, plan ⚑ 10): give attendants their rooms for the shift on the
   // board, and set room credits per room type in Housekeeping settings. Needs a connection.
   'housekeeping.assign': { label: 'Assign rooms to attendants and set room credits' },
+  // Stage 2 brick 3, plan ⚑ 10: Start, Done and Do not disturb on your own rooms from My rooms.
+  // Works in a PIN session and offline.
+  'housekeeping.clean': { label: 'Work my rooms: start, done, do not disturb' },
   // Restaurant & bar
   'pos.post_to_room': { label: 'Post POS bill to a room' },
   'pos.void_before_send': { label: 'POS void before ticket sent' },
@@ -157,7 +160,7 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
       'night_audit.run',
     ],
   },
-  { label: 'Housekeeping', permissions: ['housekeeping.assign'] },
+  { label: 'Housekeeping', permissions: ['housekeeping.assign', 'housekeeping.clean'] },
   {
     label: 'Restaurant & bar',
     permissions: [
@@ -369,8 +372,9 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'room.status': yes,
     'room.out_of_order': yes,
     'housekeeping.assign': yes,
+    'housekeeping.clean': yes,
   },
-  room_attendant: { 'room.status': yes },
+  room_attendant: { 'room.status': yes, 'housekeeping.clean': yes },
   maintenance: { 'room.out_of_order': yes },
   storekeeper: {},
   hr: {},

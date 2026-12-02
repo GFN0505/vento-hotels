@@ -572,6 +572,43 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
+    test('housekeeping: My rooms, a room being cleaned with its checklist, Guest may still be in, End shift and the checklists editor have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(`a11y-hk3-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
+      await signIn(page, `blessing@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/my-rooms')
+      await page.getByRole('heading', { name: 'My rooms · 8' }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: 'Start 502' }).click()
+      await page.getByRole('button', { name: 'Open checklist' }).click()
+      await page.getByRole('heading', { name: 'Room 502' }).waitFor()
+      await page.getByRole('checkbox').first().check()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: 'Back to my rooms' }).click()
+      const dueOut = page.getByRole('listitem').filter({ hasText: 'Due out · guest still in' })
+      await dueOut
+        .first()
+        .getByRole('button', { name: /^Start / })
+        .click()
+      await page.getByRole('dialog', { name: /^Guest may still be in/ }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: 'Not now' }).click()
+      await page.getByRole('button', { name: 'End shift' }).click()
+      await page.getByRole('dialog', { name: 'End shift' }).waitFor()
+      await expectAccessible(page)
+      await page.context().clearCookies()
+      await signIn(page, `grace@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      await page.goto('/settings/housekeeping')
+      await page.getByRole('button', { name: 'Edit Executive King checklists' }).click()
+      await page.getByRole('dialog', { name: 'Executive King checklists' }).waitFor()
+      await expectAccessible(page)
+    })
+
     test('cash: the open form with a hand-over difference, My shift, the blind count, the submit confirm, the submitted step, Shifts, a shift sheet and the Cash drawers card have no accessibility problems', async ({
       page,
       browser,

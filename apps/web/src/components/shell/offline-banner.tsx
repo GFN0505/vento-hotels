@@ -32,7 +32,8 @@ export function OfflineBanner() {
         {at
           ? `Showing what was saved on this device at ${savedTime(at)}.`
           : 'Showing what was saved on this device.'}{' '}
-        Marking rooms clean or dirty still works and syncs when you're back
+        Marking rooms clean or dirty, and Start, Done and Do not disturb on your rooms, still work
+        and sync when you're back
         {waiting ? ` (${waiting === 1 ? '1 change' : `${waiting} changes`} will sync)` : ''}; other
         changes need a connection. This clears by itself.
       </p>

@@ -59,6 +59,7 @@ import {
   STATUS_WORDS,
   shortName,
   type Tone,
+  tileAttendant,
   toneOf,
   withOverlay,
 } from './board-model'
@@ -531,6 +532,21 @@ const TONE: Record<Tone, string> = {
 const TONE_TEXT: Record<Tone, string> = { em: 'text-em', am: 'text-am', ro: 'text-ro' }
 
 // 06:52 today, or the date when it was set before the business date.
+// "in progress since 07:05", "do not disturb since 09:40", "done, waiting for inspection".
+function assignmentWords(
+  assignment: NonNullable<ShownRoom['assignment']>,
+  hotel: { timeZone: string; businessDate: string },
+) {
+  const at = (iso: string) => whenSet(iso, hotel.timeZone, hotel.businessDate)
+  if (assignment.status === 'pending' && assignment.dndAt) {
+    return `do not disturb since ${at(assignment.dndAt)}`
+  }
+  if (assignment.status === 'in_progress' && assignment.startedAt) {
+    return `in progress since ${at(assignment.startedAt)}`
+  }
+  return ASSIGNMENT_WORDS[assignment.status]
+}
+
 function whenSet(iso: string, timeZone: string, businessDate: string) {
   const at = new Date(iso)
   const day = new Intl.DateTimeFormat('en-CA', { timeZone }).format(at)
@@ -564,7 +580,7 @@ function RoomTile({
   const who = room.pending
     ? 'Saved on this device'
     : room.assignment
-      ? shortName(room.assignment.attendantName)
+      ? tileAttendant(room.assignment)
       : room.statusBy
         ? `${shortName(room.statusBy)}${room.statusAt ? ` · ${whenSet(room.statusAt, timeZone, businessDate)}` : ''}`
         : null
@@ -695,7 +711,7 @@ function RoomCard({
         <span className="flex items-center gap-1.5 text-sm text-text-2">
           <UserRound className="size-3.5 flex-none text-text-3" aria-hidden="true" />
           {room.assignment
-            ? `${room.assignment.attendantName} · ${ASSIGNMENT_WORDS[room.assignment.status]}`
+            ? `${room.assignment.attendantName} · ${assignmentWords(room.assignment, board.hotel)}`
             : 'No attendant this shift'}
         </span>
         <span className="num text-sm text-text-3">

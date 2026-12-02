@@ -39,7 +39,10 @@ import * as registrations from './guests/registration/service.ts'
 import { homeDesk, homeGroup, homeHotel } from './home/summary.ts'
 import { assignRooms } from './housekeeping/assign.ts'
 import { getBoard } from './housekeeping/board.ts'
+import { setChecklist } from './housekeeping/checklists.ts'
 import { getRoomCredits, setRoomCredits } from './housekeeping/credits.ts'
+import { getMyRooms } from './housekeeping/my-rooms.ts'
+import { progressRoom } from './housekeeping/progress.ts'
 import { applyImport } from './imports/apply.ts'
 import { createImport, importSources, saveMapping } from './imports/create.ts'
 import { applyDataImport } from './imports/data/apply.ts'
@@ -547,6 +550,15 @@ export const router = base.router({
     ),
     setCredits: inOrganization.housekeeping.setCredits.handler(({ context, input }) =>
       setRoomCredits(context.db, context.access, input),
+    ),
+    setChecklist: inOrganization.housekeeping.setChecklist.handler(({ context, input }) =>
+      setChecklist(context.db, context.access, input),
+    ),
+    myRooms: inOrganization.housekeeping.myRooms.handler(({ context, input }) =>
+      getMyRooms(context.db, context.access, input),
+    ),
+    progress: inOrganization.housekeeping.progress.handler(({ context, input }) =>
+      progressRoom(context.db, context.access, input),
     ),
   },
   stays: {

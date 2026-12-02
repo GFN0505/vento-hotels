@@ -7,7 +7,7 @@
 - **Stage:** 2 (Housekeeping & maintenance).
 - **Screens:** 22 (shared device sign-in), 12 (housekeeping board and attendant view, supervisor inspection), 39 (room checks, discrepancy alert, lost and found), 13 (maintenance work orders), 30 (arrivals with room readiness), 20 (leakage: room discrepancy alert), 29 (notifications), 36 (sync queue), 28 (audit drawer on a room).
 
-**Setting:** Wednesday 25 Nov 2026, Kora Victoria Island, business date 25 Nov 2026. Shift 07:00–15:00. Grace assigned the day's rooms on the board (screen 12) at 06:45. Blessing has 8 rooms on floors 4 and 5 (Deluxe King on 4, Executive King on 5). The stayovers are dirty because last night's audit turned every occupied room dirty (one audited change per room). **Built (Stage 2 brick 1):** the room status board at Housekeeping shows every room by floor with these statuses, Rush on 502 (an arrival in a dirty room), and marks rooms clean or dirty one at a time or in bulk; **Built (Stage 2 brick 2):** Grace assigns rooms on the board (Select rooms → Assign to), each tile names its attendant, the Unassigned chip shows what's left, and "Attendants on shift" shows Blessing's 8 rooms and 9.5 credits; the seed holds this morning's assignment. Steps 2–3 (her list in order, Start) arrive with brick 3.
+**Setting:** Wednesday 25 Nov 2026, Kora Victoria Island, business date 25 Nov 2026. Shift 07:00–15:00. Grace assigned the day's rooms on the board (screen 12) at 06:45. Blessing has 8 rooms on floors 4 and 5 (Deluxe King on 4, Executive King on 5). The stayovers are dirty because last night's audit turned every occupied room dirty (one audited change per room). **Built (Stage 2 brick 1):** the room status board at Housekeeping shows every room by floor with these statuses, Rush on 502 (an arrival in a dirty room), and marks rooms clean or dirty one at a time or in bulk; **Built (Stage 2 brick 2):** Grace assigns rooms on the board (Select rooms → Assign to), each tile names its attendant, the Unassigned chip shows what's left, and "Attendants on shift" shows Blessing's 8 rooms and 9.5 credits; the seed holds this morning's assignment; **Built (Stage 2 brick 3):** steps 1–4, 11–13 and the DND and "guest still in" cases: on the housekeeping phone Blessing opens on **My rooms** (`/my-rooms`), works her rooms in the server's order with Start, the room type's checklist and Done, marks Do not disturb, and ends her shift; Start, Done and DND go through the outbox. The demo seed's rooms follow the real date, so its morning differs from the table below (which rooms are due out, which have arrivals); the order rules are the same, and the guest staying on in one of her rooms is a VIP. Executive King has the walkthrough's own checklists; other types use the standard ones.
 
 | Room | Front office | Housekeeping | Why it is where it is |
 |---|---|---|---|
@@ -30,17 +30,17 @@
 2. **Her rooms in order.**
    - *Does:* reads the list.
    - *Sees:* 502 at the top with an "Early arrival 11:30" tag, then 404, 403, 504 ("Due out 12:00 · guest still in"), then stayovers with 405 first ("VIP"), then 402, 503, 401. Each row shows room, type, front office status, housekeeping status and any guest note ("Extra pillows" on 405).
-   - *Behind the scenes:* ordering is departures first, then stayovers; within each group, early arrivals and VIPs move up; departures not yet vacated drop below vacated ones. The order is computed on the server and cached; it does not change under her thumb while she is working a room.
+   - *Behind the scenes:* ordering is departures first, then stayovers; within each group, early arrivals and VIPs move up; departures not yet vacated drop below vacated ones. The order is computed on the server and kept on the phone; the room she is cleaning stays on top, and only her own Start, Done or DND moves a room. As built, the rush tag reads "Rush" with "arrival today" (no ETA is stored yet), and room number breaks ties (so 403 before 404, and 401, 402, 503 among the stayovers); rooms already clean come after the stayovers. Guest notes such as "Extra pillows" aren't shown yet.
 
 3. **Start room 502 (07:05).**
    - *Does:* taps 502, then **Start**.
    - *Sees:* the checklist for an Executive King departure (strip bed, bathroom, restock amenities, minibar check, AC and lights check, floor) and a running timer.
-   - *Behind the scenes:* assignment status `pending → in_progress`; Grace's board shows 502 "In progress · Blessing". Audit event with device and time.
+   - *Behind the scenes:* assignment status `pending → in_progress`; Grace's board shows 502 "In progress · Blessing U.". Audit event `room.cleaning_started` with device and time.
 
 4. **Checklist and Done (07:38).**
    - *Does:* ticks each item, taps **Done**.
    - *Sees:* "Room 502 · clean · waiting for inspection". Next room 404 opens.
-   - *Behind the scenes:* housekeeping status `dirty → clean`, assignment `in_progress → done`. Grace gets a notification that 502 is ready to inspect and flagged for an early arrival. Front desk still sees 502 as "Clean, not inspected", so it is not yet offered first for check-in.
+   - *Behind the scenes:* housekeeping status `dirty → clean` through the room status service (source `attendant`), assignment `in_progress → done`; `room.cleaning_done` records the minutes and how many checklist items were ticked. Grace's board tile reads "Done · Blessing U.". Grace gets a notification (brick 6) that 502 is ready to inspect and flagged for an early arrival. Front desk still sees 502 as "Clean, not inspected", so it is not yet offered first for check-in.
 
 5. **Minibar in a stayover (09:15, room 405).**
    - *Does:* in 405, opens **Minibar**, taps Coca-Cola ×2 (₦2,500 each) and Cashew nuts ×1 (₦5,000).
@@ -74,7 +74,7 @@
 
 11. **Power cut (12:10–12:55).**
     - *Does:* the grid drops; the generator takes about a minute and the Wi-Fi router stays down for 45 minutes. Blessing keeps working: Start/Done on 504 (guest left at 11:55) and 402, the checklist, a minibar posting in 402 (Chivita juice ×1, ₦3,000).
-    - *Sees:* the offline banner "Offline — changes will sync when you're back online", a sync count "3 waiting", and "Saved on this device" on 504 and 402.
+    - *Sees:* the offline banner "Offline — changes will sync when you're back online", a sync count "3 waiting", and "Saved on this phone" on 504 and 402 (built: My rooms counts "2 saved on this phone"; the sync queue screen is brick 5).
     - *Behind the scenes:* each action is a command in the IndexedDB outbox with a UUID v7, idempotency key, `deviceId`, `memberId` and device time. Allowed offline per the offline-sync skill: room status changes, assignment progress, inspection results, minibar consumption, lost and found. The minibar posting is allowed only because 402's guest is in the cached in-house list. When the router returns at 12:55, the queue flushes in order; the minibar charge posts to business date 25 Nov 2026 (not yet closed). Room status uses last-writer-wins by timestamp.
     - *Blocked offline:* reporting a new fault is not on the skill's offline allow-list, so **Report a fault** is disabled with "Needs a connection. Tell your supervisor or try again when you're back online." (see Open questions). Front desk also cannot see the new statuses until sync.
 
@@ -85,13 +85,14 @@
 
 13. **End of shift (14:50).**
     - *Does:* finishes 401, taps **End shift**.
-    - *Sees:* "8 of 8 done · 7 inspected · 1 waiting", and a warning only if items are still waiting to sync.
+    - *Sees:* "8 of 8 done", "7 inspected · 1 waiting for inspection", and a warning only if changes are still waiting to sync. **Sign out** locks the phone.
     - *Behind the scenes:* assignment summary for the shift (rooms, times, credits per room type) is available to Grace and on the room status report.
 
 ## What can go wrong
 - **Wrong PIN:** "Wrong PIN. 4 tries left." After five wrong tries: "Too many wrong PINs. Try again at 07:17, or ask a manager to reset your PIN." The lockout counts locally and syncs.
-- **Guest still in a departure room:** 504 shows "Due out 12:00 · guest still in". Tapping Start asks "Guest may still be in the room. Start anyway?" and logs the answer.
-- **Do not disturb on a stayover:** she marks "DND" with time; the room moves to the end of the list and Grace sees it.
+- **Guest still in a departure room:** 504 shows "Due out · guest still in". Tapping Start asks "Guest may still be in the room. Start anyway?" (**Start anyway** / **Not now**) and records the answer on `room.cleaning_started`.
+- **Do not disturb on a stayover:** on the room's page she taps **Do not disturb**; the room moves to the end of the list ("Do not disturb · 09:40") and Grace's tile reads "DND · Blessing U.". **Try again · Start** later clears it.
+- **Room moved to Peter while she was offline:** her queued Start is refused at sync ("403 is Peter E.'s room today. Ask your supervisor.") and stays on My rooms for her to read and dismiss.
 - **Minibar for a guest who has checked out:** the item goes to the departed stay's folio only if it is still open; otherwise it is recorded as a late charge for the front desk to decide. Offline, it is blocked if the guest is not in the cached in-house list.
 - **Inspection fails twice:** the room stays `dirty`; Grace sees a count of failures per attendant on the board.
 - **Room check skipped:** if no one submits the 10:00 check by 10:30, Grace and Tunde see "10:00 room check not done · floor 4".
@@ -122,7 +123,7 @@
 - Idle for the configured time → lock screen with "Blessing was signed out. Tap your name to sign in."; outbox still present after the next PIN sign-in.
 
 ## Open questions
-- **Room order rules:** does a VIP stayover outrank an ordinary departure? Should the attendant be able to reorder her own list?
+- ~~**Room order rules**~~ Decided (plan ⚑ 6) and built in brick 3: departures first, VIP stayovers first among stayovers, no reordering.
 - **Reporting faults offline:** work orders are not on the offline-sync allow-list. Should `work_order.create` be added (it does not affect availability unless it puts a room OOO)?
 - **Photos offline:** lost and found is allowed offline, but the photo needs object storage. Do we queue the image in IndexedDB (size limit, NDPA if it shows a guest's belongings with ID) and upload later?
 - **Room checks offline:** are room check results "room status changes" for the allow-list, and is a discrepancy computed at sync against status at the check time?

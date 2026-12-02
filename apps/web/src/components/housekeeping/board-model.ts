@@ -65,6 +65,16 @@ export const shortName = (name: string) => {
   return last ? `${first} ${last.slice(0, 1)}.` : (first ?? name)
 }
 
+// The tile's attendant line (brick 3): "In progress · Blessing U.", "DND · Blessing U.", "Done ·
+// Blessing U.", or just the name before she starts.
+export function tileAttendant(assignment: NonNullable<BoardRoom['assignment']>): string {
+  const name = shortName(assignment.attendantName)
+  if (assignment.status === 'in_progress') return `In progress · ${name}`
+  if (assignment.status === 'done') return `Done · ${name}`
+  if (assignment.status === 'pending' && assignment.dndAt) return `DND · ${name}`
+  return name
+}
+
 // Credits as tenths, so totals never pick up float noise ("9.5").
 const toTenths = (value: string) => Math.round(Number(value) * 10)
 export const creditsOf = (rooms: readonly BoardRoom[]) => {

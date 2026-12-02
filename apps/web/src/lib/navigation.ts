@@ -12,6 +12,7 @@ import {
   House,
   IdCard,
   Landmark,
+  ListChecks,
   type LucideIcon,
   Moon,
   Package,
@@ -35,6 +36,7 @@ export type ModulePath =
   | '/guests'
   | '/rates'
   | '/housekeeping'
+  | '/my-rooms'
   | '/maintenance'
   | '/restaurant'
   | '/stores'
@@ -241,6 +243,19 @@ export const MODULES: readonly NavGroup[] = [
         ],
         stage: 2,
         about: 'Room status board, attendant assignments, inspections and minibar.',
+      },
+      {
+        to: '/my-rooms',
+        label: 'My rooms',
+        tagline: 'Your rooms for the shift, in order',
+        icon: ListChecks,
+        feature: 'housekeeping',
+        roles: ['housekeeping_supervisor', 'room_attendant'],
+        // Stage 2 brick 3: Start, Done and Do not disturb on your own rooms.
+        needs: ['housekeeping.clean'],
+        stage: 2,
+        about:
+          'Your rooms for the shift in order, with the checklist, Start and Done, even offline.',
       },
       {
         to: '/maintenance',

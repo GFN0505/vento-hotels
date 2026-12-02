@@ -25,7 +25,7 @@ export const ASSIGN_ONLY =
   'Only housekeeping supervisors and managers can assign rooms. Ask your supervisor.'
 
 // "Grace A."
-const shortName = (name: string) => {
+export const shortName = (name: string) => {
   const [first, ...rest] = name.trim().split(/\s+/)
   const last = rest.at(-1)
   return last ? `${first} ${last.slice(0, 1)}.` : (first ?? name)

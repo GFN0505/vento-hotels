@@ -28,7 +28,10 @@ import {
 import { hotelNotFound } from '../../tenancy/errors.ts'
 import type { Reader, Tx } from '../context.ts'
 
-type Input = ReturnType<typeof setRoomStatusInputSchema.parse>
+// The attendant's Done (Stage 2 brick 3) writes through here too, as source `attendant`.
+type Input = Omit<ReturnType<typeof setRoomStatusInputSchema.parse>, 'source'> & {
+  source: ReturnType<typeof setRoomStatusInputSchema.parse>['source'] | 'attendant'
+}
 
 export const STATUS_ONLY = 'Only front desk, housekeeping and managers can change room status.'
 
@@ -105,7 +108,7 @@ async function replay(db: Reader, access: Access, input: Input) {
   return view(db, found.roomId, found.outcome, null)
 }
 
-async function setInTx(tx: Tx, access: Access, input: Input): Promise<RoomStatusResult> {
+export async function setInTx(tx: Tx, access: Access, input: Input): Promise<RoomStatusResult> {
   await tx.execute(
     sql`select pg_advisory_xact_lock(hashtextextended(${`room-status:${access.organizationId}:${input.idempotencyKey}`}, 0))`,
   )
