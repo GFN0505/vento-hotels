@@ -1,6 +1,7 @@
 // Settings › Housekeeping (spec: stage-2-assign-rooms.md): room credits per room type, the workload
 // of one clean, for the selected hotel. Each row saves on its own; a change applies to rooms assigned
-// from then on. Checklists and room check times arrive with their bricks.
+// from then on. Brick 3 adds each type's checklists (checklists-card.tsx). Room check times arrive
+// with their brick.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CREDIT_OPTIONS, type Credits, type Property, type RoomCredits } from '@vento/shared'
 import { BedDouble } from 'lucide-react'
@@ -20,6 +21,7 @@ import { api, orpc } from '@/lib/api'
 import { problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
+import { ChecklistsCard } from './checklists-card'
 
 export function HousekeepingSettingsPage() {
   useScopedTitle('Housekeeping')
@@ -54,7 +56,7 @@ function HotelCredits({ hotel }: { hotel: Property }) {
       <SettingsOffline />
       <PageHeader
         title="Housekeeping"
-        description={`${hotel.name} · room credits: the workload of one clean, per room type`}
+        description={`${hotel.name} · room credits and checklists, per room type`}
       />
       <Card>
         <div className="border-b border-border px-4 py-3.5">
@@ -86,6 +88,7 @@ function HotelCredits({ hotel }: { hotel: Property }) {
           </ul>
         )}
       </Card>
+      {query.data && query.data.roomTypes.length ? <ChecklistsCard data={query.data} /> : null}
     </div>
   )
 }

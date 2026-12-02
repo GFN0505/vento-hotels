@@ -157,6 +157,9 @@ export const guests = pgTable(
     email: text(),
     // ISO 3166-1 alpha-2.
     nationality: char({ length: 2 }).notNull().default('NG'),
+    // Stage 2 brick 3: a VIP's stayover is made up first. Seeded only; a switch on the guest comes
+    // with guest profiles.
+    vip: boolean().notNull().default(false),
     // For search: names, phone digits and email in one lower-case string (trigram index).
     search: text()
       .notNull()

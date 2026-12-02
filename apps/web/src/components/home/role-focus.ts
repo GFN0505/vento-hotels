@@ -188,12 +188,12 @@ const FOCUS: Record<MemberRole, RoleFocus> = {
     job: 'Housekeeping',
     today: () => 'Your rooms today',
     figures: [
-      { label: 'Rooms assigned', icon: BedDouble, from: '/housekeeping' },
-      { label: 'Rooms done', icon: ClipboardCheck, from: '/housekeeping' },
-      { label: 'Early arrivals to clean', icon: CalendarClock, from: '/housekeeping' },
+      { label: 'Rooms assigned', icon: BedDouble, from: '/my-rooms' },
+      { label: 'Rooms done', icon: ClipboardCheck, from: '/my-rooms' },
+      { label: 'Early arrivals to clean', icon: CalendarClock, from: '/my-rooms' },
       { label: 'Minibar items to post', icon: Receipt, from: '/housekeeping' },
     ],
-    actions: [{ label: 'My rooms', icon: SprayCan, to: '/housekeeping' }],
+    actions: [{ label: 'My rooms', icon: SprayCan, to: '/my-rooms' }],
   },
   maintenance: {
     job: 'Maintenance',

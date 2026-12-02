@@ -115,6 +115,9 @@ describe('room status board', () => {
       attendantName: 'Blessing Udo',
       status: 'pending' as const,
       credits: '1.5',
+      startedAt: null,
+      doneAt: null,
+      dndAt: null,
     }
     const mine = room({ assignment: blessing, credits: '1.5' })
     const free = room({ credits: '0.5' })
@@ -136,6 +139,9 @@ describe('room status board', () => {
         attendantName: 'Blessing Udo',
         status: 'in_progress',
         credits: '1.0',
+        startedAt: null,
+        doneAt: null,
+        dndAt: null,
       },
     })
     const his = room({
@@ -145,6 +151,9 @@ describe('room status board', () => {
         attendantName: 'Peter Eko',
         status: 'pending',
         credits: '1.0',
+        startedAt: null,
+        doneAt: null,
+        dndAt: null,
       },
     })
     const free = room()

@@ -46,6 +46,9 @@ const KEPT = new Set([
   // offline under the banner; company figures only, no guest names (invoices aren't kept).
   'corporate.list',
   'corporate.get',
+  // The attendant's rooms in order with their checklists (Stage 2 brick 3): room numbers and flags,
+  // no guest names, so Start, Done and DND work through a power cut.
+  'housekeeping.myRooms',
 ])
 
 // What survives a PIN lock on a shared device (decision 0029).

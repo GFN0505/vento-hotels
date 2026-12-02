@@ -7,7 +7,7 @@
 // the owner's group view the group's figures and the exceptions strip (spec: docs/specs/stage-1-home-figures.md). Other
 // roles' figures come with their modules, so their tiles say which module brings them.
 import { useQuery } from '@tanstack/react-query'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Navigate } from '@tanstack/react-router'
 import { RESERVATION_READERS } from '@vento/shared'
 import { Building2, Layers } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -95,6 +95,18 @@ function Home() {
   // (components/shell/hotel-change.tsx).
   const openHotel = (id: string) => select(id, { moveFocus: true })
   const openGroup = () => selectAll({ moveFocus: true })
+
+  // On the housekeeping phone a room attendant opens on My rooms (room-attendant-shift.md, step 1);
+  // a personal sign-in keeps Home, whose My rooms action leads there.
+  if (
+    me.data?.device &&
+    role === 'room_attendant' &&
+    !me.previewing &&
+    me.has('housekeeping') &&
+    me.can('housekeeping.clean')
+  ) {
+    return <Navigate to="/my-rooms" replace />
+  }
 
   if (hotelsQuery.isError) {
     return (

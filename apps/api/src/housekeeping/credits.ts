@@ -1,6 +1,6 @@
-// Room credits per room type (spec: docs/specs/stage-2-assign-rooms.md), the one setting in
-// Housekeeping settings for now. Read by whoever assigns rooms or sets up rooms; changed with
-// housekeeping.assign. A change applies to rooms assigned from then on.
+// Room credits per room type (spec: docs/specs/stage-2-assign-rooms.md) and, from brick 3, each
+// type's checklists (checklists.ts): Housekeeping settings. Read by whoever assigns rooms or sets
+// up rooms; changed with housekeeping.assign. Credits apply to rooms assigned from then on.
 import { ORPCError } from '@orpc/server'
 import {
   type BoardInput,
@@ -18,6 +18,7 @@ import { rooms, roomTypes } from '../db/schema/rooms.ts'
 import { holdBookingHotel, loadBookingHotel } from '../reservations/context.ts'
 import { type Access, can, requireFeature, requirePermission } from '../tenancy/access.ts'
 import { ASSIGN_ONLY } from './assign.ts'
+import { checklistsFor } from './checklists.ts'
 
 const asCredits = (value: string): Credits => creditsSchema.parse(Number(value).toFixed(1))
 
@@ -62,6 +63,11 @@ export async function getRoomCredits(
       .groupBy(rooms.roomTypeId),
   ])
   const roomsOf = new Map(counts.map((row) => [row.roomTypeId, row.rooms]))
+  const lists = await checklistsFor(
+    db,
+    { organizationId: access.organizationId, propertyId: hotel.id },
+    types.map((type) => type.id),
+  )
   return {
     hotel: { id: hotel.id, name: hotel.name },
     canEdit: can(access, 'housekeeping.assign') && !access.deviceId,
@@ -69,6 +75,11 @@ export async function getRoomCredits(
       ...type,
       credits: asCredits(type.credits),
       rooms: roomsOf.get(type.id) ?? 0,
+      checklists: lists.get(type.id) ?? {
+        departure: [],
+        stayover: [],
+        standard: { departure: true, stayover: true },
+      },
     })),
   }
 }

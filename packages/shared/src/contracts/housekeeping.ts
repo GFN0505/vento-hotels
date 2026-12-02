@@ -8,6 +8,13 @@ import { oc } from '@orpc/contract'
 import { z } from 'zod'
 import { calendarDateSchema } from '../dates.ts'
 import { idSchema } from '../ids.ts'
+import {
+  CHECKLIST_ITEM_MAX,
+  CHECKLIST_KINDS,
+  CHECKLIST_MAX_ITEMS,
+  PROGRESS_STEPS,
+  SHIFT_GROUPS,
+} from '../shift.ts'
 import { outOfOrderReasonSchema, roomStatusSchema } from '../tape-chart.ts'
 
 // docs/DOMAIN.md, Assignment. Bricks 3–4 move it past pending.
@@ -75,6 +82,10 @@ export const boardRoomSchema = z.object({
       attendantName: z.string(),
       status: z.enum(ASSIGNMENT_STATUSES),
       credits: z.string(),
+      // Brick 3: when the attendant started, finished or found Do not disturb.
+      startedAt: z.iso.datetime().nullable(),
+      doneAt: z.iso.datetime().nullable(),
+      dndAt: z.iso.datetime().nullable(),
     })
     .nullable(),
 })
@@ -134,6 +145,12 @@ export const roomCreditsSchema = z.object({
       name: z.string(),
       credits: creditsSchema,
       rooms: z.number().int(),
+      // Brick 3: its checklists (its own, or the standard ones when `standard`).
+      checklists: z.object({
+        departure: z.array(z.string()),
+        stayover: z.array(z.string()),
+        standard: z.object({ departure: z.boolean(), stayover: z.boolean() }),
+      }),
     }),
   ),
 })
@@ -146,6 +163,88 @@ export const setRoomCreditsInputSchema = z.object({
 })
 export type SetRoomCreditsInput = z.input<typeof setRoomCreditsInputSchema>
 
+// Brick 3 (spec: docs/specs/stage-2-attendant-rooms.md): the attendant's rooms, in order.
+
+export const checklistKindSchema = z.enum(CHECKLIST_KINDS)
+
+export const checklistItemsSchema = z
+  .array(z.string().trim().min(1).max(CHECKLIST_ITEM_MAX))
+  .min(1, 'Add at least one item.')
+  .max(CHECKLIST_MAX_ITEMS, `Up to ${CHECKLIST_MAX_ITEMS} items.`)
+
+export const setChecklistInputSchema = z.object({
+  propertyId: idSchema,
+  roomTypeId: idSchema,
+  kind: checklistKindSchema,
+  items: checklistItemsSchema,
+})
+export type SetChecklistInput = z.input<typeof setChecklistInputSchema>
+
+export const shiftRoomSchema = z.object({
+  assignmentId: idSchema,
+  roomId: idSchema,
+  number: z.string(),
+  floor: z.number().int(),
+  roomTypeName: z.string(),
+  credits: z.string(),
+  status: z.enum(ASSIGNMENT_STATUSES),
+  housekeepingStatus: z.enum(['clean', 'inspected', 'dirty']),
+  occupancy: z.enum(BOARD_OCCUPANCY),
+  // An arrival today in this room (Rush while dirty).
+  arrivalToday: z.boolean(),
+  // A stayover whose guest is a VIP (only the flag leaves the server, never a name).
+  vip: z.boolean(),
+  outOfOrder: z.boolean(),
+  startedAt: z.iso.datetime().nullable(),
+  doneAt: z.iso.datetime().nullable(),
+  dndAt: z.iso.datetime().nullable(),
+  checklist: z.object({ kind: checklistKindSchema, items: z.array(z.string()) }),
+  group: z.enum(SHIFT_GROUPS),
+})
+export type ShiftRoom = z.infer<typeof shiftRoomSchema>
+
+export const myRoomsSchema = z.object({
+  hotel: z.object({
+    id: idSchema,
+    name: z.string(),
+    businessDate: calendarDateSchema,
+    timeZone: z.string(),
+  }),
+  attendant: z.object({ id: idSchema, name: z.string() }),
+  // In the order to work them (shift.ts).
+  rooms: z.array(shiftRoomSchema),
+})
+export type MyRooms = z.infer<typeof myRoomsSchema>
+
+// Start, Done or DND on one of your rooms: from the phone, possibly from its outbox (decision 0009).
+export const progressInputSchema = z.object({
+  idempotencyKey: z.uuidv7(),
+  propertyId: idSchema,
+  assignmentId: idSchema,
+  step: z.enum(PROGRESS_STEPS),
+  // When it happened on the phone.
+  occurredAt: z.iso.datetime(),
+  // Start on a room whose guest hasn't checked out: "Start anyway" was tapped.
+  guestMayBeIn: z.boolean().optional(),
+  // Done: how many checklist items were ticked, of how many.
+  checklist: z
+    .object({ ticked: z.number().int().min(0).max(50), total: z.number().int().min(0).max(50) })
+    .refine((c) => c.ticked <= c.total, "Ticked can't be more than the items on the list.")
+    .optional(),
+})
+export type ProgressInput = z.input<typeof progressInputSchema>
+
+export const progressResultSchema = z.object({
+  assignmentId: idSchema,
+  number: z.string(),
+  // applied; unchanged (it already was); superseded (Done recorded, but a later status change to
+  // the room was kept: `message` says which).
+  outcome: z.enum(['applied', 'unchanged', 'superseded']),
+  status: z.enum(ASSIGNMENT_STATUSES),
+  message: z.string().nullable(),
+})
+export type ProgressResult = z.infer<typeof progressResultSchema>
+
 export const housekeepingContract = {
   housekeeping: {
     board: oc.input(boardInputSchema).output(boardSchema),
@@ -154,5 +253,12 @@ export const housekeepingContract = {
     setCredits: oc
       .input(setRoomCreditsInputSchema)
       .output(z.object({ roomTypeId: idSchema, credits: creditsSchema })),
+    setChecklist: oc
+      .input(setChecklistInputSchema)
+      .output(
+        z.object({ roomTypeId: idSchema, kind: checklistKindSchema, items: z.array(z.string()) }),
+      ),
+    myRooms: oc.input(boardInputSchema).output(myRoomsSchema),
+    progress: oc.input(progressInputSchema).output(progressResultSchema),
   },
 }

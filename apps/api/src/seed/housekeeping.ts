@@ -1,12 +1,16 @@
 // Housekeeping in the demo (Stage 2 brick 2, stage-2-assign-rooms.md): room credits per room type
 // at every hotel, and the morning of room-attendant-shift.md at Kora Victoria Island: Grace gave
 // Blessing her 8 rooms on floors 4 and 5 at 06:45. Peter Eko has none yet, so a reviewer can give
-// him a floor.
+// him a floor. Brick 3 (stage-2-attendant-rooms.md): Executive King's own checklists at Victoria
+// Island (the walkthrough's list; other types use the standard ones), and the guest staying on in
+// one of Blessing's rooms is a VIP, so that room tops her stayovers.
 import { formatRateDate, instantAt } from '@vento/shared'
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, asc, eq, gt, inArray } from 'drizzle-orm'
 import { assignments } from '../db/schema/housekeeping.ts'
+import { guests, stays } from '../db/schema/reservations.ts'
 import { rooms, roomTypes } from '../db/schema/rooms.ts'
 import { assignRooms } from '../housekeeping/assign.ts'
+import { setChecklist } from '../housekeeping/checklists.ts'
 import type { Tx } from '../reservations/context.ts'
 import type { Access } from '../tenancy/access.ts'
 
@@ -60,7 +64,58 @@ export async function seedHousekeeping(
         eq(assignments.businessDate, context.businessDate),
       ),
     )
+  const [exk] = await tx
+    .select({ id: roomTypes.id })
+    .from(roomTypes)
+    .where(and(eq(roomTypes.propertyId, context.vi), eq(roomTypes.code, 'EXK')))
+  if (exk) {
+    for (const [kind, items] of Object.entries(EXECUTIVE_KING)) {
+      await setChecklist(tx, context.grace, {
+        propertyId: context.vi,
+        roomTypeId: exk.id,
+        kind: kind as keyof typeof EXECUTIVE_KING,
+        items,
+      })
+    }
+  }
+  const [staying] = await tx
+    .select({ guestId: stays.guestId, number: rooms.number })
+    .from(stays)
+    .innerJoin(rooms, eq(rooms.id, stays.roomId))
+    .where(
+      and(
+        eq(stays.propertyId, context.vi),
+        eq(stays.status, 'checked_in'),
+        gt(stays.departure, context.businessDate),
+        inArray(rooms.number, BLESSING_ROOMS),
+      ),
+    )
+    .orderBy(asc(rooms.number))
+    .limit(1)
+  if (staying) await tx.update(guests).set({ vip: true }).where(eq(guests.id, staying.guestId))
   return [
     `Housekeeping ${formatRateDate(context.businessDate, false)}: Blessing has 8 rooms on floors 4–5; as Grace, select floor 6's dirty rooms and assign them to Peter Eko`,
+    `My rooms: sign in as Blessing Udo (PIN on HK-VI-07) to Start and Done her rooms${staying ? `; ${staying.number}'s guest is a VIP` : ''}`,
   ]
+}
+
+// The walkthrough's Executive King lists (room-attendant-shift.md, step 3).
+const EXECUTIVE_KING = {
+  departure: [
+    'Strip and remake bed',
+    'Bathroom: clean and restock',
+    'Restock amenities',
+    'Minibar check',
+    'AC and lights check',
+    'Floor: vacuum and mop',
+    'Final look',
+  ],
+  stayover: [
+    'Make bed',
+    'Bathroom: clean, fresh towels',
+    'Restock amenities',
+    'Minibar check',
+    'Tidy and dust',
+    'Final look',
+  ],
 }

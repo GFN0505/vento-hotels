@@ -24,6 +24,7 @@ import { Route as AppCorporateRouteImport } from './routes/_app/corporate'
 import { Route as AppFrontDeskRouteImport } from './routes/_app/front-desk'
 import { Route as AppHousekeepingRouteImport } from './routes/_app/housekeeping'
 import { Route as AppLeakageRouteImport } from './routes/_app/leakage'
+import { Route as AppMyRoomsRouteImport } from './routes/_app/my-rooms'
 import { Route as AppNightAuditRouteImport } from './routes/_app/night-audit'
 import { Route as AppRatesRouteImport } from './routes/_app/rates'
 import { Route as AppReservationsRouteImport } from './routes/_app/reservations'
@@ -133,6 +134,11 @@ const AppHousekeepingRoute = AppHousekeepingRouteImport.update({
 const AppLeakageRoute = AppLeakageRouteImport.update({
   id: '/leakage',
   path: '/leakage',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppMyRoomsRoute = AppMyRoomsRouteImport.update({
+  id: '/my-rooms',
+  path: '/my-rooms',
   getParentRoute: () => AppRoute,
 } as any)
 const AppNightAuditRoute = AppNightAuditRouteImport.update({
@@ -332,6 +338,7 @@ export interface FileRoutesByFullPath {
   '/front-desk': typeof AppFrontDeskRoute
   '/housekeeping': typeof AppHousekeepingRoute
   '/leakage': typeof AppLeakageRoute
+  '/my-rooms': typeof AppMyRoomsRoute
   '/night-audit': typeof AppNightAuditRoute
   '/rates': typeof AppRatesRouteWithChildren
   '/reservations': typeof AppReservationsRouteWithChildren
@@ -381,6 +388,7 @@ export interface FileRoutesByTo {
   '/front-desk': typeof AppFrontDeskRoute
   '/housekeeping': typeof AppHousekeepingRoute
   '/leakage': typeof AppLeakageRoute
+  '/my-rooms': typeof AppMyRoomsRoute
   '/night-audit': typeof AppNightAuditRoute
   '/tape-chart': typeof AppTapeChartRoute
   '/walk-in': typeof AppWalkInRoute
@@ -432,6 +440,7 @@ export interface FileRoutesById {
   '/_app/front-desk': typeof AppFrontDeskRoute
   '/_app/housekeeping': typeof AppHousekeepingRoute
   '/_app/leakage': typeof AppLeakageRoute
+  '/_app/my-rooms': typeof AppMyRoomsRoute
   '/_app/night-audit': typeof AppNightAuditRoute
   '/_app/rates': typeof AppRatesRouteWithChildren
   '/_app/reservations': typeof AppReservationsRouteWithChildren
@@ -487,6 +496,7 @@ export interface FileRouteTypes {
     | '/front-desk'
     | '/housekeeping'
     | '/leakage'
+    | '/my-rooms'
     | '/night-audit'
     | '/rates'
     | '/reservations'
@@ -536,6 +546,7 @@ export interface FileRouteTypes {
     | '/front-desk'
     | '/housekeeping'
     | '/leakage'
+    | '/my-rooms'
     | '/night-audit'
     | '/tape-chart'
     | '/walk-in'
@@ -586,6 +597,7 @@ export interface FileRouteTypes {
     | '/_app/front-desk'
     | '/_app/housekeeping'
     | '/_app/leakage'
+    | '/_app/my-rooms'
     | '/_app/night-audit'
     | '/_app/rates'
     | '/_app/reservations'
@@ -741,6 +753,13 @@ declare module '@tanstack/react-router' {
       path: '/leakage'
       fullPath: '/leakage'
       preLoaderRoute: typeof AppLeakageRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/my-rooms': {
+      id: '/_app/my-rooms'
+      path: '/my-rooms'
+      fullPath: '/my-rooms'
+      preLoaderRoute: typeof AppMyRoomsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/night-audit': {
@@ -1107,6 +1126,7 @@ interface AppRouteChildren {
   AppFrontDeskRoute: typeof AppFrontDeskRoute
   AppHousekeepingRoute: typeof AppHousekeepingRoute
   AppLeakageRoute: typeof AppLeakageRoute
+  AppMyRoomsRoute: typeof AppMyRoomsRoute
   AppNightAuditRoute: typeof AppNightAuditRoute
   AppRatesRoute: typeof AppRatesRouteWithChildren
   AppReservationsRoute: typeof AppReservationsRouteWithChildren
@@ -1127,6 +1147,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppFrontDeskRoute: AppFrontDeskRoute,
   AppHousekeepingRoute: AppHousekeepingRoute,
   AppLeakageRoute: AppLeakageRoute,
+  AppMyRoomsRoute: AppMyRoomsRoute,
   AppNightAuditRoute: AppNightAuditRoute,
   AppRatesRoute: AppRatesRouteWithChildren,
   AppReservationsRoute: AppReservationsRouteWithChildren,
