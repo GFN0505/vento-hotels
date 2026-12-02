@@ -263,7 +263,7 @@ for (const theme of ['light', 'dark'] as const) {
         await page.getByLabel('Hotel', { exact: true }).selectOption({ label: hotel })
         await page.goto('/settings/members')
         await page
-          .getByRole('heading', { name: hotel === 'All hotels' ? 'People 12' : 'People 2' })
+          .getByRole('heading', { name: hotel === 'All hotels' ? 'People 13' : 'People 2' })
           .waitFor()
         await expectAccessible(page)
         await page.goto('/settings/devices')
@@ -533,7 +533,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
-    test('housekeeping: the room status board, a chip, the room card, Select with rooms picked, and Pick a hotel have no accessibility problems', async ({
+    test("housekeeping: the room status board, a chip, the room card, Select with Assign to, one attendant's rooms, room credits, and Pick a hotel have no accessibility problems", async ({
       page,
     }, testInfo) => {
       test.setTimeout(150_000)
@@ -553,6 +553,15 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByRole('button', { name: 'Select rooms' }).click()
       await page.getByRole('button', { name: /^Room 503, / }).click()
       await page.getByText('1 room selected').waitFor()
+      await page.getByLabel('Assign to').selectOption({ label: 'Peter Eko · no rooms yet' })
+      await expectAccessible(page)
+      // Brick 2: one attendant's rooms from the panel, and Settings › Housekeeping.
+      await page.getByRole('button', { name: 'Done selecting' }).click()
+      await page.getByRole('button', { name: /^Blessing Udo/ }).click()
+      await page.getByText("Showing Blessing Udo's rooms.").waitFor()
+      await expectAccessible(page)
+      await page.goto('/settings/housekeeping')
+      await page.getByRole('heading', { name: 'Room credits' }).waitFor()
       await expectAccessible(page)
       // The owner with All hotels.
       await page.context().clearCookies()

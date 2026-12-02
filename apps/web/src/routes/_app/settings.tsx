@@ -43,6 +43,13 @@ const SECTIONS = [
     feature: 'front_desk',
   },
   {
+    to: '/settings/housekeeping',
+    label: 'Housekeeping',
+    needs: ['housekeeping.assign'],
+    feature: 'housekeeping',
+    personal: true,
+  },
+  {
     to: '/settings/permissions',
     label: 'Permissions and limits',
     needs: ['setup.manage', 'permissions.manage'],
@@ -54,7 +61,10 @@ function SettingsLayout() {
   // Sections of a module ship behind its switch (decision 0021), like the menu's modules.
   const sections = SECTIONS.filter(
     (section) =>
-      section.needs.some((p) => me.can(p)) && (!('feature' in section) || me.has(section.feature)),
+      section.needs.some((p) => me.can(p)) &&
+      (!('feature' in section) || me.has(section.feature)) &&
+      // Sections whose permission works with a PIN still need a personal sign-in here.
+      (!('personal' in section) || !me.data?.device),
   )
   const list = useRef<HTMLUListElement>(null)
   const { pathname } = useLocation()

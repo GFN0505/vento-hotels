@@ -1,10 +1,13 @@
 // The room status board (design #12 HKBoard; spec: docs/specs/stage-2-room-status-board.md): a
 // hotel page. Every room by floor with its housekeeping status and front office state, chips that
 // filter it, a room card with Mark clean / Mark dirty and History, and Select for marking many at
-// once. Refreshes every 5 seconds; marks work offline through the outbox.
+// once. Refreshes every 5 seconds; marks work offline through the outbox. Brick 2
+// (stage-2-assign-rooms.md): Assign to in the selection bar, attendant names on tiles, the Unassigned
+// chip and "Attendants on shift" beside the board.
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
+  type AssignmentStatus,
   type Board,
   formatRateDate,
   OOO_REASON_LABELS,
@@ -19,6 +22,7 @@ import {
   History,
   Sparkles,
   Undo2,
+  UserRound,
   X,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
@@ -37,6 +41,8 @@ import { problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
 import { offlineSince, useOnline } from '@/offline/connection'
 import { dismiss, useOutbox } from '@/offline/outbox'
+import { AssignControls } from './assign-controls'
+import { AttendantsPanel } from './attendants-panel'
 import {
   BOARD_FILTERS,
   type BoardFilter,
@@ -51,10 +57,12 @@ import {
   occupancyWords,
   type ShownRoom,
   STATUS_WORDS,
+  shortName,
   type Tone,
   toneOf,
   withOverlay,
 } from './board-model'
+import { useAssign } from './use-assign'
 import { useBoardMarks } from './use-board-marks'
 
 // TAPE_CHART_READERS in @vento/shared, written out so the menu loads without it.
@@ -69,7 +77,13 @@ const READERS = [
 // A change made anywhere shows within 5 seconds (room-attendant-shift.md, Targets).
 const REFRESH_MS = 5_000
 
-type Props = { filter: BoardFilter; onFilter: (filter: BoardFilter) => void }
+type Props = {
+  filter: BoardFilter
+  onFilter: (filter: BoardFilter) => void
+  // ?attendant=: only this attendant's rooms (from the panel).
+  attendant: string | undefined
+  onAttendant: (attendantId: string | undefined) => void
+}
 
 export function BoardPage(props: Props) {
   const me = useMe()
@@ -93,6 +107,7 @@ export function BoardPage(props: Props) {
       hotel={scope.hotel}
       memberId={me.data?.member.id}
       canAudit={me.can('audit.view')}
+      canManagePeople={me.can('setup.manage')}
       {...props}
     />
   )
@@ -104,9 +119,17 @@ function HotelBoard({
   hotel,
   memberId,
   canAudit,
+  canManagePeople,
   filter,
   onFilter,
-}: Props & { hotel: Property; memberId: string | undefined; canAudit: boolean }) {
+  attendant,
+  onAttendant,
+}: Props & {
+  hotel: Property
+  memberId: string | undefined
+  canAudit: boolean
+  canManagePeople: boolean
+}) {
   const online = useOnline()
   const outbox = useOutbox()
   const query = useQuery({
@@ -116,6 +139,7 @@ function HotelBoard({
     placeholderData: (previous) => (previous?.hotel.id === hotel.id ? previous : undefined),
   })
   const { mark } = useBoardMarks(hotel.id, memberId)
+  const { assign } = useAssign(hotel.id)
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [open, setOpen] = useState<Open | null>(null)
@@ -140,17 +164,26 @@ function HotelBoard({
   const data = query.data
   const rooms = useMemo(() => (data ? withOverlay(data.rooms, overlay) : []), [data, overlay])
   const tally = useMemo(() => counts(rooms), [rooms])
-  const shown = useMemo(() => rooms.filter((r) => matches(r, filter)), [rooms, filter])
+  // An attendant who isn't on the board (a stale link) narrows nothing.
+  const narrowedTo = data?.attendants.find((a) => a.id === attendant)
+  const shown = useMemo(
+    () =>
+      rooms.filter(
+        (r) => matches(r, filter) && (!narrowedTo || r.assignment?.attendantId === narrowedTo.id),
+      ),
+    [rooms, filter, narrowedTo],
+  )
   const floors = useMemo(() => floorsOf(shown), [shown])
   const { toClean, toDirty } = bulkTargets(rooms, selected)
   const canMark = Boolean(data?.can.status && memberId)
+  const canAssign = Boolean(data?.can.assign)
 
   const header = (
     <PageHeader
       title="Housekeeping"
       description={data ? boardLine(data) : undefined}
       actions={
-        canMark ? (
+        canMark || canAssign ? (
           <Button
             className="max-lg:h-11"
             aria-pressed={selecting}
@@ -320,26 +353,30 @@ function HotelBoard({
           >
             Select all shown
           </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            className="max-lg:h-11"
-            disabled={!toClean.length || busy}
-            loading={busy}
-            onClick={() => void markMany(toClean, 'clean')}
-          >
-            <Sparkles className="size-4" aria-hidden="true" />
-            Mark {toClean.length || ''} clean
-          </Button>
-          <Button
-            size="sm"
-            className="max-lg:h-11"
-            disabled={!toDirty.length || busy}
-            onClick={() => void markMany(toDirty, 'dirty')}
-          >
-            <Undo2 className="size-4" aria-hidden="true" />
-            Mark {toDirty.length || ''} dirty
-          </Button>
+          {canMark ? (
+            <>
+              <Button
+                size="sm"
+                variant={canAssign ? 'default' : 'primary'}
+                className="max-lg:h-11"
+                disabled={!toClean.length || busy}
+                loading={busy}
+                onClick={() => void markMany(toClean, 'clean')}
+              >
+                <Sparkles className="size-4" aria-hidden="true" />
+                Mark {toClean.length || ''} clean
+              </Button>
+              <Button
+                size="sm"
+                className="max-lg:h-11"
+                disabled={!toDirty.length || busy}
+                onClick={() => void markMany(toDirty, 'dirty')}
+              >
+                <Undo2 className="size-4" aria-hidden="true" />
+                Mark {toDirty.length || ''} dirty
+              </Button>
+            </>
+          ) : null}
           {picked.length ? (
             <Button
               size="sm"
@@ -350,61 +387,107 @@ function HotelBoard({
               Clear
             </Button>
           ) : null}
+          {canAssign && picked.length ? (
+            <AssignControls
+              board={data}
+              rooms={rooms}
+              selected={selected}
+              onAssign={async (roomIds, attendantId) => {
+                const saved = await assign(roomIds, attendantId)
+                if (saved) setSelected(new Set())
+                return saved
+              }}
+            />
+          ) : null}
         </section>
       ) : null}
 
-      {shown.length === 0 ? (
-        <EmptyState
-          icon={Sparkles}
-          tone="brand"
-          action={
-            <Button className="max-lg:h-11" onClick={() => onFilter('all')}>
-              Show all rooms
-            </Button>
-          }
-        >
-          {FILTER_EMPTY[filter]} at {hotel.name} right now.
-        </EmptyState>
-      ) : (
-        <div className="overflow-hidden rounded-lg border border-border bg-surface shadow-card">
-          {floors.map((f) => (
-            <section
-              key={f.floor}
-              aria-labelledby={`floor-${f.floor}`}
-              className="border-b border-border px-3 py-3.5 last:border-b-0 sm:px-4"
-            >
-              <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-x-3">
-                <h2 id={`floor-${f.floor}`} className="font-semibold">
-                  {f.name}
-                </h2>
-                <span className="num text-sm text-text-3">{f.summary}</span>
-              </div>
-              <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-8">
-                {f.rooms.map((room) => (
-                  <li key={room.id} className="min-w-0">
-                    <RoomTile
-                      room={room}
-                      timeZone={data.hotel.timeZone}
-                      businessDate={data.hotel.businessDate}
-                      selecting={selecting}
-                      picked={selected.has(room.id)}
-                      onClick={(event) => {
-                        if (selecting) toggle(room.id)
-                        else
-                          setOpen({
-                            kind: 'room',
-                            roomId: room.id,
-                            anchor: anchorOf(event.currentTarget),
-                          })
-                      }}
-                    />
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
+      {narrowedTo ? (
+        <p className="flex flex-wrap items-center gap-2 text-sm text-text-2">
+          <span>
+            Showing <span className="font-semibold text-text">{narrowedTo.name}</span>'s rooms.
+          </span>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="max-lg:h-11"
+            onClick={() => onAttendant(undefined)}
+          >
+            Show everyone's
+          </Button>
+        </p>
+      ) : null}
+
+      <div className="flex flex-col gap-4 xl:grid xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start">
+        {shown.length === 0 ? (
+          <EmptyState
+            icon={Sparkles}
+            tone="brand"
+            action={
+              <Button
+                className="max-lg:h-11"
+                onClick={() => {
+                  onAttendant(undefined)
+                  onFilter('all')
+                }}
+              >
+                Show all rooms
+              </Button>
+            }
+          >
+            {narrowedTo && filter === 'all'
+              ? `${narrowedTo.name} has no rooms this shift.`
+              : `${FILTER_EMPTY[filter]} at ${hotel.name} right now.`}
+          </EmptyState>
+        ) : (
+          <div className="overflow-hidden rounded-lg border border-border bg-surface shadow-card">
+            {floors.map((f) => (
+              <section
+                key={f.floor}
+                aria-labelledby={`floor-${f.floor}`}
+                className="border-b border-border px-3 py-3.5 last:border-b-0 sm:px-4"
+              >
+                <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-x-3">
+                  <h2 id={`floor-${f.floor}`} className="font-semibold">
+                    {f.name}
+                  </h2>
+                  <span className="num text-sm text-text-3">{f.summary}</span>
+                </div>
+                <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6 min-[1760px]:grid-cols-8">
+                  {f.rooms.map((room) => (
+                    <li key={room.id} className="min-w-0">
+                      <RoomTile
+                        room={room}
+                        timeZone={data.hotel.timeZone}
+                        businessDate={data.hotel.businessDate}
+                        selecting={selecting}
+                        picked={selected.has(room.id)}
+                        onClick={(event) => {
+                          if (selecting) toggle(room.id)
+                          else
+                            setOpen({
+                              kind: 'room',
+                              roomId: room.id,
+                              anchor: anchorOf(event.currentTarget),
+                            })
+                        }}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+        )}
+        <div className="xl:sticky xl:top-2">
+          <AttendantsPanel
+            board={data}
+            active={narrowedTo?.id}
+            canManagePeople={canManagePeople}
+            onPick={onAttendant}
+          />
         </div>
-      )}
+      </div>
 
       {open?.kind === 'room' && openRoom ? (
         <RoomCard
@@ -432,19 +515,20 @@ function HotelBoard({
   )
 }
 
+const ASSIGNMENT_WORDS: Record<AssignmentStatus, string> = {
+  pending: 'not started',
+  in_progress: 'in progress',
+  done: 'done, waiting for inspection',
+  inspected: 'inspected',
+  reclean: 'to clean again',
+}
+
 const TONE: Record<Tone, string> = {
   em: 'bg-em-bg border-transparent',
   am: 'bg-am-bg border-transparent',
   ro: 'bg-ro-bg border-transparent',
 }
 const TONE_TEXT: Record<Tone, string> = { em: 'text-em', am: 'text-am', ro: 'text-ro' }
-
-// "Grace A."
-const shortName = (name: string) => {
-  const [first, ...rest] = name.trim().split(/\s+/)
-  const last = rest.at(-1)
-  return last ? `${first} ${last.slice(0, 1)}.` : (first ?? name)
-}
 
 // 06:52 today, or the date when it was set before the business date.
 function whenSet(iso: string, timeZone: string, businessDate: string) {
@@ -475,11 +559,15 @@ function RoomTile({
   const rush = isRush(room)
   const status = room.outOfOrder ? 'Out of order' : STATUS_WORDS[room.status]
   const occupancy = occupancyWords(room)
+  // Whose room it is this shift; otherwise who set the status and when (as before assignments).
+  const attendant = room.pending ? null : room.assignment
   const who = room.pending
     ? 'Saved on this device'
-    : room.statusBy
-      ? `${shortName(room.statusBy)}${room.statusAt ? ` · ${whenSet(room.statusAt, timeZone, businessDate)}` : ''}`
-      : null
+    : room.assignment
+      ? shortName(room.assignment.attendantName)
+      : room.statusBy
+        ? `${shortName(room.statusBy)}${room.statusAt ? ` · ${whenSet(room.statusAt, timeZone, businessDate)}` : ''}`
+        : null
   // The visible text is the name ("Room 502, Dirty, Vacant · arrival, Rush, Chiamaka E. · 06:40"):
   // hidden commas keep it readable for screen readers.
   // Inline and zero-sized: an absolutely placed sr-only span would add a space before the comma.
@@ -529,7 +617,17 @@ function RoomTile({
           {who ? comma : null}
         </span>
       ) : null}
-      {who ? <span className="num truncate text-[11px] text-text-3">{who}</span> : null}
+      {attendant ? (
+        <span className="flex min-w-0 items-center gap-1 text-[11px] font-medium text-text-2">
+          <UserRound className="size-3 flex-none" aria-hidden="true" />
+          <span className="truncate">
+            <span className="sr-only">Attendant </span>
+            {who}
+          </span>
+        </span>
+      ) : who ? (
+        <span className="num truncate text-[11px] text-text-3">{who}</span>
+      ) : null}
     </button>
   )
 }
@@ -594,6 +692,12 @@ function RoomCard({
             {formatRateDate(room.outOfOrder.backInService, false)}
           </span>
         ) : null}
+        <span className="flex items-center gap-1.5 text-sm text-text-2">
+          <UserRound className="size-3.5 flex-none text-text-3" aria-hidden="true" />
+          {room.assignment
+            ? `${room.assignment.attendantName} · ${ASSIGNMENT_WORDS[room.assignment.status]}`
+            : 'No attendant this shift'}
+        </span>
         <span className="num text-sm text-text-3">
           {room.pending
             ? 'Saved on this device · will sync'
@@ -678,7 +782,7 @@ function BoardSkeleton() {
         {Array.from({ length: 3 }, (_, i) => `f${i}`).map((key) => (
           <div key={key} className="border-b border-border px-4 py-3.5 last:border-b-0">
             <span className="mb-2.5 block h-5 w-28 animate-pulse rounded-sm bg-surface-2" />
-            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-8">
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6 min-[1760px]:grid-cols-8">
               {Array.from({ length: 12 }, (_, j) => `${key}r${j}`).map((cell) => (
                 <span key={cell} className="h-[88px] animate-pulse rounded-[10px] bg-surface-2" />
               ))}

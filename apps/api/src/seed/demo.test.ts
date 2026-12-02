@@ -4,6 +4,7 @@ import type {
   AccountList,
   AgedItem,
   AuditEventView,
+  Board,
   CheckInPrepare,
   CheckOutPrep,
   DepositsList,
@@ -101,7 +102,7 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     const first = await seedDemo(t.db, options)
     expect(first.status).toBe('seeded')
     if (first.status !== 'seeded') return
-    expect(first.people).toHaveLength(12)
+    expect(first.people).toHaveLength(13)
     expect(first.people[0]).toMatchObject({ name: 'Adaeze Okafor', role: 'owner' })
 
     const again = await seedDemo(t.db, options)
@@ -120,7 +121,7 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     const team = await t.rpc<{ items: MemberView[]; total: number }>(cookie, 'members/list', {
       pageSize: 100,
     })
-    expect(team.data.total).toBe(12)
+    expect(team.data.total).toBe(13)
     expect(team.data.items.every((m) => m.hasPin)).toBe(true)
   })
 
@@ -209,17 +210,17 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
         ]),
       )
     }
-    // Two people see every hotel (owner and finance); nine more work at Victoria Island, Sade also
+    // Two people see every hotel (owner and finance); ten more work at Victoria Island, Sade also
     // at Ikeja GRA, and Ifeoma at Ikeja GRA only. Ngozi's invite is for Abuja.
     expect(await byName(await signInAs(`adaeze@${options.emailDomain}`))).toEqual({
-      'Kora Victoria Island': { people: 11, devices: 3, rooms: 120, ratesSet: true, invites: 0 },
+      'Kora Victoria Island': { people: 12, devices: 3, rooms: 120, ratesSet: true, invites: 0 },
       'Kora Ikeja GRA': { people: 4, devices: 1, rooms: 86, ratesSet: true, invites: 0 },
       'Kora Abuja': { people: 2, devices: 0, rooms: 104, ratesSet: true, invites: 1 },
       'Kora Port Harcourt': { people: 2, devices: 0, rooms: 72, ratesSet: true, invites: 0 },
     })
     const frontDesk = await signInAs(`chiamaka@${options.emailDomain}`)
     expect(await byName(frontDesk)).toEqual({
-      'Kora Victoria Island': { people: 11, devices: 3, rooms: 120, ratesSet: true, invites: null },
+      'Kora Victoria Island': { people: 12, devices: 3, rooms: 120, ratesSet: true, invites: null },
     })
     const home = await t.rpc<HomeSummary>(frontDesk, 'organization/home', {})
     expect(home.data.members).toBeNull()
@@ -251,7 +252,7 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     const hotels = await t.rpc<{ items: Property[] }>(cookie, 'properties/list', {})
     expect(hotels.data.items.map((h) => h.name)).toEqual(['Kora Ikeja GRA', 'Kora Victoria Island'])
     const home = await t.rpc<HomeSummary>(cookie, 'organization/home', {})
-    expect(home.data.byHotel.map((row) => row.people).sort((a, b) => a - b)).toEqual([4, 11])
+    expect(home.data.byHotel.map((row) => row.people).sort((a, b) => a - b)).toEqual([4, 12])
   })
 
   it('sets up Kora Victoria Island’s rooms exactly as the designs show', async () => {
@@ -295,7 +296,8 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       entityType: 'room',
       entityId: (await find('401'))?.id,
     })
-    expect(history.data.items[0]).toMatchObject({
+    // Its first event (Grace's 06:45 assignment comes later).
+    expect(history.data.items.at(-1)).toMatchObject({
       action: 'room.created',
       after: { liveProperty: false },
     })
@@ -1392,5 +1394,33 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       select id from audit_events where organization_id = ${orgId}
         and after->>'exception' = 'walk_in_unpaid'`)
     expect(unpaid.rows).toEqual([])
+  })
+
+  it('gives Blessing her 8 rooms on floors 4 and 5, assigned by Grace (room-attendant-shift.md)', async () => {
+    const orgId = await orgIdOf()
+    await switchFeature(t.db, orgId, { feature: 'housekeeping', to: 'on', reason: 'Seed test' })
+    const grace = await signInAs(`grace@kora-${run}.example`)
+    const vi = await viOf(grace)
+    const board = await t.rpc<Board>(grace, 'housekeeping/board', { propertyId: vi })
+    expect(board.status).toBe(200)
+    expect(board.data.can.assign).toBe(true)
+    const hers = board.data.rooms
+      .filter((r) => r.assignment?.attendantName === 'Blessing Udo')
+      .map((r) => r.number)
+      .sort()
+    expect(hers).toEqual(['401', '402', '403', '404', '405', '502', '503', '504'])
+    const blessing = board.data.attendants.find((a) => a.name === 'Blessing Udo')
+    // Deluxe Kings on 4 (1.0 each), Executive Kings on 5 (1.5 each).
+    expect(blessing).toMatchObject({ rooms: 8, done: 0, credits: '9.5', floors: [4, 5] })
+    expect(board.data.attendants.map((a) => a.name)).toEqual([
+      'Blessing Udo',
+      'Grace Akpan',
+      'Peter Eko',
+    ])
+    const events = await t.db.execute<{ actor: string }>(sql`
+      select actor_name as actor from audit_events where organization_id = ${orgId}
+        and action = 'room.assigned'`)
+    expect(events.rows).toHaveLength(8)
+    expect(events.rows.every((row) => row.actor === 'Grace Akpan')).toBe(true)
   })
 })

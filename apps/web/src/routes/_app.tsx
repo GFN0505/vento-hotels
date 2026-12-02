@@ -61,7 +61,12 @@ function Shell() {
     (organization.has('front_desk') &&
       (organization.can('finance.setup') ||
         organization.can('fx.enter') ||
-        organization.can('rates.edit')))
+        organization.can('rates.edit'))) ||
+    // Room credits (Stage 2 brick 2) ship behind housekeeping and, like every setting, need a
+    // personal sign-in: assigning works with a PIN, setting credits doesn't.
+    (organization.has('housekeeping') &&
+      organization.can('housekeeping.assign') &&
+      !organization.data?.device)
   const groups = organization.role
     ? visibleGroups(organization.role, organization.has, organization.can)
     : []

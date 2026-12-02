@@ -37,7 +37,9 @@ import { uploadIdDocument, viewIdDocument } from './guests/registration/document
 import { ruleSetFor } from './guests/registration/rules.ts'
 import * as registrations from './guests/registration/service.ts'
 import { homeDesk, homeGroup, homeHotel } from './home/summary.ts'
+import { assignRooms } from './housekeeping/assign.ts'
 import { getBoard } from './housekeeping/board.ts'
+import { getRoomCredits, setRoomCredits } from './housekeeping/credits.ts'
 import { applyImport } from './imports/apply.ts'
 import { createImport, importSources, saveMapping } from './imports/create.ts'
 import { applyDataImport } from './imports/data/apply.ts'
@@ -536,6 +538,15 @@ export const router = base.router({
   housekeeping: {
     board: inOrganization.housekeeping.board.handler(({ context, input }) =>
       getBoard(context.db, context.access, input),
+    ),
+    assign: inOrganization.housekeeping.assign.handler(({ context, input }) =>
+      assignRooms(context.db, context.access, input),
+    ),
+    credits: inOrganization.housekeeping.credits.handler(({ context, input }) =>
+      getRoomCredits(context.db, context.access, input),
+    ),
+    setCredits: inOrganization.housekeeping.setCredits.handler(({ context, input }) =>
+      setRoomCredits(context.db, context.access, input),
     ),
   },
   stays: {

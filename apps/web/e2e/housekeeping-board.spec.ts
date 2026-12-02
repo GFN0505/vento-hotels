@@ -56,8 +56,9 @@ test.describe('desktop', () => {
       .getByRole('button', { name: 'Mark clean' })
       .click()
     await expect(page.getByText('502 marked clean')).toBeVisible()
+    // 502 is Blessing's room this shift (brick 2), so the tile names her, not who marked it.
     await expect(tile(page, '502')).toHaveAccessibleName(
-      /^Room 502, Clean, Vacant · arrival, Grace A\. · /,
+      /^Room 502, Clean, Vacant · arrival, Attendant Blessing U\.$/,
     )
 
     // Another device marks 502 dirty again: this board shows it within seconds.

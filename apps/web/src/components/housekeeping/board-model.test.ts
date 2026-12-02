@@ -1,12 +1,17 @@
 // The board's pure parts (spec: stage-2-room-status-board.md): chip counts, Rush, floors and their
-// summaries, the tile's words, a change waiting on the device, and what a bulk mark changes.
+// summaries, the tile's words, a change waiting on the device, and what a bulk mark changes. Brick 2
+// (stage-2-assign-rooms.md): Unassigned, credits, the panel's line and what an Assign changes.
 import type { Board, BoardRoom } from '@vento/shared'
 import { describe, expect, it } from 'vitest'
 import {
+  assignTargets,
+  attendantLine,
   boardLine,
   bulkTargets,
   counts,
+  creditsOf,
   floorsOf,
+  floorsWords,
   isRush,
   matches,
   occupancyWords,
@@ -28,6 +33,8 @@ const room = (patch: Partial<BoardRoom> = {}): BoardRoom => {
     statusAt: null,
     occupancy: 'vacant',
     outOfOrder: null,
+    credits: '1.0',
+    assignment: null,
     ...patch,
   }
 }
@@ -59,6 +66,7 @@ describe('room status board', () => {
       rush: 1,
       due_out: 1,
       out_of_order: 1,
+      unassigned: 5,
     })
     expect(all.filter((r) => matches(r, 'due_out'))).toEqual([due])
   })
@@ -93,9 +101,85 @@ describe('room status board', () => {
         businessDate: '2026-11-25',
         timeZone: 'Africa/Lagos',
       },
-      can: { status: true, setUpRooms: false },
+      can: { status: true, setUpRooms: false, assign: false },
       rooms: all,
+      attendants: [],
     } satisfies Board
     expect(boardLine(board)).toBe('25 Nov 2026 · 6 rooms on floors 4–5 · 2 arrivals today')
+  })
+
+  it('counts unassigned rooms, never out of order ones, and adds credits in tenths', () => {
+    const blessing = {
+      id: 'b',
+      attendantId: '00000000-0000-7000-8000-00000000000b',
+      attendantName: 'Blessing Udo',
+      status: 'pending' as const,
+      credits: '1.5',
+    }
+    const mine = room({ assignment: blessing, credits: '1.5' })
+    const free = room({ credits: '0.5' })
+    const ooo = room({
+      outOfOrder: { reason: 'ac', reasonText: null, backInService: '2026-11-27' },
+    })
+    expect(matches(mine, 'unassigned')).toBe(false)
+    expect(matches(free, 'unassigned')).toBe(true)
+    expect(matches(ooo, 'unassigned')).toBe(false)
+    expect(creditsOf([mine, free, room({ credits: '0.1' })])).toBe('2.1')
+  })
+
+  it("leaves out rooms already the attendant's and rooms someone has started", () => {
+    const peter = '00000000-0000-7000-8000-0000000000aa'
+    const started = room({
+      assignment: {
+        id: 's',
+        attendantId: '00000000-0000-7000-8000-0000000000bb',
+        attendantName: 'Blessing Udo',
+        status: 'in_progress',
+        credits: '1.0',
+      },
+    })
+    const his = room({
+      assignment: {
+        id: 'h',
+        attendantId: peter,
+        attendantName: 'Peter Eko',
+        status: 'pending',
+        credits: '1.0',
+      },
+    })
+    const free = room()
+    const shown = withOverlay([started, his, free], new Map())
+    const selected = new Set([started.id, his.id, free.id])
+    const forPeter = assignTargets(shown, selected, peter)
+    expect(forPeter.change.map((r) => r.id)).toEqual([free.id])
+    expect(forPeter.started.map((r) => r.id)).toEqual([started.id])
+    expect(assignTargets(shown, selected, null).change.map((r) => r.id)).toEqual([his.id])
+  })
+
+  it("says each attendant's load in one line", () => {
+    expect(floorsWords([4, 5])).toBe('Floors 4–5')
+    expect(floorsWords([3, 6])).toBe('Floors 3, 6')
+    expect(floorsWords([6])).toBe('Floor 6')
+    const line = attendantLine({
+      id: 'x',
+      name: 'Blessing Udo',
+      works: true,
+      rooms: 8,
+      done: 0,
+      credits: '9.5',
+      floors: [4, 5],
+    })
+    expect(line).toBe('8 rooms · 9.5 credits · Floors 4–5 · 0 of 8 done')
+    expect(
+      attendantLine({
+        id: 'y',
+        name: 'Peter Eko',
+        works: true,
+        rooms: 0,
+        done: 0,
+        credits: '0.0',
+        floors: [],
+      }),
+    ).toBe('No rooms yet')
   })
 })

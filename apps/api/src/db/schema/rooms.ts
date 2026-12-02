@@ -72,6 +72,9 @@ export const roomTypes = pgTable(
     // How many rooms past rooms left the desk may sell (decision 0007). 0 for every type in Stage 1,
     // not editable until channels (Stage 4).
     overbookingLimit: smallint().notNull().default(0),
+    // Housekeeping workload of one clean (Stage 2 brick 2): 0.5–5 in steps of 0.5, set in
+    // Housekeeping settings. An assignment copies it when made.
+    cleaningCredits: numeric({ precision: 3, scale: 1, mode: 'string' }).notNull().default('1.0'),
     archivedAt: archivedAt(),
     ...timestamps,
   },
@@ -93,6 +96,10 @@ export const roomTypes = pgTable(
       sql`${t.maxAdults} >= 1 and ${t.maxChildren} >= 0 and ${t.baseOccupancy} between 1 and ${t.maxAdults} + ${t.maxChildren}`,
     ),
     check('room_types_overbooking_limit', sql`${t.overbookingLimit} >= 0`),
+    check(
+      'room_types_cleaning_credits',
+      sql`${t.cleaningCredits} between 0.5 and 5 and mod(${t.cleaningCredits} * 2, 1) = 0`,
+    ),
     check('room_types_size_positive', sql`${t.sizeSqm} is null or ${t.sizeSqm} > 0`),
   ],
 )

@@ -87,6 +87,9 @@ export const PERMISSIONS = {
   'cashier_shift.close_other': { label: "Close another person's cashier shift" },
   'rates.edit': { label: 'Edit rates and restrictions' },
   'night_audit.run': { label: 'Run night audit' },
+  // Housekeeping (Stage 2 brick 2, plan ⚑ 10): give attendants their rooms for the shift on the
+  // board, and set room credits per room type in Housekeeping settings. Needs a connection.
+  'housekeeping.assign': { label: 'Assign rooms to attendants and set room credits' },
   // Restaurant & bar
   'pos.post_to_room': { label: 'Post POS bill to a room' },
   'pos.void_before_send': { label: 'POS void before ticket sent' },
@@ -154,6 +157,7 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
       'night_audit.run',
     ],
   },
+  { label: 'Housekeeping', permissions: ['housekeeping.assign'] },
   {
     label: 'Restaurant & bar',
     permissions: [
@@ -269,6 +273,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'rates.edit': yes,
     'cashier_shift.close_other': yes,
     'night_audit.run': yes,
+    'housekeeping.assign': yes,
     'fx.enter': yes,
     'pos.post_to_room': yes,
     'pos.void_before_send': yes,
@@ -360,7 +365,11 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
   // Corporate accounts and their rates (brick 12); their own module's other rows arrive in Stage 4.
   sales: { 'corporate.manage': yes },
   // Their own modules' other permissions arrive with Stage 2.
-  housekeeping_supervisor: { 'room.status': yes, 'room.out_of_order': yes },
+  housekeeping_supervisor: {
+    'room.status': yes,
+    'room.out_of_order': yes,
+    'housekeeping.assign': yes,
+  },
   room_attendant: { 'room.status': yes },
   maintenance: { 'room.out_of_order': yes },
   storekeeper: {},

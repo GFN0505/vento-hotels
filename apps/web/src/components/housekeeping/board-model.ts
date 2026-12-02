@@ -16,6 +16,7 @@ export const FILTER_EMPTY: Record<BoardFilter, string> = {
   rush: 'No arrivals are waiting for a dirty room',
   due_out: 'No guests are due out',
   out_of_order: 'No rooms are out of order',
+  unassigned: 'Every room has an attendant',
 }
 
 // A room as shown: its status with any change waiting on this device.
@@ -51,7 +52,67 @@ export function matches(room: BoardRoom, filter: BoardFilter): boolean {
       return room.occupancy === 'due_out'
     case 'out_of_order':
       return room.outOfOrder !== null
+    // Out of order rooms aren't cleaned, so they're never waiting for an attendant.
+    case 'unassigned':
+      return room.assignment === null && !room.outOfOrder
   }
+}
+
+// "Grace A."
+export const shortName = (name: string) => {
+  const [first, ...rest] = name.trim().split(/\s+/)
+  const last = rest.at(-1)
+  return last ? `${first} ${last.slice(0, 1)}.` : (first ?? name)
+}
+
+// Credits as tenths, so totals never pick up float noise ("9.5").
+const toTenths = (value: string) => Math.round(Number(value) * 10)
+export const creditsOf = (rooms: readonly BoardRoom[]) => {
+  const tenths = rooms.reduce((sum, room) => sum + toTenths(room.credits), 0)
+  return `${Math.floor(tenths / 10)}.${tenths % 10}`
+}
+
+export const roomsWord = (count: number) => (count === 1 ? '1 room' : `${count} rooms`)
+
+// "Floors 4–5", "Floor 6", or nothing.
+export function floorsWords(floors: readonly number[]): string {
+  if (!floors.length) return ''
+  const first = floors[0] ?? 0
+  const last = floors.at(-1) ?? first
+  if (floors.length === 1) return floorName(first)
+  const consecutive = last - first === floors.length - 1
+  return consecutive ? `Floors ${first}–${last}` : `Floors ${floors.join(', ')}`
+}
+
+// One attendant's line in the panel: "8 rooms · 9.5 credits · Floors 4–5 · 0 of 8 done".
+export function attendantLine(attendant: Board['attendants'][number]): string {
+  if (!attendant.rooms) return 'No rooms yet'
+  return [
+    roomsWord(attendant.rooms),
+    `${attendant.credits} credits`,
+    floorsWords(attendant.floors),
+    `${attendant.done} of ${attendant.rooms} done`,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+// Which selected rooms an Assign changes: those not already that attendant's. Rooms someone has
+// started stay theirs (the server refuses them), so they're left out up front.
+export function assignTargets(
+  rooms: readonly ShownRoom[],
+  selected: ReadonlySet<string>,
+  attendantId: string | null,
+) {
+  const picked = rooms.filter((r) => selected.has(r.id))
+  const started = picked.filter(
+    (r) =>
+      r.assignment && r.assignment.status !== 'pending' && r.assignment.attendantId !== attendantId,
+  )
+  const change = picked.filter(
+    (r) => (r.assignment?.attendantId ?? null) !== attendantId && !started.includes(r),
+  )
+  return { change, started }
 }
 
 export function counts(rooms: readonly BoardRoom[]): Record<BoardFilter, number> {

@@ -117,4 +117,14 @@ describe('PERMISSION_GROUPS', () => {
     const grouped = PERMISSION_GROUPS.flatMap((group) => group.permissions)
     expect([...grouped].sort()).toEqual([...PERMISSION_KEYS].sort())
   })
+
+  it('lets housekeeping supervisors and GMs assign rooms (Stage 2 plan ⚑ 10)', () => {
+    const allowed = MEMBER_ROLES.filter((role) => defaultRule(role, 'housekeeping.assign').allowed)
+    expect(allowed.sort()).toEqual([
+      'general_manager',
+      'group_admin',
+      'housekeeping_supervisor',
+      'owner',
+    ])
+  })
 })
