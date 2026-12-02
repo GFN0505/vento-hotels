@@ -42,7 +42,7 @@ Grace Akpan (housekeeping supervisor) at 06:45 on the housekeeping office PC or 
 - The hotel must be within the caller's access; the attendant must have access to that hotel ("Peter Eko doesn't work at Kora Ikeja GRA."); rooms must belong to it.
 
 ### Permissions, limits and approvals
-- New permission `housekeeping.assign` ("Assign rooms to attendants and set room credits"): housekeeping supervisor and GM by default (⚑ 10), owner and group admin as every permission. Assigning and room credits are behind the `housekeeping` switch. No limits or approvals.
+- New permission `housekeeping.assign` ("Assign rooms to attendants and set room credits"): housekeeping supervisor and GM by default (⚑ 10), owner and group admin as every permission. Assigning and room credits are behind the `housekeeping` switch. Assigning works in a PIN session on a shared device; room credits, like every setting, need a personal sign-in (Settings isn't shown in a PIN session). No limits or approvals.
 
 ### Audit events
 - `room.assigned` per room changed (before: the previous attendant or none; after: attendant, credits, shift) and `room.unassigned` per room taken off, on the room, so they show in its History ("Nobody → Blessing Udo · 25 Nov shift").

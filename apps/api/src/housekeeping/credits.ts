@@ -64,7 +64,7 @@ export async function getRoomCredits(
   const roomsOf = new Map(counts.map((row) => [row.roomTypeId, row.rooms]))
   return {
     hotel: { id: hotel.id, name: hotel.name },
-    canEdit: can(access, 'housekeeping.assign'),
+    canEdit: can(access, 'housekeeping.assign') && !access.deviceId,
     roomTypes: types.map((type) => ({
       ...type,
       credits: asCredits(type.credits),
@@ -80,6 +80,14 @@ export async function setRoomCredits(
 ): Promise<{ roomTypeId: string; credits: Credits }> {
   requireFeature(access, 'housekeeping')
   requirePermission(access, 'housekeeping.assign', ASSIGN_ONLY)
+  // A setting, so it needs a personal sign-in like every other (assigning works with a PIN).
+  if (access.deviceId) {
+    throw new ORPCError('FORBIDDEN', {
+      message:
+        'Room credits need your own sign-in, not a shared device. Sign in with your password.',
+      data: { code: 'PERSONAL_SIGN_IN_REQUIRED' },
+    })
+  }
   const ask = setRoomCreditsInputSchema.parse(input)
   return db.transaction(async (tx) => {
     const hotel = await holdBookingHotel(tx, access, ask.propertyId)
