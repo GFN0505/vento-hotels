@@ -98,9 +98,11 @@ jobs:
     # night audit pushed one half past 25 minutes, so there were three; the Stage 1 close-out tests
     # pushed one third past it, so there were four; Stage 2's room status board pushed one quarter past
     # it, so there are five.
+    # Shards split by test count, and the desktop accessibility scans (each seeds a demo group) are the
+    # slowest tests, so the part holding them takes 21-26 minutes: the limit is 35.
     name: End-to-end and accessibility (${{ matrix.shard }} of 5)
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:

@@ -15,6 +15,10 @@ import {
   switchToDarkMode,
 } from './support'
 
+// Each test seeds or signs up its own group, so they're independent: run as separate tests, CI's
+// shards spread this long file instead of giving it all to one shard.
+test.describe.configure({ mode: 'parallel' })
+
 const PUBLIC_PAGES = [
   '/sign-in',
   '/get-started',
