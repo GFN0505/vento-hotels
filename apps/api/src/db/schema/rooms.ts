@@ -26,7 +26,8 @@ import { devices, properties } from './tenancy.ts'
 export const roomBedEnum = pgEnum('room_bed', ['king', 'queen', 'double', 'twin', 'single'])
 export const roomFrontOfficeStatusEnum = pgEnum('room_front_office_status', ['vacant', 'occupied'])
 // Only clean, inspected and dirty are stored (a check below): out of order is a dated period
-// (room_out_of_order), and out_of_service waits for Stage 2.
+// (room_out_of_order). out_of_service is never used (owner, 1 Dec 2026); the value stays in the
+// enum because Postgres can't drop an enum value safely.
 export const roomHousekeepingStatusEnum = pgEnum('room_housekeeping_status', [
   'clean',
   'inspected',

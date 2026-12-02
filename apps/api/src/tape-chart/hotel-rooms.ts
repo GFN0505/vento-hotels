@@ -22,6 +22,8 @@ export type HotelRoom = {
 export async function hotelRooms(
   db: Reader,
   scope: { organizationId: string; propertyId: string },
+  // The room status board polls every 5 seconds and needs no connections.
+  options: { connections?: boolean } = {},
 ): Promise<HotelRoom[]> {
   const rows = await db
     .select({
@@ -46,15 +48,18 @@ export async function hotelRooms(
       ),
     )
     .orderBy(asc(rooms.floor), asc(rooms.number))
-  const links = await db
-    .select({ a: roomConnections.roomAId, b: roomConnections.roomBId })
-    .from(roomConnections)
-    .where(
-      and(
-        eq(roomConnections.organizationId, scope.organizationId),
-        eq(roomConnections.propertyId, scope.propertyId),
-      ),
-    )
+  const links =
+    options.connections === false
+      ? []
+      : await db
+          .select({ a: roomConnections.roomAId, b: roomConnections.roomBId })
+          .from(roomConnections)
+          .where(
+            and(
+              eq(roomConnections.organizationId, scope.organizationId),
+              eq(roomConnections.propertyId, scope.propertyId),
+            ),
+          )
   const numberOf = new Map(rows.map((row) => [row.id, row.number]))
   const partners = new Map<string, string[]>()
   for (const link of links) {

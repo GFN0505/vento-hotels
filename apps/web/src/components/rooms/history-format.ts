@@ -28,7 +28,13 @@ const STATUS: Record<string, string> = {
   inspected: 'Inspected',
   dirty: 'Dirty',
   out_of_order: 'Out of order',
-  out_of_service: 'Out of service',
+}
+
+// Where a status change came from, when it wasn't a person's mark on the chart.
+const SOURCE_NOTE: Record<string, string> = {
+  stayover: ' · stayover, at night audit',
+  back_in_service: ' · back in service',
+  check_out: ' · check-out',
 }
 
 const asFields = (value: unknown): Fields =>
@@ -80,7 +86,7 @@ export function describe(event: AuditEventView): HistoryLine {
     changes = [
       after.applied === false
         ? `${show('housekeepingStatus', after.requested)} from a device, kept as ${show('housekeepingStatus', after.housekeepingStatus).toLowerCase()} (a later change won)`
-        : `${show('housekeepingStatus', before.housekeepingStatus)} → ${show('housekeepingStatus', after.housekeepingStatus)}`,
+        : `${show('housekeepingStatus', before.housekeepingStatus)} → ${show('housekeepingStatus', after.housekeepingStatus)}${SOURCE_NOTE[String(after.source)] ?? ''}`,
     ]
   } else if (event.action === 'room.out_of_order') {
     changes = [

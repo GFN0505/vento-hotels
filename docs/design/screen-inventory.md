@@ -84,7 +84,7 @@ Covered by round 4 of the design prompt (screens 24–29).
 ## 5. Housekeeping & maintenance
 | Screen | Status | Stage | Notes |
 |---|---|---|---|
-| Housekeeping board, attendant view | designed #12 | 2 | |
+| Housekeeping board, attendant view | designed #12 · **board built (Stage 2 brick 1)** | 2 | Board at `/housekeeping`: rooms by floor with status, front office state (Stayover, Due out, Vacant · arrival), out of order and Rush; chips (All, Dirty, Clean not inspected, Inspected, Arrival today, Rush, Due out, Out of order); the room card (Mark clean / dirty, History); Select and mark in bulk; refreshes every 5 s; offline marks. The design's attendant names, In progress, Unassigned, Assign, Print room sheets and the side panel (attendants, inspections, discrepancy) come with bricks 2–8 |
 | Maintenance and power log | designed #13 | 2 | |
 | **Discrepancy check (attendant's physical check)** | designed #39 | 2 | Phone flow: walk the floor, mark occupied/vacant |
 | Lost and found list | designed #39 | 2 | |

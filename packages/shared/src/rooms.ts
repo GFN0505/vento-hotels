@@ -11,14 +11,9 @@ export const FRONT_OFFICE_STATUSES = ['vacant', 'occupied'] as const
 export const frontOfficeStatusSchema = z.enum(FRONT_OFFICE_STATUSES)
 export type FrontOfficeStatus = z.infer<typeof frontOfficeStatusSchema>
 
-// out_of_order and out_of_service are only set from brick 7 (housekeeping and OOO).
-export const HOUSEKEEPING_STATUSES = [
-  'clean',
-  'inspected',
-  'dirty',
-  'out_of_order',
-  'out_of_service',
-] as const
+// out_of_order is shown from the room's dated period (brick 7). There is no out-of-service status
+// (owner, 1 Dec 2026: a minor fault is a work order, a real problem is out of order).
+export const HOUSEKEEPING_STATUSES = ['clean', 'inspected', 'dirty', 'out_of_order'] as const
 export const housekeepingStatusSchema = z.enum(HOUSEKEEPING_STATUSES)
 export type HousekeepingStatus = z.infer<typeof housekeepingStatusSchema>
 

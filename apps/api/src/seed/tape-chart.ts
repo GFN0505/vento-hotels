@@ -288,6 +288,9 @@ export async function seedTapeChart(tx: Tx, context: TapeChartSeedContext): Prom
   hold(roomNo(viRooms, '503'), D, addDays(D, 2))
   // 302 inspected and free tonight and tomorrow for the Okoro family's walk-in (brick 8).
   hold(roomNo(viRooms, '302'), D, addDays(D, 2))
+  // 307 is Mr Tobi Ogunleye's tonight (the front desk seed checks him in on D − 1 for two nights);
+  // without the hold a Standard Queen arriving on D could take it, depending on the date.
+  hold(roomNo(viRooms, '307'), D, addDays(D, 1))
   hold(roomNo(viRooms, '305'), addDays(D, 6), addDays(D, 8))
   hold(roomNo(viRooms, '404'), ngozi.stay.arrival, ngozi.stay.departure)
   hold(roomNo(viRooms, '402'), shittu.stay.arrival, shittu.stay.departure)

@@ -529,6 +529,36 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
+    test('housekeeping: the room status board, a chip, the room card, Select with rooms picked, and Pick a hotel have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(`a11y-hk-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
+      await signIn(page, `grace@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/housekeeping')
+      await page.getByRole('heading', { name: 'Floor 5' }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: /^Rush \d+$/ }).click()
+      await page.getByRole('button', { name: /^Room 502, / }).click()
+      await page.getByRole('dialog', { name: 'Room 502' }).waitFor()
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: /^All \d+$/ }).click()
+      await page.getByRole('button', { name: 'Select rooms' }).click()
+      await page.getByRole('button', { name: /^Room 503, / }).click()
+      await page.getByText('1 room selected').waitFor()
+      await expectAccessible(page)
+      // The owner with All hotels.
+      await page.context().clearCookies()
+      await signIn(page, `adaeze@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      await page.goto('/housekeeping')
+      await page.getByText('Room status is per hotel. Pick a hotel.').waitFor()
+      await expectAccessible(page)
+    })
+
     test('cash: the open form with a hand-over difference, My shift, the blind count, the submit confirm, the submitted step, Shifts, a shift sheet and the Cash drawers card have no accessibility problems', async ({
       page,
       browser,

@@ -1,15 +1,16 @@
 // Step 5 (spec: "Step 5: roll the business date"): one transaction, the hotel row FOR UPDATE, which
 // waits for in-flight desk transactions (they hold it FOR SHARE) and keeps anything new off the date
 // after it. Re-checks that no in-house night on or before D is uncharged, expires the date's
-// approvals, closes settled folios, sets rooms back in service to dirty, applies a scheduled owning
+// approvals, closes settled folios, sets rooms back in service and occupied rooms to dirty, applies a scheduled owning
 // company or VAT change, writes the day close with its reconciliation, moves the date one day on
 // (and marks the hotel live on its first audit), and completes the run.
 import { addDays, dec, toAmount } from '@vento/shared'
-import { and, asc, eq, inArray, isNull, lte, or } from 'drizzle-orm'
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, or } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
 import { approvals } from '../db/schema/approvals.ts'
 import { folios } from '../db/schema/folios.ts'
 import { dayCloses, nightAuditRuns } from '../db/schema/night-audit.ts'
+import { stays } from '../db/schema/reservations.ts'
 import { roomOutOfOrder, rooms } from '../db/schema/rooms.ts'
 import { entities, properties } from '../db/schema/tenancy.ts'
 import type { Tx } from '../folios/context.ts'
@@ -120,6 +121,79 @@ async function backInService(tx: Tx, access: Access, propertyId: string, D: stri
   return set
 }
 
+// Rooms occupied tonight (a checked-in stay with arrival ≤ D < departure): dirty for the morning,
+// one audited change per room (plan ⚑ 4), unless already dirty. The seed's last night passes when
+// it happened (`at`) and skips rooms changed after `keepAfter`, since it runs after the desk's
+// morning changes (a later change wins, as on the status service).
+export async function stayoversDirty(
+  tx: Tx,
+  access: Access,
+  propertyId: string,
+  D: string,
+  at?: Date,
+  keepAfter?: Date,
+): Promise<string[]> {
+  const occupied = await tx
+    .selectDistinct({
+      roomId: rooms.id,
+      number: rooms.number,
+      status: rooms.housekeepingStatus,
+      statusAt: rooms.housekeepingStatusAt,
+    })
+    .from(stays)
+    .innerJoin(rooms, eq(rooms.id, stays.roomId))
+    .where(
+      and(
+        eq(stays.organizationId, access.organizationId),
+        eq(stays.propertyId, propertyId),
+        eq(stays.status, 'checked_in'),
+        isNotNull(stays.roomId),
+        lte(stays.arrival, D),
+        gt(stays.departure, D),
+        isNull(rooms.archivedAt),
+      ),
+    )
+    .orderBy(asc(rooms.id))
+  if (!occupied.length) return []
+  // Every room locked in one statement, in id order (lock step 3).
+  const locked = new Map(
+    (
+      await tx
+        .select({
+          id: rooms.id,
+          status: rooms.housekeepingStatus,
+          statusAt: rooms.housekeepingStatusAt,
+        })
+        .from(rooms)
+        .where(
+          inArray(
+            rooms.id,
+            occupied.map((room) => room.roomId),
+          ),
+        )
+        .orderBy(asc(rooms.id))
+        .for('update')
+    ).map((row) => [row.id, row]),
+  )
+  const set: string[] = []
+  for (const room of occupied) {
+    const current = locked.get(room.roomId)
+    if (!current || current.status === 'dirty') continue
+    if (keepAfter && current.statusAt && current.statusAt.getTime() > keepAfter.getTime()) continue
+    await setStatusInTx(tx, access, {
+      propertyId,
+      businessDate: D,
+      roomId: room.roomId,
+      status: 'dirty',
+      source: 'stayover',
+      causedBy: { via: 'night_audit_job' },
+      ...(at ? { at } : {}),
+    })
+    set.push(room.number)
+  }
+  return set.sort()
+}
+
 export type RollResult = { dayCloseId: string; rolled: boolean }
 
 export async function rollInTx(
@@ -145,6 +219,7 @@ export async function rollInTx(
   const approvalsExpired = rollDate ? await expireApprovals(tx, access, hotel.id, D, now) : 0
   const foliosClosed = rollDate ? await closeFolios(tx, access, hotel.id, D, now) : []
   const roomsBack = rollDate ? await backInService(tx, access, hotel.id, D) : []
+  const stayovers = rollDate ? await stayoversDirty(tx, access, hotel.id, D) : []
   const [entity] = await tx
     .select({ vat: entities.vatRegistered })
     .from(entities)
@@ -221,6 +296,7 @@ export async function rollInTx(
       foliosClosed: { count: foliosClosed.length, ids: foliosClosed },
       approvalsExpired,
       roomsBackInService: roomsBack,
+      stayoversDirty: stayovers,
       companyChangesApplied: { entity: entityChanged, vat: vatChanged },
       ...(firstClose ? { firstAudit: true, liveSince: D } : {}),
       via: 'night_audit_job',

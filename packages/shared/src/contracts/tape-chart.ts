@@ -273,7 +273,7 @@ export const setRoomStatusInputSchema = z.object({
   status: z.enum(['clean', 'dirty']),
   // When it happened on the device (offline changes sync later).
   occurredAt: z.iso.datetime(),
-  source: z.enum(['chart', 'day_list', 'undo']).default('chart'),
+  source: z.enum(['chart', 'day_list', 'board', 'undo']).default('chart'),
 })
 export type SetRoomStatusInput = z.input<typeof setRoomStatusInputSchema>
 

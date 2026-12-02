@@ -14,6 +14,7 @@ import { frontDeskContract } from './front-desk.ts'
 import { governanceContract } from './governance.ts'
 import { groupsContract } from './groups.ts'
 import { homeContract } from './home.ts'
+import { housekeepingContract } from './housekeeping.ts'
 import { matchingContract } from './matching.ts'
 import { nightAuditContract } from './night-audit.ts'
 import { ownerReportContract } from './owner-report.ts'
@@ -61,6 +62,7 @@ export const contract = {
   ...reportsContract,
   ...ownerReportContract,
   ...homeContract,
+  ...housekeepingContract,
   ...dataImportContract,
   fxRates: { ...financeContract.fxRates, enterMarket: foliosMarket },
 }
@@ -77,6 +79,7 @@ export * from './front-desk.ts'
 export * from './governance.ts'
 export * from './groups.ts'
 export * from './home.ts'
+export * from './housekeeping.ts'
 export * from './matching.ts'
 export * from './night-audit.ts'
 export * from './owner-report.ts'

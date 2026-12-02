@@ -37,6 +37,7 @@ import { uploadIdDocument, viewIdDocument } from './guests/registration/document
 import { ruleSetFor } from './guests/registration/rules.ts'
 import * as registrations from './guests/registration/service.ts'
 import { homeDesk, homeGroup, homeHotel } from './home/summary.ts'
+import { getBoard } from './housekeeping/board.ts'
 import { applyImport } from './imports/apply.ts'
 import { createImport, importSources, saveMapping } from './imports/create.ts'
 import { applyDataImport } from './imports/data/apply.ts'
@@ -530,6 +531,11 @@ export const router = base.router({
   tapeChart: {
     get: inOrganization.tapeChart.get.handler(({ context, input }) =>
       getTapeChart(context.db, context.access, input),
+    ),
+  },
+  housekeeping: {
+    board: inOrganization.housekeeping.board.handler(({ context, input }) =>
+      getBoard(context.db, context.access, input),
     ),
   },
   stays: {

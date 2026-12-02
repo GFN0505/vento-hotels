@@ -1333,6 +1333,19 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       where s.organization_id = ${orgId} and s.status = 'checked_in' and n.date <= ${D1}::date
         and c.id is null`)
     expect(uncharged.rows).toEqual([])
+    // The close's stayover step (Stage 2 brick 1): every room in house since before D is dirty or
+    // was changed by the desk this morning (303), each turned once, by the person who closed.
+    const stayovers = await t.db.execute<{ status: string; turned: number }>(sql`
+      select r.housekeeping_status::text as status,
+        (select count(*)::int from audit_events e where e.entity_id = r.id
+          and e.action = 'room.status_changed' and e.after->>'source' = 'stayover') as turned
+      from stays s join rooms r on r.id = s.room_id join properties p on p.id = s.property_id
+      where s.organization_id = ${orgId} and p.name = 'Kora Victoria Island'
+        and s.status = 'checked_in' and s.arrival < ${D}::date and r.number <> '303'`)
+    expect(stayovers.rows.length).toBeGreaterThan(10)
+    for (const row of stayovers.rows) expect(row.status).toBe('dirty')
+    expect(stayovers.rows.every((row) => row.turned <= 1)).toBe(true)
+    expect(stayovers.rows.some((row) => row.turned === 1)).toBe(true)
     const ibrahim = await signInAs(`ibrahim@kora-${run}.example`)
     const vi = await viOf(ibrahim)
     const state = await t.rpc<NightAuditState>(ibrahim, 'nightAudit/state', { propertyId: vi })

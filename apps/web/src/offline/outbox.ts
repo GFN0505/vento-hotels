@@ -183,6 +183,7 @@ export function useOutboxRunner(memberId: string | undefined) {
       memberId,
       () => {
         void queryClient.invalidateQueries({ queryKey: orpc.tapeChart.key() })
+        void queryClient.invalidateQueries({ queryKey: orpc.housekeeping.key() })
         void queryClient.invalidateQueries({ queryKey: orpc.frontDesk.key() })
         void queryClient.invalidateQueries({ queryKey: orpc.folios.key() })
       },
