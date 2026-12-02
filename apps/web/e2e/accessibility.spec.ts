@@ -496,7 +496,7 @@ for (const theme of ['light', 'dark'] as const) {
         .getByRole('radio', { name: /Executive King/ })
         .first()
         .check()
-      await upgrade.getByRole('radio', { name: /^Keep ₦168,000\.00 a night/ }).check()
+      await upgrade.getByRole('radio', { name: /^Keep ₦[\d,]+\.00 a night/ }).check()
       await upgrade.getByText(/discount on Executive King/).waitFor()
       await expectAccessible(page)
       await upgrade.getByRole('button', { name: /^Cancel/ }).click()
