@@ -2,6 +2,8 @@
 // date when assigned (spec: docs/specs/stage-2-assign-rooms.md). Statuses from docs/DOMAIN.md.
 // Brick 3 (spec: docs/specs/stage-2-attendant-rooms.md): the attendant's Start, Done and DND with
 // their receipts (idempotent, from the phone's outbox), and checklists per room type.
+// Brick 4 (spec: docs/specs/stage-2-inspections.md): the last inspection on each assignment, how
+// many times it was sent back this shift, and pass / fail receipts beside Start, Done and DND.
 import { sql } from 'drizzle-orm'
 import {
   check,
@@ -57,6 +59,14 @@ export const assignments = pgTable(
     startedAt: timestamptz(),
     doneAt: timestamptz(),
     dndAt: timestamptz(),
+    // Brick 4: the last inspection (pass or fail), by the inspector's device time.
+    inspectedAt: timestamptz(),
+    inspectedByMemberId: uuid().references(() => members.id, { onDelete: 'restrict' }),
+    // How many times an inspection sent it back this shift (the board's count per attendant).
+    failCount: smallint().notNull().default(0),
+    // The last fail's items and note, shown on My rooms until it is done again.
+    failItems: jsonb().$type<string[]>(),
+    failNote: text(),
     ...timestamps,
   },
   (t) => [
@@ -75,18 +85,27 @@ export const assignments = pgTable(
     index().on(t.organizationId),
     index().on(t.organizationId, t.propertyId, t.businessDate),
     index().on(t.attendantMemberId, t.businessDate),
+    index().on(t.inspectedByMemberId),
     check('assignments_credits', sql`${t.credits} > 0`),
+    check('assignments_fail_count', sql`${t.failCount} >= 0`),
   ],
 )
 
-export const progressStepEnum = pgEnum('assignment_progress_step', ['start', 'done', 'dnd'])
+// Pass and fail (brick 4) are the inspector's; their receipts share the table and its keys.
+export const progressStepEnum = pgEnum('assignment_progress_step', [
+  'start',
+  'done',
+  'dnd',
+  'pass',
+  'fail',
+])
 export const progressOutcomeEnum = pgEnum('assignment_progress_outcome', [
   'applied',
   'unchanged',
   'superseded',
 ])
 
-// One receipt per Start, Done or DND the server applied, keyed by the phone's idempotency key, so a
+// One receipt per Start, Done, DND, pass or fail the server applied, keyed by the phone's idempotency key, so a
 // resend from the outbox returns the first answer and changes nothing (decision 0009).
 export const assignmentCommands = pgTable(
   'assignment_commands',

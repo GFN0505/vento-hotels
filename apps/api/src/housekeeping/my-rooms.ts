@@ -13,7 +13,9 @@ import {
   shiftGroup,
 } from '@vento/shared'
 import { and, eq, gt, gte, inArray, isNull, lte } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 import type { Database } from '../db/client.ts'
+import { members, users } from '../db/schema/auth.ts'
 import { assignments } from '../db/schema/housekeeping.ts'
 import { guests, stays } from '../db/schema/reservations.ts'
 import { roomOutOfOrder, rooms, roomTypes } from '../db/schema/rooms.ts'
@@ -21,6 +23,9 @@ import { loadBookingHotel } from '../reservations/context.ts'
 import { type Access, requireFeature, requirePermission } from '../tenancy/access.ts'
 import { occupancyByRoom } from './board.ts'
 import { checklistsFor } from './checklists.ts'
+
+const inspector = alias(members, 'inspector')
+const inspectorUser = alias(users, 'inspector_user')
 
 export const CLEAN_ONLY =
   'Only room attendants and housekeeping supervisors work rooms from My rooms. Ask your supervisor.'
@@ -45,6 +50,11 @@ export async function getMyRooms(
       startedAt: assignments.startedAt,
       doneAt: assignments.doneAt,
       dndAt: assignments.dndAt,
+      inspectedAt: assignments.inspectedAt,
+      inspectorName: inspectorUser.name,
+      failCount: assignments.failCount,
+      failItems: assignments.failItems,
+      failNote: assignments.failNote,
       number: rooms.number,
       floor: rooms.floor,
       roomTypeId: rooms.roomTypeId,
@@ -54,6 +64,8 @@ export async function getMyRooms(
     .from(assignments)
     .innerJoin(rooms, eq(rooms.id, assignments.roomId))
     .innerJoin(roomTypes, eq(roomTypes.id, rooms.roomTypeId))
+    .leftJoin(inspector, eq(inspector.id, assignments.inspectedByMemberId))
+    .leftJoin(inspectorUser, eq(inspectorUser.id, inspector.userId))
     .where(
       and(
         eq(assignments.organizationId, scope.organizationId),
@@ -137,6 +149,7 @@ export async function getMyRooms(
       doneAt: row.doneAt?.toISOString() ?? null,
       dndAt: row.dndAt?.toISOString() ?? null,
       checklist: { kind, items: lists.get(row.roomTypeId)?.[kind] ?? [] },
+      sentBack: sentBackOf(row),
     }
     return { ...facts, group: shiftGroup(facts) }
   })
@@ -144,5 +157,25 @@ export async function getMyRooms(
     hotel: { id: hotel.id, name: hotel.name, businessDate: D, timeZone: hotel.timeZone },
     attendant: { id: access.memberId, name: access.userName },
     rooms: orderShiftRooms(list),
+  }
+}
+
+// What the inspection found, while the room is being cleaned again (brick 4): gone once it is done.
+function sentBackOf(row: {
+  status: ShiftRoom['status']
+  failCount: number
+  failItems: string[] | null
+  failNote: string | null
+  inspectedAt: Date | null
+  inspectorName: string | null
+}): ShiftRoom['sentBack'] {
+  if (row.status !== 'reclean' && row.status !== 'in_progress') return null
+  if (!row.failCount || !row.inspectedAt || row.failItems === null) return null
+  return {
+    items: row.failItems,
+    note: row.failNote,
+    by: row.inspectorName ?? '',
+    at: row.inspectedAt.toISOString(),
+    times: row.failCount,
   }
 }

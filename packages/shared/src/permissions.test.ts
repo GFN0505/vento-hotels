@@ -137,4 +137,14 @@ describe('PERMISSION_GROUPS', () => {
       'room_attendant',
     ])
   })
+
+  it('lets housekeeping supervisors and GMs inspect rooms (Stage 2 plan ⚑ 10)', () => {
+    const allowed = MEMBER_ROLES.filter((role) => defaultRule(role, 'housekeeping.inspect').allowed)
+    expect(allowed.sort()).toEqual([
+      'general_manager',
+      'group_admin',
+      'housekeeping_supervisor',
+      'owner',
+    ])
+  })
 })

@@ -253,6 +253,13 @@
       "when": 1796199371769,
       "tag": "0035_attendant_rooms",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796512235253,
+      "tag": "0036_inspections",
+      "breakpoints": true
     }
   ]
 }

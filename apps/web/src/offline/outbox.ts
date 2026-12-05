@@ -3,15 +3,20 @@
 // in order when the connection is back. The server applies each once and decides the outcome. Only
 // the allow-list below can be queued (Mark clean / Mark dirty, brick 7; check-in of an arrival
 // already in a room, brick 8; payments, brick 10; the attendant's Start, Done and Do not disturb,
-// Stage 2 brick 3, which always go through here, online too); everything else is
+// Stage 2 brick 3, and an inspection's pass or fail, brick 4, which always go through here, online
+// too); everything else is
 // disabled offline with its reason. A command is sent only by the person who made it, so a shared
 // device never sends Grace's change under Chiamaka's name.
 
 import { useQueryClient } from '@tanstack/react-query'
 import {
+  applyInspection,
   applyStep,
   type CheckInInput,
+  type Inspections,
+  inspectionOf,
   type MyRooms,
+  orderInspections,
   orderShiftRooms,
   type ProgressInput,
   shiftGroup,
@@ -26,6 +31,7 @@ import {
   type Command,
   failureOf,
   forgetSealed,
+  type InspectCommand,
   nextToSend,
   type PaymentCommand,
   type Queued,
@@ -35,13 +41,22 @@ import {
 import { forgetSealKey, unseal } from './sealed'
 import { getOutboxItem, setOutboxItem } from './store'
 
-export type { CheckInCommand, Command, PaymentCommand, Queued, RoomStatusCommand, ShiftCommand }
+export type {
+  CheckInCommand,
+  Command,
+  InspectCommand,
+  PaymentCommand,
+  Queued,
+  RoomStatusCommand,
+  ShiftCommand,
+}
 
 export const OFFLINE_COMMANDS = [
   'rooms.setStatus',
   'stays.checkIn',
   'payments.take',
   'housekeeping.progress',
+  'housekeeping.inspect',
 ] as const
 
 type Sender = (command: Command) => Promise<{ outcome: string; message: string | null }>
@@ -201,6 +216,14 @@ export function useOutboxRunner(memberId: string | undefined) {
           )
           return { outcome: result.outcome, message: result.message }
         }
+        if (command.kind === 'housekeeping.inspect') {
+          const result = await api.housekeeping.inspect(command.input)
+          queryClient.setQueriesData<Inspections>(
+            { queryKey: orpc.housekeeping.inspections.key() },
+            (data) => data && withResult(data, command),
+          )
+          return { outcome: result.outcome, message: result.message }
+        }
         if (command.kind === 'payments.take') {
           const taken = await api.payments.take(command.input)
           return { outcome: 'applied', message: taken.notes[0] ?? null }
@@ -260,4 +283,13 @@ function withStep(data: MyRooms, input: ProgressInput): MyRooms {
     return next ? { ...next, group: shiftGroup(next) } : room
   })
   return { ...data, rooms: orderShiftRooms(rooms) }
+}
+
+// A result the server applied, written into the cached Inspections list.
+function withResult(data: Inspections, command: InspectCommand): Inspections {
+  const rooms = data.rooms.map((room) => {
+    if (room.assignmentId !== command.input.assignmentId) return room
+    return applyInspection(room, inspectionOf(command.input, command.byName)) ?? room
+  })
+  return { ...data, rooms: orderInspections(rooms) }
 }

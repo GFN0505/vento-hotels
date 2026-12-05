@@ -4,6 +4,7 @@
 // Marks go through rooms.setStatus (source `board`), so the board stores nothing of its own.
 // Brick 2 (spec: docs/specs/stage-2-assign-rooms.md) adds assignments: who cleans each room this
 // shift, the attendants with their load in room credits, and room credits per room type.
+// Brick 4 (spec: docs/specs/stage-2-inspections.md) adds inspections: pass or send back.
 import { oc } from '@orpc/contract'
 import { z } from 'zod'
 import { calendarDateSchema } from '../dates.ts'
@@ -12,12 +13,13 @@ import {
   CHECKLIST_ITEM_MAX,
   CHECKLIST_KINDS,
   CHECKLIST_MAX_ITEMS,
+  INSPECTION_RESULTS,
   PROGRESS_STEPS,
   SHIFT_GROUPS,
 } from '../shift.ts'
 import { outOfOrderReasonSchema, roomStatusSchema } from '../tape-chart.ts'
 
-// docs/DOMAIN.md, Assignment. Bricks 3–4 move it past pending.
+// docs/DOMAIN.md, Assignment. Bricks 3–4 move it past pending; a failed inspection sets `reclean`.
 export const ASSIGNMENT_STATUSES = [
   'pending',
   'in_progress',
@@ -86,6 +88,8 @@ export const boardRoomSchema = z.object({
       startedAt: z.iso.datetime().nullable(),
       doneAt: z.iso.datetime().nullable(),
       dndAt: z.iso.datetime().nullable(),
+      // Brick 4: how many times an inspection sent it back this shift.
+      fails: z.number().int(),
     })
     .nullable(),
 })
@@ -99,7 +103,12 @@ export const boardSchema = z.object({
     timeZone: z.string(),
   }),
   // What the reader may do (the server checks again on every mark).
-  can: z.object({ status: z.boolean(), setUpRooms: z.boolean(), assign: z.boolean() }),
+  can: z.object({
+    status: z.boolean(),
+    setUpRooms: z.boolean(),
+    assign: z.boolean(),
+    inspect: z.boolean(),
+  }),
   // Floor, then room number.
   rooms: z.array(boardRoomSchema),
   // The hotel's attendants and anyone with rooms this shift, by name. `works` is false for someone
@@ -113,6 +122,8 @@ export const boardSchema = z.object({
       done: z.number().int(),
       credits: z.string(),
       floors: z.array(z.number().int()),
+      // Brick 4: rooms sent back by an inspection this shift (a room sent back twice counts twice).
+      fails: z.number().int(),
     }),
   ),
 })
@@ -200,6 +211,16 @@ export const shiftRoomSchema = z.object({
   dndAt: z.iso.datetime().nullable(),
   checklist: z.object({ kind: checklistKindSchema, items: z.array(z.string()) }),
   group: z.enum(SHIFT_GROUPS),
+  // Brick 4: what the inspection found when it sent the room back, until it is done again.
+  sentBack: z
+    .object({
+      items: z.array(z.string()),
+      note: z.string().nullable(),
+      by: z.string(),
+      at: z.iso.datetime(),
+      times: z.number().int(),
+    })
+    .nullable(),
 })
 export type ShiftRoom = z.infer<typeof shiftRoomSchema>
 
@@ -245,6 +266,84 @@ export const progressResultSchema = z.object({
 })
 export type ProgressResult = z.infer<typeof progressResultSchema>
 
+// Brick 4 (spec: docs/specs/stage-2-inspections.md): rooms done this shift, for a supervisor or GM
+// to pass or send back, and the ones already inspected or sent back.
+export const inspectionRoomSchema = z.object({
+  assignmentId: idSchema,
+  roomId: idSchema,
+  number: z.string(),
+  floor: z.number().int(),
+  roomTypeName: z.string(),
+  status: z.enum(ASSIGNMENT_STATUSES),
+  housekeepingStatus: z.enum(['clean', 'inspected', 'dirty']),
+  occupancy: z.enum(BOARD_OCCUPANCY),
+  arrivalToday: z.boolean(),
+  attendant: z.object({ id: idSchema, name: z.string() }),
+  doneAt: z.iso.datetime().nullable(),
+  checklist: z.object({ kind: checklistKindSchema, items: z.array(z.string()) }),
+  fails: z.number().int(),
+  // The last inspection: who and when, and what failed if it was sent back.
+  last: z
+    .object({
+      by: z.string(),
+      at: z.iso.datetime(),
+      items: z.array(z.string()),
+      note: z.string().nullable(),
+    })
+    .nullable(),
+  // The caller cleaned it: someone else inspects it.
+  own: z.boolean(),
+})
+export type InspectionRoom = z.infer<typeof inspectionRoomSchema>
+
+export const inspectionsSchema = z.object({
+  hotel: z.object({
+    id: idSchema,
+    name: z.string(),
+    businessDate: calendarDateSchema,
+    timeZone: z.string(),
+  }),
+  // Who is inspecting (named on results still waiting on the phone).
+  inspector: z.object({ id: idSchema, name: z.string() }),
+  // Done first (an arrival today first, then by when done), then sent back, then inspected.
+  rooms: z.array(inspectionRoomSchema),
+})
+export type Inspections = z.infer<typeof inspectionsSchema>
+
+export const INSPECTION_NOTE_MAX = 300
+
+export const inspectInputSchema = z
+  .object({
+    idempotencyKey: z.uuidv7(),
+    propertyId: idSchema,
+    assignmentId: idSchema,
+    result: z.enum(INSPECTION_RESULTS),
+    // When it happened on the phone.
+    occurredAt: z.iso.datetime(),
+    // Fail: the checklist items that failed, and a note for the attendant.
+    failedItems: z.array(z.string().trim().min(1).max(CHECKLIST_ITEM_MAX)).max(50).default([]),
+    note: z.string().trim().max(INSPECTION_NOTE_MAX).optional(),
+  })
+  .refine((ask) => ask.result === 'fail' || ask.failedItems.length === 0, {
+    message: 'A room with failed items is sent back, not passed.',
+    path: ['failedItems'],
+  })
+  .refine((ask) => ask.result === 'pass' || ask.failedItems.length > 0 || Boolean(ask.note), {
+    message: 'Mark what failed or add a note.',
+    path: ['note'],
+  })
+export type InspectInput = z.input<typeof inspectInputSchema>
+
+export const inspectResultSchema = z.object({
+  assignmentId: idSchema,
+  number: z.string(),
+  // As for progress: applied, unchanged, or superseded (the room's status kept a later change).
+  outcome: z.enum(['applied', 'unchanged', 'superseded']),
+  status: z.enum(ASSIGNMENT_STATUSES),
+  message: z.string().nullable(),
+})
+export type InspectResult = z.infer<typeof inspectResultSchema>
+
 export const housekeepingContract = {
   housekeeping: {
     board: oc.input(boardInputSchema).output(boardSchema),
@@ -260,5 +359,7 @@ export const housekeepingContract = {
       ),
     myRooms: oc.input(boardInputSchema).output(myRoomsSchema),
     progress: oc.input(progressInputSchema).output(progressResultSchema),
+    inspections: oc.input(boardInputSchema).output(inspectionsSchema),
+    inspect: oc.input(inspectInputSchema).output(inspectResultSchema),
   },
 }

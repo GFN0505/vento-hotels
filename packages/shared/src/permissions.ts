@@ -93,6 +93,9 @@ export const PERMISSIONS = {
   // Stage 2 brick 3, plan ⚑ 10: Start, Done and Do not disturb on your own rooms from My rooms.
   // Works in a PIN session and offline.
   'housekeeping.clean': { label: 'Work my rooms: start, done, do not disturb' },
+  // Stage 2 brick 4, plan ⚑ 10: pass a cleaned room (inspected) or send it back with notes. Works
+  // in a PIN session and offline; nobody inspects a room they cleaned.
+  'housekeeping.inspect': { label: 'Inspect cleaned rooms: pass or send back' },
   // Restaurant & bar
   'pos.post_to_room': { label: 'Post POS bill to a room' },
   'pos.void_before_send': { label: 'POS void before ticket sent' },
@@ -160,7 +163,10 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
       'night_audit.run',
     ],
   },
-  { label: 'Housekeeping', permissions: ['housekeeping.assign', 'housekeeping.clean'] },
+  {
+    label: 'Housekeeping',
+    permissions: ['housekeeping.assign', 'housekeeping.clean', 'housekeeping.inspect'],
+  },
   {
     label: 'Restaurant & bar',
     permissions: [
@@ -277,6 +283,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'cashier_shift.close_other': yes,
     'night_audit.run': yes,
     'housekeeping.assign': yes,
+    'housekeeping.inspect': yes,
     'fx.enter': yes,
     'pos.post_to_room': yes,
     'pos.void_before_send': yes,
@@ -373,6 +380,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'room.out_of_order': yes,
     'housekeeping.assign': yes,
     'housekeeping.clean': yes,
+    'housekeeping.inspect': yes,
   },
   room_attendant: { 'room.status': yes, 'housekeeping.clean': yes },
   maintenance: { 'room.out_of_order': yes },

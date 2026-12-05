@@ -609,6 +609,50 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
+    test('housekeeping: Inspections empty and with rooms, a room with a failed item and its note, and a room sent back on My rooms have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(`a11y-hk4-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
+      await signIn(page, `grace@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/inspections')
+      await page.getByText(/No rooms waiting for inspection/).waitFor()
+      await expectAccessible(page)
+      // Blessing finishes 502.
+      await page.context().clearCookies()
+      await signIn(page, `blessing@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      await page.goto('/my-rooms')
+      await page.getByRole('button', { name: 'Start 502' }).click()
+      await page.getByRole('button', { name: 'Done 502' }).click()
+      await page.getByText(/^1 of 8 done/).waitFor()
+      await page.context().clearCookies()
+      await signIn(page, `grace@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      await page.goto('/inspections')
+      await page.getByRole('heading', { name: 'Inspections · 1' }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: /^Room 502/ }).click()
+      await page.getByRole('heading', { name: 'Inspect 502' }).waitFor()
+      await page
+        .getByRole('group', { name: 'Bathroom: clean and restock' })
+        .getByText('Fail')
+        .click()
+      await page.getByLabel(/Note for Blessing/).fill('Hair in shower drain.')
+      await expectAccessible(page)
+      await page.getByRole('button', { name: 'Send back to Blessing · 1 item' }).click()
+      await page.getByRole('region', { name: 'Sent back' }).waitFor()
+      await page.context().clearCookies()
+      await signIn(page, `blessing@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      await page.goto('/my-rooms')
+      await page.getByRole('button', { name: /^Room 502/ }).click()
+      await page.getByRole('region', { name: 'Sent back' }).waitFor()
+      await expectAccessible(page)
+    })
+
     test('cash: the open form with a hand-over difference, My shift, the blind count, the submit confirm, the submitted step, Shifts, a shift sheet and the Cash drawers card have no accessibility problems', async ({
       page,
       browser,

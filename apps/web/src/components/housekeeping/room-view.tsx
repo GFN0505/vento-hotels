@@ -2,11 +2,12 @@
 // of clean it is, its checklist, and one big button at the bottom: Start, or "Room clean · send to
 // inspection" once started. Do not disturb for an occupied room not started yet. Done opens the next
 // room in her list. Minibar, Report a fault and Lost & found come with their bricks.
-import { Check, ChevronLeft, CircleCheck, DoorClosed } from 'lucide-react'
+import { Check, ChevronLeft, CircleCheck, DoorClosed, Undo2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/cn'
 import { usePageTitle } from '@/lib/title'
+import { shortName } from './board-model'
 import { cleanKind, minutesSince, nextRoom, roomLine, type ShownShiftRoom } from './my-rooms-model'
 import { GuestMayBeIn, useNow } from './shift-parts'
 import { finish, type useShift, useTicks } from './use-shift'
@@ -91,6 +92,8 @@ export function RoomView({ room, rooms, timeZone, send, onRoom }: Props) {
         </p>
       )}
 
+      {room.sentBack && !done ? <SentBack room={room} timeZone={timeZone} /> : null}
+
       {done ? null : <Checklist room={room} live={started} />}
 
       <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-surface px-4 pt-3 pb-[max(16px,env(safe-area-inset-bottom))] lg:sticky lg:-mx-8 lg:px-8">
@@ -117,7 +120,11 @@ export function RoomView({ room, rooms, timeZone, send, onRoom }: Props) {
                 </Button>
               ) : null}
               <Button size="xl" variant="primary" className="h-14 grow text-[16px]" onClick={start}>
-                {room.group === 'dnd' ? 'Try again · Start' : 'Start'}
+                {room.group === 'dnd'
+                  ? 'Try again · Start'
+                  : room.group === 'reclean'
+                    ? 'Start again'
+                    : 'Start'}
               </Button>
             </>
           )}
@@ -132,6 +139,39 @@ export function RoomView({ room, rooms, timeZone, send, onRoom }: Props) {
         }}
       />
     </div>
+  )
+}
+
+// What the inspection found (brick 4), on top while the room is cleaned again.
+function SentBack({ room, timeZone }: { room: ShownShiftRoom; timeZone: string }) {
+  const sent = room.sentBack
+  if (!sent) return null
+  const at = new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date(sent.at))
+  return (
+    <section
+      aria-label="Sent back"
+      className="flex items-start gap-3 rounded-lg border border-ro/30 bg-ro-bg p-4 text-ro"
+    >
+      <Undo2 className="mt-0.5 size-5 flex-none" aria-hidden="true" />
+      <div className="flex min-w-0 flex-col gap-1">
+        <span className="font-semibold">
+          Sent back by {shortName(sent.by)} · {at}
+          {sent.times > 1 ? ` · ${sent.times} times today` : ''}
+        </span>
+        {sent.items.length ? (
+          <ul className="list-disc pl-5 text-sm">
+            {sent.items.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        ) : null}
+        {sent.note ? <p className="text-sm">“{sent.note}”</p> : null}
+      </div>
+    </section>
   )
 }
 

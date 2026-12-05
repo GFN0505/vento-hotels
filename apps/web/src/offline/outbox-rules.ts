@@ -1,6 +1,7 @@
 // The outbox's rules, kept apart so they're tested without a browser (outbox.ts).
 import type {
   CheckInInput,
+  InspectInput,
   ProgressInput,
   SetRoomStatusInput,
   TakePaymentInput,
@@ -53,7 +54,24 @@ export type ShiftCommand = {
   label: string
 }
 
-export type Command = RoomStatusCommand | CheckInCommand | PaymentCommand | ShiftCommand
+// Pass or send back from Inspections (Stage 2 brick 4, decision 0009's allow-list). The list shows
+// the result at once from the queue (inspections-model.ts).
+export type InspectCommand = {
+  kind: 'housekeeping.inspect'
+  input: InspectInput & { idempotencyKey: string; occurredAt: string }
+  memberId: string
+  // The inspector's name, for the list's "by" while it waits.
+  byName: string
+  // "502 passed", "404 sent back"
+  label: string
+}
+
+export type Command =
+  | RoomStatusCommand
+  | CheckInCommand
+  | PaymentCommand
+  | ShiftCommand
+  | InspectCommand
 
 // Payments still on this device for a shift: its count waits for them.
 export const waitingPayments = (list: readonly Queued[], shiftId: string) =>
