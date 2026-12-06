@@ -657,9 +657,11 @@ export async function seedFrontDesk(
     }
     return housed
   }
+  // 702 first among its type: the work orders seed reports its AC with the guest still in, whatever
+  // else the month's bookings move (stage-2-work-orders.md).
   const viHouse = await houseAt(
     vi,
-    viRooms,
+    [...viRooms].sort((a, b) => Number(b.number === '702') - Number(a.number === '702')),
     viOcc,
     bar,
     HOUSE,

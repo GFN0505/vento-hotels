@@ -669,6 +669,8 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByRole('button', { name: 'Start 502' }).click()
       await page.getByRole('button', { name: 'Done 502' }).click()
       await page.getByText(/^1 of 8 done/).waitFor()
+      // Done goes through the outbox: let it reach Vento before she signs out.
+      await expect.poll(async () => (await readOutbox(page)).length, { timeout: 40_000 }).toBe(0)
       await page.context().clearCookies()
       await signIn(page, `grace@${domain}`, 'Demo-pass-42!')
       await page.getByRole('heading', { name: /^Good/ }).waitFor()
