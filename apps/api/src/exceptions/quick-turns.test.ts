@@ -50,6 +50,8 @@ describe.skipIf(!url)('quick turns and notes on exceptions', () => {
   let jrsIndex = 0
   let shift: Awaited<ReturnType<typeof openShift>>
   let pos = dec('0')
+  // The POS payments taken (unmatched: aged on the report after two days).
+  const posPayments: string[] = []
 
   const events = (organizationId: string, action: string) =>
     t.db
@@ -78,6 +80,7 @@ describe.skipIf(!url)('quick turns and notes on exceptions', () => {
     ])
     expect(paid.status).toBe(200)
     pos = pos.plus(prep.data.nightsTotal)
+    posPayments.push(paid.data.payments[0]?.id ?? '')
     const [row] = await t.db.select().from(stays).where(eq(stays.id, g.stay.id))
     const out = await rpc(t, k.frontDesk.cookie, 'checkOut/checkOut', {
       idempotencyKey: newId(),
@@ -145,6 +148,11 @@ describe.skipIf(!url)('quick turns and notes on exceptions', () => {
       )
     })
 
+    it('4 h 00 min (with its seconds) still is: whole minutes count', async () => {
+      const { after } = await shortStay(240 + 2 / 60)
+      expect(after).toMatchObject({ exception: 'quick_turn', stayed: '4 h' })
+    })
+
     it('4 h 01 min is not', async () => {
       const { after } = await shortStay(241)
       expect(after.exception).toBeUndefined()
@@ -169,6 +177,63 @@ describe.skipIf(!url)('quick turns and notes on exceptions', () => {
       const { after } = await shortStay(241)
       expect(after).toMatchObject({ exception: 'quick_turn', thresholdHours: 5 })
       await rpc(t, k.owner.cookie, 'groupSettings/set', { quickTurnHours: 4 })
+    })
+
+    it('needs whole-group access, and reaches every live hotel as a setup change', async () => {
+      // Kora's GMs given setup.manage: Bola still works at Ikeja only.
+      await rpc(t, k.owner.cookie, 'permissions/set', {
+        role: 'general_manager',
+        permission: 'setup.manage',
+        allowed: true,
+        reason: 'Test: GMs set up their hotels',
+      })
+      const limited = await rpc<{ data?: { code?: string } }>(
+        t,
+        ikejaGm.cookie,
+        'groupSettings/set',
+        { quickTurnHours: 6 },
+      )
+      expect(limited.status).toBe(403)
+      expect(limited.data.data?.code).toBe('WHOLE_GROUP_ONLY')
+      const read = await rpc<GroupSettings>(t, ikejaGm.cookie, 'groupSettings/get', {})
+      expect(read.data.canManage).toBe(false)
+      await rpc(t, k.owner.cookie, 'permissions/set', {
+        role: 'general_manager',
+        permission: 'setup.manage',
+        allowed: false,
+        reason: 'Test over',
+      })
+      const changes = await events(k.orgId, 'group_settings.changed')
+      expect(changes.at(-1)?.after).toMatchObject({
+        quickTurnHours: 4,
+        name: 'Quick turn hours 5 → 4',
+        exception: 'setup_changed',
+        liveProperty: true,
+        liveHotelIds: [k.vi.id],
+      })
+    })
+
+    it('a check-out reversed and redone is listed once', async () => {
+      const { stay, after } = await shortStay(100)
+      expect(after.exception).toBe('quick_turn')
+      const reversed = await rpc(t, k.gm.cookie, 'checkOut/reverse', {
+        idempotencyKey: newId(),
+        stayId: stay.id,
+        reason: 'Guest came back for his bag and stayed',
+      })
+      expect(reversed.status).toBe(200)
+      const [row] = await t.db.select().from(stays).where(eq(stays.id, stay.id))
+      const again = await rpc(t, k.frontDesk.cookie, 'checkOut/checkOut', {
+        idempotencyKey: newId(),
+        stayId: stay.id,
+        version: row?.version,
+      })
+      expect(again.status).toBe(200)
+      const outs = (await events(k.orgId, 'stay.checked_out')).filter(
+        (e) => (e.after as { stayId?: string }).stayId === stay.id,
+      )
+      expect(outs).toHaveLength(2)
+      expect(outs.filter((e) => (e.after as { exception?: string }).exception)).toHaveLength(1)
     })
   })
 
@@ -219,6 +284,46 @@ describe.skipIf(!url)('quick turns and notes on exceptions', () => {
       expect(await remade(room.id)).toHaveLength(0)
     })
 
+    it('a board dirty from someone who doesn’t assign rooms counts as set at the desk', async () => {
+      const room = await readyRoom('inspected', 60)
+      await setStatus(t, k.frontDesk.cookie, k.vi.id, room.id, 'dirty', { source: 'board' })
+      await setStatus(t, k.frontDesk.cookie, k.vi.id, room.id, 'clean')
+      expect(await remade(room.id)).toHaveLength(1)
+    })
+
+    it('an Undo of your own mistaken clean within 8 seconds explains it; anyone else’s doesn’t', async () => {
+      // Never ready since setup: a mistaken clean becomes the ready point, then Undo.
+      const own = jrs[jrsIndex++]
+      const other = jrs[jrsIndex++]
+      if (!own || !other) throw new Error('out of rooms')
+      await setStatus(t, k.frontDesk.cookie, k.vi.id, own.id, 'clean')
+      expect(await remade(own.id)).toHaveLength(0)
+      await setStatus(t, k.frontDesk.cookie, k.vi.id, own.id, 'dirty', { source: 'undo' })
+      await setStatus(t, k.frontDesk.cookie, k.vi.id, own.id, 'clean')
+      expect(await remade(own.id)).toHaveLength(0)
+      await setStatus(t, k.frontDesk.cookie, k.vi.id, other.id, 'clean')
+      await setStatus(t, k.gm.cookie, k.vi.id, other.id, 'dirty', { source: 'undo' })
+      await setStatus(t, k.frontDesk.cookie, k.vi.id, other.id, 'clean')
+      expect(await remade(other.id)).toHaveLength(1)
+    })
+
+    it('a clean synced late is judged as of when it happened', async () => {
+      const room = await readyRoom('inspected', 90)
+      // Out of order after the clean (on the phone, 30 minutes ago): it doesn't explain it.
+      const ooo = await outOfOrder(t, k.gm.cookie, {
+        propertyId: k.vi.id,
+        roomId: room.id,
+        from: '2026-12-22',
+        backInService: '2026-12-23',
+      })
+      expect(ooo.status).toBe(200)
+      const synced = await setStatus(t, k.frontDesk.cookie, k.vi.id, room.id, 'clean', {
+        occurredAt: new Date(Date.now() - 30 * MIN).toISOString(),
+      })
+      expect(synced.data.outcome).toBe('applied')
+      expect(await remade(room.id)).toHaveLength(1)
+    })
+
     it('a departure room cleaned after its check-out is not', async () => {
       const { room } = await shortStay(600)
       await setStatus(t, k.frontDesk.cookie, k.vi.id, room.id, 'clean')
@@ -259,17 +364,17 @@ describe.skipIf(!url)('quick turns and notes on exceptions', () => {
     it('lists quick turns for information, with the summary line', async () => {
       const r = (await report(k.owner)).data
       const group = r.groups.find((g) => g.type === 'quick_turn')
-      // Two short stays, two re-made rooms.
-      expect(group?.items).toHaveLength(4)
+      // Four short stays (3 h 59, 4 h 00, 4 h 01 at 5 hours, the redone one once), five re-made.
+      expect(group?.items).toHaveLength(9)
       expect(group?.label).toBe('Quick turns')
       const stay = group?.items.find((i) => i.opens === 'reservation')
       expect(stay?.amount).toMatch(/^\d+\.\d\d$/)
       expect(stay?.reservationId).toBeTruthy()
       const room = group?.items.find((i) => i.opens === 'room')
       expect(room?.amount).toBeNull()
-      expect(summaryOf(r)).toMatch(/4 quick turns \(Room \S+, Room \S+, Room \S+, Room \S+, /)
+      expect(summaryOf(r)).toMatch(/9 quick turns \(Room \S+, Room \S+, /)
       // Revenue recorded, never a reduction: listed as information in the email.
-      expect(textOf(r, null)).toContain('Quick turns (4) · revenue, not a reduction')
+      expect(textOf(r, null)).toContain('Quick turns (9) · revenue, not a reduction')
       quickTurnId = stay?.id ?? ''
       expect(r.followUps).toEqual([])
     })
@@ -336,6 +441,38 @@ describe.skipIf(!url)('quick turns and notes on exceptions', () => {
       expect(unknown.status).toBe(404)
     })
 
+    it('refuses a key reused for another kind of write', async () => {
+      const key = newId()
+      const noted = await rpc(t, k.owner.cookie, 'exceptions/addNote', {
+        ...ref(),
+        idempotencyKey: key,
+        text: 'Checking the card.',
+      })
+      expect(noted.status).toBe(200)
+      const reused = await rpc<{ data?: { code?: string } }>(
+        t,
+        k.owner.cookie,
+        'exceptions/markReviewed',
+        { ...ref(), idempotencyKey: key },
+      )
+      expect(reused.status).toBe(409)
+      expect(reused.data.data?.code).toBe('IDEMPOTENCY_CONFLICT')
+    })
+
+    it('follows up an unmatched payment by its own id', async () => {
+      // Two days on, the POS payments not matched are listed by their payment ids.
+      const later = { propertyId: k.vi.id, date: '2026-11-28', exceptionId: posPayments[0] ?? '' }
+      const noted = await rpc<FollowUp>(t, k.owner.cookie, 'exceptions/addNote', {
+        ...later,
+        idempotencyKey: newId(),
+        text: 'Kunle, please match this with the Moniepoint report.',
+      })
+      expect(noted.status).toBe(200)
+      expect(noted.data.notes).toHaveLength(1)
+      const read = await rpc<FollowUp>(t, k.gm.cookie, 'exceptions/followUp', later)
+      expect(read.data.notes[0]?.text).toContain('Moniepoint')
+    })
+
     it('marks it reviewed, then reopens it, each audited once', async () => {
       const key = newId()
       const reviewed = await rpc<FollowUp>(t, k.owner.cookie, 'exceptions/markReviewed', {
@@ -348,7 +485,7 @@ describe.skipIf(!url)('quick turns and notes on exceptions', () => {
       expect((await report(k.owner)).data.followUps[0]).toMatchObject({
         state: 'reviewed',
         name: 'Adaeze Okafor',
-        notes: 2,
+        notes: 3,
       })
       const reopened = await rpc<FollowUp>(t, k.gm.cookie, 'exceptions/reopen', {
         ...ref(),

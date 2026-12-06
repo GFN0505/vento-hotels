@@ -13,7 +13,7 @@ import {
   followUpWords,
   newId,
 } from '@vento/shared'
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { TextArea } from '@/components/reservations/change-parts'
 import { Button } from '@/components/ui/button'
@@ -150,8 +150,13 @@ function Actions({
   const id = useId()
   const [text, setText] = useState('')
   const [tried, setTried] = useState(false)
-  // One key per intended write: a retry after a failure sends the same one.
-  const [key, setKey] = useState(newId)
+  // One key per intended write: a retry of the same action with the same text after a failure
+  // sends the same key; another action, or edited text, is a new write with a new key.
+  const pending = useRef<{ intent: string; key: string } | null>(null)
+  const keyFor = (intent: string) => {
+    if (pending.current?.intent !== intent) pending.current = { intent, key: newId() }
+    return pending.current.key
+  }
   const act = useMutation({
     mutationFn: (run: () => Promise<FollowUp>) => run(),
     onError: (error) => toast.error(problemMessage(error)),
@@ -159,10 +164,11 @@ function Actions({
   const saved = async (next: FollowUp, words: string) => {
     queryClient.setQueryData(orpc.exceptions.followUp.queryKey({ input: reference }), next)
     void queryClient.invalidateQueries({ queryKey: orpc.ownerReport.get.key() })
-    setKey(newId())
+    pending.current = null
     toast.success(words)
   }
-  const run = async (call: (key: string) => Promise<FollowUp>, words: string) => {
+  const run = async (intent: string, call: (key: string) => Promise<FollowUp>, words: string) => {
+    const key = keyFor(intent)
     const next = await act.mutateAsync(() => call(key)).catch(() => null)
     if (next) await saved(next, words)
     return next
@@ -172,6 +178,7 @@ function Actions({
     setTried(true)
     if (problem) return
     const next = await run(
+      `note:${ask}:${text.trim()}`,
       (idempotencyKey) =>
         api.exceptions.addNote({ ...reference, idempotencyKey, text: text.trim(), ask }),
       ask && data.gm ? `Note sent to ${data.gm.name}` : 'Note added',
@@ -230,6 +237,7 @@ function Actions({
               disabled={disabled}
               onClick={() =>
                 void run(
+                  'reopen',
                   (idempotencyKey) => api.exceptions.reopen({ ...reference, idempotencyKey }),
                   'Reopened',
                 )
@@ -244,6 +252,7 @@ function Actions({
             disabled={disabled}
             onClick={() =>
               void run(
+                'reviewed',
                 (idempotencyKey) => api.exceptions.markReviewed({ ...reference, idempotencyKey }),
                 'Marked reviewed',
               )

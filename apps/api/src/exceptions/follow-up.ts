@@ -105,12 +105,9 @@ export async function readFollowUp(
 
 type Kind = 'note' | 'reviewed' | 'reopened'
 
-// The command's lock and receipt; null when it is new. A key used for another exception or another
-// kind of write is refused.
+// The command's receipt (its lock already held): false when it is new. A key used for another
+// exception or another kind of write is refused.
 async function replayed(tx: Tx, access: Access, key: string, kind: Kind, ref: Ref) {
-  await tx.execute(
-    sql`select pg_advisory_xact_lock(hashtextextended(${`exception:${access.organizationId}:${key}`}, 0))`,
-  )
   const [done] = await tx
     .select({ kind: exceptionCommands.kind, exceptionId: exceptionFollowUps.exceptionId })
     .from(exceptionCommands)
@@ -172,8 +169,12 @@ async function write(
   requireOwnerReport(access)
   requirePermission(access, 'exception.review', REVIEW_ONLY)
   return db.transaction(async (tx) => {
-    if (await replayed(tx, access, key, kind, ref)) return view(tx, access, ref)
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${`exception:${access.organizationId}:${key}`}, 0))`,
+    )
+    // Scope first, so a resend is answered only within the hotel and report it belongs to.
     const hotel = await requireException(tx, access, ref)
+    if (await replayed(tx, access, key, kind, ref)) return view(tx, access, ref)
     const row = await holdRow(tx, access, ref)
     await apply(tx, row, hotel)
     await tx.insert(exceptionCommands).values({

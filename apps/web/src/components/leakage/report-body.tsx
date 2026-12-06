@@ -207,7 +207,7 @@ function GroupCard({
             <Button
               size="icon"
               variant="ghost"
-              className="mt-2 mr-2 flex-none"
+              className="mt-2 mr-2 flex-none max-lg:h-11 max-lg:w-11"
               aria-label={`Notes and review: ${item.title}`}
               onClick={() => onFollowUp(item)}
             >
