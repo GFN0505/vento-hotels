@@ -55,7 +55,7 @@ Each hop lists the module, who acts, the screens, the record created or changed,
 - **Module:** 4 Restaurant & Bar POS.
 - **Who:** Emeka (table 12), Femi (comp), Halima's outlet ([dinner service](waiter-dinner-service.md), steps 5, 9 and 11).
 - **Screens:** 11 POS and kitchen display, 21 kitchen ticket, 22 manager PIN, 7 folio as front desk sees it.
-- **Record:** POS check for table 12: Grilled tilapia with fried plantain (₦27,000.00) and a Chapman, comped by Femi ("Service delay during power cut"). Posted to room 502 offline at 20:45 and applied at 21:20: subtotal ₦27,000.00 + service charge ₦2,700.00 + VAT ₦2,025.00 + consumption tax ₦1,350.00 = **₦33,075.00*** on **Folio A**, because routing sends only room charges to Acme.
+- **Record:** POS check for table 12: Grilled tilapia with fried plantain (₦27,000.00) and a Chapman, comped by Femi ("Service delay during power cut"). Posted ₦7,500.00 to room 502 offline at 20:45 and applied at 21:20: subtotal ₦27,000.00 + service charge ₦2,700.00 + VAT ₦2,025.00 + consumption tax ₦1,350.00 = **₦33,075.00*** on **Folio A**, because routing sends only room charges to Acme.
 - **Protected by:** *Permission limit:* the comp needs the F&B manager's permission and a reason; it becomes the "1 comp ₦6,000 (Femi)" exception in the owner's daily report. *Scoping and leakage:* post to room only for an in-house guest with a name check; offline, only because 502 was in the cached in-house list. *Business date:* posted on 25 Nov because 25 Nov wasn't closed. *Append-only posting:* the charge carries its tax lines and the POS check id. *Audit event:* `pos_check.posted_to_room`, comp with approver; replayed commands are idempotent.
 
 ### 6. The recipe takes stock, and low stock becomes a purchase order (25–27 Nov)

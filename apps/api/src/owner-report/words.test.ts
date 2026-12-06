@@ -18,6 +18,28 @@ const row = (action: string, after: Record<string, unknown>, extra: Partial<Even
   }) satisfies EventRow
 
 describe('exception words', () => {
+  it('reads a written-off late charge as facts: room, minibar, guest, poster, amount, note', () => {
+    const off = row(
+      'late_charge.resolved',
+      {
+        exception: 'late_charge_written_off',
+        status: 'written_off',
+        roomNumber: '808',
+        guestName: 'Ada Obi',
+        total: '4500.00',
+        postedBy: 'Blessing Udo',
+      },
+      { actorName: 'Chiamaka Eze', reason: 'Guest unreachable' },
+    )
+    expect(typeOf(off)).toBe('late_charge_written_off')
+    expect(words('late_charge_written_off', off)).toMatchObject({
+      title: 'Room 808 · Minibar written off · Ada Obi · posted by Blessing Udo',
+      by: 'Chiamaka Eze',
+      reason: 'Guest unreachable',
+      amount: '4500.00',
+    })
+  })
+
   it('lists a shift closed for someone else once, with its difference', () => {
     const closed = row(
       'cashier_shift.closed',

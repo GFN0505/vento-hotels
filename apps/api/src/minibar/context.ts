@@ -74,5 +74,11 @@ export const roomNotFound = () =>
 export const lateChargeNotFound = () =>
   make('NOT_FOUND', 'LATE_CHARGE_NOT_FOUND', "We couldn't find that late charge.")
 
+export const ownLateCharge = () =>
+  new ORPCError('FORBIDDEN', {
+    message: 'You posted this minibar charge, so someone else at the desk resolves it.',
+    data: { code: 'OWN_LATE_CHARGE' },
+  })
+
 export const lateChargeResolved = (byName: string) =>
   make('CONFLICT', 'LATE_CHARGE_RESOLVED', `${byName} already resolved this late charge.`)

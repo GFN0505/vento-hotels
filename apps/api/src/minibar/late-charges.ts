@@ -14,7 +14,7 @@ import type { Database } from '../db/client.ts'
 import { lateCharges } from '../db/schema/minibar.ts'
 import { holdBookingHotel, loadBookingHotel, type Reader } from '../reservations/context.ts'
 import { type Access, scopeToProperties } from '../tenancy/access.ts'
-import { lateChargeNotFound, lateChargeResolved, requireLate } from './context.ts'
+import { lateChargeNotFound, lateChargeResolved, ownLateCharge, requireLate } from './context.ts'
 
 const MAX_SHOWN = 100
 
@@ -49,6 +49,7 @@ export async function listLateCharges(
       lines: row.lines.map((line) => ({ name: line.name, qty: line.qty, amount: line.amount })),
       byName: row.byName,
       at: row.occurredAt.toISOString(),
+      own: row.byMemberId === access.memberId,
     })),
   }
 }
@@ -76,10 +77,14 @@ export async function resolveLateCharge(
     const [row] = await tx
       .select()
       .from(lateCharges)
-      .where(eq(lateCharges.id, ask.id))
+      .where(and(eq(lateCharges.id, ask.id), eq(lateCharges.organizationId, access.organizationId)))
       .for('update')
     if (!row) throw lateChargeNotFound()
     if (row.status !== 'open') throw lateChargeResolved(row.resolvedByName ?? 'Someone')
+    // Whoever counted it doesn't also decide it was collected or written off.
+    if (row.byMemberId === access.memberId) throw ownLateCharge()
+    const reference = ask.outcome === 'collected' ? (ask.reference ?? null) : null
+    const writtenOff = ask.outcome === 'written_off'
     const now = new Date()
     await tx
       .update(lateCharges)
@@ -89,6 +94,7 @@ export async function resolveLateCharge(
         resolvedByMemberId: access.memberId,
         resolvedByName: access.userName,
         resolutionNote: ask.note,
+        resolutionReference: reference,
         updatedAt: now,
       })
       .where(eq(lateCharges.id, row.id))
@@ -108,6 +114,12 @@ export async function resolveLateCharge(
         total: row.total,
         chargeCode: 'minibar',
         postedBy: row.byName,
+        reference,
+        lines: row.lines,
+        // Written off: revenue not collected, on the owner's report and Leakage.
+        ...(writtenOff
+          ? { exception: 'late_charge_written_off', liveProperty: hotel.liveSince !== null }
+          : {}),
       },
     })
     return { id: row.id }

@@ -44,7 +44,7 @@
 
 5. **Minibar in a stayover (09:15, room 405).** **Built (Stage 2 brick 10), except stock.**
    - *Does:* in 405 (My rooms › 405), under the checklist in **Minibar used**, taps + twice on Coca-Cola (₦2,500) and + once on Cashew nuts (₦5,000), then **Post ₦10,000.00 to room 405**.
-   - *Sees:* "Posted to room 405"; the card goes back to 0. With no signal: "Saved on this phone · sends when you're back online", and "Saved on this phone" on the card until it is sent.
+   - *Sees:* "Posted ₦10,000.00 to room 405"; the card goes back to 0. With no signal: "Saved on this phone · sends when you're back online", and "Saved on this phone" on the card until it is sent.
    - *Behind the scenes:* one command (`minibar.post`, through the outbox, its key made on the phone) names the room and the stay the phone saw in it. The server prices each item from Kora Victoria Island's minibar price list (Settings › Housekeeping, all-in prices, decision 0032) and posts two desk charges `minibar` on 405's Folio A for business date 25 Nov 2026, "Minibar · Coca-Cola × 2" ₦5,000.00 and "Minibar · Cashew nuts × 1" ₦5,000.00, department `beverage` (plan ⚑ 14), each with its item's tax category (drink, food) and VAT, Lagos consumption tax and service charge backed out of the price as stored tax lines. If the stay routes everything to a company, they go to Folio B instead (extras normally stay on the guest folio). The audit event `minibar.posted` names Blessing, the phone, the room, the lines and the total; the desk can void a line with a reason like any charge. Stock is deducted from the housekeeping store from Stage 5.
 
 6. **Reports an AC fault (09:50, room 503).** **Built (Stage 2 brick 7).**

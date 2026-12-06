@@ -24,10 +24,12 @@ CREATE TABLE "late_charges" (
 	"resolved_by_member_id" uuid,
 	"resolved_by_name" text,
 	"resolution_note" text,
+	"resolution_reference" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "late_charges_organization_id_idempotency_key_unique" UNIQUE("organization_id","idempotency_key"),
 	CONSTRAINT "late_charges_source" CHECK ("late_charges"."source" = 'minibar'),
+	CONSTRAINT "late_charges_reference" CHECK ("late_charges"."status" <> 'collected' or coalesce(char_length("late_charges"."resolution_reference"), 0) between 3 and 60),
 	CONSTRAINT "late_charges_total" CHECK ("late_charges"."total" > 0),
 	CONSTRAINT "late_charges_currency" CHECK ("late_charges"."currency" = 'NGN'),
 	CONSTRAINT "late_charges_resolved" CHECK (("late_charges"."status" = 'open') = ("late_charges"."resolved_at" is null and "late_charges"."resolved_by_member_id" is null and "late_charges"."resolution_note" is null))

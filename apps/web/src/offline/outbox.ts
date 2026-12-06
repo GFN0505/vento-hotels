@@ -305,7 +305,7 @@ export function useOutboxRunner(memberId: string | undefined) {
           return { outcome: 'applied', message: null }
         }
         if (command.kind === 'minibar.post') {
-          // "Posted to room 502", or a late charge for the desk when the guest's folio is closed.
+          // "Posted ₦7,500.00 to room 502" (the server's total), or a late charge for the desk when the guest's folio is closed.
           toast.success(minibarPostedWords(await api.minibar.post(command.input)))
           return { outcome: 'applied', message: null }
         }

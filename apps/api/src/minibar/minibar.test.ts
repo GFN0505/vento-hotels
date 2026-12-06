@@ -216,7 +216,7 @@ describe.skipIf(!url)('minibar', () => {
       expect(minibarCharges(b.data).map((c) => c.gross)).toEqual(['2500.00'])
     })
 
-    it('returns the first answer to a resend, and refuses the key with other lines', async () => {
+    it('posts once for two sends of one key at the same moment, and refuses the key with other lines', async () => {
       const g = await guest()
       const key = newId()
       // Sent twice at once (a retry racing the first): one posting set, the same answer.
@@ -282,7 +282,8 @@ describe.skipIf(!url)('minibar', () => {
       expect(posted.data).toMatchObject({ outcome: 'posted', folio: 'A' })
     })
 
-    it('makes a late charge when the folio is closed, and the desk resolves it once', async () => {
+    // A guest gone with the folio settled, and `who` counting the minibar afterwards.
+    const lateChargeBy = async (who: Person) => {
       const g = await guest()
       await rpc(t, k.frontDesk.cookie, 'postings/charge', {
         idempotencyKey: newId(),
@@ -295,7 +296,7 @@ describe.skipIf(!url)('minibar', () => {
       })
       await checkOutInDb(g.stay.id, true)
       const before = await folioOf(t, k.frontDesk, g.stay.id)
-      const posted = await post(blessing, g)
+      const posted = await post(who, g)
       expect(posted.data).toEqual({
         outcome: 'late_charge',
         roomNumber: g.room.number,
@@ -304,39 +305,98 @@ describe.skipIf(!url)('minibar', () => {
       })
       const after = await folioOf(t, k.frontDesk, g.stay.id)
       expect(after.data.postings.items).toHaveLength(before.data.postings.items.length)
-      const [made] = await auditFor(t, k.orgId, 'minibar.late_charge')
-      expect(made).toMatchObject({ actorName: 'Blessing Udo' })
-
       const list = await rpc<LateCharges>(t, k.frontDesk.cookie, 'minibar/lateCharges', {
         propertyId: k.vi.id,
       })
       const row = list.data.items.find((i) => i.roomNumber === g.room.number)
-      expect(row).toMatchObject({ total: '10000.00', byName: 'Blessing Udo' })
-      expect(row?.lines).toEqual([
+      if (!row) throw new Error('no late charge listed')
+      return row
+    }
+    const resolve = (who: Person, id: string, extra: Record<string, unknown>) =>
+      rpc(t, who.cookie, 'minibar/resolveLateCharge', { id, note: 'Paid at the desk', ...extra })
+
+    it('makes a late charge when the folio is closed; collected needs a reference, once', async () => {
+      const row = await lateChargeBy(blessing)
+      expect(row).toMatchObject({ total: '10000.00', byName: 'Blessing Udo', own: false })
+      expect(row.lines).toEqual([
         { name: 'Coca-Cola', qty: 2, amount: '5000.00' },
         { name: 'Cashew nuts', qty: 1, amount: '5000.00' },
       ])
+      const made = await auditFor(t, k.orgId, 'minibar.late_charge', row.id)
+      expect(made[0]).toMatchObject({ actorName: 'Blessing Udo' })
       const notDesk = await rpc(t, blessing.cookie, 'minibar/lateCharges', { propertyId: k.vi.id })
       expect(notDesk.status).toBe(403)
 
-      const resolve = (note: string) =>
-        rpc(t, k.frontDesk.cookie, 'minibar/resolveLateCharge', {
-          id: row?.id,
-          outcome: 'collected',
-          note,
-        })
-      expect((await resolve('Paid cash at the desk')).status).toBe(200)
-      expect((await resolve('Again')).data.data?.code).toBe('LATE_CHARGE_RESOLVED')
-      const [resolved] = await auditFor(t, k.orgId, 'late_charge.resolved', row?.id)
-      expect(resolved).toMatchObject({
-        reason: 'Paid cash at the desk',
-        after: expect.objectContaining({ status: 'collected' }),
+      const noReference = await resolve(k.frontDesk, row.id, { outcome: 'collected' })
+      expect(noReference.status).toBe(400)
+      const done = await resolve(k.frontDesk, row.id, {
+        outcome: 'collected',
+        reference: 'RRN 412038877001',
       })
+      expect(done.status).toBe(200)
+      const again = await resolve(k.frontDesk, row.id, { outcome: 'collected', reference: 'X-1' })
+      expect(again.data.data?.code).toBe('LATE_CHARGE_RESOLVED')
+      const [resolved] = await auditFor(t, k.orgId, 'late_charge.resolved', row.id)
+      expect(resolved).toMatchObject({
+        actorName: 'Chiamaka Eze',
+        reason: 'Paid at the desk',
+        before: { status: 'open' },
+        after: expect.objectContaining({
+          status: 'collected',
+          reference: 'RRN 412038877001',
+          roomNumber: row.roomNumber,
+          total: '10000.00',
+          chargeCode: 'minibar',
+          postedBy: 'Blessing Udo',
+        }),
+      })
+      expect(resolved?.after).not.toHaveProperty('exception')
       const [stored] = await t.db
         .select()
         .from(lateCharges)
-        .where(and(eq(lateCharges.id, row?.id ?? ''), eq(lateCharges.status, 'collected')))
-      expect(stored?.resolvedByName).toBe('Chiamaka Eze')
+        .where(and(eq(lateCharges.id, row.id), eq(lateCharges.status, 'collected')))
+      expect(stored).toMatchObject({
+        resolvedByName: 'Chiamaka Eze',
+        resolutionReference: 'RRN 412038877001',
+      })
+    })
+
+    it('writes a write-off as an exception for the owner, revenue not collected', async () => {
+      const row = await lateChargeBy(blessing)
+      const done = await resolve(k.frontDesk, row.id, {
+        outcome: 'written_off',
+        note: 'Guest unreachable',
+      })
+      expect(done.status).toBe(200)
+      const [off] = await auditFor(t, k.orgId, 'late_charge.resolved', row.id)
+      expect(off).toMatchObject({
+        reason: 'Guest unreachable',
+        businessDate: day,
+        after: expect.objectContaining({
+          status: 'written_off',
+          exception: 'late_charge_written_off',
+          liveProperty: true,
+          total: '10000.00',
+          reference: null,
+        }),
+      })
+    })
+
+    it('never lets the poster resolve their own, nor anyone outside the hotel', async () => {
+      const row = await lateChargeBy(k.gm)
+      const mine = await rpc<LateCharges>(t, k.gm.cookie, 'minibar/lateCharges', {
+        propertyId: k.vi.id,
+      })
+      expect(mine.data.items.find((i) => i.id === row.id)?.own).toBe(true)
+      const own = await resolve(k.gm, row.id, { outcome: 'written_off' })
+      expect(own.data.data?.code).toBe('OWN_LATE_CHARGE')
+      const ikejaDesk = await person(t, k.orgId, 'Ifeoma Nnadi', 'front_desk')
+      await limitTo(t, k.owner, ikejaDesk, [k.ikeja.id])
+      const elsewhere = await resolve(ikejaDesk, row.id, { outcome: 'written_off' })
+      expect(elsewhere.data.data?.code).toBe('LATE_CHARGE_NOT_FOUND')
+      const outsider = await resolve(k.other, row.id, { outcome: 'written_off' })
+      expect(outsider.data.data?.code).toBe('LATE_CHARGE_NOT_FOUND')
+      expect(await auditFor(t, k.orgId, 'late_charge.resolved', row.id)).toHaveLength(0)
     })
   })
 

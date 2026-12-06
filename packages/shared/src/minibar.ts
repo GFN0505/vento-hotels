@@ -4,7 +4,7 @@
 // `beverage` (plan ⚑ 14). Money is a decimal string; totals go through `dec` and round once.
 import { z } from 'zod'
 import { idSchema } from './ids.ts'
-import { amountSchema, dec, toAmount } from './money.ts'
+import { amountSchema, dec, formatMoney, toAmount } from './money.ts'
 import { formatNaira } from './rates.ts'
 
 export const MINIBAR_CATEGORIES = ['beverage', 'food'] as const
@@ -102,10 +102,12 @@ export const MINIBAR_SAVED_OFFLINE = "Saved on this phone · sends when you're b
 export const MINIBAR_GUEST_LEFT = 'Guest left today. Charge goes to the front desk to settle.'
 
 // The toast once the server has it.
-export const minibarPostedWords = (posted: Pick<MinibarPosted, 'outcome' | 'roomNumber'>) =>
+export const minibarPostedWords = (
+  posted: Pick<MinibarPosted, 'outcome' | 'roomNumber' | 'total'>,
+) =>
   posted.outcome === 'posted'
-    ? `Posted to room ${posted.roomNumber}`
-    : `Room ${posted.roomNumber}: sent to the front desk as a late charge`
+    ? `Posted ${formatMoney({ amount: posted.total, currency: 'NGN' })} to room ${posted.roomNumber}`
+    : `Room ${posted.roomNumber}: ${formatMoney({ amount: posted.total, currency: 'NGN' })} sent to the front desk as a late charge`
 
 // One posting per item line: its description "Coca-Cola × 2", which the folio shows after the
 // charge's label as "Minibar · Coca-Cola × 2".
@@ -134,6 +136,9 @@ export const LATE_CHARGE_OUTCOME_LABELS: Record<LateChargeOutcome, string> = {
 }
 export const LATE_CHARGE_NOTE_MIN = 3
 export const LATE_CHARGE_NOTE_MAX = 200
+// Collected at the desk: where the money is (a receipt or POS RRN, or the folio it was charged to).
+export const LATE_CHARGE_REFERENCE_MIN = 3
+export const LATE_CHARGE_REFERENCE_MAX = 60
 
 export const lateChargeSchema = z.object({
   id: idSchema,
@@ -144,6 +149,8 @@ export const lateChargeSchema = z.object({
   lines: z.array(z.object({ name: z.string(), qty: z.number().int(), amount: z.string() })),
   byName: z.string(),
   at: z.iso.datetime(),
+  // The reader posted it: someone else resolves it.
+  own: z.boolean(),
 })
 export type LateCharge = z.infer<typeof lateChargeSchema>
 
@@ -154,13 +161,29 @@ export const lateChargesSchema = z.object({
 })
 export type LateCharges = z.infer<typeof lateChargesSchema>
 
-export const resolveLateChargeInputSchema = z.object({
-  id: idSchema,
-  outcome: z.enum(LATE_CHARGE_OUTCOMES),
-  note: z
-    .string()
-    .trim()
-    .min(LATE_CHARGE_NOTE_MIN, 'Add a short note.')
-    .max(LATE_CHARGE_NOTE_MAX, `Keep the note under ${LATE_CHARGE_NOTE_MAX} characters.`),
-})
+export const lateChargeReferenceSchema = z
+  .string()
+  .trim()
+  .min(LATE_CHARGE_REFERENCE_MIN, 'Enter the receipt, RRN or folio number.')
+  .max(
+    LATE_CHARGE_REFERENCE_MAX,
+    `Keep the reference under ${LATE_CHARGE_REFERENCE_MAX} characters.`,
+  )
+
+export const resolveLateChargeInputSchema = z
+  .object({
+    id: idSchema,
+    outcome: z.enum(LATE_CHARGE_OUTCOMES),
+    note: z
+      .string()
+      .trim()
+      .min(LATE_CHARGE_NOTE_MIN, 'Add a short note.')
+      .max(LATE_CHARGE_NOTE_MAX, `Keep the note under ${LATE_CHARGE_NOTE_MAX} characters.`),
+    // Required when collected; ignored when written off.
+    reference: lateChargeReferenceSchema.optional(),
+  })
+  .refine((ask) => ask.outcome !== 'collected' || Boolean(ask.reference), {
+    message: 'Enter the receipt, RRN or folio number.',
+    path: ['reference'],
+  })
 export type ResolveLateChargeInput = z.input<typeof resolveLateChargeInputSchema>

@@ -33,15 +33,20 @@ async function rpc<T>(page: Page, path: string, input: unknown): Promise<T> {
   return body.json
 }
 
-async function resolveLateCharge(page: Page) {
+async function resolveLateCharge(page: Page, collected: boolean) {
   await page.goto('/front-desk')
   await page.getByRole('tab', { name: /^Departures/ }).click()
   const card = page.getByRole('region', { name: 'Late charges · 1' })
   await expect(card).toContainText('Room 808 · Minibar ₦4,500.00 · Blessing Udo')
   await card.getByRole('button', { name: 'Resolve room 808' }).click()
   const dialog = page.getByRole('dialog', { name: 'Resolve Room 808 · ₦4,500.00' })
-  await dialog.getByText('Written off', { exact: true }).click()
-  await dialog.getByLabel('Note').fill('Guest unreachable, GM agreed')
+  if (collected) {
+    await dialog.getByLabel('Receipt, RRN or folio number').fill('412038877555')
+    await dialog.getByLabel('Note').fill('Guest came back and paid by POS')
+  } else {
+    await dialog.getByText('Written off', { exact: true }).click()
+    await dialog.getByLabel('Note').fill('Guest unreachable, GM agreed')
+  }
   await dialog.getByRole('button', { name: 'Resolve late charge' }).click()
   await expect(page.getByText('Room 808 late charge resolved')).toBeVisible()
   await expect(card).toHaveCount(0)
@@ -66,7 +71,7 @@ test.describe('desktop', () => {
     await card.getByRole('button', { name: 'One more Coca-Cola' }).click()
     await card.getByRole('button', { name: 'One more Cashew nuts' }).click()
     await card.getByRole('button', { name: 'Post ₦10,000.00 to room 405' }).click()
-    await expect(page.getByText('Posted to room 405')).toBeVisible()
+    await expect(page.getByText('Posted ₦10,000.00 to room 405')).toBeVisible()
     await expect(card.getByRole('button', { name: 'Post ₦0.00 to room 405' })).toBeDisabled()
 
     // Chiamaka: two lines on 405's Folio A, each with its taxes inside.
@@ -96,7 +101,7 @@ test.describe('desktop', () => {
     for (const line of lines) expect(line.taxLines).toHaveLength(3)
 
     // Chiamaka resolves 808's late charge on Departures.
-    await resolveLateCharge(desk)
+    await resolveLateCharge(desk, false)
 
     // Grace: Coca-Cola goes to ₦3,000 in Settings › Housekeeping.
     const settings = await (await browser.newContext()).newPage()
@@ -133,13 +138,13 @@ test.describe('phone', () => {
     ).toBeVisible()
     await expect(card.getByText('Saved on this phone', { exact: true })).toBeVisible()
     await context.setOffline(false)
-    await expect(page.getByText('Posted to room 403')).toBeVisible()
+    await expect(page.getByText('Posted ₦3,000.00 to room 403')).toBeVisible()
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true)
 
     await context.clearCookies()
     await signedIn(page, 'chiamaka', domain)
-    await resolveLateCharge(page)
+    await resolveLateCharge(page, true)
   })
 })

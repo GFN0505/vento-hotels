@@ -1,5 +1,5 @@
 {
-  "id": "1d7cbf33-9be2-40b4-bb6a-9e5601177fbe",
+  "id": "e45a6940-8e65-4974-9c3f-7d897071a241",
   "prevId": "db9193a7-ba45-4765-a3a3-b1003182c2f3",
   "version": "7",
   "dialect": "postgresql",
@@ -11660,6 +11660,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "resolution_reference": {
+          "name": "resolution_reference",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -11806,6 +11812,10 @@
         "late_charges_source": {
           "name": "late_charges_source",
           "value": "\"late_charges\".\"source\" = 'minibar'"
+        },
+        "late_charges_reference": {
+          "name": "late_charges_reference",
+          "value": "\"late_charges\".\"status\" <> 'collected' or coalesce(char_length(\"late_charges\".\"resolution_reference\"), 0) between 3 and 60"
         },
         "late_charges_total": {
           "name": "late_charges_total",

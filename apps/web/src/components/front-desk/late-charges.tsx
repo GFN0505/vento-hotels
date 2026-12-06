@@ -7,8 +7,10 @@ import {
   formatMoney,
   LATE_CHARGE_NOTE_MAX,
   LATE_CHARGE_OUTCOME_LABELS,
+  LATE_CHARGE_REFERENCE_MAX,
   type LateCharge,
   type LateChargeOutcome,
+  lateChargeReferenceSchema,
 } from '@vento/shared'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -74,8 +76,14 @@ export function LateCharges({ propertyId, timeZone }: { propertyId: string; time
               </span>
               <Button
                 className="max-lg:h-11"
-                disabled={!online}
-                title={online ? undefined : 'Resolving needs a connection.'}
+                disabled={!online || item.own}
+                title={
+                  item.own
+                    ? 'You posted this. Someone else at the desk resolves it.'
+                    : online
+                      ? undefined
+                      : 'Resolving needs a connection.'
+                }
                 onClick={() => setResolving(item)}
               >
                 Resolve
@@ -96,9 +104,18 @@ function Resolve({ item, onClose }: { item: LateCharge; onClose: () => void }) {
   const queryClient = useQueryClient()
   const [outcome, setOutcome] = useState<LateChargeOutcome>('collected')
   const [note, setNote] = useState('')
+  const [reference, setReference] = useState('')
   const [problem, setProblem] = useState<string>()
+  const [referenceProblem, setReferenceProblem] = useState<string>()
+  const collected = outcome === 'collected'
   const resolve = useMutation({
-    mutationFn: () => api.minibar.resolveLateCharge({ id: item.id, outcome, note: note.trim() }),
+    mutationFn: () =>
+      api.minibar.resolveLateCharge({
+        id: item.id,
+        outcome,
+        note: note.trim(),
+        ...(collected ? { reference: reference.trim() } : {}),
+      }),
     onSuccess: () => {
       toast.success(`Room ${item.roomNumber} late charge resolved`)
       void queryClient.invalidateQueries({ queryKey: orpc.minibar.lateCharges.key() })
@@ -107,10 +124,13 @@ function Resolve({ item, onClose }: { item: LateCharge; onClose: () => void }) {
     onError: (error) => toast.error(problemMessage(error)),
   })
   const submit = () => {
+    const parsed = lateChargeReferenceSchema.safeParse(reference)
+    const missing = collected && !parsed.success ? parsed.error.issues[0]?.message : undefined
     const found = reasonProblem(note)
+    setReferenceProblem(missing)
     setProblem(found)
-    if (found) {
-      document.getElementById('late-charge-note')?.focus()
+    if (missing || found) {
+      document.getElementById(missing ? 'late-charge-reference' : 'late-charge-note')?.focus()
       return
     }
     resolve.mutate()
@@ -136,6 +156,17 @@ function Resolve({ item, onClose }: { item: LateCharge; onClose: () => void }) {
     >
       <div className="flex flex-col gap-4">
         <Segmented label="What happened" value={outcome} options={OUTCOMES} onChange={setOutcome} />
+        {collected ? (
+          <Field
+            id="late-charge-reference"
+            label="Receipt, RRN or folio number"
+            value={reference}
+            maxLength={LATE_CHARGE_REFERENCE_MAX}
+            hint="Where the money is, e.g. the POS RRN."
+            error={referenceProblem}
+            onChange={(event) => setReference(event.target.value)}
+          />
+        ) : null}
         <Field
           id="late-charge-note"
           label="Note"

@@ -113,6 +113,8 @@ export const lateCharges = pgTable(
     resolvedByMemberId: uuid().references(() => members.id, { onDelete: 'restrict' }),
     resolvedByName: text(),
     resolutionNote: text(),
+    // Collected at the desk: the receipt, POS RRN or folio number where the money is.
+    resolutionReference: text(),
     ...timestamps,
   },
   (t) => [
@@ -143,6 +145,10 @@ export const lateCharges = pgTable(
     index().on(t.organizationId, t.propertyId, t.status),
     index().on(t.stayId),
     check('late_charges_source', sql`${t.source} = 'minibar'`),
+    check(
+      'late_charges_reference',
+      sql`${t.status} <> 'collected' or coalesce(char_length(${t.resolutionReference}), 0) between 3 and 60`,
+    ),
     check('late_charges_total', sql`${t.total} > 0`),
     check('late_charges_currency', sql`${t.currency} = 'NGN'`),
     check(

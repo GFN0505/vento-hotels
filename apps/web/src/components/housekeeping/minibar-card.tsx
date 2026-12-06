@@ -6,6 +6,7 @@
 import {
   formatMoney,
   MINIBAR_GUEST_LEFT,
+  MINIBAR_MAX_QTY,
   MINIBAR_SAVED_OFFLINE,
   type MyRooms,
   minibarPriceWords,
@@ -45,7 +46,10 @@ export function MinibarCard({ room, minibar, propertyId, memberId }: Props) {
   )
   const total = minibarTotal(counts, minibar.items)
   const add = (id: string, by: number) =>
-    setCounts((now) => ({ ...now, [id]: Math.max(0, Math.min(20, (now[id] ?? 0) + by)) }))
+    setCounts((now) => ({
+      ...now,
+      [id]: Math.max(0, Math.min(MINIBAR_MAX_QTY, (now[id] ?? 0) + by)),
+    }))
 
   const post = async () => {
     if (!guest || sending || total === '0.00') return
@@ -70,7 +74,7 @@ export function MinibarCard({ room, minibar, propertyId, memberId }: Props) {
       setSending(false)
     }
     setCounts({})
-    // Online, the outbox's answer says "Posted to room 502".
+    // Online, the outbox's answer says "Posted ₦7,500.00 to room 502" (the server's total).
     if (!isOnline()) toast(MINIBAR_SAVED_OFFLINE)
     void flush()
   }

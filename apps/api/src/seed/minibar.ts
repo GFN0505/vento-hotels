@@ -69,7 +69,7 @@ export async function seedMinibar(
   if (late.outcome !== 'late_charge') throw new Error('808’s minibar should be a late charge')
   return [
     'Minibar: as Blessing Udo (PIN on HK-VI-07), open 405 in My rooms, tap + on Coca-Cola twice and + on Cashew nuts, then Post ₦10,000.00 to room 405; as Chiamaka, 405’s folio shows both lines with their taxes. Grace edits the prices in Settings › Housekeeping › Minibar',
-    `Late charges: as Chiamaka, Front desk › Departures shows Room 808 · Minibar ₦4,500.00 · Blessing Udo; Resolve it as collected or written off with a note`,
+    `Late charges: as Chiamaka, Front desk › Departures shows Room 808 · Minibar ₦4,500.00 · Blessing Udo; Resolve it as collected (receipt, RRN or folio number) or written off, with a note; a write-off is on Leakage for today once tonight's audit closes it (Adaeze)`,
     'Quick turns: sign in as Adaeze Okafor (owner) and open Leakage: last night’s report lists Room 304 under Quick turns (out 2 h 50 min after check-in); Add note asks Tunde about it',
   ]
 }

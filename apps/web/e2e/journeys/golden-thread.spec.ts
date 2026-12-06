@@ -274,7 +274,7 @@ test.describe
       await card.getByRole('button', { name: 'One more Coca-Cola' }).click()
       await card.getByRole('button', { name: 'One more Cashew nuts' }).click()
       await card.getByRole('button', { name: 'Post ₦7,500.00 to room 502' }).click()
-      await expect(blessing.getByText('Posted to room 502')).toBeVisible()
+      await expect(blessing.getByText('Posted ₦7,500.00 to room 502')).toBeVisible()
       await blessing.context().close()
 
       // Folio A (routing sends only room nights to Acme), on the business date.
