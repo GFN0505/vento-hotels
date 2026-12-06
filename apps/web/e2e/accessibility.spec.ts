@@ -263,7 +263,7 @@ for (const theme of ['light', 'dark'] as const) {
         await page.getByLabel('Hotel', { exact: true }).selectOption({ label: hotel })
         await page.goto('/settings/members')
         await page
-          .getByRole('heading', { name: hotel === 'All hotels' ? 'People 13' : 'People 2' })
+          .getByRole('heading', { name: hotel === 'All hotels' ? 'People 14' : 'People 2' })
           .waitFor()
         await expectAccessible(page)
         await page.goto('/settings/devices')
