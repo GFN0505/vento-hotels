@@ -64,7 +64,8 @@ test('the owner reads, opens and clears alerts; the GM has his; the desk has non
   // Tunde (GM at Victoria Island) has his own, unread: the owner reading hers changed nothing.
   const gm = await (await browser.newContext()).newPage()
   await signedIn(gm, 'tunde', domain)
-  await expect(bell(gm)).toHaveAccessibleName(/1 unread alert$/)
+  // Last night's close and the seed's three faults he didn't report himself (702, 905, the lift).
+  await expect(bell(gm)).toHaveAccessibleName(/4 unread alerts$/)
   await bell(gm).click()
   await expect(
     gm.getByRole('region', { name: 'Notifications' }).getByText('Night audit finished'),

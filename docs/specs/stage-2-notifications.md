@@ -14,7 +14,7 @@ Approvals reach people through the bell, but nothing else does. Brick 7 needs ma
 | Night audit finished | GM and owner of that hotel | no | Night audit |
 | Night audit stopped (the day didn't balance, or the run failed after its retries) | GM and owner of that hotel | yes | Night audit (Resume) |
 | Room sent back (brick 4) | the attendant whose room it is | yes | My rooms, that room |
-| Fault reported (brick 7) | whoever works the maintenance board at that hotel (maintenance and the GM by default, the group's overrides apply), not the person who reported it | yes | Work orders |
+| Fault reported (brick 7) | whoever works the maintenance board at that hotel (maintenance and the GM by default, the group's overrides apply), not owners or group admins and not the person who reported it | yes | Work orders |
 
 "Of that hotel" means members of the role who can see the hotel (every hotel for owners, the hotels they're limited to otherwise). A person named on an alert (the attendant) gets it however their access is set, as long as they can see the hotel. Approvals keep their own rows on the bell and in `/approvals`; they are listed in the "What each role is alerted about" table so it reads complete.
 

@@ -85,7 +85,7 @@ export const NOTIFICATION_RULES: Record<NotificationKind, NotificationRule> = {
   },
   work_order_reported: {
     label: 'Fault reported',
-    audience: { named: 'Maintenance and the GM (whoever works the maintenance board)' },
+    audience: { named: 'Maintenance and the GM (whoever works the maintenance board, not owners)' },
     needsAction: true,
     tone: 'am',
   },
