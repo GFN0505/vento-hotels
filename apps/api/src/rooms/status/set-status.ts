@@ -18,6 +18,7 @@ import type { Database } from '../../db/client.ts'
 import { isUniqueViolation, violatedConstraint } from '../../db/errors.ts'
 import { roomStatusCommands, rooms } from '../../db/schema/rooms.ts'
 import { properties } from '../../db/schema/tenancy.ts'
+import { remadeQuickTurn } from '../../exceptions/quick-turn.ts'
 import {
   type Access,
   propertyScope,
@@ -187,6 +188,15 @@ export async function setInTx(tx: Tx, access: Access, input: Input): Promise<Roo
       syncedAt: late ? now.toISOString() : null,
     },
   })
+  // Stage 2 brick 9: a vacant room cleaned with nothing since its last ready point is a quick turn.
+  if (!superseded && input.status === 'clean') {
+    await remadeQuickTurn(tx, access, {
+      hotel,
+      room: { id: room.id, number: room.number },
+      before: { status: room.status, at: room.at, by: room.by },
+      cleanedAt: occurredAt,
+    })
+  }
   const message =
     superseded && room.at
       ? `${room.number}'s status changed to ${room.status} by ${room.by ?? 'someone'} at ${clockAt(room.at, hotel.timeZone)} after your change at ${clockAt(occurredAt, hotel.timeZone)}. Kept as ${room.status}.`

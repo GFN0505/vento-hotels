@@ -1249,7 +1249,7 @@ for (const theme of ['light', 'dark'] as const) {
       await context.close()
     })
 
-    test("leakage: Pick a hotel, the owner's daily report and a hotel with no exceptions have no accessibility problems", async ({
+    test("leakage: Pick a hotel, the owner's daily report, an exception's notes panel and a hotel with no exceptions have no accessibility problems", async ({
       page,
     }, testInfo) => {
       test.setTimeout(120_000)
@@ -1263,6 +1263,11 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByRole('button', { name: /^Kora Victoria Island/ }).click()
       await page.getByRole('heading', { name: /^\d+ exceptions?$/ }).waitFor()
       await expectAccessible(page)
+      // Stage 2 brick 9: the quick turn's notes and review panel.
+      await page.getByRole('button', { name: /^Notes and review: Room 304 / }).click()
+      await page.getByRole('dialog', { name: 'Quick turn' }).getByText('No notes yet.').waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: 'Close' }).click()
       await page.getByLabel('Hotel', { exact: true }).selectOption({ label: 'Kora Abuja' })
       await page.getByText(/^No exceptions for /).waitFor()
       await expectAccessible(page)

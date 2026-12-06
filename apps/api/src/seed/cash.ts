@@ -31,6 +31,7 @@ import { posTerminals } from '../db/schema/finance.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import type { Access } from '../tenancy/access.ts'
 import { foliosAfternoon, foliosMorning, foliosToday, type Takings } from './folios.ts'
+import type { PendingFile } from './front-desk.ts'
 
 type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
 
@@ -40,6 +41,8 @@ export type CashSeedContext = {
   hotels: Record<'vi' | 'ikeja' | 'abuja' | 'ph', string>
   finance: Actor
   access: { chiamaka: Access; tunde: Access; ibrahim: Access }
+  // ID photos to write after the transaction (the Room 304 walk-in's, brick 9).
+  files: PendingFile[]
 }
 
 const TZ = 'Africa/Lagos'
@@ -180,6 +183,7 @@ export async function seedCash(tx: Tx, context: CashSeedContext): Promise<string
     businessDate: D,
     vi,
     access: { chiamaka, tunde },
+    files: context.files,
   }
   await setBusinessDate(tx, vi, before)
   const morning = await open(chiamaka, desk1, FLOAT_50K, at(before, '06:55'), null)

@@ -42,6 +42,7 @@ import {
 import { folios } from '../../db/schema/folios.ts'
 import { reservationChanges, reservations, stays } from '../../db/schema/reservations.ts'
 import { rooms } from '../../db/schema/rooms.ts'
+import { shortStayFacts } from '../../exceptions/quick-turn.ts'
 import {
   ensureFolio,
   guestNameOf,
@@ -274,8 +275,10 @@ async function checkOutInTx(
   access: Access,
   input: z.output<typeof checkOutInputSchema>,
   early: boolean,
+  // The seed's check-outs on earlier days; the clock otherwise.
+  at?: Date,
 ) {
-  const now = new Date()
+  const now = at ?? new Date()
   let money = await holdStay(tx, access, input.stayId)
   const { hotel } = money
   await requireNotClosing(tx, hotel)
@@ -456,6 +459,19 @@ async function checkOutInTx(
     byName: access.userName,
     deviceId: access.deviceId,
   })
+  // Stage 2 brick 9: a stay out within the group's quick-turn hours carries the facts.
+  const quickTurn = await shortStayFacts(
+    tx,
+    access.organizationId,
+    {
+      id: money.stay.id,
+      checkedInAt: money.stay.checkedInAt,
+      checkedInByName: money.stay.checkedInByName,
+      roomNumber: room?.number ?? '',
+      live: hotel.liveSince !== null,
+    },
+    now,
+  )
   await recordAuditMany(tx, access, [
     {
       action: 'stay.checked_out',
@@ -479,6 +495,7 @@ async function checkOutInTx(
           : null,
         durationSeconds: input.durationSeconds ?? null,
         liveProperty: hotel.liveSince !== null,
+        ...quickTurn,
       },
     },
   ])
@@ -499,6 +516,7 @@ export async function checkOut(
   db: MoneyDb,
   access: Access,
   raw: CheckOutInput & { early?: boolean },
+  options: { at?: Date } = {},
 ): Promise<CheckedOut> {
   requireMoney(access, 'stay.check_out', CHECK_OUT_ONLY)
   const input = checkOutInputSchema.parse(raw)
@@ -520,7 +538,7 @@ export async function checkOut(
     { key: input.idempotencyKey, kind: 'check_out', hash: hashOf(input) },
     async (tx) => {
       if (early) await lockHotelRatesShared(tx, where.propertyId)
-      return checkOutInTx(tx, access, input, true)
+      return checkOutInTx(tx, access, input, true, options.at)
     },
   )
   // A check-out saved before brick 12 has no invoice in its stored result.

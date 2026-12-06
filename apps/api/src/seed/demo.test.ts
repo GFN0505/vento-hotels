@@ -910,13 +910,25 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
         and direction = 'in' and reverses_id is null group by method, pos_terminal_id, reference
         having count(*) > 1`)
     expect(twice.rows).toEqual([])
-    // Room nights posted at check-out: only Mr Okeke's one and Mr Okonkwo's three (brick 12); every
-    // other night was posted by last night's audit, on its business date (brick 13).
+    // Room nights posted at check-out: Mr Okeke's one, Mr Okonkwo's three (brick 12) and the Room
+    // 304 walk-in's one (brick 9); every other night was posted by last night's audit (brick 13).
     const nights = await t.db.execute<{ n: number }>(sql`
       select (select count(*) from room_night_charges where organization_id = ${orgId})
         - (select coalesce(sum(nights_posted), 0) from night_audit_runs where organization_id = ${orgId})
         as n`)
-    expect(Number(nights.rows[0]?.n)).toBe(4)
+    expect(Number(nights.rows[0]?.n)).toBe(5)
+    // Room 304 out 2 h 50 min after check-in on D − 1: the owner's quick turn (owner-morning step 3).
+    const quick = await t.db.execute<{ words: string; by: string }>(sql`
+      select after->>'words' as words, actor_name as by from audit_events
+      where organization_id = ${orgId} and action = 'stay.checked_out'
+        and after->>'exception' = 'quick_turn'`)
+    expect(quick.rows).toEqual([
+      {
+        words:
+          'Room 304 checked out 2 h 50 min after check-in. Charged ₦120,000.00 (full night), taxes included. No refund.',
+        by: 'Chiamaka Eze',
+      },
+    ])
     // The void and the refund carry their exceptions.
     const exceptions = await t.db.execute<{ exception: string }>(sql`
       select after->>'exception' as exception from audit_events

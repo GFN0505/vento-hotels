@@ -509,6 +509,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
 
     // Cash drawers and cashier shifts (stage-1-cashier-shifts.md).
     const onTheDesk = await seedCash(tx, {
+      files,
       organizationId,
       businessDate,
       hotels: hotelIds,

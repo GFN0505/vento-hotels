@@ -260,6 +260,13 @@
       "when": 1796544716947,
       "tag": "0036_work_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796555790115,
+      "tag": "0037_quick_turns",
+      "breakpoints": true
     }
   ]
 }

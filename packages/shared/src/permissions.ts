@@ -108,6 +108,8 @@ export const PERMISSIONS = {
   'fx.enter': { label: 'Enter FX rates' },
   'payroll.approve': { label: 'Approve payroll run' },
   'leakage.view': { label: "View owner's daily report and leakage alerts" },
+  // Stage 2 brick 9: notes on any exception (one may ask the hotel's GM), Mark reviewed, Reopen.
+  'exception.review': { label: 'Add notes to exceptions and mark them reviewed' },
 } as const satisfies Record<string, PermissionDefinition>
 
 export type Permission = keyof typeof PERMISSIONS
@@ -184,7 +186,10 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
       'pos.reopen_bill',
     ],
   },
-  { label: 'Back office', permissions: ['fx.enter', 'payroll.approve', 'leakage.view'] },
+  {
+    label: 'Back office',
+    permissions: ['fx.enter', 'payroll.approve', 'leakage.view', 'exception.review'],
+  },
 ]
 export const PERMISSION_KEYS = Object.keys(PERMISSIONS) as Permission[]
 
@@ -299,6 +304,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'pos.discount': upTo('50'),
     'pos.reopen_bill': yes,
     'leakage.view': yes,
+    'exception.review': yes,
   },
   revenue_manager: {
     'reservation.manage': yes,
@@ -355,6 +361,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'night_audit.run': yes,
     'payroll.approve': yes,
     'leakage.view': yes,
+    'exception.review': yes,
   },
   cashier: {
     'pos.post_to_room': yes,

@@ -8,6 +8,7 @@ import { calendarDateSchema } from '../dates.ts'
 import { idSchema } from '../ids.ts'
 import { amountSchema, currencySchema } from '../money.ts'
 import { EXCEPTION_TYPES } from '../owner-report.ts'
+import { followUpSummarySchema } from './exceptions.ts'
 
 export const ownerReportInputSchema = z.object({
   propertyId: idSchema,
@@ -50,8 +51,9 @@ export const exceptionItemSchema = z.object({
   // When it was recorded (ISO); null for state-derived lines.
   at: z.string().nullable(),
   reservationId: idSchema.nullable(),
-  // Unmatched payments and match lines open Cash › Matching.
-  opens: z.enum(['reservation', 'matching']).nullable(),
+  // Unmatched payments and match lines open Cash › Matching; a re-made room (quick turn) opens the
+  // housekeeping board.
+  opens: z.enum(['reservation', 'matching', 'room']).nullable(),
 })
 export type ExceptionItem = z.infer<typeof exceptionItemSchema>
 
@@ -80,6 +82,8 @@ export const ownerReportSchema = z.object({
   figures: ownerReportFiguresSchema.nullable(),
   groups: z.array(exceptionGroupSchema),
   exceptions: z.number().int(),
+  // Stage 2 brick 9: notes and Mark reviewed on the exceptions above, one per exception with any.
+  followUps: z.array(followUpSummarySchema),
 })
 export type OwnerReport = z.infer<typeof ownerReportSchema>
 

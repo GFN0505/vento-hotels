@@ -21,6 +21,13 @@ import * as devices from './devices/service.ts'
 import { BACKGROUND_PROCEDURES, guardDeviceSession } from './devices/session-guard.ts'
 import { invoiceLink, statementLink } from './documents/city-ledger-links.ts'
 import { printRegistrationCard } from './documents/service.ts'
+import {
+  addExceptionNote,
+  markExceptionReviewed,
+  readFollowUp,
+  reopenException,
+} from './exceptions/follow-up.ts'
+import { getGroupSettings, setGroupSettings } from './exceptions/settings.ts'
 import * as bankAccounts from './finance/bank-accounts.ts'
 import * as fx from './finance/fx-rates.ts'
 import * as paymentMethods from './finance/payment-methods.ts'
@@ -806,6 +813,28 @@ export const router = base.router({
   ownerReport: {
     get: inOrganization.ownerReport.get.handler(({ context, input }) =>
       readOwnerReport(context.db, context.access, input),
+    ),
+  },
+  exceptions: {
+    followUp: inOrganization.exceptions.followUp.handler(({ context, input }) =>
+      readFollowUp(context.db, context.access, input),
+    ),
+    addNote: inOrganization.exceptions.addNote.handler(({ context, input }) =>
+      addExceptionNote(context.db, context.access, input),
+    ),
+    markReviewed: inOrganization.exceptions.markReviewed.handler(({ context, input }) =>
+      markExceptionReviewed(context.db, context.access, input),
+    ),
+    reopen: inOrganization.exceptions.reopen.handler(({ context, input }) =>
+      reopenException(context.db, context.access, input),
+    ),
+  },
+  groupSettings: {
+    get: inOrganization.groupSettings.get.handler(({ context }) =>
+      getGroupSettings(context.db, context.access),
+    ),
+    set: inOrganization.groupSettings.set.handler(({ context, input }) =>
+      setGroupSettings(context.db, context.access, input),
     ),
   },
   home: {
