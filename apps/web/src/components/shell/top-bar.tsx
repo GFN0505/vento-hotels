@@ -1,6 +1,6 @@
 // Top bar from the designs (Shell components · Top bar): property switcher, business date, connection
-// status, the approvals bell and the account menu. Search (⌘K) and offline sync arrive with their
-// bricks.
+// status (a link to the sync queue, with its count), the approvals bell and the account menu.
+// Search (⌘K) arrives with its brick.
 
 import { calendarDateIn } from '@vento/shared'
 import { ChevronDown, Lock, Menu } from 'lucide-react'
@@ -10,10 +10,10 @@ import { cn } from '@/lib/cn'
 import { lockDevice } from '@/lib/device-session'
 import { useMe } from '@/lib/me'
 import { ALL_HOTELS } from '@/lib/scope'
-import { useOnline } from '@/offline/connection'
 import { AccountMenu } from './account-menu'
 import { useGroupWidePage } from './page-kind'
 import { useProperty } from './property-context'
+import { SyncChip } from './sync-chip'
 
 function formatDate(date: string): string {
   return new Intl.DateTimeFormat('en-GB', {
@@ -31,7 +31,6 @@ export function TopBar({ user, onOpenMenu }: TopBarProps) {
   const { current: hotel, allHotels } = useProperty()
   // With "All hotels" chosen there's no single business date to show.
   const current = allHotels ? undefined : hotel
-  const online = useOnline()
 
   // The business date only moves at night audit, so after midnight it can differ from today.
   const today = current ? calendarDateIn(current.timeZone) : undefined
@@ -69,13 +68,7 @@ export function TopBar({ user, onOpenMenu }: TopBarProps) {
         // Holds the chip's place while the hotels load, so the bar doesn't shift when it arrives.
         <span aria-hidden="true" className="h-[22px] w-40 shrink-0 max-sm:hidden" />
       ) : null}
-      <span className="inline-flex shrink-0 items-center gap-1.5 text-sm text-text-3">
-        <span
-          className={cn('size-2 rounded-full', online ? 'bg-em-dot' : 'bg-am-dot')}
-          aria-hidden="true"
-        />
-        <span className="sr-only md:not-sr-only">{online ? 'Online' : 'Offline'}</span>
-      </span>
+      <SyncChip />
       <ApprovalsBell />
       {me.data?.device ? (
         <Button

@@ -1,6 +1,6 @@
 // Every page the app has, scanned for accessibility problems in light and dark mode, on desktop and
 // phone (docs/UX-STANDARD.md, section 5). New pages get a line here when they're built.
-import { test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { openImport, roomsFile } from './data-import-files'
 import {
   buildRooms,
@@ -14,6 +14,7 @@ import {
   signUpOwnerWithGroup,
   switchToDarkMode,
 } from './support'
+import { addToOutbox, readOutbox, refusedCheckIn } from './sync-queue-support'
 
 // Each test seeds or signs up its own group, so they're independent: run as separate tests, CI's
 // shards spread this long file instead of giving it all to one shard.
@@ -609,6 +610,46 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
+    test('the sync queue: empty, a change that needs you and the discard confirm have no accessibility problems', async ({
+      page,
+      context,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(`a11y-sync-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
+      await signIn(page, `grace@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/sync')
+      await page.getByText('Everything is synced').waitFor()
+      await expectAccessible(page)
+      // A mark made offline gives the member and hotel for a refused check-in on this device.
+      await page.goto('/housekeeping')
+      await page.getByRole('heading', { name: 'Floor 5' }).waitFor()
+      await context.setOffline(true)
+      await page.getByRole('button', { name: /^Room 1102, / }).click()
+      await page
+        .getByRole('dialog', { name: 'Room 1102' })
+        .getByRole('button', { name: 'Mark clean' })
+        .click()
+      await expect.poll(async () => (await readOutbox(page)).length).toBe(1)
+      const [mark] = (await readOutbox(page)) as {
+        memberId: string
+        input: { propertyId: string }
+      }[]
+      if (!mark) throw new Error('The mark should be waiting on the device.')
+      // Back online the mark syncs and the outbox is saved again: add the refused check-in only
+      // after that, so the save doesn't overwrite it.
+      await context.setOffline(false)
+      await expect.poll(async () => (await readOutbox(page)).length, { timeout: 40_000 }).toBe(0)
+      await addToOutbox(page, [refusedCheckIn(mark.memberId, mark.input.propertyId)])
+      await page.goto('/sync')
+      await page.getByRole('listitem', { name: 'Daniel Mensah checked in to 502' }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: 'Discard…' }).click()
+      await page.getByRole('dialog', { name: /^Discard Daniel Mensah/ }).waitFor()
+      await expectAccessible(page)
+    })
+
     test('housekeeping: Inspections empty and with rooms, a room with a failed item and its note, and a room sent back on My rooms have no accessibility problems', async ({
       page,
     }, testInfo) => {
@@ -628,6 +669,8 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByRole('button', { name: 'Start 502' }).click()
       await page.getByRole('button', { name: 'Done 502' }).click()
       await page.getByText(/^1 of 8 done/).waitFor()
+      // Done goes through the outbox: let it reach Vento before she signs out.
+      await expect.poll(async () => (await readOutbox(page)).length, { timeout: 40_000 }).toBe(0)
       await page.context().clearCookies()
       await signIn(page, `grace@${domain}`, 'Demo-pass-42!')
       await page.getByRole('heading', { name: /^Good/ }).waitFor()
