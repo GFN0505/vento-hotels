@@ -1415,7 +1415,10 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
       await page.keyboard.press('Escape')
       await page.getByRole('tab', { name: /^Needs action/ }).click()
-      await page.getByText(/Room 406 · shown vacant, found used at/).first().waitFor()
+      await page
+        .getByText(/Room 406 · shown vacant, found used at/)
+        .first()
+        .waitFor()
       await expectAccessible(page)
     })
 
