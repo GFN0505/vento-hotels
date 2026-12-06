@@ -27,6 +27,7 @@ CREATE TABLE "lost_items" (
 	"kept_until" date NOT NULL,
 	"device_id" uuid,
 	"idempotency_key" uuid NOT NULL,
+	"request_hash" text NOT NULL,
 	"photo_key" text,
 	"photo_content_type" text,
 	"photo_bytes" integer,
@@ -63,8 +64,10 @@ ALTER TABLE "lost_items" ADD CONSTRAINT "lost_items_closed_by_member_id_members_
 ALTER TABLE "lost_items" ADD CONSTRAINT "lost_items_property_fk" FOREIGN KEY ("organization_id","property_id") REFERENCES "public"."properties"("organization_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "lost_items" ADD CONSTRAINT "lost_items_room_fk" FOREIGN KEY ("property_id","room_id") REFERENCES "public"."rooms"("property_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "lost_items" ADD CONSTRAINT "lost_items_stay_fk" FOREIGN KEY ("property_id","stay_id") REFERENCES "public"."stays"("property_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "lost_item_counters_organization_id_index" ON "lost_item_counters" USING btree ("organization_id");--> statement-breakpoint
 CREATE INDEX "lost_items_organization_id_index" ON "lost_items" USING btree ("organization_id");--> statement-breakpoint
 CREATE INDEX "lost_items_organization_id_property_id_status_index" ON "lost_items" USING btree ("organization_id","property_id","status");--> statement-breakpoint
 CREATE INDEX "lost_items_room_id_index" ON "lost_items" USING btree ("room_id");--> statement-breakpoint
 CREATE INDEX "lost_items_stay_id_index" ON "lost_items" USING btree ("stay_id");--> statement-breakpoint
+CREATE INDEX "lost_items_property_id_found_business_date_room_id_index" ON "lost_items" USING btree ("property_id","found_business_date","room_id");--> statement-breakpoint
 ALTER TABLE "group_settings" ADD CONSTRAINT "group_settings_lost_item_retention_days" CHECK ("group_settings"."lost_item_retention_days" between 30 and 365);

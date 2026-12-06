@@ -45,6 +45,7 @@ export const lostItemCounters = pgTable(
       columns: [t.organizationId, t.propertyId],
       foreignColumns: [properties.organizationId, properties.id],
     }).onDelete('restrict'),
+    index().on(t.organizationId),
   ],
 )
 
@@ -79,6 +80,8 @@ export const lostItems = pgTable(
     keptUntil: calendarDate().notNull(),
     deviceId: uuid().references(() => devices.id, { onDelete: 'set null' }),
     idempotencyKey: uuid().notNull(),
+    // A hash of what the device asked for: a resend with the same key must ask for the same item.
+    requestHash: text().notNull(),
     // One photo, in the private bucket; its metadata stripped.
     photoKey: text(),
     photoContentType: text(),
@@ -124,6 +127,8 @@ export const lostItems = pgTable(
     index().on(t.organizationId, t.propertyId, t.status),
     index().on(t.roomId),
     index().on(t.stayId),
+    // The room page's card: a room's items on the business date.
+    index().on(t.propertyId, t.foundBusinessDate, t.roomId),
     check('lost_items_number', sql`${t.number} > 0`),
     check(
       'lost_items_where',

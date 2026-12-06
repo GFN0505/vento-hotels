@@ -3,7 +3,7 @@
 import { DEFAULT_MATRIX, PERMISSION_KEYS } from '@vento/shared'
 import { describe, expect, it } from 'vitest'
 import type { Access } from '../tenancy/access.ts'
-import { requireLog, requireManage } from './context.ts'
+import { requireLog, requireManage, requirePersonal } from './context.ts'
 
 const supervisor = (deviceId: string | null): Access => ({
   organizationId: 'org',
@@ -28,5 +28,8 @@ describe('lost and found access', () => {
     expect(() => requireLog(supervisor('device'))).not.toThrow()
     expect(() => requireManage(supervisor(null))).not.toThrow()
     expect(() => requireManage(supervisor('device'))).toThrow(/own sign-in/)
+    // An ID document's photo, too.
+    expect(() => requirePersonal(supervisor('device'))).toThrow(/own sign-in/)
+    expect(() => requirePersonal(supervisor(null))).not.toThrow()
   })
 })

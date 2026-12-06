@@ -126,27 +126,32 @@ export async function listLostItems(
 
 // --- Detail -----------------------------------------------------------------------------------------
 
-// One line of the history, in plain words.
-export function historyText(event: { action: string; after: unknown }): string | null {
+// One line of the history, in plain words. People who don't manage items see what happened, not
+// the notes (who it went to, how they proved it, what the guest said).
+export function historyText(event: { action: string; after: unknown }, full = true): string | null {
   const after = (event.after ?? {}) as Record<string, string | boolean | null | undefined>
   const text = (key: string) => String(after[key] ?? '')
+  const disposal =
+    LOST_ITEM_DISPOSAL_LABELS[after.disposal === 'destroyed' ? 'destroyed' : 'disposed']
   switch (event.action) {
     case 'lost_item.logged':
       return after.idDocuments ? 'Logged · ID documents' : 'Logged'
     case 'lost_item.contacted':
-      return `Guest contacted: ${text('contactNote')}`
+      return full ? `Guest contacted: ${text('contactNote')}` : 'Guest contacted'
     case 'lost_item.moved':
       return `Moved to ${text('storage')}`
     case 'lost_item.returned':
-      return `Returned to ${text('returnedTo')}: ${text('closeNote')}`
+      return full ? `Returned to ${text('returnedTo')}: ${text('closeNote')}` : 'Returned'
     case 'lost_item.disposed':
-      return `${LOST_ITEM_DISPOSAL_LABELS[after.disposal === 'destroyed' ? 'destroyed' : 'disposed']}: ${text('closeNote')}${after.photoDeleted ? ' · photo deleted' : ''}`
+      return full
+        ? `${disposal}: ${text('closeNote')}${after.photoDeleted ? ' · photo deleted' : ''}`
+        : disposal
     default:
       return null
   }
 }
 
-async function historyOf(db: Reader, access: Access, id: string) {
+async function historyOf(db: Reader, access: Access, id: string, full: boolean) {
   const events = await db
     .select({
       action: auditEvents.action,
@@ -164,7 +169,7 @@ async function historyOf(db: Reader, access: Access, id: string) {
     )
     .orderBy(asc(auditEvents.createdAt))
   return events.flatMap((event) => {
-    const text = historyText(event)
+    const text = historyText(event, full)
     return text
       ? [{ at: event.createdAt.toISOString(), byName: event.actorName ?? 'Vento', text }]
       : []
@@ -214,7 +219,7 @@ export async function lostItemDetail(
   const managing = canManage(access)
   // One after another: inside a write's transaction these share one connection.
   const stay = managing && row.stayId ? await stayOf(db, scope, row.stayId) : null
-  const history = await historyOf(db, access, row.id)
+  const history = await historyOf(db, access, row.id, managing)
   const card = cardOf({ ...row, roomNumber: room?.number ?? null })
   const own = row.foundByMemberId === access.memberId
   const manage = managing && !access.deviceId
@@ -222,17 +227,23 @@ export async function lostItemDetail(
     ...card,
     propertyId: row.propertyId,
     businessDate: hotel.businessDate,
-    contactNote: row.contactNote,
-    returnedTo: row.returnedTo,
-    closeNote: row.closeNote,
-    closedByName: row.closedByName,
+    // Only people who manage items read the notes and names: an attendant sees the item and its
+    // status, never who it went to or what the guest said.
+    contactNote: managing ? row.contactNote : null,
+    returnedTo: managing ? row.returnedTo : null,
+    closeNote: managing ? row.closeNote : null,
+    closedByName: managing ? row.closedByName : null,
     stay,
     history,
     can: {
       manage,
       dispose: manage && !own ? [...disposalsFor(row, hotel.businessDate)] : [],
       own,
-      photo: card.hasPhoto && (managing || (own && canLog(access))),
+      // An ID document's photo needs a personal sign-in.
+      photo:
+        card.hasPhoto &&
+        (managing || (own && canLog(access))) &&
+        !(row.idDocuments && access.deviceId),
     },
   }
 }

@@ -49,6 +49,11 @@ const JPEG = Buffer.from([
   0xd9,
 ]).toString('base64')
 
+// The same picture with other scan bytes: a second photo, to tell the two apart in storage.
+const JPEG_2 = Buffer.from(
+  Buffer.from(JPEG, 'base64').map((b, i, all) => (i === all.length - 3 ? 0x33 : b)),
+).toString('base64')
+
 describe.skipIf(!url)('lost and found', () => {
   const t = createTestApp(url ?? '')
   afterAll(() => t.close())
@@ -128,6 +133,8 @@ describe.skipIf(!url)('lost and found', () => {
       idempotencyKey: key,
       place: undefined,
       roomId: guest.room.id,
+      description: 'Silver wristwatch, bedside drawer',
+      photo: { contentType: 'image/jpeg', data: JPEG },
     })
     expect(again.data).toMatchObject({ id: first.data.id, number: 'LF-0001' })
     // The same key for another room is refused.
@@ -418,5 +425,169 @@ describe.skipIf(!url)('lost and found', () => {
     const off = await log(blessing)
     expect(off.data.data?.code).toBe('FEATURE_OFF')
     await switchFeature(t.db, k.orgId, { feature: 'housekeeping', to: 'on', reason: 'L&F on' })
+  })
+
+  it('links the stay that was in the room when it was found, after a turnover', async () => {
+    const earlier = await inHouse(t, k, await fresh(), 4)
+    const hour = 3600_000
+    await t.db
+      .update(stays)
+      .set({
+        status: 'checked_out',
+        checkedInAt: new Date(Date.now() - 48 * hour),
+        checkedOutAt: new Date(Date.now() - 5 * hour),
+        checkedOutByName: 'Chiamaka Eze',
+        checkedOutBusinessDate: day,
+      })
+      .where(eq(stays.id, earlier.stay.id))
+    // The next guest in the same room since an hour ago.
+    const later = await inHouse(t, k, await fresh(), 5)
+    await t.db
+      .update(stays)
+      .set({ roomId: earlier.room.id, checkedInAt: new Date(Date.now() - hour) })
+      .where(eq(stays.id, later.stay.id))
+    const room = { place: undefined, roomId: earlier.room.id }
+    // Found while the first guest was still in (logged on the phone, sent later).
+    const during = await log(blessing, {
+      ...room,
+      occurredAt: new Date(Date.now() - 6 * hour).toISOString(),
+    })
+    expect((await rowOf(during.data.id)).stayId).toBe(earlier.stay.id)
+    // Found between the two: the one who had just left.
+    const between = await log(blessing, {
+      ...room,
+      occurredAt: new Date(Date.now() - 2 * hour).toISOString(),
+    })
+    expect((await rowOf(between.data.id)).stayId).toBe(earlier.stay.id)
+    // Found now: the guest in the room now.
+    const now = await log(blessing, room)
+    expect((await rowOf(now.data.id)).stayId).toBe(later.stay.id)
+  })
+
+  it('shows an attendant no guest, notes or names, only what happened', async () => {
+    const guest = await inHouse(t, k, await fresh(), 1)
+    const item = await log(blessing, {
+      place: undefined,
+      roomId: guest.room.id,
+      description: 'Reading glasses',
+    })
+    await act(grace, 'contacted', { id: item.data.id, note: 'Guest Ada Obi called on 0803' })
+    await act(k.frontDesk, 'return', {
+      id: item.data.id,
+      returnedTo: 'Ada Obi',
+      note: 'Showed her passport',
+    })
+    const seen = await get(blessing, item.data.id)
+    expect(seen.data).toMatchObject({
+      stay: null,
+      contactNote: null,
+      returnedTo: null,
+      closeNote: null,
+      closedByName: null,
+    })
+    expect(seen.data.history.map((h) => h.text)).toEqual(['Logged', 'Guest contacted', 'Returned'])
+    expect(JSON.stringify(seen.data)).not.toMatch(/Ada Obi|0803|passport/)
+    const managed = await get(grace, item.data.id)
+    expect(managed.data.returnedTo).toBe('Ada Obi')
+  })
+
+  it('records every look at an ID document’s photo', async () => {
+    const passport = await log(blessing, {
+      description: 'ID card',
+      idDocuments: true,
+      photo: { contentType: 'image/jpeg', data: JPEG },
+    })
+    const seen = await rpc(t, grace.cookie, 'lostItems/photo', { id: passport.data.id })
+    expect(seen.status).toBe(200)
+    const [event] = await auditFor(t, k.orgId, 'lost_item.photo_viewed', passport.data.id)
+    expect(event).toMatchObject({
+      actorName: 'Grace Akpan',
+      after: { number: passport.data.number },
+    })
+    // Another item's photo isn't an ID document: no event.
+    const bag = await log(blessing, { photo: { contentType: 'image/jpeg', data: JPEG } })
+    await rpc(t, grace.cookie, 'lostItems/photo', { id: bag.data.id })
+    expect(await auditFor(t, k.orgId, 'lost_item.photo_viewed', bag.data.id)).toHaveLength(0)
+  })
+
+  it('refuses the same key for anything else, never overwrites the first photo, and replays after a move', async () => {
+    const key = newId()
+    const first = await log(blessing, {
+      idempotencyKey: key,
+      description: 'Silk scarf',
+      photo: { contentType: 'image/jpeg', data: JPEG },
+    })
+    const stored = (await rowOf(first.data.id)).photoKey ?? ''
+    const original = t.privateStorage.files.get(stored)
+    // The same request with other photo bytes: the first item, and its photo untouched.
+    const twin = await log(blessing, {
+      idempotencyKey: key,
+      description: 'Silk scarf',
+      photo: { contentType: 'image/jpeg', data: JPEG_2 },
+    })
+    expect(twin.data.id).toBe(first.data.id)
+    expect(t.privateStorage.files.get(stored)).toEqual(original)
+    for (const patch of [
+      { description: 'Wool scarf' },
+      { storage: 'Safe' },
+      { idDocuments: true },
+      { place: 'Pool' },
+    ]) {
+      const other = await log(blessing, {
+        idempotencyKey: key,
+        description: 'Silk scarf',
+        photo: { contentType: 'image/jpeg', data: JPEG },
+        ...patch,
+      })
+      expect(other.data.data?.code).toBe('IDEMPOTENCY_CONFLICT')
+    }
+    const noPhoto = await log(blessing, { idempotencyKey: key, description: 'Silk scarf' })
+    expect(noPhoto.data.data?.code).toBe('IDEMPOTENCY_CONFLICT')
+    // Moved since: the outbox's resend still finds it.
+    await act(grace, 'move', { id: first.data.id, storage: 'Safe' })
+    const resent = await log(blessing, {
+      idempotencyKey: key,
+      description: 'Silk scarf',
+      photo: { contentType: 'image/jpeg', data: JPEG },
+    })
+    expect(resent.data.id).toBe(first.data.id)
+    // The key is already an item's at Victoria Island; at Ikeja it is refused, not a server error.
+    const ikeja = await rpc<LoggedLostItem>(t, ikejaAttendant.cookie, 'lostItems/log', {
+      idempotencyKey: key,
+      propertyId: k.ikeja.id,
+      place: 'Lobby',
+      description: 'Silk scarf',
+      storage: 'Housekeeping office',
+      occurredAt: new Date().toISOString(),
+    })
+    expect(ikeja.status).toBe(409)
+    expect(ikeja.data.data?.code).toBe('IDEMPOTENCY_CONFLICT')
+  })
+
+  it('returns or destroys an ID document even when deleting its photo fails, and logs it', async () => {
+    const licence = await log(blessing, {
+      description: 'Driver’s licence',
+      idDocuments: true,
+      photo: { contentType: 'image/jpeg', data: JPEG },
+    })
+    const key = (await rowOf(licence.data.id)).photoKey ?? ''
+    const storage = t.privateStorage
+    const remove = storage.delete.bind(storage)
+    storage.delete = async () => {
+      throw new Error('storage down')
+    }
+    try {
+      const destroyed = await act(grace, 'dispose', {
+        id: licence.data.id,
+        how: 'destroyed',
+        note: 'Shredded with Tunde present',
+      })
+      expect(destroyed.status).toBe(200)
+    } finally {
+      storage.delete = remove
+    }
+    expect(await rowOf(licence.data.id)).toMatchObject({ status: 'disposed', photoKey: null })
+    // Left in the private bucket, named by no row (logged, not retried).
+    expect(storage.files.has(key)).toBe(true)
   })
 })

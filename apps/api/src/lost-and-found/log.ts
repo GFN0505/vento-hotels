@@ -1,10 +1,14 @@
 // lostItems.log (spec: docs/specs/stage-2-lost-and-found.md, rules 1–4): a found item logged from the
 // phone's outbox (online too, plan ⚑ 7) or the office. Idempotent on the device's key: a resend
-// returns the first item. The photo is checked from its bytes, stripped of metadata and stored in
-// the private bucket before the transaction (the work order pipeline; the key is made of ids, so a
-// resend writes the same object). The LF number comes from the hotel's counter under its row lock;
-// found in a room, the item is linked to the guest in it, else the last stay to leave it within 3
-// days; kept until is the found date plus the group's retention days.
+// returns the first item, and the same key with anything else is refused (IDEMPOTENCY_CONFLICT,
+// compared by a hash of the request, so a later Move doesn't make a resend look different). The
+// photo is checked from its bytes first, then everything runs under the key's advisory lock: the
+// replay, the hotel and room checks, the photo stored in the private bucket (the work order
+// pipeline), the LF number from the hotel's counter and the insert, so a racing twin never
+// overwrites the first one's photo. Found in a room, the item is linked to the stay that was in it
+// when it was found, else the last to leave it within 3 days before; kept until is the found date
+// plus the group's retention days.
+import { createHash } from 'node:crypto'
 import { ORPCError } from '@orpc/server'
 import {
   calendarDateIn,
@@ -19,7 +23,7 @@ import {
   lostItemNumber,
   WORK_ORDER_PHOTO_TOO_LARGE,
 } from '@vento/shared'
-import { and, desc, eq, gte, sql } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { isUniqueViolation, violatedConstraint } from '../db/errors.ts'
@@ -27,12 +31,7 @@ import { lostItemCounters, lostItems } from '../db/schema/lost-and-found.ts'
 import { stays } from '../db/schema/reservations.ts'
 import { rooms } from '../db/schema/rooms.ts'
 import type { StorageProvider } from '../providers/storage.ts'
-import {
-  holdBookingHotel,
-  loadBookingHotel,
-  type Reader,
-  type Tx,
-} from '../reservations/context.ts'
+import { holdBookingHotel, type Reader, type Tx } from '../reservations/context.ts'
 import { inspectImage } from '../storage/image.ts'
 import { stripJpegMetadata } from '../storage/jpeg-strip.ts'
 import { type Access, scopeToProperties } from '../tenancy/access.ts'
@@ -76,13 +75,26 @@ export function checkItemPhoto(bytes: Uint8Array): { type: string; bytes: Uint8A
   return { type: image.type, bytes: clean }
 }
 
+// What the device asked for, as a hash: a resend with the same key must ask for the same item.
+export function lostItemRequestHash(ask: Ask): string {
+  const fields = {
+    propertyId: ask.propertyId,
+    roomId: ask.roomId ?? null,
+    place: ask.place ?? null,
+    description: ask.description,
+    storage: ask.storage,
+    idDocuments: ask.idDocuments,
+    photo: Boolean(ask.photo),
+  }
+  return createHash('sha256').update(JSON.stringify(fields)).digest('hex')
+}
+
 async function replay(db: Reader, access: Access, ask: Ask): Promise<LoggedLostItem | null> {
   const [row] = await db
     .select({
       id: lostItems.id,
       number: lostItems.number,
-      propertyId: lostItems.propertyId,
-      roomId: lostItems.roomId,
+      requestHash: lostItems.requestHash,
       roomNumber: rooms.number,
       place: lostItems.place,
       description: lostItems.description,
@@ -97,7 +109,7 @@ async function replay(db: Reader, access: Access, ask: Ask): Promise<LoggedLostI
       ),
     )
   if (!row) return null
-  if (row.propertyId !== ask.propertyId || row.roomId !== (ask.roomId ?? null)) throw keyUsed()
+  if (row.requestHash !== lostItemRequestHash(ask)) throw keyUsed()
   return {
     id: row.id,
     number: lostItemNumber(row.number),
@@ -123,20 +135,28 @@ async function readRoom(db: Reader, scope: Scope, roomId: string) {
   return room
 }
 
-// The stay the item came from (rule 2): the guest in the room, else the last to leave it within
-// three days of when it was found.
+// The stay the item came from (rule 2): the one in the room when it was found (checked in by then,
+// not checked out before), else the last to leave it within three days before.
 async function stayFor(tx: Tx, scope: Scope, roomId: string, foundAt: Date) {
   const inRoom = and(
     eq(stays.organizationId, scope.organizationId),
     eq(stays.propertyId, scope.propertyId),
     eq(stays.roomId, roomId),
+    inArray(stays.status, ['checked_in', 'checked_out']),
   )
-  const [now] = await tx
+  const [then] = await tx
     .select({ id: stays.id })
     .from(stays)
-    .where(and(inRoom, eq(stays.status, 'checked_in')))
+    .where(
+      and(
+        inRoom,
+        lte(stays.checkedInAt, foundAt),
+        or(isNull(stays.checkedOutAt), gte(stays.checkedOutAt, foundAt)),
+      ),
+    )
+    .orderBy(desc(stays.checkedInAt))
     .limit(1)
-  if (now) return now.id
+  if (then) return then.id
   const [left] = await tx
     .select({ id: stays.id })
     .from(stays)
@@ -145,6 +165,7 @@ async function stayFor(tx: Tx, scope: Scope, roomId: string, foundAt: Date) {
         inRoom,
         eq(stays.status, 'checked_out'),
         gte(stays.checkedOutAt, new Date(foundAt.getTime() - STAY_MS)),
+        lte(stays.checkedOutAt, foundAt),
       ),
     )
     .orderBy(desc(stays.checkedOutAt))
@@ -165,13 +186,15 @@ async function takeNumber(tx: Tx, scope: Scope): Promise<number> {
   return (row?.next ?? 2) - 1
 }
 
-type Photo = { key: string; type: string; bytes: number }
+type Checked = { type: string; bytes: Uint8Array }
 
 async function logInTx(
   tx: Tx,
+  deps: Deps,
   access: Access,
   ask: Ask,
-  photo: Photo | null,
+  checked: Checked | null,
+  onStored: (key: string) => void,
 ): Promise<LoggedLostItem> {
   // Two sends of one key wait for each other, so the second finds the first one's item.
   await tx.execute(
@@ -182,6 +205,16 @@ async function logInTx(
   const hotel = await holdBookingHotel(tx, access, ask.propertyId)
   const scope = { organizationId: access.organizationId, propertyId: hotel.id }
   const room = ask.roomId ? await readRoom(tx, scope, ask.roomId) : null
+  // Stored only now, under the key's lock and after every check: a refused item leaves no file.
+  let photo: { key: string; type: string; bytes: number } | null = null
+  if (checked) {
+    if (!deps.privateStorage) throw storageOff()
+    // Ids only: no room, name or date in the key.
+    const key = `lost-items/${access.organizationId}/${hotel.id}/${ask.idempotencyKey}.jpg`
+    await deps.privateStorage.put(key, checked.bytes, checked.type)
+    onStored(key)
+    photo = { key, type: checked.type, bytes: checked.bytes.byteLength }
+  }
   const now = new Date()
   const sent = new Date(ask.occurredAt)
   const foundAt =
@@ -210,6 +243,7 @@ async function logInTx(
       keptUntil,
       deviceId: access.deviceId,
       idempotencyKey: ask.idempotencyKey,
+      requestHash: lostItemRequestHash(ask),
       photoKey: photo?.key ?? null,
       photoContentType: photo?.type ?? null,
       photoBytes: photo?.bytes ?? null,
@@ -257,33 +291,28 @@ export async function logLostItem(
 ): Promise<LoggedLostItem> {
   requireLog(access)
   const ask = logLostItemInputSchema.parse(input)
-  const replayed = await replay(deps.db, access, ask)
-  if (replayed) return replayed
-  // Checked before the photo is stored, so a refused item leaves no file behind.
-  const hotel = await loadBookingHotel(deps.db, access, ask.propertyId)
-  const scope = { organizationId: access.organizationId, propertyId: hotel.id }
-  if (ask.roomId) await readRoom(deps.db, scope, ask.roomId)
-  let photo: Photo | null = null
-  if (ask.photo) {
-    if (!deps.privateStorage) throw storageOff()
-    const checked = checkItemPhoto(Buffer.from(ask.photo.data, 'base64'))
-    // Ids only: no room, name or date in the key.
-    const key = `lost-items/${access.organizationId}/${hotel.id}/${ask.idempotencyKey}.jpg`
-    await deps.privateStorage.put(key, checked.bytes, checked.type)
-    photo = { key, type: checked.type, bytes: checked.bytes.byteLength }
-  }
+  if (ask.photo && !deps.privateStorage) throw storageOff()
+  // The bytes are checked before anything is locked or stored.
+  const checked = ask.photo ? checkItemPhoto(Buffer.from(ask.photo.data, 'base64')) : null
+  let stored: string | null = null
   try {
-    return await deps.db.transaction((tx) => logInTx(tx, access, ask, photo))
+    return await deps.db.transaction((tx) =>
+      logInTx(tx, deps, access, ask, checked, (key) => {
+        stored = key
+      }),
+    )
   } catch (error) {
-    // The same key sent twice at once: the first one's answer (its photo is this key's object).
+    // The item wasn't saved: its photo goes too (its key names this hotel and this key only).
+    const orphan: string | null = stored
+    if (orphan && deps.privateStorage) {
+      await deps.privateStorage.delete(orphan).catch(() => undefined)
+    }
+    // The key is already an item's at a hotel the replay can't see (another hotel of the group):
+    // the device reused it, not a fault of ours.
     if (isUniqueViolation(error) && violatedConstraint(error) === KEY_CONSTRAINT) {
       const again = await replay(deps.db, access, ask)
       if (again) return again
-    }
-    // Nothing names the photo now: delete it, unless an item with this key holds it after all.
-    if (photo && deps.privateStorage) {
-      const kept = await replay(deps.db, access, ask).then(Boolean, () => true)
-      if (!kept) await deps.privateStorage.delete(photo.key).catch(() => undefined)
+      throw keyUsed()
     }
     throw error
   }

@@ -36,10 +36,8 @@ export function requireRead(access: Access): void {
   }
 }
 
-// Managing an item: the permission and a personal sign-in (never a shared device's PIN session).
-export function requireManage(access: Access): void {
-  requireFeature(access, 'housekeeping')
-  requirePermission(access, 'lost_found.manage', MANAGE_ONLY)
+// A personal sign-in, never a shared device's PIN session.
+export function requirePersonal(access: Access): void {
   if (access.deviceId) {
     throw new ORPCError('FORBIDDEN', {
       message:
@@ -47,6 +45,13 @@ export function requireManage(access: Access): void {
       data: { code: 'PERSONAL_SIGN_IN_REQUIRED' },
     })
   }
+}
+
+// Managing an item: the permission and a personal sign-in.
+export function requireManage(access: Access): void {
+  requireFeature(access, 'housekeeping')
+  requirePermission(access, 'lost_found.manage', MANAGE_ONLY)
+  requirePersonal(access)
 }
 
 const make = (

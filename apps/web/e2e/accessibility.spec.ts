@@ -638,7 +638,10 @@ for (const theme of ['light', 'dark'] as const) {
       if (theme === 'dark') await switchToDarkMode(page)
       await page.goto('/lost-and-found')
       await page.getByRole('heading', { name: 'Lost and found', exact: true }).waitFor()
-      await page.getByRole('button', { name: /^Phone charger, black/ }).first().waitFor()
+      await page
+        .getByRole('button', { name: /^Phone charger, black/ })
+        .first()
+        .waitFor()
       await expectAccessible(page)
       await page
         .getByRole('button', { name: /^Phone charger, black/ })
@@ -650,7 +653,10 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
       await page.keyboard.press('Escape')
       await page.getByRole('button', { name: /^Due to dispose/ }).click()
-      await page.getByRole('button', { name: /^Black sweater, size L/ }).first().waitFor()
+      await page
+        .getByRole('button', { name: /^Black sweater, size L/ })
+        .first()
+        .waitFor()
       await expectAccessible(page)
       await page
         .getByRole('button', { name: /^Log (a found )?item$/ })

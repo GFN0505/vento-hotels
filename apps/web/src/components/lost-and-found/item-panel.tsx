@@ -83,7 +83,9 @@ export function ItemPanel({ id, timeZone, onClose }: Props) {
         </div>
       ) : (
         <div className="flex flex-col gap-5">
-          {data.hasPhoto && data.can.photo ? <Photo id={data.id} online={online} /> : null}
+          {data.hasPhoto && data.can.photo ? (
+            <Photo id={data.id} online={online} idDocuments={data.idDocuments} />
+          ) : null}
           <Facts data={data} timeZone={timeZone} />
           {!online ? (
             <p role="status" className="rounded-sm bg-am-bg px-3 py-2 text-sm text-am">
@@ -139,14 +141,23 @@ function Facts({ data, timeZone }: { data: LostItemDetail; timeZone: string }) {
   )
 }
 
-function Photo({ id, online }: { id: string; online: boolean }) {
+function Photo({ id, online, idDocuments }: { id: string; online: boolean; idDocuments: boolean }) {
+  // An ID document's photo is shown only when asked for: every look at it is recorded.
+  const [asked, setAsked] = useState(!idDocuments)
   // The link works for 60 seconds; the picture stays while the panel is open.
   const link = useQuery({
     ...orpc.lostItems.photo.queryOptions({ input: { id } }),
-    enabled: online,
+    enabled: online && asked,
     staleTime: 50_000,
     gcTime: 0,
   })
+  if (!asked) {
+    return (
+      <Button className="w-fit max-lg:h-11" disabled={!online} onClick={() => setAsked(true)}>
+        Show ID photo
+      </Button>
+    )
+  }
   if (!link.data) {
     return (
       <span className="grid h-40 place-items-center rounded-md border border-border bg-surface-2 text-sm text-text-2">

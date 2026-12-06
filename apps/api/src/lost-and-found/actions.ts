@@ -3,7 +3,8 @@
 // Each runs in one transaction that locks the item first, refuses a closed one (LOST_ITEM_CLOSED)
 // and writes its audit event with before and after. Dispose only when due, or at any time for ID
 // documents (then only Destroyed), never by the person who logged it. An item with ID documents
-// that is returned or destroyed loses its photo from storage in the same transaction (NDPA: the
+// that is returned or destroyed loses its photo: the row lets go of it in the transaction, and the
+// object is deleted from storage once it commits, best effort, a failure logged (NDPA: the
 // audit event keeps that it existed).
 import { ORPCError } from '@orpc/server'
 import {
@@ -17,11 +18,12 @@ import {
   returnLostItemInputSchema,
   WORK_ORDER_PHOTO_LINK_SECONDS,
 } from '@vento/shared'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import type { z } from 'zod'
 import { recordAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { lostItems } from '../db/schema/lost-and-found.ts'
+import { logger } from '../observability/log.ts'
 import type { StorageProvider } from '../providers/storage.ts'
 import { holdBookingHotel, type Tx } from '../reservations/context.ts'
 import type { Access } from '../tenancy/access.ts'
@@ -38,6 +40,7 @@ import {
   notDue,
   ownItem,
   requireManage,
+  requirePersonal,
   requireRead,
   storageOff,
 } from './context.ts'
@@ -68,7 +71,7 @@ async function change(
   const [updated] = await tx
     .update(lostItems)
     .set({ ...set(hotel.businessDate), updatedAt: new Date() })
-    .where(eq(lostItems.id, row.id))
+    .where(and(eq(lostItems.id, row.id), eq(lostItems.organizationId, access.organizationId)))
     .returning()
   if (!updated) throw itemNotFound()
   await recordAudit(tx, access, {
@@ -90,17 +93,23 @@ async function openItem(tx: Tx, access: Access, id: string) {
 }
 
 // ID documents are never kept (rule 7): their photo goes once the item leaves the hotel's hands.
-// Deleted inside the transaction, so a storage failure leaves the item stored and the photo with
-// it, and the person tries again.
-async function dropIdPhoto(deps: Deps, row: LostItemRow) {
-  if (!row.idDocuments || !row.photoKey) return {}
-  if (!deps.privateStorage) throw storageOff()
-  await deps.privateStorage.delete(row.photoKey)
+// The row lets go of it inside the transaction; the object itself is deleted after the commit.
+function dropIdPhoto(row: LostItemRow) {
+  if (!row.idDocuments || !row.photoKey) return { set: {}, key: null }
   return {
-    photoKey: null,
-    photoContentType: null,
-    photoBytes: null,
-    photoDeletedAt: new Date(),
+    set: { photoKey: null, photoContentType: null, photoBytes: null, photoDeletedAt: new Date() },
+    key: row.photoKey,
+  }
+}
+
+// After the commit, best effort: a storage failure is logged (the key, never the guest), not
+// retried (lean; the bucket is private and the row no longer names it).
+async function deleteAfterCommit(deps: Deps, key: string | null) {
+  if (!key || !deps.privateStorage) return
+  try {
+    await deps.privateStorage.delete(key)
+  } catch (error) {
+    logger.warn({ err: error, key }, 'lost and found: an ID document photo was not deleted')
   }
 }
 
@@ -146,9 +155,11 @@ export async function returnLostItem(
 ): Promise<LostItemDetail> {
   requireManage(access)
   const ask = returnLostItemInputSchema.parse(input)
-  return deps.db.transaction(async (tx) => {
+  let dropped: string | null = null
+  const detail = await deps.db.transaction(async (tx) => {
     const row = await openItem(tx, access, ask.id)
-    const photo = await dropIdPhoto(deps, row)
+    const photo = dropIdPhoto(row)
+    dropped = photo.key
     return change(
       tx,
       access,
@@ -162,11 +173,13 @@ export async function returnLostItem(
         closedByName: access.userName,
         returnedTo: ask.returnedTo,
         closeNote: ask.note,
-        ...photo,
+        ...photo.set,
       }),
-      { returnedTo: ask.returnedTo, closeNote: ask.note, photoDeleted: 'photoKey' in photo },
+      { returnedTo: ask.returnedTo, closeNote: ask.note, photoDeleted: Boolean(photo.key) },
     )
   })
+  await deleteAfterCommit(deps, dropped)
+  return detail
 }
 
 export async function disposeLostItem(
@@ -176,13 +189,15 @@ export async function disposeLostItem(
 ): Promise<LostItemDetail> {
   requireManage(access)
   const ask = disposeLostItemInputSchema.parse(input)
-  return deps.db.transaction(async (tx) => {
+  let dropped: string | null = null
+  const detail = await deps.db.transaction(async (tx) => {
     const row = await openItem(tx, access, ask.id)
     if (row.foundByMemberId === access.memberId) throw ownItem()
     if (row.idDocuments && ask.how !== 'destroyed') throw idDocumentsDestroyed()
     const hotel = await holdBookingHotel(tx, access, row.propertyId)
     if (!disposalsFor(row, hotel.businessDate).includes(ask.how)) throw notDue(keptWords(row))
-    const photo = await dropIdPhoto(deps, row)
+    const photo = dropIdPhoto(row)
+    dropped = photo.key
     return change(
       tx,
       access,
@@ -196,14 +211,18 @@ export async function disposeLostItem(
         closedByName: access.userName,
         disposal: ask.how,
         closeNote: ask.note,
-        ...photo,
+        ...photo.set,
       }),
-      { disposal: ask.how, closeNote: ask.note, photoDeleted: 'photoKey' in photo },
+      { disposal: ask.how, closeNote: ask.note, photoDeleted: Boolean(photo.key) },
     )
   })
+  await deleteAfterCommit(deps, dropped)
+  return detail
 }
 
-// The photo: a 60-second link for people who manage items, or the person who logged it.
+// The photo: a 60-second link for people who manage items, or the person who logged it. An ID
+// document's photo needs a personal sign-in (never a shared device), and every look at it is an
+// audit event (NDPA), naming the item, not the document.
 export async function lostItemPhoto(
   deps: { db: Database; privateStorage?: StorageProvider | undefined },
   access: Access,
@@ -213,12 +232,22 @@ export async function lostItemPhoto(
   requireRead(access)
   const ask = lostItemIdInputSchema.parse(input)
   const row = await findItem(deps.db, access, ask.id)
-  const logger = row.foundByMemberId === access.memberId && canLog(access)
-  if (!canManage(access) && !logger) {
+  const finder = row.foundByMemberId === access.memberId && canLog(access)
+  if (!canManage(access) && !finder) {
     throw new ORPCError('FORBIDDEN', { message: MANAGE_ONLY, data: { code: 'FORBIDDEN' } })
   }
   if (!row.photoKey || !row.photoContentType) throw itemNotFound()
   if (!deps.privateStorage) throw storageOff()
+  if (row.idDocuments) {
+    requirePersonal(access)
+    await recordAudit(deps.db, access, {
+      action: 'lost_item.photo_viewed',
+      entityType: 'lost_item',
+      entityId: row.id,
+      propertyId: row.propertyId,
+      after: { number: lostItemNumber(row.number) },
+    })
+  }
   const url = await deps.privateStorage.signedDownload(
     row.photoKey,
     WORK_ORDER_PHOTO_LINK_SECONDS,

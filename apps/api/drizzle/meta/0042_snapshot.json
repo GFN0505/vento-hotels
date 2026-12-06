@@ -1,5 +1,5 @@
 {
-  "id": "ba44cbd6-cb17-4ae2-9947-c20f7d74b9cd",
+  "id": "3cf2c9b1-4bc3-469a-b6da-861ac1ba00b0",
   "prevId": "e45a6940-8e65-4974-9c3f-7d897071a241",
   "version": "7",
   "dialect": "postgresql",
@@ -9491,7 +9491,23 @@
           "default": "now()"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "lost_item_counters_organization_id_index": {
+          "name": "lost_item_counters_organization_id_index",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "lost_item_counters_organization_id_organizations_id_fk": {
           "name": "lost_item_counters_organization_id_organizations_id_fk",
@@ -9631,6 +9647,12 @@
         "idempotency_key": {
           "name": "idempotency_key",
           "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "request_hash": {
+          "name": "request_hash",
+          "type": "text",
           "primaryKey": false,
           "notNull": true
         },
@@ -9797,6 +9819,33 @@
           "columns": [
             {
               "expression": "stay_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "lost_items_property_id_found_business_date_room_id_index": {
+          "name": "lost_items_property_id_found_business_date_room_id_index",
+          "columns": [
+            {
+              "expression": "property_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "found_business_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "room_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
