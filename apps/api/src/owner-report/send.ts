@@ -3,7 +3,13 @@
 // lock on the day close it checks `owner_report.sent`, sends, and records it, so a retry or a
 // second job sends nothing more. WhatsApp waits behind its provider (providers/whatsapp.ts) until one
 // is chosen and members have numbers; its one-line summary opens the email meanwhile.
-import { compactNaira, formatMoney, formatRateDate, type OwnerReport } from '@vento/shared'
+import {
+  compactNaira,
+  firstName,
+  formatMoney,
+  formatRateDate,
+  type OwnerReport,
+} from '@vento/shared'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { recordSystemAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
@@ -77,6 +83,9 @@ export function summaryOf(report: OwnerReport): string {
   if (report.exceptions === 0)
     return `${report.hotel.name} · ${date}: ${numbers}. No exceptions for ${date}.`
   const groups = report.groups.map((g) => {
+    // "1 quick turn (Room 304, Chiamaka)": the rooms and who checked in or cleaned.
+    if (g.type === 'quick_turn')
+      return `${g.items.length} ${g.label.toLowerCase()} (${quickTurnWho(g)})`
     const names = [...new Set(g.items.map((i) => i.by).filter((n): n is string => Boolean(n)))]
     const approvers = [
       ...new Set(g.items.map((i) => i.approvedBy).filter((n): n is string => Boolean(n))),
@@ -87,6 +96,12 @@ export function summaryOf(report: OwnerReport): string {
     return `${g.items.length} ${g.label.toLowerCase()}${who ? ` (${who})` : ''}`
   })
   return `${report.hotel.name} · ${date}: ${numbers}. Exceptions (${report.exceptions}): ${groups.join(' · ')}`
+}
+
+function quickTurnWho(group: OwnerReport['groups'][number]): string {
+  const rooms = group.items.map((i) => i.title.match(/^Room (\S+)/)?.[1]).filter(Boolean)
+  const names = [...new Set(group.items.map((i) => i.by && firstName(i.by)).filter(Boolean))]
+  return [...rooms.map((r) => `Room ${r}`), ...names].join(', ')
 }
 
 // The email body: the numbers, then every exception by type with names and amounts, then the link.
@@ -115,7 +130,8 @@ export function textOf(report: OwnerReport, link: string | null): string {
   } else {
     lines.push(`Exceptions (${report.exceptions})`)
     for (const group of report.groups) {
-      lines.push('', `${group.label} (${group.items.length})`)
+      const info = group.type === 'quick_turn' ? ' · revenue, not a reduction' : ''
+      lines.push('', `${group.label} (${group.items.length})${info}`)
       for (const item of group.items) {
         const amount = item.amount
           ? `${formatMoney({ amount: item.amount, currency: item.currency })}${item.sign ? ` ${item.sign}` : ''}`

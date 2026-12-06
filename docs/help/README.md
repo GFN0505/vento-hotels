@@ -78,6 +78,6 @@ docs/help/
 | [Close a shift for someone else](finance/close-a-shift-for-someone-else.md) | `night-audit.md` step 7 | written |
 | [Open a report, print it or take it to Excel](reports/open-a-report.md) | `night-audit.md` step 12, `owner-morning.md` step 1b | written |
 | [Export the guest register](reports/export-the-guest-register.md) | `front-desk-morning.md` step 11d | written |
-| [Read the owner's daily report](reports/read-the-owners-daily-report.md) | `owner-morning.md` steps 1–3 | written |
+| [Read the owner's daily report](reports/read-the-owners-daily-report.md) | `owner-morning.md` steps 1–4 | written |
 
 Status: `todo` · `written` · `published`

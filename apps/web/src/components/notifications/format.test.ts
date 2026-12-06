@@ -36,6 +36,14 @@ const SUBJECTS: Record<(typeof NOTIFICATION_KINDS)[number], NotificationSubject>
     checkedByName: 'Blessing Udo',
   },
   room_check_late: { kind: 'room_check_late', date: '2026-11-25', time: '10:00', floor: 4 },
+  exception_asked: {
+    kind: 'exception_asked',
+    exceptionId: '0193a6f0-0000-7000-8000-000000000304',
+    reportDate: '2026-11-25',
+    about: 'Room 304 · Quick turn',
+    byName: 'Adaeze Okafor',
+    note: "Tunde, please confirm the 304 guest's ID matches the registration card. Thanks.",
+  },
 }
 
 describe('notification words', () => {
@@ -87,6 +95,15 @@ describe('notification words', () => {
         'Kora Ikeja',
       ).title,
     ).toBe('Not cooling')
+    expect(wordsFor(SUBJECTS.exception_asked, 'Kora Victoria Island')).toEqual({
+      title: 'Adaeze Okafor asked about Room 304 · Quick turn',
+      detail: "Tunde, please confirm the 304 guest's ID matches the registration card. Thanks.",
+      link: {
+        to: '/leakage',
+        search: { date: '2026-11-25', exception: '0193a6f0-0000-7000-8000-000000000304' },
+        label: 'Open the exception',
+      },
+    })
   })
 
   it('says the time today and the date before, in Lagos', () => {

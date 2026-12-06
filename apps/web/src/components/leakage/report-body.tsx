@@ -2,13 +2,30 @@
 // side by side, then the exceptions, one card per type, each line what happened, who, why and who
 // approved it, with its amount. Lines about a reservation open it (its audit trail is one more
 // tap); matching lines open Cash › Matching. Calm colours: amber only for what is still open.
-import { Link } from '@tanstack/react-router'
-import type { ExceptionGroup, ExceptionItem, OwnerReport } from '@vento/shared'
-import { Banknote, BedDouble, ChevronRight, CircleCheck, Tag, TrendingUp } from 'lucide-react'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
+import {
+  type ExceptionGroup,
+  type ExceptionItem,
+  type FollowUpSummary,
+  followUpWords,
+  type OwnerReport,
+} from '@vento/shared'
+import {
+  Banknote,
+  BedDouble,
+  ChevronRight,
+  CircleCheck,
+  MessageSquare,
+  Tag,
+  TrendingUp,
+} from 'lucide-react'
+import { useState } from 'react'
+import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { StatTile } from '@/components/ui/stat-tile'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { cn } from '@/lib/cn'
+import { FollowUpPanel } from './follow-up-panel'
 import { amountOf, longDate, metaOf, naira, plural } from './model'
 
 export function ReportBody({ report }: { report: OwnerReport }) {
@@ -105,6 +122,28 @@ function MoneyCard({
 }
 
 function Exceptions({ report }: { report: OwnerReport }) {
+  // Stage 2 brick 9: the exception whose follow-up panel is open; `?exception=` (the GM's alert)
+  // opens it on arrival, and closing the panel drops it from the URL.
+  const { exception } = useSearch({ strict: false }) as { exception?: string }
+  const navigate = useNavigate()
+  const linked = exception
+    ? report.groups
+        .map((g) => ({ item: g.items.find((i) => i.id === exception), label: g.label }))
+        .find((found) => found.item)
+    : undefined
+  const [chosen, setOpen] = useState<{ item: ExceptionItem; label: string } | null>(null)
+  const open = chosen ?? (linked?.item ? { item: linked.item, label: linked.label } : null)
+  const close = () => {
+    setOpen(null)
+    if (exception) {
+      void navigate({
+        to: '.',
+        search: (prev: Record<string, unknown>) => ({ ...prev, exception: undefined }),
+        replace: true,
+        resetScroll: false,
+      } as never)
+    }
+  }
   const date = report.date ? longDate(report.date) : ''
   return (
     <section aria-labelledby="exceptions" className="flex flex-col gap-3">
@@ -125,19 +164,49 @@ function Exceptions({ report }: { report: OwnerReport }) {
         </Card>
       ) : (
         report.groups.map((group) => (
-          <GroupCard key={group.type} group={group} hotelId={report.hotel.id} />
+          <GroupCard
+            key={group.type}
+            group={group}
+            report={report}
+            onFollowUp={(item) => setOpen({ item, label: group.label })}
+          />
         ))
       )}
+      {open && report.date ? (
+        <FollowUpPanel
+          item={open.item}
+          label={open.label}
+          hotelId={report.hotel.id}
+          date={report.date}
+          timeZone={report.hotel.timeZone}
+          onClose={close}
+        />
+      ) : null}
     </section>
   )
 }
 
-function GroupCard({ group, hotelId }: { group: ExceptionGroup; hotelId: string }) {
+function GroupCard({
+  group,
+  report,
+  onFollowUp,
+}: {
+  group: ExceptionGroup
+  report: OwnerReport
+  onFollowUp: (item: ExceptionItem) => void
+}) {
   const open = group.type === 'unmatched_payment'
+  const hotelId = report.hotel.id
   return (
     <Card className="overflow-hidden">
       <div className="flex items-center justify-between gap-3 border-b border-border bg-surface-2/60 px-4 py-2.5">
-        <h3 className="font-semibold">{group.label}</h3>
+        <h3 className="font-semibold">
+          {group.label}
+          {/* Quick turns are revenue recorded: for information, never a reduction. */}
+          {group.type === 'quick_turn' ? (
+            <span className="text-sm font-normal text-text-2"> · revenue, not a reduction</span>
+          ) : null}
+        </h3>
         {open ? (
           <StatusBadge tone="amber">{group.items.length} open</StatusBadge>
         ) : (
@@ -146,8 +215,24 @@ function GroupCard({ group, hotelId }: { group: ExceptionGroup; hotelId: string 
       </div>
       <ul className="divide-y divide-border">
         {group.items.map((item) => (
-          <li key={item.id}>
-            <ItemRow item={item} hotelId={hotelId} />
+          <li key={item.id} className="flex items-start">
+            <div className="min-w-0 grow">
+              <ItemRow
+                item={item}
+                hotelId={hotelId}
+                followUp={report.followUps.find((f) => f.exceptionId === item.id)}
+                timeZone={report.hotel.timeZone}
+              />
+            </div>
+            <Button
+              size="icon"
+              variant="ghost"
+              className="mt-2 mr-2 flex-none max-lg:h-11 max-lg:w-11"
+              aria-label={`Notes and review: ${item.title}`}
+              onClick={() => onFollowUp(item)}
+            >
+              <MessageSquare className="size-4" aria-hidden="true" />
+            </Button>
           </li>
         ))}
       </ul>
@@ -155,7 +240,17 @@ function GroupCard({ group, hotelId }: { group: ExceptionGroup; hotelId: string 
   )
 }
 
-function ItemRow({ item, hotelId }: { item: ExceptionItem; hotelId: string }) {
+function ItemRow({
+  item,
+  hotelId,
+  followUp,
+  timeZone,
+}: {
+  item: ExceptionItem
+  hotelId: string
+  followUp: FollowUpSummary | undefined
+  timeZone: string
+}) {
   const meta = metaOf(item)
   const amount = amountOf(item)
   const body = (
@@ -163,6 +258,14 @@ function ItemRow({ item, hotelId }: { item: ExceptionItem; hotelId: string }) {
       <div className="min-w-0 grow">
         <p className="font-medium break-words">{item.title}</p>
         {meta ? <p className="mt-0.5 text-sm break-words text-text-2">{meta}</p> : null}
+        {followUp ? (
+          <p className="mt-1">
+            <StatusBadge tone={followUp.state === 'reviewed' ? 'emerald' : 'amber'}>
+              {followUpWords(followUp, timeZone)}
+              {followUp.notes > 1 ? ` · ${plural(followUp.notes, 'note')}` : ''}
+            </StatusBadge>
+          </p>
+        ) : null}
       </div>
       {amount ? (
         <span
@@ -182,6 +285,21 @@ function ItemRow({ item, hotelId }: { item: ExceptionItem; hotelId: string }) {
       <Link
         to="/reservations/$reservationId"
         params={{ reservationId: item.reservationId }}
+        search={{ hotel: hotelId }}
+        className={cn(row, 'group hover:bg-surface-2 focus-visible:bg-surface-2')}
+      >
+        {body}
+        <ChevronRight
+          className="mt-0.5 size-4 flex-none text-text-3 group-hover:text-pri-ink"
+          aria-hidden="true"
+        />
+      </Link>
+    )
+  }
+  if (item.opens === 'room') {
+    return (
+      <Link
+        to="/housekeeping"
         search={{ hotel: hotelId }}
         className={cn(row, 'group hover:bg-surface-2 focus-visible:bg-surface-2')}
       >

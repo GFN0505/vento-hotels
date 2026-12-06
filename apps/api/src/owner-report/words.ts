@@ -210,6 +210,18 @@ export function describe(type: ExceptionType, row: EventRow): Out {
         ),
       }
     }
+    // Stage 2 brick 9: facts written when it happened; the amount is revenue recorded, for
+    // information (never a reduction). A short stay opens its reservation; a re-made room the board.
+    case 'quick_turn': {
+      const shortStay = a.cause === 'short_stay'
+      return {
+        ...base,
+        title: str(a.words) ?? join(roomOf(a), str(a.number) && `Room ${a.number}`),
+        by: shortStay ? (str(a.checkedInByName) ?? row.actorName) : row.actorName,
+        amount: shortStay ? str(a.roomCharges) : null,
+        ...(shortStay ? {} : { opens: 'room' as const }),
+      }
+    }
     case 'credit_limit_exceeded':
       return {
         ...base,

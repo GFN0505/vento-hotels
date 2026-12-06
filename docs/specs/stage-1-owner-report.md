@@ -108,7 +108,7 @@ Not listed: Undo within 8 seconds, imports' undo, automatic set asides and settl
 - Email subject: "Kora Victoria Island · 25 Nov 2026: 71% occupied, ₦18.6M revenue, 9 exceptions". Footer: "Sent by Vento after night audit closed 25 Nov 2026 at 01:01."
 
 ## Out of scope
-- Notes, "Mark reviewed" and resolving exceptions; the 30-day leakage trends, by-staff rates and weekly chart in the design; quick turns, comps, POS voids and room discrepancies (they come with their modules); a PDF attachment; recipient and time settings (Settings › Reports); a "night audit hasn't run" message at a fixed send time; group (All hotels) totals.
+- Notes, "Mark reviewed" and resolving exceptions (notes, Ask and Mark reviewed built in Stage 2 brick 9, [stage-2-quick-turns.md](stage-2-quick-turns.md)); the 30-day leakage trends, by-staff rates and weekly chart in the design; quick turns (built in Stage 2 brick 9), comps, POS voids and room discrepancies (they come with their modules); a PDF attachment; recipient and time settings (Settings › Reports); a "night audit hasn't run" message at a fixed send time; group (All hotels) totals.
 
 ## Open questions
 None blocking. Answered by the owner on 1 Dec 2026, each as recommended (as built):

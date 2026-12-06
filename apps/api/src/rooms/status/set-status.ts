@@ -18,6 +18,7 @@ import type { Database } from '../../db/client.ts'
 import { isUniqueViolation, violatedConstraint } from '../../db/errors.ts'
 import { roomStatusCommands, rooms } from '../../db/schema/rooms.ts'
 import { properties } from '../../db/schema/tenancy.ts'
+import { dirtyBecauseOf, remadeQuickTurn } from '../../exceptions/quick-turn.ts'
 import {
   type Access,
   propertyScope,
@@ -147,6 +148,9 @@ export async function setInTx(tx: Tx, access: Access, input: Input): Promise<Roo
   const sent = new Date(input.occurredAt)
   const occurredAt = sent.getTime() > now.getTime() + SKEW_MS ? now : sent
   const superseded = room.at !== null && occurredAt.getTime() < room.at.getTime()
+  // Brick 9: why a dirty has a reason the quick-turn check trusts (read before this command lands).
+  const dirtyBecause =
+    input.status === 'dirty' ? await dirtyBecauseOf(tx, access, input, room.id, occurredAt) : null
   await tx.insert(roomStatusCommands).values({
     organizationId: access.organizationId,
     propertyId: hotel.id,
@@ -188,8 +192,18 @@ export async function setInTx(tx: Tx, access: Access, input: Input): Promise<Roo
       source: input.source,
       occurredAt: occurredAt.toISOString(),
       syncedAt: late ? now.toISOString() : null,
+      ...(dirtyBecause ? { dirtyBecause } : {}),
     },
   })
+  // Stage 2 brick 9: a vacant room cleaned with nothing since its last ready point is a quick turn.
+  if (!superseded && input.status === 'clean') {
+    await remadeQuickTurn(tx, access, {
+      hotel,
+      room: { id: room.id, number: room.number },
+      before: { status: room.status, at: room.at, by: room.by },
+      cleanedAt: occurredAt,
+    })
+  }
   const message =
     superseded && room.at
       ? `${room.number}'s status changed to ${room.status} by ${room.by ?? 'someone'} at ${clockAt(room.at, hotel.timeZone)} after your change at ${clockAt(occurredAt, hotel.timeZone)}. Kept as ${room.status}.`

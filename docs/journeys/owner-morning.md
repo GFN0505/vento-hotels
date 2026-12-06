@@ -9,7 +9,9 @@
 
 **Setting:** Thursday 26 Nov 2026, 07:00. Night audit closed business date 25 Nov at Kora Victoria Island at 01:01 (`night-audit.md`) and at Kora Abuja at 01:12. Everything in the report happened in `front-desk-morning.md`, `room-attendant-shift.md`, `waiter-dinner-service.md` and `night-audit.md`.
 
-**As built in Stage 1 (brick 16, `stage-1-owner-report.md`):** step 1 arrives by **email**, not WhatsApp (no provider yet), within a few minutes of each hotel's night audit closing, one email per hotel to owners, group admins and that hotel's GM. Its subject is "Kora Victoria Island · 25 Nov 2026: 71% occupied, ₦18.6M revenue, 9 exceptions"; its first line is the WhatsApp summary below, then the numbers, the exceptions by type with names, reasons, approvers and amounts, and "Open the full report: {link}". Step 2 is **Leakage** (`/leakage?hotel=…&date=…`), the same report on screen with date arrows. Step 3's line opens the reservation, whose Audit trail shows the steps (one more tap). Notes and Mark reviewed (steps 4–5, 8) and quick turns, comps and POS voids wait for their bricks; `report.viewed` isn't recorded. Try it on the demo: sign in as `adaeze@kora.example`, open Leakage, pick Kora Victoria Island (last night: a discount, a refund, a waived penalty, a reversed check-in and two cash variances); Kora Abuja says "No exceptions for …".
+**As built in Stage 1 (brick 16, `stage-1-owner-report.md`):** step 1 arrives by **email**, not WhatsApp (no provider yet), within a few minutes of each hotel's night audit closing, one email per hotel to owners, group admins and that hotel's GM. Its subject is "Kora Victoria Island · 25 Nov 2026: 71% occupied, ₦18.6M revenue, 9 exceptions"; its first line is the WhatsApp summary below, then the numbers, the exceptions by type with names, reasons, approvers and amounts, and "Open the full report: {link}". Step 2 is **Leakage** (`/leakage?hotel=…&date=…`), the same report on screen with date arrows. Step 3's line opens the reservation, whose Audit trail shows the steps (one more tap). Notes and Mark reviewed (steps 4–5, 8) and quick turns, comps and POS voids wait for their bricks; `report.viewed` isn't recorded. Try it on the demo: sign in as `adaeze@kora.example`, open Leakage, pick Kora Victoria Island (last night: a discount, a refund, a waived penalty, a reversed check-in, two cash variances and the Room 304 quick turn); Kora Abuja says "No exceptions for …".
+
+**As built in Stage 2 (brick 9, `stage-2-quick-turns.md`):** steps 3–4 work on Leakage. The quick turn sits in its own card, "Quick turns · revenue, not a reduction", and reads in facts; prices are all-in now, so it says "Charged ₦120,000.00 (full night), taxes included". Its line opens the reservation (the audit trail is one more tap, as in step 3's list). The notes button at the end of the line opens the side panel with "Your note", **Ask Tunde** and **Mark reviewed** (step 4); Tunde answers from the same panel. Tunde gets a bell alert, "Adaeze Okafor asked about Room 304 · Quick turn" with the note's first line, whose **Open the exception** opens Leakage on 25 Nov with that panel open. Step 5's POS void waits for Stage 3.
 
 **As built in Stage 2 (brick 6, `stage-2-notifications.md`):** besides the email, each hotel's close puts "Night audit finished · Business date 25 Nov · Kora Victoria Island" in the bell for the owners and that hotel's GM, and a run that stops puts "Night audit for 25 Nov stopped" under **Needs action**. The note to Tunde in step 4 will reach his bell the same way when notes on exceptions are built (brick 9). Try it on the demo: sign in as `adaeze@kora.example`, choose All hotels, open the bell (one alert per hotel) and **See all**.
 
@@ -34,20 +36,20 @@
    - *Behind the scenes:* the link is a normal app URL, not a public page: it opens only for a signed-in member with "View owner's daily report and leakage alerts" (owner, GM, finance). Audit event `report.viewed`.
 
 3. **07:01 Drill into the quick turn.**
-   - *Does:* taps "Quick turn · Room 304 · ₦147,000.00".
+   - *Does:* taps "Room 304 checked out 2 h 50 min after check-in … · ₦120,000.00" under **Quick turns · revenue, not a reduction**.
    - *Sees:* the audit trail drawer (#28) for the stay, in order:
      - 11:40 Walk-in created · Standard Queen · BAR ₦120,000.00 · Chiamaka · PC 1
      - 11:41 Paid ₦147,000.00 by POS terminal · ref MP-RRN-… · Chiamaka
      - 11:42 Registration captured · key issued · Chiamaka
      - 14:30 Checked out · reason "Guest's flight moved forward" · Chiamaka
      - 15:10 304 clean · Blessing; 15:25 inspected · Grace
-   - The exception reads: "Room 304 checked out 2 h 50 min after check-in. Charged ₦120,000.00 (full night) plus tax lines. No refund."
+   - The exception reads: "Room 304 checked out 2 h 50 min after check-in. Charged ₦120,000.00 (full night), taxes included. No refund." (prices are all-in by default; Chiamaka Eze is named as who checked in).
    - *Behind the scenes:* quick turns are generated from audit events against a configured threshold. The copy states facts, names who was on record, and stops; no "suspicious".
 
 4. **07:01 Ask the GM.**
-   - *Does:* taps "Add note", types "Tunde, please confirm the 304 guest's ID matches the registration card. Thanks." and sends.
+   - *Does:* taps the line's notes button, types "Tunde, please confirm the 304 guest's ID matches the registration card. Thanks." under **Your note** and taps **Ask Tunde**.
    - *Sees:* "Note sent to Tunde Bello". The exception now shows "Asked Tunde · 07:01" instead of a resolved tick.
-   - *Behind the scenes:* note stored on the exception and sent as a notification to Tunde (#29). Audit event `exception.note_added`. Chiamaka isn't notified and can't see the exception.
+   - *Behind the scenes:* note stored on the exception (append-only) and sent as a bell alert to Tunde alone (#29, kind `exception_asked`, in the same transaction): "Adaeze Okafor asked about Room 304 · Quick turn", the note's first line, **Open the exception**. Audit event `exception.note_added` naming Tunde. Chiamaka isn't notified and can't see the exception (no `leakage.view`). Later, **Mark reviewed** turns the line to "Reviewed by Adaeze · 07:20" (`exception.reviewed`); **Reopen** undoes it (`exception.reopened`).
 
 5. **07:02 The voided bar bill.**
    - *Does:* taps "POS void after send · Pool bar · ₦38,000.00".
@@ -127,13 +129,13 @@ Staff named in exceptions never get a notification that they were named; their m
 - Report sent within 10 minutes of night audit finishing (or at the configured time).
 
 ## Becomes tests
-No journey spec of its own: each item names the feature specs that prove it (API tests under `apps/api/src/`, browser specs under `apps/web/e2e/`). Quick turns and the owner's notes (steps 3–4) come with Stage 2 and are tested there.
+No journey spec of its own: each item names the feature specs that prove it (API tests under `apps/api/src/`, browser specs under `apps/web/e2e/`).
 - After night audit, the owner's daily report job produces one summary per property with occupancy, ADR, revenue, collected and exceptions grouped by type with staff names (`apps/api/src/owner-report/owner-report.test.ts`).
 - Kora Abuja with no exceptions renders "No exceptions for 25 Nov 2026." (`apps/api/src/owner-report/owner-report.test.ts`)
 - Report copy contains no alarm words ("fraud", "suspicious", "theft", "caught") (`apps/api/src/owner-report/words.test.ts`).
 - Owner sees all four properties; Tunde sees only Kora Victoria Island; a front desk member gets "no access" on the report URL and on the leakage API (`apps/api/src/owner-report/owner-report.test.ts`, `apps/web/e2e/leakage.spec.ts`).
-- Quick turn exception opens the stay's audit trail with times, actor, device and reason (Stage 2).
-- Adding a note notifies the GM and records an audit event; the exception shows "Asked Tunde" (Stage 2).
+- A stay out within the group's hours (3 h 59 min and 4 h 00 min yes, 4 h 01 min no; a reversed and redone check-out once) and a vacant room re-made with no check-out are quick turns, in facts, listed for information with the summary line; the dust and maintenance re-cleans aren't (`apps/api/src/exceptions/quick-turns.test.ts`, `packages/shared/src/exceptions.test.ts`); the seed's Room 304 is one (`apps/api/src/seed/demo.test.ts`), and its line opens the reservation (`apps/web/e2e/quick-turns.spec.ts`).
+- Asking Tunde records `exception.note_added` and the exception shows "Asked Tunde · …", then "Reviewed by Adaeze · …"; the front desk and other hotels are refused ; Tunde gets exactly one bell alert, the staff named on the exception and everyone else none, and it opens the panel (`apps/api/src/exceptions/quick-turns.test.ts`, `apps/web/e2e/quick-turns.spec.ts`).
 - POS void exception shows actor, approver, reason and the linked re-rung bill (Stage 3).
 - Acme ageing puts the 12 Oct opening balance invoice in 31–60 and the 25 Nov invoice in 0–30; totals equal the balance (`apps/api/src/city-ledger/invoices.test.ts`, `apps/api/src/seed/demo.test.ts`, `apps/web/e2e/city-ledger.spec.ts`).
 - Mobile layout at 375px: no horizontal scroll on the report and Leakage screens (`apps/web/e2e/accessibility.spec.ts`, `apps/web/e2e/leakage.spec.ts`).

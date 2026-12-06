@@ -6,9 +6,18 @@ import { FeatureGate } from '@/components/feature-gate'
 import { LeakagePage } from '@/components/leakage/leakage-page'
 
 // Hand-written rather than zod: route options load with the first page (bundle-budget.json).
-function readSearch(search: Record<string, unknown>): { date?: string | undefined } {
+// `exception` opens that exception's notes panel (the GM's "asked about" alert links here).
+function readSearch(search: Record<string, unknown>): {
+  date?: string | undefined
+  exception?: string | undefined
+} {
   const date = search.date
-  return { date: typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined }
+  const exception = search.exception
+  return {
+    date: typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined,
+    exception:
+      typeof exception === 'string' && /^[0-9a-f-]{36}$/.test(exception) ? exception : undefined,
+  }
 }
 
 export const Route = createFileRoute('/_app/leakage')({

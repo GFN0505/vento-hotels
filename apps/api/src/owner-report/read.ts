@@ -5,6 +5,7 @@ import type { DayCloseFigures, OwnerReport, OwnerReportInput } from '@vento/shar
 import { and, desc, eq, lte } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
 import { dayCloses } from '../db/schema/night-audit.ts'
+import { followUpSummaries } from '../exceptions/summaries.ts'
 import { type BookingHotel, readBookingHotel } from '../reservations/context.ts'
 import { type Access, requireFeature, requirePermission } from '../tenancy/access.ts'
 import { exceptionsOf } from './exceptions.ts'
@@ -73,7 +74,7 @@ export async function buildOwnerReport(
     date,
     lastClosed: last,
   }
-  const empty = { close: null, figures: null, groups: [], exceptions: 0 }
+  const empty = { close: null, figures: null, groups: [], exceptions: 0, followUps: [] }
   if (!date) return { ...head, state: 'never', ...empty }
   const close = await closeOn(db, access.organizationId, hotel.id, date)
   if (!close) {
@@ -87,6 +88,13 @@ export async function buildOwnerReport(
     figures: figuresOf(close.figures as DayCloseFigures),
     groups,
     exceptions: groups.reduce((sum, g) => sum + g.items.length, 0),
+    // Stage 2 brick 9: "Asked Tunde · 07:01", "Reviewed by Adaeze · 07:20".
+    followUps: await followUpSummaries(
+      db,
+      access.organizationId,
+      hotel.id,
+      groups.flatMap((g) => g.items.map((i) => i.id)),
+    ),
   }
 }
 

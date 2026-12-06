@@ -13,6 +13,8 @@ export const EXCEPTION_TYPES = [
   'not_covered',
   'check_in_reversed',
   'check_out_reversed',
+  // Stage 2 brick 9: for information, revenue recorded, never a reduction.
+  'quick_turn',
   'credit_limit_exceeded',
   'market_fx_rate',
   'shift_closed_for_other',
@@ -38,6 +40,7 @@ export const EXCEPTION_LABELS: Record<ExceptionType, { one: string; many: string
   not_covered: { one: 'Not covered', many: 'Not covered' },
   check_in_reversed: { one: 'Check-in reversed', many: 'Check-ins reversed' },
   check_out_reversed: { one: 'Check-out reversed', many: 'Check-outs reversed' },
+  quick_turn: { one: 'Quick turn', many: 'Quick turns' },
   credit_limit_exceeded: { one: 'Credit limit exceeded', many: 'Credit limits exceeded' },
   market_fx_rate: { one: 'Market FX rate', many: 'Market FX rates' },
   shift_closed_for_other: {

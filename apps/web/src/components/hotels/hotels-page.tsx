@@ -19,6 +19,7 @@ import { AddHotelSheet } from './add-hotel-sheet'
 import { HotelSettings } from './hotel-settings'
 import { HotelsList } from './hotels-list'
 import type { HotelsSearch, OnHotelsSearch } from './hotels-search'
+import { QuickTurnSetting } from './quick-turn-setting'
 
 type Props = { search: HotelsSearch; onSearch: OnHotelsSearch }
 
@@ -60,6 +61,8 @@ export function HotelsPage({ search, onSearch }: Props) {
             addButton={addButton}
             online={online}
           />
+          {/* Stage 2 brick 9: the group's quick-turn hours, for people who manage the group. */}
+          {canManage ? <QuickTurnSetting online={online} /> : null}
         </div>
       ) : current ? (
         <HotelSettings key={current.id} hotel={current} onAdd={canManage ? add : undefined} />

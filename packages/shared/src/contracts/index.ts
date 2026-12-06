@@ -8,6 +8,7 @@ import { changesContract } from './changes.ts'
 import { corporateContract } from './corporate.ts'
 import { dataImportContract } from './data-import.ts'
 import { devicesContract } from './devices.ts'
+import { exceptionsContract } from './exceptions.ts'
 import { financeContract } from './finance.ts'
 import { enterMarketRateSchema, foliosContract } from './folios.ts'
 import { frontDeskContract } from './front-desk.ts'
@@ -65,6 +66,7 @@ export const contract = {
   ...groupsContract,
   ...reportsContract,
   ...ownerReportContract,
+  ...exceptionsContract,
   ...homeContract,
   ...housekeepingContract,
   ...dataImportContract,
@@ -79,6 +81,7 @@ export * from './cash.ts'
 export * from './changes.ts'
 export * from './corporate.ts'
 export * from './devices.ts'
+export * from './exceptions.ts'
 export * from './finance.ts'
 export * from './folios.ts'
 export * from './front-desk.ts'

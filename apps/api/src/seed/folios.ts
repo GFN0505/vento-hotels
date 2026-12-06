@@ -37,7 +37,7 @@ import { bookInTx } from '../reservations/book.ts'
 import { cancelReservation, endQuote } from '../reservations/change/end.ts'
 import { checkOut, prepareCheckOut } from '../reservations/check-out/check-out.ts'
 import type { Access } from '../tenancy/access.ts'
-import { checkInNamed, nigerian } from './front-desk.ts'
+import { checkInNamed, nigerian, type PendingFile, seedIdDocument } from './front-desk.ts'
 
 type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
 const db = (tx: Tx) => tx as unknown as Database
@@ -47,6 +47,8 @@ export type FolioSeedContext = {
   businessDate: string
   vi: string
   access: { chiamaka: Access; tunde: Access }
+  // ID photos to write after the transaction.
+  files?: PendingFile[]
 }
 
 // What a shift took, for its count: naira cash (net of change and refunds), POS, transfers.
@@ -209,7 +211,113 @@ export async function foliosMorning(tx: Tx, context: FolioSeedContext): Promise<
     senderName: 'Kwame Asante',
   })
   took.transfers = '450000.00'
+  // Stage 2 brick 9: a walk-in in Room 304 out 2 h 50 min later, paid by POS (a quick turn).
+  const quick = await quickTurn304(tx, context, terminal)
+  took.pos = toAmount(dec(took.pos).plus(quick))
   return took
+}
+
+// D−1, owner-morning step 3: Chiamaka sells Room 304 (Standard Queen, BAR) to a walk-in at 11:40,
+// takes ₦147,000.00 by POS, and checks him out at 14:30, 2 h 50 min after check-in. Returns the POS.
+async function quickTurn304(tx: Tx, context: FolioSeedContext, terminal: string) {
+  const { chiamaka } = context.access
+  const { vi } = context
+  const D1 = addDays(context.businessDate, -1)
+  const [room] = await tx
+    .execute<{ id: string; type_id: string }>(sql`
+    select r.id, r.room_type_id as type_id from rooms r
+    where r.property_id = ${vi}::uuid and r.number = '304' and r.archived_at is null
+      and not exists (select 1 from stays s where s.room_id = r.id
+        and s.status in ('confirmed', 'checked_in', 'checked_out')
+        and coalesce(s.room_from, s.arrival) <= ${D1}::date and s.departure > ${D1}::date)`)
+    .then((r) => r.rows)
+  if (!room) throw new Error('The demo needs Room 304 free last night')
+  const [plan] = await tx
+    .select({ id: ratePlans.id })
+    .from(ratePlans)
+    .where(and(eq(ratePlans.propertyId, vi), eq(ratePlans.code, 'BAR')))
+  const made = await tx.transaction((savepoint) =>
+    bookInTx(
+      savepoint,
+      chiamaka,
+      createReservationSchema.parse({
+        idempotencyKey: newId(),
+        propertyId: vi,
+        guest: {
+          kind: 'new',
+          fields: {
+            title: 'Mr',
+            firstName: 'Obinna',
+            lastName: 'Nwosu',
+            phone: '+2348031177420',
+            nationality: 'NG',
+          },
+        },
+        // Sold at the desk (the walk-in service has no back-dating for the seed).
+        source: 'direct',
+        stays: [
+          {
+            roomTypeId: room.type_id,
+            ratePlanId: plan?.id ?? '',
+            arrival: D1,
+            departure: context.businessDate,
+            adults: 1,
+            children: 0,
+            quoteHash: 'seed',
+            restrictionReason: 'Walk-in',
+          },
+        ],
+      } satisfies CreateReservationInput),
+      {
+        bookedAt: instantAt(D1, '11:38', 'Africa/Lagos'),
+        bookedOnBusinessDate: D1,
+        trustQuote: true,
+      },
+    ),
+  )
+  const [stay] = await tx.select().from(stays).where(eq(stays.reservationId, made.id))
+  if (!stay) throw new Error('The demo needs the Room 304 walk-in')
+  await checkInNamed(
+    tx,
+    { propertyId: vi, restoreTo: D1 },
+    {
+      who: chiamaka,
+      stay,
+      roomId: room.id,
+      date: D1,
+      time: '11:40',
+      registration: nigerian(
+        { title: 'Mr', firstName: 'Obinna', lastName: 'Nwosu' },
+        '12345671384',
+        {
+          line: '7 Bode Thomas Street',
+          city: 'Surulere',
+          region: 'Lagos',
+        },
+      ),
+      documentId: await seedIdDocument(tx, chiamaka, vi, context.files ?? []),
+    },
+  )
+  const prep = await prepareCheckOut(db(tx), chiamaka, { stayId: stay.id })
+  const due = prep.nightsTotal
+  await pay(tx, chiamaka, stay.id, {
+    method: 'pos_terminal',
+    amount: due,
+    posTerminalId: terminal,
+    reference: nextRrn(),
+  })
+  await checkOut(
+    db(tx),
+    chiamaka,
+    {
+      idempotencyKey: newId(),
+      stayId: stay.id,
+      version: (await stayRow(tx, stay.id)).version,
+      durationSeconds: 60,
+    },
+    { at: instantAt(D1, '14:30', 'Africa/Lagos') },
+  )
+  return due
 }
 
 // D−1, Tunde's shift 2 on Desk 1.
