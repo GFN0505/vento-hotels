@@ -26,6 +26,7 @@ describe('navigation', () => {
       'Housekeeping',
       'My rooms',
       'Room checks',
+      'Lost and found',
     ])
     expect(labels('front_desk')).toEqual([
       'Reservations',
@@ -37,6 +38,7 @@ describe('navigation', () => {
       'Corporate accounts',
       'Guests & sales',
       'Housekeeping',
+      'Lost and found',
     ])
   })
 

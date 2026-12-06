@@ -16,6 +16,7 @@ import { governanceContract } from './governance.ts'
 import { groupsContract } from './groups.ts'
 import { homeContract } from './home.ts'
 import { housekeepingContract } from './housekeeping.ts'
+import { lostItemsContract } from './lost-and-found.ts'
 import { matchingContract } from './matching.ts'
 import { minibarContract } from './minibar.ts'
 import { nightAuditContract } from './night-audit.ts'
@@ -74,6 +75,7 @@ export const contract = {
   ...workOrdersContract,
   ...roomChecksContract,
   ...minibarContract,
+  ...lostItemsContract,
   fxRates: { ...financeContract.fxRates, enterMarket: foliosMarket },
 }
 export type Contract = typeof contract
@@ -91,6 +93,7 @@ export * from './governance.ts'
 export * from './groups.ts'
 export * from './home.ts'
 export * from './housekeeping.ts'
+export * from './lost-and-found.ts'
 export * from './matching.ts'
 export * from './minibar.ts'
 export * from './night-audit.ts'

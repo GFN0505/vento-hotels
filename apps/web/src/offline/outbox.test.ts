@@ -88,6 +88,32 @@ describe('outbox', () => {
     expect(kept[1]).toMatchObject({ state: 'waiting', sealed: 'iv.sealed-id-numbers-and-photo' })
   })
 
+  it('keeps a refused found item’s words but not its photo', () => {
+    const found: Queued = {
+      kind: 'lostItems.log',
+      state: 'waiting',
+      memberId: 'blessing',
+      roomId: 'r',
+      label: 'Found in 403 · Silver wristwatch',
+      input: {
+        idempotencyKey: 'f',
+        propertyId: 'p',
+        roomId: 'r',
+        description: 'Silver wristwatch',
+        storage: 'Housekeeping office',
+        occurredAt: '2026-11-25T09:40:00.000Z',
+        photo: { contentType: 'image/jpeg', data: 'base64-photo-bytes' },
+      },
+    }
+    const [after] = afterAnswer([found], 'f', {
+      outcome: 'attention',
+      message: 'Room 403 was removed.',
+      problem: 'refused',
+    })
+    expect(after).toMatchObject({ state: 'attention', input: { description: 'Silver wristwatch' } })
+    expect(after?.input).not.toHaveProperty('photo')
+  })
+
   it('forgets every sealed check-in on revoke or sign-out, keeping each for a person to read', () => {
     const list = [command('a', 'grace'), checkIn('b'), checkIn('c', 'attention')]
     const after = forgetSealed(list)

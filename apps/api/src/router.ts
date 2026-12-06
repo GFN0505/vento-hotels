@@ -62,6 +62,21 @@ import { dataUndoPlan, undoDataImport } from './imports/data/undo.ts'
 import { getImport, importErrors, listImports } from './imports/read.ts'
 import { undoImport } from './imports/undo.ts'
 import {
+  contactedLostItem,
+  disposeLostItem,
+  lostItemPhoto,
+  moveLostItem,
+  returnLostItem,
+} from './lost-and-found/actions.ts'
+import { logLostItem } from './lost-and-found/log.ts'
+import {
+  getLostItem,
+  listLostItems,
+  lostItemOptions,
+  roomLostItems,
+} from './lost-and-found/read.ts'
+import { getRetention, setRetention } from './lost-and-found/retention.ts'
+import {
   assignWorkOrder,
   closeWorkOrder,
   reopenWorkOrder,
@@ -668,6 +683,44 @@ export const router = base.router({
     ),
     resolveLateCharge: inOrganization.minibar.resolveLateCharge.handler(({ context, input }) =>
       resolveLateCharge(context.db, context.access, input),
+    ),
+  },
+  lostItems: {
+    log: inOrganization.lostItems.log.handler(({ context, input }) =>
+      logLostItem(context, context.access, input),
+    ),
+    list: inOrganization.lostItems.list.handler(({ context, input }) =>
+      listLostItems(context.db, context.access, input),
+    ),
+    get: inOrganization.lostItems.get.handler(({ context, input }) =>
+      getLostItem(context.db, context.access, input),
+    ),
+    contacted: inOrganization.lostItems.contacted.handler(({ context, input }) =>
+      contactedLostItem(context.db, context.access, input),
+    ),
+    move: inOrganization.lostItems.move.handler(({ context, input }) =>
+      moveLostItem(context.db, context.access, input),
+    ),
+    return: inOrganization.lostItems.return.handler(({ context, input }) =>
+      returnLostItem(context, context.access, input),
+    ),
+    dispose: inOrganization.lostItems.dispose.handler(({ context, input }) =>
+      disposeLostItem(context, context.access, input),
+    ),
+    photo: inOrganization.lostItems.photo.handler(({ context, input }) =>
+      lostItemPhoto(context, context.access, input, context.resHeaders),
+    ),
+    room: inOrganization.lostItems.room.handler(({ context, input }) =>
+      roomLostItems(context.db, context.access, input),
+    ),
+    options: inOrganization.lostItems.options.handler(({ context, input }) =>
+      lostItemOptions(context.db, context.access, input),
+    ),
+    retention: inOrganization.lostItems.retention.handler(({ context }) =>
+      getRetention(context.db, context.access),
+    ),
+    setRetention: inOrganization.lostItems.setRetention.handler(({ context, input }) =>
+      setRetention(context.db, context.access, input),
     ),
   },
   stays: {

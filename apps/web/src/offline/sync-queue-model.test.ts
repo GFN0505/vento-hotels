@@ -95,6 +95,7 @@ describe('sync queue', () => {
     }
     expect(savedAt(check)).toBe('2026-12-06T10:03:00.000Z')
     expect(kindName('minibar.post')).toBe('Minibar')
+    expect(kindName('lostItems.log')).toBe('Lost and found')
     expect(kindName('lostFound.log')).toBe('Change')
   })
 

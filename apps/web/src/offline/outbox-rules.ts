@@ -2,6 +2,7 @@
 import type {
   CheckInInput,
   InspectInput,
+  LogLostItemInput,
   PostMinibarInput,
   ProgressInput,
   ReportWorkOrderInput,
@@ -99,6 +100,18 @@ export type MinibarCommand = {
   label: string
 }
 
+// A found item logged from the phone (Stage 2 brick 11, plan ⚑ 7), with its downscaled photo. Always
+// through the outbox, online too; the server finds the first item on a resend.
+export type LostItemCommand = {
+  kind: 'lostItems.log'
+  input: LogLostItemInput & { idempotencyKey: string; occurredAt: string }
+  memberId: string
+  // For the room page while it waits.
+  roomId: string | null
+  // "Found in 403 · Silver wristwatch"
+  label: string
+}
+
 export type Command =
   | RoomStatusCommand
   | CheckInCommand
@@ -108,6 +121,7 @@ export type Command =
   | FaultCommand
   | RoomCheckCommand
   | MinibarCommand
+  | LostItemCommand
 
 // Payments still on this device for a shift: its count waits for them.
 export const waitingPayments = (list: readonly Queued[], shiftId: string) =>
@@ -189,10 +203,14 @@ export function discardItem(
   )
 }
 
-// A refused fault keeps its words but not its photo, which would only fill the device.
+// A refused fault or found item keeps its words but not its photo, which would only fill the device.
 const withoutSecrets = (item: Queued): Queued => {
   if (item.kind === 'stays.checkIn') return { ...item, sealed: '' }
   if (item.kind === 'workOrders.report' && item.input.photo) {
+    const { photo: _photo, ...input } = item.input
+    return { ...item, input }
+  }
+  if (item.kind === 'lostItems.log' && item.input.photo) {
     const { photo: _photo, ...input } = item.input
     return { ...item, input }
   }

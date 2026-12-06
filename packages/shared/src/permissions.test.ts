@@ -192,4 +192,18 @@ describe('PERMISSION_GROUPS', () => {
     expect(defaultRule('room_attendant', 'minibar.post').limit).toBeNull()
     expect(defaultRule('front_desk', 'minibar.post').allowed).toBe(false)
   })
+  it('lets everyone who reports faults log found items, and supervisors, the desk and GMs manage them', () => {
+    const log = MEMBER_ROLES.filter((role) => defaultRule(role, 'lost_found.log').allowed)
+    const report = MEMBER_ROLES.filter((role) => defaultRule(role, 'work_order.report').allowed)
+    expect(log.sort()).toEqual(report.sort())
+    const manage = MEMBER_ROLES.filter((role) => defaultRule(role, 'lost_found.manage').allowed)
+    expect(manage.sort()).toEqual([
+      'front_desk',
+      'general_manager',
+      'group_admin',
+      'housekeeping_supervisor',
+      'owner',
+    ])
+    expect(defaultRule('room_attendant', 'lost_found.manage').allowed).toBe(false)
+  })
 })

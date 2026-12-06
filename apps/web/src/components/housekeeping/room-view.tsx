@@ -1,13 +1,22 @@
 // One room on the attendant's phone (design #12 HKRoom; spec: stage-2-attendant-rooms.md): what kind
 // of clean it is, its checklist, and one big button at the bottom: Start, or "Room clean · send to
 // inspection" once started. Do not disturb for an occupied room not started yet. Done opens the next
-// room in her list. Report a fault (Stage 2 brick 7) and Minibar used (brick 10, under the
-// checklist) work offline too; Lost & found comes with its brick.
-import { Check, ChevronLeft, CircleCheck, DoorClosed, Undo2, Wrench } from 'lucide-react'
+// room in her list. Report a fault (Stage 2 brick 7), Minibar used (brick 10, under the checklist)
+// and Lost & found (brick 11, beside Report a fault, with what was found here today) work offline too.
+import {
+  Check,
+  ChevronLeft,
+  CircleCheck,
+  DoorClosed,
+  PackageSearch,
+  Undo2,
+  Wrench,
+} from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/cn'
 import { usePageTitle } from '@/lib/title'
+import { FoundHere } from '../lost-and-found/found-here'
 import { shortName } from './board-model'
 import { MinibarCard, type MinibarData } from './minibar-card'
 import { cleanKind, minutesSince, nextRoom, roomLine, type ShownShiftRoom } from './my-rooms-model'
@@ -17,6 +26,9 @@ import { finish, type useShift, useTicks } from './use-shift'
 const ReportSheet = lazy(() =>
   import('../maintenance/report-sheet').then((m) => ({ default: m.ReportSheet })),
 )
+const LogSheet = lazy(() =>
+  import('../lost-and-found/log-sheet').then((m) => ({ default: m.LogSheet })),
+)
 
 type Props = {
   room: ShownShiftRoom
@@ -24,6 +36,8 @@ type Props = {
   timeZone: string
   propertyId: string
   memberId: string | undefined
+  // Brick 11: who logs found items here (absent without lost_found.log).
+  finder?: string | undefined
   // Brick 10: the hotel's prices, and who posts them (absent without minibar.post).
   minibar?: { data: MinibarData; memberId: string } | undefined
   send: ReturnType<typeof useShift>
@@ -36,6 +50,7 @@ export function RoomView({
   timeZone,
   propertyId,
   memberId,
+  finder,
   minibar,
   send,
   onRoom,
@@ -45,6 +60,7 @@ export function RoomView({
   const heading = useRef<HTMLHeadingElement>(null)
   const [asking, setAsking] = useState(false)
   const [reporting, setReporting] = useState(false)
+  const [logging, setLogging] = useState(false)
   // A new room: start at its title, as on a new page.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the room changes.
   useEffect(() => {
@@ -126,11 +142,39 @@ export function RoomView({
         />
       ) : null}
 
-      {memberId ? (
-        <Button size="xl" className="h-14" onClick={() => setReporting(true)}>
-          <Wrench className="size-5" aria-hidden="true" />
-          Report a fault
-        </Button>
+      {memberId || finder ? (
+        <div className="flex gap-2">
+          {memberId ? (
+            <Button size="xl" className="h-14 grow" onClick={() => setReporting(true)}>
+              <Wrench className="size-5" aria-hidden="true" />
+              Report a fault
+            </Button>
+          ) : null}
+          {finder ? (
+            <Button size="xl" className="h-14 grow" onClick={() => setLogging(true)}>
+              <PackageSearch className="size-5" aria-hidden="true" />
+              Lost &amp; found
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      {finder ? (
+        <FoundHere
+          propertyId={propertyId}
+          room={{ id: room.roomId, number: room.number }}
+          memberId={finder}
+          timeZone={timeZone}
+        />
+      ) : null}
+      {logging && finder ? (
+        <Suspense fallback={null}>
+          <LogSheet
+            propertyId={propertyId}
+            memberId={finder}
+            room={{ id: room.roomId, number: room.number }}
+            onClose={() => setLogging(false)}
+          />
+        </Suspense>
       ) : null}
       {reporting && memberId ? (
         <Suspense fallback={null}>

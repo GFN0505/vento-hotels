@@ -4,9 +4,10 @@
 // the allow-list below can be queued (Mark clean / Mark dirty, brick 7; check-in of an arrival
 // already in a room, brick 8; payments, brick 10; the attendant's Start, Done and Do not disturb,
 // Stage 2 brick 3, an inspection's pass or fail, brick 4, a fault reported with its photo, brick 7,
-// a floor's room check, brick 8, and a minibar posting, brick 10, which always go through here,
-// online too); everything else is disabled offline with its reason. A command is sent only by the
-// person who made it, so a shared device never sends Grace's change under Chiamaka's name.
+// a floor's room check, brick 8, a minibar posting, brick 10, and a found item, brick 11, which
+// always go through here, online too); everything else is disabled offline with its reason. A
+// command is sent only by the person who made it, so a shared device never sends Grace's change
+// under Chiamaka's name.
 
 import { useQueryClient } from '@tanstack/react-query'
 import {
@@ -15,6 +16,7 @@ import {
   type CheckInInput,
   type Inspections,
   inspectionOf,
+  loggedWords,
   type MyRooms,
   minibarPostedWords,
   orderInspections,
@@ -38,6 +40,7 @@ import {
   failureOf,
   forgetSealed,
   type InspectCommand,
+  type LostItemCommand,
   type MinibarCommand,
   nextToSend,
   type PaymentCommand,
@@ -55,6 +58,7 @@ export type {
   Command,
   FaultCommand,
   InspectCommand,
+  LostItemCommand,
   MinibarCommand,
   PaymentCommand,
   Queued,
@@ -72,6 +76,7 @@ export const OFFLINE_COMMANDS = [
   'workOrders.report',
   'roomChecks.submit',
   'minibar.post',
+  'lostItems.log',
 ] as const
 
 type Sender = (command: Command) => Promise<{ outcome: string; message: string | null }>
@@ -309,6 +314,11 @@ export function useOutboxRunner(memberId: string | undefined) {
           toast.success(minibarPostedWords(await api.minibar.post(command.input)))
           return { outcome: 'applied', message: null }
         }
+        if (command.kind === 'lostItems.log') {
+          // "Logged LF-0012 · Silver wristwatch"
+          toast.success(loggedWords(await api.lostItems.log(command.input)))
+          return { outcome: 'applied', message: null }
+        }
         if (command.kind === 'payments.take') {
           const taken = await api.payments.take(command.input)
           return { outcome: 'applied', message: taken.notes[0] ?? null }
@@ -324,6 +334,7 @@ export function useOutboxRunner(memberId: string | undefined) {
         void queryClient.invalidateQueries({ queryKey: orpc.workOrders.key() })
         void queryClient.invalidateQueries({ queryKey: orpc.roomChecks.key() })
         void queryClient.invalidateQueries({ queryKey: orpc.minibar.key() })
+        void queryClient.invalidateQueries({ queryKey: orpc.lostItems.key() })
       },
     )
   }, [memberId, queryClient])

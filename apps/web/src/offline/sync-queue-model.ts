@@ -13,6 +13,7 @@ const KIND_NAMES: Record<string, string> = {
   'workOrders.report': 'Fault report',
   'roomChecks.submit': 'Room check',
   'minibar.post': 'Minibar',
+  'lostItems.log': 'Lost and found',
 }
 
 export const kindName = (kind: string) => KIND_NAMES[kind] ?? 'Change'
