@@ -38,7 +38,9 @@ test('the owner reads, opens and clears alerts; the GM has his; the desk has non
   // Needs action: only the room check difference.
   await page.getByRole('tab', { name: /^Needs action/ }).click()
   await expect(page).toHaveURL(/filter=action/)
-  await expect(page.getByText(/Room 406 · shown vacant, found used at \d\d:00/).first()).toBeVisible()
+  await expect(
+    page.getByText(/Room 406 · shown vacant, found used at \d\d:00/).first(),
+  ).toBeVisible()
   await expect(alerts.getByText('Night audit finished')).toHaveCount(0)
   await page.getByRole('tab', { name: 'All' }).click()
 
