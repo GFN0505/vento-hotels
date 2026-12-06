@@ -45,6 +45,7 @@ import { seedLastNight } from './night-audit.ts'
 import { seedPaystack } from './paystack.ts'
 import { seedRates } from './rates.ts'
 import { accessFor, seedReservations } from './reservations.ts'
+import { seedRoomChecks } from './room-checks.ts'
 import { seedRooms } from './rooms.ts'
 import { seedTapeChart } from './tape-chart.ts'
 
@@ -606,6 +607,15 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       sani: await accessFor(tx, booking, who('sani')),
     })
 
+    // This morning's 10:00 room check of floor 4 and its skipper (stage-2-room-checks.md).
+    const onRoomChecks = await seedRoomChecks(tx, {
+      organizationId,
+      businessDate,
+      vi: hotelIds.vi,
+      seedStartedAt,
+      blessing: await accessFor(tx, booking, who('blessing')),
+    })
+
     return {
       status: 'seeded' as const,
       organizationId,
@@ -625,6 +635,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...lastNight,
         ...onTheBoard,
         ...onMaintenance,
+        ...onRoomChecks,
       ],
       businessDate,
       files,

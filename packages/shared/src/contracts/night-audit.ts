@@ -63,6 +63,8 @@ export const CHECK_KINDS = [
   'paystack',
   'own_shift',
   'taxes_in_force',
+  // Stage 2 brick 8 (⚑ 9): open room discrepancies hold Run until a GM resolves them on Leakage.
+  'room_discrepancies',
 ] as const
 export type CheckKind = (typeof CHECK_KINDS)[number]
 

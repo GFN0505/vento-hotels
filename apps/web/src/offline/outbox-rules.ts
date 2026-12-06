@@ -5,6 +5,7 @@ import type {
   ProgressInput,
   ReportWorkOrderInput,
   SetRoomStatusInput,
+  SubmitRoomCheckInput,
   TakePaymentInput,
 } from '@vento/shared'
 
@@ -77,6 +78,16 @@ export type FaultCommand = {
   label: string
 }
 
+// One floor's room check (Stage 2 brick 8, plan ⚑ 7): always through the outbox, online too, with
+// the phone's check time; the server compares at that time and finds the first answer on a resend.
+export type RoomCheckCommand = {
+  kind: 'roomChecks.submit'
+  input: SubmitRoomCheckInput & { idempotencyKey: string }
+  memberId: string
+  // "Room check · floor 4 · 10:00"
+  label: string
+}
+
 export type Command =
   | RoomStatusCommand
   | CheckInCommand
@@ -84,6 +95,7 @@ export type Command =
   | ShiftCommand
   | InspectCommand
   | FaultCommand
+  | RoomCheckCommand
 
 // Payments still on this device for a shift: its count waits for them.
 export const waitingPayments = (list: readonly Queued[], shiftId: string) =>

@@ -21,6 +21,7 @@ import { stays } from '../db/schema/reservations.ts'
 import { roomOutOfOrder, roomTypes } from '../db/schema/rooms.ts'
 import { faultsByRoom } from '../maintenance/faults.ts'
 import { loadBookingHotel } from '../reservations/context.ts'
+import { lateChecks } from '../room-checks/due.ts'
 import { hotelRooms } from '../tape-chart/hotel-rooms.ts'
 import { type Access, can, requireFeature } from '../tenancy/access.ts'
 import { hotelAttendants } from './attendants.ts'
@@ -123,6 +124,11 @@ export async function getBoard(
     hotelAttendants(db, scope),
     faultsByRoom(db, scope),
   ])
+  // Brick 8: supervisors and GMs see a check not done 30 minutes after its time.
+  const late =
+    can(access, 'housekeeping.assign') || can(access, 'room_discrepancy.resolve')
+      ? await lateChecks(db, scope, hotel)
+      : []
 
   const occupancy = occupancyByRoom(stayRows, D)
   const typeOf = new Map(types.map((type) => [type.id, type]))
@@ -170,6 +176,7 @@ export async function getBoard(
         }
       })
       .sort((a, b) => a.floor - b.floor || compareRoomNumbers(a.number, b.number)),
+    lateChecks: late,
   }
 }
 

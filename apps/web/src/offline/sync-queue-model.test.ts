@@ -8,6 +8,7 @@ import {
   hotelIdOf,
   kindName,
   noteOf,
+  savedAt,
   syncCount,
   syncQueueView,
 } from './sync-queue-model'
@@ -75,6 +76,24 @@ describe('sync queue', () => {
     expect(kindName('housekeeping.progress')).toBe('My rooms')
     expect(kindName('housekeeping.inspect')).toBe('Inspection')
     expect(kindName('workOrders.report')).toBe('Fault report')
+    expect(kindName('roomChecks.submit')).toBe('Room check')
+    expect(savedAt(status('a', 'grace'))).toBe('2026-12-06T10:00:00.000Z')
+    const check: Queued = {
+      kind: 'roomChecks.submit',
+      input: {
+        idempotencyKey: 'b',
+        propertyId: 'hotel',
+        floor: 4,
+        date: '2026-12-06',
+        time: '10:00',
+        checkedAt: '2026-12-06T10:03:00.000Z',
+        marks: [{ roomId: 'room', found: 'occupied' }],
+      },
+      memberId: 'grace',
+      label: 'Room check · floor 4 · 10:00',
+      state: 'waiting',
+    }
+    expect(savedAt(check)).toBe('2026-12-06T10:03:00.000Z')
     expect(kindName('minibar.consume')).toBe('Change')
   })
 

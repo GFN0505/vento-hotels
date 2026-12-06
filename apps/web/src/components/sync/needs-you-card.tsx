@@ -13,6 +13,7 @@ import {
   kindName,
   noteOf,
   problemOf,
+  savedAt,
 } from '@/offline/sync-queue-model'
 import { clock } from './sync-format'
 import { useOpenCheckIn } from './use-open-check-in'
@@ -31,7 +32,7 @@ export function NeedsYouCard({ item, online, onRetry, onOk, onDiscard }: Props) 
   const kept = problemOf(item) === 'kept'
   const hotelId = hotelIdOf(item)
   const hotel = properties.length > 1 ? properties.find((p) => p.id === hotelId)?.name : undefined
-  const meta = [kindName(item.kind), `saved ${clock(item.input.occurredAt)}`, hotel]
+  const meta = [kindName(item.kind), `saved ${clock(savedAt(item))}`, hotel]
     .filter(Boolean)
     .join(' · ')
   const titleId = `sync-${item.input.idempotencyKey}`

@@ -27,6 +27,15 @@ const SUBJECTS: Record<(typeof NOTIFICATION_KINDS)[number], NotificationSubject>
     urgent: true,
     byName: 'Blessing Udo',
   },
+  room_discrepancy_found: {
+    kind: 'room_discrepancy_found',
+    discrepancyId: '0193a6f0-0000-7000-8000-000000000406',
+    roomNumber: '406',
+    discrepancy: 'skipper',
+    time: '10:00',
+    checkedByName: 'Blessing Udo',
+  },
+  room_check_late: { kind: 'room_check_late', date: '2026-11-25', time: '10:00', floor: 4 },
 }
 
 describe('notification words', () => {
@@ -64,6 +73,14 @@ describe('notification words', () => {
       detail: 'WO-0013 · reported by Blessing Udo · Kora Victoria Island',
       link: { to: '/maintenance', label: 'Open work orders' },
     })
+    expect(wordsFor(SUBJECTS.room_discrepancy_found, 'Kora Victoria Island')).toEqual({
+      title: 'Room 406 · shown vacant, found used at 10:00',
+      detail: 'Checked by Blessing Udo · Kora Victoria Island',
+      link: { to: '/leakage', label: 'Resolve on Leakage' },
+    })
+    expect(wordsFor(SUBJECTS.room_check_late, 'Kora Victoria Island').title).toBe(
+      '10:00 room check not done · floor 4',
+    )
     expect(
       wordsFor(
         { ...SUBJECTS.work_order_reported, where: null, urgent: false } as NotificationSubject,

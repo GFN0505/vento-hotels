@@ -135,6 +135,10 @@ import { settleMaster } from './reservations/group/settle.ts'
 import { searchGuests } from './reservations/guests.ts'
 import { listReservations } from './reservations/list.ts'
 import { quoteReservation } from './reservations/quote.ts'
+import { listOpenDiscrepancies, resolveDiscrepancy } from './room-checks/discrepancies.ts'
+import { getDueChecks } from './room-checks/due.ts'
+import { submitRoomCheck } from './room-checks/submit.ts'
+import { getCheckTimes, setCheckTimes } from './room-checks/times.ts'
 import * as inspected from './rooms/inspected.ts'
 import * as outOfOrder from './rooms/out-of-order/service.ts'
 import * as roomBatch from './rooms/room-batch.ts'
@@ -614,6 +618,26 @@ export const router = base.router({
     ),
     rooms: inOrganization.workOrders.rooms.handler(({ context, input }) =>
       workOrderRooms(context.db, context.access, input),
+    ),
+  },
+  roomChecks: {
+    due: inOrganization.roomChecks.due.handler(({ context, input }) =>
+      getDueChecks(context.db, context.access, input),
+    ),
+    submit: inOrganization.roomChecks.submit.handler(({ context, input }) =>
+      submitRoomCheck(context.db, context.access, input),
+    ),
+    discrepancies: inOrganization.roomChecks.discrepancies.handler(({ context, input }) =>
+      listOpenDiscrepancies(context.db, context.access, input),
+    ),
+    resolve: inOrganization.roomChecks.resolve.handler(({ context, input }) =>
+      resolveDiscrepancy(context.db, context.access, input),
+    ),
+    times: inOrganization.roomChecks.times.handler(({ context, input }) =>
+      getCheckTimes(context.db, context.access, input),
+    ),
+    setTimes: inOrganization.roomChecks.setTimes.handler(({ context, input }) =>
+      setCheckTimes(context.db, context.access, input),
     ),
   },
   stays: {

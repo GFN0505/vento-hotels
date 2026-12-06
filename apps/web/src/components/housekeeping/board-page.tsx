@@ -4,13 +4,15 @@
 // once. Refreshes every 5 seconds; marks work offline through the outbox. Brick 2
 // (stage-2-assign-rooms.md): Assign to in the selection bar, attendant names on tiles, the Unassigned
 // chip and "Attendants on shift" beside the board. Brick 7 (stage-2-work-orders.md): a wrench on
-// rooms with a work order not resolved yet, and Report a fault on the room card.
+// rooms with a work order not resolved yet, and Report a fault on the room card. Brick 8
+// (stage-2-room-checks.md): "10:00 room check not done · floor 4" for supervisors and GMs.
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
   type AssignmentStatus,
   type Board,
   formatRateDate,
+  lateWords,
   OOO_REASON_LABELS,
   type Property,
   type RoomStatus,
@@ -316,6 +318,20 @@ function HotelBoard({
         </ul>
       ) : null}
       <RefusedFaults memberId={memberId} />
+      {data.lateChecks.length ? (
+        // Brick 8: a room check not done 30 minutes after its time, for supervisors and GMs.
+        <ul aria-label="Room checks not done" className="flex flex-col gap-1.5">
+          {data.lateChecks.map((late) => (
+            <li
+              key={late.floor}
+              className="flex items-center gap-2 rounded-md border border-am-dot/40 bg-am-bg px-3 py-2 text-sm text-am"
+            >
+              <AlertTriangle className="size-4 flex-none" aria-hidden="true" />
+              {lateWords(late.time, late.floor)}
+            </li>
+          ))}
+        </ul>
+      ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <fieldset className="flex flex-wrap gap-1.5">

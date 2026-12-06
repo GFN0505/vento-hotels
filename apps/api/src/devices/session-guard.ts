@@ -37,6 +37,8 @@ export const BACKGROUND_PROCEDURES: ReadonlySet<string> = new Set([
   'paymentRequests.get',
   // The maintenance board refreshes every 5 seconds while open (Stage 2 brick 7).
   'workOrders.board',
+  // Room checks due refresh every minute on My rooms and Room checks (Stage 2 brick 8).
+  'roomChecks.due',
 ])
 
 export async function guardDeviceSession(

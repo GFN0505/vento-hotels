@@ -31,6 +31,7 @@ import { Route as AppNightAuditRouteImport } from './routes/_app/night-audit'
 import { Route as AppNotificationsRouteImport } from './routes/_app/notifications'
 import { Route as AppRatesRouteImport } from './routes/_app/rates'
 import { Route as AppReservationsRouteImport } from './routes/_app/reservations'
+import { Route as AppRoomChecksRouteImport } from './routes/_app/room-checks'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppSyncRouteImport } from './routes/_app/sync'
 import { Route as AppTapeChartRouteImport } from './routes/_app/tape-chart'
@@ -173,6 +174,11 @@ const AppRatesRoute = AppRatesRouteImport.update({
 const AppReservationsRoute = AppReservationsRouteImport.update({
   id: '/reservations',
   path: '/reservations',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppRoomChecksRoute = AppRoomChecksRouteImport.update({
+  id: '/room-checks',
+  path: '/room-checks',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSettingsRoute = AppSettingsRouteImport.update({
@@ -369,6 +375,7 @@ export interface FileRoutesByFullPath {
   '/notifications': typeof AppNotificationsRoute
   '/rates': typeof AppRatesRouteWithChildren
   '/reservations': typeof AppReservationsRouteWithChildren
+  '/room-checks': typeof AppRoomChecksRoute
   '/settings': typeof AppSettingsRouteWithChildren
   '/sync': typeof AppSyncRoute
   '/tape-chart': typeof AppTapeChartRoute
@@ -421,6 +428,7 @@ export interface FileRoutesByTo {
   '/my-rooms': typeof AppMyRoomsRoute
   '/night-audit': typeof AppNightAuditRoute
   '/notifications': typeof AppNotificationsRoute
+  '/room-checks': typeof AppRoomChecksRoute
   '/sync': typeof AppSyncRoute
   '/tape-chart': typeof AppTapeChartRoute
   '/walk-in': typeof AppWalkInRoute
@@ -479,6 +487,7 @@ export interface FileRoutesById {
   '/_app/notifications': typeof AppNotificationsRoute
   '/_app/rates': typeof AppRatesRouteWithChildren
   '/_app/reservations': typeof AppReservationsRouteWithChildren
+  '/_app/room-checks': typeof AppRoomChecksRoute
   '/_app/settings': typeof AppSettingsRouteWithChildren
   '/_app/sync': typeof AppSyncRoute
   '/_app/tape-chart': typeof AppTapeChartRoute
@@ -539,6 +548,7 @@ export interface FileRouteTypes {
     | '/notifications'
     | '/rates'
     | '/reservations'
+    | '/room-checks'
     | '/settings'
     | '/sync'
     | '/tape-chart'
@@ -591,6 +601,7 @@ export interface FileRouteTypes {
     | '/my-rooms'
     | '/night-audit'
     | '/notifications'
+    | '/room-checks'
     | '/sync'
     | '/tape-chart'
     | '/walk-in'
@@ -648,6 +659,7 @@ export interface FileRouteTypes {
     | '/_app/notifications'
     | '/_app/rates'
     | '/_app/reservations'
+    | '/_app/room-checks'
     | '/_app/settings'
     | '/_app/sync'
     | '/_app/tape-chart'
@@ -850,6 +862,13 @@ declare module '@tanstack/react-router' {
       path: '/reservations'
       fullPath: '/reservations'
       preLoaderRoute: typeof AppReservationsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/room-checks': {
+      id: '/_app/room-checks'
+      path: '/room-checks'
+      fullPath: '/room-checks'
+      preLoaderRoute: typeof AppRoomChecksRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/settings': {
@@ -1209,6 +1228,7 @@ interface AppRouteChildren {
   AppNotificationsRoute: typeof AppNotificationsRoute
   AppRatesRoute: typeof AppRatesRouteWithChildren
   AppReservationsRoute: typeof AppReservationsRouteWithChildren
+  AppRoomChecksRoute: typeof AppRoomChecksRoute
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
   AppSyncRoute: typeof AppSyncRoute
   AppTapeChartRoute: typeof AppTapeChartRoute
@@ -1234,6 +1254,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppNotificationsRoute: AppNotificationsRoute,
   AppRatesRoute: AppRatesRouteWithChildren,
   AppReservationsRoute: AppReservationsRouteWithChildren,
+  AppRoomChecksRoute: AppRoomChecksRoute,
   AppSettingsRoute: AppSettingsRouteWithChildren,
   AppSyncRoute: AppSyncRoute,
   AppTapeChartRoute: AppTapeChartRoute,

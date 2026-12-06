@@ -727,6 +727,43 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
+    test('room checks: the floors due, a floor being checked, open discrepancies on Leakage and the Resolve sheet have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(`a11y-rc-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
+      await signIn(page, `tunde@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/leakage')
+      const section = page.getByRole('region', { name: 'Open room discrepancies · 1' })
+      await section.waitFor()
+      await expectAccessible(page)
+      await section.getByRole('button', { name: 'Resolve' }).click()
+      await page.getByRole('dialog', { name: 'Resolve room discrepancy · 406' }).waitFor()
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
+      // A check time at midnight, so one is due whatever the time of the run.
+      const hotels = await page.request.post('/rpc/properties/list', { data: { json: {} } })
+      const vi = ((await hotels.json()) as { json: { items: { id: string }[] } }).json.items[0]?.id
+      await page.request.post('/rpc/roomChecks/setTimes', {
+        data: { json: { propertyId: vi, times: ['00:00'] } },
+      })
+      await page.context().clearCookies()
+      await signIn(page, `blessing@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      await page.goto('/room-checks')
+      await page.getByRole('heading', { name: 'Room checks · 2' }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: 'Check floor 4' }).click()
+      await page.getByRole('heading', { name: 'Room check · floor 4 · 00:00' }).waitFor()
+      await page
+        .getByRole('group', { name: 'Room 406' })
+        .getByText('Occupied', { exact: true })
+        .click()
+      await expectAccessible(page)
+    })
+
     test('cash: the open form with a hand-over difference, My shift, the blind count, the submit confirm, the submitted step, Shifts, a shift sheet and the Cash drawers card have no accessibility problems', async ({
       page,
       browser,
@@ -1359,7 +1396,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
-    test('notifications: the bell with an alert, the page with the table, and Needs action empty have no accessibility problems', async ({
+    test('notifications: the bell with an alert, the page with the table, and Needs action have no accessibility problems', async ({
       page,
     }, testInfo) => {
       test.setTimeout(90_000)
@@ -1378,7 +1415,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
       await page.keyboard.press('Escape')
       await page.getByRole('tab', { name: /^Needs action/ }).click()
-      await page.getByText('Nothing needs you right now').waitFor()
+      await page.getByText(/Room 406 · shown vacant, found used at/).first().waitFor()
       await expectAccessible(page)
     })
 

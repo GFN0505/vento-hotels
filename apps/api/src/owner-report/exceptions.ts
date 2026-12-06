@@ -13,6 +13,7 @@ import {
 import { sql } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
 import { agedUnmatched } from '../matching/aged.ts'
+import { resolutionsOf } from '../room-checks/report.ts'
 import type { Access } from '../tenancy/access.ts'
 import { describe, type EventRow, typeOf } from './words.ts'
 
@@ -129,9 +130,14 @@ export async function exceptionsOf(
   const add = (type: ExceptionType, item: ExceptionItem) => {
     byType.set(type, [...(byType.get(type) ?? []), item])
   }
-  for (const row of await eventsOf(db, access.organizationId, hotel, date)) {
+  const rows = await eventsOf(db, access.organizationId, hotel, date)
+  const resolutions = await resolutionsOf(db, access.organizationId, rows)
+  for (const row of rows) {
     const type = typeOf(row)
-    if (type && (EXCEPTION_TYPES as readonly string[]).includes(type)) add(type, itemOf(type, row))
+    if (!type || !(EXCEPTION_TYPES as readonly string[]).includes(type)) continue
+    const item = itemOf(type, row)
+    if (type === 'room_discrepancy') item.reason = resolutions.get(row.id) ?? 'Not resolved yet'
+    add(type, item)
   }
   if (hotel.live) {
     const aged = await agedUnmatched(db, access, { propertyId: hotel.id, businessDate: date })

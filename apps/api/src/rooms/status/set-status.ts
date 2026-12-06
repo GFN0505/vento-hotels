@@ -235,7 +235,13 @@ export async function setStatusInTx(
     businessDate: string
     roomId: string
     status: 'clean' | 'dirty'
-    source: 'room_move' | 'check_in_reversed' | 'check_out' | 'back_in_service' | 'stayover'
+    source:
+      | 'room_move'
+      | 'check_in_reversed'
+      | 'check_out'
+      | 'back_in_service'
+      | 'stayover'
+      | 'room_check'
     causedBy: Record<string, unknown>
     // When it happened, if not now (the seed's closed last night).
     at?: Date

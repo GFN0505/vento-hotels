@@ -18,6 +18,7 @@ import { errorCode, problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
 import { offlineSince, useOnline } from '@/offline/connection'
 import { clock, longDate, noReportOf, plural, subtitleOf } from './model'
+import { OpenDiscrepancies } from './open-discrepancies'
 import { ReportBody, ReportSkeleton } from './report-body'
 
 // A hotel no longer within reach, or the permission taken away: say so, not "try again".
@@ -69,6 +70,11 @@ function HotelReport({ propertyId, date, onDate }: Props & { propertyId: string 
         actions={
           report?.date ? <DateStepper report={report} requested={date} onDate={onDate} /> : null
         }
+      />
+      {/* Brick 8: open room discrepancies on top, whatever the day shown. */}
+      <OpenDiscrepancies
+        propertyId={propertyId}
+        timeZone={report?.hotel.timeZone ?? 'Africa/Lagos'}
       />
       {!online && report ? (
         <p className="flex items-center gap-2 rounded-md bg-am-bg px-3 py-2 text-sm text-am">

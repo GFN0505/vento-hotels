@@ -106,6 +106,7 @@ describe('room status board', () => {
       can: { status: true, setUpRooms: false, assign: false, inspect: false },
       rooms: all,
       attendants: [],
+      lateChecks: [],
     } satisfies Board
     expect(boardLine(board)).toBe('25 Nov 2026 · 6 rooms on floors 4–5 · 2 arrivals today')
   })
