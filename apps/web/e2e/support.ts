@@ -209,3 +209,30 @@ export async function choose(scope: Page | Locator, label: string, option: strin
   await scope.getByRole('option', { name: option, exact: true }).click()
   await expect(box).toHaveValue(option)
 }
+
+// A stay of `nights` from `arrival` that misses the demo's Festive season at Kora Victoria Island
+// (18 Dec 2026 – 2 Jan 2027, higher prices and a 2-night minimum: apps/api/src/seed/rates.ts,
+// VI_DATES). Tests that check plan prices book "N days from today"; in December that lands in the
+// season, so the stay moves past it by whole season lengths, keeping tests' dates apart.
+const FESTIVE = { from: '2026-12-18', to: '2027-01-02' }
+const SEASON_DAYS = 16
+
+function addIsoDays(date: string, days: number) {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
+}
+
+// The Adeyemi–Nwosu wedding's first night (apps/api/src/seed/reservations.ts, weddingDay): Junior
+// Suite 7 of 8 booked that night and 8 of 8 the next.
+export function weddingDay(today: string): string {
+  return outsideFestive(addIsoDays(today, 15), 2)[0]
+}
+
+export function outsideFestive(arrival: string, nights: number): [string, string] {
+  let from = arrival
+  // The last night is departure − 1; a stay overlaps when it starts by the season's end and its
+  // last night is on or after the season's start.
+  while (from <= FESTIVE.to && addIsoDays(from, nights - 1) >= FESTIVE.from) {
+    from = addIsoDays(from, SEASON_DAYS)
+  }
+  return [from, addIsoDays(from, nights)]
+}

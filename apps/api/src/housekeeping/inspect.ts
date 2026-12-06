@@ -20,6 +20,7 @@ import { isUniqueViolation, violatedConstraint } from '../db/errors.ts'
 import { members, users } from '../db/schema/auth.ts'
 import { assignmentCommands, assignments } from '../db/schema/housekeeping.ts'
 import { rooms } from '../db/schema/rooms.ts'
+import { notifyInEvent } from '../notifications/notify.ts'
 import { holdBookingHotel, type Reader, type Tx } from '../reservations/context.ts'
 import { setInTx } from '../rooms/status/set-status.ts'
 import {
@@ -224,6 +225,22 @@ async function inspectInTx(tx: Tx, access: Access, ask: Ask): Promise<InspectRes
             }),
       },
     })
+    // Stage 2 brick 6: the attendant sees it in her bell, once per send-back.
+    if (!pass) {
+      await notifyInEvent(tx, {
+        organizationId: access.organizationId,
+        propertyId: hotel.id,
+        eventKey: `${row.id}:${row.failCount + 1}`,
+        memberIds: [row.attendantId],
+        subject: {
+          kind: 'room_sent_back',
+          roomId: row.roomId,
+          roomNumber: row.number,
+          byName: access.userName,
+          note: ask.note || null,
+        },
+      })
+    }
   }
   await tx.insert(assignmentCommands).values({
     organizationId: access.organizationId,

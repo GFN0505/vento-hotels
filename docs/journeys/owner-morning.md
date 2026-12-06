@@ -11,6 +11,8 @@
 
 **As built in Stage 1 (brick 16, `stage-1-owner-report.md`):** step 1 arrives by **email**, not WhatsApp (no provider yet), within a few minutes of each hotel's night audit closing, one email per hotel to owners, group admins and that hotel's GM. Its subject is "Kora Victoria Island · 25 Nov 2026: 71% occupied, ₦18.6M revenue, 9 exceptions"; its first line is the WhatsApp summary below, then the numbers, the exceptions by type with names, reasons, approvers and amounts, and "Open the full report: {link}". Step 2 is **Leakage** (`/leakage?hotel=…&date=…`), the same report on screen with date arrows. Step 3's line opens the reservation, whose Audit trail shows the steps (one more tap). Notes and Mark reviewed (steps 4–5, 8) and quick turns, comps and POS voids wait for their bricks; `report.viewed` isn't recorded. Try it on the demo: sign in as `adaeze@kora.example`, open Leakage, pick Kora Victoria Island (last night: a discount, a refund, a waived penalty, a reversed check-in and two cash variances); Kora Abuja says "No exceptions for …".
 
+**As built in Stage 2 (brick 6, `stage-2-notifications.md`):** besides the email, each hotel's close puts "Night audit finished · Business date 25 Nov · Kora Victoria Island" in the bell for the owners and that hotel's GM, and a run that stops puts "Night audit for 25 Nov stopped" under **Needs action**. The note to Tunde in step 4 will reach his bell the same way when notes on exceptions are built (brick 9). Try it on the demo: sign in as `adaeze@kora.example`, choose All hotels, open the bell (one alert per hotel) and **See all**.
+
 ## The walkthrough
 
 1. **06:58 The report arrives.**

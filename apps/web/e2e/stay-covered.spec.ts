@@ -23,7 +23,9 @@ async function digits(scope: Locator, pin: string) {
 async function tundeApproves(browser: Browser, domain: string, amount: RegExp) {
   const manager = await (await browser.newContext()).newPage()
   await signedIn(manager, 'tunde', domain)
-  const bell = manager.getByRole('button', { name: /^Approvals, \d+ waiting for you$/ })
+  const bell = manager.getByRole('button', {
+    name: /^Notifications, \d+ approvals? waiting for you/,
+  })
   await expect(bell).toBeVisible({ timeout: 40_000 })
   await bell.click()
   const panel = manager.getByRole('region', { name: 'Notifications' })

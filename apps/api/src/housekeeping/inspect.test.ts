@@ -9,6 +9,7 @@ import { eq, inArray, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { auditFor } from '../approvals/testing.ts'
 import { assignmentCommands } from '../db/schema/housekeeping.ts'
+import { notifications } from '../db/schema/notifications.ts'
 import { switchFeature } from '../features/switches.ts'
 import { setHotel } from '../finance/testing.ts'
 import { inHouse, type KoraFolios, koraFolios } from '../folios/testing.ts'
@@ -240,6 +241,32 @@ describe.skipIf(!url)('inspections', () => {
     await progress(blessing, 4, 'done')
     expect((await inspect(grace, 4, 'pass')).data.status).toBe('inspected')
     expect((await list()).rooms.find((r) => r.roomId === room(4).id)?.last?.note).toBeNull()
+  })
+
+  it("tells the attendant in her bell each time a room is sent back, never a second sender's", async () => {
+    const rows = await t.db
+      .select({ memberId: notifications.memberId, subject: notifications.subject })
+      .from(notifications)
+      .where(eq(notifications.kind, 'room_sent_back'))
+    const forRoom4 = rows.filter((row) => (row.subject as { roomId: string }).roomId === room(4).id)
+    // Grace's two send-backs; the GM's superseded one sends nothing.
+    expect(forRoom4.map((row) => row.memberId)).toEqual([blessing.memberId, blessing.memberId])
+    expect(forRoom4.map((row) => row.subject)).toEqual([
+      {
+        kind: 'room_sent_back',
+        roomId: room(4).id,
+        roomNumber: room(4).number,
+        byName: 'Grace Akpan',
+        note: 'Hair in shower drain. Bath mat missing.',
+      },
+      {
+        kind: 'room_sent_back',
+        roomId: room(4).id,
+        roomNumber: room(4).number,
+        byName: 'Grace Akpan',
+        note: 'Still hair in the drain.',
+      },
+    ])
   })
 
   it('needs something failed to send back, and refuses a room not done', async () => {

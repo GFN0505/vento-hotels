@@ -1,10 +1,10 @@
 // Top bar from the designs (Shell components · Top bar): property switcher, business date, connection
-// status (a link to the sync queue, with its count), the approvals bell and the account menu.
-// Search (⌘K) arrives with its brick.
+// status (a link to the sync queue, with its count), the bell (approvals and alerts) and the account
+// menu. Search (⌘K) arrives with its brick.
 
 import { calendarDateIn } from '@vento/shared'
 import { ChevronDown, Lock, Menu } from 'lucide-react'
-import { ApprovalsBell } from '@/components/approvals/approvals-bell'
+import { Bell } from '@/components/notifications/bell'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/cn'
 import { lockDevice } from '@/lib/device-session'
@@ -69,7 +69,7 @@ export function TopBar({ user, onOpenMenu }: TopBarProps) {
         <span aria-hidden="true" className="h-[22px] w-40 shrink-0 max-sm:hidden" />
       ) : null}
       <SyncChip />
-      <ApprovalsBell />
+      <Bell />
       {me.data?.device ? (
         <Button
           variant="ghost"

@@ -1,0 +1,92 @@
+import { NOTIFICATION_KINDS, type NotificationSubject } from '@vento/shared'
+import { describe, expect, it } from 'vitest'
+import { alertTable, dotFor, whenLine, wordsFor } from './format'
+
+const ROOM_404 = '0193a6f0-0000-7000-8000-000000000404'
+
+const SUBJECTS: Record<(typeof NOTIFICATION_KINDS)[number], NotificationSubject> = {
+  night_audit_finished: { kind: 'night_audit_finished', businessDate: '2026-11-25' },
+  night_audit_stopped: {
+    kind: 'night_audit_stopped',
+    businessDate: '2026-11-25',
+    reason: 'failed',
+  },
+  room_sent_back: {
+    kind: 'room_sent_back',
+    roomId: ROOM_404,
+    roomNumber: '404',
+    byName: 'Grace Akpan',
+    note: 'Hair in shower drain. Bath mat missing.',
+  },
+  work_order_reported: {
+    kind: 'work_order_reported',
+    workOrderId: '0193a6f0-0000-7000-8000-000000000013',
+    number: 'WO-0013',
+    where: '503',
+    title: 'Not cooling',
+    urgent: true,
+    byName: 'Blessing Udo',
+  },
+}
+
+describe('notification words', () => {
+  it('has words, a link and a dot for every kind', () => {
+    for (const kind of NOTIFICATION_KINDS) {
+      const words = wordsFor(SUBJECTS[kind], 'Kora Victoria Island')
+      expect(words.title).not.toBe('')
+      expect(words.link.label).not.toBe('')
+      expect(dotFor(SUBJECTS[kind])).toMatch(/^bg-/)
+    }
+  })
+
+  it('reads as the spec writes it', () => {
+    expect(wordsFor(SUBJECTS.night_audit_finished, 'Kora Victoria Island')).toEqual({
+      title: 'Night audit finished',
+      detail: 'Business date 25 Nov · Kora Victoria Island',
+      link: { to: '/night-audit', label: 'Open night audit' },
+    })
+    expect(wordsFor(SUBJECTS.night_audit_stopped, 'Kora Abuja').title).toBe(
+      'Night audit for 25 Nov stopped',
+    )
+    expect(
+      wordsFor(
+        { kind: 'night_audit_stopped', businessDate: '2026-11-25', reason: 'not_balanced' },
+        'Kora Abuja',
+      ).detail,
+    ).toBe("The day's figures didn't balance · Kora Abuja")
+    expect(wordsFor(SUBJECTS.room_sent_back, 'Kora Victoria Island')).toMatchObject({
+      title: 'Room 404 sent back by Grace Akpan',
+      detail: 'Hair in shower drain. Bath mat missing.',
+      link: { to: '/my-rooms', search: { room: ROOM_404 } },
+    })
+    expect(wordsFor(SUBJECTS.work_order_reported, 'Kora Victoria Island')).toEqual({
+      title: 'Urgent · 503 · Not cooling',
+      detail: 'WO-0013 · reported by Blessing Udo · Kora Victoria Island',
+      link: { to: '/maintenance', label: 'Open work orders' },
+    })
+    expect(
+      wordsFor(
+        { ...SUBJECTS.work_order_reported, where: null, urgent: false } as NotificationSubject,
+        'Kora Ikeja',
+      ).title,
+    ).toBe('Not cooling')
+  })
+
+  it('says the time today and the date before, in Lagos', () => {
+    const now = new Date('2026-11-25T10:00:00Z')
+    expect(whenLine('2026-11-25T09:05:00Z', now)).toBe('10:05')
+    // 00:12 on 25 Nov in Lagos is still today there.
+    expect(whenLine('2026-11-24T23:12:00Z', now)).toBe('00:12')
+    expect(whenLine('2026-11-23T17:20:00Z', now)).toBe('23 Nov 18:20')
+  })
+
+  it('lists approvals and every alert in the table', () => {
+    const table = alertTable()
+    expect(table[0]).toEqual({
+      label: 'Approval waiting for you',
+      who: 'The approver named on the request',
+    })
+    expect(table).toContainEqual({ label: 'Night audit finished', who: 'GM and owner' })
+    expect(table).toHaveLength(NOTIFICATION_KINDS.length + 1)
+  })
+})

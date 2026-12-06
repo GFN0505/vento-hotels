@@ -91,7 +91,7 @@ Calendar date is **Thu 26 Nov 2026**, 00:30. Business date is still **Wed 25 Nov
 - **Something changed after the checks** (a walk-in at 01:02): Run is refused, nothing is saved, and the wizard says what to decide.
 - **Check can't be fixed** (bar still trading at 01:00): the wizard keeps Run disabled and says which item blocks it (open POS bills from stage 3; see Open questions).
 - **Waiver not approved:** the no-show stands with the penalty to charge; Ibrahim or the day team can ask again from the Penalty card; once posted (brick 10), waiving it writes the reversal on the folio.
-- **Day's figures don't reconcile:** "The day's figures don't reconcile (₦… on guest folios). Business date not moved. Finance has been told." The run is interrupted; front desk keeps working on 25 Nov.
+- **Day's figures don't reconcile:** "The day's figures don't reconcile (₦… on guest folios). Business date not moved. Finance has been told." The run is interrupted; front desk keeps working on 25 Nov. The GM and owners also get "Night audit for 25 Nov stopped" in the bell under Needs action, as they do when a run fails after its retries (Stage 2 brick 6); a finished run puts "Night audit finished" in their bell.
 - **Power cut on the PC:** the server keeps going; Ibrahim reopens on any registered PC and the wizard shows where it is.
 - **Shift's person off sick or removed:** **Close for {name}** still works, with a reason.
 - **Offline postings for a closed date:** if a device syncs after 25 Nov is closed, its postings go to 26 Nov with the original time kept and are flagged for the auditor in #36.

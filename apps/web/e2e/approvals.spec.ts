@@ -4,7 +4,7 @@
 // who approves from the bell in another browser; Book lights up on her screen without a reload.
 // Desktop and phone.
 import { expect, type Locator, type Page, test } from '@playwright/test'
-import { expectAccessible, seedDemoGroup, signIn } from './support'
+import { expectAccessible, outsideFestive, seedDemoGroup, signIn } from './support'
 
 const PASSWORD = 'Demo-pass-42!'
 
@@ -80,7 +80,7 @@ test('a manager approves at the desk with his PIN and the booking shows him', as
   await page.getByRole('heading', { name: /^Good/ }).waitFor()
 
   const today = lagosToday()
-  const sheet = await toReview(page, plusDays(today, 12), plusDays(today, 15))
+  const sheet = await toReview(page, ...outsideFestive(plusDays(today, 12), 3))
   await sheet.getByRole('button', { name: 'Ask for approval · 15%' }).click()
   const prompt = page.getByRole('dialog', { name: 'Needs a manager' })
   await expect(prompt.getByText('Discount 15% on Deluxe King · Bed & breakfast')).toBeVisible()
@@ -116,7 +116,7 @@ test('a request to the manager’s inbox is approved from his browser and the de
   await signIn(desk, `chiamaka@${domain}`, PASSWORD)
   await desk.getByRole('heading', { name: /^Good/ }).waitFor()
   const today = lagosToday()
-  const sheet = await toReview(desk, plusDays(today, 13), plusDays(today, 16))
+  const sheet = await toReview(desk, ...outsideFestive(plusDays(today, 13), 3))
   await sheet.getByRole('button', { name: 'Ask for approval · 15%' }).click()
   const prompt = desk.getByRole('dialog', { name: 'Needs a manager' })
   // Her laptop isn't a registered hotel device: no PIN pad, the inbox only.
@@ -137,7 +137,7 @@ test('a request to the manager’s inbox is approved from his browser and the de
 
   await signIn(manager, `tunde@${domain}`, PASSWORD)
   await manager.getByRole('heading', { name: /^Good/ }).waitFor()
-  const bell = manager.getByRole('button', { name: 'Approvals, 1 waiting for you' })
+  const bell = manager.getByRole('button', { name: /^Notifications, 1 approval waiting for you/ })
   await expect(bell).toBeVisible({ timeout: 40_000 })
   await bell.click()
   const panel = manager.getByRole('region', { name: 'Notifications' })

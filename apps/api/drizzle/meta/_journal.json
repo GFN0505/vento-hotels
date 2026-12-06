@@ -267,6 +267,13 @@
       "when": 1796556793560,
       "tag": "0037_inspections",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796557698364,
+      "tag": "0038_notifications",
+      "breakpoints": true
     }
   ]
 }

@@ -28,6 +28,7 @@ import { Route as AppLeakageRouteImport } from './routes/_app/leakage'
 import { Route as AppMaintenanceRouteImport } from './routes/_app/maintenance'
 import { Route as AppMyRoomsRouteImport } from './routes/_app/my-rooms'
 import { Route as AppNightAuditRouteImport } from './routes/_app/night-audit'
+import { Route as AppNotificationsRouteImport } from './routes/_app/notifications'
 import { Route as AppRatesRouteImport } from './routes/_app/rates'
 import { Route as AppReservationsRouteImport } from './routes/_app/reservations'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
@@ -157,6 +158,11 @@ const AppMyRoomsRoute = AppMyRoomsRouteImport.update({
 const AppNightAuditRoute = AppNightAuditRouteImport.update({
   id: '/night-audit',
   path: '/night-audit',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppNotificationsRoute = AppNotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
   getParentRoute: () => AppRoute,
 } as any)
 const AppRatesRoute = AppRatesRouteImport.update({
@@ -360,6 +366,7 @@ export interface FileRoutesByFullPath {
   '/maintenance': typeof AppMaintenanceRoute
   '/my-rooms': typeof AppMyRoomsRoute
   '/night-audit': typeof AppNightAuditRoute
+  '/notifications': typeof AppNotificationsRoute
   '/rates': typeof AppRatesRouteWithChildren
   '/reservations': typeof AppReservationsRouteWithChildren
   '/settings': typeof AppSettingsRouteWithChildren
@@ -413,6 +420,7 @@ export interface FileRoutesByTo {
   '/maintenance': typeof AppMaintenanceRoute
   '/my-rooms': typeof AppMyRoomsRoute
   '/night-audit': typeof AppNightAuditRoute
+  '/notifications': typeof AppNotificationsRoute
   '/sync': typeof AppSyncRoute
   '/tape-chart': typeof AppTapeChartRoute
   '/walk-in': typeof AppWalkInRoute
@@ -468,6 +476,7 @@ export interface FileRoutesById {
   '/_app/maintenance': typeof AppMaintenanceRoute
   '/_app/my-rooms': typeof AppMyRoomsRoute
   '/_app/night-audit': typeof AppNightAuditRoute
+  '/_app/notifications': typeof AppNotificationsRoute
   '/_app/rates': typeof AppRatesRouteWithChildren
   '/_app/reservations': typeof AppReservationsRouteWithChildren
   '/_app/settings': typeof AppSettingsRouteWithChildren
@@ -527,6 +536,7 @@ export interface FileRouteTypes {
     | '/maintenance'
     | '/my-rooms'
     | '/night-audit'
+    | '/notifications'
     | '/rates'
     | '/reservations'
     | '/settings'
@@ -580,6 +590,7 @@ export interface FileRouteTypes {
     | '/maintenance'
     | '/my-rooms'
     | '/night-audit'
+    | '/notifications'
     | '/sync'
     | '/tape-chart'
     | '/walk-in'
@@ -634,6 +645,7 @@ export interface FileRouteTypes {
     | '/_app/maintenance'
     | '/_app/my-rooms'
     | '/_app/night-audit'
+    | '/_app/notifications'
     | '/_app/rates'
     | '/_app/reservations'
     | '/_app/settings'
@@ -817,6 +829,13 @@ declare module '@tanstack/react-router' {
       path: '/night-audit'
       fullPath: '/night-audit'
       preLoaderRoute: typeof AppNightAuditRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/notifications': {
+      id: '/_app/notifications'
+      path: '/notifications'
+      fullPath: '/notifications'
+      preLoaderRoute: typeof AppNotificationsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/rates': {
@@ -1187,6 +1206,7 @@ interface AppRouteChildren {
   AppMaintenanceRoute: typeof AppMaintenanceRoute
   AppMyRoomsRoute: typeof AppMyRoomsRoute
   AppNightAuditRoute: typeof AppNightAuditRoute
+  AppNotificationsRoute: typeof AppNotificationsRoute
   AppRatesRoute: typeof AppRatesRouteWithChildren
   AppReservationsRoute: typeof AppReservationsRouteWithChildren
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
@@ -1211,6 +1231,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppMaintenanceRoute: AppMaintenanceRoute,
   AppMyRoomsRoute: AppMyRoomsRoute,
   AppNightAuditRoute: AppNightAuditRoute,
+  AppNotificationsRoute: AppNotificationsRoute,
   AppRatesRoute: AppRatesRouteWithChildren,
   AppReservationsRoute: AppReservationsRouteWithChildren,
   AppSettingsRoute: AppSettingsRouteWithChildren,

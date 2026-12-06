@@ -6,6 +6,7 @@
 // the same object). The number comes from the hotel's counter under its row lock.
 import { ORPCError } from '@orpc/server'
 import {
+  isGroupAdmin,
   type ReportedWorkOrder,
   type ReportWorkOrderInput,
   reportWorkOrderInputSchema,
@@ -21,6 +22,7 @@ import type { Database } from '../db/client.ts'
 import { isUniqueViolation, violatedConstraint } from '../db/errors.ts'
 import { workOrderCounters, workOrders } from '../db/schema/maintenance.ts'
 import { rooms } from '../db/schema/rooms.ts'
+import { notifyInEvent } from '../notifications/notify.ts'
 import type { StorageProvider } from '../providers/storage.ts'
 import {
   holdBookingHotel,
@@ -32,6 +34,7 @@ import { inspectImage } from '../storage/image.ts'
 import { stripJpegMetadata } from '../storage/jpeg-strip.ts'
 import { type Access, scopeToProperties } from '../tenancy/access.ts'
 import {
+  boardPeople,
   keyUsed,
   requireReport,
   roomNotFound,
@@ -204,6 +207,25 @@ async function reportInTx(
       photo: Boolean(photo),
       occurredAt: reportedAt.toISOString(),
       syncedAt: late ? now.toISOString() : null,
+    },
+  })
+  // Stage 2 brick 6: whoever works the maintenance board at this hotel sees it in the bell, except
+  // the person who reported it, and owners and group admins, who aren't told of every fault.
+  const people = await boardPeople(tx, scope)
+  await notifyInEvent(tx, {
+    ...scope,
+    eventKey: row.id,
+    memberIds: people
+      .filter((p) => p.id !== access.memberId && !isGroupAdmin(p.role))
+      .map((p) => p.id),
+    subject: {
+      kind: 'work_order_reported',
+      workOrderId: row.id,
+      number: view.number,
+      where: view.roomNumber ?? view.location,
+      title: row.title,
+      urgent: row.priority === 'urgent',
+      byName: access.userName,
     },
   })
   return view
