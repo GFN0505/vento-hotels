@@ -9,6 +9,7 @@ import { oc } from '@orpc/contract'
 import { z } from 'zod'
 import { calendarDateSchema } from '../dates.ts'
 import { idSchema } from '../ids.ts'
+import { minibarCategorySchema } from '../minibar.ts'
 import {
   CHECKLIST_ITEM_MAX,
   CHECKLIST_KINDS,
@@ -227,6 +228,9 @@ export const shiftRoomSchema = z.object({
       times: z.number().int(),
     })
     .nullable(),
+  // Brick 10: the guest the minibar charges (in house, or checked out on the business date); the
+  // stay id only, never a name. Optional: a phone's copy saved before brick 10 has none.
+  guest: z.object({ stayId: idSchema, left: z.boolean() }).nullable().optional(),
 })
 export type ShiftRoom = z.infer<typeof shiftRoomSchema>
 
@@ -240,6 +244,21 @@ export const myRoomsSchema = z.object({
   attendant: z.object({ id: idSchema, name: z.string() }),
   // In the order to work them (shift.ts).
   rooms: z.array(shiftRoomSchema),
+  // Brick 10: the hotel's active minibar prices, kept on the phone with the rooms, and whether this
+  // person may post them. Optional as for `guest`.
+  minibar: z
+    .object({
+      canPost: z.boolean(),
+      items: z.array(
+        z.object({
+          id: idSchema,
+          name: z.string(),
+          price: z.string(),
+          taxCategory: minibarCategorySchema,
+        }),
+      ),
+    })
+    .optional(),
 })
 export type MyRooms = z.infer<typeof myRoomsSchema>
 

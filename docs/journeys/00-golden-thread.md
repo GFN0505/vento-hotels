@@ -71,9 +71,9 @@ Each hop lists the module, who acts, the screens, the record created or changed,
 - **Screens:** 12 attendant view and board, 39 room checks, 13 work orders, 7 folio.
 - **Record:**
   - 502 is on Blessing's list on 26 Nov as a stayover; Start → Done → Grace inspects. The 10:00 room check marks 502 occupied, which matches front office status: no discrepancy.
-  - Minibar in 502: Coca-Cola ×1 (₦2,500.00) and Cashew nuts ×1 (₦5,000.00): ₦7,500.00 + service charge ₦750.00 + VAT ₦562.50 + consumption tax ₦375.00 = **₦9,187.50*** on **Folio A**, business date 26 Nov; stock deducted from the housekeeping store.
+  - Minibar in 502 (**built, Stage 2 brick 10**): on 502's room page Blessing taps + on Coca-Cola (₦2,500.00) and + on Cashew nuts (₦5,000.00), then **Post ₦7,500.00 to room 502**: **₦7,500.00 all-in** (decision 0032: prices include taxes; the old ₦9,187.50* added the taxes on top) on **Folio A**, business date 26 Nov, as two desk charges `minibar`, department `beverage`, "Minibar · Coca-Cola × 1" (a drink) and "Minibar · Cashew nuts × 1" (food). At the illustrative rates the taxes inside are service charge ₦612.24* (₦204.08 + ₦408.16), VAT ₦459.18*, consumption tax ₦306.12* and net ₦6,122.45* (₦0.01 rounding on the cashews). Stock is deducted from the housekeeping store from Stage 5.
   - Next door, WO-0412 (AC compressor) put 503 out of order for 25–27 Nov on the morning of 25 Nov ([front desk morning](front-desk-morning.md), step 6). Vento refused the OOO until 503's guest had moved, and checked that Executive King wouldn't be short on 25 or 26 Nov, counting Mr Mensah's stay. *Stage 1 note:* Tunde puts 503 out of order from the tape chart; the work order link comes in Stage 2. The OOO removes one Executive King from inventory and sends a new ARI push (hop 2).
-- **Protected by:** *Availability lock:* OOO changes the same Executive King rows the booking holds. *Append-only posting* and *Business date* for the minibar charge, which follows routing to Folio A. *Audit event:* assignment status changes, `room.status_changed` with the work order linked, minibar posting naming Blessing. Offline, minibar posting is allowed only for a guest in the cached in-house list.
+- **Protected by:** *Availability lock:* OOO changes the same Executive King rows the booking holds. *Append-only posting* and *Business date* for the minibar charge, which follows routing to Folio A (Acme pays room nights only; extras stay with the guest). *Idempotency:* the phone's key, so a resend from the outbox posts once. *Audit event:* assignment status changes, `room.status_changed` with the work order linked, `minibar.posted` naming Blessing, the phone, the lines and the total. Offline, minibar posting is allowed only for a guest in the phone's saved My rooms list.
 
 ### 8. Night audit posts the room, the ledger and the owner's report (each night; 25 Nov closed at 01:01 on 26 Nov)
 - **Module:** 1 Reservations & Front Desk (night audit), 7 Finance (ledger).
@@ -101,7 +101,7 @@ Each hop lists the module, who acts, the screens, the record created or changed,
 - **Who:** Chiamaka (or the agent on the morning shift).
 - **Screens:** 30 departures, 7 folio and check-out, 21 A4 invoice.
 - **Record:**
-  - **Folio A:** dinner ₦33,075.00* + minibar ₦9,187.50* = ₦42,262.50*, less the ₦30,000.00 deposit; balance **₦12,262.50*** paid on the POS terminal with its reference.
+  - **Folio A:** dinner ₦33,075.00* + minibar ₦7,500.00 = ₦40,575.00*, less the ₦30,000.00 deposit; balance **₦10,575.00*** paid on the POS terminal with its reference.
   - **Folio B · Acme Energy Ltd:** 3 × ₦180,000.00 = **₦540,000.00** (taxes inside). On the Settle step **Settle to Acme Energy Ltd** is already chosen, with the credit line: Acme owes ₦4,810,000.00 (after Mr Ajibola's KHL-000119 on 25 Nov, if nothing else has changed) · in house ₦0.00 · this stay ₦540,000.00 · ₦9,650,000.00 left of ₦15,000,000.00. Within the limit: **Check out Room 502**.
   - Invoice **KHL-000120** (the next Kora Hospitality Ltd number if nothing else was issued since KHL-000119) for ₦540,000.00, issued 28 Nov, due 28 Dec · 30 days, frozen with its content hash; printed or downloaded as an A4 PDF from the check-out sheet (emailing it to Acme waits for an email provider). Receipt for Folio A on WhatsApp later (provider). Stay `checked_out`; 502 `vacant` + `dirty`, back on Blessing's list as a departure. A post-stay review request follows (hop 3's template set).
   - Ledger (Stage 5), business date 28 Nov: city ledger (Acme) Dr ₦540,000.00, guest ledger Cr ₦540,000.00; brick 12's invoice carries what that posting needs.
@@ -119,14 +119,14 @@ Each hop lists the module, who acts, the screens, the record created or changed,
 - **Module:** 8 HR & Payroll, with 7 Finance.
 - **Who:** an HR member prepares the November payroll run for Kora Hospitality Ltd; Kunle approves it.
 - **Screens:** 16 payroll run review and payslip, 29 approvals inbox.
-- **Record:** the stay put **₦47,531.64** into Kora Victoria Island's service charge payable for November: 3 × ₦14,693.88 inside the all-in room nights, ₦2,700.00 on dinner, ₦750.00 on the minibar. The payroll run distributes the month's pool as a "service charge share" pay component to the eligible staff (Chiamaka, Blessing, Emeka, Halima and others; the basis is an open question), before PAYE, pension, NHF, NSITF and ITF. Ledger: service charge payable Dr, salaries payable and statutory payables Cr.
+- **Record:** the stay put **₦47,393.88** into Kora Victoria Island's service charge payable for November: 3 × ₦14,693.88 inside the all-in room nights, ₦2,700.00 on dinner, ₦612.24 inside the all-in minibar. The payroll run distributes the month's pool as a "service charge share" pay component to the eligible staff (Chiamaka, Blessing, Emeka, Halima and others; the basis is an open question), before PAYE, pension, NHF, NSITF and ITF. Ledger: service charge payable Dr, salaries payable and statutory payables Cr.
 - **Protected by:** *Permission limit:* only finance or the owner approves a payroll run, and not the member who prepared it. *Scoping:* the run belongs to one entity; staff at other entities aren't in it. *Audit event:* `payroll_run.approved` with totals. Statutory rates come from configuration with effective dates.
 
 ### 12. The owner sees it in the numbers (Thu 26 Nov onward)
 - **Module:** 10 Executive Analytics.
 - **Who:** Mrs Okafor.
 - **Screens:** 1 group executive home, 20 owner's daily report, 18 board pack.
-- **Record:** no new rows; read models over closed business dates. On 26 Nov the group home shows 25 Nov at Kora Victoria Island: occupancy 71% (85 of 119), ADR ₦159,000, RevPAR ₦113,571 (₦13,515,000 ÷ 119), revenue by department (Mr Mensah adds ₦146,939 to rooms and ₦27,000 to food that day), revenue by channel (corporate), and Acme in city ledger ageing. The November board pack counts his 3 room nights and ₦440,816.31 room revenue (net of tax and service charge), ₦27,000.00 food and ₦7,500.00 minibar; the December pack shows Acme's payment.
+- **Record:** no new rows; read models over closed business dates. On 26 Nov the group home shows 25 Nov at Kora Victoria Island: occupancy 71% (85 of 119), ADR ₦159,000, RevPAR ₦113,571 (₦13,515,000 ÷ 119), revenue by department (Mr Mensah adds ₦146,939 to rooms and ₦27,000 to food that day), revenue by channel (corporate), and Acme in city ledger ageing. The November board pack counts his 3 room nights and ₦440,816.31 room revenue (net of tax and service charge), ₦27,000.00 food and ₦6,122.45 minibar (beverage, net of the taxes inside its ₦7,500.00); the December pack shows Acme's payment.
 - **Protected by:** *Scoping:* the owner sees all four properties; Tunde sees only Kora Victoria Island. *Business date:* figures come only from closed dates, and a property still before its audit shows its last closed date with a label. Post-audit corrections change the date they're posted on, not closed reports.
 
 ## Record → modules that touch it
@@ -186,7 +186,7 @@ Modules: 1 Reservations & Front Desk · 2 Booking Engine & Channel Manager · 3 
 ## Becomes tests
 `apps/web/e2e/journeys/golden-thread.spec.ts`, on the demo seed, one `test.describe.serial` with one test per hop. A hop whose stage hasn't landed is `test.fixme`; the stage isn't done until its hops pass. Business dates are moved with the night audit itself, not by editing the database.
 
-Stage 1 (hops 1, 4, 8, 9) runs on the seed's own VI-…-0482, desktop only (each screen is covered on a phone by its feature spec), with the seed's business date D standing for 25 Nov. Chiamaka runs the three audits so her shift carries to check-out; the checks' own screens are proven in `night-audit.spec.ts`, so the spec clears tonight's arrivals and departures through the audit's Mark no-show and Extend 1 night. Until POS (Stage 3) and housekeeping (Stage 2), the dinner and the minibar are posted on Folio A by hand before check-out. A few assertions are left to the feature specs rather than repeated: `PLAN_NOT_LINKED` and availability per night (`apps/api/src/corporate/booking.test.ts`, `apps/api/src/reservations/*.test.ts`), the retried or resumed audit (`apps/api/src/night-audit/runs.test.ts`) and the invoice's content hash (`apps/api/src/city-ledger/invoices.test.ts`).
+Stage 1 (hops 1, 4, 8, 9) runs on the seed's own VI-…-0482, desktop only (each screen is covered on a phone by its feature spec), with the seed's business date D standing for 25 Nov. Chiamaka runs the three audits so her shift carries to check-out; the checks' own screens are proven in `night-audit.spec.ts`, so the spec clears tonight's arrivals and departures through the audit's Mark no-show and Extend 1 night. Until POS (Stage 3), the dinner is posted on Folio A by hand before check-out. Hop 7's minibar runs on D (after check-in, before the first audit): Blessing posts it from 502's room page (Stage 2 brick 10); the stayover clean and 503's out of order with its ARI push stay `fixme` (ARI is Stage 4, stock Stage 5). A few assertions are left to the feature specs rather than repeated: `PLAN_NOT_LINKED` and availability per night (`apps/api/src/corporate/booking.test.ts`, `apps/api/src/reservations/*.test.ts`), the retried or resumed audit (`apps/api/src/night-audit/runs.test.ts`) and the invoice's content hash (`apps/api/src/city-ledger/invoices.test.ts`).
 
 ```ts
 test.describe.serial("golden thread: Mr Mensah's Acme stay", () => {
@@ -196,11 +196,12 @@ test.describe.serial("golden thread: Mr Mensah's Acme stay", () => {
   test("4 · check-in to 502: two folios, room routed to Acme, ₦30,000 deposit", ...);   // stage 1
   test.fixme("5 · Calabash table 12 posts ₦33,075.00 to Folio A, not Folio B", ...);    // stage 3
   test.fixme("6 · recipe deducts stock; low tilapia leads to a received PO", ...);      // stage 5
-  test.fixme("7 · stayover clean, minibar ₦9,187.50 on Folio A, 503 OOO pushes ARI", ...); // stage 2
+  test("7 · minibar ₦7,500.00 all-in on Folio A, posted by Blessing from 502", ...);    // stage 2 (brick 10)
+  test.fixme("7 · stayover clean of 502, 503 OOO from WO-0412 pushes ARI", ...);       // ARI stage 4, stock stage 5
   test("8 · night audit posts one room charge per night to Folio B", ...);              // stage 1 (ledger lines fixme until stage 5)
   test("9 · check-out settles ₦540,000.00 to Acme within the credit limit; invoice issued", ...); // stage 1 (brick 12)
   test.fixme("10 · invoice ages; ₦2,260,000.00 transfer received oldest first, allocated", ...); // receipt stage 1 (brick 12), allocation stage 5
-  test.fixme("11 · ₦47,531.64 service charge in November's pool and payroll run", ...); // stage 5
+  test.fixme("11 · ₦47,393.88 service charge in November's pool and payroll run", ...); // stage 5
   test.fixme("12 · group home shows 25 Nov: 71%, ADR ₦159,000, Acme in ageing", ...);   // stage 6
 });
 ```
@@ -226,5 +227,5 @@ Key assertions:
 - **Business date for back office:** city ledger payments and payroll belong to the entity, not a property. Which business date (or calendar date) do the 15 Dec payment and the 30 Nov payroll run post on?
 - **Allocation and WHT:** *Answered for Stage 1 (owner, 29 Nov 2026):* oldest invoice first, worked out at read time; allocation per the remittance advice comes with credit notes and WHT in Stage 5. Still open: Do corporates like Acme deduct WHT from hotel invoices, and how is the shortfall recorded?
 - **Service charge distribution:** on charges billed or on money collected? If collected, the ₦44,081.64 inside Acme's room nights waits until Acme pays on 15 Dec and goes into December's pool. On what basis is it shared (equal, points, department), and is it taxable under PAYE?
-- **Minibar department:** `beverage` or its own revenue code (already open in [room attendant's shift](room-attendant-shift.md)).
+- ~~**Minibar department:** `beverage` or its own revenue code~~ *Answered (plan ⚑ 14, built in Stage 2 brick 10):* `beverage`, with each item's own tax category.
 - *Answered (owner, 29 Nov 2026, brick 12):* **Stage 1 city ledger** produces the numbered A4 invoice PDF as well as the balance and statement; NRS e-invoicing comes through a provider later (decision 0035). The Acme rate is room only (rate plans spec).- **Comp cost in the ledger:** which accounts carry the cost of the comped Chapman, and at what cost (average cost at the time of sale)?

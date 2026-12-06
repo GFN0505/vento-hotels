@@ -1,14 +1,15 @@
 // One room on the attendant's phone (design #12 HKRoom; spec: stage-2-attendant-rooms.md): what kind
 // of clean it is, its checklist, and one big button at the bottom: Start, or "Room clean · send to
 // inspection" once started. Do not disturb for an occupied room not started yet. Done opens the next
-// room in her list. Report a fault (Stage 2 brick 7) works offline too; minibar and Lost & found come
-// with their bricks.
+// room in her list. Report a fault (Stage 2 brick 7) and Minibar used (brick 10, under the
+// checklist) work offline too; Lost & found comes with its brick.
 import { Check, ChevronLeft, CircleCheck, DoorClosed, Undo2, Wrench } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/cn'
 import { usePageTitle } from '@/lib/title'
 import { shortName } from './board-model'
+import { MinibarCard, type MinibarData } from './minibar-card'
 import { cleanKind, minutesSince, nextRoom, roomLine, type ShownShiftRoom } from './my-rooms-model'
 import { GuestMayBeIn, useNow } from './shift-parts'
 import { finish, type useShift, useTicks } from './use-shift'
@@ -23,11 +24,22 @@ type Props = {
   timeZone: string
   propertyId: string
   memberId: string | undefined
+  // Brick 10: the hotel's prices, and who posts them (absent without minibar.post).
+  minibar?: { data: MinibarData; memberId: string } | undefined
   send: ReturnType<typeof useShift>
   onRoom: (assignmentId: string | undefined) => void
 }
 
-export function RoomView({ room, rooms, timeZone, propertyId, memberId, send, onRoom }: Props) {
+export function RoomView({
+  room,
+  rooms,
+  timeZone,
+  propertyId,
+  memberId,
+  minibar,
+  send,
+  onRoom,
+}: Props) {
   usePageTitle(`Room ${room.number}`)
   const now = useNow()
   const heading = useRef<HTMLHeadingElement>(null)
@@ -103,6 +115,16 @@ export function RoomView({ room, rooms, timeZone, propertyId, memberId, send, on
       {room.sentBack && !done ? <SentBack room={room} timeZone={timeZone} /> : null}
 
       {done ? null : <Checklist room={room} live={started} />}
+
+      {minibar ? (
+        <MinibarCard
+          key={room.assignmentId}
+          room={room}
+          minibar={minibar.data}
+          propertyId={propertyId}
+          memberId={minibar.memberId}
+        />
+      ) : null}
 
       {memberId ? (
         <Button size="xl" className="h-14" onClick={() => setReporting(true)}>

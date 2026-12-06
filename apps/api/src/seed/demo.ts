@@ -41,6 +41,7 @@ import { seedHousekeeping } from './housekeeping.ts'
 import { seedLogo } from './logo.ts'
 import { seedMaintenance } from './maintenance.ts'
 import { seedMatching } from './matching.ts'
+import { seedMinibar } from './minibar.ts'
 import { seedLastNight } from './night-audit.ts'
 import { seedPaystack } from './paystack.ts'
 import { seedRates } from './rates.ts'
@@ -617,6 +618,15 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       blessing: await accessFor(tx, booking, who('blessing')),
     })
 
+    // Victoria Island's minibar prices and a late charge for the desk (stage-2-minibar.md).
+    const onMinibar = await seedMinibar(tx, {
+      businessDate,
+      vi: hotelIds.vi,
+      seedStartedAt,
+      grace: await accessFor(tx, booking, who('grace')),
+      blessing: await accessFor(tx, booking, who('blessing')),
+    })
+
     return {
       status: 'seeded' as const,
       organizationId,
@@ -637,6 +647,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onTheBoard,
         ...onMaintenance,
         ...onRoomChecks,
+        ...onMinibar,
       ],
       businessDate,
       files,

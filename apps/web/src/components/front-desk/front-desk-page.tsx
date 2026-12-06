@@ -146,6 +146,8 @@ type Open =
   | { kind: 'extend' | 'charge'; row: FrontDeskRow }
   | null
 
+// Brick 10: minibar posted after a folio closed, on Departures for the desk.
+const LateCharges = lazy(() => import('./late-charges').then((m) => ({ default: m.LateCharges })))
 const CheckOutSheet = lazy(() =>
   import('./check-out-sheet').then((m) => ({ default: m.CheckOutSheet })),
 )
@@ -250,7 +252,8 @@ function HotelFrontDesk({
     [outbox, hotel.id],
   )
   // Only the signed-in person's: on a shared PC, someone else's stays theirs to deal with.
-  const memberId = useMe().data?.member.id
+  const me = useMe()
+  const memberId = me.data?.member.id
   const attention = outbox.filter(
     (item) =>
       item.memberId === memberId &&
@@ -559,6 +562,12 @@ function HotelFrontDesk({
             : null}
         </div>
       </div>
+
+      {tab === 'departures' && data && me.can('folio.post') && me.has('housekeeping') ? (
+        <Suspense fallback={null}>
+          <LateCharges propertyId={hotel.id} timeZone={data.hotel.timeZone} />
+        </Suspense>
+      ) : null}
 
       {list.isPending && !data ? (
         <ListSkeleton />

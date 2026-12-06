@@ -105,6 +105,10 @@ export const PERMISSIONS = {
   // and offline too); resolve a discrepancy with a reason (never your own room check).
   'room_check.do': { label: 'Do room checks' },
   'room_discrepancy.resolve': { label: 'Resolve a room discrepancy' },
+  // Stage 2 brick 10, plan ⚑ 10 and ⚑ 14: post what a guest used from the minibar to their folio
+  // (a PIN session and offline too). No limit: every posting names its poster and the desk can void
+  // it with a reason.
+  'minibar.post': { label: "Post minibar items to a guest's folio" },
   // Restaurant & bar
   'pos.post_to_room': { label: 'Post POS bill to a room' },
   'pos.void_before_send': { label: 'POS void before ticket sent' },
@@ -184,6 +188,7 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
       'work_order.manage',
       'room_check.do',
       'room_discrepancy.resolve',
+      'minibar.post',
     ],
   },
   {
@@ -309,6 +314,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'work_order.report': yes,
     'work_order.manage': yes,
     'room_discrepancy.resolve': yes,
+    'minibar.post': yes,
     'fx.enter': yes,
     'pos.post_to_room': yes,
     'pos.void_before_send': yes,
@@ -414,12 +420,14 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'housekeeping.inspect': yes,
     'work_order.report': yes,
     'room_check.do': yes,
+    'minibar.post': yes,
   },
   room_attendant: {
     'room.status': yes,
     'housekeeping.clean': yes,
     'work_order.report': yes,
     'room_check.do': yes,
+    'minibar.post': yes,
   },
   maintenance: {
     'room.out_of_order': yes,

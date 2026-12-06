@@ -12,15 +12,16 @@ import {
   type ShiftRoom,
   shiftGroup,
 } from '@vento/shared'
-import { and, eq, gt, gte, inArray, isNull, lte } from 'drizzle-orm'
+import { and, asc, eq, gt, gte, inArray, isNull, lte } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import type { Database } from '../db/client.ts'
 import { members, users } from '../db/schema/auth.ts'
 import { assignments } from '../db/schema/housekeeping.ts'
 import { guests, stays } from '../db/schema/reservations.ts'
 import { roomOutOfOrder, rooms, roomTypes } from '../db/schema/rooms.ts'
+import { itemsOf } from '../minibar/items.ts'
 import { loadBookingHotel } from '../reservations/context.ts'
-import { type Access, requireFeature, requirePermission } from '../tenancy/access.ts'
+import { type Access, can, requireFeature, requirePermission } from '../tenancy/access.ts'
 import { occupancyByRoom } from './board.ts'
 import { checklistsFor } from './checklists.ts'
 
@@ -77,10 +78,11 @@ export async function getMyRooms(
       ),
     )
   const roomIds = mine.map((row) => row.roomId)
-  const [stayRows, periods, lists] = roomIds.length
+  const [stayRows, periods, lists, leftToday] = roomIds.length
     ? await Promise.all([
         db
           .select({
+            id: stays.id,
             roomId: stays.roomId,
             status: stays.status,
             arrival: stays.arrival,
@@ -113,8 +115,22 @@ export async function getMyRooms(
             ),
           ),
         checklistsFor(db, scope, [...new Set(mine.map((row) => row.roomTypeId))]),
+        // Brick 10: guests who checked out on the business date, for the minibar card.
+        db
+          .select({ id: stays.id, roomId: stays.roomId })
+          .from(stays)
+          .where(
+            and(
+              eq(stays.organizationId, scope.organizationId),
+              eq(stays.propertyId, scope.propertyId),
+              inArray(stays.roomId, roomIds),
+              eq(stays.status, 'checked_out'),
+              eq(stays.checkedOutBusinessDate, D),
+            ),
+          )
+          .orderBy(asc(stays.checkedOutAt)),
       ])
-    : [[], [], new Map()]
+    : [[], [], new Map(), []]
 
   const occupancy = occupancyByRoom(stayRows, D)
   const arriving = new Set(
@@ -127,6 +143,18 @@ export async function getMyRooms(
     stayRows.filter((stay) => stay.status === 'checked_in' && stay.vip).map((stay) => stay.roomId),
   )
   const outOfOrder = new Set(periods.map((period) => period.roomId))
+  // The minibar's guest: the one in the room, else the last to leave it today (brick 10).
+  const guestIn = new Map<string, NonNullable<ShiftRoom['guest']>>()
+  for (const stay of leftToday) {
+    if (stay.roomId) guestIn.set(stay.roomId, { stayId: stay.id, left: true })
+  }
+  for (const stay of stayRows) {
+    if (stay.status === 'checked_in' && stay.roomId) {
+      guestIn.set(stay.roomId, { stayId: stay.id, left: false })
+    }
+  }
+  const canPost = can(access, 'minibar.post') && access.features.includes('front_desk')
+  const prices = canPost ? await itemsOf(db, scope, true) : []
 
   const list = mine.map((row) => {
     const state = occupancy.get(row.roomId) ?? 'vacant'
@@ -150,6 +178,7 @@ export async function getMyRooms(
       dndAt: row.dndAt?.toISOString() ?? null,
       checklist: { kind, items: lists.get(row.roomTypeId)?.[kind] ?? [] },
       sentBack: sentBackOf(row),
+      guest: guestIn.get(row.roomId) ?? null,
     }
     return { ...facts, group: shiftGroup(facts) }
   })
@@ -157,6 +186,15 @@ export async function getMyRooms(
     hotel: { id: hotel.id, name: hotel.name, businessDate: D, timeZone: hotel.timeZone },
     attendant: { id: access.memberId, name: access.userName },
     rooms: orderShiftRooms(list),
+    minibar: {
+      canPost,
+      items: prices.map((item) => ({
+        id: item.id,
+        name: item.name,
+        price: item.price,
+        taxCategory: item.taxCategory as 'beverage' | 'food',
+      })),
+    },
   }
 }
 

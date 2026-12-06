@@ -129,6 +129,11 @@ function HotelRooms({
         timeZone={query.data.hotel.timeZone}
         propertyId={hotel.id}
         memberId={canReport ? memberId : undefined}
+        minibar={
+          memberId && query.data.minibar?.canPost
+            ? { data: query.data.minibar, memberId }
+            : undefined
+        }
         send={send}
         onRoom={onRoom}
       />

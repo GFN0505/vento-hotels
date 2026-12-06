@@ -2,6 +2,7 @@
 import type {
   CheckInInput,
   InspectInput,
+  PostMinibarInput,
   ProgressInput,
   ReportWorkOrderInput,
   SetRoomStatusInput,
@@ -88,6 +89,16 @@ export type RoomCheckCommand = {
   label: string
 }
 
+// What a guest used from the minibar (Stage 2 brick 10, decision 0009's allow-list): always through
+// the outbox, online too; the server prices it and finds the first answer on a resend.
+export type MinibarCommand = {
+  kind: 'minibar.post'
+  input: PostMinibarInput & { idempotencyKey: string; occurredAt: string }
+  memberId: string
+  // "Minibar · 502 · ₦7,500.00"
+  label: string
+}
+
 export type Command =
   | RoomStatusCommand
   | CheckInCommand
@@ -96,6 +107,7 @@ export type Command =
   | InspectCommand
   | FaultCommand
   | RoomCheckCommand
+  | MinibarCommand
 
 // Payments still on this device for a shift: its count waits for them.
 export const waitingPayments = (list: readonly Queued[], shiftId: string) =>

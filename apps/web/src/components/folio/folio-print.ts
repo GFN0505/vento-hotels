@@ -105,6 +105,7 @@ const fields = (value: unknown): Fields =>
 
 const WORDS: Record<string, string> = {
   'posting.charged': 'Charge posted',
+  'minibar.posted': 'Minibar posted',
   'posting.reversed': 'Posting reversed',
   'posting.moved': 'Moved between folios',
   'payment.taken': 'Payment taken',
