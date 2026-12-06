@@ -30,29 +30,34 @@ test('the owner reads, opens and clears alerts; the GM has his; the desk has non
   // One close per hotel, newest first, each naming its hotel.
   await expect(alerts.getByText('Night audit finished')).toHaveCount(4)
   await expect(alerts.getByText(/^Business date \d+ \w{3} · Kora Victoria Island$/)).toBeVisible()
-  await expect(bell(page)).toHaveAccessibleName(/4 unread alerts$/)
+  // And this morning's room check difference in 406 (or last night's, seeded before 10:00).
+  await expect(bell(page)).toHaveAccessibleName(/5 unread alerts$/)
   // The table of who gets what (read only).
   const table = page.getByRole('region', { name: 'What each role is alerted about' })
   await expect(table.getByRole('row', { name: /Night audit stopped GM and owner/ })).toBeVisible()
-  // Needs action: nothing yet.
+  // Needs action: only the room check difference.
   await page.getByRole('tab', { name: /^Needs action/ }).click()
   await expect(page).toHaveURL(/filter=action/)
-  await expect(page.getByText('Nothing needs you right now')).toBeVisible()
+  await expect(page.getByText(/^Room 406 · shown vacant, found used at \d\d:00$/)).toBeVisible()
+  await expect(alerts.getByText('Night audit finished')).toHaveCount(0)
   await page.getByRole('tab', { name: 'All' }).click()
 
   // From the bell: open Victoria Island's, which marks it read and selects its hotel.
   await bell(page).click()
   const panel = page.getByRole('region', { name: 'Notifications' })
-  const vi = panel.getByRole('listitem').filter({ hasText: 'Kora Victoria Island' })
+  const vi = panel
+    .getByRole('listitem')
+    .filter({ hasText: 'Kora Victoria Island' })
+    .filter({ hasText: 'Night audit finished' })
   await vi.getByRole('link', { name: 'Open night audit' }).click()
   await expect(page).toHaveURL(/\/night-audit/)
   await expect(page.getByRole('heading', { name: 'Night audit', level: 1 })).toBeVisible()
-  // Now at Victoria Island alone: its one alert is read.
-  await expect(bell(page)).not.toHaveAccessibleName(/unread/)
+  // Now at Victoria Island alone: its close is read; the room check difference waits.
+  await expect(bell(page)).toHaveAccessibleName(/1 unread alert$/)
 
-  // Back to every hotel: three left, then Mark all read clears them.
+  // Back to every hotel: four left, then Mark all read clears them.
   await page.goto('/notifications?hotel=all')
-  await expect(bell(page)).toHaveAccessibleName(/3 unread alerts$/)
+  await expect(bell(page)).toHaveAccessibleName(/4 unread alerts$/)
   await page.getByRole('button', { name: 'Mark all read' }).click()
   await expect(bell(page)).not.toHaveAccessibleName(/unread/)
   await expect(page.getByRole('button', { name: 'Mark all read' })).toBeDisabled()
@@ -64,8 +69,9 @@ test('the owner reads, opens and clears alerts; the GM has his; the desk has non
   // Tunde (GM at Victoria Island) has his own, unread: the owner reading hers changed nothing.
   const gm = await (await browser.newContext()).newPage()
   await signedIn(gm, 'tunde', domain)
-  // Last night's close and the seed's three faults he didn't report himself (702, 905, the lift).
-  await expect(bell(gm)).toHaveAccessibleName(/4 unread alerts$/)
+  // Last night's close, the seed's three faults he didn't report himself (702, 905, the lift) and
+  // the room check difference in 406.
+  await expect(bell(gm)).toHaveAccessibleName(/5 unread alerts$/)
   await bell(gm).click()
   await expect(
     gm.getByRole('region', { name: 'Notifications' }).getByText('Night audit finished'),

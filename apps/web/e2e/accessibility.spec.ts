@@ -1396,7 +1396,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
-    test('notifications: the bell with an alert, the page with the table, and Needs action empty have no accessibility problems', async ({
+    test('notifications: the bell with an alert, the page with the table, and Needs action have no accessibility problems', async ({
       page,
     }, testInfo) => {
       test.setTimeout(90_000)
@@ -1415,7 +1415,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
       await page.keyboard.press('Escape')
       await page.getByRole('tab', { name: /^Needs action/ }).click()
-      await page.getByText('Nothing needs you right now').waitFor()
+      await page.getByText(/^Room 406 · shown vacant, found used at/).waitFor()
       await expectAccessible(page)
     })
 
