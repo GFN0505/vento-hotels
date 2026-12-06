@@ -65,6 +65,7 @@ const room = (id: string, number: string, floor = 5) => ({
   status: 'inspected' as const,
   statusBy: null,
   statusAt: null,
+  fault: null,
 })
 
 const chart: TapeChart = {

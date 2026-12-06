@@ -26,6 +26,7 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { cn } from '@/lib/cn'
+import { FaultMark } from '../maintenance/fault-mark'
 import type { StatusOverlay } from './chart-grid'
 import {
   currentOrNext,
@@ -157,7 +158,10 @@ export function DayList(p: Props) {
                     onClick={() => setOpen(entry)}
                     className="flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left hover:bg-surface-2"
                   >
-                    <span className="num w-12 flex-none font-semibold">{entry.room.number}</span>
+                    <span className="num inline-flex w-14 flex-none items-center gap-1 font-semibold">
+                      {entry.room.number}
+                      {entry.room.fault ? <FaultMark fault={entry.room.fault} /> : null}
+                    </span>
                     <span className="flex flex-none flex-col gap-0.5">
                       <span
                         className={cn(

@@ -609,6 +609,33 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
+    test('maintenance: the work orders board, a work order panel, Report a fault and New work order have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(`a11y-wo-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
+      await signIn(page, `sani@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/maintenance')
+      await page.getByRole('heading', { name: 'Work orders' }).waitFor()
+      await page.getByRole('button', { name: /^702 · AC not cooling/ }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: /^702 · AC not cooling/ }).click()
+      await page
+        .getByRole('dialog', { name: /^702 · AC not cooling/ })
+        .getByRole('heading', { name: 'History' })
+        .waitFor()
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: 'New work order' }).click()
+      const sheet = page.getByRole('dialog', { name: 'Report a fault' })
+      await sheet.getByText('Plumbing', { exact: true }).click()
+      await sheet.getByRole('button', { name: 'Send' }).click()
+      await sheet.getByText('Pick the room.').waitFor()
+      await expectAccessible(page)
+    })
+
     test('cash: the open form with a hand-over difference, My shift, the blind count, the submit confirm, the submitted step, Shifts, a shift sheet and the Cash drawers card have no accessibility problems', async ({
       page,
       browser,

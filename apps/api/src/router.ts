@@ -52,6 +52,17 @@ import { dataImportTemplate } from './imports/data/template.ts'
 import { dataUndoPlan, undoDataImport } from './imports/data/undo.ts'
 import { getImport, importErrors, listImports } from './imports/read.ts'
 import { undoImport } from './imports/undo.ts'
+import {
+  assignWorkOrder,
+  closeWorkOrder,
+  reopenWorkOrder,
+  resolveWorkOrder,
+  startWorkOrder,
+  workOrderOutOfOrder,
+  workOrderPhoto,
+} from './maintenance/actions.ts'
+import { getWorkOrder, getWorkOrderBoard, workOrderRooms } from './maintenance/read.ts'
+import { reportWorkOrder } from './maintenance/report.ts'
 import { agedUnmatched } from './matching/aged.ts'
 import { matchPayment } from './matching/match.ts'
 import {
@@ -559,6 +570,41 @@ export const router = base.router({
     ),
     progress: inOrganization.housekeeping.progress.handler(({ context, input }) =>
       progressRoom(context.db, context.access, input),
+    ),
+  },
+  workOrders: {
+    report: inOrganization.workOrders.report.handler(({ context, input }) =>
+      reportWorkOrder(context, context.access, input),
+    ),
+    board: inOrganization.workOrders.board.handler(({ context, input }) =>
+      getWorkOrderBoard(context.db, context.access, input),
+    ),
+    get: inOrganization.workOrders.get.handler(({ context, input }) =>
+      getWorkOrder(context.db, context.access, input),
+    ),
+    assign: inOrganization.workOrders.assign.handler(({ context, input }) =>
+      assignWorkOrder(context.db, context.access, input),
+    ),
+    start: inOrganization.workOrders.start.handler(({ context, input }) =>
+      startWorkOrder(context.db, context.access, input),
+    ),
+    resolve: inOrganization.workOrders.resolve.handler(({ context, input }) =>
+      resolveWorkOrder(context.db, context.access, input),
+    ),
+    reopen: inOrganization.workOrders.reopen.handler(({ context, input }) =>
+      reopenWorkOrder(context.db, context.access, input),
+    ),
+    close: inOrganization.workOrders.close.handler(({ context, input }) =>
+      closeWorkOrder(context.db, context.access, input),
+    ),
+    outOfOrder: inOrganization.workOrders.outOfOrder.handler(({ context, input }) =>
+      workOrderOutOfOrder(context.db, context.access, input),
+    ),
+    photo: inOrganization.workOrders.photo.handler(({ context, input }) =>
+      workOrderPhoto(context, context.access, input, context.resHeaders),
+    ),
+    rooms: inOrganization.workOrders.rooms.handler(({ context, input }) =>
+      workOrderRooms(context.db, context.access, input),
     ),
   },
   stays: {

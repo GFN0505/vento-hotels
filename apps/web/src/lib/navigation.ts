@@ -259,11 +259,13 @@ export const MODULES: readonly NavGroup[] = [
       },
       {
         to: '/maintenance',
-        tagline: 'Work orders and the diesel log',
+        tagline: 'Work orders and out-of-order rooms',
         label: 'Maintenance',
         icon: Wrench,
         feature: 'housekeeping',
-        roles: ['general_manager', 'maintenance', 'housekeeping_supervisor'],
+        roles: ['general_manager', 'maintenance'],
+        // Stage 2 brick 7: the work orders board.
+        needs: ['work_order.manage'],
         stage: 2,
         about: 'Work orders, out-of-order rooms, and the power and diesel log.',
       },

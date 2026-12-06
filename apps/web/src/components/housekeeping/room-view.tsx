@@ -1,9 +1,10 @@
 // One room on the attendant's phone (design #12 HKRoom; spec: stage-2-attendant-rooms.md): what kind
 // of clean it is, its checklist, and one big button at the bottom: Start, or "Room clean · send to
 // inspection" once started. Do not disturb for an occupied room not started yet. Done opens the next
-// room in her list. Minibar, Report a fault and Lost & found come with their bricks.
-import { Check, ChevronLeft, CircleCheck, DoorClosed } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+// room in her list. Report a fault (Stage 2 brick 7) works offline too; minibar and Lost & found come
+// with their bricks.
+import { Check, ChevronLeft, CircleCheck, DoorClosed, Wrench } from 'lucide-react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/cn'
 import { usePageTitle } from '@/lib/title'
@@ -11,19 +12,26 @@ import { cleanKind, minutesSince, nextRoom, roomLine, type ShownShiftRoom } from
 import { GuestMayBeIn, useNow } from './shift-parts'
 import { finish, type useShift, useTicks } from './use-shift'
 
+const ReportSheet = lazy(() =>
+  import('../maintenance/report-sheet').then((m) => ({ default: m.ReportSheet })),
+)
+
 type Props = {
   room: ShownShiftRoom
   rooms: readonly ShownShiftRoom[]
   timeZone: string
+  propertyId: string
+  memberId: string | undefined
   send: ReturnType<typeof useShift>
   onRoom: (assignmentId: string | undefined) => void
 }
 
-export function RoomView({ room, rooms, timeZone, send, onRoom }: Props) {
+export function RoomView({ room, rooms, timeZone, propertyId, memberId, send, onRoom }: Props) {
   usePageTitle(`Room ${room.number}`)
   const now = useNow()
   const heading = useRef<HTMLHeadingElement>(null)
   const [asking, setAsking] = useState(false)
+  const [reporting, setReporting] = useState(false)
   // A new room: start at its title, as on a new page.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the room changes.
   useEffect(() => {
@@ -92,6 +100,23 @@ export function RoomView({ room, rooms, timeZone, send, onRoom }: Props) {
       )}
 
       {done ? null : <Checklist room={room} live={started} />}
+
+      {memberId ? (
+        <Button size="xl" className="h-14" onClick={() => setReporting(true)}>
+          <Wrench className="size-5" aria-hidden="true" />
+          Report a fault
+        </Button>
+      ) : null}
+      {reporting && memberId ? (
+        <Suspense fallback={null}>
+          <ReportSheet
+            propertyId={propertyId}
+            memberId={memberId}
+            room={{ id: room.roomId, number: room.number }}
+            onClose={() => setReporting(false)}
+          />
+        </Suspense>
+      ) : null}
 
       <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-surface px-4 pt-3 pb-[max(16px,env(safe-area-inset-bottom))] lg:sticky lg:-mx-8 lg:px-8">
         <div className="mx-auto flex max-w-xl gap-2">

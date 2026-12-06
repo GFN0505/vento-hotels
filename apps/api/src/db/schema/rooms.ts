@@ -21,6 +21,8 @@ import {
 } from 'drizzle-orm/pg-core'
 import { archivedAt, calendarDate, id, timestamps } from '../columns.ts'
 import { members, organizations } from './auth.ts'
+// A cycle (work orders name rooms; a period names its work order): both sides are only read lazily.
+import { workOrders } from './maintenance.ts'
 import { devices, properties } from './tenancy.ts'
 
 export const roomBedEnum = pgEnum('room_bed', ['king', 'queen', 'double', 'twin', 'single'])
@@ -219,10 +221,18 @@ export const roomOutOfOrder = pgTable(
     // on the version.
     lastKey: uuid(),
     version: integer().notNull().default(1),
+    // Stage 2 brick 7: put out of order from this work order (kept when the period changes or ends).
+    workOrderId: uuid(),
     ...timestamps,
   },
   (t) => [
     inProperty('room_out_of_order_property_fk', t),
+    foreignKey({
+      name: 'room_out_of_order_work_order_fk',
+      columns: [t.propertyId, t.workOrderId],
+      foreignColumns: [workOrders.propertyId, workOrders.id],
+    }).onDelete('restrict'),
+    index().on(t.workOrderId),
     foreignKey({
       name: 'room_out_of_order_room_fk',
       columns: [t.propertyId, t.roomId],

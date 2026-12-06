@@ -19,12 +19,14 @@ import {
   type OutOfOrderCheck,
   type OutOfOrderView,
   outOfOrderCheckInputSchema,
+  workOrderNumber,
 } from '@vento/shared'
 import { and, eq, sql } from 'drizzle-orm'
 import type { z } from 'zod'
 import { type AuditEvent, recordAuditMany } from '../../audit/record.ts'
 import type { Database } from '../../db/client.ts'
 import { isExclusionViolation, isUniqueViolation, violatedConstraint } from '../../db/errors.ts'
+import { workOrders } from '../../db/schema/maintenance.ts'
 import { roomOutOfOrder, rooms } from '../../db/schema/rooms.ts'
 import { roomRemoved } from '../../reservations/assign/errors.ts'
 import { lockRoomsForStay, type RoomRow, readRoom } from '../../reservations/assign/room-check.ts'
@@ -287,10 +289,15 @@ async function replayCreate(db: Reader, access: Access, key: string, input: unkn
   return viewOf(db, row.id)
 }
 
+// A work order this period is put on from (Stage 2 brick 7): stored on the period, and its number
+// carried by the room's audit events.
+export type WorkOrderLink = { workOrderId: string; workOrderNumber: string }
+
 export async function createOutOfOrder(
   db: Pick<Database, 'transaction' | 'select'>,
   access: Access,
   input: CreateOutOfOrderInput,
+  link?: WorkOrderLink,
 ): Promise<OutOfOrderView> {
   requireOutOfOrder(access)
   const ask = createOutOfOrderInputSchema.parse(input)
@@ -323,6 +330,7 @@ export async function createOutOfOrder(
           byName: access.userName,
           deviceId: access.deviceId,
           idempotencyKey: ask.idempotencyKey,
+          workOrderId: link?.workOrderId ?? null,
         })
         .returning()
       if (!period) throw periodNotFound()
@@ -347,6 +355,7 @@ export async function createOutOfOrder(
             note: period.note,
             liveProperty: live,
             ...(live ? { exception: 'out_of_order' } : {}),
+            ...(link ?? {}),
           },
         },
       ]
@@ -378,6 +387,18 @@ export async function createOutOfOrder(
 }
 
 // --- Change dates and end ---------------------------------------------------------------------------------
+
+// The work order a period was put on from, for its audit events ({} when none).
+async function linkOf(tx: Tx, period: Period): Promise<WorkOrderLink | Record<string, never>> {
+  if (!period.workOrderId) return {}
+  const [row] = await tx
+    .select({ number: workOrders.number })
+    .from(workOrders)
+    .where(eq(workOrders.id, period.workOrderId))
+  return row
+    ? { workOrderId: period.workOrderId, workOrderNumber: workOrderNumber(row.number) }
+    : {}
+}
 
 // The period's hotel and room, locked in order: hotel FOR SHARE, room FOR UPDATE, then the period.
 async function lockPeriod(tx: Tx, access: Access, id: string, version: number, key: string) {
@@ -467,6 +488,7 @@ export async function changeOutOfOrder(
             reason: period.reason,
             liveProperty: live,
             ...(live && added.length ? { exception: 'out_of_order' } : {}),
+            ...(await linkOf(tx, period)),
           },
         },
       ])
@@ -539,6 +561,7 @@ export async function endOutOfOrder(
           backInService: updated.backInService,
           nightsReturned: returned,
           status: current || period.fromDate === property.businessDate ? ask.status : null,
+          ...(await linkOf(tx, period)),
         },
       },
     ]
