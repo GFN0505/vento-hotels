@@ -23,6 +23,7 @@ export const notificationKindEnum = pgEnum('notification_kind', [
   'night_audit_finished',
   'night_audit_stopped',
   'room_sent_back',
+  'work_order_reported',
 ])
 
 export const notifications = pgTable(

@@ -1,4 +1,4 @@
-CREATE TYPE "public"."notification_kind" AS ENUM('night_audit_finished', 'night_audit_stopped', 'room_sent_back');--> statement-breakpoint
+CREATE TYPE "public"."notification_kind" AS ENUM('night_audit_finished', 'night_audit_stopped', 'room_sent_back', 'work_order_reported');--> statement-breakpoint
 CREATE TABLE "notifications" (
 	"id" uuid PRIMARY KEY DEFAULT uuidv7() NOT NULL,
 	"organization_id" uuid NOT NULL,

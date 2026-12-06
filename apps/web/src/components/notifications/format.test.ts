@@ -18,6 +18,15 @@ const SUBJECTS: Record<(typeof NOTIFICATION_KINDS)[number], NotificationSubject>
     byName: 'Grace Akpan',
     note: 'Hair in shower drain. Bath mat missing.',
   },
+  work_order_reported: {
+    kind: 'work_order_reported',
+    workOrderId: '0193a6f0-0000-7000-8000-000000000013',
+    number: 'WO-0013',
+    where: '503',
+    title: 'Not cooling',
+    urgent: true,
+    byName: 'Blessing Udo',
+  },
 }
 
 describe('notification words', () => {
@@ -50,6 +59,17 @@ describe('notification words', () => {
       detail: 'Hair in shower drain. Bath mat missing.',
       link: { to: '/my-rooms', search: { room: ROOM_404 } },
     })
+    expect(wordsFor(SUBJECTS.work_order_reported, 'Kora Victoria Island')).toEqual({
+      title: 'Urgent · 503 · Not cooling',
+      detail: 'WO-0013 · reported by Blessing Udo · Kora Victoria Island',
+      link: { to: '/maintenance', label: 'Open work orders' },
+    })
+    expect(
+      wordsFor(
+        { ...SUBJECTS.work_order_reported, where: null, urgent: false } as NotificationSubject,
+        'Kora Ikeja',
+      ).title,
+    ).toBe('Not cooling')
   })
 
   it('says the time today and the date before, in Lagos', () => {

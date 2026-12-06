@@ -1,6 +1,6 @@
 // Every page the app has, scanned for accessibility problems in light and dark mode, on desktop and
 // phone (docs/UX-STANDARD.md, section 5). New pages get a line here when they're built.
-import { test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { openImport, roomsFile } from './data-import-files'
 import {
   buildRooms,
@@ -14,6 +14,7 @@ import {
   signUpOwnerWithGroup,
   switchToDarkMode,
 } from './support'
+import { addToOutbox, readOutbox, refusedCheckIn } from './sync-queue-support'
 
 // Each test seeds or signs up its own group, so they're independent: run as separate tests, CI's
 // shards spread this long file instead of giving it all to one shard.
@@ -263,7 +264,7 @@ for (const theme of ['light', 'dark'] as const) {
         await page.getByLabel('Hotel', { exact: true }).selectOption({ label: hotel })
         await page.goto('/settings/members')
         await page
-          .getByRole('heading', { name: hotel === 'All hotels' ? 'People 13' : 'People 2' })
+          .getByRole('heading', { name: hotel === 'All hotels' ? 'People 14' : 'People 2' })
           .waitFor()
         await expectAccessible(page)
         await page.goto('/settings/devices')
@@ -606,6 +607,117 @@ for (const theme of ['light', 'dark'] as const) {
       await page.goto('/settings/housekeeping')
       await page.getByRole('button', { name: 'Edit Executive King checklists' }).click()
       await page.getByRole('dialog', { name: 'Executive King checklists' }).waitFor()
+      await expectAccessible(page)
+    })
+
+    test('the sync queue: empty, a change that needs you and the discard confirm have no accessibility problems', async ({
+      page,
+      context,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(`a11y-sync-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
+      await signIn(page, `grace@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/sync')
+      await page.getByText('Everything is synced').waitFor()
+      await expectAccessible(page)
+      // A mark made offline gives the member and hotel for a refused check-in on this device.
+      await page.goto('/housekeeping')
+      await page.getByRole('heading', { name: 'Floor 5' }).waitFor()
+      await context.setOffline(true)
+      await page.getByRole('button', { name: /^Room 1102, / }).click()
+      await page
+        .getByRole('dialog', { name: 'Room 1102' })
+        .getByRole('button', { name: 'Mark clean' })
+        .click()
+      await expect.poll(async () => (await readOutbox(page)).length).toBe(1)
+      const [mark] = (await readOutbox(page)) as {
+        memberId: string
+        input: { propertyId: string }
+      }[]
+      if (!mark) throw new Error('The mark should be waiting on the device.')
+      // Back online the mark syncs and the outbox is saved again: add the refused check-in only
+      // after that, so the save doesn't overwrite it.
+      await context.setOffline(false)
+      await expect.poll(async () => (await readOutbox(page)).length, { timeout: 40_000 }).toBe(0)
+      await addToOutbox(page, [refusedCheckIn(mark.memberId, mark.input.propertyId)])
+      await page.goto('/sync')
+      await page.getByRole('listitem', { name: 'Daniel Mensah checked in to 502' }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: 'Discard…' }).click()
+      await page.getByRole('dialog', { name: /^Discard Daniel Mensah/ }).waitFor()
+      await expectAccessible(page)
+    })
+
+    test('housekeeping: Inspections empty and with rooms, a room with a failed item and its note, and a room sent back on My rooms have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(`a11y-hk4-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
+      await signIn(page, `grace@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/inspections')
+      await page.getByText(/No rooms waiting for inspection/).waitFor()
+      await expectAccessible(page)
+      // Blessing finishes 502.
+      await page.context().clearCookies()
+      await signIn(page, `blessing@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      await page.goto('/my-rooms')
+      await page.getByRole('button', { name: 'Start 502' }).click()
+      await page.getByRole('button', { name: 'Done 502' }).click()
+      await page.getByText(/^1 of 8 done/).waitFor()
+      await page.context().clearCookies()
+      await signIn(page, `grace@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      await page.goto('/inspections')
+      await page.getByRole('heading', { name: 'Inspections · 1' }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: /^Room 502/ }).click()
+      await page.getByRole('heading', { name: 'Inspect 502' }).waitFor()
+      await page
+        .getByRole('group', { name: 'Bathroom: clean and restock' })
+        .getByText('Fail')
+        .click()
+      await page.getByLabel(/Note for Blessing/).fill('Hair in shower drain.')
+      await expectAccessible(page)
+      await page.getByRole('button', { name: 'Send back to Blessing · 1 item' }).click()
+      await page.getByRole('region', { name: 'Sent back' }).waitFor()
+      await page.context().clearCookies()
+      await signIn(page, `blessing@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      await page.goto('/my-rooms')
+      await page.getByRole('button', { name: /^Room 502/ }).click()
+      await page.getByRole('region', { name: 'Sent back' }).waitFor()
+      await expectAccessible(page)
+    })
+
+    test('maintenance: the work orders board, a work order panel, Report a fault and New work order have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(`a11y-wo-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
+      await signIn(page, `sani@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/maintenance')
+      await page.getByRole('heading', { name: 'Work orders' }).waitFor()
+      await page.getByRole('button', { name: /^702 · AC not cooling/ }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: /^702 · AC not cooling/ }).click()
+      await page
+        .getByRole('dialog', { name: /^702 · AC not cooling/ })
+        .getByRole('heading', { name: 'History' })
+        .waitFor()
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: 'New work order' }).click()
+      const sheet = page.getByRole('dialog', { name: 'Report a fault' })
+      await sheet.getByText('Plumbing', { exact: true }).click()
+      await sheet.getByRole('button', { name: 'Send' }).click()
+      await sheet.getByText('Pick the room.').waitFor()
       await expectAccessible(page)
     })
 

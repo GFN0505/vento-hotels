@@ -35,6 +35,7 @@ import type {
   StatementLineView,
   TapeChart,
   TaxSetup,
+  WorkOrderBoard,
 } from '@vento/shared'
 import { addDays, calendarDateIn, formatRateDate, newId } from '@vento/shared'
 import { eq, sql } from 'drizzle-orm'
@@ -103,12 +104,13 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     const first = await seedDemo(t.db, options)
     expect(first.status).toBe('seeded')
     if (first.status !== 'seeded') return
-    expect(first.people).toHaveLength(13)
+    expect(first.people).toHaveLength(14)
     expect(first.people[0]).toMatchObject({ name: 'Adaeze Okafor', role: 'owner' })
 
     const again = await seedDemo(t.db, options)
     expect(again).toEqual({ status: 'exists', organizationId: first.organizationId })
-  })
+    // The whole group through the real services: over a minute when the full suite runs alongside.
+  }, 180_000)
 
   it('lets the owner sign in and see the whole group', async () => {
     const cookie = await signInAs(`adaeze@${options.emailDomain}`)
@@ -122,7 +124,7 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     const team = await t.rpc<{ items: MemberView[]; total: number }>(cookie, 'members/list', {
       pageSize: 100,
     })
-    expect(team.data.total).toBe(13)
+    expect(team.data.total).toBe(14)
     expect(team.data.items.every((m) => m.hasPin)).toBe(true)
   })
 
@@ -211,17 +213,17 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
         ]),
       )
     }
-    // Two people see every hotel (owner and finance); ten more work at Victoria Island, Sade also
+    // Two people see every hotel (owner and finance); eleven more work at Victoria Island, Sade also
     // at Ikeja GRA, and Ifeoma at Ikeja GRA only. Ngozi's invite is for Abuja.
     expect(await byName(await signInAs(`adaeze@${options.emailDomain}`))).toEqual({
-      'Kora Victoria Island': { people: 12, devices: 3, rooms: 120, ratesSet: true, invites: 0 },
+      'Kora Victoria Island': { people: 13, devices: 3, rooms: 120, ratesSet: true, invites: 0 },
       'Kora Ikeja GRA': { people: 4, devices: 1, rooms: 86, ratesSet: true, invites: 0 },
       'Kora Abuja': { people: 2, devices: 0, rooms: 104, ratesSet: true, invites: 1 },
       'Kora Port Harcourt': { people: 2, devices: 0, rooms: 72, ratesSet: true, invites: 0 },
     })
     const frontDesk = await signInAs(`chiamaka@${options.emailDomain}`)
     expect(await byName(frontDesk)).toEqual({
-      'Kora Victoria Island': { people: 12, devices: 3, rooms: 120, ratesSet: true, invites: null },
+      'Kora Victoria Island': { people: 13, devices: 3, rooms: 120, ratesSet: true, invites: null },
     })
     const home = await t.rpc<HomeSummary>(frontDesk, 'organization/home', {})
     expect(home.data.members).toBeNull()
@@ -253,7 +255,7 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     const hotels = await t.rpc<{ items: Property[] }>(cookie, 'properties/list', {})
     expect(hotels.data.items.map((h) => h.name)).toEqual(['Kora Ikeja GRA', 'Kora Victoria Island'])
     const home = await t.rpc<HomeSummary>(cookie, 'organization/home', {})
-    expect(home.data.byHotel.map((row) => row.people).sort((a, b) => a - b)).toEqual([4, 12])
+    expect(home.data.byHotel.map((row) => row.people).sort((a, b) => a - b)).toEqual([4, 13])
   })
 
   it('sets up Kora Victoria Island’s rooms exactly as the designs show', async () => {
@@ -1423,5 +1425,28 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
         and action = 'room.assigned'`)
     expect(events.rows).toHaveLength(8)
     expect(events.rows.every((row) => row.actor === 'Grace Akpan')).toBe(true)
+  })
+  it("puts this morning's work orders on Sani's board at Victoria Island (stage-2-work-orders.md)", async () => {
+    const orgId = await orgIdOf()
+    await switchFeature(t.db, orgId, { feature: 'housekeeping', to: 'on', reason: 'Seed test' })
+    const sani = await signInAs(`sani@kora-${run}.example`)
+    const vi = await viOf(sani)
+    const board = await t.rpc<WorkOrderBoard>(sani, 'workOrders/board', { propertyId: vi })
+    expect(board.status).toBe(200)
+    expect(board.data.counts).toEqual({ open: 3, urgent: 1, outOfOrder: 0 })
+    // Urgent first; the rest by when they were reported (all "now" when seeded before 06:30).
+    expect(board.data.items[0]?.number).toBe('WO-0001')
+    expect(
+      board.data.items
+        .map((i) => [i.number, i.room?.number ?? i.location, i.status])
+        .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+    ).toEqual([
+      ['WO-0001', '702', 'open'],
+      ['WO-0002', '905', 'assigned'],
+      ['WO-0003', 'Main kitchen', 'in_progress'],
+      ['WO-0004', 'Lobby lift', 'resolved'],
+    ])
+    expect(board.data.items[0]?.room?.occupancy).toBe('stayover')
+    expect(board.data.items.find((i) => i.number === 'WO-0002')?.assignee?.name).toBe('Sani Bello')
   })
 })

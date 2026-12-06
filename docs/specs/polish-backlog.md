@@ -58,7 +58,7 @@ Polish-level review findings, batched for one "polish pass" brick near the end o
 - The Keep-rate line says "A manager with a higher limit can approve it" instead of naming them ("Tunde or Adaeze"); the approval prompt lists them.
 - The out-of-order refusal says "Ask your GM." rather than naming the hotel's GM.
 - Columns beyond the window aren't fetched on horizontal scroll (Previous / Next week instead); fine for 120 rooms × 30 nights.
-- The sync queue's "needs a look" list shows only on the tape chart; a shell-wide queue panel comes with the next offline module (check-in, POS).
+- ~~The sync queue's "needs a look" list shows only on the tape chart~~ Done in Stage 2 brick 5: the shell-wide Sync queue (`/sync`). The tape chart, board and My rooms keep their own short lists with OK.
 - `reservations/assign/assign.ts`: the exclusion-violation fallback calls `roomTaken(room, '')` with an empty date ("402 was just taken."); look up the first clashing night instead.
 - Migration 0019's check `rooms_housekeeping_status_stored` has no data guard: fine before any hotel is live (nothing stores `out_of_order` or `out_of_service`), but a deploy onto data that does would fail; add an update or a guard first if that ever changes.
 
@@ -66,7 +66,7 @@ Polish-level review findings, batched for one "polish pass" brick near the end o
 - **Someone else is staying** and **Add guest** (other adults in the room) aren't in the sheet or the walk-in page yet; `checkIn.checkIn` already takes a swapped guest and more than one registration.
 - **Correct a registration** while in house: removed from the API until it's built with its screen (combined review). It needs a guard (in house, or checked in today), a reason, and the stored numbers kept for companions and visas so a correction doesn't ask for them again; the reservation shows the registration read-only.
 - A check-in into another room type (when the booked type is full) opens brick 7's Room move dialog first and then checks in, rather than one transaction.
-- The sync queue's check-ins that need attention offer **Discard** only; "Open check-in" and "Apply details" (sending the typed details as a correction) come with the shell-wide queue panel.
+- ~~The sync queue's check-ins that need attention offer **Discard** only~~ Stage 2 brick 5 adds **Open check-in** (and a confirm on Discard). **Apply details** (sending the typed details as a correction) is still to come: it needs **Correct a registration** above and keeping the sealed details after a refusal.
 - Take photo uses the device's own camera picker (`<input capture>`); a live webcam preview with getUserMedia could follow if desks prefer it.
 - Home's Arrivals and In house figures stay placeholders until role Homes are built; the Walk-in quick action opens the walk-in page.
 - The phone layout has no bottom navigation bar (the app has none yet); Walk-in sits in the header on phones.

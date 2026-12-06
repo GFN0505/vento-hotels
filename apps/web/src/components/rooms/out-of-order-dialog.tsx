@@ -41,6 +41,9 @@ type Props = {
   onClose: () => void
   // "Move Emeka Kalu": opens Room move for the stay in the way.
   onMoveStay?: (stayId: string) => void
+  // Stage 2 brick 7: put out of order from this work order (its reason from the category, its
+  // title as the note, the period linked to it).
+  workOrder?: { id: string; number: string; reason: string; note: string } | undefined
 }
 
 function useSettled<T>(value: T, ms = 300): T {
@@ -64,7 +67,7 @@ export function OutOfOrderDialog(props: Props) {
   const [back, setBack] = useState(period?.backInService ?? addDays(businessDate, 1))
   const [reason, setReason] = useState<OutOfOrderReason | undefined>(period?.reason)
   const [reasonText, setReasonText] = useState('')
-  const [note, setNote] = useState('')
+  const [note, setNote] = useState(props.workOrder?.note.slice(0, OOO_NOTE_MAX) ?? '')
   const [why, setWhy] = useState('')
   const [comesBack, setComesBack] = useState<'dirty' | 'clean'>('dirty')
   const [failure, setFailure] = useState<string>()
@@ -97,10 +100,22 @@ export function OutOfOrderDialog(props: Props) {
       queryClient.invalidateQueries({ queryKey: orpc.tapeChart.key() }),
       queryClient.invalidateQueries({ queryKey: orpc.reservations.key() }),
       queryClient.invalidateQueries({ queryKey: orpc.rooms.key() }),
+      queryClient.invalidateQueries({ queryKey: orpc.workOrders.key() }),
+      queryClient.invalidateQueries({ queryKey: orpc.housekeeping.key() }),
     ])
 
   const save = useMutation({
     mutationFn: async () => {
+      if (mode === 'create' && props.workOrder) {
+        const linked = await api.workOrders.outOfOrder({
+          idempotencyKey: key.current,
+          id: props.workOrder.id,
+          from,
+          backInService: back,
+          ...(note.trim() ? { note: note.trim() } : {}),
+        })
+        return { backInService: linked.outOfOrder?.backInService ?? back, status: 'active' }
+      }
       if (mode === 'create') {
         return api.rooms.outOfOrder.create({
           idempotencyKey: key.current,
@@ -135,9 +150,11 @@ export function OutOfOrderDialog(props: Props) {
   })
 
   const problems = {
-    reason: mode === 'create' && !reason ? 'Pick a reason.' : undefined,
+    reason: mode === 'create' && !reason && !props.workOrder ? 'Pick a reason.' : undefined,
     reasonText:
-      mode === 'create' && reason === 'other' && !reasonText.trim() ? 'Say what it is.' : undefined,
+      mode === 'create' && reason === 'other' && !reasonText.trim() && !props.workOrder
+        ? 'Say what it is.'
+        : undefined,
     why: mode !== 'create' && why.trim().length < 3 ? 'Say why, in a few words.' : undefined,
   }
   const blocked = mode !== 'end' && Boolean(result?.problem)
@@ -282,7 +299,21 @@ export function OutOfOrderDialog(props: Props) {
             />
           </div>
         ) : null}
-        {mode === 'create' ? (
+        {mode === 'create' && props.workOrder ? (
+          <>
+            <p className="text-sm text-text-2">
+              Reason: <span className="font-medium text-text">{props.workOrder.reason}</span> · from{' '}
+              {props.workOrder.number}
+            </p>
+            <TextArea
+              id="ooo-note"
+              label="Note (optional)"
+              value={note}
+              onChange={setNote}
+              maxLength={OOO_NOTE_MAX}
+            />
+          </>
+        ) : mode === 'create' ? (
           <>
             <Pills
               legend="Reason"

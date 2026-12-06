@@ -35,7 +35,7 @@ test('members follow the switch: everyone, then the people who work at Kora Abuj
   await signInAs(page, 'adaeze')
   await page.goto('/settings/members')
   await expect(eyebrow(page, 'All hotels')).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'People 13' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'People 14' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Invited 1' })).toBeVisible()
   await expect(page).toHaveTitle('Members and roles · All hotels · Vento Hotels')
 
@@ -75,7 +75,7 @@ test('members follow the switch: everyone, then the people who work at Kora Abuj
   await expect(page.getByText(`ngozi@${domain}`)).toHaveCount(0)
   await expect(page.getByText('Tunde Bello')).toBeVisible()
   await page.getByRole('button', { name: 'All', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'People 12' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'People 13' })).toBeVisible()
 })
 
 test('devices follow the switch, and each row names its hotel under All hotels', async ({
@@ -172,7 +172,7 @@ test('a link that names a hotel opens on it, then leaves the address bar', async
   await expect(hotelSwitch(page).locator('option:checked')).toHaveText('Kora Abuja')
 
   await page.goto('/settings/members?hotel=all')
-  await expect(page.getByRole('heading', { name: 'People 13' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'People 14' })).toBeVisible()
   await expect(page).toHaveURL(/\/settings\/members$/)
 
   // An unknown hotel: one neutral message, and the page stays on what was chosen.

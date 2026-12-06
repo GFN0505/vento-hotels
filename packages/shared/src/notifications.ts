@@ -12,6 +12,8 @@ export const NOTIFICATION_KINDS = [
   'night_audit_stopped',
   // Brick 4 (inspections) sends it when a supervisor sends a room back.
   'room_sent_back',
+  // Brick 7 (work orders): a fault reported, to the people who work the maintenance board.
+  'work_order_reported',
 ] as const
 export const notificationKindSchema = z.enum(NOTIFICATION_KINDS)
 export type NotificationKind = z.infer<typeof notificationKindSchema>
@@ -36,6 +38,17 @@ export const notificationSubjectSchema = z.discriminatedUnion('kind', [
     roomNumber: z.string(),
     byName: z.string(),
     note: z.string().nullable(),
+  }),
+  z.object({
+    kind: z.literal('work_order_reported'),
+    workOrderId: idSchema,
+    // "WO-0013"
+    number: z.string(),
+    // A room's number, or the place for a public area, kitchen or plant fault.
+    where: z.string().nullable(),
+    title: z.string(),
+    urgent: z.boolean(),
+    byName: z.string(),
   }),
 ])
 export type NotificationSubject = z.infer<typeof notificationSubjectSchema>
@@ -67,6 +80,12 @@ export const NOTIFICATION_RULES: Record<NotificationKind, NotificationRule> = {
   room_sent_back: {
     label: 'Room sent back after inspection',
     audience: { named: 'The attendant whose room it is' },
+    needsAction: true,
+    tone: 'am',
+  },
+  work_order_reported: {
+    label: 'Fault reported',
+    audience: { named: 'Maintenance and the GM (whoever works the maintenance board)' },
     needsAction: true,
     tone: 'am',
   },

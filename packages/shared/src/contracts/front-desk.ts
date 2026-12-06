@@ -18,6 +18,7 @@ import {
   registrationViewSchema,
   ruleSetSchema,
 } from '../registration.ts'
+import { roomFaultSchema } from '../work-orders.ts'
 import { paymentLineSchema } from './folios.ts'
 import { createReservationSchema, guestChoiceSchema } from './reservations.ts'
 import { roomOptionSchema } from './tape-chart.ts'
@@ -103,6 +104,8 @@ export const frontDeskRowSchema = z.object({
       status: z.enum(['clean', 'inspected', 'dirty']),
       statusBy: z.string().nullable(),
       statusAt: z.iso.datetime().nullable(),
+      // Stage 2 brick 7: a work order not resolved yet on the room (the wrench).
+      fault: roomFaultSchema.nullable(),
     })
     .nullable(),
   readiness: z.enum(READINESS),

@@ -42,10 +42,12 @@ import {
   useRef,
   useState,
 } from 'react'
+import { toast } from 'sonner'
 import { RoomMoveDialog } from '@/components/rooms/room-move-dialog'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
+import { CheckInsNeedingALook } from '@/components/sync/check-ins-needing-a-look'
 import { NoAccess } from '@/components/team/no-access'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
@@ -58,8 +60,9 @@ import { problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
 import { useMediaQuery } from '@/lib/media'
 import { offlineSince, useOnline } from '@/offline/connection'
-import { dismiss, useOutbox } from '@/offline/outbox'
+import { useOutbox } from '@/offline/outbox'
 import { isDeskList } from '@/offline/saved-data'
+import { FaultMark } from '../maintenance/fault-mark'
 import { CheckInSheet, type CheckInTarget } from './check-in-sheet'
 import { printList } from './print-list'
 import { readinessOf, stayWords } from './rows'
@@ -90,7 +93,13 @@ const typing = (target: EventTarget | null) =>
   (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
 
 // `tab` comes from the link that opened the page (Home's Departures and In house figures).
-export function FrontDeskPage({ tab }: { tab?: FrontDeskTab | undefined } = {}) {
+export function FrontDeskPage({
+  tab,
+  stay,
+}: {
+  tab?: FrontDeskTab | undefined
+  stay?: string | undefined
+} = {}) {
   const me = useMe()
   const { scope } = useProperty()
   useScopedTitle('Front desk')
@@ -99,7 +108,9 @@ export function FrontDeskPage({ tab }: { tab?: FrontDeskTab | undefined } = {}) 
     return <NoAccess what="the front desk" ask="Ask your GM if you need it." />
   }
   if (scope.kind === 'all') return <AllHotels />
-  return <HotelFrontDesk key={scope.hotel.id} hotel={scope.hotel} initialTab={tab} />
+  return (
+    <HotelFrontDesk key={scope.hotel.id} hotel={scope.hotel} initialTab={tab} openStay={stay} />
+  )
 }
 
 function AllHotels() {
@@ -146,9 +157,11 @@ const LateCheckOutCharge = lazy(() =>
 function HotelFrontDesk({
   hotel,
   initialTab,
+  openStay,
 }: {
   hotel: Property
   initialTab?: FrontDeskTab | undefined
+  openStay?: string | undefined
 }) {
   const online = useOnline()
   const { user } = useRouteContext({ from: '/_app' })
@@ -236,8 +249,11 @@ function HotelFrontDesk({
       ),
     [outbox, hotel.id],
   )
+  // Only the signed-in person's: on a shared PC, someone else's stays theirs to deal with.
+  const memberId = useMe().data?.member.id
   const attention = outbox.filter(
     (item) =>
+      item.memberId === memberId &&
       item.kind === 'stays.checkIn' &&
       item.state === 'attention' &&
       item.input.propertyId === hotel.id,
@@ -272,6 +288,33 @@ function HotelFrontDesk({
     },
     [data, hotel.id, online, pending],
   )
+
+  // Open check-in from the sync queue: that arrival's sheet, once, then the link is spent.
+  const opened = useRef<string>(undefined)
+  useEffect(() => {
+    if (!openStay) {
+      opened.current = undefined
+      return
+    }
+    // Online, wait for today's list rather than a copy saved earlier.
+    const fresh = !online || (list.isFetched && !list.isPlaceholderData)
+    if (opened.current === openStay || !data || !fresh) return
+    opened.current = openStay
+    const row = toCome.find((candidate) => candidate.stayId === openStay)
+    if (row && !row.checkInBlocked && (online || row.room)) checkIn(row)
+    else toast("That arrival isn't waiting to check in any more. Look for them in In house.")
+    void navigate({ to: '/front-desk', search: { tab }, replace: true })
+  }, [
+    openStay,
+    data,
+    online,
+    list.isFetched,
+    list.isPlaceholderData,
+    toCome,
+    checkIn,
+    navigate,
+    tab,
+  ])
 
   const canWalkIn = Boolean(data?.can.walkIn) && !hotel.archivedAt
   useEffect(() => {
@@ -420,25 +463,7 @@ function HotelFrontDesk({
           Walk-ins need a connection to check live availability.
         </p>
       ) : null}
-      {attention.length ? (
-        <ul aria-label="Check-ins that need a look" className="flex flex-col gap-1.5">
-          {attention.map((item) => (
-            <li
-              key={item.input.idempotencyKey}
-              className="flex flex-wrap items-center gap-2 rounded-md border border-am-dot/40 bg-am-bg px-3 py-2 text-sm text-am"
-            >
-              <span className="grow">{item.message}</span>
-              <Button
-                size="sm"
-                className="max-lg:h-11"
-                onClick={() => void dismiss(item.input.idempotencyKey)}
-              >
-                Discard
-              </Button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <CheckInsNeedingALook items={attention} />
       {data ? <TonightStrip list={data} /> : null}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div
@@ -1169,7 +1194,10 @@ function Table({ rows, ...props }: BodyProps & { rows: FrontDeskRow[] }) {
                   </td>
                   <td className="num px-4 py-2.5 whitespace-nowrap">
                     {row.room ? (
-                      `${row.room.number} · ${row.roomTypeName}`
+                      <span className="inline-flex items-center gap-1.5">
+                        {`${row.room.number} · ${row.roomTypeName}`}
+                        {row.room.fault ? <FaultMark fault={row.room.fault} /> : null}
+                      </span>
                     ) : (
                       <span className="text-am">Not in a room</span>
                     )}
@@ -1198,6 +1226,7 @@ function Table({ rows, ...props }: BodyProps & { rows: FrontDeskRow[] }) {
                   <td className="num px-4 py-2.5 font-semibold whitespace-nowrap">
                     {row.room?.number ?? '–'}{' '}
                     <span className="font-normal text-text-3">· {row.roomTypeName}</span>
+                    {row.room?.fault ? <FaultMark fault={row.room.fault} className="ml-1" /> : null}
                   </td>
                   <td className="max-w-[280px] px-4 py-2.5">
                     <GuestCell row={row} />
@@ -1242,7 +1271,8 @@ function Cards({ rows, ...props }: BodyProps & { rows: FrontDeskRow[] }) {
         <li key={row.stayId} className="flex flex-col gap-2 px-4 py-3">
           <div className="flex items-start justify-between gap-3">
             <GuestCell row={row} />
-            <span className="num flex-none text-right font-semibold">
+            <span className="num inline-flex flex-none items-center gap-1.5 text-right font-semibold">
+              {row.room?.fault ? <FaultMark fault={row.room.fault} /> : null}
               {row.room?.number ?? (
                 <span className="text-sm font-normal text-am">Not in a room</span>
               )}

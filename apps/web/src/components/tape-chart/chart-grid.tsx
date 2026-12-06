@@ -9,6 +9,7 @@ import {
   addDays,
   type ChartRoom,
   type ChartStay,
+  faultWords,
   formatNaira,
   formatRateDate,
   nightsBetween,
@@ -37,6 +38,7 @@ import {
   useState,
 } from 'react'
 import { cn } from '@/lib/cn'
+import { FaultMark } from '../maintenance/fault-mark'
 import {
   barLabel,
   barSpan,
@@ -193,7 +195,7 @@ export function ChartGrid(props: Props) {
       if (row.kind !== 'room') return ''
       const housekeeping = overlay.get(row.room.id)?.status ?? row.room.status
       if (col < 0)
-        return `Room ${row.room.number}, ${row.type.name}, ${OCCUPANCY_WORDS[occupancyOf(chart, row.room)]} · ${STATUS_WORDS[housekeeping]}`
+        return `Room ${row.room.number}, ${row.type.name}, ${OCCUPANCY_WORDS[occupancyOf(chart, row.room)]} · ${STATUS_WORDS[housekeeping]}${row.room.fault ? ` · Fault: ${faultWords(row.room.fault)}` : ''}`
       const date = dates[col] ?? ''
       const stay = stayAt(row, date)
       const off = periods.get(row.room.id)?.find((p) => p.from <= date && date < p.backInService)
@@ -848,6 +850,7 @@ function RoomRow(p: RowProps & { row: Extract<Row, { kind: 'room' }> }) {
         </span>
         <span className="sr-only">, {row.type.name}</span>
         <span className="ml-auto flex items-center gap-1 text-text-3">
+          {room.fault ? <FaultMark fault={room.fault} /> : null}
           {room.accessible ? <Accessibility className="size-3.5" aria-hidden="true" /> : null}
           {room.connectsTo.length ? <Link2 className="size-3.5" aria-hidden="true" /> : null}
         </span>

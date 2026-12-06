@@ -12,6 +12,7 @@ import {
 export type NotificationLink =
   | { to: '/night-audit'; label: string }
   | { to: '/my-rooms'; search: { room: string }; label: string }
+  | { to: '/maintenance'; label: string }
 
 export type NotificationWords = { title: string; detail: string; link: NotificationLink }
 
@@ -41,6 +42,12 @@ export function wordsFor(subject: NotificationSubject, hotelName: string): Notif
           search: { room: subject.roomId },
           label: `Open room ${subject.roomNumber}`,
         },
+      }
+    case 'work_order_reported':
+      return {
+        title: `${subject.urgent ? 'Urgent · ' : ''}${subject.where ? `${subject.where} · ` : ''}${subject.title}`,
+        detail: `${subject.number} · reported by ${subject.byName} · ${hotelName}`,
+        link: { to: '/maintenance', label: 'Open work orders' },
       }
   }
 }
