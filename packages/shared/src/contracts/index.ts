@@ -22,6 +22,7 @@ import { paystackContract } from './paystack.ts'
 import { ratesContract } from './rates.ts'
 import { reportsContract } from './reports.ts'
 import { reservationsContract } from './reservations.ts'
+import { roomChecksContract } from './room-checks.ts'
 import { roomsContract } from './rooms.ts'
 import { systemContract } from './system.ts'
 import { tapeChartContract } from './tape-chart.ts'
@@ -66,6 +67,7 @@ export const contract = {
   ...housekeepingContract,
   ...dataImportContract,
   ...workOrdersContract,
+  ...roomChecksContract,
   fxRates: { ...financeContract.fxRates, enterMarket: foliosMarket },
 }
 export type Contract = typeof contract
@@ -89,6 +91,7 @@ export * from './paystack.ts'
 export * from './rates.ts'
 export * from './reports.ts'
 export * from './reservations.ts'
+export * from './room-checks.ts'
 export * from './rooms.ts'
 export * from './system.ts'
 export * from './tape-chart.ts'

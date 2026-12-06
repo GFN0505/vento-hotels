@@ -323,6 +323,10 @@ export function describe(type: ExceptionType, row: EventRow): Out {
         reason: join(str(a.reasonText) ?? str(a.reason)?.replaceAll('_', ' ')) || row.reason,
       }
     }
+    // Stage 2 brick 8: who did the check is `by`; whether it is resolved comes from the row
+    // (exceptions.ts), since the report lists it on the date found, open or resolved.
+    case 'room_discrepancy':
+      return { ...base, title: str(a.words) ?? join(str(a.number) && `Room ${a.number}`) }
     case 'room_count_changed':
       return { ...base, title: join(actionWords(row.action), str(a.number) && `Room ${a.number}`) }
     default:

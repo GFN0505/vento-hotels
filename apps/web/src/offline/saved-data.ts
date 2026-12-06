@@ -49,6 +49,9 @@ const KEPT = new Set([
   // The attendant's rooms in order with their checklists (Stage 2 brick 3): room numbers and flags,
   // no guest names, so Start, Done and DND work through a power cut.
   'housekeeping.myRooms',
+  // The room checks due (Stage 2 brick 8): floors and room numbers only, never what the system
+  // says, so a floor is checked through a power cut.
+  'roomChecks.due',
 ])
 
 // What survives a PIN lock on a shared device (decision 0029).

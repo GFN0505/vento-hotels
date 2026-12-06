@@ -118,6 +118,9 @@ export const boardSchema = z.object({
       floors: z.array(z.number().int()),
     }),
   ),
+  // Brick 8: room checks of the current check time not done 30 minutes after it ("10:00 room check
+  // not done · floor 4"), for supervisors and GMs; empty for others.
+  lateChecks: z.array(z.object({ time: z.string(), floor: z.number().int() })),
 })
 export type Board = z.infer<typeof boardSchema>
 

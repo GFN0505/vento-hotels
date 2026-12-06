@@ -27,6 +27,8 @@ type Props = {
   children?: ReactNode
   // E.g. while something blocks the action; the reason field goes too.
   blocked?: boolean
+  // The reason's longest length (500 unless the action keeps less).
+  maxLength?: number
   onConfirm: (reason: string) => void
   onClose: () => void
 }
@@ -43,6 +45,7 @@ export function ReasonDialog({
   destructive,
   children,
   blocked,
+  maxLength = 500,
   onConfirm,
   onClose,
 }: Props) {
@@ -97,7 +100,7 @@ export function ReasonDialog({
           <Field
             label={label}
             value={reason}
-            maxLength={500}
+            maxLength={maxLength}
             hint={hint}
             error={problem}
             validate={reasonProblem}

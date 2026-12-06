@@ -155,4 +155,17 @@ describe('PERMISSION_GROUPS', () => {
     const manage = MEMBER_ROLES.filter((role) => defaultRule(role, 'work_order.manage').allowed)
     expect(manage.sort()).toEqual(['general_manager', 'group_admin', 'maintenance', 'owner'])
   })
+  it('gives room checks to attendants and supervisors, and resolving to GMs and owners (⚑ 10)', () => {
+    const checks = MEMBER_ROLES.filter((role) => defaultRule(role, 'room_check.do').allowed)
+    expect(checks.sort()).toEqual([
+      'group_admin',
+      'housekeeping_supervisor',
+      'owner',
+      'room_attendant',
+    ])
+    const resolve = MEMBER_ROLES.filter(
+      (role) => defaultRule(role, 'room_discrepancy.resolve').allowed,
+    )
+    expect(resolve.sort()).toEqual(['general_manager', 'group_admin', 'owner'])
+  })
 })

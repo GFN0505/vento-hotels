@@ -41,6 +41,7 @@ const SOURCE_NOTE: Record<string, string> = {
   attendant: ' · Done on My rooms',
   back_in_service: ' · back in service',
   check_out: ' · check-out',
+  room_check: ' · found used on a room check',
 }
 
 const asFields = (value: unknown): Fields =>

@@ -47,9 +47,9 @@ Calendar date is **Thu 26 Nov 2026**, 00:30. Business date is still **Wed 25 Nov
    - *Behind the scenes:* `cashier_shift.count_submitted` and `cashier_shift.closed` with `closedFor` (Chiamaka), the reason and `exception: 'shift_closed_for_other'`: every shift closed for someone else is an exception for the owner's daily report, with both names. The shift stays Chiamaka's; the difference is measured against Ibrahim's limit, and neither of them can approve it. *From stage 3:* the Pool bar's outlet shift (Femi, bar tablet) joins this check; Halima's Calabash shift, closed at 22:45 with "₦1,000.00 short · Reason: change given twice on table 2", counts as closed.
 
 8. **Room discrepancy from the 22:00 check (from stage 2).**
-   - *Does:* opens the alert (#39): "Room 402 found vacant at 22:00; shown occupied since 24 Nov." Calls the room at 00:55; the guest answers. Resolves with reason "Guest out at check time, confirmed in room 00:55".
-   - *Sees:* alert resolved, his name and the reason in the timeline.
-   - *Behind the scenes:* audit event `room_discrepancy.resolved` (type `sleeper`, reason, resolver Ibrahim). It is listed as resolved in the owner's report.
+   - *Does:* the checks show rose "1 room discrepancy not resolved · Room 402 · shown occupied, found empty at 22:00 (attendant: Peter Eko)" holding Run, with **Resolve** to Leakage (Stage 2 brick 8). Ibrahim can't resolve it (the GM or owner does, ⚑ 10), so he calls Tunde, who calls the room at 00:55; the guest answers. Tunde resolves it on Leakage with the reason "Guest out at check time, confirmed in room 00:55".
+   - *Sees:* the check gone from the list; Run is no longer held by it.
+   - *Behind the scenes:* audit event `room_discrepancy.resolved` (kind `sleeper`, reason, resolver Tunde). It is listed as resolved in the owner's report of the business date it was found.
 
 9. **01:00 Run night audit: post room and tax charges, file the day, roll the date.**
    - *Does:* all checks green and every arrival decided. Step 3 repeats the preview with the company split; he clicks **Run night audit for 25 Nov**, reads "Close 25 Nov 2026 at Kora Victoria Island? Vento posts 85 room nights (₦15,300,000.00* with taxes) to their folios, files the day's figures and moves the business date to 26 Nov 2026. Charges can't be unposted afterwards; mistakes are corrected on a later date." and clicks **Run audit and close 25 Nov**. One run does posting, the day close and the roll.

@@ -29,6 +29,7 @@ import { Route as AppMyRoomsRouteImport } from './routes/_app/my-rooms'
 import { Route as AppNightAuditRouteImport } from './routes/_app/night-audit'
 import { Route as AppRatesRouteImport } from './routes/_app/rates'
 import { Route as AppReservationsRouteImport } from './routes/_app/reservations'
+import { Route as AppRoomChecksRouteImport } from './routes/_app/room-checks'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppTapeChartRouteImport } from './routes/_app/tape-chart'
 import { Route as AppWalkInRouteImport } from './routes/_app/walk-in'
@@ -160,6 +161,11 @@ const AppRatesRoute = AppRatesRouteImport.update({
 const AppReservationsRoute = AppReservationsRouteImport.update({
   id: '/reservations',
   path: '/reservations',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppRoomChecksRoute = AppRoomChecksRouteImport.update({
+  id: '/room-checks',
+  path: '/room-checks',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSettingsRoute = AppSettingsRouteImport.update({
@@ -349,6 +355,7 @@ export interface FileRoutesByFullPath {
   '/night-audit': typeof AppNightAuditRoute
   '/rates': typeof AppRatesRouteWithChildren
   '/reservations': typeof AppReservationsRouteWithChildren
+  '/room-checks': typeof AppRoomChecksRoute
   '/settings': typeof AppSettingsRouteWithChildren
   '/tape-chart': typeof AppTapeChartRoute
   '/walk-in': typeof AppWalkInRoute
@@ -398,6 +405,7 @@ export interface FileRoutesByTo {
   '/maintenance': typeof AppMaintenanceRoute
   '/my-rooms': typeof AppMyRoomsRoute
   '/night-audit': typeof AppNightAuditRoute
+  '/room-checks': typeof AppRoomChecksRoute
   '/tape-chart': typeof AppTapeChartRoute
   '/walk-in': typeof AppWalkInRoute
   '/join/$token': typeof JoinTokenRoute
@@ -453,6 +461,7 @@ export interface FileRoutesById {
   '/_app/night-audit': typeof AppNightAuditRoute
   '/_app/rates': typeof AppRatesRouteWithChildren
   '/_app/reservations': typeof AppReservationsRouteWithChildren
+  '/_app/room-checks': typeof AppRoomChecksRoute
   '/_app/settings': typeof AppSettingsRouteWithChildren
   '/_app/tape-chart': typeof AppTapeChartRoute
   '/_app/walk-in': typeof AppWalkInRoute
@@ -510,6 +519,7 @@ export interface FileRouteTypes {
     | '/night-audit'
     | '/rates'
     | '/reservations'
+    | '/room-checks'
     | '/settings'
     | '/tape-chart'
     | '/walk-in'
@@ -559,6 +569,7 @@ export interface FileRouteTypes {
     | '/maintenance'
     | '/my-rooms'
     | '/night-audit'
+    | '/room-checks'
     | '/tape-chart'
     | '/walk-in'
     | '/join/$token'
@@ -613,6 +624,7 @@ export interface FileRouteTypes {
     | '/_app/night-audit'
     | '/_app/rates'
     | '/_app/reservations'
+    | '/_app/room-checks'
     | '/_app/settings'
     | '/_app/tape-chart'
     | '/_app/walk-in'
@@ -800,6 +812,13 @@ declare module '@tanstack/react-router' {
       path: '/reservations'
       fullPath: '/reservations'
       preLoaderRoute: typeof AppReservationsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/room-checks': {
+      id: '/_app/room-checks'
+      path: '/room-checks'
+      fullPath: '/room-checks'
+      preLoaderRoute: typeof AppRoomChecksRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/settings': {
@@ -1150,6 +1169,7 @@ interface AppRouteChildren {
   AppNightAuditRoute: typeof AppNightAuditRoute
   AppRatesRoute: typeof AppRatesRouteWithChildren
   AppReservationsRoute: typeof AppReservationsRouteWithChildren
+  AppRoomChecksRoute: typeof AppRoomChecksRoute
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
   AppTapeChartRoute: typeof AppTapeChartRoute
   AppWalkInRoute: typeof AppWalkInRoute
@@ -1172,6 +1192,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppNightAuditRoute: AppNightAuditRoute,
   AppRatesRoute: AppRatesRouteWithChildren,
   AppReservationsRoute: AppReservationsRouteWithChildren,
+  AppRoomChecksRoute: AppRoomChecksRoute,
   AppSettingsRoute: AppSettingsRouteWithChildren,
   AppTapeChartRoute: AppTapeChartRoute,
   AppWalkInRoute: AppWalkInRoute,

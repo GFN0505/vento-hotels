@@ -1,7 +1,7 @@
 // "Checks before posting" (design #15, NightAuditBefore): rose blocks, amber notes, emerald done,
 // each with its icon and words. Fix links open each item in place: a departure's check-out sheet or
-// Extend, an absent cashier's shift ("Close for Chiamaka"), Settings › Taxes for finance, and the
-// arrivals step.
+// Extend, an absent cashier's shift ("Close for Chiamaka"), Settings › Taxes for finance, the
+// arrivals step, and Resolve on Leakage for an open room discrepancy (Stage 2 brick 8, ⚑ 9).
 import { Link } from '@tanstack/react-router'
 import { type AuditCheck, clockAt, firstNameOf, type NightAuditState } from '@vento/shared'
 import { CircleAlert, CircleCheck, TriangleAlert } from 'lucide-react'
@@ -152,6 +152,23 @@ function CheckFix({ check, state, online, fixes }: Props & { check: AuditCheck }
         >
           Open Settings › Taxes
         </Link>
+      </>
+    )
+  }
+  if (check.kind === 'room_discrepancies') {
+    return (
+      <>
+        {detail}
+        {me.can('room_discrepancy.resolve') ? (
+          <Link
+            to="/leakage"
+            className="inline-flex min-h-11 items-center self-start text-sm font-medium text-pri-ink hover:underline lg:min-h-0"
+          >
+            Resolve
+          </Link>
+        ) : (
+          <span className="text-sm text-text-2">Ask the GM or the owner to resolve it.</span>
+        )}
       </>
     )
   }

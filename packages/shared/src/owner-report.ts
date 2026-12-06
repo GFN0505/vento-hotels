@@ -21,6 +21,7 @@ export const EXCEPTION_TYPES = [
   'line_set_aside',
   'match_undone',
   'out_of_order',
+  'room_discrepancy',
   'room_count_changed',
   'setup_changed',
 ] as const
@@ -48,6 +49,7 @@ export const EXCEPTION_LABELS: Record<ExceptionType, { one: string; many: string
   line_set_aside: { one: 'Line set aside', many: 'Lines set aside' },
   match_undone: { one: 'Match undone', many: 'Matches undone' },
   out_of_order: { one: 'Out of order', many: 'Out of order' },
+  room_discrepancy: { one: 'Room discrepancy', many: 'Room discrepancies' },
   room_count_changed: { one: 'Room count changed', many: 'Room count changed' },
   setup_changed: { one: 'Setup changed', many: 'Setup changes' },
 }
