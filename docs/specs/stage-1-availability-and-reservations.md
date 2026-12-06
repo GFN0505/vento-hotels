@@ -259,7 +259,7 @@ Dates relative to the seed's business date D (the walkthroughs assume D = 25 Nov
 - **Kora Victoria Island**, about 150 reservations over D … D+30 so occupancy looks real (60–80% on most nights), mixed plans, sources (phone, WhatsApp, email, in person) and Nigerian and foreign guests, booked by Chiamaka Eze, Sade Bakare and Tunde Bello on earlier dates:
   - **Mr Daniel Mensah**, VI-2611-0482, Executive King, D → D+3 · 3 nights, plan Acme Energy (`ACME`) ₦180,000.00 room only, source email, no deposit, notes "Quiet room", booked by Tunde Bello on D−7 (golden thread hop 1; room 502 is assigned in brick 7/8).
   - 26 arrivals on D in all (the `front-desk-morning.md` count), not checked in (check-in is brick 8).
-  - **Junior Suite:** 7 of 8 booked on D+15 and 8 of 8 on D+16 (a wedding party: individual reservations, notes "Adeyemi–Nwosu wedding"), so a 9–12 Dec search shows "1 left" and "Sold out 11 Dec".
+  - **Junior Suite:** 7 of 8 booked on D+15 and 8 of 8 on D+16 (a wedding party: individual reservations, notes "Adeyemi–Nwosu wedding") (in December, when D+15 falls in the seeded Festive season, both nights move past it by whole season lengths: `clearOfFestive` in `seed/rates.ts`, so the minimum stay and season prices don't break tests), so a 9–12 Dec search shows "1 left" and "Sold out 11 Dec".
   - **Deluxe King:** 45 of 48 booked on D+16 ("3 left", amber).
   - One reservation by Chiamaka with a 10% discount, reason Repeat guest (so the discount data exists for brick 16); one by Sade booked through the Sat 5 Dec min stay with a reason.
   - Ms Sarah Collins is not seeded: she is the booking the owner makes.
