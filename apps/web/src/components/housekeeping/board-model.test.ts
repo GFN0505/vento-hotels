@@ -15,6 +15,7 @@ import {
   isRush,
   matches,
   occupancyWords,
+  tileAttendant,
   toneOf,
   withOverlay,
 } from './board-model'
@@ -102,7 +103,7 @@ describe('room status board', () => {
         businessDate: '2026-11-25',
         timeZone: 'Africa/Lagos',
       },
-      can: { status: true, setUpRooms: false, assign: false },
+      can: { status: true, setUpRooms: false, assign: false, inspect: false },
       rooms: all,
       attendants: [],
       lateChecks: [],
@@ -120,6 +121,7 @@ describe('room status board', () => {
       startedAt: null,
       doneAt: null,
       dndAt: null,
+      fails: 0,
     }
     const mine = room({ assignment: blessing, credits: '1.5' })
     const free = room({ credits: '0.5' })
@@ -144,6 +146,7 @@ describe('room status board', () => {
         startedAt: null,
         doneAt: null,
         dndAt: null,
+        fails: 0,
       },
     })
     const his = room({
@@ -156,6 +159,7 @@ describe('room status board', () => {
         startedAt: null,
         doneAt: null,
         dndAt: null,
+        fails: 0,
       },
     })
     const free = room()
@@ -179,8 +183,22 @@ describe('room status board', () => {
       done: 0,
       credits: '9.5',
       floors: [4, 5],
+      fails: 0,
     })
     expect(line).toBe('8 rooms · 9.5 credits · Floors 4–5 · 0 of 8 done')
+    // Brick 4: rooms an inspection sent back this shift.
+    expect(
+      attendantLine({
+        id: 'x',
+        name: 'Blessing Udo',
+        works: true,
+        rooms: 8,
+        done: 3,
+        credits: '9.5',
+        floors: [4, 5],
+        fails: 2,
+      }),
+    ).toBe('8 rooms · 9.5 credits · Floors 4–5 · 3 of 8 done · 2 sent back')
     expect(
       attendantLine({
         id: 'y',
@@ -190,7 +208,25 @@ describe('room status board', () => {
         done: 0,
         credits: '0.0',
         floors: [],
+        fails: 0,
       }),
     ).toBe('No rooms yet')
+  })
+
+  it("names the inspection's result on the tile (brick 4)", () => {
+    const of = (status: NonNullable<BoardRoom['assignment']>['status']) =>
+      tileAttendant({
+        id: 'a',
+        attendantId: 'b',
+        attendantName: 'Blessing Udo',
+        status,
+        credits: '1.0',
+        startedAt: null,
+        doneAt: null,
+        dndAt: null,
+        fails: 1,
+      })
+    expect(of('inspected')).toBe('Inspected · Blessing U.')
+    expect(of('reclean')).toBe('Sent back · Blessing U.')
   })
 })

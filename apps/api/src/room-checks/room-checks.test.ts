@@ -18,6 +18,7 @@ import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { auditFor } from '../approvals/testing.ts'
 import { stayRoomSegments } from '../db/schema/front-desk.ts'
+import { notifications } from '../db/schema/notifications.ts'
 import { stays } from '../db/schema/reservations.ts'
 import { roomChecks, roomDiscrepancies } from '../db/schema/room-checks.ts'
 import { roomOutOfOrder, rooms } from '../db/schema/rooms.ts'
@@ -30,6 +31,7 @@ import { assign, roomsOf } from '../tape-chart/testing.ts'
 import type { Access } from '../tenancy/access.ts'
 import { limitTo, type Person, person } from '../tenancy/testing.ts'
 import { createTestApp } from '../test/harness.ts'
+import { alertLateChecks } from './late.ts'
 
 const url = process.env.TEST_DATABASE_URL
 const LAGOS = 'Africa/Lagos'
@@ -267,6 +269,32 @@ describe.skipIf(!url)('room checks', () => {
     expect(reused.data.data?.code).toBe('IDEMPOTENCY_CONFLICT')
   })
 
+  it('tells the GM and owner in the bell of each difference, at once, never the checker', async () => {
+    const found = await t.db
+      .select()
+      .from(roomDiscrepancies)
+      .where(eq(roomDiscrepancies.organizationId, k.orgId))
+    expect(found.length).toBeGreaterThan(0)
+    for (const d of found) {
+      const told = await t.db
+        .select({ memberId: notifications.memberId, subject: notifications.subject })
+        .from(notifications)
+        .where(and(eq(notifications.organizationId, k.orgId), eq(notifications.eventKey, d.id)))
+      const who = told.map((row) => row.memberId)
+      expect(who).toContain(k.gm.memberId)
+      expect(who).toContain(k.owner.memberId)
+      expect(who).not.toContain(blessing.memberId)
+      expect(told[0]?.subject).toEqual({
+        kind: 'room_discrepancy_found',
+        discrepancyId: d.id,
+        roomNumber: d.roomNumber,
+        discrepancy: d.kind,
+        time: d.slot,
+        checkedByName: d.checkedByName,
+      })
+    }
+  })
+
   it('keeps a second check of the same floor and time, without opening a room twice', async () => {
     const second = await submit(grace, {
       [room(1).id]: 'vacant',
@@ -477,6 +505,29 @@ describe.skipIf(!url)('room checks', () => {
     expect((await board(grace.cookie)).lateChecks).toEqual(late ? [{ time: '00:00', floor }] : [])
     expect((await board(k.gm.cookie)).lateChecks).toEqual(late ? [{ time: '00:00', floor }] : [])
     expect((await board(k.frontDesk.cookie)).lateChecks).toEqual([])
+    // The 5-minute sweep tells supervisors and GMs once per floor and check time (at 01:00 Lagos
+    // today, an hour after the hotel's 00:00 check).
+    const oneAm = new Date(`${calendarDateIn(LAGOS, new Date())}T00:00:00Z`)
+    await alertLateChecks(t.db, oneAm)
+    await alertLateChecks(t.db, oneAm)
+    const told = await t.db
+      .select({ memberId: notifications.memberId, subject: notifications.subject })
+      .from(notifications)
+      .where(
+        and(eq(notifications.organizationId, k.orgId), eq(notifications.kind, 'room_check_late')),
+      )
+    const who = told.map((row) => row.memberId)
+    expect(who).toContain(grace.memberId)
+    expect(who).toContain(k.gm.memberId)
+    expect(who).not.toContain(blessing.memberId)
+    expect(who).not.toContain(k.frontDesk.memberId)
+    expect(new Set(who).size).toBe(who.length)
+    expect(told[0]?.subject).toEqual({
+      kind: 'room_check_late',
+      date: calendarDateIn(LAGOS, oneAm),
+      time: '00:00',
+      floor,
+    })
     await submit(blessing, {}, { date: today(), checkedAt: new Date().toISOString() })
     expect((await board(grace.cookie)).lateChecks).toEqual([])
     // The floor reads as sent for this check time.

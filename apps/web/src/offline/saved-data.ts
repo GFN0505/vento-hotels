@@ -49,6 +49,9 @@ const KEPT = new Set([
   // The attendant's rooms in order with their checklists (Stage 2 brick 3): room numbers and flags,
   // no guest names, so Start, Done and DND work through a power cut.
   'housekeeping.myRooms',
+  // The supervisor's Inspections list (Stage 2 brick 4): room numbers, attendants and checklists,
+  // no guest names, so pass and send back work through a power cut.
+  'housekeeping.inspections',
   // The room checks due (Stage 2 brick 8): floors and room numbers only, never what the system
   // says, so a floor is checked through a power cut.
   'roomChecks.due',

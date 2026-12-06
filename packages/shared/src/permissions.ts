@@ -93,6 +93,9 @@ export const PERMISSIONS = {
   // Stage 2 brick 3, plan ⚑ 10: Start, Done and Do not disturb on your own rooms from My rooms.
   // Works in a PIN session and offline.
   'housekeeping.clean': { label: 'Work my rooms: start, done, do not disturb' },
+  // Stage 2 brick 4, plan ⚑ 10: pass a cleaned room (inspected) or send it back with notes. Works
+  // in a PIN session and offline; nobody inspects a room they cleaned.
+  'housekeeping.inspect': { label: 'Inspect cleaned rooms: pass or send back' },
   // Stage 2 brick 7, plan ⚑ 10: report a fault from wherever you work (a PIN session and offline
   // too); work the maintenance board (assign, start, resolve, reopen, close). Putting the room out
   // of order from a work order also needs room.out_of_order.
@@ -174,6 +177,7 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
     permissions: [
       'housekeeping.assign',
       'housekeeping.clean',
+      'housekeeping.inspect',
       'work_order.report',
       'work_order.manage',
       'room_check.do',
@@ -296,6 +300,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'cashier_shift.close_other': yes,
     'night_audit.run': yes,
     'housekeeping.assign': yes,
+    'housekeeping.inspect': yes,
     'work_order.report': yes,
     'work_order.manage': yes,
     'room_discrepancy.resolve': yes,
@@ -399,6 +404,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'room.out_of_order': yes,
     'housekeeping.assign': yes,
     'housekeeping.clean': yes,
+    'housekeeping.inspect': yes,
     'work_order.report': yes,
     'room_check.do': yes,
   },

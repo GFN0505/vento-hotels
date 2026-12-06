@@ -1,0 +1,134 @@
+// Notifications (spec: docs/specs/stage-2-notifications.md): alerts other than approvals, in the
+// bell and on #29. Every kind is registered here: what it carries (its subject), who gets it and
+// whether it needs action. Fixed in code, no settings (plan row 6). Adding a kind is: the value
+// below, its subject, one `notify()` call where the event happens, one copy entry in the web app.
+import { z } from 'zod'
+import { calendarDateSchema } from './dates.ts'
+import { idSchema } from './ids.ts'
+import type { MemberRole } from './roles.ts'
+
+export const NOTIFICATION_KINDS = [
+  'night_audit_finished',
+  'night_audit_stopped',
+  // Brick 4 (inspections) sends it when a supervisor sends a room back.
+  'room_sent_back',
+  // Brick 7 (work orders): a fault reported, to the people who work the maintenance board.
+  'work_order_reported',
+  // Brick 8 (room checks): a difference found on a check, and a floor's check not done in time.
+  'room_discrepancy_found',
+  'room_check_late',
+] as const
+export const notificationKindSchema = z.enum(NOTIFICATION_KINDS)
+export type NotificationKind = z.infer<typeof notificationKindSchema>
+
+// Why a night audit run stopped, in words a GM can act on.
+export const AUDIT_STOP_REASONS = ['not_balanced', 'failed'] as const
+
+// The facts each kind shows, snapshotted when it was sent (names never re-read later).
+export const notificationSubjectSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('night_audit_finished'),
+    businessDate: calendarDateSchema,
+  }),
+  z.object({
+    kind: z.literal('night_audit_stopped'),
+    businessDate: calendarDateSchema,
+    reason: z.enum(AUDIT_STOP_REASONS),
+  }),
+  z.object({
+    kind: z.literal('room_sent_back'),
+    roomId: idSchema,
+    roomNumber: z.string(),
+    byName: z.string(),
+    note: z.string().nullable(),
+  }),
+  z.object({
+    kind: z.literal('work_order_reported'),
+    workOrderId: idSchema,
+    // "WO-0013"
+    number: z.string(),
+    // A room's number, or the place for a public area, kitchen or plant fault.
+    where: z.string().nullable(),
+    title: z.string(),
+    urgent: z.boolean(),
+    byName: z.string(),
+  }),
+  z.object({
+    kind: z.literal('room_discrepancy_found'),
+    discrepancyId: idSchema,
+    roomNumber: z.string(),
+    // skipper: shown vacant, found used; sleeper: shown occupied, found empty.
+    discrepancy: z.enum(['skipper', 'sleeper']),
+    // The check time, "10:00".
+    time: z.string(),
+    checkedByName: z.string(),
+  }),
+  z.object({
+    kind: z.literal('room_check_late'),
+    date: calendarDateSchema,
+    time: z.string(),
+    floor: z.number().int(),
+  }),
+])
+export type NotificationSubject = z.infer<typeof notificationSubjectSchema>
+
+// Who gets a kind: members of these roles who can see the hotel, or the person the event names.
+export type NotificationAudience = { roles: readonly MemberRole[] } | { named: string }
+
+export type NotificationRule = {
+  label: string
+  audience: NotificationAudience
+  // Shown under Needs action: someone has to do something about it.
+  needsAction: boolean
+  tone: 'pri' | 'em' | 'am' | 'ro'
+}
+
+export const NOTIFICATION_RULES: Record<NotificationKind, NotificationRule> = {
+  night_audit_finished: {
+    label: 'Night audit finished',
+    audience: { roles: ['general_manager', 'owner'] },
+    needsAction: false,
+    tone: 'em',
+  },
+  night_audit_stopped: {
+    label: 'Night audit stopped',
+    audience: { roles: ['general_manager', 'owner'] },
+    needsAction: true,
+    tone: 'ro',
+  },
+  room_sent_back: {
+    label: 'Room sent back after inspection',
+    audience: { named: 'The attendant whose room it is' },
+    needsAction: true,
+    tone: 'am',
+  },
+  work_order_reported: {
+    label: 'Fault reported',
+    audience: { named: 'Maintenance and the GM (whoever works the maintenance board)' },
+    needsAction: true,
+    tone: 'am',
+  },
+  room_discrepancy_found: {
+    label: 'Room check found a difference',
+    audience: { roles: ['general_manager', 'owner'] },
+    needsAction: true,
+    tone: 'ro',
+  },
+  room_check_late: {
+    label: 'Room check not done',
+    audience: { roles: ['housekeeping_supervisor', 'general_manager'] },
+    needsAction: true,
+    tone: 'am',
+  },
+}
+
+export const notificationViewSchema = z.object({
+  id: idSchema,
+  propertyId: idSchema,
+  hotelName: z.string(),
+  subject: notificationSubjectSchema,
+  needsAction: z.boolean(),
+  createdAt: z.iso.datetime(),
+  readAt: z.iso.datetime().nullable(),
+})
+export type NotificationView = z.infer<typeof notificationViewSchema>

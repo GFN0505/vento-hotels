@@ -21,6 +21,7 @@ import type { Database } from '../db/client.ts'
 import { isUniqueViolation, violatedConstraint } from '../db/errors.ts'
 import { workOrderCounters, workOrders } from '../db/schema/maintenance.ts'
 import { rooms } from '../db/schema/rooms.ts'
+import { notifyInEvent } from '../notifications/notify.ts'
 import type { StorageProvider } from '../providers/storage.ts'
 import {
   holdBookingHotel,
@@ -32,6 +33,7 @@ import { inspectImage } from '../storage/image.ts'
 import { stripJpegMetadata } from '../storage/jpeg-strip.ts'
 import { type Access, scopeToProperties } from '../tenancy/access.ts'
 import {
+  hotelPeople,
   keyUsed,
   requireReport,
   roomNotFound,
@@ -204,6 +206,23 @@ async function reportInTx(
       photo: Boolean(photo),
       occurredAt: reportedAt.toISOString(),
       syncedAt: late ? now.toISOString() : null,
+    },
+  })
+  // Stage 2 brick 6: whoever works the maintenance board at this hotel sees it in the bell, except
+  // the person who reported it.
+  const people = await hotelPeople(tx, scope)
+  await notifyInEvent(tx, {
+    ...scope,
+    eventKey: row.id,
+    memberIds: people.map((p) => p.id).filter((id) => id !== access.memberId),
+    subject: {
+      kind: 'work_order_reported',
+      workOrderId: row.id,
+      number: view.number,
+      where: view.roomNumber ?? view.location,
+      title: row.title,
+      urgent: row.priority === 'urgent',
+      byName: access.userName,
     },
   })
   return view

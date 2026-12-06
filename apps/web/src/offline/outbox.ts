@@ -3,16 +3,20 @@
 // in order when the connection is back. The server applies each once and decides the outcome. Only
 // the allow-list below can be queued (Mark clean / Mark dirty, brick 7; check-in of an arrival
 // already in a room, brick 8; payments, brick 10; the attendant's Start, Done and Do not disturb,
-// Stage 2 brick 3, a fault reported with its photo, brick 7, and a floor's room check, brick 8, which
-// always go through here, online too); everything else is
+// Stage 2 brick 3, an inspection's pass or fail, brick 4, a fault reported with its photo, brick 7,
+// and a floor's room check, brick 8, which always go through here, online too); everything else is
 // disabled offline with its reason. A command is sent only by the person who made it, so a shared
 // device never sends Grace's change under Chiamaka's name.
 
 import { useQueryClient } from '@tanstack/react-query'
 import {
+  applyInspection,
   applyStep,
   type CheckInInput,
+  type Inspections,
+  inspectionOf,
   type MyRooms,
+  orderInspections,
   orderShiftRooms,
   type ProgressInput,
   reportedWords,
@@ -28,14 +32,17 @@ import {
   afterAnswer,
   type CheckInCommand,
   type Command,
+  discardItem,
   type FaultCommand,
   failureOf,
   forgetSealed,
+  type InspectCommand,
   nextToSend,
   type PaymentCommand,
   type Queued,
   type RoomCheckCommand,
   type RoomStatusCommand,
+  retryItem,
   type ShiftCommand,
 } from './outbox-rules'
 import { forgetSealKey, unseal } from './sealed'
@@ -45,6 +52,7 @@ export type {
   CheckInCommand,
   Command,
   FaultCommand,
+  InspectCommand,
   PaymentCommand,
   Queued,
   RoomCheckCommand,
@@ -57,6 +65,7 @@ export const OFFLINE_COMMANDS = [
   'stays.checkIn',
   'payments.take',
   'housekeeping.progress',
+  'housekeeping.inspect',
   'workOrders.report',
   'roomChecks.submit',
 ] as const
@@ -64,9 +73,16 @@ export const OFFLINE_COMMANDS = [
 type Sender = (command: Command) => Promise<{ outcome: string; message: string | null }>
 
 const KEY = 'commands'
+const SYNCED_KEY = 'last-synced'
 let items: Queued[] = []
 let loaded = false
+// Read from the device once loaded, so the sync queue doesn't say "Everything is synced" first.
+let ready = false
+// When Vento last answered a change from this device, for "Last synced 17:31".
+let lastSynced: number | undefined
 let flushing = false
+// A Retry pressed while a flush was finishing: run once more so it isn't left waiting.
+let again = false
 let sender: Sender | undefined
 let member: string | undefined
 // Told after each command the server applied, so screens can read the new state.
@@ -86,7 +102,12 @@ async function save() {
 async function load() {
   if (loaded) return
   loaded = true
-  const saved = await getOutboxItem<Queued[]>(KEY)
+  const [saved, synced] = await Promise.all([
+    getOutboxItem<Queued[]>(KEY),
+    getOutboxItem<number>(SYNCED_KEY),
+  ])
+  ready = true
+  if (typeof synced === 'number') lastSynced = synced
   if (saved?.length) {
     // Kept in creation order; anything added before the load finished goes after.
     items = [
@@ -95,8 +116,8 @@ async function load() {
         (item) => !saved.some((s) => s.input.idempotencyKey === item.input.idempotencyKey),
       ),
     ]
-    emit()
   }
+  emit()
 }
 
 // Sends this person's waiting commands, oldest first, one at a time; stops at the first that
@@ -104,6 +125,7 @@ async function load() {
 export async function flush() {
   if (flushing || !sender || !isOnline()) return
   flushing = true
+  emit()
   try {
     await load()
     for (;;) {
@@ -119,7 +141,11 @@ export async function flush() {
           items,
           next.input.idempotencyKey,
           result.outcome === 'superseded'
-            ? { outcome: 'attention', message: result.message ?? `${next.label}: kept as it was.` }
+            ? {
+                outcome: 'attention',
+                message: result.message ?? `${next.label}: kept as it was.`,
+                problem: 'kept',
+              }
             : { outcome: 'applied' },
         )
       } catch (error) {
@@ -133,17 +159,25 @@ export async function flush() {
         const message = error instanceof Error ? error.message : 'Vento refused this change.'
         items = afterAnswer(items, next.input.idempotencyKey, {
           outcome: 'attention',
+          problem: 'refused',
           message:
             next.kind === 'stays.checkIn'
               ? `${next.guestName}'s check-in to ${next.roomNumber} couldn't sync: ${message}`
               : `${next.label}: ${message}`,
         })
       }
-      await save()
+      // Vento answered (applied, kept or refused): the device is in step with it up to here.
+      lastSynced = Date.now()
+      await Promise.all([save(), setOutboxItem(SYNCED_KEY, lastSynced)])
       emit()
     }
   } finally {
     flushing = false
+    emit()
+    if (again) {
+      again = false
+      void flush()
+    }
   }
 }
 
@@ -175,10 +209,25 @@ export async function forgetSealedData() {
   emit()
 }
 
+// OK on a change kept out by a later one, and the sync queue's Discard (after its confirm): only
+// the signed-in person's own change that needs them goes; never a waiting one or a payment.
 export async function dismiss(key: string) {
-  items = items.filter((item) => item.input.idempotencyKey !== key)
+  await load()
+  items = discardItem(items, key, member)
   await save()
   emit()
+}
+
+export const discard = dismiss
+
+// The sync queue's Retry: back to waiting with the same key, then sent.
+export async function retry(key: string) {
+  await load()
+  items = retryItem(items, key)
+  await save()
+  emit()
+  if (flushing) again = true
+  else await flush()
 }
 
 if (typeof window !== 'undefined') {
@@ -198,6 +247,20 @@ export function useOutbox(): readonly Queued[] {
   return useSyncExternalStore(subscribe, () => items)
 }
 
+// Whether the device's outbox has been read yet (the sync queue's loading state).
+export function useOutboxReady(): boolean {
+  return useSyncExternalStore(subscribe, () => ready)
+}
+
+export function useLastSynced(): number | undefined {
+  return useSyncExternalStore(subscribe, () => lastSynced)
+}
+
+// Whether changes are being sent right now ("Sending" in the sync queue).
+export function useSending(): boolean {
+  return useSyncExternalStore(subscribe, () => flushing)
+}
+
 // In the signed-in shell: queued changes go out for whoever is signed in now.
 export function useOutboxRunner(memberId: string | undefined) {
   const queryClient = useQueryClient()
@@ -215,6 +278,14 @@ export function useOutboxRunner(memberId: string | undefined) {
           queryClient.setQueriesData<MyRooms>(
             { queryKey: orpc.housekeeping.myRooms.key() },
             (data) => data && withStep(data, command.input),
+          )
+          return { outcome: result.outcome, message: result.message }
+        }
+        if (command.kind === 'housekeeping.inspect') {
+          const result = await api.housekeeping.inspect(command.input)
+          queryClient.setQueriesData<Inspections>(
+            { queryKey: orpc.housekeeping.inspections.key() },
+            (data) => data && withResult(data, command),
           )
           return { outcome: result.outcome, message: result.message }
         }
@@ -290,4 +361,13 @@ function withStep(data: MyRooms, input: ProgressInput): MyRooms {
     return next ? { ...next, group: shiftGroup(next) } : room
   })
   return { ...data, rooms: orderShiftRooms(rooms) }
+}
+
+// A result the server applied, written into the cached Inspections list.
+function withResult(data: Inspections, command: InspectCommand): Inspections {
+  const rooms = data.rooms.map((room) => {
+    if (room.assignmentId !== command.input.assignmentId) return room
+    return applyInspection(room, inspectionOf(command.input, command.byName)) ?? room
+  })
+  return { ...data, rooms: orderInspections(rooms) }
 }

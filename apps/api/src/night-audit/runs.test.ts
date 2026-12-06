@@ -133,6 +133,29 @@ describe.skipIf(!url)('night audit runs', () => {
         'night_audit.completed',
       ]),
     )
+    // Stage 2 brick 6: the GM and owner are told it stopped, then that it finished; the front
+    // desk isn't, and a GM's alert never reaches another member.
+    const alerts = async (who: Person) =>
+      (
+        await rpc<{ items: { subject: { kind: string; businessDate: string } }[] }>(
+          t,
+          who.cookie,
+          'notifications/list',
+          { propertyId: k.vi.id },
+        )
+      ).data.items
+        .filter((n) => n.subject.businessDate === D)
+        .map((n) => n.subject.kind)
+    for (const who of [k.gm, k.owner]) {
+      expect(await alerts(who)).toEqual(['night_audit_finished', 'night_audit_stopped'])
+    }
+    expect(await alerts(k.frontDesk)).toEqual([])
+    // Resumed and finished: the stopped alert no longer needs action.
+    const open = await rpc<{ total: number }>(t, k.gm.cookie, 'notifications/list', {
+      propertyId: k.vi.id,
+      needsAction: true,
+    })
+    expect(open.data.total).toBe(0)
     D = addDays(D, 1)
   })
 
@@ -187,6 +210,14 @@ describe.skipIf(!url)('night audit runs', () => {
     const run = await start(k.gm, D)
     expect(run.data).toMatchObject({ status: 'interrupted', errorCode: 'DAY_CLOSE_NOT_BALANCED' })
     expect(await businessDate()).toBe(D)
+    const told = await rpc<{
+      items: { subject: { kind: string; reason?: string; businessDate: string } }[]
+    }>(t, k.gm.cookie, 'notifications/list', { propertyId: k.vi.id, needsAction: true })
+    expect(told.data.items[0]?.subject).toEqual({
+      kind: 'night_audit_stopped',
+      businessDate: D,
+      reason: 'not_balanced',
+    })
     const [defect] = await t.db
       .select({ id: folioPostings.id })
       .from(folioPostings)

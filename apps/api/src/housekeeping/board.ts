@@ -109,6 +109,7 @@ export async function getBoard(
         startedAt: assignments.startedAt,
         doneAt: assignments.doneAt,
         dndAt: assignments.dndAt,
+        fails: assignments.failCount,
       })
       .from(assignments)
       .innerJoin(members, eq(members.id, assignments.attendantMemberId))
@@ -140,6 +141,7 @@ export async function getBoard(
       status: can(access, 'room.status'),
       setUpRooms: can(access, 'rooms.setup'),
       assign: can(access, 'housekeeping.assign'),
+      inspect: can(access, 'housekeeping.inspect'),
     },
     attendants: attendantsOf(
       staff,
@@ -188,6 +190,7 @@ type AssignedRow = {
   startedAt: Date | null
   doneAt: Date | null
   dndAt: Date | null
+  fails: number
 }
 
 function assignmentFor(row: AssignedRow | undefined): Board['rooms'][number]['assignment'] {
@@ -201,6 +204,7 @@ function assignmentFor(row: AssignedRow | undefined): Board['rooms'][number]['as
     startedAt: row.startedAt?.toISOString() ?? null,
     doneAt: row.doneAt?.toISOString() ?? null,
     dndAt: row.dndAt?.toISOString() ?? null,
+    fails: row.fails,
   }
 }
 
@@ -213,7 +217,15 @@ function attendantsOf(
 ): Board['attendants'] {
   const byId = new Map<string, Board['attendants'][number]>()
   for (const person of staff) {
-    byId.set(person.id, { ...person, works: true, rooms: 0, done: 0, credits: '0.0', floors: [] })
+    byId.set(person.id, {
+      ...person,
+      works: true,
+      rooms: 0,
+      done: 0,
+      credits: '0.0',
+      floors: [],
+      fails: 0,
+    })
   }
   for (const row of assigned) {
     const entry = byId.get(row.attendantId) ?? {
@@ -224,8 +236,10 @@ function attendantsOf(
       done: 0,
       credits: '0.0',
       floors: [],
+      fails: 0,
     }
     entry.rooms += 1
+    entry.fails += row.fails
     if (row.status === 'done' || row.status === 'inspected') entry.done += 1
     // Credits are tenths: add them as whole tenths so no float creeps in.
     entry.credits = tenths(toTenths(entry.credits) + toTenths(row.credits))

@@ -175,12 +175,13 @@ const FOCUS: Record<MemberRole, RoleFocus> = {
     today: (hotel) => `Housekeeping at ${hotel}`,
     figures: [
       { label: 'Dirty rooms', icon: SprayCan, from: '/housekeeping' },
-      { label: 'Inspections due', icon: ClipboardCheck, from: '/housekeeping' },
+      { label: 'Inspections due', icon: ClipboardCheck, from: '/inspections' },
       { label: 'Out of order', icon: Wrench, from: '/maintenance' },
       { label: 'Attendants on duty', icon: UserCheck, from: '/housekeeping' },
     ],
     actions: [
       { label: 'Room status', icon: SprayCan, to: '/housekeeping' },
+      { label: 'Inspections', icon: ClipboardCheck, to: '/inspections' },
       { label: 'Work orders', icon: Wrench, to: '/maintenance' },
     ],
   },

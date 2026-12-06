@@ -17,6 +17,7 @@ import { homeContract } from './home.ts'
 import { housekeepingContract } from './housekeeping.ts'
 import { matchingContract } from './matching.ts'
 import { nightAuditContract } from './night-audit.ts'
+import { notificationsContract } from './notifications.ts'
 import { ownerReportContract } from './owner-report.ts'
 import { paystackContract } from './paystack.ts'
 import { ratesContract } from './rates.ts'
@@ -49,6 +50,7 @@ export const contract = {
   reservations: { ...reservationsContract.reservations, ...changesContract.reservations },
   penalties: changesContract.penalties,
   ...approvalsContract,
+  ...notificationsContract,
   tapeChart: tapeChartContract.tapeChart,
   stays: tapeChartContract.stays,
   ...cashContract,
@@ -86,6 +88,7 @@ export * from './home.ts'
 export * from './housekeeping.ts'
 export * from './matching.ts'
 export * from './night-audit.ts'
+export * from './notifications.ts'
 export * from './owner-report.ts'
 export * from './paystack.ts'
 export * from './rates.ts'

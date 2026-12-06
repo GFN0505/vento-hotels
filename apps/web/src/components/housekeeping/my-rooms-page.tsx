@@ -409,12 +409,17 @@ function RoomRow({
               DND
             </span>
           ) : null}
+          {room.group === 'reclean' ? (
+            <span className="rounded-full bg-ro-bg px-2 py-0.5 text-[11px] font-semibold text-ro">
+              Sent back
+            </span>
+          ) : null}
           {room.saved ? <Saved /> : null}
         </span>
         <span className="text-sm text-text-2">{roomLine(room, timeZone)}</span>
       </button>
       <Button size="xl" className="mr-3 min-w-20" onClick={onStart}>
-        Start
+        {room.group === 'reclean' ? 'Start again' : 'Start'}
         <span className="sr-only"> {room.number}</span>
       </Button>
     </li>

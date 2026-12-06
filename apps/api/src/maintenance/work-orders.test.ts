@@ -17,6 +17,7 @@ import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { auditFor } from '../approvals/testing.ts'
 import { workOrders } from '../db/schema/maintenance.ts'
+import { notifications } from '../db/schema/notifications.ts'
 import { roomOutOfOrder, rooms } from '../db/schema/rooms.ts'
 import { switchFeature } from '../features/switches.ts'
 import { bookStay, rpc } from '../reservations/change/testing.ts'
@@ -467,6 +468,47 @@ describe.skipIf(!url)('work orders', () => {
     expect(negative.status).toBe(400)
     const huge = await act(sani.cookie, 'resolve', { id, note: 'Fixed', cost: '10000000000000' })
     expect(huge.status).toBe(400)
+  })
+
+  it('tells whoever works the maintenance board at the hotel, once, never the reporter', async () => {
+    const key = newId()
+    const made = await report(blessing.cookie, { idempotencyKey: key, urgent: true })
+    expect(made.status).toBe(200)
+    // A resend from the outbox finds the first work order and tells nobody again.
+    expect((await report(blessing.cookie, { idempotencyKey: key, urgent: true })).status).toBe(200)
+    const told = async (workOrderId: string) =>
+      (
+        await t.db
+          .select({ memberId: notifications.memberId, subject: notifications.subject })
+          .from(notifications)
+          .where(eq(notifications.eventKey, workOrderId))
+      ).sort((a, b) => a.memberId.localeCompare(b.memberId))
+    const rows = await told(made.data.id)
+    const who = rows.map((row) => row.memberId)
+    // Maintenance and the storekeeper given the board; not the attendant who reported it.
+    expect(who).toContain(sani.memberId)
+    expect(who).toContain(store.memberId)
+    expect(who).not.toContain(blessing.memberId)
+    expect(new Set(who).size).toBe(who.length)
+    expect(rows[0]?.subject).toEqual({
+      kind: 'work_order_reported',
+      workOrderId: made.data.id,
+      number: made.data.number,
+      where: room(0).number,
+      title: 'Not cooling',
+      urgent: true,
+      byName: 'Blessing Udo',
+    })
+    // Sani reporting one himself isn't told about it.
+    const own = await report(sani.cookie, {
+      area: 'kitchen',
+      roomId: undefined,
+      location: 'Cold room',
+    })
+    expect(own.status).toBe(200)
+    const ownRows = await told(own.data.id)
+    expect(ownRows.map((row) => row.memberId)).not.toContain(sani.memberId)
+    expect(ownRows[0]?.subject).toMatchObject({ where: 'Cold room', urgent: false })
   })
 
   it('answers FEATURE_OFF when housekeeping is off', async () => {

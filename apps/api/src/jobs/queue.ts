@@ -20,6 +20,7 @@ import { processEvent, RetryLater } from '../paystack/events.ts'
 import { syncSettlements } from '../paystack/settlements.ts'
 import type { EmailMessage, EmailProvider } from '../providers/email.ts'
 import type { StorageProvider } from '../providers/storage.ts'
+import { alertLateChecks } from '../room-checks/late.ts'
 import { purgeUnconfirmedUploads } from '../tenancy/logo.ts'
 
 const emailSchema = z.object({ to: z.string(), subject: z.string(), text: z.string() })
@@ -39,6 +40,8 @@ export const JOB_DATA = {
   // Brick 16: the owner's daily report for one day close, emailed once.
   'owner_report.send': z.object({ dayCloseId: z.uuid() }),
   'owner_report.sweep': z.object({}),
+  // Stage 2 brick 8: tells supervisors and GMs about a floor's room check not done in time.
+  'room_checks.late': z.object({}),
 } as const
 
 export type JobName = keyof typeof JOB_DATA
@@ -106,6 +109,8 @@ const QUEUES: Record<JobName, Parameters<PgBoss['createQueue']>[1]> = {
   },
   // Every 15 minutes: queues a report for any recent close that has none recorded.
   'owner_report.sweep': { retryLimit: 0, expireInSeconds: 60, deleteAfterSeconds: 60 * 60 },
+  // Every 5 minutes; a missed run is caught by the next one (one alert per floor and check time).
+  'room_checks.late': { retryLimit: 0, expireInSeconds: 60, deleteAfterSeconds: 60 * 60 },
 }
 
 const HEARTBEAT_EVERY = '* * * * *'
@@ -121,6 +126,8 @@ const PAYSTACK_SETTLEMENTS_AT = '0 5 * * *'
 const FOLLOW_CALENDAR_EVERY = '*/15 * * * *'
 // Brick 16: a report the night audit couldn't queue still goes out.
 const OWNER_REPORT_SWEEP_EVERY = '*/15 * * * *'
+// Stage 2 brick 8: a check is late 30 minutes after its time; told within 5 minutes of that.
+const ROOM_CHECKS_LATE_EVERY = '*/5 * * * *'
 
 export type Jobs = {
   queue: JobQueue
@@ -237,6 +244,11 @@ export async function startJobs(options: {
       }
     })
     await boss.schedule('owner_report.sweep', OWNER_REPORT_SWEEP_EVERY)
+    await boss.work('room_checks.late', async () => {
+      const sent = await alertLateChecks(db)
+      if (sent > 0) logger.info({ sent }, 'Late room checks alerted')
+    })
+    await boss.schedule('room_checks.late', ROOM_CHECKS_LATE_EVERY)
   }
   if (db && options.payments) {
     const deps: PaystackDeps = {

@@ -1,5 +1,7 @@
 CREATE TYPE "public"."room_discrepancy_kind" AS ENUM('skipper', 'sleeper');--> statement-breakpoint
 CREATE TYPE "public"."room_discrepancy_status" AS ENUM('open', 'resolved');--> statement-breakpoint
+ALTER TYPE "public"."notification_kind" ADD VALUE 'room_discrepancy_found';--> statement-breakpoint
+ALTER TYPE "public"."notification_kind" ADD VALUE 'room_check_late';--> statement-breakpoint
 CREATE TABLE "room_checks" (
 	"id" uuid PRIMARY KEY DEFAULT uuidv7() NOT NULL,
 	"organization_id" uuid NOT NULL,

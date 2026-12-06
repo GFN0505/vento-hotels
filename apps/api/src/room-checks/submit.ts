@@ -19,6 +19,7 @@ import type { Database } from '../db/client.ts'
 import { isUniqueViolation, violatedConstraint } from '../db/errors.ts'
 import { type RoomCheckMark, roomChecks, roomDiscrepancies } from '../db/schema/room-checks.ts'
 import { rooms, roomTypes } from '../db/schema/rooms.ts'
+import { notifyInEvent } from '../notifications/notify.ts'
 import { holdBookingHotel, type Reader, type Tx } from '../reservations/context.ts'
 import { setStatusInTx } from '../rooms/status/set-status.ts'
 import { type Access, scopeToProperties } from '../tenancy/access.ts'
@@ -207,6 +208,19 @@ async function submitInTx(tx: Tx, access: Access, ask: Ask): Promise<RoomCheckRe
         // The owner's report lists it on this business date, open or resolved (spec rule 8).
         exception: 'room_discrepancy',
         liveProperty: live,
+      },
+    })
+    // Stage 2 brick 6: the GM and owner see it in the bell at once.
+    await notifyInEvent(tx, {
+      ...scope,
+      eventKey: made.id,
+      subject: {
+        kind: 'room_discrepancy_found',
+        discrepancyId: made.id,
+        roomNumber: mark.number,
+        discrepancy: kind,
+        time: ask.time,
+        checkedByName: access.userName,
       },
     })
     if (kind === 'skipper') await skipperRoomDirty(tx, access, hotel, mark.roomId, made.id)

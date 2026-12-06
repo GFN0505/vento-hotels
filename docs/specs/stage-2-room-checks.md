@@ -40,5 +40,5 @@ Blessing (room attendant) walks her floor at set times and taps Occupied or Vaca
 5. **Leakage (#20)**: an **Open room discrepancies** section on top for the selected hotel, each line "Room 406 · shown vacant, found used at 10:00 (attendant: Blessing)" (the member's display name) with **Resolve** → a sheet with the reason. The closed day's list includes `room_discrepancy` lines.
 
 ## Out of scope (lean)
-- Alerts as notifications to the GM ("at once") and the supervisor (late check): wait for brick 6 (#65); whichever lands second adds the `room_discrepancy_found` and `room_check_late` kinds and one `notifyInEvent` each. Until then the Leakage section and the board banner carry them.
+- Alerts as notifications (built with brick 6): each discrepancy is `room_discrepancy_found` in the bell of the GM and owner at once (`notifyInEvent` in the check's transaction); a floor's check not sent 30 minutes after its time is `room_check_late` for the housekeeping supervisors and GMs of the hotel, raised by a pg-boss sweep every 5 minutes (`room_checks.late`, `room-checks/late.ts`), once per floor and check time. The Leakage section and the board banner still carry them.
 - Photos on a room check, ad-hoc checks requested by front office ("Requested by front office 13:30" in `HKRoomCheck`), checks by any area other than floors, a by-staff discrepancy table and trends.
