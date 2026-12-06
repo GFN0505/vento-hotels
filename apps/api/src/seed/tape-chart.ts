@@ -34,6 +34,7 @@ import { createOutOfOrder } from '../rooms/out-of-order/service.ts'
 import { setRoomStatus } from '../rooms/status/set-status.ts'
 import type { Access } from '../tenancy/access.ts'
 import { checkInNamed, nigerian, type PendingFile, seedIdDocument } from './front-desk.ts'
+import { weddingDay } from './reservations.ts'
 
 type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
 
@@ -592,6 +593,6 @@ export async function seedTapeChart(tx: Tx, context: TapeChartSeedContext): Prom
     `Drag Funmilayo Adebayo (Deluxe King, unassigned) onto 408; move Ngozi Okafor (404) to 401`,
     `Room move for Chidi Eze (Deluxe King full on ${formatRateDate(addDays(D, 4), false)}): Executive King at his price, with Tunde's PIN`,
     `Drag the end of Mr Mensah's bar to ${formatRateDate(addDays(D, 5), false)}; mark 502 clean`,
-    `As Tunde: put 1104 out of order on ${formatRateDate(addDays(D, 16), false)} (refused: Junior Suite full)`,
+    `As Tunde: put 1104 out of order on ${formatRateDate(addDays(weddingDay(D), 1), false)} (refused: Junior Suite full)`,
   ]
 }

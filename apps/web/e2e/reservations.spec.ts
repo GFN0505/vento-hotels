@@ -3,7 +3,7 @@
 // finds it again; two desks race for the last Junior Suite; offline, New reservation waits for a
 // connection; the owner sees every hotel's bookings with a Hotel column. Desktop and phone.
 import { expect, type Page, test } from '@playwright/test'
-import { seedDemoGroup, signIn } from './support'
+import { outsideFestive, seedDemoGroup, signIn, weddingDay } from './support'
 
 const PASSWORD = 'Demo-pass-42!'
 
@@ -62,7 +62,7 @@ test('front desk takes a phone booking with a discount within her limit, and fin
   await signIn(page, `chiamaka@${domain}`, PASSWORD)
   await page.getByRole('heading', { name: /^Good/ }).waitFor()
   const today = lagosToday()
-  const sheet = await openSheet(page, plusDays(today, 12), plusDays(today, 15))
+  const sheet = await openSheet(page, ...outsideFestive(plusDays(today, 12), 3))
   await pick(page, 'Deluxe King', /^Bed & breakfast/)
   // All-in (decision 0032): the total leads and the taxes are inside it.
   const summary = sheet.getByRole('complementary', { name: 'Summary' })
@@ -124,14 +124,14 @@ test('two desks race for the last Junior Suite: one books, the other is told it 
   test.setTimeout(90_000)
   const domain = seedDemoGroup(`res-race-${testInfo.project.name}`, PASSWORD)
   const today = lagosToday()
-  // The wedding leaves 1 of 8 Junior Suites on D+15 (seed/reservations.ts).
+  // The wedding leaves 1 of 8 Junior Suites on its first night (seed/reservations.ts).
   const desks = await Promise.all(
     ['chiamaka', 'tunde'].map(async (who) => {
       const context = await browser.newContext()
       const page = await context.newPage()
       await signIn(page, `${who}@${domain}`, PASSWORD)
       await page.getByRole('heading', { name: /^Good/ }).waitFor()
-      await openSheet(page, plusDays(today, 15), plusDays(today, 16))
+      await openSheet(page, weddingDay(today), plusDays(weddingDay(today), 1))
       await pick(page, 'Junior Suite', /^Best available/)
       await guest(page, who === 'chiamaka' ? 'Ada' : 'Bola', 'Okoro', '08031234567')
       return { context, page }

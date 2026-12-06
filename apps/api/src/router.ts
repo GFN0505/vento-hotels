@@ -48,6 +48,8 @@ import { assignRooms } from './housekeeping/assign.ts'
 import { getBoard } from './housekeeping/board.ts'
 import { setChecklist } from './housekeeping/checklists.ts'
 import { getRoomCredits, setRoomCredits } from './housekeeping/credits.ts'
+import { inspectRoom } from './housekeeping/inspect.ts'
+import { getInspections } from './housekeeping/inspections.ts'
 import { getMyRooms } from './housekeeping/my-rooms.ts'
 import { progressRoom } from './housekeeping/progress.ts'
 import { applyImport } from './imports/apply.ts'
@@ -93,6 +95,7 @@ import {
   printClose,
 } from './night-audit/read.ts'
 import { resumeNightAudit, startNightAudit } from './night-audit/start.ts'
+import * as notifications from './notifications/service.ts'
 import { noteOrganization } from './observability/request-context.ts'
 import { readOwnerReport } from './owner-report/read.ts'
 import { confirmTransfer } from './payments/confirm.ts'
@@ -578,6 +581,12 @@ export const router = base.router({
     progress: inOrganization.housekeeping.progress.handler(({ context, input }) =>
       progressRoom(context.db, context.access, input),
     ),
+    inspections: inOrganization.housekeeping.inspections.handler(({ context, input }) =>
+      getInspections(context.db, context.access, input),
+    ),
+    inspect: inOrganization.housekeeping.inspect.handler(({ context, input }) =>
+      inspectRoom(context.db, context.access, input),
+    ),
   },
   workOrders: {
     report: inOrganization.workOrders.report.handler(({ context, input }) =>
@@ -625,6 +634,20 @@ export const router = base.router({
   penalties: {
     waive: inOrganization.penalties.waive.handler(({ context, input }) =>
       waivePenalty(context.db, context.access, input),
+    ),
+  },
+  notifications: {
+    list: inOrganization.notifications.list.handler(({ context, input }) =>
+      notifications.listNotifications(context.db, context.access, input),
+    ),
+    count: inOrganization.notifications.count.handler(({ context, input }) =>
+      notifications.countUnread(context.db, context.access, input),
+    ),
+    markRead: inOrganization.notifications.markRead.handler(({ context, input }) =>
+      notifications.markRead(context.db, context.access, input),
+    ),
+    markAllRead: inOrganization.notifications.markAllRead.handler(({ context, input }) =>
+      notifications.markAllRead(context.db, context.access, input),
     ),
   },
   approvals: {

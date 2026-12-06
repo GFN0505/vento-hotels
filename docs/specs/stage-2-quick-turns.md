@@ -1,6 +1,6 @@
 # Quick turns and notes on exceptions
 
-- **Status:** built (Stage 2 brick 9; migration 0037)
+- **Status:** built (Stage 2 brick 9; migration 0039)
 - **Stage:** 2
 - **Module:** Executive analytics (owner's daily report, Leakage) with Front desk and Housekeeping events
 - **Walkthroughs:** `owner-morning.md` steps 3–4

@@ -56,5 +56,4 @@ Blessing (room attendant) reports the fault from the room in under 30 seconds, o
 - A resolved work order with the room still out of order from another reason: Back in service isn't offered.
 
 ## Out of scope (post-go-live)
-- Notifying maintenance of a new fault: one `notifyInEvent` call and a `work_order_reported` kind once brick 6 (#65) lands.
 - The List view, Assets & power, preventive maintenance, parts from the store (Stage 5), several photos, SLA timers, moving the guest from the panel, guest app reports.

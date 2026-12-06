@@ -4,7 +4,8 @@
 // - Mr Daniel Mensah, VI-…-0482, Executive King on Acme Energy for Acme Energy Ltd, D → D+3
 //   (golden thread hop 1);
 // - 24 arrivals at Kora Victoria Island on D (26 with the changes seed's two);
-// - Junior Suite 7 of 8 booked on D+15 and 8 of 8 on D+16 (the Adeyemi–Nwosu wedding);
+// - Junior Suite 7 of 8 booked on W and 8 of 8 on W+1 (the Adeyemi–Nwosu wedding), where W is
+//   D+15 moved past the Festive season if it falls in it (clearOfFestive in rates.ts);
 // - Deluxe King 45 of 48 on D+16;
 // - one 10% Repeat guest discount by Chiamaka, one min-stay book-through by Sade;
 // - the next ten nights 60–80% full, lighter after (about 430 at Kora Victoria Island);
@@ -27,6 +28,10 @@ import { reservationCounters, reservations } from '../db/schema/reservations.ts'
 import { rooms, roomTypes } from '../db/schema/rooms.ts'
 import { type Booked, type BookOptions, bookInTx, type CreateInput } from '../reservations/book.ts'
 import { type Access, effectiveRules } from '../tenancy/access.ts'
+import { clearOfFestive } from './rates.ts'
+
+// The wedding's first night: D+15, clear of the Festive season (2 nights).
+export const weddingDay = (D: string) => clearOfFestive(addDays(D, 15), 2)
 
 type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
 type Person = { userId: string; memberId: string; name: string; role: MemberRole }
@@ -322,10 +327,11 @@ export async function seedReservations(tx: Tx, context: ReservationSeedContext) 
     },
   })
 
-  // The Adeyemi–Nwosu wedding: Junior Suite 7 of 8 on D+15, 8 of 8 on D+16.
+  // The Adeyemi–Nwosu wedding: Junior Suite 7 of 8 on W, 8 of 8 on W+1.
   const wedding = 'Adeyemi–Nwosu wedding'
+  const W = weddingDay(D)
   for (let i = 0; i < 8; i++) {
-    const arrival = i < 7 ? addDays(D, 15) : addDays(D, 16)
+    const arrival = i < 7 ? W : addDays(W, 1)
     await place({
       propertyId: vi,
       person: sade,
@@ -338,8 +344,8 @@ export async function seedReservations(tx: Tx, context: ReservationSeedContext) 
       notes: wedding,
     })
   }
-  capOverride.set(key(typeOf('JRS'), addDays(D, 15)), 7)
-  capOverride.set(key(typeOf('JRS'), addDays(D, 16)), 8)
+  capOverride.set(key(typeOf('JRS'), W), 7)
+  capOverride.set(key(typeOf('JRS'), addDays(W, 1)), 8)
 
   // Deluxe King 45 of 48 on D+16.
   for (let i = 0; i < 45; i++) {

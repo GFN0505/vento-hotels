@@ -23,13 +23,16 @@ import { Route as AppCashRouteImport } from './routes/_app/cash'
 import { Route as AppCorporateRouteImport } from './routes/_app/corporate'
 import { Route as AppFrontDeskRouteImport } from './routes/_app/front-desk'
 import { Route as AppHousekeepingRouteImport } from './routes/_app/housekeeping'
+import { Route as AppInspectionsRouteImport } from './routes/_app/inspections'
 import { Route as AppLeakageRouteImport } from './routes/_app/leakage'
 import { Route as AppMaintenanceRouteImport } from './routes/_app/maintenance'
 import { Route as AppMyRoomsRouteImport } from './routes/_app/my-rooms'
 import { Route as AppNightAuditRouteImport } from './routes/_app/night-audit'
+import { Route as AppNotificationsRouteImport } from './routes/_app/notifications'
 import { Route as AppRatesRouteImport } from './routes/_app/rates'
 import { Route as AppReservationsRouteImport } from './routes/_app/reservations'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
+import { Route as AppSyncRouteImport } from './routes/_app/sync'
 import { Route as AppTapeChartRouteImport } from './routes/_app/tape-chart'
 import { Route as AppWalkInRouteImport } from './routes/_app/walk-in'
 import { Route as JoinTokenRouteImport } from './routes/join.$token'
@@ -132,6 +135,11 @@ const AppHousekeepingRoute = AppHousekeepingRouteImport.update({
   path: '/housekeeping',
   getParentRoute: () => AppRoute,
 } as any)
+const AppInspectionsRoute = AppInspectionsRouteImport.update({
+  id: '/inspections',
+  path: '/inspections',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppLeakageRoute = AppLeakageRouteImport.update({
   id: '/leakage',
   path: '/leakage',
@@ -152,6 +160,11 @@ const AppNightAuditRoute = AppNightAuditRouteImport.update({
   path: '/night-audit',
   getParentRoute: () => AppRoute,
 } as any)
+const AppNotificationsRoute = AppNotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppRatesRoute = AppRatesRouteImport.update({
   id: '/rates',
   path: '/rates',
@@ -165,6 +178,11 @@ const AppReservationsRoute = AppReservationsRouteImport.update({
 const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSyncRoute = AppSyncRouteImport.update({
+  id: '/sync',
+  path: '/sync',
   getParentRoute: () => AppRoute,
 } as any)
 const AppTapeChartRoute = AppTapeChartRouteImport.update({
@@ -343,13 +361,16 @@ export interface FileRoutesByFullPath {
   '/corporate': typeof AppCorporateRouteWithChildren
   '/front-desk': typeof AppFrontDeskRoute
   '/housekeeping': typeof AppHousekeepingRoute
+  '/inspections': typeof AppInspectionsRoute
   '/leakage': typeof AppLeakageRoute
   '/maintenance': typeof AppMaintenanceRoute
   '/my-rooms': typeof AppMyRoomsRoute
   '/night-audit': typeof AppNightAuditRoute
+  '/notifications': typeof AppNotificationsRoute
   '/rates': typeof AppRatesRouteWithChildren
   '/reservations': typeof AppReservationsRouteWithChildren
   '/settings': typeof AppSettingsRouteWithChildren
+  '/sync': typeof AppSyncRoute
   '/tape-chart': typeof AppTapeChartRoute
   '/walk-in': typeof AppWalkInRoute
   '/join/$token': typeof JoinTokenRoute
@@ -394,10 +415,13 @@ export interface FileRoutesByTo {
   '/approvals': typeof AppApprovalsRoute
   '/front-desk': typeof AppFrontDeskRoute
   '/housekeeping': typeof AppHousekeepingRoute
+  '/inspections': typeof AppInspectionsRoute
   '/leakage': typeof AppLeakageRoute
   '/maintenance': typeof AppMaintenanceRoute
   '/my-rooms': typeof AppMyRoomsRoute
   '/night-audit': typeof AppNightAuditRoute
+  '/notifications': typeof AppNotificationsRoute
+  '/sync': typeof AppSyncRoute
   '/tape-chart': typeof AppTapeChartRoute
   '/walk-in': typeof AppWalkInRoute
   '/join/$token': typeof JoinTokenRoute
@@ -447,13 +471,16 @@ export interface FileRoutesById {
   '/_app/corporate': typeof AppCorporateRouteWithChildren
   '/_app/front-desk': typeof AppFrontDeskRoute
   '/_app/housekeeping': typeof AppHousekeepingRoute
+  '/_app/inspections': typeof AppInspectionsRoute
   '/_app/leakage': typeof AppLeakageRoute
   '/_app/maintenance': typeof AppMaintenanceRoute
   '/_app/my-rooms': typeof AppMyRoomsRoute
   '/_app/night-audit': typeof AppNightAuditRoute
+  '/_app/notifications': typeof AppNotificationsRoute
   '/_app/rates': typeof AppRatesRouteWithChildren
   '/_app/reservations': typeof AppReservationsRouteWithChildren
   '/_app/settings': typeof AppSettingsRouteWithChildren
+  '/_app/sync': typeof AppSyncRoute
   '/_app/tape-chart': typeof AppTapeChartRoute
   '/_app/walk-in': typeof AppWalkInRoute
   '/join/$token': typeof JoinTokenRoute
@@ -504,13 +531,16 @@ export interface FileRouteTypes {
     | '/corporate'
     | '/front-desk'
     | '/housekeeping'
+    | '/inspections'
     | '/leakage'
     | '/maintenance'
     | '/my-rooms'
     | '/night-audit'
+    | '/notifications'
     | '/rates'
     | '/reservations'
     | '/settings'
+    | '/sync'
     | '/tape-chart'
     | '/walk-in'
     | '/join/$token'
@@ -555,10 +585,13 @@ export interface FileRouteTypes {
     | '/approvals'
     | '/front-desk'
     | '/housekeeping'
+    | '/inspections'
     | '/leakage'
     | '/maintenance'
     | '/my-rooms'
     | '/night-audit'
+    | '/notifications'
+    | '/sync'
     | '/tape-chart'
     | '/walk-in'
     | '/join/$token'
@@ -607,13 +640,16 @@ export interface FileRouteTypes {
     | '/_app/corporate'
     | '/_app/front-desk'
     | '/_app/housekeeping'
+    | '/_app/inspections'
     | '/_app/leakage'
     | '/_app/maintenance'
     | '/_app/my-rooms'
     | '/_app/night-audit'
+    | '/_app/notifications'
     | '/_app/rates'
     | '/_app/reservations'
     | '/_app/settings'
+    | '/_app/sync'
     | '/_app/tape-chart'
     | '/_app/walk-in'
     | '/join/$token'
@@ -760,6 +796,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppHousekeepingRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/inspections': {
+      id: '/_app/inspections'
+      path: '/inspections'
+      fullPath: '/inspections'
+      preLoaderRoute: typeof AppInspectionsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/leakage': {
       id: '/_app/leakage'
       path: '/leakage'
@@ -788,6 +831,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppNightAuditRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/notifications': {
+      id: '/_app/notifications'
+      path: '/notifications'
+      fullPath: '/notifications'
+      preLoaderRoute: typeof AppNotificationsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/rates': {
       id: '/_app/rates'
       path: '/rates'
@@ -807,6 +857,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/sync': {
+      id: '/_app/sync'
+      path: '/sync'
+      fullPath: '/sync'
+      preLoaderRoute: typeof AppSyncRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/tape-chart': {
@@ -1144,13 +1201,16 @@ interface AppRouteChildren {
   AppCorporateRoute: typeof AppCorporateRouteWithChildren
   AppFrontDeskRoute: typeof AppFrontDeskRoute
   AppHousekeepingRoute: typeof AppHousekeepingRoute
+  AppInspectionsRoute: typeof AppInspectionsRoute
   AppLeakageRoute: typeof AppLeakageRoute
   AppMaintenanceRoute: typeof AppMaintenanceRoute
   AppMyRoomsRoute: typeof AppMyRoomsRoute
   AppNightAuditRoute: typeof AppNightAuditRoute
+  AppNotificationsRoute: typeof AppNotificationsRoute
   AppRatesRoute: typeof AppRatesRouteWithChildren
   AppReservationsRoute: typeof AppReservationsRouteWithChildren
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
+  AppSyncRoute: typeof AppSyncRoute
   AppTapeChartRoute: typeof AppTapeChartRoute
   AppWalkInRoute: typeof AppWalkInRoute
   AppIndexRoute: typeof AppIndexRoute
@@ -1166,13 +1226,16 @@ const AppRouteChildren: AppRouteChildren = {
   AppCorporateRoute: AppCorporateRouteWithChildren,
   AppFrontDeskRoute: AppFrontDeskRoute,
   AppHousekeepingRoute: AppHousekeepingRoute,
+  AppInspectionsRoute: AppInspectionsRoute,
   AppLeakageRoute: AppLeakageRoute,
   AppMaintenanceRoute: AppMaintenanceRoute,
   AppMyRoomsRoute: AppMyRoomsRoute,
   AppNightAuditRoute: AppNightAuditRoute,
+  AppNotificationsRoute: AppNotificationsRoute,
   AppRatesRoute: AppRatesRouteWithChildren,
   AppReservationsRoute: AppReservationsRouteWithChildren,
   AppSettingsRoute: AppSettingsRouteWithChildren,
+  AppSyncRoute: AppSyncRoute,
   AppTapeChartRoute: AppTapeChartRoute,
   AppWalkInRoute: AppWalkInRoute,
   AppIndexRoute: AppIndexRoute,

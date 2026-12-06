@@ -1,6 +1,7 @@
 // The outbox's rules, kept apart so they're tested without a browser (outbox.ts).
 import type {
   CheckInInput,
+  InspectInput,
   ProgressInput,
   ReportWorkOrderInput,
   SetRoomStatusInput,
@@ -54,6 +55,18 @@ export type ShiftCommand = {
   label: string
 }
 
+// Pass or send back from Inspections (Stage 2 brick 4, decision 0009's allow-list). The list shows
+// the result at once from the queue (inspections-model.ts).
+export type InspectCommand = {
+  kind: 'housekeeping.inspect'
+  input: InspectInput & { idempotencyKey: string; occurredAt: string }
+  memberId: string
+  // The inspector's name, for the list's "by" while it waits.
+  byName: string
+  // "502 passed", "404 sent back"
+  label: string
+}
+
 // A fault reported from the phone (Stage 2 brick 7, plan ⚑ 7), with its downscaled photo. Always
 // through the outbox, online too; the server finds the first work order on a resend.
 export type FaultCommand = {
@@ -69,6 +82,7 @@ export type Command =
   | CheckInCommand
   | PaymentCommand
   | ShiftCommand
+  | InspectCommand
   | FaultCommand
 
 // Payments still on this device for a shift: its count waits for them.
@@ -77,8 +91,17 @@ export const waitingPayments = (list: readonly Queued[], shiftId: string) =>
     (item) => item.kind === 'payments.take' && item.state === 'waiting' && item.shiftId === shiftId,
   ).length
 
+// Why a change needs a person (the sync queue reads it): Vento kept a later change instead (it is
+// in the history, nothing is lost), Vento refused it, or it was never sent (a check-in whose sealed
+// details went at sign-out). Items saved before brick 5 have none and read as refused.
+export type Problem = 'kept' | 'refused' | 'unsent'
+
 // Waiting to send, or sent and answered with something a person should read.
-export type Queued = Command & { state: 'waiting' | 'attention'; message?: string }
+export type Queued = Command & {
+  state: 'waiting' | 'attention'
+  message?: string
+  problem?: Problem
+}
 
 // The next command this person can send: the oldest of theirs still waiting.
 export function nextToSend(list: readonly Queued[], memberId: string | undefined) {
@@ -90,14 +113,55 @@ export function nextToSend(list: readonly Queued[], memberId: string | undefined
 export function afterAnswer(
   list: readonly Queued[],
   key: string,
-  answer: { outcome: 'applied' } | { outcome: 'attention'; message: string },
+  answer:
+    | { outcome: 'applied' }
+    | { outcome: 'attention'; message: string; problem: 'kept' | 'refused' },
 ): Queued[] {
   if (answer.outcome === 'applied') return list.filter((item) => item.input.idempotencyKey !== key)
   return list.map((item) =>
     item.input.idempotencyKey === key
       ? // A check-in that won't be sent again keeps no ID numbers or photo on the device.
-        { ...withoutSecrets(item), state: 'attention' as const, message: answer.message }
+        {
+          ...withoutSecrets(item),
+          state: 'attention' as const,
+          message: answer.message,
+          problem: answer.problem,
+        }
       : item,
+  )
+}
+
+// Retry from the sync queue: a refused change goes back to waiting in its place, with the same
+// key, so the server still applies it at most once. A check-in can't: its sealed details are gone.
+export const canRetry = (item: Queued) =>
+  item.state === 'attention' &&
+  (item.problem ?? 'refused') === 'refused' &&
+  item.kind !== 'stays.checkIn'
+
+export function retryItem(list: readonly Queued[], key: string): Queued[] {
+  return list.map((item): Queued => {
+    if (item.input.idempotencyKey !== key || !canRetry(item)) return item
+    const waiting: Queued = { ...item, state: 'waiting' }
+    delete waiting.message
+    delete waiting.problem
+    return waiting
+  })
+}
+
+// A payment stays until Vento has it or it is retried: with no record of a discard on the server
+// yet, the money taken must stay accounted for on the device (leakage).
+export const canDiscard = (item: Queued) =>
+  item.state === 'attention' && item.kind !== 'payments.take'
+
+// Discard from the sync queue, or OK on a page's list: only the person's own change that needs
+// them. A waiting one always sends, and a payment can't go (canDiscard).
+export function discardItem(
+  list: readonly Queued[],
+  key: string,
+  memberId: string | undefined,
+): Queued[] {
+  return list.filter(
+    (item) => item.input.idempotencyKey !== key || item.memberId !== memberId || !canDiscard(item),
   )
 }
 
@@ -121,6 +185,7 @@ export function forgetSealed(list: readonly Queued[]): Queued[] {
       : {
           ...withoutSecrets(item),
           state: 'attention' as const,
+          problem: item.state === 'waiting' ? ('unsent' as const) : (item.problem ?? 'refused'),
           message:
             item.state === 'waiting' || !item.message
               ? `${item.guestName}'s check-in to ${item.roomNumber} didn't sync before signing out. Check them in again.`

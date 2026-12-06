@@ -13,6 +13,8 @@
 
 **As built in Stage 2 (brick 9, `stage-2-quick-turns.md`):** steps 3–4 work on Leakage. The quick turn sits in its own card, "Quick turns · revenue, not a reduction", and reads in facts; prices are all-in now, so it says "Charged ₦120,000.00 (full night), taxes included". Its line opens the reservation (the audit trail is one more tap, as in step 3's list). The notes button at the end of the line opens the side panel with "Your note", **Ask Tunde** and **Mark reviewed** (step 4); Tunde answers from the same panel. The bell alert to Tunde comes with notifications (brick 6); until then he sees "Asked Tunde · 07:01" on Leakage. Step 5's POS void waits for Stage 3.
 
+**As built in Stage 2 (brick 6, `stage-2-notifications.md`):** besides the email, each hotel's close puts "Night audit finished · Business date 25 Nov · Kora Victoria Island" in the bell for the owners and that hotel's GM, and a run that stops puts "Night audit for 25 Nov stopped" under **Needs action**. The note to Tunde in step 4 will reach his bell the same way when notes on exceptions are built (brick 9). Try it on the demo: sign in as `adaeze@kora.example`, choose All hotels, open the bell (one alert per hotel) and **See all**.
+
 ## The walkthrough
 
 1. **06:58 The report arrives.**

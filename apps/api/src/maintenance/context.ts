@@ -144,6 +144,12 @@ export async function lockWorkOrder(tx: Tx, access: Access, id: string): Promise
 // Who a work order can be assigned to: members with every hotel or this one in their access whose
 // role holds work_order.manage, read from the matrix with the group's overrides (as can() reads it).
 export async function hotelPeople(db: Reader, scope: Scope) {
+  const people = await boardPeople(db, scope)
+  return people.map((row) => ({ id: row.id, name: row.name }))
+}
+
+// The same people with their roles (who a fault report alerts leaves owners and group admins out).
+export async function boardPeople(db: Reader, scope: Scope) {
   const rows = await db
     .select({ id: members.id, name: users.name, role: members.role })
     .from(members)
@@ -176,5 +182,5 @@ export async function hotelPeople(db: Reader, scope: Scope) {
     const rules = await effectiveRules(db, scope.organizationId, role)
     manages.set(role, rules['work_order.manage'].allowed)
   }
-  return rows.filter((row) => manages.get(row.role)).map((row) => ({ id: row.id, name: row.name }))
+  return rows.filter((row) => manages.get(row.role))
 }

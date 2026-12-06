@@ -29,9 +29,12 @@ import {
 import { hotelNotFound } from '../../tenancy/errors.ts'
 import type { Reader, Tx } from '../context.ts'
 
-// The attendant's Done (Stage 2 brick 3) writes through here too, as source `attendant`.
-type Input = Omit<ReturnType<typeof setRoomStatusInputSchema.parse>, 'source'> & {
-  source: ReturnType<typeof setRoomStatusInputSchema.parse>['source'] | 'attendant'
+// The attendant's Done (Stage 2 brick 3) writes through here too, as source `attendant`, and an
+// inspection's pass (`inspected`) or fail (`dirty`) as source `inspection` (brick 4).
+type Parsed = ReturnType<typeof setRoomStatusInputSchema.parse>
+type Input = Omit<Parsed, 'source' | 'status'> & {
+  status: Parsed['status'] | 'inspected'
+  source: Parsed['source'] | 'attendant' | 'inspection'
 }
 
 export const STATUS_ONLY = 'Only front desk, housekeeping and managers can change room status.'

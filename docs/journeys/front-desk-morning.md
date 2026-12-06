@@ -97,7 +97,7 @@
 10a. **11:10 502 is clean.**
    - *Does:* Blessing calls; Chiamaka clicks 502 → Mark clean.
    - *Sees:* "502 marked clean · Undo".
-   - *Behind the scenes:* `room.status_changed` dirty → clean with her name; works offline. (Stage 2 replaces the call with the attendant app and Grace's inspection.)
+   - *Behind the scenes:* `room.status_changed` dirty → clean with her name; works offline. (Stage 2 replaces the call with the attendant app and Grace's inspection. **Built (Stage 2 bricks 3–4):** Blessing taps Done on My rooms and Grace passes 502 on Inspections; the desk sees "Inspected" without a call.)
 
 10. **11:35 Check in Mr Mensah.**
     - *Does:* 502 turned emerald (clean) at 11:10. She clicks "Check in" on his row, checks his Ghanaian passport and photographs it with the desk camera.
@@ -140,7 +140,7 @@
 - **Walk-in for a sold-out type:** the type shows "0 left" and can't be picked. If two agents take the last Standard Queen at the same moment, the second sees "Standard Queen was just sold for 25 Nov. Pick another type." Nothing is saved for the second.
 - **Booking for a sold-out night:** the type shows 0 and "Sold out 11 Dec"; if two agents book the last room at once, the second sees "Deluxe King was just sold for 11 Dec" with what is still free, and nothing is saved.
 - **Approver not at the desk:** she sends it to Tunde's inbox; Review shows "Waiting for Tunde Bello · expires 11:06"; he approves from his phone with his PIN and she books. If he doesn't answer in 30 minutes it expires and she asks again or lowers it. The room isn't held while she waits.
-- **Internet down:** walk-ins are disabled with "Walk-ins need a connection to check live availability"; check-in of an arrival already in a room works (the typed numbers and the ID photo are kept encrypted on the PC) and shows "Will sync" until it goes through. Cash and POS-terminal payments come with brick 10.
+- **Internet down:** walk-ins are disabled with "Walk-ins need a connection to check live availability"; check-in of an arrival already in a room works (the typed numbers and the ID photo are kept encrypted on the PC) and shows "Will sync" until it goes through. Cash and POS-terminal payments come with brick 10. A check-in Vento refuses when it syncs ("Daniel Mensah's check-in to 502 couldn't sync: 502 went out of order at 11:40.") stays above the lists and in the **Sync queue** (top bar chip) with **Open check-in**, which opens that arrival's check-in sheet again, and **Discard…** ("Discard Daniel Mensah's check-in to 502? … Check Daniel Mensah in again from Arrivals."). Its typed ID details were already deleted from the PC when Vento answered.
 - **Transfer not yet in the bank:** Not confirmed until the statement import matches it, or Tunde confirms it; it doesn't cover a check-in (owner, 30 Nov 2026, decision 0037, superseding 28 Nov): the check-in sheet lists it with **Ask to confirm**, and turns covered without reopening once Tunde confirms. The guest can't check out on it either.
 - **Stay not covered:** "₦186,000.00 not covered yet. Take a payment, or ask a GM or finance for Pay later." Nothing is saved. A Pay later approved for ₦186,000.00 is used for less if a part payment came in since; if more is now owed (a charge posted), "₦210,000.00 is now not covered, more than the ₦186,000.00 approved. Ask again." Chiamaka can't approve her own, and Sade (revenue) isn't asked: only a GM or finance.
 - **Company short of credit:** "Acme Energy Ltd has ₦120,000.00 credit left"; the rest is the guest's to cover.

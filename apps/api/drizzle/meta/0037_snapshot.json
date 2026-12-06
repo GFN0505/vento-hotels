@@ -1,5 +1,5 @@
 {
-  "id": "3edb560c-1a98-46e4-941c-e7858d88e8d6",
+  "id": "7586caa1-72d2-42a8-8f70-91763641571f",
   "prevId": "25424b44-b0d5-45b2-b924-919468e747bd",
   "version": "7",
   "dialect": "postgresql",
@@ -3491,472 +3491,6 @@
         "corporate_accounts_billing_address": {
           "name": "corporate_accounts_billing_address",
           "value": "\"corporate_accounts\".\"billing_address\" is null or char_length(\"corporate_accounts\".\"billing_address\") <= 200"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.exception_commands": {
-      "name": "exception_commands",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "uuidv7()"
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "follow_up_id": {
-          "name": "follow_up_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "exception_command",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "idempotency_key": {
-          "name": "idempotency_key",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "exception_commands_follow_up_id_index": {
-          "name": "exception_commands_follow_up_id_index",
-          "columns": [
-            {
-              "expression": "follow_up_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "exception_commands_organization_id_organizations_id_fk": {
-          "name": "exception_commands_organization_id_organizations_id_fk",
-          "tableFrom": "exception_commands",
-          "tableTo": "organizations",
-          "columnsFrom": ["organization_id"],
-          "columnsTo": ["id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "exception_commands_follow_up_id_exception_follow_ups_id_fk": {
-          "name": "exception_commands_follow_up_id_exception_follow_ups_id_fk",
-          "tableFrom": "exception_commands",
-          "tableTo": "exception_follow_ups",
-          "columnsFrom": ["follow_up_id"],
-          "columnsTo": ["id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "exception_commands_organization_id_idempotency_key_unique": {
-          "name": "exception_commands_organization_id_idempotency_key_unique",
-          "nullsNotDistinct": false,
-          "columns": ["organization_id", "idempotency_key"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.exception_follow_ups": {
-      "name": "exception_follow_ups",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "uuidv7()"
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "property_id": {
-          "name": "property_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "exception_id": {
-          "name": "exception_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "business_date": {
-          "name": "business_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reviewed_at": {
-          "name": "reviewed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reviewed_by_member_id": {
-          "name": "reviewed_by_member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reviewed_by_name": {
-          "name": "reviewed_by_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "exception_follow_ups_organization_id_property_id_business_date_index": {
-          "name": "exception_follow_ups_organization_id_property_id_business_date_index",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "property_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "business_date",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "exception_follow_ups_organization_id_organizations_id_fk": {
-          "name": "exception_follow_ups_organization_id_organizations_id_fk",
-          "tableFrom": "exception_follow_ups",
-          "tableTo": "organizations",
-          "columnsFrom": ["organization_id"],
-          "columnsTo": ["id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "exception_follow_ups_reviewed_by_member_id_members_id_fk": {
-          "name": "exception_follow_ups_reviewed_by_member_id_members_id_fk",
-          "tableFrom": "exception_follow_ups",
-          "tableTo": "members",
-          "columnsFrom": ["reviewed_by_member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "exception_follow_ups_property_fk": {
-          "name": "exception_follow_ups_property_fk",
-          "tableFrom": "exception_follow_ups",
-          "tableTo": "properties",
-          "columnsFrom": ["organization_id", "property_id"],
-          "columnsTo": ["organization_id", "id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "exception_follow_ups_exception_unique": {
-          "name": "exception_follow_ups_exception_unique",
-          "nullsNotDistinct": false,
-          "columns": ["organization_id", "property_id", "exception_id"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "exception_follow_ups_reviewed": {
-          "name": "exception_follow_ups_reviewed",
-          "value": "(\"exception_follow_ups\".\"reviewed_at\" is null) = (\"exception_follow_ups\".\"reviewed_by_name\" is null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.exception_notes": {
-      "name": "exception_notes",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "uuidv7()"
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "follow_up_id": {
-          "name": "follow_up_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "text": {
-          "name": "text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "by_member_id": {
-          "name": "by_member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "by_name": {
-          "name": "by_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "to_member_id": {
-          "name": "to_member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "to_name": {
-          "name": "to_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "exception_notes_organization_id_index": {
-          "name": "exception_notes_organization_id_index",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "exception_notes_follow_up_id_created_at_index": {
-          "name": "exception_notes_follow_up_id_created_at_index",
-          "columns": [
-            {
-              "expression": "follow_up_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "exception_notes_organization_id_organizations_id_fk": {
-          "name": "exception_notes_organization_id_organizations_id_fk",
-          "tableFrom": "exception_notes",
-          "tableTo": "organizations",
-          "columnsFrom": ["organization_id"],
-          "columnsTo": ["id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "exception_notes_follow_up_id_exception_follow_ups_id_fk": {
-          "name": "exception_notes_follow_up_id_exception_follow_ups_id_fk",
-          "tableFrom": "exception_notes",
-          "tableTo": "exception_follow_ups",
-          "columnsFrom": ["follow_up_id"],
-          "columnsTo": ["id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "exception_notes_by_member_id_members_id_fk": {
-          "name": "exception_notes_by_member_id_members_id_fk",
-          "tableFrom": "exception_notes",
-          "tableTo": "members",
-          "columnsFrom": ["by_member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "exception_notes_to_member_id_members_id_fk": {
-          "name": "exception_notes_to_member_id_members_id_fk",
-          "tableFrom": "exception_notes",
-          "tableTo": "members",
-          "columnsFrom": ["to_member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "exception_notes_text": {
-          "name": "exception_notes_text",
-          "value": "char_length(\"exception_notes\".\"text\") between 2 and 500"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.group_settings": {
-      "name": "group_settings",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "uuidv7()"
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "quick_turn_hours": {
-          "name": "quick_turn_hours",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 4
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "group_settings_organization_id_organizations_id_fk": {
-          "name": "group_settings_organization_id_organizations_id_fk",
-          "tableFrom": "group_settings",
-          "tableTo": "organizations",
-          "columnsFrom": ["organization_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "group_settings_organization_id_unique": {
-          "name": "group_settings_organization_id_unique",
-          "nullsNotDistinct": false,
-          "columns": ["organization_id"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "group_settings_quick_turn_hours": {
-          "name": "group_settings_quick_turn_hours",
-          "value": "\"group_settings\".\"quick_turn_hours\" between 1 and 12"
         }
       },
       "isRLSEnabled": false
@@ -9109,6 +8643,37 @@
           "primaryKey": false,
           "notNull": false
         },
+        "inspected_at": {
+          "name": "inspected_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "inspected_by_member_id": {
+          "name": "inspected_by_member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "fail_count": {
+          "name": "fail_count",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "fail_items": {
+          "name": "fail_items",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "fail_note": {
+          "name": "fail_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -9187,6 +8752,21 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "assignments_inspected_by_member_id_index": {
+          "name": "assignments_inspected_by_member_id_index",
+          "columns": [
+            {
+              "expression": "inspected_by_member_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -9213,6 +8793,15 @@
           "tableFrom": "assignments",
           "tableTo": "members",
           "columnsFrom": ["assigned_by_member_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "assignments_inspected_by_member_id_members_id_fk": {
+          "name": "assignments_inspected_by_member_id_members_id_fk",
+          "tableFrom": "assignments",
+          "tableTo": "members",
+          "columnsFrom": ["inspected_by_member_id"],
           "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
@@ -9249,6 +8838,10 @@
         "assignments_credits": {
           "name": "assignments_credits",
           "value": "\"assignments\".\"credits\" > 0"
+        },
+        "assignments_fail_count": {
+          "name": "assignments_fail_count",
+          "value": "\"assignments\".\"fail_count\" >= 0"
         }
       },
       "isRLSEnabled": false
@@ -18518,11 +18111,6 @@
       "schema": "public",
       "values": ["none", "room_nights", "everything"]
     },
-    "public.exception_command": {
-      "name": "exception_command",
-      "schema": "public",
-      "values": ["note", "reviewed", "reopened"]
-    },
     "public.fx_rate_source": {
       "name": "fx_rate_source",
       "schema": "public",
@@ -18659,7 +18247,7 @@
     "public.assignment_progress_step": {
       "name": "assignment_progress_step",
       "schema": "public",
-      "values": ["start", "done", "dnd"]
+      "values": ["start", "done", "dnd", "pass", "fail"]
     },
     "public.work_order_area": {
       "name": "work_order_area",

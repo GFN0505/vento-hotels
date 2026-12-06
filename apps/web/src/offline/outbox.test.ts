@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { afterAnswer, failureOf, forgetSealed, nextToSend, type Queued } from './outbox-rules'
+import {
+  afterAnswer,
+  canDiscard,
+  canRetry,
+  discardItem,
+  failureOf,
+  forgetSealed,
+  nextToSend,
+  type Queued,
+  retryItem,
+} from './outbox-rules'
 
 const command = (key: string, memberId: string): Queued => ({
   kind: 'rooms.setStatus',
@@ -48,8 +58,16 @@ describe('outbox', () => {
     const list = [command('a', 'grace'), command('b', 'grace')]
     const applied = afterAnswer(list, 'a', { outcome: 'applied' })
     expect(applied.map((item) => item.input.idempotencyKey)).toEqual(['b'])
-    const kept = afterAnswer(applied, 'b', { outcome: 'attention', message: 'Kept as dirty.' })
-    expect(kept[0]).toMatchObject({ state: 'attention', message: 'Kept as dirty.' })
+    const kept = afterAnswer(applied, 'b', {
+      outcome: 'attention',
+      message: 'Kept as dirty.',
+      problem: 'kept',
+    })
+    expect(kept[0]).toMatchObject({
+      state: 'attention',
+      message: 'Kept as dirty.',
+      problem: 'kept',
+    })
     expect(nextToSend(kept, 'grace')).toBeUndefined()
   })
 
@@ -64,6 +82,7 @@ describe('outbox', () => {
     const kept = afterAnswer([checkIn('a'), checkIn('b')], 'a', {
       outcome: 'attention',
       message: 'Room taken.',
+      problem: 'refused',
     })
     expect(kept[0]).toMatchObject({ state: 'attention', sealed: '', message: 'Room taken.' })
     expect(kept[1]).toMatchObject({ state: 'waiting', sealed: 'iv.sealed-id-numbers-and-photo' })
@@ -73,9 +92,66 @@ describe('outbox', () => {
     const list = [command('a', 'grace'), checkIn('b'), checkIn('c', 'attention')]
     const after = forgetSealed(list)
     expect(after[0]).toEqual(list[0])
-    expect(after[1]).toMatchObject({ state: 'attention', sealed: '' })
+    expect(after[1]).toMatchObject({ state: 'attention', sealed: '', problem: 'unsent' })
     expect(after[1]?.message).toContain("Daniel Mensah's check-in to 502 didn't sync")
     expect(after[2]).toMatchObject({ state: 'attention', sealed: '' })
     expect(nextToSend(after, 'chiamaka')).toBeUndefined()
+  })
+
+  it('retries a refused change in its place with the same key, never a kept one or a check-in', () => {
+    const refused = afterAnswer([command('a', 'grace'), command('b', 'grace')], 'a', {
+      outcome: 'attention',
+      message: "403 is Peter E.'s room today.",
+      problem: 'refused',
+    })
+    expect(canRetry(refused[0] as Queued)).toBe(true)
+    const retried = retryItem(refused, 'a')
+    expect(retried[0]).toEqual(command('a', 'grace'))
+    expect(nextToSend(retried, 'grace')?.input.idempotencyKey).toBe('a')
+
+    const kept = afterAnswer([command('a', 'grace')], 'a', {
+      outcome: 'attention',
+      message: 'Kept as clean.',
+      problem: 'kept',
+    })
+    expect(retryItem(kept, 'a')).toEqual(kept)
+    const checkInRefused = afterAnswer([checkIn('c')], 'c', {
+      outcome: 'attention',
+      message: 'Room taken.',
+      problem: 'refused',
+    })
+    expect(retryItem(checkInRefused, 'c')).toEqual(checkInRefused)
+    // Saved before brick 5, with no reason kept: read as refused.
+    const legacy: Queued = { ...command('d', 'grace'), state: 'attention', message: 'No.' }
+    expect(canRetry(legacy)).toBe(true)
+  })
+
+  it("discards only the person's own change that needs them; never a waiting one or a payment", () => {
+    const list = afterAnswer([checkIn('a'), command('b', 'grace')], 'a', {
+      outcome: 'attention',
+      message: 'Room taken.',
+      problem: 'refused',
+    })
+    // Someone else on a shared device can't remove Chiamaka's.
+    expect(discardItem(list, 'a', 'grace')).toEqual(list)
+    const after = discardItem(list, 'a', 'chiamaka')
+    expect(after.map((item) => item.input.idempotencyKey)).toEqual(['b'])
+    // Nothing of the check-in is left on the device, sealed or not.
+    expect(JSON.stringify(after)).not.toContain('Daniel Mensah')
+    expect(discardItem(after, 'b', 'grace')).toEqual(after)
+
+    const payment: Queued = {
+      kind: 'payments.take',
+      state: 'attention',
+      problem: 'refused',
+      message: 'The shift is closed.',
+      memberId: 'grace',
+      shiftId: 's',
+      propertyId: 'p',
+      label: '₦14,500.00 · Cash · Room 405',
+      input: { idempotencyKey: 'pay' } as Extract<Queued, { kind: 'payments.take' }>['input'],
+    }
+    expect(canDiscard(payment)).toBe(false)
+    expect(discardItem([payment], 'pay', 'grace')).toEqual([payment])
   })
 })

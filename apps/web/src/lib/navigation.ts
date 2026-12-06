@@ -9,6 +9,7 @@ import {
   ChartColumn,
   ChartGantt,
   ChartNoAxesColumn,
+  ClipboardCheck,
   House,
   IdCard,
   Landmark,
@@ -37,6 +38,7 @@ export type ModulePath =
   | '/rates'
   | '/housekeeping'
   | '/my-rooms'
+  | '/inspections'
   | '/maintenance'
   | '/restaurant'
   | '/stores'
@@ -256,6 +258,18 @@ export const MODULES: readonly NavGroup[] = [
         stage: 2,
         about:
           'Your rooms for the shift in order, with the checklist, Start and Done, even offline.',
+      },
+      {
+        to: '/inspections',
+        label: 'Inspections',
+        tagline: 'Pass rooms or send them back',
+        icon: ClipboardCheck,
+        feature: 'housekeeping',
+        roles: ['general_manager', 'housekeeping_supervisor'],
+        // Stage 2 brick 4: pass a cleaned room or send it back with notes.
+        needs: ['housekeeping.inspect'],
+        stage: 2,
+        about: 'Rooms your attendants finished, to pass or send back with notes, even offline.',
       },
       {
         to: '/maintenance',

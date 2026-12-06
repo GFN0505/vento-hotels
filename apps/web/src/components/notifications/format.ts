@@ -1,0 +1,83 @@
+// Words and links for notifications (spec: stage-2-notifications.md). One entry per kind, so a new
+// kind adds its copy here and nothing else in the web app. Pure, so it is tested without a browser.
+import {
+  calendarDateIn,
+  clockAt,
+  formatRateDate,
+  NOTIFICATION_RULES,
+  type NotificationSubject,
+} from '@vento/shared'
+
+// Where the alert's link goes; the bell and the page add the hotel so the switch follows it.
+export type NotificationLink =
+  | { to: '/night-audit'; label: string }
+  | { to: '/my-rooms'; search: { room: string }; label: string }
+  | { to: '/maintenance'; label: string }
+
+export type NotificationWords = { title: string; detail: string; link: NotificationLink }
+
+export function wordsFor(subject: NotificationSubject, hotelName: string): NotificationWords {
+  switch (subject.kind) {
+    case 'night_audit_finished':
+      return {
+        title: 'Night audit finished',
+        detail: `Business date ${formatRateDate(subject.businessDate, false)} · ${hotelName}`,
+        link: { to: '/night-audit', label: 'Open night audit' },
+      }
+    case 'night_audit_stopped':
+      return {
+        title: `Night audit for ${formatRateDate(subject.businessDate, false)} stopped`,
+        detail:
+          subject.reason === 'not_balanced'
+            ? `The day's figures didn't balance · ${hotelName}`
+            : `The run couldn't finish · ${hotelName}`,
+        link: { to: '/night-audit', label: 'Resume night audit' },
+      }
+    case 'room_sent_back':
+      return {
+        title: `Room ${subject.roomNumber} sent back by ${subject.byName}`,
+        detail: subject.note ?? 'Clean it again',
+        link: {
+          to: '/my-rooms',
+          search: { room: subject.roomId },
+          label: `Open room ${subject.roomNumber}`,
+        },
+      }
+    case 'work_order_reported':
+      return {
+        title: `${subject.urgent ? 'Urgent · ' : ''}${subject.where ? `${subject.where} · ` : ''}${subject.title}`,
+        detail: `${subject.number} · reported by ${subject.byName} · ${hotelName}`,
+        link: { to: '/maintenance', label: 'Open work orders' },
+      }
+  }
+}
+
+// The dot's colour: the kind's tone. Written out in full so Tailwind finds the classes.
+const TONE_DOT = { pri: 'bg-pri', em: 'bg-em-dot', am: 'bg-am-dot', ro: 'bg-ro-dot' } as const
+export const dotFor = (subject: NotificationSubject) =>
+  TONE_DOT[NOTIFICATION_RULES[subject.kind].tone]
+
+// "10:05" today, "3 Dec 18:20" before, in the hotel's time zone (Lagos for every hotel so far).
+export function whenLine(iso: string, now = new Date(), timeZone = 'Africa/Lagos'): string {
+  const day = calendarDateIn(timeZone, new Date(iso))
+  const time = clockAt(iso, timeZone)
+  return day === calendarDateIn(timeZone, now) ? time : `${formatRateDate(day, false)} ${time}`
+}
+
+// The read-only table on #29: each alert, who gets it, and approvals so it reads complete.
+export function alertTable(): { label: string; who: string }[] {
+  const roleWords: Record<string, string> = {
+    general_manager: 'GM',
+    owner: 'owner',
+  }
+  const rows = Object.values(NOTIFICATION_RULES).map((rule) => ({
+    label: rule.label,
+    who:
+      'roles' in rule.audience
+        ? sentence(rule.audience.roles.map((role) => roleWords[role] ?? role).join(' and '))
+        : rule.audience.named,
+  }))
+  return [{ label: 'Approval waiting for you', who: 'The approver named on the request' }, ...rows]
+}
+
+const sentence = (words: string) => words.charAt(0).toUpperCase() + words.slice(1)

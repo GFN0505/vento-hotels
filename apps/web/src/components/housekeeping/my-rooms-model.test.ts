@@ -23,6 +23,7 @@ const room = (number: string, facts: Partial<ShiftRoom> = {}): ShiftRoom => ({
   dndAt: null,
   checklist: { kind: 'stayover', items: ['Make bed'] },
   group: 'stayover',
+  sentBack: null,
   ...facts,
 })
 
@@ -111,5 +112,27 @@ describe('summary and words', () => {
     expect(roomLine(room('402', { dndAt: '2026-11-25T08:40:00.000Z', group: 'dnd' }), tz)).toBe(
       'Do not disturb · 09:40 · Deluxe King',
     )
+  })
+})
+
+describe('a room sent back by an inspection', () => {
+  it('reads what was wrong first, and Start takes it back to cleaning', () => {
+    const sent = room('404', {
+      occupancy: 'vacant',
+      status: 'reclean',
+      group: 'reclean',
+      sentBack: {
+        items: ['Bathroom: clean and restock'],
+        note: 'Hair in shower drain.',
+        by: 'Grace Akpan',
+        at: '2026-11-25T10:55:00.000Z',
+        times: 1,
+      },
+    })
+    expect(roomLine(sent, 'Africa/Lagos')).toBe(
+      'Sent back · Bathroom: clean and restock · Hair in shower drain. · Deluxe King',
+    )
+    const shown = withQueued(data([room('405'), sent]), [step('404', 'start')])
+    expect(shown[0]).toMatchObject({ number: '404', group: 'cleaning', saved: true })
   })
 })

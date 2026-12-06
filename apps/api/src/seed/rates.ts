@@ -4,10 +4,12 @@
 // have the first three plans at their own prices. Prices are illustrative, NGN, all-in (incl. taxes
 // and service charge, decision 0032), with no Fri and Sat uplift (the walkthrough totals assume flat prices).
 import {
+  addDays,
   BREAKFAST_SUPPLEMENT,
   type CalendarDate,
   DEFAULT_CANCELLATION,
   DEFAULT_DEPOSIT,
+  nightsBetween,
   selectDates,
   toAmount,
 } from '@vento/shared'
@@ -165,6 +167,19 @@ async function typeIdsOf(tx: Tx, organizationId: string, propertyId: string) {
     .from(roomTypes)
     .where(and(eq(roomTypes.organizationId, organizationId), eq(roomTypes.propertyId, propertyId)))
   return Object.fromEntries(rows.map((row) => [row.code, row.id])) as Record<Code, string>
+}
+
+// A stay of `nights` from `arrival`, moved past Kora Victoria Island's Festive season by whole
+// season lengths when it would touch it (higher prices, 2-night minimum). Demo data that tests book
+// around (the Adeyemi–Nwosu wedding) uses it, so December seeds behave like any other month.
+// apps/web/e2e/support.ts has the same rule as outsideFestive.
+export function clearOfFestive(arrival: CalendarDate, nights: number): CalendarDate {
+  const season = VI_DATES[0]
+  if (!season) return arrival
+  const length = nightsBetween(season.from, season.to) + 1
+  let from = arrival
+  while (from <= season.to && addDays(from, nights - 1) >= season.from) from = addDays(from, length)
+  return from
 }
 
 export async function seedRates(

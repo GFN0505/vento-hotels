@@ -9,6 +9,7 @@ import { members, users } from '../db/schema/auth.ts'
 import { nightAuditRuns } from '../db/schema/night-audit.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import type { JobQueue } from '../jobs/queue.ts'
+import { notifyInEvent } from '../notifications/notify.ts'
 import { reportError } from '../observability/errors.ts'
 import type { EmailProvider } from '../providers/email.ts'
 import { type AuditDb, type RunRow, starterAccess } from './context.ts'
@@ -62,6 +63,19 @@ export async function markInterrupted(db: AuditDb, run: RunRow, code: string) {
         staysTotal: row.staysTotal,
         errorCode: code,
         via: 'night_audit_job',
+      },
+    })
+    // Stage 2 brick 6: the GM and owner see it in the bell, whoever started the run (once, even if
+    // a stopped run is marked again).
+    if (row.status === 'interrupted') return
+    await notifyInEvent(tx, {
+      organizationId: row.organizationId,
+      propertyId: row.propertyId,
+      eventKey: `${row.id}:${row.version + 1}`,
+      subject: {
+        kind: 'night_audit_stopped',
+        businessDate: row.businessDate,
+        reason: code === 'DAY_CLOSE_NOT_BALANCED' ? 'not_balanced' : 'failed',
       },
     })
   })

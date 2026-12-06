@@ -64,7 +64,7 @@ Offline-allowed commands are an explicit allow-list in `commands.ts`. Anything n
 
 ## UI
 - A visible **offline banner** (design tokens, not colour alone; text such as "Offline — changes will sync when you're back online") on every offline-capable screen.
-- A **sync queue** indicator with the count of pending commands, last synced time, and a panel listing pending, failed and needs-attention items with retry/discard (discard needs confirmation and is logged).
+- A **sync queue** indicator with the count of pending commands, last synced time, and a panel listing pending, failed and needs-attention items with retry/discard (discard needs confirmation and is logged). Built in Stage 2 brick 5: the top bar's connection chip and `/sync` (`components/sync/`, `offline/sync-queue-model.ts`). A new command kind gets a line in `KIND_NAMES` there and, if it needs one, a discard sentence in `discardCopy`; set `problem` through `afterAnswer`. Only the person's own changes that need them can be discarded, never a payment; a discard isn't logged on the server yet (post-go-live).
 - Records created offline show a "pending sync" badge until applied.
 - Warn before sign-out or app update if the outbox isn't empty.
 

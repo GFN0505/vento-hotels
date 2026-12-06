@@ -3,7 +3,7 @@
 // upgrade at the booked price approved with the GM's PIN, out of order refused then saved, Mark
 // clean offline and synced, and All hotels asking for a hotel. Desktop; the day list on phones.
 import { expect, type Locator, type Page, test } from '@playwright/test'
-import { seedDemoGroup, signIn } from './support'
+import { seedDemoGroup, signIn, weddingDay } from './support'
 
 const PASSWORD = 'Demo-pass-42!'
 
@@ -183,14 +183,14 @@ test.describe('desktop', () => {
     await page.getByRole('button', { name: /^Room 1104 / }).click()
     await page.getByRole('button', { name: 'Put out of order' }).click()
     const dialog = page.getByRole('dialog', { name: 'Put 1104 out of order' })
-    const today = lagosToday()
-    await dialog.getByLabel('Back in service').fill(plusDays(today, 30))
-    await dialog.getByLabel('From').fill(plusDays(today, 16))
-    await dialog.getByLabel('Back in service').fill(plusDays(today, 17))
+    const wedding = weddingDay(lagosToday())
+    await dialog.getByLabel('Back in service').fill(plusDays(wedding, 15))
+    await dialog.getByLabel('From').fill(plusDays(wedding, 1))
+    await dialog.getByLabel('Back in service').fill(plusDays(wedding, 2))
     await expect(dialog.getByText(/^Junior Suite would be 1 room short on /)).toBeVisible()
     await expect(dialog.getByRole('button', { name: /^Put out of order/ })).toBeDisabled()
-    await dialog.getByLabel('From').fill(plusDays(today, 15))
-    await dialog.getByLabel('Back in service').fill(plusDays(today, 16))
+    await dialog.getByLabel('From').fill(wedding)
+    await dialog.getByLabel('Back in service').fill(plusDays(wedding, 1))
     await expect(dialog.getByText(/^Junior Suite still has /)).toBeVisible()
     await dialog.getByText('AC', { exact: true }).click()
     await dialog.getByRole('button', { name: 'Put out of order · 1 night' }).click()
