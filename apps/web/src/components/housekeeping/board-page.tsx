@@ -3,7 +3,8 @@
 // filter it, a room card with Mark clean / Mark dirty and History, and Select for marking many at
 // once. Refreshes every 5 seconds; marks work offline through the outbox. Brick 2
 // (stage-2-assign-rooms.md): Assign to in the selection bar, attendant names on tiles, the Unassigned
-// chip and "Attendants on shift" beside the board.
+// chip and "Attendants on shift" beside the board. Brick 7 (stage-2-work-orders.md): a wrench on
+// rooms with a work order not resolved yet, and Report a fault on the room card.
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
@@ -19,13 +20,15 @@ import {
   BedDouble,
   Check,
   CheckSquare,
+  ClipboardCheck,
   History,
   Sparkles,
   Undo2,
   UserRound,
+  Wrench,
   X,
 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import { RoomHistory } from '@/components/rooms/room-history'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
@@ -41,6 +44,7 @@ import { problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
 import { offlineSince, useOnline } from '@/offline/connection'
 import { dismiss, useOutbox } from '@/offline/outbox'
+import { FaultMark, RefusedFaults } from '../maintenance/fault-mark'
 import { AssignControls } from './assign-controls'
 import { AttendantsPanel } from './attendants-panel'
 import {
@@ -74,6 +78,10 @@ const READERS = [
   'room.status',
   'room.out_of_order',
 ] as const
+
+const ReportSheet = lazy(() =>
+  import('../maintenance/report-sheet').then((m) => ({ default: m.ReportSheet })),
+)
 
 // A change made anywhere shows within 5 seconds (room-attendant-shift.md, Targets).
 const REFRESH_MS = 5_000
@@ -109,18 +117,23 @@ export function BoardPage(props: Props) {
       memberId={me.data?.member.id}
       canAudit={me.can('audit.view')}
       canManagePeople={me.can('setup.manage')}
+      canReport={me.can('work_order.report')}
       {...props}
     />
   )
 }
 
-type Open = { kind: 'room'; roomId: string; anchor: Anchor } | { kind: 'history'; room: ShownRoom }
+type Open =
+  | { kind: 'room'; roomId: string; anchor: Anchor }
+  | { kind: 'history'; room: ShownRoom }
+  | { kind: 'report'; room: ShownRoom }
 
 function HotelBoard({
   hotel,
   memberId,
   canAudit,
   canManagePeople,
+  canReport,
   filter,
   onFilter,
   attendant,
@@ -130,6 +143,7 @@ function HotelBoard({
   memberId: string | undefined
   canAudit: boolean
   canManagePeople: boolean
+  canReport: boolean
 }) {
   const online = useOnline()
   const outbox = useOutbox()
@@ -301,6 +315,7 @@ function HotelBoard({
           ))}
         </ul>
       ) : null}
+      <RefusedFaults memberId={memberId} />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <fieldset className="flex flex-wrap gap-1.5">
@@ -505,7 +520,20 @@ function HotelBoard({
             void mark([openRoom], status)
           }}
           onHistory={() => setOpen({ kind: 'history', room: openRoom })}
+          onReport={
+            canReport && memberId ? () => setOpen({ kind: 'report', room: openRoom }) : undefined
+          }
         />
+      ) : null}
+      {open?.kind === 'report' && memberId ? (
+        <Suspense fallback={null}>
+          <ReportSheet
+            propertyId={hotel.id}
+            memberId={memberId}
+            room={{ id: open.room.id, number: open.room.number }}
+            onClose={() => setOpen(null)}
+          />
+        </Suspense>
       ) : null}
       {open?.kind === 'history' ? (
         <RoomHistory
@@ -523,7 +551,7 @@ const ASSIGNMENT_WORDS: Record<AssignmentStatus, string> = {
   in_progress: 'in progress',
   done: 'done, waiting for inspection',
   inspected: 'inspected',
-  reclean: 'to clean again',
+  reclean: 'sent back by inspection, to clean again',
 }
 
 const TONE: Record<Tone, string> = {
@@ -627,12 +655,12 @@ function RoomTile({
       </span>
       <span className="truncate text-[12px] text-text-2">
         {occupancy}
-        {rush || who ? comma : null}
+        {rush || who || room.fault ? comma : null}
       </span>
       {rush ? (
         <span className="absolute top-1.5 right-2 text-[10px] font-bold text-ro uppercase">
           Rush
-          {who ? comma : null}
+          {who || room.fault ? comma : null}
         </span>
       ) : null}
       {attendant ? (
@@ -641,11 +669,16 @@ function RoomTile({
           <span className="truncate">
             <span className="sr-only">Attendant </span>
             {who}
+            {room.fault ? comma : null}
           </span>
         </span>
       ) : who ? (
-        <span className="num truncate text-[11px] text-text-3">{who}</span>
+        <span className="num truncate text-[11px] text-text-3">
+          {who}
+          {room.fault ? comma : null}
+        </span>
       ) : null}
+      {room.fault ? <FaultMark fault={room.fault} className="absolute right-2 bottom-0.5" /> : null}
     </button>
   )
 }
@@ -659,6 +692,7 @@ function RoomCard({
   onClose,
   onMark,
   onHistory,
+  onReport,
 }: {
   room: ShownRoom
   board: Board
@@ -668,6 +702,7 @@ function RoomCard({
   onClose: () => void
   onMark: (status: 'clean' | 'dirty') => void
   onHistory: () => void
+  onReport: (() => void) | undefined
 }) {
   const tone = toneOf(room)
   const item =
@@ -710,6 +745,15 @@ function RoomCard({
             {formatRateDate(room.outOfOrder.backInService, false)}
           </span>
         ) : null}
+        {room.fault ? (
+          <span className="flex items-start gap-1.5 rounded-sm bg-am-bg px-2 py-1.5 text-sm text-am">
+            <Wrench className="mt-0.5 size-3.5 flex-none" aria-hidden="true" />
+            <span>
+              <span className="num">{room.fault.number}</span> · {room.fault.title}
+              {room.fault.more ? ` · and ${room.fault.more} more` : ''}
+            </span>
+          </span>
+        ) : null}
         <span className="flex items-center gap-1.5 text-sm text-text-2">
           <UserRound className="size-3.5 flex-none text-text-3" aria-hidden="true" />
           {room.assignment
@@ -725,6 +769,17 @@ function RoomCard({
         </span>
       </div>
       <div className="flex flex-col border-t border-border pt-1.5">
+        {board.can.inspect && room.assignment?.status === 'done' ? (
+          <Link
+            to="/inspections"
+            search={{ room: room.assignment.id }}
+            className={item}
+            data-autofocus
+          >
+            <ClipboardCheck className="size-4 text-pri" aria-hidden="true" />
+            Inspect
+          </Link>
+        ) : null}
         {canMark ? (
           room.status === 'dirty' ? (
             <button type="button" className={item} data-autofocus onClick={() => onMark('clean')}>
@@ -737,6 +792,12 @@ function RoomCard({
               Mark dirty
             </button>
           )
+        ) : null}
+        {onReport ? (
+          <button type="button" className={item} onClick={onReport}>
+            <Wrench className="size-4 text-text-3" aria-hidden="true" />
+            Report a fault
+          </button>
         ) : null}
         {canAudit ? (
           <button type="button" className={item} onClick={onHistory}>

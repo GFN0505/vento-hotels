@@ -9,7 +9,9 @@ import {
   type AssignmentStatus,
   type ProgressInput,
   type ProgressResult,
+  progressChange,
   progressInputSchema,
+  type ShiftRefusal,
 } from '@vento/shared'
 import { and, eq, sql } from 'drizzle-orm'
 import { type AuditEvent, recordAudit } from '../audit/record.ts'
@@ -91,31 +93,30 @@ type Row = {
 }
 
 // What the step does to the assignment as it is now: the new fields, nothing (it already was), or a
-// refusal in plain words.
+// refusal in plain words. The rule is progressChange in @vento/shared, which the phone runs too.
 function transition(
   row: Row,
   ask: Ask,
   at: Date,
 ): Partial<typeof assignments.$inferInsert> | 'unchanged' {
-  const n = row.number
-  if (ask.step === 'start') {
-    if (row.status === 'in_progress') return 'unchanged'
-    if (row.status === 'done') throw refuse(`${n} is already done.`, 'ALREADY_DONE')
-    if (row.status === 'inspected') throw refuse(`${n} is already inspected.`, 'ALREADY_DONE')
-    return { status: 'in_progress', startedAt: at, dndAt: null }
+  const change = progressChange(row, ask.step)
+  if (change === 'unchanged') return 'unchanged'
+  if (change !== 'apply') throw refuseShift(row.number, change)
+  if (ask.step === 'start') return { status: 'in_progress', startedAt: at, dndAt: null }
+  if (ask.step === 'done') return { status: 'done', doneAt: at, dndAt: null }
+  return { dndAt: at }
+}
+
+// A refusal from progressChange or inspectionChange, said for the room.
+export function refuseShift(number: string, why: ShiftRefusal) {
+  const words: Record<ShiftRefusal, string> = {
+    ALREADY_DONE: `${number} is already done.`,
+    ALREADY_INSPECTED: `${number} is already inspected.`,
+    STARTED: `${number} is already started: Do not disturb is for a room not started yet.`,
+    NOT_DONE: `${number} isn't done yet. Inspect it once the attendant taps Done.`,
+    SENT_BACK: `${number} was sent back and needs cleaning again before it can pass.`,
   }
-  if (ask.step === 'done') {
-    if (row.status === 'done') return 'unchanged'
-    if (row.status === 'inspected') throw refuse(`${n} is already inspected.`, 'ALREADY_DONE')
-    return { status: 'done', doneAt: at, dndAt: null }
-  }
-  if (row.status !== 'pending') {
-    throw refuse(
-      `${n} is already started: Do not disturb is for a room not started yet.`,
-      'STARTED',
-    )
-  }
-  return row.dndAt ? 'unchanged' : { dndAt: at }
+  return refuse(words[why], why)
 }
 
 async function progressInTx(tx: Tx, access: Access, ask: Ask): Promise<ProgressResult> {

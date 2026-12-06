@@ -69,6 +69,9 @@ export function roomLine(room: ShiftRoom, timeZone: string): string {
   const parts: string[] = []
   if (room.group === 'done') {
     parts.push(room.status === 'inspected' ? 'Inspected' : 'Clean · waiting for inspection')
+  } else if (room.group === 'reclean') {
+    // Sent back by an inspection (brick 4): what was wrong comes first.
+    parts.push(room.sentBack ? `Sent back · ${sentBackWords(room.sentBack)}` : 'Sent back')
   } else if (room.dndAt && room.group === 'dnd') {
     parts.push(`Do not disturb · ${clock(room.dndAt, timeZone)}`)
   } else if (room.occupancy === 'due_out') {
@@ -83,6 +86,10 @@ export function roomLine(room: ShiftRoom, timeZone: string): string {
   parts.push(room.roomTypeName)
   return parts.join(' · ')
 }
+
+// What the inspection found, in one line: "Bathroom: clean and restock · Hair in shower drain."
+export const sentBackWords = (sent: NonNullable<ShiftRoom['sentBack']>) =>
+  [...sent.items, sent.note].filter(Boolean).join(' · ')
 
 // The room page's subtitle: "Departure clean · arrival today".
 export function cleanKind(room: ShiftRoom): string {

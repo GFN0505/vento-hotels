@@ -16,6 +16,7 @@ import {
   roomMoveReasonSchema,
   roomStatusSchema,
 } from '../tape-chart.ts'
+import { roomFaultSchema } from '../work-orders.ts'
 
 // `data.code` on errors from these procedures (and modify / create with a room), so the web app
 // can react. The message is always fit to show.
@@ -97,6 +98,8 @@ export const chartRoomSchema = z.object({
   // Who set it and when (null for statuses from set-up before brick 7).
   statusBy: z.string().nullable(),
   statusAt: z.iso.datetime().nullable(),
+  // Stage 2 brick 7: a work order not resolved yet on the room (the wrench beside its number).
+  fault: roomFaultSchema.nullable(),
 })
 export type ChartRoom = z.infer<typeof chartRoomSchema>
 

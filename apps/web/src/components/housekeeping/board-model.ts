@@ -66,11 +66,13 @@ export const shortName = (name: string) => {
 }
 
 // The tile's attendant line (brick 3): "In progress · Blessing U.", "DND · Blessing U.", "Done ·
-// Blessing U.", or just the name before she starts.
+// Blessing U.", or just the name before she starts. Brick 4: "Inspected · …", "Sent back · …".
 export function tileAttendant(assignment: NonNullable<BoardRoom['assignment']>): string {
   const name = shortName(assignment.attendantName)
   if (assignment.status === 'in_progress') return `In progress · ${name}`
   if (assignment.status === 'done') return `Done · ${name}`
+  if (assignment.status === 'inspected') return `Inspected · ${name}`
+  if (assignment.status === 'reclean') return `Sent back · ${name}`
   if (assignment.status === 'pending' && assignment.dndAt) return `DND · ${name}`
   return name
 }
@@ -102,6 +104,8 @@ export function attendantLine(attendant: Board['attendants'][number]): string {
     `${attendant.credits} credits`,
     floorsWords(attendant.floors),
     `${attendant.done} of ${attendant.rooms} done`,
+    // Inspections that sent a room back this shift (walkthrough: "Inspection fails twice").
+    attendant.fails ? `${attendant.fails} sent back` : null,
   ]
     .filter(Boolean)
     .join(' · ')

@@ -10,6 +10,7 @@ const KIND_NAMES: Record<string, string> = {
   'payments.take': 'Payment',
   'housekeeping.progress': 'My rooms',
   'housekeeping.inspect': 'Inspection',
+  'workOrders.report': 'Fault report',
 }
 
 export const kindName = (kind: string) => KIND_NAMES[kind] ?? 'Change'

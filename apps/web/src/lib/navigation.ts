@@ -9,6 +9,7 @@ import {
   ChartColumn,
   ChartGantt,
   ChartNoAxesColumn,
+  ClipboardCheck,
   House,
   IdCard,
   Landmark,
@@ -37,6 +38,7 @@ export type ModulePath =
   | '/rates'
   | '/housekeeping'
   | '/my-rooms'
+  | '/inspections'
   | '/maintenance'
   | '/restaurant'
   | '/stores'
@@ -258,12 +260,26 @@ export const MODULES: readonly NavGroup[] = [
           'Your rooms for the shift in order, with the checklist, Start and Done, even offline.',
       },
       {
+        to: '/inspections',
+        label: 'Inspections',
+        tagline: 'Pass rooms or send them back',
+        icon: ClipboardCheck,
+        feature: 'housekeeping',
+        roles: ['general_manager', 'housekeeping_supervisor'],
+        // Stage 2 brick 4: pass a cleaned room or send it back with notes.
+        needs: ['housekeeping.inspect'],
+        stage: 2,
+        about: 'Rooms your attendants finished, to pass or send back with notes, even offline.',
+      },
+      {
         to: '/maintenance',
-        tagline: 'Work orders and the diesel log',
+        tagline: 'Work orders and out-of-order rooms',
         label: 'Maintenance',
         icon: Wrench,
         feature: 'housekeeping',
-        roles: ['general_manager', 'maintenance', 'housekeeping_supervisor'],
+        roles: ['general_manager', 'maintenance'],
+        // Stage 2 brick 7: the work orders board.
+        needs: ['work_order.manage'],
         stage: 2,
         about: 'Work orders, out-of-order rooms, and the power and diesel log.',
       },

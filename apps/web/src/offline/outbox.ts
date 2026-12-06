@@ -3,20 +3,28 @@
 // in order when the connection is back. The server applies each once and decides the outcome. Only
 // the allow-list below can be queued (Mark clean / Mark dirty, brick 7; check-in of an arrival
 // already in a room, brick 8; payments, brick 10; the attendant's Start, Done and Do not disturb,
-// Stage 2 brick 3, which always go through here, online too); everything else is
+// Stage 2 brick 3, an inspection's pass or fail, brick 4, and a fault reported with its photo, brick 7,
+// which always go through here, online
+// too); everything else is
 // disabled offline with its reason. A command is sent only by the person who made it, so a shared
 // device never sends Grace's change under Chiamaka's name.
 
 import { useQueryClient } from '@tanstack/react-query'
 import {
+  applyInspection,
   applyStep,
   type CheckInInput,
+  type Inspections,
+  inspectionOf,
   type MyRooms,
+  orderInspections,
   orderShiftRooms,
   type ProgressInput,
+  reportedWords,
   shiftGroup,
 } from '@vento/shared'
 import { useEffect, useSyncExternalStore } from 'react'
+import { toast } from 'sonner'
 import { api, orpc } from '@/lib/api'
 import { isConnectionProblem } from '@/lib/errors'
 import { isOnline, markReachable, markUnreachable, onReachabilityChange } from './connection'
@@ -25,8 +33,10 @@ import {
   type CheckInCommand,
   type Command,
   discardItem,
+  type FaultCommand,
   failureOf,
   forgetSealed,
+  type InspectCommand,
   nextToSend,
   type PaymentCommand,
   type Queued,
@@ -37,13 +47,24 @@ import {
 import { forgetSealKey, unseal } from './sealed'
 import { getOutboxItem, setOutboxItem } from './store'
 
-export type { CheckInCommand, Command, PaymentCommand, Queued, RoomStatusCommand, ShiftCommand }
+export type {
+  CheckInCommand,
+  Command,
+  FaultCommand,
+  InspectCommand,
+  PaymentCommand,
+  Queued,
+  RoomStatusCommand,
+  ShiftCommand,
+}
 
 export const OFFLINE_COMMANDS = [
   'rooms.setStatus',
   'stays.checkIn',
   'payments.take',
   'housekeeping.progress',
+  'housekeeping.inspect',
+  'workOrders.report',
 ] as const
 
 type Sender = (command: Command) => Promise<{ outcome: string; message: string | null }>
@@ -257,6 +278,19 @@ export function useOutboxRunner(memberId: string | undefined) {
           )
           return { outcome: result.outcome, message: result.message }
         }
+        if (command.kind === 'housekeeping.inspect') {
+          const result = await api.housekeeping.inspect(command.input)
+          queryClient.setQueriesData<Inspections>(
+            { queryKey: orpc.housekeeping.inspections.key() },
+            (data) => data && withResult(data, command),
+          )
+          return { outcome: result.outcome, message: result.message }
+        }
+        if (command.kind === 'workOrders.report') {
+          const made = await api.workOrders.report(command.input)
+          toast.success(reportedWords(made))
+          return { outcome: 'applied', message: null }
+        }
         if (command.kind === 'payments.take') {
           const taken = await api.payments.take(command.input)
           return { outcome: 'applied', message: taken.notes[0] ?? null }
@@ -269,6 +303,7 @@ export function useOutboxRunner(memberId: string | undefined) {
         void queryClient.invalidateQueries({ queryKey: orpc.housekeeping.key() })
         void queryClient.invalidateQueries({ queryKey: orpc.frontDesk.key() })
         void queryClient.invalidateQueries({ queryKey: orpc.folios.key() })
+        void queryClient.invalidateQueries({ queryKey: orpc.workOrders.key() })
       },
     )
   }, [memberId, queryClient])
@@ -316,4 +351,13 @@ function withStep(data: MyRooms, input: ProgressInput): MyRooms {
     return next ? { ...next, group: shiftGroup(next) } : room
   })
   return { ...data, rooms: orderShiftRooms(rooms) }
+}
+
+// A result the server applied, written into the cached Inspections list.
+function withResult(data: Inspections, command: InspectCommand): Inspections {
+  const rooms = data.rooms.map((room) => {
+    if (room.assignmentId !== command.input.assignmentId) return room
+    return applyInspection(room, inspectionOf(command.input, command.byName)) ?? room
+  })
+  return { ...data, rooms: orderInspections(rooms) }
 }

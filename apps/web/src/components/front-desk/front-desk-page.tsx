@@ -62,6 +62,7 @@ import { useMediaQuery } from '@/lib/media'
 import { offlineSince, useOnline } from '@/offline/connection'
 import { useOutbox } from '@/offline/outbox'
 import { isDeskList } from '@/offline/saved-data'
+import { FaultMark } from '../maintenance/fault-mark'
 import { CheckInSheet, type CheckInTarget } from './check-in-sheet'
 import { printList } from './print-list'
 import { readinessOf, stayWords } from './rows'
@@ -1193,7 +1194,10 @@ function Table({ rows, ...props }: BodyProps & { rows: FrontDeskRow[] }) {
                   </td>
                   <td className="num px-4 py-2.5 whitespace-nowrap">
                     {row.room ? (
-                      `${row.room.number} · ${row.roomTypeName}`
+                      <span className="inline-flex items-center gap-1.5">
+                        {`${row.room.number} · ${row.roomTypeName}`}
+                        {row.room.fault ? <FaultMark fault={row.room.fault} /> : null}
+                      </span>
                     ) : (
                       <span className="text-am">Not in a room</span>
                     )}
@@ -1222,6 +1226,7 @@ function Table({ rows, ...props }: BodyProps & { rows: FrontDeskRow[] }) {
                   <td className="num px-4 py-2.5 font-semibold whitespace-nowrap">
                     {row.room?.number ?? '–'}{' '}
                     <span className="font-normal text-text-3">· {row.roomTypeName}</span>
+                    {row.room?.fault ? <FaultMark fault={row.room.fault} className="ml-1" /> : null}
                   </td>
                   <td className="max-w-[280px] px-4 py-2.5">
                     <GuestCell row={row} />
@@ -1266,7 +1271,8 @@ function Cards({ rows, ...props }: BodyProps & { rows: FrontDeskRow[] }) {
         <li key={row.stayId} className="flex flex-col gap-2 px-4 py-3">
           <div className="flex items-start justify-between gap-3">
             <GuestCell row={row} />
-            <span className="num flex-none text-right font-semibold">
+            <span className="num inline-flex flex-none items-center gap-1.5 text-right font-semibold">
+              {row.room?.fault ? <FaultMark fault={row.room.fault} /> : null}
               {row.room?.number ?? (
                 <span className="text-sm font-normal text-am">Not in a room</span>
               )}

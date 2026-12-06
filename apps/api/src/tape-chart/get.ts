@@ -21,6 +21,7 @@ import { and, asc, eq, gt, inArray, isNull, lt } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
 import { guests, reservations, stays } from '../db/schema/reservations.ts'
 import { roomOutOfOrder, rooms, roomTypes } from '../db/schema/rooms.ts'
+import { faultsByRoom } from '../maintenance/faults.ts'
 import { loadBookingHotel } from '../reservations/context.ts'
 import { segmentsForStays } from '../reservations/in-house.ts'
 import { bookedFor, capacityOf, keyOf, roomsOn } from '../reservations/locks.ts'
@@ -68,7 +69,7 @@ export async function getTapeChart(
     )
     .orderBy(asc(roomTypes.sortOrder), asc(roomTypes.name))
   const typeIds = types.map((type) => type.id)
-  const [allRooms, capacity, booked, prices, stayRows, periods] = await Promise.all([
+  const [allRooms, capacity, booked, prices, stayRows, periods, faults] = await Promise.all([
     hotelRooms(db, scope),
     capacityOf(db, scope, typeIds),
     bookedFor(db, scope, typeIds, from, addDays(to, -1)),
@@ -121,6 +122,7 @@ export async function getTapeChart(
         ),
       )
       .orderBy(asc(roomOutOfOrder.fromDate)),
+    faultsByRoom(db, scope),
   ])
 
   // The rooms in-house guests used before a move (decision 0030), drawn muted in those rooms.
@@ -181,6 +183,7 @@ export async function getTapeChart(
     rooms: allRooms.map((room) => ({
       ...room,
       statusAt: room.statusAt?.toISOString() ?? null,
+      fault: faults.get(room.id) ?? null,
     })),
     outOfOrder: periods.map(({ period, number }) => ({
       id: period.id,

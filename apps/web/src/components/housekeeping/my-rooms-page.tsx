@@ -23,6 +23,7 @@ import { problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
 import { dismiss, useOutbox } from '@/offline/outbox'
+import { RefusedFaults } from '../maintenance/fault-mark'
 import { floorsWords } from './board-model'
 import {
   minutesSince,
@@ -70,6 +71,7 @@ export function MyRoomsPage(props: Props) {
       hotel={scope.hotel}
       memberId={me.data?.member.id}
       sharedDevice={Boolean(me.data?.device)}
+      canReport={me.can('work_order.report')}
       {...props}
     />
   )
@@ -79,9 +81,15 @@ function HotelRooms({
   hotel,
   memberId,
   sharedDevice,
+  canReport,
   room,
   onRoom,
-}: Props & { hotel: Property; memberId: string | undefined; sharedDevice: boolean }) {
+}: Props & {
+  hotel: Property
+  memberId: string | undefined
+  sharedDevice: boolean
+  canReport: boolean
+}) {
   const query = useQuery({
     ...orpc.housekeeping.myRooms.queryOptions({ input: { propertyId: hotel.id } }),
     refetchInterval: REFRESH_MS,
@@ -115,6 +123,8 @@ function HotelRooms({
         room={open}
         rooms={rooms}
         timeZone={query.data.hotel.timeZone}
+        propertyId={hotel.id}
+        memberId={canReport ? memberId : undefined}
         send={send}
         onRoom={onRoom}
       />
@@ -124,6 +134,7 @@ function HotelRooms({
     <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
       <ShiftHeader data={query.data} rooms={rooms} onEnd={() => setEnding(true)} />
       <Refused memberId={memberId} />
+      <RefusedFaults memberId={memberId} />
       {rooms.length === 0 ? (
         <EmptyState icon={BedDouble} tone="brand">
           No rooms for you today at {hotel.name}. Your supervisor assigns them on the board.
@@ -393,12 +404,17 @@ function RoomRow({
               DND
             </span>
           ) : null}
+          {room.group === 'reclean' ? (
+            <span className="rounded-full bg-ro-bg px-2 py-0.5 text-[11px] font-semibold text-ro">
+              Sent back
+            </span>
+          ) : null}
           {room.saved ? <Saved /> : null}
         </span>
         <span className="text-sm text-text-2">{roomLine(room, timeZone)}</span>
       </button>
       <Button size="xl" className="mr-3 min-w-20" onClick={onStart}>
-        Start
+        {room.group === 'reclean' ? 'Start again' : 'Start'}
         <span className="sr-only"> {room.number}</span>
       </Button>
     </li>

@@ -74,6 +74,7 @@ describe('sync queue', () => {
     expect(kindName('payments.take')).toBe('Payment')
     expect(kindName('housekeeping.progress')).toBe('My rooms')
     expect(kindName('housekeeping.inspect')).toBe('Inspection')
+    expect(kindName('workOrders.report')).toBe('Fault report')
     expect(kindName('minibar.consume')).toBe('Change')
   })
 
