@@ -34,6 +34,7 @@ import { properties } from '../db/schema/tenancy.ts'
 import { methodSettings } from '../finance/payment-methods.ts'
 import { rulesByNight } from '../finance/taxes.ts'
 import { CHECK_IN_ONLY } from '../guests/registration/messages.ts'
+import { faultsByRoom } from '../maintenance/faults.ts'
 import { checkInProblem } from '../reservations/check-in/rules.ts'
 import { type Reader, readBookingHotel, requireReservationRead } from '../reservations/context.ts'
 import { type ListCover, listCovers } from '../reservations/cover/list.ts'
@@ -157,7 +158,7 @@ export async function frontDeskList(
   const scope = { organizationId: access.organizationId, propertyId: hotel.id }
   const bd = hotel.businessDate
   const day = ask.day === 'tomorrow' ? addDays(bd, 1) : bd
-  const [all, periods, roomCount] = await Promise.all([
+  const [all, periods, roomCount, faults] = await Promise.all([
     loadStays(db, scope, bd),
     db
       .select({ roomId: roomOutOfOrder.roomId })
@@ -179,6 +180,7 @@ export async function frontDeskList(
       .where(
         and(eq(rooms.propertyId, hotel.id), isNull(rooms.archivedAt), isNull(roomTypes.archivedAt)),
       ),
+    faultsByRoom(db, scope),
   ])
   const outOfOrder = new Set(periods.map((p) => p.roomId))
   // Rooms whose in-house guest leaves today: free tonight, not ready yet.
@@ -275,6 +277,7 @@ export async function frontDeskList(
               status: (s.roomStatus ?? 'dirty') as 'clean' | 'inspected' | 'dirty',
               statusBy: s.roomStatusBy,
               statusAt: s.roomStatusAt?.toISOString() ?? null,
+              fault: faults.get(s.roomId) ?? null,
             }
           : null,
       readiness,

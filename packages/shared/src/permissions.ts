@@ -96,6 +96,11 @@ export const PERMISSIONS = {
   // Stage 2 brick 4, plan ⚑ 10: pass a cleaned room (inspected) or send it back with notes. Works
   // in a PIN session and offline; nobody inspects a room they cleaned.
   'housekeeping.inspect': { label: 'Inspect cleaned rooms: pass or send back' },
+  // Stage 2 brick 7, plan ⚑ 10: report a fault from wherever you work (a PIN session and offline
+  // too); work the maintenance board (assign, start, resolve, reopen, close). Putting the room out
+  // of order from a work order also needs room.out_of_order.
+  'work_order.report': { label: 'Report a fault' },
+  'work_order.manage': { label: 'Work the maintenance board: assign, start, resolve, close' },
   // Restaurant & bar
   'pos.post_to_room': { label: 'Post POS bill to a room' },
   'pos.void_before_send': { label: 'POS void before ticket sent' },
@@ -164,8 +169,14 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
     ],
   },
   {
-    label: 'Housekeeping',
-    permissions: ['housekeeping.assign', 'housekeeping.clean', 'housekeeping.inspect'],
+    label: 'Housekeeping & maintenance',
+    permissions: [
+      'housekeeping.assign',
+      'housekeeping.clean',
+      'housekeeping.inspect',
+      'work_order.report',
+      'work_order.manage',
+    ],
   },
   {
     label: 'Restaurant & bar',
@@ -284,6 +295,8 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'night_audit.run': yes,
     'housekeeping.assign': yes,
     'housekeeping.inspect': yes,
+    'work_order.report': yes,
+    'work_order.manage': yes,
     'fx.enter': yes,
     'pos.post_to_room': yes,
     'pos.void_before_send': yes,
@@ -318,6 +331,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'cashier_shift.variance': upTo('5000'),
     // Only for night-shift front desk; the shift check arrives with rosters.
     'night_audit.run': yes,
+    'work_order.report': yes,
   },
   finance: {
     'finance.setup': yes,
@@ -356,10 +370,12 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     refund: upTo('20000'),
     'cashier_shift.operate': yes,
     'cashier_shift.variance': upTo('5000'),
+    'work_order.report': yes,
   },
   waiter: {
     'pos.post_to_room': yes,
     'pos.void_before_send': yes,
+    'work_order.report': yes,
   },
   fnb_manager: {
     'pos.post_to_room': yes,
@@ -370,6 +386,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'payment.take': yes,
     'cashier_shift.operate': yes,
     'cashier_shift.variance': upTo('20000'),
+    'work_order.report': yes,
   },
   // Their own modules' permissions arrive with those modules.
   // Corporate accounts and their rates (brick 12); their own module's other rows arrive in Stage 4.
@@ -381,10 +398,15 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'housekeeping.assign': yes,
     'housekeeping.clean': yes,
     'housekeeping.inspect': yes,
+    'work_order.report': yes,
   },
-  room_attendant: { 'room.status': yes, 'housekeeping.clean': yes },
-  maintenance: { 'room.out_of_order': yes },
-  storekeeper: {},
+  room_attendant: { 'room.status': yes, 'housekeeping.clean': yes, 'work_order.report': yes },
+  maintenance: {
+    'room.out_of_order': yes,
+    'work_order.report': yes,
+    'work_order.manage': yes,
+  },
+  storekeeper: { 'work_order.report': yes },
   hr: {},
   viewer: {},
 }

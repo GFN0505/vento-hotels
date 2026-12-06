@@ -35,6 +35,7 @@ const room = (patch: Partial<BoardRoom> = {}): BoardRoom => {
     occupancy: 'vacant',
     outOfOrder: null,
     credits: '1.0',
+    fault: null,
     assignment: null,
     ...patch,
   }

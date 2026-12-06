@@ -39,6 +39,7 @@ import { type PendingFile, seedFrontDesk, writeIdPhotos } from './front-desk.ts'
 import { seedGroups } from './groups.ts'
 import { seedHousekeeping } from './housekeeping.ts'
 import { seedLogo } from './logo.ts'
+import { seedMaintenance } from './maintenance.ts'
 import { seedMatching } from './matching.ts'
 import { seedLastNight } from './night-audit.ts'
 import { seedPaystack } from './paystack.ts'
@@ -140,6 +141,8 @@ const PEOPLE: {
     hotels: ['vi'],
     pin: '4719',
   },
+  // Maintenance at Kora Victoria Island (Stage 2 brick 7): works the work orders board.
+  { name: 'Sani Bello', email: 'sani', role: 'maintenance', hotels: ['vi'], pin: '5938' },
   { name: 'Emeka Nwosu', email: 'emeka', role: 'waiter', hotels: ['vi'], pin: '1586' },
   { name: 'Halima Yusuf', email: 'halima', role: 'cashier', hotels: ['vi'], pin: '9264' },
   { name: 'Femi Adeyemi', email: 'femi', role: 'fnb_manager', hotels: ['vi'], pin: '7430' },
@@ -591,6 +594,18 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       blessingMemberId: who('blessing').memberId,
     })
 
+    // This morning's faults and work orders at Victoria Island (stage-2-work-orders.md).
+    const onMaintenance = await seedMaintenance(tx, {
+      organizationId,
+      businessDate,
+      vi: hotelIds.vi,
+      seedStartedAt,
+      chiamaka: await accessFor(tx, booking, who('chiamaka')),
+      blessing: await accessFor(tx, booking, who('blessing')),
+      tunde: await accessFor(tx, booking, who('tunde')),
+      sani: await accessFor(tx, booking, who('sani')),
+    })
+
     return {
       status: 'seeded' as const,
       organizationId,
@@ -609,6 +624,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onGroups,
         ...lastNight,
         ...onTheBoard,
+        ...onMaintenance,
       ],
       businessDate,
       files,

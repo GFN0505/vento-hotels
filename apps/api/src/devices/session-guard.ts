@@ -33,6 +33,8 @@ export const BACKGROUND_PROCEDURES: ReadonlySet<string> = new Set([
   'folios.watch',
   // The Paystack waiting sheet and card poll their request every 3 seconds (brick 11b).
   'paymentRequests.get',
+  // The maintenance board refreshes every 5 seconds while open (Stage 2 brick 7).
+  'workOrders.board',
 ])
 
 export async function guardDeviceSession(

@@ -1,5 +1,5 @@
 {
-  "id": "8b260ca8-19b3-4f16-bd77-ba949b8a5168",
+  "id": "25424b44-b0d5-45b2-b924-919468e747bd",
   "prevId": "b935af2d-03bf-4aa0-b526-d956c66852ed",
   "version": "7",
   "dialect": "postgresql",
@@ -8643,37 +8643,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "inspected_at": {
-          "name": "inspected_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "inspected_by_member_id": {
-          "name": "inspected_by_member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "fail_count": {
-          "name": "fail_count",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "fail_items": {
-          "name": "fail_items",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "fail_note": {
-          "name": "fail_note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -8752,21 +8721,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "assignments_inspected_by_member_id_index": {
-          "name": "assignments_inspected_by_member_id_index",
-          "columns": [
-            {
-              "expression": "inspected_by_member_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -8793,15 +8747,6 @@
           "tableFrom": "assignments",
           "tableTo": "members",
           "columnsFrom": ["assigned_by_member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "assignments_inspected_by_member_id_members_id_fk": {
-          "name": "assignments_inspected_by_member_id_members_id_fk",
-          "tableFrom": "assignments",
-          "tableTo": "members",
-          "columnsFrom": ["inspected_by_member_id"],
           "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
@@ -8838,10 +8783,6 @@
         "assignments_credits": {
           "name": "assignments_credits",
           "value": "\"assignments\".\"credits\" > 0"
-        },
-        "assignments_fail_count": {
-          "name": "assignments_fail_count",
-          "value": "\"assignments\".\"fail_count\" >= 0"
         }
       },
       "isRLSEnabled": false
@@ -8972,6 +8913,461 @@
         "housekeeping_checklists_count": {
           "name": "housekeeping_checklists_count",
           "value": "jsonb_typeof(\"housekeeping_checklists\".\"items\") = 'array' and jsonb_array_length(\"housekeeping_checklists\".\"items\") = \"housekeeping_checklists\".\"item_count\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.work_order_counters": {
+      "name": "work_order_counters",
+      "schema": "",
+      "columns": {
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "next_number": {
+          "name": "next_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "work_order_counters_organization_id_organizations_id_fk": {
+          "name": "work_order_counters_organization_id_organizations_id_fk",
+          "tableFrom": "work_order_counters",
+          "tableTo": "organizations",
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "work_order_counters_property_fk": {
+          "name": "work_order_counters_property_fk",
+          "tableFrom": "work_order_counters",
+          "tableTo": "properties",
+          "columnsFrom": ["organization_id", "property_id"],
+          "columnsTo": ["organization_id", "id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.work_orders": {
+      "name": "work_orders",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "number": {
+          "name": "number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "work_order_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'open'"
+        },
+        "priority": {
+          "name": "priority",
+          "type": "work_order_priority",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'normal'"
+        },
+        "area": {
+          "name": "area",
+          "type": "work_order_area",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "room_id": {
+          "name": "room_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "location": {
+          "name": "location",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "category": {
+          "name": "category",
+          "type": "work_order_category",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reported_by_member_id": {
+          "name": "reported_by_member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reported_by_name": {
+          "name": "reported_by_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reported_at": {
+          "name": "reported_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reported_business_date": {
+          "name": "reported_business_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "device_id": {
+          "name": "device_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "assignee_member_id": {
+          "name": "assignee_member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "assignee_name": {
+          "name": "assignee_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "assigned_at": {
+          "name": "assigned_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resolved_at": {
+          "name": "resolved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resolved_business_date": {
+          "name": "resolved_business_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resolved_by_member_id": {
+          "name": "resolved_by_member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resolved_by_name": {
+          "name": "resolved_by_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resolution_note": {
+          "name": "resolution_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cost": {
+          "name": "cost",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "currency": {
+          "name": "currency",
+          "type": "char(3)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'NGN'"
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "photo_key": {
+          "name": "photo_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "photo_content_type": {
+          "name": "photo_content_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "photo_bytes": {
+          "name": "photo_bytes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "work_orders_organization_id_index": {
+          "name": "work_orders_organization_id_index",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "work_orders_organization_id_property_id_status_index": {
+          "name": "work_orders_organization_id_property_id_status_index",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "property_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "work_orders_room_id_index": {
+          "name": "work_orders_room_id_index",
+          "columns": [
+            {
+              "expression": "room_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "work_orders_organization_id_organizations_id_fk": {
+          "name": "work_orders_organization_id_organizations_id_fk",
+          "tableFrom": "work_orders",
+          "tableTo": "organizations",
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "work_orders_reported_by_member_id_members_id_fk": {
+          "name": "work_orders_reported_by_member_id_members_id_fk",
+          "tableFrom": "work_orders",
+          "tableTo": "members",
+          "columnsFrom": ["reported_by_member_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "work_orders_device_id_devices_id_fk": {
+          "name": "work_orders_device_id_devices_id_fk",
+          "tableFrom": "work_orders",
+          "tableTo": "devices",
+          "columnsFrom": ["device_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "work_orders_assignee_member_id_members_id_fk": {
+          "name": "work_orders_assignee_member_id_members_id_fk",
+          "tableFrom": "work_orders",
+          "tableTo": "members",
+          "columnsFrom": ["assignee_member_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "work_orders_resolved_by_member_id_members_id_fk": {
+          "name": "work_orders_resolved_by_member_id_members_id_fk",
+          "tableFrom": "work_orders",
+          "tableTo": "members",
+          "columnsFrom": ["resolved_by_member_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "work_orders_property_fk": {
+          "name": "work_orders_property_fk",
+          "tableFrom": "work_orders",
+          "tableTo": "properties",
+          "columnsFrom": ["organization_id", "property_id"],
+          "columnsTo": ["organization_id", "id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "work_orders_room_fk": {
+          "name": "work_orders_room_fk",
+          "tableFrom": "work_orders",
+          "tableTo": "rooms",
+          "columnsFrom": ["property_id", "room_id"],
+          "columnsTo": ["property_id", "id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "work_orders_property_id_id_unique": {
+          "name": "work_orders_property_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": ["property_id", "id"]
+        },
+        "work_orders_property_number_unique": {
+          "name": "work_orders_property_number_unique",
+          "nullsNotDistinct": false,
+          "columns": ["property_id", "number"]
+        },
+        "work_orders_organization_id_idempotency_key_unique": {
+          "name": "work_orders_organization_id_idempotency_key_unique",
+          "nullsNotDistinct": false,
+          "columns": ["organization_id", "idempotency_key"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "work_orders_number": {
+          "name": "work_orders_number",
+          "value": "\"work_orders\".\"number\" > 0"
+        },
+        "work_orders_target": {
+          "name": "work_orders_target",
+          "value": "(\"work_orders\".\"area\" = 'room' and \"work_orders\".\"room_id\" is not null and \"work_orders\".\"location\" is null) or (\"work_orders\".\"area\" <> 'room' and \"work_orders\".\"room_id\" is null and char_length(\"work_orders\".\"location\") between 2 and 60)"
+        },
+        "work_orders_title": {
+          "name": "work_orders_title",
+          "value": "char_length(\"work_orders\".\"title\") between 2 and 120"
+        },
+        "work_orders_note": {
+          "name": "work_orders_note",
+          "value": "\"work_orders\".\"resolution_note\" is null or char_length(\"work_orders\".\"resolution_note\") between 2 and 300"
+        },
+        "work_orders_cost": {
+          "name": "work_orders_cost",
+          "value": "\"work_orders\".\"cost\" is null or \"work_orders\".\"cost\" >= 0"
+        },
+        "work_orders_assignee": {
+          "name": "work_orders_assignee",
+          "value": "\"work_orders\".\"status\" not in ('assigned', 'in_progress') or \"work_orders\".\"assignee_member_id\" is not null"
         }
       },
       "isRLSEnabled": false
@@ -15503,6 +15899,12 @@
           "notNull": true,
           "default": 1
         },
+        "work_order_id": {
+          "name": "work_order_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -15519,6 +15921,21 @@
         }
       },
       "indexes": {
+        "room_out_of_order_work_order_id_index": {
+          "name": "room_out_of_order_work_order_id_index",
+          "columns": [
+            {
+              "expression": "work_order_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "room_out_of_order_organization_id_property_id_from_date_index": {
           "name": "room_out_of_order_organization_id_property_id_from_date_index",
           "columns": [
@@ -15596,6 +16013,15 @@
           "tableTo": "properties",
           "columnsFrom": ["organization_id", "property_id"],
           "columnsTo": ["organization_id", "id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "room_out_of_order_work_order_fk": {
+          "name": "room_out_of_order_work_order_fk",
+          "tableFrom": "room_out_of_order",
+          "tableTo": "work_orders",
+          "columnsFrom": ["property_id", "work_order_id"],
+          "columnsTo": ["property_id", "id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -17762,7 +18188,27 @@
     "public.assignment_progress_step": {
       "name": "assignment_progress_step",
       "schema": "public",
-      "values": ["start", "done", "dnd", "pass", "fail"]
+      "values": ["start", "done", "dnd"]
+    },
+    "public.work_order_area": {
+      "name": "work_order_area",
+      "schema": "public",
+      "values": ["room", "public", "kitchen", "plant"]
+    },
+    "public.work_order_category": {
+      "name": "work_order_category",
+      "schema": "public",
+      "values": ["ac", "plumbing", "electrical", "tv_internet", "door_lock", "furniture", "other"]
+    },
+    "public.work_order_priority": {
+      "name": "work_order_priority",
+      "schema": "public",
+      "values": ["normal", "urgent"]
+    },
+    "public.work_order_status": {
+      "name": "work_order_status",
+      "schema": "public",
+      "values": ["open", "assigned", "in_progress", "resolved", "closed"]
     },
     "public.import_kind": {
       "name": "import_kind",
