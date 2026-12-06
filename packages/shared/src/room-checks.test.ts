@@ -6,6 +6,7 @@ import {
   currentSlot,
   discrepancyWords,
   lateWords,
+  nightAt,
   openDiscrepanciesWords,
   sentWords,
   submitWords,
@@ -54,6 +55,14 @@ describe('currentSlot', () => {
       time: '10:00',
       late: true,
     })
+  })
+})
+
+describe('nightAt', () => {
+  it('is last night before the check-out time, tonight from it', () => {
+    expect(nightAt(at('10:00'), LAGOS, '12:00')).toBe('2026-12-05')
+    expect(nightAt(at('12:00'), LAGOS, '12:00')).toBe('2026-12-06')
+    expect(nightAt(at('22:00'), LAGOS, '12:00:00')).toBe('2026-12-06')
   })
 })
 

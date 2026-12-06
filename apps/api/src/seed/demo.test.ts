@@ -1461,11 +1461,12 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     const open = await t.rpc<OpenDiscrepancies>(tunde, 'roomChecks/discrepancies', {
       propertyId: vi,
     })
-    expect(open.data.items.map((d) => [d.kind, d.roomNumber, d.time, d.canResolve])).toEqual([
-      ['skipper', '406', '10:00', true],
+    // 10:00 today (last night's 22:00 when the seed runs before 10:00).
+    expect(open.data.items.map((d) => [d.kind, d.roomNumber, d.canResolve])).toEqual([
+      ['skipper', '406', true],
     ])
-    expect(open.data.items[0]?.words).toBe(
-      'Room 406 · shown vacant, found used at 10:00 (attendant: Blessing Udo)',
+    expect(open.data.items[0]?.words).toMatch(
+      /^Room 406 · shown vacant, found used at (10|22):00 \(attendant: Blessing Udo\)$/,
     )
     const room = await t.db.execute<{ status: string }>(sql`
       select housekeeping_status as status from rooms where property_id = ${vi} and number = '406'`)

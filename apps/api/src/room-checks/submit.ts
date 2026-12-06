@@ -6,6 +6,7 @@
 // room status service while it is still vacant (⚑ 8). Idempotent on the key: a resend returns the
 // first answer. A second check of the same floor and time by someone else is kept and compared too.
 import {
+  currentSlot,
   discrepancyWords,
   ROOM_CHECK_MAX_AGE_DAYS,
   type RoomCheckResult,
@@ -21,7 +22,16 @@ import { rooms, roomTypes } from '../db/schema/rooms.ts'
 import { holdBookingHotel, type Reader, type Tx } from '../reservations/context.ts'
 import { setStatusInTx } from '../rooms/status/set-status.ts'
 import { type Access, scopeToProperties } from '../tenancy/access.ts'
-import { inHouseNow, keyUsed, occupiedAt, requireCheck, roomNotOnFloor } from './context.ts'
+import {
+  checkTimesOf,
+  inHouseNow,
+  keyUsed,
+  notACheckTime,
+  occupiedAt,
+  requireCheck,
+  roomNotOnFloor,
+  wrongSlot,
+} from './context.ts'
 
 type Ask = ReturnType<typeof submitRoomCheckInputSchema.parse>
 
@@ -101,9 +111,16 @@ async function submitInTx(tx: Tx, access: Access, ask: Ask): Promise<RoomCheckRe
   if (!kept.length) throw roomNotOnFloor(ask.floor)
   const now = new Date()
   const at = comparedAt(new Date(ask.checkedAt), now)
+  // The phone says which check this is: it must be one of the hotel's check times, and the one
+  // whose span (its time to the next, or midnight) holds the moment it was compared at.
+  const times = await checkTimesOf(tx, scope)
+  if (!times.includes(ask.time)) throw notACheckTime(ask.time)
+  const slot = currentSlot(times, at, hotel.timeZone)
+  if (slot?.date !== ask.date || slot.time !== ask.time) throw wrongSlot(ask.time)
   const system = await occupiedAt(
     tx,
     scope,
+    hotel,
     kept.map((m) => m.roomId),
     at,
   )
@@ -114,6 +131,12 @@ async function submitInTx(tx: Tx, access: Access, ask: Ask): Promise<RoomCheckRe
     system: system.has(m.roomId) ? 'occupied' : 'vacant',
   }))
   const differ = marks.filter((m) => m.found !== m.system)
+  // A second check of the same floor and time (someone else, or a phone syncing late) is kept and
+  // compared, but a room already open for the same check time and kind isn't opened twice.
+  const already = await openForSlot(tx, scope, ask)
+  const fresh = differ.filter(
+    (m) => !already.has(`${m.roomId}:${m.found === 'occupied' ? 'skipper' : 'sleeper'}`),
+  )
   const [check] = await tx
     .insert(roomChecks)
     .values({
@@ -137,7 +160,7 @@ async function submitInTx(tx: Tx, access: Access, ask: Ask): Promise<RoomCheckRe
   const live = Boolean(hotel.liveSince)
   // From the outbox: it happened a while before it reached the server.
   const syncedAt = now.getTime() - at.getTime() > 60_000 ? now.toISOString() : null
-  for (const mark of differ) {
+  for (const mark of fresh) {
     const room = byId.get(mark.roomId)
     const kind = mark.found === 'occupied' ? 'skipper' : 'sleeper'
     const stayId = kind === 'sleeper' ? (system.get(mark.roomId) ?? null) : null
@@ -201,6 +224,8 @@ async function submitInTx(tx: Tx, access: Access, ask: Ask): Promise<RoomCheckRe
       rooms: marks.length,
       marks: marks.map(({ number, found, system: was }) => ({ number, found, system: was })),
       differences: differ.map((m) => m.number),
+      // Differences already open from another check of this floor and time: not opened again.
+      alreadyOpen: differ.filter((m) => !fresh.includes(m)).map((m) => m.number),
       checkedAt: at.toISOString(),
       syncedAt,
     },
@@ -212,6 +237,28 @@ async function submitInTx(tx: Tx, access: Access, ask: Ask): Promise<RoomCheckRe
     rooms: marks.length,
     differences: differ.length,
   }
+}
+
+// The rooms with a discrepancy still open from a check of the same day and time, with its kind.
+async function openForSlot(
+  tx: Tx,
+  scope: { organizationId: string; propertyId: string },
+  ask: Ask,
+): Promise<Set<string>> {
+  const rows = await tx
+    .select({ roomId: roomDiscrepancies.roomId, kind: roomDiscrepancies.kind })
+    .from(roomDiscrepancies)
+    .innerJoin(roomChecks, eq(roomChecks.id, roomDiscrepancies.roomCheckId))
+    .where(
+      and(
+        eq(roomDiscrepancies.organizationId, scope.organizationId),
+        eq(roomDiscrepancies.propertyId, scope.propertyId),
+        eq(roomDiscrepancies.status, 'open'),
+        eq(roomChecks.checkDate, ask.date),
+        eq(roomChecks.slot, ask.time),
+      ),
+    )
+  return new Set(rows.map((r) => `${r.roomId}:${r.kind}`))
 }
 
 // ⚑ 8: the skipper's room goes dirty at once if it is still vacant now and not already dirty, under

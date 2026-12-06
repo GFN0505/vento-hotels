@@ -52,8 +52,9 @@ test.describe('desktop', () => {
     await expect(page.getByText('1 room discrepancy not resolved')).toBeVisible()
     await page.getByRole('link', { name: 'Resolve' }).click()
     const section = page.getByRole('region', { name: 'Open room discrepancies · 1' })
+    // 10:00 (last night's 22:00 when the seed runs before 10:00).
     await expect(section).toContainText(
-      'Room 406 · shown vacant, found used at 10:00 (attendant: Blessing Udo)',
+      /Room 406 · shown vacant, found used at (10|22):00 \(attendant: Blessing Udo\)/,
     )
     await section.getByRole('button', { name: 'Resolve' }).click()
     const sheet = page.getByRole('dialog', { name: 'Resolve room discrepancy · 406' })

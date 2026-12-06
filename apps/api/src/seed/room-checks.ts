@@ -4,7 +4,7 @@
 // Leakage, which holds tonight's audit until he resolves it (room-attendant-shift.md, step 7). Floor
 // 5's check isn't done, so Grace's board says so once it is late. Through the real service, so it is
 // compared and audited like any check, and 406 goes dirty.
-import { calendarDateIn, instantAt, newId } from '@vento/shared'
+import { addDays, calendarDateIn, instantAt, newId } from '@vento/shared'
 import { and, eq } from 'drizzle-orm'
 import { rooms } from '../db/schema/rooms.ts'
 import type { Tx } from '../reservations/context.ts'
@@ -31,16 +31,19 @@ export async function seedRoomChecks(
   if (!skipper || !floor4.some((room) => room.id === skipper.id)) {
     throw new Error('The demo needs room 406 on floor 4')
   }
-  // 10:00 this morning, or now when the seed runs earlier in the day.
-  const checkedAt = new Date(
-    Math.min(
-      instantAt(context.businessDate, '10:00', 'Africa/Lagos').getTime(),
-      context.seedStartedAt.getTime(),
-    ),
-  )
+  // 10:00 this morning; seeded before 10:00, last night's 22:00 check instead (a check must be
+  // dated in the span of its check time).
+  const LAGOS = 'Africa/Lagos'
+  const today = calendarDateIn(LAGOS, context.seedStartedAt)
+  const morning = instantAt(today, '10:00', LAGOS)
+  const early = context.seedStartedAt.getTime() < morning.getTime()
+  const date = early ? addDays(today, -1) : today
+  const time = early ? '22:00' : '10:00'
+  const checkedAt = early ? instantAt(date, '22:00', LAGOS) : morning
   const system = await occupiedAt(
     tx,
     scope,
+    { timeZone: LAGOS, checkOutTime: '12:00' },
     floor4.map((room) => room.id),
     checkedAt,
   )
@@ -50,8 +53,8 @@ export async function seedRoomChecks(
     idempotencyKey: newId(),
     propertyId: context.vi,
     floor: 4,
-    date: calendarDateIn('Africa/Lagos', checkedAt),
-    time: '10:00',
+    date,
+    time,
     checkedAt: checkedAt.toISOString(),
     marks: floor4.map((room) => ({
       roomId: room.id,
@@ -59,6 +62,6 @@ export async function seedRoomChecks(
     })),
   })
   return [
-    'Room checks: Blessing found 406 used at 10:00 while the system had it vacant; as Tunde, resolve it on Leakage (it holds tonight’s night audit until then). As Blessing, Room checks shows floor 5 due',
+    `Room checks: Blessing found 406 used at ${time} while the system had it vacant; as Tunde, resolve it on Leakage (it holds tonight’s night audit until then). As Blessing, Room checks shows floor 5 due`,
   ]
 }

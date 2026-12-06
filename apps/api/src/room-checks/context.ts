@@ -2,7 +2,9 @@
 // permissions, the errors in the spec's words, the hotel's check times, the floors a person checks,
 // and what the system said about each room at an instant.
 import { ORPCError } from '@orpc/server'
-import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm'
+import { nightAt } from '@vento/shared'
+import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm'
+import { stayRoomSegments } from '../db/schema/front-desk.ts'
 import { assignments } from '../db/schema/housekeeping.ts'
 import { stays } from '../db/schema/reservations.ts'
 import { roomOutOfOrder, rooms } from '../db/schema/rooms.ts'
@@ -42,6 +44,19 @@ export const roomNotOnFloor = (floor: number) =>
     'ROOM_CHECK_ROOM',
     `A room in this check isn't on floor ${floor} at this hotel any more. Open the check again.`,
   )
+
+// The check's time and day must be the hotel's check time that contains the moment it was done.
+export const notACheckTime = (time: string) =>
+  new ORPCError('BAD_REQUEST', {
+    message: `${time} isn't a room check time at this hotel. Open Room checks again.`,
+    data: { code: 'ROOM_CHECK_TIME' },
+  })
+
+export const wrongSlot = (time: string) =>
+  new ORPCError('BAD_REQUEST', {
+    message: `This was marked outside the ${time} room check. Open Room checks again and check the floor for the check due now.`,
+    data: { code: 'ROOM_CHECK_SLOT' },
+  })
 
 export const discrepancyNotFound = () =>
   make('NOT_FOUND', 'DISCREPANCY_NOT_FOUND', "We couldn't find that room discrepancy.")
@@ -119,31 +134,64 @@ export async function roomsToCheck(
     .orderBy(asc(rooms.floor), asc(rooms.number))
 }
 
-// Occupied in the system at instant t (spec rule 5): a stay in the room checked in at or before t
-// and not checked out before t. The stay for each occupied room.
+// Occupied in the system at instant t (spec rule 5): a stay checked in at or before t and not
+// checked out before t, in the room it held then. A stay moved in house keeps the nights before the
+// move as stay_room_segments (per night, decision 0030), so the room at t is the segment of the
+// night t belongs to (nightAt: before check-out time, last night), else the stay's room now. The
+// stay for each occupied room.
 export async function occupiedAt(
   db: Reader,
   scope: Scope,
+  hotel: { timeZone: string; checkOutTime: string },
   roomIds: readonly string[],
   t: Date,
 ): Promise<Map<string, string>> {
   if (!roomIds.length) return new Map()
-  const rows = await db
-    .select({ roomId: stays.roomId, stayId: stays.id })
+  const ids = [...roomIds]
+  const candidates = await db
+    .select({ id: stays.id, roomId: stays.roomId })
     .from(stays)
     .where(
       and(
         eq(stays.organizationId, scope.organizationId),
         eq(stays.propertyId, scope.propertyId),
-        inArray(stays.roomId, [...roomIds]),
         inArray(stays.status, ['checked_in', 'checked_out']),
         isNotNull(stays.checkedInAt),
         lte(stays.checkedInAt, t),
         or(isNull(stays.checkedOutAt), gte(stays.checkedOutAt, t)),
+        or(
+          inArray(stays.roomId, ids),
+          sql`exists (select 1 from ${stayRoomSegments} g where g.stay_id = ${stays.id}
+            and g.room_id in (${sql.join(
+              ids.map((id) => sql`${id}::uuid`),
+              sql`, `,
+            )}))`,
+        ),
       ),
     )
+  if (!candidates.length) return new Map()
+  const night = nightAt(t, hotel.timeZone, hotel.checkOutTime)
+  const segments = await db
+    .select({ stayId: stayRoomSegments.stayId, roomId: stayRoomSegments.roomId })
+    .from(stayRoomSegments)
+    .where(
+      and(
+        eq(stayRoomSegments.organizationId, scope.organizationId),
+        inArray(
+          stayRoomSegments.stayId,
+          candidates.map((c) => c.id),
+        ),
+        lte(stayRoomSegments.fromDate, night),
+        gt(stayRoomSegments.toDate, night),
+      ),
+    )
+  const segmentRoom = new Map(segments.map((s) => [s.stayId, s.roomId]))
+  const wanted = new Set(ids)
   const out = new Map<string, string>()
-  for (const row of rows) if (row.roomId) out.set(row.roomId, row.stayId)
+  for (const stay of candidates) {
+    const room = segmentRoom.get(stay.id) ?? stay.roomId
+    if (room && wanted.has(room)) out.set(room, stay.id)
+  }
   return out
 }
 

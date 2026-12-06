@@ -13,10 +13,11 @@ import type {
   OpenDiscrepancies,
   RoomCheckResult,
 } from '@vento/shared'
-import { addDays, calendarDateIn, currentSlot, newId } from '@vento/shared'
+import { addDays, calendarDateIn, currentSlot, newId, nightAt } from '@vento/shared'
 import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { auditFor } from '../approvals/testing.ts'
+import { stayRoomSegments } from '../db/schema/front-desk.ts'
 import { stays } from '../db/schema/reservations.ts'
 import { roomChecks, roomDiscrepancies } from '../db/schema/room-checks.ts'
 import { roomOutOfOrder, rooms } from '../db/schema/rooms.ts'
@@ -33,6 +34,9 @@ import { createTestApp } from '../test/harness.ts'
 const url = process.env.TEST_DATABASE_URL
 const LAGOS = 'Africa/Lagos'
 const HOUR = 60 * 60 * 1000
+// The floor's check: two hours ago, in the span of the hotel's midnight check time of that day.
+const CHECK_AT = new Date(Date.now() - 2 * HOUR)
+const CHECK_DATE = calendarDateIn(LAGOS, CHECK_AT)
 
 describe.skipIf(!url)('room checks', () => {
   const t = createTestApp(url ?? '')
@@ -59,9 +63,9 @@ describe.skipIf(!url)('room checks', () => {
       idempotencyKey: newId(),
       propertyId: k.vi.id,
       floor,
-      date: today(),
+      date: CHECK_DATE,
       time: '00:00',
-      checkedAt: new Date(Date.now() - 2 * HOUR).toISOString(),
+      checkedAt: CHECK_AT.toISOString(),
       marks: dlk.map((r) => ({ roomId: r.id, found: found[r.id] ?? 'vacant' })),
       ...extra,
     })
@@ -261,10 +265,86 @@ describe.skipIf(!url)('room checks', () => {
     // The same key for another floor is refused.
     const reused = await submit(blessing, {}, { idempotencyKey: key, floor: floor + 1 })
     expect(reused.data.data?.code).toBe('IDEMPOTENCY_CONFLICT')
+  })
 
-    // The floor reads as sent for this check time.
-    const due = await rpc<DueChecks>(t, blessing.cookie, 'roomChecks/due', { propertyId: k.vi.id })
-    expect(due.data.floors[0]?.sent?.byName).toBe('Blessing Udo')
+  it('keeps a second check of the same floor and time, without opening a room twice', async () => {
+    const second = await submit(grace, {
+      [room(1).id]: 'vacant',
+      [room(2).id]: 'occupied',
+      [room(4).id]: 'occupied',
+    })
+    expect(second.data.differences).toBe(2)
+    expect(await open(k.gm.cookie)).toHaveLength(2)
+    expect(await auditFor(t, k.orgId, 'room_discrepancy.created')).toHaveLength(2)
+    const [event] = await auditFor(t, k.orgId, 'room_check.submitted', second.data.id)
+    expect(event?.after).toMatchObject({
+      alreadyOpen: [room(1).number, room(2).number].sort(),
+    })
+  })
+
+  it('takes only the check time that holds the moment it was done', async () => {
+    const notATime = await submit(blessing, {}, { time: '10:00' })
+    expect(notATime.data.data?.code).toBe('ROOM_CHECK_TIME')
+    const otherDay = await submit(blessing, {}, { date: addDays(CHECK_DATE, -1) })
+    expect(otherDay.data.data?.code).toBe('ROOM_CHECK_SLOT')
+    // Ten days old: compared now, so it must be today's check.
+    const stale = await submit(
+      blessing,
+      {},
+      {
+        checkedAt: new Date(Date.now() - 10 * 24 * HOUR).toISOString(),
+        date: CHECK_DATE,
+      },
+    )
+    if (CHECK_DATE === today()) expect(stale.status).toBe(200)
+    else expect(stale.data.data?.code).toBe('ROOM_CHECK_SLOT')
+  })
+
+  it('compares a stay moved in house against the room it held that night', async () => {
+    const jrs = await roomsOf(t, k.owner.cookie, k.vi.id, k.types.jrs.id)
+    const [a, b] = jrs
+    if (!a || !b) throw new Error('no suites')
+    const [row] = await t.db.select({ floor: rooms.floor }).from(rooms).where(eq(rooms.id, a.id))
+    const made = await bookStay(t, k.gm.cookie, k.vi.id, {
+      roomTypeId: k.types.jrs.id,
+      ratePlanId: k.bar.id,
+      arrival: DAY,
+      departure: addDays(DAY, 1),
+    })
+    await assign(t, k.gm.cookie, made.stay, b.id)
+    await t.db
+      .update(stays)
+      .set({
+        status: 'checked_in',
+        checkedInAt: new Date(CHECK_AT.getTime() - HOUR),
+        checkedInByName: 'Chiamaka Eze',
+        checkedInBusinessDate: DAY,
+      })
+      .where(eq(stays.id, made.stay.id))
+    // The night of the check was spent in a, then the stay moved to b.
+    const night = nightAt(CHECK_AT, LAGOS, '12:00')
+    await t.db.insert(stayRoomSegments).values({
+      organizationId: k.orgId,
+      propertyId: k.vi.id,
+      stayId: made.stay.id,
+      roomId: a.id,
+      roomTypeId: k.types.jrs.id,
+      fromDate: night,
+      toDate: addDays(night, 1),
+    })
+    const check = await submit(
+      grace,
+      {},
+      {
+        floor: row?.floor,
+        marks: [
+          { roomId: a.id, found: 'occupied' },
+          { roomId: b.id, found: 'vacant' },
+        ],
+      },
+    )
+    expect(check.status).toBe(200)
+    expect(check.data.differences).toBe(0)
   })
 
   it('compares a phone time in the future, or over 7 days old, at the server time', async () => {
@@ -273,6 +353,7 @@ describe.skipIf(!url)('room checks', () => {
       grace,
       {},
       {
+        date: today(),
         checkedAt: new Date(before + 24 * HOUR).toISOString(),
         marks: [{ roomId: room(0).id, found: 'vacant' }],
       },
@@ -303,6 +384,10 @@ describe.skipIf(!url)('room checks', () => {
       reason: 'Not my hotel',
     })
     expect(elsewhere.status).toBe(404)
+    const listElsewhere = await rpc(t, ikejaGm.cookie, 'roomChecks/discrepancies', {
+      propertyId: k.vi.id,
+    })
+    expect(listElsewhere.status).toBe(404)
     const byOther = await rpc(t, k.other.cookie, 'roomChecks/resolve', {
       id: any?.id,
       reason: 'Not my group',
@@ -316,7 +401,10 @@ describe.skipIf(!url)('room checks', () => {
     const state = async () =>
       (await rpc<NightAuditState>(t, k.gm.cookie, 'nightAudit/state', { propertyId: k.vi.id })).data
     const held = (await state()).checks.find((c) => c.kind === 'room_discrepancies')
-    expect(held).toMatchObject({ tone: 'block', title: '2 room discrepancies not resolved' })
+    expect(held).toMatchObject({
+      tone: 'block',
+      title: `${(await open(k.gm.cookie)).length} room discrepancies not resolved`,
+    })
 
     // The owner does a check and finds a difference: someone else resolves it.
     const own = await submit(
@@ -372,7 +460,9 @@ describe.skipIf(!url)('room checks', () => {
     )
     const line = groups.find((g) => g.type === 'room_discrepancy')
     expect(line?.label).toBe('Room discrepancies')
-    expect(line?.items).toHaveLength(3)
+    expect(line?.items).toHaveLength(
+      (await auditFor(t, k.orgId, 'room_discrepancy.created')).length,
+    )
     expect(line?.items[0]?.reason).toBe(
       'Resolved by Tunde Bello: Guest stayed with a friend; one night charged',
     )
@@ -387,7 +477,10 @@ describe.skipIf(!url)('room checks', () => {
     expect((await board(grace.cookie)).lateChecks).toEqual(late ? [{ time: '00:00', floor }] : [])
     expect((await board(k.gm.cookie)).lateChecks).toEqual(late ? [{ time: '00:00', floor }] : [])
     expect((await board(k.frontDesk.cookie)).lateChecks).toEqual([])
-    await submit(blessing, {})
+    await submit(blessing, {}, { date: today(), checkedAt: new Date().toISOString() })
     expect((await board(grace.cookie)).lateChecks).toEqual([])
+    // The floor reads as sent for this check time.
+    const due = await rpc<DueChecks>(t, blessing.cookie, 'roomChecks/due', { propertyId: k.vi.id })
+    expect(due.data.floors[0]?.sent?.byName).toBe('Blessing Udo')
   })
 })

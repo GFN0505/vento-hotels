@@ -3,7 +3,7 @@
 // floor at one check time on one calendar day in the hotel's time zone: due from its time until the
 // next check time (or midnight), late 30 minutes after its time, missed once the next time starts.
 import { z } from 'zod'
-import { calendarDateIn } from './dates.ts'
+import { addDays, calendarDateIn } from './dates.ts'
 
 export const DEFAULT_ROOM_CHECK_TIMES = ['10:00', '16:00', '22:00'] as const
 export const ROOM_CHECK_TIMES_MAX = 6
@@ -72,6 +72,13 @@ export function currentSlot(
   const time = started.at(-1)
   if (!time) return null
   return { date, time, late: nowMinutes - minutesOf(time) >= ROOM_CHECK_LATE_MINUTES }
+}
+
+// The night a moment belongs to, for the room a stay held then (stay_room_segments are per night):
+// before the hotel's check-out time it is still last night, from it on tonight.
+export function nightAt(at: Date, timeZone: string, checkOutTime: string): string {
+  const date = calendarDateIn(timeZone, at)
+  return wallClock(at, timeZone) < checkOutTime.slice(0, 5) ? addDays(date, -1) : date
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
