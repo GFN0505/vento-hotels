@@ -8,6 +8,8 @@ import { ORPCError } from '@orpc/server'
 import {
   type AddExceptionNoteInput,
   addExceptionNoteInputSchema,
+  EXCEPTION_LABELS,
+  type ExceptionType,
   type FollowUp,
   type FollowUpInput,
   followUpInputSchema,
@@ -18,6 +20,7 @@ import { and, asc, eq, sql } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { exceptionCommands, exceptionFollowUps, exceptionNotes } from '../db/schema/exceptions.ts'
+import { notifyInEvent } from '../notifications/notify.ts'
 import { exceptionsOf } from '../owner-report/exceptions.ts'
 import { requireOwnerReport } from '../owner-report/read.ts'
 import { type BookingHotel, readBookingHotel } from '../reservations/context.ts'
@@ -37,8 +40,19 @@ const notFound = () =>
     data: { code: 'EXCEPTION_NOT_FOUND' },
   })
 
+// "Room 304 · Quick turn": what an exception is about, for the GM's alert.
+function aboutOf(type: ExceptionType, title: string) {
+  const what = title.match(/Room \S+/)?.[0] ?? title.split(' · ')[0] ?? title
+  const short = what.length > 60 ? `${what.slice(0, 59)}…` : what
+  return `${short} · ${EXCEPTION_LABELS[type].one}`
+}
+
 // The hotel within reach, and the exception listed on its report for that date.
-async function requireException(db: Reader, access: Access, ref: Ref): Promise<BookingHotel> {
+async function requireException(
+  db: Reader,
+  access: Access,
+  ref: Ref,
+): Promise<{ hotel: BookingHotel; about: string }> {
   const hotel = await readBookingHotel(db, access, ref.propertyId)
   const groups = await exceptionsOf(
     db,
@@ -46,8 +60,11 @@ async function requireException(db: Reader, access: Access, ref: Ref): Promise<B
     { ...hotel, live: hotel.liveSince !== null },
     ref.date,
   )
-  if (!groups.some((g) => g.items.some((i) => i.id === ref.exceptionId))) throw notFound()
-  return hotel
+  for (const group of groups) {
+    const item = group.items.find((i) => i.id === ref.exceptionId)
+    if (item) return { hotel, about: aboutOf(group.type, item.title) }
+  }
+  throw notFound()
 }
 
 async function rowOf(db: Pick<Database, 'select'>, access: Access, ref: Ref) {
@@ -164,6 +181,7 @@ async function write(
     tx: Tx,
     row: typeof exceptionFollowUps.$inferSelect,
     hotel: BookingHotel,
+    about: string,
   ) => Promise<void>,
 ): Promise<FollowUp> {
   requireOwnerReport(access)
@@ -173,10 +191,10 @@ async function write(
       sql`select pg_advisory_xact_lock(hashtextextended(${`exception:${access.organizationId}:${key}`}, 0))`,
     )
     // Scope first, so a resend is answered only within the hotel and report it belongs to.
-    const hotel = await requireException(tx, access, ref)
+    const { hotel, about } = await requireException(tx, access, ref)
     if (await replayed(tx, access, key, kind, ref)) return view(tx, access, ref)
     const row = await holdRow(tx, access, ref)
-    await apply(tx, row, hotel)
+    await apply(tx, row, hotel, about)
     await tx.insert(exceptionCommands).values({
       organizationId: access.organizationId,
       followUpId: row.id,
@@ -200,7 +218,7 @@ export async function addExceptionNote(
   raw: AddExceptionNoteInput,
 ): Promise<FollowUp> {
   const input = addExceptionNoteInputSchema.parse(raw)
-  return write(db, access, input, input.idempotencyKey, 'note', async (tx, row, hotel) => {
+  return write(db, access, input, input.idempotencyKey, 'note', async (tx, row, hotel, about) => {
     const gm = input.ask ? await hotelGm(tx, access.organizationId, hotel.id) : null
     if (input.ask && (!gm || gm.memberId === access.memberId)) {
       throw new ORPCError('CONFLICT', {
@@ -208,18 +226,36 @@ export async function addExceptionNote(
         data: { code: 'NO_GM' },
       })
     }
-    await tx.insert(exceptionNotes).values({
-      organizationId: access.organizationId,
-      followUpId: row.id,
-      text: input.text,
-      byMemberId: access.memberId,
-      byName: access.userName,
-      toMemberId: gm?.memberId ?? null,
-      toName: gm?.name ?? null,
-    })
-    // TODO(notifications, PR #65): one notifyInEvent for `exception.note_added` sends the GM a bell
-    // alert when `askedMemberId` is set. Until it lands, the GM sees "Asked …" on Leakage. Staff
-    // named on the exception are never notified.
+    const [note] = await tx
+      .insert(exceptionNotes)
+      .values({
+        organizationId: access.organizationId,
+        followUpId: row.id,
+        text: input.text,
+        byMemberId: access.memberId,
+        byName: access.userName,
+        toMemberId: gm?.memberId ?? null,
+        toName: gm?.name ?? null,
+      })
+      .returning({ id: exceptionNotes.id })
+    // Asked: the GM alone gets a bell alert, in this transaction. Staff named on the exception are
+    // never notified (the alert is named to the GM, never to roles).
+    if (gm && note) {
+      await notifyInEvent(tx, {
+        organizationId: access.organizationId,
+        propertyId: hotel.id,
+        eventKey: note.id,
+        memberIds: [gm.memberId],
+        subject: {
+          kind: 'exception_asked',
+          exceptionId: input.exceptionId,
+          reportDate: input.date,
+          about,
+          byName: access.userName,
+          note: firstLine(input.text),
+        },
+      })
+    }
     await recordAudit(tx, access, {
       action: 'exception.note_added',
       ...auditBase(hotel, input),
@@ -232,6 +268,11 @@ export async function addExceptionNote(
       },
     })
   })
+}
+
+const firstLine = (text: string) => {
+  const line = text.split('\n')[0]?.trim() ?? text
+  return line.length > 140 ? `${line.slice(0, 139)}…` : line
 }
 
 export async function markExceptionReviewed(

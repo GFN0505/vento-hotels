@@ -14,6 +14,8 @@ export const NOTIFICATION_KINDS = [
   'room_sent_back',
   // Brick 7 (work orders): a fault reported, to the people who work the maintenance board.
   'work_order_reported',
+  // Brick 9 (quick turns and notes): the owner (or anyone) asked the hotel's GM about an exception.
+  'exception_asked',
 ] as const
 export const notificationKindSchema = z.enum(NOTIFICATION_KINDS)
 export type NotificationKind = z.infer<typeof notificationKindSchema>
@@ -49,6 +51,17 @@ export const notificationSubjectSchema = z.discriminatedUnion('kind', [
     title: z.string(),
     urgent: z.boolean(),
     byName: z.string(),
+  }),
+  z.object({
+    kind: z.literal('exception_asked'),
+    exceptionId: idSchema,
+    // The owner's report date it is listed on.
+    reportDate: calendarDateSchema,
+    // "Room 304 · Quick turn"
+    about: z.string(),
+    byName: z.string(),
+    // The note's first line.
+    note: z.string(),
   }),
 ])
 export type NotificationSubject = z.infer<typeof notificationSubjectSchema>
@@ -88,6 +101,12 @@ export const NOTIFICATION_RULES: Record<NotificationKind, NotificationRule> = {
     audience: { named: 'Maintenance and the GM (whoever works the maintenance board, not owners)' },
     needsAction: true,
     tone: 'am',
+  },
+  exception_asked: {
+    label: 'Asked about an exception',
+    audience: { named: 'The GM a note asks (never the staff named on the exception)' },
+    needsAction: true,
+    tone: 'pri',
   },
 }
 

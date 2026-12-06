@@ -18,6 +18,7 @@ import { and, asc, eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { close, countOf, submit } from '../cash/testing.ts'
 import { auditEvents } from '../db/schema/governance.ts'
+import { notifications } from '../db/schema/notifications.ts'
 import { stays } from '../db/schema/reservations.ts'
 import { rooms } from '../db/schema/rooms.ts'
 import {
@@ -406,6 +407,24 @@ describe.skipIf(!url)('quick turns and notes on exceptions', () => {
       })
       const row = (await report(k.owner)).data.followUps[0]
       expect(row).toMatchObject({ exceptionId: quickTurnId, state: 'asked', name: 'Tunde Bello' })
+      // Tunde alone gets one bell alert (the resend added none). The front desk who checked the
+      // guest out, named on the stay, and everyone else get nothing.
+      const alerts = await t.db
+        .select()
+        .from(notifications)
+        .where(
+          and(eq(notifications.organizationId, k.orgId), eq(notifications.kind, 'exception_asked')),
+        )
+      expect(alerts.map((a) => a.memberId)).toEqual([k.gm.memberId])
+      expect(alerts[0]?.subject).toMatchObject({
+        kind: 'exception_asked',
+        exceptionId: quickTurnId,
+        reportDate: D,
+        about: expect.stringMatching(/^Room \S+ · Quick turn$/),
+        byName: 'Adaeze Okafor',
+        note: 'Tunde, please confirm the guest’s ID matches the registration card. Thanks.',
+      })
+      expect(alerts[0]?.needsAction).toBe(true)
     })
 
     it('lets the GM reply, and refuses the front desk and other hotels and groups', async () => {

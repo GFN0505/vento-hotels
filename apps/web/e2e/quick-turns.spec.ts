@@ -1,7 +1,8 @@
 // Quick turns and notes on exceptions (spec: docs/specs/stage-2-quick-turns.md; owner-morning steps
 // 3–4), on the demo group, whose seed sold Room 304 at Kora Victoria Island for 2 h 50 min last
 // night. Adaeze opens Leakage, reads the quick turn (for information), asks Tunde about it, sees
-// "Asked Tunde", then marks it reviewed. Desktop and phone.
+// "Asked Tunde"; Tunde's bell has the alert, which opens the panel; then she marks it reviewed.
+// Desktop and phone.
 import { expect, test } from '@playwright/test'
 import { seedDemoGroup, signIn } from './support'
 
@@ -9,6 +10,7 @@ const PASSWORD = 'Demo-pass-42!'
 
 test('the owner asks the GM about the quick turn, then marks it reviewed', async ({
   page,
+  browser,
 }, testInfo) => {
   test.setTimeout(120_000)
   const domain = seedDemoGroup(`qt-${testInfo.project.name}`, PASSWORD)
@@ -40,6 +42,24 @@ test('the owner asks the GM about the quick turn, then marks it reviewed', async
   await expect(panel.getByText(/^Adaeze Okafor to Tunde · \d\d:\d\d$/)).toBeVisible()
   await panel.getByRole('button', { name: 'Close' }).click()
   await expect(page.getByText(/^Asked Tunde · \d\d:\d\d$/)).toBeVisible()
+
+  // Tunde's bell has it; its link opens the exception's panel on Leakage.
+  const other = await browser.newContext()
+  const gm = await other.newPage()
+  await signIn(gm, `tunde@${domain}`, PASSWORD)
+  await gm.getByRole('heading', { name: /^Good/ }).waitFor()
+  await gm.getByRole('button', { name: /^Notifications, / }).click()
+  const alert = gm
+    .getByRole('region', { name: 'Notifications' })
+    .getByRole('listitem')
+    .filter({ hasText: 'Adaeze Okafor asked about Room 304 · Quick turn' })
+  await expect(alert).toContainText("Tunde, please confirm the 304 guest's ID")
+  await alert.getByRole('link', { name: 'Open the exception' }).click()
+  await expect(gm).toHaveURL(/\/leakage\?.*exception=/)
+  await expect(
+    gm.getByRole('dialog', { name: 'Quick turn' }).getByText(/^Adaeze Okafor to Tunde · /),
+  ).toBeVisible()
+  await other.close()
 
   // Then reviewed.
   await followUp.click()

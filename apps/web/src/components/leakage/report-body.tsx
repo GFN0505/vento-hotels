@@ -2,7 +2,7 @@
 // side by side, then the exceptions, one card per type, each line what happened, who, why and who
 // approved it, with its amount. Lines about a reservation open it (its audit trail is one more
 // tap); matching lines open Cash › Matching. Calm colours: amber only for what is still open.
-import { Link } from '@tanstack/react-router'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import {
   type ExceptionGroup,
   type ExceptionItem,
@@ -122,8 +122,28 @@ function MoneyCard({
 }
 
 function Exceptions({ report }: { report: OwnerReport }) {
-  // Stage 2 brick 9: the exception whose follow-up panel is open.
-  const [open, setOpen] = useState<{ item: ExceptionItem; label: string } | null>(null)
+  // Stage 2 brick 9: the exception whose follow-up panel is open; `?exception=` (the GM's alert)
+  // opens it on arrival, and closing the panel drops it from the URL.
+  const { exception } = useSearch({ strict: false }) as { exception?: string }
+  const navigate = useNavigate()
+  const linked = exception
+    ? report.groups
+        .map((g) => ({ item: g.items.find((i) => i.id === exception), label: g.label }))
+        .find((found) => found.item)
+    : undefined
+  const [chosen, setOpen] = useState<{ item: ExceptionItem; label: string } | null>(null)
+  const open = chosen ?? (linked?.item ? { item: linked.item, label: linked.label } : null)
+  const close = () => {
+    setOpen(null)
+    if (exception) {
+      void navigate({
+        to: '.',
+        search: (prev: Record<string, unknown>) => ({ ...prev, exception: undefined }),
+        replace: true,
+        resetScroll: false,
+      } as never)
+    }
+  }
   const date = report.date ? longDate(report.date) : ''
   return (
     <section aria-labelledby="exceptions" className="flex flex-col gap-3">
@@ -159,7 +179,7 @@ function Exceptions({ report }: { report: OwnerReport }) {
           hotelId={report.hotel.id}
           date={report.date}
           timeZone={report.hotel.timeZone}
-          onClose={() => setOpen(null)}
+          onClose={close}
         />
       ) : null}
     </section>

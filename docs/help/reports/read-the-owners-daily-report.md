@@ -27,7 +27,7 @@ To change the 4 hours for the whole group, an owner opens **Settings › Hotels*
 
 ## Ask about an exception
 Tap the notes button at the end of any line. You see what happened and the notes so far. Write under **Your note**, then:
-- **Ask Tunde** sends it to the hotel's GM. The line then shows "Asked Tunde · 07:01";
+- **Ask Tunde** sends it to the hotel's GM, who gets it in their bell ("Adaeze Okafor asked about Room 304 · Quick turn") with a link straight to it. The line then shows "Asked Tunde · 07:01";
 - **Add note** keeps it on the exception without asking anyone.
 
 The GM answers from the same place. When you're satisfied, **Mark reviewed**: the line shows "Reviewed by Adaeze · 07:20". **Reopen** takes it back. Notes can't be changed or removed, and staff named on an exception don't see it. Notes and Mark reviewed need a connection.

@@ -13,6 +13,7 @@ export type NotificationLink =
   | { to: '/night-audit'; label: string }
   | { to: '/my-rooms'; search: { room: string }; label: string }
   | { to: '/maintenance'; label: string }
+  | { to: '/leakage'; search: { date: string; exception: string }; label: string }
 
 export type NotificationWords = { title: string; detail: string; link: NotificationLink }
 
@@ -48,6 +49,16 @@ export function wordsFor(subject: NotificationSubject, hotelName: string): Notif
         title: `${subject.urgent ? 'Urgent · ' : ''}${subject.where ? `${subject.where} · ` : ''}${subject.title}`,
         detail: `${subject.number} · reported by ${subject.byName} · ${hotelName}`,
         link: { to: '/maintenance', label: 'Open work orders' },
+      }
+    case 'exception_asked':
+      return {
+        title: `${subject.byName} asked about ${subject.about}`,
+        detail: subject.note,
+        link: {
+          to: '/leakage',
+          search: { date: subject.reportDate, exception: subject.exceptionId },
+          label: 'Open the exception',
+        },
       }
   }
 }
