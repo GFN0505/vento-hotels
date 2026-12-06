@@ -198,7 +198,7 @@ test('marks a no-show and the GM waives it from his inbox in another browser', a
   await expect(desk.getByText(/^Waiver asked of Tunde Bello · expires \d\d:\d\d$/)).toBeVisible()
 
   await signedIn(manager, 'tunde', domain)
-  const bell = manager.getByRole('button', { name: 'Approvals, 1 waiting for you' })
+  const bell = manager.getByRole('button', { name: /^Notifications, 1 approval waiting for you/ })
   await expect(bell).toBeVisible({ timeout: 40_000 })
   await bell.click()
   const panel = manager.getByRole('region', { name: 'Notifications' })

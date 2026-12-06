@@ -25,6 +25,8 @@ const signedOut = (why: string) =>
 export const BACKGROUND_PROCEDURES: ReadonlySet<string> = new Set([
   'approvals.get',
   'approvals.count',
+  // The bell's alerts count, polled with the approvals count (Stage 2 brick 6).
+  'notifications.count',
   'tapeChart.get',
   // The front desk lists refresh every 30 seconds while open (brick 8).
   'frontDesk.list',

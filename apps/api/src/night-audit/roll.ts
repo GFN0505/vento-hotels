@@ -14,6 +14,7 @@ import { stays } from '../db/schema/reservations.ts'
 import { roomOutOfOrder, rooms } from '../db/schema/rooms.ts'
 import { entities, properties } from '../db/schema/tenancy.ts'
 import type { Tx } from '../folios/context.ts'
+import { notifyInEvent, settleAlerts } from '../notifications/notify.ts'
 import { setStatusInTx } from '../rooms/status/set-status.ts'
 import type { Access } from '../tenancy/access.ts'
 import { applyScheduledEntityChange, applyScheduledVatChange } from '../tenancy/scheduled-entity.ts'
@@ -301,6 +302,20 @@ export async function rollInTx(
       ...(firstClose ? { firstAudit: true, liveSince: D } : {}),
       via: 'night_audit_job',
     },
+  })
+  // Stage 2 brick 6: the GM and owner see the day closed in the bell; an earlier "stopped" alert
+  // for this run no longer needs action.
+  await settleAlerts(tx, {
+    organizationId: access.organizationId,
+    kind: 'night_audit_stopped',
+    eventKeyPrefix: `${run.id}:`,
+  })
+  await notifyInEvent(tx, {
+    organizationId: access.organizationId,
+    propertyId: hotel.id,
+    eventKey: run.id,
+    subject: { kind: 'night_audit_finished', businessDate: D },
+    at: now,
   })
   return { dayCloseId: close.id, rolled: rollDate }
 }

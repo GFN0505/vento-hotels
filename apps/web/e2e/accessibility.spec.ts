@@ -369,7 +369,7 @@ for (const theme of ['light', 'dark'] as const) {
       await signIn(page, `tunde@${domain}`, 'Demo-pass-42!')
       await page.getByRole('heading', { name: /^Good/ }).waitFor()
       if (theme === 'dark') await switchToDarkMode(page)
-      await page.getByRole('button', { name: /^Approvals, / }).click()
+      await page.getByRole('button', { name: /^Notifications, / }).click()
       await page
         .getByRole('region', { name: 'Notifications' })
         .getByText("You're all caught up.")
@@ -1238,6 +1238,29 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
       await page.getByLabel('Hotel', { exact: true }).selectOption({ label: 'Kora Abuja' })
       await page.getByText(/^No exceptions for /).waitFor()
+      await expectAccessible(page)
+    })
+
+    test('notifications: the bell with an alert, the page with the table, and Needs action empty have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(90_000)
+      const domain = seedDemoGroup(`a11y-notif-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
+      await signIn(page, `adaeze@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/notifications?hotel=all')
+      await page.getByRole('link', { name: 'Open night audit' }).first().waitFor()
+      await page.getByRole('button', { name: /^Notifications, / }).click()
+      await page
+        .getByRole('region', { name: 'Notifications' })
+        .getByText('Night audit finished')
+        .first()
+        .waitFor()
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
+      await page.getByRole('tab', { name: /^Needs action/ }).click()
+      await page.getByText('Nothing needs you right now').waitFor()
       await expectAccessible(page)
     })
 

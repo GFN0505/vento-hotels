@@ -1,0 +1,79 @@
+// Notifications (spec: docs/specs/stage-2-notifications.md), on the demo group: last night's
+// "Night audit finished" waits for Adaeze (owner, one per hotel) and Tunde (GM, Victoria Island);
+// the bell counts it, the page lists it with the table of who gets what, opening it goes to Night
+// audit and marks it read, Mark all read clears the rest. Chiamaka (front desk) has none. Phones:
+// the same from the bell at 375px with no sideways scrolling.
+import { expect, type Page, test } from '@playwright/test'
+import { seedDemoGroup, signIn } from './support'
+
+const PASSWORD = 'Demo-pass-42!'
+
+async function signedIn(page: Page, who: string, domain: string) {
+  await signIn(page, `${who}@${domain}`, PASSWORD)
+  await page.getByRole('heading', { name: /^Good/ }).waitFor()
+}
+
+const bell = (page: Page) => page.getByRole('button', { name: /^Notifications, / })
+
+test('the owner reads, opens and clears alerts; the GM has his; the desk has none', async ({
+  page,
+  browser,
+  isMobile,
+}, testInfo) => {
+  test.setTimeout(150_000)
+  const domain = seedDemoGroup(`notif-${testInfo.project.name}`, PASSWORD)
+  await signedIn(page, 'adaeze', domain)
+  await page.goto('/notifications?hotel=all')
+  await expect(page.getByRole('heading', { name: 'Notifications', level: 1 })).toBeVisible()
+  await expect(page.getByText('Adaeze Okafor · Owner · All hotels')).toBeVisible()
+  const alerts = page.getByRole('region', { name: 'Alerts' })
+  // One close per hotel, newest first, each naming its hotel.
+  await expect(alerts.getByText('Night audit finished')).toHaveCount(4)
+  await expect(alerts.getByText(/^Business date \d+ \w{3} · Kora Victoria Island$/)).toBeVisible()
+  await expect(bell(page)).toHaveAccessibleName(/4 unread alerts$/)
+  // The table of who gets what (read only).
+  const table = page.getByRole('region', { name: 'What each role is alerted about' })
+  await expect(table.getByRole('row', { name: /Night audit stopped GM and owner/ })).toBeVisible()
+  // Needs action: nothing yet.
+  await page.getByRole('tab', { name: /^Needs action/ }).click()
+  await expect(page).toHaveURL(/filter=action/)
+  await expect(page.getByText('Nothing needs you right now')).toBeVisible()
+  await page.getByRole('tab', { name: 'All' }).click()
+
+  // From the bell: open Victoria Island's, which marks it read and selects its hotel.
+  await bell(page).click()
+  const panel = page.getByRole('region', { name: 'Notifications' })
+  const vi = panel.getByRole('listitem').filter({ hasText: 'Kora Victoria Island' })
+  await vi.getByRole('link', { name: 'Open night audit' }).click()
+  await expect(page).toHaveURL(/\/night-audit/)
+  await expect(page.getByRole('heading', { name: 'Night audit', level: 1 })).toBeVisible()
+  // Now at Victoria Island alone: its one alert is read.
+  await expect(bell(page)).not.toHaveAccessibleName(/unread/)
+
+  // Back to every hotel: three left, then Mark all read clears them.
+  await page.goto('/notifications?hotel=all')
+  await expect(bell(page)).toHaveAccessibleName(/3 unread alerts$/)
+  await page.getByRole('button', { name: 'Mark all read' }).click()
+  await expect(bell(page)).not.toHaveAccessibleName(/unread/)
+  await expect(page.getByRole('button', { name: 'Mark all read' })).toBeDisabled()
+  if (isMobile) {
+    const width = await page.evaluate(() => document.documentElement.scrollWidth)
+    expect(width).toBeLessThanOrEqual(page.viewportSize()?.width ?? 375)
+  }
+
+  // Tunde (GM at Victoria Island) has his own, unread: the owner reading hers changed nothing.
+  const gm = await (await browser.newContext()).newPage()
+  await signedIn(gm, 'tunde', domain)
+  await expect(bell(gm)).toHaveAccessibleName(/1 unread alert$/)
+  await bell(gm).click()
+  await expect(
+    gm.getByRole('region', { name: 'Notifications' }).getByText('Night audit finished'),
+  ).toBeVisible()
+
+  // Chiamaka (front desk) isn't sent night audit alerts.
+  const desk = await (await browser.newContext()).newPage()
+  await signedIn(desk, 'chiamaka', domain)
+  await expect(bell(desk)).not.toHaveAccessibleName(/unread/)
+  await desk.goto('/notifications')
+  await expect(desk.getByText('Nothing waiting for you')).toBeVisible()
+})

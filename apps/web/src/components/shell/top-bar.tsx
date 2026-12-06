@@ -1,10 +1,10 @@
 // Top bar from the designs (Shell components · Top bar): property switcher, business date, connection
-// status, the approvals bell and the account menu. Search (⌘K) and offline sync arrive with their
+// status, the bell (approvals and alerts) and the account menu. Search (⌘K) and offline sync arrive with their
 // bricks.
 
 import { calendarDateIn } from '@vento/shared'
 import { ChevronDown, Lock, Menu } from 'lucide-react'
-import { ApprovalsBell } from '@/components/approvals/approvals-bell'
+import { Bell } from '@/components/notifications/bell'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/cn'
 import { lockDevice } from '@/lib/device-session'
@@ -76,7 +76,7 @@ export function TopBar({ user, onOpenMenu }: TopBarProps) {
         />
         <span className="sr-only md:not-sr-only">{online ? 'Online' : 'Offline'}</span>
       </span>
-      <ApprovalsBell />
+      <Bell />
       {me.data?.device ? (
         <Button
           variant="ghost"

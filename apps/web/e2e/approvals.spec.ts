@@ -137,7 +137,7 @@ test('a request to the manager’s inbox is approved from his browser and the de
 
   await signIn(manager, `tunde@${domain}`, PASSWORD)
   await manager.getByRole('heading', { name: /^Good/ }).waitFor()
-  const bell = manager.getByRole('button', { name: 'Approvals, 1 waiting for you' })
+  const bell = manager.getByRole('button', { name: /^Notifications, 1 approval waiting for you/ })
   await expect(bell).toBeVisible({ timeout: 40_000 })
   await bell.click()
   const panel = manager.getByRole('region', { name: 'Notifications' })
