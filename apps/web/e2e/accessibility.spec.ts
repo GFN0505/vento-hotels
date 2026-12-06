@@ -1,6 +1,6 @@
 // Every page the app has, scanned for accessibility problems in light and dark mode, on desktop and
 // phone (docs/UX-STANDARD.md, section 5). New pages get a line here when they're built.
-import { test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { openImport, roomsFile } from './data-import-files'
 import {
   buildRooms,
@@ -631,13 +631,17 @@ for (const theme of ['light', 'dark'] as const) {
         .getByRole('dialog', { name: 'Room 1102' })
         .getByRole('button', { name: 'Mark clean' })
         .click()
+      await expect.poll(async () => (await readOutbox(page)).length).toBe(1)
       const [mark] = (await readOutbox(page)) as {
         memberId: string
         input: { propertyId: string }
       }[]
       if (!mark) throw new Error('The mark should be waiting on the device.')
-      await addToOutbox(page, [refusedCheckIn(mark.memberId, mark.input.propertyId)])
+      // Back online the mark syncs and the outbox is saved again: add the refused check-in only
+      // after that, so the save doesn't overwrite it.
       await context.setOffline(false)
+      await expect.poll(async () => (await readOutbox(page)).length, { timeout: 40_000 }).toBe(0)
+      await addToOutbox(page, [refusedCheckIn(mark.memberId, mark.input.propertyId)])
       await page.goto('/sync')
       await page.getByRole('listitem', { name: 'Daniel Mensah checked in to 502' }).waitFor()
       await expectAccessible(page)

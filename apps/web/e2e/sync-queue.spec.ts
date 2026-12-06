@@ -65,6 +65,7 @@ test('shows what waits and what needs you, discards with a confirm, and clears w
   await expect(page.getByRole('button', { name: 'Sync now' })).toBeDisabled()
 
   // A check-in Vento refused, and a change someone else left on this device.
+  await expect.poll(async () => (await readOutbox(page)).length).toBe(1)
   const [mark] = (await readOutbox(page)) as { memberId: string; input: { propertyId: string } }[]
   if (!mark) throw new Error('The mark should be waiting on the device.')
   const { memberId } = mark
