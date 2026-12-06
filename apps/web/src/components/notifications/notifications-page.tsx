@@ -113,7 +113,7 @@ export function NotificationsPage({
           </Link>
         </div>
       ) : null}
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(320px,400px)]">
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
         <section
           aria-label="Alerts"
           className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-card"
@@ -133,7 +133,7 @@ export function NotificationsPage({
               >
                 Needs action
                 {list.data && list.data.needsAction > 0 ? (
-                  <span className="num ml-1.5">{list.data.needsAction}</span>
+                  <span className="num ml-1">{list.data.needsAction}</span>
                 ) : null}
               </Pill>
             </div>

@@ -144,7 +144,7 @@ function BellPanel({
             type="button"
             disabled={unread === 0 || !online || markAll.isPending}
             onClick={() => markAll.mutate({ propertyId })}
-            className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-pri-ink hover:underline disabled:pointer-events-none disabled:text-text-3 lg:min-h-0"
+            className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-pri-ink hover:underline disabled:cursor-default disabled:no-underline disabled:text-text-3 lg:min-h-0"
           >
             Mark all read
           </button>

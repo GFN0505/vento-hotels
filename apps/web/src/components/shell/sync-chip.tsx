@@ -16,7 +16,7 @@ export function SyncChip() {
   return (
     <Link
       to="/sync"
-      className="inline-flex h-12 min-w-12 shrink-0 items-center justify-center gap-1.5 rounded-md px-2 text-sm text-text-3 hover:bg-surface-2 hover:text-text-2 lg:h-8"
+      className="inline-flex h-12 min-w-12 shrink-0 items-center justify-center gap-1.5 rounded-md px-2 text-sm text-text-3 hover:bg-surface-2 hover:text-text lg:h-8"
     >
       <span
         className={cn('size-2 rounded-full', online ? 'bg-em-dot' : 'bg-am-dot')}
@@ -27,7 +27,7 @@ export function SyncChip() {
       {total ? (
         <span
           className={cn(
-            'num inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold',
+            'num inline-flex h-5 min-w-4 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold',
             needsYou ? 'bg-am-bg text-am' : 'bg-sl-bg text-sl',
           )}
         >

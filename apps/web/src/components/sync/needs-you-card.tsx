@@ -42,7 +42,7 @@ export function NeedsYouCard({ item, online, onRetry, onOk, onDiscard }: Props) 
       aria-labelledby={titleId}
       className={cn(
         'flex flex-col gap-3 rounded-lg border bg-surface p-4 shadow-card',
-        kept ? 'border-border' : 'border-am-dot/50',
+        kept ? 'border-border' : 'border-am-dot/40',
       )}
     >
       <div className="flex flex-col gap-1">
@@ -63,7 +63,7 @@ export function NeedsYouCard({ item, online, onRetry, onOk, onDiscard }: Props) 
             return (
               <Button
                 key={action}
-                className="max-lg:h-12 max-lg:px-5"
+                className="max-lg:h-12 max-lg:px-4"
                 aria-label={`OK, ${item.label}`}
                 onClick={onOk}
               >
@@ -76,7 +76,7 @@ export function NeedsYouCard({ item, online, onRetry, onOk, onDiscard }: Props) 
               <Button
                 key={action}
                 variant="primary"
-                className="max-lg:h-12 max-lg:px-5"
+                className="max-lg:h-12 max-lg:px-4"
                 disabled={!online}
                 aria-label={`Retry ${item.label}`}
                 aria-describedby={online ? undefined : 'sync-needs-connection'}
@@ -91,7 +91,7 @@ export function NeedsYouCard({ item, online, onRetry, onOk, onDiscard }: Props) 
               <Button
                 key={action}
                 variant="primary"
-                className="max-lg:h-12 max-lg:px-5"
+                className="max-lg:h-12 max-lg:px-4"
                 aria-label={`Open check-in for ${item.guestName}`}
                 onClick={() => openCheckIn(item)}
               >
@@ -103,7 +103,7 @@ export function NeedsYouCard({ item, online, onRetry, onOk, onDiscard }: Props) 
             <Button
               key={action}
               variant="ghost"
-              className="max-lg:h-12 max-lg:px-5"
+              className="max-lg:h-12 max-lg:px-4"
               aria-label={`Discard… ${item.label}`}
               onClick={onDiscard}
             >
