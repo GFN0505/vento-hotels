@@ -97,7 +97,7 @@
 10a. **11:10 502 is clean.**
    - *Does:* Blessing calls; Chiamaka clicks 502 → Mark clean.
    - *Sees:* "502 marked clean · Undo".
-   - *Behind the scenes:* `room.status_changed` dirty → clean with her name; works offline. (Stage 2 replaces the call with the attendant app and Grace's inspection.)
+   - *Behind the scenes:* `room.status_changed` dirty → clean with her name; works offline. (Stage 2 replaces the call with the attendant app and Grace's inspection. **Built (Stage 2 bricks 3–4):** Blessing taps Done on My rooms and Grace passes 502 on Inspections; the desk sees "Inspected" without a call.)
 
 10. **11:35 Check in Mr Mensah.**
     - *Does:* 502 turned emerald (clean) at 11:10. She clicks "Check in" on his row, checks his Ghanaian passport and photographs it with the desk camera.

@@ -41,6 +41,8 @@ import { assignRooms } from './housekeeping/assign.ts'
 import { getBoard } from './housekeeping/board.ts'
 import { setChecklist } from './housekeeping/checklists.ts'
 import { getRoomCredits, setRoomCredits } from './housekeeping/credits.ts'
+import { inspectRoom } from './housekeeping/inspect.ts'
+import { getInspections } from './housekeeping/inspections.ts'
 import { getMyRooms } from './housekeeping/my-rooms.ts'
 import { progressRoom } from './housekeeping/progress.ts'
 import { applyImport } from './imports/apply.ts'
@@ -570,6 +572,12 @@ export const router = base.router({
     ),
     progress: inOrganization.housekeeping.progress.handler(({ context, input }) =>
       progressRoom(context.db, context.access, input),
+    ),
+    inspections: inOrganization.housekeeping.inspections.handler(({ context, input }) =>
+      getInspections(context.db, context.access, input),
+    ),
+    inspect: inOrganization.housekeeping.inspect.handler(({ context, input }) =>
+      inspectRoom(context.db, context.access, input),
     ),
   },
   workOrders: {

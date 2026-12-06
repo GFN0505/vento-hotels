@@ -1,6 +1,7 @@
 // The outbox's rules, kept apart so they're tested without a browser (outbox.ts).
 import type {
   CheckInInput,
+  InspectInput,
   ProgressInput,
   ReportWorkOrderInput,
   SetRoomStatusInput,
@@ -54,6 +55,18 @@ export type ShiftCommand = {
   label: string
 }
 
+// Pass or send back from Inspections (Stage 2 brick 4, decision 0009's allow-list). The list shows
+// the result at once from the queue (inspections-model.ts).
+export type InspectCommand = {
+  kind: 'housekeeping.inspect'
+  input: InspectInput & { idempotencyKey: string; occurredAt: string }
+  memberId: string
+  // The inspector's name, for the list's "by" while it waits.
+  byName: string
+  // "502 passed", "404 sent back"
+  label: string
+}
+
 // A fault reported from the phone (Stage 2 brick 7, plan ⚑ 7), with its downscaled photo. Always
 // through the outbox, online too; the server finds the first work order on a resend.
 export type FaultCommand = {
@@ -69,6 +82,7 @@ export type Command =
   | CheckInCommand
   | PaymentCommand
   | ShiftCommand
+  | InspectCommand
   | FaultCommand
 
 // Payments still on this device for a shift: its count waits for them.

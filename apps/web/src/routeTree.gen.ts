@@ -23,6 +23,7 @@ import { Route as AppCashRouteImport } from './routes/_app/cash'
 import { Route as AppCorporateRouteImport } from './routes/_app/corporate'
 import { Route as AppFrontDeskRouteImport } from './routes/_app/front-desk'
 import { Route as AppHousekeepingRouteImport } from './routes/_app/housekeeping'
+import { Route as AppInspectionsRouteImport } from './routes/_app/inspections'
 import { Route as AppLeakageRouteImport } from './routes/_app/leakage'
 import { Route as AppMaintenanceRouteImport } from './routes/_app/maintenance'
 import { Route as AppMyRoomsRouteImport } from './routes/_app/my-rooms'
@@ -130,6 +131,11 @@ const AppFrontDeskRoute = AppFrontDeskRouteImport.update({
 const AppHousekeepingRoute = AppHousekeepingRouteImport.update({
   id: '/housekeeping',
   path: '/housekeeping',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppInspectionsRoute = AppInspectionsRouteImport.update({
+  id: '/inspections',
+  path: '/inspections',
   getParentRoute: () => AppRoute,
 } as any)
 const AppLeakageRoute = AppLeakageRouteImport.update({
@@ -343,6 +349,7 @@ export interface FileRoutesByFullPath {
   '/corporate': typeof AppCorporateRouteWithChildren
   '/front-desk': typeof AppFrontDeskRoute
   '/housekeeping': typeof AppHousekeepingRoute
+  '/inspections': typeof AppInspectionsRoute
   '/leakage': typeof AppLeakageRoute
   '/maintenance': typeof AppMaintenanceRoute
   '/my-rooms': typeof AppMyRoomsRoute
@@ -394,6 +401,7 @@ export interface FileRoutesByTo {
   '/approvals': typeof AppApprovalsRoute
   '/front-desk': typeof AppFrontDeskRoute
   '/housekeeping': typeof AppHousekeepingRoute
+  '/inspections': typeof AppInspectionsRoute
   '/leakage': typeof AppLeakageRoute
   '/maintenance': typeof AppMaintenanceRoute
   '/my-rooms': typeof AppMyRoomsRoute
@@ -447,6 +455,7 @@ export interface FileRoutesById {
   '/_app/corporate': typeof AppCorporateRouteWithChildren
   '/_app/front-desk': typeof AppFrontDeskRoute
   '/_app/housekeeping': typeof AppHousekeepingRoute
+  '/_app/inspections': typeof AppInspectionsRoute
   '/_app/leakage': typeof AppLeakageRoute
   '/_app/maintenance': typeof AppMaintenanceRoute
   '/_app/my-rooms': typeof AppMyRoomsRoute
@@ -504,6 +513,7 @@ export interface FileRouteTypes {
     | '/corporate'
     | '/front-desk'
     | '/housekeeping'
+    | '/inspections'
     | '/leakage'
     | '/maintenance'
     | '/my-rooms'
@@ -555,6 +565,7 @@ export interface FileRouteTypes {
     | '/approvals'
     | '/front-desk'
     | '/housekeeping'
+    | '/inspections'
     | '/leakage'
     | '/maintenance'
     | '/my-rooms'
@@ -607,6 +618,7 @@ export interface FileRouteTypes {
     | '/_app/corporate'
     | '/_app/front-desk'
     | '/_app/housekeeping'
+    | '/_app/inspections'
     | '/_app/leakage'
     | '/_app/maintenance'
     | '/_app/my-rooms'
@@ -758,6 +770,13 @@ declare module '@tanstack/react-router' {
       path: '/housekeeping'
       fullPath: '/housekeeping'
       preLoaderRoute: typeof AppHousekeepingRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/inspections': {
+      id: '/_app/inspections'
+      path: '/inspections'
+      fullPath: '/inspections'
+      preLoaderRoute: typeof AppInspectionsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/leakage': {
@@ -1144,6 +1163,7 @@ interface AppRouteChildren {
   AppCorporateRoute: typeof AppCorporateRouteWithChildren
   AppFrontDeskRoute: typeof AppFrontDeskRoute
   AppHousekeepingRoute: typeof AppHousekeepingRoute
+  AppInspectionsRoute: typeof AppInspectionsRoute
   AppLeakageRoute: typeof AppLeakageRoute
   AppMaintenanceRoute: typeof AppMaintenanceRoute
   AppMyRoomsRoute: typeof AppMyRoomsRoute
@@ -1166,6 +1186,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppCorporateRoute: AppCorporateRouteWithChildren,
   AppFrontDeskRoute: AppFrontDeskRoute,
   AppHousekeepingRoute: AppHousekeepingRoute,
+  AppInspectionsRoute: AppInspectionsRoute,
   AppLeakageRoute: AppLeakageRoute,
   AppMaintenanceRoute: AppMaintenanceRoute,
   AppMyRoomsRoute: AppMyRoomsRoute,

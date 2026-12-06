@@ -20,6 +20,7 @@ import {
   BedDouble,
   Check,
   CheckSquare,
+  ClipboardCheck,
   History,
   Sparkles,
   Undo2,
@@ -548,7 +549,7 @@ const ASSIGNMENT_WORDS: Record<AssignmentStatus, string> = {
   in_progress: 'in progress',
   done: 'done, waiting for inspection',
   inspected: 'inspected',
-  reclean: 'to clean again',
+  reclean: 'sent back by inspection, to clean again',
 }
 
 const TONE: Record<Tone, string> = {
@@ -766,6 +767,17 @@ function RoomCard({
         </span>
       </div>
       <div className="flex flex-col border-t border-border pt-1.5">
+        {board.can.inspect && room.assignment?.status === 'done' ? (
+          <Link
+            to="/inspections"
+            search={{ room: room.assignment.id }}
+            className={item}
+            data-autofocus
+          >
+            <ClipboardCheck className="size-4 text-pri" aria-hidden="true" />
+            Inspect
+          </Link>
+        ) : null}
         {canMark ? (
           room.status === 'dirty' ? (
             <button type="button" className={item} data-autofocus onClick={() => onMark('clean')}>

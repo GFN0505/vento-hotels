@@ -3,16 +3,21 @@
 // in order when the connection is back. The server applies each once and decides the outcome. Only
 // the allow-list below can be queued (Mark clean / Mark dirty, brick 7; check-in of an arrival
 // already in a room, brick 8; payments, brick 10; the attendant's Start, Done and Do not disturb,
-// Stage 2 brick 3, and a fault reported with its photo, brick 7, which always go through here, online
+// Stage 2 brick 3, an inspection's pass or fail, brick 4, and a fault reported with its photo, brick 7,
+// which always go through here, online
 // too); everything else is
 // disabled offline with its reason. A command is sent only by the person who made it, so a shared
 // device never sends Grace's change under Chiamaka's name.
 
 import { useQueryClient } from '@tanstack/react-query'
 import {
+  applyInspection,
   applyStep,
   type CheckInInput,
+  type Inspections,
+  inspectionOf,
   type MyRooms,
+  orderInspections,
   orderShiftRooms,
   type ProgressInput,
   reportedWords,
@@ -30,6 +35,7 @@ import {
   type FaultCommand,
   failureOf,
   forgetSealed,
+  type InspectCommand,
   nextToSend,
   type PaymentCommand,
   type Queued,
@@ -43,6 +49,7 @@ export type {
   CheckInCommand,
   Command,
   FaultCommand,
+  InspectCommand,
   PaymentCommand,
   Queued,
   RoomStatusCommand,
@@ -54,6 +61,7 @@ export const OFFLINE_COMMANDS = [
   'stays.checkIn',
   'payments.take',
   'housekeeping.progress',
+  'housekeeping.inspect',
   'workOrders.report',
 ] as const
 
@@ -214,6 +222,14 @@ export function useOutboxRunner(memberId: string | undefined) {
           )
           return { outcome: result.outcome, message: result.message }
         }
+        if (command.kind === 'housekeeping.inspect') {
+          const result = await api.housekeeping.inspect(command.input)
+          queryClient.setQueriesData<Inspections>(
+            { queryKey: orpc.housekeeping.inspections.key() },
+            (data) => data && withResult(data, command),
+          )
+          return { outcome: result.outcome, message: result.message }
+        }
         if (command.kind === 'workOrders.report') {
           const made = await api.workOrders.report(command.input)
           toast.success(reportedWords(made))
@@ -279,4 +295,13 @@ function withStep(data: MyRooms, input: ProgressInput): MyRooms {
     return next ? { ...next, group: shiftGroup(next) } : room
   })
   return { ...data, rooms: orderShiftRooms(rooms) }
+}
+
+// A result the server applied, written into the cached Inspections list.
+function withResult(data: Inspections, command: InspectCommand): Inspections {
+  const rooms = data.rooms.map((room) => {
+    if (room.assignmentId !== command.input.assignmentId) return room
+    return applyInspection(room, inspectionOf(command.input, command.byName)) ?? room
+  })
+  return { ...data, rooms: orderInspections(rooms) }
 }
