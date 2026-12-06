@@ -27,6 +27,7 @@ import { systemContract } from './system.ts'
 import { tapeChartContract } from './tape-chart.ts'
 import { teamContract } from './team.ts'
 import { tenancyContract } from './tenancy.ts'
+import { workOrdersContract } from './work-orders.ts'
 
 const foliosMarket = oc
   .input(enterMarketRateSchema)
@@ -64,6 +65,7 @@ export const contract = {
   ...homeContract,
   ...housekeepingContract,
   ...dataImportContract,
+  ...workOrdersContract,
   fxRates: { ...financeContract.fxRates, enterMarket: foliosMarket },
 }
 export type Contract = typeof contract
@@ -92,3 +94,4 @@ export * from './system.ts'
 export * from './tape-chart.ts'
 export * from './team.ts'
 export * from './tenancy.ts'
+export * from './work-orders.ts'

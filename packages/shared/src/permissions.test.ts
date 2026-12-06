@@ -137,4 +137,22 @@ describe('PERMISSION_GROUPS', () => {
       'room_attendant',
     ])
   })
+  it('lets every operational role report a fault, and maintenance and GMs manage them (⚑ 10)', () => {
+    const report = MEMBER_ROLES.filter((role) => defaultRule(role, 'work_order.report').allowed)
+    expect(report.sort()).toEqual([
+      'cashier',
+      'fnb_manager',
+      'front_desk',
+      'general_manager',
+      'group_admin',
+      'housekeeping_supervisor',
+      'maintenance',
+      'owner',
+      'room_attendant',
+      'storekeeper',
+      'waiter',
+    ])
+    const manage = MEMBER_ROLES.filter((role) => defaultRule(role, 'work_order.manage').allowed)
+    expect(manage.sort()).toEqual(['general_manager', 'group_admin', 'maintenance', 'owner'])
+  })
 })

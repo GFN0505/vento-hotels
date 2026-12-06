@@ -263,7 +263,7 @@ for (const theme of ['light', 'dark'] as const) {
         await page.getByLabel('Hotel', { exact: true }).selectOption({ label: hotel })
         await page.goto('/settings/members')
         await page
-          .getByRole('heading', { name: hotel === 'All hotels' ? 'People 13' : 'People 2' })
+          .getByRole('heading', { name: hotel === 'All hotels' ? 'People 14' : 'People 2' })
           .waitFor()
         await expectAccessible(page)
         await page.goto('/settings/devices')
@@ -606,6 +606,33 @@ for (const theme of ['light', 'dark'] as const) {
       await page.goto('/settings/housekeeping')
       await page.getByRole('button', { name: 'Edit Executive King checklists' }).click()
       await page.getByRole('dialog', { name: 'Executive King checklists' }).waitFor()
+      await expectAccessible(page)
+    })
+
+    test('maintenance: the work orders board, a work order panel, Report a fault and New work order have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(`a11y-wo-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
+      await signIn(page, `sani@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/maintenance')
+      await page.getByRole('heading', { name: 'Work orders' }).waitFor()
+      await page.getByRole('button', { name: /^702 · AC not cooling/ }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: /^702 · AC not cooling/ }).click()
+      await page
+        .getByRole('dialog', { name: /^702 · AC not cooling/ })
+        .getByRole('heading', { name: 'History' })
+        .waitFor()
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: 'New work order' }).click()
+      const sheet = page.getByRole('dialog', { name: 'Report a fault' })
+      await sheet.getByText('Plumbing', { exact: true }).click()
+      await sheet.getByRole('button', { name: 'Send' }).click()
+      await sheet.getByText('Pick the room.').waitFor()
       await expectAccessible(page)
     })
 

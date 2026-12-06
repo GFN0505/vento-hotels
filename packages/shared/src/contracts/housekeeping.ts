@@ -16,6 +16,7 @@ import {
   SHIFT_GROUPS,
 } from '../shift.ts'
 import { outOfOrderReasonSchema, roomStatusSchema } from '../tape-chart.ts'
+import { roomFaultSchema } from '../work-orders.ts'
 
 // docs/DOMAIN.md, Assignment. Bricks 3–4 move it past pending.
 export const ASSIGNMENT_STATUSES = [
@@ -74,6 +75,8 @@ export const boardRoomSchema = z.object({
     .nullable(),
   // The room type's credits now (an assignment keeps its own).
   credits: z.string(),
+  // Brick 7: a work order not resolved yet on the room (the wrench).
+  fault: roomFaultSchema.nullable(),
   // Who cleans it this shift (the business date), if anyone.
   assignment: z
     .object({
