@@ -489,6 +489,8 @@ describe.skipIf(!url)('work orders', () => {
     expect(who).toContain(sani.memberId)
     expect(who).toContain(store.memberId)
     expect(who).not.toContain(blessing.memberId)
+    // Owners aren't told of every fault.
+    expect(who).not.toContain(k.owner.memberId)
     expect(new Set(who).size).toBe(who.length)
     expect(rows[0]?.subject).toEqual({
       kind: 'work_order_reported',

@@ -6,6 +6,7 @@
 // the same object). The number comes from the hotel's counter under its row lock.
 import { ORPCError } from '@orpc/server'
 import {
+  isGroupAdmin,
   type ReportedWorkOrder,
   type ReportWorkOrderInput,
   reportWorkOrderInputSchema,
@@ -33,7 +34,7 @@ import { inspectImage } from '../storage/image.ts'
 import { stripJpegMetadata } from '../storage/jpeg-strip.ts'
 import { type Access, scopeToProperties } from '../tenancy/access.ts'
 import {
-  hotelPeople,
+  boardPeople,
   keyUsed,
   requireReport,
   roomNotFound,
@@ -209,12 +210,14 @@ async function reportInTx(
     },
   })
   // Stage 2 brick 6: whoever works the maintenance board at this hotel sees it in the bell, except
-  // the person who reported it.
-  const people = await hotelPeople(tx, scope)
+  // the person who reported it, and owners and group admins, who aren't told of every fault.
+  const people = await boardPeople(tx, scope)
   await notifyInEvent(tx, {
     ...scope,
     eventKey: row.id,
-    memberIds: people.map((p) => p.id).filter((id) => id !== access.memberId),
+    memberIds: people
+      .filter((p) => p.id !== access.memberId && !isGroupAdmin(p.role))
+      .map((p) => p.id),
     subject: {
       kind: 'work_order_reported',
       workOrderId: row.id,

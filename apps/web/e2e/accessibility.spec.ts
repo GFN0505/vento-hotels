@@ -13,6 +13,7 @@ import {
   signUpOwner,
   signUpOwnerWithGroup,
   switchToDarkMode,
+  weddingDay,
 } from './support'
 import { addToOutbox, readOutbox, refusedCheckIn } from './sync-queue-support'
 
@@ -327,6 +328,8 @@ for (const theme of ['light', 'dark'] as const) {
       await page.goto('/reservations?sheet=new')
       const sheet = page.getByRole('dialog', { name: 'New reservation' })
       // The wedding's nights (seed): Junior Suite sold out on one of them.
+      const addDaysIso = (date: string, days: number) =>
+        new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
       const day = (offset: number) =>
         new Date(
           Date.parse(
@@ -336,8 +339,9 @@ for (const theme of ['light', 'dark'] as const) {
         )
           .toISOString()
           .slice(0, 10)
-      await sheet.getByLabel('Arrival').fill(day(15))
-      await sheet.getByLabel('Departure').fill(day(17))
+      const wedding = weddingDay(day(0))
+      await sheet.getByLabel('Arrival').fill(wedding)
+      await sheet.getByLabel('Departure').fill(addDaysIso(wedding, 2))
       await sheet.getByLabel('Adults').fill('1')
       await sheet.getByRole('button', { name: /^Continue/ }).click()
       await sheet.getByText('Left per night').first().waitFor()
