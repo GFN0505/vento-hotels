@@ -101,6 +101,10 @@ export const PERMISSIONS = {
   // of order from a work order also needs room.out_of_order.
   'work_order.report': { label: 'Report a fault' },
   'work_order.manage': { label: 'Work the maintenance board: assign, start, resolve, close' },
+  // Stage 2 brick 8, plan ⚑ 10: walk a floor at the check times and mark each room (a PIN session
+  // and offline too); resolve a discrepancy with a reason (never your own room check).
+  'room_check.do': { label: 'Do room checks' },
+  'room_discrepancy.resolve': { label: 'Resolve a room discrepancy' },
   // Restaurant & bar
   'pos.post_to_room': { label: 'Post POS bill to a room' },
   'pos.void_before_send': { label: 'POS void before ticket sent' },
@@ -178,6 +182,8 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
       'housekeeping.inspect',
       'work_order.report',
       'work_order.manage',
+      'room_check.do',
+      'room_discrepancy.resolve',
     ],
   },
   {
@@ -302,6 +308,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'housekeeping.inspect': yes,
     'work_order.report': yes,
     'work_order.manage': yes,
+    'room_discrepancy.resolve': yes,
     'fx.enter': yes,
     'pos.post_to_room': yes,
     'pos.void_before_send': yes,
@@ -406,8 +413,14 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'housekeeping.clean': yes,
     'housekeeping.inspect': yes,
     'work_order.report': yes,
+    'room_check.do': yes,
   },
-  room_attendant: { 'room.status': yes, 'housekeeping.clean': yes, 'work_order.report': yes },
+  room_attendant: {
+    'room.status': yes,
+    'housekeeping.clean': yes,
+    'work_order.report': yes,
+    'room_check.do': yes,
+  },
   maintenance: {
     'room.out_of_order': yes,
     'work_order.report': yes,

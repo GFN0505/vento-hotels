@@ -1,4 +1,5 @@
 CREATE TYPE "public"."exception_command" AS ENUM('note', 'reviewed', 'reopened');--> statement-breakpoint
+ALTER TYPE "public"."notification_kind" ADD VALUE 'exception_asked';--> statement-breakpoint
 CREATE TABLE "exception_commands" (
 	"id" uuid PRIMARY KEY DEFAULT uuidv7() NOT NULL,
 	"organization_id" uuid NOT NULL,

@@ -39,6 +39,7 @@ export type ModulePath =
   | '/housekeeping'
   | '/my-rooms'
   | '/inspections'
+  | '/room-checks'
   | '/maintenance'
   | '/restaurant'
   | '/stores'
@@ -270,6 +271,19 @@ export const MODULES: readonly NavGroup[] = [
         needs: ['housekeeping.inspect'],
         stage: 2,
         about: 'Rooms your attendants finished, to pass or send back with notes, even offline.',
+      },
+      {
+        to: '/room-checks',
+        label: 'Room checks',
+        tagline: 'Walk a floor, mark each room',
+        icon: ClipboardCheck,
+        feature: 'housekeeping',
+        roles: ['housekeeping_supervisor', 'room_attendant'],
+        // Stage 2 brick 8: Occupied or Vacant for each room at the hotel's check times.
+        needs: ['room_check.do'],
+        stage: 2,
+        about:
+          'Walk your floor at the check times and mark each room occupied or vacant, even offline.',
       },
       {
         to: '/maintenance',

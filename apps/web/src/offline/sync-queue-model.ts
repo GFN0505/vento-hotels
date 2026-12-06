@@ -11,9 +11,14 @@ const KIND_NAMES: Record<string, string> = {
   'housekeeping.progress': 'My rooms',
   'housekeeping.inspect': 'Inspection',
   'workOrders.report': 'Fault report',
+  'roomChecks.submit': 'Room check',
 }
 
 export const kindName = (kind: string) => KIND_NAMES[kind] ?? 'Change'
+
+// When the change was made on the device: a room check carries its check time instead.
+export const savedAt = (item: Queued): string =>
+  'occurredAt' in item.input ? item.input.occurredAt : item.input.checkedAt
 
 export type SyncQueueView = {
   // The signed-in person's changes Vento didn't apply, oldest first.

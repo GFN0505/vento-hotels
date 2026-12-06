@@ -14,6 +14,9 @@ export const NOTIFICATION_KINDS = [
   'room_sent_back',
   // Brick 7 (work orders): a fault reported, to the people who work the maintenance board.
   'work_order_reported',
+  // Brick 8 (room checks): a difference found on a check, and a floor's check not done in time.
+  'room_discrepancy_found',
+  'room_check_late',
   // Brick 9 (quick turns and notes): the owner (or anyone) asked the hotel's GM about an exception.
   'exception_asked',
 ] as const
@@ -51,6 +54,22 @@ export const notificationSubjectSchema = z.discriminatedUnion('kind', [
     title: z.string(),
     urgent: z.boolean(),
     byName: z.string(),
+  }),
+  z.object({
+    kind: z.literal('room_discrepancy_found'),
+    discrepancyId: idSchema,
+    roomNumber: z.string(),
+    // skipper: shown vacant, found used; sleeper: shown occupied, found empty.
+    discrepancy: z.enum(['skipper', 'sleeper']),
+    // The check time, "10:00".
+    time: z.string(),
+    checkedByName: z.string(),
+  }),
+  z.object({
+    kind: z.literal('room_check_late'),
+    date: calendarDateSchema,
+    time: z.string(),
+    floor: z.number().int(),
   }),
   z.object({
     kind: z.literal('exception_asked'),
@@ -99,6 +118,18 @@ export const NOTIFICATION_RULES: Record<NotificationKind, NotificationRule> = {
   work_order_reported: {
     label: 'Fault reported',
     audience: { named: 'Maintenance and the GM (whoever works the maintenance board, not owners)' },
+    needsAction: true,
+    tone: 'am',
+  },
+  room_discrepancy_found: {
+    label: 'Room check found a difference',
+    audience: { roles: ['general_manager', 'owner'] },
+    needsAction: true,
+    tone: 'ro',
+  },
+  room_check_late: {
+    label: 'Room check not done',
+    audience: { roles: ['housekeeping_supervisor', 'general_manager'] },
     needsAction: true,
     tone: 'am',
   },

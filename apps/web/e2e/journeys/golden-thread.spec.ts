@@ -70,6 +70,14 @@ async function extended(rpc: Rpc, fields: Record<string, unknown>): Promise<bool
 // checks: arrivals that didn't come marked no-show, departures still in a room extended one night.
 // The checks' own screens are proven in night-audit.spec.ts; here they only make room for the run.
 async function clearTonight(rpc: Rpc, propertyId: string, gm: Rpc) {
+  // The seed's open room discrepancy (Stage 2 brick 8) holds the audit: the GM resolves it.
+  const open = await gm<{ items: { id: string }[] }>('roomChecks/discrepancies', { propertyId })
+  for (const item of open.items) {
+    await gm('roomChecks/resolve', {
+      id: item.id,
+      reason: "Guest's friend stayed; one night charged",
+    })
+  }
   const state = await rpc<NightAuditState>('nightAudit/state', { propertyId })
   const D = state.hotel.businessDate
   if (state.arrivals.length) {

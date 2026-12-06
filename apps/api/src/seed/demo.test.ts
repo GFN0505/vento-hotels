@@ -22,6 +22,7 @@ import type {
   MemberView,
   MyShift,
   NightAuditState,
+  OpenDiscrepancies,
   Page,
   Property,
   RateCalendar,
@@ -1460,5 +1461,30 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     ])
     expect(board.data.items[0]?.room?.occupancy).toBe('stayover')
     expect(board.data.items.find((i) => i.number === 'WO-0002')?.assignee?.name).toBe('Sani Bello')
+  })
+  it("leaves Blessing's 10:00 skipper in 406 open for Tunde, with check times at every hotel (stage-2-room-checks.md)", async () => {
+    const orgId = await orgIdOf()
+    await switchFeature(t.db, orgId, { feature: 'housekeeping', to: 'on', reason: 'Seed test' })
+    const times = await t.db.execute<{ times: string[] }>(sql`
+      select room_check_times as times from properties where organization_id = ${orgId}`)
+    expect(times.rows).toHaveLength(4)
+    expect(times.rows.every((r) => r.times.join() === '10:00,16:00,22:00')).toBe(true)
+    const tunde = await signInAs(`tunde@kora-${run}.example`)
+    const vi = await viOf(tunde)
+    const open = await t.rpc<OpenDiscrepancies>(tunde, 'roomChecks/discrepancies', {
+      propertyId: vi,
+    })
+    // 10:00 today (last night's 22:00 when the seed runs before 10:00).
+    expect(open.data.items.map((d) => [d.kind, d.roomNumber, d.canResolve])).toEqual([
+      ['skipper', '406', true],
+    ])
+    expect(open.data.items[0]?.words).toMatch(
+      /^Room 406 · shown vacant, found used at (10|22):00 \(attendant: Blessing Udo\)$/,
+    )
+    const room = await t.db.execute<{ status: string }>(sql`
+      select housekeeping_status as status from rooms where property_id = ${vi} and number = '406'`)
+    expect(room.rows[0]?.status).toBe('dirty')
+    const audit = await t.rpc<NightAuditState>(tunde, 'nightAudit/state', { propertyId: vi })
+    expect(audit.data.checks.find((c) => c.kind === 'room_discrepancies')?.tone).toBe('block')
   })
 })

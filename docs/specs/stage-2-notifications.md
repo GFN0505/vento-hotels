@@ -14,6 +14,8 @@ Approvals reach people through the bell, but nothing else does. Brick 7 needs ma
 | Night audit finished | GM and owner of that hotel | no | Night audit |
 | Night audit stopped (the day didn't balance, or the run failed after its retries) | GM and owner of that hotel | yes | Night audit (Resume) |
 | Room sent back (brick 4) | the attendant whose room it is | yes | My rooms, that room |
+| Room check found a difference (brick 8) | GM and owner of that hotel | yes | Leakage |
+| Room check not done 30 minutes after its time (brick 8, a sweep every 5 minutes) | housekeeping supervisors and GMs of that hotel | yes | Housekeeping |
 | Asked about an exception (brick 9) | the GM a note on the owner's report asks, never the staff named on the exception | yes | Leakage on that date, the exception's panel open |
 | Fault reported (brick 7) | whoever works the maintenance board at that hotel (maintenance and the GM by default, the group's overrides apply), not owners or group admins and not the person who reported it | yes | Work orders |
 

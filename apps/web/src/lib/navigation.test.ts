@@ -21,7 +21,12 @@ describe('navigation', () => {
 
   it('shows each role only the modules it uses', () => {
     expect(labels('waiter')).toEqual(['Restaurant & bar'])
-    expect(labels('room_attendant')).toEqual(['Tape chart', 'Housekeeping', 'My rooms'])
+    expect(labels('room_attendant')).toEqual([
+      'Tape chart',
+      'Housekeeping',
+      'My rooms',
+      'Room checks',
+    ])
     expect(labels('front_desk')).toEqual([
       'Reservations',
       'Tape chart',

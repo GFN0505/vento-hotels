@@ -13,6 +13,8 @@ export type NotificationLink =
   | { to: '/night-audit'; label: string }
   | { to: '/my-rooms'; search: { room: string }; label: string }
   | { to: '/maintenance'; label: string }
+  | { to: '/leakage'; label: string }
+  | { to: '/housekeeping'; label: string }
   | { to: '/leakage'; search: { date: string; exception: string }; label: string }
 
 export type NotificationWords = { title: string; detail: string; link: NotificationLink }
@@ -50,6 +52,18 @@ export function wordsFor(subject: NotificationSubject, hotelName: string): Notif
         detail: `${subject.number} · reported by ${subject.byName} · ${hotelName}`,
         link: { to: '/maintenance', label: 'Open work orders' },
       }
+    case 'room_discrepancy_found':
+      return {
+        title: `Room ${subject.roomNumber} · ${subject.discrepancy === 'skipper' ? 'shown vacant, found used' : 'shown occupied, found empty'} at ${subject.time}`,
+        detail: `Checked by ${subject.checkedByName} · ${hotelName}`,
+        link: { to: '/leakage', label: 'Resolve on Leakage' },
+      }
+    case 'room_check_late':
+      return {
+        title: `${subject.time} room check not done · floor ${subject.floor}`,
+        detail: hotelName,
+        link: { to: '/housekeeping', label: 'Open housekeeping' },
+      }
     case 'exception_asked':
       return {
         title: `${subject.byName} asked about ${subject.about}`,
@@ -80,6 +94,7 @@ export function alertTable(): { label: string; who: string }[] {
   const roleWords: Record<string, string> = {
     general_manager: 'GM',
     owner: 'owner',
+    housekeeping_supervisor: 'housekeeping supervisor',
   }
   const rows = Object.values(NOTIFICATION_RULES).map((rule) => ({
     label: rule.label,

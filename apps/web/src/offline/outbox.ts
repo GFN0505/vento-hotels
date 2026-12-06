@@ -3,9 +3,8 @@
 // in order when the connection is back. The server applies each once and decides the outcome. Only
 // the allow-list below can be queued (Mark clean / Mark dirty, brick 7; check-in of an arrival
 // already in a room, brick 8; payments, brick 10; the attendant's Start, Done and Do not disturb,
-// Stage 2 brick 3, an inspection's pass or fail, brick 4, and a fault reported with its photo, brick 7,
-// which always go through here, online
-// too); everything else is
+// Stage 2 brick 3, an inspection's pass or fail, brick 4, a fault reported with its photo, brick 7,
+// and a floor's room check, brick 8, which always go through here, online too); everything else is
 // disabled offline with its reason. A command is sent only by the person who made it, so a shared
 // device never sends Grace's change under Chiamaka's name.
 
@@ -21,6 +20,7 @@ import {
   orderShiftRooms,
   type ProgressInput,
   reportedWords,
+  sentWords,
   shiftGroup,
 } from '@vento/shared'
 import { useEffect, useSyncExternalStore } from 'react'
@@ -40,6 +40,7 @@ import {
   nextToSend,
   type PaymentCommand,
   type Queued,
+  type RoomCheckCommand,
   type RoomStatusCommand,
   retryItem,
   type ShiftCommand,
@@ -54,6 +55,7 @@ export type {
   InspectCommand,
   PaymentCommand,
   Queued,
+  RoomCheckCommand,
   RoomStatusCommand,
   ShiftCommand,
 }
@@ -65,6 +67,7 @@ export const OFFLINE_COMMANDS = [
   'housekeeping.progress',
   'housekeeping.inspect',
   'workOrders.report',
+  'roomChecks.submit',
 ] as const
 
 type Sender = (command: Command) => Promise<{ outcome: string; message: string | null }>
@@ -291,6 +294,12 @@ export function useOutboxRunner(memberId: string | undefined) {
           toast.success(reportedWords(made))
           return { outcome: 'applied', message: null }
         }
+        if (command.kind === 'roomChecks.submit') {
+          const sent = await api.roomChecks.submit(command.input)
+          // "Room check sent · 14 rooms · 1 difference": never which, nor what kind.
+          toast.success(sentWords(sent.rooms, sent.differences))
+          return { outcome: 'applied', message: null }
+        }
         if (command.kind === 'payments.take') {
           const taken = await api.payments.take(command.input)
           return { outcome: 'applied', message: taken.notes[0] ?? null }
@@ -304,6 +313,7 @@ export function useOutboxRunner(memberId: string | undefined) {
         void queryClient.invalidateQueries({ queryKey: orpc.frontDesk.key() })
         void queryClient.invalidateQueries({ queryKey: orpc.folios.key() })
         void queryClient.invalidateQueries({ queryKey: orpc.workOrders.key() })
+        void queryClient.invalidateQueries({ queryKey: orpc.roomChecks.key() })
       },
     )
   }, [memberId, queryClient])

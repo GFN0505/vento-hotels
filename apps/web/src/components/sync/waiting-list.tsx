@@ -3,7 +3,7 @@
 // by themselves.
 import { StatusBadge } from '@/components/ui/status-badge'
 import type { Queued } from '@/offline/outbox'
-import { kindName } from '@/offline/sync-queue-model'
+import { kindName, savedAt } from '@/offline/sync-queue-model'
 import { clock } from './sync-format'
 
 export function WaitingList({ items, sending }: { items: Queued[]; sending: boolean }) {
@@ -21,7 +21,7 @@ export function WaitingList({ items, sending }: { items: Queued[]; sending: bool
             key={item.input.idempotencyKey}
             className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 border-b border-border px-4 py-3 last:border-b-0"
           >
-            <span className="num text-sm text-text-2">{clock(item.input.occurredAt)}</span>
+            <span className="num text-sm text-text-2">{clock(savedAt(item))}</span>
             <span className="min-w-0">
               <span className="block break-words">{item.label}</span>
               <span className="block text-sm text-text-3">{kindName(item.kind)}</span>

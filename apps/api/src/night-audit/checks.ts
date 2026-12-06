@@ -9,6 +9,7 @@ import {
   dec,
   formatRateDate,
   NAME_TO_COME,
+  openDiscrepanciesWords,
   toAmount,
 } from '@vento/shared'
 import { and, asc, eq, inArray, isNull, lte, or, sql } from 'drizzle-orm'
@@ -22,6 +23,7 @@ import { rulesInForceFor, taxSetupFor } from '../finance/taxes.ts'
 import { endPenalties } from '../reservations/change/end.ts'
 import { type Loaded, versionOf } from '../reservations/change/load.ts'
 import type { BookingHotel } from '../reservations/context.ts'
+import { openAt, wordsOf } from '../room-checks/discrepancies.ts'
 import type { Access } from '../tenancy/access.ts'
 import type { Reader } from './context.ts'
 import { naira, shortDate } from './errors.ts'
@@ -292,14 +294,16 @@ export async function gatherChecks(
   hotel: BookingHotel,
   options: { firstAudit: boolean; now?: Date | undefined },
 ) {
-  const [departures, shifts, arrivals, approvalCount, paystack, taxes] = await Promise.all([
-    departuresDue(db, access, hotel),
-    shiftsOpen(db, access, hotel),
-    arrivalsDue(db, access, hotel, options.now),
-    approvalsWaiting(db, access, hotel),
-    paystackWaiting(db, access, hotel),
-    taxCheck(db, access, hotel, options.firstAudit),
-  ])
+  const [departures, shifts, arrivals, approvalCount, paystack, taxes, discrepancies] =
+    await Promise.all([
+      departuresDue(db, access, hotel),
+      shiftsOpen(db, access, hotel),
+      arrivalsDue(db, access, hotel, options.now),
+      approvalsWaiting(db, access, hotel),
+      paystackWaiting(db, access, hotel),
+      taxCheck(db, access, hotel, options.firstAudit),
+      openAt(db, { organizationId: access.organizationId, propertyId: hotel.id }),
+    ])
   const D = shortDate(hotel.businessDate)
   const others = shifts.filter((s) => s.memberId !== access.memberId)
   const own = shifts.find((s) => s.memberId === access.memberId)
@@ -325,6 +329,16 @@ export async function gatherChecks(
       step: 1,
       title: `${plural(others.length, 'cashier shift')} not closed`,
       detail: others.map((s) => `${s.drawerName} · ${s.memberName}`).join('; '),
+    })
+  }
+  // Stage 2 brick 8 (⚑ 9): an open room discrepancy holds Run until a GM resolves it on Leakage.
+  if (discrepancies.length) {
+    checks.push({
+      kind: 'room_discrepancies',
+      tone: 'block',
+      step: 1,
+      title: openDiscrepanciesWords(discrepancies.length),
+      detail: discrepancies.map((row) => wordsOf(row.d)).join('; '),
     })
   }
   if (taxes.blocks) {

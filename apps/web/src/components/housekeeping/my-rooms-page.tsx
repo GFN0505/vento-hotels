@@ -24,6 +24,7 @@ import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
 import { dismiss, useOutbox } from '@/offline/outbox'
 import { RefusedFaults } from '../maintenance/fault-mark'
+import { RoomCheckDue } from '../room-checks/due-banner'
 import { floorsWords } from './board-model'
 import {
   minutesSince,
@@ -72,6 +73,7 @@ export function MyRoomsPage(props: Props) {
       memberId={me.data?.member.id}
       sharedDevice={Boolean(me.data?.device)}
       canReport={me.can('work_order.report')}
+      canCheck={me.can('room_check.do')}
       {...props}
     />
   )
@@ -82,6 +84,7 @@ function HotelRooms({
   memberId,
   sharedDevice,
   canReport,
+  canCheck,
   room,
   onRoom,
 }: Props & {
@@ -89,6 +92,7 @@ function HotelRooms({
   memberId: string | undefined
   sharedDevice: boolean
   canReport: boolean
+  canCheck: boolean
 }) {
   const query = useQuery({
     ...orpc.housekeeping.myRooms.queryOptions({ input: { propertyId: hotel.id } }),
@@ -133,6 +137,7 @@ function HotelRooms({
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
       <ShiftHeader data={query.data} rooms={rooms} onEnd={() => setEnding(true)} />
+      {canCheck ? <RoomCheckDue propertyId={hotel.id} /> : null}
       <Refused memberId={memberId} />
       <RefusedFaults memberId={memberId} />
       {rooms.length === 0 ? (

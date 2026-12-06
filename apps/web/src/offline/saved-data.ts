@@ -52,6 +52,9 @@ const KEPT = new Set([
   // The supervisor's Inspections list (Stage 2 brick 4): room numbers, attendants and checklists,
   // no guest names, so pass and send back work through a power cut.
   'housekeeping.inspections',
+  // The room checks due (Stage 2 brick 8): floors and room numbers only, never what the system
+  // says, so a floor is checked through a power cut.
+  'roomChecks.due',
 ])
 
 // What survives a PIN lock on a shared device (decision 0029).

@@ -90,6 +90,9 @@ export const properties = pgTable(
     timeZone: text().notNull().default('Africa/Lagos'),
     checkInTime: time().notNull().default('14:00'),
     checkOutTime: time().notNull().default('12:00'),
+    // Room check times (Stage 2 brick 8, plan ⚑ 9): wall-clock HH:MM in the hotel's time zone,
+    // sorted, 1–6 of them (checked in the API and below).
+    roomCheckTimes: text().array().notNull().default(sql`'{10:00,16:00,22:00}'::text[]`),
     // Only night audit moves this forward (decision 0006).
     businessDate: calendarDate().notNull(),
     // Go-live: the business date closed by the first completed night audit (set by brick 13).
@@ -121,6 +124,7 @@ export const properties = pgTable(
       t.bookingPrefix,
     ),
     check('properties_booking_prefix_format', sql`${t.bookingPrefix} ~ '^[A-Z]{2,4}$'`),
+    check('properties_room_check_times', sql`cardinality(${t.roomCheckTimes}) between 1 and 6`),
     // Composite keys, so a hotel can't name another group's company or file.
     foreignKey({
       name: 'properties_entity_fk',
