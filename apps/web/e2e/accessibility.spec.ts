@@ -14,6 +14,7 @@ import {
   signUpOwnerWithGroup,
   switchToDarkMode,
 } from './support'
+import { addToOutbox, readOutbox, refusedCheckIn } from './sync-queue-support'
 
 // Each test seeds or signs up its own group, so they're independent: run as separate tests, CI's
 // shards spread this long file instead of giving it all to one shard.
@@ -606,6 +607,42 @@ for (const theme of ['light', 'dark'] as const) {
       await page.goto('/settings/housekeeping')
       await page.getByRole('button', { name: 'Edit Executive King checklists' }).click()
       await page.getByRole('dialog', { name: 'Executive King checklists' }).waitFor()
+      await expectAccessible(page)
+    })
+
+    test('the sync queue: empty, a change that needs you and the discard confirm have no accessibility problems', async ({
+      page,
+      context,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(`a11y-sync-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
+      await signIn(page, `grace@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/sync')
+      await page.getByText('Everything is synced').waitFor()
+      await expectAccessible(page)
+      // A mark made offline gives the member and hotel for a refused check-in on this device.
+      await page.goto('/housekeeping')
+      await page.getByRole('heading', { name: 'Floor 5' }).waitFor()
+      await context.setOffline(true)
+      await page.getByRole('button', { name: /^Room 1102, / }).click()
+      await page
+        .getByRole('dialog', { name: 'Room 1102' })
+        .getByRole('button', { name: 'Mark clean' })
+        .click()
+      const [mark] = (await readOutbox(page)) as {
+        memberId: string
+        input: { propertyId: string }
+      }[]
+      if (!mark) throw new Error('The mark should be waiting on the device.')
+      await addToOutbox(page, [refusedCheckIn(mark.memberId, mark.input.propertyId)])
+      await context.setOffline(false)
+      await page.goto('/sync')
+      await page.getByRole('listitem', { name: 'Daniel Mensah checked in to 502' }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: 'Discard…' }).click()
+      await page.getByRole('dialog', { name: /^Discard Daniel Mensah/ }).waitFor()
       await expectAccessible(page)
     })
 

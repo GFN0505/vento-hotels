@@ -156,8 +156,10 @@ function HotelBoard({
     }
     return map
   }, [outbox, hotel.id])
+  // Only the signed-in person's: someone else's change on a shared device stays theirs.
   const attention = outbox.filter(
     (item) =>
+      item.memberId === memberId &&
       item.kind === 'rooms.setStatus' &&
       item.state === 'attention' &&
       item.input.propertyId === hotel.id,

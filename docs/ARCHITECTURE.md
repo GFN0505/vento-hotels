@@ -200,7 +200,11 @@ apps/
       observability/         Sentry for the web app, loaded after first paint          (brick 17)
       offline/               connection state, saved data in IndexedDB, update prompt (brick 16); the outbox
                              (outbox.ts, its own IndexedDB database) with its first command, Mark clean /
-                             dirty (Stage 1 brick 7), check-in (brick 8) and payments.take (brick 10)
+                             dirty (Stage 1 brick 7), check-in (brick 8) and payments.take (brick 10);
+                             sync-queue-model.ts, what the sync queue shows for any command kind (Stage 2
+                             brick 5)
+      components/sync/       the sync queue page (/sync), its cards, the discard confirm and Open check-in
+                             (Stage 2 brick 5); components/shell/sync-chip.tsx is the top bar's entry
       components/front-desk/ the Front desk lists, the check-in sheet, the walk-in page, the registration
                              form and model shared by both, the ID photo (prepared on the device:
                              downscaled, no metadata), the registration on a reservation (Reveal, View
@@ -303,6 +307,7 @@ New modules from Stage 1 add their own folder in `apps/api/src/` (service, route
 - Each change offline becomes a **command** in an outbox with a client UUID v7 and an idempotency key, the device id and the time it happened.
 - When the connection returns, commands are sent in order through the same middleware chain as any request. The server stores the idempotency key, so a resent command is applied once.
 - Conflicts (room already taken, bill closed elsewhere) are resolved by the rules in the `offline-sync` skill and shown on the sync queue screen; nothing is silently dropped.
+- **Built (Stage 2 brick 5):** the sync queue (`/sync`, `components/sync/`), reached from the top bar's connection chip (with the signed-in person's count, amber when something needs them) and the offline banner's See what's waiting. It reads only the device's outbox, so it works offline and for every module. Each answered command keeps why it needs a person (`problem`: `kept` for a superseded answer, `refused`, `unsent` for a check-in dropped at sign-out); `offline/sync-queue-model.ts` turns any command kind into a card (kind name with a "Change" fallback, label, Vento's words) with its actions: OK for kept (already in history), Retry (back to waiting in place, same key) and Discard after a confirm for refused, Open check-in (the front desk's `?stay=` opens that arrival's sheet) for check-ins. Waiting commands and payments can't be discarded (`canDiscard`), and only the signed-in member's own can be cleared (`discardItem`). A shared device shows only the signed-in person's commands and counts the rest. "Last synced" is kept in the outbox database.
 - **Built (brick 10):** the outbox's third command, `payments.take`: cash (naira or foreign at the cached rate), POS (RRN) and transfer (reference, Not confirmed) on a cached folio, on the person's cached open shift. The payment ids and the key are the device's; the server re-checks everything under its locks with its own FX rate and business date, and a refusal (reference used, shift counted, folio settled) stays in the queue in its words. Submit count is blocked while this device's outbox holds payments for the shift.
 - Actions that need the server to be safe (a new booking that takes inventory, refunds, voids, moves, check-out, night audit) are blocked offline with a clear message.
 

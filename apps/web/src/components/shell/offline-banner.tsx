@@ -1,8 +1,10 @@
 // Shown under the top bar while Vento can't be reached (UX standard: offline state). Says what
 // still works and how old the data on screen is; it goes away by itself when the connection is back.
 // Mark clean and Mark dirty are kept on the device and sync when the connection is back (the
-// outbox); everything else needs a connection.
+// outbox); everything else needs a connection. See what's waiting opens the sync queue.
+import { Link } from '@tanstack/react-router'
 import { WifiOff } from 'lucide-react'
+import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
 import { useOutbox } from '@/offline/outbox'
 import { lastSavedAt } from '@/offline/saved-data'
@@ -18,7 +20,11 @@ function savedTime(at: number): string {
 
 export function OfflineBanner() {
   const online = useOnline()
-  const waiting = useOutbox().filter((item) => item.state === 'waiting').length
+  // This person's own: someone else's changes on a shared device sync when they sign in.
+  const memberId = useMe().data?.member.id
+  const waiting = useOutbox().filter(
+    (item) => item.state === 'waiting' && item.memberId === memberId,
+  ).length
   if (online) return null
   const at = lastSavedAt()
   return (
@@ -35,7 +41,10 @@ export function OfflineBanner() {
         Marking rooms clean or dirty, and Start, Done and Do not disturb on your rooms, still work
         and sync when you're back
         {waiting ? ` (${waiting === 1 ? '1 change' : `${waiting} changes`} will sync)` : ''}; other
-        changes need a connection. This clears by itself.
+        changes need a connection. This clears by itself.{' '}
+        <Link to="/sync" className="font-semibold underline underline-offset-2">
+          See what's waiting
+        </Link>
       </p>
     </div>
   )

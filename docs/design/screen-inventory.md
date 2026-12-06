@@ -26,7 +26,7 @@ Covered by round 4 of the design prompt (screens 24–29).
 | Global search results (beyond ⌘K) | pattern | 0 | |
 | Error pages: 404, no access, offline first load, session expired | designed #24 · **offline banner and offline reopen built (brick 16)** | 0 | Built: the app reopens offline with what was saved and an offline banner; 404 built earlier. A first visit with no connection still shows the browser's own page |
 | Mobile "More" menu per role | partial (global patterns) | 0 | |
-| Sync queue and conflict resolution | designed #36 | 0 | Needs a real screen: what failed, why, retry or discard |
+| Sync queue and conflict resolution | designed #36 · **built (Stage 2 brick 5)** | 0 | `/sync`, from the top bar's connection chip (count, amber when something needs you) and the offline banner's See what's waiting: Waiting to sync and Needs you figures, Needs you cards in Vento's words (Changed meanwhile → OK; refused → Retry, Discard…; check-in → Open check-in, Discard…), the discard confirm, Waiting to sync · nothing to do, others' changes counted on a shared device, loading, empty and offline states, phone. The design's server-side resolutions (give the online guest another room, post to a new folio, city ledger, use Grace's change) are post-go-live |
 
 ## 1. Reservations & front desk
 | Screen | Status | Stage | Notes |

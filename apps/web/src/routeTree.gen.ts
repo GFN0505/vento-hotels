@@ -29,6 +29,7 @@ import { Route as AppNightAuditRouteImport } from './routes/_app/night-audit'
 import { Route as AppRatesRouteImport } from './routes/_app/rates'
 import { Route as AppReservationsRouteImport } from './routes/_app/reservations'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
+import { Route as AppSyncRouteImport } from './routes/_app/sync'
 import { Route as AppTapeChartRouteImport } from './routes/_app/tape-chart'
 import { Route as AppWalkInRouteImport } from './routes/_app/walk-in'
 import { Route as JoinTokenRouteImport } from './routes/join.$token'
@@ -159,6 +160,11 @@ const AppReservationsRoute = AppReservationsRouteImport.update({
 const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSyncRoute = AppSyncRouteImport.update({
+  id: '/sync',
+  path: '/sync',
   getParentRoute: () => AppRoute,
 } as any)
 const AppTapeChartRoute = AppTapeChartRouteImport.update({
@@ -343,6 +349,7 @@ export interface FileRoutesByFullPath {
   '/rates': typeof AppRatesRouteWithChildren
   '/reservations': typeof AppReservationsRouteWithChildren
   '/settings': typeof AppSettingsRouteWithChildren
+  '/sync': typeof AppSyncRoute
   '/tape-chart': typeof AppTapeChartRoute
   '/walk-in': typeof AppWalkInRoute
   '/join/$token': typeof JoinTokenRoute
@@ -390,6 +397,7 @@ export interface FileRoutesByTo {
   '/leakage': typeof AppLeakageRoute
   '/my-rooms': typeof AppMyRoomsRoute
   '/night-audit': typeof AppNightAuditRoute
+  '/sync': typeof AppSyncRoute
   '/tape-chart': typeof AppTapeChartRoute
   '/walk-in': typeof AppWalkInRoute
   '/join/$token': typeof JoinTokenRoute
@@ -445,6 +453,7 @@ export interface FileRoutesById {
   '/_app/rates': typeof AppRatesRouteWithChildren
   '/_app/reservations': typeof AppReservationsRouteWithChildren
   '/_app/settings': typeof AppSettingsRouteWithChildren
+  '/_app/sync': typeof AppSyncRoute
   '/_app/tape-chart': typeof AppTapeChartRoute
   '/_app/walk-in': typeof AppWalkInRoute
   '/join/$token': typeof JoinTokenRoute
@@ -501,6 +510,7 @@ export interface FileRouteTypes {
     | '/rates'
     | '/reservations'
     | '/settings'
+    | '/sync'
     | '/tape-chart'
     | '/walk-in'
     | '/join/$token'
@@ -548,6 +558,7 @@ export interface FileRouteTypes {
     | '/leakage'
     | '/my-rooms'
     | '/night-audit'
+    | '/sync'
     | '/tape-chart'
     | '/walk-in'
     | '/join/$token'
@@ -602,6 +613,7 @@ export interface FileRouteTypes {
     | '/_app/rates'
     | '/_app/reservations'
     | '/_app/settings'
+    | '/_app/sync'
     | '/_app/tape-chart'
     | '/_app/walk-in'
     | '/join/$token'
@@ -788,6 +800,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/sync': {
+      id: '/_app/sync'
+      path: '/sync'
+      fullPath: '/sync'
+      preLoaderRoute: typeof AppSyncRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/tape-chart': {
@@ -1131,6 +1150,7 @@ interface AppRouteChildren {
   AppRatesRoute: typeof AppRatesRouteWithChildren
   AppReservationsRoute: typeof AppReservationsRouteWithChildren
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
+  AppSyncRoute: typeof AppSyncRoute
   AppTapeChartRoute: typeof AppTapeChartRoute
   AppWalkInRoute: typeof AppWalkInRoute
   AppIndexRoute: typeof AppIndexRoute
@@ -1152,6 +1172,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppRatesRoute: AppRatesRouteWithChildren,
   AppReservationsRoute: AppReservationsRouteWithChildren,
   AppSettingsRoute: AppSettingsRouteWithChildren,
+  AppSyncRoute: AppSyncRoute,
   AppTapeChartRoute: AppTapeChartRoute,
   AppWalkInRoute: AppWalkInRoute,
   AppIndexRoute: AppIndexRoute,
