@@ -85,6 +85,9 @@ import { listSetAside } from './matching/read-set-asides.ts'
 import { bringBack, setAsideLine, settlementOptions } from './matching/set-aside.ts'
 import { getMatchingSettings, updateMatchingSettings } from './matching/settings.ts'
 import { undoMatch, unmatch } from './matching/unmatch.ts'
+import { archiveMinibarItem, listMinibarItems, saveMinibarItem } from './minibar/items.ts'
+import { listLateCharges, resolveLateCharge } from './minibar/late-charges.ts'
+import { postMinibar } from './minibar/post.ts'
 import { extendAtAudit } from './night-audit/extend.ts'
 import { markNoShows } from './night-audit/no-shows.ts'
 import {
@@ -645,6 +648,26 @@ export const router = base.router({
     ),
     setTimes: inOrganization.roomChecks.setTimes.handler(({ context, input }) =>
       setCheckTimes(context.db, context.access, input),
+    ),
+  },
+  minibar: {
+    items: inOrganization.minibar.items.handler(({ context, input }) =>
+      listMinibarItems(context.db, context.access, input),
+    ),
+    saveItem: inOrganization.minibar.saveItem.handler(({ context, input }) =>
+      saveMinibarItem(context.db, context.access, input),
+    ),
+    archiveItem: inOrganization.minibar.archiveItem.handler(({ context, input }) =>
+      archiveMinibarItem(context.db, context.access, input),
+    ),
+    post: inOrganization.minibar.post.handler(({ context, input }) =>
+      postMinibar(context.db, context.access, input),
+    ),
+    lateCharges: inOrganization.minibar.lateCharges.handler(({ context, input }) =>
+      listLateCharges(context.db, context.access, input),
+    ),
+    resolveLateCharge: inOrganization.minibar.resolveLateCharge.handler(({ context, input }) =>
+      resolveLateCharge(context.db, context.access, input),
     ),
   },
   stays: {

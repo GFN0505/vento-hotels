@@ -260,7 +260,38 @@ test.describe
 
     test.fixme('5 · Calabash table 12 posts ₦33,075.00 to Folio A, not Folio B', () => {}) // stage 3
     test.fixme('6 · recipe deducts stock; low tilapia leads to a received PO', () => {}) // stage 5
-    test.fixme('7 · stayover clean, minibar ₦9,187.50 on Folio A, 503 OOO pushes ARI', () => {}) // stage 2
+    test('7 · minibar ₦7,500.00 all-in on Folio A, posted by Blessing from 502', async ({
+      browser,
+    }) => {
+      // Blessing's phone: + Coca-Cola, + Cashew nuts, Post (decision 0032: prices include taxes).
+      const blessing = await signedIn(browser, 'blessing', domain)
+      await blessing.goto('/my-rooms')
+      await blessing
+        .getByRole('list', { name: 'Rooms to clean, in order' })
+        .getByRole('button', { name: /^Room 502/ })
+        .click()
+      const card = blessing.getByRole('region', { name: 'Minibar used' })
+      await card.getByRole('button', { name: 'One more Coca-Cola' }).click()
+      await card.getByRole('button', { name: 'One more Cashew nuts' }).click()
+      await card.getByRole('button', { name: 'Post ₦7,500.00 to room 502' }).click()
+      await expect(blessing.getByText('Posted ₦7,500.00 to room 502')).toBeVisible()
+      await blessing.context().close()
+
+      // Folio A (routing sends only room nights to Acme), on the business date.
+      const a = await deskRpc<FolioPage>('folios/get', { stayId, letter: 'A' })
+      const minibar = a.postings.items.filter(
+        (p) => p.kind === 'charge' && p.chargeCode === 'minibar',
+      )
+      // One posting per item, each with its own taxes inside (newest first on the folio).
+      expect(minibar.map((p) => [p.description, p.gross, p.businessDate]).reverse()).toEqual([
+        ['Minibar · Coca-Cola × 1', '2500.00', D],
+        ['Minibar · Cashew nuts × 1', '5000.00', D],
+      ])
+      for (const p of minibar) expect(p.taxLines.length).toBeGreaterThan(0)
+      // ₦7,500.00 of extras against the ₦30,000.00 deposit.
+      expect(a.folios.find((f) => f.letter === 'A')?.balance).toBe('-22500.00')
+    })
+    test.fixme('7 · stayover clean of 502, 503 OOO from WO-0412 pushes ARI', () => {}) // ARI stage 4, stock stage 5
 
     test('8 · night audit posts one room charge per night to Folio B', async () => {
       test.setTimeout(240_000)
@@ -299,10 +330,10 @@ test.describe
       acmeOwedBefore = before.figures?.balance ?? ''
       expect(acmeOwedBefore).not.toBe('')
 
-      // Until POS (stage 3) and housekeeping (stage 2), the dinner and the minibar are posted by hand.
+      // Until POS (stage 3), the dinner is posted by hand; the minibar came from hop 7.
       await desk.goto(`/folio/${stayId}`)
       await expect(desk.getByRole('heading', { name: 'Daniel Mensah', level: 1 })).toBeVisible()
-      for (const price of ['33075', '9187.50']) {
+      for (const price of ['33075']) {
         await desk.getByRole('button', { name: 'Post charge' }).first().click()
         const post = desk.getByRole('dialog', { name: 'Post charge · Folio A' })
         await post.getByLabel('Price incl. taxes').fill(price)
@@ -315,12 +346,12 @@ test.describe
       await desk.getByRole('button', { name: 'Check out Daniel Mensah' }).click()
       const sheet = desk.getByRole('dialog', { name: /^Check out · Daniel Mensah/ })
       await expect(sheet.getByText('Every night is already posted.')).toBeVisible()
-      // Folio A: ₦42,262.50 of extras less the ₦30,000.00 deposit, paid on the POS terminal.
+      // Folio A: ₦40,575.00 of extras less the ₦30,000.00 deposit, paid on the POS terminal.
       await sheet.getByRole('button', { name: 'Take payment' }).click()
       const take = desk.getByRole('dialog', { name: 'Take payment · Folio A' })
       await take.getByRole('radio', { name: 'POS terminal' }).check()
       await take.getByLabel('RRN').fill('412038877482')
-      await take.getByRole('button', { name: 'Take ₦12,262.50 by POS' }).click()
+      await take.getByRole('button', { name: 'Take ₦10,575.00 by POS' }).click()
       await expect(
         sheet
           .getByRole('listitem')
@@ -362,6 +393,6 @@ test.describe
     test.fixme('9 · the check-out posts Acme’s ₦540,000.00 to the city ledger in the journal', () => {})
 
     test.fixme('10 · invoice ages; ₦2,260,000.00 transfer received oldest first, allocated', () => {}) // receipt stage 1 (brick 12, city-ledger.spec.ts), allocation stage 5
-    test.fixme('11 · ₦47,531.64 service charge in November’s pool and payroll run', () => {}) // stage 5
+    test.fixme('11 · ₦47,393.88 service charge in November’s pool and payroll run', () => {}) // stage 5
     test.fixme('12 · group home shows D: 71%, ADR ₦159,000, Acme in ageing', () => {}) // stage 6
   })

@@ -94,7 +94,8 @@ describe('sync queue', () => {
       state: 'waiting',
     }
     expect(savedAt(check)).toBe('2026-12-06T10:03:00.000Z')
-    expect(kindName('minibar.consume')).toBe('Change')
+    expect(kindName('minibar.post')).toBe('Minibar')
+    expect(kindName('lostFound.log')).toBe('Change')
   })
 
   it('offers OK for a change kept out by a later one, with no discard to confirm', () => {

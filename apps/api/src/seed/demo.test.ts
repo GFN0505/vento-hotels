@@ -18,8 +18,10 @@ import type {
   ImportJobView,
   ImportSources,
   InvoiceData,
+  LateCharges,
   MatchingSummary,
   MemberView,
+  MinibarList,
   MyShift,
   NightAuditState,
   OpenDiscrepancies,
@@ -1486,5 +1488,25 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     expect(room.rows[0]?.status).toBe('dirty')
     const audit = await t.rpc<NightAuditState>(tunde, 'nightAudit/state', { propertyId: vi })
     expect(audit.data.checks.find((c) => c.kind === 'room_discrepancies')?.tone).toBe('block')
+  })
+  it("prices Victoria Island's minibar all-in and leaves 808's late charge for the desk (stage-2-minibar.md)", async () => {
+    const orgId = await orgIdOf()
+    await switchFeature(t.db, orgId, { feature: 'housekeeping', to: 'on', reason: 'Seed test' })
+    const chiamaka = await signInAs(`chiamaka@kora-${run}.example`)
+    const vi = await viOf(chiamaka)
+    const grace = await signInAs(`grace@kora-${run}.example`)
+    const list = await t.rpc<MinibarList>(grace, 'minibar/items', { propertyId: vi })
+    expect(list.data.items.map((i) => [i.name, i.price, i.taxCategory])).toEqual([
+      ['Cashew nuts', '5000.00', 'food'],
+      ['Chapman can', '2500.00', 'beverage'],
+      ['Chivita juice', '3000.00', 'beverage'],
+      ['Coca-Cola', '2500.00', 'beverage'],
+      ['Roasted nuts', '2000.00', 'food'],
+      ['Water 75cl', '1000.00', 'beverage'],
+    ])
+    const late = await t.rpc<LateCharges>(chiamaka, 'minibar/lateCharges', { propertyId: vi })
+    expect(late.data.items.map((i) => [i.roomNumber, i.total, i.byName])).toEqual([
+      ['808', '4500.00', 'Blessing Udo'],
+    ])
   })
 })

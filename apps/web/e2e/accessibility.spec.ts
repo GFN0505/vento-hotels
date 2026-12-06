@@ -577,7 +577,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
-    test('housekeeping: My rooms, a room being cleaned with its checklist, Guest may still be in, End shift and the checklists editor have no accessibility problems', async ({
+    test('housekeeping: My rooms, a room being cleaned with its checklist, Guest may still be in, Minibar used, End shift, the checklists editor and a minibar item have no accessibility problems', async ({
       page,
     }, testInfo) => {
       test.setTimeout(150_000)
@@ -602,6 +602,15 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByRole('dialog', { name: /^Guest may still be in/ }).waitFor()
       await expectAccessible(page)
       await page.getByRole('button', { name: 'Not now' }).click()
+      // Brick 10: 405's Minibar used card with a count.
+      await page
+        .getByRole('list', { name: 'Rooms to clean, in order' })
+        .getByRole('button', { name: /^Room 405/ })
+        .click()
+      await page.getByRole('button', { name: 'One more Coca-Cola' }).click()
+      await page.getByRole('button', { name: 'Post ₦2,500.00 to room 405' }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: 'Back to my rooms' }).click()
       await page.getByRole('button', { name: 'End shift' }).click()
       await page.getByRole('dialog', { name: 'End shift' }).waitFor()
       await expectAccessible(page)
@@ -611,6 +620,11 @@ for (const theme of ['light', 'dark'] as const) {
       await page.goto('/settings/housekeeping')
       await page.getByRole('button', { name: 'Edit Executive King checklists' }).click()
       await page.getByRole('dialog', { name: 'Executive King checklists' }).waitFor()
+      await expectAccessible(page)
+      // Brick 10: the minibar price list's item dialog.
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: 'Edit Coca-Cola' }).click()
+      await page.getByRole('dialog', { name: 'Edit Coca-Cola' }).waitFor()
       await expectAccessible(page)
     })
 

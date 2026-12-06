@@ -222,6 +222,19 @@ export function describe(type: ExceptionType, row: EventRow): Out {
         ...(shortStay ? {} : { opens: 'room' as const }),
       }
     }
+    // Stage 2 brick 10: "Room 808 · Minibar · Ada Obi · posted by Blessing Udo", the amount not
+    // collected, who wrote it off and their note.
+    case 'late_charge_written_off':
+      return {
+        ...base,
+        title: join(
+          roomOf(a),
+          'Minibar written off',
+          str(a.guestName),
+          str(a.postedBy) && `posted by ${a.postedBy}`,
+        ),
+        amount: str(a.total),
+      }
     case 'credit_limit_exceeded':
       return {
         ...base,

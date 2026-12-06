@@ -179,4 +179,17 @@ describe('PERMISSION_GROUPS', () => {
     )
     expect(resolve.sort()).toEqual(['general_manager', 'group_admin', 'owner'])
   })
+
+  it('lets attendants, supervisors and GMs post minibar items, with no limit (⚑ 10, ⚑ 14)', () => {
+    const allowed = MEMBER_ROLES.filter((role) => defaultRule(role, 'minibar.post').allowed)
+    expect(allowed.sort()).toEqual([
+      'general_manager',
+      'group_admin',
+      'housekeeping_supervisor',
+      'owner',
+      'room_attendant',
+    ])
+    expect(defaultRule('room_attendant', 'minibar.post').limit).toBeNull()
+    expect(defaultRule('front_desk', 'minibar.post').allowed).toBe(false)
+  })
 })

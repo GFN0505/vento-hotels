@@ -4,9 +4,9 @@
 // the allow-list below can be queued (Mark clean / Mark dirty, brick 7; check-in of an arrival
 // already in a room, brick 8; payments, brick 10; the attendant's Start, Done and Do not disturb,
 // Stage 2 brick 3, an inspection's pass or fail, brick 4, a fault reported with its photo, brick 7,
-// and a floor's room check, brick 8, which always go through here, online too); everything else is
-// disabled offline with its reason. A command is sent only by the person who made it, so a shared
-// device never sends Grace's change under Chiamaka's name.
+// a floor's room check, brick 8, and a minibar posting, brick 10, which always go through here,
+// online too); everything else is disabled offline with its reason. A command is sent only by the
+// person who made it, so a shared device never sends Grace's change under Chiamaka's name.
 
 import { useQueryClient } from '@tanstack/react-query'
 import {
@@ -16,6 +16,7 @@ import {
   type Inspections,
   inspectionOf,
   type MyRooms,
+  minibarPostedWords,
   orderInspections,
   orderShiftRooms,
   type ProgressInput,
@@ -37,6 +38,7 @@ import {
   failureOf,
   forgetSealed,
   type InspectCommand,
+  type MinibarCommand,
   nextToSend,
   type PaymentCommand,
   type Queued,
@@ -53,6 +55,7 @@ export type {
   Command,
   FaultCommand,
   InspectCommand,
+  MinibarCommand,
   PaymentCommand,
   Queued,
   RoomCheckCommand,
@@ -68,6 +71,7 @@ export const OFFLINE_COMMANDS = [
   'housekeeping.inspect',
   'workOrders.report',
   'roomChecks.submit',
+  'minibar.post',
 ] as const
 
 type Sender = (command: Command) => Promise<{ outcome: string; message: string | null }>
@@ -300,6 +304,11 @@ export function useOutboxRunner(memberId: string | undefined) {
           toast.success(sentWords(sent.rooms, sent.differences))
           return { outcome: 'applied', message: null }
         }
+        if (command.kind === 'minibar.post') {
+          // "Posted ₦7,500.00 to room 502" (the server's total), or a late charge for the desk when the guest's folio is closed.
+          toast.success(minibarPostedWords(await api.minibar.post(command.input)))
+          return { outcome: 'applied', message: null }
+        }
         if (command.kind === 'payments.take') {
           const taken = await api.payments.take(command.input)
           return { outcome: 'applied', message: taken.notes[0] ?? null }
@@ -314,6 +323,7 @@ export function useOutboxRunner(memberId: string | undefined) {
         void queryClient.invalidateQueries({ queryKey: orpc.folios.key() })
         void queryClient.invalidateQueries({ queryKey: orpc.workOrders.key() })
         void queryClient.invalidateQueries({ queryKey: orpc.roomChecks.key() })
+        void queryClient.invalidateQueries({ queryKey: orpc.minibar.key() })
       },
     )
   }, [memberId, queryClient])
