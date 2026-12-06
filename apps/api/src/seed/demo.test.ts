@@ -44,6 +44,7 @@ import { organizations } from '../db/schema/auth.ts'
 import { switchFeature } from '../features/switches.ts'
 import { createTestApp } from '../test/harness.ts'
 import { LIVE_DAYS_AGO, seedDemo } from './demo.ts'
+import { weddingDay } from './reservations.ts'
 import { fixtureName, ZENITH_XLSX_MAPPING, zenithStatementXlsx } from './statements.ts'
 
 const url = process.env.TEST_DATABASE_URL
@@ -406,8 +407,8 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
         where i.property_id = ${vi} and rt.code = ${code} and i.date = ${date}`)
       return result.rows[0]?.booked ?? 0
     }
-    expect(await at('JRS', addDays(today, 15))).toBe(7)
-    expect(await at('JRS', addDays(today, 16))).toBe(8)
+    expect(await at('JRS', weddingDay(today))).toBe(7)
+    expect(await at('JRS', addDays(weddingDay(today), 1))).toBe(8)
     expect(await at('DLK', addDays(today, 16))).toBe(45)
 
     const [org] = await t.db

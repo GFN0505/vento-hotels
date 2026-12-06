@@ -3,7 +3,7 @@
 // the penalty, cancel with a waiver by a manager's PIN at the desk, a no-show whose waiver goes to
 // the GM's inbox and is approved from his browser, and Modify disabled offline. Desktop and phone.
 import { expect, type Locator, type Page, test } from '@playwright/test'
-import { seedDemoGroup, signIn } from './support'
+import { seedDemoGroup, signIn, weddingDay } from './support'
 
 const PASSWORD = 'Demo-pass-42!'
 
@@ -75,10 +75,10 @@ test('shows a room type sold out on a new night and keeps it from being picked',
   await open(page, 'Nkechi Ude')
   await page.getByRole('button', { name: /^Modify/ }).click()
   const dialog = page.getByRole('dialog', { name: /^Modify reservation · VI-/ })
-  // The Adeyemi–Nwosu wedding has every Junior Suite on D+16 (seed/reservations.ts).
+  // The Adeyemi–Nwosu wedding has every Junior Suite on its second night (seed/reservations.ts).
   const today = lagosToday()
-  await dialog.getByLabel('Arrive').fill(plusDays(today, 15))
-  await dialog.getByLabel('Leave').fill(plusDays(today, 17))
+  await dialog.getByLabel('Arrive').fill(weddingDay(today))
+  await dialog.getByLabel('Leave').fill(plusDays(weddingDay(today), 2))
   const suite = dialog.getByRole('option', { name: /^Junior Suite · Sold out/ })
   await expect(suite).toBeAttached()
   await expect(suite).toBeDisabled()
