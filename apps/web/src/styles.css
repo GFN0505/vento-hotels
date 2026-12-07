@@ -9,6 +9,8 @@
 /* The guest menu (brick 2b) has its own stylesheet; its classes stay out of the app's. */
 @source not "./guest-menu";
 @source not "../menu.html";
+/* The kitchen display (Stage 3 brick 3) has its own stylesheet, loaded with its page. */
+@source not "./components/kitchen";
 
 @custom-variant dark (&:where(.dark, .dark *));
 

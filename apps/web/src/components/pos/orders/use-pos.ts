@@ -88,14 +88,31 @@ export function usePosCommands(where: Where) {
         }),
       [put, propertyId],
     ),
+    // Returns the Send's key: an offline print names it (`print.ticket`, Stage 3 brick 3).
     send: useCallback(
-      (check: PosCheck, tableName: string, lines: number) =>
-        put({
+      async (check: PosCheck, tableName: string, lines: number) => {
+        const input = { ...stamp(propertyId), checkId: check.id }
+        await put({
           kind: 'pos.check.send',
-          input: { ...stamp(propertyId), checkId: check.id },
+          input,
           label: `Table ${tableName} · ${sendWords(lines)}`,
-        }),
+        })
+        return input.idempotencyKey
+      },
       [put, propertyId],
+    ),
+    // The tablet printed a Send's kitchen tickets itself, offline: queued after the Send.
+    printed: useCallback(
+      async (check: PosCheck, tableName: string, sendKey: string) => {
+        await enqueue({
+          kind: 'print.ticket',
+          input: { ...stamp(propertyId), checkId: check.id, sendKey },
+          memberId,
+          label: `Table ${tableName} · kitchen ticket`,
+        })
+        void flush()
+      },
+      [propertyId, memberId],
     ),
     remove: useCallback(
       (

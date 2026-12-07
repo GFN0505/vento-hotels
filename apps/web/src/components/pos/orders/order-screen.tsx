@@ -6,7 +6,9 @@
 // Check are two views of the same screen.
 import {
   clockOf,
+  type KitchenTicket,
   newId,
+  offlineTickets,
   type PosCheck,
   type PosCheckLine,
   type PosMenu,
@@ -18,8 +20,12 @@ import {
 import { ChevronLeft, Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { useProperty } from '@/components/shell/property-context'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/cn'
+import { useMe } from '@/lib/me'
+import { useOnline } from '@/offline/connection'
+import { OfflineTickets } from './offline-tickets'
 import { OptionsDialog } from './options-dialog'
 import {
   lineDetail,
@@ -56,6 +62,11 @@ export function OrderScreen({ floor, check, menu, commands, userName, onBack }: 
   const [seat, setSeat] = useState<number | null>(1)
   const [choosing, setChoosing] = useState<SoldItem>()
   const [view, setView] = useState<'menu' | 'check'>('menu')
+  // A Send with no connection: the tablet prints its tickets (Stage 3 brick 3).
+  const [offlineSend, setOfflineSend] = useState<{ sendKey: string; tickets: KitchenTicket[] }>()
+  const deviceName = useMe().data?.device?.name ?? null
+  const { scope } = useProperty()
+  const timeZone = scope?.kind === 'hotel' ? scope.hotel.timeZone : 'Africa/Lagos'
   const shown = find.trim()
     ? items.filter((item) => item.name.toLowerCase().includes(find.trim().toLowerCase()))
     : items.filter((item) => item.categoryId === category)
@@ -235,8 +246,30 @@ export function OrderScreen({ floor, check, menu, commands, userName, onBack }: 
           check={check}
           tableName={tableName}
           commands={commands}
+          onOfflineSend={(lines, sendKey) =>
+            setOfflineSend({
+              sendKey,
+              tickets: offlineTickets(lines, menu.stations, {
+                outlet: floor.outlet.name,
+                table: tableName,
+                covers: check.covers,
+                checkNumber: check.number || null,
+                server: check.serverName,
+                sentAt: new Date().toISOString(),
+                device: deviceName,
+              }),
+            })
+          }
         />
       </div>
+      {offlineSend ? (
+        <OfflineTickets
+          tickets={offlineSend.tickets}
+          timeZone={timeZone}
+          onPrinted={() => void commands.printed(check, tableName, offlineSend.sendKey)}
+          onClose={() => setOfflineSend(undefined)}
+        />
+      ) : null}
       {choosing ? (
         <OptionsDialog
           item={choosing}
@@ -260,13 +293,16 @@ function CheckPanel({
   check,
   tableName,
   commands,
+  onOfflineSend,
 }: {
   className?: string
   floor: ShownFloor
   check: PosCheck
   tableName: string
   commands: PosCommands
+  onOfflineSend: (lines: PosCheckLine[], sendKey: string) => void
 }) {
+  const online = useOnline()
   const [selected, setSelected] = useState<string>()
   const [removing, setRemoving] = useState<PosCheckLine>()
   const groups = lineGroups(check.lines)
@@ -354,8 +390,10 @@ function CheckPanel({
           size="xl"
           className="h-14 w-full"
           disabled={unsent === 0}
-          onClick={() => {
-            void commands.send(check, tableName, unsent)
+          onClick={async () => {
+            const lines = groups.unsent
+            const sendKey = await commands.send(check, tableName, unsent)
+            if (!online) onOfflineSend(lines, sendKey)
           }}
         >
           {unsent ? sendWords(unsent) : 'Nothing new to send'}

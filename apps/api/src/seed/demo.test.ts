@@ -223,14 +223,14 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     // Two people see every hotel (owner and finance); eleven more work at Victoria Island, Sade also
     // at Ikeja GRA, and Ifeoma at Ikeja GRA only. Ngozi's invite is for Abuja.
     expect(await byName(await signInAs(`adaeze@${options.emailDomain}`))).toEqual({
-      'Kora Victoria Island': { people: 13, devices: 5, rooms: 120, ratesSet: true, invites: 0 },
+      'Kora Victoria Island': { people: 13, devices: 6, rooms: 120, ratesSet: true, invites: 0 },
       'Kora Ikeja GRA': { people: 4, devices: 1, rooms: 86, ratesSet: true, invites: 0 },
       'Kora Abuja': { people: 2, devices: 0, rooms: 104, ratesSet: true, invites: 1 },
       'Kora Port Harcourt': { people: 2, devices: 0, rooms: 72, ratesSet: true, invites: 0 },
     })
     const frontDesk = await signInAs(`chiamaka@${options.emailDomain}`)
     expect(await byName(frontDesk)).toEqual({
-      'Kora Victoria Island': { people: 13, devices: 5, rooms: 120, ratesSet: true, invites: null },
+      'Kora Victoria Island': { people: 13, devices: 6, rooms: 120, ratesSet: true, invites: null },
     })
     const home = await t.rpc<HomeSummary>(frontDesk, 'organization/home', {})
     expect(home.data.members).toBeNull()
@@ -1593,7 +1593,7 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       ['Preparation', ['Extra pepper 0.00', 'No onions 0.00']],
     ])
   })
-  it('gives the POS tablets their outlets and no checks (stage-3-take-orders.md)', async () => {
+  it('gives the POS tablets their outlets (stage-3-take-orders.md)', async () => {
     const orgId = await orgIdOf()
     const rows = await t.db.execute<{ name: string; outlet: string | null }>(sql`
       select d.name, o.name as outlet from devices d left join pos_outlets o on o.id = d.home_outlet_id
@@ -1603,9 +1603,29 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       ['POS-VI-04', 'Calabash restaurant'],
       ['POS-VI-05', 'Pool bar'],
     ])
-    const checks = await t.db.execute<{ n: number }>(
-      sql`select count(*)::int as n from pos_checks where organization_id = ${orgId}`,
-    )
-    expect(checks.rows[0]?.n).toBe(0)
+  })
+  it('puts KDS-VI-01 at the pass with Calabash tables 7, 8 and 14 sent (stage-3-kitchen-display.md)', async () => {
+    const orgId = await orgIdOf()
+    const stations = await t.db.execute<{ name: string }>(sql`
+      select s.name from kitchen_display_stations k join devices d on d.id = k.device_id
+      join pos_stations s on s.id = k.station_id
+      where d.organization_id = ${orgId} and d.name = 'KDS-VI-01' and d.kind = 'kitchen_display'
+      order by s.name`)
+    expect(stations.rows.map((row) => row.name)).toEqual(['GRILL-1', 'KITCHEN-1'])
+    const tickets = await t.db.execute<{ tbl: string; station: string; offline: boolean }>(sql`
+      select tb.name as tbl, s.name as station, t.printed_offline as offline from pos_tickets t
+      join pos_checks c on c.id = t.check_id join pos_tables tb on tb.id = c.table_id
+      join pos_stations s on s.id = t.station_id
+      where t.organization_id = ${orgId} and t.bumped_at is null order by t.number`)
+    expect(
+      tickets.rows.map((row) => `${row.tbl} ${row.station}${row.offline ? ' offline' : ''}`),
+    ).toEqual([
+      '7 KITCHEN-1',
+      '7 BAR-2',
+      '8 KITCHEN-1',
+      '8 GRILL-1',
+      '14 GRILL-1 offline',
+      '14 BAR-2 offline',
+    ])
   })
 })

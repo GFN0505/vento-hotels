@@ -214,6 +214,8 @@ export const devices = pgTable(
     // A POS tablet's outlet (Stage 3 brick 2): it opens there. Must be an outlet of its hotel (the
     // service checks it; set with pos.setup on a personal sign-in).
     homeOutletId: uuid().references((): AnyPgColumn => posOutlets.id, { onDelete: 'restrict' }),
+    // A kitchen display prints each ticket as it arrives on its own printer (Stage 3 brick 3).
+    printsTickets: boolean().notNull().default(false),
     ...timestamps,
   },
   (t) => [

@@ -1,0 +1,335 @@
+/* The kitchen display (design #11 KDS). Its own stylesheet, loaded with the display's lazy chunk, so
+   none of it reaches the app's first page (apps/web/bundle-budget.json). Design tokens only. Sized
+   to be read from across the pass: type grows with the screen. */
+.kds {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 16px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+.kds-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.kds-top h1 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 700;
+}
+.kds-muted {
+  color: var(--text-2);
+}
+.kds-grow {
+  flex: 1;
+}
+.kds-clock {
+  font-size: 24px;
+  font-weight: 700;
+}
+.kds-legend {
+  display: none;
+  gap: 14px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.kds-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.kds-legend i {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-3);
+}
+.kds-legend i[data-age="amber"] {
+  background: var(--am-dot);
+}
+.kds-legend i[data-age="rose"] {
+  background: var(--ro-dot);
+}
+.kds-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.kds-switch input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--pri);
+}
+.kds-banner {
+  margin: 0;
+  padding: 10px 16px;
+  background: var(--am-bg);
+  color: var(--am);
+  font-weight: 600;
+}
+.kds-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.kds-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.kds-grid {
+  list-style: none;
+  margin: 0;
+  padding: 16px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+  align-content: start;
+}
+/* Wide screens: the header and All day stay put; the tickets scroll on their own. Phones stack and
+   scroll as one page. */
+@media (min-width: 1024px) {
+  .kds {
+    height: 100dvh;
+  }
+  .kds-legend {
+    display: inline-flex;
+  }
+  .kds-body {
+    grid-template-columns: minmax(0, 1fr) 260px;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .kds-grid,
+  .kds-side {
+    overflow-y: auto;
+    min-height: 0;
+  }
+}
+.kds-ticket {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  overflow: hidden;
+}
+.kds-ticket[data-new] {
+  outline: 3px solid var(--pri);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .kds-ticket[data-new] {
+    animation: kds-arrive 0.4s ease-out;
+  }
+}
+@keyframes kds-arrive {
+  from {
+    transform: translateY(-6px);
+    opacity: 0.4;
+  }
+}
+.kds-chip {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--pri-soft);
+  color: var(--pri-ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+.kds-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--surface-3);
+}
+.kds-head[data-age="amber"] {
+  background: var(--am-bg);
+}
+.kds-head[data-age="rose"] {
+  background: var(--ro-bg);
+}
+.kds-head h2 {
+  margin: 0;
+  font-size: clamp(22px, 1.6vw, 30px);
+  line-height: 1.2;
+}
+.kds-head small {
+  display: block;
+  font-size: 14px;
+  color: var(--text-2);
+}
+.kds-when {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.kds-timer {
+  font-size: clamp(22px, 1.6vw, 30px);
+  line-height: 1.2;
+  font-weight: 700;
+}
+.kds-over {
+  font-size: 13px;
+  font-weight: 700;
+}
+.kds-head[data-age="amber"] .kds-timer,
+.kds-head[data-age="amber"] .kds-over {
+  color: var(--am);
+}
+.kds-head[data-age="rose"] .kds-timer,
+.kds-head[data-age="rose"] .kds-over {
+  color: var(--ro);
+}
+.kds-print {
+  min-height: 36px;
+  min-width: 44px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.kds-badge {
+  align-self: flex-start;
+  margin: 8px 12px 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bl-bg);
+  color: var(--bl);
+  font-size: 13px;
+  font-weight: 600;
+}
+.kds-lines {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+  flex: 1;
+}
+.kds-lines li {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: clamp(18px, 1.35vw, 26px);
+  line-height: 1.3;
+  font-weight: 600;
+}
+.kds-lines li:last-child {
+  border-bottom: 0;
+}
+.kds-qty {
+  font-size: 1.15em;
+  font-weight: 800;
+}
+.kds-lines small {
+  display: block;
+  padding-left: 16px;
+  font-size: clamp(16px, 1.15vw, 22px);
+  line-height: 1.3;
+  font-weight: 600;
+  color: var(--text);
+}
+.kds-lines .kds-note {
+  color: var(--ro);
+  font-size: max(18px, 1.15vw);
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.kds-bump {
+  min-height: 56px;
+  margin: 10px 12px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--text);
+  background: var(--text);
+  color: var(--surface);
+  font: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.kds-bump:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.kds-side {
+  display: none;
+  border-left: 1px solid var(--border);
+  padding: 16px;
+  background: var(--surface);
+}
+@media (min-width: 1024px) {
+  .kds-side {
+    display: block;
+  }
+}
+.kds-side h2 {
+  margin: 0 0 10px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-2);
+}
+.kds-side ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 17px;
+}
+.kds-side li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.kds-empty,
+.kds-card {
+  margin: 48px auto;
+  max-width: 460px;
+  padding: 0 16px;
+  text-align: center;
+}
+.kds-card h1 {
+  font-size: 22px;
+  line-height: 30px;
+  margin: 0 0 8px;
+}
+.kds-card p {
+  color: var(--text-2);
+  margin: 0 0 16px;
+}
+.kds-card a {
+  color: var(--pri-ink);
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.kds :focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}

@@ -38,7 +38,7 @@
 3. **Send to kitchen (19:07).**
    - *Does:* taps **Send 8 to kitchen** (one line per tap: Jollof twice, Star lager three times).
    - *Sees:* lines turn "Sent 19:07". The kitchen display shows the ticket "Table 4 · Emeka · 3 covers" with a timer; KITCHEN-1 prints the 80mm ticket and GRILL-1 prints the Suya platter. Star lager goes to the bar station and prints at BAR-2.
-   - *Behind the scenes:* each line `new → sent`, the check stays `open`; one ticket per station with new lines, numbered per hotel (built in Stage 3 brick 2). The kitchen display and the print, queued as a `print.ticket` audit command, are brick 3.
+   - *Behind the scenes:* each line `new → sent`, the check stays `open`; one ticket per station with new lines, numbered per hotel (built in Stage 3 brick 2). Built in brick 3 (plan ⚑ 3): KDS-VI-01 at the pass shows KITCHEN-1 and GRILL-1 tickets within 2 seconds and prints them as they arrive on its own printer; BAR-2's ticket prints at the Pool bar's display. Each print is audited; the physical printers stay a manual check.
 
 4. **Void after send needs Femi (19:10).**
    - *Does:* one diner changes his mind about the Asun. Emeka taps it, **Void**. The dialog asks for a reason and, because the ticket was sent, a manager PIN. Femi walks over, picks "Guest changed order", adds "Kitchen had not started", enters his PIN.
@@ -69,7 +69,7 @@
    - *Sees:* on every tablet, the offline banner "Offline — changes will sync when you're back online" and a sync count.
    - *Behind the scenes, and what the offline-sync skill allows:*
      - Open checks, add items, covers, remove items not sent, Send: allowed, queued in the IndexedDB outbox (built in Stage 3 brick 2: sent lines say "Sent 20:34 · saved on this device" until they sync). Split and merge: brick 5.
-     - **Send tickets:** allowed "to a local printer if reachable". If the kitchen printer is on the local network and the router is on the generator or a UPS, the ticket prints from local data. The kitchen display, which gets tickets through the server, does **not** update while the internet is down. If the printer is not reachable, Emeka sees "Kitchen printer not reachable. Ticket saved — take it to the kitchen" and the ticket on screen to read or hand-write.
+     - **Send tickets (built in brick 3, plan ⚑ 3):** the tablet prints the tickets on its own printer from local data and shows them on screen ("Kitchen printer not reachable. Ticket saved. Take it to the kitchen." if nothing came out); each print is a `print.ticket` command in the outbox. The kitchen display, which gets tickets through the server, does **not** update while the internet is down; once the tablet syncs, the tickets show there as "Printed offline".
      - **Cash and POS-terminal payments** with the terminal reference: allowed.
      - **Bank transfer payments:** not on the offline allow-list, so **Transfer** is disabled with "Needs a connection to record". (See Open questions.)
      - Voids and comps: allowed if the member has the permission, reason still required; Femi's PIN is checked against the cache.
@@ -137,7 +137,7 @@
 ## Becomes tests
 `apps/web/e2e/journeys/waiter-dinner-service.spec.ts`, on the demo seed:
 - PIN sign-in on the Calabash tablet; table map renders; check created with a client id.
-- Send creates kitchen, grill and bar tickets per station (KITCHEN-1, GRILL-1, BAR-2); kitchen display shows table 4 with a timer.
+- Send creates kitchen, grill and bar tickets per station (KITCHEN-1, GRILL-1, BAR-2); kitchen display shows table 4 with a timer; prints are `print.ticket` commands and audit events (the printers themselves are a manual check).
 - Void after send is refused for a waiter; with Femi's PIN and a reason it succeeds; audit event has both members; exception "POS void after send" exists.
 - Split by seat gives two bills with separate tax lines whose totals sum to the unsplit total.
 - Transfer and POS terminal payments require a reference; both appear in the matching queue.

@@ -73,7 +73,7 @@ test.describe('desktop', () => {
     await enterPin(page, '1586')
     await expect(page).toHaveURL(/\/pos/)
     await expect(page.getByRole('heading', { name: 'Tables' })).toBeVisible()
-    await expect(page.getByText('Free 16')).toBeVisible()
+    await expect(page.getByText('Free 13')).toBeVisible()
 
     // Table 4: 3 covers, the order by seat.
     await page.getByRole('button', { name: 'Table 4 Free · 4' }).click()
@@ -194,6 +194,11 @@ test.describe('phone', () => {
     await page.getByRole('button', { name: 'Check · 2' }).click()
     await expect(check(page).getByText('₦10,000.00')).toBeVisible()
     await check(page).getByRole('button', { name: 'Send 2 to kitchen' }).click()
+    // Offline, the tablet prints the tickets itself and shows them (kitchen display, brick 3).
+    await page
+      .getByRole('dialog', { name: 'Kitchen tickets printed here' })
+      .getByRole('button', { name: 'Done' })
+      .click()
     await expect(check(page).getByText(/^Sent \d\d:\d\d · saved on this device$/)).toBeVisible()
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
