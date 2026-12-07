@@ -1,5 +1,5 @@
 {
-  "id": "e10b2cf3-789c-4ff4-b1d0-35eedc75c462",
+  "id": "7169a502-66a6-4d6d-a7a2-d69e183741ec",
   "prevId": "3cf2c9b1-4bc3-469a-b6da-861ac1ba00b0",
   "version": "7",
   "dialect": "postgresql",
@@ -14532,11 +14532,6 @@
           "name": "power_log_days_one_per_date",
           "nullsNotDistinct": false,
           "columns": ["property_id", "business_date"]
-        },
-        "power_log_days_key_unique": {
-          "name": "power_log_days_key_unique",
-          "nullsNotDistinct": false,
-          "columns": ["organization_id", "idempotency_key"]
         }
       },
       "policies": {},
@@ -14554,6 +14549,130 @@
           "value": "\"power_log_days\".\"currency\" = 'NGN'"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.power_log_saves": {
+      "name": "power_log_saves",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "business_date": {
+          "name": "business_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "request_hash": {
+          "name": "request_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "outcome": {
+          "name": "outcome",
+          "type": "power_log_outcome",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "message": {
+          "name": "message",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "power_log_saves_property_id_business_date_index": {
+          "name": "power_log_saves_property_id_business_date_index",
+          "columns": [
+            {
+              "expression": "property_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "business_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "power_log_saves_organization_id_organizations_id_fk": {
+          "name": "power_log_saves_organization_id_organizations_id_fk",
+          "tableFrom": "power_log_saves",
+          "tableTo": "organizations",
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "power_log_saves_property_fk": {
+          "name": "power_log_saves_property_fk",
+          "tableFrom": "power_log_saves",
+          "tableTo": "properties",
+          "columnsFrom": ["organization_id", "property_id"],
+          "columnsTo": ["organization_id", "id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "power_log_saves_key_unique": {
+          "name": "power_log_saves_key_unique",
+          "nullsNotDistinct": false,
+          "columns": ["organization_id", "idempotency_key"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.power_targets": {
@@ -21027,6 +21146,11 @@
       "name": "payment_provider_mode",
       "schema": "public",
       "values": ["live", "test"]
+    },
+    "public.power_log_outcome": {
+      "name": "power_log_outcome",
+      "schema": "public",
+      "values": ["applied", "superseded"]
     },
     "public.cancellation_kind": {
       "name": "cancellation_kind",

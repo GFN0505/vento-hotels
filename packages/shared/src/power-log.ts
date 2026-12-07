@@ -19,6 +19,10 @@ export const POWER_SUPPLIER_MAX = 80
 export const POWER_NOTE_MAX = 200
 export const POWER_PRICE_MAX = '100000'
 export const POWER_TARGET_MAX = '10000000'
+export const POWER_REASON_MIN = 3
+
+// The fields whose change on a closed day needs a reason (they move its cost per occupied room).
+export const POWER_CLOSED_FIELDS = ['dieselUsed', 'dieselAdded', 'pricePerLitre', 'dip'] as const
 
 export const POWER_SAVED_OFFLINE =
   'Saved on this phone. It will be sent when the connection is back.'
@@ -70,8 +74,16 @@ export const savePowerLogInputSchema = z
     // The tank level measured at the end of the day (litres), optional.
     dip: litres.optional(),
     note: z.string().trim().max(POWER_NOTE_MAX).optional(),
-    // When it was saved, by the device's clock: the latest write per date wins.
-    occurredAt: z.iso.datetime(),
+    // Changing diesel used, added, its price or the dip of a day night audit has closed.
+    reason: z
+      .string()
+      .trim()
+      .min(POWER_REASON_MIN, 'Say why the closed day changes.')
+      .max(POWER_NOTE_MAX, `Use ${POWER_NOTE_MAX} characters or fewer.`)
+      .optional(),
+    // Only from the phone's outbox: when it was saved there (kept to at most the arrival time). An
+    // online save is timed by the server when it arrives. The latest write per date wins.
+    occurredAt: z.iso.datetime().optional(),
   })
   .superRefine((input, ctx) => {
     const added = String(input.dieselAdded)
@@ -150,6 +162,8 @@ export const powerLogDaySchema = z.object({
   note: z.string().nullable(),
   // Diesel used × the price in force; null with no delivery yet.
   cost: z.string().nullable(),
+  // Night audit has closed the date: changing its diesel needs a reason.
+  closed: z.boolean(),
   // From night audit's day close; null before it.
   occupied: z.number().int().nullable(),
   perRoom: z.string().nullable(),
@@ -243,7 +257,8 @@ export function averageHours(values: readonly string[]): string | null {
 // it holds at the average daily use (whole days, rounded down).
 export function tankLevel(dip: string | null, capacity: number, averageUse: string | null) {
   if (dip === null || capacity <= 0) return { percent: null, daysLeft: null }
-  const percent = dec(dip).div(capacity).mul(100).toDecimalPlaces(0).toNumber()
+  // A dip logged before a generator was archived can read above what is left: never over 100%.
+  const percent = Math.min(100, dec(dip).div(capacity).mul(100).toDecimalPlaces(0).toNumber())
   const daysLeft =
     averageUse !== null && dec(averageUse).greaterThan(0)
       ? dec(dip).div(averageUse).floor().toNumber()

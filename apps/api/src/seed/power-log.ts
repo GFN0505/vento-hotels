@@ -29,7 +29,7 @@ const WEEK: readonly [string, string, string, string, string][] = [
 
 export const POWER_LOG_TRY_IT = [
   "Power and diesel: as Sani Bello (password), Maintenance › Assets & power shows Victoria Island's week: diesel at ₦1,150.00 per litre, 5,600 L used over 7 days, the tank at 62% (about 23 days), the 4,000 L delivery from Total Energies depot, Apapa, and yesterday's cost per occupied room from last night's audit. Log today's readings opens with today's figures: change Diesel used and Save; on a phone with no connection it says \"Saved on this phone\" and syncs when you're back",
-  'Power target: as Tunde Bello (password), Maintenance › Assets & power, Change target on the first tile (₦11,000.00 per occupied room): days above it show in amber. Generators at the bottom: add, rename, change the tank or archive',
+  "Power target: as Tunde Bello (password), Maintenance › Assets & power, Change target on the first tile (₦11,000.00 per occupied room): days above it show in amber. Edit yesterday's row (night audit closed it) and change Diesel used: it asks for a reason, and the change shows on the owner's report and Leakage as Power log changed after night audit. Generators at the bottom: add, rename, change the tank or archive",
 ]
 
 export async function seedPowerLog(

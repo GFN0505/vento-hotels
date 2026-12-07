@@ -57,6 +57,8 @@ describe('power log maths (spec: stage-2-power-log.md)', () => {
     expect(tankLevel(null, 30000, '800')).toEqual({ percent: null, daysLeft: null })
     expect(tankLevel('18600', 0, '800')).toEqual({ percent: null, daysLeft: null })
     expect(tankLevel('18600', 30000, null)).toEqual({ percent: 62, daysLeft: null })
+    // A dip logged before a generator was archived never reads over 100%.
+    expect(tankLevel('18600', 15000, '800')).toEqual({ percent: 100, daysLeft: 23 })
   })
 
   it('takes the business date and 6 days back, never a future date', () => {
@@ -83,6 +85,15 @@ describe('savePowerLogInputSchema', () => {
       savePowerLogInputSchema.safeParse({ ...base, dieselAdded: '4000', pricePerLitre: '1150' })
         .success,
     ).toBe(true)
+  })
+
+  it('takes the device time only when sent, and a reason of 3 characters or more', () => {
+    const { occurredAt: _, ...online } = base
+    expect(savePowerLogInputSchema.parse(online).occurredAt).toBeUndefined()
+    expect(savePowerLogInputSchema.safeParse({ ...base, reason: 'ok' }).success).toBe(false)
+    expect(savePowerLogInputSchema.safeParse({ ...base, reason: 'Meter misread' }).success).toBe(
+      true,
+    )
   })
 
   it('refuses negative numbers, more than 24 grid hours and two decimals', () => {

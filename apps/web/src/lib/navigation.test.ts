@@ -9,6 +9,17 @@ const labels = (
 ) => visibleGroups(role, has, can).flatMap((group) => group.entries.map((entry) => entry.label))
 
 describe('navigation', () => {
+  it('sends a role with the power log but not the board to Assets & power', () => {
+    const maintenance = (can: (permission: string) => boolean) =>
+      visibleGroups('viewer', allOn, can)
+        .flatMap((group) => group.entries)
+        .find((entry) => entry.label === 'Maintenance')?.to
+    expect(maintenance((p) => p === 'power_log.view')).toBe('/maintenance/power')
+    expect(maintenance((p) => p === 'power_log.view' || p === 'work_order.manage')).toBe(
+      '/maintenance',
+    )
+  })
+
   it('shows owners every module, grouped as in the design', () => {
     expect(labels('owner')).toHaveLength(ALL_MODULES.length)
     expect(visibleGroups('owner', allOn).map((g) => g.label)).toEqual([

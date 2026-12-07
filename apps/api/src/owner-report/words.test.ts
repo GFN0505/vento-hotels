@@ -18,6 +18,23 @@ const row = (action: string, after: Record<string, unknown>, extra: Partial<Even
   }) satisfies EventRow
 
 describe('exception words', () => {
+  it('reads a power log changed after night audit as the change, who and why', () => {
+    const changed = row(
+      'power_log.changed',
+      {
+        exception: 'power_log_changed_after_audit',
+        words: 'Power log 19 Nov changed after night audit · diesel used 840 → 880 L',
+      },
+      { actorName: 'Sani Bello', reason: 'Meter misread at handover' },
+    )
+    expect(typeOf(changed)).toBe('power_log_changed_after_audit')
+    expect(words('power_log_changed_after_audit', changed)).toMatchObject({
+      title: 'Power log 19 Nov changed after night audit · diesel used 840 → 880 L',
+      by: 'Sani Bello',
+      reason: 'Meter misread at handover',
+      amount: null,
+    })
+  })
   it('reads a written-off late charge as facts: room, minibar, guest, poster, amount, note', () => {
     const off = row(
       'late_charge.resolved',

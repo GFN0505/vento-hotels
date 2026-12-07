@@ -78,6 +78,27 @@ test.describe('desktop', () => {
     await target.getByRole('button', { name: 'Save' }).click()
     await expect(tunde.getByText('Target ₦5,000.00 per occupied room')).toBeVisible()
     await expect(tunde.getByText('Target ₦5,000.00', { exact: true })).toBeVisible()
+
+    // A role with the power log but not the board: the menu and /maintenance open Assets & power.
+    await page.context().clearCookies()
+    await signedIn(page, 'adaeze', domain)
+    const off = await page.request.post('/rpc/permissions/set', {
+      data: {
+        json: {
+          role: 'general_manager',
+          permission: 'work_order.manage',
+          allowed: false,
+          reason: 'Maintenance runs the board here',
+        },
+      },
+    })
+    expect(off.ok()).toBe(true)
+    await tunde.goto('/maintenance')
+    await expect(tunde).toHaveURL(/\/maintenance\/power$/)
+    await expect(tunde.getByRole('heading', { name: 'Assets & power', level: 1 })).toBeVisible()
+    await expect(
+      tunde.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Maintenance' }),
+    ).toHaveAttribute('href', '/maintenance/power')
     await context.close()
   })
 })

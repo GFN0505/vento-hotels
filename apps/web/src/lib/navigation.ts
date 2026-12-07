@@ -43,6 +43,7 @@ export type ModulePath =
   | '/room-checks'
   | '/lost-and-found'
   | '/maintenance'
+  | '/maintenance/power'
   | '/restaurant'
   | '/stores'
   | '/finance'
@@ -61,6 +62,8 @@ export type ModuleEntry = {
   roles: readonly MemberRole[]
   // Once built: visible to anyone whose role has ANY of these permissions (instead of `roles`).
   needs?: readonly Permission[]
+  // Where the link goes for someone without `unless` (e.g. a power-log-only role's Maintenance).
+  landing?: { to: ModulePath; unless: Permission }
   // Release-plan stage that builds it (docs/PRODUCT.md), shown until it ships.
   stage: number
   // One line on what it's for, shown on the page until it ships.
@@ -308,6 +311,8 @@ export const MODULES: readonly NavGroup[] = [
         roles: ['general_manager', 'maintenance'],
         // Stage 2 brick 7: the work orders board; brick 12: Assets & power (the power log).
         needs: ['work_order.manage', 'power_log.manage', 'power_log.view'],
+        // Without the board, the link opens Assets & power.
+        landing: { to: '/maintenance/power', unless: 'work_order.manage' },
         stage: 2,
         about: 'Work orders, out-of-order rooms, and the power and diesel log.',
       },
@@ -416,6 +421,12 @@ export function visibleGroups(
 ): NavGroup[] {
   return MODULES.map((group) => ({
     ...group,
-    entries: group.entries.filter((entry) => has(entry.feature) && roleSees(role, entry, can)),
+    entries: group.entries
+      .filter((entry) => has(entry.feature) && roleSees(role, entry, can))
+      .map((entry) =>
+        entry.landing && can && !can(entry.landing.unless)
+          ? { ...entry, to: entry.landing.to }
+          : entry,
+      ),
   })).filter((group) => group.entries.length > 0)
 }

@@ -3,6 +3,7 @@
 // "6 open · 2 urgent · 2 rooms out of order". Refreshes every 5 seconds. On a phone the columns
 // become a status chip row. A card opens its side panel; New work order reports a fault anywhere.
 import { useQuery } from '@tanstack/react-query'
+import { Navigate } from '@tanstack/react-router'
 import {
   formatRateDate,
   type Property,
@@ -59,6 +60,10 @@ export function MaintenanceBoardPage(props: Props) {
   useScopedTitle('Work orders')
   if (me.isPending || !scope) return <BoardSkeleton />
   if (!me.can('work_order.manage')) {
+    // A power-log-only role lands on its tab.
+    if (me.can('power_log.view') || me.can('power_log.manage')) {
+      return <Navigate to="/maintenance/power" replace />
+    }
     return <NoAccess what="the work orders board" ask="Ask your GM if you need it." />
   }
   if (scope.kind === 'all') {

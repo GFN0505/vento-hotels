@@ -8,10 +8,12 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   addDays,
   dec,
+  formatQuantity,
   formatRateDate,
   HOURS_PER_DAY,
   newId,
   POWER_NOTE_MAX,
+  POWER_REASON_MIN,
   POWER_SAVED_OFFLINE,
   POWER_SUPPLIER_MAX,
   type PowerLog,
@@ -44,6 +46,7 @@ type Values = {
   supplier: string
   dip: string
   note: string
+  reason: string
 }
 
 // "11.0" → "11", "840.0" → "840": what a person would type.
@@ -61,7 +64,26 @@ function valuesOn(log: PowerLog, date: string): Values {
     supplier: day?.supplier ?? '',
     dip: typed(day?.dip ?? null),
     note: day?.note ?? '',
+    reason: '',
   }
+}
+
+const NUMBER = /^\d+(\.\d+)?$/
+// "840" and "840.0" are the same figure; anything else compares as typed.
+const sameFigure = (a: string, b: string) =>
+  NUMBER.test(a.trim()) && NUMBER.test(b.trim())
+    ? dec(a.trim()).eq(b.trim())
+    : a.trim() === b.trim()
+
+// A day already holding generator or diesel figures keeps showing them, even with no generator
+// left (archived since): the sheet never sends zeros for fields it hid.
+const hasDiesel = (log: PowerLog, date: string) => {
+  const day = log.days.find((d) => d.businessDate === date)
+  if (!day?.saved) return false
+  const some = (v: string | null) => v !== null && dec(v).greaterThan(0)
+  return (
+    some(day.generatorHours) || some(day.dieselUsed) || some(day.dieselAdded) || day.dip !== null
+  )
 }
 
 export function PowerSheet({ log, date: initial, memberId, onClose }: Props) {
@@ -70,15 +92,28 @@ export function PowerSheet({ log, date: initial, memberId, onClose }: Props) {
   const phone = useMediaQuery('(max-width: 1023px)')
   const [date, setDate] = useState(initial)
   const [values, setValues] = useState<Values>(() => valuesOn(log, initial))
+  // Once something is typed, switching the date keeps it (it never throws edits away).
+  const [touched, setTouched] = useState(false)
   const [tried, setTried] = useState(false)
   const [sending, setSending] = useState(false)
   const generators = log.generators.length
-  const diesel = generators > 0
+  const capacity = log.generators.reduce((sum, g) => sum + g.tankLitres, 0)
+  const day = log.days.find((d) => d.businessDate === date)
+  const loaded = valuesOn(log, date)
+  const diesel = generators > 0 || hasDiesel(log, date)
   const delivery = diesel && values.dieselAdded.trim() !== '' && Number(values.dieselAdded) > 0
+  const changed = (key: keyof Values) => !sameFigure(values[key], loaded[key])
+  // Night audit has closed the day: changing what its cost per occupied room rests on needs a reason.
+  const needsReason =
+    Boolean(day?.saved && day.closed) &&
+    diesel &&
+    (['dieselUsed', 'dieselAdded', 'pricePerLitre', 'dip'] as const).some(changed)
 
   const dates = Array.from({ length: 7 }, (_, i) => addDays(log.window.from, i)).reverse()
-  const set = (key: keyof Values) => (event: { target: { value: string } }) =>
+  const set = (key: keyof Values) => (event: { target: { value: string } }) => {
+    setTouched(true)
     setValues((v) => ({ ...v, [key]: event.target.value }))
+  }
 
   const input: SavePowerLogInput = {
     idempotencyKey: newId(),
@@ -93,7 +128,7 @@ export function PowerSheet({ log, date: initial, memberId, onClose }: Props) {
     ...(delivery && values.supplier.trim() ? { supplier: values.supplier.trim() } : {}),
     ...(diesel && values.dip.trim() ? { dip: values.dip.trim() } : {}),
     ...(values.note.trim() ? { note: values.note.trim() } : {}),
-    occurredAt: new Date().toISOString(),
+    ...(needsReason ? { reason: values.reason.trim() } : {}),
   }
   const parsed = savePowerLogInputSchema.safeParse(input)
   const problems: Partial<Record<keyof Values, string>> = {}
@@ -106,10 +141,22 @@ export function PowerSheet({ log, date: initial, memberId, onClose }: Props) {
   if (
     !problems.generatorHours &&
     diesel &&
-    values.generatorHours.trim() !== '' &&
+    changed('generatorHours') &&
+    NUMBER.test(values.generatorHours.trim()) &&
     dec(input.generatorHours).greaterThan(HOURS_PER_DAY * generators)
   ) {
     problems.generatorHours = `At most ${HOURS_PER_DAY * generators} hours with ${generators === 1 ? '1 generator' : `${generators} generators`}.`
+  }
+  if (
+    !problems.dip &&
+    changed('dip') &&
+    NUMBER.test(values.dip.trim()) &&
+    dec(values.dip.trim()).greaterThan(capacity)
+  ) {
+    problems.dip = `The tanks hold ${formatQuantity(String(capacity))} L in all.`
+  }
+  if (needsReason && !problems.reason && values.reason.trim().length < POWER_REASON_MIN) {
+    problems.reason = 'Say why the closed day changes.'
   }
   const valid = Object.keys(problems).length === 0
 
@@ -134,7 +181,8 @@ export function PowerSheet({ log, date: initial, memberId, onClose }: Props) {
     try {
       await enqueue({
         kind: 'powerLog.save',
-        input,
+        // The phone's time: a later reading saved elsewhere meanwhile still wins.
+        input: { ...input, occurredAt: new Date().toISOString() },
         memberId,
         label: `Power log · ${formatRateDate(date, false)}`,
       })
@@ -198,10 +246,14 @@ export function PowerSheet({ log, date: initial, memberId, onClose }: Props) {
           }))}
           onChange={(event) => {
             setDate(event.target.value)
-            setValues(valuesOn(log, event.target.value))
+            if (!touched) setValues(valuesOn(log, event.target.value))
             save.reset()
           }}
-          hint="Today and up to 6 days back. Saving a day again replaces its readings."
+          hint={
+            touched
+              ? 'Your figures stay as typed. Saving a day again replaces its readings.'
+              : 'Today and up to 6 days back. Saving a day again replaces its readings.'
+          }
           className="max-lg:h-12"
         />
         <div className="grid gap-4 sm:grid-cols-2">
@@ -294,6 +346,17 @@ export function PowerSheet({ log, date: initial, memberId, onClose }: Props) {
             Diesel fields show once the hotel has a generator (Generators, under the log).
           </p>
         )}
+        {needsReason ? (
+          <Field
+            label="Reason for the change"
+            hint="Night audit has closed this day. The change shows on the owner's report."
+            maxLength={POWER_NOTE_MAX}
+            value={values.reason}
+            onChange={set('reason')}
+            error={tried ? problems.reason : undefined}
+            className="max-lg:h-12"
+          />
+        ) : null}
         <Field
           label="Note (optional)"
           maxLength={POWER_NOTE_MAX}

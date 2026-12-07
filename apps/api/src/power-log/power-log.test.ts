@@ -10,7 +10,7 @@ import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { auditFor } from '../approvals/testing.ts'
 import { dayCloses, nightAuditRuns } from '../db/schema/night-audit.ts'
-import { powerLogDays } from '../db/schema/power-log.ts'
+import { powerLogDays, powerLogSaves } from '../db/schema/power-log.ts'
 import { switchFeature } from '../features/switches.ts'
 import { setHotel } from '../finance/testing.ts'
 import { rpc } from '../reservations/change/testing.ts'
@@ -26,6 +26,7 @@ describe.skipIf(!url)('power and diesel log', () => {
   let k: Kora
   let sani: Person
   let desk: Person
+  let abujaTech: Person
   const generators: Generator[] = []
 
   const save = (who: Person, patch: Record<string, unknown> = {}, propertyId = k.vi.id) =>
@@ -90,6 +91,8 @@ describe.skipIf(!url)('power and diesel log', () => {
     sani = await person(t, k.orgId, 'Sani Bello', 'maintenance')
     desk = await person(t, k.orgId, 'Chiamaka Eze', 'front_desk')
     for (const who of [sani, desk]) await limitTo(t, k.owner, who, [k.vi.id])
+    abujaTech = await person(t, k.orgId, 'Peter Eko', 'maintenance')
+    await limitTo(t, k.owner, abujaTech, [k.abuja.id])
     await setHotel(t, k.vi.id, { businessDate: D })
   }, 120_000)
 
@@ -257,7 +260,9 @@ describe.skipIf(!url)('power and diesel log', () => {
       occurredAt: new Date(Date.now() - 3600_000).toISOString(),
     })
     expect(late.data.outcome).toBe('superseded')
-    expect(late.data.message).toBe("Power log 25 Nov: Sani B.'s later reading was kept.")
+    expect(late.data.message).toBe(
+      'Power log 25 Nov not changed: Sani B. saved a later reading, so it was kept.',
+    )
     expect((await rowOn(D))?.dieselUsed).toBe('600.0')
   })
 
@@ -291,6 +296,116 @@ describe.skipIf(!url)('power and diesel log', () => {
     expect(abuja.data.days.at(-1)).toMatchObject({ gridHours: '20.0', cost: null })
   })
 
+  it('keeps diesel figures through an archived generator, and the dip within the tanks', async () => {
+    const tank = await rpc<Generator>(t, k.owner.cookie, 'powerLog/saveGenerator', {
+      propertyId: k.abuja.id,
+      name: 'Generator 1 · 60 kVA',
+      tankLitres: 1000,
+    })
+    const reading = { generatorHours: '5', dieselUsed: '100', gridHours: '19' }
+    expect((await save(k.owner, { ...reading, dip: '500' }, k.abuja.id)).data.outcome).toBe(
+      'applied',
+    )
+    const over = await save(k.owner, { ...reading, dip: '2000' }, k.abuja.id)
+    expect(over.data.data?.code).toBe('POWER_LOG_DIP')
+    expect(over.data.message).toBe('The tanks hold 1,000 L in all. Check the dip.')
+    await rpc(t, k.owner.cookie, 'powerLog/archiveGenerator', { id: tank.data.id })
+    // The sheet sends the day's diesel back as it was: accepted, only the grid changes.
+    const kept = await save(k.owner, { ...reading, dip: '500', gridHours: '21' }, k.abuja.id)
+    expect(kept.data.outcome).toBe('applied')
+    const [row] = await t.db
+      .select()
+      .from(powerLogDays)
+      .where(and(eq(powerLogDays.propertyId, k.abuja.id), eq(powerLogDays.businessDate, D)))
+    expect(row).toMatchObject({ gridHours: '21.0', dieselUsed: '100.0', dip: '500.0' })
+    const changed = await save(k.owner, { ...reading, dip: '500', dieselUsed: '120' }, k.abuja.id)
+    expect(changed.data.data?.code).toBe('POWER_LOG_NO_GENERATOR')
+    const abuja = await read(k.owner, k.abuja.id)
+    expect(abuja.data.tiles.tank).toMatchObject({ capacity: 0, percent: null })
+  })
+
+  it("needs a reason to change a closed day's diesel, and lists it as an exception", async () => {
+    const closedDay = addDays(D, -6)
+    const week = { businessDate: closedDay, gridHours: '9.5', generatorHours: '14.5' }
+    const plain = { ...week, solarKwh: '182', dieselUsed: '840', occurredAt: undefined }
+    // Grid and solar change freely.
+    const solar = await save(sani, { ...plain, solarKwh: '185' })
+    expect(solar.data.outcome).toBe('applied')
+    const refused = await save(sani, { ...plain, dieselUsed: '880' })
+    expect(refused.data.data?.code).toBe('POWER_LOG_REASON_REQUIRED')
+    expect(refused.data.message).toBe(
+      'Night audit has closed this day. Say why its diesel changes.',
+    )
+    const row = await rowOn(closedDay)
+    const applied = await save(sani, {
+      ...plain,
+      solarKwh: '185',
+      dieselUsed: '880',
+      reason: 'Meter misread at handover',
+    })
+    expect(applied.data.outcome).toBe('applied')
+    const [event] = await auditFor(t, k.orgId, 'power_log.changed', row?.id)
+    expect(event?.reason).toBe('Meter misread at handover')
+    expect(event?.businessDate).toBe(D)
+    expect(event?.after).toMatchObject({
+      exception: 'power_log_changed_after_audit',
+      words: 'Power log 19 Nov changed after night audit · diesel used 840 → 880 L',
+    })
+    // The earlier grid-only change was no exception.
+    const events = await auditFor(t, k.orgId, 'power_log.changed', row?.id)
+    expect(events.filter((e) => (e.after as { exception?: string }).exception)).toHaveLength(1)
+  })
+
+  it('applies two saves of one date in turn, and keeps each key to its one request', async () => {
+    const date = addDays(D, -2)
+    const [a, b] = await Promise.all([
+      save(sani, { businessDate: date, dieselUsed: '700', occurredAt: undefined }),
+      save(k.gm, { businessDate: date, dieselUsed: '710', occurredAt: undefined }),
+    ])
+    expect([a?.data.outcome, b?.data.outcome]).toEqual(['applied', 'applied'])
+    expect(['700.0', '710.0']).toContain((await rowOn(date))?.dieselUsed)
+
+    const key = newId()
+    expect((await save(sani, { idempotencyKey: key, businessDate: date })).data.outcome).toBe(
+      'applied',
+    )
+    for (const reuse of [
+      save(sani, { idempotencyKey: key, businessDate: addDays(D, -1) }),
+      save(sani, { idempotencyKey: key, businessDate: date, dieselUsed: '1' }),
+      save(k.owner, { idempotencyKey: key, businessDate: date }, k.abuja.id),
+    ]) {
+      expect((await reuse).data.data?.code).toBe('IDEMPOTENCY_CONFLICT')
+    }
+    // A later reading replaces it; a late retry of the old key still gets its answer.
+    await save(sani, { businessDate: date, dieselUsed: '720' })
+    const retry = await save(sani, { idempotencyKey: key, businessDate: date })
+    expect(retry.data).toEqual({ outcome: 'unchanged', businessDate: date, message: null })
+    expect((await rowOn(date))?.dieselUsed).toBe('720.0')
+    const kept = await t.db
+      .select()
+      .from(powerLogSaves)
+      .where(eq(powerLogSaves.idempotencyKey, key))
+    expect(kept).toHaveLength(1)
+  })
+
+  it("keeps a phone's clock to the arrival time; an online save is timed on arrival", async () => {
+    const date = addDays(D, -1)
+    const ahead = await save(sani, {
+      businessDate: date,
+      occurredAt: new Date(Date.now() + 3600_000).toISOString(),
+    })
+    expect(ahead.data.outcome).toBe('applied')
+    expect((await rowOn(date))?.savedAt.getTime()).toBeLessThanOrEqual(Date.now())
+    // So it can't win over the desk's save made after it.
+    const online = await save(k.gm, {
+      businessDate: date,
+      dieselUsed: '800',
+      occurredAt: undefined,
+    })
+    expect(online.data.outcome).toBe('applied')
+    expect((await rowOn(date))?.dieselUsed).toBe('800.0')
+  })
+
   it('lets the GM and the owner set the target, audited, and not maintenance', async () => {
     const refused = await rpc(t, sani.cookie, 'powerLog/setTarget', {
       propertyId: k.vi.id,
@@ -319,6 +434,9 @@ describe.skipIf(!url)('power and diesel log', () => {
     const abuja = await read(sani, k.abuja.id)
     expect(abuja.data.data?.code).toBe('PROPERTY_NOT_FOUND')
     expect((await save(sani, {}, k.abuja.id)).data.data?.code).toBe('PROPERTY_NOT_FOUND')
+    // Peter works at Abuja only: Victoria Island is not found for him, to read or to save.
+    expect((await read(abujaTech)).data.data?.code).toBe('PROPERTY_NOT_FOUND')
+    expect((await save(abujaTech)).data.data?.code).toBe('PROPERTY_NOT_FOUND')
     // Another group sees nothing of Kora's.
     expect((await read(k.outsider)).data.data?.code).toBe('PROPERTY_NOT_FOUND')
     const theirs = await rpc(t, k.outsider.cookie, 'powerLog/archiveGenerator', {

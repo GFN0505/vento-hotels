@@ -1,7 +1,7 @@
 // What every power log procedure shares (spec: docs/specs/stage-2-power-log.md): the housekeeping
 // switch (like work orders), the three permissions, and the errors in the spec's words.
 import { ORPCError } from '@orpc/server'
-import { formatRateDate } from '@vento/shared'
+import { formatQuantity, formatRateDate } from '@vento/shared'
 import { and, asc, eq, isNull } from 'drizzle-orm'
 import { powerGenerators } from '../db/schema/power-log.ts'
 import type { Reader } from '../reservations/context.ts'
@@ -58,6 +58,21 @@ export const tooManyHours = (generators: number) =>
 
 export const noGenerator = () =>
   make('BAD_REQUEST', 'POWER_LOG_NO_GENERATOR', 'Add a generator first, then log its diesel.')
+
+// "The tanks hold 30,000 L in all."
+export const dipOverTanks = (capacity: number) =>
+  make(
+    'BAD_REQUEST',
+    'POWER_LOG_DIP',
+    `The tanks hold ${formatQuantity(String(capacity))} L in all. Check the dip.`,
+  )
+
+export const reasonNeeded = () =>
+  make(
+    'BAD_REQUEST',
+    'POWER_LOG_REASON_REQUIRED',
+    'Night audit has closed this day. Say why its diesel changes.',
+  )
 
 export const generatorNotFound = () =>
   make('NOT_FOUND', 'GENERATOR_NOT_FOUND', "We couldn't find that generator.")

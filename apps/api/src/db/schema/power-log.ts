@@ -9,6 +9,7 @@ import {
   index,
   integer,
   numeric,
+  pgEnum,
   pgTable,
   text,
   timestamp,
@@ -18,6 +19,8 @@ import {
 import { amount, archivedAt, calendarDate, currency, id, timestamps } from '../columns.ts'
 import { members, organizations } from './auth.ts'
 import { devices, properties } from './tenancy.ts'
+
+export const powerLogOutcomeEnum = pgEnum('power_log_outcome', ['applied', 'superseded'])
 
 const timestamptz = () => timestamp({ withTimezone: true, mode: 'date' })
 // Hours, kWh and litres: one decimal place, read and written as a string.
@@ -79,7 +82,7 @@ export const powerLogDays = pgTable(
     // The device's time of the write in force: an older write for the date is kept out.
     savedAt: timestamptz().notNull(),
     deviceId: uuid().references(() => devices.id, { onDelete: 'set null' }),
-    // The key of the write in force: the same key again is a no-op.
+    // The key of the write in force (every key's answer is in power_log_saves).
     idempotencyKey: uuid().notNull(),
     ...timestamps,
   },
@@ -90,7 +93,6 @@ export const powerLogDays = pgTable(
       foreignColumns: [properties.organizationId, properties.id],
     }).onDelete('restrict'),
     unique('power_log_days_one_per_date').on(t.propertyId, t.businessDate),
-    unique('power_log_days_key_unique').on(t.organizationId, t.idempotencyKey),
     index().on(t.organizationId, t.propertyId, t.businessDate),
     check(
       'power_log_days_quantities',
@@ -104,7 +106,38 @@ export const powerLogDays = pgTable(
   ],
 )
 
-// One row per hotel once a target is set.
+// Every key a device sent and what it got (append-only): a late retry of a key, even one whose
+// reading was replaced since, gets the same answer; the same key asking for anything else (another
+// hotel, date or figures, by `request_hash`) is refused IDEMPOTENCY_CONFLICT. Refusals are not
+// kept: a retry is checked again.
+export const powerLogSaves = pgTable(
+  'power_log_saves',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    propertyId: uuid().notNull(),
+    businessDate: calendarDate().notNull(),
+    idempotencyKey: uuid().notNull(),
+    requestHash: text().notNull(),
+    outcome: powerLogOutcomeEnum().notNull(),
+    // The superseded answer's words, to give again.
+    message: text(),
+    ...timestamps,
+  },
+  (t) => [
+    foreignKey({
+      name: 'power_log_saves_property_fk',
+      columns: [t.organizationId, t.propertyId],
+      foreignColumns: [properties.organizationId, properties.id],
+    }).onDelete('restrict'),
+    unique('power_log_saves_key_unique').on(t.organizationId, t.idempotencyKey),
+    index().on(t.propertyId, t.businessDate),
+  ],
+)
+
+// One row per hotel once a target is set. Keyed by property_id, with no id of its own: a hotel has
+// at most one target, its row is only ever upserted on that key, nothing points at it, and its
+// history is the audit log (power_target.changed), so a surrogate UUID would add nothing.
 export const powerTargets = pgTable(
   'power_targets',
   {

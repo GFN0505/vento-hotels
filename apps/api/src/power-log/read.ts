@@ -163,6 +163,7 @@ export async function getPowerLog(
       dip: row?.dip ?? null,
       note: row?.note ?? null,
       cost,
+      closed: closes.has(date),
       occupied,
       perRoom: perOccupiedRoom(cost, occupied),
       savedAt: row ? row.savedAt.toISOString() : null,
