@@ -112,16 +112,16 @@
 - Works on a 375px-wide screen with one hand; touch targets at least 48px.
 
 ## Becomes tests
-`apps/web/e2e/journeys/room-attendant-shift.spec.ts`, on the demo seed:
-- PIN sign-in on a registered shared device; wrong PIN shows the right copy; audit event `member.signed_in_with_pin` with device id.
-- Room order is 502 (early arrival) first, departures before stayovers, VIP 405 first among stayovers, 504 (still occupied) below vacated departures.
-- Start → Done moves 502 to `clean` and the assignment to `done`; the board shows it.
-- Minibar posting creates a folio charge on 405 with separate tax lines and business date 25 Nov 2026 (built: `e2e/minibar.spec.ts` until this journey file is written); stock deducted (Stage 5, `fixme`).
-- Fault report creates an `open` work order for 503 visible on the maintenance board and on the front desk room drawer.
-- Room check marking 406 occupied while it is `vacant` creates a `skipper` discrepancy on Leakage and in the GM's bell; it cannot be closed without a reason, nor by Blessing.
-- Grace fails 404 with notes → `dirty` and back on Blessing's list; passes 502 → `inspected`; arrivals shows 502 as ready and first in room assignment.
-- Offline (`context.setOffline(true)`): banner shown, Done and minibar queue with "Saved on this device" and a queue count; **Report a fault** is disabled with a reason; back online the queue drains and server state matches.
-- Idle for the configured time → lock screen with "Blessing was signed out. Tap your name to sign in."; outbox still present after the next PIN sign-in.
+`apps/web/e2e/journeys/room-attendant-shift.spec.ts`, on the demo seed (**built, Stage 2 close-out**): one serial run on the desktop project with Blessing's context a phone (Pixel 7) and Grace, Tunde, Chiamaka and Sani on their own browsers. The seed's rooms follow the real date, so the order is checked by its rules rather than the table above, and a rule case the day may not have (a VIP stayover, a guest still in 504) is proven in `apps/api/src/housekeeping/my-rooms.test.ts`.
+- PIN sign-in on a housekeeping phone registered for the run; a wrong PIN shows "Wrong PIN. 4 tries left."; the audit event `member.signed_in_with_pin` names the hotel and the device.
+- Room order: 502 (an arrival in a dirty room, Rush) first; rooms to turn, then guests still in, then stayovers (a VIP first when there is one), then rooms already clean.
+- Start → Done moves 502 to `clean` and the assignment to `done`; the board shows "Done · Blessing U.".
+- Minibar in one of her rooms with a guest in (405 in the walkthrough; the spec picks whichever the day's seed has) posts two `minibar` charges on its Folio A, department `beverage`, with tax lines and the business date (also `e2e/minibar.spec.ts`); stock deducted is `fixme` until Stage 5.
+- A fault on 503 is an `open` work order on Sani's maintenance board and on the desk's room card and wrench (also `e2e/work-orders.spec.ts`).
+- A room check marking 406 occupied while it is vacant (the rest of floor 4 as the front office has it) gives exactly one difference, a `skipper` on Leakage and in Tunde's bell; Blessing can't resolve it, and Tunde can't without a reason (also `apps/api/src/room-checks/room-checks.test.ts`, `e2e/room-checks.spec.ts`).
+- Grace fails a room with notes → `dirty`, "Sent back" on the board and on top of Blessing's list; passes 502 → `inspected`; Mr Mensah's arrival shows 502 "Inspected" at the front desk.
+- Offline (`context.setOffline(true)`): the banner, Start and Done of a room and a minibar posting saved on the phone with a count; back online they send, the minibar posts and the board shows the room done. Reporting a fault offline is allowed (plan ⚑ 7) and proven in `e2e/work-orders.spec.ts` (phone).
+- Idle for 5 minutes (Playwright's clock) with a Start waiting and no connection → the lock screen says "Blessing was signed out. Tap your name to sign in."; the Start is still in the outbox; back online the lock screen sends the sign-out that couldn't be sent, so her old session is refused, and the Start syncs after her next PIN sign-in.
 
 ## Open questions
 - ~~**Room order rules**~~ Decided (plan ⚑ 6) and built in brick 3: departures first, VIP stayovers first among stayovers, no reordering.

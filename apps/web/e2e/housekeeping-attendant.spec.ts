@@ -24,6 +24,15 @@ const row = (page: Page, number: string) =>
   list(page)
     .getByRole('listitem')
     .filter({ hasText: new RegExp(`^Room ${number}`) })
+// A room later in her list to work out of order: the first stayover, else (the seed's in-house
+// guests follow the calendar, so some days none of her rooms has one) the first `instead` room.
+async function laterRoom(page: Page, instead: string): Promise<string> {
+  const items = list(page).getByRole('listitem')
+  const stayover = items.filter({ hasText: 'Stayover' })
+  return numberOf(
+    (await stayover.count()) ? stayover.first() : items.filter({ hasText: instead }).first(),
+  )
+}
 
 test.describe('desktop', () => {
   test.skip(({ isMobile }) => isMobile, 'Phones have their own test below.')
@@ -41,7 +50,10 @@ test.describe('desktop', () => {
     await expect(list(page).getByRole('listitem').first()).toContainText(
       /502\s*Rush.*Vacant · arrival today · Executive King/,
     )
-    await expect(list(page)).toContainText('Stayover · VIP')
+    // The VIP stayover heads the stayovers when the day has one (the order itself is proven in
+    // apps/api/src/housekeeping/my-rooms.test.ts).
+    const stayovers = list(page).getByRole('listitem').filter({ hasText: 'Stayover' })
+    if (await stayovers.count()) await expect(stayovers.first()).toContainText('Stayover · VIP')
     await expect(page.getByText('0 of 8 done')).toBeVisible()
 
     // Start 502: on top with its timer; the checklist; Done opens the next room.
@@ -69,10 +81,8 @@ test.describe('desktop', () => {
       /Done · Blessing U\.$/,
     )
 
-    // No connection: Start the stayover, then Do not disturb on another; saved on the phone.
-    const stayover = await numberOf(
-      list(page).getByRole('listitem').filter({ hasText: 'Stayover' }).first(),
-    )
+    // No connection: Start a later room; saved on the phone.
+    const stayover = await laterRoom(page, 'clean already')
     await context.setOffline(true)
     await expect(page.getByText("You're offline.")).toBeVisible()
     await row(page, stayover)
@@ -126,10 +136,11 @@ test.describe('phone', () => {
     await done.click()
     await expect(page.getByText(/^1 of 8 done/)).toBeVisible()
 
-    // Do not disturb from a stayover's page moves it down the list.
-    const stay = list(page).getByRole('listitem').filter({ hasText: 'Stayover' }).first()
-    const stayNumber = await numberOf(stay)
-    await stay.getByRole('button', { name: new RegExp(`^Room ${stayNumber}`) }).click()
+    // Do not disturb from a room's page moves it down the list.
+    const stayNumber = await laterRoom(page, 'Due out · guest still in')
+    await row(page, stayNumber)
+      .getByRole('button', { name: new RegExp(`^Room ${stayNumber}`) })
+      .click()
     await page.getByRole('button', { name: 'Do not disturb' }).click()
     await expect(page.getByRole('button', { name: 'Try again · Start' })).toBeVisible()
     await page.getByRole('button', { name: 'Back to my rooms' }).click()

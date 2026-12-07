@@ -43,7 +43,7 @@ import type {
   TaxSetup,
   WorkOrderBoard,
 } from '@vento/shared'
-import { addDays, calendarDateIn, formatRateDate, newId } from '@vento/shared'
+import { addDays, calendarDateIn, dec, formatRateDate, newId, toAmount } from '@vento/shared'
 import { eq, sql } from 'drizzle-orm'
 import { afterAll, describe, expect, it } from 'vitest'
 import { contentHashOf } from '../city-ledger/invoices.ts'
@@ -951,8 +951,15 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       tab: 'departures',
     })
     const asante = departures.data.items.find((row) => row.guestName === 'Kwame Asante')
-    // Due at check-out: ₦14,500.00 of extras once his three nights are posted.
-    expect(asante?.balance).toBe('14500.00')
+    // Due at check-out: ₦14,500.00 of extras once his three nights are covered by the ₦450,000.00
+    // transfer. A night on the seeded Saturday 5 Dec price (₦165,000.00) adds the difference, so the
+    // nights come from his folio rather than the calendar.
+    const asanteFolio = await t.rpc<FolioPage>(cookie, 'folios/get', { stayId: asante?.stayId })
+    const asanteNights = asanteFolio.data.postings.items
+      .filter((p) => p.kind === 'charge' && p.department === 'rooms')
+      .reduce((sum, p) => sum.plus(p.gross), dec('0'))
+    expect(asanteFolio.data.postings.items.filter((p) => p.department === 'rooms')).toHaveLength(3)
+    expect(asante?.balance).toBe(toAmount(asanteNights.minus('450000').plus('14500')))
     const house = await t.rpc<FrontDeskList>(cookie, 'frontDesk/list', {
       propertyId: vi,
       tab: 'in_house',

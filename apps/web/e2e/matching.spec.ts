@@ -5,7 +5,7 @@
 // brings it back, unmatches Mrs Okafor's deposit with a reason, and can't match it again himself;
 // offline, every action waits for a connection. Desktop and phone.
 import { expect, type Page, test } from '@playwright/test'
-import { seedDemoGroup, seededStatement, signIn } from './support'
+import { asanteDue, seedDemoGroup, seededStatement, signIn } from './support'
 
 const PASSWORD = 'Demo-pass-42!'
 
@@ -75,6 +75,7 @@ test('imports the statement, matches Mr Asante and accepts the Lumière split', 
   const context = await browser.newContext()
   const desk = await context.newPage()
   await signedIn(desk, 'chiamaka', domain)
+  const due = await asanteDue(desk)
   await desk.goto('/front-desk')
   await desk.getByRole('tab', { name: /^Departures/ }).click()
   await desk.getByRole('button', { name: 'Check out Kwame Asante' }).click()
@@ -86,7 +87,7 @@ test('imports the statement, matches Mr Asante and accepts the Lumière split', 
   const take = desk.getByRole('dialog', { name: 'Take payment · Folio A' })
   await take.getByRole('radio', { name: 'POS terminal' }).check()
   await take.getByLabel('RRN').fill('412038877201')
-  await take.getByRole('button', { name: 'Take ₦14,500.00 by POS' }).click()
+  await take.getByRole('button', { name: `Take ${due} by POS` }).click()
   await out.getByRole('button', { name: /^Check out Room/ }).click()
   await expect(desk.getByText(/^Kwame Asante checked out of /)).toBeVisible()
   await context.close()

@@ -1,9 +1,10 @@
 // Check-out (spec: docs/specs/stage-1-folios-and-payments.md, flow C), on the demo group: Mr Asante's
 // ₦450,000.00 transfer isn't confirmed, so Check out waits; Tunde confirms it from his own session;
-// Chiamaka takes the ₦14,500.00 inline and checks him out, under 90 seconds from opening the sheet.
+// Chiamaka takes his balance (₦14,500.00 on most days, asanteDue) inline and checks him out, under
+// 90 seconds from opening the sheet.
 // Desktop and phone.
 import { expect, type Page, test } from '@playwright/test'
-import { seedDemoGroup, signIn } from './support'
+import { asanteDue, seedDemoGroup, signIn } from './support'
 
 const PASSWORD = 'Demo-pass-42!'
 
@@ -19,6 +20,7 @@ test('checks out with the transfer confirmed by a manager and a split-free POS p
   test.setTimeout(180_000)
   const domain = seedDemoGroup(`check-out-${testInfo.project.name}`, PASSWORD)
   await signedIn(page, 'chiamaka', domain)
+  const due = await asanteDue(page)
   await page.goto('/front-desk')
   await page.getByRole('tab', { name: /^Departures/ }).click()
   const started = Date.now()
@@ -53,7 +55,7 @@ test('checks out with the transfer confirmed by a manager and a split-free POS p
   await sheet.getByRole('button', { name: 'Take payment' }).click()
   await take.getByRole('radio', { name: 'POS terminal' }).check()
   await take.getByLabel('RRN').fill('412038877201')
-  await take.getByRole('button', { name: 'Take ₦14,500.00 by POS' }).click()
+  await take.getByRole('button', { name: `Take ${due} by POS` }).click()
   await expect(
     sheet.getByText('Every folio is at ₦0.00. The room turns dirty for housekeeping.'),
   ).toBeVisible()

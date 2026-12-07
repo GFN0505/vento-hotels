@@ -1,6 +1,6 @@
 # Stage 2 plan: housekeeping and maintenance
 
-- **Status:** approved (owner, 1 Dec 2026: every ⚑ decision below as recommended)
+- **Status:** done (close-out 7 Dec 2026, below); approved by the owner on 1 Dec 2026 with every ⚑ decision as recommended
 - **Goal (from `docs/PRODUCT.md`):** a pilot hotel runs its rooms from Vento and catches sleepers and skippers: room status board, attendant app, inspections, discrepancy check, work orders, out of order, power and diesel log.
 - **Rule:** the same as Stage 1. One brick is one spec and one pull request, built in this order. Each ends usable and tested on the demo seed (Kora Victoria Island, 25 Nov 2026, as in `room-attendant-shift.md`). New screens sit behind the `housekeeping` switch (decision 0021). Stage 1's clean/dirty marks and out-of-order periods stay under `front_desk`, and Stage 2 writes through those same services.
 - **Builds on Stage 1:** the stored `housekeepingStatus` (`clean`, `inspected`, `dirty`) and the room status service in `apps/api/src/rooms/status/` (offline marks, later device time wins). Out-of-order periods under the inventory lock (`apps/api/src/rooms/out-of-order/`). Ready rooms first at check-in. The housekeeping phone kind with PIN sign-in and a 5-minute idle limit (decision 0022, seed device HK-VI-07). The offline outbox (decision 0009). The approvals bell. The owner's daily report and Leakage page (brick 16). Night audit's checks (brick 13). The tape chart spec already says Stage 2 writes the same status and out-of-order services ([stage-1-tape-chart.md](stage-1-tape-chart.md), "Stage 2").
@@ -45,3 +45,47 @@
 16. **Automatic sign-out per hotel?** *Recommended:* keep decision 0022's fixed times (5 minutes on housekeeping phones) until a pilot asks.
 
 **Demo-world items to settle in the bricks that seed them:** name a maintenance technician (the golden thread names none) and add a second housekeeping phone for Grace. Seed Blessing's 8 rooms and the 25 Nov statuses from the walkthrough's table, WO-0412 on 503, the 406 skipper and the watch in 403, plus a week of power readings at ₦1,150.00 a litre (as in `MaintPower`). `HKSwitch` and `HKOffice` show Halima Yusuf as housekeeping staff, but the walkthroughs make her F&B (Calabash). Use another name.
+
+## Stage 2 close-out (7 Dec 2026)
+
+Every brick above is merged, the last being brick 13 (PR #73). This check compares what's built with the "done when" rule above. Paths are relative to `apps/api/src/` (API tests) and `apps/web/e2e/` (end-to-end specs).
+
+**Verdict.** Stage 2 is done. `e2e/journeys/room-attendant-shift.spec.ts` now exists and passes every step (minibar stock `fixme`, Stage 5), golden-thread hop 7 passes (ARI `fixme`, Stage 4; stock `fixme`, Stage 5), and each Stage 2 step of the Stage 1 walkthroughs has a test. The close-out fixed one bug: a shared device left idle with no connection didn't lock (Better Auth's sign-out rejects when the request can't be sent, and nothing after it ran). It now locks anyway, remembers the sign-out on the device, and the lock screen sends it when it loads and when the connection comes back, before the next PIN sign-in; journey step 12 checks the old session is refused afterwards.
+
+### Room attendant's shift (`e2e/journeys/room-attendant-shift.spec.ts`)
+| Step | Covered | Proof |
+|---|---|---|
+| 1 PIN sign-in, wrong PIN, audit with the device | yes | journey 1, `devices/devices.test.ts`, `devices.spec.ts` |
+| 2 Room order | yes, by its rules on the day's seed | journey 2, `housekeeping/my-rooms.test.ts` (VIP, guest still in) |
+| 3–4 Start, checklist, Done; the board | yes | journey 3, `housekeeping-attendant.spec.ts` |
+| 5 Minibar in 405 | yes; stock `fixme` (Stage 5) | journey 5, `minibar/*.test.ts`, `minibar.spec.ts` |
+| 6 Fault in 503 → work order, wrench | yes | journey 6, `maintenance/work-orders.test.ts`, `work-orders.spec.ts` |
+| 7 Room check, the 406 skipper | yes | journey 7, `room-checks/room-checks.test.ts`, `room-checks.spec.ts` |
+| 8 Lost and found | yes | `lost-and-found/lost-and-found.test.ts`, `lost-and-found.spec.ts` |
+| 9–10 Inspections; the desk sees 502 ready | yes | journey 9, `housekeeping/inspect.test.ts`, `housekeeping-inspections.spec.ts` |
+| 11 Power cut: offline Done and minibar; power log | yes | journey 11, `sync-queue.spec.ts`, `power-log.spec.ts` |
+| 12 Idle sign-out, outbox kept, old session ended once back online | yes | journey 12 |
+| 13 End shift | yes | `housekeeping-attendant.spec.ts` (phone) |
+
+### Golden thread hop 7 (`e2e/journeys/golden-thread.spec.ts`)
+| Part | Covered | Proof |
+|---|---|---|
+| Minibar ₦7,500.00 all-in on Folio A | yes | hop 7 "minibar" |
+| 503 out of order D → D+2 from its work order | yes | hop 7 "503 out of order": the seed's Stage 1 tape-chart period is taken off and put back from the work order, with Executive King's rooms left unchanged |
+| Stayover clean of 502 on D+1, inspected | yes | hop 7 "stayover clean" (after the first audit; hop 8 runs the other two) |
+| ARI push | `fixme` (Stage 4) | |
+| Minibar stock | `fixme` (Stage 5) | |
+
+### Stage 2 parts of the Stage 1 walkthroughs
+| Step | Covered | Proof |
+|---|---|---|
+| Night audit 8: an unresolved discrepancy holds Run | yes | `room-checks/room-checks.test.ts` ("holds night audit…"), `room-checks.spec.ts` |
+| Front desk morning 6: fault report and work order, out of order from it | yes | `maintenance/work-orders.test.ts`, `work-orders.spec.ts`, golden thread hop 7 |
+| Front desk morning 10a: Done and inspection instead of a call | yes | `housekeeping-inspections.spec.ts`, journey 9 |
+| Owner's morning 3–4: quick turn, note to the GM | yes | `exceptions/quick-turns.test.ts`, `quick-turns.spec.ts` |
+
+### Gaps
+1. **The demo's rooms follow the calendar.** Which of Blessing's rooms are stayovers, due out or already clean depends on the day the seed runs; on 7 Dec none was a stayover, so the walkthrough's VIP 405 and the guest still in 504 aren't on the seed every day. The journey and `housekeeping-attendant.spec.ts` check the order by its rules and fall back to the rooms the day has; the cases themselves are proven in `housekeeping/my-rooms.test.ts`. Pinning her rooms (a named VIP stayover in 405, a due-out in 504) would ripple through the seed's counts, so it waits for a reason to touch the seed.
+2. **WO-0412 isn't seeded.** The seed's 503 is still out of order from the tape chart (Stage 1), so hop 7 replaces that period with one from a work order. Seeding the work order would renumber the work orders other specs name (WO-0005); left as is.
+
+Mr Asante's balance moves with the calendar too (on 6–8 Dec his nights include the seeded Saturday 5 Dec price, so he owes ₦29,500.00, not ₦14,500.00): `seed/demo.test.ts`, `check-out.spec.ts`, `folio.spec.ts` and `matching.spec.ts` now read his nights from his folio (`asanteDue` in `e2e/support.ts`).

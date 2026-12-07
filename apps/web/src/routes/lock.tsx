@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { PinPad } from '@/components/ui/pin-pad'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
+import { finishPendingSignOut } from '@/lib/device-session'
 import { CANT_REACH_VENTO } from '@/lib/errors'
 import { initials } from '@/lib/team'
 import { usePageTitle } from '@/lib/title'
@@ -33,6 +34,14 @@ type Person = Ready['people'][number]
 function LockPage() {
   usePageTitle('Sign in on this device')
   const lock = useQuery({ queryKey: ['lock-screen'], queryFn: () => api.devices.lockScreen() })
+  // A device locked with no connection still has the last person's session on the server: end it
+  // now, and again when the connection comes back.
+  useEffect(() => {
+    void finishPendingSignOut()
+    const online = () => void finishPendingSignOut()
+    window.addEventListener('online', online)
+    return () => window.removeEventListener('online', online)
+  }, [])
   // A removed device keeps nothing, not even the front desk lists (decision 0029).
   const revoked = lock.data?.status === 'revoked'
   useEffect(() => {
@@ -155,6 +164,8 @@ function PinSignIn({ person, onCancel }: { person: Person; onCancel: () => void 
       // "Checking…" only if it takes a moment, so a fast sign-in doesn't flash it.
       const slowTimer = setTimeout(() => setSlow(true), 150)
       try {
+        // The last person's sign-out first, so its answer can't clear this person's session.
+        await finishPendingSignOut()
         const response = await fetch('/api/auth/device/pin-sign-in', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },

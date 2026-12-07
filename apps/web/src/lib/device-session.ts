@@ -5,8 +5,51 @@ import { toast } from 'sonner'
 import { clearSavedData } from '@/offline/saved-data'
 import { authClient } from './auth'
 
+// A sign-out that couldn't reach the server (Better Auth's client rejects when the request fails),
+// remembered so the lock screen ends that session once it can, before the next person signs in.
+const SIGN_OUT_PENDING = 'vento.signOutPending'
+
+function setSignOutPending(pending: boolean) {
+  try {
+    if (pending) localStorage.setItem(SIGN_OUT_PENDING, '1')
+    else localStorage.removeItem(SIGN_OUT_PENDING)
+  } catch {
+    // Storage blocked: the server still ends the session on its own idle clock.
+  }
+}
+
+function signOutPending(): boolean {
+  try {
+    return localStorage.getItem(SIGN_OUT_PENDING) === '1'
+  } catch {
+    return false
+  }
+}
+
+async function signOut() {
+  try {
+    await authClient.signOut()
+    setSignOutPending(false)
+  } catch {
+    setSignOutPending(true)
+  }
+}
+
+// The lock screen: finish a sign-out left over from a lock with no connection, now and whenever the
+// connection comes back. Resolves once it has been tried, so a PIN sign-in can wait for it.
+let retrying: Promise<void> | undefined
+export function finishPendingSignOut(): Promise<void> {
+  if (!signOutPending()) return Promise.resolve()
+  retrying ??= signOut().finally(() => {
+    retrying = undefined
+  })
+  return retrying
+}
+
 export async function lockDevice(firstName?: string) {
-  await authClient.signOut()
+  // With no connection the sign-out can't reach the server; the device still locks (or an idle
+  // phone would stay open on this person) and the lock screen finishes the sign-out later.
+  await signOut()
   // The next person must not open the app as this one, even offline. The front desk lists stay on
   // the desk PC (decision 0029).
   await clearSavedData(undefined, { keepDeskLists: true })
