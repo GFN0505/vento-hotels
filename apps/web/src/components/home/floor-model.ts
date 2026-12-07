@@ -13,6 +13,7 @@ import {
   workOrderAge,
 } from '@vento/shared'
 import { naira, overTarget } from '../maintenance/power-model'
+import type { AttentionItem } from './attention'
 import { discrepancyTile, plural, type Tile, urgentTile } from './figures-model'
 
 // An arrival today in a vacant room, as the board's Arrival today chip counts it; ready once it is
@@ -29,7 +30,15 @@ export function arrivalRooms(board: Board) {
 const dirtyRooms = (board: Board) =>
   board.rooms.filter((room) => room.status === 'dirty' && !room.outOfOrder)
 
-export function supervisorTiles(board: Board, discrepancyRooms: string[] | null): Tile[] {
+// Open discrepancies as Leakage lists them: every one counts (two on one room are two), and the
+// rooms they're on name them once.
+export type OpenDiscrepancies = { count: number; rooms: string[] }
+
+export function discrepanciesOf(items: readonly { roomNumber: string }[]): OpenDiscrepancies {
+  return { count: items.length, rooms: [...new Set(items.map((item) => item.roomNumber))] }
+}
+
+export function supervisorTiles(board: Board, discrepancies: OpenDiscrepancies | null): Tile[] {
   const arrivals = arrivalRooms(board)
   const dirty = dirtyRooms(board)
   const unassigned = dirty.filter((room) => !room.assignment).length
@@ -81,7 +90,7 @@ export function supervisorTiles(board: Board, discrepancyRooms: string[] | null)
     to: '/housekeeping',
     search: { show: 'out_of_order' },
   })
-  if (discrepancyRooms) tiles.push(discrepancyTile(discrepancyRooms.length, discrepancyRooms))
+  if (discrepancies) tiles.push(discrepancyTile(discrepancies.count, discrepancies.rooms))
   return tiles
 }
 
@@ -90,7 +99,7 @@ export type FloorAttention = {
   tone: 'amber' | 'blue'
   title: string
   detail: string
-  action: { label: string; to: Tile['to']; search?: Tile['search'] }
+  action: NonNullable<AttentionItem['action']>
 }
 
 const roomList = (numbers: readonly string[]) =>
@@ -125,7 +134,7 @@ export function urgentAttention(count: number): FloorAttention[] {
 
 export function supervisorAttention(
   board: Board,
-  discrepancyRooms: readonly string[] | null,
+  discrepancies: OpenDiscrepancies | null,
 ): FloorAttention[] {
   const items: FloorAttention[] = []
   const { notReady } = arrivalRooms(board)
@@ -148,8 +157,10 @@ export function supervisorAttention(
       action: { label: 'Assign', to: '/housekeeping', search: { show: 'dirty' } },
     })
   }
-  const open = discrepancyRooms ?? []
-  return [...items, ...discrepancyAttention(open.length, open)]
+  return [
+    ...items,
+    ...(discrepancies ? discrepancyAttention(discrepancies.count, discrepancies.rooms) : []),
+  ]
 }
 
 // --- Maintenance --------------------------------------------------------------------------------

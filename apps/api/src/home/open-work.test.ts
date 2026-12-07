@@ -50,46 +50,48 @@ describe.skipIf(!url)("the GM's discrepancies and urgent work orders", () => {
     const urgent = await report(blessing, { urgent: true })
     if (urgent.status !== 200) throw new Error(`report failed: ${JSON.stringify(urgent.data)}`)
     await report(blessing, { roomId: room(1).id, category: 'plumbing', title: 'Tap drips' })
-    // An open skipper in room 3, as a room check leaves it.
-    const [check] = await t.db
-      .insert(roomChecks)
-      .values({
+    // Two open skippers in room 3 from two checks (10:00 and 16:00): Leakage lists both.
+    for (const slot of ['10:00', '16:00']) {
+      const [check] = await t.db
+        .insert(roomChecks)
+        .values({
+          organizationId: k.orgId,
+          propertyId: k.vi.id,
+          floor: 1,
+          checkDate: DAY,
+          slot,
+          checkedAt: new Date(),
+          businessDate: DAY,
+          byMemberId: blessing.memberId,
+          byName: 'Blessing Udo',
+          idempotencyKey: newId(),
+          marks: [],
+          roomCount: 1,
+          differences: 1,
+        })
+        .returning({ id: roomChecks.id })
+      if (!check) throw new Error('no check')
+      await t.db.insert(roomDiscrepancies).values({
         organizationId: k.orgId,
         propertyId: k.vi.id,
-        floor: 1,
-        checkDate: DAY,
-        slot: '10:00',
+        roomCheckId: check.id,
+        roomId: room(3).id,
+        kind: 'skipper',
+        roomNumber: room(3).number,
+        roomTypeName: 'Deluxe King',
+        slot,
         checkedAt: new Date(),
+        checkedByMemberId: blessing.memberId,
+        checkedByName: 'Blessing Udo',
         businessDate: DAY,
-        byMemberId: blessing.memberId,
-        byName: 'Blessing Udo',
-        idempotencyKey: newId(),
-        marks: [],
-        roomCount: 1,
-        differences: 1,
       })
-      .returning({ id: roomChecks.id })
-    if (!check) throw new Error('no check')
-    await t.db.insert(roomDiscrepancies).values({
-      organizationId: k.orgId,
-      propertyId: k.vi.id,
-      roomCheckId: check.id,
-      roomId: room(3).id,
-      kind: 'skipper',
-      roomNumber: room(3).number,
-      roomTypeName: 'Deluxe King',
-      slot: '10:00',
-      checkedAt: new Date(),
-      checkedByMemberId: blessing.memberId,
-      checkedByName: 'Blessing Udo',
-      businessDate: DAY,
-    })
+    }
   }, 180_000)
 
-  it('counts them as Leakage and the maintenance board do', async () => {
+  it('counts them as Leakage and the maintenance board do, every discrepancy on one room too', async () => {
     const gm = await hotel(k.gm)
     expect(gm.status).toBe(200)
-    expect(gm.data.discrepanciesOpen).toBe(1)
+    expect(gm.data.discrepanciesOpen).toBe(2)
     expect(gm.data.urgentWorkOrders).toBe(1)
     const board = await rpc<WorkOrderBoard>(t, k.gm.cookie, 'workOrders/board', {
       propertyId: k.vi.id,
@@ -98,7 +100,7 @@ describe.skipIf(!url)("the GM's discrepancies and urgent work orders", () => {
     const leakage = await rpc<OpenDiscrepancies>(t, k.gm.cookie, 'roomChecks/discrepancies', {
       propertyId: k.vi.id,
     })
-    expect(leakage.data.items).toHaveLength(1)
+    expect(leakage.data.items).toHaveLength(2)
   })
 
   it("leaves out what a role can't read: front desk sees neither", async () => {

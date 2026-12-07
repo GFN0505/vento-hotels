@@ -132,7 +132,7 @@ export async function homeHotel(
     can(access, 'leakage.view') ? exceptionCount(db, access, booking) : null,
     // Stage 2 brick 13: what housekeeping and maintenance hold open at the hotel.
     openDiscrepancies(db, access, scope),
-    urgentWorkOrders(db, access, hotelId),
+    urgentWorkOrders(db, access, scope),
   ])
   return {
     ...day,

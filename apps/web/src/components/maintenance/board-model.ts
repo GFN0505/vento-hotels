@@ -1,6 +1,8 @@
 // The maintenance board's rules (spec: stage-2-work-orders.md, flow 4), kept apart so they're
 // tested without a browser: the area chips, the columns, the header line and each card's words.
 import {
+  WORK_ORDER_AREA_LABELS,
+  WORK_ORDER_CATEGORY_LABELS,
   WORK_ORDER_COLUMNS,
   type WorkOrderBoard,
   type WorkOrderCard,
@@ -42,12 +44,21 @@ export function boardLine(counts: WorkOrderBoard['counts']): string {
   ].join(' · ')
 }
 
+type Words = Pick<WorkOrderCard, 'room' | 'location' | 'title' | 'category' | 'area'>
+
+// The device's saved copy keeps no typed words (offline/saved-data.ts): offline a card says its
+// category ("AC") and area ("Kitchen") instead of what was typed.
+export const titleOf = (card: Pick<WorkOrderCard, 'title' | 'category'>) =>
+  card.title || WORK_ORDER_CATEGORY_LABELS[card.category]
+export const placeOf = (card: Pick<WorkOrderCard, 'location' | 'area'>) =>
+  card.location ?? WORK_ORDER_AREA_LABELS[card.area]
+
 // "503 · AC not cooling", "Lobby lift · Door sensor sticking"
-export const headlineOf = (card: Pick<WorkOrderCard, 'room' | 'location' | 'title'>) =>
+export const headlineOf = (card: Words) =>
   workOrderHeadline({
     roomNumber: card.room?.number ?? null,
-    location: card.location,
-    title: card.title,
+    location: card.room ? card.location : placeOf(card),
+    title: titleOf(card),
   })
 
 // Occupied while a guest is in (a stayover or due out), otherwise vacant.

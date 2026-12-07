@@ -14,9 +14,9 @@ import {
   withQueued,
 } from '@/components/housekeeping/my-rooms-model'
 import { StatusBadge } from '@/components/ui/status-badge'
-import { orpc } from '@/lib/api'
 import { useOutbox } from '@/offline/outbox'
 import { basisOf, plural } from './figures-model'
+import { myRoomsQuery } from './floor-queries'
 
 type Props = { heading: string; propertyId: string }
 
@@ -24,7 +24,7 @@ const LINK =
   'inline-flex h-12 items-center justify-center gap-2 rounded-md bg-pri px-5 text-[15px] font-medium text-white transition-colors hover:bg-pri-hover'
 
 export function AttendantHome({ heading, propertyId }: Props) {
-  const query = useQuery(orpc.housekeeping.myRooms.queryOptions({ input: { propertyId } }))
+  const query = useQuery(myRoomsQuery(propertyId))
   const outbox = useOutbox()
   const rooms = useMemo(
     () => (query.data ? withQueued(query.data, outbox) : null),

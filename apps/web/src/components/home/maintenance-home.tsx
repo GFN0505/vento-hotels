@@ -6,8 +6,10 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { type WorkOrderCard, workOrderAge } from '@vento/shared'
 import { orpc } from '@/lib/api'
+import { placeOf, titleOf } from '../maintenance/board-model'
 import { basisOf, plural } from './figures-model'
 import { maintenanceTiles, urgentOpen } from './floor-model'
+import { useClock, workOrdersQuery } from './floor-queries'
 import { LiveFigures } from './live-figures'
 
 type Props = { heading: string; propertyId: string; readsPower: boolean }
@@ -15,19 +17,24 @@ type Props = { heading: string; propertyId: string; readsPower: boolean }
 const URGENT_SHOWN = 5
 
 export function MaintenanceHome({ heading, propertyId, readsPower }: Props) {
-  const query = useQuery(orpc.workOrders.board.queryOptions({ input: { propertyId } }))
+  const query = useQuery(workOrdersQuery(propertyId))
+  // "Open 2 h 10 min" moves on with the clock, not only when the board refreshes.
+  const now = useClock()
   const power = useQuery({
     ...orpc.powerLog.get.queryOptions({ input: { propertyId } }),
     enabled: readsPower,
   })
   const board = query.data
-  const now = new Date(query.dataUpdatedAt || Date.now())
   const urgent = board ? urgentOpen(board) : []
   return (
     <>
       <LiveFigures
         heading={heading}
-        basis={board ? basisOf({ hotel: board.hotel, asOf: now.toISOString() }) : null}
+        basis={
+          board
+            ? basisOf({ hotel: board.hotel, asOf: new Date(query.dataUpdatedAt).toISOString() })
+            : null
+        }
         tiles={
           board ? maintenanceTiles(board, readsPower ? (power.data ?? null) : null, now) : null
         }
@@ -49,7 +56,7 @@ const OCCUPANCY = {
 
 function whereOf(item: WorkOrderCard): string {
   if (item.room) return `Room ${item.room.number} · ${OCCUPANCY[item.room.occupancy]}`
-  return item.location ?? ''
+  return placeOf(item)
 }
 
 function UrgentList({ items, now }: { items: WorkOrderCard[]; now: Date }) {
@@ -78,7 +85,7 @@ function UrgentList({ items, now }: { items: WorkOrderCard[]; now: Date }) {
             >
               <span className="flex items-baseline justify-between gap-3">
                 <span className="font-medium">
-                  <span className="num text-text-2">{item.number}</span> · {item.title}
+                  <span className="num text-text-2">{item.number}</span> · {titleOf(item)}
                 </span>
                 <span className="num flex-none text-sm text-am">
                   Open {workOrderAge(item.reportedAt, now)}

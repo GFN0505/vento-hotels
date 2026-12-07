@@ -9,26 +9,17 @@ import type { Board, BoardRoom } from '@vento/shared'
 import { Check } from 'lucide-react'
 import { floorsOf, shortName, toneOf } from '@/components/housekeeping/board-model'
 import { StatusBadge } from '@/components/ui/status-badge'
-import { orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { basisOf, plural } from './figures-model'
 import { isArrivalRoom, supervisorTiles } from './floor-model'
+import { boardQuery, useOpenDiscrepancies } from './floor-queries'
 import { LiveFigures, Progress } from './live-figures'
 
 type Props = { heading: string; propertyId: string; readsDiscrepancies: boolean }
 
-export function useDiscrepancyRooms(propertyId: string, enabled: boolean): string[] | null {
-  const query = useQuery({
-    ...orpc.roomChecks.discrepancies.queryOptions({ input: { propertyId } }),
-    enabled,
-  })
-  if (!enabled || !query.data) return null
-  return [...new Set(query.data.items.map((item) => item.roomNumber))]
-}
-
 export function SupervisorHome({ heading, propertyId, readsDiscrepancies }: Props) {
-  const query = useQuery(orpc.housekeeping.board.queryOptions({ input: { propertyId } }))
-  const discrepancies = useDiscrepancyRooms(propertyId, readsDiscrepancies)
+  const query = useQuery(boardQuery(propertyId))
+  const discrepancies = useOpenDiscrepancies(propertyId, readsDiscrepancies)
   const board = query.data
   return (
     <>

@@ -10,17 +10,17 @@
 // their tiles say which module brings them.
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
-import { RESERVATION_READERS, TAPE_CHART_READERS } from '@vento/shared'
 import { Building2, Layers } from 'lucide-react'
 import { lazy, type ReactNode, Suspense } from 'react'
 import { attentionItems, NeedsAttention } from '@/components/home/attention'
 import { ExceptionsStrip } from '@/components/home/exceptions-strip'
 import { FigureTile } from '@/components/home/figure-tile'
 import { useFloorAttention } from '@/components/home/floor-attention'
+import { liveOf, readsDiscrepancies, readsPowerLog } from '@/components/home/floor-gates'
 import { HotelCard, HotelsBoard } from '@/components/home/hotels'
 import { DeskFigures, GroupFigures, HotelFigures } from '@/components/home/live-figures'
 import { QuickActions } from '@/components/home/quick-actions'
-import { type Figure, groupFigures, type RoleFocus, roleFocus } from '@/components/home/role-focus'
+import { type Figure, groupFigures, roleFocus } from '@/components/home/role-focus'
 import { SetupChecklist } from '@/components/home/setup-checklist'
 import { WelcomeBanner } from '@/components/home/welcome-banner'
 import { Workspace } from '@/components/home/workspace'
@@ -80,13 +80,8 @@ function Home() {
   // Team and device prompts are for people who run the setup (and not while previewing a role).
   const managesTeam = me.can('setup.manage') && summary.data?.members != null
   // Real figures need the front desk module and reservation read; the server checks it again.
-  const readsDay = me.has('front_desk') && RESERVATION_READERS.some((p) => me.can(p))
   // Brick 13: each floor role's Home needs what its screen needs (the server checks it again).
-  const housekeeping = me.has('housekeeping')
-  const readsDiscrepancies =
-    housekeeping &&
-    me.has('front_desk') &&
-    (me.can('leakage.view') || me.can('room_discrepancy.resolve'))
+  const discrepancies = readsDiscrepancies(me)
   const showStrip =
     !!role && EXCEPTIONS_STRIP.has(role) && me.has('front_desk') && me.can('leakage.view')
   const groupView = allHotels
@@ -94,14 +89,8 @@ function Home() {
   usePageTitle(viewName ? `Home · ${viewName}` : 'Home')
   const inView = groupView ? properties : current ? [current] : []
   const focus = role ? roleFocus(role) : undefined
-  const live = groupView
-    ? null
-    : liveOf(focus?.live, {
-        readsDay,
-        housekeeping,
-        canRead: (permission) => me.can(permission),
-      })
-  const floorAttention = useFloorAttention(live, current?.id, readsDiscrepancies)
+  const live = groupView ? null : liveOf(focus?.live, me)
+  const floorAttention = useFloorAttention(live, current?.id, discrepancies)
   const attention = [
     ...floorAttention,
     ...attentionItems({
@@ -223,7 +212,7 @@ function Home() {
               <SupervisorHome
                 heading={focus.today(current.name)}
                 propertyId={current.id}
-                readsDiscrepancies={readsDiscrepancies}
+                readsDiscrepancies={discrepancies}
               />
             ) : live === 'attendant' ? (
               <AttendantHome heading={focus.today(current.name)} propertyId={current.id} />
@@ -231,9 +220,7 @@ function Home() {
               <MaintenanceHome
                 heading={focus.today(current.name)}
                 propertyId={current.id}
-                readsPower={
-                  housekeeping && (me.can('power_log.view') || me.can('power_log.manage'))
-                }
+                readsPower={readsPowerLog(me)}
               />
             )}
           </Suspense>
@@ -269,25 +256,6 @@ function Home() {
       {workspace}
     </div>
   )
-}
-
-// Which real figures this person gets: the role's, when they can read what its screen reads.
-function liveOf(
-  live: RoleFocus['live'],
-  can: {
-    readsDay: boolean
-    housekeeping: boolean
-    canRead: (permission: Parameters<ReturnType<typeof useMe>['can']>[0]) => boolean
-  },
-): RoleFocus['live'] | null {
-  if (live === 'desk' || live === 'hotel') return can.readsDay ? live : null
-  if (!can.housekeeping) return null
-  if (live === 'housekeeping') {
-    return TAPE_CHART_READERS.some((permission) => can.canRead(permission)) ? live : null
-  }
-  if (live === 'attendant') return can.canRead('housekeeping.clean') ? live : null
-  if (live === 'maintenance') return can.canRead('work_order.manage') ? live : null
-  return null
 }
 
 // The figures' place while a role's Home loads (the tiles' own pulse follows).

@@ -708,7 +708,7 @@ function HotelFrontDesk({
 function TonightStrip({ list }: { list: FrontDeskList }) {
   const t = list.tonight
   const items = [
-    { key: 'occupied', n: t.occupied, words: 'occupied', dot: 'bg-[var(--bl-dot)]' },
+    { key: 'occupied', n: t.occupied, words: 'occupied', dot: 'bg-bl-dot' },
     { key: 'arriving', n: t.arriving, words: 'arriving', dot: 'bg-pri' },
     { key: 'vacant', n: t.vacant, words: 'vacant', dot: 'bg-em-dot' },
     { key: 'out_of_order', n: t.outOfOrder, words: 'out of order', dot: 'bg-ro-dot' },

@@ -14,6 +14,7 @@ import {
   supervisorAttention,
   urgentAttention,
 } from './floor-model'
+import { boardQuery, useOpenDiscrepancies, workOrdersQuery } from './floor-queries'
 import type { RoleFocus } from './role-focus'
 
 const ICONS = {
@@ -30,11 +31,7 @@ const toItem = (item: FloorAttention): AttentionItem => ({
   tone: item.tone,
   title: item.title,
   detail: item.detail,
-  action: {
-    label: item.action.label,
-    to: item.action.to as NonNullable<AttentionItem['action']>['to'],
-    search: item.action.search,
-  },
+  action: item.action,
 })
 
 export function useFloorAttention(
@@ -47,18 +44,13 @@ export function useFloorAttention(
     ...orpc.home.hotel.queryOptions(input),
     enabled: live === 'hotel' && !!propertyId,
   })
-  const board = useQuery({
-    ...orpc.housekeeping.board.queryOptions(input),
-    enabled: live === 'housekeeping' && !!propertyId,
-  })
-  const discrepancies = useQuery({
-    ...orpc.roomChecks.discrepancies.queryOptions(input),
-    enabled: live === 'housekeeping' && readsDiscrepancies && !!propertyId,
-  })
-  const workOrders = useQuery({
-    ...orpc.workOrders.board.queryOptions(input),
-    enabled: live === 'maintenance' && !!propertyId,
-  })
+  const hotelId = propertyId ?? ''
+  const board = useQuery(boardQuery(hotelId, live === 'housekeeping' && !!propertyId))
+  const discrepancies = useOpenDiscrepancies(
+    hotelId,
+    live === 'housekeeping' && readsDiscrepancies && !!propertyId,
+  )
+  const workOrders = useQuery(workOrdersQuery(hotelId, live === 'maintenance' && !!propertyId))
   let items: FloorAttention[] = []
   if (live === 'hotel' && hotel.data) {
     const { discrepanciesOpen, urgentWorkOrders } = hotel.data
@@ -67,10 +59,7 @@ export function useFloorAttention(
       ...urgentAttention(urgentWorkOrders ?? 0),
     ]
   } else if (live === 'housekeeping' && board.data) {
-    const rooms = discrepancies.data
-      ? [...new Set(discrepancies.data.items.map((item) => item.roomNumber))]
-      : null
-    items = supervisorAttention(board.data, rooms)
+    items = supervisorAttention(board.data, discrepancies)
   } else if (live === 'maintenance' && workOrders.data) {
     items = maintenanceAttention(workOrders.data)
   }

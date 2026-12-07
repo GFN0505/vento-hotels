@@ -344,7 +344,8 @@ function Card({
         ) : null
       ) : (
         <span className="num text-sm text-text-2">
-          {card.reportedByName} · {clockAt(card.reportedAt, timeZone)}
+          {card.reportedByName ? `${card.reportedByName} · ` : ''}
+          {clockAt(card.reportedAt, timeZone)}
         </span>
       )}
       {card.assignee && !resolved ? (

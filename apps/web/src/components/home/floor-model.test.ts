@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   arrivalRooms,
   dieselTile,
+  discrepanciesOf,
   maintenanceAttention,
   maintenanceTiles,
   supervisorAttention,
@@ -70,7 +71,9 @@ describe("the housekeeping supervisor's Home (stage-2-housekeeping-homes.md)", (
   })
 
   it('words the tiles, each opening the board on its chip', () => {
-    const tiles = supervisorTiles(board(rooms), ['406'])
+    // Two discrepancies on one room count as two, as Leakage lists them; the room is named once.
+    const open = discrepanciesOf([{ roomNumber: '406' }, { roomNumber: '406' }])
+    const tiles = supervisorTiles(board(rooms), open)
     expect(tiles.map((t) => [t.label, t.value, t.context, t.to, t.search])).toEqual([
       [
         "Rooms for today's arrivals",
@@ -82,7 +85,7 @@ describe("the housekeeping supervisor's Home (stage-2-housekeeping-homes.md)", (
       ['Dirty rooms', '2', '1 not assigned', '/housekeeping', { show: 'dirty' }],
       ['Inspections due', '1', 'Done, waiting for inspection', '/inspections', undefined],
       ['Out of order', '1', 'Tonight · 1 room', '/housekeeping', { show: 'out_of_order' }],
-      ['Discrepancies open', '1', 'Room 406', '/leakage', undefined],
+      ['Discrepancies open', '2', 'Room 406', '/leakage', undefined],
     ])
     // No inspection tile without the permission, no discrepancy tile without Leakage.
     expect(supervisorTiles(board(rooms, false), null).map((t) => t.key)).toEqual([
@@ -93,10 +96,11 @@ describe("the housekeeping supervisor's Home (stage-2-housekeeping-homes.md)", (
   })
 
   it('lists what needs the supervisor now', () => {
-    expect(supervisorAttention(board(rooms), ['406']).map((a) => [a.title, a.detail])).toEqual([
+    const open = discrepanciesOf([{ roomNumber: '406' }, { roomNumber: '406' }])
+    expect(supervisorAttention(board(rooms), open).map((a) => [a.title, a.detail])).toEqual([
       ['2 arrival rooms not ready', 'Rooms 502, 503. A guest arrives today in each.'],
       ['1 dirty room not assigned', 'Nobody cleans them this shift yet.'],
-      ['1 room discrepancy open', 'Room 406. Night audit waits until each is resolved.'],
+      ['2 room discrepancies open', 'Room 406. Night audit waits until each is resolved.'],
     ])
   })
 })
@@ -184,6 +188,21 @@ describe("maintenance's Home", () => {
       tone: 'amber',
       to: '/maintenance/power',
       note: { text: '₦11,974.23 per occupied room this month · target ₦11,000.00', over: true },
+    })
+    // Every generator archived: no tank to measure against, so no level.
+    const noTank = {
+      ...log,
+      target: null,
+      tiles: {
+        ...log.tiles,
+        tank: { ...log.tiles.tank, capacity: 0, percent: null, daysLeft: null },
+      },
+    } as PowerLog
+    expect(dieselTile(noTank)).toMatchObject({
+      value: 'No dip yet',
+      context: '860 L used 25 Nov (800 L a day before)',
+      tone: 'emerald',
+      note: { text: '₦11,974.23 per occupied room this month', over: false },
     })
     const empty = { ...log, days: [day('2026-11-25', null)] } as PowerLog
     expect(dieselTile(empty)).toMatchObject({
