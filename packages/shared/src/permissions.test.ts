@@ -214,4 +214,8 @@ describe('PERMISSION_GROUPS', () => {
     expect(who('power_log.view')).toEqual(team)
     expect(who('power_log.target')).toEqual(['general_manager', 'group_admin', 'owner'])
   })
+  it('lets the F&B manager, GMs and the owner set up outlets and menus, not waiters or cashiers', () => {
+    const who = MEMBER_ROLES.filter((role) => defaultRule(role, 'pos.setup').allowed).sort()
+    expect(who).toEqual(['fnb_manager', 'general_manager', 'group_admin', 'owner'])
+  })
 })

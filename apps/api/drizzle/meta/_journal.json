@@ -309,6 +309,13 @@
       "when": 1796623063527,
       "tag": "0043_power_log",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796649096414,
+      "tag": "0044_pos_outlets_and_menus",
+      "breakpoints": true
     }
   ]
 }

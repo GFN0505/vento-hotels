@@ -121,6 +121,9 @@ export const PERMISSIONS = {
   'power_log.view': { label: 'See the power and diesel log' },
   'power_log.target': { label: 'Set the diesel target per occupied room' },
   // Restaurant & bar
+  // Stage 3 brick 1: outlets, tables, stations and the menu (prices, modifiers, Available).
+  // Personal sign-in, except Available, which may be flipped in a PIN session on the tablet.
+  'pos.setup': { label: 'Set up outlets, tables, stations and the menu' },
   'pos.post_to_room': { label: 'Post POS bill to a room' },
   'pos.void_before_send': { label: 'POS void before ticket sent' },
   'pos.void_after_send': { label: 'POS void after ticket sent / comp item' },
@@ -210,6 +213,7 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
   {
     label: 'Restaurant & bar',
     permissions: [
+      'pos.setup',
       'pos.post_to_room',
       'pos.void_before_send',
       'pos.void_after_send',
@@ -261,6 +265,13 @@ export const CITY_LEDGER_READERS: readonly Permission[] = [
   'corporate.credit',
   'city_ledger.receive',
   'leakage.view',
+]
+// Reading a hotel's menu as a POS device keeps it (outlets, tables, items, prices): whoever sets it
+// up or works the POS. Brick 2 adds pos.order.
+export const POS_MENU_READERS: readonly Permission[] = [
+  'pos.setup',
+  'pos.post_to_room',
+  'pos.void_before_send',
 ]
 export const permissionSchema = z.enum(PERMISSION_KEYS as [Permission, ...Permission[]])
 
@@ -337,6 +348,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'power_log.view': yes,
     'power_log.target': yes,
     'fx.enter': yes,
+    'pos.setup': yes,
     'pos.post_to_room': yes,
     'pos.void_before_send': yes,
     'pos.void_after_send': yes,
@@ -423,6 +435,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'lost_found.log': yes,
   },
   fnb_manager: {
+    'pos.setup': yes,
     'pos.post_to_room': yes,
     'pos.void_before_send': yes,
     'pos.void_after_send': yes,

@@ -63,6 +63,12 @@ const KEPT = new Set([
   'housekeeping.board',
   'workOrders.board',
   'powerLog.get',
+  // Outlets, tables and the menu (Stage 3 brick 1): no guest data. The device menu is what POS
+  // tablets sell from through a power cut; the setup pages open read-only offline.
+  'pos.menu',
+  'pos.setup',
+  'pos.items',
+  'pos.tables',
 ])
 
 type Json = Record<string, unknown>

@@ -32,6 +32,7 @@ import { Route as AppNightAuditRouteImport } from './routes/_app/night-audit'
 import { Route as AppNotificationsRouteImport } from './routes/_app/notifications'
 import { Route as AppRatesRouteImport } from './routes/_app/rates'
 import { Route as AppReservationsRouteImport } from './routes/_app/reservations'
+import { Route as AppRestaurantRouteImport } from './routes/_app/restaurant'
 import { Route as AppRoomChecksRouteImport } from './routes/_app/room-checks'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppSyncRouteImport } from './routes/_app/sync'
@@ -55,6 +56,9 @@ import { Route as AppReportsIndexRouteImport } from './routes/_app/reports/index
 import { Route as AppReportsReportRouteImport } from './routes/_app/reports/$report'
 import { Route as AppReservationsIndexRouteImport } from './routes/_app/reservations/index'
 import { Route as AppReservationsReservationIdRouteImport } from './routes/_app/reservations/$reservationId'
+import { Route as AppRestaurantIndexRouteImport } from './routes/_app/restaurant/index'
+import { Route as AppRestaurantMenuRouteImport } from './routes/_app/restaurant/menu'
+import { Route as AppRestaurantOutletsRouteImport } from './routes/_app/restaurant/outlets'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings/index'
 import { Route as AppSettingsCompaniesRouteImport } from './routes/_app/settings/companies'
 import { Route as AppSettingsDevicesRouteImport } from './routes/_app/settings/devices'
@@ -184,6 +188,11 @@ const AppReservationsRoute = AppReservationsRouteImport.update({
   path: '/reservations',
   getParentRoute: () => AppRoute,
 } as any)
+const AppRestaurantRoute = AppRestaurantRouteImport.update({
+  id: '/restaurant',
+  path: '/restaurant',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppRoomChecksRoute = AppRoomChecksRouteImport.update({
   id: '/room-checks',
   path: '/room-checks',
@@ -300,6 +309,21 @@ const AppReservationsReservationIdRoute =
     path: '/$reservationId',
     getParentRoute: () => AppReservationsRoute,
   } as any)
+const AppRestaurantIndexRoute = AppRestaurantIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppRestaurantRoute,
+} as any)
+const AppRestaurantMenuRoute = AppRestaurantMenuRouteImport.update({
+  id: '/menu',
+  path: '/menu',
+  getParentRoute: () => AppRestaurantRoute,
+} as any)
+const AppRestaurantOutletsRoute = AppRestaurantOutletsRouteImport.update({
+  id: '/outlets',
+  path: '/outlets',
+  getParentRoute: () => AppRestaurantRoute,
+} as any)
 const AppSettingsIndexRoute = AppSettingsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -394,6 +418,7 @@ export interface FileRoutesByFullPath {
   '/notifications': typeof AppNotificationsRoute
   '/rates': typeof AppRatesRouteWithChildren
   '/reservations': typeof AppReservationsRouteWithChildren
+  '/restaurant': typeof AppRestaurantRouteWithChildren
   '/room-checks': typeof AppRoomChecksRoute
   '/settings': typeof AppSettingsRouteWithChildren
   '/sync': typeof AppSyncRoute
@@ -411,6 +436,8 @@ export interface FileRoutesByFullPath {
   '/rates/rooms': typeof AppRatesRoomsRoute
   '/reports/$report': typeof AppReportsReportRoute
   '/reservations/$reservationId': typeof AppReservationsReservationIdRoute
+  '/restaurant/menu': typeof AppRestaurantMenuRoute
+  '/restaurant/outlets': typeof AppRestaurantOutletsRoute
   '/settings/companies': typeof AppSettingsCompaniesRoute
   '/settings/devices': typeof AppSettingsDevicesRoute
   '/settings/fx-rates': typeof AppSettingsFxRatesRoute
@@ -427,6 +454,7 @@ export interface FileRoutesByFullPath {
   '/rates/': typeof AppRatesIndexRoute
   '/reports/': typeof AppReportsIndexRoute
   '/reservations/': typeof AppReservationsIndexRoute
+  '/restaurant/': typeof AppRestaurantIndexRoute
   '/settings/': typeof AppSettingsIndexRoute
   '/rates/plans/$planId': typeof AppRatesPlansPlanIdRoute
   '/rates/plans/new': typeof AppRatesPlansNewRoute
@@ -466,6 +494,8 @@ export interface FileRoutesByTo {
   '/rates/rooms': typeof AppRatesRoomsRoute
   '/reports/$report': typeof AppReportsReportRoute
   '/reservations/$reservationId': typeof AppReservationsReservationIdRoute
+  '/restaurant/menu': typeof AppRestaurantMenuRoute
+  '/restaurant/outlets': typeof AppRestaurantOutletsRoute
   '/settings/companies': typeof AppSettingsCompaniesRoute
   '/settings/devices': typeof AppSettingsDevicesRoute
   '/settings/fx-rates': typeof AppSettingsFxRatesRoute
@@ -482,6 +512,7 @@ export interface FileRoutesByTo {
   '/rates': typeof AppRatesIndexRoute
   '/reports': typeof AppReportsIndexRoute
   '/reservations': typeof AppReservationsIndexRoute
+  '/restaurant': typeof AppRestaurantIndexRoute
   '/settings': typeof AppSettingsIndexRoute
   '/rates/plans/$planId': typeof AppRatesPlansPlanIdRoute
   '/rates/plans/new': typeof AppRatesPlansNewRoute
@@ -511,6 +542,7 @@ export interface FileRoutesById {
   '/_app/notifications': typeof AppNotificationsRoute
   '/_app/rates': typeof AppRatesRouteWithChildren
   '/_app/reservations': typeof AppReservationsRouteWithChildren
+  '/_app/restaurant': typeof AppRestaurantRouteWithChildren
   '/_app/room-checks': typeof AppRoomChecksRoute
   '/_app/settings': typeof AppSettingsRouteWithChildren
   '/_app/sync': typeof AppSyncRoute
@@ -529,6 +561,8 @@ export interface FileRoutesById {
   '/_app/rates/rooms': typeof AppRatesRoomsRoute
   '/_app/reports/$report': typeof AppReportsReportRoute
   '/_app/reservations/$reservationId': typeof AppReservationsReservationIdRoute
+  '/_app/restaurant/menu': typeof AppRestaurantMenuRoute
+  '/_app/restaurant/outlets': typeof AppRestaurantOutletsRoute
   '/_app/settings/companies': typeof AppSettingsCompaniesRoute
   '/_app/settings/devices': typeof AppSettingsDevicesRoute
   '/_app/settings/fx-rates': typeof AppSettingsFxRatesRoute
@@ -545,6 +579,7 @@ export interface FileRoutesById {
   '/_app/rates/': typeof AppRatesIndexRoute
   '/_app/reports/': typeof AppReportsIndexRoute
   '/_app/reservations/': typeof AppReservationsIndexRoute
+  '/_app/restaurant/': typeof AppRestaurantIndexRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
   '/_app/rates/plans/$planId': typeof AppRatesPlansPlanIdRoute
   '/_app/rates/plans/new': typeof AppRatesPlansNewRoute
@@ -575,6 +610,7 @@ export interface FileRouteTypes {
     | '/notifications'
     | '/rates'
     | '/reservations'
+    | '/restaurant'
     | '/room-checks'
     | '/settings'
     | '/sync'
@@ -592,6 +628,8 @@ export interface FileRouteTypes {
     | '/rates/rooms'
     | '/reports/$report'
     | '/reservations/$reservationId'
+    | '/restaurant/menu'
+    | '/restaurant/outlets'
     | '/settings/companies'
     | '/settings/devices'
     | '/settings/fx-rates'
@@ -608,6 +646,7 @@ export interface FileRouteTypes {
     | '/rates/'
     | '/reports/'
     | '/reservations/'
+    | '/restaurant/'
     | '/settings/'
     | '/rates/plans/$planId'
     | '/rates/plans/new'
@@ -647,6 +686,8 @@ export interface FileRouteTypes {
     | '/rates/rooms'
     | '/reports/$report'
     | '/reservations/$reservationId'
+    | '/restaurant/menu'
+    | '/restaurant/outlets'
     | '/settings/companies'
     | '/settings/devices'
     | '/settings/fx-rates'
@@ -663,6 +704,7 @@ export interface FileRouteTypes {
     | '/rates'
     | '/reports'
     | '/reservations'
+    | '/restaurant'
     | '/settings'
     | '/rates/plans/$planId'
     | '/rates/plans/new'
@@ -691,6 +733,7 @@ export interface FileRouteTypes {
     | '/_app/notifications'
     | '/_app/rates'
     | '/_app/reservations'
+    | '/_app/restaurant'
     | '/_app/room-checks'
     | '/_app/settings'
     | '/_app/sync'
@@ -709,6 +752,8 @@ export interface FileRouteTypes {
     | '/_app/rates/rooms'
     | '/_app/reports/$report'
     | '/_app/reservations/$reservationId'
+    | '/_app/restaurant/menu'
+    | '/_app/restaurant/outlets'
     | '/_app/settings/companies'
     | '/_app/settings/devices'
     | '/_app/settings/fx-rates'
@@ -725,6 +770,7 @@ export interface FileRouteTypes {
     | '/_app/rates/'
     | '/_app/reports/'
     | '/_app/reservations/'
+    | '/_app/restaurant/'
     | '/_app/settings/'
     | '/_app/rates/plans/$planId'
     | '/_app/rates/plans/new'
@@ -905,6 +951,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppReservationsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/restaurant': {
+      id: '/_app/restaurant'
+      path: '/restaurant'
+      fullPath: '/restaurant'
+      preLoaderRoute: typeof AppRestaurantRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/room-checks': {
       id: '/_app/room-checks'
       path: '/room-checks'
@@ -1065,6 +1118,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/reservations/$reservationId'
       preLoaderRoute: typeof AppReservationsReservationIdRouteImport
       parentRoute: typeof AppReservationsRoute
+    }
+    '/_app/restaurant/': {
+      id: '/_app/restaurant/'
+      path: '/'
+      fullPath: '/restaurant/'
+      preLoaderRoute: typeof AppRestaurantIndexRouteImport
+      parentRoute: typeof AppRestaurantRoute
+    }
+    '/_app/restaurant/menu': {
+      id: '/_app/restaurant/menu'
+      path: '/menu'
+      fullPath: '/restaurant/menu'
+      preLoaderRoute: typeof AppRestaurantMenuRouteImport
+      parentRoute: typeof AppRestaurantRoute
+    }
+    '/_app/restaurant/outlets': {
+      id: '/_app/restaurant/outlets'
+      path: '/outlets'
+      fullPath: '/restaurant/outlets'
+      preLoaderRoute: typeof AppRestaurantOutletsRouteImport
+      parentRoute: typeof AppRestaurantRoute
     }
     '/_app/settings/': {
       id: '/_app/settings/'
@@ -1250,6 +1324,22 @@ const AppReservationsRouteWithChildren = AppReservationsRoute._addFileChildren(
   AppReservationsRouteChildren,
 )
 
+interface AppRestaurantRouteChildren {
+  AppRestaurantMenuRoute: typeof AppRestaurantMenuRoute
+  AppRestaurantOutletsRoute: typeof AppRestaurantOutletsRoute
+  AppRestaurantIndexRoute: typeof AppRestaurantIndexRoute
+}
+
+const AppRestaurantRouteChildren: AppRestaurantRouteChildren = {
+  AppRestaurantMenuRoute: AppRestaurantMenuRoute,
+  AppRestaurantOutletsRoute: AppRestaurantOutletsRoute,
+  AppRestaurantIndexRoute: AppRestaurantIndexRoute,
+}
+
+const AppRestaurantRouteWithChildren = AppRestaurantRoute._addFileChildren(
+  AppRestaurantRouteChildren,
+)
+
 interface AppSettingsRouteChildren {
   AppSettingsCompaniesRoute: typeof AppSettingsCompaniesRoute
   AppSettingsDevicesRoute: typeof AppSettingsDevicesRoute
@@ -1298,6 +1388,7 @@ interface AppRouteChildren {
   AppNotificationsRoute: typeof AppNotificationsRoute
   AppRatesRoute: typeof AppRatesRouteWithChildren
   AppReservationsRoute: typeof AppReservationsRouteWithChildren
+  AppRestaurantRoute: typeof AppRestaurantRouteWithChildren
   AppRoomChecksRoute: typeof AppRoomChecksRoute
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
   AppSyncRoute: typeof AppSyncRoute
@@ -1325,6 +1416,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppNotificationsRoute: AppNotificationsRoute,
   AppRatesRoute: AppRatesRouteWithChildren,
   AppReservationsRoute: AppReservationsRouteWithChildren,
+  AppRestaurantRoute: AppRestaurantRouteWithChildren,
   AppRoomChecksRoute: AppRoomChecksRoute,
   AppSettingsRoute: AppSettingsRouteWithChildren,
   AppSyncRoute: AppSyncRoute,

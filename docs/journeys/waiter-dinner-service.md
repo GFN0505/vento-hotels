@@ -9,7 +9,7 @@
 
 **Setting:** Wednesday 25 Nov 2026, business date 25 Nov 2026. Mr Mensah checked into room 502 at 11:35 (see `room-attendant-shift.md`). His stay has routing: room (Acme rate ₦180,000 per night) to the Acme Energy Ltd folio (city ledger), extras to his own guest folio.
 
-**Prices** below are illustrative seed prices, exclusive of tax. Tax lines use configuration; this walkthrough shows service charge 10% and, for illustration only, VAT 7.5% and Lagos consumption tax 5% on the food and drink subtotal. Tests must read rates from configuration, not these numbers.
+**Prices** below are the seed's Calabash prices, **all-in**: they include service charge and taxes (Stage 3 plan ⚑ 1, decided 7 Dec 2026; Calabash's setting "Prices include taxes and service charge" is on). Tax lines are backed out of each bill from configuration; this walkthrough shows service charge 10% and, for illustration only, VAT 7.5% and Lagos consumption tax 5%, each on the net, with the rounding kobo on the net line as on folios. Tests must read rates from configuration, not these numbers. Set up in Restaurant & bar › Menu (Stage 3 brick 1).
 
 | Item | Price |
 |---|---|
@@ -50,17 +50,17 @@
 
 6. **Split and pay table 4 (20:15).**
    - *Does:* Emeka taps **Split → By seat**: seats 1–2 (2× Jollof, 2× Star) and seat 3 (Suya, Pepper soup, 1× Star). He prints both bills and brings them to Halima.
-   - *Sees:* two bills, each with its own tax lines:
+   - *Sees:* two bills, each with the tax lines inside its total:
 
      | | Bill A (seats 1–2) | Bill B (seat 3) |
      |---|---|---|
-     | Subtotal | ₦36,000.00 | ₦28,000.00 |
-     | Service charge 10% | ₦3,600.00 | ₦2,800.00 |
-     | VAT (illustrative 7.5%) | ₦2,700.00 | ₦2,100.00 |
-     | Consumption tax (illustrative 5%) | ₦1,800.00 | ₦1,400.00 |
-     | **Total** | **₦44,100.00** | **₦34,300.00** |
+     | **Total (incl. taxes and service charge)** | **₦36,000.00** | **₦28,000.00** |
+     | of which service charge 10% | ₦2,938.78 | ₦2,285.71 |
+     | of which VAT (illustrative 7.5%) | ₦2,204.08 | ₦1,714.29 |
+     | of which consumption tax (illustrative 5%) | ₦1,469.39 | ₦1,142.86 |
+     | Net | ₦29,387.75 | ₦22,857.14 |
 
-   - *Does (Halima):* Bill A: the diner shows a completed bank transfer to the hotel's account; Halima records **Bank transfer**, ₦44,100.00, reference "GTB-25112026-0193". Bill B: the diner wants to pay by card on the Moniepoint terminal, but at that moment the power goes (step 7).
+   - *Does (Halima):* Bill A: the diner shows a completed bank transfer to the hotel's account; Halima records **Bank transfer**, ₦36,000.00, reference "GTB-25112026-0193". Bill B: the diner wants to pay by card on the Moniepoint terminal, but at that moment the power goes (step 7).
    - *Behind the scenes:* Bill A `billed → paid`; the transfer is a payment with a reference that lands in the payment matching queue (screen 34) until matched to the bank statement.
 
 7. **Power and internet cut (20:30).**
@@ -74,13 +74,13 @@
      - Voids and comps: allowed if the member has the permission, reason still required; Femi's PIN is checked against the cache.
 
 8. **Bill B on the POS terminal while offline (20:38).**
-   - *Does:* the Moniepoint terminal works on its own SIM. The diner pays ₦34,300.00; Halima enters **POS terminal**, the amount and the terminal reference "MP-RRN-448210377".
+   - *Does:* the Moniepoint terminal works on its own SIM. The diner pays ₦28,000.00; Halima enters **POS terminal**, the amount and the terminal reference "MP-RRN-448210377".
    - *Sees:* "Paid · Saved on this device". The 80mm receipt prints from local data.
    - *Behind the scenes:* queued payment command with idempotency key; the receipt print is queued as an audit command.
 
 9. **Mr Mensah charges dinner to his room, offline (20:45).**
    - *Does:* Mr Mensah's Chapman came late because of the cut. Femi comps it: **Comp**, reason "Service delay during power cut", his own PIN. Then Emeka taps **Post to room**, enters 502.
-   - *Sees:* "Room 502 · Mr Daniel Mensah · in house (as of 20:29)". Emeka asks the guest to confirm his name; the guest signs the printed bill. Total posted: subtotal ₦27,000.00 + service charge ₦2,700.00 + VAT ₦2,025.00 + consumption tax ₦1,350.00 = **₦33,075.00**. Status "Posted to room · Saved on this device".
+   - *Sees:* "Room 502 · Mr Daniel Mensah · in house (as of 20:29)". Emeka asks the guest to confirm his name; the guest signs the printed bill. Total posted: **₦27,000.00** (Grilled tilapia ₦24,000 + fried plantain ₦3,000, all-in; the comped Chapman is ₦0.00), with service charge ₦2,204.08, VAT ₦1,653.06 and consumption tax ₦1,102.04 inside it (net ₦22,040.82). Status "Posted to room · Saved on this device".
    - *Behind the scenes:*
      - The comp is costed but not revenue, a `comp` exception with Femi's name.
      - Post to room is allowed offline **only** because room 502 is in the cached in-house list; it would be blocked if he were not, or if the amount took him over his cached credit limit.
@@ -93,7 +93,7 @@
 
 11. **Back online and sync (21:20).**
     - *Sees:* the sync count drops from 14 to 0 within seconds, and one item in **Needs attention**: "Table 9 has two open checks from two devices. Merge or keep both." Femi merges them (screen 11, merge bills); the merge is an audit event.
-    - *Behind the scenes:* commands apply in creation order per device, each in its own transaction, idempotent on replay. The room charge posts to Mr Mensah's folio on business date 25 Nov 2026 (not yet closed) with tax lines. The server re-checks that he is in house and that Femi still holds the comp permission. The kitchen display catches up and shows tickets sent offline as "Printed offline". The front desk sees ₦33,075.00 on his folio (screen 7).
+    - *Behind the scenes:* commands apply in creation order per device, each in its own transaction, idempotent on replay. The room charge posts to Mr Mensah's folio on business date 25 Nov 2026 (not yet closed) with tax lines. The server re-checks that he is in house and that Femi still holds the comp permission. The kitchen display catches up and shows tickets sent offline as "Printed offline". The front desk sees ₦27,000.00 on his folio (screen 7).
 
 12. **Close: blind count and outlet takings (22:45).**
     - *Does:* Halima taps **Close shift**, counts the drawer without seeing the expected figure and enters ₦117,000.00.
@@ -102,9 +102,9 @@
       | Method | Amount |
       |---|---|
       | Cash | ₦98,000.00 |
-      | Bank transfer (to match) | ₦44,100.00 + others |
-      | POS terminal | ₦34,300.00 + others |
-      | Posted to room | ₦33,075.00 + others |
+      | Bank transfer (to match) | ₦36,000.00 + others |
+      | POS terminal | ₦28,000.00 + others |
+      | Posted to room | ₦27,000.00 + others |
       | Comps (cost, not revenue) | ₦6,000.00 |
       | Voids after send | 1 (₦10,000.00, Femi) |
 
@@ -141,7 +141,7 @@
 - Split by seat gives two bills with separate tax lines whose totals sum to the unsplit total.
 - Transfer and POS terminal payments require a reference; both appear in the matching queue.
 - Offline: banner and queue count; Transfer disabled with a reason; POS terminal payment and receipt print work; post to room for 502 succeeds from the cached in-house list and is blocked for a room not in it.
-- Back online: queue drains; Mr Mensah's guest folio (not the Acme folio) has the ₦33,075.00 charge with tax lines on business date 25 Nov 2026; comp recorded as cost, not revenue.
+- Back online: queue drains; Mr Mensah's guest folio (not the Acme folio) has the ₦27,000.00 charge with the tax lines inside it on business date 25 Nov 2026; comp recorded as cost, not revenue.
 - Two offline checks for table 9 both exist and appear under Needs attention.
 - Shift close is disabled offline; blind count hides expected until submit; variance needs a reason.
 - Night audit check lists the open check for table 15 and blocks posting until it is closed.
@@ -152,6 +152,6 @@
 - **Guest check for post to room:** what is the "PIN" in "name or PIN" — a PIN given at check-in, the room number plus surname, or a signature? How is it checked offline without caching guest secrets?
 - **Who can post to room:** the permissions matrix has no row for it. Waiter, cashier, or both?
 - **Tax on comps and voids:** does a comp carry tax lines at zero, and is service charge removed with it?
-- **Inclusive or exclusive menu prices** for Calabash, and whether VAT and consumption tax apply to the subtotal or the subtotal plus service charge.
+- ~~Inclusive or exclusive menu prices~~ *Decided (owner, 7 Dec 2026, Stage 3 plan ⚑ 1):* all-in by default, per outlet; whether VAT and consumption tax are on the net or the net plus service charge is tax configuration, not a POS setting.
 - **Cached credit limit for a guest:** where does the guest's own credit limit come from (deposit, card authorisation, a property default)?
 - **Printer support:** which kitchen printers we certify and whether the print bridge ships in v1 (open in `DOMAIN.md`).

@@ -28,6 +28,7 @@ import type {
   NightAuditState,
   OpenDiscrepancies,
   Page,
+  PosMenu,
   PowerLog,
   Property,
   RateCalendar,
@@ -1561,5 +1562,35 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     ])
     // Last night's close gives yesterday its cost per occupied room.
     expect(log.data.days.at(-2)?.perRoom).not.toBeNull()
+  })
+  it('sets up Calabash and the Pool bar with tables and the all-in menu (stage-3-outlets-and-menus.md)', async () => {
+    const orgId = await orgIdOf()
+    await switchFeature(t.db, orgId, { feature: 'restaurant_pos', to: 'on', reason: 'Seed test' })
+    const femi = await signInAs(`femi@kora-${run}.example`)
+    const vi = await viOf(femi)
+    const menu = await t.rpc<PosMenu>(femi, 'pos/menu', { propertyId: vi })
+    expect(
+      menu.data.outlets.map((o) => [o.name, o.closesAt, o.pricesIncludeTaxes, o.tables.length]),
+    ).toEqual([
+      ['Calabash restaurant', '23:00', true, 16],
+      ['Pool bar', '00:00', true, 12],
+    ])
+    expect(menu.data.outlets[0]?.areas).toEqual(['Main hall', 'Terrace', 'Private room'])
+    expect(menu.data.stations.map((s) => s.name)).toEqual(['BAR-2', 'GRILL-1', 'KITCHEN-1'])
+    const [calabash, pool] = menu.data.outlets
+    const price = (name: string, outletId?: string) =>
+      menu.data.items.find((i) => i.name === name)?.prices.find((p) => p.outletId === outletId)
+        ?.price
+    expect(price('Star lager', calabash?.id)).toBe('4000.00')
+    expect(price('Star lager', pool?.id)).toBe('3500.00')
+    expect(price('Hennessy VS', calabash?.id)).toBeUndefined()
+    expect(price('Grilled tilapia', calabash?.id)).toBe('24000.00')
+    const tilapia = menu.data.items.find((i) => i.name === 'Grilled tilapia')
+    expect(
+      tilapia?.groups.map((g) => [g.name, g.options.map((o) => `${o.name} ${o.price}`)]),
+    ).toEqual([
+      ['Side', ['Fried plantain 3000.00']],
+      ['Preparation', ['Extra pepper 0.00', 'No onions 0.00']],
+    ])
   })
 })

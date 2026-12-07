@@ -263,7 +263,7 @@ test.describe
       expect(await desk.content()).not.toContain('G1234512')
     })
 
-    test.fixme('5 · Calabash table 12 posts ₦33,075.00 to Folio A, not Folio B', () => {}) // stage 3
+    test.fixme('5 · Calabash table 12 posts ₦27,000.00 to Folio A, not Folio B', () => {}) // stage 3
     test.fixme('6 · recipe deducts stock; low tilapia leads to a received PO', () => {}) // stage 5
     test('7 · minibar ₦7,500.00 all-in on Folio A, posted by Blessing from 502', async ({
       browser,

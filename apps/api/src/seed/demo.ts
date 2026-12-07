@@ -45,6 +45,7 @@ import { seedMatching } from './matching.ts'
 import { seedMinibar } from './minibar.ts'
 import { seedLastNight } from './night-audit.ts'
 import { seedPaystack } from './paystack.ts'
+import { seedPos } from './pos.ts'
 import { seedPowerLog } from './power-log.ts'
 import { seedRates } from './rates.ts'
 import { accessFor, seedReservations } from './reservations.ts'
@@ -650,6 +651,14 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       tunde: await accessFor(tx, booking, who('tunde')),
     })
 
+    // Victoria Island's Calabash restaurant and Pool bar, their tables, the stations and the menu
+    // at all-in prices (stage-3-outlets-and-menus.md).
+    const onPos = await seedPos(tx, {
+      organizationId,
+      vi: hotelIds.vi,
+      femi: await accessFor(tx, booking, who('femi')),
+    })
+
     return {
       status: 'seeded' as const,
       organizationId,
@@ -673,6 +682,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onMinibar,
         ...onLostAndFound,
         ...onPower,
+        ...onPos,
       ],
       businessDate,
       files,
