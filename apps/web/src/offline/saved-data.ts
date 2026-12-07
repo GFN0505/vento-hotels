@@ -55,6 +55,12 @@ const KEPT = new Set([
   // The room checks due (Stage 2 brick 8): floors and room numbers only, never what the system
   // says, so a floor is checked through a power cut.
   'roomChecks.due',
+  // The housekeeping and maintenance Homes (Stage 2 brick 13) read the room status board, the
+  // maintenance board and Assets & power: room numbers, statuses, staff names and work order titles,
+  // never a guest's name, so those Homes and boards open under the banner with their time.
+  'housekeeping.board',
+  'workOrders.board',
+  'powerLog.get',
 ])
 
 // What survives a PIN lock on a shared device (decision 0029).

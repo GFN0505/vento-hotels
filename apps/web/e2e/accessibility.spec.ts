@@ -1503,6 +1503,30 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
+    test("Home for the housekeeping supervisor, a room attendant, maintenance and the GM's discrepancy and urgent tiles have no accessibility problems", async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(
+        `a11y-hk-home-${theme}-${testInfo.project.name}`,
+        'Demo-pass-42!',
+      )
+      const homes: [string, RegExp][] = [
+        ['grace', /^Rooms for today's arrivals/],
+        ['blessing', /^Open room /],
+        ['sani', /^Urgent work orders/],
+        ['tunde', /^Discrepancies open/],
+      ]
+      for (const [who, figure] of homes) {
+        await page.context().clearCookies()
+        await signIn(page, `${who}@${domain}`, 'Demo-pass-42!')
+        await page.getByRole('heading', { name: /^Good/ }).waitFor()
+        if (theme === 'dark') await switchToDarkMode(page)
+        await page.getByRole('link', { name: figure }).first().waitFor()
+        await expectAccessible(page)
+      }
+    })
+
     test('home, signed in, with the account menu open, has no accessibility problems', async ({
       page,
     }, testInfo) => {

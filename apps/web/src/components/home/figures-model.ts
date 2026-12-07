@@ -27,6 +27,15 @@ export type TileIcon =
   | 'adr'
   | 'revpar'
   | 'revenue'
+  | 'arrivalRooms'
+  | 'dirty'
+  | 'inspections'
+  | 'outOfOrder'
+  | 'discrepancies'
+  | 'urgent'
+  | 'workOrders'
+  | 'done'
+  | 'diesel'
 
 export type Tile = {
   key: TileIcon
@@ -42,12 +51,22 @@ export type Tile = {
     | '/approvals'
     | '/leakage'
     | '/reports'
-  search?: { tab: 'arrivals' | 'departures' | 'in_house' } | { date: string } | undefined
+    | '/housekeeping'
+    | '/inspections'
+    | '/maintenance'
+    | '/maintenance/power'
+  search?:
+    | { tab: 'arrivals' | 'departures' | 'in_house' }
+    | { date: string }
+    | { show: 'arrival' | 'dirty' | 'out_of_order' }
+    | undefined
   // Done so far out of the total: a thin progress line under the figure.
   progress?: { done: number; of: number; label: string } | undefined
+  // A second line under the context; amber when it is over a target.
+  note?: { text: string; over: boolean } | undefined
 }
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const shortDate = (date: string) => formatRateDate(date, false)
 
 export const clock = (at: string, timeZone: string) =>
@@ -187,7 +206,39 @@ export function hotelTiles(hotel: HomeHotel): Tile[] {
       search: date ? { date } : undefined,
     })
   }
+  if (hotel.discrepanciesOpen !== null) tiles.push(discrepancyTile(hotel.discrepanciesOpen))
+  if (hotel.urgentWorkOrders !== null) tiles.push(urgentTile(hotel.urgentWorkOrders, null))
   return tiles
+}
+
+// Brick 13 (spec: stage-2-housekeeping-homes.md): open sleepers and skippers, resolved on Leakage.
+export function discrepancyTile(open: number, rooms?: readonly string[]): Tile {
+  return {
+    key: 'discrepancies',
+    label: 'Discrepancies open',
+    value: String(open),
+    context:
+      open === 0
+        ? 'Every room check matches'
+        : rooms?.length
+          ? `${rooms.length === 1 ? 'Room' : 'Rooms'} ${rooms.join(', ')}`
+          : 'Holds night audit until resolved',
+    tone: open === 0 ? 'emerald' : 'amber',
+    to: '/leakage',
+  }
+}
+
+// Urgent work orders not resolved; with the oldest's age on maintenance's Home.
+export function urgentTile(count: number, oldest: string | null): Tile {
+  return {
+    key: 'urgent',
+    label: 'Urgent work orders',
+    value: String(count),
+    context:
+      count === 0 ? 'None open' : oldest ? `Oldest open ${oldest}` : 'On the maintenance board',
+    tone: count === 0 ? 'emerald' : 'amber',
+    to: '/maintenance',
+  }
 }
 
 function auditTile(hotel: HomeHotel, audit: NonNullable<HomeHotel['nightAudit']>): Tile {

@@ -97,6 +97,7 @@ export async function seedHousekeeping(
     `Housekeeping ${formatRateDate(context.businessDate, false)}: Blessing has 8 rooms on floors 4–5; as Grace, select floor 6's dirty rooms and assign them to Peter Eko`,
     `My rooms: sign in as Blessing Udo (PIN on HK-VI-07) to Start and Done her rooms${staying ? `; ${staying.number}'s guest is a VIP` : ''}`,
     'Inspections: once Blessing taps Done on a room, sign in as Grace Akpan and open Inspections to pass it or send it back',
+    "Home: as Grace Akpan, Rooms for today's arrivals (ready and not), Dirty rooms, Rooms by floor and Blessing's progress, each opening the board; as Blessing (PIN on HK-VI-07) Home opens on her Next room with a ring of rooms done",
   ]
 }
 

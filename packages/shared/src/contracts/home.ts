@@ -95,6 +95,10 @@ export const homeHotelSchema = daySchema.extend({
       count: z.number().int(),
     })
     .nullable(),
+  // Stage 2 brick 13: open room discrepancies (null without reading them on Leakage) and urgent work
+  // orders not resolved (null without work_order.manage), both behind the housekeeping switch.
+  discrepanciesOpen: z.number().int().nullable(),
+  urgentWorkOrders: z.number().int().nullable(),
 })
 export type HomeHotel = z.infer<typeof homeHotelSchema>
 

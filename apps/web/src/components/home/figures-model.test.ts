@@ -60,6 +60,8 @@ describe("Home's figures", () => {
       },
       approvals: 2,
       exceptions: { date: '2026-11-24', count: 5 },
+      discrepanciesOpen: null,
+      urgentWorkOrders: null,
     }
     const tiles = hotelTiles(hotel)
     expect(tiles.map((t) => [t.label, t.value, t.context, t.to])).toEqual([
@@ -80,6 +82,21 @@ describe("Home's figures", () => {
     expect(first[3]?.value).toBe('Not run yet')
     expect(first[5]).toMatchObject({ context: 'No day closed yet', search: undefined })
     expect(hotelTiles({ ...hotel, nightAudit: null, exceptions: null })).toHaveLength(4)
+  })
+
+  it('adds open discrepancies and urgent work orders for those who read them (brick 13)', () => {
+    const tiles = hotelTiles({
+      ...day,
+      nightAudit: null,
+      approvals: 0,
+      exceptions: null,
+      discrepanciesOpen: 1,
+      urgentWorkOrders: 0,
+    })
+    expect(tiles.slice(-2).map((t) => [t.label, t.value, t.context, t.tone, t.to])).toEqual([
+      ['Discrepancies open', '1', 'Holds night audit until resolved', 'amber', '/leakage'],
+      ['Urgent work orders', '0', 'None open', 'emerald', '/maintenance'],
+    ])
   })
 
   it('rounds occupancy to one decimal and never divides by zero', () => {

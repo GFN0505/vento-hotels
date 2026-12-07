@@ -4,20 +4,23 @@
 // - One hotel (design: GMHome): that role's figures and first actions, the hotel itself, and what
 //   needs attention there.
 // Front desk and the people who run a hotel see real figures from one summary endpoint per role, and
-// the owner's group view the group's figures and the exceptions strip (spec: docs/specs/stage-1-home-figures.md). Other
-// roles' figures come with their modules, so their tiles say which module brings them.
+// the owner's group view the group's figures and the exceptions strip (spec: docs/specs/stage-1-home-figures.md).
+// Housekeeping, the room attendant and maintenance see theirs from their own screens' reads, lazy-loaded
+// (spec: docs/specs/stage-2-housekeeping-homes.md). Other roles' figures come with their modules, so
+// their tiles say which module brings them.
 import { useQuery } from '@tanstack/react-query'
-import { createFileRoute, Navigate } from '@tanstack/react-router'
-import { RESERVATION_READERS } from '@vento/shared'
+import { createFileRoute } from '@tanstack/react-router'
+import { RESERVATION_READERS, TAPE_CHART_READERS } from '@vento/shared'
 import { Building2, Layers } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { lazy, type ReactNode, Suspense } from 'react'
 import { attentionItems, NeedsAttention } from '@/components/home/attention'
 import { ExceptionsStrip } from '@/components/home/exceptions-strip'
 import { FigureTile } from '@/components/home/figure-tile'
+import { useFloorAttention } from '@/components/home/floor-attention'
 import { HotelCard, HotelsBoard } from '@/components/home/hotels'
 import { DeskFigures, GroupFigures, HotelFigures } from '@/components/home/live-figures'
 import { QuickActions } from '@/components/home/quick-actions'
-import { type Figure, groupFigures, roleFocus } from '@/components/home/role-focus'
+import { type Figure, groupFigures, type RoleFocus, roleFocus } from '@/components/home/role-focus'
 import { SetupChecklist } from '@/components/home/setup-checklist'
 import { WelcomeBanner } from '@/components/home/welcome-banner'
 import { Workspace } from '@/components/home/workspace'
@@ -28,6 +31,16 @@ import { cn } from '@/lib/cn'
 import { useMe } from '@/lib/me'
 import { visibleGroups } from '@/lib/navigation'
 import { usePageTitle } from '@/lib/title'
+
+const SupervisorHome = lazy(() =>
+  import('@/components/home/supervisor-home').then((m) => ({ default: m.SupervisorHome })),
+)
+const AttendantHome = lazy(() =>
+  import('@/components/home/attendant-home').then((m) => ({ default: m.AttendantHome })),
+)
+const MaintenanceHome = lazy(() =>
+  import('@/components/home/maintenance-home').then((m) => ({ default: m.MaintenanceHome })),
+)
 
 export const Route = createFileRoute('/_app/')({
   // The tab title as soon as navigation starts (components/shell/route-title.ts).
@@ -68,18 +81,36 @@ function Home() {
   const managesTeam = me.can('setup.manage') && summary.data?.members != null
   // Real figures need the front desk module and reservation read; the server checks it again.
   const readsDay = me.has('front_desk') && RESERVATION_READERS.some((p) => me.can(p))
+  // Brick 13: each floor role's Home needs what its screen needs (the server checks it again).
+  const housekeeping = me.has('housekeeping')
+  const readsDiscrepancies =
+    housekeeping &&
+    me.has('front_desk') &&
+    (me.can('leakage.view') || me.can('room_discrepancy.resolve'))
   const showStrip =
     !!role && EXCEPTIONS_STRIP.has(role) && me.has('front_desk') && me.can('leakage.view')
   const groupView = allHotels
   const viewName = groupView ? 'All hotels' : current?.name
   usePageTitle(viewName ? `Home · ${viewName}` : 'Home')
   const inView = groupView ? properties : current ? [current] : []
-  const attention = attentionItems({
-    hotels: inView,
-    summary: summary.data,
-    managesTeam,
-    group: groupView,
-  })
+  const focus = role ? roleFocus(role) : undefined
+  const live = groupView
+    ? null
+    : liveOf(focus?.live, {
+        readsDay,
+        housekeeping,
+        canRead: (permission) => me.can(permission),
+      })
+  const floorAttention = useFloorAttention(live, current?.id, readsDiscrepancies)
+  const attention = [
+    ...floorAttention,
+    ...attentionItems({
+      hotels: inView,
+      summary: summary.data,
+      managesTeam,
+      group: groupView,
+    }),
+  ]
 
   const date = new Intl.DateTimeFormat('en-GB', {
     weekday: 'long',
@@ -95,18 +126,6 @@ function Home() {
   // (components/shell/hotel-change.tsx).
   const openHotel = (id: string) => select(id, { moveFocus: true })
   const openGroup = () => selectAll({ moveFocus: true })
-
-  // On the housekeeping phone a room attendant opens on My rooms (room-attendant-shift.md, step 1);
-  // a personal sign-in keeps Home, whose My rooms action leads there.
-  if (
-    me.data?.device &&
-    role === 'room_attendant' &&
-    !me.previewing &&
-    me.has('housekeeping') &&
-    me.can('housekeeping.clean')
-  ) {
-    return <Navigate to="/my-rooms" replace />
-  }
 
   if (hotelsQuery.isError) {
     return (
@@ -170,7 +189,6 @@ function Home() {
     )
   }
 
-  const focus = role ? roleFocus(role) : undefined
   return (
     <div className="flex flex-col gap-6">
       <WelcomeBanner
@@ -195,10 +213,30 @@ function Home() {
         }
       />
       {focus && current ? (
-        focus.live === 'desk' && readsDay ? (
+        live === 'desk' ? (
           <DeskFigures heading={focus.today(current.name)} propertyId={current.id} />
-        ) : focus.live === 'hotel' && readsDay ? (
+        ) : live === 'hotel' ? (
           <HotelFigures heading={focus.today(current.name)} propertyId={current.id} />
+        ) : live ? (
+          <Suspense fallback={<FiguresLoading heading={focus.today(current.name)} />}>
+            {live === 'housekeeping' ? (
+              <SupervisorHome
+                heading={focus.today(current.name)}
+                propertyId={current.id}
+                readsDiscrepancies={readsDiscrepancies}
+              />
+            ) : live === 'attendant' ? (
+              <AttendantHome heading={focus.today(current.name)} propertyId={current.id} />
+            ) : (
+              <MaintenanceHome
+                heading={focus.today(current.name)}
+                propertyId={current.id}
+                readsPower={
+                  housekeeping && (me.can('power_log.view') || me.can('power_log.manage'))
+                }
+              />
+            )}
+          </Suspense>
         ) : (
           <Figures heading={focus.today(current.name)} figures={focus.figures} />
         )
@@ -230,6 +268,35 @@ function Home() {
       />
       {workspace}
     </div>
+  )
+}
+
+// Which real figures this person gets: the role's, when they can read what its screen reads.
+function liveOf(
+  live: RoleFocus['live'],
+  can: {
+    readsDay: boolean
+    housekeeping: boolean
+    canRead: (permission: Parameters<ReturnType<typeof useMe>['can']>[0]) => boolean
+  },
+): RoleFocus['live'] | null {
+  if (live === 'desk' || live === 'hotel') return can.readsDay ? live : null
+  if (!can.housekeeping) return null
+  if (live === 'housekeeping') {
+    return TAPE_CHART_READERS.some((permission) => can.canRead(permission)) ? live : null
+  }
+  if (live === 'attendant') return can.canRead('housekeeping.clean') ? live : null
+  if (live === 'maintenance') return can.canRead('work_order.manage') ? live : null
+  return null
+}
+
+// The figures' place while a role's Home loads (the tiles' own pulse follows).
+function FiguresLoading({ heading }: { heading: string }) {
+  return (
+    <section aria-busy="true" className="flex flex-col gap-4">
+      <h2 className="text-lg font-semibold tracking-[-0.01em]">{heading}</h2>
+      <div className="h-[120px] animate-pulse rounded-lg border border-border bg-surface-2 sm:h-[140px]" />
+    </section>
   )
 }
 

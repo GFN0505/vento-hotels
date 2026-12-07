@@ -111,16 +111,72 @@ test("the GM sees the hotel's day, the last audit, approvals and exceptions", as
   await expect(
     page.getByRole('link', { name: /^Exceptions yesterday \d+ Business date / }),
   ).toBeVisible()
+  // Brick 13: room 406's skipper and room 702's urgent work order.
+  await expect(page.getByRole('link', { name: /^Discrepancies open 1 / })).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Urgent work orders 1 / })).toBeVisible()
+  await expect(page.getByText('1 room discrepancy open')).toBeVisible()
   await expectAccessible(page)
 
   await page.getByRole('link', { name: /^Exceptions yesterday/ }).click()
   await expect(page).toHaveURL(/\/leakage\?date=\d{4}-\d{2}-\d{2}$/)
 })
 
-test('a room attendant sees their rooms', async ({ page }) => {
+test("the housekeeping supervisor sees rooms for today's arrivals, the grid and attendants", async ({
+  page,
+}) => {
+  await signIn(page, `grace@${domain}`, PASSWORD)
+  await expect(
+    page.getByRole('heading', { name: 'Housekeeping at Kora Victoria Island' }),
+  ).toBeVisible()
+  await expect(page.getByText(/^Business date \d+ \w+ \d{4} · as of \d\d:\d\d$/)).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: /^Rooms for today's arrivals \d+ \d+ ready · \d+ not ready/ }),
+  ).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Inspections due \d+/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Rooms by floor' })).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Floor 4: / })).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Blessing U\. \d+ of 8 rooms/ })).toBeVisible()
+  // Discrepancies are read on Leakage, which a supervisor doesn't have by default.
+  await expect(page.getByRole('link', { name: /^Discrepancies open/ })).toHaveCount(0)
+  await expect(page.getByText(/arrival rooms? not ready$/)).toBeVisible()
+  await page.getByRole('link', { name: /^Dirty rooms \d+/ }).click()
+  await expect(page).toHaveURL(/\/housekeeping\?show=dirty$/)
+})
+
+test('a room attendant opens on her next room, and the ring matches My rooms, offline too', async ({
+  page,
+  context,
+}) => {
   await signIn(page, `blessing@${domain}`, PASSWORD)
   await expect(page.getByRole('heading', { name: 'Your rooms today' })).toBeVisible()
-  await expect(page.getByRole('link', { name: /Rooms assigned/ })).toBeVisible()
+  await expect(page.getByRole('img', { name: '0 of 8 rooms done' })).toBeVisible()
+  await expect(page.getByText('Next room')).toBeVisible()
+  await expectAccessible(page)
+  // A power cut: Home keeps its copy, and Next room still opens the room in My rooms.
+  await context.setOffline(true)
+  await expect(page.getByRole('link', { name: /^Sync queue: Offline/ })).toBeVisible()
+  await page.getByRole('link', { name: /^Open room \d+/ }).click()
+  await expect(page).toHaveURL(/\/my-rooms\?room=/)
+  await expect(page.getByRole('heading', { name: /^Room \d+/ })).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole('img', { name: '0 of 8 rooms done' })).toBeVisible()
+  await context.setOffline(false)
+})
+
+test('maintenance sees urgent work orders with how long open, and the diesel', async ({ page }) => {
+  await signIn(page, `sani@${domain}`, PASSWORD)
+  await expect(
+    page.getByRole('heading', { name: 'Maintenance at Kora Victoria Island' }),
+  ).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Urgent work orders 1 Oldest open / })).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Done today \d+/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Diesel \d+%/ })).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: /AC not cooling.*Room 702 · guest in/ }),
+  ).toBeVisible()
+  await expect(page.getByText('1 urgent work order on rooms in use')).toBeVisible()
+  await page.getByRole('link', { name: /^Diesel/ }).click()
+  await expect(page).toHaveURL(/\/maintenance\/power$/)
 })
 
 test('group finance leads with money across the group', async ({ page }) => {

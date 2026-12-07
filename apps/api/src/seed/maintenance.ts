@@ -82,5 +82,6 @@ export async function seedMaintenance(
   })
   return [
     'Maintenance: sign in as Sani Bello (PIN on HK-VI-07) for the work orders board: 702 AC not cooling (urgent, guest in), 905 No hot water (assigned to Sani), the kitchen fan in progress, the lobby lift resolved today',
+    "Home: as Sani, Urgent work orders (702, how long open), Done today and Diesel; as Tunde Bello, Discrepancies open (406's skipper) and Urgent work orders, both under Needs attention",
   ]
 }

@@ -9,17 +9,24 @@ import {
   Ban,
   BedDouble,
   ChartLine,
+  CircleCheck,
+  ClipboardCheck,
   Coins,
   DoorOpen,
+  Fuel,
   LogIn,
   LogOut,
   type LucideIcon,
   MoonStar,
   Percent,
   RotateCw,
+  ScanEye,
   ShieldCheck,
+  SprayCan,
   TrendingUp,
+  TriangleAlert,
   Wallet,
+  Wrench,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { StatTile } from '@/components/ui/stat-tile'
@@ -48,6 +55,15 @@ const ICONS: Record<TileIcon, LucideIcon> = {
   adr: Coins,
   revpar: ChartLine,
   revenue: TrendingUp,
+  arrivalRooms: LogIn,
+  dirty: SprayCan,
+  inspections: ClipboardCheck,
+  outOfOrder: Ban,
+  discrepancies: ScanEye,
+  urgent: TriangleAlert,
+  workOrders: Wrench,
+  done: CircleCheck,
+  diesel: Fuel,
 }
 
 type Props = { heading: string; propertyId: string }
@@ -100,9 +116,11 @@ const COLUMNS: Record<number, string> = {
   4: 'lg:grid-cols-4',
   5: 'lg:grid-cols-3 xl:grid-cols-5',
   6: 'lg:grid-cols-3',
+  7: 'lg:grid-cols-4',
+  8: 'lg:grid-cols-4',
 }
 
-function LiveFigures({
+export function LiveFigures({
   heading,
   basis,
   tiles,
@@ -180,12 +198,17 @@ function FigureCard({ tile, wide }: { tile: Tile; wide: boolean }) {
       className={cn(wide && 'max-lg:col-span-2')}
     >
       {tile.progress ? <Progress {...tile.progress} /> : null}
+      {tile.note ? (
+        <span className={cn('text-[13px] sm:text-sm', tile.note.over ? 'text-am' : 'text-text-2')}>
+          {tile.note.text}
+        </span>
+      ) : null}
     </StatTile>
   )
 }
 
 // A thin line of how far through the day: length reads more accurately than a ring (research §1.5).
-function Progress({ done, of, label }: { done: number; of: number; label: string }) {
+export function Progress({ done, of, label }: { done: number; of: number; label: string }) {
   const percent = of > 0 ? Math.round((done / of) * 100) : 0
   return (
     <span

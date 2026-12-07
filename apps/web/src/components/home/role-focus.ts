@@ -1,13 +1,13 @@
 // What each role's Home leads with (designs: GMHome for a hotel, ExecHome for the group): the
 // figures that matter to that job and the actions they reach for first. Front desk and the people
 // who run a hotel get real figures (`live`); other roles' figures come with their modules, so until
-// a module ships its tile says which one brings it.
+// a module ships its tile says which one brings it. Stage 2 brick 13 makes housekeeping, the room
+// attendant and maintenance real, from their own screens' reads.
 import type { MemberRole, Permission } from '@vento/shared'
 import {
   Ban,
   BedDouble,
   Boxes,
-  CalendarClock,
   CalendarOff,
   CalendarPlus,
   ChartGantt,
@@ -28,6 +28,7 @@ import {
   Scale,
   SprayCan,
   TrendingUp,
+  TriangleAlert,
   Truck,
   UserCheck,
   Users,
@@ -57,7 +58,8 @@ export type RoleFocus = {
   // Real figures from one summary endpoint (Stage 1 close-out): front desk's day, or the hotel
   // today for those who run it. The placeholder `figures` stand in without the front desk module
   // or reservation read.
-  live?: 'desk' | 'hotel'
+  // Brick 13: the room status board's, My rooms' and the maintenance board's reads.
+  live?: 'desk' | 'hotel' | 'housekeeping' | 'attendant' | 'maintenance'
 }
 
 const ARRIVALS: Figure = { label: 'Arrivals', icon: LogIn, from: '/front-desk' }
@@ -174,38 +176,39 @@ const FOCUS: Record<MemberRole, RoleFocus> = {
     job: 'Housekeeping',
     today: (hotel) => `Housekeeping at ${hotel}`,
     figures: [
+      { label: "Rooms for today's arrivals", icon: LogIn, from: '/housekeeping' },
       { label: 'Dirty rooms', icon: SprayCan, from: '/housekeeping' },
       { label: 'Inspections due', icon: ClipboardCheck, from: '/inspections' },
-      { label: 'Out of order', icon: Wrench, from: '/maintenance' },
-      { label: 'Attendants on duty', icon: UserCheck, from: '/housekeeping' },
+      { label: 'Attendants on shift', icon: UserCheck, from: '/housekeeping' },
     ],
     actions: [
       { label: 'Room status', icon: SprayCan, to: '/housekeeping' },
-      { label: 'Inspections', icon: ClipboardCheck, to: '/inspections' },
+      { label: 'Inspect', icon: ClipboardCheck, to: '/inspections' },
       { label: 'Work orders', icon: Wrench, to: '/maintenance' },
     ],
+    live: 'housekeeping',
   },
   room_attendant: {
     job: 'Housekeeping',
     today: () => 'Your rooms today',
     figures: [
-      { label: 'Rooms assigned', icon: BedDouble, from: '/my-rooms' },
+      { label: 'Next room', icon: BedDouble, from: '/my-rooms' },
       { label: 'Rooms done', icon: ClipboardCheck, from: '/my-rooms' },
-      { label: 'Early arrivals to clean', icon: CalendarClock, from: '/my-rooms' },
-      { label: 'Minibar items to post', icon: Receipt, from: '/housekeeping' },
     ],
     actions: [{ label: 'My rooms', icon: SprayCan, to: '/my-rooms' }],
+    live: 'attendant',
   },
   maintenance: {
     job: 'Maintenance',
     today: (hotel) => `Maintenance at ${hotel}`,
     figures: [
       { label: 'Open work orders', icon: Wrench, from: '/maintenance' },
-      { label: 'Urgent', icon: CalendarClock, from: '/maintenance' },
+      { label: 'Urgent', icon: TriangleAlert, from: '/maintenance' },
       { label: 'Rooms out of order', icon: BedDouble, from: '/maintenance' },
       { label: 'Work orders done today', icon: ClipboardCheck, from: '/maintenance' },
     ],
     actions: [{ label: 'Work orders', icon: Wrench, to: '/maintenance' }],
+    live: 'maintenance',
   },
   storekeeper: {
     job: 'Stores',
