@@ -73,6 +73,7 @@ export function MyRoomsPage(props: Props) {
       memberId={me.data?.member.id}
       sharedDevice={Boolean(me.data?.device)}
       canReport={me.can('work_order.report')}
+      canLog={me.can('lost_found.log')}
       canCheck={me.can('room_check.do')}
       {...props}
     />
@@ -84,6 +85,7 @@ function HotelRooms({
   memberId,
   sharedDevice,
   canReport,
+  canLog,
   canCheck,
   room,
   onRoom,
@@ -92,6 +94,7 @@ function HotelRooms({
   memberId: string | undefined
   sharedDevice: boolean
   canReport: boolean
+  canLog: boolean
   canCheck: boolean
 }) {
   const query = useQuery({
@@ -129,6 +132,7 @@ function HotelRooms({
         timeZone={query.data.hotel.timeZone}
         propertyId={hotel.id}
         memberId={canReport ? memberId : undefined}
+        finder={canLog ? memberId : undefined}
         minibar={
           memberId && query.data.minibar?.canPost
             ? { data: query.data.minibar, memberId }

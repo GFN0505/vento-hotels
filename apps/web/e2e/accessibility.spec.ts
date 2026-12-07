@@ -628,6 +628,44 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
+    test('lost and found: the list, an item with its actions, Due to dispose and Log a found item have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(`a11y-lf-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
+      await signIn(page, `grace@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/lost-and-found')
+      await page.getByRole('heading', { name: 'Lost and found', exact: true }).waitFor()
+      await page
+        .getByRole('button', { name: /^Phone charger, black/ })
+        .first()
+        .waitFor()
+      await expectAccessible(page)
+      await page
+        .getByRole('button', { name: /^Phone charger, black/ })
+        .first()
+        .click()
+      const panel = page.getByRole('dialog', { name: 'Phone charger, black' })
+      await panel.getByText('Returned', { exact: true }).click()
+      await panel.getByLabel('Returned to').waitFor()
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: /^Due to dispose/ }).click()
+      await page
+        .getByRole('button', { name: /^Black sweater, size L/ })
+        .first()
+        .waitFor()
+      await expectAccessible(page)
+      await page
+        .getByRole('button', { name: /^Log (a found )?item$/ })
+        .first()
+        .click()
+      await page.getByRole('dialog', { name: 'Log a found item' }).waitFor()
+      await expectAccessible(page)
+    })
+
     test('the sync queue: empty, a change that needs you and the discard confirm have no accessibility problems', async ({
       page,
       context,

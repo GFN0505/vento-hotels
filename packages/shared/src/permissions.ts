@@ -109,6 +109,11 @@ export const PERMISSIONS = {
   // (a PIN session and offline too). No limit: every posting names its poster and the desk can void
   // it with a reason.
   'minibar.post': { label: "Post minibar items to a guest's folio" },
+  // Stage 2 brick 11: log a found item with its photo (a PIN session and offline too), and see the
+  // list; manage items (guest contacted, move, returned, dispose) with a personal sign-in. Nobody
+  // disposes an item they logged.
+  'lost_found.log': { label: 'Log found items' },
+  'lost_found.manage': { label: 'Manage lost and found: contact, return, dispose' },
   // Restaurant & bar
   'pos.post_to_room': { label: 'Post POS bill to a room' },
   'pos.void_before_send': { label: 'POS void before ticket sent' },
@@ -189,6 +194,8 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
       'room_check.do',
       'room_discrepancy.resolve',
       'minibar.post',
+      'lost_found.log',
+      'lost_found.manage',
     ],
   },
   {
@@ -312,9 +319,11 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'housekeeping.assign': yes,
     'housekeeping.inspect': yes,
     'work_order.report': yes,
+    'lost_found.log': yes,
     'work_order.manage': yes,
     'room_discrepancy.resolve': yes,
     'minibar.post': yes,
+    'lost_found.manage': yes,
     'fx.enter': yes,
     'pos.post_to_room': yes,
     'pos.void_before_send': yes,
@@ -351,6 +360,8 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     // Only for night-shift front desk; the shift check arrives with rosters.
     'night_audit.run': yes,
     'work_order.report': yes,
+    'lost_found.log': yes,
+    'lost_found.manage': yes,
   },
   finance: {
     'finance.setup': yes,
@@ -391,11 +402,13 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'cashier_shift.operate': yes,
     'cashier_shift.variance': upTo('5000'),
     'work_order.report': yes,
+    'lost_found.log': yes,
   },
   waiter: {
     'pos.post_to_room': yes,
     'pos.void_before_send': yes,
     'work_order.report': yes,
+    'lost_found.log': yes,
   },
   fnb_manager: {
     'pos.post_to_room': yes,
@@ -407,6 +420,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'cashier_shift.operate': yes,
     'cashier_shift.variance': upTo('20000'),
     'work_order.report': yes,
+    'lost_found.log': yes,
   },
   // Their own modules' permissions arrive with those modules.
   // Corporate accounts and their rates (brick 12); their own module's other rows arrive in Stage 4.
@@ -419,22 +433,26 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'housekeeping.clean': yes,
     'housekeeping.inspect': yes,
     'work_order.report': yes,
+    'lost_found.log': yes,
     'room_check.do': yes,
     'minibar.post': yes,
+    'lost_found.manage': yes,
   },
   room_attendant: {
     'room.status': yes,
     'housekeeping.clean': yes,
     'work_order.report': yes,
+    'lost_found.log': yes,
     'room_check.do': yes,
     'minibar.post': yes,
   },
   maintenance: {
     'room.out_of_order': yes,
     'work_order.report': yes,
+    'lost_found.log': yes,
     'work_order.manage': yes,
   },
-  storekeeper: { 'work_order.report': yes },
+  storekeeper: { 'work_order.report': yes, 'lost_found.log': yes },
   hr: {},
   viewer: {},
 }

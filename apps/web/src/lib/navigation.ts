@@ -17,6 +17,7 @@ import {
   type LucideIcon,
   Moon,
   Package,
+  PackageSearch,
   ShieldCheck,
   Sparkles,
   Tag,
@@ -40,6 +41,7 @@ export type ModulePath =
   | '/my-rooms'
   | '/inspections'
   | '/room-checks'
+  | '/lost-and-found'
   | '/maintenance'
   | '/restaurant'
   | '/stores'
@@ -284,6 +286,18 @@ export const MODULES: readonly NavGroup[] = [
         stage: 2,
         about:
           'Walk your floor at the check times and mark each room occupied or vacant, even offline.',
+      },
+      {
+        to: '/lost-and-found',
+        label: 'Lost and found',
+        tagline: 'Found items, kept and returned',
+        icon: PackageSearch,
+        feature: 'housekeeping',
+        roles: ['general_manager', 'housekeeping_supervisor', 'room_attendant', 'front_desk'],
+        // Stage 2 brick 11: log found items (anyone who reports faults) and manage them.
+        needs: ['lost_found.log', 'lost_found.manage'],
+        stage: 2,
+        about: 'Found items with their photo, room and storage place, until returned or disposed.',
       },
       {
         to: '/maintenance',

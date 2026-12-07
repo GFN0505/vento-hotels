@@ -19,6 +19,8 @@ import type {
   ImportSources,
   InvoiceData,
   LateCharges,
+  LostItemDetail,
+  LostItemsPage,
   MatchingSummary,
   MemberView,
   MinibarList,
@@ -1508,5 +1510,28 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     expect(late.data.items.map((i) => [i.roomNumber, i.total, i.byName])).toEqual([
       ['808', '4500.00', 'Blessing Udo'],
     ])
+  })
+  it("keeps Victoria Island's found items: one due to dispose, a passport first (stage-2-lost-and-found.md)", async () => {
+    const orgId = await orgIdOf()
+    await switchFeature(t.db, orgId, { feature: 'housekeeping', to: 'on', reason: 'Seed test' })
+    const grace = await signInAs(`grace@kora-${run}.example`)
+    const vi = await viOf(grace)
+    const held = await t.rpc<LostItemsPage>(grace, 'lostItems/list', { propertyId: vi })
+    expect(held.data.items.map((i) => [i.number, i.description, i.roomNumber ?? i.place])).toEqual([
+      ['LF-0005', 'Passport, green', 'Lobby'],
+      ['LF-0001', 'Phone charger, black', '304'],
+      ['LF-0002', 'Gold earring, bathroom', '1101'],
+      ['LF-0004', 'Black sweater, size L', '614'],
+    ])
+    expect(held.data.counts).toEqual({ held: 4, due: 2 })
+    const closed = await t.rpc<LostItemsPage>(grace, 'lostItems/list', {
+      propertyId: vi,
+      view: 'closed',
+    })
+    expect(closed.data.items.map((i) => [i.number, i.status])).toEqual([['LF-0003', 'returned']])
+    const charger = held.data.items.find((i) => i.number === 'LF-0001')
+    const detail = await t.rpc<LostItemDetail>(grace, 'lostItems/get', { id: charger?.id })
+    expect(detail.data.stay?.inHouse).toBe(false)
+    expect(detail.data.foundByName).toBe('Blessing Udo')
   })
 })

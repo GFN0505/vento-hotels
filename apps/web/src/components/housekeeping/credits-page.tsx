@@ -21,6 +21,7 @@ import { api, orpc } from '@/lib/api'
 import { problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
+import { RetentionCard } from '../lost-and-found/retention-card'
 import { CheckTimesCard } from '../room-checks/check-times-card'
 import { ChecklistsCard } from './checklists-card'
 import { MinibarPricesCard } from './minibar-prices-card'
@@ -50,6 +51,7 @@ export function HousekeepingSettingsPage() {
 }
 
 function HotelCredits({ hotel }: { hotel: Property }) {
+  const online = useOnline()
   const query = useQuery(
     orpc.housekeeping.credits.queryOptions({ input: { propertyId: hotel.id } }),
   )
@@ -58,7 +60,7 @@ function HotelCredits({ hotel }: { hotel: Property }) {
       <SettingsOffline />
       <PageHeader
         title="Housekeeping"
-        description={`${hotel.name} · room credits and checklists per room type, room check times and minibar prices`}
+        description={`${hotel.name} · room credits and checklists per room type, room check times, minibar prices and how long found items are kept`}
       />
       <Card>
         <div className="border-b border-border px-4 py-3.5">
@@ -93,6 +95,7 @@ function HotelCredits({ hotel }: { hotel: Property }) {
       {query.data && query.data.roomTypes.length ? <ChecklistsCard data={query.data} /> : null}
       <CheckTimesCard propertyId={hotel.id} />
       <MinibarPricesCard propertyId={hotel.id} />
+      <RetentionCard online={online} />
     </div>
   )
 }

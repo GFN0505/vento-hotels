@@ -25,6 +25,7 @@ import { Route as AppFrontDeskRouteImport } from './routes/_app/front-desk'
 import { Route as AppHousekeepingRouteImport } from './routes/_app/housekeeping'
 import { Route as AppInspectionsRouteImport } from './routes/_app/inspections'
 import { Route as AppLeakageRouteImport } from './routes/_app/leakage'
+import { Route as AppLostAndFoundRouteImport } from './routes/_app/lost-and-found'
 import { Route as AppMaintenanceRouteImport } from './routes/_app/maintenance'
 import { Route as AppMyRoomsRouteImport } from './routes/_app/my-rooms'
 import { Route as AppNightAuditRouteImport } from './routes/_app/night-audit'
@@ -144,6 +145,11 @@ const AppInspectionsRoute = AppInspectionsRouteImport.update({
 const AppLeakageRoute = AppLeakageRouteImport.update({
   id: '/leakage',
   path: '/leakage',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppLostAndFoundRoute = AppLostAndFoundRouteImport.update({
+  id: '/lost-and-found',
+  path: '/lost-and-found',
   getParentRoute: () => AppRoute,
 } as any)
 const AppMaintenanceRoute = AppMaintenanceRouteImport.update({
@@ -369,6 +375,7 @@ export interface FileRoutesByFullPath {
   '/housekeeping': typeof AppHousekeepingRoute
   '/inspections': typeof AppInspectionsRoute
   '/leakage': typeof AppLeakageRoute
+  '/lost-and-found': typeof AppLostAndFoundRoute
   '/maintenance': typeof AppMaintenanceRoute
   '/my-rooms': typeof AppMyRoomsRoute
   '/night-audit': typeof AppNightAuditRoute
@@ -424,6 +431,7 @@ export interface FileRoutesByTo {
   '/housekeeping': typeof AppHousekeepingRoute
   '/inspections': typeof AppInspectionsRoute
   '/leakage': typeof AppLeakageRoute
+  '/lost-and-found': typeof AppLostAndFoundRoute
   '/maintenance': typeof AppMaintenanceRoute
   '/my-rooms': typeof AppMyRoomsRoute
   '/night-audit': typeof AppNightAuditRoute
@@ -481,6 +489,7 @@ export interface FileRoutesById {
   '/_app/housekeeping': typeof AppHousekeepingRoute
   '/_app/inspections': typeof AppInspectionsRoute
   '/_app/leakage': typeof AppLeakageRoute
+  '/_app/lost-and-found': typeof AppLostAndFoundRoute
   '/_app/maintenance': typeof AppMaintenanceRoute
   '/_app/my-rooms': typeof AppMyRoomsRoute
   '/_app/night-audit': typeof AppNightAuditRoute
@@ -542,6 +551,7 @@ export interface FileRouteTypes {
     | '/housekeeping'
     | '/inspections'
     | '/leakage'
+    | '/lost-and-found'
     | '/maintenance'
     | '/my-rooms'
     | '/night-audit'
@@ -597,6 +607,7 @@ export interface FileRouteTypes {
     | '/housekeeping'
     | '/inspections'
     | '/leakage'
+    | '/lost-and-found'
     | '/maintenance'
     | '/my-rooms'
     | '/night-audit'
@@ -653,6 +664,7 @@ export interface FileRouteTypes {
     | '/_app/housekeeping'
     | '/_app/inspections'
     | '/_app/leakage'
+    | '/_app/lost-and-found'
     | '/_app/maintenance'
     | '/_app/my-rooms'
     | '/_app/night-audit'
@@ -820,6 +832,13 @@ declare module '@tanstack/react-router' {
       path: '/leakage'
       fullPath: '/leakage'
       preLoaderRoute: typeof AppLeakageRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/lost-and-found': {
+      id: '/_app/lost-and-found'
+      path: '/lost-and-found'
+      fullPath: '/lost-and-found'
+      preLoaderRoute: typeof AppLostAndFoundRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/maintenance': {
@@ -1222,6 +1241,7 @@ interface AppRouteChildren {
   AppHousekeepingRoute: typeof AppHousekeepingRoute
   AppInspectionsRoute: typeof AppInspectionsRoute
   AppLeakageRoute: typeof AppLeakageRoute
+  AppLostAndFoundRoute: typeof AppLostAndFoundRoute
   AppMaintenanceRoute: typeof AppMaintenanceRoute
   AppMyRoomsRoute: typeof AppMyRoomsRoute
   AppNightAuditRoute: typeof AppNightAuditRoute
@@ -1248,6 +1268,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppHousekeepingRoute: AppHousekeepingRoute,
   AppInspectionsRoute: AppInspectionsRoute,
   AppLeakageRoute: AppLeakageRoute,
+  AppLostAndFoundRoute: AppLostAndFoundRoute,
   AppMaintenanceRoute: AppMaintenanceRoute,
   AppMyRoomsRoute: AppMyRoomsRoute,
   AppNightAuditRoute: AppNightAuditRoute,

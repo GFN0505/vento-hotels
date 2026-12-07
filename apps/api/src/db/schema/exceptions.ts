@@ -31,11 +31,17 @@ export const groupSettings = pgTable(
       .notNull()
       .references(() => organizations.id, { onDelete: 'cascade' }),
     quickTurnHours: integer().notNull().default(4),
+    // Stage 2 brick 11 (plan ⚑ 15): how long found items are kept before Due to dispose.
+    lostItemRetentionDays: integer().notNull().default(90),
     ...timestamps,
   },
   (t) => [
     unique('group_settings_organization_id_unique').on(t.organizationId),
     check('group_settings_quick_turn_hours', sql`${t.quickTurnHours} between 1 and 12`),
+    check(
+      'group_settings_lost_item_retention_days',
+      sql`${t.lostItemRetentionDays} between 30 and 365`,
+    ),
   ],
 )
 

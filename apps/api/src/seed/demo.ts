@@ -39,6 +39,7 @@ import { type PendingFile, seedFrontDesk, writeIdPhotos } from './front-desk.ts'
 import { seedGroups } from './groups.ts'
 import { seedHousekeeping } from './housekeeping.ts'
 import { seedLogo } from './logo.ts'
+import { seedLostAndFound } from './lost-and-found.ts'
 import { seedMaintenance } from './maintenance.ts'
 import { seedMatching } from './matching.ts'
 import { seedMinibar } from './minibar.ts'
@@ -627,6 +628,17 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       blessing: await accessFor(tx, booking, who('blessing')),
     })
 
+    // Victoria Island's lost and found: five items, one due to dispose, one passport
+    // (stage-2-lost-and-found.md).
+    const onLostAndFound = await seedLostAndFound(tx, {
+      vi: hotelIds.vi,
+      seedStartedAt,
+      blessing: await accessFor(tx, booking, who('blessing')),
+      halima: await accessFor(tx, booking, who('halima')),
+      grace: await accessFor(tx, booking, who('grace')),
+      chiamaka: await accessFor(tx, booking, who('chiamaka')),
+    })
+
     return {
       status: 'seeded' as const,
       organizationId,
@@ -648,6 +660,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onMaintenance,
         ...onRoomChecks,
         ...onMinibar,
+        ...onLostAndFound,
       ],
       businessDate,
       files,
