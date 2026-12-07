@@ -5,7 +5,8 @@
 // already in a room, brick 8; payments, brick 10; the attendant's Start, Done and Do not disturb,
 // Stage 2 brick 3, an inspection's pass or fail, brick 4, a fault reported with its photo, brick 7,
 // a floor's room check, brick 8, a minibar posting, brick 10, a found item, brick 11, and a
-// phone's power and diesel readings, brick 12, which always go through here, online too);
+// phone's power and diesel readings, brick 12, which always go through here, online too; and a POS
+// tablet's open check, add items, covers, Send and remove before send, Stage 3 brick 2, also always);
 // everything else is disabled offline with its reason. A
 // command is sent only by the person who made it, so a shared device never sends Grace's change
 // under Chiamaka's name.
@@ -15,6 +16,7 @@ import {
   applyInspection,
   applyStep,
   type CheckInInput,
+  floorWithCheck,
   formatRateDate,
   type Inspections,
   inspectionOf,
@@ -23,6 +25,8 @@ import {
   minibarPostedWords,
   orderInspections,
   orderShiftRooms,
+  type PosCheck,
+  type PosFloor,
   type ProgressInput,
   powerSavedWords,
   reportedWords,
@@ -47,6 +51,7 @@ import {
   type MinibarCommand,
   nextToSend,
   type PaymentCommand,
+  type PosCommand,
   type PowerLogCommand,
   type Queued,
   type RoomCheckCommand,
@@ -65,6 +70,7 @@ export type {
   LostItemCommand,
   MinibarCommand,
   PaymentCommand,
+  PosCommand,
   PowerLogCommand,
   Queued,
   RoomCheckCommand,
@@ -83,7 +89,30 @@ export const OFFLINE_COMMANDS = [
   'minibar.post',
   'lostItems.log',
   'powerLog.save',
+  'pos.check.open',
+  'pos.check.addLines',
+  'pos.check.setCovers',
+  'pos.check.send',
+  'pos.check.voidUnsent',
 ] as const
+
+const isPos = (command: Command): command is PosCommand => command.kind.startsWith('pos.check.')
+
+// A POS command, sent as the tablet took it; the answer is the check as the server has it.
+function sendPos(command: PosCommand): Promise<PosCheck> {
+  switch (command.kind) {
+    case 'pos.check.open':
+      return api.pos.check.open(command.input)
+    case 'pos.check.addLines':
+      return api.pos.check.addLines(command.input)
+    case 'pos.check.setCovers':
+      return api.pos.check.setCovers(command.input)
+    case 'pos.check.send':
+      return api.pos.check.send(command.input)
+    case 'pos.check.voidUnsent':
+      return api.pos.check.voidUnsent(command.input)
+  }
+}
 
 type Sender = (command: Command) => Promise<{ outcome: string; message: string | null }>
 
@@ -283,6 +312,15 @@ export function useOutboxRunner(memberId: string | undefined) {
     if (!memberId) return
     startOutbox(
       async (command) => {
+        if (isPos(command)) {
+          const check = await sendPos(command)
+          // The map shows the server's check at once, so nothing flickers back while it refetches.
+          queryClient.setQueriesData<PosFloor>(
+            { queryKey: orpc.pos.floor.key() },
+            (data) => data && floorWithCheck(data, check),
+          )
+          return { outcome: 'applied', message: null }
+        }
         if (command.kind === 'rooms.setStatus') {
           const result = await api.rooms.setStatus(command.input)
           return { outcome: result.outcome, message: result.message }
@@ -353,6 +391,7 @@ export function useOutboxRunner(memberId: string | undefined) {
         void queryClient.invalidateQueries({ queryKey: orpc.minibar.key() })
         void queryClient.invalidateQueries({ queryKey: orpc.lostItems.key() })
         void queryClient.invalidateQueries({ queryKey: orpc.powerLog.key() })
+        void queryClient.invalidateQueries({ queryKey: orpc.pos.floor.key() })
       },
     )
   }, [memberId, queryClient])

@@ -15,6 +15,11 @@ const KIND_NAMES: Record<string, string> = {
   'minibar.post': 'Minibar',
   'lostItems.log': 'Lost and found',
   'powerLog.save': 'Power log',
+  'pos.check.open': 'Open check',
+  'pos.check.addLines': 'Add items',
+  'pos.check.setCovers': 'Change covers',
+  'pos.check.send': 'Send to kitchen',
+  'pos.check.voidUnsent': 'Remove item',
 }
 
 export const kindName = (kind: string) => KIND_NAMES[kind] ?? 'Change'

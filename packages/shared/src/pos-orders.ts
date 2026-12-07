@@ -1,0 +1,278 @@
+// Take orders and send (Stage 3 brick 2, spec: docs/specs/stage-3-take-orders.md). A check is opened
+// on a table at an outlet with its covers, takes lines by seat (an item at the outlet's price plus
+// its chosen options, a note for the kitchen), and Send turns every new line `sent` with one ticket
+// per station. Every command carries ids the tablet made (UUID v7), so it works offline through the
+// outbox and a resend is applied once. Money is a decimal string; nothing here is a float.
+import { z } from 'zod'
+import { idSchema } from './ids.ts'
+import { dec, formatMoney, toAmount } from './money.ts'
+import { type PosTable, tableSchema } from './pos.ts'
+import { formatNaira } from './rates.ts'
+
+export const POS_MAX_COVERS = 20
+export const POS_MAX_QUANTITY = 50
+export const POS_NOTE_MAX = 60
+// A check of more than 200 lines is a mistake or a banquet (banquets come with events).
+export const POS_MAX_LINES = 200
+export const POS_MAX_OPEN_CHECKS_PER_TABLE = 50
+// A table open this long with nothing sent shows amber on the map.
+export const POS_WAITING_MINUTES = 25
+// The table map and the check refresh this often online.
+export const POS_REFRESH_MS = 15_000
+
+export const CHECK_LINE_STATUSES = ['new', 'sent'] as const
+export type CheckLineStatus = (typeof CHECK_LINE_STATUSES)[number]
+
+export const VOID_UNSENT_REASONS = ['wrong_item', 'changed_mind', 'other'] as const
+export type VoidUnsentReason = (typeof VOID_UNSENT_REASONS)[number]
+export const VOID_UNSENT_LABELS: Record<VoidUnsentReason, string> = {
+  wrong_item: 'Wrong item entered',
+  changed_mind: 'Guest changed mind',
+  other: 'Other',
+}
+
+export const coversSchema = z
+  .number()
+  .int()
+  .min(1, 'At least 1 cover.')
+  .max(POS_MAX_COVERS, `Up to ${POS_MAX_COVERS} covers.`)
+
+// Reads -------------------------------------------------------------------------------------------
+
+export const posCheckModifierSchema = z.object({
+  optionId: idSchema,
+  name: z.string(),
+  price: z.string(),
+})
+export type PosCheckModifier = z.infer<typeof posCheckModifierSchema>
+
+export const posCheckLineSchema = z.object({
+  id: idSchema,
+  // null: shared by the table.
+  seat: z.number().int().nullable(),
+  itemId: idSchema,
+  name: z.string(),
+  stationId: idSchema,
+  quantity: z.number().int(),
+  unitPrice: z.string(),
+  lineTotal: z.string(),
+  note: z.string().nullable(),
+  status: z.enum(CHECK_LINE_STATUSES),
+  sentAt: z.iso.datetime().nullable(),
+  addedByName: z.string(),
+  modifiers: z.array(posCheckModifierSchema),
+})
+export type PosCheckLine = z.infer<typeof posCheckLineSchema>
+
+export const posCheckSchema = z.object({
+  id: idSchema,
+  number: z.number().int(),
+  outletId: idSchema,
+  tableId: idSchema,
+  covers: z.number().int(),
+  serverMemberId: idSchema,
+  serverName: z.string(),
+  openedAt: z.iso.datetime(),
+  businessDate: z.string(),
+  // The sum of the lines not voided: all-in at an all-in outlet.
+  total: z.string(),
+  // Oldest first; voided lines are kept in the record, not here.
+  lines: z.array(posCheckLineSchema),
+})
+export type PosCheck = z.infer<typeof posCheckSchema>
+
+export const posFloorInputSchema = z.object({ propertyId: idSchema, outletId: idSchema })
+export const posFloorSchema = z.object({
+  outlet: z.object({
+    id: idSchema,
+    name: z.string(),
+    pricesIncludeTaxes: z.boolean(),
+  }),
+  tables: z.array(tableSchema),
+  // Open checks at the outlet, most recent first.
+  checks: z.array(posCheckSchema),
+})
+export type PosFloor = z.infer<typeof posFloorSchema>
+
+export const posCheckInputSchema = z.object({ propertyId: idSchema, checkId: idSchema })
+
+// The browser's registered device (decision 0022), if it is one, with its home outlet.
+export const thisPosDeviceSchema = z.object({
+  device: z
+    .object({
+      id: idSchema,
+      name: z.string(),
+      propertyId: idSchema,
+      homeOutletId: idSchema.nullable(),
+    })
+    .nullable(),
+})
+export type ThisPosDevice = z.infer<typeof thisPosDeviceSchema>
+
+export const setHomeOutletInputSchema = z.object({ outletId: idSchema })
+
+// Commands ----------------------------------------------------------------------------------------
+
+// What every command from a tablet carries: the hotel, the outbox's key and when it happened there.
+const command = {
+  propertyId: idSchema,
+  idempotencyKey: idSchema,
+  occurredAt: z.iso.datetime(),
+}
+
+export const openCheckInputSchema = z.object({
+  ...command,
+  // Made on the tablet: the check exists there before the server has seen it.
+  id: idSchema,
+  outletId: idSchema,
+  tableId: idSchema,
+  covers: coversSchema,
+})
+export type OpenCheckInput = z.infer<typeof openCheckInputSchema>
+
+const unique = <T>(values: readonly T[]) => new Set(values).size === values.length
+
+export const newLineSchema = z.object({
+  id: idSchema,
+  itemId: idSchema,
+  seat: z.number().int().min(1).max(POS_MAX_COVERS).nullable(),
+  quantity: z
+    .number()
+    .int()
+    .min(1, 'At least 1.')
+    .max(POS_MAX_QUANTITY, `Up to ${POS_MAX_QUANTITY} at a time.`),
+  optionIds: z.array(idSchema).max(40).refine(unique, 'Each choice once.').default([]),
+  note: z
+    .string()
+    .trim()
+    .max(POS_NOTE_MAX, `Keep the note under ${POS_NOTE_MAX} characters.`)
+    .nullable()
+    .default(null)
+    .transform((value) => value || null),
+})
+export type NewLine = z.input<typeof newLineSchema>
+
+export const addLinesInputSchema = z.object({
+  ...command,
+  checkId: idSchema,
+  lines: z
+    .array(newLineSchema)
+    .min(1)
+    .max(POS_MAX_LINES)
+    .refine((lines) => unique(lines.map((line) => line.id)), 'Each line once.'),
+})
+export type AddLinesInput = z.input<typeof addLinesInputSchema>
+
+export const setCoversInputSchema = z.object({
+  ...command,
+  checkId: idSchema,
+  covers: coversSchema,
+})
+export type SetCoversInput = z.infer<typeof setCoversInputSchema>
+
+export const sendInputSchema = z.object({ ...command, checkId: idSchema })
+export type SendInput = z.infer<typeof sendInputSchema>
+
+export const voidUnsentInputSchema = z
+  .object({
+    ...command,
+    checkId: idSchema,
+    lineId: idSchema,
+    reason: z.enum(VOID_UNSENT_REASONS),
+    note: z.string().trim().max(200, 'Keep it under 200 characters.').optional(),
+  })
+  .refine((input) => input.reason !== 'other' || (input.note?.length ?? 0) >= 3, {
+    message: 'Say why in a few words.',
+    path: ['note'],
+  })
+export type VoidUnsentInput = z.infer<typeof voidUnsentInputSchema>
+
+// Money -------------------------------------------------------------------------------------------
+
+// A line's price: the item at the outlet plus each chosen option, times the quantity, rounded once.
+export function linePrice(
+  itemPrice: string,
+  optionPrices: readonly string[],
+  quantity: number,
+): { unitPrice: string; lineTotal: string } {
+  const unit = optionPrices.reduce((sum, price) => sum.plus(price), dec(itemPrice))
+  return { unitPrice: toAmount(unit), lineTotal: toAmount(unit.times(quantity)) }
+}
+
+export const checkTotal = (lines: readonly Pick<PosCheckLine, 'lineTotal'>[]) =>
+  toAmount(lines.reduce((sum, line) => sum.plus(line.lineTotal), dec('0')))
+
+// Words -------------------------------------------------------------------------------------------
+
+const naira = (amount: string) => formatMoney({ amount, currency: 'NGN' })
+
+// "19:07" in the hotel's time zone.
+export function clockOf(iso: string, timeZone = 'Africa/Lagos'): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone,
+  }).format(new Date(iso))
+}
+
+export const seatWords = (seat: number | null) => (seat === null ? 'Shared' : `Seat ${seat}`)
+
+// "Send 6 to kitchen"
+export const sendWords = (lines: number) => `Send ${lines} to kitchen`
+
+export const minutesSince = (iso: string, now: number) =>
+  Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60_000))
+
+// "3 · 9 min · ₦74,000" for a seated table on the map.
+export const seatedWords = (check: Pick<PosCheck, 'covers' | 'openedAt' | 'total'>, now: number) =>
+  [
+    String(check.covers),
+    `${minutesSince(check.openedAt, now)} min`,
+    ...(dec(check.total).isZero() ? [] : [formatNaira(check.total)]),
+  ].join(' · ')
+
+export type TableState = 'free' | 'seated' | 'waiting'
+
+// Amber when the newest check has been open over 25 minutes with nothing sent.
+export function tableState(checks: readonly PosCheck[], now: number): TableState {
+  const [latest] = checks
+  if (!latest) return 'free'
+  const sent = latest.lines.some((line) => line.status === 'sent')
+  return !sent && minutesSince(latest.openedAt, now) > POS_WAITING_MINUTES ? 'waiting' : 'seated'
+}
+
+// The bottom of the check: all-in outlets show a total, exclusive ones a subtotal.
+export function totalLabel(pricesIncludeTaxes: boolean): string {
+  return pricesIncludeTaxes
+    ? 'Total · includes taxes and service charge'
+    : 'Subtotal · taxes and service charge are added to the bill'
+}
+
+export const totalWords = (total: string) => naira(total)
+
+// "Emeka's check"
+export const serverWords = (name: string) => `${name.split(' ')[0] ?? name}'s check`
+
+// The table map's tables with their open checks, most recent first.
+export function tablesWithChecks(
+  tables: readonly PosTable[],
+  checks: readonly PosCheck[],
+): { table: PosTable; checks: PosCheck[] }[] {
+  return tables.map((table) => ({
+    table,
+    checks: checks
+      .filter((check) => check.tableId === table.id)
+      .sort((a, b) => b.openedAt.localeCompare(a.openedAt)),
+  }))
+}
+
+// A check the server answered with, written into a table map (it replaces the old copy, or joins the
+// map of its outlet), so the screen never flickers back while the map refetches.
+export function floorWithCheck(floor: PosFloor, check: PosCheck): PosFloor {
+  if (check.outletId !== floor.outlet.id) return floor
+  const others = floor.checks.filter((row) => row.id !== check.id)
+  const checks = [...others, check].sort(
+    (a, b) => b.openedAt.localeCompare(a.openedAt) || b.id.localeCompare(a.id),
+  )
+  return { ...floor, checks }
+}

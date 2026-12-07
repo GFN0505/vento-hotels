@@ -1,0 +1,124 @@
+// The tablet's check commands (spec: docs/specs/stage-3-take-orders.md): each goes into the outbox
+// with ids made here (decision 0009), online too, and is sent at once when there is a connection.
+// The screens show it straight away from the queue (order-model.ts).
+import {
+  newId,
+  type PosCheck,
+  type PosCheckLine,
+  sendWords,
+  type VoidUnsentReason,
+} from '@vento/shared'
+import { useCallback } from 'react'
+import { enqueue, flush } from '@/offline/outbox'
+import type { PosCommand } from '@/offline/outbox-rules'
+
+// Each kind of command without what every one of them gets here.
+type Draft = PosCommand extends infer C
+  ? C extends PosCommand
+    ? Omit<C, 'memberId' | 'outletId'>
+    : never
+  : never
+
+type Where = {
+  propertyId: string
+  outletId: string
+  memberId: string
+  serverName: string
+}
+
+const stamp = (propertyId: string) => ({
+  propertyId,
+  idempotencyKey: newId(),
+  occurredAt: new Date().toISOString(),
+})
+
+export function usePosCommands(where: Where) {
+  const { propertyId, outletId, memberId, serverName } = where
+  const put = useCallback(
+    async (command: Draft) => {
+      await enqueue({ ...command, memberId, outletId } as PosCommand)
+      void flush()
+    },
+    [memberId, outletId],
+  )
+
+  return {
+    open: useCallback(
+      async (table: { id: string; name: string }, covers: number) => {
+        const id = newId()
+        await put({
+          kind: 'pos.check.open',
+          input: { ...stamp(propertyId), id, outletId, tableId: table.id, covers },
+          serverName,
+          label: `Table ${table.name} · ${covers} ${covers === 1 ? 'cover' : 'covers'}`,
+        })
+        return id
+      },
+      [put, propertyId, outletId, serverName],
+    ),
+    add: useCallback(
+      (check: PosCheck, tableName: string, line: PosCheckLine) =>
+        put({
+          kind: 'pos.check.addLines',
+          input: {
+            ...stamp(propertyId),
+            checkId: check.id,
+            lines: [
+              {
+                id: line.id,
+                itemId: line.itemId,
+                seat: line.seat,
+                quantity: line.quantity,
+                optionIds: line.modifiers.map((modifier) => modifier.optionId),
+                note: line.note,
+              },
+            ],
+          },
+          preview: [line],
+          label: `Table ${tableName} · ${line.quantity} × ${line.name}`,
+        }),
+      [put, propertyId],
+    ),
+    setCovers: useCallback(
+      (check: PosCheck, tableName: string, covers: number) =>
+        put({
+          kind: 'pos.check.setCovers',
+          input: { ...stamp(propertyId), checkId: check.id, covers },
+          label: `Table ${tableName} · ${covers} ${covers === 1 ? 'cover' : 'covers'}`,
+        }),
+      [put, propertyId],
+    ),
+    send: useCallback(
+      (check: PosCheck, tableName: string, lines: number) =>
+        put({
+          kind: 'pos.check.send',
+          input: { ...stamp(propertyId), checkId: check.id },
+          label: `Table ${tableName} · ${sendWords(lines)}`,
+        }),
+      [put, propertyId],
+    ),
+    remove: useCallback(
+      (
+        check: PosCheck,
+        tableName: string,
+        line: PosCheckLine,
+        reason: VoidUnsentReason,
+        note?: string,
+      ) =>
+        put({
+          kind: 'pos.check.voidUnsent',
+          input: {
+            ...stamp(propertyId),
+            checkId: check.id,
+            lineId: line.id,
+            reason,
+            ...(note ? { note } : {}),
+          },
+          label: `Table ${tableName} · ${line.name} removed`,
+        }),
+      [put, propertyId],
+    ),
+  }
+}
+
+export type PosCommands = ReturnType<typeof usePosCommands>

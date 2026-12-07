@@ -167,6 +167,9 @@ const PEOPLE: {
 const DEVICES: { name: string; kind: DeviceKind; hotel: HotelKey }[] = [
   { name: 'FD-VI-01', kind: 'front_desk', hotel: 'vi' },
   { name: 'POS-VI-03', kind: 'pos', hotel: 'vi' },
+  // Stage 3 brick 2: Calabash's cashier station and the Pool bar tablet (homes set in seed/pos.ts).
+  { name: 'POS-VI-04', kind: 'pos', hotel: 'vi' },
+  { name: 'POS-VI-05', kind: 'pos', hotel: 'vi' },
   { name: 'HK-VI-07', kind: 'housekeeping', hotel: 'vi' },
   { name: 'FD-IKJ-01', kind: 'front_desk', hotel: 'ikeja' },
 ]

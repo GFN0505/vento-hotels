@@ -8,19 +8,21 @@ import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 import {
   boolean,
   check,
+  date,
   foreignKey,
   index,
   integer,
   pgTable,
   primaryKey,
   text,
+  timestamp,
   unique,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core'
 import { amount, archivedAt, currency, id, timestamps } from '../columns.ts'
-import { organizations } from './auth.ts'
-import { properties } from './tenancy.ts'
+import { members, organizations } from './auth.ts'
+import { devices, properties } from './tenancy.ts'
 
 const organizationId = () =>
   uuid()
@@ -79,6 +81,8 @@ export const posTables = pgTable(
   },
   (t) => [
     hotelOf('pos_tables_property_fk', t),
+    // A check's table must be one of its outlet's (brick 2).
+    unique('pos_tables_outlet_id_id_unique').on(t.outletId, t.id),
     foreignKey({
       name: 'pos_tables_outlet_fk',
       columns: [t.propertyId, t.outletId],
@@ -294,10 +298,270 @@ export const posModifierOptions = pgTable(
       columns: [t.propertyId, t.groupId],
       foreignColumns: [posModifierGroups.propertyId, posModifierGroups.id],
     }).onDelete('restrict'),
+    unique('pos_modifier_options_property_id_id_unique').on(t.propertyId, t.id),
     index().on(t.organizationId, t.propertyId),
     index().on(t.groupId),
     check('pos_modifier_options_name', sql`char_length(${t.name}) between 1 and 30`),
     check('pos_modifier_options_price', sql`${t.price} >= 0`),
     check('pos_modifier_options_currency', sql`${t.currency} = 'NGN'`),
+  ],
+)
+
+// Take orders and send (Stage 3 brick 2, spec: docs/specs/stage-3-take-orders.md) -----------------
+
+const timestamptz = () => timestamp({ withTimezone: true, mode: 'date' })
+
+// Each hotel's next check and ticket numbers, taken under the row's lock.
+export const posCounters = pgTable(
+  'pos_counters',
+  {
+    propertyId: uuid().primaryKey(),
+    organizationId: organizationId(),
+    nextCheck: integer().notNull().default(1),
+    nextTicket: integer().notNull().default(1),
+    ...timestamps,
+  },
+  (t) => [hotelOf('pos_counters_property_fk', t), index().on(t.organizationId)],
+)
+
+// A table's check, opened on a tablet with the id the tablet made (UUID v7), so it exists there
+// before the server has seen it. It stays with the person who opened it. Statuses after `open`
+// (billed, paid, posted to a room) come with bricks 5 and 6.
+export const posChecks = pgTable(
+  'pos_checks',
+  {
+    id: uuid().primaryKey(),
+    organizationId: organizationId(),
+    propertyId: uuid().notNull(),
+    outletId: uuid().notNull(),
+    tableId: uuid().notNull(),
+    // Per hotel, from pos_counters.
+    number: integer().notNull(),
+    covers: integer().notNull(),
+    status: text().notNull().default('open'),
+    serverMemberId: uuid()
+      .notNull()
+      .references(() => members.id, { onDelete: 'restrict' }),
+    serverName: text().notNull(),
+    // The hotel's business date when the server saw it (an offline check synced after night audit
+    // gets the current one, as folio postings do).
+    businessDate: date({ mode: 'string' }).notNull(),
+    // When the tablet opened it (clamped to the server's clock if the tablet's is off).
+    openedAt: timestamptz().notNull(),
+    openedByDeviceId: uuid().references((): AnyPgColumn => devices.id, { onDelete: 'restrict' }),
+    ...timestamps,
+  },
+  (t) => [
+    hotelOf('pos_checks_property_fk', t),
+    unique('pos_checks_property_id_id_unique').on(t.propertyId, t.id),
+    foreignKey({
+      name: 'pos_checks_outlet_fk',
+      columns: [t.propertyId, t.outletId],
+      foreignColumns: [posOutlets.propertyId, posOutlets.id],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'pos_checks_table_fk',
+      columns: [t.outletId, t.tableId],
+      foreignColumns: [posTables.outletId, posTables.id],
+    }).onDelete('restrict'),
+    unique('pos_checks_number_unique').on(t.propertyId, t.number),
+    index().on(t.organizationId, t.propertyId),
+    index('pos_checks_open_idx').on(t.outletId, t.status),
+    index().on(t.tableId),
+    index().on(t.serverMemberId),
+    index().on(t.openedByDeviceId),
+    check('pos_checks_covers', sql`${t.covers} between 1 and 20`),
+    check('pos_checks_status', sql`${t.status} in ('open')`),
+  ],
+)
+
+// One ticket per station per Send: the kitchen display and printing read it in brick 3.
+export const posTickets = pgTable(
+  'pos_tickets',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    propertyId: uuid().notNull(),
+    checkId: uuid().notNull(),
+    stationId: uuid().notNull(),
+    // Per hotel, from pos_counters.
+    number: integer().notNull(),
+    // The Send command's key: a resend finds its tickets.
+    sendKey: uuid().notNull(),
+    sentAt: timestamptz().notNull(),
+    sentByMemberId: uuid()
+      .notNull()
+      .references(() => members.id, { onDelete: 'restrict' }),
+    sentByName: text().notNull(),
+    deviceId: uuid().references((): AnyPgColumn => devices.id, { onDelete: 'restrict' }),
+    ...timestamps,
+  },
+  (t) => [
+    hotelOf('pos_tickets_property_fk', t),
+    unique('pos_tickets_property_id_id_unique').on(t.propertyId, t.id),
+    foreignKey({
+      name: 'pos_tickets_check_fk',
+      columns: [t.propertyId, t.checkId],
+      foreignColumns: [posChecks.propertyId, posChecks.id],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'pos_tickets_station_fk',
+      columns: [t.propertyId, t.stationId],
+      foreignColumns: [posStations.propertyId, posStations.id],
+    }).onDelete('restrict'),
+    unique('pos_tickets_number_unique').on(t.propertyId, t.number),
+    unique('pos_tickets_send_unique').on(t.checkId, t.sendKey, t.stationId),
+    // A check's lines point at its own tickets through (check_id, id).
+    unique('pos_tickets_check_id_id_unique').on(t.checkId, t.id),
+    index().on(t.organizationId, t.propertyId),
+    index().on(t.checkId),
+    index().on(t.stationId),
+    index().on(t.sentByMemberId),
+    index().on(t.deviceId),
+  ],
+)
+
+// A line on a check, with the id the tablet made. Priced by the server from the menu when it was
+// added (the item at the check's outlet plus its options); the name and station are kept as they
+// were, so a later menu change never rewrites an order. new → sent, or new → voided with a reason.
+export const posCheckLines = pgTable(
+  'pos_check_lines',
+  {
+    id: uuid().primaryKey(),
+    organizationId: organizationId(),
+    propertyId: uuid().notNull(),
+    checkId: uuid().notNull(),
+    // null: shared by the table.
+    seat: integer(),
+    itemId: uuid().notNull(),
+    name: text().notNull(),
+    stationId: uuid().notNull(),
+    quantity: integer().notNull(),
+    unitPrice: amount().notNull(),
+    lineTotal: amount().notNull(),
+    currency: currency(),
+    note: text(),
+    status: text().notNull().default('new'),
+    addedByMemberId: uuid()
+      .notNull()
+      .references(() => members.id, { onDelete: 'restrict' }),
+    addedByName: text().notNull(),
+    addedAt: timestamptz().notNull(),
+    deviceId: uuid().references((): AnyPgColumn => devices.id, { onDelete: 'restrict' }),
+    sentAt: timestamptz(),
+    ticketId: uuid(),
+    voidReason: text(),
+    voidNote: text(),
+    voidedAt: timestamptz(),
+    voidedByMemberId: uuid().references(() => members.id, { onDelete: 'restrict' }),
+    ...timestamps,
+  },
+  (t) => [
+    hotelOf('pos_check_lines_property_fk', t),
+    unique('pos_check_lines_property_id_id_unique').on(t.propertyId, t.id),
+    foreignKey({
+      name: 'pos_check_lines_check_fk',
+      columns: [t.propertyId, t.checkId],
+      foreignColumns: [posChecks.propertyId, posChecks.id],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'pos_check_lines_item_fk',
+      columns: [t.propertyId, t.itemId],
+      foreignColumns: [posItems.propertyId, posItems.id],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'pos_check_lines_station_fk',
+      columns: [t.propertyId, t.stationId],
+      foreignColumns: [posStations.propertyId, posStations.id],
+    }).onDelete('restrict'),
+    // A line's ticket is one of its own check's.
+    foreignKey({
+      name: 'pos_check_lines_ticket_fk',
+      columns: [t.checkId, t.ticketId],
+      foreignColumns: [posTickets.checkId, posTickets.id],
+    }).onDelete('restrict'),
+    index().on(t.organizationId, t.propertyId),
+    index().on(t.checkId),
+    index().on(t.itemId),
+    index().on(t.stationId),
+    index().on(t.ticketId),
+    index().on(t.addedByMemberId),
+    index().on(t.voidedByMemberId),
+    index().on(t.deviceId),
+    check('pos_check_lines_seat', sql`${t.seat} is null or ${t.seat} between 1 and 20`),
+    check('pos_check_lines_quantity', sql`${t.quantity} between 1 and 50`),
+    check('pos_check_lines_note', sql`${t.note} is null or char_length(${t.note}) <= 60`),
+    check('pos_check_lines_status', sql`${t.status} in ('new', 'sent', 'voided')`),
+    check('pos_check_lines_currency', sql`${t.currency} = 'NGN'`),
+    check('pos_check_lines_prices', sql`${t.unitPrice} > 0 and ${t.lineTotal} > 0`),
+    check(
+      'pos_check_lines_sent',
+      sql`(${t.status} = 'sent') = (${t.ticketId} is not null and ${t.sentAt} is not null)`,
+    ),
+    check(
+      'pos_check_lines_voided',
+      sql`(${t.status} = 'voided') = (${t.voidReason} is not null and ${t.voidedAt} is not null)`,
+    ),
+  ],
+)
+
+// The options chosen on a line, with their names and prices as they were.
+export const posCheckLineModifiers = pgTable(
+  'pos_check_line_modifiers',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    propertyId: uuid().notNull(),
+    lineId: uuid().notNull(),
+    optionId: uuid().notNull(),
+    groupName: text().notNull(),
+    name: text().notNull(),
+    price: amount().notNull(),
+    currency: currency(),
+    position: integer().notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    hotelOf('pos_check_line_modifiers_property_fk', t),
+    foreignKey({
+      name: 'pos_check_line_modifiers_line_fk',
+      columns: [t.propertyId, t.lineId],
+      foreignColumns: [posCheckLines.propertyId, posCheckLines.id],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'pos_check_line_modifiers_option_fk',
+      columns: [t.propertyId, t.optionId],
+      foreignColumns: [posModifierOptions.propertyId, posModifierOptions.id],
+    }).onDelete('restrict'),
+    index().on(t.organizationId, t.propertyId),
+    index().on(t.lineId),
+    index().on(t.optionId),
+    check('pos_check_line_modifiers_price', sql`${t.price} >= 0`),
+    check('pos_check_line_modifiers_currency', sql`${t.currency} = 'NGN'`),
+  ],
+)
+
+// Every Send's key, recorded whether or not it found new lines, so a replay of the same key is
+// always a no-op (a Send that ran before its lines synced never sends them later).
+export const posCheckSends = pgTable(
+  'pos_check_sends',
+  {
+    organizationId: organizationId(),
+    propertyId: uuid().notNull(),
+    checkId: uuid().notNull(),
+    sendKey: uuid().notNull(),
+    // How many lines it sent (0 for a Send with nothing new).
+    lines: integer().notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    primaryKey({ columns: [t.checkId, t.sendKey] }),
+    hotelOf('pos_check_sends_property_fk', t),
+    foreignKey({
+      name: 'pos_check_sends_check_fk',
+      columns: [t.propertyId, t.checkId],
+      foreignColumns: [posChecks.propertyId, posChecks.id],
+    }).onDelete('restrict'),
+    index().on(t.organizationId, t.propertyId),
   ],
 )

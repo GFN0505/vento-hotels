@@ -3,7 +3,7 @@
 
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { DEVICE_KINDS, type LockScreen, PIN_LENGTH, roleLabel } from '@vento/shared'
+import { DEVICE_KINDS, formatRateDate, type LockScreen, PIN_LENGTH, roleLabel } from '@vento/shared'
 import { Lock, MonitorSmartphone } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Logo } from '@/components/logo'
@@ -18,13 +18,24 @@ import { usePageTitle } from '@/lib/title'
 import { forgetSealedData } from '@/offline/outbox'
 import { clearSavedData } from '@/offline/saved-data'
 
-type LockSearch = { signedOut?: string | undefined }
+// signedOut: who was just signed out; idle: for want of a touch; person: whose PIN pad opens (Switch
+// on the POS, Stage 3 brick 2).
+type LockSearch = {
+  signedOut?: string | undefined
+  idle?: boolean | undefined
+  person?: string | undefined
+}
 
 export const Route = createFileRoute('/lock')({
-  validateSearch: (search: Record<string, unknown>): LockSearch =>
-    typeof search.signedOut === 'string' && search.signedOut.length <= 40
+  validateSearch: (search: Record<string, unknown>): LockSearch => ({
+    ...(typeof search.signedOut === 'string' && search.signedOut.length <= 40
       ? { signedOut: search.signedOut }
-      : {},
+      : {}),
+    ...(search.idle === '1' || search.idle === 1 || search.idle === true ? { idle: true } : {}),
+    ...(typeof search.person === 'string' && search.person.length <= 40
+      ? { person: search.person }
+      : {}),
+  }),
   component: LockPage,
 })
 
@@ -53,10 +64,25 @@ function LockPage() {
     <div className="flex min-h-dvh flex-col bg-bg">
       <header className="flex items-center gap-3 border-b border-border bg-surface px-4 py-3 sm:px-6">
         <Logo size={24} wordmark product className="text-[14px] text-text" />
-        <span className="min-w-0 grow truncate text-right text-sm text-text-2">
-          {device ? `${device.propertyName} · ${device.name}` : ''}
+        {device?.outletName ? (
+          // A POS tablet names its outlet first (design #22 LockPOS).
+          <span className="flex min-w-0 grow flex-col items-end text-right">
+            <span className="truncate font-semibold">{device.outletName}</span>
+            <span className="truncate text-sm text-text-2">{`${device.propertyName} · ${device.name}`}</span>
+          </span>
+        ) : (
+          <span className="min-w-0 grow truncate text-right text-sm text-text-2">
+            {device ? `${device.propertyName} · ${device.name}` : ''}
+          </span>
+        )}
+        <span className="flex flex-col items-end">
+          <Clock />
+          {device?.businessDate ? (
+            <span className="text-xs whitespace-nowrap text-text-3">
+              {formatRateDate(device.businessDate)}
+            </span>
+          ) : null}
         </span>
-        <Clock />
       </header>
       {lock.isPending ? (
         <Centered>
@@ -94,20 +120,28 @@ function LockPage() {
 }
 
 function ReadyScreen({ screen }: { screen: Ready }) {
-  const { signedOut } = Route.useSearch()
-  const [person, setPerson] = useState<Person>()
+  const { signedOut, idle: forIdle, person: next } = Route.useSearch()
+  const [person, setPerson] = useState<Person | undefined>(() =>
+    screen.people.find((p) => p.memberId === next),
+  )
   const idle = DEVICE_KINDS[screen.device.kind].idleSeconds
   const idleText = idle < 120 ? `${idle} seconds` : `${Math.round(idle / 60)} minutes`
 
   return (
     <main className="flex grow flex-col items-center px-4 py-8 sm:py-12">
       {person ? (
-        <PinSignIn person={person} onCancel={() => setPerson(undefined)} />
+        <PinSignIn
+          person={person}
+          kind={screen.device.kind}
+          onCancel={() => setPerson(undefined)}
+        />
       ) : (
         <div className="flex w-full max-w-3xl flex-col gap-6">
           {signedOut ? (
             <p role="status" className="rounded-md bg-bl-bg px-4 py-3 text-bl">
-              {signedOut} was signed out. Tap your name to sign in.
+              {forIdle && screen.device.kind === 'pos'
+                ? `${signedOut} was signed out. No touches for ${idleText} at ${clockNow()}. Open checks are safe and stay with ${signedOut}.`
+                : `${signedOut} was signed out. Tap your name to sign in.`}
             </p>
           ) : null}
           <h1 className="text-xl font-semibold">Tap your name</h1>
@@ -149,7 +183,15 @@ function ReadyScreen({ screen }: { screen: Ready }) {
 
 type PinError = { message: string; locked?: boolean }
 
-function PinSignIn({ person, onCancel }: { person: Person; onCancel: () => void }) {
+function PinSignIn({
+  person,
+  kind,
+  onCancel,
+}: {
+  person: Person
+  kind: Ready['device']['kind']
+  onCancel: () => void
+}) {
   const [pin, setPin] = useState('')
   const [error, setError] = useState<PinError>()
   const [checking, setChecking] = useState(false)
@@ -172,8 +214,9 @@ function PinSignIn({ person, onCancel }: { person: Person; onCancel: () => void 
           body: JSON.stringify({ memberId: person.memberId, pin: value }),
         })
         if (response.ok) {
-          // A fresh start for the new person: nothing from the last one stays in memory.
-          window.location.assign('/')
+          // A fresh start for the new person: nothing from the last one stays in memory. A POS
+          // tablet opens at its table map (Stage 3 brick 2).
+          window.location.assign(kind === 'pos' ? '/pos' : '/')
           return
         }
         const body = (await response.json().catch(() => ({}))) as {
@@ -193,7 +236,7 @@ function PinSignIn({ person, onCancel }: { person: Person; onCancel: () => void 
       setPin('')
       setChecking(false)
     },
-    [person.memberId],
+    [person.memberId, kind],
   )
 
   // The PIN lives in a ref as well as state, so fast taps never lose a digit and the fourth digit
@@ -279,6 +322,9 @@ function pinError(
   }
   return { message: CANT_REACH_VENTO }
 }
+
+const clockNow = () =>
+  new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(new Date())
 
 function Clock() {
   const [now, setNow] = useState(() => new Date())

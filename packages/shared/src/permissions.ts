@@ -124,6 +124,8 @@ export const PERMISSIONS = {
   // Stage 3 brick 1: outlets, tables, stations and the menu (prices, modifiers, Available).
   // Personal sign-in, except Available, which may be flipped in a PIN session on the tablet.
   'pos.setup': { label: 'Set up outlets, tables, stations and the menu' },
+  // Stage 3 brick 2: open checks, add lines, covers and Send, in a PIN session and offline too.
+  'pos.order': { label: 'Take orders: open checks, add items, send to the kitchen' },
   'pos.post_to_room': { label: 'Post POS bill to a room' },
   'pos.void_before_send': { label: 'POS void before ticket sent' },
   'pos.void_after_send': { label: 'POS void after ticket sent / comp item' },
@@ -214,6 +216,7 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
     label: 'Restaurant & bar',
     permissions: [
       'pos.setup',
+      'pos.order',
       'pos.post_to_room',
       'pos.void_before_send',
       'pos.void_after_send',
@@ -267,9 +270,10 @@ export const CITY_LEDGER_READERS: readonly Permission[] = [
   'leakage.view',
 ]
 // Reading a hotel's menu as a POS device keeps it (outlets, tables, items, prices): whoever sets it
-// up or works the POS. Brick 2 adds pos.order.
+// up or works the POS (brick 2 added pos.order).
 export const POS_MENU_READERS: readonly Permission[] = [
   'pos.setup',
+  'pos.order',
   'pos.post_to_room',
   'pos.void_before_send',
 ]
@@ -349,6 +353,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'power_log.target': yes,
     'fx.enter': yes,
     'pos.setup': yes,
+    'pos.order': yes,
     'pos.post_to_room': yes,
     'pos.void_before_send': yes,
     'pos.void_after_send': yes,
@@ -417,6 +422,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'exception.review': yes,
   },
   cashier: {
+    'pos.order': yes,
     'pos.post_to_room': yes,
     'pos.void_before_send': yes,
     'pos.discount': upTo('5'),
@@ -429,6 +435,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'lost_found.log': yes,
   },
   waiter: {
+    'pos.order': yes,
     'pos.post_to_room': yes,
     'pos.void_before_send': yes,
     'work_order.report': yes,
@@ -436,6 +443,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
   },
   fnb_manager: {
     'pos.setup': yes,
+    'pos.order': yes,
     'pos.post_to_room': yes,
     'pos.void_before_send': yes,
     'pos.void_after_send': yes,

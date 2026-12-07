@@ -56,4 +56,11 @@ describe('withoutTyped', () => {
       expect(isKeptThroughLock([path.split('.'), { type: 'query' }])).toBe(false)
     }
   })
+
+  it("keeps a POS tablet's menu, table map and outlet through a PIN lock (Stage 3 brick 2)", () => {
+    for (const path of ['pos.menu', 'pos.floor', 'pos.thisDevice']) {
+      expect(isKept([path.split('.'), { type: 'query' }])).toBe(true)
+      expect(isKeptThroughLock([path.split('.'), { type: 'query' }])).toBe(true)
+    }
+  })
 })

@@ -2,6 +2,7 @@
 // properties each member may access.
 import { sql } from 'drizzle-orm'
 import {
+  type AnyPgColumn,
   boolean,
   char,
   check,
@@ -20,6 +21,8 @@ import {
 } from 'drizzle-orm/pg-core'
 import { archivedAt, calendarDate, id, timestamps } from '../columns.ts'
 import { invitations, members, organizations } from './auth.ts'
+// Read lazily (inside a references callback), so the import cycle with pos.ts is harmless.
+import { posOutlets } from './pos.ts'
 
 const organizationId = () =>
   uuid()
@@ -208,6 +211,9 @@ export const devices = pgTable(
     lastSeenAt: timestamp({ withTimezone: true }),
     revokedAt: timestamp({ withTimezone: true }),
     revokedReason: text(),
+    // A POS tablet's outlet (Stage 3 brick 2): it opens there. Must be an outlet of its hotel (the
+    // service checks it; set with pos.setup on a personal sign-in).
+    homeOutletId: uuid().references((): AnyPgColumn => posOutlets.id, { onDelete: 'restrict' }),
     ...timestamps,
   },
   (t) => [

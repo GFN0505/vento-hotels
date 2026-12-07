@@ -17,6 +17,7 @@ import { recordAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { isUniqueViolation } from '../db/errors.ts'
 import { accounts, members, organizations, sessions, users } from '../db/schema/auth.ts'
+import { posOutlets } from '../db/schema/pos.ts'
 import { devices, memberPins, memberProperties, properties } from '../db/schema/tenancy.ts'
 import { requireCanManage, visibleMembers } from '../team/rules.ts'
 import {
@@ -324,12 +325,23 @@ export async function lockScreen(db: Database, headers: Headers): Promise<LockSc
   if (!device.lastSeenAt || Date.now() - device.lastSeenAt.getTime() > 5 * 60 * 1000) {
     await db.update(devices).set({ lastSeenAt: new Date() }).where(eq(devices.id, device.id))
   }
+  const [where] = await db
+    .select({ outletName: posOutlets.name, businessDate: properties.businessDate })
+    .from(devices)
+    .innerJoin(properties, eq(properties.id, devices.propertyId))
+    .leftJoin(
+      posOutlets,
+      and(eq(posOutlets.id, devices.homeOutletId), isNull(posOutlets.archivedAt)),
+    )
+    .where(eq(devices.id, device.id))
   return {
     status: 'ready',
     device: {
       name: device.name,
       kind: device.kind as DeviceKind,
       propertyName: device.propertyName,
+      outletName: where?.outletName ?? null,
+      businessDate: where?.businessDate ?? '',
     },
     people: people.map((p) => ({
       memberId: p.memberId,

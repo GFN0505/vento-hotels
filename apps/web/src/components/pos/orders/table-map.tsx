@@ -1,0 +1,326 @@
+// The table map (design #11 POSTables): tables by area, free ones neutral with their seats, seated
+// ones blue with covers, minutes and the running total, amber when open over 25 minutes with
+// nothing sent. A legend counts them. A free table asks for covers and opens a check; a seated one
+// shows its check beside the map (below it on a phone) with Open order. Two checks on one table
+// (two tablets offline) are both shown, most recent first.
+import {
+  clockOf,
+  POS_MAX_COVERS,
+  type PosCheck,
+  type PosTable,
+  seatedWords,
+  tableState,
+  tablesWithChecks,
+  totalLabel,
+  totalWords,
+} from '@vento/shared'
+import { Minus, Plus } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Dialog } from '@/components/ui/dialog'
+import { cn } from '@/lib/cn'
+import { legendCounts, lineDetail, type ShownFloor } from './order-model'
+import type { PosCommands } from './use-pos'
+
+type Props = {
+  floor: ShownFloor
+  commands: PosCommands
+  onOpen: (checkId: string) => void
+}
+
+// Minutes on the map move on without a refetch.
+function useNow() {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000)
+    return () => clearInterval(timer)
+  }, [])
+  return now
+}
+
+export function TableMap({ floor, commands, onOpen }: Props) {
+  const now = useNow()
+  const [selected, setSelected] = useState<string>()
+  const [opening, setOpening] = useState<PosTable>()
+  // A phone has no room beside the map: one check opens, several are listed in a dialog.
+  const [listing, setListing] = useState<string>()
+  const rows = useMemo(() => tablesWithChecks(floor.tables, floor.checks), [floor])
+  const states = rows.map((row) => tableState(row.checks, now))
+  const counts = legendCounts(states)
+  const areas = [...new Set(floor.tables.map((table) => table.area))]
+  const chosen = rows.find((row) => row.table.id === selected && row.checks.length > 0)
+  const listed = rows.find((row) => row.table.id === listing && row.checks.length > 0)
+
+  if (floor.tables.length === 0) {
+    return (
+      <div className="mx-auto flex max-w-lg flex-col gap-2 p-6 text-center">
+        <h1 className="text-xl font-semibold">{floor.outlet.name}</h1>
+        <p className="text-text-2">
+          {floor.outlet.name} has no tables yet. Ask your F&B manager to add them in Outlets and
+          tables.
+        </p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex min-h-0 grow flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="flex flex-col gap-5 p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-xl font-semibold">Tables</h1>
+          <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-text-2" aria-label="Legend">
+            <Legend swatch="border-border-strong bg-surface" label={`Free ${counts.free}`} />
+            <Legend swatch="border-bl-dot bg-bl-bg" label={`Seated ${counts.seated}`} />
+            <Legend
+              swatch="border-am-dot bg-am-bg"
+              label={`Waiting over 25 min ${counts.waiting}`}
+            />
+          </ul>
+        </div>
+        {areas.map((area) => (
+          <section key={area} aria-label={area} className="flex flex-col gap-2.5">
+            <h2 className="text-sm font-semibold tracking-[0.04em] text-text-3 uppercase">
+              {area}
+            </h2>
+            <ul className="grid grid-cols-3 gap-3 sm:grid-cols-4 xl:grid-cols-5">
+              {rows
+                .filter((row) => row.table.area === area)
+                .map((row) => {
+                  const state = tableState(row.checks, now)
+                  const latest = row.checks[0]
+                  const words = latest
+                    ? row.checks.length > 1
+                      ? `${row.checks.length} checks`
+                      : state === 'waiting'
+                        ? 'Waiting over 25 min'
+                        : seatedWords(latest, now)
+                    : `Free · ${row.table.seats}`
+                  return (
+                    <li key={row.table.id}>
+                      <button
+                        type="button"
+                        aria-pressed={latest ? selected === row.table.id : undefined}
+                        onClick={() => {
+                          if (!latest) setOpening(row.table)
+                          else if (window.matchMedia('(min-width: 1024px)').matches) {
+                            setSelected(row.table.id)
+                          } else if (row.checks.length === 1) onOpen(latest.id)
+                          else setListing(row.table.id)
+                        }}
+                        className={cn(
+                          'flex min-h-16 w-full flex-col items-center justify-center gap-1 border-[1.5px] px-2 py-3 text-center',
+                          row.table.shape === 'round' ? 'rounded-full' : 'rounded-md',
+                          state === 'free' && 'border-border-strong bg-surface hover:bg-surface-2',
+                          state === 'seated' && 'border-bl-dot bg-bl-bg text-bl',
+                          state === 'waiting' && 'border-am-dot bg-am-bg text-am',
+                          selected === row.table.id && 'ring-3 ring-pri-line',
+                        )}
+                      >
+                        <span className="text-lg font-semibold">
+                          <span className="sr-only">Table </span>
+                          {row.table.name}
+                        </span>
+                        <span className="num text-sm">{words}</span>
+                      </button>
+                    </li>
+                  )
+                })}
+            </ul>
+          </section>
+        ))}
+      </div>
+      <aside
+        aria-label="Selected table"
+        className="border-border bg-surface max-lg:hidden lg:flex lg:flex-col lg:border-l"
+      >
+        {chosen ? (
+          <TablePanel
+            table={chosen.table}
+            checks={chosen.checks}
+            pricesIncludeTaxes={floor.outlet.pricesIncludeTaxes}
+            onOpen={onOpen}
+          />
+        ) : (
+          <p className="p-5 text-text-2">
+            Tap a table to see its check, or a free table to open one.
+          </p>
+        )}
+      </aside>
+      {listed ? (
+        <Dialog
+          open
+          onClose={() => setListing(undefined)}
+          title={`Table ${listed.table.name} · ${listed.checks.length} checks`}
+        >
+          <TablePanel
+            table={listed.table}
+            checks={listed.checks}
+            pricesIncludeTaxes={floor.outlet.pricesIncludeTaxes}
+            onOpen={onOpen}
+            bare
+          />
+        </Dialog>
+      ) : null}
+      {opening ? (
+        <CoversDialog
+          table={opening}
+          onClose={() => setOpening(undefined)}
+          onOpen={async (covers) => {
+            const id = await commands.open(opening, covers)
+            setOpening(undefined)
+            onOpen(id)
+          }}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+function Legend({ swatch, label }: { swatch: string; label: string }) {
+  return (
+    <li className="flex items-center gap-1.5">
+      <i aria-hidden="true" className={cn('size-3 rounded-[4px] border-[1.5px]', swatch)} />
+      <span className="num">{label}</span>
+    </li>
+  )
+}
+
+function TablePanel({
+  table,
+  checks,
+  pricesIncludeTaxes,
+  onOpen,
+  bare = false,
+}: {
+  table: PosTable
+  checks: PosCheck[]
+  pricesIncludeTaxes: boolean
+  onOpen: (checkId: string) => void
+  // In a dialog, which has the title.
+  bare?: boolean
+}) {
+  return (
+    <div className="flex min-h-0 flex-col overflow-y-auto">
+      {bare ? null : (
+        <h2 className="border-b border-border px-4 py-3 text-lg font-semibold">
+          Table {table.name}
+          {checks.length > 1 ? ` · ${checks.length} checks` : ''}
+        </h2>
+      )}
+      {checks.map((check) => (
+        <div key={check.id} className="flex flex-col border-b border-border last:border-b-0">
+          <p className="num px-4 pt-3 text-sm text-text-2">
+            {check.covers} {check.covers === 1 ? 'cover' : 'covers'} · {check.serverName} · opened{' '}
+            {clockOf(check.openedAt)}
+            {check.number ? ` · check ${check.number}` : ' · saved on this device'}
+          </p>
+          <ul className="flex flex-col px-4 py-2">
+            {check.lines.length === 0 ? (
+              <li className="py-1.5 text-text-2">Nothing on this check yet.</li>
+            ) : (
+              check.lines.map((line) => (
+                <li key={line.id} className="flex gap-2 py-1.5">
+                  <span className="num w-6 flex-none font-semibold">{line.quantity}</span>
+                  <span className="min-w-0 grow">
+                    <span className="block truncate">{line.name}</span>
+                    <span className="block truncate text-sm text-text-3">{lineDetail(line)}</span>
+                  </span>
+                  <span className="num">{totalWords(line.lineTotal)}</span>
+                </li>
+              ))
+            )}
+          </ul>
+          <div className="num flex items-center justify-between gap-2 border-t border-border px-4 py-2.5 font-semibold">
+            <span className="text-sm font-normal text-text-2">
+              {totalLabel(pricesIncludeTaxes)}
+            </span>
+            <span>{totalWords(check.total)}</span>
+          </div>
+          <div className="px-4 pb-4">
+            <Button variant="primary" size="xl" className="w-full" onClick={() => onOpen(check.id)}>
+              Open order
+            </Button>
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export function CoversStepper({
+  label,
+  value,
+  onChange,
+}: {
+  label: string
+  value: number
+  onChange: (value: number) => void
+}) {
+  return (
+    <fieldset className="flex items-center gap-2">
+      <legend className="sr-only">{label}</legend>
+      <Button
+        size="icon"
+        className="size-12 lg:size-12"
+        aria-label="Fewer covers"
+        disabled={value <= 1}
+        onClick={() => onChange(value - 1)}
+      >
+        <Minus className="size-4" aria-hidden="true" />
+      </Button>
+      <output aria-live="polite" className="num w-8 text-center text-lg font-semibold">
+        {value}
+      </output>
+      <Button
+        size="icon"
+        className="size-12 lg:size-12"
+        aria-label="More covers"
+        disabled={value >= POS_MAX_COVERS}
+        onClick={() => onChange(value + 1)}
+      >
+        <Plus className="size-4" aria-hidden="true" />
+      </Button>
+    </fieldset>
+  )
+}
+
+function CoversDialog({
+  table,
+  onClose,
+  onOpen,
+}: {
+  table: PosTable
+  onClose: () => void
+  onOpen: (covers: number) => Promise<void>
+}) {
+  const [covers, setCovers] = useState(Math.min(table.seats, POS_MAX_COVERS))
+  const [busy, setBusy] = useState(false)
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Covers for table ${table.name}`}
+      description={`${table.seats} ${table.seats === 1 ? 'seat' : 'seats'} · ${table.area}`}
+      footer={
+        <>
+          <Button size="xl" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            size="xl"
+            variant="primary"
+            loading={busy}
+            onClick={async () => {
+              setBusy(true)
+              await onOpen(covers)
+            }}
+          >
+            Open table
+          </Button>
+        </>
+      }
+    >
+      <CoversStepper label="Covers" value={covers} onChange={setCovers} />
+    </Dialog>
+  )
+}

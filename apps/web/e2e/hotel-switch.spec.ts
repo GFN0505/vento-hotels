@@ -84,9 +84,9 @@ test('devices follow the switch, and each row names its hotel under All hotels',
   await signInAs(page, 'adaeze')
   await page.goto('/settings/devices')
   await expect(page).toHaveTitle('Devices · All hotels · Vento Hotels')
-  await expect(page.getByRole('heading', { name: 'Shared devices 4' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Shared devices 6' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Kora Ikeja GRA 1' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Kora Victoria Island 3' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Kora Victoria Island 5' })).toBeVisible()
   await expect(page.getByText(/^No devices yet at/)).toContainText(
     'Kora Abuja and Kora Port Harcourt.',
   )
@@ -181,7 +181,7 @@ test('a link that names a hotel opens on it, then leaves the address bar', async
     page.getByText("That link is for a hotel you can't open. Showing all hotels."),
   ).toBeVisible()
   await expect(page).toHaveURL(/\/settings\/devices$/)
-  await expect(page.getByRole('heading', { name: 'Shared devices 4' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Shared devices 6' })).toBeVisible()
 
   // Home, All hotels: each hotel without devices is its own link, opening on that hotel.
   await page.goto('/')

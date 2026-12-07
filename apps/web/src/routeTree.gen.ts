@@ -30,6 +30,7 @@ import { Route as AppMaintenanceRouteImport } from './routes/_app/maintenance'
 import { Route as AppMyRoomsRouteImport } from './routes/_app/my-rooms'
 import { Route as AppNightAuditRouteImport } from './routes/_app/night-audit'
 import { Route as AppNotificationsRouteImport } from './routes/_app/notifications'
+import { Route as AppPosRouteImport } from './routes/_app/pos'
 import { Route as AppRatesRouteImport } from './routes/_app/rates'
 import { Route as AppReservationsRouteImport } from './routes/_app/reservations'
 import { Route as AppRestaurantRouteImport } from './routes/_app/restaurant'
@@ -176,6 +177,11 @@ const AppNightAuditRoute = AppNightAuditRouteImport.update({
 const AppNotificationsRoute = AppNotificationsRouteImport.update({
   id: '/notifications',
   path: '/notifications',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPosRoute = AppPosRouteImport.update({
+  id: '/pos',
+  path: '/pos',
   getParentRoute: () => AppRoute,
 } as any)
 const AppRatesRoute = AppRatesRouteImport.update({
@@ -416,6 +422,7 @@ export interface FileRoutesByFullPath {
   '/my-rooms': typeof AppMyRoomsRoute
   '/night-audit': typeof AppNightAuditRoute
   '/notifications': typeof AppNotificationsRoute
+  '/pos': typeof AppPosRoute
   '/rates': typeof AppRatesRouteWithChildren
   '/reservations': typeof AppReservationsRouteWithChildren
   '/restaurant': typeof AppRestaurantRouteWithChildren
@@ -477,6 +484,7 @@ export interface FileRoutesByTo {
   '/my-rooms': typeof AppMyRoomsRoute
   '/night-audit': typeof AppNightAuditRoute
   '/notifications': typeof AppNotificationsRoute
+  '/pos': typeof AppPosRoute
   '/room-checks': typeof AppRoomChecksRoute
   '/sync': typeof AppSyncRoute
   '/tape-chart': typeof AppTapeChartRoute
@@ -540,6 +548,7 @@ export interface FileRoutesById {
   '/_app/my-rooms': typeof AppMyRoomsRoute
   '/_app/night-audit': typeof AppNightAuditRoute
   '/_app/notifications': typeof AppNotificationsRoute
+  '/_app/pos': typeof AppPosRoute
   '/_app/rates': typeof AppRatesRouteWithChildren
   '/_app/reservations': typeof AppReservationsRouteWithChildren
   '/_app/restaurant': typeof AppRestaurantRouteWithChildren
@@ -608,6 +617,7 @@ export interface FileRouteTypes {
     | '/my-rooms'
     | '/night-audit'
     | '/notifications'
+    | '/pos'
     | '/rates'
     | '/reservations'
     | '/restaurant'
@@ -669,6 +679,7 @@ export interface FileRouteTypes {
     | '/my-rooms'
     | '/night-audit'
     | '/notifications'
+    | '/pos'
     | '/room-checks'
     | '/sync'
     | '/tape-chart'
@@ -731,6 +742,7 @@ export interface FileRouteTypes {
     | '/_app/my-rooms'
     | '/_app/night-audit'
     | '/_app/notifications'
+    | '/_app/pos'
     | '/_app/rates'
     | '/_app/reservations'
     | '/_app/restaurant'
@@ -935,6 +947,13 @@ declare module '@tanstack/react-router' {
       path: '/notifications'
       fullPath: '/notifications'
       preLoaderRoute: typeof AppNotificationsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/pos': {
+      id: '/_app/pos'
+      path: '/pos'
+      fullPath: '/pos'
+      preLoaderRoute: typeof AppPosRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/rates': {
@@ -1386,6 +1405,7 @@ interface AppRouteChildren {
   AppMyRoomsRoute: typeof AppMyRoomsRoute
   AppNightAuditRoute: typeof AppNightAuditRoute
   AppNotificationsRoute: typeof AppNotificationsRoute
+  AppPosRoute: typeof AppPosRoute
   AppRatesRoute: typeof AppRatesRouteWithChildren
   AppReservationsRoute: typeof AppReservationsRouteWithChildren
   AppRestaurantRoute: typeof AppRestaurantRouteWithChildren
@@ -1414,6 +1434,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppMyRoomsRoute: AppMyRoomsRoute,
   AppNightAuditRoute: AppNightAuditRoute,
   AppNotificationsRoute: AppNotificationsRoute,
+  AppPosRoute: AppPosRoute,
   AppRatesRoute: AppRatesRouteWithChildren,
   AppReservationsRoute: AppReservationsRouteWithChildren,
   AppRestaurantRoute: AppRestaurantRouteWithChildren,

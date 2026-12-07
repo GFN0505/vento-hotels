@@ -39,7 +39,14 @@ export const lockScreenSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('revoked'), organizationName: z.string() }),
   z.object({
     status: z.literal('ready'),
-    device: z.object({ name: z.string(), kind: deviceKindSchema, propertyName: z.string() }),
+    device: z.object({
+      name: z.string(),
+      kind: deviceKindSchema,
+      propertyName: z.string(),
+      // A POS tablet's home outlet (Stage 3 brick 2), and the hotel's business date.
+      outletName: z.string().nullable(),
+      businessDate: z.string(),
+    }),
     people: z.array(
       z.object({ memberId: idSchema, displayName: z.string(), role: memberRoleSchema }),
     ),

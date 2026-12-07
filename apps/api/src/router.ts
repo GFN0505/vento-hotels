@@ -128,6 +128,9 @@ import { paystackCard } from './paystack/read-connection.ts'
 import { getPaymentRequest } from './paystack/request-views.ts'
 import { createPaymentRequest, stopRequest } from './paystack/requests.ts'
 import { syncBeforeImport } from './paystack/settlements.ts'
+import * as posChecks from './pos/checks.ts'
+import * as posDevice from './pos/device.ts'
+import { getCheck, getFloor } from './pos/floor.ts'
 import * as posMenu from './pos/menu.ts'
 import * as posOutlets from './pos/outlets.ts'
 import { getPosMenu, getPosSetup, getPosTables, listPosItems } from './pos/read.ts'
@@ -798,6 +801,35 @@ export const router = base.router({
     restoreItem: inOrganization.pos.restoreItem.handler(({ context, input }) =>
       posMenu.restoreItem(context.db, context.access, input),
     ),
+    thisDevice: inOrganization.pos.thisDevice.handler(({ context }) =>
+      posDevice.thisDevice(context.db, context.access, context.headers),
+    ),
+    setHomeOutlet: inOrganization.pos.setHomeOutlet.handler(({ context, input }) =>
+      posDevice.setHomeOutlet(context.db, context.access, input, context.headers),
+    ),
+    floor: inOrganization.pos.floor.handler(({ context, input }) =>
+      getFloor(context.db, context.access, input),
+    ),
+    check: {
+      get: inOrganization.pos.check.get.handler(({ context, input }) =>
+        getCheck(context.db, context.access, input),
+      ),
+      open: inOrganization.pos.check.open.handler(({ context, input }) =>
+        posChecks.openCheck(context.db, context.access, input),
+      ),
+      addLines: inOrganization.pos.check.addLines.handler(({ context, input }) =>
+        posChecks.addLines(context.db, context.access, input),
+      ),
+      setCovers: inOrganization.pos.check.setCovers.handler(({ context, input }) =>
+        posChecks.setCovers(context.db, context.access, input),
+      ),
+      send: inOrganization.pos.check.send.handler(({ context, input }) =>
+        posChecks.send(context.db, context.access, input),
+      ),
+      voidUnsent: inOrganization.pos.check.voidUnsent.handler(({ context, input }) =>
+        posChecks.voidUnsent(context.db, context.access, input),
+      ),
+    },
   },
   stays: {
     roomOptions: inOrganization.stays.roomOptions.handler(({ context, input }) =>
