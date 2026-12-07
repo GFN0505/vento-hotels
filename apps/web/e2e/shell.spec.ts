@@ -25,8 +25,8 @@ test('owners see every module, and a module page says what it will do', async ({
   ]) {
     await expect(nav.getByRole('link', { name: label })).toBeVisible()
   }
-  await nav.getByRole('link', { name: 'Restaurant & bar' }).click()
-  await expect(page.getByRole('heading', { name: 'Restaurant & bar' })).toBeVisible()
+  await nav.getByRole('link', { name: 'Stores' }).click()
+  await expect(page.getByRole('heading', { name: 'Stores' })).toBeVisible()
   await expect(page.getByText('Coming soon')).toBeVisible()
   await expectAccessible(page)
 })

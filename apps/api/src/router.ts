@@ -128,6 +128,9 @@ import { paystackCard } from './paystack/read-connection.ts'
 import { getPaymentRequest } from './paystack/request-views.ts'
 import { createPaymentRequest, stopRequest } from './paystack/requests.ts'
 import { syncBeforeImport } from './paystack/settlements.ts'
+import * as posMenu from './pos/menu.ts'
+import * as posOutlets from './pos/outlets.ts'
+import { getPosMenu, getPosSetup, getPosTables, listPosItems } from './pos/read.ts'
 import { getPowerLog } from './power-log/read.ts'
 import { savePowerLog } from './power-log/save.ts'
 import { archiveGenerator, saveGenerator, setPowerTarget } from './power-log/setup.ts'
@@ -741,6 +744,59 @@ export const router = base.router({
     ),
     setTarget: inOrganization.powerLog.setTarget.handler(({ context, input }) =>
       setPowerTarget(context.db, context.access, input),
+    ),
+  },
+  pos: {
+    setup: inOrganization.pos.setup.handler(({ context, input }) =>
+      getPosSetup(context.db, context.access, input),
+    ),
+    items: inOrganization.pos.items.handler(({ context, input }) =>
+      listPosItems(context.db, context.access, input),
+    ),
+    tables: inOrganization.pos.tables.handler(({ context, input }) =>
+      getPosTables(context.db, context.access, input),
+    ),
+    menu: inOrganization.pos.menu.handler(({ context, input }) =>
+      getPosMenu(context.db, context.access, input),
+    ),
+    saveOutlet: inOrganization.pos.saveOutlet.handler(({ context, input }) =>
+      posOutlets.saveOutlet(context.db, context.access, input),
+    ),
+    archiveOutlet: inOrganization.pos.archiveOutlet.handler(({ context, input }) =>
+      posOutlets.archiveOutlet(context.db, context.access, input),
+    ),
+    saveTable: inOrganization.pos.saveTable.handler(({ context, input }) =>
+      posOutlets.saveTable(context.db, context.access, input),
+    ),
+    archiveTable: inOrganization.pos.archiveTable.handler(({ context, input }) =>
+      posOutlets.archiveTable(context.db, context.access, input),
+    ),
+    saveStation: inOrganization.pos.saveStation.handler(({ context, input }) =>
+      posOutlets.saveStation(context.db, context.access, input),
+    ),
+    archiveStation: inOrganization.pos.archiveStation.handler(({ context, input }) =>
+      posOutlets.archiveStation(context.db, context.access, input),
+    ),
+    saveCategory: inOrganization.pos.saveCategory.handler(({ context, input }) =>
+      posMenu.saveCategory(context.db, context.access, input),
+    ),
+    moveCategory: inOrganization.pos.moveCategory.handler(({ context, input }) =>
+      posMenu.moveCategory(context.db, context.access, input),
+    ),
+    archiveCategory: inOrganization.pos.archiveCategory.handler(({ context, input }) =>
+      posMenu.archiveCategory(context.db, context.access, input),
+    ),
+    saveItem: inOrganization.pos.saveItem.handler(({ context, input }) =>
+      posMenu.saveItem(context.db, context.access, input),
+    ),
+    setAvailable: inOrganization.pos.setAvailable.handler(({ context, input }) =>
+      posMenu.setItemAvailable(context.db, context.access, input),
+    ),
+    archiveItem: inOrganization.pos.archiveItem.handler(({ context, input }) =>
+      posMenu.archiveItem(context.db, context.access, input),
+    ),
+    restoreItem: inOrganization.pos.restoreItem.handler(({ context, input }) =>
+      posMenu.restoreItem(context.db, context.access, input),
     ),
   },
   stays: {

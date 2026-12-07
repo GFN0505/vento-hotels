@@ -23,6 +23,7 @@ import { nightAuditContract } from './night-audit.ts'
 import { notificationsContract } from './notifications.ts'
 import { ownerReportContract } from './owner-report.ts'
 import { paystackContract } from './paystack.ts'
+import { posContract } from './pos.ts'
 import { powerLogContract } from './power-log.ts'
 import { ratesContract } from './rates.ts'
 import { reportsContract } from './reports.ts'
@@ -78,6 +79,7 @@ export const contract = {
   ...minibarContract,
   ...lostItemsContract,
   ...powerLogContract,
+  ...posContract,
   fxRates: { ...financeContract.fxRates, enterMarket: foliosMarket },
 }
 export type Contract = typeof contract

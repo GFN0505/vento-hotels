@@ -14,7 +14,7 @@ Every fact about 25 Nov 2026 comes from the other walkthroughs, which are linked
 - **Stage:** first works in stage 1 (book, check in, night audit, settle to Acme, owner's daily report); complete at stage 6 (group analytics). See *Stage* below.
 - **Screens:** numbers from `docs/design/claude-design-prompt.md`, given at each hop.
 
-**Amounts.** Room prices are all-in (decision 0032): one Acme room night is **₦180,000.00** with the taxes inside it. At the **illustrative** rates in `README.md` (10% service charge, VAT 7.5%, Lagos consumption tax 5%, each on the net) it includes service charge ₦14,693.88, VAT ₦11,020.41* and consumption tax ₦7,346.94*, leaving ₦146,938.77 room revenue (net plus the rounding kobo). Three nights are ₦540,000.00, not more on top. Dinner and minibar amounts marked * still show the taxes added, as POS menus and their pricing are Stage 3. Tests read rates from configuration.
+**Amounts.** Room prices are all-in (decision 0032): one Acme room night is **₦180,000.00** with the taxes inside it. At the **illustrative** rates in `README.md` (10% service charge, VAT 7.5%, Lagos consumption tax 5%, each on the net) it includes service charge ₦14,693.88, VAT ₦11,020.41* and consumption tax ₦7,346.94*, leaving ₦146,938.77 room revenue (net plus the rounding kobo). Three nights are ₦540,000.00, not more on top. Menu prices are all-in too (Stage 3 plan ⚑ 1): Mr Mensah's dinner is **₦27,000.00** with the taxes inside it (net ₦22,040.82, service charge ₦2,204.08, VAT ₦1,653.06*, consumption tax ₦1,102.04*). Amounts marked * use the illustrative rates. Tests read rates from configuration.
 
 ## The thread
 
@@ -55,7 +55,7 @@ Each hop lists the module, who acts, the screens, the record created or changed,
 - **Module:** 4 Restaurant & Bar POS.
 - **Who:** Emeka (table 12), Femi (comp), Halima's outlet ([dinner service](waiter-dinner-service.md), steps 5, 9 and 11).
 - **Screens:** 11 POS and kitchen display, 21 kitchen ticket, 22 manager PIN, 7 folio as front desk sees it.
-- **Record:** POS check for table 12: Grilled tilapia with fried plantain (₦27,000.00) and a Chapman, comped by Femi ("Service delay during power cut"). Posted ₦7,500.00 to room 502 offline at 20:45 and applied at 21:20: subtotal ₦27,000.00 + service charge ₦2,700.00 + VAT ₦2,025.00 + consumption tax ₦1,350.00 = **₦33,075.00*** on **Folio A**, because routing sends only room charges to Acme.
+- **Record:** POS check for table 12: Grilled tilapia with fried plantain (₦27,000.00) and a Chapman, comped by Femi ("Service delay during power cut"). Posted to room 502 offline at 20:45 and applied at 21:20: **₦27,000.00** all-in (Calabash's prices include taxes and service charge, plan ⚑ 1; the old ₦33,075.00 added them on top), with its tax lines inside it (service charge ₦2,204.08, VAT ₦1,653.06*, consumption tax ₦1,102.04*, net ₦22,040.82) on **Folio A**, because routing sends only room charges to Acme.
 - **Protected by:** *Permission limit:* the comp needs the F&B manager's permission and a reason; it becomes the "1 comp ₦6,000 (Femi)" exception in the owner's daily report. *Scoping and leakage:* post to room only for an in-house guest with a name check; offline, only because 502 was in the cached in-house list. *Business date:* posted on 25 Nov because 25 Nov wasn't closed. *Append-only posting:* the charge carries its tax lines and the POS check id. *Audit event:* `pos_check.posted_to_room`, comp with approver; replayed commands are idempotent.
 
 ### 6. The recipe takes stock, and low stock becomes a purchase order (25–27 Nov)
@@ -88,9 +88,9 @@ Each hop lists the module, who acts, the screens, the record created or changed,
   | Service charge payable | | ₦14,693.88 |
   | VAT payable | | ₦11,020.41* |
   | Lagos consumption tax payable | | ₦7,346.94* |
-  | Guest ledger: Calabash dinner, Folio A | ₦33,075.00* | |
-  | Food revenue (`food`) | | ₦27,000.00 |
-  | Service charge, VAT, consumption tax payable | | ₦2,700.00, ₦2,025.00*, ₦1,350.00* |
+  | Guest ledger: Calabash dinner, Folio A | ₦27,000.00 | |
+  | Food revenue (`food`) | | ₦22,040.82 |
+  | Service charge, VAT, consumption tax payable | | ₦2,204.08, ₦1,653.06*, ₦1,102.04* |
   | Cash (Chiamaka's shift) / guest ledger (deposit) | ₦30,000.00 | ₦30,000.00 |
 
   Then the owner's daily report for 25 Nov is queued: occupancy 71% (85 of 119), ADR ₦159,000, and the comp from hop 5 among the exceptions ([owner's morning](owner-morning.md), step 1).
@@ -101,7 +101,7 @@ Each hop lists the module, who acts, the screens, the record created or changed,
 - **Who:** Chiamaka (or the agent on the morning shift).
 - **Screens:** 30 departures, 7 folio and check-out, 21 A4 invoice.
 - **Record:**
-  - **Folio A:** dinner ₦33,075.00* + minibar ₦7,500.00 = ₦40,575.00*, less the ₦30,000.00 deposit; balance **₦10,575.00*** paid on the POS terminal with its reference.
+  - **Folio A:** dinner ₦27,000.00 + minibar ₦7,500.00 = ₦34,500.00, less the ₦30,000.00 deposit; balance **₦4,500.00** paid on the POS terminal with its reference.
   - **Folio B · Acme Energy Ltd:** 3 × ₦180,000.00 = **₦540,000.00** (taxes inside). On the Settle step **Settle to Acme Energy Ltd** is already chosen, with the credit line: Acme owes ₦4,810,000.00 (after Mr Ajibola's KHL-000119 on 25 Nov, if nothing else has changed) · in house ₦0.00 · this stay ₦540,000.00 · ₦9,650,000.00 left of ₦15,000,000.00. Within the limit: **Check out Room 502**.
   - Invoice **KHL-000120** (the next Kora Hospitality Ltd number if nothing else was issued since KHL-000119) for ₦540,000.00, issued 28 Nov, due 28 Dec · 30 days, frozen with its content hash; printed or downloaded as an A4 PDF from the check-out sheet (emailing it to Acme waits for an email provider). Receipt for Folio A on WhatsApp later (provider). Stay `checked_out`; 502 `vacant` + `dirty`, back on Blessing's list as a departure. A post-stay review request follows (hop 3's template set).
   - Ledger (Stage 5), business date 28 Nov: city ledger (Acme) Dr ₦540,000.00, guest ledger Cr ₦540,000.00; brick 12's invoice carries what that posting needs.
@@ -126,7 +126,7 @@ Each hop lists the module, who acts, the screens, the record created or changed,
 - **Module:** 10 Executive Analytics.
 - **Who:** Mrs Okafor.
 - **Screens:** 1 group executive home, 20 owner's daily report, 18 board pack.
-- **Record:** no new rows; read models over closed business dates. On 26 Nov the group home shows 25 Nov at Kora Victoria Island: occupancy 71% (85 of 119), ADR ₦159,000, RevPAR ₦113,571 (₦13,515,000 ÷ 119), revenue by department (Mr Mensah adds ₦146,939 to rooms and ₦27,000 to food that day), revenue by channel (corporate), and Acme in city ledger ageing. The November board pack counts his 3 room nights and ₦440,816.31 room revenue (net of tax and service charge), ₦27,000.00 food and ₦6,122.45 minibar (beverage, net of the taxes inside its ₦7,500.00); the December pack shows Acme's payment.
+- **Record:** no new rows; read models over closed business dates. On 26 Nov the group home shows 25 Nov at Kora Victoria Island: occupancy 71% (85 of 119), ADR ₦159,000, RevPAR ₦113,571 (₦13,515,000 ÷ 119), revenue by department (Mr Mensah adds ₦146,939 to rooms and ₦22,041 to food that day), revenue by channel (corporate), and Acme in city ledger ageing. The November board pack counts his 3 room nights and ₦440,816.31 room revenue (net of tax and service charge), ₦22,040.82 food (net of the taxes inside its ₦27,000.00) and ₦6,122.45 minibar (beverage, net of the taxes inside its ₦7,500.00); the December pack shows Acme's payment.
 - **Protected by:** *Scoping:* the owner sees all four properties; Tunde sees only Kora Victoria Island. *Business date:* figures come only from closed dates, and a property still before its audit shows its last closed date with a label. Post-audit corrections change the date they're posted on, not closed reports.
 
 ## Record → modules that touch it
@@ -194,7 +194,7 @@ test.describe.serial("golden thread: Mr Mensah's Acme stay", () => {
   test.fixme("2 · ARI push for Executive King 25–27 Nov", ...);                        // stage 4
   test.fixme("3 · pre-arrival WhatsApp logged; guest app sets ETA 11:30", ...);         // stage 4
   test("4 · check-in to 502: two folios, room routed to Acme, ₦30,000 deposit", ...);   // stage 1
-  test.fixme("5 · Calabash table 12 posts ₦33,075.00 to Folio A, not Folio B", ...);    // stage 3
+  test.fixme("5 · Calabash table 12 posts ₦27,000.00 to Folio A, not Folio B", ...);    // stage 3
   test.fixme("6 · recipe deducts stock; low tilapia leads to a received PO", ...);      // stage 5
   test("7 · minibar ₦7,500.00 all-in on Folio A, posted by Blessing from 502", ...);    // stage 2 (brick 10)
   test.fixme("7 · minibar stock deducted from the housekeeping store", ...);           // stage 5

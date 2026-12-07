@@ -803,6 +803,37 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
+    test('restaurant & bar: the Menu, an item sheet, Categories, Outlets and tables and a table have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(`a11y-menu-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
+      await signIn(page, `femi@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/restaurant/menu')
+      await page.getByRole('heading', { name: 'Menu', level: 1 }).waitFor()
+      await page.getByRole('button', { name: 'Grilled tilapia' }).first().waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: 'Grilled tilapia' }).first().click()
+      const sheet = page.getByRole('dialog', { name: 'Grilled tilapia' })
+      await sheet.getByLabel('Name', { exact: true }).fill('')
+      await sheet.getByRole('button', { name: 'Save item' }).click()
+      await sheet.getByText('Give the item a name.').waitFor()
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: 'Discard' }).click()
+      await page.getByRole('button', { name: 'Categories' }).click()
+      await page.getByRole('dialog', { name: 'Categories' }).waitFor()
+      await expectAccessible(page)
+      await page.goto('/restaurant/outlets')
+      await page.getByRole('heading', { name: 'Calabash restaurant · Main hall' }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: /^1 2 seats/ }).click()
+      await page.getByRole('dialog', { name: 'Table 1' }).waitFor()
+      await expectAccessible(page)
+    })
+
     test('room checks: the floors due, a floor being checked, open discrepancies on Leakage and the Resolve sheet have no accessibility problems', async ({
       page,
     }, testInfo) => {

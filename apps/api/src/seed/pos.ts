@@ -1,0 +1,200 @@
+// Outlets, tables and menus in the demo (Stage 3 brick 1, stage-3-plan.md "Demo-world items",
+// stage-3-outlets-and-menus.md "Seed"): Kora Victoria Island's Calabash restaurant (closes 23:00,
+// 16 tables: main hall 1–10, terrace 11–14, private room 15–16) and Pool bar (closes at midnight,
+// tables 1–8 and Bar 1–4); stations KITCHEN-1, GRILL-1 and BAR-2; and the waiter walkthrough's
+// menu at all-in prices (plan ⚑ 1), set up by Femi Adeyemi through the real services so each is
+// audited. Star lager is ₦4,000 at Calabash and ₦3,500 at the Pool bar. A hotel that already has
+// outlets is left as it is.
+import type { MenuTaxCategory, ModifierRule, TableShape } from '@vento/shared'
+import { and, eq } from 'drizzle-orm'
+import { posOutlets } from '../db/schema/pos.ts'
+import { saveCategory, saveItem } from '../pos/menu.ts'
+import { saveOutlet, saveStation, saveTable } from '../pos/outlets.ts'
+import type { Tx } from '../reservations/context.ts'
+import type { Access } from '../tenancy/access.ts'
+
+export const POS_TRY_IT = [
+  "Menu: as Femi Adeyemi (password), Restaurant & bar › Menu lists Calabash and Pool bar prices, all-in: Star lager ₦4,000 at Calabash and ₦3,500 at the Pool bar, Hennessy VS at the Pool bar only. Open Grilled tilapia: its Side (Fried plantain +₦3,000) and Preparation (Extra pepper, No onions) groups. Switch Asun's Available off (it shows under 86'd) and Bring back; every change is in the audit log",
+  "Outlets and tables: as Femi Adeyemi (password), Restaurant & bar › Outlets and tables shows Calabash (closes 23:00) with its 16 tables in Main hall, Terrace and Private room, the Pool bar (closes at midnight) with its pool deck tables and Bar 1–4, and the stations KITCHEN-1, GRILL-1 and BAR-2. Add a table, or change one's seats",
+]
+
+type Table = { name: string; area: string; seats: number; shape: TableShape }
+
+const range = (from: number, to: number, area: string, seats: (n: number) => number) =>
+  Array.from({ length: to - from + 1 }, (_, i): Table => {
+    const n = from + i
+    const size = seats(n)
+    return {
+      name: String(n),
+      area,
+      seats: size,
+      shape: size <= 2 ? 'round' : size >= 6 ? 'rectangle' : 'square',
+    }
+  })
+
+// 2–6 seats each: twos by the window, fours in the middle, sixes for families and the private room.
+const CALABASH_TABLES: Table[] = [
+  ...range(1, 10, 'Main hall', (n) => (n <= 2 ? 2 : n >= 9 ? 6 : 4)),
+  ...range(11, 14, 'Terrace', (n) => (n === 12 ? 2 : 4)),
+  ...range(15, 16, 'Private room', () => 6),
+]
+const POOL_TABLES: Table[] = [
+  ...range(1, 8, 'Pool deck', (n) => (n <= 4 ? 2 : 4)),
+  ...['Bar 1', 'Bar 2', 'Bar 3', 'Bar 4'].map(
+    (name): Table => ({ name, area: 'Bar', seats: 1, shape: 'round' }),
+  ),
+]
+
+const CATEGORIES = ['Mains', 'Soups', 'Grills', 'Drinks', 'Spirits'] as const
+type Category = (typeof CATEGORIES)[number]
+type Station = 'KITCHEN-1' | 'GRILL-1' | 'BAR-2'
+type Group = { name: string; rule: ModifierRule; options: { name: string; price: string }[] }
+type Item = {
+  name: string
+  category: Category
+  station: Station
+  taxCategory: MenuTaxCategory
+  calabash?: string
+  pool?: string
+  groups?: Group[]
+}
+
+// The walkthrough's prices (waiter-dinner-service.md), all-in.
+const ITEMS: Item[] = [
+  {
+    name: 'Grilled tilapia',
+    category: 'Mains',
+    station: 'KITCHEN-1',
+    taxCategory: 'food',
+    calabash: '24000',
+    groups: [
+      { name: 'Side', rule: 'one_optional', options: [{ name: 'Fried plantain', price: '3000' }] },
+      {
+        name: 'Preparation',
+        rule: 'any',
+        options: [
+          { name: 'Extra pepper', price: '0' },
+          { name: 'No onions', price: '0' },
+        ],
+      },
+    ],
+  },
+  {
+    name: 'Jollof rice with chicken',
+    category: 'Mains',
+    station: 'KITCHEN-1',
+    taxCategory: 'food',
+    calabash: '14000',
+  },
+  {
+    name: 'Goat meat pepper soup',
+    category: 'Soups',
+    station: 'KITCHEN-1',
+    taxCategory: 'food',
+    calabash: '11000',
+  },
+  {
+    name: 'Suya platter',
+    category: 'Grills',
+    station: 'GRILL-1',
+    taxCategory: 'food',
+    calabash: '13000',
+  },
+  {
+    name: 'Asun',
+    category: 'Grills',
+    station: 'GRILL-1',
+    taxCategory: 'food',
+    calabash: '10000',
+    pool: '10000',
+  },
+  {
+    name: 'Chapman',
+    category: 'Drinks',
+    station: 'BAR-2',
+    taxCategory: 'beverage',
+    calabash: '6000',
+    pool: '6000',
+  },
+  {
+    name: 'Star lager',
+    category: 'Drinks',
+    station: 'BAR-2',
+    taxCategory: 'beverage',
+    calabash: '4000',
+    pool: '3500',
+  },
+  {
+    name: 'Hennessy VS',
+    category: 'Spirits',
+    station: 'BAR-2',
+    taxCategory: 'beverage',
+    pool: '18000',
+  },
+]
+
+export async function seedPos(
+  tx: Tx,
+  context: { organizationId: string; vi: string; femi: Access },
+): Promise<string[]> {
+  const [existing] = await tx
+    .select({ id: posOutlets.id })
+    .from(posOutlets)
+    .where(
+      and(
+        eq(posOutlets.organizationId, context.organizationId),
+        eq(posOutlets.propertyId, context.vi),
+      ),
+    )
+    .limit(1)
+  if (existing) return POS_TRY_IT
+  const propertyId = context.vi
+  const by = context.femi
+  const calabash = await saveOutlet(tx, by, {
+    propertyId,
+    name: 'Calabash restaurant',
+    kind: 'restaurant',
+    closesAt: '23:00',
+  })
+  const pool = await saveOutlet(tx, by, {
+    propertyId,
+    name: 'Pool bar',
+    kind: 'bar',
+    closesAt: '00:00',
+  })
+  for (const [outletId, tables] of [
+    [calabash.id, CALABASH_TABLES],
+    [pool.id, POOL_TABLES],
+  ] as const) {
+    for (const table of tables) await saveTable(tx, by, { propertyId, outletId, ...table })
+  }
+  const stations: Record<Station, string> = {
+    'KITCHEN-1': (
+      await saveStation(tx, by, { propertyId, name: 'KITCHEN-1', outletIds: [calabash.id] })
+    ).id,
+    'GRILL-1': (
+      await saveStation(tx, by, { propertyId, name: 'GRILL-1', outletIds: [calabash.id, pool.id] })
+    ).id,
+    'BAR-2': (
+      await saveStation(tx, by, { propertyId, name: 'BAR-2', outletIds: [calabash.id, pool.id] })
+    ).id,
+  }
+  const categories = {} as Record<Category, string>
+  for (const name of CATEGORIES)
+    categories[name] = (await saveCategory(tx, by, { propertyId, name })).id
+  for (const item of ITEMS) {
+    await saveItem(tx, by, {
+      propertyId,
+      name: item.name,
+      categoryId: categories[item.category],
+      stationId: stations[item.station],
+      taxCategory: item.taxCategory,
+      prices: [
+        ...(item.calabash ? [{ outletId: calabash.id, price: item.calabash }] : []),
+        ...(item.pool ? [{ outletId: pool.id, price: item.pool }] : []),
+      ],
+      groups: item.groups ?? [],
+    })
+  }
+  return POS_TRY_IT
+}
