@@ -128,6 +128,9 @@ import { paystackCard } from './paystack/read-connection.ts'
 import { getPaymentRequest } from './paystack/request-views.ts'
 import { createPaymentRequest, stopRequest } from './paystack/requests.ts'
 import { syncBeforeImport } from './paystack/settlements.ts'
+import { getPowerLog } from './power-log/read.ts'
+import { savePowerLog } from './power-log/save.ts'
+import { archiveGenerator, saveGenerator, setPowerTarget } from './power-log/setup.ts'
 import type { EmailProvider } from './providers/email.ts'
 import type { StorageProvider } from './providers/storage.ts'
 import { clientAddress, type RateLimiter } from './rate-limit.ts'
@@ -721,6 +724,23 @@ export const router = base.router({
     ),
     setRetention: inOrganization.lostItems.setRetention.handler(({ context, input }) =>
       setRetention(context.db, context.access, input),
+    ),
+  },
+  powerLog: {
+    get: inOrganization.powerLog.get.handler(({ context, input }) =>
+      getPowerLog(context.db, context.access, input),
+    ),
+    save: inOrganization.powerLog.save.handler(({ context, input }) =>
+      savePowerLog(context.db, context.access, input),
+    ),
+    saveGenerator: inOrganization.powerLog.saveGenerator.handler(({ context, input }) =>
+      saveGenerator(context.db, context.access, input),
+    ),
+    archiveGenerator: inOrganization.powerLog.archiveGenerator.handler(({ context, input }) =>
+      archiveGenerator(context.db, context.access, input),
+    ),
+    setTarget: inOrganization.powerLog.setTarget.handler(({ context, input }) =>
+      setPowerTarget(context.db, context.access, input),
     ),
   },
   stays: {

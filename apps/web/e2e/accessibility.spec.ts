@@ -779,6 +779,30 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
+    test('maintenance: Assets & power, Log readings and the diesel target have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(`a11y-power-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
+      await signIn(page, `tunde@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/maintenance/power')
+      await page.getByRole('heading', { name: 'Assets & power', level: 1 }).waitFor()
+      await page.getByText('Generator 1 · 500 kVA diesel').waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: "Log today's readings" }).click()
+      const sheet = page.getByRole('dialog', { name: 'Log readings' })
+      await sheet.getByLabel('Grid hours').fill('')
+      await sheet.getByRole('button', { name: 'Save' }).click()
+      await sheet.getByText('Enter hours from 0 to 24.').waitFor()
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: 'Change target' }).click()
+      await page.getByRole('dialog', { name: 'Diesel target' }).waitFor()
+      await expectAccessible(page)
+    })
+
     test('room checks: the floors due, a floor being checked, open discrepancies on Leakage and the Resolve sheet have no accessibility problems', async ({
       page,
     }, testInfo) => {

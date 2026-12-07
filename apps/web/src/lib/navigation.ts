@@ -306,8 +306,8 @@ export const MODULES: readonly NavGroup[] = [
         icon: Wrench,
         feature: 'housekeeping',
         roles: ['general_manager', 'maintenance'],
-        // Stage 2 brick 7: the work orders board.
-        needs: ['work_order.manage'],
+        // Stage 2 brick 7: the work orders board; brick 12: Assets & power (the power log).
+        needs: ['work_order.manage', 'power_log.manage', 'power_log.view'],
         stage: 2,
         about: 'Work orders, out-of-order rooms, and the power and diesel log.',
       },

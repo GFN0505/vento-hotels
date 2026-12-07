@@ -114,6 +114,34 @@ describe('outbox', () => {
     expect(after?.input).not.toHaveProperty('photo')
   })
 
+  it('keeps a power log reading Vento kept a later one over, to read and discard, never resend', () => {
+    const reading: Queued = {
+      kind: 'powerLog.save',
+      state: 'waiting',
+      memberId: 'sani',
+      label: 'Power log · 24 Nov',
+      input: {
+        idempotencyKey: 'p',
+        propertyId: 'vi',
+        businessDate: '2026-11-24',
+        gridHours: '10',
+        generatorHours: '14',
+        solarKwh: '179',
+        dieselUsed: '810',
+        dieselAdded: '0',
+        occurredAt: '2026-11-24T17:00:00.000Z',
+      },
+    }
+    const [after] = afterAnswer([reading], 'p', {
+      outcome: 'attention',
+      message: "Power log 24 Nov: Tunde B.'s later reading was kept.",
+      problem: 'kept',
+    })
+    expect(after).toMatchObject({ state: 'attention', problem: 'kept' })
+    expect(after && canRetry(after)).toBe(false)
+    expect(after && canDiscard(after)).toBe(true)
+  })
+
   it('forgets every sealed check-in on revoke or sign-out, keeping each for a person to read', () => {
     const list = [command('a', 'grace'), checkIn('b'), checkIn('c', 'attention')]
     const after = forgetSealed(list)
