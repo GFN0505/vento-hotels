@@ -1,10 +1,10 @@
 // Folios and payments (spec: docs/specs/stage-1-folios-and-payments.md), on the demo group: Chiamaka
-// posts a charge in 3 clicks and undoes it, takes Mr Asante's ₦14,500.00 by POS in 2 clicks, and the
-// same RRN is refused on Mrs Dubois' folio, naming the booking; Mrs Dubois' folio shows Folio B, the
+// posts a charge in 3 clicks and undoes it, takes Mr Asante's balance (asanteDue) by POS in 2
+// clicks, and the same RRN is refused on Mrs Dubois' folio, naming the booking; Mrs Dubois' folio shows Folio B, the
 // moved laundry and the voided minibar; with All hotels Deposits held asks for a hotel; Tunde forfeits
 // Mr Shittu's ₦33,750.00. Desktop and phone.
 import { expect, type Page, test } from '@playwright/test'
-import { seedDemoGroup, signIn } from './support'
+import { asanteDue, seedDemoGroup, signIn } from './support'
 
 const PASSWORD = 'Demo-pass-42!'
 
@@ -20,10 +20,10 @@ const balance = (page: Page) =>
     .filter({ hasText: /^Balance$/ })
     .locator('xpath=following-sibling::dd[1]')
 
-async function asanteFolio(page: Page) {
+async function asanteFolio(page: Page, due: string) {
   await page.goto('/front-desk')
   await page.getByRole('tab', { name: /^Departures/ }).click()
-  await expect(page.getByText('Balance ₦14,500.00').first()).toBeVisible()
+  await expect(page.getByText(`Balance ${due}`).first()).toBeVisible()
   await page.getByRole('link', { name: 'Folio of Kwame Asante' }).first().click()
   await expect(page.getByRole('heading', { name: 'Kwame Asante', level: 1 })).toBeVisible()
 }
@@ -35,9 +35,10 @@ test('posts a charge and undoes it, takes a POS payment, refuses an RRN used twi
   test.setTimeout(150_000)
   const domain = seedDemoGroup(`folio-${testInfo.project.name}`, PASSWORD)
   await signedIn(page, 'chiamaka', domain)
-  await asanteFolio(page)
-  // Last night's audit posted his nights (brick 13): ₦14,500.00 is left after his transfer.
-  await expect(balance(page)).toHaveText('₦14,500.00')
+  const due = await asanteDue(page)
+  await asanteFolio(page, due)
+  // Last night's audit posted his nights (brick 13): what's left after his transfer.
+  await expect(balance(page)).toHaveText(due)
   await expect(page.getByText('Not confirmed').first()).toBeVisible()
 
   // Post charge: P, the price, Post.
@@ -54,7 +55,7 @@ test('posts a charge and undoes it, takes a POS payment, refuses an RRN used twi
   await page.mouse.move(0, 0)
   await expect(page.getByText('Charge undone')).toBeHidden({ timeout: 15_000 })
   // The folio reloads after the undo; take the payment once it shows the balance again.
-  await expect(balance(page)).toHaveText('₦14,500.00')
+  await expect(balance(page)).toHaveText(due)
 
   // Take payment: T, the RRN, Take.
   if (isMobile) await page.getByRole('button', { name: 'Take payment' }).first().click()
@@ -62,8 +63,10 @@ test('posts a charge and undoes it, takes a POS payment, refuses an RRN used twi
   const take = page.getByRole('dialog', { name: 'Take payment · Folio A' })
   await take.getByRole('radio', { name: 'POS terminal' }).check()
   await take.getByLabel('RRN').fill('412038877195')
-  await take.getByRole('button', { name: 'Take ₦14,500.00 by POS' }).click()
-  await expect(page.getByText(/^₦14,500\.00 taken · POS · Moniepoint · Desk 1$/)).toBeVisible()
+  await take.getByRole('button', { name: `Take ${due} by POS` }).click()
+  await expect(
+    page.getByText(`${due} taken · POS · Moniepoint · Desk 1`, { exact: true }),
+  ).toBeVisible()
   await expect(balance(page)).toHaveText('₦0.00')
 
   // The same RRN on Mrs Dubois' folio is refused with the booking it was used on.

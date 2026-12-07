@@ -236,3 +236,31 @@ export function outsideFestive(arrival: string, nights: number): [string, string
   }
   return [from, addIsoDays(from, nights)]
 }
+
+// What Mr Asante owes at check-out on the demo seed: his three nights, less his ₦450,000.00
+// transfer, plus ₦14,500.00 of extras. His nights move with the calendar and one may fall on the
+// seeded Saturday 5 Dec price, so they are read from his folio (as apps/api/src/seed/demo.test.ts
+// does). "₦14,500.00" on most days. Asked as the signed-in person on `page`.
+export async function asanteDue(page: Page): Promise<string> {
+  const rpc = async <T>(path: string, input: unknown): Promise<T> => {
+    const response = await page.request.post(`/rpc/${path}`, { data: { json: input } })
+    expect(response.ok(), path).toBe(true)
+    return ((await response.json()) as { json: T }).json
+  }
+  const hotels = await rpc<{ items: { id: string; name: string }[] }>('properties/list', {})
+  const propertyId = hotels.items.find((h) => h.name === 'Kora Victoria Island')?.id
+  const departures = await rpc<{ items: { guestName: string; stayId: string }[] }>(
+    'frontDesk/list',
+    { propertyId, tab: 'departures', search: 'Asante' },
+  )
+  const stayId = departures.items.find((r) => r.guestName === 'Kwame Asante')?.stayId
+  const folio = await rpc<{
+    postings: { items: { kind: string; department: string | null; gross: string }[] }
+  }>('folios/get', { stayId })
+  // Whole naira with kobo: integer kobo keeps the sum exact.
+  const kobo = folio.postings.items
+    .filter((p) => p.kind === 'charge' && p.department === 'rooms')
+    .reduce((sum, p) => sum + Math.round(Number(p.gross) * 100), 0)
+  const due = kobo - 45_000_000 + 1_450_000
+  return `₦${(due / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })}`
+}

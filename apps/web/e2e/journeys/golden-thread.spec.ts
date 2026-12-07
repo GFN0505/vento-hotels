@@ -13,6 +13,9 @@ import {
   type NightAuditState,
   newId,
   type ReservationDetail,
+  type TapeChart,
+  type WorkOrderBoard,
+  type WorkOrderDetail,
 } from '@vento/shared'
 import { seedDemoGroup, signIn } from '../support'
 
@@ -165,6 +168,8 @@ test.describe
     let propertyId = ''
     let acmeId = ''
     let acmeOwedBefore = ''
+    // The business dates the night audits closed, in order.
+    const closed: string[] = []
 
     test.beforeAll(async ({ browser }, testInfo) => {
       test.skip(testInfo.project.name !== 'desktop', 'One run of the thread, on desktop.')
@@ -291,13 +296,115 @@ test.describe
       // ₦7,500.00 of extras against the ₦30,000.00 deposit.
       expect(a.folios.find((f) => f.letter === 'A')?.balance).toBe('-22500.00')
     })
-    test.fixme('7 · stayover clean of 502, 503 OOO from WO-0412 pushes ARI', () => {}) // ARI stage 4, stock stage 5
+    // Stage 5: the minibar's Coca-Cola and cashew nuts come out of the housekeeping store.
+    test.fixme('7 · minibar stock deducted from the housekeeping store', () => {}) // stage 5
+
+    test('7 · 503 out of order D → D+2 from its work order (WO-0412 in the walkthrough)', async ({
+      browser,
+    }) => {
+      // The seed's 503 was put out of order from the tape chart (Stage 1, before work orders): Tunde
+      // takes that stand-in off, and Sani puts the room out of order from the AC work order instead.
+      const chart = () =>
+        gmRpc<TapeChart>('tapeChart/get', { propertyId, from: D, days: 7 }).then((c) => ({
+          exk: c.roomTypes
+            .find((t) => t.name === 'Executive King')
+            ?.nights.filter((n) => n.date < addDays(D, 3))
+            .map((n) => [n.date, n.outOfOrder, n.left]),
+          ooo: c.outOfOrder.filter((p) => p.roomNumber === '503' && p.status === 'active'),
+        }))
+      const before = await chart()
+      const [standIn] = before.ooo
+      expect(standIn).toMatchObject({ from: D, backInService: addDays(D, 2), reason: 'ac' })
+      await gmRpc('rooms/outOfOrder/end', {
+        idempotencyKey: newId(),
+        periodId: standIn?.id,
+        version: standIn?.version,
+        status: 'dirty',
+        changeReason: 'Put out of order from its work order instead',
+      })
+
+      const sani = rpcAs(await signedIn(browser, 'sani', domain))
+      const reported = await sani<{ id: string; number: string }>('workOrders/report', {
+        idempotencyKey: newId(),
+        propertyId,
+        area: 'room',
+        roomId: standIn?.roomId,
+        category: 'ac',
+        title: 'AC compressor fault',
+        occurredAt: new Date().toISOString(),
+      })
+      const order = await sani<WorkOrderDetail>('workOrders/outOfOrder', {
+        idempotencyKey: newId(),
+        id: reported.id,
+        from: D,
+        backInService: addDays(D, 2),
+      })
+      expect(order.outOfOrder).toMatchObject({
+        roomNumber: '503',
+        from: D,
+        backInService: addDays(D, 2),
+        reason: 'ac',
+        status: 'active',
+      })
+      const board = await sani<WorkOrderBoard>('workOrders/board', { propertyId })
+      expect(board.counts.outOfOrder).toBe(1)
+      // One Executive King off on D and D+1, exactly as before, with Mr Mensah's stay counted.
+      const after = await chart()
+      expect(after.exk).toEqual(before.exk)
+      expect(after.ooo.map((p) => [p.from, p.backInService])).toEqual([[D, addDays(D, 2)]])
+    })
+
+    test.fixme('7 · the out of order pushes ARI for Executive King D → D+2', () => {}) // stage 4
+
+    test('7 · stayover clean of 502 on D+1: Blessing turns it, Grace inspects it', async ({
+      browser,
+    }) => {
+      // Tonight's audit closes D and turns every occupied room dirty (stage-2 plan ⚑ 4).
+      closed.push(await runTonight(desk, deskRpc, propertyId, gmRpc))
+      const grace = await signedIn(browser, 'grace', domain)
+      await grace.goto('/housekeeping')
+      const tile502 = grace.getByRole('button', { name: /^Room 502, / })
+      await expect(tile502).toHaveAccessibleName(/^Room 502, Dirty,/)
+      // Grace gives Blessing 502 for the D+1 shift.
+      await grace.getByRole('button', { name: 'Select rooms' }).click()
+      await tile502.click()
+      const assignTo = grace.getByLabel('Assign to')
+      const blessingOption = await assignTo
+        .locator('option', { hasText: 'Blessing Udo' })
+        .getAttribute('value')
+      await assignTo.selectOption(blessingOption ?? '')
+      await grace.getByRole('button', { name: 'Assign 1 room' }).click()
+      await expect(tile502).toHaveAccessibleName(/, Attendant Blessing U\.$/)
+
+      const blessing = await signedIn(browser, 'blessing', domain)
+      await blessing.goto('/my-rooms')
+      await expect(blessing.getByRole('heading', { name: 'My rooms · 1' })).toBeVisible()
+      const room = blessing
+        .getByRole('list', { name: 'Rooms to clean, in order' })
+        .getByRole('listitem')
+        .filter({ hasText: /^Room 502/ })
+      await expect(room).toContainText('Stayover')
+      await room.getByRole('button', { name: 'Start 502' }).click()
+      const ask = blessing.getByRole('dialog', { name: /^Guest may still be in the room/ })
+      if (await ask.isVisible()) await ask.getByRole('button', { name: 'Start anyway' }).click()
+      await room.getByRole('button', { name: 'Done 502' }).click()
+      await expect(blessing.getByText('502 clean · waiting for inspection')).toBeVisible()
+      await blessing.context().close()
+
+      await grace.goto('/inspections')
+      await expect(grace.getByRole('heading', { name: 'Inspections · 1' })).toBeVisible()
+      await grace.getByRole('region', { name: 'To inspect' }).getByRole('button').first().click()
+      await grace.getByRole('button', { name: 'Pass · 502 inspected' }).click()
+      await expect(grace.getByText('502 inspected', { exact: true })).toBeVisible()
+      await grace.goto('/housekeeping')
+      await expect(tile502).toHaveAccessibleName(/^Room 502, Inspected,.*Inspected · Blessing U\.$/)
+      await grace.context().close()
+    })
 
     test('8 · night audit posts one room charge per night to Folio B', async () => {
       test.setTimeout(240_000)
-      const closed: string[] = []
-      for (let night = 0; night < 3; night++)
-        closed.push(await runTonight(desk, deskRpc, propertyId, gmRpc))
+      // D closed in hop 7 (before the stayover clean); D+1 and D+2 now.
+      while (closed.length < 3) closed.push(await runTonight(desk, deskRpc, propertyId, gmRpc))
       expect(closed).toHaveLength(3)
 
       const b = await deskRpc<FolioPage>('folios/get', { stayId, letter: 'B' })

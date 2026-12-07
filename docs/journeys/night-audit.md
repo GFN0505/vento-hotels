@@ -116,7 +116,8 @@ No journey spec of its own: each item names the feature specs that prove it (API
 - Business date becomes 26 Nov; a second audit for 25 Nov is refused; approvals of 25 Nov expire; settled folios close (`apps/api/src/night-audit/night-audit.test.ts`, `apps/web/e2e/night-audit.spec.ts`).
 - After audit, front desk can't void a 25 Nov posting; finance can post a linked correction dated 26 Nov, with the tax lines reversed at the rates stored on the posting, and the 25 Nov day close is unchanged; front desk needs finance's approval (`apps/api/src/folios/correction.test.ts`).
 - **All hotels** shows Pick a hotel with each hotel's state (`apps/web/e2e/night-audit.spec.ts`).
-- Stage 2 and 3 (tested with those stages): unresolved room discrepancy and open POS bill block the audit.
+- Step 8 (Stage 2): an unresolved room discrepancy holds Run with **Resolve** to Leakage, resolved only by the GM or owner with a reason, never the checker (`apps/api/src/room-checks/room-checks.test.ts` "holds night audit…", `apps/web/e2e/room-checks.spec.ts`; golden thread hop 8 resolves the seed's before each run).
+- Stage 3: an open POS bill blocks the audit (tested with that stage).
 
 ## Open questions
 - **Night auditor role:** settled in `docs/DOMAIN.md`: any `front_desk` member has the run-night-audit permission in Stage 1; "(night)" describes who uses it, and a roster check comes with HR (Stage 6). The owner can remove it from the role in Permissions and limits.

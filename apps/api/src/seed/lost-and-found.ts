@@ -35,12 +35,14 @@ export async function seedLostAndFound(
     return room.id
   }
   const today = calendarDateIn('Africa/Lagos', context.seedStartedAt)
-  // A time on a day before today at Victoria Island, never later than the seed itself.
+  // A time on a day before today at Victoria Island, never later than the seed itself. Only the
+  // seed's own start caps it: capping at the same clock time on that day put the charger before
+  // 304's quick-turn guest checked in (11:40) when the seed ran in the morning, so no stay linked.
   const at = (daysAgo: number, time: string) =>
     new Date(
       Math.min(
         instantAt(addDays(today, -daysAgo), time, 'Africa/Lagos').getTime(),
-        context.seedStartedAt.getTime() - daysAgo * DAY_MS,
+        context.seedStartedAt.getTime(),
       ),
     ).toISOString()
   const log = (who: Access, input: Record<string, unknown>) =>
