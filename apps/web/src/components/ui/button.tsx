@@ -4,7 +4,8 @@ import { Loader2 } from 'lucide-react'
 import type { ButtonHTMLAttributes } from 'react'
 import { cn } from '@/lib/cn'
 
-const buttonVariants = cva(
+// Also for links that look like buttons (Open, Print QR).
+export const buttonVariants = cva(
   'inline-flex items-center justify-center gap-1.5 rounded-sm border font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-45',
   {
     variants: {

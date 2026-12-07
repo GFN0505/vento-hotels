@@ -102,6 +102,9 @@ export const outletSchema = z.object({
   tables: z.number().int(),
   // Its areas in the order they were first used.
   areas: z.array(z.string()),
+  // Menu on guests' phones (brick 2b, stage-3-qr-menu.md): off until the F&B manager turns it on.
+  // The link's random slug is kept while it's off, so turning it back on revives printed cards.
+  guestMenu: z.object({ on: z.boolean(), slug: z.string().nullable() }),
 })
 export type Outlet = z.infer<typeof outletSchema>
 

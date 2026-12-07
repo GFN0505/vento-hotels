@@ -30,6 +30,7 @@
    - *Behind the scenes:* POS-VI-03's home outlet is Calabash (Stage 3 brick 2); PIN check (offline against the cached hash is a later brick: today the PIN needs a connection); `member.signed_in` audit event with device. Halima opened her cashier shift at 18:00 with a ₦20,000 float.
 
 2. **Table 4 orders (19:05).**
+   - *Guests:* while they wait, the three diners scan the QR card on table 4 and read Calabash's menu on their own phones: no sign-in, all-in prices, Grilled tilapia's sides, and nothing the kitchen has run out of (Stage 3 brick 2b, `stage-3-qr-menu.md`). They order from Emeka; ordering from the phone comes with the guest app.
    - *Does:* taps table 4, sets covers to 3, adds Jollof rice with chicken ×2, Suya platter, Goat meat pepper soup, Star lager ×3, then Asun.
    - *Sees:* "Covers for table 4" (3), then the order screen: the seat for the next items (Seat 1, Seat 2, Seat 3 or Shared), items as tiles at Calabash's prices, the check building on the right with seat numbers on each line and "Total · includes taxes and service charge" ₦74,000.00.
    - *Behind the scenes:* the check is created with a client UUID v7 (`open`), so it exists on the tablet before the server confirms it; every command goes through the tablet's outbox and the server prices each line from the menu (Stage 3 brick 2).

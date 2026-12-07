@@ -87,12 +87,14 @@ export async function tablesOf(
   return byOutlet
 }
 
+// In the order they were added. The id (UUID v7, time-ordered) breaks ties between outlets added in
+// one transaction, whose created times are equal; without it a later change could reorder them.
 export async function outletsOf(db: Reader, scope: Scope) {
   return db
     .select()
     .from(posOutlets)
     .where(and(inHotel(posOutlets, scope), isNull(posOutlets.archivedAt)))
-    .orderBy(asc(posOutlets.createdAt))
+    .orderBy(asc(posOutlets.createdAt), asc(posOutlets.id))
 }
 
 export function outletView(
@@ -109,6 +111,7 @@ export function outletView(
     pricesIncludeTaxes: row.pricesIncludeTaxes,
     tables: tables.length,
     areas,
+    guestMenu: { on: row.guestMenuOn, slug: row.guestMenuSlug },
   }
 }
 
@@ -132,7 +135,7 @@ export async function stationsOf(db: Reader, scope: Scope): Promise<Station[]> {
         isNull(posOutlets.archivedAt),
       ),
     )
-    .orderBy(asc(posOutlets.createdAt))
+    .orderBy(asc(posOutlets.createdAt), asc(posOutlets.id))
   return rows.map((row) => ({
     ...row,
     outletIds: links.filter((link) => link.stationId === row.id).map((link) => link.outletId),
@@ -153,7 +156,7 @@ export async function itemViews(db: Reader, rows: readonly ItemRow[]): Promise<M
     .from(posItemPrices)
     .innerJoin(posOutlets, eq(posOutlets.id, posItemPrices.outletId))
     .where(and(inArray(posItemPrices.itemId, ids), isNull(posOutlets.archivedAt)))
-    .orderBy(asc(posOutlets.createdAt))
+    .orderBy(asc(posOutlets.createdAt), asc(posOutlets.id))
   const groups = await db
     .select()
     .from(posModifierGroups)
@@ -364,7 +367,11 @@ export async function getPosMenu(
     hotel: { id: hotel.id, name: hotel.name },
     outlets: outlets.map((row) => {
       const own = tables.get(row.id) ?? []
-      return { ...outletView(row, own), tables: own }
+      const view = outletView(row, own)
+      // The guest menu's link only for people who set it up (brick 2b): a waiter's tablet keeps this
+      // menu, and New link must revoke what staff could have copied, not just the printed cards.
+      const guestMenu = canSetUp(access) ? view.guestMenu : { on: view.guestMenu.on, slug: null }
+      return { ...view, guestMenu, tables: own }
     }),
     stations,
     categories,

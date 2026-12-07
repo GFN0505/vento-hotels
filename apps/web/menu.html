@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en-NG">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="data:," />
+    <title>Menu</title>
+    <script>
+      // The menu on guests' phones (Stage 3 brick 2b): its own small page, not the Vento app. Dark
+      // when the phone is dark, decided before the first paint. The menu starts downloading here,
+      // while the page's own script is still on its way.
+      ;(() => {
+        const dark = window.matchMedia('(prefers-color-scheme: dark)')
+        const apply = () => document.documentElement.classList.toggle('dark', dark.matches)
+        apply()
+        dark.addEventListener('change', apply)
+        const slug = window.location.pathname.split('/')[2] || ''
+        window.__guestMenu = fetch(`/api/guest-menu/${encodeURIComponent(slug)}`).catch(() => null)
+      })()
+    </script>
+  </head>
+  <body>
+    <main id="menu" aria-busy="true" class="mx-auto flex min-h-dvh max-w-[640px] flex-col px-4 pb-16">
+      <div role="status" aria-label="Loading the menu" class="flex flex-col items-center gap-3 pt-14 pb-10">
+        <span class="h-3 w-40 animate-pulse rounded-full bg-border-strong"></span>
+        <span class="h-8 w-64 max-w-full animate-pulse rounded-full bg-border-strong"></span>
+        <span class="mt-10 h-24 w-full animate-pulse rounded-lg bg-border"></span>
+        <span class="h-24 w-full animate-pulse rounded-lg bg-border"></span>
+      </div>
+    </main>
+    <script type="module" src="/src/guest-menu/main.ts"></script>
+  </body>
+</html>

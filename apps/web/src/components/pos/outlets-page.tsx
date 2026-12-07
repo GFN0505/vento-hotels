@@ -1,7 +1,8 @@
 // Restaurant & bar › Outlets and tables (design #38 MenuOutlets; spec: stage-3-outlets-and-menus.md):
 // the hotel's outlets (kind, closing time, price basis, tables), one outlet's tables by area as tiles
 // (round, square or rectangle, with their seats), and the kitchen and bar stations with the outlets
-// they serve. Add or a tile opens its dialog. Tiles keep a simple order (by area, then name); free
+// they serve, and each outlet's menu on guests' phones with Print QR (brick 2b). Add or a tile opens
+// its dialog. Tiles keep a simple order (by area, then name); free
 // placement on a floor plan waits for a pilot that needs it. Changes need a connection.
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -32,6 +33,7 @@ import { cn } from '@/lib/cn'
 import { problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
+import { GuestMenuCard } from './guest-menu-card'
 import { MENU_OFFLINE, NEEDS_CONNECTION, shapeClass } from './parts'
 
 const OutletDialog = lazy(() =>
@@ -156,6 +158,7 @@ function HotelOutlets({ propertyId }: { propertyId: string }) {
             lock={lock}
             onEdit={(outlet) => setEditing({ kind: 'outlet', outlet })}
           />
+          <GuestMenuCard setup={data} canEdit={canEdit} lock={lock} />
           <Stations
             setup={data}
             canEdit={canEdit}

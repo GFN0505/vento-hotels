@@ -54,7 +54,7 @@ async function named<T>(
   }
 }
 
-const auditAt = (hotel: BookingHotel, entityType: string) => ({
+export const auditAt = (hotel: BookingHotel, entityType: string) => ({
   propertyId: hotel.id,
   businessDate: hotel.businessDate,
   entityType,
@@ -65,7 +65,7 @@ const scopeOf = (access: Access, hotel: BookingHotel) => ({
   propertyId: hotel.id,
 })
 
-async function lockOutlet(tx: Tx, access: Access, hotel: BookingHotel, id: string) {
+export async function lockOutlet(tx: Tx, access: Access, hotel: BookingHotel, id: string) {
   const [row] = await tx
     .select()
     .from(posOutlets)
@@ -82,7 +82,7 @@ async function lockOutlet(tx: Tx, access: Access, hotel: BookingHotel, id: strin
   return row
 }
 
-async function outletOut(
+export async function outletOut(
   tx: Tx,
   access: Access,
   hotel: BookingHotel,

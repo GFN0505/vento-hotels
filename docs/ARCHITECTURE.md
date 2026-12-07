@@ -208,7 +208,9 @@ apps/
                              take orders (brick 2): checks.ts (open, add lines priced from the menu,
                              covers, Send with one ticket per station, void before send; idempotent by
                              the tablet's ids), floor.ts (the table map with open checks, a check),
-                             device.ts (a tablet's home outlet, from its device cookie)
+                             device.ts (a tablet's home outlet, from its device cookie); the menu on
+                             guests' phones (brick 2b): guest-menu.ts (on/off and New link, audited; the
+                             public read by slug), guest-menu-http.ts (GET /api/guest-menu/:slug)
       power-log/             power and diesel log (Stage 2 brick 12): save.ts (one reading per hotel and
                              business date, under the key's then the date's advisory lock: every key's
                              answer kept with its request hash, the latest write wins (arrival time,
@@ -311,7 +313,14 @@ apps/
                              pos-page.tsx (hotel, outlet, map or order), pos-frame.tsx (outlet switch,
                              sync, Switch user, Lock tablet), table-map.tsx, order-screen.tsx,
                              options-dialog.tsx, remove-dialog.tsx, choose-outlet.tsx, use-pos.ts (the
-                             outbox commands), order-model.ts (queued commands shown on the map)
+                             outbox commands), order-model.ts (queued commands shown on the map);
+                             guest-menu-card.tsx (Menu on guests' phones on Outlets and tables, brick
+                             2b), qr-cards-page.tsx + qr-cards.css (Print QR at /qr-cards, full screen,
+                             uqr drawn in that chunk only)
+      guest-menu/            the menu on guests' phones (Stage 3 brick 2b): a second Vite entry
+                             (../menu.html, served at /m/<slug>), main.ts and render.ts (HTML strings,
+                             no React), menu.css (its own Tailwind build from tokens.css); budgets
+                             guestMenuJsKb and guestMenuCssKb
       components/maintenance/power-*.tsx Assets & power at /maintenance/power (Stage 2 brick 12), a tab
                              beside the work orders board (maintenance-tabs.tsx): power-page.tsx (tiles,
                              the 7-day table or day cards, generators), power-sheet.tsx (Log readings:
@@ -365,6 +374,8 @@ New modules from Stage 1 add their own folder in `apps/api/src/` (service, route
 4. The **handler** calls a service that does all its writes in one database transaction.
 5. In the same transaction an **audit event** is written: who, device, property, business date, action, before/after, reason, approver.
 6. The **response** is validated against the output schema and returned. One JSON log line per request with request id, organization id and property id, never guest personal data. Unexpected errors go to Sentry with the request id; the client sees a generic message.
+
+**The menu on guests' phones** (Stage 3 brick 2b) is the one public read outside `/rpc`: `GET /api/guest-menu/:slug` in `app.ts`, no session; the slug (16 random base64url characters, unique, rotatable) is the only key. It answers the view-only menu (`guestMenuSchema`: names and prices with their ₦ words, no ids, station, tax category or other outlets' prices) with `Cache-Control: public, max-age=60`, or the same 404 for every reason there's none (unknown, replaced, off, archived, the group's `restaurant_pos` switch off) with `no-store`; `X-Robots-Tag: noindex`; 240 reads a minute per network address (`RateLimiter`, keyed on the `X-Forwarded-For` that Caddy's `reverse_proxy` sets, so it depends on a proxy in front: without one every caller shares one limit). Only people with `pos.setup` get an outlet's slug from `/rpc` (the device menu leaves it out for waiters). Caddy sends a Content-Security-Policy for `/m/*` with the hash of menu.html's one inline script; `scripts/check-bundle.mjs` fails when they differ. The page itself is `apps/web/menu.html`, which Caddy, the dev server and the preview server serve for `/m/*` (a rewrite in `deploy/Caddyfile` and `vite.config.ts`); the service worker leaves `/m/` alone.
 
 **Paystack's webhook** (brick 11b) is the one route outside `/rpc` that takes money in: `POST /webhooks/paystack/:token` in `app.ts`, no session, the raw body (up to 1 MB) read before parsing. The token picks the connection and its key; the signature (`x-paystack-signature`, HMAC-SHA512 of the raw body, timing-safe, the previous key also for 7 days after Change key) is checked, the event stored in `provider_events` (unique per connection, type and transaction id) and handed to the `paystack.event` job; Paystack gets 200 within milliseconds (500 if storing fails, so Paystack retries; a duplicate whose first copy was never worked is queued again). The token is part of the URL, so request logs and error reports carry `/webhooks/paystack/:token` instead (`observability/redact.ts`), and Caddy and the dev proxy send `/webhooks/*` to the API like `/api` and `/rpc`. A call to Paystack and its one retry share a 6-second budget, so the server always answers (an account, or failed) before the desk falls back at 8 seconds. The job and the server's checks both call `recordProviderPayment` (`paystack/record.ts`), which calls Verify Transaction first and records only a verified success, in brick 10's lock order plus the request last: the reservation, the request's shift FOR SHARE, the folio, the request FOR UPDATE.
 

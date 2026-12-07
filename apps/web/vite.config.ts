@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { type Connect, defineConfig, type Plugin } from 'vite'
 import { serviceWorker } from './sw/service-worker'
 
 // The web app and the API share one origin (decision 0019): in development Vite forwards /api and
@@ -16,8 +16,28 @@ const proxy = {
   '/webhooks': { target: apiTarget, changeOrigin: false },
 }
 
+// The menu on guests' phones (Stage 3 brick 2b) is its own small page, menu.html, at /m/<slug>.
+// Caddy does the same rewrite in production (deploy/Caddyfile).
+export const GUEST_MENU_ROUTE = /^\/m\/[A-Za-z0-9_-]+\/?(\?.*)?$/
+function guestMenuPage(): Plugin {
+  const rewrite: Connect.NextHandleFunction = (request, _response, next) => {
+    if (request.url && GUEST_MENU_ROUTE.test(request.url)) request.url = '/menu.html'
+    next()
+  }
+  return {
+    name: 'vento-guest-menu',
+    configureServer: (server) => {
+      server.middlewares.use(rewrite)
+    },
+    configurePreviewServer: (server) => {
+      server.middlewares.use(rewrite)
+    },
+  }
+}
+
 export default defineConfig({
   plugins: [
+    guestMenuPage(),
     tanstackRouter({ target: 'react', autoCodeSplitting: true }),
     react(),
     tailwindcss(),
@@ -30,6 +50,11 @@ export default defineConfig({
   preview: { port: Number(process.env.WEB_PORT ?? 5180), strictPort: true, proxy },
   build: {
     rollupOptions: {
+      // The app, and the guest menu as its own entry so it never loads the app (brick 2b).
+      input: {
+        main: fileURLToPath(new URL('./index.html', import.meta.url)),
+        menu: fileURLToPath(new URL('./menu.html', import.meta.url)),
+      },
       output: {
         // Libraries that change rarely get their own files: phones keep them cached when the app
         // updates, and no single file outgrows its budget (apps/web/bundle-budget.json).
