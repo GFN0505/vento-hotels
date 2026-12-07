@@ -1,6 +1,8 @@
 {
-  "$comment": "Download budgets in KB after gzip, checked in CI by scripts/check-bundle.mjs (docs/UX-STANDARD.md, section 1). Vento must load fast on mid-range Android phones over weak networks. Raise a number only on purpose, in the same pull request that needs it, and say why.",
+  "$comment": "Download budgets in KB after gzip, checked in CI by scripts/check-bundle.mjs (docs/UX-STANDARD.md, section 1). Vento must load fast on mid-range Android phones over weak networks. Raise a number only on purpose, in the same pull request that needs it, and say why. guestMenu*: the menu on guests' phones (menu.html, /m/<slug>), its own page for a guest's phone on weak 3G, never the app.",
   "initialJsKb": 170,
   "largestChunkKb": 115,
-  "initialCssKb": 17
+  "initialCssKb": 17,
+  "guestMenuJsKb": 6,
+  "guestMenuCssKb": 6
 }

@@ -36,6 +36,8 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url)
   if (url.origin !== self.location.origin) return
   if (/^\/(api|rpc|health)(\/|$)/.test(url.pathname)) return
+  // The menu on guests' phones (brick 2b) is its own page, never the app kept on this device.
+  if (url.pathname.startsWith('/m/')) return
 
   // Pages: the network first, so a deploy shows at once; the kept app when there's no connection.
   if (request.mode === 'navigate') {

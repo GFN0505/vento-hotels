@@ -3,17 +3,26 @@
 // 16 tables: main hall 1–10, terrace 11–14, private room 15–16) and Pool bar (closes at midnight,
 // tables 1–8 and Bar 1–4); stations KITCHEN-1, GRILL-1 and BAR-2; and the waiter walkthrough's
 // menu at all-in prices (plan ⚑ 1), set up by Femi Adeyemi through the real services so each is
-// audited. Star lager is ₦4,000 at Calabash and ₦3,500 at the Pool bar. A hotel that already has
-// outlets is left as it is.
+// audited. Star lager is ₦4,000 at Calabash and ₦3,500 at the Pool bar. Calabash's menu is on guests'
+// phones at a random link (brick 2b). A hotel that already has outlets is left as it is.
 import type { MenuTaxCategory, ModifierRule, TableShape } from '@vento/shared'
 import { and, eq, inArray } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
 import { posOutlets } from '../db/schema/pos.ts'
 import { devices } from '../db/schema/tenancy.ts'
+import { setGuestMenu } from '../pos/guest-menu.ts'
 import { saveCategory, saveItem } from '../pos/menu.ts'
 import { saveOutlet, saveStation, saveTable } from '../pos/outlets.ts'
 import type { Tx } from '../reservations/context.ts'
 import type { Access } from '../tenancy/access.ts'
+
+// Calabash's menu on guests' phones (brick 2b): the link is random, so the seed prints it.
+const guestMenuTryIt = (slug: string | null) =>
+  slug
+    ? [
+        `Menu on guests' phones: open http://localhost:5180/m/${slug} on your phone or in a private window (no sign-in): Calabash restaurant's menu with all-in prices and Grilled tilapia's options. As Femi Adeyemi (password), switch Asun's Available off in Restaurant & bar › Menu and it leaves the guest menu within a minute. Outlets and tables › Menu on guests' phones: turn the Pool bar's on, Copy link, Print QR (one card per table), and New link for Calabash (the old link stops working)`,
+      ]
+    : []
 
 export const POS_TRY_IT = [
   "Menu: as Femi Adeyemi (password), Restaurant & bar › Menu lists Calabash and Pool bar prices, all-in: Star lager ₦4,000 at Calabash and ₦3,500 at the Pool bar, Hennessy VS at the Pool bar only. Open Grilled tilapia: its Side (Fried plantain +₦3,000) and Preparation (Extra pepper, No onions) groups. Switch Asun's Available off (it shows under 86'd) and Bring back; every change is in the audit log",
@@ -150,7 +159,20 @@ export async function seedPos(
       ),
     )
     .limit(1)
-  if (existing) return POS_TRY_IT
+  if (existing) {
+    const [calabash] = await tx
+      .select({ slug: posOutlets.guestMenuSlug })
+      .from(posOutlets)
+      .where(
+        and(
+          eq(posOutlets.organizationId, context.organizationId),
+          eq(posOutlets.propertyId, context.vi),
+          eq(posOutlets.guestMenuOn, true),
+        ),
+      )
+      .limit(1)
+    return [...POS_TRY_IT, ...guestMenuTryIt(calabash?.slug ?? null)]
+  }
   const propertyId = context.vi
   const by = context.femi
   const calabash = await saveOutlet(tx, by, {
@@ -231,5 +253,7 @@ export async function seedPos(
       after: { homeOutletId: outlet.id, outlet: outlet.name, device: name },
     })
   }
-  return POS_TRY_IT
+  // Calabash's menu is on guests' phones; the Pool bar's stays off (stage-3-qr-menu.md "Demo seed").
+  const shown = await setGuestMenu(tx, by, { propertyId, outletId: calabash.id, on: true })
+  return [...POS_TRY_IT, ...guestMenuTryIt(shown.guestMenu.slug)]
 }

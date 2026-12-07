@@ -834,6 +834,42 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
+    test("menu on guests' phones: New link, the Print QR sheet, the guest's menu and its missing page have no accessibility problems", async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(
+        `a11y-guest-menu-${theme}-${testInfo.project.name}`,
+        'Demo-pass-42!',
+      )
+      await signIn(page, `femi@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/restaurant/outlets')
+      await page.getByRole('heading', { name: "Menu on guests' phones" }).waitFor()
+      const url = await page
+        .getByRole('link', { name: "Open Calabash restaurant's guest menu" })
+        .getAttribute('href')
+      await page.getByRole('button', { name: 'New link for Calabash restaurant' }).click()
+      await page.getByRole('dialog', { name: 'New link for Calabash restaurant?' }).waitFor()
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
+      await page.getByRole('link', { name: 'Print QR for Calabash restaurant' }).click()
+      await page.getByRole('img', { name: "QR code for Calabash restaurant's menu" }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('radio', { name: 'One per table' }).click()
+      await page.getByText('Table 12', { exact: true }).waitFor()
+      await expectAccessible(page)
+      // The guest's page follows the phone's own light or dark setting.
+      await page.emulateMedia({ colorScheme: theme })
+      await page.goto(url ?? '')
+      await page.getByRole('heading', { name: 'Calabash restaurant', level: 1 }).waitFor()
+      await expectAccessible(page)
+      await page.goto('/m/AAAAAAAAAAAAAAAA')
+      await page.getByRole('heading', { name: "This menu isn't available" }).waitFor()
+      await expectAccessible(page)
+    })
+
     test("restaurant & bar orders: choose an outlet, the table map, covers, the order screen, an item's options and Remove have no accessibility problems", async ({
       page,
     }, testInfo) => {

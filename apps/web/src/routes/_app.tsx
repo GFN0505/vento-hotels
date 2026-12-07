@@ -19,6 +19,8 @@ import { loadSignedIn } from '@/lib/session'
 import { ViewAsProvider } from '@/lib/view-as'
 import { useOutboxRunner } from '@/offline/outbox'
 
+const FULL_SCREEN = new Set(['/pos', '/qr-cards'])
+
 export const Route = createFileRoute('/_app')({
   beforeLoad: async ({ location }) => {
     const signedIn = await loadSignedIn()
@@ -75,8 +77,9 @@ function Shell() {
     query.data !== undefined || query.isError
   useIdleLock(organization.data?.device?.idleSeconds, user.name.split(' ')[0] ?? user.name)
   useOutboxRunner(organization.data?.member.id)
-  // The POS is full screen on a tablet (design #11): its own bar, no sidebar or top bar.
-  const fullScreen = useRouterState({ select: (state) => state.location.pathname === '/pos' })
+  // The POS is full screen on a tablet (design #11): its own bar, no sidebar or top bar. So is Print
+  // QR's sheet of cards (brick 2b), so the browser prints the cards and nothing else.
+  const fullScreen = useRouterState({ select: (state) => FULL_SCREEN.has(state.location.pathname) })
 
   return (
     <PropertyProvider

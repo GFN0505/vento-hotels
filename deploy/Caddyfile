@@ -22,8 +22,14 @@
 	handle {
 		root * /srv
 		# The page and the service worker must always be fresh, or an update never arrives.
-		@fresh path / /index.html /sw.js
+		@fresh path / /index.html /sw.js /menu.html /m/*
 		header @fresh Cache-Control "no-cache"
+		# The menu on guests' phones (Stage 3 brick 2b): its own small page, never the app.
+		@guestMenu path /m/*
+		# Its own scripts and the one inline script in apps/web/menu.html (by hash: change that script
+		# and `pnpm --filter @vento/web size` fails until this hash is updated), the menu from /api.
+		header @guestMenu Content-Security-Policy "default-src 'none'; script-src 'self' 'sha256-O/HTTAgqE7h9ZDKF1Sq/KxMi/HLObxZFHwVnBE0TUqk='; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		rewrite @guestMenu /menu.html
 		# Built files carry their content in their name, so they can be kept for a year.
 		@built path /assets/*
 		header @built Cache-Control "public, max-age=31536000, immutable"

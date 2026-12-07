@@ -131,6 +131,7 @@ import { syncBeforeImport } from './paystack/settlements.ts'
 import * as posChecks from './pos/checks.ts'
 import * as posDevice from './pos/device.ts'
 import { getCheck, getFloor } from './pos/floor.ts'
+import * as guestMenu from './pos/guest-menu.ts'
 import * as posMenu from './pos/menu.ts'
 import * as posOutlets from './pos/outlets.ts'
 import { getPosMenu, getPosSetup, getPosTables, listPosItems } from './pos/read.ts'
@@ -800,6 +801,12 @@ export const router = base.router({
     ),
     restoreItem: inOrganization.pos.restoreItem.handler(({ context, input }) =>
       posMenu.restoreItem(context.db, context.access, input),
+    ),
+    setGuestMenu: inOrganization.pos.setGuestMenu.handler(({ context, input }) =>
+      guestMenu.setGuestMenu(context.db, context.access, input),
+    ),
+    newGuestMenuLink: inOrganization.pos.newGuestMenuLink.handler(({ context, input }) =>
+      guestMenu.newGuestMenuLink(context.db, context.access, input),
     ),
     thisDevice: inOrganization.pos.thisDevice.handler(({ context }) =>
       posDevice.thisDevice(context.db, context.access, context.headers),

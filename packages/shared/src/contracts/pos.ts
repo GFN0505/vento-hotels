@@ -6,6 +6,7 @@
 // map and the check commands.
 import { oc } from '@orpc/contract'
 import { z } from 'zod'
+import { newGuestMenuLinkInputSchema, setGuestMenuInputSchema } from '../guest-menu.ts'
 import { idSchema } from '../ids.ts'
 import {
   archiveInputSchema,
@@ -64,6 +65,10 @@ export const posContract = {
     setAvailable: oc.input(setAvailableInputSchema).output(menuItemSchema),
     archiveItem: oc.input(archiveInputSchema).output(archived),
     restoreItem: oc.input(archiveInputSchema).output(menuItemSchema),
+    // Menu on guests' phones (brick 2b, spec: docs/specs/stage-3-qr-menu.md): pos.setup, a personal
+    // sign-in and a connection. The guest's page itself reads GET /api/guest-menu/:slug (no session).
+    setGuestMenu: oc.input(setGuestMenuInputSchema).output(outletSchema),
+    newGuestMenuLink: oc.input(newGuestMenuLinkInputSchema).output(outletSchema),
     // Take orders and send (brick 2, spec: docs/specs/stage-3-take-orders.md): pos.order, PIN
     // session OK; every check command is on the offline allow-list and goes through the outbox.
     // The browser's device and its home outlet; choosing it needs pos.setup, a personal sign-in

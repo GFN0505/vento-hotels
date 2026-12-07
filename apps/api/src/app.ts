@@ -9,6 +9,7 @@ import { registrationCardResponse } from './documents/service.ts'
 import { paystackWebhook } from './integrations/paystack/webhook.ts'
 import { reportError } from './observability/errors.ts'
 import { requestLog } from './observability/request-log.ts'
+import { guestMenuResponse } from './pos/guest-menu-http.ts'
 import { type AppDeps, router } from './router.ts'
 
 export function createApp(deps: AppDeps) {
@@ -52,6 +53,11 @@ export function createApp(deps: AppDeps) {
   app.get('/api/files/invoice', (c) => invoiceResponse(deps.db, deps.cardSecret, c.req.query('t')))
   app.get('/api/files/statement', (c) =>
     statementResponse(deps.db, deps.cardSecret, c.req.query('t')),
+  )
+
+  // The menu on guests' phones (Stage 3 brick 2b): no session, the link's slug is the only key.
+  app.get('/api/guest-menu/:slug', (c) =>
+    guestMenuResponse(deps, c.req.param('slug'), c.req.raw.headers),
   )
 
   // Paystack's events (brick 11b): no session, the raw body, the URL's token picks the connection.

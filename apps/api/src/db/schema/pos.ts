@@ -49,11 +49,22 @@ export const posOutlets = pgTable(
     closesAt: text().notNull(),
     // On by default (⚑ 1): menu prices include taxes and service charge.
     pricesIncludeTaxes: boolean().notNull().default(true),
+    // Menu on guests' phones (brick 2b): off until the F&B manager turns it on. The slug is the
+    // page's unguessable address (12 random bytes, base64url), made the first time it's turned on
+    // and replaced by New link; it is never the outlet's id.
+    guestMenuOn: boolean().notNull().default(false),
+    guestMenuSlug: text(),
     archivedAt: archivedAt(),
     ...timestamps,
   },
   (t) => [
     hotelOf('pos_outlets_property_fk', t),
+    uniqueIndex('pos_outlets_guest_menu_slug_unique').on(t.guestMenuSlug),
+    check(
+      'pos_outlets_guest_menu',
+      sql`${t.guestMenuSlug} is null or ${t.guestMenuSlug} ~ '^[A-Za-z0-9_-]{16}$'`,
+    ),
+    check('pos_outlets_guest_menu_on', sql`not ${t.guestMenuOn} or ${t.guestMenuSlug} is not null`),
     unique('pos_outlets_property_id_id_unique').on(t.propertyId, t.id),
     index().on(t.organizationId, t.propertyId),
     uniqueIndex('pos_outlets_name_unique')
