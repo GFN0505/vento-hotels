@@ -106,7 +106,7 @@ const audit = (
   })
 
 // The hotel FOR SHARE, then the check FOR UPDATE: every command on one check waits its turn.
-async function holdCheck(tx: Tx, access: Access, propertyId: string, checkId: string) {
+export async function holdCheck(tx: Tx, access: Access, propertyId: string, checkId: string) {
   const hotel = await holdBookingHotel(tx, access, propertyId)
   const scope = { organizationId: access.organizationId, propertyId: hotel.id }
   const [check] = await tx

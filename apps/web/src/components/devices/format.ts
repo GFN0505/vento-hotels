@@ -25,7 +25,12 @@ export function idleTime(kind: DeviceKind): string {
   return seconds < 120 ? `${seconds} seconds` : `${seconds / 60} minutes`
 }
 
-const KIND_CODE: Record<DeviceKind, string> = { front_desk: 'FD', pos: 'POS', housekeeping: 'HK' }
+const KIND_CODE: Record<DeviceKind, string> = {
+  front_desk: 'FD',
+  pos: 'POS',
+  housekeeping: 'HK',
+  kitchen_display: 'KDS',
+}
 
 // A short code for a hotel, for example device names: "Kora Abuja" → ABJ, "Kora Victoria Island"
 // → VI. The group's brand (the first word) is left out when there's more after it.

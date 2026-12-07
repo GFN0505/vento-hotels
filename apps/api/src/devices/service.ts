@@ -12,12 +12,12 @@ import {
   toPage,
 } from '@vento/shared'
 import { hashPassword, verifyPassword } from 'better-auth/crypto'
-import { and, asc, count, eq, isNotNull, isNull, or, sql } from 'drizzle-orm'
+import { and, asc, count, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { isUniqueViolation } from '../db/errors.ts'
 import { accounts, members, organizations, sessions, users } from '../db/schema/auth.ts'
-import { posOutlets } from '../db/schema/pos.ts'
+import { kitchenDisplayStations, posOutlets, posStations } from '../db/schema/pos.ts'
 import { devices, memberPins, memberProperties, properties } from '../db/schema/tenancy.ts'
 import { requireCanManage, visibleMembers } from '../team/rules.ts'
 import {
@@ -166,7 +166,13 @@ const nameTaken = () =>
 export async function registerDevice(
   db: Database,
   access: Access,
-  input: { name: string; kind: DeviceKind; propertyId: string },
+  input: {
+    name: string
+    kind: DeviceKind
+    propertyId: string
+    stationIds?: string[] | undefined
+    printsTickets?: boolean | undefined
+  },
 ): Promise<{ device: DeviceView; secret: string }> {
   requirePermission(access, 'setup.manage')
   const secret = randomBytes(32).toString('base64url')
@@ -196,15 +202,27 @@ export async function registerDevice(
           name: input.name,
           kind: input.kind,
           tokenHash: hashSecret(secret),
+          printsTickets: input.kind === 'kitchen_display' && input.printsTickets === true,
         })
         .returning({ id: devices.id })
       if (!row) throw new Error('device insert returned nothing')
+      const stations =
+        input.kind === 'kitchen_display'
+          ? await setDisplayStations(tx, access, property.id, row.id, input.stationIds ?? [])
+          : []
       await recordAudit(tx, access, {
         action: 'device.registered',
         entityType: 'device',
         entityId: row.id,
         propertyId: property.id,
-        after: { name: input.name, kind: input.kind, propertyName: property.name },
+        after: {
+          name: input.name,
+          kind: input.kind,
+          propertyName: property.name,
+          ...(input.kind === 'kitchen_display'
+            ? { stations, printsTickets: input.printsTickets === true }
+            : {}),
+        },
       })
       return findDevice(tx, access, row.id)
     })
@@ -213,6 +231,44 @@ export async function registerDevice(
     if (isUniqueViolation(error)) throw nameTaken()
     throw error
   }
+}
+
+// A kitchen display's stations (Stage 3 brick 3): live stations of its own hotel, at least one.
+async function setDisplayStations(
+  tx: Pick<Database, 'select' | 'insert'>,
+  access: Access,
+  propertyId: string,
+  deviceId: string,
+  stationIds: string[],
+): Promise<string[]> {
+  const wanted = [...new Set(stationIds)]
+  const found = wanted.length
+    ? await tx
+        .select({ id: posStations.id, name: posStations.name })
+        .from(posStations)
+        .where(
+          and(
+            inArray(posStations.id, wanted),
+            eq(posStations.organizationId, access.organizationId),
+            eq(posStations.propertyId, propertyId),
+            isNull(posStations.archivedAt),
+          ),
+        )
+    : []
+  if (found.length === 0 || found.length !== wanted.length) {
+    throw new ORPCError('BAD_REQUEST', {
+      message: "Choose the stations it shows, from this hotel's stations.",
+    })
+  }
+  await tx.insert(kitchenDisplayStations).values(
+    found.map((station) => ({
+      organizationId: access.organizationId,
+      propertyId,
+      deviceId,
+      stationId: station.id,
+    })),
+  )
+  return found.map((station) => station.name).sort()
 }
 
 export async function renameDevice(
@@ -305,6 +361,8 @@ export async function lockScreen(db: Database, headers: Headers): Promise<LockSc
   if (device.revokedAt || device.propertyArchivedAt) {
     return { status: 'revoked', organizationName: device.organizationName }
   }
+  // Nobody signs in on a kitchen display, so it lists nobody (Stage 3 brick 3).
+  if (device.kind === 'kitchen_display') return { status: 'kitchen_display' }
   const people = await db
     .select({ memberId: members.id, name: users.name, role: members.role })
     .from(members)

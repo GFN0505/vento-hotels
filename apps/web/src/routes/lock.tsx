@@ -105,6 +105,18 @@ function LockPage() {
         >
           <EmailLink />
         </Message>
+      ) : lock.data.status === 'kitchen_display' ? (
+        <Message
+          title="This is a kitchen display"
+          body="Nobody signs in here. It shows its stations' tickets."
+        >
+          <Link
+            to="/kitchen"
+            className="inline-flex min-h-11 items-center text-pri-ink hover:underline"
+          >
+            Open kitchen display
+          </Link>
+        </Message>
       ) : lock.data.status === 'revoked' ? (
         <Message
           title={`This device was removed from ${lock.data.organizationName}`}

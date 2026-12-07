@@ -15,6 +15,7 @@ import { SelectField } from '@/components/ui/select-field'
 import { api, orpc } from '@/lib/api'
 import { lockDevice } from '@/lib/device-session'
 import { problemMessage } from '@/lib/errors'
+import { DisplayFields } from './display-fields'
 import { exampleName, idleTime, KIND_OPTIONS } from './format'
 
 type Props = {
@@ -24,7 +25,12 @@ type Props = {
   onClose: () => void
 }
 
-type Problems = { name?: string | undefined; hotel?: string | undefined; form?: string | undefined }
+type Problems = {
+  name?: string | undefined
+  hotel?: string | undefined
+  stations?: string | undefined
+  form?: string | undefined
+}
 
 export function RegisterDialog({ open, hotelId, onClose }: Props) {
   const queryClient = useQueryClient()
@@ -41,6 +47,9 @@ export function RegisterDialog({ open, hotelId, onClose }: Props) {
           : '') ??
       '',
   )
+  // A kitchen display's stations and printing (Stage 3 brick 3).
+  const [display, setDisplay] = useState({ stationIds: [] as string[], printsTickets: false })
+  const isDisplay = kind === 'kitchen_display'
   const [problem, setProblem] = useState<Problems>({})
   const [registered, setRegistered] = useState<DeviceView>()
   // Asked first when nothing is chosen yet (All hotels), since the name usually follows it.
@@ -48,7 +57,13 @@ export function RegisterDialog({ open, hotelId, onClose }: Props) {
   const chosen = properties.find((p) => p.id === propertyId)
 
   const register = useMutation({
-    mutationFn: () => api.devices.register({ name: name.trim(), kind, propertyId }),
+    mutationFn: () =>
+      api.devices.register({
+        name: name.trim(),
+        kind,
+        propertyId,
+        ...(isDisplay ? display : {}),
+      }),
     onSuccess: async (device) => {
       await queryClient.invalidateQueries({ queryKey: orpc.devices.key() })
       setRegistered(device)
@@ -73,6 +88,8 @@ export function RegisterDialog({ open, hotelId, onClose }: Props) {
       name:
         name.trim().length < 2 ? 'Give it a name staff will recognise, e.g. POS-VI-03' : undefined,
       hotel: propertyId ? undefined : 'Choose the hotel this device is at',
+      stations:
+        isDisplay && display.stationIds.length === 0 ? 'Choose the stations it shows' : undefined,
     }
     setProblem(found)
     const order = hotelFirst ? (['hotel', 'name'] as const) : (['name', 'hotel'] as const)
@@ -81,6 +98,7 @@ export function RegisterDialog({ open, hotelId, onClose }: Props) {
       ;(event.currentTarget.elements.namedItem(first) as HTMLElement | null)?.focus()
       return
     }
+    if (found.stations) return
     register.mutate()
   }
 
@@ -99,6 +117,30 @@ export function RegisterDialog({ open, hotelId, onClose }: Props) {
         error={problem.hotel}
       />
     ) : null
+
+  if (registered?.kind === 'kitchen_display') {
+    return (
+      <Dialog
+        open={open}
+        onClose={close}
+        title={`${registered.name} is registered`}
+        description="It shows its stations' tickets with no PIN, so anyone at the pass can Bump them."
+        footer={
+          <>
+            <Button onClick={close}>Done</Button>
+            <Button variant="primary" onClick={() => window.location.assign('/kitchen')}>
+              Open kitchen display
+            </Button>
+          </>
+        }
+      >
+        <p className="text-text-2">
+          Leave it open on the kitchen display. To print without a dialog, set this browser up for
+          kiosk printing.
+        </p>
+      </Dialog>
+    )
+  }
 
   if (registered) {
     return (
@@ -166,6 +208,15 @@ export function RegisterDialog({ open, hotelId, onClose }: Props) {
           options={KIND_OPTIONS}
         />
         {hotelFirst ? null : hotelField}
+        {isDisplay ? (
+          <DisplayFields
+            propertyId={propertyId}
+            stationIds={display.stationIds}
+            printsTickets={display.printsTickets}
+            error={problem.stations}
+            onChange={(next) => setDisplay((now) => ({ ...now, ...next }))}
+          />
+        ) : null}
       </form>
     </Dialog>
   )

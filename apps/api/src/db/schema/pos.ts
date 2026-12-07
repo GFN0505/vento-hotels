@@ -405,6 +405,12 @@ export const posTickets = pgTable(
       .references(() => members.id, { onDelete: 'restrict' }),
     sentByName: text().notNull(),
     deviceId: uuid().references((): AnyPgColumn => devices.id, { onDelete: 'restrict' }),
+    // Kitchen display (Stage 3 brick 3): first printed (by a display or the sending tablet), whether
+    // that was the tablet offline ("Printed offline" on the display), and Bump by which display.
+    printedAt: timestamptz(),
+    printedOffline: boolean().notNull().default(false),
+    bumpedAt: timestamptz(),
+    bumpedByDeviceId: uuid().references((): AnyPgColumn => devices.id, { onDelete: 'restrict' }),
     ...timestamps,
   },
   (t) => [
@@ -429,6 +435,36 @@ export const posTickets = pgTable(
     index().on(t.stationId),
     index().on(t.sentByMemberId),
     index().on(t.deviceId),
+    index().on(t.bumpedByDeviceId),
+    // A display's board: a station's tickets not bumped yet, oldest first.
+    index('pos_tickets_open_by_station')
+      .on(t.propertyId, t.stationId, t.sentAt)
+      .where(sql`${t.bumpedAt} is null`),
+  ],
+)
+
+// The stations a kitchen display shows (Stage 3 brick 3, plan ⚑ 3), set when it's registered.
+export const kitchenDisplayStations = pgTable(
+  'kitchen_display_stations',
+  {
+    organizationId: organizationId(),
+    propertyId: uuid().notNull(),
+    deviceId: uuid()
+      .notNull()
+      .references((): AnyPgColumn => devices.id, { onDelete: 'cascade' }),
+    stationId: uuid().notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    primaryKey({ columns: [t.deviceId, t.stationId] }),
+    hotelOf('kitchen_display_stations_property_fk', t),
+    foreignKey({
+      name: 'kitchen_display_stations_station_fk',
+      columns: [t.propertyId, t.stationId],
+      foreignColumns: [posStations.propertyId, posStations.id],
+    }).onDelete('restrict'),
+    index().on(t.organizationId, t.propertyId),
+    index().on(t.stationId),
   ],
 )
 

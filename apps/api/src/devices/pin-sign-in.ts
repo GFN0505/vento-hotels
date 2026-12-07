@@ -46,6 +46,8 @@ export async function checkPinSignIn(
   if (device.revokedAt || device.propertyArchivedAt) {
     throw new PinSignInError({ code: 'DEVICE_REVOKED' })
   }
+  // A kitchen display runs without a PIN and has no money actions (Stage 3 plan ⚑ 3).
+  if (device.kind === 'kitchen_display') throw new PinSignInError({ code: 'CANT_SIGN_IN_HERE' })
 
   // The transaction always commits (counting a wrong try must stick); the outcome is returned and
   // turned into an error afterwards.

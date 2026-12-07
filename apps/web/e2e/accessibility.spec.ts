@@ -910,6 +910,38 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
+    test('kitchen display: registering one with its stations, and the display with its tickets have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(`a11y-kds-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
+      await signIn(page, `adaeze@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/settings/devices')
+      await page.getByRole('button', { name: 'Register this device' }).click()
+      const register = page.getByRole('dialog', { name: 'Register this device' })
+      const hotel = register.getByLabel('Hotel')
+      if (await hotel.isVisible()) await hotel.selectOption({ label: 'Kora Victoria Island' })
+      await register.getByLabel('Name', { exact: true }).fill('KDS-VI-09')
+      await register.getByLabel("What it's for").selectOption({ label: 'Kitchen display' })
+      await register.getByLabel('KITCHEN-1').waitFor()
+      await expectAccessible(page)
+      await register.getByLabel('KITCHEN-1').check()
+      await register.getByRole('button', { name: 'Register' }).click()
+      // The display opens dark unless a theme is chosen; the light run follows a light device.
+      if (theme === 'light') {
+        await page.emulateMedia({ colorScheme: 'light' })
+        await page.evaluate(() => localStorage.setItem('vento.theme', 'system'))
+      }
+      await page.getByRole('button', { name: 'Open kitchen display' }).click()
+      await page.getByRole('listitem', { name: /^Table 8 · 3 covers KITCHEN-1 · / }).waitFor()
+      expect(await page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(
+        theme === 'dark',
+      )
+      await expectAccessible(page)
+    })
+
     test('room checks: the floors due, a floor being checked, open discrepancies on Leakage and the Resolve sheet have no accessibility problems', async ({
       page,
     }, testInfo) => {

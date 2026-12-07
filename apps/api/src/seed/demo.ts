@@ -38,6 +38,7 @@ import { seedFinance } from './finance.ts'
 import { type PendingFile, seedFrontDesk, writeIdPhotos } from './front-desk.ts'
 import { seedGroups } from './groups.ts'
 import { seedHousekeeping } from './housekeeping.ts'
+import { seedKitchen } from './kitchen.ts'
 import { seedLogo } from './logo.ts'
 import { seedLostAndFound } from './lost-and-found.ts'
 import { seedMaintenance } from './maintenance.ts'
@@ -170,6 +171,8 @@ const DEVICES: { name: string; kind: DeviceKind; hotel: HotelKey }[] = [
   // Stage 3 brick 2: Calabash's cashier station and the Pool bar tablet (homes set in seed/pos.ts).
   { name: 'POS-VI-04', kind: 'pos', hotel: 'vi' },
   { name: 'POS-VI-05', kind: 'pos', hotel: 'vi' },
+  // Stage 3 brick 3: the kitchen display at the pass for KITCHEN-1 and GRILL-1 (seed/kitchen.ts).
+  { name: 'KDS-VI-01', kind: 'kitchen_display', hotel: 'vi' },
   { name: 'HK-VI-07', kind: 'housekeeping', hotel: 'vi' },
   { name: 'FD-IKJ-01', kind: 'front_desk', hotel: 'ikeja' },
 ]
@@ -661,6 +664,12 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       vi: hotelIds.vi,
       femi: await accessFor(tx, booking, who('femi')),
     })
+    // KDS-VI-01 at the pass, and three Calabash tables already sent to it (stage-3-kitchen-display.md).
+    const onKitchen = await seedKitchen(tx, {
+      organizationId,
+      vi: hotelIds.vi,
+      emeka: await accessFor(tx, booking, who('emeka')),
+    })
 
     return {
       status: 'seeded' as const,
@@ -686,6 +695,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onLostAndFound,
         ...onPower,
         ...onPos,
+        ...onKitchen,
       ],
       businessDate,
       files,

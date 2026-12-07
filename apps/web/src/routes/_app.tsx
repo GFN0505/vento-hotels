@@ -28,6 +28,10 @@ export const Route = createFileRoute('/_app')({
       // Loaded only here, so the API client isn't part of the first download for signed-out visitors.
       const { api } = await import('@/lib/api')
       const lock = await api.devices.lockScreen().catch(() => undefined)
+      // A kitchen display has no PIN sign-in: it opens on its tickets (Stage 3 brick 3).
+      if (lock?.status === 'kitchen_display') {
+        throw redirect({ to: '/kitchen' })
+      }
       if (lock && lock.status !== 'unregistered') throw redirect({ to: '/lock' })
       // Back to where they were going after signing in.
       const here = location.href === '/' ? undefined : location.href

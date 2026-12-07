@@ -20,6 +20,7 @@ const KIND_NAMES: Record<string, string> = {
   'pos.check.setCovers': 'Change covers',
   'pos.check.send': 'Send to kitchen',
   'pos.check.voidUnsent': 'Remove item',
+  'print.ticket': 'Kitchen ticket printed',
 }
 
 export const kindName = (kind: string) => KIND_NAMES[kind] ?? 'Change'

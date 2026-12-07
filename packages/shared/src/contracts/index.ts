@@ -16,6 +16,7 @@ import { governanceContract } from './governance.ts'
 import { groupsContract } from './groups.ts'
 import { homeContract } from './home.ts'
 import { housekeepingContract } from './housekeeping.ts'
+import { kitchenContract } from './kitchen.ts'
 import { lostItemsContract } from './lost-and-found.ts'
 import { matchingContract } from './matching.ts'
 import { minibarContract } from './minibar.ts'
@@ -77,6 +78,7 @@ export const contract = {
   ...workOrdersContract,
   ...roomChecksContract,
   ...minibarContract,
+  ...kitchenContract,
   ...lostItemsContract,
   ...powerLogContract,
   ...posContract,

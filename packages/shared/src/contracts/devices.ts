@@ -28,15 +28,25 @@ export const deviceListSchema = pageQuerySchema.extend({
 
 const deviceName = z.string().trim().min(2, 'Enter at least 2 characters').max(40)
 
-export const registerDeviceSchema = z.object({
-  name: deviceName,
-  kind: deviceKindSchema,
-  propertyId: idSchema,
-})
+export const registerDeviceSchema = z
+  .object({
+    name: deviceName,
+    kind: deviceKindSchema,
+    propertyId: idSchema,
+    // A kitchen display's stations and whether it prints tickets as they arrive (Stage 3 brick 3).
+    stationIds: z.array(idSchema).max(20).optional(),
+    printsTickets: z.boolean().optional(),
+  })
+  .refine((input) => input.kind !== 'kitchen_display' || (input.stationIds?.length ?? 0) > 0, {
+    message: 'Choose the stations it shows',
+    path: ['stationIds'],
+  })
 
 export const lockScreenSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('unregistered') }),
   z.object({ status: z.literal('revoked'), organizationName: z.string() }),
+  // A kitchen display has no PIN sign-in (Stage 3 brick 3): it opens on /kitchen.
+  z.object({ status: z.literal('kitchen_display') }),
   z.object({
     status: z.literal('ready'),
     device: z.object({

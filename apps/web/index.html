@@ -14,9 +14,11 @@
         const system = window.matchMedia('(prefers-color-scheme: dark)')
         // Reads the choice each time, so a change from the account menu is followed here too.
         const apply = () => {
-          let choice = 'light'
+          // The kitchen display (/kitchen) opens dark unless a theme was chosen on this browser.
+          const fallback = location.pathname.startsWith('/kitchen') ? 'dark' : 'light'
+          let choice = fallback
           try {
-            choice = localStorage.getItem('vento.theme') || 'light'
+            choice = localStorage.getItem('vento.theme') || fallback
           } catch {}
           const dark = choice === 'dark' || (choice === 'system' && system.matches)
           document.documentElement.classList.toggle('dark', dark)

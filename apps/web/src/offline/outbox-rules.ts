@@ -7,6 +7,7 @@ import type {
   OpenCheckInput,
   PosCheckLine,
   PostMinibarInput,
+  PrintTicketInput,
   ProgressInput,
   ReportWorkOrderInput,
   SavePowerLogInput,
@@ -154,8 +155,19 @@ export type PosCommand = PosBase &
     | { kind: 'pos.check.voidUnsent'; input: VoidUnsentInput }
   )
 
+// A kitchen ticket printed on the sending tablet while offline (Stage 3 brick 3, `print.ticket`):
+// queued after its Send, so the server marks that Send's tickets "Printed offline".
+export type PrintTicketCommand = {
+  kind: 'print.ticket'
+  input: PrintTicketInput
+  memberId: string
+  // "Table 4 · kitchen ticket"
+  label: string
+}
+
 export type Command =
   | PosCommand
+  | PrintTicketCommand
   | RoomStatusCommand
   | CheckInCommand
   | PaymentCommand

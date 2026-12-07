@@ -6,7 +6,8 @@
 // Stage 2 brick 3, an inspection's pass or fail, brick 4, a fault reported with its photo, brick 7,
 // a floor's room check, brick 8, a minibar posting, brick 10, a found item, brick 11, and a
 // phone's power and diesel readings, brick 12, which always go through here, online too; and a POS
-// tablet's open check, add items, covers, Send and remove before send, Stage 3 brick 2, also always);
+// tablet's open check, add items, covers, Send and remove before send, Stage 3 brick 2, also always;
+// and a kitchen ticket the tablet printed offline, Stage 3 brick 3);
 // everything else is disabled offline with its reason. A
 // command is sent only by the person who made it, so a shared device never sends Grace's change
 // under Chiamaka's name.
@@ -53,6 +54,7 @@ import {
   type PaymentCommand,
   type PosCommand,
   type PowerLogCommand,
+  type PrintTicketCommand,
   type Queued,
   type RoomCheckCommand,
   type RoomStatusCommand,
@@ -72,6 +74,7 @@ export type {
   PaymentCommand,
   PosCommand,
   PowerLogCommand,
+  PrintTicketCommand,
   Queued,
   RoomCheckCommand,
   RoomStatusCommand,
@@ -94,6 +97,7 @@ export const OFFLINE_COMMANDS = [
   'pos.check.setCovers',
   'pos.check.send',
   'pos.check.voidUnsent',
+  'print.ticket',
 ] as const
 
 const isPos = (command: Command): command is PosCommand => command.kind.startsWith('pos.check.')
@@ -319,6 +323,11 @@ export function useOutboxRunner(memberId: string | undefined) {
             { queryKey: orpc.pos.floor.key() },
             (data) => data && floorWithCheck(data, check),
           )
+          return { outcome: 'applied', message: null }
+        }
+        if (command.kind === 'print.ticket') {
+          // The Send's tickets are marked "Printed offline" for the kitchen display.
+          await api.print.ticket(command.input)
           return { outcome: 'applied', message: null }
         }
         if (command.kind === 'rooms.setStatus') {

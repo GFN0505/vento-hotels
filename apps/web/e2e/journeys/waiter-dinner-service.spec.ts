@@ -57,7 +57,7 @@ test('1 · Emeka signs in with his PIN and sees the Calabash table map', async (
   for (const area of ['Main hall', 'Terrace', 'Private room']) {
     await expect(page.getByRole('region', { name: area })).toBeVisible()
   }
-  await expect(page.getByText('Free 16')).toBeVisible()
+  await expect(page.getByText('Free 13')).toBeVisible()
 })
 
 test('2 · table 4 orders for 3 covers, seat by seat: ₦74,000.00', async () => {

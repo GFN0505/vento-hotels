@@ -132,6 +132,7 @@ import * as posChecks from './pos/checks.ts'
 import * as posDevice from './pos/device.ts'
 import { getCheck, getFloor } from './pos/floor.ts'
 import * as guestMenu from './pos/guest-menu.ts'
+import * as kitchen from './pos/kitchen.ts'
 import * as posMenu from './pos/menu.ts'
 import * as posOutlets from './pos/outlets.ts'
 import { getPosMenu, getPosSetup, getPosTables, listPosItems } from './pos/read.ts'
@@ -264,6 +265,14 @@ const pay = (context: RequestContext) => ({
   webOrigin: context.webOrigin,
   payments: context.payments,
 })
+
+// The kitchen display's rate-limit key: its device cookie (hashed), else the caller's address.
+function kitchenKey(prefix: string, headers: Headers): string {
+  const secret = devices.deviceSecretFrom(headers)
+  return secret
+    ? `${prefix}:device:${devices.hashSecret(secret)}`
+    : `${prefix}:ip:${clientAddress(headers)}`
+}
 
 export const router = base.router({
   system: {
@@ -673,6 +682,37 @@ export const router = base.router({
     ),
     setTimes: inOrganization.roomChecks.setTimes.handler(({ context, input }) =>
       setCheckTimes(context.db, context.access, input),
+    ),
+  },
+  // Kitchen display (Stage 3 brick 3): public, the browser's kitchen_display device cookie is the
+  // key. Limited per display (its cookie), so many displays behind one hotel address never share a
+  // limit; a request without a cookie is limited by its address. A display asks every 1.5 seconds.
+  kitchen: {
+    board: base.kitchen.board.handler(({ context }) => {
+      context.limiter.take(kitchenKey('kitchen', context.headers), 1200, 600)
+      return kitchen.kitchenBoard(context.db, context.headers, context.allFeatures ?? false)
+    }),
+    bump: base.kitchen.bump.handler(({ context, input }) => {
+      context.limiter.take(kitchenKey('kitchen-write', context.headers), 600, 600)
+      return kitchen.bump(context.db, context.headers, input, context.allFeatures ?? false)
+    }),
+    printed: base.kitchen.printed.handler(({ context, input }) => {
+      context.limiter.take(kitchenKey('kitchen-write', context.headers), 600, 600)
+      return kitchen.displayPrinted(
+        context.db,
+        context.headers,
+        input,
+        context.allFeatures ?? false,
+      )
+    }),
+    setPrinting: base.kitchen.setPrinting.handler(({ context, input }) => {
+      context.limiter.take(kitchenKey('kitchen-write', context.headers), 600, 600)
+      return kitchen.setPrinting(context.db, context.headers, input, context.allFeatures ?? false)
+    }),
+  },
+  print: {
+    ticket: inOrganization.print.ticket.handler(({ context, input }) =>
+      kitchen.printTicket(context.db, context.access, input),
     ),
   },
   minibar: {
