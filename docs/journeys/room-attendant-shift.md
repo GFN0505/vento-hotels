@@ -24,7 +24,7 @@
 
 1. **PIN sign-in (07:02).**
    - *Does:* picks up the housekeeping phone, taps her avatar on the lock screen, enters her 4-digit PIN.
-   - *Sees:* "My rooms · 8" for floors 4 and 5, with the time and "Kora Victoria Island".
+   - *Sees:* "My rooms · 8" for floors 4 and 5, with the time and "Kora Victoria Island". **As built (Stage 2 brick 13):** she opens on Home, "Your rooms today": a ring "0 of 8", the **Next room** card (502, **Arrival waiting**, "Departure clean · arrival today") and **Open room 502**, which opens it in My rooms; **After that** lists the rest in My rooms' order. Offline the Home keeps its copy and says "2 changes waiting to sync".
    - *Behind the scenes:* the PIN is checked against the cached salted hash on the device (screen 22); nothing is sent. A `member.signed_in_with_pin` audit event records Blessing, the device and the property. Reference data (her assignment, room statuses, minibar price list) is already cached for offline use.
 
 2. **Her rooms in order.**

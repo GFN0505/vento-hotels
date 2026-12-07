@@ -143,7 +143,7 @@ export function BuilderPreview({ chips, options, takenCount, leftOut, onChip }: 
                           setSelected((s) => (s === chip.number ? undefined : chip.number))
                         }
                         className={cn(
-                          'num flex h-11 w-[64px] flex-col items-center justify-center rounded-sm ring-1 transition-[box-shadow,transform] ring-inset active:scale-95',
+                          'num flex h-11 w-16 flex-col items-center justify-center rounded-sm ring-1 transition-[box-shadow,transform] ring-inset active:scale-95',
                           chip.duplicate
                             ? 'bg-ro-bg text-ro ring-2 ring-ro-dot'
                             : chip.taken

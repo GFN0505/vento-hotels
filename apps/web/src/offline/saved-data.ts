@@ -55,7 +55,39 @@ const KEPT = new Set([
   // The room checks due (Stage 2 brick 8): floors and room numbers only, never what the system
   // says, so a floor is checked through a power cut.
   'roomChecks.due',
+  // The housekeeping and maintenance Homes (Stage 2 brick 13) read the room status board, the
+  // maintenance board and Assets & power: room numbers, statuses, counts and staff names. What people
+  // type (a work order's title, place, note and reporter; a reading's note) could name a guest, so it
+  // is dropped before saving (TYPED below). Cleared on sign-out and on a PIN lock, like all but the
+  // front desk lists, so the next person on a shared phone can't read them offline.
+  'housekeeping.board',
+  'workOrders.board',
+  'powerLog.get',
 ])
+
+type Json = Record<string, unknown>
+const isJson = (value: unknown): value is Json => typeof value === 'object' && value !== null
+const eachOf = (data: unknown, list: string, strip: Json): unknown =>
+  isJson(data) && Array.isArray(data[list])
+    ? { ...data, [list]: data[list].map((row) => (isJson(row) ? { ...row, ...strip } : row)) }
+    : data
+
+// Free text dropped from the saved copy, per path (the screens fall back to the category and area).
+const TYPED: Record<string, (data: unknown) => unknown> = {
+  'workOrders.board': (data) =>
+    eachOf(data, 'items', { title: '', location: null, reportedByName: '', resolutionNote: null }),
+  'powerLog.get': (data) => eachOf(data, 'days', { note: null }),
+}
+
+export function withoutTyped(state: ReturnType<typeof dehydrate>): ReturnType<typeof dehydrate> {
+  return {
+    ...state,
+    queries: state.queries.map((query) => {
+      const strip = TYPED[pathOf(query.queryKey)]
+      return strip ? { ...query, state: { ...query.state, data: strip(query.state.data) } } : query
+    }),
+  }
+}
 
 // What survives a PIN lock on a shared device (decision 0029).
 const KEPT_THROUGH_LOCK = new Set([
@@ -75,6 +107,9 @@ function pathOf(queryKey: readonly unknown[]): string {
 export function isKept(queryKey: readonly unknown[]): boolean {
   return KEPT.has(pathOf(queryKey))
 }
+
+export const isKeptThroughLock = (queryKey: readonly unknown[]) =>
+  KEPT_THROUGH_LOCK.has(pathOf(queryKey))
 
 let savedAt: number | undefined
 
@@ -99,9 +134,12 @@ export function keepSaving(client: QueryClient) {
     if (!isKept(event.query.queryKey)) return
     clearTimeout(timer)
     timer = setTimeout(() => {
-      const state = dehydrate(client, {
-        shouldDehydrateQuery: (query) => query.state.status === 'success' && isKept(query.queryKey),
-      })
+      const state = withoutTyped(
+        dehydrate(client, {
+          shouldDehydrateQuery: (query) =>
+            query.state.status === 'success' && isKept(query.queryKey),
+        }),
+      )
       savedAt = Date.now()
       void setItem(KEY, { savedAt, state } satisfies Saved)
     }, 1000)
@@ -150,9 +188,7 @@ export async function clearSavedData(
   client?.clear()
   await clearAll()
   if (saved) {
-    const queries = saved.state.queries.filter((query) =>
-      KEPT_THROUGH_LOCK.has(pathOf(query.queryKey)),
-    )
+    const queries = saved.state.queries.filter((query) => isKeptThroughLock(query.queryKey))
     if (queries.length) {
       await setItem(KEY, {
         savedAt: saved.savedAt,

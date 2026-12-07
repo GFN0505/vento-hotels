@@ -25,8 +25,10 @@ export type AttentionItem = {
   // Links about one hotel's data carry ?hotel=, so they open on that hotel (spec: hotel switch).
   action?: {
     label: string
-    to: '/settings/devices' | '/settings/members'
+    to: '/settings/devices' | '/settings/members' | '/housekeeping' | '/leakage' | '/maintenance'
     hotel?: string | undefined
+    // Brick 13: a board filter to open on (?show=dirty).
+    search?: Record<string, string> | undefined
   }
 }
 
@@ -215,7 +217,9 @@ export function NeedsAttention({
                 {item.action ? (
                   <Link
                     to={item.action.to}
-                    search={item.action.hotel ? { hotel: item.action.hotel } : {}}
+                    search={
+                      item.action.search ?? (item.action.hotel ? { hotel: item.action.hotel } : {})
+                    }
                     className="inline-flex h-11 flex-none items-center rounded-sm border border-border-strong bg-surface px-3 text-sm font-medium transition-colors hover:bg-surface-2 lg:h-8"
                   >
                     {item.action.label}

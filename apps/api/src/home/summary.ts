@@ -30,6 +30,7 @@ import { adr, type Close, closesIn, occupancy, revpar, sumCloses } from '../repo
 import { type BookingHotel, readBookingHotel } from '../reservations/context.ts'
 import { bookedFor, capacityOf, leftOn, roomsOn } from '../reservations/locks.ts'
 import { type Access, can, propertyScope } from '../tenancy/access.ts'
+import { openDiscrepancies, urgentWorkOrders } from './open-work.ts'
 
 type Db = Pick<Database, 'select' | 'execute'>
 
@@ -124,12 +125,24 @@ export async function homeHotel(
 ): Promise<HomeHotel> {
   const { booking, ...day } = await dayOf(db, access, input.propertyId)
   const hotelId = day.hotel.id
-  const [nightAudit, approvals, exceptions] = await Promise.all([
+  const scope = { organizationId: access.organizationId, propertyId: hotelId }
+  const [nightAudit, approvals, exceptions, discrepanciesOpen, urgent] = await Promise.all([
     canReadAudit(access) ? auditOf(db, hotelId, day.hotel.businessDate, now) : null,
     countWaiting(db, access, { propertyId: hotelId }).then((r) => r.waiting),
     can(access, 'leakage.view') ? exceptionCount(db, access, booking) : null,
+    // Stage 2 brick 13: what housekeeping and maintenance hold open at the hotel.
+    openDiscrepancies(db, access, scope),
+    urgentWorkOrders(db, access, scope),
   ])
-  return { ...day, asOf: now.toISOString(), nightAudit, approvals, exceptions }
+  return {
+    ...day,
+    asOf: now.toISOString(),
+    nightAudit,
+    approvals,
+    exceptions,
+    discrepanciesOpen,
+    urgentWorkOrders: urgent,
+  }
 }
 
 async function auditOf(db: Db, propertyId: string, businessDate: string, now: Date) {
