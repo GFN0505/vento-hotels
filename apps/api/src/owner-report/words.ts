@@ -235,6 +235,9 @@ export function describe(type: ExceptionType, row: EventRow): Out {
         ),
         amount: str(a.total),
       }
+    // Stage 2 brick 12: "Power log 24 Nov changed after night audit · diesel used 810 → 600 L".
+    case 'power_log_changed_after_audit':
+      return { ...base, title: str(a.words) ?? join('Power log changed after night audit') }
     case 'credit_limit_exceeded':
       return {
         ...base,

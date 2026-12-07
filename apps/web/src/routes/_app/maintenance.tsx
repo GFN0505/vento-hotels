@@ -1,34 +1,14 @@
-// The maintenance board (spec: docs/specs/stage-2-work-orders.md): work orders behind the
-// housekeeping module (decision 0021). The area chip chosen stays in the URL (?area=kitchen).
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+// Maintenance: the work orders board and Assets & power (the power and diesel log) as tabs, behind
+// the housekeeping module (decision 0021), like the rest of Stage 2's back of house.
+import { createFileRoute, Outlet } from '@tanstack/react-router'
 import { FeatureGate } from '@/components/feature-gate'
-import { type AreaFilter, isAreaFilter } from '@/components/maintenance/board-filters'
-import { MaintenanceBoardPage } from '@/components/maintenance/board-page'
-
-type Search = { area?: AreaFilter }
+import { MaintenanceTabs } from '@/components/maintenance/maintenance-tabs'
 
 export const Route = createFileRoute('/_app/maintenance')({
-  staticData: { title: 'Work orders' },
-  validateSearch: (search: Record<string, unknown>): Search =>
-    isAreaFilter(search.area) && search.area !== 'all' ? { area: search.area } : {},
-  component: MaintenanceRoute,
-})
-
-function MaintenanceRoute() {
-  const { area } = Route.useSearch()
-  const navigate = useNavigate({ from: Route.fullPath })
-  return (
+  component: () => (
     <FeatureGate feature="housekeeping">
-      <MaintenanceBoardPage
-        area={area ?? 'all'}
-        onArea={(next) =>
-          void navigate({
-            search: ({ area: _, ...rest }) => (next === 'all' ? rest : { ...rest, area: next }),
-            replace: true,
-            resetScroll: false,
-          })
-        }
-      />
+      <MaintenanceTabs />
+      <Outlet />
     </FeatureGate>
-  )
-}
+  ),
+})

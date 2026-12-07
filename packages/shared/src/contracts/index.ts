@@ -23,6 +23,7 @@ import { nightAuditContract } from './night-audit.ts'
 import { notificationsContract } from './notifications.ts'
 import { ownerReportContract } from './owner-report.ts'
 import { paystackContract } from './paystack.ts'
+import { powerLogContract } from './power-log.ts'
 import { ratesContract } from './rates.ts'
 import { reportsContract } from './reports.ts'
 import { reservationsContract } from './reservations.ts'
@@ -76,6 +77,7 @@ export const contract = {
   ...roomChecksContract,
   ...minibarContract,
   ...lostItemsContract,
+  ...powerLogContract,
   fxRates: { ...financeContract.fxRates, enterMarket: foliosMarket },
 }
 export type Contract = typeof contract
@@ -100,6 +102,7 @@ export * from './night-audit.ts'
 export * from './notifications.ts'
 export * from './owner-report.ts'
 export * from './paystack.ts'
+export * from './power-log.ts'
 export * from './rates.ts'
 export * from './reports.ts'
 export * from './reservations.ts'

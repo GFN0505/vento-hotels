@@ -18,6 +18,9 @@ export const EXCEPTION_TYPES = [
   // Stage 2 brick 10: minibar after the folio closed, written off at the desk (revenue not
   // collected).
   'late_charge_written_off',
+  // Stage 2 brick 12: diesel used, added, its price or the dip of a closed day changed, with a
+  // reason (its cost per occupied room moves after the owner may have read it).
+  'power_log_changed_after_audit',
   'credit_limit_exceeded',
   'market_fx_rate',
   'shift_closed_for_other',
@@ -45,6 +48,10 @@ export const EXCEPTION_LABELS: Record<ExceptionType, { one: string; many: string
   check_out_reversed: { one: 'Check-out reversed', many: 'Check-outs reversed' },
   quick_turn: { one: 'Quick turn', many: 'Quick turns' },
   late_charge_written_off: { one: 'Late charge written off', many: 'Late charges written off' },
+  power_log_changed_after_audit: {
+    one: 'Power log changed after night audit',
+    many: 'Power logs changed after night audit',
+  },
   credit_limit_exceeded: { one: 'Credit limit exceeded', many: 'Credit limits exceeded' },
   market_fx_rate: { one: 'Market FX rate', many: 'Market FX rates' },
   shift_closed_for_other: {

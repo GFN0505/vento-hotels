@@ -45,6 +45,7 @@ import { seedMatching } from './matching.ts'
 import { seedMinibar } from './minibar.ts'
 import { seedLastNight } from './night-audit.ts'
 import { seedPaystack } from './paystack.ts'
+import { seedPowerLog } from './power-log.ts'
 import { seedRates } from './rates.ts'
 import { accessFor, seedReservations } from './reservations.ts'
 import { seedRoomChecks } from './room-checks.ts'
@@ -639,6 +640,16 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       chiamaka: await accessFor(tx, booking, who('chiamaka')),
     })
 
+    // Victoria Island's generators, a week of power and diesel readings and the target
+    // (stage-2-power-log.md).
+    const onPower = await seedPowerLog(tx, {
+      organizationId,
+      vi: hotelIds.vi,
+      businessDate,
+      sani: await accessFor(tx, booking, who('sani')),
+      tunde: await accessFor(tx, booking, who('tunde')),
+    })
+
     return {
       status: 'seeded' as const,
       organizationId,
@@ -661,6 +672,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onRoomChecks,
         ...onMinibar,
         ...onLostAndFound,
+        ...onPower,
       ],
       businessDate,
       files,

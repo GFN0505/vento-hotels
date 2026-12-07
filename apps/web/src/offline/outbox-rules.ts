@@ -6,6 +6,7 @@ import type {
   PostMinibarInput,
   ProgressInput,
   ReportWorkOrderInput,
+  SavePowerLogInput,
   SetRoomStatusInput,
   SubmitRoomCheckInput,
   TakePaymentInput,
@@ -112,6 +113,17 @@ export type LostItemCommand = {
   label: string
 }
 
+// A business date's power and diesel readings (Stage 2 brick 12): on a phone always through the
+// outbox, online too, since the plant room often has no signal; the latest write per date wins and
+// a resend of the same key is a no-op.
+export type PowerLogCommand = {
+  kind: 'powerLog.save'
+  input: SavePowerLogInput & { idempotencyKey: string; occurredAt: string }
+  memberId: string
+  // "Power log · 25 Nov"
+  label: string
+}
+
 export type Command =
   | RoomStatusCommand
   | CheckInCommand
@@ -122,6 +134,7 @@ export type Command =
   | RoomCheckCommand
   | MinibarCommand
   | LostItemCommand
+  | PowerLogCommand
 
 // Payments still on this device for a shift: its count waits for them.
 export const waitingPayments = (list: readonly Queued[], shiftId: string) =>

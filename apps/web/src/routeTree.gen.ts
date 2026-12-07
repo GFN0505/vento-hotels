@@ -46,6 +46,8 @@ import { Route as AppCashShiftsRouteImport } from './routes/_app/cash/shifts'
 import { Route as AppCorporateIndexRouteImport } from './routes/_app/corporate/index'
 import { Route as AppCorporateAccountIdRouteImport } from './routes/_app/corporate/$accountId'
 import { Route as AppFolioStayIdRouteImport } from './routes/_app/folio.$stayId'
+import { Route as AppMaintenanceIndexRouteImport } from './routes/_app/maintenance/index'
+import { Route as AppMaintenancePowerRouteImport } from './routes/_app/maintenance/power'
 import { Route as AppRatesIndexRouteImport } from './routes/_app/rates/index'
 import { Route as AppRatesCalendarRouteImport } from './routes/_app/rates/calendar'
 import { Route as AppRatesRoomsRouteImport } from './routes/_app/rates/rooms'
@@ -252,6 +254,16 @@ const AppFolioStayIdRoute = AppFolioStayIdRouteImport.update({
   path: '/folio/$stayId',
   getParentRoute: () => AppRoute,
 } as any)
+const AppMaintenanceIndexRoute = AppMaintenanceIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppMaintenanceRoute,
+} as any)
+const AppMaintenancePowerRoute = AppMaintenancePowerRouteImport.update({
+  id: '/power',
+  path: '/power',
+  getParentRoute: () => AppMaintenanceRoute,
+} as any)
 const AppRatesIndexRoute = AppRatesIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -376,7 +388,7 @@ export interface FileRoutesByFullPath {
   '/inspections': typeof AppInspectionsRoute
   '/leakage': typeof AppLeakageRoute
   '/lost-and-found': typeof AppLostAndFoundRoute
-  '/maintenance': typeof AppMaintenanceRoute
+  '/maintenance': typeof AppMaintenanceRouteWithChildren
   '/my-rooms': typeof AppMyRoomsRoute
   '/night-audit': typeof AppNightAuditRoute
   '/notifications': typeof AppNotificationsRoute
@@ -394,6 +406,7 @@ export interface FileRoutesByFullPath {
   '/cash/shifts': typeof AppCashShiftsRoute
   '/corporate/$accountId': typeof AppCorporateAccountIdRoute
   '/folio/$stayId': typeof AppFolioStayIdRoute
+  '/maintenance/power': typeof AppMaintenancePowerRoute
   '/rates/calendar': typeof AppRatesCalendarRoute
   '/rates/rooms': typeof AppRatesRoomsRoute
   '/reports/$report': typeof AppReportsReportRoute
@@ -410,6 +423,7 @@ export interface FileRoutesByFullPath {
   '/settings/taxes': typeof AppSettingsTaxesRoute
   '/cash/': typeof AppCashIndexRoute
   '/corporate/': typeof AppCorporateIndexRoute
+  '/maintenance/': typeof AppMaintenanceIndexRoute
   '/rates/': typeof AppRatesIndexRoute
   '/reports/': typeof AppReportsIndexRoute
   '/reservations/': typeof AppReservationsIndexRoute
@@ -432,7 +446,6 @@ export interface FileRoutesByTo {
   '/inspections': typeof AppInspectionsRoute
   '/leakage': typeof AppLeakageRoute
   '/lost-and-found': typeof AppLostAndFoundRoute
-  '/maintenance': typeof AppMaintenanceRoute
   '/my-rooms': typeof AppMyRoomsRoute
   '/night-audit': typeof AppNightAuditRoute
   '/notifications': typeof AppNotificationsRoute
@@ -448,6 +461,7 @@ export interface FileRoutesByTo {
   '/cash/shifts': typeof AppCashShiftsRoute
   '/corporate/$accountId': typeof AppCorporateAccountIdRoute
   '/folio/$stayId': typeof AppFolioStayIdRoute
+  '/maintenance/power': typeof AppMaintenancePowerRoute
   '/rates/calendar': typeof AppRatesCalendarRoute
   '/rates/rooms': typeof AppRatesRoomsRoute
   '/reports/$report': typeof AppReportsReportRoute
@@ -464,6 +478,7 @@ export interface FileRoutesByTo {
   '/settings/taxes': typeof AppSettingsTaxesRoute
   '/cash': typeof AppCashIndexRoute
   '/corporate': typeof AppCorporateIndexRoute
+  '/maintenance': typeof AppMaintenanceIndexRoute
   '/rates': typeof AppRatesIndexRoute
   '/reports': typeof AppReportsIndexRoute
   '/reservations': typeof AppReservationsIndexRoute
@@ -490,7 +505,7 @@ export interface FileRoutesById {
   '/_app/inspections': typeof AppInspectionsRoute
   '/_app/leakage': typeof AppLeakageRoute
   '/_app/lost-and-found': typeof AppLostAndFoundRoute
-  '/_app/maintenance': typeof AppMaintenanceRoute
+  '/_app/maintenance': typeof AppMaintenanceRouteWithChildren
   '/_app/my-rooms': typeof AppMyRoomsRoute
   '/_app/night-audit': typeof AppNightAuditRoute
   '/_app/notifications': typeof AppNotificationsRoute
@@ -509,6 +524,7 @@ export interface FileRoutesById {
   '/_app/cash/shifts': typeof AppCashShiftsRoute
   '/_app/corporate/$accountId': typeof AppCorporateAccountIdRoute
   '/_app/folio/$stayId': typeof AppFolioStayIdRoute
+  '/_app/maintenance/power': typeof AppMaintenancePowerRoute
   '/_app/rates/calendar': typeof AppRatesCalendarRoute
   '/_app/rates/rooms': typeof AppRatesRoomsRoute
   '/_app/reports/$report': typeof AppReportsReportRoute
@@ -525,6 +541,7 @@ export interface FileRoutesById {
   '/_app/settings/taxes': typeof AppSettingsTaxesRoute
   '/_app/cash/': typeof AppCashIndexRoute
   '/_app/corporate/': typeof AppCorporateIndexRoute
+  '/_app/maintenance/': typeof AppMaintenanceIndexRoute
   '/_app/rates/': typeof AppRatesIndexRoute
   '/_app/reports/': typeof AppReportsIndexRoute
   '/_app/reservations/': typeof AppReservationsIndexRoute
@@ -570,6 +587,7 @@ export interface FileRouteTypes {
     | '/cash/shifts'
     | '/corporate/$accountId'
     | '/folio/$stayId'
+    | '/maintenance/power'
     | '/rates/calendar'
     | '/rates/rooms'
     | '/reports/$report'
@@ -586,6 +604,7 @@ export interface FileRouteTypes {
     | '/settings/taxes'
     | '/cash/'
     | '/corporate/'
+    | '/maintenance/'
     | '/rates/'
     | '/reports/'
     | '/reservations/'
@@ -608,7 +627,6 @@ export interface FileRouteTypes {
     | '/inspections'
     | '/leakage'
     | '/lost-and-found'
-    | '/maintenance'
     | '/my-rooms'
     | '/night-audit'
     | '/notifications'
@@ -624,6 +642,7 @@ export interface FileRouteTypes {
     | '/cash/shifts'
     | '/corporate/$accountId'
     | '/folio/$stayId'
+    | '/maintenance/power'
     | '/rates/calendar'
     | '/rates/rooms'
     | '/reports/$report'
@@ -640,6 +659,7 @@ export interface FileRouteTypes {
     | '/settings/taxes'
     | '/cash'
     | '/corporate'
+    | '/maintenance'
     | '/rates'
     | '/reports'
     | '/reservations'
@@ -684,6 +704,7 @@ export interface FileRouteTypes {
     | '/_app/cash/shifts'
     | '/_app/corporate/$accountId'
     | '/_app/folio/$stayId'
+    | '/_app/maintenance/power'
     | '/_app/rates/calendar'
     | '/_app/rates/rooms'
     | '/_app/reports/$report'
@@ -700,6 +721,7 @@ export interface FileRouteTypes {
     | '/_app/settings/taxes'
     | '/_app/cash/'
     | '/_app/corporate/'
+    | '/_app/maintenance/'
     | '/_app/rates/'
     | '/_app/reports/'
     | '/_app/reservations/'
@@ -981,6 +1003,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppFolioStayIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/maintenance/': {
+      id: '/_app/maintenance/'
+      path: '/'
+      fullPath: '/maintenance/'
+      preLoaderRoute: typeof AppMaintenanceIndexRouteImport
+      parentRoute: typeof AppMaintenanceRoute
+    }
+    '/_app/maintenance/power': {
+      id: '/_app/maintenance/power'
+      path: '/power'
+      fullPath: '/maintenance/power'
+      preLoaderRoute: typeof AppMaintenancePowerRouteImport
+      parentRoute: typeof AppMaintenanceRoute
+    }
     '/_app/rates/': {
       id: '/_app/rates/'
       path: '/'
@@ -1164,6 +1200,20 @@ const AppCorporateRouteWithChildren = AppCorporateRoute._addFileChildren(
   AppCorporateRouteChildren,
 )
 
+interface AppMaintenanceRouteChildren {
+  AppMaintenancePowerRoute: typeof AppMaintenancePowerRoute
+  AppMaintenanceIndexRoute: typeof AppMaintenanceIndexRoute
+}
+
+const AppMaintenanceRouteChildren: AppMaintenanceRouteChildren = {
+  AppMaintenancePowerRoute: AppMaintenancePowerRoute,
+  AppMaintenanceIndexRoute: AppMaintenanceIndexRoute,
+}
+
+const AppMaintenanceRouteWithChildren = AppMaintenanceRoute._addFileChildren(
+  AppMaintenanceRouteChildren,
+)
+
 interface AppRatesRouteChildren {
   AppRatesCalendarRoute: typeof AppRatesCalendarRoute
   AppRatesRoomsRoute: typeof AppRatesRoomsRoute
@@ -1242,7 +1292,7 @@ interface AppRouteChildren {
   AppInspectionsRoute: typeof AppInspectionsRoute
   AppLeakageRoute: typeof AppLeakageRoute
   AppLostAndFoundRoute: typeof AppLostAndFoundRoute
-  AppMaintenanceRoute: typeof AppMaintenanceRoute
+  AppMaintenanceRoute: typeof AppMaintenanceRouteWithChildren
   AppMyRoomsRoute: typeof AppMyRoomsRoute
   AppNightAuditRoute: typeof AppNightAuditRoute
   AppNotificationsRoute: typeof AppNotificationsRoute
@@ -1269,7 +1319,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppInspectionsRoute: AppInspectionsRoute,
   AppLeakageRoute: AppLeakageRoute,
   AppLostAndFoundRoute: AppLostAndFoundRoute,
-  AppMaintenanceRoute: AppMaintenanceRoute,
+  AppMaintenanceRoute: AppMaintenanceRouteWithChildren,
   AppMyRoomsRoute: AppMyRoomsRoute,
   AppNightAuditRoute: AppNightAuditRoute,
   AppNotificationsRoute: AppNotificationsRoute,

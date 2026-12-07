@@ -28,6 +28,7 @@ import type {
   NightAuditState,
   OpenDiscrepancies,
   Page,
+  PowerLog,
   Property,
   RateCalendar,
   RatePlanView,
@@ -1533,5 +1534,25 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     const detail = await t.rpc<LostItemDetail>(grace, 'lostItems/get', { id: charger?.id })
     expect(detail.data.stay?.inHouse).toBe(false)
     expect(detail.data.foundByName).toBe('Blessing Udo')
+  })
+  it("logs Victoria Island's week of power and diesel, with the target (stage-2-power-log.md)", async () => {
+    const orgId = await orgIdOf()
+    await switchFeature(t.db, orgId, { feature: 'housekeeping', to: 'on', reason: 'Seed test' })
+    const sani = await signInAs(`sani@kora-${run}.example`)
+    const vi = await viOf(sani)
+    const log = await t.rpc<PowerLog>(sani, 'powerLog/get', { propertyId: vi })
+    expect(log.data.generators.map((g) => [g.name, g.tankLitres])).toEqual([
+      ['Generator 1 · 500 kVA diesel', 15000],
+      ['Generator 2 · 500 kVA diesel', 15000],
+    ])
+    expect(log.data.days.every((d) => d.saved)).toBe(true)
+    expect(log.data).toMatchObject({ price: '1150.00', target: '11000.00' })
+    expect(log.data.tiles.used).toEqual({ litres: '5600.0', cost: '6440000.00' })
+    expect(log.data.tiles.tank).toMatchObject({ percent: 62, daysLeft: 23 })
+    expect(log.data.deliveries).toEqual([
+      expect.objectContaining({ litres: '4000.0', byName: 'Sani Bello' }),
+    ])
+    // Last night's close gives yesterday its cost per occupied room.
+    expect(log.data.days.at(-2)?.perRoom).not.toBeNull()
   })
 })

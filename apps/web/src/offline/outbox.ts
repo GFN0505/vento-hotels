@@ -4,8 +4,9 @@
 // the allow-list below can be queued (Mark clean / Mark dirty, brick 7; check-in of an arrival
 // already in a room, brick 8; payments, brick 10; the attendant's Start, Done and Do not disturb,
 // Stage 2 brick 3, an inspection's pass or fail, brick 4, a fault reported with its photo, brick 7,
-// a floor's room check, brick 8, a minibar posting, brick 10, and a found item, brick 11, which
-// always go through here, online too); everything else is disabled offline with its reason. A
+// a floor's room check, brick 8, a minibar posting, brick 10, a found item, brick 11, and a
+// phone's power and diesel readings, brick 12, which always go through here, online too);
+// everything else is disabled offline with its reason. A
 // command is sent only by the person who made it, so a shared device never sends Grace's change
 // under Chiamaka's name.
 
@@ -14,6 +15,7 @@ import {
   applyInspection,
   applyStep,
   type CheckInInput,
+  formatRateDate,
   type Inspections,
   inspectionOf,
   loggedWords,
@@ -22,6 +24,7 @@ import {
   orderInspections,
   orderShiftRooms,
   type ProgressInput,
+  powerSavedWords,
   reportedWords,
   sentWords,
   shiftGroup,
@@ -44,6 +47,7 @@ import {
   type MinibarCommand,
   nextToSend,
   type PaymentCommand,
+  type PowerLogCommand,
   type Queued,
   type RoomCheckCommand,
   type RoomStatusCommand,
@@ -61,6 +65,7 @@ export type {
   LostItemCommand,
   MinibarCommand,
   PaymentCommand,
+  PowerLogCommand,
   Queued,
   RoomCheckCommand,
   RoomStatusCommand,
@@ -77,6 +82,7 @@ export const OFFLINE_COMMANDS = [
   'roomChecks.submit',
   'minibar.post',
   'lostItems.log',
+  'powerLog.save',
 ] as const
 
 type Sender = (command: Command) => Promise<{ outcome: string; message: string | null }>
@@ -319,6 +325,17 @@ export function useOutboxRunner(memberId: string | undefined) {
           toast.success(loggedWords(await api.lostItems.log(command.input)))
           return { outcome: 'applied', message: null }
         }
+        if (command.kind === 'powerLog.save') {
+          // Applied, the same key again, or a later reading for the date kept (the sync queue says so).
+          const saved = await api.powerLog.save(command.input)
+          if (saved.outcome === 'applied') {
+            toast.success(powerSavedWords(formatRateDate(saved.businessDate, false)))
+          }
+          return {
+            outcome: saved.outcome === 'superseded' ? 'superseded' : 'applied',
+            message: saved.message,
+          }
+        }
         if (command.kind === 'payments.take') {
           const taken = await api.payments.take(command.input)
           return { outcome: 'applied', message: taken.notes[0] ?? null }
@@ -335,6 +352,7 @@ export function useOutboxRunner(memberId: string | undefined) {
         void queryClient.invalidateQueries({ queryKey: orpc.roomChecks.key() })
         void queryClient.invalidateQueries({ queryKey: orpc.minibar.key() })
         void queryClient.invalidateQueries({ queryKey: orpc.lostItems.key() })
+        void queryClient.invalidateQueries({ queryKey: orpc.powerLog.key() })
       },
     )
   }, [memberId, queryClient])

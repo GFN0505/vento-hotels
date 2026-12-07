@@ -302,6 +302,13 @@
       "when": 1796596786107,
       "tag": "0042_lost_and_found",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796623063527,
+      "tag": "0043_power_log",
+      "breakpoints": true
     }
   ]
 }

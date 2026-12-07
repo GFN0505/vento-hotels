@@ -206,4 +206,12 @@ describe('PERMISSION_GROUPS', () => {
     ])
     expect(defaultRule('room_attendant', 'lost_found.manage').allowed).toBe(false)
   })
+  it('lets maintenance and GMs log power and diesel, and only GMs and the owner set its target', () => {
+    const who = (permission: Parameters<typeof defaultRule>[1]) =>
+      MEMBER_ROLES.filter((role) => defaultRule(role, permission).allowed).sort()
+    const team = ['general_manager', 'group_admin', 'maintenance', 'owner']
+    expect(who('power_log.manage')).toEqual(team)
+    expect(who('power_log.view')).toEqual(team)
+    expect(who('power_log.target')).toEqual(['general_manager', 'group_admin', 'owner'])
+  })
 })

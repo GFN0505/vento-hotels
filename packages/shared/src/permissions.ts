@@ -114,6 +114,12 @@ export const PERMISSIONS = {
   // disposes an item they logged.
   'lost_found.log': { label: 'Log found items' },
   'lost_found.manage': { label: 'Manage lost and found: contact, return, dispose' },
+  // Stage 2 brick 12: log each business date's power and diesel readings and keep the hotel's
+  // generators (online, or from the phone's outbox); see the log; set the diesel target per
+  // occupied room.
+  'power_log.manage': { label: 'Log power and diesel readings and keep the generators' },
+  'power_log.view': { label: 'See the power and diesel log' },
+  'power_log.target': { label: 'Set the diesel target per occupied room' },
   // Restaurant & bar
   'pos.post_to_room': { label: 'Post POS bill to a room' },
   'pos.void_before_send': { label: 'POS void before ticket sent' },
@@ -196,6 +202,9 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
       'minibar.post',
       'lost_found.log',
       'lost_found.manage',
+      'power_log.manage',
+      'power_log.view',
+      'power_log.target',
     ],
   },
   {
@@ -324,6 +333,9 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'room_discrepancy.resolve': yes,
     'minibar.post': yes,
     'lost_found.manage': yes,
+    'power_log.manage': yes,
+    'power_log.view': yes,
+    'power_log.target': yes,
     'fx.enter': yes,
     'pos.post_to_room': yes,
     'pos.void_before_send': yes,
@@ -451,6 +463,8 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'work_order.report': yes,
     'lost_found.log': yes,
     'work_order.manage': yes,
+    'power_log.manage': yes,
+    'power_log.view': yes,
   },
   storekeeper: { 'work_order.report': yes, 'lost_found.log': yes },
   hr: {},
