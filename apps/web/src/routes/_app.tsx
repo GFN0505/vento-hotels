@@ -1,7 +1,7 @@
 // Signed-in layout: sidebar + top bar. Sends people without a session to sign in (or, on a
 // registered shared device, to its lock screen), and owners who haven't set up their group to setup.
 import { useQuery } from '@tanstack/react-query'
-import { createFileRoute, Outlet, redirect } from '@tanstack/react-router'
+import { createFileRoute, Outlet, redirect, useRouterState } from '@tanstack/react-router'
 import { useState } from 'react'
 import { HotelChange } from '@/components/shell/hotel-change'
 import { useHotelGoneRefresh, useHotelLink } from '@/components/shell/hotel-link'
@@ -75,6 +75,8 @@ function Shell() {
     query.data !== undefined || query.isError
   useIdleLock(organization.data?.device?.idleSeconds, user.name.split(' ')[0] ?? user.name)
   useOutboxRunner(organization.data?.member.id)
+  // The POS is full screen on a tablet (design #11): its own bar, no sidebar or top bar.
+  const fullScreen = useRouterState({ select: (state) => state.location.pathname === '/pos' })
 
   return (
     <PropertyProvider
@@ -97,43 +99,52 @@ function Shell() {
       >
         Skip to main content
       </a>
-      <div className="flex min-h-dvh">
-        <div className="sticky top-0 hidden h-dvh lg:block">
-          <Sidebar
-            groupName={organization.data?.organization.name ?? ''}
-            groups={groups}
-            showSettings={showSettings}
-          />
+      {fullScreen ? (
+        <div className="flex min-h-dvh flex-col">
+          <PreviewBanner />
+          <main id="main" tabIndex={-1} className="flex grow flex-col outline-none">
+            <Page />
+          </main>
         </div>
-        {menuOpen ? (
-          <div className="fixed inset-0 z-40 flex lg:hidden">
+      ) : (
+        <div className="flex min-h-dvh">
+          <div className="sticky top-0 hidden h-dvh lg:block">
             <Sidebar
               groupName={organization.data?.organization.name ?? ''}
               groups={groups}
               showSettings={showSettings}
-              onNavigate={() => setMenuOpen(false)}
-            />
-            <button
-              type="button"
-              aria-label="Close menu"
-              className="grow bg-[var(--overlay)]"
-              onClick={() => setMenuOpen(false)}
             />
           </div>
-        ) : null}
-        <div className="flex min-w-0 grow flex-col">
-          <PreviewBanner />
-          <TopBar user={user} onOpenMenu={() => setMenuOpen(true)} />
-          <OfflineBanner />
-          <main
-            id="main"
-            tabIndex={-1}
-            className="flex-1 px-4 pt-5 pb-14 outline-none sm:px-6 lg:px-8 lg:pt-7"
-          >
-            <Page />
-          </main>
+          {menuOpen ? (
+            <div className="fixed inset-0 z-40 flex lg:hidden">
+              <Sidebar
+                groupName={organization.data?.organization.name ?? ''}
+                groups={groups}
+                showSettings={showSettings}
+                onNavigate={() => setMenuOpen(false)}
+              />
+              <button
+                type="button"
+                aria-label="Close menu"
+                className="grow bg-[var(--overlay)]"
+                onClick={() => setMenuOpen(false)}
+              />
+            </div>
+          ) : null}
+          <div className="flex min-w-0 grow flex-col">
+            <PreviewBanner />
+            <TopBar user={user} onOpenMenu={() => setMenuOpen(true)} />
+            <OfflineBanner />
+            <main
+              id="main"
+              tabIndex={-1}
+              className="flex-1 px-4 pt-5 pb-14 outline-none sm:px-6 lg:px-8 lg:pt-7"
+            >
+              <Page />
+            </main>
+          </div>
         </div>
-      </div>
+      )}
     </PropertyProvider>
   )
 }

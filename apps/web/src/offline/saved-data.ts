@@ -69,6 +69,11 @@ const KEPT = new Set([
   'pos.setup',
   'pos.items',
   'pos.tables',
+  // The table map with its open checks and the tablet's outlet (Stage 3 brick 2): table names,
+  // items, covers and staff names, no guest data. With the menu, they stay through a PIN lock, so
+  // the next waiter on the tablet sells through a power cut.
+  'pos.floor',
+  'pos.thisDevice',
 ])
 
 type Json = Record<string, unknown>
@@ -101,6 +106,10 @@ const KEPT_THROUGH_LOCK = new Set([
   'ruleSets.current',
   'folios.get',
   'payments.options',
+  // A POS tablet's menu, table map and outlet (Stage 3 brick 2).
+  'pos.menu',
+  'pos.floor',
+  'pos.thisDevice',
 ])
 
 type Saved = { savedAt: number; state: ReturnType<typeof dehydrate> }

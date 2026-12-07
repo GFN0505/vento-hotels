@@ -6,8 +6,10 @@
 // audited. Star lager is ₦4,000 at Calabash and ₦3,500 at the Pool bar. A hotel that already has
 // outlets is left as it is.
 import type { MenuTaxCategory, ModifierRule, TableShape } from '@vento/shared'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
+import { recordAudit } from '../audit/record.ts'
 import { posOutlets } from '../db/schema/pos.ts'
+import { devices } from '../db/schema/tenancy.ts'
 import { saveCategory, saveItem } from '../pos/menu.ts'
 import { saveOutlet, saveStation, saveTable } from '../pos/outlets.ts'
 import type { Tx } from '../reservations/context.ts'
@@ -15,6 +17,7 @@ import type { Access } from '../tenancy/access.ts'
 
 export const POS_TRY_IT = [
   "Menu: as Femi Adeyemi (password), Restaurant & bar › Menu lists Calabash and Pool bar prices, all-in: Star lager ₦4,000 at Calabash and ₦3,500 at the Pool bar, Hennessy VS at the Pool bar only. Open Grilled tilapia: its Side (Fried plantain +₦3,000) and Preparation (Extra pepper, No onions) groups. Switch Asun's Available off (it shows under 86'd) and Bring back; every change is in the audit log",
+  "Take orders: register this browser as a Restaurant & bar tablet at Kora Victoria Island (as Adaeze, Settings › Devices; the seed's POS-VI-03, POS-VI-04 at Calabash and POS-VI-05 at the Pool bar are on the list), then, signed in as Femi Adeyemi (password) on it, open Restaurant & bar and choose Calabash restaurant as its outlet. Lock it and sign in as Emeka Nwosu (PIN 1586): tap table 4, 3 covers, add Jollof rice with chicken ×2, Suya platter, Goat meat pepper soup, Star lager ×3 and Asun (₦74,000), then Send. Table 12: Grilled tilapia with Fried plantain is ₦27,000. Go offline (DevTools › Network) and keep ordering: it syncs when you're back. Without a tablet, Emeka can sign in with his password and pick the outlet",
   "Outlets and tables: as Femi Adeyemi (password), Restaurant & bar › Outlets and tables shows Calabash (closes 23:00) with its 16 tables in Main hall, Terrace and Private room, the Pool bar (closes at midnight) with its pool deck tables and Bar 1–4, and the stations KITCHEN-1, GRILL-1 and BAR-2. Add a table, or change one's seats",
 ]
 
@@ -194,6 +197,38 @@ export async function seedPos(
         ...(item.pool ? [{ outletId: pool.id, price: item.pool }] : []),
       ],
       groups: item.groups ?? [],
+    })
+  }
+  // The tablets open at their outlets (stage-3-take-orders.md "Demo seed").
+  const homes = [
+    ['POS-VI-03', calabash],
+    ['POS-VI-04', calabash],
+    ['POS-VI-05', pool],
+  ] as const
+  const tablets = await tx
+    .select({ id: devices.id, name: devices.name })
+    .from(devices)
+    .where(
+      and(
+        eq(devices.organizationId, context.organizationId),
+        eq(devices.propertyId, propertyId),
+        inArray(
+          devices.name,
+          homes.map(([name]) => name),
+        ),
+      ),
+    )
+  for (const [name, outlet] of homes) {
+    const tablet = tablets.find((row) => row.name === name)
+    if (!tablet) continue
+    await tx.update(devices).set({ homeOutletId: outlet.id }).where(eq(devices.id, tablet.id))
+    await recordAudit(tx, by, {
+      action: 'pos_device.outlet_set',
+      entityType: 'device',
+      entityId: tablet.id,
+      propertyId,
+      before: { homeOutletId: null },
+      after: { homeOutletId: outlet.id, outlet: outlet.name, device: name },
     })
   }
   return POS_TRY_IT

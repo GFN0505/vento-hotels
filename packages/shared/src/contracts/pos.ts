@@ -2,7 +2,8 @@
 // Restaurant & bar › Menu and Outlets and tables. Reading the setup needs pos.setup; the device menu
 // is also read by anyone who works the POS (cached for offline selling). Changes need pos.setup, a
 // personal sign-in and a connection, except Available, which the F&B manager may flip on the
-// restaurant tablet. Behind the restaurant_pos switch.
+// restaurant tablet. Behind the restaurant_pos switch. Brick 2 adds the device's outlet, the table
+// map and the check commands.
 import { oc } from '@orpc/contract'
 import { z } from 'zod'
 import { idSchema } from '../ids.ts'
@@ -28,6 +29,19 @@ import {
   tablesInputSchema,
   tablesSchema,
 } from '../pos.ts'
+import {
+  addLinesInputSchema,
+  openCheckInputSchema,
+  posCheckInputSchema,
+  posCheckSchema,
+  posFloorInputSchema,
+  posFloorSchema,
+  sendInputSchema,
+  setCoversInputSchema,
+  setHomeOutletInputSchema,
+  thisPosDeviceSchema,
+  voidUnsentInputSchema,
+} from '../pos-orders.ts'
 
 const archived = z.object({ id: idSchema })
 
@@ -50,5 +64,21 @@ export const posContract = {
     setAvailable: oc.input(setAvailableInputSchema).output(menuItemSchema),
     archiveItem: oc.input(archiveInputSchema).output(archived),
     restoreItem: oc.input(archiveInputSchema).output(menuItemSchema),
+    // Take orders and send (brick 2, spec: docs/specs/stage-3-take-orders.md): pos.order, PIN
+    // session OK; every check command is on the offline allow-list and goes through the outbox.
+    // The browser's device and its home outlet; choosing it needs pos.setup, a personal sign-in
+    // and a connection.
+    thisDevice: oc.output(thisPosDeviceSchema),
+    setHomeOutlet: oc.input(setHomeOutletInputSchema).output(thisPosDeviceSchema),
+    // An outlet's tables with their open checks (the table map; the order screen reads it too).
+    floor: oc.input(posFloorInputSchema).output(posFloorSchema),
+    check: {
+      get: oc.input(posCheckInputSchema).output(posCheckSchema),
+      open: oc.input(openCheckInputSchema).output(posCheckSchema),
+      addLines: oc.input(addLinesInputSchema).output(posCheckSchema),
+      setCovers: oc.input(setCoversInputSchema).output(posCheckSchema),
+      send: oc.input(sendInputSchema).output(posCheckSchema),
+      voidUnsent: oc.input(voidUnsentInputSchema).output(posCheckSchema),
+    },
   },
 }

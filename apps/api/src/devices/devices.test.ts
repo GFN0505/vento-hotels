@@ -117,11 +117,14 @@ describe.skipIf(!url)('shared devices and PIN sign-in', () => {
     const lock = await rpcRaw<LockScreen>(deviceCookie, 'devices/lockScreen')
     expect(lock.data.status).toBe('ready')
     if (lock.data.status !== 'ready') return
-    expect(lock.data.device).toEqual({
+    expect(lock.data.device).toMatchObject({
       name: 'POS-VI-03',
       kind: 'pos',
       propertyName: 'Kora Victoria Island',
+      // No home outlet yet (Stage 3 brick 2).
+      outletName: null,
     })
+    expect(lock.data.device.businessDate).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     // Musa (VI) and the owner (whole group), not Halima (Abuja only).
     expect(lock.data.people.map((p) => p.displayName).sort()).toEqual(['Musa I.', 'Tunde A.'])
   })

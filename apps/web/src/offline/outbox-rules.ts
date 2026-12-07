@@ -1,15 +1,21 @@
 // The outbox's rules, kept apart so they're tested without a browser (outbox.ts).
 import type {
+  AddLinesInput,
   CheckInInput,
   InspectInput,
   LogLostItemInput,
+  OpenCheckInput,
+  PosCheckLine,
   PostMinibarInput,
   ProgressInput,
   ReportWorkOrderInput,
   SavePowerLogInput,
+  SendInput,
+  SetCoversInput,
   SetRoomStatusInput,
   SubmitRoomCheckInput,
   TakePaymentInput,
+  VoidUnsentInput,
 } from '@vento/shared'
 
 export type RoomStatusCommand = {
@@ -124,7 +130,32 @@ export type PowerLogCommand = {
   label: string
 }
 
+// Take orders and send (Stage 3 brick 2, decision 0009's allow-list): always through the outbox,
+// online too, in the order they were taken; the table map and the check show them at once from the
+// queue (components/pos/orders/order-model.ts). The server prices the lines and re-checks
+// everything; `preview` is the tablet's own pricing from its saved menu, shown until then.
+type PosBase = {
+  memberId: string
+  // "Table 4 · 3 covers"
+  label: string
+  // The outlet whose table map shows it.
+  outletId: string
+}
+export type PosCommand = PosBase &
+  (
+    | { kind: 'pos.check.open'; input: OpenCheckInput; serverName: string }
+    | {
+        kind: 'pos.check.addLines'
+        input: AddLinesInput & { idempotencyKey: string; occurredAt: string }
+        preview: PosCheckLine[]
+      }
+    | { kind: 'pos.check.setCovers'; input: SetCoversInput }
+    | { kind: 'pos.check.send'; input: SendInput }
+    | { kind: 'pos.check.voidUnsent'; input: VoidUnsentInput }
+  )
+
 export type Command =
+  | PosCommand
   | RoomStatusCommand
   | CheckInCommand
   | PaymentCommand

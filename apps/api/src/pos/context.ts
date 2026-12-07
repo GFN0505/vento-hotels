@@ -89,3 +89,56 @@ export const onlySoldAt = (outlet: string, items: number) =>
     'POS_IN_USE',
     `${items === 1 ? '1 item is' : `${items} items are`} sold only at ${outlet}. Move or archive ${items === 1 ? 'it' : 'these items'} first.`,
   )
+
+// Take orders and send (Stage 3 brick 2, spec: docs/specs/stage-3-take-orders.md) -----------------
+
+export const ORDER_ONLY =
+  'Only waiters, cashiers and F&B managers take orders. Ask your F&B manager.'
+export const VOID_ONLY =
+  'Only waiters, cashiers and F&B managers remove items. Ask your F&B manager.'
+
+// Open checks, add lines, covers and Send: in a PIN session and offline too.
+export function requireOrder(access: Access): void {
+  requireFeature(access, 'restaurant_pos')
+  requirePermission(access, 'pos.order', ORDER_ONLY)
+}
+
+export function requireVoidUnsent(access: Access): void {
+  requireFeature(access, 'restaurant_pos')
+  requirePermission(access, 'pos.void_before_send', VOID_ONLY)
+}
+
+export const checkNotFound = () =>
+  make('NOT_FOUND', 'POS_CHECK_NOT_FOUND', "We couldn't find that check at this hotel.")
+
+export const lineNotFound = () =>
+  make('NOT_FOUND', 'POS_LINE_NOT_FOUND', "We couldn't find that item on this check.")
+
+// The same id used for something else: a tablet's bug, never a person's.
+export const idReused = () =>
+  make('CONFLICT', 'IDEMPOTENCY_CONFLICT', 'This change was already saved differently.')
+
+export const notSoldHere = (item: string, outlet: string) =>
+  make('CONFLICT', 'POS_NOT_SOLD_HERE', `${item} isn't sold at ${outlet}.`)
+
+export const choiceProblem = (message: string) => make('BAD_REQUEST', 'POS_CHOICE', message)
+
+export const lineSent = () =>
+  make(
+    'CONFLICT',
+    'POS_LINE_SENT',
+    'This item is with the kitchen. Voiding it needs a manager — coming soon.',
+  )
+
+export const checkFull = () =>
+  make('CONFLICT', 'POS_LIMIT', 'A check can have up to 200 items. Open another check.')
+
+export const tableFull = () =>
+  make('CONFLICT', 'POS_LIMIT', 'This table has 50 open checks. Close some first.')
+
+export const notThisDevice = () =>
+  make(
+    'BAD_REQUEST',
+    'POS_NOT_A_DEVICE',
+    "This browser isn't a registered tablet. Register it in Settings › Devices first.",
+  )

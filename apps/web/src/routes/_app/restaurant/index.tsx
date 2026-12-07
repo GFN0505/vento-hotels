@@ -1,5 +1,5 @@
-// Restaurant & bar opens on the Menu for whoever sets it up. Waiters and cashiers see what is coming
-// until orders arrive (Stage 3 brick 2).
+// Restaurant & bar opens on the Menu for whoever sets it up, and at the table map for waiters,
+// cashiers and anyone on a shared tablet (Stage 3 brick 2).
 import { createFileRoute, Link, Navigate } from '@tanstack/react-router'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
 import { NoAccess } from '@/components/team/no-access'
@@ -18,6 +18,10 @@ function RestaurantIndex() {
   const entry = findModule('/restaurant')
   useScopedTitle('Restaurant & bar')
   if (me.isPending || !entry) return null
+  // A tablet, or anyone who takes orders without setting up the menu, opens at the table map.
+  if (me.can('pos.order') && (me.data?.device || !me.can('pos.setup'))) {
+    return <Navigate to="/pos" replace />
+  }
   if (me.can('pos.setup')) return <Navigate to="/restaurant/menu" replace />
   if (me.role && !roleSees(me.role, entry, me.can)) return <NoAccess what={entry.label} />
   return (

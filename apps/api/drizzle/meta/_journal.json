@@ -316,6 +316,13 @@
       "when": 1796649096414,
       "tag": "0044_pos_outlets_and_menus",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1796662436778,
+      "tag": "0045_pos_take_orders",
+      "breakpoints": true
     }
   ]
 }

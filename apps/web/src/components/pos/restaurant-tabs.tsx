@@ -1,11 +1,14 @@
 // Restaurant & bar's tabs (design #38 MenuSetup): Menu and Outlets and tables for whoever sets them
-// up. Links, not ARIA tabs: each is its own page with its own address. Orders join in brick 2;
+// up. Links, not ARIA tabs: each is its own page with its own address. Orders (brick 2) opens the
+// full-screen table map;
 // Printers in the design wait for brick 3 (kitchen display and tickets).
 import { Link } from '@tanstack/react-router'
 import { cn } from '@/lib/cn'
 import { useMe } from '@/lib/me'
 
 const TABS = [
+  // The table map is full screen, so this one leaves the tabs (Stage 3 brick 2).
+  { to: '/pos' as const, label: 'Orders' },
   { to: '/restaurant/menu' as const, label: 'Menu' },
   { to: '/restaurant/outlets' as const, label: 'Outlets and tables' },
 ]

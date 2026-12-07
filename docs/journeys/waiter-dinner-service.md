@@ -26,18 +26,18 @@
 
 1. **PIN sign-in and table map (18:20).**
    - *Does:* Emeka taps his avatar on the Calabash tablet and enters his PIN.
-   - *Sees:* the Calabash table map: 16 tables across main hall, terrace and private room, free in neutral, occupied in blue with covers and minutes since seated.
-   - *Behind the scenes:* offline PIN check against the cached hash; `member.signed_in` audit event with device. Halima opened her cashier shift at 18:00 with a ₦20,000 float.
+   - *Sees:* the lock screen names the tablet's outlet ("Calabash restaurant · Kora Victoria Island · POS-VI-03"); after the PIN, the Calabash table map: 16 tables across main hall, terrace and private room, free in neutral ("Free · 4"), seated in blue with covers, minutes and the running total, amber when open over 25 minutes with nothing sent.
+   - *Behind the scenes:* POS-VI-03's home outlet is Calabash (Stage 3 brick 2); PIN check (offline against the cached hash is a later brick: today the PIN needs a connection); `member.signed_in` audit event with device. Halima opened her cashier shift at 18:00 with a ₦20,000 float.
 
 2. **Table 4 orders (19:05).**
    - *Does:* taps table 4, sets covers to 3, adds Jollof rice with chicken ×2, Suya platter, Goat meat pepper soup, Star lager ×3, then Asun.
-   - *Sees:* the check building on the right, seat numbers on each line, running subtotal ₦74,000.
-   - *Behind the scenes:* the check is created with a client UUID v7 (`open`), so it exists on the tablet before the server confirms it.
+   - *Sees:* "Covers for table 4" (3), then the order screen: the seat for the next items (Seat 1, Seat 2, Seat 3 or Shared), items as tiles at Calabash's prices, the check building on the right with seat numbers on each line and "Total · includes taxes and service charge" ₦74,000.00.
+   - *Behind the scenes:* the check is created with a client UUID v7 (`open`), so it exists on the tablet before the server confirms it; every command goes through the tablet's outbox and the server prices each line from the menu (Stage 3 brick 2).
 
 3. **Send to kitchen (19:07).**
-   - *Does:* taps **Send**.
+   - *Does:* taps **Send 8 to kitchen** (one line per tap: Jollof twice, Star lager three times).
    - *Sees:* lines turn "Sent 19:07". The kitchen display shows the ticket "Table 4 · Emeka · 3 covers" with a timer; KITCHEN-1 prints the 80mm ticket and GRILL-1 prints the Suya platter. Star lager goes to the bar station and prints at BAR-2.
-   - *Behind the scenes:* check `open → sent`; one ticket per station. Print is queued as a `print.ticket` audit command.
+   - *Behind the scenes:* each line `new → sent`, the check stays `open`; one ticket per station with new lines, numbered per hotel (built in Stage 3 brick 2). The kitchen display and the print, queued as a `print.ticket` audit command, are brick 3.
 
 4. **Void after send needs Femi (19:10).**
    - *Does:* one diner changes his mind about the Asun. Emeka taps it, **Void**. The dialog asks for a reason and, because the ticket was sent, a manager PIN. Femi walks over, picks "Guest changed order", adds "Kitchen had not started", enters his PIN.
@@ -67,7 +67,7 @@
    - *Does:* the grid drops; the generator brings the lights back after about a minute; the internet stays down. Emeka keeps taking orders on battery.
    - *Sees:* on every tablet, the offline banner "Offline — changes will sync when you're back online" and a sync count.
    - *Behind the scenes, and what the offline-sync skill allows:*
-     - Open checks, add/remove items, split/merge: allowed, queued in the IndexedDB outbox.
+     - Open checks, add items, covers, remove items not sent, Send: allowed, queued in the IndexedDB outbox (built in Stage 3 brick 2: sent lines say "Sent 20:34 · saved on this device" until they sync). Split and merge: brick 5.
      - **Send tickets:** allowed "to a local printer if reachable". If the kitchen printer is on the local network and the router is on the generator or a UPS, the ticket prints from local data. The kitchen display, which gets tickets through the server, does **not** update while the internet is down. If the printer is not reachable, Emeka sees "Kitchen printer not reachable. Ticket saved — take it to the kitchen" and the ticket on screen to read or hand-write.
      - **Cash and POS-terminal payments** with the terminal reference: allowed.
      - **Bank transfer payments:** not on the offline allow-list, so **Transfer** is disabled with "Needs a connection to record". (See Open questions.)

@@ -323,9 +323,9 @@ export const MODULES: readonly NavGroup[] = [
         icon: UtensilsCrossed,
         feature: 'restaurant_pos',
         roles: ['general_manager', 'fnb_manager', 'cashier', 'waiter'],
-        // Setting up the menu (Stage 3 brick 1), or working the POS (orders come in brick 2):
-        // POS_MENU_READERS in @vento/shared, written out so the menu loads without it.
-        needs: ['pos.setup', 'pos.post_to_room', 'pos.void_before_send'],
+        // Setting up the menu (Stage 3 brick 1), or taking orders (brick 2): POS_MENU_READERS in
+        // @vento/shared, written out so the menu loads without it.
+        needs: ['pos.setup', 'pos.order', 'pos.post_to_room', 'pos.void_before_send'],
         stage: 3,
         about: 'Orders, kitchen tickets, bills to rooms, voids and comps, even offline.',
       },

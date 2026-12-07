@@ -5,6 +5,7 @@ import {
   limitKindOf,
   PERMISSION_GROUPS,
   PERMISSION_KEYS,
+  POS_MENU_READERS,
 } from './permissions.ts'
 import { MEMBER_ROLES } from './roles.ts'
 
@@ -217,5 +218,17 @@ describe('PERMISSION_GROUPS', () => {
   it('lets the F&B manager, GMs and the owner set up outlets and menus, not waiters or cashiers', () => {
     const who = MEMBER_ROLES.filter((role) => defaultRule(role, 'pos.setup').allowed).sort()
     expect(who).toEqual(['fnb_manager', 'general_manager', 'group_admin', 'owner'])
+  })
+  it('lets waiters, cashiers, the F&B manager, GMs and the owner take orders (brick 2)', () => {
+    const who = MEMBER_ROLES.filter((role) => defaultRule(role, 'pos.order').allowed).sort()
+    expect(who).toEqual([
+      'cashier',
+      'fnb_manager',
+      'general_manager',
+      'group_admin',
+      'owner',
+      'waiter',
+    ])
+    expect(POS_MENU_READERS).toContain('pos.order')
   })
 })

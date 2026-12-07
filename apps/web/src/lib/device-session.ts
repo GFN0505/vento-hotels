@@ -46,7 +46,12 @@ export function finishPendingSignOut(): Promise<void> {
   return retrying
 }
 
-export async function lockDevice(firstName?: string) {
+// `next`: the person who tapped their name on Switch (POS, Stage 3 brick 2), whose PIN pad opens;
+// `idle`: locked for want of a touch, which the lock screen says.
+export async function lockDevice(
+  firstName?: string,
+  options: { next?: string; idle?: boolean } = {},
+) {
   // With no connection the sign-out can't reach the server; the device still locks (or an idle
   // phone would stay open on this person) and the lock screen finishes the sign-out later.
   await signOut()
@@ -54,7 +59,12 @@ export async function lockDevice(firstName?: string) {
   // the desk PC (decision 0029).
   await clearSavedData(undefined, { keepDeskLists: true })
   // A full page load, so nothing from this person stays in memory for the next one.
-  window.location.assign(firstName ? `/lock?signedOut=${encodeURIComponent(firstName)}` : '/lock')
+  const search = new URLSearchParams({
+    ...(firstName ? { signedOut: firstName } : {}),
+    ...(options.next ? { person: options.next } : {}),
+    ...(options.idle ? { idle: '1' } : {}),
+  }).toString()
+  window.location.assign(search ? `/lock?${search}` : '/lock')
 }
 
 const WARNING_SECONDS = 10
@@ -76,7 +86,7 @@ export function useIdleLock(idleSeconds: number | undefined, firstName: string) 
           action: { label: 'Stay signed in', onClick: reset },
         })
       }, warnAfter)
-      lockTimer = setTimeout(() => void lockDevice(firstName), idleSeconds * 1000)
+      lockTimer = setTimeout(() => void lockDevice(firstName, { idle: true }), idleSeconds * 1000)
     }
     // The server keeps its own idle clock (it signs out even if this page can't); a light ping
     // while someone is busy keeps the two in step, and an ended session returns to the lock screen.

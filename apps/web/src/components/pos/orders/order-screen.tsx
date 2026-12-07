@@ -1,0 +1,378 @@
+// The order screen (design #11 POSOrder): the table, its check number and covers (−/+) on top;
+// categories, Find item, the seat the next lines go to, and the items as tiles at the outlet's
+// price (86'd ones say Sold out). An item without options adds in one tap; one with options opens
+// its sheet. The check on the right: "New · not sent" lines first, then each Send's lines under its
+// time; a new line can be removed with a reason; Send sends every new line. On a phone, Menu and
+// Check are two views of the same screen.
+import {
+  clockOf,
+  newId,
+  type PosCheck,
+  type PosCheckLine,
+  type PosMenu,
+  seatWords,
+  sendWords,
+  totalLabel,
+  totalWords,
+} from '@vento/shared'
+import { ChevronLeft, Search } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/cn'
+import { OptionsDialog } from './options-dialog'
+import {
+  lineDetail,
+  lineGroups,
+  previewLine,
+  priceAt,
+  type ShownFloor,
+  type SoldItem,
+  soldAt,
+} from './order-model'
+import { RemoveDialog } from './remove-dialog'
+import { CoversStepper } from './table-map'
+import type { PosCommands } from './use-pos'
+
+type Props = {
+  floor: ShownFloor
+  check: PosCheck
+  menu: PosMenu
+  commands: PosCommands
+  userName: string
+  onBack: () => void
+}
+
+export function OrderScreen({ floor, check, menu, commands, userName, onBack }: Props) {
+  const outletId = floor.outlet.id
+  const table = floor.tables.find((row) => row.id === check.tableId)
+  const tableName = table?.name ?? ''
+  const items = useMemo(() => soldAt(menu.items, outletId), [menu.items, outletId])
+  const categories = menu.categories.filter((category) =>
+    items.some((item) => item.categoryId === category.id),
+  )
+  const [category, setCategory] = useState(categories[0]?.id)
+  const [find, setFind] = useState('')
+  const [seat, setSeat] = useState<number | null>(1)
+  const [choosing, setChoosing] = useState<SoldItem>()
+  const [view, setView] = useState<'menu' | 'check'>('menu')
+  const shown = find.trim()
+    ? items.filter((item) => item.name.toLowerCase().includes(find.trim().toLowerCase()))
+    : items.filter((item) => item.categoryId === category)
+
+  // Covers wait a moment for more taps, so 2 → 5 is one change on the record.
+  const [covers, setCovers] = useState(check.covers)
+  const pending = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => setCovers(check.covers), [check.covers])
+  const changeCovers = (next: number) => {
+    setCovers(next)
+    clearTimeout(pending.current)
+    pending.current = setTimeout(() => {
+      if (next !== check.covers) void commands.setCovers(check, tableName, next)
+    }, 700)
+  }
+  useEffect(() => () => clearTimeout(pending.current), [])
+  // A seat past the covers goes back to Shared.
+  const seatShown = seat !== null && seat > covers ? null : seat
+
+  const addLine = async (line: PosCheckLine | undefined) => {
+    if (!line) return
+    // The check shows it at once; a toast would sit over Send.
+    await commands.add(check, tableName, line)
+  }
+  const tap = (item: SoldItem) => {
+    if (!item.available) return
+    if (item.groups.length) {
+      setChoosing(item)
+      return
+    }
+    void addLine(
+      previewLine({
+        id: newId(),
+        item,
+        outletId,
+        seat: seatShown,
+        quantity: 1,
+        choices: {},
+        note: null,
+        addedByName: userName,
+      }),
+    )
+  }
+
+  return (
+    <div className="flex min-h-0 grow flex-col">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-surface px-3 py-2 sm:px-4">
+        <Button
+          size="icon"
+          className="size-12 lg:size-12"
+          aria-label="Back to tables"
+          onClick={onBack}
+        >
+          <ChevronLeft className="size-5" aria-hidden="true" />
+        </Button>
+        <div className="flex min-w-0 flex-col">
+          <h1 className="text-lg font-semibold">Table {tableName}</h1>
+          <span className="num text-sm text-text-2">
+            {check.number ? `Check ${check.number}` : 'Saved on this device'} · opened{' '}
+            {clockOf(check.openedAt)} · {check.serverName.split(' ')[0]}'s check
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <span aria-hidden="true" className="text-sm text-text-2">
+            Covers
+          </span>
+          <CoversStepper label="Covers" value={covers} onChange={changeCovers} />
+        </div>
+      </div>
+      <fieldset className="flex border-b border-border bg-surface lg:hidden">
+        <legend className="sr-only">Show</legend>
+        {(['menu', 'check'] as const).map((which) => (
+          <button
+            key={which}
+            type="button"
+            aria-pressed={view === which}
+            onClick={() => setView(which)}
+            className={cn(
+              'h-12 flex-1 border-b-2 border-transparent font-medium text-text-2',
+              view === which && 'border-pri text-text',
+            )}
+          >
+            {which === 'menu' ? 'Menu' : `Check · ${check.lines.length}`}
+          </button>
+        ))}
+      </fieldset>
+      <div className="flex min-h-0 grow flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_340px]">
+        <section
+          aria-label="Menu"
+          className={cn('flex flex-col gap-3.5 p-3 sm:p-4', view !== 'menu' && 'max-lg:hidden')}
+        >
+          <div className="relative">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-text-3"
+              aria-hidden="true"
+            />
+            <label htmlFor="find-item" className="sr-only">
+              Find item
+            </label>
+            <input
+              id="find-item"
+              type="search"
+              value={find}
+              onChange={(event) => setFind(event.target.value)}
+              placeholder="Find item"
+              className="h-12 w-full rounded-sm border border-input bg-surface pr-3 pl-9 text-base"
+            />
+          </div>
+          {find.trim() ? null : (
+            <fieldset className="flex flex-wrap gap-2">
+              <legend className="sr-only">Categories</legend>
+              {categories.map((row) => (
+                <button
+                  key={row.id}
+                  type="button"
+                  aria-pressed={category === row.id}
+                  onClick={() => setCategory(row.id)}
+                  className={cn(
+                    'h-11 rounded-full border border-border-strong bg-surface px-4 font-medium',
+                    category === row.id && 'border-pri bg-pri-soft text-pri-ink',
+                  )}
+                >
+                  {row.name}
+                </button>
+              ))}
+            </fieldset>
+          )}
+          <fieldset className="flex flex-wrap items-center gap-2">
+            <legend className="float-left mr-1 text-sm text-text-2">Next items for</legend>
+            {[null, ...Array.from({ length: covers }, (_, i) => i + 1)].map((value) => (
+              <button
+                key={value ?? 'shared'}
+                type="button"
+                aria-pressed={seatShown === value}
+                onClick={() => setSeat(value)}
+                className={cn(
+                  'h-11 rounded-sm border border-border-strong bg-surface px-3 text-sm font-medium',
+                  seatShown === value && 'border-pri bg-pri-soft text-pri-ink',
+                )}
+              >
+                {seatWords(value)}
+              </button>
+            ))}
+          </fieldset>
+          {shown.length === 0 ? (
+            <p className="text-text-2">
+              {find.trim()
+                ? `Nothing called “${find.trim()}” here.`
+                : 'Nothing in this category here.'}
+            </p>
+          ) : (
+            <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
+              {shown.map((item) => {
+                const price = priceAt(item, outletId) ?? '0'
+                return (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      disabled={!item.available}
+                      onClick={() => tap(item)}
+                      className="flex min-h-16 w-full flex-col items-start justify-between gap-1 rounded-md border border-border bg-surface p-3 text-left hover:border-pri disabled:cursor-not-allowed disabled:opacity-45"
+                    >
+                      <span className="font-medium">{item.name}</span>
+                      <span className="num text-sm text-text-2">
+                        {item.available ? totalWords(price) : 'Sold out'}
+                      </span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </section>
+        <CheckPanel
+          className={cn(view !== 'check' && 'max-lg:hidden')}
+          floor={floor}
+          check={check}
+          tableName={tableName}
+          commands={commands}
+        />
+      </div>
+      {choosing ? (
+        <OptionsDialog
+          item={choosing}
+          outletId={outletId}
+          seat={seatShown}
+          addedByName={userName}
+          onClose={() => setChoosing(undefined)}
+          onAdd={async (line) => {
+            setChoosing(undefined)
+            await addLine(line)
+          }}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+function CheckPanel({
+  className,
+  floor,
+  check,
+  tableName,
+  commands,
+}: {
+  className?: string
+  floor: ShownFloor
+  check: PosCheck
+  tableName: string
+  commands: PosCommands
+}) {
+  const [selected, setSelected] = useState<string>()
+  const [removing, setRemoving] = useState<PosCheckLine>()
+  const groups = lineGroups(check.lines)
+  const unsent = groups.unsent.length
+
+  const lineRow = (line: PosCheckLine) => {
+    const open = selected === line.id
+    return (
+      <li key={line.id} className="border-b border-border">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setSelected(open ? undefined : line.id)}
+          className={cn(
+            'flex min-h-12 w-full gap-2 px-4 py-2 text-left hover:bg-surface-2',
+            open && 'bg-pri-soft',
+          )}
+        >
+          <span className="num w-6 flex-none font-semibold">{line.quantity}</span>
+          <span className="min-w-0 grow">
+            <span className="block">{line.name}</span>
+            <span className="block text-sm text-text-3">{lineDetail(line)}</span>
+          </span>
+          <span className="num">{totalWords(line.lineTotal)}</span>
+        </button>
+        {open ? (
+          <div className="flex flex-col gap-2 bg-pri-soft px-4 pb-3">
+            {line.status === 'new' ? (
+              <Button
+                size="xl"
+                variant="danger"
+                className="w-fit"
+                onClick={() => setRemoving(line)}
+              >
+                Void
+              </Button>
+            ) : (
+              <p className="text-sm text-text-2">
+                This item is with the kitchen. Voiding it needs a manager — coming soon.
+              </p>
+            )}
+          </div>
+        ) : null}
+      </li>
+    )
+  }
+
+  return (
+    <aside
+      aria-label="Check"
+      className={cn('flex min-h-0 flex-col border-border bg-surface lg:border-l', className)}
+    >
+      <div className="min-h-0 grow overflow-y-auto">
+        {check.lines.length === 0 ? (
+          <p className="p-4 text-text-2">Nothing on this check yet. Tap an item to add it.</p>
+        ) : null}
+        {unsent ? (
+          <>
+            <h2 className="px-4 pt-3 pb-1 text-xs font-semibold tracking-[0.04em] text-text-3 uppercase">
+              New · not sent
+            </h2>
+            <ul>{groups.unsent.map(lineRow)}</ul>
+          </>
+        ) : null}
+        {groups.sent.map((group) => {
+          const here = group.lines.some((line) => floor.savedHere.has(line.id))
+          return (
+            <div key={group.at}>
+              <h2 className="num px-4 pt-3 pb-1 text-xs font-semibold tracking-[0.04em] text-text-3 uppercase">
+                Sent {clockOf(group.at)}
+                {here ? ' · saved on this device' : ''}
+              </h2>
+              <ul>{group.lines.map(lineRow)}</ul>
+            </div>
+          )
+        })}
+      </div>
+      <div className="num flex items-center justify-between gap-2 border-t border-border px-4 py-3">
+        <span className="text-sm text-text-2">{totalLabel(floor.outlet.pricesIncludeTaxes)}</span>
+        <span className="text-lg font-semibold">{totalWords(check.total)}</span>
+      </div>
+      <div className="px-4 pb-4">
+        <Button
+          variant="primary"
+          size="xl"
+          className="h-14 w-full"
+          disabled={unsent === 0}
+          onClick={() => {
+            void commands.send(check, tableName, unsent)
+          }}
+        >
+          {unsent ? sendWords(unsent) : 'Nothing new to send'}
+        </Button>
+      </div>
+      {removing ? (
+        <RemoveDialog
+          line={removing}
+          onClose={() => setRemoving(undefined)}
+          onRemove={async (reason, note) => {
+            await commands.remove(check, tableName, removing, reason, note)
+            toast.success(`${removing.name} removed`)
+            setRemoving(undefined)
+            setSelected(undefined)
+          }}
+        />
+      ) : null}
+    </aside>
+  )
+}

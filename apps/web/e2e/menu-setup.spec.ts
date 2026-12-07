@@ -114,14 +114,15 @@ test.describe('desktop', () => {
     await expect(page.getByRole('button', { name: 'Edit KITCHEN-1' })).toBeVisible()
     await expect(page.getByText('Calabash restaurant, Pool bar').first()).toBeVisible()
 
-    // Emeka (waiter) has no setup: Restaurant & bar says what is coming.
+    // Emeka (waiter) has no setup: Restaurant & bar opens at the table map (Stage 3 brick 2).
     const context = await browser.newContext()
     const emeka = await context.newPage()
     await signedIn(emeka, 'emeka', domain)
     await emeka.goto('/restaurant/menu')
     await expect(emeka.getByText("You don't have access to the menu")).toBeVisible()
     await emeka.goto('/restaurant')
-    await expect(emeka.getByText('Coming soon')).toBeVisible()
+    await expect(emeka).toHaveURL(/\/pos/)
+    await expect(emeka.getByRole('heading', { name: 'Choose an outlet' })).toBeVisible()
     await context.close()
   })
 })

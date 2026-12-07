@@ -834,6 +834,46 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
+    test("restaurant & bar orders: choose an outlet, the table map, covers, the order screen, an item's options and Remove have no accessibility problems", async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(`a11y-orders-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
+      await signIn(page, `emeka@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/pos')
+      await page.getByRole('heading', { name: 'Choose an outlet' }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: /^Calabash restaurant/ }).click()
+      await page.getByRole('heading', { name: 'Tables' }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: 'Table 4 Free · 4' }).click()
+      await page.getByRole('dialog', { name: 'Covers for table 4' }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: 'Open table' }).click()
+      await page.getByRole('heading', { name: 'Table 4' }).waitFor()
+      await page.getByRole('button', { name: 'Grills', exact: true }).click()
+      await page.getByRole('button', { name: /^Asun ₦/ }).click()
+      if (testInfo.project.name === 'mobile') {
+        await page.getByRole('button', { name: 'Check · 1' }).click()
+      }
+      await page.getByRole('button', { name: /^1 Asun/ }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: /^1 Asun/ }).click()
+      await page.getByRole('button', { name: 'Void' }).click()
+      await page.getByRole('dialog', { name: 'Remove Asun? Why?' }).waitFor()
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
+      if (testInfo.project.name === 'mobile') {
+        await page.getByRole('button', { name: 'Menu', exact: true }).click()
+      }
+      await page.getByRole('button', { name: 'Mains', exact: true }).click()
+      await page.getByRole('button', { name: /^Grilled tilapia ₦/ }).click()
+      await page.getByRole('dialog', { name: 'Grilled tilapia' }).waitFor()
+      await expectAccessible(page)
+    })
+
     test('room checks: the floors due, a floor being checked, open discrepancies on Leakage and the Resolve sheet have no accessibility problems', async ({
       page,
     }, testInfo) => {
