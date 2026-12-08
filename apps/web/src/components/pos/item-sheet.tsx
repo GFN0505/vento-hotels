@@ -27,6 +27,7 @@ import { Sheet } from '@/components/ui/sheet'
 import { api, orpc } from '@/lib/api'
 import { problemMessage } from '@/lib/errors'
 import { useOnline } from '@/offline/connection'
+import { ItemPhoto } from './item-photo'
 import {
   type FormProblems,
   formKey,
@@ -154,6 +155,7 @@ export function ItemSheet({
           hint="As the waiter and the kitchen see it, e.g. Grilled tilapia"
           onChange={(event) => change({ name: event.target.value })}
         />
+        <ItemPhoto propertyId={propertyId} item={item} canEdit={editable} />
         <div className="grid gap-4 sm:grid-cols-2">
           <SelectField
             label="Category"

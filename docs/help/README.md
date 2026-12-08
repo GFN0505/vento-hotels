@@ -79,7 +79,7 @@ docs/help/
 | [Open a report, print it or take it to Excel](reports/open-a-report.md) | `night-audit.md` step 12, `owner-morning.md` step 1b | written |
 | [Export the guest register](reports/export-the-guest-register.md) | `front-desk-morning.md` step 11d | written |
 | [Read the owner's daily report](reports/read-the-owners-daily-report.md) | `owner-morning.md` steps 1–4 | written |
-| [Put your menu on guests' phones](restaurant-and-bar/put-your-menu-on-guests-phones.md) | `waiter-dinner-service.md` step 2 | written |
+| [Put your menu on guests' phones](restaurant-and-bar/put-your-menu-on-guests-phones.md) | `waiter-dinner-service.md` step 2 (with dish photos, brick 2c) | written |
 | [Take a room-service order](restaurant-and-bar/take-a-room-service-order.md) | `waiter-dinner-service.md` step 5b | written |
 
 Status: `todo` · `written` · `published`

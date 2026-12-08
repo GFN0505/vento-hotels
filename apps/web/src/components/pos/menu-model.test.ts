@@ -23,6 +23,7 @@ const lager: MenuItem = {
   taxCategory: 'beverage',
   available: true,
   archived: false,
+  photoUrl: null,
   prices: [
     { outletId: ids.calabash, price: '4000.00' },
     { outletId: ids.pool, price: '3500.00' },

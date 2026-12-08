@@ -170,6 +170,8 @@ export const menuItemSchema = z.object({
   archived: z.boolean(),
   prices: z.array(outletPriceSchema),
   groups: z.array(modifierGroupSchema),
+  // Its photo's address, shown on the guests' menu only (brick 2c), never on the POS tablet.
+  photoUrl: z.string().nullable(),
 })
 export type MenuItem = z.infer<typeof menuItemSchema>
 
@@ -192,7 +194,8 @@ export const posMenuSchema = z.object({
   outlets: z.array(outletSchema.extend({ tables: z.array(tableSchema) })),
   stations: z.array(stationSchema),
   categories: z.array(z.object({ id: idSchema, name: z.string() })),
-  items: z.array(menuItemSchema.omit({ archived: true })),
+  // No photos: they are for the guests' menu, never the tablet (brick 2c).
+  items: z.array(menuItemSchema.omit({ archived: true, photoUrl: true })),
 })
 export type PosMenu = z.infer<typeof posMenuSchema>
 
@@ -292,6 +295,30 @@ export const setAvailableInputSchema = z.object({
   available: z.boolean(),
 })
 export type SetAvailableInput = z.infer<typeof setAvailableInputSchema>
+
+// An item's photo (brick 2c, spec: docs/specs/stage-3-menu-photos.md): resized on the device to at
+// most 800px on its long side, so a guest on weak 3G loads it fast. Checked again on the server by
+// its own bytes. Served at /api/guest-menu/photos/<name>: a random name, never an id.
+export const MENU_PHOTO_MAX_BYTES = 1024 * 1024
+export const MENU_PHOTO_MAX_SIDE = 800
+export const MENU_PHOTO_NAME = /^[A-Za-z0-9_-]{16}\.(jpg|png|webp)$/
+export const MENU_PHOTO_INVALID =
+  'Use a JPEG, PNG or WebP photo, at most 800 pixels across and 1 MB.'
+export const menuPhotoPath = (name: string) => `/api/guest-menu/photos/${name}`
+
+export const setItemPhotoInputSchema = z.object({
+  propertyId: idSchema,
+  id: idSchema,
+  // Base64, at most 1 MB decoded. Its type is read from its own bytes on the server.
+  data: z
+    .string()
+    .max(Math.ceil((MENU_PHOTO_MAX_BYTES * 4) / 3) + 4, 'Photos can be up to 1 MB.')
+    .regex(/^[A-Za-z0-9+/]*={0,2}$/, 'That isn’t a photo file.'),
+})
+export type SetItemPhotoInput = z.infer<typeof setItemPhotoInputSchema>
+
+export const removeItemPhotoInputSchema = z.object({ propertyId: idSchema, id: idSchema })
+export type RemoveItemPhotoInput = z.infer<typeof removeItemPhotoInputSchema>
 
 // Words -------------------------------------------------------------------------------------------
 

@@ -41,6 +41,8 @@ export const guestMenuItemSchema = z.object({
   name: z.string(),
   ...shownPrice,
   groups: z.array(guestMenuGroupSchema),
+  // The dish's photo (brick 2c), or null: most dishes have none and look fine without.
+  photo: z.string().nullable(),
 })
 export type GuestMenuItem = z.infer<typeof guestMenuItemSchema>
 

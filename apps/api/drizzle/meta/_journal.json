@@ -386,6 +386,13 @@
       "when": 1796748243532,
       "tag": "0054_room_service",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1796748629710,
+      "tag": "0055_menu_photos",
+      "breakpoints": true
     }
   ]
 }

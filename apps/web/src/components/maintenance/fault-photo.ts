@@ -17,6 +17,8 @@ export class FaultPhotoProblem extends Error {}
 export async function prepareFaultPhoto(
   file: File,
   wrongFile: string = WORK_ORDER_PHOTO_WRONG_FILE,
+  // Menu photos (brick 2c) are drawn smaller, for guests' phones on weak 3G.
+  maxSide?: number,
 ): Promise<FaultPhoto> {
   if (!file.type.startsWith('image/')) throw new FaultPhotoProblem(wrongFile)
   let bitmap: ImageBitmap
@@ -25,7 +27,7 @@ export async function prepareFaultPhoto(
   } catch {
     throw new FaultPhotoProblem(wrongFile)
   }
-  const size = fitWithin(bitmap.width, bitmap.height)
+  const size = fitWithin(bitmap.width, bitmap.height, maxSide)
   const canvas = document.createElement('canvas')
   canvas.width = size.width
   canvas.height = size.height

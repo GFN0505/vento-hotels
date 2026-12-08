@@ -30,11 +30,18 @@ function group(g: Group): string {
   return `<p class="mt-1 text-[14px] leading-5 text-text-2"><span class="font-semibold text-text">${escapeHtml(g.name)}</span> <span class="text-text-3">(${RULE_WORDS[g.rule]})</span> ${options}</p>`
 }
 
+// A dish's photo beside its name (brick 2c): a fixed square, so nothing jumps while it loads, and
+// loaded only as it scrolls near. Decorative: the dish's name is right beside it.
+function photo(i: GuestMenuItem): string {
+  if (!i.photo) return ''
+  return `<img src="${escapeHtml(i.photo)}" alt="" width="80" height="80" loading="lazy" decoding="async" class="size-20 flex-none rounded-md bg-surface-2 object-cover">`
+}
+
 function item(i: GuestMenuItem): string {
-  return `<li class="py-3.5">
+  return `<li class="flex gap-3.5 py-3.5"><div class="min-w-0 grow">
 <div class="flex items-baseline gap-3"><span class="text-[17px] leading-6 font-medium">${escapeHtml(i.name)}</span><span aria-hidden="true" class="min-w-6 grow -translate-y-1 border-b border-dotted border-border-strong"></span><span class="num text-[17px] leading-6 font-semibold whitespace-nowrap">${escapeHtml(i.priceText)}</span></div>
 ${i.groups.map(group).join('')}
-</li>`
+</div>${photo(i)}</li>`
 }
 
 export function renderMenu(menu: GuestMenu): string {

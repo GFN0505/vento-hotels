@@ -8,6 +8,7 @@ import {
   itemsInputSchema,
   type MenuItem,
   type ModifierGroup,
+  menuPhotoPath,
   type Outlet,
   type PosMenu,
   type PosSetup,
@@ -186,6 +187,7 @@ export async function itemViews(db: Reader, rows: readonly ItemRow[]): Promise<M
     taxCategory: row.taxCategory as MenuItem['taxCategory'],
     available: row.available,
     archived: row.archivedAt !== null,
+    photoUrl: row.photo ? menuPhotoPath(row.photo) : null,
     prices: prices
       .filter((price) => price.itemId === row.id)
       .map(({ outletId, price }) => ({ outletId, price })),
@@ -375,6 +377,6 @@ export async function getPosMenu(
     }),
     stations,
     categories,
-    items: items.map(({ archived: _, ...item }) => item),
+    items: items.map(({ archived: _, photoUrl: __, ...item }) => item),
   }
 }

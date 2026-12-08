@@ -137,6 +137,7 @@ import { getCheck, getFloor } from './pos/floor.ts'
 import * as guestMenu from './pos/guest-menu.ts'
 import * as kitchen from './pos/kitchen.ts'
 import * as posMenu from './pos/menu.ts'
+import * as menuPhotos from './pos/menu-photos.ts'
 import * as posOutlets from './pos/outlets.ts'
 import * as posPay from './pos/pay.ts'
 import { getPosMenu, getPosSetup, getPosTables, listPosItems } from './pos/read.ts'
@@ -866,6 +867,12 @@ export const router = base.router({
     ),
     restoreItem: inOrganization.pos.restoreItem.handler(({ context, input }) =>
       posMenu.restoreItem(context.db, context.access, input),
+    ),
+    setItemPhoto: inOrganization.pos.setItemPhoto.handler(({ context, input }) =>
+      menuPhotos.setItemPhoto(context, context.access, input),
+    ),
+    removeItemPhoto: inOrganization.pos.removeItemPhoto.handler(({ context, input }) =>
+      menuPhotos.removeItemPhoto(context, context.access, input),
     ),
     setGuestMenu: inOrganization.pos.setGuestMenu.handler(({ context, input }) =>
       guestMenu.setGuestMenu(context.db, context.access, input),
