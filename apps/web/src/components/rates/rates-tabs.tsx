@@ -1,21 +1,27 @@
 // Rates & channels' tabs (spec: "Rooms · Rate plans · Rate calendar"), each shown to who can use
-// it: Rooms with rooms.setup, the rates tabs with any rates reader permission. Channels join in
-// Stage 4. Links, not ARIA tabs: each one is its own page with its own address.
+// it: Rooms with rooms.setup, the rates tabs with any rates reader permission, Booking site with
+// rates.edit and the booking engine module (Stage 4 brick 1). Links, not ARIA tabs: each one is its own page with its own address.
 import { Link } from '@tanstack/react-router'
 import { cn } from '@/lib/cn'
 import { useMe } from '@/lib/me'
 import { useCanReadRates } from './rates-hotel'
 
 const TABS = [
-  { to: '/rates/rooms', label: 'Rooms', rates: false },
-  { to: '/rates/plans', label: 'Rate plans', rates: true },
-  { to: '/rates/calendar', label: 'Rate calendar', rates: true },
+  { to: '/rates/rooms', label: 'Rooms', who: 'rooms' },
+  { to: '/rates/plans', label: 'Rate plans', who: 'rates' },
+  { to: '/rates/calendar', label: 'Rate calendar', who: 'rates' },
+  { to: '/rates/booking-site', label: 'Booking site', who: 'site' },
 ] as const
 
 export function useRatesTabs() {
   const me = useMe()
   const canReadRates = useCanReadRates()
-  return TABS.filter((tab) => (tab.rates ? canReadRates : me.can('rooms.setup')))
+  const shown = {
+    rooms: me.can('rooms.setup'),
+    rates: canReadRates,
+    site: me.can('rates.edit') && me.has('booking_engine'),
+  }
+  return TABS.filter((tab) => shown[tab.who])
 }
 
 export function RatesTabs() {

@@ -576,12 +576,14 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     expect(stayOf('Funmilayo Adebayo')?.roomId).toBeNull()
     expect(stayOf('Emeka Kalu')?.roomId).toBe(roomOf('501')?.id)
     expect(stayOf('Rasheed Shittu')?.roomId).toBe(roomOf('402')?.id)
-    // Seven arriving this week without a room: 2 Deluxe King and 1 Standard Queen today.
+    // Eight arriving this week without a room (Ada Okafor from the booking site among them): 2
+    // Deluxe King and 1 Standard Queen today.
     const week = chart.data.stays.filter(
       (stay) => stay.arrival >= today && stay.arrival <= addDays(today, 6),
     )
     const waiting = week.filter((stay) => stay.roomId === null)
-    expect(waiting).toHaveLength(7)
+    expect(waiting).toHaveLength(8)
+    expect(stayOf('Ada Okafor')).toMatchObject({ roomId: null })
     const typeName = (id: string) => chart.data.roomTypes.find((type) => type.id === id)?.name
     expect(
       waiting

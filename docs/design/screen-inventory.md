@@ -54,8 +54,8 @@ Covered by round 4 of the design prompt (screens 24–29).
 | Screen | Status | Stage | Notes |
 |---|---|---|---|
 | Rates and restrictions grid, channel status | designed #8 · **Rates tab built (Stage 1 brick 2) as the Rate calendar, Rooms left added (brick 9b)** | 4 | Rates tab built in Stage 1 brick 2; Rooms left per type per night in brick 9b (read-only, the tape chart's Available figure, 0 red and 1–2 amber); Channels and Parity in Stage 4: 14 or 30 nights, inline cell edit, Change dates sheet, season bands, MIN / CTA / Closed tags, one room type at a time on phones |
-| Booking engine (public) | designed #9 | 4 | |
-| Booking engine settings | pattern | 4 | Photos, descriptions, policies, payment options, colours |
+| Booking engine (public) | designed #9 · **built (Stage 4 brick 1)** | 4 | The booking site at `/book/<slug>` (`apps/web/book.html`, its own small page): dates and guests, rooms with photos, all-in totals and "Only 2 left", details with the privacy line, done, and the manage link with Cancel booking. Pay at the hotel only (Paystack is brick 2) |
+| Booking engine settings | pattern · **built (Stage 4 brick 1)** | 4 | Rates & channels › Booking site: the switch, link with Copy and Open, phone, WhatsApp, cancellation words, cover and room photos with two lines each, plans on the site. No payment options (brick 2) or colours |
 | Promo codes | pattern | 4 | |
 | Channel mapping and sync log | partial #8 | 4 | Will change with the provider |
 | **Overbooking / OTA conflict alert** | designed #40 | 4 | What happened, rooms short, options (move, upgrade, walk to partner hotel) |

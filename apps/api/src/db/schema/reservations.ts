@@ -203,9 +203,8 @@ export const reservations = pgTable(
     quotedTotal: amount().notNull(),
     currency: currency(),
     notes: text(),
-    bookedByMemberId: uuid()
-      .notNull()
-      .references(() => members.id, { onDelete: 'restrict' }),
+    // Null when no person booked it: the booking site (Stage 4 brick 1), "Booking site" by name.
+    bookedByMemberId: uuid().references(() => members.id, { onDelete: 'restrict' }),
     bookedByName: text().notNull(),
     deviceId: uuid().references(() => devices.id, { onDelete: 'set null' }),
     bookedAt: timestamptz().notNull().defaultNow(),
@@ -494,7 +493,8 @@ export const reservationChanges = pgTable(
     before: jsonb().notNull(),
     after: jsonb().notNull(),
     businessDate: calendarDate().notNull(),
-    byMemberId: uuid().notNull(),
+    // Null when the guest cancelled on the booking site (Stage 4 brick 1), "Booking site" by name.
+    byMemberId: uuid(),
     byName: text().notNull(),
     deviceId: uuid().references(() => devices.id, { onDelete: 'set null' }),
     ...timestamps,

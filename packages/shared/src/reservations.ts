@@ -65,7 +65,7 @@ export const SOURCE_LABELS: Record<ReservationSource, string> = {
   phone: 'Phone',
   email: 'Email',
   whatsapp: 'WhatsApp',
-  booking_engine: 'Website',
+  booking_engine: 'Booking site',
   ota: 'OTA',
   corporate: 'Corporate',
   travel_agent: 'Travel agent',

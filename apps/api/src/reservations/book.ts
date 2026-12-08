@@ -44,7 +44,7 @@ import { rulesByNight } from '../finance/taxes.ts'
 import { requireNotClosing } from '../night-audit/guard.ts'
 import { lockHotelRatesShared } from '../rates/context.ts'
 import { quoteStay, requireStayDates } from '../rates/quote.ts'
-import { type Access, scopeToProperties } from '../tenancy/access.ts'
+import { type Access, personOf, scopeToProperties } from '../tenancy/access.ts'
 import { cellRoomTaken, roomWrongType } from './assign/errors.ts'
 import { conflictError, lockRoomsForStay, requireFits, roomConflict } from './assign/room-check.ts'
 import {
@@ -84,7 +84,11 @@ import {
 // A walk-in (brick 8) books through here with source walk_in, and a data import (brick 17) with
 // source imported; the desk's own form sends neither.
 export type CreateInput = Omit<z.output<typeof createReservationSchema>, 'source'> & {
-  source: z.output<typeof createReservationSchema>['source'] | 'walk_in' | 'imported'
+  source:
+    | z.output<typeof createReservationSchema>['source']
+    | 'walk_in'
+    | 'imported'
+    | 'booking_engine'
 }
 
 // Internal options (not in the contract): the demo seed books "on earlier dates".
@@ -99,6 +103,10 @@ export type BookOptions = {
   // A group booking (brick 14): its name, rooms booked "Name to come", and whether its routed
   // charges go to one master folio (Folio M of its first stay, decision 0038).
   group?: { name: string; masterFolio: boolean } | null
+  // The booking site (Stage 4 brick 1): never past rooms left, whatever the overbooking limit.
+  noOverbooking?: boolean
+  // Booked by a guest on the booking site: reservation.created says so, with their address's hash.
+  site?: { clientIpHash: string }
 }
 
 export type Booked = { id: string; number: string }
@@ -170,7 +178,7 @@ async function activeTypeIds(db: Reader, scope: Scope): Promise<string[]> {
 }
 
 // Steps 3–4: lock every night the request needs and check each can take the rooms it asks for.
-async function holdRooms(tx: Tx, scope: Scope, input: CreateInput) {
+async function holdRooms(tx: Tx, scope: Scope, input: CreateInput, noOverbooking: boolean) {
   const wanted = new Map<string, number>()
   const keys: NightKey[] = []
   for (const stay of input.stays) {
@@ -187,7 +195,7 @@ async function holdRooms(tx: Tx, scope: Scope, input: CreateInput) {
     const type = capacity.get(roomTypeId)
     if (!type) throw await roomTypeRemoved(tx, scope, roomTypeId)
     const night = leftOn(type, booked.get(key) ?? 0, date)
-    if (night.bookable < count) {
+    if ((noOverbooking ? night.left : night.bookable) < count) {
       const stay = input.stays.find((s) => s.roomTypeId === roomTypeId) ?? input.stays[0]
       const others = stay ? await alternatives(tx, scope, stay) : []
       throw soldOut({ id: roomTypeId, name: type.name }, date, night.left, others)
@@ -288,7 +296,7 @@ export async function bookInTx(
 
   // Step 3: rooms picked on the tape chart, locked and checked free (brick 7); step 4: inventory.
   const picked = await holdPickedRooms(tx, scope, input)
-  const wanted = await holdRooms(tx, scope, input)
+  const wanted = await holdRooms(tx, scope, input, options.noOverbooking ?? false)
 
   // Step 5: price each stay as quoted, inside the locks.
   const allDates = input.stays.flatMap((stay) => nightKeys(stay).map((key) => key.date))
@@ -336,7 +344,9 @@ export async function bookInTx(
   await noteApprovalsUsedFor(tx, approvalIds, number)
 
   // Step 8: the reservation, its stays and nights; the rooms booked.
-  const deposits = byCompany ? [] : priced.flatMap((stay) => (stay.deposit ? [stay.deposit] : []))
+  // The booking site asks no deposit until it takes payments (Stage 4 brick 2): pay at the hotel.
+  const deposits =
+    byCompany || options.site ? [] : priced.flatMap((stay) => (stay.deposit ? [stay.deposit] : []))
   const guarantee = byCompany ? 'company' : deposits.length ? 'deposit' : 'none'
   const depositDue = deposits.length
     ? toAmount(deposits.reduce((sum, d) => sum.plus(d.amount), dec('0')))
@@ -364,7 +374,7 @@ export async function bookInTx(
     depositDueAt,
     quotedTotal,
     notes: input.notes || null,
-    bookedByMemberId: access.memberId,
+    bookedByMemberId: personOf(access),
     bookedByName: access.userName,
     deviceId: access.deviceId,
     bookedAt,
@@ -577,6 +587,7 @@ export async function bookInTx(
       idempotencyKey: input.idempotencyKey,
       stays: storedStays,
       liveProperty: hotel.liveSince !== null,
+      ...(options.site ? { channel: 'Booking site', clientIpHash: options.site.clientIpHash } : {}),
       ...(options.payLater
         ? { paid: false, payLaterReason: options.payLater.reason, exception: 'walk_in_unpaid' }
         : {}),

@@ -16,6 +16,7 @@ export type NotificationLink =
   | { to: '/leakage'; label: string }
   | { to: '/housekeeping'; label: string }
   | { to: '/leakage'; search: { date: string; exception: string }; label: string }
+  | { to: '/reservations'; search: { q: string }; label: string }
 
 export type NotificationWords = { title: string; detail: string; link: NotificationLink }
 
@@ -73,6 +74,12 @@ export function wordsFor(subject: NotificationSubject, hotelName: string): Notif
           search: { date: subject.reportDate, exception: subject.exceptionId },
           label: 'Open the exception',
         },
+      }
+    case 'site_booking_received':
+      return {
+        title: `New booking on the site · ${subject.guestName}`,
+        detail: `${subject.nights} ${subject.nights === 1 ? 'night' : 'nights'} from ${formatRateDate(subject.arrival, false)} · ${subject.number} · ${hotelName}`,
+        link: { to: '/reservations', search: { q: subject.number }, label: 'Open the booking' },
       }
   }
 }

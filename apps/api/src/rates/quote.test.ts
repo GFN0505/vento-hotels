@@ -129,6 +129,7 @@ describe.skipIf(!url)('quoting a stay', () => {
         kind: 'min_stay',
         date: '2026-12-05',
         message: 'Bed & breakfast needs a stay of at least 2 nights from 5 Dec 2026.',
+        minStay: 2,
       },
     ])
   })

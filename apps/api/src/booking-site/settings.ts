@@ -1,0 +1,483 @@
+// Rates & channels › Booking site (spec: docs/specs/stage-4-booking-site.md): the switch, the link,
+// the page's words and contact, the cover photo, each room type's photo and two lines, and which
+// plans sell on the site. The Edit rates and restrictions row (rates.edit, a personal sign-in),
+// behind booking_engine; every change is audited. Another group's or another hotel's ids answer
+// "not found".
+import { randomBytes } from 'node:crypto'
+import { ORPCError } from '@orpc/server'
+import {
+  type BookingSiteSettings,
+  formatPhone,
+  RESERVED_SITE_SLUGS,
+  type SaveBookingSite,
+  type SaveBookingSiteInput,
+  type SetPlanOnSiteInput,
+  SITE_PHOTO_MAX_BYTES,
+  type SitePhotoInput,
+  saveBookingSiteInputSchema,
+  setPlanOnSiteInputSchema,
+  sitePhotoInputSchema,
+} from '@vento/shared'
+import { and, asc, eq, inArray, isNull, like, sql } from 'drizzle-orm'
+import { type AuditEvent, recordAudit, recordAuditMany } from '../audit/record.ts'
+import type { Database } from '../db/client.ts'
+import { isUniqueViolation } from '../db/errors.ts'
+import { bookingSitePhotos, bookingSiteRoomTypes, bookingSites } from '../db/schema/booking-site.ts'
+import { ratePlans } from '../db/schema/rates.ts'
+import { roomTypes } from '../db/schema/rooms.ts'
+import { properties } from '../db/schema/tenancy.ts'
+import type { StorageProvider } from '../providers/storage.ts'
+import { EDIT_ONLY } from '../rates/context.ts'
+import type { Tx } from '../reservations/context.ts'
+import { inspectImage } from '../storage/image.ts'
+import { type Access, propertyScope, requireFeature, requirePermission } from '../tenancy/access.ts'
+import { hotelArchived, hotelNotFound, storageOff } from '../tenancy/errors.ts'
+import { photoUrl } from './access.ts'
+
+type Reader = Pick<Database, 'select'>
+type Deps = { db: Database; storage?: StorageProvider | undefined }
+
+export function requireSiteSettings(access: Access): void {
+  requireFeature(access, 'front_desk')
+  requireFeature(access, 'booking_engine')
+  requirePermission(access, 'rates.edit', EDIT_ONLY)
+}
+
+const slugTaken = () =>
+  new ORPCError('CONFLICT', {
+    message: 'That link is taken. Try another.',
+    data: { code: 'SLUG_TAKEN', field: 'slug' },
+  })
+const notFound = (what: string) =>
+  new ORPCError('NOT_FOUND', { message: `We couldn't find ${what}` })
+
+type HotelRow = Pick<
+  typeof properties.$inferSelect,
+  'id' | 'name' | 'businessDate' | 'checkInTime' | 'checkOutTime' | 'archivedAt'
+>
+
+async function hotelOf(db: Reader, access: Access, propertyId: string, lock?: Tx) {
+  const query = (lock ?? db)
+    .select({
+      id: properties.id,
+      name: properties.name,
+      businessDate: properties.businessDate,
+      checkInTime: properties.checkInTime,
+      checkOutTime: properties.checkOutTime,
+      archivedAt: properties.archivedAt,
+    })
+    .from(properties)
+    .where(and(eq(properties.id, propertyId), propertyScope(access)))
+  const [row] = lock ? await query.for('share') : await query
+  if (!row) throw hotelNotFound()
+  if (row.archivedAt) throw hotelArchived()
+  return row
+}
+
+// "Kora Victoria Island" → "kora-victoria-island", then -2, -3… if another hotel has it.
+export function slugFrom(name: string): string {
+  const base = name
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 50)
+    .replace(/-+$/, '')
+  const padded = base.length >= 3 ? base : `${base}-hotel`.replace(/^-/, '')
+  return (RESERVED_SITE_SLUGS as readonly string[]).includes(padded) ? `${padded}-hotel` : padded
+}
+
+async function freeSlug(db: Reader, name: string): Promise<string> {
+  const base = slugFrom(name)
+  const rows = await db
+    .select({ slug: bookingSites.slug })
+    .from(bookingSites)
+    .where(like(bookingSites.slug, `${base}%`))
+  const taken = new Set(rows.map((row) => row.slug))
+  if (!taken.has(base)) return base
+  for (let n = 2; ; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`
+}
+
+async function siteRow(db: Reader, access: Access, propertyId: string) {
+  const [row] = await db
+    .select()
+    .from(bookingSites)
+    .where(
+      and(
+        eq(bookingSites.organizationId, access.organizationId),
+        eq(bookingSites.propertyId, propertyId),
+      ),
+    )
+  return row
+}
+
+// The hotel's row, made (off, with a suggested link) the first time anything is saved.
+async function ensureSite(tx: Tx, access: Access, hotel: HotelRow) {
+  const existing = await siteRow(tx, access, hotel.id)
+  if (existing) return existing
+  const [row] = await tx
+    .insert(bookingSites)
+    .values({
+      organizationId: access.organizationId,
+      propertyId: hotel.id,
+      slug: await freeSlug(tx, hotel.name),
+    })
+    .returning()
+  if (!row) throw new Error('booking site not saved')
+  return row
+}
+
+async function readSettings(
+  db: Reader,
+  access: Access,
+  hotel: HotelRow,
+): Promise<BookingSiteSettings> {
+  const scope = and(
+    eq(roomTypes.organizationId, access.organizationId),
+    eq(roomTypes.propertyId, hotel.id),
+  )
+  const [site, types, texts, plans] = await Promise.all([
+    siteRow(db, access, hotel.id),
+    db
+      .select({ id: roomTypes.id, name: roomTypes.name })
+      .from(roomTypes)
+      .where(and(scope, isNull(roomTypes.archivedAt)))
+      .orderBy(asc(roomTypes.sortOrder), asc(roomTypes.name)),
+    db
+      .select()
+      .from(bookingSiteRoomTypes)
+      .where(
+        and(
+          eq(bookingSiteRoomTypes.organizationId, access.organizationId),
+          eq(bookingSiteRoomTypes.propertyId, hotel.id),
+        ),
+      ),
+    db
+      .select({
+        id: ratePlans.id,
+        name: ratePlans.name,
+        code: ratePlans.code,
+        bookableBy: ratePlans.bookableBy,
+        onSite: ratePlans.onBookingSite,
+      })
+      .from(ratePlans)
+      .where(
+        and(
+          eq(ratePlans.organizationId, access.organizationId),
+          eq(ratePlans.propertyId, hotel.id),
+          isNull(ratePlans.archivedAt),
+        ),
+      )
+      .orderBy(asc(ratePlans.sortOrder), asc(ratePlans.name)),
+  ])
+  const textOf = new Map(texts.map((row) => [row.roomTypeId, row]))
+  return {
+    propertyId: hotel.id,
+    hotelName: hotel.name,
+    on: site?.on ?? false,
+    slug: site?.slug ?? (await freeSlug(db, hotel.name)),
+    cancellationText: site?.cancellationText ?? '',
+    phone: site?.phone ? formatPhone(site.phone) : null,
+    whatsapp: site?.whatsapp ? formatPhone(site.whatsapp) : null,
+    checkInTime: hotel.checkInTime.slice(0, 5),
+    checkOutTime: hotel.checkOutTime.slice(0, 5),
+    coverPhotoUrl: photoUrl(site?.coverPhoto),
+    roomTypes: types.map((type) => ({
+      roomTypeId: type.id,
+      name: type.name,
+      description: textOf.get(type.id)?.description ?? '',
+      photoUrl: photoUrl(textOf.get(type.id)?.photo),
+    })),
+    plans: plans.map((plan) => ({
+      ratePlanId: plan.id,
+      name: plan.name,
+      code: plan.code,
+      corporateOnly: plan.bookableBy === 'corporate_only',
+      onSite: plan.onSite && plan.bookableBy === 'anyone',
+    })),
+  }
+}
+
+export async function getBookingSite(
+  db: Database,
+  access: Access,
+  input: { propertyId: string },
+): Promise<BookingSiteSettings> {
+  requireSiteSettings(access)
+  return readSettings(db, access, await hotelOf(db, access, input.propertyId))
+}
+
+const siteFacts = (row: typeof bookingSites.$inferSelect) => ({
+  on: row.on,
+  slug: row.slug,
+  cancellationText: row.cancellationText,
+  phone: row.phone,
+  whatsapp: row.whatsapp,
+})
+
+export async function saveBookingSite(
+  db: Database,
+  access: Access,
+  input: SaveBookingSiteInput | SaveBookingSite,
+): Promise<BookingSiteSettings> {
+  requireSiteSettings(access)
+  const ask = saveBookingSiteInputSchema.parse(input)
+  try {
+    return await db.transaction(async (tx) => {
+      const hotel = await hotelOf(tx, access, ask.propertyId, tx)
+      const before = await ensureSite(tx, access, hotel)
+      const [after] = await tx
+        .update(bookingSites)
+        .set({
+          on: ask.on,
+          slug: ask.slug,
+          cancellationText: ask.cancellationText,
+          phone: ask.phone ?? null,
+          whatsapp: ask.whatsapp ?? null,
+          updatedAt: new Date(),
+        })
+        .where(eq(bookingSites.id, before.id))
+        .returning()
+      if (!after) throw new Error('booking site not saved')
+      const textChanges = await saveTexts(tx, access, hotel.id, ask.roomTypes)
+      const changed =
+        JSON.stringify(siteFacts(before)) !== JSON.stringify(siteFacts(after)) ||
+        textChanges.length > 0
+      if (changed) {
+        await recordAudit(tx, access, {
+          action: 'booking_site.settings_changed',
+          entityType: 'booking_site',
+          entityId: after.id,
+          propertyId: hotel.id,
+          businessDate: hotel.businessDate,
+          before: { ...siteFacts(before), roomTypes: textChanges.map((c) => c.before) },
+          after: { ...siteFacts(after), roomTypes: textChanges.map((c) => c.after) },
+        })
+      }
+      return readSettings(tx, access, hotel)
+    })
+  } catch (error) {
+    if (isUniqueViolation(error)) throw slugTaken()
+    throw error
+  }
+}
+
+// Each room type's two lines; only this hotel's active types, only what changed.
+async function saveTexts(
+  tx: Tx,
+  access: Access,
+  propertyId: string,
+  asked: { roomTypeId: string; description: string }[],
+) {
+  if (asked.length === 0) return []
+  const types = await tx
+    .select({ id: roomTypes.id, name: roomTypes.name })
+    .from(roomTypes)
+    .where(
+      and(
+        eq(roomTypes.organizationId, access.organizationId),
+        eq(roomTypes.propertyId, propertyId),
+        inArray(
+          roomTypes.id,
+          asked.map((a) => a.roomTypeId),
+        ),
+        isNull(roomTypes.archivedAt),
+      ),
+    )
+  const nameOf = new Map(types.map((type) => [type.id, type.name]))
+  if (nameOf.size !== new Set(asked.map((a) => a.roomTypeId)).size) {
+    throw notFound('that room type')
+  }
+  const changes: { before: unknown; after: unknown }[] = []
+  for (const ask of asked) {
+    const row = await roomTypeRow(tx, access, propertyId, ask.roomTypeId)
+    if (row.description === ask.description) continue
+    await tx
+      .update(bookingSiteRoomTypes)
+      .set({ description: ask.description, updatedAt: new Date() })
+      .where(eq(bookingSiteRoomTypes.id, row.id))
+    const name = nameOf.get(ask.roomTypeId)
+    changes.push({
+      before: { roomType: name, description: row.description },
+      after: { roomType: name, description: ask.description },
+    })
+  }
+  return changes
+}
+
+async function roomTypeRow(tx: Tx, access: Access, propertyId: string, roomTypeId: string) {
+  await tx
+    .insert(bookingSiteRoomTypes)
+    .values({ organizationId: access.organizationId, propertyId, roomTypeId })
+    .onConflictDoNothing({ target: bookingSiteRoomTypes.roomTypeId })
+  const [row] = await tx
+    .select()
+    .from(bookingSiteRoomTypes)
+    .where(
+      and(
+        eq(bookingSiteRoomTypes.roomTypeId, roomTypeId),
+        eq(bookingSiteRoomTypes.organizationId, access.organizationId),
+        eq(bookingSiteRoomTypes.propertyId, propertyId),
+      ),
+    )
+    .for('update')
+  if (!row) throw notFound('that room type')
+  return row
+}
+
+export async function setPlanOnSite(
+  db: Database,
+  access: Access,
+  input: SetPlanOnSiteInput,
+): Promise<BookingSiteSettings> {
+  requireSiteSettings(access)
+  const ask = setPlanOnSiteInputSchema.parse(input)
+  return db.transaction(async (tx) => {
+    const hotel = await hotelOf(tx, access, ask.propertyId, tx)
+    const [plan] = await tx
+      .select()
+      .from(ratePlans)
+      .where(
+        and(
+          eq(ratePlans.id, ask.ratePlanId),
+          eq(ratePlans.organizationId, access.organizationId),
+          eq(ratePlans.propertyId, hotel.id),
+          isNull(ratePlans.archivedAt),
+        ),
+      )
+      .for('update')
+    if (!plan) throw notFound('that rate plan')
+    if (ask.on && plan.bookableBy === 'corporate_only') {
+      throw new ORPCError('BAD_REQUEST', {
+        message: `${plan.name} is for corporate accounts, so it never sells on the booking site.`,
+      })
+    }
+    if (plan.onBookingSite !== ask.on) {
+      // Not a price or terms change: the plan's version stays (quotes made on it stay good).
+      await tx
+        .update(ratePlans)
+        .set({ onBookingSite: ask.on, updatedAt: new Date() })
+        .where(eq(ratePlans.id, plan.id))
+      await recordAudit(tx, access, {
+        action: 'rate_plan.booking_site_changed',
+        entityType: 'rate_plan',
+        entityId: plan.id,
+        propertyId: hotel.id,
+        businessDate: hotel.businessDate,
+        before: { plan: plan.name, onBookingSite: plan.onBookingSite },
+        after: { plan: plan.name, onBookingSite: ask.on },
+      })
+    }
+    return readSettings(tx, access, hotel)
+  })
+}
+
+const EXTENSIONS = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' } as const
+
+const wrongFile = () =>
+  new ORPCError('BAD_REQUEST', {
+    message: 'Use a JPEG, PNG or WebP photo up to 5 MB.',
+    data: { code: 'PHOTO_INVALID' },
+  })
+
+// A photo, already resized by the browser, checked by its own bytes (never its name or declared
+// type), stored under a random name and set on the cover or a room type. Old files stay: a page
+// open on a phone keeps showing what it loaded.
+export async function setSitePhoto(
+  deps: Deps,
+  access: Access,
+  input: SitePhotoInput,
+): Promise<BookingSiteSettings> {
+  requireSiteSettings(access)
+  const ask = sitePhotoInputSchema.parse(input)
+  const storage = deps.storage
+  if (!storage) throw storageOff()
+  const bytes = Uint8Array.from(Buffer.from(ask.data, 'base64'))
+  if (bytes.byteLength === 0 || bytes.byteLength > SITE_PHOTO_MAX_BYTES) throw wrongFile()
+  const image = inspectImage(bytes)
+  if (!image) throw wrongFile()
+  const hotel = await hotelOf(deps.db, access, ask.propertyId)
+  const name = `${randomBytes(12).toString('base64url')}.${EXTENSIONS[image.type]}`
+  const storageKey = `booking-site/${access.organizationId}/${hotel.id}/${name}`
+  // Written before the transaction: storage is outside the database, and an unused file is harmless.
+  await storage.put(storageKey, bytes, image.type)
+  return deps.db.transaction(async (tx) => {
+    const locked = await hotelOf(tx, access, hotel.id, tx)
+    await tx.insert(bookingSitePhotos).values({
+      organizationId: access.organizationId,
+      propertyId: hotel.id,
+      name,
+      storageKey,
+      contentType: image.type,
+    })
+    const event = await placePhoto(tx, access, locked, ask.roomTypeId, name)
+    await recordAuditMany(tx, access, [event])
+    return readSettings(tx, access, locked)
+  })
+}
+
+export async function removeSitePhoto(
+  db: Database,
+  access: Access,
+  input: { propertyId: string; roomTypeId?: string | undefined },
+): Promise<BookingSiteSettings> {
+  requireSiteSettings(access)
+  return db.transaction(async (tx) => {
+    const hotel = await hotelOf(tx, access, input.propertyId, tx)
+    const event = await placePhoto(tx, access, hotel, input.roomTypeId, null)
+    if (JSON.stringify(event.before) !== JSON.stringify(event.after)) {
+      await recordAuditMany(tx, access, [event])
+    }
+    return readSettings(tx, access, hotel)
+  })
+}
+
+async function placePhoto(
+  tx: Tx,
+  access: Access,
+  hotel: HotelRow,
+  roomTypeId: string | undefined,
+  name: string | null,
+): Promise<AuditEvent> {
+  const at = { propertyId: hotel.id, businessDate: hotel.businessDate }
+  if (!roomTypeId) {
+    const site = await ensureSite(tx, access, hotel)
+    await tx
+      .update(bookingSites)
+      .set({ coverPhoto: name, updatedAt: new Date() })
+      .where(eq(bookingSites.id, site.id))
+    return {
+      action: 'booking_site.photo_changed',
+      entityType: 'booking_site',
+      entityId: site.id,
+      ...at,
+      before: { photo: 'cover', name: site.coverPhoto },
+      after: { photo: 'cover', name },
+    }
+  }
+  const [type] = await tx
+    .select({ id: roomTypes.id, name: roomTypes.name })
+    .from(roomTypes)
+    .where(
+      and(
+        eq(roomTypes.id, roomTypeId),
+        eq(roomTypes.organizationId, access.organizationId),
+        eq(roomTypes.propertyId, hotel.id),
+        isNull(roomTypes.archivedAt),
+      ),
+    )
+  if (!type) throw notFound('that room type')
+  const row = await roomTypeRow(tx, access, hotel.id, type.id)
+  await tx
+    .update(bookingSiteRoomTypes)
+    .set({ photo: name, updatedAt: sql`now()` })
+    .where(eq(bookingSiteRoomTypes.id, row.id))
+  return {
+    action: 'booking_site.photo_changed',
+    entityType: 'booking_site',
+    entityId: row.id,
+    ...at,
+    before: { photo: type.name, name: row.photo },
+    after: { photo: type.name, name },
+  }
+}

@@ -1,6 +1,6 @@
 # Booking site (direct booking per hotel)
 
-- **Status:** draft
+- **Status:** built (Stage 4 brick 1)
 - **Stage:** 4 (brick 1 of `stage-4-plan.md`)
 - **Module:** Booking Engine & Channel Manager
 - **Walkthroughs:** new `docs/journeys/direct-booking.md` (a guest books Kora Victoria Island on a phone; Chiamaka sees it on the tape chart)

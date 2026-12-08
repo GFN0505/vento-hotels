@@ -1,0 +1,285 @@
+// The booking site (Stage 4 brick 1, spec: docs/specs/stage-4-booking-site.md): one public page per
+// hotel at /book/<slug> where a guest picks dates, sees what is free at the all-in price and books,
+// paying at the hotel. The settings are on Rates & channels › Booking site. Amounts leave the server
+// as decimal strings with their ₦ words made there, so the guest's page needs no money library.
+import { z } from 'zod'
+import { calendarDateSchema } from './dates.ts'
+import { emailField, phoneField } from './guests.ts'
+import { idSchema } from './ids.ts'
+
+// Lowercase letters, digits and hyphens, 3–60, starting and ending with a letter or digit.
+export const BOOKING_SITE_SLUG = /^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$/
+// Words the site's own pages use, so no hotel can take them.
+export const RESERVED_SITE_SLUGS = ['manage', 'photos', 'api', 'assets'] as const
+// The manage link's token: 12 random bytes as base64url, 16 characters. Never the reservation id.
+export const MANAGE_TOKEN = /^[A-Za-z0-9_-]{16}$/
+// A photo's public name: 16 random characters and its extension, never an id.
+export const SITE_PHOTO_NAME = /^[A-Za-z0-9_-]{16}\.(jpg|png|webp)$/
+
+export const SITE_MAX_ROOMS = 4
+export const SITE_MAX_NIGHTS = 30
+export const SITE_MAX_DAYS_AHEAD = 365
+export const SITE_NOTE_MAX = 300
+export const SITE_DESCRIPTION_MAX = 160
+export const SITE_CANCELLATION_MAX = 300
+export const SITE_PHOTO_MAX_BYTES = 5 * 1024 * 1024
+export const SITE_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const
+
+export const bookingSitePath = (slug: string) => `/book/${slug}`
+export const manageBookingPath = (token: string) => `/book/manage/${token}`
+
+export const siteSlugSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(3, 'Use 3 characters or more')
+  .max(60, 'Use 60 characters or fewer')
+  .regex(BOOKING_SITE_SLUG, 'Use lowercase letters, digits and hyphens')
+  .refine((slug) => !(RESERVED_SITE_SLUGS as readonly string[]).includes(slug), {
+    message: 'That link is taken. Try another.',
+  })
+
+// --- Settings (staff) -----------------------------------------------------------------------------
+
+export const bookingSiteSettingsSchema = z.object({
+  propertyId: idSchema,
+  hotelName: z.string(),
+  on: z.boolean(),
+  slug: z.string(),
+  cancellationText: z.string(),
+  phone: z.string().nullable(),
+  whatsapp: z.string().nullable(),
+  // From the hotel's own settings, shown here; changed in Settings › Hotels.
+  checkInTime: z.string(),
+  checkOutTime: z.string(),
+  coverPhotoUrl: z.string().nullable(),
+  roomTypes: z.array(
+    z.object({
+      roomTypeId: idSchema,
+      name: z.string(),
+      description: z.string(),
+      photoUrl: z.string().nullable(),
+    }),
+  ),
+  plans: z.array(
+    z.object({
+      ratePlanId: idSchema,
+      name: z.string(),
+      code: z.string(),
+      corporateOnly: z.boolean(),
+      onSite: z.boolean(),
+    }),
+  ),
+})
+export type BookingSiteSettings = z.infer<typeof bookingSiteSettingsSchema>
+
+export const bookingSiteInputSchema = z.object({ propertyId: idSchema })
+
+export const saveBookingSiteInputSchema = z
+  .object({
+    propertyId: idSchema,
+    on: z.boolean(),
+    slug: siteSlugSchema,
+    cancellationText: z
+      .string()
+      .trim()
+      .max(SITE_CANCELLATION_MAX, `Use ${SITE_CANCELLATION_MAX} characters or fewer`),
+    phone: phoneField.optional(),
+    whatsapp: phoneField.optional(),
+    roomTypes: z
+      .array(
+        z.object({
+          roomTypeId: idSchema,
+          description: z
+            .string()
+            .trim()
+            .max(SITE_DESCRIPTION_MAX, `Use ${SITE_DESCRIPTION_MAX} characters or fewer`),
+        }),
+      )
+      .max(100),
+  })
+  // Guests are told to call when nothing is free, so a site that's on needs the hotel's phone.
+  .refine((site) => !site.on || Boolean(site.phone), {
+    message: 'Add the phone number guests can call',
+    path: ['phone'],
+  })
+export type SaveBookingSiteInput = z.input<typeof saveBookingSiteInputSchema>
+export type SaveBookingSite = z.output<typeof saveBookingSiteInputSchema>
+
+export const setPlanOnSiteInputSchema = z.object({
+  propertyId: idSchema,
+  ratePlanId: idSchema,
+  on: z.boolean(),
+})
+export type SetPlanOnSiteInput = z.infer<typeof setPlanOnSiteInputSchema>
+
+// A photo, resized in the browser first (phones never download a 12 MB original). No room type: the
+// cover photo.
+export const sitePhotoInputSchema = z.object({
+  propertyId: idSchema,
+  roomTypeId: idSchema.optional(),
+  contentType: z.enum(SITE_PHOTO_TYPES),
+  // Base64, at most 5 MB decoded.
+  data: z.string().max(Math.ceil((SITE_PHOTO_MAX_BYTES * 4) / 3) + 4, 'That photo is over 5 MB.'),
+})
+export type SitePhotoInput = z.infer<typeof sitePhotoInputSchema>
+
+export const removeSitePhotoInputSchema = z.object({
+  propertyId: idSchema,
+  roomTypeId: idSchema.optional(),
+})
+
+// --- The public site ------------------------------------------------------------------------------
+
+export const siteHotelSchema = z.object({
+  name: z.string(),
+  address: z.string().nullable(),
+  phone: z.string().nullable(),
+  whatsapp: z.string().nullable(),
+  checkInTime: z.string(),
+  checkOutTime: z.string(),
+  cancellationText: z.string(),
+  coverPhoto: z.string().nullable(),
+  // The first arrival the site takes (the later of the business date and today at the hotel) and
+  // the last.
+  firstArrival: calendarDateSchema,
+  lastArrival: calendarDateSchema,
+})
+export type SiteHotel = z.infer<typeof siteHotelSchema>
+
+// Guests per room: every room booked takes this party.
+const party = {
+  adults: z.coerce.number().int().min(1, 'At least 1 adult').max(10),
+  children: z.coerce.number().int().min(0).max(10).default(0),
+}
+
+export const siteSearchSchema = z.object({
+  arrival: calendarDateSchema,
+  departure: calendarDateSchema,
+  ...party,
+})
+export type SiteSearch = z.infer<typeof siteSearchSchema>
+
+export const sitePlanSchema = z.object({
+  ratePlanId: idSchema,
+  name: z.string(),
+  // "Breakfast included", or null for room only.
+  meals: z.string().nullable(),
+  // All-in for one room for the stay, and for 1 to 4 rooms (as many as are left).
+  total: z.string(),
+  totalText: z.string(),
+  byRooms: z.array(z.object({ rooms: z.number().int(), total: z.string(), totalText: z.string() })),
+  // "Free cancellation until Tue 1 Dec, 14:00" or "Non-refundable".
+  cancellation: z.string(),
+  // Null when bookable; else why not ("Minimum 2 nights", "No arrivals on this date").
+  blocked: z.string().nullable(),
+})
+export type SitePlan = z.infer<typeof sitePlanSchema>
+
+export const siteRoomTypeSchema = z.object({
+  roomTypeId: idSchema,
+  name: z.string(),
+  description: z.string(),
+  photo: z.string().nullable(),
+  sleeps: z.string(),
+  // The fewest rooms left on any night of the stay (never counting the overbooking limit).
+  left: z.number().int(),
+  // Why it can't be booked: sold out on a night, or the party doesn't fit.
+  unavailable: z.enum(['sold_out', 'too_many_guests']).nullable(),
+  soldOutOn: calendarDateSchema.nullable(),
+  plans: z.array(sitePlanSchema),
+})
+export type SiteRoomType = z.infer<typeof siteRoomTypeSchema>
+
+export const siteRoomsSchema = z.object({
+  search: siteSearchSchema,
+  nights: z.number().int(),
+  roomTypes: z.array(siteRoomTypeSchema),
+})
+export type SiteRooms = z.infer<typeof siteRoomsSchema>
+
+// "Tue 1 Dec" for a calendar date (the server writes every date the guest's page shows).
+export function siteDayWords(date: string): string {
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number]
+  const at = new Date(Date.UTC(y, m - 1, d))
+  const day = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][at.getUTCDay()]
+  const month = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ][m - 1]
+  return `${day} ${d} ${month}`
+}
+
+// "14:30", optional.
+const arrivalTime = z
+  .string()
+  .trim()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time like 15:00')
+  .or(z.literal(''))
+  .optional()
+
+export const siteConfirmInputSchema = z.object({
+  // Made when the details form opened: a double tap or a retry returns the same booking.
+  idempotencyKey: z.uuidv7(),
+  roomTypeId: idSchema,
+  ratePlanId: idSchema,
+  arrival: calendarDateSchema,
+  departure: calendarDateSchema,
+  ...party,
+  rooms: z.coerce.number().int().min(1).max(SITE_MAX_ROOMS).default(1),
+  firstName: z.string().trim().min(1, 'Enter your first name').max(60),
+  lastName: z.string().trim().min(1, 'Enter your last name').max(60),
+  phone: phoneField.refine((value) => Boolean(value), 'Enter your phone number'),
+  email: emailField.optional(),
+  arrivalTime,
+  note: z.string().trim().max(SITE_NOTE_MAX, `Use ${SITE_NOTE_MAX} characters or fewer`).optional(),
+  // The honeypot: hidden from people, filled in by bots. Anything here and nothing is booked.
+  website: z.string().max(200).optional(),
+})
+export type SiteConfirmInput = z.input<typeof siteConfirmInputSchema>
+
+export const siteBookingSchema = z.object({
+  number: z.string(),
+  manageToken: z.string(),
+  status: z.enum(['tentative', 'confirmed', 'checked_in', 'checked_out', 'cancelled', 'no_show']),
+  firstName: z.string(),
+  hotel: siteHotelSchema.pick({
+    name: true,
+    address: true,
+    phone: true,
+    whatsapp: true,
+    checkInTime: true,
+  }),
+  arrival: calendarDateSchema,
+  departure: calendarDateSchema,
+  nights: z.number().int(),
+  rooms: z.number().int(),
+  adults: z.number().int(),
+  children: z.number().int(),
+  roomTypeName: z.string(),
+  planName: z.string(),
+  total: z.string(),
+  totalText: z.string(),
+  cancellation: z.string(),
+  // Cancel online: only while the plan's policy charges nothing.
+  canCancel: z.boolean(),
+})
+export type SiteBooking = z.infer<typeof siteBookingSchema>
+
+export const SITE_OFF = "This hotel isn't taking online bookings right now."
+export const SITE_SOLD_OUT = 'Someone just booked the last room. Pick another room or other dates.'
+export const SITE_PRIVACY =
+  'We use your details only for this booking. See how we handle your data.'
+export const SITE_PRIVACY_TEXT =
+  'The hotel uses your name, phone and email only to hold and manage this booking and to contact you about it, under the Nigeria Data Protection Act 2023. They are kept with your booking, never sold or shared for marketing, and you can ask the hotel to see or correct them.'
+export const SITE_CANCEL_REASON = 'Cancelled by the guest online'

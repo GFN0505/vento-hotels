@@ -203,7 +203,8 @@ export async function postWaitingPenalties(db: Database): Promise<number> {
         if (still?.status !== 'to_charge') return
         const who = {
           organizationId: row.organizationId,
-          memberId: row.byMemberId,
+          // Null only for the booking site's cancels, which never record a penalty.
+          memberId: row.byMemberId ?? '',
           userName: row.byName,
           deviceId: null,
         }

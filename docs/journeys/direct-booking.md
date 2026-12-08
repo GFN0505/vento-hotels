@@ -1,0 +1,44 @@
+# Direct booking
+
+## Who, goal, device, stage
+- **Who:** Ada Okafor, a guest in Lagos booking Kora Victoria Island for an anniversary. Staff: Tunde Bello (GM, sets up the site), Chiamaka Eze (front desk, morning).
+- **Goal:** for Ada, book two nights in under a minute from the hotel's Instagram link, paying at the hotel. For the hotel, a booking that can't break the inventory or a rate's restrictions and that the desk sees at once.
+- **Device:** Ada's Android phone on mobile data (Chrome). Tunde and Chiamaka use the front desk PC.
+- **Stage:** 4, brick 1 (pay at the hotel). Paying on the site comes with brick 2, and the confirmation message by WhatsApp, SMS or email with brick 3.
+- **Screens:** 9 (booking engine: `BookingDesktop`, `BookingRooms`, `BookingCheckout`, `BookingDone`), Rates & channels › Booking site (pattern), the manage page, tape chart, notifications.
+- **Demo seed:** both Victoria Island (`/book/kora-victoria-island`) and Ikeja (`/book/kora-ikeja`) are on, with photos and texts; Best available and Bed & breakfast are on the site; Ada Okafor's booking from the site is already there, and the seed prints her manage link.
+
+## The walkthrough
+
+1. **Tunde turns the site on.**
+   - *Does:* **Rates & channels › Booking site**. Ticks **Take bookings on the site**, keeps the link `/book/kora-victoria-island`, adds the phone guests can call (+234 803 456 7890) and WhatsApp, writes the cancellation words, adds a cover photo and, for Deluxe King, a photo and "32 m² · king bed · city view · rain shower. Our most booked room." Leaves Best available and Bed & breakfast on, turns Non-refundable off. **Save changes**, then **Copy link** for Instagram.
+   - *Sees:* "Taking bookings" beside the title; Acme Energy's plan is greyed "Corporate only".
+   - *Behind the scenes:* `booking_site.settings_changed`, `booking_site.photo_changed` and `rate_plan.booking_site_changed` audit events. Photos are resized on the PC before they upload and get random public names. Changing the link later asks first: the old one stops working.
+
+2. **Ada picks dates (her phone).**
+   - *Does:* opens the link, picks check-in and check-out, 2 adults, **See rooms**.
+   - *Sees:* the hotel's name over its cover photo, check-in and check-out times, then each room type with its photo and text, "Only 2 left" when 3 or fewer, and each plan's total for the stay with VAT and taxes included ("₦300,000 for 2 nights") and its cancellation in one line ("Free cancellation until Tue 1 Dec, 14:00"). A type with no rooms left says "Sold out for these dates". On a night with a minimum stay, Best available says "Minimum 3 nights" instead of a Book button.
+   - *Behind the scenes:* rooms left come from the same `room_type_inventory` as the desk, never counting the overbooking limit; prices from the same quote service as New reservation.
+
+3. **Ada books.**
+   - *Does:* **Book** on Deluxe King · Best available, enters her name and phone (+234 is filled in), her email, arrival around 15:00 and a note ("Celebrating an anniversary. A quiet room, please."), **Confirm booking · Pay at the hotel**.
+   - *Sees:* "You're booked, Ada", the booking number, dates, room, total, "Pay at the hotel on arrival", the hotel's address, phone and WhatsApp, and **Manage booking**.
+   - *Behind the scenes:* one transaction through the desk's booking service, inventory rows locked in the standard order, rooms left and restrictions checked again, the price quoted again. The reservation is `confirmed`, source `booking_engine`, channel "Booking site", no deposit; Ada is matched by phone or email, or added as a new guest. A double tap returns the same booking. If someone took the last room meanwhile: "Someone just booked the last room. Pick another room or other dates." and the rooms show again.
+
+4. **Chiamaka sees it.**
+   - *Sees:* the bell: "New booking on the site · Ada Okafor", "2 nights from Thu 3 Dec · VI-2612-0012 · Kora Victoria Island", which opens the booking. On the tape chart it's in the Unassigned lane for Deluxe King; Arrivals lists it on the day with the note.
+   - *Behind the scenes:* `reservation.created` with actor "Booking site", no person or device, and a hash of Ada's network address.
+
+5. **Ada changes her mind.**
+   - *Does:* opens her manage link, **Cancel booking**, then **Cancel booking** again to confirm.
+   - *Sees:* "Booking cancelled. Nothing to pay." After the free cancellation time the button is gone: "Call the hotel to change or cancel on +234 803 456 7890."
+   - *Behind the scenes:* the desk's cancel service with reason "Cancelled by the guest online"; the nights are released at once.
+
+## Edge cases
+- Site switched off, the group's booking engine switched off, or an unknown link: "This hotel isn't taking online bookings right now." and nothing else about the hotel. A manage link still works.
+- Dates before the business date, more than 30 nights, or more than a year ahead: the dates step says which.
+- No connection: "Couldn't load. Check your connection and try again." with Try again; the staff app's service worker never answers for `/book/`.
+
+## Becomes tests
+- `apps/api/src/booking-site/booking-site.test.ts`: settings and permissions (scoped to the hotel), corporate-only plans, rooms and restrictions, confirm, idempotency, the honeypot, no overbooking, the site and the desk racing for the last room, manage and cancel, rate limits.
+- `apps/web/e2e/booking-site.spec.ts`: steps 1–5 on desktop and phone; `accessibility.spec.ts` covers the settings and every guest page, light and dark.

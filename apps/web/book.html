@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en-NG">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="data:," />
+    <title>Book a room</title>
+    <script>
+      // The booking site (Stage 4 brick 1): its own small page, not the Vento app. Dark when the
+      // phone is dark, decided before the first paint. The hotel starts downloading here, while the
+      // page's own script is still on its way.
+      ;(() => {
+        const dark = window.matchMedia('(prefers-color-scheme: dark)')
+        const apply = () => document.documentElement.classList.toggle('dark', dark.matches)
+        apply()
+        dark.addEventListener('change', apply)
+        const [, , first = '', second = ''] = window.location.pathname.split('/')
+        const path =
+          first === 'manage'
+            ? `manage/${encodeURIComponent(second)}`
+            : encodeURIComponent(first)
+        window.__booking = fetch(`/api/book/${path}`).catch(() => null)
+      })()
+    </script>
+  </head>
+  <body>
+    <main id="book" aria-busy="true" class="mx-auto flex min-h-dvh max-w-[720px] flex-col pb-16">
+      <div role="status" aria-label="Loading" class="flex flex-col gap-3 px-4 pt-6">
+        <span class="h-44 w-full animate-pulse rounded-lg bg-border"></span>
+        <span class="h-8 w-64 max-w-full animate-pulse rounded-full bg-border-strong"></span>
+        <span class="h-40 w-full animate-pulse rounded-lg bg-border"></span>
+      </div>
+    </main>
+    <script type="module" src="/src/booking-site/main.ts"></script>
+  </body>
+</html>

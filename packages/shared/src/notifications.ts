@@ -19,6 +19,8 @@ export const NOTIFICATION_KINDS = [
   'room_check_late',
   // Brick 9 (quick turns and notes): the owner (or anyone) asked the hotel's GM about an exception.
   'exception_asked',
+  // Stage 4 brick 1 (booking site): a guest booked on the hotel's own site.
+  'site_booking_received',
 ] as const
 export const notificationKindSchema = z.enum(NOTIFICATION_KINDS)
 export type NotificationKind = z.infer<typeof notificationKindSchema>
@@ -82,6 +84,14 @@ export const notificationSubjectSchema = z.discriminatedUnion('kind', [
     // The note's first line.
     note: z.string(),
   }),
+  z.object({
+    kind: z.literal('site_booking_received'),
+    reservationId: idSchema,
+    number: z.string(),
+    guestName: z.string(),
+    arrival: calendarDateSchema,
+    nights: z.number().int(),
+  }),
 ])
 export type NotificationSubject = z.infer<typeof notificationSubjectSchema>
 
@@ -138,6 +148,12 @@ export const NOTIFICATION_RULES: Record<NotificationKind, NotificationRule> = {
     audience: { named: 'The GM a note asks (never the staff named on the exception)' },
     needsAction: true,
     tone: 'pri',
+  },
+  site_booking_received: {
+    label: 'New booking on the site',
+    audience: { roles: ['front_desk', 'general_manager'] },
+    needsAction: false,
+    tone: 'em',
   },
 }
 

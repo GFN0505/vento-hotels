@@ -26,6 +26,7 @@ All walkthroughs describe the same day, 25 Nov 2026, at Kora Victoria Island, so
 | [Room attendant's shift](room-attendant-shift.md) | Room attendant and supervisor | Stage 2 | Stage 2 |
 | [Dinner service with a power cut](waiter-dinner-service.md) | Waiter, cashier, F&B manager | Stage 3 | Stage 3 |
 | [A guest's stay](guest-stay.md) | Guest (booking engine and guest app) | Stage 4 | Stage 4 |
+| [Direct booking](direct-booking.md) | Guest on a phone, GM, front desk | Stage 4 | Stage 4 (payment in brick 2, messages in brick 3) |
 
 A journey's e2e test grows with the stages: steps that need a later stage are skipped (`test.fixme`) until that stage lands.
 

@@ -32,8 +32,9 @@ function auditRow(access: Actor, event: AuditEvent) {
   return {
     ...(event.id ? { id: event.id } : {}),
     organizationId: access.organizationId,
-    actorUserId: access.userId,
-    actorMemberId: access.memberId,
+    // Empty for the booking site (Stage 4 brick 1): no person acted, "Booking site" by name.
+    actorUserId: access.userId || null,
+    actorMemberId: access.memberId || null,
     actorName: access.userName,
     action: event.action,
     entityType: event.entityType,

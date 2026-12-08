@@ -1,0 +1,146 @@
+// The booking site's public API (Stage 4 brick 1), no session: the slug or the manage token is the
+// only key. JSON in and out, never indexed, never cached except the photos (their names are random
+// and never reused, so they're kept a year). Limited per network address as Caddy reports it.
+
+import { SITE_PHOTO_MAX_BYTES, SITE_PHOTO_NAME } from '@vento/shared'
+import { eq } from 'drizzle-orm'
+import { type Context, Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
+import type { Database } from '../db/client.ts'
+import { bookingSitePhotos } from '../db/schema/booking-site.ts'
+import { reportError } from '../observability/errors.ts'
+import type { StorageProvider } from '../providers/storage.ts'
+import { clientAddress, type RateLimiter } from '../rate-limit.ts'
+import { loadSite, siteHotelView } from './access.ts'
+import { confirmSiteBooking } from './confirm.ts'
+import { SiteProblem, siteOff } from './errors.ts'
+import { cancelSiteBooking, readSiteBooking } from './manage.ts'
+import { siteRooms } from './rooms.ts'
+
+type Deps = {
+  db: Database
+  limiter: RateLimiter
+  storage?: StorageProvider | undefined
+  allFeatures?: boolean | undefined
+}
+
+const QUIET = { 'x-robots-tag': 'noindex', 'cache-control': 'no-store' }
+
+// Reads: a hotel's whole lobby can share one Wi-Fi address. Confirm and cancel: a few a minute.
+const LIMITS = { read: [120, 60], write: [10, 600] } as const
+
+function limited(deps: Deps, c: Context, kind: keyof typeof LIMITS): Response | null {
+  const [max, seconds] = LIMITS[kind]
+  try {
+    deps.limiter.take(`book-${kind}:${clientAddress(c.req.raw.headers)}`, max, seconds)
+    return null
+  } catch {
+    return Response.json(
+      { message: 'Too many tries. Wait a minute, then try again.', code: 'RATE_LIMITED' },
+      { status: 429, headers: { ...QUIET, 'retry-after': String(seconds) } },
+    )
+  }
+}
+
+async function answer(work: () => Promise<unknown>): Promise<Response> {
+  try {
+    return Response.json(await work(), { headers: QUIET })
+  } catch (error) {
+    if (error instanceof SiteProblem) {
+      return Response.json(
+        { message: error.message, code: error.code },
+        { status: error.status, headers: QUIET },
+      )
+    }
+    reportError(error, 'booking-site')
+    return Response.json(
+      { message: 'Something went wrong on our side. Try again in a moment.', code: 'FAILED' },
+      { status: 500, headers: QUIET },
+    )
+  }
+}
+
+async function readBody(c: Context): Promise<unknown> {
+  try {
+    return await c.req.json()
+  } catch {
+    return null
+  }
+}
+
+export function bookingSiteRoutes(deps: Deps) {
+  const app = new Hono()
+  const options = { allFeatures: deps.allFeatures ?? false }
+  const site = async (slug: string) => {
+    const loaded = await loadSite(deps.db, slug, options)
+    if (!loaded) throw siteOff()
+    return loaded
+  }
+  app.use(
+    '*',
+    bodyLimit({ maxSize: 16 * 1024, onError: (c) => c.json({ message: 'Too large' }, 413) }),
+  )
+
+  // Photos first: their names never collide with a slug or a token's route.
+  app.get('/photos/:name', async (c) => {
+    const name = c.req.param('name')
+    const missing = () => new Response(null, { status: 404, headers: QUIET })
+    if (!SITE_PHOTO_NAME.test(name) || !deps.storage) return missing()
+    const [photo] = await deps.db
+      .select({
+        storageKey: bookingSitePhotos.storageKey,
+        contentType: bookingSitePhotos.contentType,
+      })
+      .from(bookingSitePhotos)
+      .where(eq(bookingSitePhotos.name, name))
+    if (!photo) return missing()
+    const stored = await deps.storage.read(photo.storageKey, SITE_PHOTO_MAX_BYTES)
+    if (stored.status !== 'found') return missing()
+    return new Response(stored.bytes, {
+      headers: {
+        'content-type': photo.contentType,
+        'cache-control': 'public, max-age=31536000, immutable',
+        'x-content-type-options': 'nosniff',
+      },
+    })
+  })
+
+  app.get(
+    '/manage/:token',
+    (c) =>
+      limited(deps, c, 'read') ??
+      answer(() => readSiteBooking(deps.db, { token: c.req.param('token') }, options)),
+  )
+  app.post(
+    '/manage/:token/cancel',
+    (c) =>
+      limited(deps, c, 'write') ??
+      answer(() => cancelSiteBooking(deps.db, c.req.param('token'), options)),
+  )
+  app.get(
+    '/:slug',
+    (c) =>
+      limited(deps, c, 'read') ??
+      answer(async () => siteHotelView(await site(c.req.param('slug')))),
+  )
+  app.get(
+    '/:slug/rooms',
+    (c) =>
+      limited(deps, c, 'read') ??
+      answer(async () => siteRooms(deps.db, await site(c.req.param('slug')), c.req.query())),
+  )
+  app.post('/:slug/confirm', async (c) => {
+    const refused = limited(deps, c, 'write')
+    if (refused) return refused
+    const body = await readBody(c)
+    return answer(async () =>
+      confirmSiteBooking(
+        deps.db,
+        await site(c.req.param('slug')),
+        body,
+        clientAddress(c.req.raw.headers),
+      ),
+    )
+  })
+  return app
+}

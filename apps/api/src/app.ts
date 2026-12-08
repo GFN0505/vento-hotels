@@ -4,6 +4,7 @@ import { RPCHandler } from '@orpc/server/fetch'
 import { ResponseHeadersPlugin } from '@orpc/server/plugins'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
+import { bookingSiteRoutes } from './booking-site/http.ts'
 import { invoiceResponse, statementResponse } from './documents/city-ledger-links.ts'
 import { registrationCardResponse } from './documents/service.ts'
 import { paystackWebhook } from './integrations/paystack/webhook.ts'
@@ -60,6 +61,9 @@ export function createApp(deps: AppDeps) {
     guestMenuResponse(deps, c.req.param('slug'), c.req.raw.headers),
   )
 
+  // The booking site (Stage 4 brick 1): no session, the slug or the manage token is the only key.
+  app.route('/api/book', bookingSiteRoutes(deps))
+
   // Paystack's events (brick 11b): no session, the raw body, the URL's token picks the connection.
   app.post(
     '/webhooks/paystack/:token',
@@ -79,6 +83,8 @@ export function createApp(deps: AppDeps) {
     '/rpc/registrations/uploadIdDocument',
     '/rpc/imports/statement/create',
     '/rpc/imports/statement/mapping',
+    // The booking site's photos (Stage 4 brick 1), resized in the browser first.
+    '/rpc/bookingSite/setPhoto',
   ])
   for (const path of UPLOADS) {
     app.use(

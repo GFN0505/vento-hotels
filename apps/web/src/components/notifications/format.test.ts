@@ -44,6 +44,14 @@ const SUBJECTS: Record<(typeof NOTIFICATION_KINDS)[number], NotificationSubject>
     byName: 'Adaeze Okafor',
     note: "Tunde, please confirm the 304 guest's ID matches the registration card. Thanks.",
   },
+  site_booking_received: {
+    kind: 'site_booking_received',
+    reservationId: '0193a6f0-0000-7000-8000-000000000401',
+    number: 'VI-2612-0071',
+    guestName: 'Ada Okafor',
+    arrival: '2026-12-02',
+    nights: 2,
+  },
 }
 
 describe('notification words', () => {
