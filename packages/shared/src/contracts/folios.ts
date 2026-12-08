@@ -113,7 +113,8 @@ export const paymentViewSchema = z.object({
   // "Bank transfer to guest": the guest's bank and account's last 4.
   guestAccount: z.string().nullable(),
   shiftNumber: z.number().int().nullable(),
-  byMemberId: idSchema,
+  // Null for a payment on the booking site (Stage 4 brick 2): no person, "Booking site" by name.
+  byMemberId: idSchema.nullable(),
   byName: z.string(),
   at,
   businessDate: calendarDateSchema,
@@ -244,7 +245,7 @@ export const folioSummarySchema = z.object({
       amount,
       reference: z.string().nullable(),
       byName: z.string(),
-      byMemberId: idSchema,
+      byMemberId: idSchema.nullable(),
       businessDate: calendarDateSchema,
     }),
   ),

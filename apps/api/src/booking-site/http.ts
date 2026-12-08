@@ -9,12 +9,20 @@ import { bodyLimit } from 'hono/body-limit'
 import type { Database } from '../db/client.ts'
 import { bookingSitePhotos } from '../db/schema/booking-site.ts'
 import { reportError } from '../observability/errors.ts'
+import type { PaymentSettings } from '../paystack/context.ts'
+import type { EmailProvider } from '../providers/email.ts'
 import type { StorageProvider } from '../providers/storage.ts'
 import { clientAddress, type RateLimiter } from '../rate-limit.ts'
 import { loadSite, siteHotelView } from './access.ts'
-import { confirmSiteBooking } from './confirm.ts'
+import { confirmSiteBooking, type SiteDeps } from './confirm.ts'
 import { SiteProblem, siteOff } from './errors.ts'
-import { cancelSiteBooking, readSiteBooking } from './manage.ts'
+import {
+  cancelSiteBooking,
+  checkSiteBooking,
+  demoPaySite,
+  readSiteBooking,
+  retrySitePayment,
+} from './manage.ts'
 import { siteRooms } from './rooms.ts'
 
 type Deps = {
@@ -22,6 +30,10 @@ type Deps = {
   limiter: RateLimiter
   storage?: StorageProvider | undefined
   allFeatures?: boolean | undefined
+  // Stage 4 brick 2: Paystack for the site's payments (the company's own connection).
+  email?: EmailProvider | undefined
+  webOrigin?: string | undefined
+  payments?: PaymentSettings | undefined
 }
 
 const QUIET = { 'x-robots-tag': 'noindex', 'cache-control': 'no-store' }
@@ -71,6 +83,19 @@ async function readBody(c: Context): Promise<unknown> {
 export function bookingSiteRoutes(deps: Deps) {
   const app = new Hono()
   const options = { allFeatures: deps.allFeatures ?? false }
+  const siteDeps: SiteDeps = {
+    db: deps.db,
+    paystack:
+      deps.payments && deps.email
+        ? {
+            db: deps.db,
+            email: deps.email,
+            webOrigin: deps.webOrigin ?? '',
+            payments: deps.payments,
+          }
+        : null,
+  }
+  const token = (c: Context) => c.req.param('token') ?? ''
   const site = async (slug: string) => {
     const loaded = await loadSite(deps.db, slug, options)
     if (!loaded) throw siteOff()
@@ -124,6 +149,20 @@ export function bookingSiteRoutes(deps: Deps) {
       limited(deps, c, 'write') ??
       answer(() => cancelSiteBooking(deps.db, c.req.param('token'), options)),
   )
+  // Paystack's callback page asks here (and polls while it waits): Verify, then the booking.
+  app.post(
+    '/manage/:token/check',
+    (c) => limited(deps, c, 'read') ?? answer(() => checkSiteBooking(siteDeps, token(c), options)),
+  )
+  app.post(
+    '/manage/:token/pay',
+    (c) => limited(deps, c, 'write') ?? answer(() => retrySitePayment(siteDeps, token(c), options)),
+  )
+  // Demo Paystack only (local servers): the booking's page plays Paystack's checkout.
+  app.post(
+    '/manage/:token/demo-pay',
+    (c) => limited(deps, c, 'write') ?? answer(() => demoPaySite(siteDeps, token(c), options)),
+  )
   app.get(
     '/:slug',
     (c) =>
@@ -134,7 +173,7 @@ export function bookingSiteRoutes(deps: Deps) {
     '/:slug/rooms',
     (c) =>
       limited(deps, c, 'read') ??
-      answer(async () => siteRooms(deps.db, await site(c.req.param('slug')), c.req.query())),
+      answer(async () => siteRooms(siteDeps, await site(c.req.param('slug')), c.req.query())),
   )
   app.post('/:slug/confirm', async (c) => {
     const refused = limited(deps, c, 'write')
@@ -142,7 +181,7 @@ export function bookingSiteRoutes(deps: Deps) {
     const body = await readBody(c)
     return answer(async () =>
       confirmSiteBooking(
-        deps.db,
+        siteDeps,
         await site(c.req.param('slug')),
         body,
         clientAddress(c.req.raw.headers),

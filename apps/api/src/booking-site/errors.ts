@@ -3,10 +3,10 @@
 import { SITE_OFF } from '@vento/shared'
 
 export class SiteProblem extends Error {
-  readonly status: 400 | 404 | 409 | 429
+  readonly status: 400 | 404 | 409 | 429 | 503
   readonly code: string
 
-  constructor(status: 400 | 404 | 409 | 429, code: string, message: string) {
+  constructor(status: 400 | 404 | 409 | 429 | 503, code: string, message: string) {
     super(message)
     this.status = status
     this.code = code

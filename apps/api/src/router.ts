@@ -290,6 +290,9 @@ export const router = base.router({
     setPlan: inOrganization.bookingSite.setPlan.handler(({ context, input }) =>
       bookingSite.setPlanOnSite(context.db, context.access, input),
     ),
+    setPayment: inOrganization.bookingSite.setPayment.handler(({ context, input }) =>
+      bookingSite.setSitePayment(context.db, context.access, input),
+    ),
     setPhoto: inOrganization.bookingSite.setPhoto.handler(({ context, input }) =>
       bookingSite.setSitePhoto(context, context.access, input),
     ),

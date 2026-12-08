@@ -10,13 +10,13 @@ import { folioLetterSchema, folioReasonSchema } from '../folios.ts'
 import { idSchema } from '../ids.ts'
 import { amountSchema } from '../money.ts'
 import {
+  deskRequestKindSchema,
   FEE_PAYERS,
   feePayerSchema,
   PAYMENT_REQUEST_KINDS,
   PAYMENT_REQUEST_STATUSES,
   PROVIDER_KINDS,
   PROVIDER_MODES,
-  paymentRequestKindSchema,
   secretKeySchema,
 } from '../paystack.ts'
 
@@ -172,7 +172,7 @@ export const createPaymentRequestSchema = z.object({
   id: z.uuidv7(),
   stayId: idSchema,
   letter: folioLetterSchema.default('A'),
-  kind: paymentRequestKindSchema,
+  kind: deskRequestKindSchema,
   applied: amountSchema,
 })
 export type CreatePaymentRequestInput = z.input<typeof createPaymentRequestSchema>

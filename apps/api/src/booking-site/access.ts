@@ -69,6 +69,9 @@ const hotelColumns = {
   timeZone: properties.timeZone,
   checkInTime: properties.checkInTime,
   checkOutTime: properties.checkOutTime,
+  // Stage 4 brick 2: the owning company's Paystack takes the site's payments.
+  entityId: properties.entityId,
+  liveSince: properties.liveSince,
 }
 
 export type LoadedSite = {
@@ -84,6 +87,8 @@ export type LoadedSite = {
     timeZone: string
     checkInTime: string
     checkOutTime: string
+    entityId: string
+    liveSince: string | null
   }
   access: Access
 }

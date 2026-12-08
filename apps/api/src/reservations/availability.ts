@@ -75,6 +75,7 @@ function planView(
     perNightIncl: toAmount(dec(totals.total).dividedBy(count)),
     varies: option.nights.some((line) => line.total !== first),
     totalIncl: totals.total,
+    firstNightIncl: taxes[0]?.gross ?? '0.00',
     breaks: option.breaks,
     negotiated: option.negotiated,
   }

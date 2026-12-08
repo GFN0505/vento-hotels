@@ -1,5 +1,5 @@
 {
-  "id": "1893dd7f-58d2-4f43-b936-f5deb4f9c6ae",
+  "id": "c2b5894b-4719-40b2-a6c4-e6f41bd9bdb0",
   "prevId": "4de70b41-8752-464c-a924-00a3e4345168",
   "version": "7",
   "dialect": "postgresql",
@@ -1480,6 +1480,27 @@
           "primaryKey": false,
           "notNull": false
         },
+        "payment": {
+          "name": "payment",
+          "type": "site_payment",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'hotel'"
+        },
+        "deposit_rule": {
+          "name": "deposit_rule",
+          "type": "site_deposit_rule",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "deposit_percent": {
+          "name": "deposit_percent",
+          "type": "numeric(5, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1566,6 +1587,10 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
+        "booking_sites_deposit": {
+          "name": "booking_sites_deposit",
+          "value": "(\"booking_sites\".\"payment\"::text = 'deposit') = (\"booking_sites\".\"deposit_rule\" is not null) and (\"booking_sites\".\"deposit_rule\"::text = 'percent') = (\"booking_sites\".\"deposit_percent\" is not null) and (\"booking_sites\".\"deposit_percent\" is null or \"booking_sites\".\"deposit_percent\" between 10 and 100)"
+        },
         "booking_sites_slug": {
           "name": "booking_sites_slug",
           "value": "\"booking_sites\".\"slug\" ~ '^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$'"
@@ -1625,6 +1650,32 @@
           "primaryKey": false,
           "notNull": true
         },
+        "pay_now": {
+          "name": "pay_now",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pay_kind": {
+          "name": "pay_kind",
+          "type": "site_payment",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payment_hold_until": {
+          "name": "payment_hold_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payment_status": {
+          "name": "payment_status",
+          "type": "site_payment_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1641,6 +1692,22 @@
         }
       },
       "indexes": {
+        "site_bookings_awaiting_index": {
+          "name": "site_bookings_awaiting_index",
+          "columns": [
+            {
+              "expression": "payment_hold_until",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"site_bookings\".\"payment_status\" = 'awaiting'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "site_bookings_reservation_unique": {
           "name": "site_bookings_reservation_unique",
           "columns": [
@@ -1720,6 +1787,10 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
+        "site_bookings_payment": {
+          "name": "site_bookings_payment",
+          "value": "(\"site_bookings\".\"payment_status\" is null) = (\"site_bookings\".\"pay_now\" is null) and (\"site_bookings\".\"pay_now\" is null) = (\"site_bookings\".\"pay_kind\" is null) and (\"site_bookings\".\"pay_now\" is null) = (\"site_bookings\".\"payment_hold_until\" is null) and (\"site_bookings\".\"pay_now\" is null or \"site_bookings\".\"pay_now\" > 0) and (\"site_bookings\".\"pay_kind\" is null or \"site_bookings\".\"pay_kind\"::text <> 'hotel')"
+        },
         "site_bookings_token": {
           "name": "site_bookings_token",
           "value": "\"site_bookings\".\"manage_token\" ~ '^[A-Za-z0-9_-]{16}$'"
@@ -6149,7 +6220,7 @@
           "name": "by_member_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "by_name": {
           "name": "by_name",
@@ -6341,6 +6412,10 @@
       },
       "policies": {},
       "checkConstraints": {
+        "folio_postings_person": {
+          "name": "folio_postings_person",
+          "value": "\"folio_postings\".\"by_member_id\" is not null or (\"folio_postings\".\"source\" = 'payment' and \"folio_postings\".\"payment_id\" is not null)"
+        },
         "folio_postings_reversal": {
           "name": "folio_postings_reversal",
           "value": "(\"folio_postings\".\"kind\" = 'reversal') = (\"folio_postings\".\"reverses_id\" is not null)"
@@ -7099,7 +7174,7 @@
           "name": "by_member_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "by_name": {
           "name": "by_name",
@@ -7344,7 +7419,11 @@
         },
         "payments_shift": {
           "name": "payments_shift",
-          "value": "\"payments\".\"shift_id\" is not null or (\"payments\".\"method\" = 'bank_transfer' and \"payments\".\"direction\" = 'out') or \"payments\".\"method\"::text in ('city_ledger', 'brought_forward')"
+          "value": "\"payments\".\"shift_id\" is not null or (\"payments\".\"method\" = 'bank_transfer' and \"payments\".\"direction\" = 'out') or \"payments\".\"method\"::text in ('city_ledger', 'brought_forward') or (\"payments\".\"method\"::text = 'paystack' and \"payments\".\"by_member_id\" is null)"
+        },
+        "payments_person": {
+          "name": "payments_person",
+          "value": "\"payments\".\"by_member_id\" is not null or (\"payments\".\"method\"::text = 'paystack' and \"payments\".\"shift_id\" is null)"
         },
         "payments_currency": {
           "name": "payments_currency",
@@ -14124,13 +14203,13 @@
           "name": "shift_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "member_id": {
           "name": "member_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "member_name": {
           "name": "member_name",
@@ -14473,6 +14552,10 @@
         "payment_requests_currency": {
           "name": "payment_requests_currency",
           "value": "\"payment_requests\".\"currency\" = 'NGN'"
+        },
+        "payment_requests_site": {
+          "name": "payment_requests_site",
+          "value": "(\"payment_requests\".\"kind\"::text = 'checkout') = (\"payment_requests\".\"shift_id\" is null) and (\"payment_requests\".\"shift_id\" is null) = (\"payment_requests\".\"member_id\" is null)"
         },
         "payment_requests_amounts": {
           "name": "payment_requests_amounts",
@@ -16093,31 +16176,7 @@
           "name": "table_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
-        },
-        "room_id": {
-          "name": "room_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "room_stay_id": {
-          "name": "room_stay_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "room_number": {
-          "name": "room_number",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "room_guest_name": {
-          "name": "room_guest_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "number": {
           "name": "number",
@@ -16308,36 +16367,6 @@
           "method": "btree",
           "with": {}
         },
-        "pos_checks_room_id_index": {
-          "name": "pos_checks_room_id_index",
-          "columns": [
-            {
-              "expression": "room_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "pos_checks_room_stay_id_index": {
-          "name": "pos_checks_room_stay_id_index",
-          "columns": [
-            {
-              "expression": "room_stay_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "pos_checks_server_member_id_index": {
           "name": "pos_checks_server_member_id_index",
           "columns": [
@@ -16423,15 +16452,6 @@
           "columnsTo": ["outlet_id", "id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
-        },
-        "pos_checks_room_fk": {
-          "name": "pos_checks_room_fk",
-          "tableFrom": "pos_checks",
-          "tableTo": "rooms",
-          "columnsFrom": ["property_id", "room_id"],
-          "columnsTo": ["property_id", "id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -16452,10 +16472,6 @@
         "pos_checks_covers": {
           "name": "pos_checks_covers",
           "value": "\"pos_checks\".\"covers\" between 1 and 20"
-        },
-        "pos_checks_place": {
-          "name": "pos_checks_place",
-          "value": "(\"pos_checks\".\"table_id\" is null) <> (\"pos_checks\".\"room_id\" is null)\n        and (\"pos_checks\".\"room_id\" is null) = (\"pos_checks\".\"room_stay_id\" is null)\n        and (\"pos_checks\".\"room_id\" is null) = (\"pos_checks\".\"room_number\" is null)\n        and (\"pos_checks\".\"room_id\" is null) = (\"pos_checks\".\"room_guest_name\" is null)"
         },
         "pos_checks_status": {
           "name": "pos_checks_status",
@@ -17422,7 +17438,7 @@
         },
         "pos_outlets_kind": {
           "name": "pos_outlets_kind",
-          "value": "\"pos_outlets\".\"kind\" in ('restaurant', 'bar', 'room_service')"
+          "value": "\"pos_outlets\".\"kind\" in ('restaurant', 'bar')"
         },
         "pos_outlets_closes_at": {
           "name": "pos_outlets_closes_at",
@@ -24898,6 +24914,21 @@
       "schema": "public",
       "values": ["percent", "amount_ngn"]
     },
+    "public.site_deposit_rule": {
+      "name": "site_deposit_rule",
+      "schema": "public",
+      "values": ["first_night", "percent"]
+    },
+    "public.site_payment": {
+      "name": "site_payment",
+      "schema": "public",
+      "values": ["hotel", "deposit", "full"]
+    },
+    "public.site_payment_status": {
+      "name": "site_payment_status",
+      "schema": "public",
+      "values": ["awaiting", "paid", "released"]
+    },
     "public.cash_count_line_kind": {
       "name": "cash_count_line_kind",
       "schema": "public",
@@ -25185,7 +25216,9 @@
         "room_discrepancy_found",
         "room_check_late",
         "exception_asked",
-        "site_booking_received"
+        "site_booking_received",
+        "site_payment_received",
+        "site_refund_due"
       ]
     },
     "public.payment_connection_status": {
@@ -25201,7 +25234,7 @@
     "public.payment_request_kind": {
       "name": "payment_request_kind",
       "schema": "public",
-      "values": ["transfer", "card"]
+      "values": ["transfer", "card", "checkout"]
     },
     "public.payment_request_status": {
       "name": "payment_request_status",

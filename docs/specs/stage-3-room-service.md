@@ -15,7 +15,7 @@ Plan row 6b of [stage-3-plan.md](stage-3-plan.md). A guest calls the kitchen fro
 - **Permissions:** the existing POS rows (`pos.order`, `pos.void_before_send`, `pos.void_after_send`, `payment.take`, `pos.post_to_room`). No new row.
 - **Audit:** `pos_check.opened` records the room, the stay and the guest's display name instead of the table; the other events are unchanged.
 
-## Data (migration 0053)
+## Data (migration 0054)
 `pos_outlets.kind` allows `room_service`. `pos_checks.table_id` becomes nullable, with `room_id` (composite key to the hotel's room), `room_stay_id`, `room_number` and `room_guest_name`, and a check that a check has a table or a room, never both or neither, and that the four room columns come together. `room_stay_id` has no foreign key (as `posted_stay_id`): importing the stays table into the POS schema makes a cycle of schema modules; the server checks the stay.
 
 ## Screens

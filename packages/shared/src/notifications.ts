@@ -21,6 +21,9 @@ export const NOTIFICATION_KINDS = [
   'exception_asked',
   // Stage 4 brick 1 (booking site): a guest booked on the hotel's own site.
   'site_booking_received',
+  // Stage 4 brick 2: paid on the site; and money to refund (paid after release, or cancelled online).
+  'site_payment_received',
+  'site_refund_due',
 ] as const
 export const notificationKindSchema = z.enum(NOTIFICATION_KINDS)
 export type NotificationKind = z.infer<typeof notificationKindSchema>
@@ -92,6 +95,23 @@ export const notificationSubjectSchema = z.discriminatedUnion('kind', [
     arrival: calendarDateSchema,
     nights: z.number().int(),
   }),
+  z.object({
+    kind: z.literal('site_payment_received'),
+    reservationId: idSchema,
+    number: z.string(),
+    guestName: z.string(),
+    // What the hotel received (naira), "81000.00".
+    amount: z.string(),
+  }),
+  z.object({
+    kind: z.literal('site_refund_due'),
+    reservationId: idSchema,
+    number: z.string(),
+    guestName: z.string(),
+    amount: z.string(),
+    // released: paid after the unpaid hold was released; cancelled: the guest cancelled online.
+    why: z.enum(['released', 'cancelled']),
+  }),
 ])
 export type NotificationSubject = z.infer<typeof notificationSubjectSchema>
 
@@ -154,6 +174,18 @@ export const NOTIFICATION_RULES: Record<NotificationKind, NotificationRule> = {
     audience: { roles: ['front_desk', 'general_manager'] },
     needsAction: false,
     tone: 'em',
+  },
+  site_payment_received: {
+    label: 'Paid on the site',
+    audience: { roles: ['front_desk', 'general_manager'] },
+    needsAction: false,
+    tone: 'em',
+  },
+  site_refund_due: {
+    label: 'Site payment to refund or rebook',
+    audience: { roles: ['front_desk', 'general_manager'] },
+    needsAction: true,
+    tone: 'am',
   },
 }
 
