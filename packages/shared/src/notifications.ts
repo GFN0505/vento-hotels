@@ -24,6 +24,8 @@ export const NOTIFICATION_KINDS = [
   // Stage 4 brick 2: paid on the site; and money to refund (paid after release, or cancelled online).
   'site_payment_received',
   'site_refund_due',
+  // Stage 4 brick 4: pushes to the channel manager keep failing (after 3 attempts in a row).
+  'channels_failing',
 ] as const
 export const notificationKindSchema = z.enum(NOTIFICATION_KINDS)
 export type NotificationKind = z.infer<typeof notificationKindSchema>
@@ -112,6 +114,12 @@ export const notificationSubjectSchema = z.discriminatedUnion('kind', [
     // released: paid after the unpaid hold was released; cancelled: the guest cancelled online.
     why: z.enum(['released', 'cancelled']),
   }),
+  z.object({
+    kind: z.literal('channels_failing'),
+    // When the first of the failed attempts was made.
+    failedAt: z.string(),
+    message: z.string(),
+  }),
 ])
 export type NotificationSubject = z.infer<typeof notificationSubjectSchema>
 
@@ -186,6 +194,12 @@ export const NOTIFICATION_RULES: Record<NotificationKind, NotificationRule> = {
     audience: { roles: ['front_desk', 'general_manager'] },
     needsAction: true,
     tone: 'am',
+  },
+  channels_failing: {
+    label: "Channels aren't updating",
+    audience: { roles: ['general_manager', 'revenue_manager'] },
+    needsAction: true,
+    tone: 'ro',
   },
 }
 

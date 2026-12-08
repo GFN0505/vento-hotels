@@ -1,6 +1,6 @@
 # Channel manager: connect and send
 
-- **Status:** approved (Stage 4 plan, owner 8 Dec 2026)
+- **Status:** built (Stage 4 brick 4, 8 Dec 2026)
 - **Stage:** 4 (brick 4 of `stage-4-plan.md`)
 - **Module:** Booking Engine & Channel Manager
 - **Walkthroughs:** `docs/journeys/00-golden-thread.md` hop 2 (channels see one fewer Executive King); `front-desk-morning.md` step 6 note (the OOO pushes)

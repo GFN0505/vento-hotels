@@ -7,6 +7,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { addDays, type Property, type RatePlanView } from '@vento/shared'
 import { CalendarRange } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { ChannelStatusLine } from '@/components/channels/status-line'
 import { Button } from '@/components/ui/button'
 import { PageHeader } from '@/components/ui/page-header'
 import { useMediaQuery } from '@/lib/media'
@@ -152,6 +153,7 @@ function HotelCalendar({ hotel, search, onSearch }: Props & { hotel: Property })
         }
       />
       {o.canEdit ? null : <p className="-mt-2 text-text-2">{CHANGE_DENIED_SHORT}</p>}
+      <ChannelStatusLine propertyId={o.property.id} />
       <RatesOffline updatedAt={calendar.dataUpdatedAt} roomsLeft />
       <CalendarToolbar
         overview={o}

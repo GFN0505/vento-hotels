@@ -67,6 +67,11 @@ const SUBJECTS: Record<(typeof NOTIFICATION_KINDS)[number], NotificationSubject>
     amount: '81000.00',
     why: 'released',
   },
+  channels_failing: {
+    kind: 'channels_failing',
+    failedAt: '2026-12-08T13:32:00.000Z',
+    message: 'Channex isn’t answering',
+  },
 }
 
 describe('notification words', () => {

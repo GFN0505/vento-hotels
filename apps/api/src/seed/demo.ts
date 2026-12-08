@@ -34,6 +34,7 @@ import { seedApprovals } from './approvals.ts'
 import { seedBookingSite, writeSitePhotos } from './booking-site.ts'
 import { seedCash } from './cash.ts'
 import { seedChanges } from './changes.ts'
+import { seedChannels } from './channels.ts'
 import { receiveAcmeTransfer, seedCityLedgerStays } from './city-ledger.ts'
 import { seedCorporate } from './corporate.ts'
 import { seedFinance } from './finance.ts'
@@ -727,6 +728,9 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
     // Guest messages: templates on everywhere, Demo WhatsApp at Victoria Island and a log
     // (stage-4-guest-messages.md).
     const onMessages = await seedGuestMessages(tx, { organizationId, vi: hotelIds.vi, actor })
+    // Victoria Island on Demo channels with a sync log; Ikeja not connected
+    // (stage-4-channel-send.md).
+    const onChannels = await seedChannels(tx, { organizationId, vi: hotelIds.vi, actor })
 
     return {
       status: 'seeded' as const,
@@ -758,6 +762,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onSite.lines,
         ...onSitePayments,
         ...onMessages,
+        ...onChannels,
       ],
       businessDate,
       files,

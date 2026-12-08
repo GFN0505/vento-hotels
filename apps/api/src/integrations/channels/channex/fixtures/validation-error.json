@@ -1,0 +1,7 @@
+{
+  "errors": {
+    "code": "validation_error",
+    "title": "Validation Error",
+    "details": { "date_from": ["can't be in the past"] }
+  }
+}

@@ -44,6 +44,7 @@
 // The stay-against-out-of-order check is made under the room's lock (every assignment and every
 // out-of-order write locks the room row), so the two can't both pass.
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { availabilityChanges, noteAriChanges } from '../channels/changes.ts'
 import { roomTypeInventory } from '../db/schema/reservations.ts'
 import { roomOutOfOrder, rooms, roomTypes } from '../db/schema/rooms.ts'
 import type { Reader, Tx } from './context.ts'
@@ -216,9 +217,13 @@ export function leftOn(capacity: Capacity | undefined, booked: number, date: str
   return { left: Math.max(0, rooms - booked), bookable: rooms - booked + limit }
 }
 
-// Adds rooms booked per key, in one statement, on rows this transaction has locked.
+// Adds rooms booked per key, in one statement, on rows this transaction has locked. Every booking,
+// change, cancellation, no-show and early check-out passes here, so this is also where channels are
+// told (Stage 4 brick 4): an ari_change per room type, in this transaction, for connected hotels.
 export async function addBooked(tx: Tx, scope: Scope, counts: ReadonlyMap<string, number>) {
   if (counts.size === 0) return
+  const moved = [...counts].filter(([, n]) => n !== 0).map(([key]) => key)
+  await noteAriChanges(tx, scope, availabilityChanges(moved))
   const entries = [...counts.entries()].map(([key, count]) => {
     const [roomTypeId = '', date = ''] = key.split(':')
     return { roomTypeId, date, count }

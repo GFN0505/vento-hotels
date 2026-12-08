@@ -32,8 +32,9 @@ Each hop lists the module, who acts, the screens, the record created or changed,
 ### 2. Channels see one fewer Executive King
 - **Module:** 2 Booking Engine & Channel Manager.
 - **Who:** nobody; Vento does it.
-- **Screens:** 8 rates and restrictions / channel manager (last sync, sync errors).
-- **Record:** an ARI update for Executive King on 25–27 Nov, sent through the `ChannelProvider` after the import job (one push per job). On 25 Nov it happens again when maintenance puts 503 out of order (hop 7).
+- **Screens:** 8 rates and restrictions / channel manager (last sync, sync errors): the Rate calendar's channel status line and **Rates & channels › Channels** (mapping, Sync log).
+- **Built (Stage 4 brick 4):** Kora Victoria Island is connected to its channel manager (Channex; Demo channels in the demo seed) with Booking.com, Expedia and Airbnb mapped for every room type on BAR. The import's transactions write ARI changes for Executive King on 25–27 Nov; the debounced push a few seconds later sends Available (2 of 3 on those nights) and shows in the Sync log as one Change, "Executive King · 25 Nov – 27 Nov · availability", Sent. The Rate calendar says "Channels up to date · 1 min ago". Acme Energy is corporate-only, so it is never sent.
+- **Record:** an ARI update for Executive King on 25–27 Nov, sent through the `ChannelProvider` after the import job (the job's changes coalesce into one push). On 25 Nov it happens again when maintenance puts 503 out of order (hop 7).
 - **Protected by:** *Availability lock:* ARI is read from the same inventory rows the booking just changed, after the transaction commits, so channels never see a room that is already sold. *Scoping:* the push carries only Kora Victoria Island's mapped room types. A failed push shows on #8 and is retried; a full resync is on demand.
 
 ### 3. Pre-arrival message and guest app (Mon 23 Nov)
@@ -156,7 +157,7 @@ Modules: 1 Reservations & Front Desk · 2 Booking Engine & Channel Manager · 3 
 | Hop | First works | Notes |
 |---|---|---|
 | 1. Corporate booking at the Acme rate | Stage 1 | Rate plans, corporate accounts with credit limits and data import are stage 1 |
-| 2. ARI to channels | Stage 4 | Stage 1–3: availability changes, nothing is pushed |
+| 2. ARI to channels | Stage 4 | Built in Stage 4 brick 4 (Channex). Stage 1–3: availability changes, nothing is pushed |
 | 3. Pre-arrival message and guest app | Stage 4 | Before that, the ETA is typed by the desk |
 | 4. Check-in with routing | Stage 1 | Room readiness from housekeeping from stage 2 |
 | 5. Dinner posted to room | Stage 3 | Before that, front desk posts the charge by hand (#31) |

@@ -1,0 +1,14 @@
+{
+  "data": [
+    {
+      "type": "rate_plan",
+      "id": "bab451e7-9ab1-4cc4-aa16-107bf7bbabb2",
+      "attributes": {
+        "id": "bab451e7-9ab1-4cc4-aa16-107bf7bbabb2",
+        "title": "Best Available Rate",
+        "room_type_id": "994d1375-dbbd-4072-8724-b2ab32ce781b",
+        "property_id": "716305c4-561a-4561-a187-7f5b8aeb5920"
+      }
+    }
+  ]
+}

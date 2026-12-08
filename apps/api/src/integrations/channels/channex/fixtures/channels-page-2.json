@@ -1,0 +1,10 @@
+{
+  "data": [
+    {
+      "type": "channel",
+      "id": "e1b2c3d4-0003-4a63-9a5e-2b7f0f3f6d1c",
+      "attributes": { "channel": "AirBNB", "title": "", "is_active": true }
+    }
+  ],
+  "meta": { "page": 2, "limit": 2, "total": 3 }
+}

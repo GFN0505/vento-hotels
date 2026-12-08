@@ -1,0 +1,15 @@
+{
+  "data": [
+    {
+      "type": "channel",
+      "id": "e1b2c3d4-0001-4a63-9a5e-2b7f0f3f6d1c",
+      "attributes": { "channel": "BookingCom", "title": "Booking.com", "is_active": true }
+    },
+    {
+      "type": "channel",
+      "id": "e1b2c3d4-0002-4a63-9a5e-2b7f0f3f6d1c",
+      "attributes": { "channel": "Expedia", "title": null, "is_active": true }
+    }
+  ],
+  "meta": { "page": 1, "limit": 2, "total": 3 }
+}

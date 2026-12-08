@@ -1776,4 +1776,26 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       where organization_id = ${orgId} and status::text = 'queued'`)
     expect(queued.rows[0]?.n).toBe('0')
   })
+  it('puts Victoria Island on Demo channels with a sync log, Ikeja not connected (stage-4-channel-send.md)', async () => {
+    const orgId = await orgIdOf()
+    const connections = await t.db.execute<{ hotel: string; provider: string; mapped: string }>(sql`
+      select p.name as hotel, c.provider::text as provider,
+        (select count(*) from channel_mappings m where m.property_id = c.property_id and m.on)::text
+          as mapped
+      from channel_connections c join properties p on p.id = c.property_id
+      where c.organization_id = ${orgId} and c.connected`)
+    expect(connections.rows).toEqual([
+      // 3 channels × 4 room types on BAR.
+      { hotel: 'Kora Victoria Island', provider: 'demo', mapped: '12' },
+    ])
+    const pushes = await t.db.execute<{ kind: string; status: string; attempts: number }>(sql`
+      select kind::text as kind, status::text as status, attempts from channel_pushes
+      where organization_id = ${orgId} order by created_at`)
+    expect(pushes.rows).toEqual([
+      { kind: 'full_resync', status: 'sent', attempts: 1 },
+      { kind: 'change', status: 'sent', attempts: 1 },
+      { kind: 'change', status: 'sent', attempts: 2 },
+      { kind: 'change', status: 'sent', attempts: 1 },
+    ])
+  })
 })

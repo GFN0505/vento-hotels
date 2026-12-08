@@ -10,6 +10,9 @@ import { closeShift } from './cash/shifts/close.ts'
 import { countLines, submitCount } from './cash/shifts/count.ts'
 import { openShift } from './cash/shifts/open.ts'
 import { getShift, listShifts, myShift } from './cash/shifts/read.ts'
+import type { ChannelSettings } from './channels/context.ts'
+import * as channelLog from './channels/log.ts'
+import * as channelSetup from './channels/settings.ts'
 import * as receipts from './city-ledger/receive.ts'
 import { settleFolio } from './city-ledger/settle.ts'
 import * as accounts from './corporate/accounts.ts'
@@ -226,6 +229,8 @@ export type AppDeps = {
   nightAuditAnyTime?: boolean
   // Guest messages (Stage 4 brick 3): email, SMS and WhatsApp providers, links and webhook secrets.
   messages: MessagingSettings
+  // Channel manager (Stage 4 brick 4): Channex and Demo channels.
+  channels: ChannelSettings
 }
 export type RequestContext = AppDeps & { headers: Headers; resHeaders?: Headers }
 
@@ -267,6 +272,13 @@ const audit = (context: RequestContext) => ({
   queue: context.payments.queue,
   email: context.email,
   anyTime: context.nightAuditAnyTime ?? false,
+})
+
+// What the channel manager needs from a request's context (Stage 4 brick 4).
+const distribution = (context: RequestContext) => ({
+  db: context.db,
+  channels: context.channels,
+  queue: context.payments.queue,
 })
 
 // What guest messages need from a request's context (Stage 4 brick 3).
@@ -1143,6 +1155,32 @@ export const router = base.router({
         drawers.restoreDrawer(context.db, context.access, input),
       ),
     },
+  },
+  channels: {
+    settings: inOrganization.channels.settings.handler(({ context, input }) =>
+      channelSetup.getChannelSettings(distribution(context), context.access, input),
+    ),
+    connect: inOrganization.channels.connect.handler(({ context, input }) =>
+      channelSetup.connectChannels(distribution(context), context.access, input),
+    ),
+    saveMapping: inOrganization.channels.saveMapping.handler(({ context, input }) =>
+      channelSetup.saveChannelMapping(distribution(context), context.access, input),
+    ),
+    resync: inOrganization.channels.resync.handler(({ context, input }) =>
+      channelSetup.requestResync(distribution(context), context.access, input),
+    ),
+    disconnect: inOrganization.channels.disconnect.handler(({ context, input }) =>
+      channelSetup.disconnectChannels(distribution(context), context.access, input),
+    ),
+    status: inOrganization.channels.status.handler(({ context, input }) =>
+      channelLog.channelStatus(distribution(context), context.access, input),
+    ),
+    log: inOrganization.channels.log.handler(({ context, input }) =>
+      channelLog.listPushes(distribution(context), context.access, input),
+    ),
+    demoFailNext: inOrganization.channels.demoFailNext.handler(({ context, input }) =>
+      channelSetup.demoFailNext(distribution(context), context.access, input),
+    ),
   },
   guestMessages: {
     settings: inOrganization.guestMessages.settings.handler(({ context, input }) =>

@@ -5,6 +5,7 @@
 import {
   type CreateRatePlanInput,
   dec,
+  lastRateDate,
   newId,
   type RatePlanView,
   type StandardPrice,
@@ -13,6 +14,7 @@ import {
 } from '@vento/shared'
 import { and, asc, eq, gte, inArray, isNull, ne, or, type SQL, sql } from 'drizzle-orm'
 import { type AuditEvent, recordAudit, recordAuditMany } from '../audit/record.ts'
+import { noteAriChanges } from '../channels/changes.ts'
 import type { Database } from '../db/client.ts'
 import { isUniqueViolation } from '../db/errors.ts'
 import { rateDates, ratePlanRoomTypes, ratePlans } from '../db/schema/rates.ts'
@@ -732,6 +734,7 @@ export async function updateRatePlan(
         })
       }
       await recordAuditMany(tx, access, events)
+      await planChanged(tx, access, property, plan.id)
       return readBack(tx, access, property, plan.id)
     })
   } catch (error) {
@@ -740,6 +743,21 @@ export async function updateRatePlan(
 }
 
 // --- Archive, restore, delete, reorder ------------------------------------------------------------
+
+// A saved, archived or restored plan: channels get its prices and restrictions again on every night
+// from the business date (its followers come with it; an archived plan stops being sent).
+const planChanged = (tx: Tx, access: Access, property: RatesProperty, ratePlanId: string) =>
+  noteAriChanges(
+    tx,
+    { organizationId: access.organizationId, propertyId: property.id },
+    ['rates' as const, 'restrictions' as const].map((kind) => ({
+      kind,
+      roomTypeId: null,
+      ratePlanId,
+      from: property.businessDate,
+      to: lastRateDate(property.businessDate),
+    })),
+  )
 
 function planEvent(property: RatesProperty, plan: PlanRow) {
   return { name: plan.name, code: plan.code, liveProperty: isLive(property) }
@@ -779,6 +797,7 @@ export async function archiveRatePlan(
       before: { archived: false },
       after: { archived: true, ...planEvent(property, plan), ...flags },
     })
+    await planChanged(tx, access, property, plan.id)
     return readBack(tx, access, property, plan.id)
   })
 }
@@ -822,6 +841,7 @@ export async function restoreRatePlan(
         after: { archived: false, ...planEvent(property, plan), ...flags },
         reason: input.reason ?? null,
       })
+      await planChanged(tx, access, property, plan.id)
       return readBack(tx, access, property, plan.id)
     })
   } catch (error) {

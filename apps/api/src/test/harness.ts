@@ -3,8 +3,11 @@
 import { newId } from '@vento/shared'
 import { createApp } from '../app.ts'
 import { createAuth } from '../auth/auth.ts'
+import type { ChannelSettings } from '../channels/context.ts'
 import { createDatabase } from '../db/client.ts'
 import type { MessagingSettings } from '../guest-messages/context.ts'
+import { ChannexProvider } from '../integrations/channels/channex/client.ts'
+import { DemoChannelsProvider } from '../integrations/channels/mock/provider.ts'
 import type { PaymentSettings } from '../paystack/context.ts'
 import { DemoProvider } from '../providers/demo-payments.ts'
 import { MemoryEmailProvider } from '../providers/email.ts'
@@ -66,6 +69,19 @@ export function createTestApp(
       metaVerifyToken: 'test-meta-verify',
     },
   }
+  // Channel manager (Stage 4 brick 4): Demo channels in memory; Channex never called from tests
+  // (its adapter is tested with recorded payloads, channex.test.ts).
+  const demoChannels = new DemoChannelsProvider()
+  const channels: ChannelSettings = {
+    channex: new ChannexProvider({
+      baseUrl: 'https://channex.invalid/api/v1',
+      fetch: async () => {
+        throw new Error('No live Channex calls in tests')
+      },
+    }),
+    demo: demoChannels,
+    demoAllowed: true,
+  }
   const auth = createAuth({
     db: database.db,
     settings: {
@@ -89,6 +105,7 @@ export function createTestApp(
     limiter,
     payments,
     messages,
+    channels,
     // Night audit opens at any hour here; its tests pass their own clock for the 23:00 rule.
     nightAuditAnyTime: true,
   })
@@ -182,6 +199,8 @@ export function createTestApp(
     paystack,
     payments,
     messages,
+    channels,
+    demoChannels,
     sms,
     whatsapp,
     demoWhatsApp,
