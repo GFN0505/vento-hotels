@@ -43,7 +43,7 @@ import { offlineVerifier, proofMatches } from '../devices/offline-key.ts'
 import { OFFLINE_REPLAY_MS } from '../reservations/check-in/check-in.ts'
 import { type BookingHotel, loadBookingHotel, type Tx } from '../reservations/context.ts'
 import { type Access, can } from '../tenancy/access.ts'
-import { happenedAt, holdCheck, takeNumber } from './checks.ts'
+import { happenedAt, holdEditableCheck, takeNumber } from './checks.ts'
 import { idReused, notThisDevice, requireOrder } from './context.ts'
 import { checkView } from './floor.ts'
 
@@ -189,7 +189,7 @@ async function correct(
 ): Promise<PosCheck> {
   requireOrder(access)
   return db.transaction(async (tx) => {
-    const { hotel, scope, check } = await holdCheck(tx, access, ask.propertyId, ask.checkId)
+    const { hotel, scope, check } = await holdEditableCheck(tx, access, ask.propertyId, ask.checkId)
     const [line] = await tx
       .select()
       .from(posCheckLines)

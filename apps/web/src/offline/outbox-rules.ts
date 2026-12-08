@@ -1,11 +1,14 @@
 // The outbox's rules, kept apart so they're tested without a browser (outbox.ts).
 import type {
   AddLinesInput,
+  BillInput,
   CheckInInput,
   CompInput,
   InspectInput,
   LogLostItemInput,
+  MergeInput,
   OpenCheckInput,
+  PayInput,
   PosCheckLine,
   PostMinibarInput,
   PrintTicketInput,
@@ -15,6 +18,7 @@ import type {
   SendInput,
   SetCoversInput,
   SetRoomStatusInput,
+  SplitInput,
   SubmitRoomCheckInput,
   TakePaymentInput,
   VoidSentInput,
@@ -158,6 +162,11 @@ export type PosCommand = PosBase &
     // Brick 4: a void after send or a comp, with a manager's approval when the person needs one.
     | { kind: 'pos.check.voidSent'; input: VoidSentInput }
     | { kind: 'pos.check.comp'; input: CompInput; compedBy: string }
+    // Brick 5: the bill (and each reprint), a split or merge, and a payment on the cashier's shift.
+    | { kind: 'pos.check.bill'; input: BillInput }
+    | { kind: 'pos.check.split'; input: SplitInput }
+    | { kind: 'pos.check.merge'; input: MergeInput }
+    | { kind: 'pos.check.pay'; input: PayInput; byName: string }
   )
 
 // A kitchen ticket printed on the sending tablet while offline (Stage 3 brick 3, `print.ticket`):

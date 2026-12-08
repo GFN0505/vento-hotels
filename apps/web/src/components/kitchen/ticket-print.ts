@@ -5,7 +5,7 @@
 // white, CSS keyword colours only.
 import { clockOf, type KitchenTicket, seatWords } from '@vento/shared'
 
-const esc = (text: string) =>
+export const esc = (text: string) =>
   text.replace(
     /[&<>"]/g,
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] ?? c,
@@ -50,12 +50,11 @@ section{width:var(--w);padding:4mm;box-sizing:border-box;display:flex;flex-direc
 <body>${tickets.map((ticket) => ticketHtml(ticket, timeZone)).join('')}</body></html>`
 }
 
-// Prints on this device's printer through the browser (kiosk printing makes it silent, set up per
-// device). The browser can't tell whether paper came out; the screens say what to do if it didn't.
-export function printTickets(tickets: readonly KitchenTicket[], timeZone: string) {
-  if (tickets.length === 0) return
+// Prints a page on this device's printer through the browser (kiosk printing makes it silent, set up
+// per device). The browser can't tell whether paper came out; the screens say what to do if it didn't.
+export function printHtml(html: string, title: string) {
   const frame = document.createElement('iframe')
-  frame.title = 'Kitchen ticket'
+  frame.title = title
   frame.setAttribute('aria-hidden', 'true')
   // 1×1 and invisible: some browsers won't print a frame of no size.
   frame.style.position = 'fixed'
@@ -72,8 +71,13 @@ export function printTickets(tickets: readonly KitchenTicket[], timeZone: string
     return
   }
   doc.open()
-  doc.write(ticketsHtml(tickets, timeZone))
+  doc.write(html)
   doc.close()
   frame.contentWindow?.focus()
   frame.contentWindow?.print()
+}
+
+export function printTickets(tickets: readonly KitchenTicket[], timeZone: string) {
+  if (tickets.length === 0) return
+  printHtml(ticketsHtml(tickets, timeZone), 'Kitchen ticket')
 }

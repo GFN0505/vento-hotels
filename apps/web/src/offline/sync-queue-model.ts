@@ -22,6 +22,10 @@ const KIND_NAMES: Record<string, string> = {
   'pos.check.voidUnsent': 'Remove item',
   'pos.check.voidSent': 'Void after send',
   'pos.check.comp': 'Comp item',
+  'pos.check.bill': 'Bill',
+  'pos.check.split': 'Split check',
+  'pos.check.merge': 'Merge checks',
+  'pos.check.pay': 'Payment',
   'print.ticket': 'Kitchen ticket printed',
 }
 

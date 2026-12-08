@@ -105,7 +105,7 @@ export function moneyOfStay(
   const postedNights = new Set(read.posted.filter((p) => p.stayId === stayId).map((p) => p.date))
   const mine = new Set(folioIds)
   const balances = read.balances.filter((b) => mine.has(b.folioId))
-  const rows = read.rows.filter((r) => mine.has(r.folioId))
+  const rows = read.rows.filter((r) => r.folioId !== null && mine.has(r.folioId))
   const balance = balances.reduce((sum, row) => sum.plus(row.balance), dec('0'))
   const bBalance = balances.find((row) => row.folioId === bFolioId)?.balance ?? '0.00'
   const signed = (row: (typeof rows)[number]) =>

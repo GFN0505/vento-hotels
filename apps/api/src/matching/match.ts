@@ -25,7 +25,6 @@ import { folios, payments } from '../db/schema/folios.ts'
 import { paymentMatches, paymentMatchLines, statementLines } from '../db/schema/matching.ts'
 import {
   hashOf,
-  holdStay,
   inMoneyTransaction,
   type MoneyDb,
   type Reader,
@@ -46,6 +45,7 @@ import {
   tooManyLines,
   wrongAccount,
 } from './errors.ts'
+import { holdPaymentContext } from './hold.ts'
 import { idIn, lineFrom, loadLines, loadPayments, type PoolLine, type PoolPayment } from './pool.ts'
 import { matchViews } from './read-matches.ts'
 
@@ -54,7 +54,7 @@ export async function paymentStay(db: Reader, access: Access, paymentId: string)
   const [row] = await db
     .select({ stayId: folios.stayId, propertyId: payments.propertyId })
     .from(payments)
-    .innerJoin(folios, eq(folios.id, payments.folioId))
+    .leftJoin(folios, eq(folios.id, payments.folioId))
     .where(
       and(
         eq(payments.id, paymentId),
@@ -203,7 +203,7 @@ function checkAgreement(
 export async function matchInTx(tx: Tx, access: Access, args: MatchArgs): Promise<string | null> {
   if (args.lineIds.length < 1 || args.lineIds.length > 3) throw tooManyLines()
   const where = await paymentStay(tx, access, args.paymentId)
-  const money = await holdStay(tx, access, where.stayId)
+  const money = await holdPaymentContext(tx, access, { ...where, paymentId: args.paymentId })
   const checked = await lockAndCheck(tx, access, args)
   if (!checked) return null
   const { payment, lines } = checked
@@ -229,7 +229,7 @@ export async function matchInTx(tx: Tx, access: Access, args: MatchArgs): Promis
       importJobId: args.importJobId ?? null,
       byMemberId: access.memberId,
       byName: access.userName,
-      businessDate: money.hotel.businessDate,
+      businessDate: money.businessDate,
       outOfWindowReason: outside ? (args.reason?.trim() ?? null) : null,
     })
     .returning({ id: paymentMatches.id })
@@ -255,7 +255,7 @@ export async function matchInTx(tx: Tx, access: Access, args: MatchArgs): Promis
     entityType: 'payment_match',
     entityId: match.id,
     propertyId: payment.propertyId,
-    businessDate: money.hotel.businessDate,
+    businessDate: money.businessDate,
     reason: outside ? (args.reason?.trim() ?? null) : null,
     after: {
       paymentId: payment.id,

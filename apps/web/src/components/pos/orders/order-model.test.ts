@@ -4,6 +4,7 @@ import type { Queued } from '@/offline/outbox-rules'
 import {
   lineGroups,
   missingChoice,
+  noBill,
   previewLine,
   type SoldItem,
   shownFloor,
@@ -155,6 +156,7 @@ describe('POS order model', () => {
       businessDate: '2026-11-25',
       total: '0.00',
       lines: [],
+      ...noBill(),
     }
     expect(tableState([], now)).toBe('free')
     expect(tableState([check], now)).toBe('waiting')

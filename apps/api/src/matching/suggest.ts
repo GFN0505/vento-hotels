@@ -68,7 +68,7 @@ export function suggestions(
   const selfNote = (line: PoolLine, payment: PoolPayment) =>
     `Needs another manager: ${payment.byName} took this ${payment.method === 'pos_terminal' ? 'card payment' : 'transfer'} and imported the ${line.kind === 'terminal' ? 'report' : 'statement'}.`
   const paymentWords = (payment: PoolPayment) =>
-    `${payment.guestName} · Folio ${payment.folioLetter} · ${money(payment.amount, payment.currency)}`
+    `${payment.guestName} · ${payment.folioLetter ? `Folio ${payment.folioLetter}` : payment.reservationNumber} · ${money(payment.amount, payment.currency)}`
   const lineWords = (line: PoolLine) =>
     `${formatRateDate(line.date, false)} · ${lineFrom(line)} · ${money(line.amount, line.currency)}`
 

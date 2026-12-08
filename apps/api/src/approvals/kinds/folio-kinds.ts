@@ -184,7 +184,7 @@ export async function evaluateTransfer(
   if (found.confirmed) throw selfConfirm()
   const p = found.payment
   const hotel = await readBookingHotel(db, access, p.propertyId)
-  const about = await aboutFolio(db, p.folioId)
+  const about = await aboutFolio(db, found.folioId)
   return {
     kind: 'transfer_confirmation',
     permission: 'payment.confirm_transfer',

@@ -8,11 +8,11 @@ import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
 import { payments } from '../db/schema/folios.ts'
 import { paymentMatches, paymentMatchLines, statementLines } from '../db/schema/matching.ts'
-import { hashOf, holdStay, inMoneyTransaction, type MoneyDb, type Tx } from '../folios/context.ts'
-import { liveOf } from '../folios/post.ts'
+import { hashOf, inMoneyTransaction, type MoneyDb, type Tx } from '../folios/context.ts'
 import type { Access } from '../tenancy/access.ts'
 import { canAccess, requireMatchWrite } from './context.ts'
 import { alreadyUnmatched, matchNotFound, notYourMatch, undoExpired } from './errors.ts'
+import { holdPaymentContext } from './hold.ts'
 import { paymentStay } from './match.ts'
 import { idIn, lineFrom, loadLines } from './pool.ts'
 
@@ -35,7 +35,7 @@ export async function releaseMatch(tx: Tx, access: Access, matchId: string, rele
     )
   if (!found || !canAccess(access, found.propertyId)) throw matchNotFound()
   const where = await paymentStay(tx, access, found.paymentId)
-  const money = await holdStay(tx, access, where.stayId)
+  const money = await holdPaymentContext(tx, access, { ...where, paymentId: found.paymentId })
   await tx
     .select({ id: payments.id })
     .from(payments)
@@ -74,7 +74,7 @@ export async function releaseMatch(tx: Tx, access: Access, matchId: string, rele
       unmatchedByMemberId: access.memberId,
       unmatchedByName: access.userName,
       unmatchReason: release.reason,
-      unmatchBusinessDate: money.hotel.businessDate,
+      unmatchBusinessDate: money.businessDate,
     })
     .where(eq(paymentMatches.id, match.id))
   if (lineIds.length) {
@@ -94,19 +94,19 @@ export async function releaseMatch(tx: Tx, access: Access, matchId: string, rele
     entityType: 'payment_match',
     entityId: match.id,
     propertyId: match.propertyId,
-    businessDate: money.hotel.businessDate,
+    businessDate: money.businessDate,
     reason: release.undo ? null : release.reason,
     after: {
       paymentId: match.paymentId,
-      reservationNumber: money.loaded.reservation.number,
-      guestName: `${money.loaded.guest.firstName} ${money.loaded.guest.lastName}`,
+      reservationNumber: money.reservationNumber,
+      guestName: money.guestName,
       how: match.how,
       matchedBy: match.byName,
       matchedOn: match.businessDate,
       lines: lines.map((line) => ({ date: line.date, amount: line.amount, from: lineFrom(line) })),
       ...(release.undo ? { undo: true } : {}),
       ...(release.byImport ? { byImport: true } : {}),
-      ...(exception ? { exception: 'match_undone', liveProperty: liveOf(money) } : {}),
+      ...(exception ? { exception: 'match_undone', liveProperty: money.live } : {}),
     },
   })
   return { propertyId: match.propertyId }

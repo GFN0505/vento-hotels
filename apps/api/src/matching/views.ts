@@ -109,7 +109,7 @@ export function paymentView(
     reservationId: payment.reservationId,
     reservationNumber: payment.reservationNumber,
     guestName: payment.guestName,
-    folio: `Folio ${payment.folioLetter}`,
+    folio: payment.folioLetter ? `Folio ${payment.folioLetter}` : 'Restaurant check',
     methodWords: methodWords(payment),
     account:
       payment.method === 'bank_transfer' ? shortAccount(payment.bankName, payment.last4) : null,

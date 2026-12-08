@@ -2,11 +2,15 @@
 // with ids made here (decision 0009), online too, and is sent at once when there is a connection.
 // The screens show it straight away from the queue (order-model.ts).
 import {
+  billTitle,
   type CompReason,
+  dec,
   newId,
   type PosCheck,
   type PosCheckLine,
+  type PosPayLine,
   sendWords,
+  totalWords,
   type VoidSentReason,
   type VoidUnsentReason,
 } from '@vento/shared'
@@ -180,6 +184,46 @@ export function usePosCommands(where: Where) {
           },
           compedBy: serverName,
           label: `Table ${tableName} · ${line.name} comped`,
+        }),
+      [put, propertyId, serverName],
+    ),
+    // Brick 5. The first bill makes the check billed; every later one is a reprint ("copy 2").
+    bill: useCallback(
+      (check: PosCheck, tableName: string) =>
+        put({
+          kind: 'pos.check.bill',
+          input: { ...stamp(propertyId), checkId: check.id },
+          label: `Table ${tableName} · ${billTitle(check)}`,
+        }),
+      [put, propertyId],
+    ),
+    split: useCallback(
+      (check: PosCheck, tableName: string, parts: { id: string; lineIds: string[] }[]) =>
+        put({
+          kind: 'pos.check.split',
+          input: { ...stamp(propertyId), checkId: check.id, parts },
+          label: `Table ${tableName} · split into ${parts.length + 1} checks`,
+        }),
+      [put, propertyId],
+    ),
+    merge: useCallback(
+      (check: PosCheck, tableName: string, from: PosCheck) =>
+        put({
+          kind: 'pos.check.merge',
+          input: { ...stamp(propertyId), checkId: check.id, fromCheckId: from.id },
+          label: `Table ${tableName} · merged with check ${from.number || 'new'}`,
+        }),
+      [put, propertyId],
+    ),
+    pay: useCallback(
+      (check: PosCheck, tableName: string, lines: PosPayLine[]) =>
+        put({
+          kind: 'pos.check.pay',
+          input: { ...stamp(propertyId), checkId: check.id, lines },
+          byName: serverName,
+          label: `Table ${tableName} · payment ${totalWords(
+            lines.reduce((sum, line) => sum.plus(line.amount), dec('0')).toFixed(2),
+          )}`,
         }),
       [put, propertyId, serverName],
     ),

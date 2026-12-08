@@ -73,7 +73,7 @@
      - Open checks, add items, covers, remove items not sent, Send: allowed, queued in the IndexedDB outbox (built in Stage 3 brick 2: sent lines say "Sent 20:34 · saved on this device" until they sync). Split and merge: brick 5.
      - **Send tickets (built in brick 3, plan ⚑ 3):** the tablet prints the tickets on its own printer from local data and shows them on screen ("Kitchen printer not reachable. Ticket saved. Take it to the kitchen." if nothing came out); each print is a `print.ticket` command in the outbox. The kitchen display, which gets tickets through the server, does **not** update while the internet is down; once the tablet syncs, the tickets show there as "Printed offline".
      - **Cash and POS-terminal payments** with the terminal reference: allowed.
-     - **Bank transfer payments:** not on the offline allow-list, so **Transfer** is disabled with "Needs a connection to record". (See Open questions.)
+     - **Bank transfer payments:** recorded offline with their reference and shown **Not confirmed** until matched (decided 8 Dec 2026, built in Stage 3 brick 5).
      - Voids and comps: allowed if the member has the permission, reason still required; Femi's PIN is checked against the cache.
 
 8. **Bill B on the POS terminal while offline (20:38).**
@@ -143,7 +143,7 @@
 - Void after send is refused for a waiter; with Femi's PIN and a reason it succeeds; audit event has both members; exception "POS void after send" exists.
 - Split by seat gives two bills with separate tax lines whose totals sum to the unsplit total.
 - Transfer and POS terminal payments require a reference; both appear in the matching queue.
-- Offline: banner and queue count; Transfer disabled with a reason; POS terminal payment and receipt print work; post to room for 502 succeeds from the cached in-house list and is blocked for a room not in it.
+- Offline: banner and queue count; Transfer recorded offline as Not confirmed; POS terminal payment and receipt print work; post to room for 502 succeeds from the cached in-house list and is blocked for a room not in it.
 - Back online: queue drains; Mr Mensah's guest folio (not the Acme folio) has the ₦27,000.00 charge with the tax lines inside it on business date 25 Nov 2026; comp recorded as cost, not revenue.
 - Two offline checks for table 9 both exist and appear under Needs attention.
 - Shift close is disabled offline; blind count hides expected until submit; variance needs a reason.

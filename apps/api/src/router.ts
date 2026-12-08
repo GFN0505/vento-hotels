@@ -128,6 +128,7 @@ import { paystackCard } from './paystack/read-connection.ts'
 import { getPaymentRequest } from './paystack/request-views.ts'
 import { createPaymentRequest, stopRequest } from './paystack/requests.ts'
 import { syncBeforeImport } from './paystack/settlements.ts'
+import * as posBills from './pos/bills.ts'
 import * as posChecks from './pos/checks.ts'
 import * as posCorrections from './pos/corrections.ts'
 import * as posDevice from './pos/device.ts'
@@ -136,6 +137,7 @@ import * as guestMenu from './pos/guest-menu.ts'
 import * as kitchen from './pos/kitchen.ts'
 import * as posMenu from './pos/menu.ts'
 import * as posOutlets from './pos/outlets.ts'
+import * as posPay from './pos/pay.ts'
 import { getPosMenu, getPosSetup, getPosTables, listPosItems } from './pos/read.ts'
 import { getPowerLog } from './power-log/read.ts'
 import { savePowerLog } from './power-log/save.ts'
@@ -879,6 +881,18 @@ export const router = base.router({
       ),
       voidSent: inOrganization.pos.check.voidSent.handler(({ context, input }) =>
         posCorrections.voidSent(context.db, context.access, input),
+      ),
+      bill: inOrganization.pos.check.bill.handler(({ context, input }) =>
+        posBills.bill(context.db, context.access, input),
+      ),
+      split: inOrganization.pos.check.split.handler(({ context, input }) =>
+        posBills.split(context.db, context.access, input),
+      ),
+      merge: inOrganization.pos.check.merge.handler(({ context, input }) =>
+        posBills.merge(context.db, context.access, input),
+      ),
+      pay: inOrganization.pos.check.pay.handler(({ context, input }) =>
+        posPay.pay(context.db, context.access, input),
       ),
       comp: inOrganization.pos.check.comp.handler(({ context, input }) =>
         posCorrections.comp(context.db, context.access, input),

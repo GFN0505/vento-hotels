@@ -12,6 +12,7 @@ import {
   foreignKey,
   index,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -360,6 +361,19 @@ export const posChecks = pgTable(
     // When the tablet opened it (clamped to the server's clock if the tablet's is off).
     openedAt: timestamptz().notNull(),
     openedByDeviceId: uuid().references((): AnyPgColumn => devices.id, { onDelete: 'restrict' }),
+    // Brick 5: open → billed (the bill is printed; copies counts every print) → paid, or merged into
+    // another check. A split's new checks remember the check they came from.
+    billedAt: timestamptz(),
+    billCopies: integer().notNull().default(0),
+    // What the total includes, worked out when the bill is printed and cleared if the check changes.
+    taxes: jsonb().$type<{
+      net: string
+      lines: { name: string; amount: string }[]
+      rounding: string
+    }>(),
+    paidAt: timestamptz(),
+    splitFromId: uuid(),
+    mergedIntoId: uuid(),
     ...timestamps,
   },
   (t) => [
@@ -382,7 +396,7 @@ export const posChecks = pgTable(
     index().on(t.serverMemberId),
     index().on(t.openedByDeviceId),
     check('pos_checks_covers', sql`${t.covers} between 1 and 20`),
-    check('pos_checks_status', sql`${t.status} in ('open')`),
+    check('pos_checks_status', sql`${t.status} in ('open', 'billed', 'paid', 'merged')`),
   ],
 )
 
@@ -431,7 +445,6 @@ export const posTickets = pgTable(
     }).onDelete('restrict'),
     unique('pos_tickets_number_unique').on(t.propertyId, t.number),
     unique('pos_tickets_send_unique').on(t.checkId, t.sendKey, t.stationId),
-    // A check's lines point at its own tickets through (check_id, id).
     unique('pos_tickets_check_id_id_unique').on(t.checkId, t.id),
     index().on(t.organizationId, t.propertyId),
     index().on(t.checkId),
@@ -541,10 +554,11 @@ export const posCheckLines = pgTable(
       foreignColumns: [posStations.propertyId, posStations.id],
     }).onDelete('restrict'),
     // A line's ticket is one of its own check's.
+    // (a split or merge moves a sent line to another check, so it points at its hotel's ticket)
     foreignKey({
       name: 'pos_check_lines_ticket_fk',
-      columns: [t.checkId, t.ticketId],
-      foreignColumns: [posTickets.checkId, posTickets.id],
+      columns: [t.propertyId, t.ticketId],
+      foreignColumns: [posTickets.propertyId, posTickets.id],
     }).onDelete('restrict'),
     index().on(t.organizationId, t.propertyId),
     index().on(t.checkId),
@@ -553,8 +567,8 @@ export const posCheckLines = pgTable(
     index().on(t.ticketId),
     foreignKey({
       name: 'pos_check_lines_void_ticket_fk',
-      columns: [t.checkId, t.voidTicketId],
-      foreignColumns: [posTickets.checkId, posTickets.id],
+      columns: [t.propertyId, t.voidTicketId],
+      foreignColumns: [posTickets.propertyId, posTickets.id],
     }).onDelete('restrict'),
     index().on(t.voidTicketId),
     index().on(t.addedByMemberId),
@@ -650,5 +664,30 @@ export const posCheckSends = pgTable(
       foreignColumns: [posChecks.propertyId, posChecks.id],
     }).onDelete('restrict'),
     index().on(t.organizationId, t.propertyId),
+  ],
+)
+
+// Every bill, split and merge command's key, so a replay of it is a no-op (the bill's copy count
+// and a split's new checks are never made twice).
+export const posCheckCommands = pgTable(
+  'pos_check_commands',
+  {
+    organizationId: organizationId(),
+    propertyId: uuid().notNull(),
+    checkId: uuid().notNull(),
+    commandKey: uuid().notNull(),
+    kind: text().notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    primaryKey({ columns: [t.checkId, t.commandKey] }),
+    hotelOf('pos_check_commands_property_fk', t),
+    foreignKey({
+      name: 'pos_check_commands_check_fk',
+      columns: [t.propertyId, t.checkId],
+      foreignColumns: [posChecks.propertyId, posChecks.id],
+    }).onDelete('restrict'),
+    index().on(t.organizationId, t.propertyId),
+    check('pos_check_commands_kind', sql`${t.kind} in ('bill', 'split', 'merge')`),
   ],
 )
