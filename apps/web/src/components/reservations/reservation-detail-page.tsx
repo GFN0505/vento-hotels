@@ -134,10 +134,11 @@ export function ReservationDetailPage({ id }: { id: string }) {
       {/* Activity sits beside the nights only on wide screens, so the nights table never clips. */}
       <div className="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex min-w-0 flex-col gap-4">
-          {data.stays.map((stay) => (
+          {data.stays.map((stay, i) => (
             <NightsCard
               key={stay.id}
               stay={stay}
+              roomLabel={data.stays.length > 1 ? `Room ${i + 1} of ${data.stays.length}` : null}
               taxesSetUp={data.taxesSetUp}
               asBooked={Boolean(data.end)}
             />
@@ -261,6 +262,11 @@ function Header({
   const name = `${data.guest.firstName} ${data.guest.lastName}`
   const online = useOnline()
   const ended = Boolean(data.end)
+  const rooms = data.stays.length
+  const paid = dec(data.paid)
+  const toPay = dec(data.quotedTotal).minus(paid)
+  const depositMet =
+    Boolean(data.depositDue) && paid.greaterThanOrEqualTo(data.depositDue?.amount ?? '0')
   const copy = async () => {
     try {
       if (ended) {
@@ -402,13 +408,23 @@ function Header({
       {stay ? (
         <dl className="grid gap-4 border-t border-border px-5 py-3.5 sm:grid-cols-2 lg:grid-cols-5">
           <Summary label="Stay" value={stayRange(stay.arrival, stay.departure)}>
+            {rooms > 1 ? `${rooms} rooms · ` : ''}
             {nightsLabel(nightsBetweenDates(stay.arrival, stay.departure))} ·{' '}
             {stay.adults === 1 ? '1 adult' : `${stay.adults} adults`}
             {stay.children
               ? ` · ${stay.children === 1 ? '1 child' : `${stay.children} children`}`
               : ''}
           </Summary>
-          <Summary label="Room" value={stay.room ? `Room ${stay.room.number}` : 'Not assigned'}>
+          <Summary
+            label={rooms > 1 ? 'Rooms' : 'Room'}
+            value={
+              rooms > 1
+                ? roomsValue(data.stays)
+                : stay.room
+                  ? `Room ${stay.room.number}`
+                  : 'Not assigned'
+            }
+          >
             {stay.roomTypeName}
             {stay.earlierRooms.length
               ? ` · before: ${stay.earlierRooms.map((r) => `${r.number} (${stayRange(r.from, r.to)})`).join(', ')}`
@@ -427,6 +443,16 @@ function Header({
                 ? sitePaymentLine(data.sitePayment, tz)
                 : 'No longer due'}
             </Summary>
+          ) : paid.isPositive() ? (
+            <Summary
+              label="Paid"
+              value={naira(data.paid)}
+              tone={toPay.isPositive() ? undefined : 'emerald'}
+            >
+              {toPay.isPositive()
+                ? `${naira(toAmount(toPay))} left to pay${depositMet ? ' · deposit paid' : ''}`
+                : 'Paid in full'}
+            </Summary>
           ) : (
             <Summary
               label="Deposit"
@@ -437,7 +463,7 @@ function Header({
                 ? sitePaymentLine(data.sitePayment, tz)
                 : data.depositDue
                   ? `${isOverdue(data.depositDue) ? 'overdue, was due' : 'due'} by ${instantLabel(data.depositDue.dueAt, tz)}`
-                  : null}
+                  : 'Nothing paid yet'}
             </Summary>
           )}
         </dl>
@@ -459,7 +485,7 @@ function Summary({
 }: {
   label: string
   value: string
-  tone?: 'amber' | 'rose' | undefined
+  tone?: 'amber' | 'rose' | 'emerald' | undefined
   children?: ReactNode
 }) {
   return (
@@ -472,6 +498,7 @@ function Summary({
           'num font-medium break-words',
           tone === 'amber' && 'text-am',
           tone === 'rose' && 'text-ro',
+          tone === 'emerald' && 'text-em',
         )}
       >
         {value}
@@ -483,6 +510,15 @@ function Summary({
 
 type Stay = ReservationDetail['stays'][number]
 
+// "Rooms 204, 205", or how many are still to assign.
+function roomsValue(stays: readonly Stay[]) {
+  const numbers = stays.flatMap((s) => (s.room ? [s.room.number] : []))
+  if (numbers.length === stays.length) return `Rooms ${numbers.join(', ')}`
+  return numbers.length
+    ? `${numbers.join(', ')} · ${stays.length - numbers.length} not assigned`
+    : 'Not assigned'
+}
+
 function rateSummary(stay: Stay) {
   const first = stay.nights[0]?.soldPrice ?? '0'
   const varies = stay.nights.some((night) => night.soldPrice !== first)
@@ -493,10 +529,12 @@ function rateSummary(stay: Stay) {
 
 function NightsCard({
   stay,
+  roomLabel,
   taxesSetUp,
   asBooked,
 }: {
   stay: Stay
+  roomLabel: string | null
   taxesSetUp: boolean
   asBooked: boolean
 }) {
@@ -522,7 +560,8 @@ function NightsCard({
     <Card className="overflow-hidden">
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border px-5 py-3.5">
         <h2 className="text-[15px] font-semibold">
-          Rate per night · {asBooked ? 'as booked' : stay.terms.planName}
+          {roomLabel ? `${roomLabel} · ` : ''}Rate per night ·{' '}
+          {asBooked ? 'as booked' : stay.terms.planName}
         </h2>
         <span className="text-sm text-text-3">
           {!taxesSetUp
@@ -761,7 +800,7 @@ function DepositCard({ data }: { data: ReservationDetail }) {
         ) : null}
       </dl>
       <div className="flex flex-col gap-2 px-5 pb-4">
-        {canTake ? (
+        {canTake && !(due && !dec(left).greaterThan(0)) ? (
           <Button
             variant={dec(left).greaterThan(0) ? 'primary' : 'default'}
             className="self-start max-lg:h-11"

@@ -116,6 +116,8 @@ function Row({ row, showHotel }: { row: ReservationRow; showHotel: boolean }) {
           <StatusBadge tone={isOverdue(row.depositDue) ? 'rose' : 'amber'} className="num">
             {depositShort(row.depositDue)}
           </StatusBadge>
+        ) : row.depositPaid && !ended ? (
+          <StatusBadge tone="emerald">Deposit paid</StatusBadge>
         ) : (
           <span className="text-text-3 max-md:hidden">—</span>
         )}

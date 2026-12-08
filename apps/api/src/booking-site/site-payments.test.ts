@@ -392,10 +392,19 @@ describe.skipIf(!url)('paying on the booking site', { timeout: 120_000 }, () => 
     })
 
     it('shows the desk the hold, then the paid deposit', async () => {
-      const detail = await t.rpc<{ sitePayment: unknown }>(k.frontDesk.cookie, 'reservations/get', {
-        id: reservationId,
-      })
+      const detail = await t.rpc<{ sitePayment: unknown; paid: string }>(
+        k.frontDesk.cookie,
+        'reservations/get',
+        { id: reservationId },
+      )
       expect(detail.data.sitePayment).toMatchObject({ kind: 'deposit', status: 'paid' })
+      // The paid deposit reads as paid everywhere, never as still due.
+      expect(detail.data.paid).toBe('90000.00')
+      const list = await t.rpc<{
+        items: { id: string; depositDue: unknown; depositPaid: boolean; paid: string }[]
+      }>(k.frontDesk.cookie, 'reservations/list', { propertyId: k.vi.id, page: 1, pageSize: 100 })
+      const row = list.data.items.find((item) => item.id === reservationId)
+      expect(row).toMatchObject({ depositDue: null, depositPaid: true, paid: '90000.00' })
     })
 
     it('keeps the money as credit and lists a refund when the guest cancels online', async () => {

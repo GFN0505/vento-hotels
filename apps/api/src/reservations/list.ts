@@ -32,6 +32,7 @@ import { properties } from '../db/schema/tenancy.ts'
 import { containsPattern } from '../team/rules.ts'
 import { type Access, requireListableHotel, scopeToProperties } from '../tenancy/access.ts'
 import { requireReservationRead } from './context.ts'
+import { depositLeftSql, paidSql } from './paid.ts'
 
 type Input = z.output<typeof listReservationsSchema>
 
@@ -80,10 +81,7 @@ export async function listReservations(
     query.arrivalFrom ? gte(reservations.arrival, query.arrivalFrom) : undefined,
     query.arrivalTo ? lte(reservations.arrival, query.arrivalTo) : undefined,
     query.depositDue
-      ? and(
-          isNotNull(reservations.depositDue),
-          inArray(reservations.status, ['confirmed', 'tentative']),
-        )
+      ? and(isNotNull(depositLeftSql), inArray(reservations.status, ['confirmed', 'tentative']))
       : undefined,
     query.roomTypeId
       ? sql`exists (select 1 from ${stays} s where s.reservation_id = ${reservations}.id and s.room_type_id = ${query.roomTypeId})`
@@ -116,8 +114,10 @@ export async function listReservations(
         roomTypeName,
         source: reservations.source,
         status: reservations.status,
-        depositDue: reservations.depositDue,
+        depositDue: depositLeftSql,
         depositDueAt: reservations.depositDueAt,
+        hadDeposit: sql<boolean>`${reservations.depositDue} is not null`,
+        paid: paidSql,
         total: reservations.quotedTotal,
         bookedAt: reservations.bookedAt,
         // Cancelled and no-show rows: what is to charge, and whether anything was waived.
@@ -150,13 +150,19 @@ export async function listReservations(
     foreign: row.nationality !== 'NG',
     arrival: row.arrival,
     departure: row.departure,
-    roomTypeName: row.groupName ? `${row.rooms} rooms` : (row.roomTypeName ?? ''),
+    roomTypeName: row.groupName
+      ? `${row.rooms} rooms`
+      : row.rooms > 1
+        ? `${row.rooms} rooms · ${row.roomTypeName ?? ''}`
+        : (row.roomTypeName ?? ''),
     source: row.source,
     status: row.status,
     depositDue:
       row.depositDue && row.depositDueAt
         ? { amount: row.depositDue, dueAt: row.depositDueAt.toISOString() }
         : null,
+    depositPaid: row.hadDeposit && !row.depositDue,
+    paid: toAmount(row.paid),
     total: row.total,
     penalty:
       row.status === 'cancelled' || row.status === 'no_show'

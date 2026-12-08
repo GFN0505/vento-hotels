@@ -363,7 +363,11 @@ export const reservationRowSchema = z.object({
   roomTypeName: z.string(),
   source: reservationSourceSchema,
   status: reservationStatusSchema,
+  // What is still to pay of the deposit (null once paid or when none was asked).
   depositDue: z.object({ amount: z.string(), dueAt: z.iso.datetime() }).nullable(),
+  depositPaid: z.boolean(),
+  // Payments less refunds on the booking's folios.
+  paid: z.string(),
   total: z.string(),
   // Cancelled and no-show rows: the penalty to charge, waived, or none.
   penalty: z.object({ amount: z.string(), waived: z.boolean() }).nullable(),
@@ -424,6 +428,8 @@ export const reservationDetailSchema = z.object({
   corporate: z.object({ id: idSchema, number: z.string(), name: z.string() }).nullable(),
   notes: z.string().nullable(),
   quotedTotal: z.string(),
+  // Payments less refunds over every folio of the booking, so the page says paid in full or part.
+  paid: z.string(),
   depositDue: z.object({ amount: z.string(), dueAt: z.iso.datetime() }).nullable(),
   // Booked on the site asking for money now (Stage 4 brick 2): held unpaid until a time, or paid.
   sitePayment: z
