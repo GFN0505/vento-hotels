@@ -28,7 +28,7 @@ import { waiverBinding } from '../../approvals/kinds/change-rules.ts'
 import { type AuditEvent, recordAuditMany } from '../../audit/record.ts'
 import type { Database } from '../../db/client.ts'
 import { reservationChanges, reservations, stays } from '../../db/schema/reservations.ts'
-import { type Access, can } from '../../tenancy/access.ts'
+import { type Access, can, personOf } from '../../tenancy/access.ts'
 import { type BookingHotel, readBookingHotel, type Tx } from '../context.ts'
 import { addBooked, lockInventory } from '../locks.ts'
 import { foreignEquivalent } from '../quote.ts'
@@ -242,7 +242,7 @@ async function endInTx(
       .set({
         status,
         endedAt: now,
-        endedByMemberId: access.memberId,
+        endedByMemberId: personOf(access),
         endedByName: access.userName,
         endedOnBusinessDate: hotel.businessDate,
         endReason: reason,
@@ -276,7 +276,7 @@ async function endInTx(
     before,
     after,
     businessDate: hotel.businessDate,
-    byMemberId: access.memberId,
+    byMemberId: personOf(access),
     byName: access.userName,
     deviceId: access.deviceId,
   })

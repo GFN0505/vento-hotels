@@ -19,9 +19,13 @@ const proxy = {
 // The menu on guests' phones (Stage 3 brick 2b) is its own small page, menu.html, at /m/<slug>.
 // Caddy does the same rewrite in production (deploy/Caddyfile).
 export const GUEST_MENU_ROUTE = /^\/m\/[A-Za-z0-9_-]+\/?(\?.*)?$/
+// The booking site (Stage 4 brick 1) is its own small page too, book.html, at /book/<slug> and
+// /book/manage/<token>.
+export const BOOKING_SITE_ROUTE = /^\/book\/(manage\/)?[A-Za-z0-9_-]+\/?(\?.*)?$/
 function guestMenuPage(): Plugin {
   const rewrite: Connect.NextHandleFunction = (request, _response, next) => {
     if (request.url && GUEST_MENU_ROUTE.test(request.url)) request.url = '/menu.html'
+    else if (request.url && BOOKING_SITE_ROUTE.test(request.url)) request.url = '/book.html'
     next()
   }
   return {
@@ -50,10 +54,12 @@ export default defineConfig({
   preview: { port: Number(process.env.WEB_PORT ?? 5180), strictPort: true, proxy },
   build: {
     rollupOptions: {
-      // The app, and the guest menu as its own entry so it never loads the app (brick 2b).
+      // The app, and the guest menu (brick 2b) and the booking site (Stage 4 brick 1) as their own
+      // entries so they never load the app.
       input: {
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
         menu: fileURLToPath(new URL('./menu.html', import.meta.url)),
+        book: fileURLToPath(new URL('./book.html', import.meta.url)),
       },
       output: {
         // Libraries that change rarely get their own files: phones keep them cached when the app

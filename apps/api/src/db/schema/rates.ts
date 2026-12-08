@@ -85,6 +85,9 @@ export const ratePlans = pgTable(
     minStay: smallint().notNull().default(1),
     extraAdult: amount(),
     bookableBy: rateBookableByEnum().notNull().default('anyone'),
+    // Sold on the hotel's booking site (Stage 4 brick 1). Never for corporate-only plans, whatever
+    // this says.
+    onBookingSite: boolean().notNull().default(true),
     // Inclusive by default (decision 0032): Nigerian hotels quote one all-in price.
     pricesIncludeTaxes: boolean().notNull().default(true),
     // Every amount on the plan and its dates is in this currency (NGN only in v1).

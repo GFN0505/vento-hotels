@@ -4,6 +4,7 @@ import { implement, ORPCError } from '@orpc/server'
 import { contract } from '@vento/shared'
 import * as approvals from './approvals/service.ts'
 import type { Auth } from './auth/auth.ts'
+import * as bookingSite from './booking-site/settings.ts'
 import * as drawers from './cash/drawers/service.ts'
 import { closeShift } from './cash/shifts/close.ts'
 import { countLines, submitCount } from './cash/shifts/count.ts'
@@ -279,6 +280,23 @@ function kitchenKey(prefix: string, headers: Headers): string {
 }
 
 export const router = base.router({
+  bookingSite: {
+    get: inOrganization.bookingSite.get.handler(({ context, input }) =>
+      bookingSite.getBookingSite(context.db, context.access, input),
+    ),
+    save: inOrganization.bookingSite.save.handler(({ context, input }) =>
+      bookingSite.saveBookingSite(context.db, context.access, input),
+    ),
+    setPlan: inOrganization.bookingSite.setPlan.handler(({ context, input }) =>
+      bookingSite.setPlanOnSite(context.db, context.access, input),
+    ),
+    setPhoto: inOrganization.bookingSite.setPhoto.handler(({ context, input }) =>
+      bookingSite.setSitePhoto(context, context.access, input),
+    ),
+    removePhoto: inOrganization.bookingSite.removePhoto.handler(({ context, input }) =>
+      bookingSite.removeSitePhoto(context.db, context.access, input),
+    ),
+  },
   system: {
     health: base.system.health.handler(({ context }) => context.checkHealth()),
   },

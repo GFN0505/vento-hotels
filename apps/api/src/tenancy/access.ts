@@ -178,6 +178,10 @@ export async function loadAccess(
   }
 }
 
+// The member who acted, for "by" columns: null for the booking site's access (Stage 4 brick 1),
+// which acts for no person and carries an empty member id (booking-site/access.ts).
+export const personOf = (access: Pick<Access, 'memberId'>): string | null => access.memberId || null
+
 // The property part of a scope, for any table with a property id column. Closed by default: a
 // limited member with no properties matches nothing.
 export function scopeToProperties(access: Access, propertyIdColumn: AnyPgColumn): SQL | undefined {

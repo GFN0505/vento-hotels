@@ -1,0 +1,554 @@
+// The booking site against the test database (spec: docs/specs/stage-4-booking-site.md): settings
+// need rates.edit, the hotel in scope and booking_engine; the public pages find a hotel only by its
+// slug and act only there; rooms and plans follow rooms left (never the overbooking limit), the
+// site switch per plan, corporate-only plans and restrictions; Confirm re-quotes, is idempotent and
+// lands as a booking_engine reservation the desk is told about; the manage token reads only its
+// booking and cancels only while free; the site and the desk racing for the last room never both win.
+import {
+  addDays,
+  type BookingSiteSettings,
+  calendarDateIn,
+  newId,
+  SITE_CANCEL_REASON,
+  SITE_OFF,
+  SITE_SOLD_OUT,
+  type SiteBooking,
+  type SiteHotel,
+  type SiteRooms,
+} from '@vento/shared'
+import { and, count, eq } from 'drizzle-orm'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { auditFor } from '../approvals/testing.ts'
+import { members } from '../db/schema/auth.ts'
+import { notifications } from '../db/schema/notifications.ts'
+import { ratePlans } from '../db/schema/rates.ts'
+import { reservations, roomTypeInventory } from '../db/schema/reservations.ts'
+import { roomTypes } from '../db/schema/rooms.ts'
+import { switchFeature } from '../features/switches.ts'
+import { book, type KoraBooking, koraBooking, type Problem } from '../reservations/testing.ts'
+import { limitTo, type Person, person } from '../tenancy/testing.ts'
+import { createTestApp } from '../test/harness.ts'
+
+const url = process.env.TEST_DATABASE_URL
+type Answer<T> = { status: number; body: T & { message?: string; code?: string } }
+
+describe.skipIf(!url)('booking site', { timeout: 120_000 }, () => {
+  const t = createTestApp(url ?? '', { max: 8 })
+  afterAll(() => t.close())
+  let k: KoraBooking
+  let ikejaOnly: Person
+  const slug = `kora-vi-${newId().slice(-8)}`
+  // The site takes arrivals from today at the hotel (later than the fixtures' business date).
+  const today = calendarDateIn('Africa/Lagos')
+  const day = (n: number) => addDays(today, n)
+
+  async function get<T>(path: string, ip = '10.0.0.1'): Promise<Answer<T>> {
+    const response = await t.app.request(path, { headers: { 'x-forwarded-for': ip } })
+    return { status: response.status, body: (await response.json()) as Answer<T>['body'] }
+  }
+  async function post<T>(path: string, body: unknown, ip = '10.0.0.1'): Promise<Answer<T>> {
+    const response = await t.app.request(path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-forwarded-for': ip },
+      body: JSON.stringify(body),
+    })
+    return { status: response.status, body: (await response.json()) as Answer<T>['body'] }
+  }
+  const settings = (cookie: string, input: Record<string, unknown>) =>
+    t.rpc<BookingSiteSettings & { data?: { code?: string } }>(cookie, 'bookingSite/save', {
+      propertyId: k.vi.id,
+      on: true,
+      slug,
+      cancellationText: 'Free cancellation up to 48 hours before arrival.',
+      phone: '0803 456 7890',
+      whatsapp: '0803 456 7890',
+      roomTypes: [],
+      ...input,
+    })
+  const rooms = (arrival: string, nights: number, adults = 1) =>
+    get<SiteRooms>(
+      `/api/book/${slug}/rooms?arrival=${arrival}&departure=${addDays(arrival, nights)}&adults=${adults}&children=0`,
+    )
+  const confirm = (input: Record<string, unknown>, ip?: string) =>
+    post<SiteBooking>(
+      `/api/book/${slug}/confirm`,
+      {
+        idempotencyKey: newId(),
+        roomTypeId: k.types.dlk.id,
+        ratePlanId: k.bar.id,
+        arrival: day(10),
+        departure: day(12),
+        adults: 2,
+        children: 0,
+        rooms: 1,
+        firstName: 'Ada',
+        lastName: 'Okafor',
+        phone: '0809 552 1184',
+        email: 'ada.okafor@example.com',
+        arrivalTime: '15:00',
+        note: 'High floor, please',
+        ...input,
+      },
+      ip,
+    )
+  const typeIn = (body: SiteRooms, id: string) => {
+    const found = body.roomTypes.find((type) => type.roomTypeId === id)
+    if (!found) throw new Error('type not listed')
+    return found
+  }
+
+  beforeAll(async () => {
+    k = await koraBooking(t)
+    const [outsider] = await t.db
+      .select({ organizationId: members.organizationId })
+      .from(members)
+      .where(eq(members.id, k.other.memberId))
+    for (const org of [k.orgId, outsider?.organizationId ?? '']) {
+      await switchFeature(t.db, org, { feature: 'booking_engine', to: 'on', reason: 'Site tests' })
+    }
+    ikejaOnly = await person(t, k.orgId, 'Bola Ade', 'revenue_manager')
+    await limitTo(t, k.owner, ikejaOnly, [k.ikeja.id])
+  }, 120_000)
+
+  describe('settings', () => {
+    it('is off until the GM turns it on; then the page shows the hotel', async () => {
+      const first = await t.rpc<BookingSiteSettings>(k.gm.cookie, 'bookingSite/get', {
+        propertyId: k.vi.id,
+      })
+      expect(first.status).toBe(200)
+      expect(first.data).toMatchObject({ on: false, slug: 'kora-victoria-island' })
+      expect(first.data.plans.map((p) => [p.name, p.onSite])).toEqual([
+        [k.bar.name, true],
+        [k.bb.name, true],
+      ])
+      expect((await get(`/api/book/${slug}`)).status).toBe(404)
+
+      const saved = await settings(k.gm.cookie, {
+        roomTypes: [{ roomTypeId: k.types.dlk.id, description: '32 m² · king bed · city view' }],
+      })
+      expect(saved.status).toBe(200)
+      expect(saved.data.roomTypes.find((r) => r.name === 'Deluxe King')?.description).toBe(
+        '32 m² · king bed · city view',
+      )
+      const page = await get<SiteHotel>(`/api/book/${slug}`)
+      expect(page.status).toBe(200)
+      expect(page.body).toMatchObject({
+        name: 'Kora Victoria Island',
+        phone: '+234 803 456 7890',
+        checkInTime: '14:00',
+        firstArrival: today,
+      })
+      const [event] = await auditFor(t, k.orgId, 'booking_site.settings_changed')
+      expect(event?.actorName).toBe('Tunde Bello')
+      expect(event?.after).toMatchObject({ on: true, slug })
+    })
+
+    it('says the same when the site or the group switch is off, with nothing about the hotel', async () => {
+      await settings(k.gm.cookie, { on: false })
+      const off = await get<SiteHotel>(`/api/book/${slug}`)
+      expect(off).toEqual({ status: 404, body: { message: SITE_OFF, code: 'SITE_OFF' } })
+      await settings(k.gm.cookie, {})
+      await switchFeature(t.db, k.orgId, {
+        feature: 'booking_engine',
+        to: 'off',
+        reason: 'Site off test',
+      })
+      expect((await get(`/api/book/${slug}`)).body.message).toBe(SITE_OFF)
+      await switchFeature(t.db, k.orgId, {
+        feature: 'booking_engine',
+        to: 'on',
+        reason: 'Site on again',
+      })
+      expect((await get(`/api/book/nobody-has-this`)).body.message).toBe(SITE_OFF)
+    })
+
+    it('needs Edit rates and restrictions, the hotel in scope, and refuses a taken link', async () => {
+      const desk = await settings(k.frontDesk.cookie, {})
+      expect(desk.status).toBe(403)
+      const scoped = await t.rpc(ikejaOnly.cookie, 'bookingSite/get', { propertyId: k.vi.id })
+      expect(scoped.status).toBe(404)
+      const outsider = await t.rpc(k.other.cookie, 'bookingSite/get', { propertyId: k.vi.id })
+      expect(outsider.status).toBe(404)
+      const taken = await t.rpc<Problem>(ikejaOnly.cookie, 'bookingSite/save', {
+        propertyId: k.ikeja.id,
+        on: false,
+        slug,
+        cancellationText: '',
+        phone: '',
+        roomTypes: [],
+      })
+      expect(taken.status).toBe(409)
+      expect(taken.data.message).toBe('That link is taken. Try another.')
+      const bad = await settings(k.gm.cookie, { slug: 'Kora VI!' })
+      expect(bad.status).toBe(400)
+      // Another hotel's room type can't be written from this hotel's settings.
+      const foreign = await settings(k.gm.cookie, {
+        roomTypes: [{ roomTypeId: newId(), description: 'Nope' }],
+      })
+      expect(foreign.status).toBe(404)
+    })
+
+    it('keeps corporate-only plans off the site', async () => {
+      await t.db
+        .update(ratePlans)
+        .set({ bookableBy: 'corporate_only' })
+        .where(eq(ratePlans.id, k.bb.id))
+      const refused = await t.rpc<Problem>(k.gm.cookie, 'bookingSite/setPlan', {
+        propertyId: k.vi.id,
+        ratePlanId: k.bb.id,
+        on: true,
+      })
+      expect(refused.status).toBe(400)
+      const listed = await rooms(day(10), 2)
+      expect(typeIn(listed.body, k.types.dlk.id).plans.map((p) => p.name)).toEqual([k.bar.name])
+      const sent = await confirm({ ratePlanId: k.bb.id })
+      expect(sent.status).toBe(409)
+      expect(sent.body.code).toBe('RATE_GONE')
+      await t.db.update(ratePlans).set({ bookableBy: 'anyone' }).where(eq(ratePlans.id, k.bb.id))
+    })
+
+    it("takes back an uploaded photo when it can't be saved", async () => {
+      const before = t.storage.files.size
+      const png = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+        'base64',
+      ).toString('base64')
+      const refused = await t.rpc(k.owner.cookie, 'bookingSite/setPhoto', {
+        propertyId: k.vi.id,
+        // No such room type here: the save fails after the upload.
+        roomTypeId: newId(),
+        contentType: 'image/png',
+        data: png,
+      })
+      expect(refused.status).toBe(404)
+      expect(t.storage.files.size).toBe(before)
+    })
+
+    it('limits photo reads and caches a missing name', async () => {
+      const response = await t.app.request('/api/book/photos/AAAAAAAAAAAAAAAA.png', {
+        headers: { 'x-forwarded-for': '10.0.0.40' },
+      })
+      expect(response.status).toBe(404)
+      expect(response.headers.get('cache-control')).toBe('public, max-age=86400')
+    })
+
+    it('takes a plan off the site and puts it back, audited', async () => {
+      const off = await t.rpc<BookingSiteSettings>(k.gm.cookie, 'bookingSite/setPlan', {
+        propertyId: k.vi.id,
+        ratePlanId: k.bb.id,
+        on: false,
+      })
+      expect(off.data.plans.find((p) => p.ratePlanId === k.bb.id)?.onSite).toBe(false)
+      expect(typeIn((await rooms(day(10), 2)).body, k.types.dlk.id).plans).toHaveLength(1)
+      await t.rpc(k.gm.cookie, 'bookingSite/setPlan', {
+        propertyId: k.vi.id,
+        ratePlanId: k.bb.id,
+        on: true,
+      })
+      const events = await auditFor(t, k.orgId, 'rate_plan.booking_site_changed', k.bb.id)
+      const inOrder = events.sort((a, b) => a.id.localeCompare(b.id))
+      expect(inOrder.map((e) => (e.after as { onBookingSite: boolean }).onBookingSite)).toEqual([
+        false,
+        true,
+      ])
+    })
+  })
+
+  describe('rooms', () => {
+    it('lists each type with rooms left and all-in totals, and explains the dates it refuses', async () => {
+      const listed = await rooms(day(10), 2, 2)
+      expect(listed.status).toBe(200)
+      const dlk = typeIn(listed.body, k.types.dlk.id)
+      expect(dlk).toMatchObject({
+        left: 6,
+        unavailable: null,
+        description: '32 m² · king bed · city view',
+      })
+      const bar = dlk.plans[0]
+      expect(bar?.totalText).toMatch(/^₦[\d,]+(\.\d\d)?$/)
+      expect(bar?.byRooms.map((r) => r.rooms)).toEqual([1, 2, 3, 4])
+      expect(bar?.cancellation).toMatch(/^Free cancellation until \w{3} \d+ \w{3}, 14:00$/)
+      // Standard Queen sleeps 2: three adults don't fit.
+      expect(typeIn((await rooms(day(10), 2, 3)).body, k.types.stq.id).unavailable).toBe(
+        'too_many_guests',
+      )
+
+      const past = await rooms(day(-1), 2)
+      expect(past.status).toBe(400)
+      expect(past.body.message).toMatch(/^Pick an arrival from /)
+      expect((await rooms(day(10), 31)).body.message).toBe(
+        'Book up to 30 nights online. Call us for a longer stay.',
+      )
+      expect((await rooms(day(400), 1)).body.message).toBe(
+        'We take bookings up to a year ahead. Pick an earlier arrival.',
+      )
+    })
+
+    it('shows why a plan is blocked (min stay, no arrivals, closed) and refuses to book it', async () => {
+      const restrict = (from: string, change: Record<string, unknown>) =>
+        t.rpc(k.gm.cookie, 'rates/setDates', {
+          ratePlanId: k.bar.id,
+          batchId: newId(),
+          roomTypeIds: [k.types.exk.id],
+          from,
+          to: from,
+          ...change,
+        })
+      await restrict(day(20), { minStay: 2 })
+      await restrict(day(22), { closedToArrival: true })
+      await restrict(day(25), { closed: true })
+      const blocked = async (arrival: string, nights: number) =>
+        typeIn((await rooms(arrival, nights)).body, k.types.exk.id).plans.find(
+          (p) => p.ratePlanId === k.bar.id,
+        )?.blocked
+      expect(await blocked(day(20), 1)).toBe('Minimum 2 nights')
+      expect(await blocked(day(20), 2)).toBeNull()
+      expect(await blocked(day(22), 1)).toBe('No arrivals on this date')
+      expect(await blocked(day(24), 2)).toMatch(/^Not available on /)
+      const sent = await confirm({
+        roomTypeId: k.types.exk.id,
+        arrival: day(20),
+        departure: day(21),
+      })
+      expect(sent.status).toBe(409)
+      expect(sent.body.code).toBe('RATE_GONE')
+    })
+  })
+
+  describe('confirm', () => {
+    let booked: SiteBooking
+
+    it('books a confirmed booking_engine reservation, re-quoted, and tells the desk', async () => {
+      const sent = await confirm({ total: '1', price: '1' }, '10.0.0.7')
+      expect(sent.status).toBe(200)
+      booked = sent.body
+      expect(booked).toMatchObject({
+        status: 'confirmed',
+        firstName: 'Ada',
+        roomTypeName: 'Deluxe King',
+        planName: k.bar.name,
+        nights: 2,
+        rooms: 1,
+        canCancel: true,
+      })
+      expect(booked.number).toMatch(/^VI-/)
+      expect(booked.manageToken).toMatch(/^[A-Za-z0-9_-]{16}$/)
+      const listed = typeIn((await rooms(day(10), 2, 2)).body, k.types.dlk.id)
+      // The guest's price was ignored: the total is the quote's.
+      expect(booked.total).toBe(listed.plans[0]?.total)
+      expect(listed.left).toBe(5)
+
+      const [row] = await t.db
+        .select()
+        .from(reservations)
+        .where(
+          and(eq(reservations.organizationId, k.orgId), eq(reservations.number, booked.number)),
+        )
+      expect(row).toMatchObject({
+        source: 'booking_engine',
+        status: 'confirmed',
+        guarantee: 'none',
+        depositDue: null,
+        bookedByMemberId: null,
+        bookedByName: 'Booking site',
+        notes: 'Arriving around 15:00 · High floor, please',
+      })
+      const [created] = await auditFor(t, k.orgId, 'reservation.created', row?.id)
+      expect(created).toMatchObject({
+        actorName: 'Booking site',
+        actorMemberId: null,
+        actorUserId: null,
+        deviceId: null,
+        businessDate: '2026-11-25',
+      })
+      expect(created?.after).toMatchObject({ source: 'booking_engine', channel: 'Booking site' })
+      expect((created?.after as { clientIpHash?: string } | undefined)?.clientIpHash).toMatch(
+        /^[0-9a-f]{32}$/,
+      )
+      expect(JSON.stringify(created)).not.toContain('10.0.0.7')
+
+      const sentTo = await t.db
+        .select({ memberId: notifications.memberId })
+        .from(notifications)
+        .where(
+          and(
+            eq(notifications.kind, 'site_booking_received'),
+            eq(notifications.eventKey, row?.id ?? ''),
+          ),
+        )
+      expect(sentTo.map((n) => n.memberId)).toContain(k.frontDesk.memberId)
+    })
+
+    it("matches a profile only on phone, email and name, and never shows the profile's name", async () => {
+      const guestOf = async (number: string) => {
+        const [row] = await t.db
+          .select({ guestId: reservations.guestId })
+          .from(reservations)
+          .where(and(eq(reservations.organizationId, k.orgId), eq(reservations.number, number)))
+        return row?.guestId
+      }
+      const ada = await guestOf(booked.number)
+      // A stranger with Ada's phone: a new guest, greeted by the name they typed.
+      const stranger = await confirm(
+        { firstName: 'Mallam', lastName: 'Sani', email: 'sani@example.com' },
+        '10.0.0.30',
+      )
+      expect(stranger.status).toBe(200)
+      expect(stranger.body.firstName).toBe('Mallam')
+      expect(await guestOf(stranger.body.number)).not.toBe(ada)
+      const read = await get<SiteBooking>(`/api/book/manage/${stranger.body.manageToken}`)
+      expect(read.body.firstName).toBe('Mallam')
+      // Ada's phone and email with another name: still a new guest.
+      const other = await confirm({ firstName: 'Ngozi' }, '10.0.0.31')
+      expect(await guestOf(other.body.number)).not.toBe(ada)
+      // Ada herself, in other letters' case: her profile.
+      const again = await confirm(
+        { firstName: 'ADA', lastName: 'okafor', email: 'Ada.Okafor@example.com' },
+        '10.0.0.32',
+      )
+      expect(await guestOf(again.body.number)).toBe(ada)
+      expect(again.body.firstName).toBe('ADA')
+    })
+
+    it('returns the same booking for a double tap or a retry with the same key', async () => {
+      const idempotencyKey = newId()
+      const [a, b] = await Promise.all([confirm({ idempotencyKey }), confirm({ idempotencyKey })])
+      expect(a.status).toBe(200)
+      expect(b.status).toBe(200)
+      expect(b.body.number).toBe(a.body.number)
+      const again = await confirm({ idempotencyKey })
+      expect(again.body.number).toBe(a.body.number)
+      const [made] = await t.db
+        .select({ n: count() })
+        .from(reservations)
+        .where(eq(reservations.idempotencyKey, idempotencyKey))
+      expect(made?.n).toBe(1)
+    })
+
+    it('refuses a bot (the hidden field) and bad details without booking', async () => {
+      expect((await confirm({ website: 'http://spam.example' })).status).toBe(400)
+      const noPhone = await confirm({ phone: '' })
+      expect(noPhone.body.message).toBe('Enter your phone number')
+      expect((await confirm({ note: 'x'.repeat(301) })).status).toBe(400)
+    })
+
+    it('never sells past rooms left, whatever the overbooking limit', async () => {
+      await t.db
+        .update(roomTypes)
+        .set({ overbookingLimit: 2 })
+        .where(eq(roomTypes.id, k.types.exk.id))
+      const stay = { roomTypeId: k.types.exk.id, arrival: day(40), departure: day(41) }
+      const three = await confirm({ ...stay, rooms: 3 })
+      expect(three.status).toBe(200)
+      const listed = typeIn((await rooms(day(40), 1)).body, k.types.exk.id)
+      expect(listed).toMatchObject({ left: 0, unavailable: 'sold_out', soldOutOn: day(40) })
+      const fourth = await confirm(stay)
+      expect(fourth).toEqual({
+        status: 409,
+        body: { message: SITE_SOLD_OUT, code: 'SOLD_OUT' },
+      })
+      // The desk may still use the limit.
+      const desk = await book(t, k.gm.cookie, k.vi.id, [{ ...stay, ratePlanId: k.bar.id }])
+      expect(desk.status).toBe(200)
+      await t.db
+        .update(roomTypes)
+        .set({ overbookingLimit: 0 })
+        .where(eq(roomTypes.id, k.types.exk.id))
+    })
+
+    it('lets one of the site and the desk take the last room, never both', async () => {
+      const stay = { roomTypeId: k.types.exk.id, arrival: day(50), departure: day(51) }
+      const two = await confirm({ ...stay, rooms: 2 })
+      expect(two.status).toBe(200)
+      const [site, desk] = await Promise.all([
+        confirm(stay),
+        book(t, k.gm.cookie, k.vi.id, [{ ...stay, ratePlanId: k.bar.id }]),
+      ])
+      expect([site.status, desk.status].filter((s) => s === 200)).toHaveLength(1)
+      if (site.status !== 200) expect(site.body.message).toBe(SITE_SOLD_OUT)
+      const [night] = await t.db
+        .select({ booked: roomTypeInventory.booked })
+        .from(roomTypeInventory)
+        .where(
+          and(
+            eq(roomTypeInventory.roomTypeId, k.types.exk.id),
+            eq(roomTypeInventory.date, day(50)),
+          ),
+        )
+      expect(night?.booked).toBe(3)
+    })
+
+    describe('manage', () => {
+      it('reads only its own booking by the token', async () => {
+        const read = await get<SiteBooking>(`/api/book/manage/${booked.manageToken}`)
+        expect(read.body.number).toBe(booked.number)
+        expect((await get('/api/book/manage/AAAAAAAAAAAAAAAA')).status).toBe(404)
+        expect((await get('/api/book/manage/not-a-token')).status).toBe(404)
+      })
+
+      it('cancels while free, releasing the nights, as the booking site', async () => {
+        const before = typeIn((await rooms(day(10), 2, 2)).body, k.types.dlk.id).left
+        const cancelled = await post<SiteBooking>(
+          `/api/book/manage/${booked.manageToken}/cancel`,
+          {},
+        )
+        expect(cancelled.status).toBe(200)
+        expect(cancelled.body).toMatchObject({ status: 'cancelled', canCancel: false })
+        expect(typeIn((await rooms(day(10), 2, 2)).body, k.types.dlk.id).left).toBe(before + 1)
+        const [row] = await t.db
+          .select({ id: reservations.id, endedByName: reservations.endedByName })
+          .from(reservations)
+          .where(
+            and(eq(reservations.organizationId, k.orgId), eq(reservations.number, booked.number)),
+          )
+        expect(row?.endedByName).toBe('Booking site')
+        const [event] = await auditFor(t, k.orgId, 'reservation.cancelled', row?.id)
+        expect(event).toMatchObject({
+          actorName: 'Booking site',
+          actorMemberId: null,
+          reason: SITE_CANCEL_REASON,
+        })
+      })
+
+      it('cancels a booking of several rooms in one go', async () => {
+        const two = await confirm({ arrival: day(70), departure: day(71), rooms: 2 })
+        expect(two.status).toBe(200)
+        const cancelled = await post<SiteBooking>(
+          `/api/book/manage/${two.body.manageToken}/cancel`,
+          {},
+        )
+        expect(cancelled.body).toMatchObject({ status: 'cancelled' })
+        expect(cancelled.status).toBe(200)
+      })
+
+      it("won't cancel online once the free cancellation has passed", async () => {
+        const late = await confirm({ arrival: day(1), departure: day(2) })
+        expect(late.status).toBe(200)
+        expect(late.body.canCancel).toBe(false)
+        const refused = await post(`/api/book/manage/${late.body.manageToken}/cancel`, {})
+        expect(refused.status).toBe(409)
+        expect(refused.body.message).toBe(
+          'This booking can no longer be cancelled online. Call the hotel to change or cancel.',
+        )
+      })
+    })
+  })
+
+  it('limits a sender who confirms too often', async () => {
+    const limited = createTestApp(url ?? '', { rateLimit: true })
+    try {
+      let last = 0
+      for (let i = 0; i < 11; i++) {
+        const response = await limited.app.request(`/api/book/${slug}/confirm`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-forwarded-for': '10.9.9.9' },
+          body: '{}',
+        })
+        last = response.status
+      }
+      expect(last).toBe(429)
+    } finally {
+      await limited.close()
+    }
+  })
+})

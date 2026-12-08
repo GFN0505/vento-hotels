@@ -31,6 +31,7 @@ import {
 import { makeOfflineKey } from '../devices/offline-key.ts'
 import type { StorageProvider } from '../providers/storage.ts'
 import { seedApprovals } from './approvals.ts'
+import { seedBookingSite, writeSitePhotos } from './booking-site.ts'
 import { seedCash } from './cash.ts'
 import { seedChanges } from './changes.ts'
 import { receiveAcmeTransfer, seedCityLedgerStays } from './city-ledger.ts'
@@ -693,6 +694,17 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       femi: await accessFor(tx, booking, who('femi')),
     })
 
+    // Victoria Island and Ikeja on the booking site, and Ada Okafor's booking from it
+    // (stage-4-booking-site.md).
+    const onSite = await seedBookingSite(tx, {
+      organizationId,
+      groupSlug: slug,
+      hotels: { vi: hotelIds.vi, ikeja: hotelIds.ikeja },
+      businessDate,
+      actor,
+      withPhotos: Boolean(options.storage),
+    })
+
     return {
       status: 'seeded' as const,
       organizationId,
@@ -720,13 +732,16 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onKitchen,
         ...onVoids,
         ...onOpenBill,
+        ...onSite.lines,
       ],
       businessDate,
       files,
+      siteFiles: onSite.files,
     }
   })
   // After the group is saved: storage is outside the database, so it's never written mid-transaction.
   await writeIdPhotos(options.privateStorage, result.files)
+  await writeSitePhotos(options.storage, result.siteFiles)
   if (options.storage) {
     await seedLogo(db, options.storage, {
       organizationId: result.organizationId,

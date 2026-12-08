@@ -264,3 +264,25 @@ export async function asanteDue(page: Page): Promise<string> {
   const due = kobo - 45_000_000 + 1_450_000
   return `₦${(due / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })}`
 }
+
+// The booking site (Stage 4 brick 1): the seed's links for a test group
+// (apps/api/src/seed/booking-site.ts, demoSiteSlug).
+export function siteOf(domain: string, hotel: 'vi' | 'ikeja'): string {
+  const group = domain
+    .replace(/\.example$/, '')
+    .slice(0, 50)
+    .replace(/-+$/, '')
+  return `/book/${group}-${hotel}`
+}
+
+// A date at the hotel, days from today (the seed's business date is today in Lagos).
+export function lagosDay(days: number): string {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(new Date())
+  const date = new Date(`${today}T00:00:00Z`)
+  date.setUTCDate(date.getUTCDate() + days)
+  return date.toISOString().slice(0, 10)
+}
+
+// The rooms step of a site for one stay, 2 adults per room.
+export const roomsAt = (site: string, arrival: string, departure: string) =>
+  `${site}?in=${arrival}&out=${departure}&adults=2&children=0&step=rooms`

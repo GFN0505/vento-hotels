@@ -1,0 +1,22 @@
+// Booking site settings (Stage 4 brick 1, spec: docs/specs/stage-4-booking-site.md): the Edit rates
+// and restrictions row (rates.edit), a personal sign-in and a connection, behind booking_engine. The
+// guest's pages themselves read /api/book/* (no session, apps/api/src/booking-site/http.ts).
+import { oc } from '@orpc/contract'
+import {
+  bookingSiteInputSchema,
+  bookingSiteSettingsSchema,
+  removeSitePhotoInputSchema,
+  saveBookingSiteInputSchema,
+  setPlanOnSiteInputSchema,
+  sitePhotoInputSchema,
+} from '../booking-site.ts'
+
+export const bookingSiteContract = {
+  bookingSite: {
+    get: oc.input(bookingSiteInputSchema).output(bookingSiteSettingsSchema),
+    save: oc.input(saveBookingSiteInputSchema).output(bookingSiteSettingsSchema),
+    setPlan: oc.input(setPlanOnSiteInputSchema).output(bookingSiteSettingsSchema),
+    setPhoto: oc.input(sitePhotoInputSchema).output(bookingSiteSettingsSchema),
+    removePhoto: oc.input(removeSitePhotoInputSchema).output(bookingSiteSettingsSchema),
+  },
+}

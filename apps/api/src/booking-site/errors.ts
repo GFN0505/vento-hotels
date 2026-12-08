@@ -1,0 +1,21 @@
+// What the guest's pages are told when something can't be done: a status and plain words, never
+// an internal detail. The HTTP layer (http.ts) turns these into JSON answers.
+import { SITE_OFF } from '@vento/shared'
+
+export class SiteProblem extends Error {
+  readonly status: 400 | 404 | 409 | 429
+  readonly code: string
+
+  constructor(status: 400 | 404 | 409 | 429, code: string, message: string) {
+    super(message)
+    this.status = status
+    this.code = code
+  }
+}
+
+export const siteOff = () => new SiteProblem(404, 'SITE_OFF', SITE_OFF)
+export const bookingNotFound = () =>
+  new SiteProblem(404, 'BOOKING_NOT_FOUND', "We couldn't find that booking. Check the link.")
+export const badDates = (message: string) => new SiteProblem(400, 'DATES', message)
+export const rateGone = () =>
+  new SiteProblem(409, 'RATE_GONE', "That rate isn't available any more. Pick another.")

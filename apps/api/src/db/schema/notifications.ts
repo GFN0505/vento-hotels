@@ -27,6 +27,7 @@ export const notificationKindEnum = pgEnum('notification_kind', [
   'room_discrepancy_found',
   'room_check_late',
   'exception_asked',
+  'site_booking_received',
 ])
 
 export const notifications = pgTable(

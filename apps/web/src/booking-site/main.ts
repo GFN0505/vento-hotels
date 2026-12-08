@@ -1,0 +1,336 @@
+// The booking site (Stage 4 brick 1): the page at /book/<slug> (book.html) and the manage link at
+// /book/manage/<token>. Four steps on one page (dates → rooms → details → done), each kept in the
+// address so the phone's Back button works. No sign-in, no app, no service worker; the server
+// prices everything, so nothing here does money maths.
+import type { SiteBooking, SiteHotel, SiteRooms } from '@vento/shared'
+import './book.css'
+import {
+  addDays,
+  type Picked,
+  renderCheckout,
+  renderDone,
+  renderFailed,
+  renderManage,
+  renderOff,
+  renderRooms,
+  renderSearch,
+  type Search,
+} from './render'
+
+declare global {
+  interface Window {
+    __booking?: Promise<Response | null>
+  }
+}
+
+const root = document.getElementById('book') as HTMLElement
+const [, , first = '', second = ''] = window.location.pathname.split('/')
+const managing = first === 'manage'
+const slug = first
+
+type Problem = { message: string; code?: string }
+class Offline extends Error {}
+
+async function json<T>(response: Response | null): Promise<T> {
+  if (!response) throw new Offline()
+  const body = (await response.json().catch(() => null)) as (T & Problem) | null
+  if (!response.ok) {
+    if (response.status >= 500 || !body) throw new Offline()
+    throw body
+  }
+  return body as T
+}
+
+const call = <T>(path: string, init?: RequestInit) =>
+  fetch(`/api/book/${path}`, init)
+    .catch(() => null)
+    .then((response) => json<T>(response))
+
+function show(html: string, title: string) {
+  root.innerHTML = html
+  document.title = title
+  root.removeAttribute('aria-busy')
+  // The new step's heading takes focus, so a screen reader hears where the guest is.
+  const heading = root.querySelector<HTMLElement>('h1')
+  if (heading) {
+    heading.tabIndex = -1
+    heading.focus({ preventScroll: true })
+  }
+  window.scrollTo({ top: 0 })
+}
+
+function failed(retry: () => void) {
+  show(renderFailed(), "Couldn't load")
+  root.querySelector('[data-retry]')?.addEventListener('click', retry)
+}
+
+// --- The booking flow -------------------------------------------------------------------------------
+
+let hotel: SiteHotel
+let rooms: SiteRooms | null = null
+let picked: Picked | null = null
+let roomsWanted = 1
+let idempotencyKey = ''
+
+function searchFromAddress(): Search {
+  const query = new URLSearchParams(window.location.search)
+  const arrival = query.get('in') ?? hotel.firstArrival
+  const number = (key: string, fallback: number) => {
+    const value = Number(query.get(key))
+    return Number.isInteger(value) && value >= 0 ? value : fallback
+  }
+  return {
+    arrival,
+    departure: query.get('out') ?? addDays(arrival, 1),
+    adults: Math.max(1, number('adults', 2)),
+    children: number('children', 0),
+  }
+}
+
+function addressFor(search: Search, step: string) {
+  const query = new URLSearchParams({
+    in: search.arrival,
+    out: search.departure,
+    adults: String(search.adults),
+    children: String(search.children),
+    step,
+  })
+  return `${window.location.pathname}?${query}`
+}
+
+function go(step: 'dates' | 'rooms' | 'details', search: Search, replace = false) {
+  const url = addressFor(search, step)
+  if (replace) history.replaceState({ step }, '', url)
+  else history.pushState({ step }, '', url)
+  void route()
+}
+
+function showSearch(search: Search, error = '') {
+  show(renderSearch(hotel, search, error), `${hotel.name} · Book a room`)
+  root.querySelector<HTMLFormElement>('[data-search]')?.addEventListener('submit', (event) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget as HTMLFormElement)
+    const next: Search = {
+      arrival: String(form.get('arrival') ?? ''),
+      departure: String(form.get('departure') ?? ''),
+      adults: Number(form.get('adults') ?? 1),
+      children: Number(form.get('children') ?? 0),
+    }
+    if (!next.arrival || !next.departure) {
+      showSearch(next, 'Pick your check-in and check-out dates.')
+      return
+    }
+    go('rooms', next)
+  })
+}
+
+async function showRooms(search: Search, notice = '') {
+  root.setAttribute('aria-busy', 'true')
+  const query = new URLSearchParams({
+    arrival: search.arrival,
+    departure: search.departure,
+    adults: String(search.adults),
+    children: String(search.children),
+  })
+  try {
+    rooms = await call<SiteRooms>(`${encodeURIComponent(slug)}/rooms?${query}`)
+  } catch (error) {
+    if (error instanceof Offline) return failed(() => void showRooms(search, notice))
+    // Dates the site doesn't take: back to the dates, saying why.
+    showSearch(search, (error as Problem).message)
+    return
+  }
+  show(renderRooms(hotel, rooms, search, notice), `Rooms · ${hotel.name}`)
+  for (const button of root.querySelectorAll<HTMLButtonElement>('[data-change]')) {
+    button.addEventListener('click', () => go('dates', search))
+  }
+  for (const button of root.querySelectorAll<HTMLButtonElement>('[data-book]')) {
+    button.addEventListener('click', () => {
+      const roomType = rooms?.roomTypes.find((t) => t.roomTypeId === button.dataset.book)
+      const plan = roomType?.plans.find((p) => p.ratePlanId === button.dataset.plan)
+      if (!roomType || !plan) return
+      picked = { roomType, plan }
+      roomsWanted = 1
+      // One key per details form: a double tap or a retry returns the same booking.
+      idempotencyKey = uuidv7()
+      go('details', search)
+    })
+  }
+}
+
+function showCheckout(search: Search, error = '', values?: FormData) {
+  if (!picked) return go('rooms', search, true)
+  const chosen = picked
+  show(renderCheckout(hotel, chosen, search, roomsWanted, error), `Your details · ${hotel.name}`)
+  const form = root.querySelector<HTMLFormElement>('[data-confirm]')
+  if (!form) return
+  if (values) {
+    for (const [key, value] of values) {
+      const field = form.elements.namedItem(key)
+      if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
+        field.value = String(value)
+      }
+    }
+  }
+  root.querySelector('[data-back]')?.addEventListener('click', () => history.back())
+  const roomsField = root.querySelector<HTMLSelectElement>('[data-rooms]')
+  roomsField?.addEventListener('change', () => {
+    roomsWanted = Number(roomsField.value)
+    const total = chosen.plan.byRooms.find((r) => r.rooms === roomsWanted)
+    const shown = root.querySelector('[data-total]')
+    if (shown && total) shown.textContent = total.totalText
+  })
+  form.addEventListener('submit', (event) => {
+    event.preventDefault()
+    void confirm(search, form)
+  })
+}
+
+async function confirm(search: Search, form: HTMLFormElement) {
+  if (!picked) return
+  const values = new FormData(form)
+  const text = (key: string) => String(values.get(key) ?? '').trim()
+  const missing = !text('firstName')
+    ? 'Enter your first name'
+    : !text('lastName')
+      ? 'Enter your last name'
+      : text('phone').replace(/\D/g, '').length < 7
+        ? 'Enter your phone number'
+        : ''
+  const errorLine = root.querySelector('#confirm-error')
+  if (missing) {
+    if (errorLine) errorLine.textContent = missing
+    return
+  }
+  const button = form.querySelector<HTMLButtonElement>('button[type=submit]')
+  if (button) {
+    button.disabled = true
+    button.textContent = 'Booking…'
+  }
+  try {
+    const booking = await call<SiteBooking>(`${encodeURIComponent(slug)}/confirm`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        idempotencyKey,
+        roomTypeId: picked.roomType.roomTypeId,
+        ratePlanId: picked.plan.ratePlanId,
+        ...search,
+        rooms: roomsWanted,
+        firstName: text('firstName'),
+        lastName: text('lastName'),
+        phone: text('phone'),
+        email: text('email'),
+        arrivalTime: text('arrivalTime'),
+        note: text('note'),
+        website: text('website'),
+      }),
+    })
+    const manage = `/book/manage/${booking.manageToken}`
+    history.replaceState({ step: 'done' }, '', `${window.location.pathname}?step=done`)
+    show(renderDone(booking, manage), `Booked · ${booking.number}`)
+  } catch (error) {
+    if (error instanceof Offline) {
+      // Same key on the next try: if it did book, the same booking comes back.
+      showCheckout(search, "Couldn't reach the hotel. Check your connection and try again.", values)
+      return
+    }
+    const problem = error as Problem
+    if (problem.code === 'SOLD_OUT' || problem.code === 'RATE_GONE') {
+      picked = null
+      history.replaceState({ step: 'rooms' }, '', addressFor(search, 'rooms'))
+      await showRooms(search, problem.message)
+      return
+    }
+    showCheckout(search, problem.message, values)
+  }
+}
+
+async function route() {
+  const search = searchFromAddress()
+  const step = new URLSearchParams(window.location.search).get('step')
+  if (step === 'rooms') return showRooms(search)
+  if (step === 'details' && picked) return showCheckout(search)
+  if (step === 'details' || step === 'done') return go('rooms', search, true)
+  showSearch(search)
+}
+
+async function startBooking(firstTry: boolean) {
+  root.setAttribute('aria-busy', 'true')
+  try {
+    const started = firstTry ? window.__booking : undefined
+    hotel = await json<SiteHotel>(
+      (await started) ?? (await fetch(`/api/book/${encodeURIComponent(slug)}`).catch(() => null)),
+    )
+  } catch (error) {
+    if (error instanceof Offline) return failed(() => void startBooking(false))
+    show(renderOff((error as Problem).message), (error as Problem).message)
+    return
+  }
+  window.addEventListener('popstate', () => void route())
+  await route()
+}
+
+// --- Manage booking -----------------------------------------------------------------------------------
+
+async function showManage(
+  firstTry: boolean,
+  booking?: SiteBooking,
+  confirming = false,
+  error = '',
+) {
+  let shown = booking
+  if (!shown) {
+    root.setAttribute('aria-busy', 'true')
+    try {
+      const started = firstTry ? window.__booking : undefined
+      shown = await json<SiteBooking>(
+        (await started) ??
+          (await fetch(`/api/book/manage/${encodeURIComponent(second)}`).catch(() => null)),
+      )
+    } catch (problem) {
+      if (problem instanceof Offline) return failed(() => void showManage(false))
+      show(renderOff((problem as Problem).message), "Booking isn't available")
+      return
+    }
+  }
+  const current = shown
+  show(renderManage(current, confirming, error), `Booking ${current.number}`)
+  root
+    .querySelector('[data-cancel]')
+    ?.addEventListener('click', () => void showManage(false, current, true))
+  root
+    .querySelector('[data-cancel-no]')
+    ?.addEventListener('click', () => void showManage(false, current, false))
+  root.querySelector('[data-cancel-yes]')?.addEventListener('click', async (event) => {
+    ;(event.currentTarget as HTMLButtonElement).disabled = true
+    try {
+      const cancelled = await call<SiteBooking>(`manage/${encodeURIComponent(second)}/cancel`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: '{}',
+      })
+      await showManage(false, cancelled)
+    } catch (problem) {
+      const message =
+        problem instanceof Offline
+          ? "Couldn't reach the hotel. Check your connection and try again."
+          : (problem as Problem).message
+      await showManage(false, current, false, message)
+    }
+  })
+}
+
+// A UUID v7 (time-ordered), as the server's idempotency keys are.
+function uuidv7(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  const now = Date.now()
+  for (let i = 0; i < 6; i++) bytes[i] = Math.floor(now / 2 ** (8 * (5 - i))) & 0xff
+  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x70
+  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80
+  const hex = [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
+
+if (managing) void showManage(true)
+else void startBooking(true)

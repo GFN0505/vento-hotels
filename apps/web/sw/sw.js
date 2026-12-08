@@ -38,6 +38,8 @@ self.addEventListener('fetch', (event) => {
   if (/^\/(api|rpc|health)(\/|$)/.test(url.pathname)) return
   // The menu on guests' phones (brick 2b) is its own page, never the app kept on this device.
   if (url.pathname.startsWith('/m/')) return
+  // So is the booking site (Stage 4 brick 1): guests' pages always come from the server.
+  if (url.pathname.startsWith('/book/') || url.pathname === '/book.html') return
 
   // Pages: the network first, so a deploy shows at once; the kept app when there's no connection.
   if (request.mode === 'navigate') {

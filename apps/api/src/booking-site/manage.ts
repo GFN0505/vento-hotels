@@ -1,0 +1,158 @@
+// Manage booking: the private link's token reads its one reservation and nothing else, and allows
+// Cancel only while the plan's policy charges nothing. Cancel goes through the desk's cancel service
+// (every night released, audited), as the booking site, with the reason "Cancelled by the guest
+// online".
+import {
+  allowedActions,
+  dec,
+  formatNaira,
+  MANAGE_TOKEN,
+  newId,
+  nightsBetween,
+  SITE_CANCEL_REASON,
+  type SiteBooking,
+  toAmount,
+} from '@vento/shared'
+import { and, eq } from 'drizzle-orm'
+import type { Database } from '../db/client.ts'
+import { bookingSites, siteBookings } from '../db/schema/booking-site.ts'
+import { properties } from '../db/schema/tenancy.ts'
+import { cancelReservation } from '../reservations/change/end.ts'
+import { type Loaded, loadForChange, termsOf, versionOf } from '../reservations/change/load.ts'
+import { loadFeatures } from '../tenancy/access.ts'
+import { siteAccess, siteHotelView } from './access.ts'
+import { bookingNotFound, SiteProblem } from './errors.ts'
+import { cancellationWords } from './rooms.ts'
+
+type Reader = Pick<Database, 'select'>
+
+async function findBooking(db: Reader, where: { reservationId: string } | { token: string }) {
+  if ('token' in where && !MANAGE_TOKEN.test(where.token)) return null
+  const [row] = await db
+    .select({ booking: siteBookings, site: bookingSites, hotel: properties })
+    .from(siteBookings)
+    .innerJoin(
+      properties,
+      and(
+        eq(properties.organizationId, siteBookings.organizationId),
+        eq(properties.id, siteBookings.propertyId),
+      ),
+    )
+    .innerJoin(
+      bookingSites,
+      and(
+        eq(bookingSites.organizationId, siteBookings.organizationId),
+        eq(bookingSites.propertyId, siteBookings.propertyId),
+      ),
+    )
+    .where(
+      'token' in where
+        ? eq(siteBookings.manageToken, where.token)
+        : eq(siteBookings.reservationId, where.reservationId),
+    )
+    .limit(1)
+  return row ?? null
+}
+
+type Found = NonNullable<Awaited<ReturnType<typeof findBooking>>>
+
+// Free to cancel now: a confirmed booking not yet due, every stay's plan free until its deadline.
+function freeToCancel(loaded: Loaded, hotel: Found['hotel'], now: Date): boolean {
+  const { reservation } = loaded
+  if (!allowedActions(reservation.status, reservation.arrival, hotel.businessDate).cancel) {
+    return false
+  }
+  return loaded.stays.every((stay) => {
+    if (stay.status !== 'confirmed') return true
+    const policy = termsOf(stay).cancellation
+    if (policy.kind === 'non_refundable') return false
+    return stay.cancellationDeadline !== null && stay.cancellationDeadline.getTime() > now.getTime()
+  })
+}
+
+type Options = { allFeatures?: boolean }
+
+async function load(db: Database, found: Found, options: Options) {
+  const features = await loadFeatures(
+    db,
+    found.booking.organizationId,
+    options.allFeatures ?? false,
+  )
+  const access = siteAccess(found.booking.organizationId, found.hotel.id, features)
+  const loaded = await loadForChange(db, access, found.booking.reservationId)
+  return { access, loaded }
+}
+
+function view(found: Found, loaded: Loaded, now = new Date()): SiteBooking {
+  const { reservation } = loaded
+  const first = loaded.stays[0]
+  const terms = first ? termsOf(first) : null
+  const total = toAmount(loaded.stays.reduce((sum, stay) => sum.plus(stay.quotedTotal), dec('0')))
+  const hotel = siteHotelView({ site: found.site, hotel: found.hotel })
+  const policy = terms?.cancellation
+  return {
+    number: reservation.number,
+    manageToken: found.booking.manageToken,
+    status: reservation.status,
+    firstName: found.booking.guestFirstName || loaded.guest.firstName,
+    hotel: {
+      name: hotel.name,
+      address: hotel.address,
+      phone: hotel.phone,
+      whatsapp: hotel.whatsapp,
+      checkInTime: hotel.checkInTime,
+    },
+    arrival: reservation.arrival,
+    departure: reservation.departure,
+    nights: nightsBetween(reservation.arrival, reservation.departure),
+    rooms: loaded.stays.length,
+    adults: first?.adults ?? 1,
+    children: first?.children ?? 0,
+    roomTypeName: first?.roomTypeName ?? '',
+    planName: terms?.planName ?? '',
+    total,
+    totalText: formatNaira(total),
+    cancellation: policy
+      ? cancellationWords(policy, reservation.arrival, found.hotel, new Date(reservation.bookedAt))
+          .words
+      : '',
+    canCancel: freeToCancel(loaded, found.hotel, now),
+  }
+}
+
+export async function readSiteBooking(
+  db: Database,
+  where: { reservationId: string } | { token: string },
+  options: Options = {},
+): Promise<SiteBooking> {
+  const found = await findBooking(db, where)
+  if (!found) throw bookingNotFound()
+  const { loaded } = await load(db, found, options)
+  return view(found, loaded)
+}
+
+export async function cancelSiteBooking(
+  db: Database,
+  token: string,
+  options: Options = {},
+): Promise<SiteBooking> {
+  const found = await findBooking(db, { token })
+  if (!found) throw bookingNotFound()
+  const { access, loaded } = await load(db, found, options)
+  if (loaded.reservation.status === 'cancelled') return view(found, loaded)
+  if (!freeToCancel(loaded, found.hotel, new Date())) {
+    throw new SiteProblem(
+      409,
+      'NOT_FREE',
+      'This booking can no longer be cancelled online. Call the hotel to change or cancel.',
+    )
+  }
+  await cancelReservation(db, access, {
+    idempotencyKey: newId(),
+    reservationId: loaded.reservation.id,
+    version: versionOf(loaded),
+    reason: 'guest_request',
+    reasonText: SITE_CANCEL_REASON,
+  })
+  return readSiteBooking(db, { token }, options)
+}

@@ -53,6 +53,7 @@ import { Route as AppFolioStayIdRouteImport } from './routes/_app/folio.$stayId'
 import { Route as AppMaintenanceIndexRouteImport } from './routes/_app/maintenance/index'
 import { Route as AppMaintenancePowerRouteImport } from './routes/_app/maintenance/power'
 import { Route as AppRatesIndexRouteImport } from './routes/_app/rates/index'
+import { Route as AppRatesBookingSiteRouteImport } from './routes/_app/rates/booking-site'
 import { Route as AppRatesCalendarRouteImport } from './routes/_app/rates/calendar'
 import { Route as AppRatesRoomsRouteImport } from './routes/_app/rates/rooms'
 import { Route as AppReportsIndexRouteImport } from './routes/_app/reports/index'
@@ -296,6 +297,11 @@ const AppRatesIndexRoute = AppRatesIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppRatesRoute,
 } as any)
+const AppRatesBookingSiteRoute = AppRatesBookingSiteRouteImport.update({
+  id: '/booking-site',
+  path: '/booking-site',
+  getParentRoute: () => AppRatesRoute,
+} as any)
 const AppRatesCalendarRoute = AppRatesCalendarRouteImport.update({
   id: '/calendar',
   path: '/calendar',
@@ -453,6 +459,7 @@ export interface FileRoutesByFullPath {
   '/corporate/$accountId': typeof AppCorporateAccountIdRoute
   '/folio/$stayId': typeof AppFolioStayIdRoute
   '/maintenance/power': typeof AppMaintenancePowerRoute
+  '/rates/booking-site': typeof AppRatesBookingSiteRoute
   '/rates/calendar': typeof AppRatesCalendarRoute
   '/rates/rooms': typeof AppRatesRoomsRoute
   '/reports/$report': typeof AppReportsReportRoute
@@ -514,6 +521,7 @@ export interface FileRoutesByTo {
   '/corporate/$accountId': typeof AppCorporateAccountIdRoute
   '/folio/$stayId': typeof AppFolioStayIdRoute
   '/maintenance/power': typeof AppMaintenancePowerRoute
+  '/rates/booking-site': typeof AppRatesBookingSiteRoute
   '/rates/calendar': typeof AppRatesCalendarRoute
   '/rates/rooms': typeof AppRatesRoomsRoute
   '/reports/$report': typeof AppReportsReportRoute
@@ -584,6 +592,7 @@ export interface FileRoutesById {
   '/_app/corporate/$accountId': typeof AppCorporateAccountIdRoute
   '/_app/folio/$stayId': typeof AppFolioStayIdRoute
   '/_app/maintenance/power': typeof AppMaintenancePowerRoute
+  '/_app/rates/booking-site': typeof AppRatesBookingSiteRoute
   '/_app/rates/calendar': typeof AppRatesCalendarRoute
   '/_app/rates/rooms': typeof AppRatesRoomsRoute
   '/_app/reports/$report': typeof AppReportsReportRoute
@@ -654,6 +663,7 @@ export interface FileRouteTypes {
     | '/corporate/$accountId'
     | '/folio/$stayId'
     | '/maintenance/power'
+    | '/rates/booking-site'
     | '/rates/calendar'
     | '/rates/rooms'
     | '/reports/$report'
@@ -715,6 +725,7 @@ export interface FileRouteTypes {
     | '/corporate/$accountId'
     | '/folio/$stayId'
     | '/maintenance/power'
+    | '/rates/booking-site'
     | '/rates/calendar'
     | '/rates/rooms'
     | '/reports/$report'
@@ -784,6 +795,7 @@ export interface FileRouteTypes {
     | '/_app/corporate/$accountId'
     | '/_app/folio/$stayId'
     | '/_app/maintenance/power'
+    | '/_app/rates/booking-site'
     | '/_app/rates/calendar'
     | '/_app/rates/rooms'
     | '/_app/reports/$report'
@@ -1135,6 +1147,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppRatesIndexRouteImport
       parentRoute: typeof AppRatesRoute
     }
+    '/_app/rates/booking-site': {
+      id: '/_app/rates/booking-site'
+      path: '/booking-site'
+      fullPath: '/rates/booking-site'
+      preLoaderRoute: typeof AppRatesBookingSiteRouteImport
+      parentRoute: typeof AppRatesRoute
+    }
     '/_app/rates/calendar': {
       id: '/_app/rates/calendar'
       path: '/calendar'
@@ -1347,6 +1366,7 @@ const AppMaintenanceRouteWithChildren = AppMaintenanceRoute._addFileChildren(
 )
 
 interface AppRatesRouteChildren {
+  AppRatesBookingSiteRoute: typeof AppRatesBookingSiteRoute
   AppRatesCalendarRoute: typeof AppRatesCalendarRoute
   AppRatesRoomsRoute: typeof AppRatesRoomsRoute
   AppRatesIndexRoute: typeof AppRatesIndexRoute
@@ -1356,6 +1376,7 @@ interface AppRatesRouteChildren {
 }
 
 const AppRatesRouteChildren: AppRatesRouteChildren = {
+  AppRatesBookingSiteRoute: AppRatesBookingSiteRoute,
   AppRatesCalendarRoute: AppRatesCalendarRoute,
   AppRatesRoomsRoute: AppRatesRoomsRoute,
   AppRatesIndexRoute: AppRatesIndexRoute,

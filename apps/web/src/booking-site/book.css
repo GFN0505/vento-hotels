@@ -1,0 +1,40 @@
+/* The booking site (Stage 4 brick 1): its own stylesheet, built only from this page's files and the
+   shared design tokens, so a guest on a weak 3G connection downloads a few KB, not the app's.
+   System fonts: nothing to download before the page can be read. */
+@import "tailwindcss" source(none);
+@import "../tokens.css";
+@source "./";
+@source "../../book.html";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  html {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-size: 16px;
+    line-height: 24px;
+    margin: 0;
+  }
+  :where(a, button, input, select, textarea, summary):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+  .serif {
+    font-family: ui-serif, "Iowan Old Style", Georgia, "Times New Roman", serif;
+  }
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+}

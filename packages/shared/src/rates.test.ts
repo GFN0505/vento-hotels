@@ -359,6 +359,7 @@ describe('quoting a stay', () => {
         kind: 'min_stay',
         date: '2026-12-02',
         message: 'Best available needs a stay of at least 2 nights from 2 Dec 2026.',
+        minStay: 2,
       },
     ])
     const longer = quoteNights({

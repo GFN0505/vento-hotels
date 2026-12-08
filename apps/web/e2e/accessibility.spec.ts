@@ -6,12 +6,15 @@ import {
   buildRooms,
   choose,
   expectAccessible,
+  lagosDay,
   linkFromEmail,
+  roomsAt,
   seedDemoGroup,
   seededStatement,
   signIn,
   signUpOwner,
   signUpOwnerWithGroup,
+  siteOf,
   switchToDarkMode,
   weddingDay,
 } from './support'
@@ -867,6 +870,61 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
       await page.goto('/m/AAAAAAAAAAAAAAAA')
       await page.getByRole('heading', { name: "This menu isn't available" }).waitFor()
+      await expectAccessible(page)
+    })
+
+    test("booking site: its settings, the link change confirm, and the guest's dates, rooms, details, done, manage and off pages have no accessibility problems", async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(
+        `a11y-booking-site-${theme}-${testInfo.project.name}`,
+        'Demo-pass-42!',
+      )
+      await signIn(page, `tunde@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/rates/booking-site')
+      await page.getByRole('heading', { name: 'Booking site', level: 1 }).waitFor()
+      await page.getByText('Taking bookings').waitFor()
+      await expectAccessible(page)
+      await page.getByLabel('Link', { exact: true }).fill('kora-vi-new')
+      await page.getByRole('button', { name: 'Save changes' }).click()
+      await page.getByRole('dialog', { name: 'Change the link?' }).waitFor()
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
+
+      // The guest's pages follow the phone's own light or dark setting.
+      await page.emulateMedia({ colorScheme: theme })
+      const site = siteOf(domain, 'vi')
+      await page.goto(site)
+      await page.getByRole('heading', { name: 'Find a room' }).waitFor()
+      await expectAccessible(page)
+      await page.goto(roomsAt(site, lagosDay(9), lagosDay(10)))
+      await page.getByRole('heading', { name: 'Choose your room' }).waitFor()
+      await expectAccessible(page)
+      await page
+        .getByRole('button', { name: /^Book .+, Best available$/ })
+        .first()
+        .click()
+      await page.getByRole('heading', { name: 'Your details' }).waitFor()
+      await page.getByRole('button', { name: 'Confirm booking · Pay at the hotel' }).click()
+      await page.getByText('Enter your first name').waitFor()
+      await expectAccessible(page)
+      await page.getByLabel('First name').fill('Tola')
+      await page.getByLabel('Last name').fill('Ojo')
+      await page.getByLabel('Phone · WhatsApp').fill('+234 805 555 0177')
+      await page.getByRole('button', { name: 'Confirm booking · Pay at the hotel' }).click()
+      await page.getByRole('heading', { name: "You're booked, Tola" }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('link', { name: 'Manage booking' }).click()
+      await page.getByRole('button', { name: 'Cancel booking' }).click()
+      await page.getByRole('group').getByRole('button', { name: 'Keep it' }).waitFor()
+      await expectAccessible(page)
+      await page.goto('/book/no-such-hotel')
+      await page
+        .getByRole('heading', { name: "This hotel isn't taking online bookings right now." })
+        .waitFor()
       await expectAccessible(page)
     })
 

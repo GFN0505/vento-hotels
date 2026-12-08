@@ -417,7 +417,13 @@ export function firstNightBelowAllocation(
 
 export const RESTRICTION_KINDS = ['closed', 'closed_to_arrival', 'min_stay'] as const
 export type RestrictionKind = (typeof RESTRICTION_KINDS)[number]
-export type RestrictionBreak = { kind: RestrictionKind; date: CalendarDate; message: string }
+export type RestrictionBreak = {
+  kind: RestrictionKind
+  date: CalendarDate
+  message: string
+  // min_stay: the nights it needs (the booking site says "Minimum 2 nights").
+  minStay?: number
+}
 
 // Which of the plan's restrictions a stay breaks: closed on any night, closed to arrival on the
 // arrival date, or fewer nights than the min stay that applies on the arrival date.
@@ -436,6 +442,7 @@ export function restrictionBreaks(nights: readonly Night[], planName: string): R
     breaks.push({
       kind: 'min_stay',
       date: first.date,
+      minStay: first.minStay,
       message: `${planName} needs a stay of at least ${first.minStay} nights from ${formatRateDate(first.date)}.`,
     })
   }
