@@ -42,6 +42,7 @@ import {
 } from './context.ts'
 import { reservationNotFound } from './errors.ts'
 import { segmentsForStays } from './in-house.ts'
+import { paidSql } from './paid.ts'
 
 type StoredTerms = StayTerms & { penaltyAmount: string }
 
@@ -307,6 +308,14 @@ async function rulesFor(db: Reader, access: Access, hotel: BookingHotel, dates: 
 }
 
 // A booking from the site that asked for money now (Stage 4 brick 2).
+async function paidOf(db: Reader, reservationId: string) {
+  const [row] = await db
+    .select({ paid: paidSql })
+    .from(reservations)
+    .where(eq(reservations.id, reservationId))
+  return row?.paid ?? '0.00'
+}
+
 async function sitePaymentOf(db: Pick<Database, 'select'>, reservationId: string) {
   const [row] = await db
     .select({
@@ -558,6 +567,7 @@ export async function getReservation(
       : null,
     notes: reservation.notes,
     quotedTotal: reservation.quotedTotal,
+    paid: await paidOf(db, reservation.id),
     depositDue:
       reservation.depositDue && reservation.depositDueAt
         ? { amount: reservation.depositDue, dueAt: reservation.depositDueAt.toISOString() }

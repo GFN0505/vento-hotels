@@ -25,6 +25,7 @@ import { faultsByRoom } from '../maintenance/faults.ts'
 import { loadBookingHotel } from '../reservations/context.ts'
 import { segmentsForStays } from '../reservations/in-house.ts'
 import { bookedFor, capacityOf, keyOf, roomsOn } from '../reservations/locks.ts'
+import { depositLeftSql } from '../reservations/paid.ts'
 import { type Access, can, requireFeature } from '../tenancy/access.ts'
 import { hotelRooms } from './hotel-rooms.ts'
 import { tonightPrices } from './prices.ts'
@@ -92,7 +93,7 @@ export async function getTapeChart(
         roomFrom: stays.roomFrom,
         version: stays.version,
         status: stays.status,
-        depositDue: reservations.depositDue,
+        depositDue: depositLeftSql,
         depositDueAt: reservations.depositDueAt,
         channelName: reservations.channelName,
         channelReference: reservations.channelReference,
