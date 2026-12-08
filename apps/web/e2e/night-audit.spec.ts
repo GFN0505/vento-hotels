@@ -38,6 +38,8 @@ async function closeChiamakasShift(page: Page) {
     page.getByText(/^Closing Chiamaka Eze's shift 1 · Desk 1 · counted by you$/),
   ).toBeVisible()
   await page.getByLabel('Notes of ₦1,000').fill('50')
+  // The other methods render after the count form: wait for them, or isVisible() answers too early.
+  await page.getByLabel('Bank transfers').waitFor()
   const pos = page.getByLabel(/^POS terminal · /)
   if (await pos.first().isVisible()) await pos.first().fill('0')
   const transfers = page.getByLabel('Bank transfers')
