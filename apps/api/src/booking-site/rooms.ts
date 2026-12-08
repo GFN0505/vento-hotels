@@ -27,7 +27,11 @@ import { bookingSiteRoomTypes } from '../db/schema/booking-site.ts'
 import { ratePlans } from '../db/schema/rates.ts'
 import { availability } from '../reservations/availability.ts'
 import { arrivalWindow, type LoadedSite, photoUrl } from './access.ts'
+import type { SiteDeps } from './confirm.ts'
 import { badDates } from './errors.ts'
+import { type PaySetup, payLines, sellable, sitePaySetup } from './pay.ts'
+
+const HOTEL_ONLY: PaySetup = { setting: { payment: 'hotel' }, fee: null }
 
 type Reader = Pick<Database, 'select'>
 
@@ -107,17 +111,27 @@ export async function sitePlanIds(db: Reader, loaded: Pick<LoadedSite, 'site'>) 
   return new Set(rows.map((row) => row.id))
 }
 
+const nonRefundableOf = (plan: BookablePlan) => plan.terms.cancellation.kind === 'non_refundable'
+
 function planView(
   plan: BookablePlan,
   arrival: string,
   nights: number,
   left: number,
   hotel: Hotel,
+  pay: PaySetup,
 ): SitePlan {
   const total = plan.totalIncl
+  const nonRefundable = nonRefundableOf(plan)
   const byRooms = Array.from({ length: Math.min(SITE_MAX_ROOMS, Math.max(1, left)) }, (_, i) => {
     const amount = toAmount(dec(total).times(i + 1))
-    return { rooms: i + 1, total: amount, totalText: formatNaira(amount) }
+    const firstNight = toAmount(dec(plan.firstNightIncl).times(i + 1))
+    return {
+      rooms: i + 1,
+      total: amount,
+      totalText: formatNaira(amount),
+      pay: payLines(pay, { total: amount, firstNight, nonRefundable }),
+    }
   })
   return {
     ratePlanId: plan.ratePlanId,
@@ -127,20 +141,22 @@ function planView(
     totalText: formatNaira(total),
     byRooms,
     cancellation: cancellationWords(plan.terms.cancellation, arrival, hotel).words,
+    nonRefundable,
     blocked: nights > 0 ? blockedWords(plan.breaks) : null,
   }
 }
 
 export async function siteRooms(
-  db: Database,
+  deps: SiteDeps,
   loaded: LoadedSite,
   input: Record<string, unknown>,
 ): Promise<SiteRooms> {
+  const { db } = deps
   const parsed = siteSearchSchema.safeParse(input)
   if (!parsed.success) throw badDates(parsed.error.issues[0]?.message ?? 'Check the dates.')
   const search: SiteSearch = parsed.data
   const nights = requireSiteDates(loaded, search)
-  const [found, onSite, texts] = await Promise.all([
+  const [found, onSite, texts, pay] = await Promise.all([
     availability(db, loaded.access, { propertyId: loaded.hotel.id, ...search }),
     sitePlanIds(db, loaded),
     db
@@ -152,11 +168,15 @@ export async function siteRooms(
           eq(bookingSiteRoomTypes.propertyId, loaded.hotel.id),
         ),
       ),
+    deps.paystack ? sitePaySetup(db, loaded) : HOTEL_ONLY,
   ])
   const textOf = new Map(texts.map((row) => [row.roomTypeId, row]))
   const roomTypes = found.roomTypes.map((type) => {
     const left = type.lowest.left
-    const plans = type.plans.filter((plan) => onSite.has(plan.ratePlanId))
+    // A non-refundable plan is paid now, so it isn't sold when the site can't take money.
+    const plans = type.plans.filter(
+      (plan) => onSite.has(plan.ratePlanId) && sellable(pay, nonRefundableOf(plan)),
+    )
     const unavailable =
       type.reason === 'too_many_guests' ? 'too_many_guests' : left < 1 ? 'sold_out' : null
     const text = textOf.get(type.id)
@@ -170,7 +190,7 @@ export async function siteRooms(
       left,
       unavailable: unavailable as SiteRooms['roomTypes'][number]['unavailable'],
       soldOutOn: left < 1 ? type.lowest.date : null,
-      plans: plans.map((plan) => planView(plan, search.arrival, nights, left, loaded.hotel)),
+      plans: plans.map((plan) => planView(plan, search.arrival, nights, left, loaded.hotel, pay)),
     }
   })
   // Types with no plan on the site aren't shown at all.

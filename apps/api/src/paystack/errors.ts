@@ -1,7 +1,12 @@
 // Paystack's errors in the spec's words ("UI copy", "Empty, error and edge cases"), each with a
 // `data.code` from PAYSTACK_ERROR_CODES.
 import { ORPCError } from '@orpc/server'
-import { clockAt, formatMoney, type PaystackErrorCode } from '@vento/shared'
+import {
+  clockAt,
+  formatMoney,
+  type PaymentRequestKind,
+  type PaystackErrorCode,
+} from '@vento/shared'
 
 type Status = 'BAD_REQUEST' | 'FORBIDDEN' | 'CONFLICT' | 'NOT_FOUND' | 'SERVICE_UNAVAILABLE'
 
@@ -56,22 +61,26 @@ export const tooLarge = (amount: string) =>
     `Paystack can't take ${naira(amount)} in one payment. Split it into two payments.`,
     { field: 'amount' },
   )
-export const alreadyWaiting = (gross: string, kind: 'transfer' | 'card', requestId: string) =>
+// Stage 4 brick 2: a booking site checkout waits on the folio too.
+const kindWords = (kind: PaymentRequestKind) =>
+  kind === 'card' ? 'card payment' : kind === 'checkout' ? 'booking site payment' : 'transfer'
+
+export const alreadyWaiting = (gross: string, kind: PaymentRequestKind, requestId: string) =>
   make(
     'CONFLICT',
     'REQUEST_ALREADY_WAITING',
-    `A ${naira(gross)} ${kind === 'card' ? 'card payment' : 'transfer'} is already waiting on this folio.`,
+    `A ${naira(gross)} ${kindWords(kind)} is already waiting on this folio.`,
     { requestId },
   )
 export const notWaiting = () =>
   make('CONFLICT', 'REQUEST_NOT_WAITING', 'This Paystack payment is no longer waiting.')
 export const requestNotFound = () =>
   make('NOT_FOUND', 'REQUEST_NOT_FOUND', "We couldn't find that Paystack payment.")
-export const stillWaiting = (gross: string, kind: 'transfer' | 'card') =>
+export const stillWaiting = (gross: string, kind: PaymentRequestKind) =>
   make(
     'CONFLICT',
     'REQUEST_WAITING',
-    `A ${naira(gross)} Paystack ${kind === 'card' ? 'card payment' : 'transfer'} is still waiting. Wait for it or stop waiting.`,
+    `A ${naira(gross)} Paystack ${kindWords(kind)} is still waiting. Wait for it or stop waiting.`,
   )
 export const disconnectWaiting = (count: number, until: Date, tz: string) =>
   make(

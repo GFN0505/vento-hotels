@@ -290,6 +290,8 @@ async function paystackWaiting(db: Reader, access: Access, hotel: BookingHotel) 
         eq(paymentRequests.organizationId, access.organizationId),
         eq(paymentRequests.propertyId, hotel.id),
         eq(paymentRequests.status, 'waiting'),
+        // The booking site's checkouts hold no guest at the desk (Stage 4 brick 2).
+        sql`${paymentRequests.kind}::text <> 'checkout'`,
       ),
     )
 }

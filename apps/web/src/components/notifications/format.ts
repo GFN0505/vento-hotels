@@ -3,6 +3,7 @@
 import {
   calendarDateIn,
   clockAt,
+  formatNaira,
   formatRateDate,
   NOTIFICATION_RULES,
   type NotificationSubject,
@@ -81,6 +82,21 @@ export function wordsFor(subject: NotificationSubject, hotelName: string): Notif
         detail: `${subject.nights} ${subject.nights === 1 ? 'night' : 'nights'} from ${formatRateDate(subject.arrival, false)} · ${subject.number} · ${hotelName}`,
         link: { to: '/reservations', search: { q: subject.number }, label: 'Open the booking' },
       }
+    case 'site_payment_received':
+      return {
+        title: `Paid on the site · ${formatNaira(subject.amount)} · ${subject.guestName}`,
+        detail: `${subject.number} · ${hotelName}`,
+        link: { to: '/reservations', search: { q: subject.number }, label: 'Open the booking' },
+      }
+    case 'site_refund_due':
+      return {
+        title:
+          subject.why === 'released'
+            ? `Paid after the booking was released · ${formatNaira(subject.amount)} · ${subject.guestName}`
+            : `Refund ${formatNaira(subject.amount)} to ${subject.guestName} · cancelled online`,
+        detail: `${subject.why === 'released' ? 'Refund or rebook' : 'Refund from the folio'} · ${subject.number} · ${hotelName}`,
+        link: { to: '/reservations', search: { q: subject.number }, label: 'Open the booking' },
+      }
   }
 }
 
@@ -102,6 +118,7 @@ export function alertTable(): { label: string; who: string }[] {
     general_manager: 'GM',
     owner: 'owner',
     housekeeping_supervisor: 'housekeeping supervisor',
+    front_desk: 'front desk',
   }
   const rows = Object.values(NOTIFICATION_RULES).map((rule) => ({
     label: rule.label,

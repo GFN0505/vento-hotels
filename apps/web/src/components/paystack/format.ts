@@ -68,15 +68,25 @@ export function stateWords(request: PaymentRequestView): string {
     case 'failed':
       return "Paystack isn't answering. Take the transfer with its reference; your GM or the bank statement confirms it."
     default:
-      return request.kind === 'card' ? 'Waiting for the card payment…' : 'Waiting for the transfer…'
+      return request.kind === 'transfer'
+        ? 'Waiting for the transfer…'
+        : 'Waiting for the card payment…'
   }
 }
 
-// "Waiting for ₦301,900.00 · Paystack transfer · asked by Chiamaka Eze at 14:02 · expires 14:32"
+// "card", "transfer", or the booking site's checkout (Stage 4 brick 2).
+const kindWord = (request: Pick<PaymentRequestView, 'kind'>) =>
+  request.kind === 'card' ? 'card' : request.kind === 'checkout' ? 'checkout' : 'transfer'
+
+// "Waiting for ₦301,900.00 · Paystack transfer · asked by Chiamaka Eze at 14:02 · expires 14:32";
+// a site checkout: "Waiting for ₦82,315.00 · Paystack checkout · booking site · held until 14:32"
 export function waitingCardLine(request: PaymentRequestView): string {
-  return `Waiting for ${naira(request.gross)} · Paystack ${request.kind === 'card' ? 'card' : 'transfer'} · asked by ${request.askedByName} at ${clockAt(request.askedAt, request.timeZone)} · expires ${clockAt(request.expiresAt, request.timeZone)}`
+  if (request.kind === 'checkout') {
+    return `Waiting for ${naira(request.gross)} · Paystack checkout · booking site · held until ${clockAt(request.expiresAt, request.timeZone)}`
+  }
+  return `Waiting for ${naira(request.gross)} · Paystack ${kindWord(request)} · asked by ${request.askedByName} at ${clockAt(request.askedAt, request.timeZone)} · expires ${clockAt(request.expiresAt, request.timeZone)}`
 }
 
 // The toast when it's paid.
 export const paidToast = (request: PaymentRequestView) =>
-  `${naira(request.payment?.applied ?? request.applied)} received by Paystack ${request.kind === 'card' ? 'card' : 'transfer'}`
+  `${naira(request.payment?.applied ?? request.applied)} received by Paystack ${kindWord(request)}`

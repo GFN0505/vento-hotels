@@ -8,6 +8,7 @@ import {
   dec,
   feeOn,
   PAYSTACK_DEFAULT_RATE,
+  type PaymentRequestKind,
   type PaymentRequestView,
   toAmount,
   toKobo,
@@ -25,11 +26,12 @@ import { findRequest, requestView } from './request-views.ts'
 const notDemo = () => new ORPCError('NOT_FOUND', { message: 'Demo Paystack is for local servers.' })
 
 export function demoBody(
-  request: { reference: string; kind: 'transfer' | 'card'; organizationId: string; id: string },
+  request: { reference: string; kind: PaymentRequestKind; organizationId: string; id: string },
   amount: string,
   transactionId: string,
 ) {
-  const card = request.kind === 'card'
+  // The booking site's checkout plays a card payment.
+  const card = request.kind !== 'transfer'
   return {
     event: 'charge.success',
     data: {

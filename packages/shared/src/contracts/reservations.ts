@@ -128,6 +128,8 @@ export const bookablePlanSchema = z.object({
   // Nightly prices differ across the stay: the card shows "avg".
   varies: z.boolean(),
   totalIncl: z.string(),
+  // The first night all-in (the booking site's first-night deposit, Stage 4 brick 2).
+  firstNightIncl: z.string(),
   breaks: z.array(restrictionBreakSchema),
   // One of the picked corporate account's negotiated plans (listed first, "Acme Energy Ltd's rates").
   negotiated: z.boolean(),
@@ -422,6 +424,14 @@ export const reservationDetailSchema = z.object({
   notes: z.string().nullable(),
   quotedTotal: z.string(),
   depositDue: z.object({ amount: z.string(), dueAt: z.iso.datetime() }).nullable(),
+  // Booked on the site asking for money now (Stage 4 brick 2): held unpaid until a time, or paid.
+  sitePayment: z
+    .object({
+      kind: z.enum(['deposit', 'full']),
+      status: z.enum(['awaiting', 'paid', 'released']),
+      holdUntil: z.iso.datetime(),
+    })
+    .nullable(),
   bookedAt: z.iso.datetime(),
   bookedOnBusinessDate: calendarDateSchema,
   bookedByName: z.string(),

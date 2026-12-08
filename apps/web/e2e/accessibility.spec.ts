@@ -873,7 +873,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
-    test("booking site: its settings, the link change confirm, and the guest's dates, rooms, details, done, manage and off pages have no accessibility problems", async ({
+    test("booking site: its settings with Payment, the link change confirm, and the guest's dates, rooms, details with the deposit, the payment hold, done, manage and off pages have no accessibility problems", async ({
       page,
     }, testInfo) => {
       test.setTimeout(150_000)
@@ -908,14 +908,21 @@ for (const theme of ['light', 'dark'] as const) {
         .first()
         .click()
       await page.getByRole('heading', { name: 'Your details' }).waitFor()
-      await page.getByRole('button', { name: 'Confirm booking · Pay at the hotel' }).click()
+      // Victoria Island's site asks a 30% deposit (Stage 4 brick 2): the payment lines and button.
+      const pay = page.getByRole('button', { name: /^Confirm and pay ₦/ })
+      await pay.click()
       await page.getByText('Enter your first name').waitFor()
       await expectAccessible(page)
       await page.getByLabel('First name').fill('Tola')
       await page.getByLabel('Last name').fill('Ojo')
       await page.getByLabel('Phone · WhatsApp').fill('+234 805 555 0177')
-      await page.getByRole('button', { name: 'Confirm booking · Pay at the hotel' }).click()
+      await pay.click()
+      // Back from (Demo) Paystack unpaid: the hold, Try again and the demo's checkout.
+      await page.getByRole('group', { name: 'Demo Paystack' }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: /^Pay ₦/ }).click()
       await page.getByRole('heading', { name: "You're booked, Tola" }).waitFor()
+      await page.getByText(/^Paid ₦.+ due at the hotel\./).waitFor()
       await expectAccessible(page)
       await page.getByRole('link', { name: 'Manage booking' }).click()
       await page.getByRole('button', { name: 'Cancel booking' }).click()

@@ -180,7 +180,8 @@ export const payments = pgTable(
     // Brick 17: a deposit brought forward by an import, and the date the old system received it.
     importJobId: uuid(),
     receivedOn: calendarDate(),
-    byMemberId: uuid().notNull(),
+    // Null only for a payment on the booking site (no person).
+    byMemberId: uuid(),
     byName: text().notNull(),
     deviceId: uuid().references(() => devices.id, { onDelete: 'set null' }),
     businessDate: calendarDate().notNull(),
@@ -225,7 +226,12 @@ export const payments = pgTable(
     check('payments_target', sql`(${t.folioId} is null) <> (${t.posCheckId} is null)`),
     check(
       'payments_shift',
-      sql`${t.shiftId} is not null or (${t.method} = 'bank_transfer' and ${t.direction} = 'out') or ${t.method}::text in ('city_ledger', 'brought_forward')`,
+      sql`${t.shiftId} is not null or (${t.method} = 'bank_transfer' and ${t.direction} = 'out') or ${t.method}::text in ('city_ledger', 'brought_forward') or (${t.method}::text = 'paystack' and ${t.byMemberId} is null)`,
+    ),
+    // No person only for a payment on the booking site (Stage 4 brick 2): "Booking site" by name.
+    check(
+      'payments_person',
+      sql`${t.byMemberId} is not null or (${t.method}::text = 'paystack' and ${t.shiftId} is null)`,
     ),
     check('payments_currency', sql`${t.currency} in ('NGN','USD','GBP','EUR')`),
     // Written with ::text: the enum value is new in the same migration.
@@ -319,7 +325,8 @@ export const folioPostings = pgTable(
     reason: text(),
     reference: text(),
     source: text().notNull(),
-    byMemberId: uuid().notNull(),
+    // Null only for a booking site payment's posting (no person).
+    byMemberId: uuid(),
     byName: text().notNull(),
     deviceId: uuid().references(() => devices.id, { onDelete: 'set null' }),
     approvalId: uuid(),
@@ -333,6 +340,10 @@ export const folioPostings = pgTable(
     index().on(t.stayNightId),
     inProperty('folio_postings_property_fk', t),
     unique('folio_postings_property_id_id_unique').on(t.propertyId, t.id),
+    check(
+      'folio_postings_person',
+      sql`${t.byMemberId} is not null or (${t.source} = 'payment' and ${t.paymentId} is not null)`,
+    ),
     foreignKey({
       name: 'folio_postings_folio_fk',
       columns: [t.propertyId, t.folioId],

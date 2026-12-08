@@ -198,7 +198,8 @@ export function TakePaymentDialog(props: Props) {
               .ask({
                 stayId: props.stayId,
                 letter: props.letter,
-                kind: ended.kind,
+                // The desk asks for a transfer or a card (a site checkout never shows here).
+                kind: ended.kind === 'transfer' ? 'transfer' : 'card',
                 applied: ended.applied,
               })
               .then((shown) => shown.request && setRequest(shown.request))

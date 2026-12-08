@@ -502,8 +502,9 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       where organization_id = ${org?.id} and status in ('cancelled', 'no_show')
       group by status order by status`)
     expect(ended.rows).toEqual([
-      // Mr Kola Shittu's cancellation (brick 10) is the sixth.
-      { status: 'cancelled', n: 6 },
+      // Mr Kola Shittu's cancellation (brick 10) is the sixth; Bayo Adeyemi's unpaid site booking,
+      // released (Stage 4 brick 2), the seventh.
+      { status: 'cancelled', n: 7 },
       { status: 'no_show', n: 1 },
     ])
     const penalties = await t.db.execute<{
@@ -909,11 +910,13 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       where p.organization_id = ${orgId}
       group by p.id having p.net + coalesce(sum(l.amount), 0) + p.rounding <> p.gross`)
     expect(off.rows).toEqual([])
-    // No payment without a shift except transfer refunds and city ledger settlements (brick 12: no
-    // money moves at the desk); references unique.
+    // No payment without a shift except transfer refunds, city ledger settlements (brick 12: no
+    // money moves at the desk) and the booking site's (Stage 4 brick 2: no one at a desk);
+    // references unique.
     const shiftless = await t.db.execute(sql`
       select id from payments where organization_id = ${orgId} and shift_id is null
-        and not (method = 'bank_transfer' and direction = 'out') and method <> 'city_ledger'`)
+        and not (method = 'bank_transfer' and direction = 'out') and method <> 'city_ledger'
+        and by_member_id is not null`)
     expect(shiftless.rows).toEqual([])
     const twice = await t.db.execute(sql`
       select reference from payments where organization_id = ${orgId} and reference is not null
@@ -1331,14 +1334,22 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     const paystackIds = await t.db.execute<{ id: string }>(
       sql`select id from payments where organization_id = ${orgId} and method = 'paystack'`,
     )
-    // Mr Shittu's, and Mrs Lawal's after the settlement was fetched (brick 13b).
-    expect(paystackIds.rows.length).toBe(2)
+    // Mr Shittu's, Mrs Lawal's after the settlement was fetched (brick 13b), and Ngozi Eze's deposit
+    // on the booking site (Stage 4 brick 2).
+    expect(paystackIds.rows.length).toBe(3)
     expect(pool.data.items.some((p) => paystackIds.rows.some((row) => row.id === p.id))).toBe(false)
     const settlements = await t.db.execute<{ net: string }>(
       sql`select net_total::text as net from provider_settlements where organization_id = ${orgId}`,
     )
-    // Mr Shittu's ₦150,000.00 and Mrs Lawal's ₦216,000.00 (brick 13b), the guest paying the fees.
-    expect(settlements.rows).toEqual([{ net: '366000.00' }])
+    // Mr Shittu's ₦150,000.00 and Mrs Lawal's ₦216,000.00 (brick 13b), the guest paying the fees,
+    // and Ngozi Eze's site deposit as Paystack pays it out (what she paid less the fee on it).
+    const site = await t.db.execute<{ net: string }>(sql`
+      select (p.gross_paid - coalesce(p.provider_fee, 0))::text as net from payments p
+      join payment_requests q on q.id = p.payment_request_id
+      where p.organization_id = ${orgId} and q.kind::text = 'checkout'`)
+    expect(settlements.rows).toEqual([
+      { net: toAmount(dec('366000.00').plus(site.rows[0]?.net ?? '0')) },
+    ])
   })
 
   it('closed last night at every hotel; Kora Victoria Island has tonight’s checks to fix', async () => {
@@ -1662,5 +1673,33 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
         exception: 'pos_void_after_send',
       })),
     )
+  })
+  it("asks a 30% deposit on Victoria Island's site: Ngozi Eze paid, Bayo Adeyemi released (stage-4-site-payments.md)", async () => {
+    const orgId = await orgIdOf()
+    const sites = await t.db.execute<{ name: string; payment: string; percent: string | null }>(sql`
+      select p.name, s.payment::text as payment, s.deposit_percent::text as percent
+      from booking_sites s join properties p on p.id = s.property_id
+      where s.organization_id = ${orgId} order by p.name`)
+    expect(sites.rows).toEqual([
+      { name: 'Kora Ikeja GRA', payment: 'hotel', percent: null },
+      { name: 'Kora Victoria Island', payment: 'deposit', percent: '30.00' },
+    ])
+    const bookings = await t.db.execute<{
+      guest: string
+      status: string
+      paid: string
+      reservation: string
+    }>(sql`
+      select g.first_name || ' ' || g.last_name as guest, b.payment_status::text as status,
+        r.status::text as reservation,
+        coalesce((select sum(p.amount_ngn) from payments p join payment_requests q
+          on q.id = p.payment_request_id where q.reservation_id = r.id), 0)::numeric(14,2)::text as paid
+      from site_bookings b join reservations r on r.id = b.reservation_id
+      join guests g on g.id = r.guest_id
+      where b.organization_id = ${orgId} and b.payment_status is not null order by guest`)
+    expect(bookings.rows.map(({ paid, ...rest }) => ({ ...rest, paid: dec(paid).gt(0) }))).toEqual([
+      { guest: 'Bayo Adeyemi', status: 'released', reservation: 'cancelled', paid: false },
+      { guest: 'Ngozi Eze', status: 'paid', reservation: 'confirmed', paid: true },
+    ])
   })
 })

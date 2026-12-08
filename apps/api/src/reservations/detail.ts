@@ -21,6 +21,7 @@ import {
 import { and, asc, desc, eq, inArray, ne, or, sql } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
 import { approvals } from '../db/schema/approvals.ts'
+import { siteBookings } from '../db/schema/booking-site.ts'
 import { corporateAccounts } from '../db/schema/corporate.ts'
 import { bankAccounts } from '../db/schema/finance.ts'
 import { auditEvents } from '../db/schema/governance.ts'
@@ -305,6 +306,20 @@ async function rulesFor(db: Reader, access: Access, hotel: BookingHotel, dates: 
   }
 }
 
+// A booking from the site that asked for money now (Stage 4 brick 2).
+async function sitePaymentOf(db: Pick<Database, 'select'>, reservationId: string) {
+  const [row] = await db
+    .select({
+      kind: siteBookings.payKind,
+      status: siteBookings.paymentStatus,
+      holdUntil: siteBookings.paymentHoldUntil,
+    })
+    .from(siteBookings)
+    .where(eq(siteBookings.reservationId, reservationId))
+  if (!row?.status || !row.holdUntil || !row.kind || row.kind === 'hotel') return null
+  return { kind: row.kind, status: row.status, holdUntil: row.holdUntil.toISOString() }
+}
+
 export async function getReservation(
   db: Database,
   access: Access,
@@ -547,6 +562,7 @@ export async function getReservation(
       reservation.depositDue && reservation.depositDueAt
         ? { amount: reservation.depositDue, dueAt: reservation.depositDueAt.toISOString() }
         : null,
+    sitePayment: await sitePaymentOf(db, reservation.id),
     bookedAt: reservation.bookedAt.toISOString(),
     bookedOnBusinessDate: reservation.bookedOnBusinessDate,
     bookedByName: reservation.bookedByName,

@@ -7,6 +7,7 @@
 import { dec, feeOn, maskReference, newId, paystackPaymentWords, toAmount } from '@vento/shared'
 import { eq, sql } from 'drizzle-orm'
 import { recordSystemAudit } from '../audit/record.ts'
+import { afterSitePayment } from '../booking-site/paid.ts'
 import { cashierShifts } from '../db/schema/cash.ts'
 import { payments } from '../db/schema/folios.ts'
 import {
@@ -74,16 +75,19 @@ async function writePayment(
   connection: ConnectionRow,
   verified: Verified,
 ): Promise<RecordOutcome> {
+  // The booking site's checkout has no person and no shift (Stage 4 brick 2): "Booking site".
   const access = requesterAccess(first.organizationId, {
     memberId: first.memberId,
     name: first.memberName,
   })
   const money = await holdStay(tx, access, first.stayId)
-  await tx
-    .select({ id: cashierShifts.id })
-    .from(cashierShifts)
-    .where(eq(cashierShifts.id, first.shiftId))
-    .for('share')
+  if (first.shiftId) {
+    await tx
+      .select({ id: cashierShifts.id })
+      .from(cashierShifts)
+      .where(eq(cashierShifts.id, first.shiftId))
+      .for('share')
+  }
   const locked = await lockFolios(tx, first.stayId)
   const folio = locked.find((f) => f.id === first.folioId)
   const [request] = await tx
@@ -166,6 +170,17 @@ async function writePayment(
     .update(paymentRequests)
     .set({ status: 'paid', paymentId, nextCheckAt: null })
     .where(eq(paymentRequests.id, request.id))
+  if (request.kind === 'checkout') {
+    await afterSitePayment(tx, {
+      organizationId: request.organizationId,
+      propertyId: hotel.id,
+      reservationId: money.loaded.reservation.id,
+      number: money.loaded.reservation.number,
+      guestName: guestNameOf(money.loaded),
+      paymentId,
+      applied: toAmount(applied),
+    })
+  }
   if (received.greaterThan(request.gross)) {
     await tx
       .update(paymentProviderConnections)
@@ -192,6 +207,7 @@ async function writePayment(
         actor: 'system',
         requestedBy: request.memberName,
         requestedByMemberId: request.memberId,
+        ...(request.kind === 'checkout' ? { bookingSite: true } : {}),
         channel: verified.channel,
         applied: toAmount(applied),
         guestFee: toAmount(received.minus(applied)),

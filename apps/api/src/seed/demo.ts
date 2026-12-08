@@ -55,6 +55,7 @@ import { seedRates } from './rates.ts'
 import { accessFor, seedReservations } from './reservations.ts'
 import { seedRoomChecks } from './room-checks.ts'
 import { seedRooms } from './rooms.ts'
+import { seedSitePayments } from './site-payments.ts'
 import { seedTapeChart } from './tape-chart.ts'
 import { seedVoids } from './voids.ts'
 
@@ -704,6 +705,15 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       actor,
       withPhotos: Boolean(options.storage),
     })
+    // Victoria Island's site asks a 30% deposit: one paid, one released unpaid
+    // (stage-4-site-payments.md).
+    const onSitePayments = await seedSitePayments(tx, {
+      organizationId,
+      groupSlug: slug,
+      vi: hotelIds.vi,
+      businessDate,
+      actor,
+    })
 
     return {
       status: 'seeded' as const,
@@ -733,6 +743,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onVoids,
         ...onOpenBill,
         ...onSite.lines,
+        ...onSitePayments,
       ],
       businessDate,
       files,

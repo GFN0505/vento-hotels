@@ -6,6 +6,9 @@ import { z } from 'zod'
 import { calendarDateSchema } from './dates.ts'
 import { emailField, phoneField } from './guests.ts'
 import { idSchema } from './ids.ts'
+import { dec, toAmount } from './money.ts'
+import { type FeePayer, type FeeRate, grossUp, PAYSTACK_RULES } from './paystack.ts'
+import { formatNaira } from './rates.ts'
 
 // Lowercase letters, digits and hyphens, 3–60, starting and ending with a letter or digit.
 export const BOOKING_SITE_SLUG = /^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$/
@@ -24,6 +27,87 @@ export const SITE_DESCRIPTION_MAX = 160
 export const SITE_CANCELLATION_MAX = 300
 export const SITE_PHOTO_MAX_BYTES = 5 * 1024 * 1024
 export const SITE_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const
+
+// --- Paying on the site (Stage 4 brick 2, decision 0039) ------------------------------------------
+
+export const SITE_PAYMENTS = ['hotel', 'deposit', 'full'] as const
+export type SitePayment = (typeof SITE_PAYMENTS)[number]
+export const SITE_DEPOSIT_RULES = ['first_night', 'percent'] as const
+export type SiteDepositRule = (typeof SITE_DEPOSIT_RULES)[number]
+export const SITE_PAYMENT_STATUSES = ['awaiting', 'paid', 'released'] as const
+export type SitePaymentStatus = (typeof SITE_PAYMENT_STATUSES)[number]
+// Configuration: how long an unpaid booking holds its rooms, and how often the guest's page asks.
+// retryGapSeconds: Try again opens at most one Paystack transaction per booking in this time.
+export const SITE_PAYMENT_RULES = {
+  holdMinutes: 30,
+  pollSeconds: 3,
+  checkEverySeconds: 5,
+  retryGapSeconds: 10,
+} as const
+export const SITE_RELEASE_REASON = 'Payment not completed'
+export const SITE_HOLD_HELP = 'Unpaid bookings are released after 30 minutes.'
+
+export type SitePaymentSetting =
+  | { payment: 'hotel' }
+  | { payment: 'full' }
+  | { payment: 'deposit'; depositRule: 'first_night' }
+  | { payment: 'deposit'; depositRule: 'percent'; depositPercent: string }
+
+// What the guest pays now for a stay (the hotel receives it; Paystack's fee is added on top), or
+// null to pay at the hotel. A non-refundable plan is paid in full whatever the setting. Never below
+// Paystack's minimum, never above the stay. Rounded once, half-up, to the kobo.
+export function sitePayNow(
+  setting: SitePaymentSetting,
+  stay: { total: string; firstNight: string; nonRefundable: boolean },
+): { kind: 'deposit' | 'full'; amount: string } | null {
+  const total = dec(stay.total)
+  if (stay.nonRefundable || setting.payment === 'full') {
+    return { kind: 'full', amount: toAmount(total) }
+  }
+  if (setting.payment === 'hotel') return null
+  const asked =
+    setting.depositRule === 'first_night'
+      ? dec(stay.firstNight)
+      : total.times(setting.depositPercent).dividedBy(100)
+  const floored = asked.lessThan(PAYSTACK_RULES.minimum) ? dec(PAYSTACK_RULES.minimum) : asked
+  const amount = floored.greaterThan(total) ? total : floored
+  return { kind: amount.equals(total) ? 'full' : 'deposit', amount: toAmount(amount) }
+}
+
+export const sitePaySchema = z.object({
+  kind: z.enum(['deposit', 'full']),
+  // What the hotel receives now, the fee added for the guest, what Paystack charges, and the rest.
+  now: z.string(),
+  nowText: z.string(),
+  fee: z.string(),
+  feeText: z.string(),
+  charge: z.string(),
+  chargeText: z.string(),
+  later: z.string(),
+  laterText: z.string(),
+})
+export type SitePay = z.infer<typeof sitePaySchema>
+
+// The guest's lines: "Pay ₦81,000 now (deposit) · ₦189,000 at the hotel", the fee and the button.
+export function sitePayView(
+  total: string,
+  now: { kind: 'deposit' | 'full'; amount: string },
+  fee: { rate: FeeRate; feePayer: FeePayer },
+): SitePay {
+  const up = grossUp({ applied: now.amount, rate: fee.rate, feePayer: fee.feePayer })
+  const later = toAmount(dec(total).minus(now.amount))
+  return {
+    kind: now.kind,
+    now: now.amount,
+    nowText: formatNaira(now.amount),
+    fee: up.guestFee,
+    feeText: formatNaira(up.guestFee),
+    charge: up.gross,
+    chargeText: formatNaira(up.gross),
+    later,
+    laterText: formatNaira(later),
+  }
+}
 
 export const bookingSitePath = (slug: string) => `/book/${slug}`
 export const manageBookingPath = (token: string) => `/book/manage/${token}`
@@ -53,6 +137,12 @@ export const bookingSiteSettingsSchema = z.object({
   checkInTime: z.string(),
   checkOutTime: z.string(),
   coverPhotoUrl: z.string().nullable(),
+  // Stage 4 brick 2: what the site asks for, and whether the owning company can take it online.
+  payment: z.enum(SITE_PAYMENTS),
+  depositRule: z.enum(SITE_DEPOSIT_RULES).nullable(),
+  depositPercent: z.string().nullable(),
+  // Null when Deposit and Full payment can be chosen; else why not, in the GM's words.
+  paystackBlocked: z.string().nullable(),
   roomTypes: z.array(
     z.object({
       roomTypeId: idSchema,
@@ -105,6 +195,28 @@ export const saveBookingSiteInputSchema = z
   })
 export type SaveBookingSiteInput = z.input<typeof saveBookingSiteInputSchema>
 export type SaveBookingSite = z.output<typeof saveBookingSiteInputSchema>
+
+export const setSitePaymentInputSchema = z
+  .object({
+    propertyId: idSchema,
+    payment: z.enum(SITE_PAYMENTS),
+    depositRule: z.enum(SITE_DEPOSIT_RULES).optional(),
+    depositPercent: z.coerce
+      .number()
+      .int('Use a whole percentage')
+      .min(10, 'Use 10% to 100%')
+      .max(100, 'Use 10% to 100%')
+      .optional(),
+  })
+  .refine((v) => v.payment !== 'deposit' || Boolean(v.depositRule), {
+    message: 'Choose the first night or a percentage',
+    path: ['depositRule'],
+  })
+  .refine((v) => v.depositRule !== 'percent' || v.depositPercent !== undefined, {
+    message: 'Enter a percentage from 10% to 100%',
+    path: ['depositPercent'],
+  })
+export type SetSitePaymentInput = z.input<typeof setSitePaymentInputSchema>
 
 export const setPlanOnSiteInputSchema = z.object({
   propertyId: idSchema,
@@ -168,9 +280,18 @@ export const sitePlanSchema = z.object({
   // All-in for one room for the stay, and for 1 to 4 rooms (as many as are left).
   total: z.string(),
   totalText: z.string(),
-  byRooms: z.array(z.object({ rooms: z.number().int(), total: z.string(), totalText: z.string() })),
+  byRooms: z.array(
+    z.object({
+      rooms: z.number().int(),
+      total: z.string(),
+      totalText: z.string(),
+      // Paid now on the site (Stage 4 brick 2), or null to pay at the hotel.
+      pay: sitePaySchema.nullable(),
+    }),
+  ),
   // "Free cancellation until Tue 1 Dec, 14:00" or "Non-refundable".
   cancellation: z.string(),
+  nonRefundable: z.boolean(),
   // Null when bookable; else why not ("Minimum 2 nights", "No arrivals on this date").
   blocked: z.string().nullable(),
 })
@@ -273,8 +394,36 @@ export const siteBookingSchema = z.object({
   cancellation: z.string(),
   // Cancel online: only while the plan's policy charges nothing.
   canCancel: z.boolean(),
+  // Stage 4 brick 2: what the site asked to pay, and where it stands. Null: pay at the hotel.
+  payment: z
+    .object({
+      kind: z.enum(['deposit', 'full']),
+      status: z.enum(SITE_PAYMENT_STATUSES),
+      // Asked now (the hotel's part), with the fee and what Paystack charges; left for the hotel.
+      now: z.string(),
+      nowText: z.string(),
+      chargeText: z.string(),
+      feeText: z.string(),
+      laterText: z.string(),
+      // Received so far (the hotel's part).
+      paidText: z.string(),
+      holdUntil: z.iso.datetime(),
+      // "14:32" at the hotel.
+      holdUntilText: z.string(),
+      // The latest checkout: waiting on Paystack, or it failed (Try again).
+      checkout: z.enum(['waiting', 'failed']).nullable(),
+      // Demo Paystack (local servers only): the page plays Paystack's checkout itself.
+      demo: z.boolean(),
+      // Book again after a release: the hotel's site, or null when it's off.
+      bookAgain: z.string().nullable(),
+    })
+    .nullable(),
 })
 export type SiteBooking = z.infer<typeof siteBookingSchema>
+
+// Confirm and Try again: the booking, and Paystack's checkout when the site asks for money now.
+export const siteConfirmedSchema = siteBookingSchema.extend({ checkoutUrl: z.string().nullable() })
+export type SiteConfirmed = z.infer<typeof siteConfirmedSchema>
 
 export const SITE_OFF = "This hotel isn't taking online bookings right now."
 export const SITE_SOLD_OUT = 'Someone just booked the last room. Pick another room or other dates.'

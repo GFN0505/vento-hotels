@@ -82,6 +82,11 @@ export interface PaymentProvider {
   verifyKey(): Promise<{ businessName: string | null }>
   createTransferRequest(request: NewRequest): Promise<TransferAccount>
   createCardRequest(request: NewRequest): Promise<{ checkoutUrl: string }>
+  // The booking site's checkout (Stage 4 brick 2): every channel the account offers (card, bank
+  // transfer, USSD) on the provider's own page, which sends the guest back to `callbackUrl`.
+  createCheckoutRequest(
+    request: NewRequest & { callbackUrl: string },
+  ): Promise<{ checkoutUrl: string }>
   // null when the provider has no transaction with this reference (yet).
   verify(reference: string): Promise<Verified | null>
   listSettlements(since: string): Promise<Settlement[]>

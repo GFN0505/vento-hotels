@@ -2,7 +2,14 @@
 // Plain strings rather than React, like the menu on guests' phones: a guest on a weak 3G phone
 // downloads a few KB instead of the app's framework. Every value from the server is escaped. Pure,
 // so it's tested without a browser.
-import type { SiteBooking, SiteHotel, SitePlan, SiteRooms, SiteRoomType } from '@vento/shared'
+import type {
+  SiteBooking,
+  SiteHotel,
+  SitePay,
+  SitePlan,
+  SiteRooms,
+  SiteRoomType,
+} from '@vento/shared'
 
 export const esc = (value: string) =>
   value.replace(
@@ -82,7 +89,7 @@ export function renderSearch(hotel: SiteHotel, search: Search, error = ''): stri
   return `${renderHero(hotel)}
 <section aria-labelledby="dates-h" class="relative z-10 mx-4 -mt-6 ${CARD} p-4 sm:p-5">
 <h1 id="dates-h" class="serif text-[22px] leading-7 font-medium">Find a room</h1>
-<p class="mt-1 text-[14px] text-text-2">Prices include VAT and taxes. Pay at the hotel.</p>
+<p class="mt-1 text-[14px] text-text-2">Prices include VAT and taxes.</p>
 <form data-search novalidate class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
 <label class="flex flex-col gap-1"><span class="${LABEL}">Check-in</span>
 <input class="${FIELD} num" type="date" name="arrival" required value="${esc(search.arrival)}" min="${esc(hotel.firstArrival)}" max="${esc(hotel.lastArrival)}" /></label>
@@ -136,10 +143,40 @@ function planRow(type: SiteRoomType, plan: SitePlan, nights: number): string {
 <div class="flex flex-col items-end text-right">
 <span class="num text-[18px] font-semibold">${esc(plan.totalText)}</span>
 <span class="text-[12px] text-text-2">for ${plural(nights, 'night')} · includes VAT and taxes</span>
+<span class="text-[12px] font-medium text-text-2">${esc(payWhen(plan))}</span>
 </div>
 ${action}
 </li>`
 }
+
+// When the guest pays (Stage 4 brick 2), for one room.
+function payWhen(plan: SitePlan): string {
+  const pay = plan.byRooms[0]?.pay
+  if (!pay) return 'Pay at the hotel'
+  if (plan.nonRefundable) return 'Non-refundable · paid now'
+  return pay.kind === 'full' ? 'Paid now' : `${pay.nowText} now · rest at the hotel`
+}
+
+// The checkout's payment lines and button, redrawn when the number of rooms changes.
+export function payLines(pay: SitePay | null, nonRefundable: boolean): string {
+  if (!pay)
+    return '<p class="text-[12px] text-text-2">Includes VAT and taxes. Pay at the hotel on arrival.</p>'
+  const now =
+    pay.kind === 'deposit'
+      ? `Pay ${pay.nowText} now (deposit) · ${pay.laterText} at the hotel`
+      : nonRefundable
+        ? `Non-refundable · paid now · ${pay.nowText}`
+        : `Pay ${pay.nowText} now · the whole stay`
+  const fee =
+    Number(pay.fee) > 0
+      ? `<p class="num text-[14px] text-text-2">Paystack fee ${esc(pay.feeText)}</p>`
+      : ''
+  return `<p class="num font-semibold">${esc(now)}</p>${fee}
+<p class="text-[12px] text-text-2">Includes VAT and taxes. Card, bank transfer or USSD on Paystack's secure page. Unpaid bookings are released after 30 minutes.</p>`
+}
+
+export const confirmLabel = (pay: SitePay | null) =>
+  pay ? `Confirm and pay ${pay.chargeText}` : 'Confirm booking · Pay at the hotel'
 
 function roomCard(type: SiteRoomType, nights: number): string {
   const photo = type.photo
@@ -192,7 +229,7 @@ export function renderRooms(
   }
   return `${header}${alert}
 <h1 class="mx-4 mt-5 serif text-[24px] leading-8 font-medium">Choose your room</h1>
-<p class="mx-4 text-[14px] text-text-2">Totals for your whole stay, per room, with VAT and taxes. Pay at the hotel.</p>
+<p class="mx-4 text-[14px] text-text-2">Totals for your whole stay, per room, with VAT and taxes.</p>
 <ul class="mx-4 mt-4 flex flex-col gap-4">${rooms.roomTypes.map((type) => roomCard(type, rooms.nights)).join('')}</ul>`
 }
 
@@ -231,7 +268,7 @@ export function renderCheckout(
 <details class="text-[14px] text-text-2"><summary class="cursor-pointer">We use your details only for this booking. <span class="font-medium text-pri-ink underline">See how we handle your data.</span></summary>
 <p class="mt-2">The hotel uses your name, phone and email only to hold and manage this booking and to contact you about it, under the Nigeria Data Protection Act 2023. They are kept with your booking, never sold or shared for marketing, and you can ask the hotel to see or correct them.</p></details>
 <p id="confirm-error" role="alert" class="text-[14px] font-medium text-ro empty:hidden">${esc(error)}</p>
-<button type="submit" class="${BUTTON}">Confirm booking · Pay at the hotel</button>
+<button type="submit" class="${BUTTON} num" data-submit>${esc(confirmLabel(total?.pay ?? null))}</button>
 </form>
 <aside aria-label="Your stay" class="${CARD} flex flex-col gap-2 p-4 sm:order-2">
 <p class="font-semibold">${esc(picked.roomType.name)} · ${esc(picked.plan.name)}</p>
@@ -239,7 +276,7 @@ export function renderCheckout(
 <label class="flex flex-col gap-1"><span class="${LABEL}">Rooms</span><select class="${FIELD}" name="rooms" data-rooms>${roomOptions}</select></label>
 <p class="text-[14px] text-text-2">${esc(picked.plan.cancellation)}</p>
 <p class="flex items-baseline justify-between border-t border-border pt-2"><span class="font-semibold">Total</span><span class="num text-[20px] font-semibold" data-total>${esc(total?.totalText ?? picked.plan.totalText)}</span></p>
-<p class="text-[12px] text-text-2">Includes VAT and taxes. Pay at the hotel on arrival.</p>
+<div data-pay class="flex flex-col gap-1">${payLines(total?.pay ?? null, picked.plan.nonRefundable)}</div>
 </aside>
 </div>`
 }
@@ -265,13 +302,25 @@ ${hotel.address ? `<p>${esc(hotel.address)}</p>` : ''}
 </div>`
 }
 
+// Any money in "₦81,000.00" (the server writes every amount; nothing here does money maths).
+const some = (text: string) => /[1-9]/.test(text)
+
+// "Paid ₦81,000 · ₦189,000 due at the hotel.", or pay at the hotel.
+function paidWords(booking: SiteBooking): string {
+  const pay = booking.payment
+  if (pay?.status !== 'paid') return 'Pay at the hotel on arrival.'
+  return pay.kind === 'full' || !some(pay.laterText)
+    ? `Paid ${pay.paidText}. Nothing more to pay for the room.`
+    : `Paid ${pay.paidText} · ${pay.laterText} due at the hotel.`
+}
+
 // Step 4: booked (BookingDone).
 export function renderDone(booking: SiteBooking, manageHref: string): string {
   return `<section class="mx-4 mt-8 flex flex-col gap-4">
 <div class="flex flex-col items-center gap-2 text-center">
 <span aria-hidden="true" class="grid size-14 place-items-center rounded-full bg-em-bg text-[28px] text-em">✓</span>
 <h1 class="serif text-[30px] leading-9 font-medium">You're booked, ${esc(booking.firstName)}</h1>
-<p class="text-text-2">Pay at the hotel on arrival. Check-in from ${esc(booking.hotel.checkInTime)}.</p>
+<p class="num text-text-2">${esc(paidWords(booking))} Check-in from ${esc(booking.hotel.checkInTime)}.</p>
 </div>
 <div class="${CARD} p-4">${bookingRows(booking)}</div>
 <p class="text-[14px] text-text-2">${esc(booking.cancellation)}. Keep the link below to see or cancel your booking.</p>
@@ -283,25 +332,74 @@ export function renderDone(booking: SiteBooking, manageHref: string): string {
 // Manage booking, from the private link.
 export function renderManage(booking: SiteBooking, confirming = false, error = ''): string {
   const cancelled = booking.status === 'cancelled'
-  const title = cancelled ? 'Booking cancelled' : 'Your booking'
+  const pay = booking.payment
+  const released = cancelled && pay?.status === 'released'
+  const awaiting = !cancelled && pay?.status === 'awaiting'
+  const title = released ? 'Booking released' : cancelled ? 'Booking cancelled' : 'Your booking'
   const action = cancelled
     ? ''
-    : booking.canCancel
-      ? confirming
-        ? `<div role="group" aria-labelledby="cancel-q" class="${CARD} flex flex-col gap-3 p-4">
+    : awaiting
+      ? renderAwaiting(booking)
+      : booking.canCancel
+        ? confirming
+          ? `<div role="group" aria-labelledby="cancel-q" class="${CARD} flex flex-col gap-3 p-4">
 <p id="cancel-q" class="font-semibold">Cancel this booking? Your room goes back on sale.</p>
 <div class="flex flex-wrap gap-2"><button type="button" data-cancel-yes class="inline-flex min-h-11 items-center justify-center rounded-full border border-ro-dot bg-ro-bg px-5 font-semibold text-ro">Cancel booking</button><button type="button" data-cancel-no class="${QUIET_BUTTON}">Keep it</button></div>
 </div>`
-        : `<button type="button" data-cancel class="${QUIET_BUTTON}">Cancel booking</button>`
-      : `<p class="rounded-md bg-surface-2 px-4 py-3 text-[14px]">Call the hotel to change or cancel${booking.hotel.phone ? ` on <a class="font-medium text-pri-ink underline" href="${tel(booking.hotel.phone)}">${esc(booking.hotel.phone)}</a>` : ''}.</p>`
+          : `<button type="button" data-cancel class="${QUIET_BUTTON}">Cancel booking</button>`
+        : `<p class="rounded-md bg-surface-2 px-4 py-3 text-[14px]">Call the hotel to change or cancel${booking.hotel.phone ? ` on <a class="font-medium text-pri-ink underline" href="${tel(booking.hotel.phone)}">${esc(booking.hotel.phone)}</a>` : ''}.</p>`
   return `<section class="mx-4 mt-8 flex flex-col gap-4">
 <p class="text-[12px] font-semibold tracking-[0.16em] text-text-2 uppercase">${esc(booking.hotel.name)}</p>
 <h1 class="serif text-[30px] leading-9 font-medium">${title}</h1>
-${cancelled ? '<p class="text-text-2">Nothing to pay. We hope to see you another time.</p>' : `<p class="text-text-2">Pay at the hotel on arrival. ${esc(booking.cancellation)}.</p>`}
+<p class="num text-text-2">${esc(manageWords(booking))}</p>
+${released && pay?.bookAgain ? `<a href="${esc(pay.bookAgain)}" class="${BUTTON}">Book again</a>` : ''}
 <div class="${CARD} p-4">${bookingRows(booking)}</div>
 <p id="manage-error" role="alert" class="text-[14px] font-medium text-ro empty:hidden">${esc(error)}</p>
 ${action}
 <div class="${CARD} p-4">${hotelContact(booking)}</div>
+</section>`
+}
+
+function manageWords(booking: SiteBooking): string {
+  const pay = booking.payment
+  if (booking.status === 'cancelled') {
+    if (pay?.status === 'released') {
+      return !some(pay.paidText)
+        ? "This booking was released because payment wasn't completed. Its rooms are back on sale."
+        : `Your payment of ${pay.paidText} arrived after the booking was released. The hotel will contact you to refund or rebook.`
+    }
+    return pay && some(pay.paidText)
+      ? `The hotel will refund the ${pay.paidText} you paid.`
+      : 'Nothing to pay. We hope to see you another time.'
+  }
+  if (pay?.status === 'awaiting')
+    return `Pay ${pay.chargeText} by ${pay.holdUntilText} to keep this booking.`
+  return `${paidWords(booking)} ${booking.cancellation}.`
+}
+
+// Waiting for the guest's payment: Paystack again, or (local servers) Demo Paystack's stand-in.
+function renderAwaiting(booking: SiteBooking): string {
+  const pay = booking.payment
+  if (!pay) return ''
+  const failed = pay.checkout === 'failed'
+  const demo = pay.demo
+    ? `<div role="group" aria-labelledby="demo-h" class="${CARD} flex flex-col gap-2 border-dashed p-4">
+<p id="demo-h" class="font-semibold">Demo Paystack</p>
+<p class="text-[14px] text-text-2">A stand-in for Paystack's page on a demo server. Nothing is charged.</p>
+<button type="button" data-demo-pay class="${BUTTON} num">Pay ${esc(pay.chargeText)}</button>
+</div>`
+    : ''
+  return `<div class="${CARD} flex flex-col gap-3 p-4">
+<p class="font-semibold">${failed ? "The payment didn't go through." : "We're waiting for Paystack. Keep this page open, or check your booking link later."}</p>
+<button type="button" data-pay-again class="${failed ? BUTTON : QUIET_BUTTON}">Try again</button>
+</div>${demo}`
+}
+
+// Back from Paystack: checking before saying anything.
+export function renderChecking(): string {
+  return `<section aria-busy="true" class="flex grow flex-col items-center justify-center gap-2 px-6 py-16 text-center">
+<h1 class="serif text-[28px] leading-9 font-medium">Checking your payment…</h1>
+<p class="max-w-[34ch] text-text-2">This takes a few seconds.</p>
 </section>`
 }
 

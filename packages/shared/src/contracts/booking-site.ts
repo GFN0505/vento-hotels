@@ -8,6 +8,7 @@ import {
   removeSitePhotoInputSchema,
   saveBookingSiteInputSchema,
   setPlanOnSiteInputSchema,
+  setSitePaymentInputSchema,
   sitePhotoInputSchema,
 } from '../booking-site.ts'
 
@@ -16,6 +17,7 @@ export const bookingSiteContract = {
     get: oc.input(bookingSiteInputSchema).output(bookingSiteSettingsSchema),
     save: oc.input(saveBookingSiteInputSchema).output(bookingSiteSettingsSchema),
     setPlan: oc.input(setPlanOnSiteInputSchema).output(bookingSiteSettingsSchema),
+    setPayment: oc.input(setSitePaymentInputSchema).output(bookingSiteSettingsSchema),
     setPhoto: oc.input(sitePhotoInputSchema).output(bookingSiteSettingsSchema),
     removePhoto: oc.input(removeSitePhotoInputSchema).output(bookingSiteSettingsSchema),
   },

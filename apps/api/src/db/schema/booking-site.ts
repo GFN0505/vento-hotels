@@ -9,16 +9,27 @@ import {
   check,
   foreignKey,
   index,
+  numeric,
+  pgEnum,
   pgTable,
   text,
+  timestamp,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core'
-import { id, timestamps } from '../columns.ts'
+import { amount, id, timestamps } from '../columns.ts'
 import { organizations } from './auth.ts'
 import { reservations } from './reservations.ts'
 import { roomTypes } from './rooms.ts'
 import { properties } from './tenancy.ts'
+
+// What the site asks a guest to pay when booking (Stage 4 brick 2, decision 0039).
+export const sitePaymentEnum = pgEnum('site_payment', ['hotel', 'deposit', 'full'])
+export const siteDepositRuleEnum = pgEnum('site_deposit_rule', ['first_night', 'percent'])
+// A site booking that asked for money: held unpaid, paid, or released when the hold ran out.
+export const sitePaymentStatusEnum = pgEnum('site_payment_status', ['awaiting', 'paid', 'released'])
+
+const timestamptz = () => timestamp({ withTimezone: true, mode: 'date' })
 
 const organizationId = () =>
   uuid()
@@ -46,10 +57,18 @@ export const bookingSites = pgTable(
     whatsapp: text(),
     // A booking_site_photos name.
     coverPhoto: text(),
+    // Stage 4 brick 2: pay at the hotel, a deposit (the first night, or a percentage) or all of it.
+    payment: sitePaymentEnum().notNull().default('hotel'),
+    depositRule: siteDepositRuleEnum(),
+    depositPercent: numeric({ precision: 5, scale: 2, mode: 'string' }),
     ...timestamps,
   },
   (t) => [
     inHotel('booking_sites_property_fk', t),
+    check(
+      'booking_sites_deposit',
+      sql`(${t.payment}::text = 'deposit') = (${t.depositRule} is not null) and (${t.depositRule}::text = 'percent') = (${t.depositPercent} is not null) and (${t.depositPercent} is null or ${t.depositPercent} between 10 and 100)`,
+    ),
     uniqueIndex('booking_sites_property_unique').on(t.propertyId),
     uniqueIndex('booking_sites_slug_unique').on(t.slug),
     index().on(t.organizationId),
@@ -113,9 +132,22 @@ export const siteBookings = pgTable(
     guestFirstName: text().notNull().default(''),
     // A hash of the guest's network address, for abuse reviews; never the address itself.
     clientIpHash: text().notNull(),
+    // Stage 4 brick 2: what the site asked to pay now (the hotel receives it; the fee is on the
+    // request), whether it was a deposit or the whole stay, the hold's end, and where it stands.
+    payNow: amount(),
+    payKind: sitePaymentEnum(),
+    paymentHoldUntil: timestamptz(),
+    paymentStatus: sitePaymentStatusEnum(),
     ...timestamps,
   },
   (t) => [
+    index('site_bookings_awaiting_index')
+      .on(t.paymentHoldUntil)
+      .where(sql`${t.paymentStatus} = 'awaiting'`),
+    check(
+      'site_bookings_payment',
+      sql`(${t.paymentStatus} is null) = (${t.payNow} is null) and (${t.payNow} is null) = (${t.payKind} is null) and (${t.payNow} is null) = (${t.paymentHoldUntil} is null) and (${t.payNow} is null or ${t.payNow} > 0) and (${t.payKind} is null or ${t.payKind}::text <> 'hotel')`,
+    ),
     inHotel('site_bookings_property_fk', t),
     uniqueIndex('site_bookings_reservation_unique').on(t.reservationId),
     uniqueIndex('site_bookings_manage_token_unique').on(t.manageToken),

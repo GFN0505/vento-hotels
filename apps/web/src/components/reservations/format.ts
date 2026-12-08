@@ -77,6 +77,24 @@ export function instantLabel(iso: string, timeZone: string, withDay = false): st
   return `${withDay ? dayLabel(date, true) : dateLabel(date)}, ${time}`
 }
 
+// The booking site's payment on a reservation (Stage 4 brick 2): the hold while the guest pays,
+// then paid or released.
+export function sitePaymentLine(
+  payment: { status: 'awaiting' | 'paid' | 'released'; holdUntil: string } | null,
+  timeZone: string,
+): string | null {
+  if (!payment) return null
+  if (payment.status === 'paid') return 'Paid on the booking site'
+  if (payment.status === 'released') return 'Released · payment not completed'
+  const time = new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(new Date(payment.holdUntil))
+  return `Awaiting payment · held until ${time}`
+}
+
 export const instantDate = (iso: string, timeZone: string) =>
   new Intl.DateTimeFormat('en-GB', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' })
     .format(new Date(iso))

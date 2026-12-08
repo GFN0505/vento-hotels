@@ -2,11 +2,14 @@
 // /book/manage/<token>. Four steps on one page (dates → rooms → details → done), each kept in the
 // address so the phone's Back button works. No sign-in, no app, no service worker; the server
 // prices everything, so nothing here does money maths.
-import type { SiteBooking, SiteHotel, SiteRooms } from '@vento/shared'
+import type { SiteBooking, SiteConfirmed, SiteHotel, SiteRooms } from '@vento/shared'
 import './book.css'
 import {
   addDays,
+  confirmLabel,
   type Picked,
+  payLines,
+  renderChecking,
   renderCheckout,
   renderDone,
   renderFailed,
@@ -179,6 +182,11 @@ function showCheckout(search: Search, error = '', values?: FormData) {
     const total = chosen.plan.byRooms.find((r) => r.rooms === roomsWanted)
     const shown = root.querySelector('[data-total]')
     if (shown && total) shown.textContent = total.totalText
+    // What's paid now follows the rooms (Stage 4 brick 2).
+    const pay = root.querySelector('[data-pay]')
+    if (pay && total) pay.innerHTML = payLines(total.pay, chosen.plan.nonRefundable)
+    const submit = root.querySelector('[data-submit]')
+    if (submit && total) submit.textContent = confirmLabel(total.pay)
   })
   form.addEventListener('submit', (event) => {
     event.preventDefault()
@@ -208,7 +216,7 @@ async function confirm(search: Search, form: HTMLFormElement) {
     button.textContent = 'Booking…'
   }
   try {
-    const booking = await call<SiteBooking>(`${encodeURIComponent(slug)}/confirm`, {
+    const booking = await call<SiteConfirmed>(`${encodeURIComponent(slug)}/confirm`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -227,6 +235,12 @@ async function confirm(search: Search, form: HTMLFormElement) {
       }),
     })
     const manage = `/book/manage/${booking.manageToken}`
+    // Paid now: on to Paystack's page, which sends the guest back to the booking's own page.
+    if (booking.checkoutUrl) {
+      if (button) button.textContent = 'Opening Paystack…'
+      window.location.assign(booking.checkoutUrl)
+      return
+    }
     history.replaceState({ step: 'done' }, '', `${window.location.pathname}?step=done`)
     show(renderDone(booking, manage), `Booked · ${booking.number}`)
   } catch (error) {
@@ -295,7 +309,20 @@ async function showManage(
     }
   }
   const current = shown
+  if (current.payment?.status === 'paid' && returning) {
+    // Back from Paystack and paid: the done page, once (a refresh shows the booking).
+    returning = false
+    history.replaceState(null, '', window.location.pathname)
+    show(renderDone(current, window.location.pathname), `Booked · ${current.number}`)
+    return
+  }
   show(renderManage(current, confirming, error), `Booking ${current.number}`)
+  root.querySelector('[data-pay-again]')?.addEventListener('click', (event) => {
+    void payAgain(current, event.currentTarget as HTMLButtonElement)
+  })
+  root.querySelector('[data-demo-pay]')?.addEventListener('click', (event) => {
+    void demoPay(current, event.currentTarget as HTMLButtonElement)
+  })
   root
     .querySelector('[data-cancel]')
     ?.addEventListener('click', () => void showManage(false, current, true))
@@ -312,13 +339,70 @@ async function showManage(
       })
       await showManage(false, cancelled)
     } catch (problem) {
-      const message =
-        problem instanceof Offline
-          ? "Couldn't reach the hotel. Check your connection and try again."
-          : (problem as Problem).message
-      await showManage(false, current, false, message)
+      await showManage(false, current, false, reachMessage(problem))
     }
   })
+}
+
+const manageCall = (action: string) =>
+  call<SiteConfirmed>(`manage/${encodeURIComponent(second)}/${action}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{}',
+  })
+
+const reachMessage = (problem: unknown) =>
+  problem instanceof Offline
+    ? "Couldn't reach the hotel. Check your connection and try again."
+    : (problem as Problem).message
+
+// Paystack's callback brings the guest back with ?paying=1 (Stage 4 brick 2).
+let returning = new URLSearchParams(window.location.search).has('paying')
+
+// Back from Paystack: Verify now, then every few seconds for a while; the server's job and the
+// webhook record the payment anyway, so a guest who leaves loses nothing.
+async function checkPayment() {
+  show(renderChecking(), 'Checking your payment…')
+  let booking: SiteBooking | undefined
+  for (let tries = 0; tries < 10; tries++) {
+    try {
+      booking = await manageCall('check')
+    } catch (problem) {
+      if (problem instanceof Offline) return failed(() => void checkPayment())
+      show(renderOff((problem as Problem).message), "Booking isn't available")
+      return
+    }
+    const pay = booking.payment
+    if (pay?.status !== 'awaiting' || pay.checkout !== 'waiting' || pay.demo) break
+    await new Promise((done) => setTimeout(done, 3000))
+  }
+  await showManage(false, booking)
+}
+
+async function payAgain(current: SiteBooking, button: HTMLButtonElement) {
+  button.disabled = true
+  try {
+    const again = await manageCall('pay')
+    if (again.checkoutUrl) window.location.assign(again.checkoutUrl)
+    else await showManage(false, again)
+  } catch (problem) {
+    await showManage(
+      false,
+      (problem as Problem).code === 'HOLD_OVER' ? undefined : current,
+      false,
+      reachMessage(problem),
+    )
+  }
+}
+
+async function demoPay(current: SiteBooking, button: HTMLButtonElement) {
+  button.disabled = true
+  try {
+    returning = true
+    await showManage(false, await manageCall('demo-pay'))
+  } catch (problem) {
+    await showManage(false, current, false, reachMessage(problem))
+  }
 }
 
 // A UUID v7 (time-ordered), as the server's idempotency keys are.
@@ -332,5 +416,6 @@ function uuidv7(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }
 
-if (managing) void showManage(true)
+if (managing && returning) void checkPayment()
+else if (managing) void showManage(true)
 else void startBooking(true)

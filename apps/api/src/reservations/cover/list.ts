@@ -3,7 +3,7 @@
 // then `coverOf` per stay in memory. Company credit isn't checked here (the sheet does): an active
 // account that pays for something covers its routed part.
 import { type CoverFigures, coverOf, dec, nightTaxes, toAmount } from '@vento/shared'
-import { and, eq, gt, inArray, isNull, ne } from 'drizzle-orm'
+import { and, eq, gt, inArray, isNull, ne, sql } from 'drizzle-orm'
 import { corporateAccounts } from '../../db/schema/corporate.ts'
 import { folios, roomNightCharges } from '../../db/schema/folios.ts'
 import { paymentRequests } from '../../db/schema/paystack.ts'
@@ -68,6 +68,7 @@ export async function listCovers(
               inArray(paymentRequests.folioId, folioIds),
               eq(paymentRequests.status, 'waiting'),
               gt(paymentRequests.expiresAt, now),
+              sql`${paymentRequests.kind}::text <> 'checkout'`,
             ),
           )
       : [],
