@@ -3,8 +3,8 @@
 // a network error or a 5xx with the same reference, so Paystack's idempotency on the reference
 // keeps a retry from making two transactions. The call and its retry share one 6-second budget, so
 // the server answers before the desk gives up at 8. Endpoints as Paystack's docs (paystack.com/docs)
-// describe them: Charge with bank_transfer (Pay with Transfer), Initialize Transaction (card link, the booking site's checkout),
-// Verify Transaction, List Settlements.
+// describe them: Charge with bank_transfer (Pay with Transfer), Initialize Transaction (card link,
+// the booking site's checkout), Verify Transaction, List Settlements.
 import { PAYSTACK_RULES, toKobo } from '@vento/shared'
 import { z } from 'zod'
 import {

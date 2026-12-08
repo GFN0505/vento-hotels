@@ -454,13 +454,34 @@ describe.skipIf(!url)('paying on the booking site', { timeout: 120_000 }, () => 
 
     it('Try again makes a new transaction for the same booking while the hold lasts', async () => {
       const held = await confirm({ arrival: day(44), departure: day(46) })
+      const row = await reservationOf(held.body.number)
+      // Seconds after the last one: refused, nothing new opened at Paystack.
+      const soon = await post<{ code: string }>(`/api/book/manage/${held.body.manageToken}/pay`)
+      expect(soon.status).toBe(429)
+      expect(await checkoutsOf(row.id)).toHaveLength(1)
+      await t.db
+        .update(paymentRequests)
+        .set({ createdAt: sql`now() - interval '11 seconds'` })
+        .where(eq(paymentRequests.reservationId, row.id))
       const again = await post<SiteConfirmed>(`/api/book/manage/${held.body.manageToken}/pay`)
       expect(again.status).toBe(200)
       expect(again.body.checkoutUrl).not.toBe(held.body.checkoutUrl)
-      const row = await reservationOf(held.body.number)
       const requests = await checkoutsOf(row.id)
       expect(requests.map((r) => r.status)).toEqual(['stopped', 'waiting'])
       expect(again.body.number).toBe(held.body.number)
+    })
+
+    it('never shows a hold that ended unpaid as paid', async () => {
+      // Ended without a cancel (checked in meanwhile): released, nothing received.
+      const held = await confirm({ arrival: day(52), departure: day(54) })
+      const row = await reservationOf(held.body.number)
+      await t.db
+        .update(siteBookings)
+        .set({ paymentStatus: 'released' })
+        .where(eq(siteBookings.reservationId, row.id))
+      const view = await get<SiteBooking>(`/api/book/manage/${held.body.manageToken}`)
+      expect(view.body.status).toBe('confirmed')
+      expect(view.body.payment).toMatchObject({ status: 'released', paidText: '₦0' })
     })
 
     it("keeps the hold when Paystack isn't answering, and the same Confirm then gets a link", async () => {

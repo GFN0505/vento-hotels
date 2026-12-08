@@ -37,7 +37,13 @@ export type SiteDepositRule = (typeof SITE_DEPOSIT_RULES)[number]
 export const SITE_PAYMENT_STATUSES = ['awaiting', 'paid', 'released'] as const
 export type SitePaymentStatus = (typeof SITE_PAYMENT_STATUSES)[number]
 // Configuration: how long an unpaid booking holds its rooms, and how often the guest's page asks.
-export const SITE_PAYMENT_RULES = { holdMinutes: 30, pollSeconds: 3, checkEverySeconds: 5 } as const
+// retryGapSeconds: Try again opens at most one Paystack transaction per booking in this time.
+export const SITE_PAYMENT_RULES = {
+  holdMinutes: 30,
+  pollSeconds: 3,
+  checkEverySeconds: 5,
+  retryGapSeconds: 10,
+} as const
 export const SITE_RELEASE_REASON = 'Payment not completed'
 export const SITE_HOLD_HELP = 'Unpaid bookings are released after 30 minutes.'
 

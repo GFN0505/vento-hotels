@@ -4,7 +4,7 @@
 // completed", no penalty, every night released. A payment that lands after is still recorded (as
 // credit, listed for the desk).
 import { featuresOn, newId, SITE_RELEASE_REASON } from '@vento/shared'
-import { and, eq, inArray, lte, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, lte, sql } from 'drizzle-orm'
 import { siteBookings } from '../db/schema/booking-site.ts'
 import { paymentRequests } from '../db/schema/paystack.ts'
 import { logger } from '../observability/log.ts'
@@ -80,6 +80,8 @@ export async function releaseUnpaidHolds(deps: PaystackDeps, now = new Date()) {
     })
     .from(siteBookings)
     .where(and(eq(siteBookings.paymentStatus, 'awaiting'), lte(siteBookings.paymentHoldUntil, now)))
+    // Oldest holds first, so a backlog never starves one.
+    .orderBy(asc(siteBookings.paymentHoldUntil))
     .limit(100)
   let released = 0
   for (const row of due) {

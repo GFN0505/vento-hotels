@@ -22,6 +22,8 @@ import { siteRequestInTx } from './pay.ts'
 
 export const paystackDown = () =>
   new SiteProblem(503, 'PAYSTACK_DOWN', "Paystack isn't answering. Try again in a minute.")
+export const tooSoon = () =>
+  new SiteProblem(429, 'TRY_AGAIN_SOON', 'Paystack is opening your payment. Wait a few seconds.')
 export const holdOver = () =>
   new SiteProblem(
     409,
@@ -59,7 +61,9 @@ export async function latestCheckout(db: Pick<Database, 'select'>, reservationId
 
 // A new checkout, in its own transaction under the booking's locks (the hotel, the reservation,
 // the folio, as a desk request): the waiting one, if any, stops (still checked for a late payment).
-async function freshCheckout(deps: PaystackDeps, where: Where): Promise<string> {
+// Try again (`retry`) is refused while the booking's latest checkout is only seconds old, so a
+// stuck button or a script can't open a stream of Paystack transactions.
+async function freshCheckout(deps: PaystackDeps, where: Where, retry: boolean): Promise<string> {
   const access = siteAccess(where.organizationId, where.propertyId, featuresOn(new Map(), true))
   const [first] = await deps.db
     .select({ id: stays.id })
@@ -83,6 +87,10 @@ async function freshCheckout(deps: PaystackDeps, where: Where): Promise<string> 
     ) {
       throw holdOver()
     }
+    // Under the booking's lock, so two taps can't both pass.
+    const latest = await latestCheckout(tx, where.reservationId)
+    const gap = SITE_PAYMENT_RULES.retryGapSeconds * 1000
+    if (retry && latest && Date.now() - latest.request.createdAt.getTime() < gap) throw tooSoon()
     await stopCheckouts(tx, where.organizationId, where.reservationId, 'Guest tried again')
     return siteRequestInTx(tx, where, where.reservationId, booking.paymentHoldUntil)
   })
@@ -97,7 +105,7 @@ export async function checkoutUrlFor(
 ): Promise<string> {
   const latest = await latestCheckout(deps.db, where.reservationId)
   const reuse = !fresh && latest?.request.status === 'waiting'
-  const requestId = reuse && latest ? latest.request.id : await freshCheckout(deps, where)
+  const requestId = reuse && latest ? latest.request.id : await freshCheckout(deps, where, fresh)
   if (!(reuse && latest?.request.checkoutUrl)) {
     try {
       await askProvider(deps, requestId)

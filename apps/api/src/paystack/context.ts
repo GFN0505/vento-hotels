@@ -116,13 +116,15 @@ export function providerFor(settings: PaymentSettings, connection: ConnectionRow
 // payment name them (as brick 10's "taker"); the audit event's actor is the system.
 export function requesterAccess(
   organizationId: string,
-  member: { memberId: string; name: string },
+  // No member for the booking site's checkout (Stage 4 brick 2).
+  member: { memberId: string | null; name: string },
 ): Access {
   return {
     organizationId,
     userId: '',
     userName: member.name,
-    memberId: member.memberId,
+    // Access's convention for "no person" (as siteAccess): personOf reads '' as null.
+    memberId: member.memberId ?? '',
     role: 'owner',
     allProperties: true,
     propertyIds: [],

@@ -77,7 +77,7 @@ async function writePayment(
 ): Promise<RecordOutcome> {
   // The booking site's checkout has no person and no shift (Stage 4 brick 2): "Booking site".
   const access = requesterAccess(first.organizationId, {
-    memberId: first.memberId ?? '',
+    memberId: first.memberId,
     name: first.memberName,
   })
   const money = await holdStay(tx, access, first.stayId)

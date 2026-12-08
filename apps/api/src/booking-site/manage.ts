@@ -92,12 +92,7 @@ async function load(db: Database, found: Found, options: Options) {
 type Db = Pick<Database, 'select' | 'execute'>
 
 // What the site asked to pay and where it stands (Stage 4 brick 2), or null: pay at the hotel.
-async function paymentView(
-  db: Db,
-  found: Found,
-  total: string,
-  cancelled: boolean,
-): Promise<SiteBooking['payment']> {
+async function paymentView(db: Db, found: Found, total: string): Promise<SiteBooking['payment']> {
   const { booking } = found
   if (!booking.paymentStatus || !booking.payNow || !booking.payKind || !booking.paymentHoldUntil) {
     return null
@@ -108,10 +103,15 @@ async function paymentView(
   ])
   const request = latest?.request
   const ended = request && ['failed', 'stopped', 'expired'].includes(request.status)
-  const status = booking.paymentStatus === 'released' && !cancelled ? 'paid' : booking.paymentStatus
+  // Paid shows only when money arrived; a released hold stays released (cancelled, or ended at
+  // check-in), never "paid".
+  const status =
+    booking.paymentStatus === 'awaiting' && dec(paid).greaterThan(0)
+      ? 'paid'
+      : booking.paymentStatus
   return {
     kind: booking.payKind === 'full' ? 'full' : 'deposit',
-    status: dec(paid).greaterThan(0) && status === 'awaiting' ? 'paid' : status,
+    status,
     now: booking.payNow,
     nowText: formatNaira(booking.payNow),
     chargeText: formatNaira(request?.gross ?? booking.payNow),
@@ -160,7 +160,7 @@ async function view(db: Db, found: Found, loaded: Loaded, now = new Date()): Pro
           .words
       : '',
     canCancel: freeToCancel(loaded, found.hotel, now),
-    payment: await paymentView(db, found, total, reservation.status === 'cancelled'),
+    payment: await paymentView(db, found, total),
   }
 }
 

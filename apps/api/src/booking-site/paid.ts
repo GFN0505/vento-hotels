@@ -49,6 +49,7 @@ export async function stopCheckouts(
     .set({ status: 'stopped', stoppedByName: SITE_ACTOR, stoppedAt: new Date() })
     .where(
       and(
+        eq(paymentRequests.organizationId, organizationId),
         eq(paymentRequests.reservationId, reservationId),
         eq(paymentRequests.status, 'waiting'),
         sql`${paymentRequests.kind}::text = 'checkout'`,
