@@ -92,6 +92,8 @@ export async function stayView(
     version: s.version,
     roomNightsFolio: routedLetter(s.routing, row.masterFolio && Boolean(master)),
     routing: s.routing,
+    roomChargesAllowed: s.roomChargesAllowed,
+    roomChargesReason: s.roomChargesReason,
     billTo:
       s.billToAccountId && row.accountName !== null && row.accountNumber !== null
         ? {

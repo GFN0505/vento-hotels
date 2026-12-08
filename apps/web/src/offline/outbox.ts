@@ -103,6 +103,7 @@ export const OFFLINE_COMMANDS = [
   'pos.check.split',
   'pos.check.merge',
   'pos.check.pay',
+  'pos.check.postToRoom',
   'print.ticket',
 ] as const
 
@@ -135,6 +136,8 @@ function sendPos(command: PosCommand): Promise<PosCheck[]> {
       return many(api.pos.check.merge(command.input))
     case 'pos.check.pay':
       return one(api.pos.check.pay(command.input))
+    case 'pos.check.postToRoom':
+      return one(api.pos.check.postToRoom(command.input))
   }
 }
 

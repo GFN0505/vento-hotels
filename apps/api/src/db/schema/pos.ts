@@ -372,6 +372,12 @@ export const posChecks = pgTable(
       rounding: string
     }>(),
     paidAt: timestamptz(),
+    // Brick 6: billed → posted_to_room, on the stay's folio. What the bill was charged to.
+    postedAt: timestamptz(),
+    postedStayId: uuid(),
+    postedFolioId: uuid(),
+    postedRoomNumber: text(),
+    postedGuestName: text(),
     splitFromId: uuid(),
     mergedIntoId: uuid(),
     ...timestamps,
@@ -396,7 +402,10 @@ export const posChecks = pgTable(
     index().on(t.serverMemberId),
     index().on(t.openedByDeviceId),
     check('pos_checks_covers', sql`${t.covers} between 1 and 20`),
-    check('pos_checks_status', sql`${t.status} in ('open', 'billed', 'paid', 'merged')`),
+    check(
+      'pos_checks_status',
+      sql`${t.status} in ('open', 'billed', 'paid', 'merged', 'posted_to_room')`,
+    ),
   ],
 )
 
@@ -688,6 +697,6 @@ export const posCheckCommands = pgTable(
       foreignColumns: [posChecks.propertyId, posChecks.id],
     }).onDelete('restrict'),
     index().on(t.organizationId, t.propertyId),
-    check('pos_check_commands_kind', sql`${t.kind} in ('bill', 'split', 'merge')`),
+    check('pos_check_commands_kind', sql`${t.kind} in ('bill', 'split', 'merge', 'post')`),
   ],
 )

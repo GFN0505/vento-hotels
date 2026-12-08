@@ -74,6 +74,9 @@ const KEPT = new Set([
   // the next waiter on the tablet sells through a power cut.
   'pos.floor',
   'pos.thisDevice',
+  // Rooms with a guest in house for post to room (brick 6): room, display name, stay and the desk's
+  // switch, no contact or ID data. Kept through a PIN lock: the next waiter posts through a power cut.
+  'pos.inHouse',
   // Who may approve a void after send or a comp, with their PIN verifiers (brick 4), so the tablet
   // checks a manager's PIN through a power cut. Cleared on a PIN lock, like all but the lists below.
   'pos.approvers',
@@ -113,6 +116,7 @@ const KEPT_THROUGH_LOCK = new Set([
   'pos.menu',
   'pos.floor',
   'pos.thisDevice',
+  'pos.inHouse',
 ])
 
 type Saved = { savedAt: number; state: ReturnType<typeof dehydrate> }

@@ -72,7 +72,7 @@ const audit = (
     reason: event.reason ?? null,
   })
 
-async function keySeen(tx: Tx, checkId: string, key: string) {
+export async function keySeen(tx: Tx, checkId: string, key: string) {
   const [row] = await tx
     .select({ kind: posCheckCommands.kind })
     .from(posCheckCommands)
@@ -80,16 +80,17 @@ async function keySeen(tx: Tx, checkId: string, key: string) {
   return Boolean(row)
 }
 
-const remember = (
+export const remember = (
   tx: Tx,
   scope: { organizationId: string; propertyId: string },
   checkId: string,
   key: string,
-  kind: 'bill' | 'split' | 'merge',
+  kind: 'bill' | 'split' | 'merge' | 'post',
 ) => tx.insert(posCheckCommands).values({ ...scope, checkId, commandKey: key, kind })
 
 const liveStatus = (check: Pick<CheckRow, 'status'>) => {
-  if (check.status === 'paid' || check.status === 'merged') throw checkClosed()
+  if (check.status === 'paid' || check.status === 'merged' || check.status === 'posted_to_room')
+    throw checkClosed()
 }
 
 async function hasPayments(tx: Tx, checkId: string) {

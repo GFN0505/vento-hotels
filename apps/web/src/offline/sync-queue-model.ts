@@ -26,6 +26,7 @@ const KIND_NAMES: Record<string, string> = {
   'pos.check.split': 'Split check',
   'pos.check.merge': 'Merge checks',
   'pos.check.pay': 'Payment',
+  'pos.check.postToRoom': 'Post to room',
   'print.ticket': 'Kitchen ticket printed',
 }
 

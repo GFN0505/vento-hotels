@@ -107,7 +107,7 @@ export const posCheckSchema = z.object({
   // Oldest first; voided lines are kept in the record, not here.
   lines: z.array(posCheckLineSchema),
   // Brick 5: open → billed (the bill is printed) → paid. A paid check leaves the table map.
-  status: z.enum(['open', 'billed', 'paid', 'merged']).default('open'),
+  status: z.enum(['open', 'billed', 'paid', 'merged', 'posted_to_room']).default('open'),
   billedAt: z.iso.datetime().nullable().default(null),
   // Bills printed so far: the second is "REPRINT · copy 2".
   billCopies: z.number().int().default(0),
@@ -428,8 +428,9 @@ export function tablesWithChecks(
 export function floorWithCheck(floor: PosFloor, check: PosCheck): PosFloor {
   if (check.outletId !== floor.outlet.id) return floor
   const others = floor.checks.filter((row) => row.id !== check.id)
-  // A paid or merged check leaves the table map.
-  if (check.status === 'paid' || check.status === 'merged') return { ...floor, checks: others }
+  // A paid, posted or merged check leaves the table map.
+  if (check.status === 'paid' || check.status === 'merged' || check.status === 'posted_to_room')
+    return { ...floor, checks: others }
   const checks = [...others, check].sort(
     (a, b) => b.openedAt.localeCompare(a.openedAt) || b.id.localeCompare(a.id),
   )

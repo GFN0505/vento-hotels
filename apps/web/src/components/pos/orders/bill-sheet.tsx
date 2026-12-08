@@ -20,6 +20,7 @@ import { printBill } from './bill-print'
 import { MergeDialog } from './merge-dialog'
 import { lineDetail, type ShownFloor } from './order-model'
 import { PaySheet } from './pay-sheet'
+import { RoomSheet } from './room-sheet'
 import { SplitDialog } from './split-dialog'
 import type { PosCommands } from './use-pos'
 
@@ -42,8 +43,10 @@ export function BillSheet({
   commands,
   onClose,
 }: Props) {
-  const [next, setNext] = useState<'split' | 'merge' | 'pay'>()
-  const canPay = useMe().can('payment.take')
+  const [next, setNext] = useState<'split' | 'merge' | 'pay' | 'room'>()
+  const can = useMe().can
+  const canPay = can('payment.take')
+  const canRoom = can('pos.post_to_room')
   const where = { outlet: floor.outlet.name, table: tableName, timeZone }
   const part = check.payments.length > 0
   const billed = check.status === 'billed'
@@ -94,6 +97,11 @@ export function BillSheet({
             >
               {billed ? 'Print again' : 'Print bill'}
             </Button>
+            {canRoom ? (
+              <Button size="xl" disabled={!billed || part} onClick={() => setNext('room')}>
+                Post to room
+              </Button>
+            ) : null}
             {canPay ? (
               <Button
                 size="xl"
@@ -177,6 +185,17 @@ export function BillSheet({
           floor={floor}
           check={check}
           tableName={tableName}
+          commands={commands}
+          onClose={() => setNext(undefined)}
+          onDone={onClose}
+        />
+      ) : null}
+      {next === 'room' ? (
+        <RoomSheet
+          check={check}
+          tableName={tableName}
+          where={where}
+          propertyId={propertyId}
           commands={commands}
           onClose={() => setNext(undefined)}
           onDone={onClose}

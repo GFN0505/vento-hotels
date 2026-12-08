@@ -82,11 +82,11 @@
    - *Behind the scenes:* queued payment command with idempotency key; the receipt print is queued as an audit command.
 
 9. **Mr Mensah charges dinner to his room, offline (20:45).**
-   - *Does:* Mr Mensah's Chapman came late because of the cut. Femi comps it: **Comp**, reason "Service delay during power cut", his own PIN. Then Emeka taps **Post to room**, enters 502.
-   - *Sees:* "Room 502 · Mr Daniel Mensah · in house (as of 20:29)". Emeka asks the guest to confirm his name; the guest signs the printed bill. Total posted: **₦27,000.00** (Grilled tilapia ₦24,000 + fried plantain ₦3,000, all-in; the comped Chapman is ₦0.00), with service charge ₦2,204.08, VAT ₦1,653.06 and consumption tax ₦1,102.04 inside it (net ₦22,040.82). Status "Posted to room · Saved on this device".
+   - *Does:* Mr Mensah's Chapman came late because of the cut. Femi comps it: **Comp**, reason "Service delay during power cut", his own PIN. Then Emeka taps **Bill**, **Post to room**, types 502 (built, Stage 3 brick 6; no guest PIN, owner 8 Dec 2026).
+   - *Sees:* "Room 502 · Mr Daniel Mensah · in house" (the title shows when the guest's record has one). Emeka asks the guest's name; **Post and print** prints the bill with "Charge to room 502" and a signature line, and the guest signs it. Total posted: **₦27,000.00** (Grilled tilapia ₦24,000 + fried plantain ₦3,000, all-in; the comped Chapman is ₦0.00), with service charge ₦2,204.08, VAT ₦1,653.06 and consumption tax ₦1,102.04 inside it (net ₦22,040.82). Status "Posted to room · Saved on this device".
    - *Behind the scenes:*
      - The comp is costed but not revenue, a `comp` exception with Femi's name.
-     - Post to room is allowed offline **only** because room 502 is in the cached in-house list; it would be blocked if he were not, or if the amount took him over his cached credit limit.
+     - Post to room is allowed offline **only** because room 502 is in the cached in-house list; it would be blocked if he were not, or if the front desk had switched **Room charges allowed** off for his stay ("Room 502 can't take room charges. Send the guest to the front desk."). There is no credit limit in Stage 3. The server re-checks both at sync; a refusal goes to Needs attention and the check goes back to billed.
      - Routing decides the folio: the room charge goes to Acme Energy Ltd, so this F&B charge lands on **Mr Mensah's guest folio**, not Acme's.
      - Check `billed → posted_to_room` locally; the folio posting is created when the server applies the command.
 

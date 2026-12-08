@@ -267,6 +267,9 @@ export const folioStaySchema = z.object({
   roomNightsFolio: folioLetterSchema,
   // What Folio B pays (brick 12) and the corporate account the stay is billed to.
   routing: routingSchema,
+  // Stage 3 brick 6: whether restaurant and bar bills may be posted to this stay's room.
+  roomChargesAllowed: z.boolean().default(true),
+  roomChargesReason: z.string().nullable().default(null),
   billTo: z.object({ accountId: idSchema, number: z.string(), name: z.string() }).nullable(),
   checkedOut: z.object({ at, byName: z.string(), byMemberId: idSchema }).nullable(),
   // A group's room (brick 14): the group, and where its master folio lives (its first stay), if any.
@@ -503,6 +506,13 @@ export const setRoutingSchema = z.object({
   routing: routingSchema,
   reason: z.string().trim().min(3, 'Say why, in a few words').max(200).optional(),
 })
+// The desk's switch per stay (Stage 3 brick 6): off needs a reason; on never does.
+export const setRoomChargesSchema = z.object({
+  stayId: idSchema,
+  allowed: z.boolean(),
+  reason: z.string().trim().min(3, 'Say why, in a few words').max(200).optional(),
+})
+export type SetRoomChargesInput = z.input<typeof setRoomChargesSchema>
 export type SetRoutingInput = z.input<typeof setRoutingSchema>
 
 // The city ledger's credit check as the settler sees it (brick 12): exposure = what the account
@@ -643,6 +653,8 @@ export const foliosContract = {
       .output(folioSummarySchema),
     // What Folio B pays; a reason while the guest is in house.
     setRouting: oc.input(setRoutingSchema).output(folioStaySchema),
+    // Room charges allowed: the one switch per stay for restaurant and bar bills posted to the room.
+    setRoomCharges: oc.input(setRoomChargesSchema).output(folioStaySchema),
     print: oc.input(folioTargetSchema).output(folioPrintSchema),
   },
   postings: {

@@ -137,7 +137,8 @@ export async function holdEditableCheck(
 ) {
   const held = await holdCheck(tx, access, propertyId, checkId)
   const { check } = held
-  if (check.status === 'paid' || check.status === 'merged') throw checkClosed()
+  if (check.status === 'paid' || check.status === 'merged' || check.status === 'posted_to_room')
+    throw checkClosed()
   if (check.status === 'billed') {
     const [paid] = await tx
       .select({ n: count() })

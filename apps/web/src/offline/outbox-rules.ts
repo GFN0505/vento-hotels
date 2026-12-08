@@ -11,6 +11,7 @@ import type {
   PayInput,
   PosCheckLine,
   PostMinibarInput,
+  PostToRoomInput,
   PrintTicketInput,
   ProgressInput,
   ReportWorkOrderInput,
@@ -167,6 +168,13 @@ export type PosCommand = PosBase &
     | { kind: 'pos.check.split'; input: SplitInput }
     | { kind: 'pos.check.merge'; input: MergeInput }
     | { kind: 'pos.check.pay'; input: PayInput; byName: string }
+    // Brick 6: a billed check charged to an in-house guest's room; the room is what the tablet saw.
+    | {
+        kind: 'pos.check.postToRoom'
+        input: PostToRoomInput
+        roomNumber: string
+        guestName: string
+      }
   )
 
 // A kitchen ticket printed on the sending tablet while offline (Stage 3 brick 3, `print.ticket`):

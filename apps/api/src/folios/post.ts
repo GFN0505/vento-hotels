@@ -79,6 +79,7 @@ import {
   notYourPosting,
   POST_ONLY,
   postingNotFound,
+  roomChargesReasonRequired,
   routingReasonRequired,
   shiftCountedRefund,
   stayNotOpen,
@@ -710,6 +711,48 @@ export async function setPayer(
       },
     ])
     return { propertyId: money.hotel.id, result: { folioId: folio.id } }
+  })
+}
+
+// The desk's one switch per stay (Stage 3 brick 6): "Room charges allowed". Off needs a reason (e.g.
+// "Pays cash only") and blocks restaurant and bar bills posted to the room, online and offline; on
+// needs none. Recorded with who and why.
+export async function setRoomCharges(
+  db: MoneyDb,
+  access: Access,
+  input: { stayId: string; allowed: boolean; reason?: string | undefined },
+) {
+  requireMoney(access, 'folio.post', POST_ONLY)
+  const key = newId()
+  await inMoneyTransaction(db, access, { key, kind: 'set_room_charges', hash: key }, async (tx) => {
+    const money = await holdStay(tx, access, input.stayId)
+    requireOpenStay(money)
+    const reason = input.reason?.trim() || null
+    if (!input.allowed && !reason) throw roomChargesReasonRequired()
+    if (input.allowed === money.stay.roomChargesAllowed) {
+      return { propertyId: money.hotel.id, result: { stayId: money.stay.id } }
+    }
+    await tx
+      .update(stays)
+      .set({
+        roomChargesAllowed: input.allowed,
+        roomChargesReason: input.allowed ? null : reason,
+        updatedAt: new Date(),
+      })
+      .where(eq(stays.id, money.stay.id))
+    await recordAuditMany(tx, access, [
+      {
+        action: 'folio.room_charges_set',
+        entityType: 'reservation',
+        entityId: money.loaded.reservation.id,
+        propertyId: money.hotel.id,
+        businessDate: money.hotel.businessDate,
+        before: { roomChargesAllowed: money.stay.roomChargesAllowed },
+        after: { stayId: money.stay.id, roomChargesAllowed: input.allowed },
+        reason,
+      },
+    ])
+    return { propertyId: money.hotel.id, result: { stayId: money.stay.id } }
   })
 }
 

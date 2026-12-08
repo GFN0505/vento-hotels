@@ -58,7 +58,8 @@ export async function pay(db: MoneyDb, access: Access, input: PayInput): Promise
       }
       throw idReused()
     }
-    if (check.status === 'paid' || check.status === 'merged') throw checkClosed()
+    if (check.status === 'paid' || check.status === 'merged' || check.status === 'posted_to_room')
+      throw checkClosed()
     if (check.status !== 'billed') throw notBilled()
     const shift = await holdMyShift(tx, access, hotel)
     const settings = await methodSettings(tx, hotel.id)
