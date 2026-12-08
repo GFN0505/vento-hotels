@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest'
 import { createApp } from './app.ts'
 import type { Auth } from './auth/auth.ts'
 import type { Database } from './db/client.ts'
+import { NoSmsProvider } from './providers/sms.ts'
+import { MemoryWhatsAppProvider } from './providers/whatsapp.ts'
 import { RateLimiter } from './rate-limit.ts'
 import { router } from './router.ts'
 import type { HealthCheck } from './system/health.ts'
@@ -24,6 +26,17 @@ const deps = (checkHealth: HealthCheck) => ({
     publicBaseUrl: 'http://localhost:5180',
     demoAllowed: false,
     customerEmailDomain: 'guests.vento.invalid',
+  },
+  messages: {
+    email: { send: async () => {} },
+    sms: new NoSmsProvider(),
+    whatsapp: new MemoryWhatsAppProvider(),
+    demoWhatsApp: new MemoryWhatsAppProvider(),
+    demoAllowed: false,
+    emailFromAddress: 'bookings@mail.vento.test',
+    publicBaseUrl: 'http://localhost:5180',
+    linkSecret: 'unused',
+    webhooks: {},
   },
 })
 

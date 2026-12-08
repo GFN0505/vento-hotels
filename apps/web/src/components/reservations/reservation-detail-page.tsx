@@ -30,6 +30,7 @@ import { TakePaymentDialog } from '@/components/folio/take-payment-dialog'
 import { CheckInSheet } from '@/components/front-desk/check-in-sheet'
 import { ReverseDialog, StayRegistration } from '@/components/front-desk/stay-registration'
 import { GroupPage } from '@/components/groups/group-page'
+import { ReservationMessages } from '@/components/guest-messages/reservation-messages'
 import { Message } from '@/components/rooms/message'
 import { RoomMoveDialog } from '@/components/rooms/room-move-dialog'
 import { FormSkeleton } from '@/components/settings/load-states'
@@ -153,7 +154,14 @@ export function ReservationDetailPage({ id }: { id: string }) {
             {!data.end && data.penalties.length ? <PenaltyCard detail={data} /> : null}
           </div>
         </div>
-        <ActivityCard data={data} onAudit={() => setAuditing(true)} />
+        <div className="flex min-w-0 flex-col gap-4">
+          <ActivityCard data={data} onAudit={() => setAuditing(true)} />
+          <ReservationMessages
+            reservationId={data.id}
+            propertyId={data.property.id}
+            timeZone={data.property.timeZone}
+          />
+        </div>
       </div>
       {open === 'modify' ? <ModifyDialog detail={data} onClose={() => setOpen(null)} /> : null}
       {open === 'room' && data.stays[0] ? (

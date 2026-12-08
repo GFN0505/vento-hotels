@@ -131,6 +131,10 @@ export const PERMISSIONS = {
   'pos.void_after_send': { label: 'POS void after ticket sent / comp item' },
   'pos.discount': { label: 'POS discount on a bill', limit: 'percent' },
   'pos.reopen_bill': { label: 'Reopen a closed POS bill' },
+  // Guests & sales (Stage 4 brick 3): turn guest messages on, edit their texts and the review
+  // link, connect WhatsApp. Personal sign-in. The message log and Send again come with reading
+  // reservations at the hotel.
+  'guest_messages.setup': { label: 'Set up guest messages' },
   // Back office and owner
   'fx.enter': { label: 'Enter FX rates' },
   'payroll.approve': { label: 'Approve payroll run' },
@@ -223,6 +227,10 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
       'pos.discount',
       'pos.reopen_bill',
     ],
+  },
+  {
+    label: 'Guests & sales',
+    permissions: ['guest_messages.setup'],
   },
   {
     label: 'Back office',
@@ -361,6 +369,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'pos.reopen_bill': yes,
     'leakage.view': yes,
     'exception.review': yes,
+    'guest_messages.setup': yes,
   },
   revenue_manager: {
     'reservation.manage': yes,

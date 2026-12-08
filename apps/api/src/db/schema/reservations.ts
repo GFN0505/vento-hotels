@@ -160,6 +160,9 @@ export const guests = pgTable(
     // Stage 2 brick 3: a VIP's stayover is made up first. Seeded only; a switch on the guest comes
     // with guest profiles.
     vip: boolean().notNull().default(false),
+    // Stage 4 brick 3: the guest asked for no review requests (STOP, or the email's link). Service
+    // messages (confirmation, pre-arrival) still go.
+    reviewRequestsOptedOutAt: timestamptz(),
     // For search: names, phone digits and email in one lower-case string (trigram index).
     search: text()
       .notNull()

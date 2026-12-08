@@ -1716,4 +1716,64 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       { guest: 'Ngozi Eze', status: 'paid', reservation: 'confirmed', paid: true },
     ])
   })
+  it("logs Mr Mensah's pre-arrival, Ada Okafor's confirmation and Ngozi Eze's failed SMS (stage-4-guest-messages.md)", async () => {
+    const orgId = await orgIdOf()
+    const templates = await t.db.execute<{ n: string }>(sql`
+      select count(*)::text as n from guest_message_templates
+      where organization_id = ${orgId} and "on"`)
+    expect(Number(templates.rows[0]?.n)).toBeGreaterThanOrEqual(3)
+    const log = await t.db.execute<{
+      guest: string
+      kind: string
+      channel: string | null
+      status: string
+      reason: string | null
+    }>(sql`
+      select g.first_name || ' ' || g.last_name as guest, m.kind::text as kind,
+        m.channel::text as channel, m.status::text as status, m.reason
+      from guest_messages m join guests g on g.id = m.guest_id
+      where m.organization_id = ${orgId} and m.status::text <> 'skipped'
+      order by guest, kind, channel`)
+    expect(log.rows).toEqual([
+      {
+        guest: 'Ada Okafor',
+        kind: 'confirmation',
+        channel: 'email',
+        status: 'delivered',
+        reason: null,
+      },
+      {
+        guest: 'Ada Okafor',
+        kind: 'confirmation',
+        channel: 'whatsapp',
+        status: 'read',
+        reason: null,
+      },
+      {
+        guest: 'Daniel Mensah',
+        kind: 'pre_arrival',
+        channel: 'whatsapp',
+        status: 'read',
+        reason: null,
+      },
+      {
+        guest: 'Ngozi Eze',
+        kind: 'confirmation',
+        channel: 'sms',
+        status: 'failed',
+        reason: 'Number not reachable',
+      },
+      {
+        guest: 'Ngozi Eze',
+        kind: 'confirmation',
+        channel: 'whatsapp',
+        status: 'failed',
+        reason: 'Not on WhatsApp · SMS sent instead',
+      },
+    ])
+    const queued = await t.db.execute<{ n: string }>(sql`
+      select count(*)::text as n from guest_messages
+      where organization_id = ${orgId} and status::text = 'queued'`)
+    expect(queued.rows[0]?.n).toBe('0')
+  })
 })

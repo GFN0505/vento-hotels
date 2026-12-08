@@ -7,6 +7,13 @@ import { bodyLimit } from 'hono/body-limit'
 import { bookingSiteRoutes } from './booking-site/http.ts'
 import { invoiceResponse, statementResponse } from './documents/city-ledger-links.ts'
 import { registrationCardResponse } from './documents/service.ts'
+import { optOutPage, optOutSubmit } from './guest-messages/opt-out-http.ts'
+import {
+  resendWebhook,
+  termiiWebhook,
+  whatsappVerify,
+  whatsappWebhook,
+} from './guest-messages/webhooks.ts'
 import { paystackWebhook } from './integrations/paystack/webhook.ts'
 import { reportError } from './observability/errors.ts'
 import { requestLog } from './observability/request-log.ts'
@@ -79,6 +86,20 @@ export function createApp(deps: AppDeps) {
       payments: deps.payments,
     }),
   )
+
+  // Guest messages (Stage 4 brick 3): delivery events from Resend, Termii and Meta, each checked
+  // against its signature; and the review email's opt-out page (the signed link is the only key).
+  const messageDeps = { db: deps.db, messages: deps.messages }
+  const webhookLimit = bodyLimit({
+    maxSize: 256 * 1024,
+    onError: (c) => c.json({ ok: false }, 413),
+  })
+  app.post('/webhooks/messages/resend', webhookLimit, resendWebhook(messageDeps))
+  app.post('/webhooks/messages/termii', webhookLimit, termiiWebhook(messageDeps))
+  app.get('/webhooks/messages/whatsapp', whatsappVerify(messageDeps))
+  app.post('/webhooks/messages/whatsapp', webhookLimit, whatsappWebhook(messageDeps))
+  app.get('/api/messages/opt-out/:token', optOutPage(messageDeps))
+  app.post('/api/messages/opt-out/:token', webhookLimit, optOutSubmit(messageDeps))
 
   // No API call needs more than this; bigger bodies are refused before any work is done. An ID
   // photo or scan (5 MB, base64) is the one exception.

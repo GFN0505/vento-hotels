@@ -1,0 +1,177 @@
+// Guest messages (Stage 4 brick 3, spec: docs/specs/stage-4-guest-messages.md): each hotel's three
+// templates, its channels (reply-to, SMS sender, review link, its own WhatsApp number with the token
+// sealed like Paystack keys), and one row per message per channel. A reservation gets each kind at
+// most once per channel (unique), whoever queues it; Send again re-queues the same row.
+import { sql } from 'drizzle-orm'
+import {
+  type AnyPgColumn,
+  boolean,
+  check,
+  foreignKey,
+  index,
+  integer,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core'
+import { id, timestamps } from '../columns.ts'
+import { organizations } from './auth.ts'
+import { guests, reservations } from './reservations.ts'
+import { properties } from './tenancy.ts'
+
+export const guestMessageKindEnum = pgEnum('guest_message_kind', [
+  'confirmation',
+  'pre_arrival',
+  'review_request',
+])
+export const guestMessageChannelEnum = pgEnum('guest_message_channel', ['whatsapp', 'sms', 'email'])
+export const guestMessageStatusEnum = pgEnum('guest_message_status', [
+  'queued',
+  'sent',
+  'delivered',
+  'read',
+  'failed',
+  'skipped',
+])
+export const whatsappTemplateStatusEnum = pgEnum('whatsapp_template_status', [
+  'not_set_up',
+  'pending',
+  'approved',
+  'rejected',
+])
+export const whatsappConnectionStatusEnum = pgEnum('whatsapp_connection_status', [
+  'not_set_up',
+  'connected',
+  'failed',
+])
+
+const timestamptz = () => timestamp({ withTimezone: true, mode: 'date' })
+
+const organizationId = () =>
+  uuid()
+    .notNull()
+    .references(() => organizations.id, { onDelete: 'restrict' })
+
+const inHotel = (name: string, t: { organizationId: AnyPgColumn; propertyId: AnyPgColumn }) =>
+  foreignKey({
+    name,
+    columns: [t.organizationId, t.propertyId],
+    foreignColumns: [properties.organizationId, properties.id],
+  }).onDelete('restrict')
+
+export const guestMessageTemplates = pgTable(
+  'guest_message_templates',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    propertyId: uuid().notNull(),
+    kind: guestMessageKindEnum().notNull(),
+    // Off until the hotel turns it on.
+    on: boolean().notNull().default(false),
+    emailSubject: text().notNull(),
+    emailText: text().notNull(),
+    smsText: text().notNull(),
+    // The approved template's status in Meta, as last checked.
+    whatsappStatus: whatsappTemplateStatusEnum().notNull().default('not_set_up'),
+    ...timestamps,
+  },
+  (t) => [
+    inHotel('guest_message_templates_property_fk', t),
+    uniqueIndex('guest_message_templates_property_kind_unique').on(t.propertyId, t.kind),
+    index().on(t.organizationId),
+  ],
+)
+
+export const guestMessageSettings = pgTable(
+  'guest_message_settings',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    propertyId: uuid().notNull(),
+    replyTo: text(),
+    smsSenderId: text().notNull().default('Vento'),
+    reviewLink: text(),
+    whatsappStatus: whatsappConnectionStatusEnum().notNull().default('not_set_up'),
+    // Demo WhatsApp (local servers only): messages are recorded, nothing leaves the server.
+    whatsappDemo: boolean().notNull().default(false),
+    whatsappPhoneNumberId: text(),
+    whatsappBusinessAccountId: text(),
+    // Sealed with PROVIDER_SECRETS_KEY (paystack/secrets.ts); opened only for one call.
+    whatsappTokenSealed: text(),
+    whatsappTokenLast4: text(),
+    whatsappDisplayPhone: text(),
+    whatsappCheckedAt: timestamptz(),
+    whatsappProblem: text(),
+    ...timestamps,
+  },
+  (t) => [
+    inHotel('guest_message_settings_property_fk', t),
+    uniqueIndex('guest_message_settings_property_unique').on(t.propertyId),
+    // An incoming WhatsApp webhook names the number; one hotel per number.
+    uniqueIndex('guest_message_settings_whatsapp_number_unique')
+      .on(t.whatsappPhoneNumberId)
+      .where(sql`${t.whatsappPhoneNumberId} is not null`),
+    index().on(t.organizationId),
+    check('guest_message_settings_sender', sql`${t.smsSenderId} ~ '^[A-Za-z0-9 ]{3,11}$'`),
+  ],
+)
+
+export const guestMessages = pgTable(
+  'guest_messages',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    propertyId: uuid().notNull(),
+    reservationId: uuid().notNull(),
+    guestId: uuid().notNull(),
+    kind: guestMessageKindEnum().notNull(),
+    // Null only for Skipped "No phone or email".
+    channel: guestMessageChannelEnum(),
+    status: guestMessageStatusEnum().notNull().default('queued'),
+    // Failed or Skipped: why, in words ("Number not reachable", "No phone or email").
+    reason: text(),
+    // The phone (E.164) or email, and the text as sent: deleted after 12 months (NDPA), the rest
+    // of the row kept.
+    recipient: text(),
+    subject: text(),
+    body: text(),
+    // When it may go (queued), and the provider's id once sent (webhooks find the row by it).
+    sendAfter: timestamptz().notNull().defaultNow(),
+    // A sender working the row; another sender skips it until this is 10 minutes old.
+    claimedAt: timestamptz(),
+    attempts: integer().notNull().default(0),
+    providerMessageId: text(),
+    sentAt: timestamptz(),
+    deliveredAt: timestamptz(),
+    readAt: timestamptz(),
+    failedAt: timestamptz(),
+    redactedAt: timestamptz(),
+    ...timestamps,
+  },
+  (t) => [
+    inHotel('guest_messages_property_fk', t),
+    foreignKey({
+      name: 'guest_messages_reservation_fk',
+      columns: [t.reservationId],
+      foreignColumns: [reservations.id],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'guest_messages_guest_fk',
+      columns: [t.organizationId, t.guestId],
+      foreignColumns: [guests.organizationId, guests.id],
+    }).onDelete('restrict'),
+    // At most one per reservation, kind and channel, ever (the skipped row has no channel).
+    unique('guest_messages_once').on(t.reservationId, t.kind, t.channel).nullsNotDistinct(),
+    index('guest_messages_due_index').on(t.sendAfter).where(sql`${t.status} = 'queued'`),
+    uniqueIndex('guest_messages_provider_id_unique')
+      .on(t.channel, t.providerMessageId)
+      .where(sql`${t.providerMessageId} is not null`),
+    index().on(t.organizationId, t.propertyId, t.createdAt),
+    index('guest_messages_retention_index').on(t.createdAt).where(sql`${t.redactedAt} is null`),
+    check('guest_messages_channel', sql`${t.channel} is not null or ${t.status}::text = 'skipped'`),
+  ],
+)

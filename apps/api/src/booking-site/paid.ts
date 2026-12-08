@@ -11,6 +11,7 @@ import { siteBookings } from '../db/schema/booking-site.ts'
 import { paymentRequests } from '../db/schema/paystack.ts'
 import { reservations } from '../db/schema/reservations.ts'
 import type { Tx } from '../folios/context.ts'
+import { queueMessages } from '../guest-messages/queue.ts'
 import { notify } from '../notifications/notify.ts'
 import type { Loaded } from '../reservations/change/load.ts'
 import { SITE_ACTOR } from './access.ts'
@@ -122,6 +123,8 @@ export async function afterSitePayment(tx: Tx, paid: Paid): Promise<void> {
       .update(siteBookings)
       .set({ paymentStatus: 'paid', updatedAt: new Date() })
       .where(eq(siteBookings.id, booking.id))
+    // Stage 4 brick 3: the hold ended paid, so the guest's confirmation goes now (once).
+    await queueMessages(tx, { reservationId: paid.reservationId, kind: 'confirmation' })
   }
   await notify(tx, {
     organizationId: paid.organizationId,

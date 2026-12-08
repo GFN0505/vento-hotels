@@ -8,6 +8,9 @@ import { z } from 'zod'
 import { expireApprovals } from '../approvals/expire.ts'
 import { releaseUnpaidHolds } from '../booking-site/release.ts'
 import type { Database } from '../db/client.ts'
+import type { MessagingSettings } from '../guest-messages/context.ts'
+import { redactOld, scheduleDue } from '../guest-messages/schedule.ts'
+import { sendDue } from '../guest-messages/send.ts'
 import { purgePendingIdDocuments } from '../guests/registration/documents.ts'
 import { purgeImportFiles } from '../imports/read.ts'
 import { followCalendar } from '../night-audit/follow-calendar.ts'
@@ -43,6 +46,11 @@ export const JOB_DATA = {
   'owner_report.sweep': z.object({}),
   // Stage 2 brick 8: tells supervisors and GMs about a floor's room check not done in time.
   'room_checks.late': z.object({}),
+  // Stage 4 brick 3: guest messages. Send works the due rows (a nudge after a booking commits);
+  // the tick finds the scheduled ones and sends every minute; purge blanks texts after 12 months.
+  'guest_messages.send': z.object({}),
+  'guest_messages.tick': z.object({}),
+  'guest_messages.purge': z.object({}),
 } as const
 
 export type JobName = keyof typeof JOB_DATA
@@ -112,6 +120,15 @@ const QUEUES: Record<JobName, Parameters<PgBoss['createQueue']>[1]> = {
   'owner_report.sweep': { retryLimit: 0, expireInSeconds: 60, deleteAfterSeconds: 60 * 60 },
   // Every 5 minutes; a missed run is caught by the next one (one alert per floor and check time).
   'room_checks.late': { retryLimit: 0, expireInSeconds: 60, deleteAfterSeconds: 60 * 60 },
+  // Not retried: each row keeps its own attempts and backoff, and the next tick picks it up.
+  'guest_messages.send': { retryLimit: 0, expireInSeconds: 5 * 60, deleteAfterSeconds: 60 * 60 },
+  'guest_messages.tick': { retryLimit: 0, expireInSeconds: 5 * 60, deleteAfterSeconds: 60 * 60 },
+  'guest_messages.purge': {
+    retryLimit: 3,
+    retryDelay: 300,
+    expireInSeconds: 15 * 60,
+    deleteAfterSeconds: 7 * 24 * 60 * 60,
+  },
 }
 
 const HEARTBEAT_EVERY = '* * * * *'
@@ -129,6 +146,9 @@ const FOLLOW_CALENDAR_EVERY = '*/15 * * * *'
 const OWNER_REPORT_SWEEP_EVERY = '*/15 * * * *'
 // Stage 2 brick 8: a check is late 30 minutes after its time; told within 5 minutes of that.
 const ROOM_CHECKS_LATE_EVERY = '*/5 * * * *'
+// Stage 4 brick 3: due messages every minute; the NDPA clean-up at 03:45 UTC.
+const GUEST_MESSAGES_EVERY = '* * * * *'
+const GUEST_MESSAGES_PURGE_AT = '45 3 * * *'
 
 export type Jobs = {
   queue: JobQueue
@@ -150,6 +170,8 @@ export async function startJobs(options: {
   webOrigin?: string
   // VENTO_ALL_FEATURES: who gets the owner's report reads the modules as the API does.
   allFeatures?: boolean
+  // Guest messages' providers (Stage 4 brick 3): their jobs run when given.
+  messages?: MessagingSettings | undefined
   // A separate schema lets tests run their own pg-boss without touching anyone else's.
   schema?: string
 }): Promise<Jobs> {
@@ -250,6 +272,23 @@ export async function startJobs(options: {
       if (sent > 0) logger.info({ sent }, 'Late room checks alerted')
     })
     await boss.schedule('room_checks.late', ROOM_CHECKS_LATE_EVERY)
+  }
+  if (db && options.messages) {
+    const deps = { db, messages: options.messages }
+    await boss.work('guest_messages.send', { pollingIntervalSeconds: 0.5 }, async () => {
+      await sendDue(deps)
+    })
+    await boss.work('guest_messages.tick', async () => {
+      const queued = await scheduleDue(db)
+      if (queued) logger.info({ queued }, 'Guest messages queued')
+      await sendDue(deps)
+    })
+    await boss.schedule('guest_messages.tick', GUEST_MESSAGES_EVERY)
+    await boss.work('guest_messages.purge', async () => {
+      const redacted = await redactOld(db)
+      if (redacted) logger.info({ redacted }, 'Old guest message texts deleted')
+    })
+    await boss.schedule('guest_messages.purge', GUEST_MESSAGES_PURGE_AT)
   }
   if (db && options.payments) {
     const deps: PaystackDeps = {

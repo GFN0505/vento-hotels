@@ -393,6 +393,13 @@
       "when": 1796748629710,
       "tag": "0055_menu_photos",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1796750375803,
+      "tag": "0056_guest_messages",
+      "breakpoints": true
     }
   ]
 }

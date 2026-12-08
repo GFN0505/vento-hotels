@@ -40,6 +40,7 @@ Each hop lists the module, who acts, the screens, the record created or changed,
 - **Module:** 3 Guests & Sales (guest messages), 9 Guest App.
 - **Who:** Vento sends; Mr Mensah answers on his phone.
 - **Screens:** 43 message templates and log, 17 guest app, 30 arrivals.
+- **Built (Stage 4 brick 3):** the message half. The pre-arrival WhatsApp goes at 10:00 Lagos two days before arrival and shows in **Guests › Messages › Log** and on the reservation's page as Read (the demo seed has it). The guest app half (arrival time, confirming the stay) is still to come, so the message carries the manage link, not a check-in link.
 - **Record:** a guest message (pre-arrival template, WhatsApp to his `+233…` number, delivery status logged) two days before arrival, with the hotel address and a check-in link. In the guest app he sets his arrival time to 11:30 and confirms his stay. He doesn't upload his passport, so the desk scans it at check-in (hop 4). The stay gets ETA 11:30, which is the "Early arrival 11:30" tag on arrivals and on Blessing's list.
 - **Protected by:** *Scoping:* the guest app link opens only this reservation, and it shows only his own folio (see Open questions on the Acme folio). *Audit event:* `reservation.modified` with source `guest_app`. Marketing messages need consent; this one is a service message.
 

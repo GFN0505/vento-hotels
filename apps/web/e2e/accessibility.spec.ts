@@ -1881,5 +1881,35 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByRole('button', { name: /^Account:/ }).click()
       await expectAccessible(page)
     })
+
+    test('guest messages: the templates with a send-test dialog, and the message log with a failed message and no matches have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(
+        `a11y-messages-${theme}-${testInfo.project.name}`,
+        'Demo-pass-42!',
+      )
+      await signIn(page, `tunde@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/guests/messages/templates')
+      await page.getByRole('heading', { name: 'Message templates', level: 1 }).waitFor()
+      await page.getByRole('heading', { name: 'Channels' }).waitFor()
+      await expectAccessible(page)
+      await page
+        .getByRole('region', { name: 'Confirmation' })
+        .getByRole('button', { name: 'Send me a test' })
+        .click()
+      await page.getByRole('dialog', { name: 'Send me a test: Confirmation' }).waitFor()
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
+      await page.goto('/guests/messages?q=Ngozi')
+      await page.getByText('Number not reachable').waitFor()
+      await expectAccessible(page)
+      await page.goto('/guests/messages?q=nobody-by-this-name')
+      await page.getByText('No messages match these filters.').waitFor()
+      await expectAccessible(page)
+    })
   })
 }

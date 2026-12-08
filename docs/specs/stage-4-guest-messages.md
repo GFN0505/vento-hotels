@@ -1,6 +1,6 @@
 # Guest messages (confirmation, pre-arrival, review request)
 
-- **Status:** draft
+- **Status:** built
 - **Stage:** 4 (brick 3 of `stage-4-plan.md`)
 - **Module:** Guests & Sales
 - **Walkthroughs:** golden thread hop 3 (the WhatsApp pre-arrival message; its guest-app half is out); `docs/journeys/direct-booking.md` (the confirmation after a site booking)

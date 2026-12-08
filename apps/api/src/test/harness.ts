@@ -4,11 +4,14 @@ import { newId } from '@vento/shared'
 import { createApp } from '../app.ts'
 import { createAuth } from '../auth/auth.ts'
 import { createDatabase } from '../db/client.ts'
+import type { MessagingSettings } from '../guest-messages/context.ts'
 import type { PaymentSettings } from '../paystack/context.ts'
 import { DemoProvider } from '../providers/demo-payments.ts'
 import { MemoryEmailProvider } from '../providers/email.ts'
 import { MemoryPaystack } from '../providers/memory-payments.ts'
+import { MemorySmsProvider } from '../providers/sms.ts'
 import { MemoryStorageProvider } from '../providers/storage.ts'
+import { MemoryWhatsAppProvider } from '../providers/whatsapp.ts'
 import { RateLimiter } from '../rate-limit.ts'
 import type { HealthCheck } from '../system/health.ts'
 
@@ -43,6 +46,26 @@ export function createTestApp(
     demoAllowed: true,
     customerEmailDomain: 'guests.vento.invalid',
   }
+  // Guest messages (Stage 4 brick 3): every provider in memory; webhooks signed with test secrets.
+  const sms = new MemorySmsProvider()
+  const whatsapp = new MemoryWhatsAppProvider()
+  const demoWhatsApp = new MemoryWhatsAppProvider()
+  const messages: MessagingSettings = {
+    email,
+    sms,
+    whatsapp,
+    demoWhatsApp,
+    demoAllowed: true,
+    emailFromAddress: 'bookings@mail.vento.test',
+    publicBaseUrl: 'http://localhost:5180',
+    linkSecret: 'test-only-secret-that-is-at-least-32-characters',
+    webhooks: {
+      resendSecret: `whsec_${Buffer.from('test-resend-secret').toString('base64')}`,
+      termiiSecret: 'test-termii-secret',
+      metaAppSecret: 'test-meta-app-secret',
+      metaVerifyToken: 'test-meta-verify',
+    },
+  }
   const auth = createAuth({
     db: database.db,
     settings: {
@@ -65,6 +88,7 @@ export function createTestApp(
     webOrigin: WEB_ORIGIN,
     limiter,
     payments,
+    messages,
     // Night audit opens at any hour here; its tests pass their own clock for the 23:00 rule.
     nightAuditAnyTime: true,
   })
@@ -157,6 +181,10 @@ export function createTestApp(
     db: database.db,
     paystack,
     payments,
+    messages,
+    sms,
+    whatsapp,
+    demoWhatsApp,
     close: database.close,
     call,
     signUp,
