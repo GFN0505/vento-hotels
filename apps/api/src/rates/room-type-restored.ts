@@ -4,9 +4,12 @@
 // plan always follows its parent's room types after a restore. Runs in the restore's transaction.
 // The caller holds the hotel rates lock (lockHotelRates), so plan rows are taken in the same order
 // as plan writes.
+
+import { lastRateDate } from '@vento/shared'
 import { and, eq, inArray, isNotNull, isNull, notExists, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { type AuditEvent, recordAuditMany } from '../audit/record.ts'
+import { noteAriChanges, setClosing } from '../channels/changes.ts'
 import { ratePlanRoomTypes, ratePlans } from '../db/schema/rates.ts'
 import type { Access } from '../tenancy/access.ts'
 import type { Tx } from './context.ts'
@@ -18,6 +21,24 @@ export async function roomTypeRestored(
   property: { id: string; businessDate: string; liveSince: string | null },
   roomType: { id: string; name: string },
 ): Promise<void> {
+  // A mapped type comes back to its channels: rooms, prices and restrictions again (Stage 4 brick 4).
+  await setClosing(
+    tx,
+    { organizationId: access.organizationId, propertyId: property.id },
+    { roomTypeId: roomType.id },
+    false,
+  )
+  await noteAriChanges(
+    tx,
+    { organizationId: access.organizationId, propertyId: property.id },
+    (['availability', 'rates', 'restrictions'] as const).map((kind) => ({
+      kind,
+      roomTypeId: roomType.id,
+      ratePlanId: null,
+      from: property.businessDate,
+      to: lastRateDate(property.businessDate),
+    })),
+  )
   const parentRow = alias(ratePlanRoomTypes, 'parent_row')
   const own = alias(ratePlanRoomTypes, 'own_row')
   const followers = await tx

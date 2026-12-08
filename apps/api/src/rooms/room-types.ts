@@ -4,6 +4,7 @@ import { ORPCError } from '@orpc/server'
 import { type PageQuery, pageOffset, type RoomBed, type RoomTypeView, toPage } from '@vento/shared'
 import { and, asc, count, eq, inArray, isNull, ne, type SQL, sql } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
+import { setClosing } from '../channels/changes.ts'
 import type { Database } from '../db/client.ts'
 import { isUniqueViolation } from '../db/errors.ts'
 import { rooms, roomTypes } from '../db/schema/rooms.ts'
@@ -355,6 +356,13 @@ export async function archiveRoomType(
       businessDate: property.businessDate,
       removedFrom: [type.id],
     })
+    // Its channels get it closed once (Stage 4 brick 4).
+    await setClosing(
+      tx,
+      { organizationId: access.organizationId, propertyId: property.id },
+      { roomTypeId: type.id },
+      true,
+    )
     await recordAudit(tx, access, {
       action: 'room_type.archived',
       entityType: 'room_type',

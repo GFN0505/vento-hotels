@@ -1,0 +1,13 @@
+{
+  "data": [
+    {
+      "type": "room_type",
+      "id": "994d1375-dbbd-4072-8724-b2ab32ce781b",
+      "attributes": {
+        "id": "994d1375-dbbd-4072-8724-b2ab32ce781b",
+        "title": "Executive King",
+        "property_id": "716305c4-561a-4561-a187-7f5b8aeb5920"
+      }
+    }
+  ]
+}

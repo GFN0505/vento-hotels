@@ -28,6 +28,8 @@ export const BACKGROUND_PROCEDURES: ReadonlySet<string> = new Set([
   // The bell's alerts count, polled with the approvals count (Stage 2 brick 6).
   'notifications.count',
   'tapeChart.get',
+  // The Rate calendar's channel status line refreshes every 30 seconds (Stage 4 brick 4).
+  'channels.status',
   // The front desk lists refresh every 30 seconds while open (brick 8).
   'frontDesk.list',
   // The folio page and the check-out sheet watch for a transfer confirmed elsewhere (brick 10);

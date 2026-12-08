@@ -1911,5 +1911,36 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByText('No messages match these filters.').waitFor()
       await expectAccessible(page)
     })
+
+    test('channels: the mapping, the full resync confirm, the disconnect dialog, the sync log and the calendar status line have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(
+        `a11y-channels-${theme}-${testInfo.project.name}`,
+        'Demo-pass-42!',
+      )
+      await signIn(page, `tunde@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/rates/channels')
+      await page.getByRole('heading', { name: 'Channels', level: 1 }).waitFor()
+      await page.getByRole('region', { name: 'Booking.com' }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: 'Full resync' }).click()
+      await page.getByRole('dialog', { name: 'Full resync?' }).waitFor()
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: 'Disconnect' }).click()
+      await page.getByRole('dialog', { name: 'Disconnect channels?' }).waitFor()
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
+      await page.goto('/rates/channels?tab=log')
+      await page.getByText(/^Sent on attempt 2\./).waitFor()
+      await expectAccessible(page)
+      await page.goto('/rates/calendar')
+      await page.getByText(/^Channels up to date · /).waitFor()
+      await expectAccessible(page)
+    })
   })
 }

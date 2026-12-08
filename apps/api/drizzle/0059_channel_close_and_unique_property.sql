@@ -1,0 +1,2 @@
+ALTER TABLE "channel_mappings" ADD COLUMN "close_pending" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "channel_connections_channex_property_unique" ON "channel_connections" USING btree ("provider","provider_property_id") WHERE "channel_connections"."connected" and "channel_connections"."provider" = 'channex';

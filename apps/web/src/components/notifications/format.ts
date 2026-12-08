@@ -18,6 +18,7 @@ export type NotificationLink =
   | { to: '/housekeeping'; label: string }
   | { to: '/leakage'; search: { date: string; exception: string }; label: string }
   | { to: '/reservations'; search: { q: string }; label: string }
+  | { to: '/rates/channels'; search: { tab: 'log' }; label: string }
 
 export type NotificationWords = { title: string; detail: string; link: NotificationLink }
 
@@ -97,6 +98,12 @@ export function wordsFor(subject: NotificationSubject, hotelName: string): Notif
         detail: `${subject.why === 'released' ? 'Refund or rebook' : 'Refund from the folio'} · ${subject.number} · ${hotelName}`,
         link: { to: '/reservations', search: { q: subject.number }, label: 'Open the booking' },
       }
+    case 'channels_failing':
+      return {
+        title: `Channels aren't updating at ${hotelName}`,
+        detail: `Failing since ${whenLine(subject.failedAt)} · ${subject.message}`,
+        link: { to: '/rates/channels', search: { tab: 'log' }, label: 'Open sync log' },
+      }
   }
 }
 
@@ -119,6 +126,7 @@ export function alertTable(): { label: string; who: string }[] {
     owner: 'owner',
     housekeeping_supervisor: 'housekeeping supervisor',
     front_desk: 'front desk',
+    revenue_manager: 'revenue manager',
   }
   const rows = Object.values(NOTIFICATION_RULES).map((rule) => ({
     label: rule.label,

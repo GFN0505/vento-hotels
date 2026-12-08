@@ -24,6 +24,7 @@ import {
 import { and, eq, sql } from 'drizzle-orm'
 import type { z } from 'zod'
 import { type AuditEvent, recordAuditMany } from '../../audit/record.ts'
+import { availabilityChanges, noteAriChanges } from '../../channels/changes.ts'
 import type { Database } from '../../db/client.ts'
 import { isExclusionViolation, isUniqueViolation, violatedConstraint } from '../../db/errors.ts'
 import { workOrders } from '../../db/schema/maintenance.ts'
@@ -221,6 +222,10 @@ async function lockAndAssess(
   if (problem) throw problem
 }
 
+// Out of order and back in service change the type's rooms to sell on those nights (Stage 4 brick 4).
+const tellChannels = (tx: Tx, scope: Scope, roomTypeId: string, nights: readonly string[]) =>
+  noteAriChanges(tx, scope, availabilityChanges(nights.map((date) => keyOf({ roomTypeId, date }))))
+
 const keyLock = (tx: Tx, access: Access, key: string) =>
   tx.execute(
     sql`select pg_advisory_xact_lock(hashtextextended(${`ooo:${access.organizationId}:${key}`}, 0))`,
@@ -334,6 +339,7 @@ export async function createOutOfOrder(
         })
         .returning()
       if (!period) throw periodNotFound()
+      await tellChannels(tx, scope, room.roomTypeId, added)
       const live = property.liveSince !== null
       const events: AuditEvent[] = [
         {
@@ -463,6 +469,7 @@ export async function changeOutOfOrder(
         .where(eq(roomOutOfOrder.id, period.id))
         .returning()
       if (!updated) throw periodNotFound()
+      await tellChannels(tx, scope, room.roomTypeId, [...added, ...removed])
       const live = property.liveSince !== null
       await recordAuditMany(tx, access, [
         {
@@ -519,7 +526,7 @@ export async function endOutOfOrder(
   const ask = endOutOfOrderInputSchema.parse(input)
   return db.transaction(async (tx) => {
     await keyLock(tx, access, ask.idempotencyKey)
-    const { property, room, period, replay } = await lockPeriod(
+    const { property, scope, room, period, replay } = await lockPeriod(
       tx,
       access,
       ask.periodId,
@@ -543,6 +550,7 @@ export async function endOutOfOrder(
       .where(eq(roomOutOfOrder.id, period.id))
       .returning()
     if (!updated) throw periodNotFound()
+    await tellChannels(tx, scope, room.roomTypeId, returned)
     const events: AuditEvent[] = [
       {
         action: 'room.back_in_service',

@@ -2,9 +2,12 @@
 import { serve } from '@hono/node-server'
 import { createApp } from './app.ts'
 import { createAuth } from './auth/auth.ts'
+import type { ChannelSettings } from './channels/context.ts'
 import { createDatabase } from './db/client.ts'
 import { demoPaymentsAllowed, loadEnv, privateStorageSettings, storageSettings } from './env.ts'
 import type { MessagingSettings } from './guest-messages/context.ts'
+import { ChannexProvider } from './integrations/channels/channex/client.ts'
+import { DemoChannelsProvider } from './integrations/channels/mock/provider.ts'
 import { type Jobs, QueuedEmailProvider, startJobs } from './jobs/queue.ts'
 import { flushErrorTracking, reportError, startErrorTracking } from './observability/errors.ts'
 import { logger } from './observability/log.ts'
@@ -85,6 +88,14 @@ const messages: MessagingSettings = {
   },
   allFeatures: env.VENTO_ALL_FEATURES,
 }
+// Channel manager (Stage 4 brick 4): Channex for every hotel connected to it; Demo channels (in
+// memory) only where demo payments are allowed: local servers.
+const channels: ChannelSettings = {
+  channex: new ChannexProvider({ baseUrl: env.CHANNEX_BASE_URL }),
+  demo: new DemoChannelsProvider(),
+  demoAllowed,
+  allFeatures: env.VENTO_ALL_FEATURES,
+}
 // With jobs on, email goes through the queue and is retried if the provider fails.
 const jobs: Jobs | undefined = env.JOBS_ENABLED
   ? await startJobs({
@@ -97,6 +108,7 @@ const jobs: Jobs | undefined = env.JOBS_ENABLED
       webOrigin: env.WEB_ORIGIN,
       allFeatures: env.VENTO_ALL_FEATURES,
       messages,
+      channels,
     })
   : undefined
 const email = jobs ? new QueuedEmailProvider(jobs.queue) : deliver
@@ -125,6 +137,7 @@ const app = createApp({
   nightAuditAnyTime: env.NIGHT_AUDIT_ANY_TIME,
   payments: { ...payments, queue: jobs?.queue },
   messages,
+  channels,
   checkHealth: healthCheck({
     databaseUrl: env.DATABASE_URL,
     s3Endpoint: env.S3_ENDPOINT,

@@ -10,6 +10,7 @@
 import { ORPCError } from '@orpc/server'
 import { addDays, formatRateDate, lastRateDate, nightsBetween } from '@vento/shared'
 import { and, asc, eq, gt, inArray } from 'drizzle-orm'
+import { noteAriChanges } from '../channels/changes.ts'
 import { stays } from '../db/schema/reservations.ts'
 import { roomOutOfOrder } from '../db/schema/rooms.ts'
 import { roomsBooked } from '../reservations/errors.ts'
@@ -37,6 +38,18 @@ export async function roomCountChanged(
     })),
   )
   const booked = await lockInventory(tx, scope, keys)
+  // Fewer rooms to sell on every night: channels hear it in this transaction (Stage 4 brick 4).
+  await noteAriChanges(
+    tx,
+    scope,
+    types.map((roomTypeId) => ({
+      kind: 'availability' as const,
+      roomTypeId,
+      ratePlanId: null,
+      from: change.businessDate,
+      to: last,
+    })),
+  )
   // Counted after the lock and after this transaction's own change.
   const capacity = await capacityOf(tx, scope, types)
   for (const key of keys) {

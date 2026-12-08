@@ -3,10 +3,16 @@
 // two: sending email with retries, and a heartbeat that /health watches; Stage 1 adds the daily
 // clean-up of unconfirmed uploads (and, from brick 11, statement files) and, with approvals, their expiry every minute. Night audit steps, ARI
 // pushes, webhooks, messages and reports join from Stage 1.
+import { CHANNEL_DEBOUNCE_SECONDS } from '@vento/shared'
+import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { z } from 'zod'
 import { expireApprovals } from '../approvals/expire.ts'
 import { releaseUnpaidHolds } from '../booking-site/release.ts'
+import { CHANNELS_NOTIFY } from '../channels/changes.ts'
+import type { ChannelSettings } from '../channels/context.ts'
+import { runPushJob } from '../channels/job.ts'
+import { hotelsToPush, purgeOldPushes } from '../channels/push.ts'
 import type { Database } from '../db/client.ts'
 import type { MessagingSettings } from '../guest-messages/context.ts'
 import { redactOld, scheduleDue } from '../guest-messages/schedule.ts'
@@ -51,6 +57,12 @@ export const JOB_DATA = {
   'guest_messages.send': z.object({}),
   'guest_messages.tick': z.object({}),
   'guest_messages.purge': z.object({}),
+  // Stage 4 brick 4: one hotel's ARI push to its channel manager, debounced per hotel (a NOTIFY
+  // from the changing transaction, or a nudge from Channels); the minute tick catches anything
+  // missed and failed pushes due again; purge trims the sync log after 90 days.
+  'channels.push': z.object({ propertyId: z.uuid() }),
+  'channels.tick': z.object({}),
+  'channels.purge': z.object({}),
 } as const
 
 export type JobName = keyof typeof JOB_DATA
@@ -129,6 +141,17 @@ const QUEUES: Record<JobName, Parameters<PgBoss['createQueue']>[1]> = {
     expireInSeconds: 15 * 60,
     deleteAfterSeconds: 7 * 24 * 60 * 60,
   },
+  // Not retried by pg-boss: each push row keeps its own attempts and schedule (1, 5, 15, 60
+  // minutes, then hourly for 24 hours) and the tick sends it again when due. A full resync can
+  // wait on Channex's per-minute limit, hence the long expiry.
+  'channels.push': { retryLimit: 0, expireInSeconds: 15 * 60, deleteAfterSeconds: 60 * 60 },
+  'channels.tick': { retryLimit: 0, expireInSeconds: 5 * 60, deleteAfterSeconds: 60 * 60 },
+  'channels.purge': {
+    retryLimit: 3,
+    retryDelay: 300,
+    expireInSeconds: 15 * 60,
+    deleteAfterSeconds: 7 * 24 * 60 * 60,
+  },
 }
 
 const HEARTBEAT_EVERY = '* * * * *'
@@ -149,6 +172,9 @@ const ROOM_CHECKS_LATE_EVERY = '*/5 * * * *'
 // Stage 4 brick 3: due messages every minute; the NDPA clean-up at 03:45 UTC.
 const GUEST_MESSAGES_EVERY = '* * * * *'
 const GUEST_MESSAGES_PURGE_AT = '45 3 * * *'
+// Stage 4 brick 4: the backstop for pushes every minute; the sync log trimmed at 04:00 UTC.
+const CHANNELS_TICK_EVERY = '* * * * *'
+const CHANNELS_PURGE_AT = '0 4 * * *'
 
 export type Jobs = {
   queue: JobQueue
@@ -172,6 +198,8 @@ export async function startJobs(options: {
   allFeatures?: boolean
   // Guest messages' providers (Stage 4 brick 3): their jobs run when given.
   messages?: MessagingSettings | undefined
+  // The channel managers (Stage 4 brick 4): ARI pushes run when given.
+  channels?: ChannelSettings | undefined
   // A separate schema lets tests run their own pg-boss without touching anyone else's.
   schema?: string
 }): Promise<Jobs> {
@@ -229,7 +257,19 @@ export async function startJobs(options: {
   const queue: JobQueue = {
     async send(name, data) {
       const parsed = JOB_DATA[name].parse(data)
-      const id = await boss.send(name, parsed)
+      // A hotel's pushes are debounced: a burst of changes becomes one push a few seconds later.
+      const id =
+        name === 'channels.push'
+          ? await boss.sendDebounced(
+              name,
+              parsed,
+              null,
+              CHANNEL_DEBOUNCE_SECONDS,
+              (parsed as JobData<'channels.push'>).propertyId,
+            )
+          : await boss.send(name, parsed)
+      // A debounced push already waiting for this hotel takes these changes too.
+      if (!id && name === 'channels.push') return
       if (!id) throw new Error(`The ${name} job was not queued`)
     },
   }
@@ -290,6 +330,29 @@ export async function startJobs(options: {
     })
     await boss.schedule('guest_messages.purge', GUEST_MESSAGES_PURGE_AT)
   }
+  let listener: { stop: () => Promise<void> } | undefined
+  if (db && options.channels) {
+    const deps = { db, channels: options.channels, queue }
+    await boss.work('channels.push', { pollingIntervalSeconds: 1 }, async ([job]) => {
+      if (!job) return
+      const { propertyId } = JOB_DATA['channels.push'].parse(job.data)
+      await runPushJob(deps, propertyId, async (hotel, afterSeconds) => {
+        await boss.send('channels.push', { propertyId: hotel }, { startAfter: afterSeconds })
+      })
+    })
+    await boss.work('channels.tick', async () => {
+      for (const propertyId of await hotelsToPush(deps)) {
+        await queue.send('channels.push', { propertyId })
+      }
+    })
+    await boss.schedule('channels.tick', CHANNELS_TICK_EVERY)
+    await boss.work('channels.purge', async () => {
+      const removed = await purgeOldPushes(deps)
+      if (removed) logger.info({ removed }, 'Old channel pushes removed')
+    })
+    await boss.schedule('channels.purge', CHANNELS_PURGE_AT)
+    listener = listenForChanges(options.databaseUrl, queue)
+  }
   if (db && options.payments) {
     const deps: PaystackDeps = {
       db,
@@ -329,7 +392,69 @@ export async function startJobs(options: {
         ? { ok: true as const, detail: lastBeat ? 'heartbeat on time' : 'starting' }
         : { ok: false as const, error: `no heartbeat for ${Math.round(since / 60_000)} minutes` }
     },
-    stop: () => boss.stop({ graceful: true, timeout: 10_000 }),
+    stop: async () => {
+      await listener?.stop()
+      await boss.stop({ graceful: true, timeout: 10_000 })
+    },
+  }
+}
+
+// The transactions that change availability, rates or restrictions NOTIFY on commit (see
+// channels/changes.ts); this turns each into a debounced push for that hotel. LISTEN needs a direct
+// connection (a transaction-pooling pooler drops it). If the connection drops it reconnects with
+// backoff, and the minute tick finds anything said meanwhile.
+function listenForChanges(databaseUrl: string, queue: JobQueue): { stop: () => Promise<void> } {
+  let client: pg.Client | undefined
+  let stopped = false
+  let wait = 1_000
+  let timer: NodeJS.Timeout | undefined
+
+  const again = (why: string) => {
+    if (stopped || timer) return
+    logger.warn({ retryInMs: wait, why }, 'Channel change listener lost; reconnecting')
+    const old = client
+    client = undefined
+    void old?.end().catch(() => undefined)
+    timer = setTimeout(() => {
+      timer = undefined
+      void connect()
+    }, wait)
+    wait = Math.min(wait * 2, 60_000)
+  }
+
+  const connect = async () => {
+    const next = new pg.Client({
+      connectionString: databaseUrl,
+      application_name: 'vento-hotels-channels',
+    })
+    next.on('error', (error) => again(error.message))
+    next.on('end', () => again('connection ended'))
+    next.on('notification', (message) => {
+      const propertyId = message.payload
+      if (message.channel !== CHANNELS_NOTIFY || !propertyId) return
+      queue
+        .send('channels.push', { propertyId })
+        .catch((error) => reportError(error, 'channels.push'))
+    })
+    client = next
+    try {
+      await next.connect()
+      await next.query(`listen ${CHANNELS_NOTIFY}`)
+      wait = 1_000
+    } catch (error) {
+      again(error instanceof Error ? error.message : 'could not connect')
+    }
+  }
+
+  void connect()
+  return {
+    stop: async () => {
+      stopped = true
+      if (timer) clearTimeout(timer)
+      const last = client
+      client = undefined
+      await last?.end().catch(() => undefined)
+    },
   }
 }
 

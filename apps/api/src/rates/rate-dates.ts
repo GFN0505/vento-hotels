@@ -6,6 +6,7 @@ import type { CalendarDate, SetRateDatesInput } from '@vento/shared'
 import { lastRateDate, newId, noDatesMessage, selectDates, toAmount } from '@vento/shared'
 import { and, asc, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm'
 import { type AuditEvent, recordAudit } from '../audit/record.ts'
+import { type AriChange, noteAriChanges } from '../channels/changes.ts'
 import type { Database } from '../db/client.ts'
 import { auditEvents } from '../db/schema/governance.ts'
 import { rateDateBatches, rateDates, ratePlanRoomTypes, ratePlans } from '../db/schema/rates.ts'
@@ -157,13 +158,53 @@ async function lockCells(
   )
 }
 
-// Writes the changed cells: upserts those with something set, deletes those left empty.
+// What a write of cells changes for channels (Stage 4 brick 4): per room type, the nights whose
+// price, or whose restrictions, moved. Season names alone change nothing sent.
+function channelChanges(
+  ratePlanId: string,
+  stored: Map<string, Cell & { id: string }>,
+  next: readonly Cell[],
+): AriChange[] {
+  const ranges = new Map<string, AriChange>()
+  const widen = (kind: 'rates' | 'restrictions', cell: Cell) => {
+    const key = `${kind}:${cell.roomTypeId}`
+    const seen = ranges.get(key)
+    if (!seen) {
+      ranges.set(key, {
+        kind,
+        roomTypeId: cell.roomTypeId,
+        ratePlanId,
+        from: cell.date,
+        to: cell.date,
+      })
+      return
+    }
+    if (cell.date < seen.from) seen.from = cell.date
+    if (cell.date > seen.to) seen.to = cell.date
+  }
+  for (const cell of next) {
+    const was = stored.get(keyOf(cell.roomTypeId, cell.date))
+    if ((was?.price ?? null) !== cell.price) widen('rates', cell)
+    if (
+      (was?.closed ?? false) !== cell.closed ||
+      (was?.closedToArrival ?? false) !== cell.closedToArrival ||
+      (was?.minStay ?? null) !== cell.minStay
+    ) {
+      widen('restrictions', cell)
+    }
+  }
+  return [...ranges.values()]
+}
+
+// Writes the changed cells: upserts those with something set, deletes those left empty, and tells
+// channels about the prices and restrictions that moved (the plan's followers come with it).
 async function writeCells(
   tx: Tx,
   scope: { organizationId: string; propertyId: string; ratePlanId: string },
   stored: Map<string, Cell & { id: string }>,
   next: readonly Cell[],
 ): Promise<void> {
+  await noteAriChanges(tx, scope, channelChanges(scope.ratePlanId, stored, next))
   const toDelete = next.filter(isEmpty).flatMap((cell) => {
     const row = stored.get(keyOf(cell.roomTypeId, cell.date))
     return row ? [row.id] : []

@@ -1,0 +1,16 @@
+{
+  "data": [],
+  "meta": {
+    "message": "Success",
+    "warnings": [
+      {
+        "date_from": "2026-12-14",
+        "date_to": "2026-12-14",
+        "property_id": "716305c4-561a-4561-a187-7f5b8aeb5920",
+        "rate_plan_id": "bab451e7-9ab1-4cc4-aa16-107bf7bbabb2",
+        "rate": "-2",
+        "warning": { "rate": ["must be greater than 0"] }
+      }
+    ]
+  }
+}

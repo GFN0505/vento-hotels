@@ -6,6 +6,7 @@ import { approvalsContract } from './approvals.ts'
 import { bookingSiteContract } from './booking-site.ts'
 import { cashContract } from './cash.ts'
 import { changesContract } from './changes.ts'
+import { channelsContract } from './channels.ts'
 import { corporateContract } from './corporate.ts'
 import { dataImportContract } from './data-import.ts'
 import { devicesContract } from './devices.ts'
@@ -72,6 +73,7 @@ export const contract = {
   ...nightAuditContract,
   ...groupsContract,
   ...guestMessagesContract,
+  ...channelsContract,
   ...reportsContract,
   ...ownerReportContract,
   ...exceptionsContract,
