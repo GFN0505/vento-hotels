@@ -10,7 +10,7 @@ import {
   type SiteBooking,
   siteConfirmInputSchema,
 } from '@vento/shared'
-import { and, eq, isNull, or, sql } from 'drizzle-orm'
+import { and, eq, isNull, sql } from 'drizzle-orm'
 import type { z } from 'zod'
 import type { Database } from '../db/client.ts'
 import { isUniqueViolation, violatedConstraint } from '../db/errors.ts'
@@ -33,8 +33,9 @@ function notesOf(input: { arrivalTime?: string | undefined; note?: string | unde
   return parts.filter(Boolean).join(' · ') || undefined
 }
 
-// The guest of the group with this phone or email, else a new one. Only matched, never changed:
-// a guest booking online can't rewrite a profile.
+// The guest of the group with this phone AND this email AND this name (any case), else a new one:
+// a stranger who knows someone's phone number can't attach a booking to their profile or see their
+// name. Only matched, never changed: a guest booking online can't rewrite a profile.
 async function guestChoice(
   tx: Tx,
   organizationId: string,
@@ -45,20 +46,24 @@ async function guestChoice(
     email?: string | undefined
   },
 ): Promise<CreateInput['guest']> {
-  const contact = [
-    input.phone ? eq(guests.phone, input.phone) : undefined,
-    input.email ? eq(guests.email, input.email) : undefined,
-  ].filter((clause) => clause !== undefined)
-  const [found] = contact.length
-    ? await tx
-        .select({ id: guests.id })
-        .from(guests)
-        .where(
-          and(eq(guests.organizationId, organizationId), isNull(guests.archivedAt), or(...contact)),
-        )
-        .orderBy(guests.createdAt)
-        .limit(1)
-    : []
+  const [found] =
+    input.phone && input.email
+      ? await tx
+          .select({ id: guests.id })
+          .from(guests)
+          .where(
+            and(
+              eq(guests.organizationId, organizationId),
+              isNull(guests.archivedAt),
+              eq(guests.phone, input.phone),
+              sql`lower(${guests.email}) = lower(${input.email})`,
+              sql`lower(${guests.firstName}) = lower(${input.firstName})`,
+              sql`lower(${guests.lastName}) = lower(${input.lastName})`,
+            ),
+          )
+          .orderBy(guests.createdAt)
+          .limit(1)
+      : []
   if (found) return { kind: 'existing', id: found.id }
   return {
     kind: 'new',
@@ -172,6 +177,7 @@ export async function bookOnSiteInTx(
     propertyId: loaded.hotel.id,
     reservationId: booked.id,
     manageToken: newManageToken(),
+    guestFirstName: input.firstName,
     clientIpHash: hashAddress(address),
   })
   await notify(tx, {
@@ -218,6 +224,7 @@ export async function confirmSiteBooking(
       const [row] = await db
         .select({ id: reservations.id })
         .from(reservations)
+        .innerJoin(siteBookings, eq(siteBookings.reservationId, reservations.id))
         .where(
           and(
             eq(reservations.organizationId, access.organizationId),

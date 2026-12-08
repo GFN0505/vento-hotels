@@ -13,7 +13,7 @@ import {
   type SiteBooking,
   toAmount,
 } from '@vento/shared'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
 import { bookingSites, siteBookings } from '../db/schema/booking-site.ts'
 import { properties } from '../db/schema/tenancy.ts'
@@ -31,8 +31,20 @@ async function findBooking(db: Reader, where: { reservationId: string } | { toke
   const [row] = await db
     .select({ booking: siteBookings, site: bookingSites, hotel: properties })
     .from(siteBookings)
-    .innerJoin(properties, eq(properties.id, siteBookings.propertyId))
-    .innerJoin(bookingSites, eq(bookingSites.propertyId, siteBookings.propertyId))
+    .innerJoin(
+      properties,
+      and(
+        eq(properties.organizationId, siteBookings.organizationId),
+        eq(properties.id, siteBookings.propertyId),
+      ),
+    )
+    .innerJoin(
+      bookingSites,
+      and(
+        eq(bookingSites.organizationId, siteBookings.organizationId),
+        eq(bookingSites.propertyId, siteBookings.propertyId),
+      ),
+    )
     .where(
       'token' in where
         ? eq(siteBookings.manageToken, where.token)
@@ -82,7 +94,7 @@ function view(found: Found, loaded: Loaded, now = new Date()): SiteBooking {
     number: reservation.number,
     manageToken: found.booking.manageToken,
     status: reservation.status,
-    firstName: loaded.guest.firstName,
+    firstName: found.booking.guestFirstName || loaded.guest.firstName,
     hotel: {
       name: hotel.name,
       address: hotel.address,

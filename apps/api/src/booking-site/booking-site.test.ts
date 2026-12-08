@@ -207,6 +207,31 @@ describe.skipIf(!url)('booking site', { timeout: 120_000 }, () => {
       await t.db.update(ratePlans).set({ bookableBy: 'anyone' }).where(eq(ratePlans.id, k.bb.id))
     })
 
+    it("takes back an uploaded photo when it can't be saved", async () => {
+      const before = t.storage.files.size
+      const png = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+        'base64',
+      ).toString('base64')
+      const refused = await t.rpc(k.owner.cookie, 'bookingSite/setPhoto', {
+        propertyId: k.vi.id,
+        // No such room type here: the save fails after the upload.
+        roomTypeId: newId(),
+        contentType: 'image/png',
+        data: png,
+      })
+      expect(refused.status).toBe(404)
+      expect(t.storage.files.size).toBe(before)
+    })
+
+    it('limits photo reads and caches a missing name', async () => {
+      const response = await t.app.request('/api/book/photos/AAAAAAAAAAAAAAAA.png', {
+        headers: { 'x-forwarded-for': '10.0.0.40' },
+      })
+      expect(response.status).toBe(404)
+      expect(response.headers.get('cache-control')).toBe('public, max-age=86400')
+    })
+
     it('takes a plan off the site and puts it back, audited', async () => {
       const off = await t.rpc<BookingSiteSettings>(k.gm.cookie, 'bookingSite/setPlan', {
         propertyId: k.vi.id,
@@ -352,6 +377,37 @@ describe.skipIf(!url)('booking site', { timeout: 120_000 }, () => {
           ),
         )
       expect(sentTo.map((n) => n.memberId)).toContain(k.frontDesk.memberId)
+    })
+
+    it("matches a profile only on phone, email and name, and never shows the profile's name", async () => {
+      const guestOf = async (number: string) => {
+        const [row] = await t.db
+          .select({ guestId: reservations.guestId })
+          .from(reservations)
+          .where(and(eq(reservations.organizationId, k.orgId), eq(reservations.number, number)))
+        return row?.guestId
+      }
+      const ada = await guestOf(booked.number)
+      // A stranger with Ada's phone: a new guest, greeted by the name they typed.
+      const stranger = await confirm(
+        { firstName: 'Mallam', lastName: 'Sani', email: 'sani@example.com' },
+        '10.0.0.30',
+      )
+      expect(stranger.status).toBe(200)
+      expect(stranger.body.firstName).toBe('Mallam')
+      expect(await guestOf(stranger.body.number)).not.toBe(ada)
+      const read = await get<SiteBooking>(`/api/book/manage/${stranger.body.manageToken}`)
+      expect(read.body.firstName).toBe('Mallam')
+      // Ada's phone and email with another name: still a new guest.
+      const other = await confirm({ firstName: 'Ngozi' }, '10.0.0.31')
+      expect(await guestOf(other.body.number)).not.toBe(ada)
+      // Ada herself, in other letters' case: her profile.
+      const again = await confirm(
+        { firstName: 'ADA', lastName: 'okafor', email: 'Ada.Okafor@example.com' },
+        '10.0.0.32',
+      )
+      expect(await guestOf(again.body.number)).toBe(ada)
+      expect(again.body.firstName).toBe('ADA')
     })
 
     it('returns the same booking for a double tap or a retry with the same key', async () => {

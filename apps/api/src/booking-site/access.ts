@@ -43,6 +43,7 @@ export function siteAccess(
     userId: '',
     memberId: '',
     userName: SITE_ACTOR,
+    // The role is only a label here: what the site may do comes from `rules` (reservation.manage).
     role: 'viewer',
     allProperties: false,
     propertyIds: [propertyId],

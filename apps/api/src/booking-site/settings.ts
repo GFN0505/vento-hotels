@@ -401,7 +401,30 @@ export async function setSitePhoto(
   const storageKey = `booking-site/${access.organizationId}/${hotel.id}/${name}`
   // Written before the transaction: storage is outside the database, and an unused file is harmless.
   await storage.put(storageKey, bytes, image.type)
-  return deps.db.transaction(async (tx) => {
+  try {
+    return await savePhoto(deps.db, access, { hotelId: hotel.id, name, storageKey, image, ask })
+  } catch (error) {
+    // Nothing points at the file now: take it away again (a failed clean-up is only a stray file).
+    await storage.delete(storageKey).catch(() => undefined)
+    throw error
+  }
+}
+
+type PhotoToSave = {
+  hotelId: string
+  name: string
+  storageKey: string
+  image: NonNullable<ReturnType<typeof inspectImage>>
+  ask: SitePhotoInput
+}
+
+async function savePhoto(
+  db: Database,
+  access: Access,
+  { hotelId, name, storageKey, image, ask }: PhotoToSave,
+): Promise<BookingSiteSettings> {
+  const hotel = { id: hotelId }
+  return db.transaction(async (tx) => {
     const locked = await hotelOf(tx, access, hotel.id, tx)
     await tx.insert(bookingSitePhotos).values({
       organizationId: access.organizationId,

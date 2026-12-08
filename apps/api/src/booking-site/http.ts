@@ -83,8 +83,15 @@ export function bookingSiteRoutes(deps: Deps) {
 
   // Photos first: their names never collide with a slug or a token's route.
   app.get('/photos/:name', async (c) => {
+    const busy = limited(deps, c, 'read')
+    if (busy) return busy
     const name = c.req.param('name')
-    const missing = () => new Response(null, { status: 404, headers: QUIET })
+    // A name that isn't there never will be (names are random and never reused): cached a day.
+    const missing = () =>
+      new Response(null, {
+        status: 404,
+        headers: { 'x-robots-tag': 'noindex', 'cache-control': 'public, max-age=86400' },
+      })
     if (!SITE_PHOTO_NAME.test(name) || !deps.storage) return missing()
     const [photo] = await deps.db
       .select({

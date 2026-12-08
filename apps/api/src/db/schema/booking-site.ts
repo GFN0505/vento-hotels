@@ -109,6 +109,8 @@ export const siteBookings = pgTable(
       .references(() => reservations.id, { onDelete: 'restrict' }),
     // The manage link's token (12 random bytes, base64url): the only key to the booking online.
     manageToken: text().notNull(),
+    // The first name typed on the site: what the manage page greets, never the matched profile's.
+    guestFirstName: text().notNull().default(''),
     // A hash of the guest's network address, for abuse reviews; never the address itself.
     clientIpHash: text().notNull(),
     ...timestamps,

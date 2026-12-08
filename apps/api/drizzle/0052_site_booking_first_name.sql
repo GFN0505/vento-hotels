@@ -1,0 +1,1 @@
+ALTER TABLE "site_bookings" ADD COLUMN "guest_first_name" text DEFAULT '' NOT NULL;
