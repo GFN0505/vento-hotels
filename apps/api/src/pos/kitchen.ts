@@ -12,7 +12,7 @@ import {
   type PrintTicketInput,
   printTicketInputSchema,
 } from '@vento/shared'
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { recordAudit, recordSystemAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
@@ -113,6 +113,7 @@ export async function kitchenBoard(
       .select({
         id: posTickets.id,
         number: posTickets.number,
+        kind: posTickets.kind,
         station: posStations.name,
         outlet: posOutlets.name,
         table: posTables.name,
@@ -152,6 +153,7 @@ export async function kitchenBoard(
         .select({
           id: posCheckLines.id,
           ticketId: posCheckLines.ticketId,
+          voidTicketId: posCheckLines.voidTicketId,
           quantity: posCheckLines.quantity,
           name: posCheckLines.name,
           seat: posCheckLines.seat,
@@ -161,9 +163,15 @@ export async function kitchenBoard(
         .where(
           and(
             eq(posCheckLines.propertyId, display.propertyId),
-            inArray(
-              posCheckLines.ticketId,
-              rows.map((row) => row.id),
+            or(
+              inArray(
+                posCheckLines.ticketId,
+                rows.map((row) => row.id),
+              ),
+              inArray(
+                posCheckLines.voidTicketId,
+                rows.map((row) => row.id),
+              ),
             ),
           ),
         )
@@ -196,10 +204,14 @@ export async function kitchenBoard(
     now: new Date().toISOString(),
     tickets: rows.map((row) => ({
       ...row,
+      // A VOID ticket lists the lines voided after send (brick 4).
+      kind: row.kind === 'void' ? ('void' as const) : ('order' as const),
       sentAt: row.sentAt.toISOString(),
       printedAt: row.printedAt?.toISOString() ?? null,
       lines: lines
-        .filter((line) => line.ticketId === row.id)
+        .filter((line) =>
+          row.kind === 'void' ? line.voidTicketId === row.id : line.ticketId === row.id,
+        )
         .map(({ quantity, name, seat, note, id }) => ({
           quantity,
           name,

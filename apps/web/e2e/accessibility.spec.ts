@@ -910,6 +910,64 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
+    test("voids after send and comps: the void sheet with the manager's PIN and the comp sheet have no accessibility problems", async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(180_000)
+      const domain = seedDemoGroup(`a11y-voids-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
+      await signIn(page, `adaeze@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      const hotels = await page.request.post('/rpc/properties/list', {
+        data: { json: { pageSize: 100 } },
+      })
+      const list = (await hotels.json()) as { json: { items: { id: string; name: string }[] } }
+      const vi = list.json.items.find((item) => item.name === 'Kora Victoria Island')?.id
+      await page.request.post('/rpc/devices/register', {
+        data: { json: { name: 'POS-VI-07', kind: 'pos', propertyId: vi } },
+      })
+      const out = async () => {
+        await page.goto('/')
+        await page.getByRole('button', { name: /^Account:/ }).click()
+        await page.getByRole('button', { name: 'Sign out' }).click()
+        await page.waitForURL(/\/sign-in/)
+      }
+      await out()
+      await signIn(page, `femi@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      await page.goto('/restaurant')
+      await page.getByRole('link', { name: 'Orders' }).click()
+      await page.getByRole('button', { name: /^Calabash restaurant/ }).click()
+      await page.getByRole('heading', { name: 'Tables' }).waitFor()
+      await out()
+      // The theme is this browser's, set before the PIN session (a reload locks a POS tablet).
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/lock')
+      await page.getByRole('button', { name: /Emeka N\./ }).click()
+      for (const digit of '1586') {
+        await page.getByRole('button', { name: digit, exact: true }).click()
+      }
+      await page.getByRole('heading', { name: 'Tables' }).waitFor()
+      await page.getByRole('button', { name: /^Table 2 Free/ }).click()
+      await page.getByRole('button', { name: 'Open table' }).click()
+      await page.getByRole('button', { name: 'Drinks', exact: true }).click()
+      await page.getByRole('button', { name: /^Chapman ₦/ }).click()
+      if (testInfo.project.name === 'mobile') {
+        await page.getByRole('button', { name: 'Check · 1' }).click()
+      }
+      await page.getByRole('button', { name: 'Send 1 to kitchen' }).click()
+      await page.getByText(/^Sent \d\d:\d\d$/).waitFor()
+      await page.getByRole('button', { name: /^1 Chapman/ }).click()
+      await page.getByRole('button', { name: 'Void' }).click()
+      const voiding = page.getByRole('dialog', { name: 'Void Chapman? Why?' })
+      await voiding.getByText('Femi Adeyemi · F&B manager').click()
+      await voiding.getByText('Femi, enter your PIN').waitFor()
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: 'Comp' }).click()
+      await page.getByRole('dialog', { name: 'Comp Chapman? Why?' }).waitFor()
+      await expectAccessible(page)
+    })
+
     test('kitchen display: registering one with its stations, and the display with its tickets have no accessibility problems', async ({
       page,
     }, testInfo) => {

@@ -5,6 +5,7 @@
 // time; a new line can be removed with a reason; Send sends every new line. On a phone, Menu and
 // Check are two views of the same screen.
 import {
+  type CompReason,
   clockOf,
   type KitchenTicket,
   newId,
@@ -16,6 +17,7 @@ import {
   sendWords,
   totalLabel,
   totalWords,
+  type VoidSentReason,
 } from '@vento/shared'
 import { ChevronLeft, Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -25,6 +27,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/cn'
 import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
+import { CorrectDialog, type Correction } from './correct-dialog'
 import { OfflineTickets } from './offline-tickets'
 import { OptionsDialog } from './options-dialog'
 import {
@@ -45,11 +48,12 @@ type Props = {
   check: PosCheck
   menu: PosMenu
   commands: PosCommands
+  propertyId: string
   userName: string
   onBack: () => void
 }
 
-export function OrderScreen({ floor, check, menu, commands, userName, onBack }: Props) {
+export function OrderScreen({ floor, check, menu, commands, propertyId, userName, onBack }: Props) {
   const outletId = floor.outlet.id
   const table = floor.tables.find((row) => row.id === check.tableId)
   const tableName = table?.name ?? ''
@@ -246,18 +250,25 @@ export function OrderScreen({ floor, check, menu, commands, userName, onBack }: 
           check={check}
           tableName={tableName}
           commands={commands}
-          onOfflineSend={(lines, sendKey) =>
+          propertyId={propertyId}
+          userName={userName}
+          onOfflineSend={(lines, sendKey, kind) =>
             setOfflineSend({
               sendKey,
-              tickets: offlineTickets(lines, menu.stations, {
-                outlet: floor.outlet.name,
-                table: tableName,
-                covers: check.covers,
-                checkNumber: check.number || null,
-                server: check.serverName,
-                sentAt: new Date().toISOString(),
-                device: deviceName,
-              }),
+              tickets: offlineTickets(
+                lines,
+                menu.stations,
+                {
+                  outlet: floor.outlet.name,
+                  table: tableName,
+                  covers: check.covers,
+                  checkNumber: check.number || null,
+                  server: check.serverName,
+                  sentAt: new Date().toISOString(),
+                  device: deviceName,
+                },
+                kind,
+              ),
             })
           }
         />
@@ -293,6 +304,8 @@ function CheckPanel({
   check,
   tableName,
   commands,
+  propertyId,
+  userName,
   onOfflineSend,
 }: {
   className?: string
@@ -300,11 +313,16 @@ function CheckPanel({
   check: PosCheck
   tableName: string
   commands: PosCommands
-  onOfflineSend: (lines: PosCheckLine[], sendKey: string) => void
+  propertyId: string
+  userName: string
+  onOfflineSend: (lines: PosCheckLine[], sendKey: string, kind?: 'order' | 'void') => void
 }) {
   const online = useOnline()
+  const own = useMe().can('pos.void_after_send')
   const [selected, setSelected] = useState<string>()
   const [removing, setRemoving] = useState<PosCheckLine>()
+  // A void after send or a comp (brick 4).
+  const [correcting, setCorrecting] = useState<{ kind: Correction; line: PosCheckLine }>()
   const groups = lineGroups(check.lines)
   const unsent = groups.unsent.length
 
@@ -325,24 +343,29 @@ function CheckPanel({
           <span className="min-w-0 grow">
             <span className="block">{line.name}</span>
             <span className="block text-sm text-text-3">{lineDetail(line)}</span>
+            {line.comp ? (
+              <span className="num block text-sm font-medium text-text-2">
+                Comp · {totalWords(line.comp.value)} · {line.comp.reason}
+              </span>
+            ) : null}
           </span>
           <span className="num">{totalWords(line.lineTotal)}</span>
         </button>
         {open ? (
-          <div className="flex flex-col gap-2 bg-pri-soft px-4 pb-3">
-            {line.status === 'new' ? (
-              <Button
-                size="xl"
-                variant="danger"
-                className="w-fit"
-                onClick={() => setRemoving(line)}
-              >
-                Void
+          <div className="flex flex-wrap gap-2 bg-pri-soft px-4 pb-3">
+            <Button
+              size="xl"
+              variant="danger"
+              onClick={() =>
+                line.status === 'new' ? setRemoving(line) : setCorrecting({ kind: 'void', line })
+              }
+            >
+              Void
+            </Button>
+            {line.comp ? null : (
+              <Button size="xl" onClick={() => setCorrecting({ kind: 'comp', line })}>
+                Comp
               </Button>
-            ) : (
-              <p className="text-sm text-text-2">
-                This item is with the kitchen. Voiding it needs a manager — coming soon.
-              </p>
             )}
           </div>
         ) : null}
@@ -399,6 +422,37 @@ function CheckPanel({
           {unsent ? sendWords(unsent) : 'Nothing new to send'}
         </Button>
       </div>
+      {correcting ? (
+        <CorrectDialog
+          kind={correcting.kind}
+          line={correcting.line}
+          propertyId={propertyId}
+          checkId={check.id}
+          own={own}
+          userName={userName}
+          onClose={() => setCorrecting(undefined)}
+          onDone={async (reason, note, approval) => {
+            const { kind, line } = correcting
+            if (kind === 'void') {
+              const key = await commands.voidSent(
+                check,
+                tableName,
+                line,
+                reason as VoidSentReason,
+                note,
+                approval,
+              )
+              toast.success(`${line.name} voided. The kitchen gets a VOID ticket.`)
+              if (!online) onOfflineSend([line], key, 'void')
+            } else {
+              await commands.comp(check, tableName, line, reason as CompReason, note, approval)
+              toast.success(`${line.name} comped`)
+            }
+            setCorrecting(undefined)
+            setSelected(undefined)
+          }}
+        />
+      ) : null}
       {removing ? (
         <RemoveDialog
           line={removing}

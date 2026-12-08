@@ -237,6 +237,9 @@ export const memberPins = pgTable(
       .unique()
       .references(() => members.id, { onDelete: 'cascade' }),
     pinHash: text().notNull(),
+    // Stage 3 brick 4: "salt:scrypt(pin, salt)", the offline approval key (devices/offline-key.ts).
+    // Null until the PIN is next set or checked right.
+    offlineKey: text(),
     failedAttempts: integer().notNull().default(0),
     lockedUntil: timestamp({ withTimezone: true }),
     // Lockouts since the last successful sign-in; at 3 the PIN needs a manager's reset.

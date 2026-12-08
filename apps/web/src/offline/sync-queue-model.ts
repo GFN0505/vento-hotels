@@ -20,6 +20,8 @@ const KIND_NAMES: Record<string, string> = {
   'pos.check.setCovers': 'Change covers',
   'pos.check.send': 'Send to kitchen',
   'pos.check.voidUnsent': 'Remove item',
+  'pos.check.voidSent': 'Void after send',
+  'pos.check.comp': 'Comp item',
   'print.ticket': 'Kitchen ticket printed',
 }
 

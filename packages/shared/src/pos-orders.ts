@@ -61,6 +61,11 @@ export const posCheckLineSchema = z.object({
   sentAt: z.iso.datetime().nullable(),
   addedByName: z.string(),
   modifiers: z.array(posCheckModifierSchema),
+  // Comped (Stage 3 brick 4): the line is ₦0.00 and `value` is what it was at its menu price.
+  comp: z
+    .object({ value: z.string(), reason: z.string(), byName: z.string() })
+    .nullable()
+    .default(null),
 })
 export type PosCheckLine = z.infer<typeof posCheckLineSchema>
 
@@ -186,6 +191,123 @@ export const voidUnsentInputSchema = z
     path: ['note'],
   })
 export type VoidUnsentInput = z.infer<typeof voidUnsentInputSchema>
+
+// Voids after send and comps (Stage 3 brick 4, spec: docs/specs/stage-3-voids-and-comps.md). Both
+// need pos.void_after_send: a waiter asks an F&B manager or GM to enter their PIN on the same tablet
+// (an approval of kind pos_void or pos_comp). Online the server checks the PIN first and the command
+// carries the approval; offline the tablet checks it against the saved verifiers and the command
+// carries the approver, whom the server checks again when it syncs.
+export const VOID_SENT_REASONS = ['changed_mind', 'wrong_item', 'wrong_table', 'other'] as const
+export type VoidSentReason = (typeof VOID_SENT_REASONS)[number]
+export const VOID_SENT_LABELS: Record<VoidSentReason, string> = {
+  changed_mind: 'Guest changed mind',
+  wrong_item: 'Wrong item entered',
+  wrong_table: 'Entered on the wrong table',
+  other: 'Other',
+}
+
+export const COMP_REASONS = ['service_delay', 'not_right', 'goodwill', 'other'] as const
+export type CompReason = (typeof COMP_REASONS)[number]
+export const COMP_LABELS: Record<CompReason, string> = {
+  service_delay: 'Service delay',
+  not_right: "Dish wasn't right",
+  goodwill: 'Goodwill',
+  other: 'Other',
+}
+
+const reasonNote = z.string().trim().max(200, 'Keep it under 200 characters.').optional()
+// Who said yes: an approval given online, an approver whose PIN the tablet checked offline, or
+// nobody (the person has the permission themselves).
+const approvedBy = {
+  approvalId: idSchema.optional(),
+  offlineApproverId: idSchema.optional(),
+  // HMAC-SHA256(the approver's offline key, offlineApprovalBinding(…)), hex: proof the PIN was typed.
+  offlinePinProof: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .optional(),
+}
+const oneApproval = (input: {
+  approvalId?: string | undefined
+  offlineApproverId?: string | undefined
+  offlinePinProof?: string | undefined
+}) =>
+  !(input.approvalId && input.offlineApproverId) &&
+  Boolean(input.offlineApproverId) === Boolean(input.offlinePinProof)
+const noteWhenOther = (input: { reason: string; note?: string | undefined }) =>
+  input.reason !== 'other' || (input.note?.length ?? 0) >= 3
+
+export const voidSentInputSchema = z
+  .object({
+    ...command,
+    checkId: idSchema,
+    lineId: idSchema,
+    reason: z.enum(VOID_SENT_REASONS),
+    note: reasonNote,
+    ...approvedBy,
+  })
+  .refine(noteWhenOther, { message: 'Say why in a few words.', path: ['note'] })
+  .refine(oneApproval, { message: 'One approval.', path: ['approvalId'] })
+export type VoidSentInput = z.infer<typeof voidSentInputSchema>
+
+export const compInputSchema = z
+  .object({
+    ...command,
+    checkId: idSchema,
+    lineId: idSchema,
+    reason: z.enum(COMP_REASONS),
+    note: reasonNote,
+    ...approvedBy,
+  })
+  .refine(noteWhenOther, { message: 'Say why in a few words.', path: ['note'] })
+  .refine(oneApproval, { message: 'One approval.', path: ['approvalId'] })
+export type CompInput = z.infer<typeof compInputSchema>
+
+// The approval's action (`approvals.approveHere` with kind pos_void or pos_comp): the line and the
+// reason it is bound to.
+export const posApprovalTargetSchema = z.object({
+  propertyId: idSchema,
+  checkId: idSchema,
+  lineId: idSchema,
+  // The command's reason key (wrong_table, service_delay…).
+  reason: z.enum([...VOID_SENT_REASONS, ...COMP_REASONS]),
+  note: reasonNote,
+})
+export type PosApprovalTarget = z.infer<typeof posApprovalTargetSchema>
+
+// "Entered on the wrong table: re-rung on table 6"
+export function reasonWords(label: string, note?: string | null): string {
+  return note ? `${label}: ${note}` : label
+}
+
+// The people who may approve on this tablet, F&B manager first, with what lets the tablet check a
+// PIN while offline: the salt of their offline approval key and sha256 of the key (never the
+// sign-in PIN hash, and never the key). Only a registered POS tablet of the hotel gets them.
+export const posApproversSchema = z.object({
+  approvers: z.array(
+    z.object({
+      memberId: idSchema,
+      name: z.string(),
+      role: z.string(),
+      offlineSalt: z.string(),
+      verifier: z.string(),
+    }),
+  ),
+})
+export type PosApprovers = z.infer<typeof posApproversSchema>
+
+// What an offline PIN proof is bound to: the line, the action, its reason and value, and the
+// command's own key, so a proof can't be used for anything else.
+export function offlineApprovalBinding(a: {
+  checkId: string
+  lineId: string
+  kind: 'pos_void' | 'pos_comp'
+  reason: string
+  value: string
+  idempotencyKey: string
+}): string {
+  return [a.checkId, a.lineId, a.kind, a.reason, toAmount(a.value), a.idempotencyKey].join('|')
+}
 
 // Money -------------------------------------------------------------------------------------------
 

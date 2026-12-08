@@ -23,7 +23,9 @@ export const selfApproval = (kind?: string) =>
         ? "You can't approve your own settlement. Ask another manager."
         : kind === 'pay_later'
           ? "You can't approve your own Pay later. Ask another manager."
-          : "You can't approve your own discount. Ask another manager.",
+          : kind === 'pos_void' || kind === 'pos_comp'
+            ? "You can't approve your own request. Ask another manager."
+            : "You can't approve your own discount. Ask another manager.",
   )
 
 // `what` as people say it: "15%", or "this waiver".

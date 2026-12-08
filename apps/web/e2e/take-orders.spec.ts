@@ -117,15 +117,11 @@ test.describe('desktop', () => {
     await expect(check(page).getByText(/^Sent \d\d:\d\d$/)).toBeVisible()
     await expect(check(page).getByRole('button', { name: 'Nothing new to send' })).toBeDisabled()
     await expect(page.getByText(/^Check \d+ · opened/)).toBeVisible()
-    // A sent line waits for brick 4's manager void.
+    // A sent line can be voided after send or comped (brick 4, voids-and-comps.spec.ts).
     await check(page)
       .getByRole('button', { name: /^1 Asun/ })
       .click()
-    await expect(
-      check(page).getByText(
-        'This item is with the kitchen. Voiding it needs a manager — coming soon.',
-      ),
-    ).toBeVisible()
+    await expect(check(page).getByRole('button', { name: 'Comp' })).toBeVisible()
 
     // Back on the map: table 4 is seated with its covers and total.
     await page.getByRole('button', { name: 'Back to tables' }).click()

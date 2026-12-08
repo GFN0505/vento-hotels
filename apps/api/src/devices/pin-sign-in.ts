@@ -59,6 +59,7 @@ export async function checkPinSignIn(
         name: users.name,
         pinId: memberPins.id,
         pinHash: memberPins.pinHash,
+        offlineKey: memberPins.offlineKey,
         failedAttempts: memberPins.failedAttempts,
         lockedUntil: memberPins.lockedUntil,
         lockCount: memberPins.lockCount,

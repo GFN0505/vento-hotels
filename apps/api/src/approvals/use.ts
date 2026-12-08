@@ -28,7 +28,7 @@ export type UsedApproval = {
   approverName: string
   // Their limit now, when it was used; null = any.
   approverLimit: string | null
-  method: 'pin_here' | 'inbox'
+  method: 'pin_here' | 'inbox' | 'pin_offline'
   // Where the PIN was typed, for "Approved by Tunde Bello (PIN on FD-VI-01)".
   deviceName: string | null
   // What was approved (a Pay later's ceiling, brick 13b).
@@ -134,7 +134,10 @@ export async function markApprovalUsed(
     stayId?: string
     // A changed stay (brick 6: 'reservation_change'), a waived penalty ('penalty') or a cashier
     // shift's difference (brick 9: 'cashier_shift').
-    entity?: { type: 'stay' | 'reservation_change' | 'penalty' | 'cashier_shift'; id: string }
+    entity?: {
+      type: 'stay' | 'reservation_change' | 'penalty' | 'cashier_shift' | 'pos_check_line'
+      id: string
+    }
     reference?: string
     at: Date
   },

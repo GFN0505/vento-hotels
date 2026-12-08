@@ -28,6 +28,7 @@ import {
   memberProperties,
   properties,
 } from '../db/schema/tenancy.ts'
+import { makeOfflineKey } from '../devices/offline-key.ts'
 import type { StorageProvider } from '../providers/storage.ts'
 import { seedApprovals } from './approvals.ts'
 import { seedCash } from './cash.ts'
@@ -53,6 +54,7 @@ import { accessFor, seedReservations } from './reservations.ts'
 import { seedRoomChecks } from './room-checks.ts'
 import { seedRooms } from './rooms.ts'
 import { seedTapeChart } from './tape-chart.ts'
+import { seedVoids } from './voids.ts'
 
 // The demo hotels went live on Vento this many business days before the seed was loaded.
 export const LIVE_DAYS_AGO = 10
@@ -217,6 +219,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
 
   const passwordHash = await hashPassword(options.password)
   const pinHashes = await Promise.all(PEOPLE.map((person) => hashPassword(person.pin)))
+  const offlineKeys = await Promise.all(PEOPLE.map((person) => makeOfflineKey(person.pin)))
 
   const result = await db.transaction(async (tx) => {
     const organizationId = newId()
@@ -292,9 +295,12 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
             person.hotels.map((key) => ({ organizationId, memberId, propertyId: hotelIds[key] })),
           )
       }
-      await tx
-        .insert(memberPins)
-        .values({ organizationId, memberId, pinHash: pinHashes[index] ?? '' })
+      await tx.insert(memberPins).values({
+        organizationId,
+        memberId,
+        pinHash: pinHashes[index] ?? '',
+        offlineKey: offlineKeys[index] ?? null,
+      })
       seeded.push({ ...person, email, memberId, userId })
     }
 
@@ -671,6 +677,14 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       emeka: await accessFor(tx, booking, who('emeka')),
     })
 
+    // Last night's Pool bar void after send on table 3 (stage-3-voids-and-comps.md).
+    const onVoids = await seedVoids(tx, {
+      organizationId,
+      vi: hotelIds.vi,
+      businessDate,
+      femi: await accessFor(tx, booking, who('femi')),
+    })
+
     return {
       status: 'seeded' as const,
       organizationId,
@@ -696,6 +710,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onPower,
         ...onPos,
         ...onKitchen,
+        ...onVoids,
       ],
       businessDate,
       files,

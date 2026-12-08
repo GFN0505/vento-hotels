@@ -296,6 +296,32 @@ export function describe(type: ExceptionType, row: EventRow): Out {
             : null,
       }
     }
+    // Stage 3 brick 4 (plan ⚑ 6): who rang it, and "no second person" on one's own permission.
+    case 'pos_void_after_send':
+    case 'pos_comp': {
+      const first = (name: string | null) => (name ? (name.split(/\s+/)[0] ?? name) : null)
+      const rung = str(a.rungBy)
+      const verb = type === 'pos_comp' ? 'comped' : 'voided'
+      const self = a.selfApproved === true
+      const who =
+        rung && row.actorName && rung === row.actorName
+          ? `Rung and ${verb} by ${first(rung)}`
+          : join(
+              rung && `Rung by ${first(rung)}`,
+              `${verb[0]?.toUpperCase()}${verb.slice(1)} by ${first(row.actorName) ?? 'someone'}`,
+            )
+      return {
+        ...base,
+        title: join(
+          str(a.outlet),
+          str(a.table) && `Table ${a.table}`,
+          str(a.quantity) && str(a.name) ? `${a.quantity} × ${a.name}` : str(a.name),
+          who,
+          self && 'no second person',
+        ),
+        amount: str(a.amount),
+      }
+    }
     case 'line_set_aside': {
       const line = obj(a.line)
       return {

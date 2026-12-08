@@ -26,6 +26,7 @@ import {
   requireListableHotel,
   requirePermission,
 } from '../tenancy/access.ts'
+import { makeOfflineKey } from './offline-key.ts'
 
 type Reader = Pick<Database, 'select'>
 
@@ -434,13 +435,19 @@ export async function setOwnPin(
     : false
   if (!valid) throw new ORPCError('BAD_REQUEST', { message: "That password isn't right" })
   const pinHash = await hashPassword(input.pin)
+  const offlineKey = await makeOfflineKey(input.pin)
   await db.transaction(async (tx) => {
     await tx
       .insert(memberPins)
-      .values({ organizationId: access.organizationId, memberId: access.memberId, pinHash })
+      .values({
+        organizationId: access.organizationId,
+        memberId: access.memberId,
+        pinHash,
+        offlineKey,
+      })
       .onConflictDoUpdate({
         target: memberPins.memberId,
-        set: { pinHash, failedAttempts: 0, lockedUntil: null, updatedAt: new Date() },
+        set: { pinHash, offlineKey, failedAttempts: 0, lockedUntil: null, updatedAt: new Date() },
       })
     await recordAudit(tx, access, {
       action: 'pin.set',

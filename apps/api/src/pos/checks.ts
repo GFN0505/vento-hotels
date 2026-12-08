@@ -74,7 +74,7 @@ const lockOn = (tx: Tx, key: string) =>
   tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`)
 
 // The hotel's next check or ticket number, under its counter row's lock.
-async function takeNumber(tx: Tx, scope: Scope, which: 'check' | 'ticket'): Promise<number> {
+export async function takeNumber(tx: Tx, scope: Scope, which: 'check' | 'ticket'): Promise<number> {
   const column = which === 'check' ? posCounters.nextCheck : posCounters.nextTicket
   const key = which === 'check' ? 'nextCheck' : 'nextTicket'
   const [row] = await tx

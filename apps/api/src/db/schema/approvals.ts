@@ -29,6 +29,8 @@ export const approvalKindEnum = pgEnum('approval_kind', [
   'transfer_confirmation',
   'credit_limit',
   'pay_later',
+  'pos_void',
+  'pos_comp',
 ])
 export const approvalStatusEnum = pgEnum('approval_status', [
   'pending',
@@ -37,7 +39,7 @@ export const approvalStatusEnum = pgEnum('approval_status', [
   'cancelled',
   'expired',
 ])
-export const approvalMethodEnum = pgEnum('approval_method', ['pin_here', 'inbox'])
+export const approvalMethodEnum = pgEnum('approval_method', ['pin_here', 'inbox', 'pin_offline'])
 export const approvalValueKindEnum = pgEnum('approval_value_kind', ['percent', 'amount_ngn'])
 
 const timestamptz = () => timestamp({ withTimezone: true, mode: 'date' })

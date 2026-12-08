@@ -2,10 +2,12 @@
 // with ids made here (decision 0009), online too, and is sent at once when there is a connection.
 // The screens show it straight away from the queue (order-model.ts).
 import {
+  type CompReason,
   newId,
   type PosCheck,
   type PosCheckLine,
   sendWords,
+  type VoidSentReason,
   type VoidUnsentReason,
 } from '@vento/shared'
 import { useCallback } from 'react'
@@ -25,6 +27,20 @@ type Where = {
   memberId: string
   serverName: string
 }
+
+// Who said yes to a void after send or a comp (brick 4): an approval given online, a manager whose
+// PIN the tablet checked offline, or nobody (the person's own permission).
+// Offline, the tablet also sends the PIN's proof and the command key the proof is bound to.
+export type Approval = {
+  approvalId?: string
+  offlineApproverId?: string
+  offlinePinProof?: string
+  idempotencyKey?: string
+}
+
+const approvalFields = ({ idempotencyKey: _key, ...rest }: Approval) => rest
+const keyOf = (approval: Approval) =>
+  approval.idempotencyKey ? { idempotencyKey: approval.idempotencyKey } : {}
 
 const stamp = (propertyId: string) => ({
   propertyId,
@@ -113,6 +129,59 @@ export function usePosCommands(where: Where) {
         void flush()
       },
       [propertyId, memberId],
+    ),
+    // Returns the void's key: an offline print of its VOID ticket names it (`print.ticket`).
+    voidSent: useCallback(
+      async (
+        check: PosCheck,
+        tableName: string,
+        line: PosCheckLine,
+        reason: VoidSentReason,
+        note: string | undefined,
+        approval: Approval,
+      ) => {
+        const input = {
+          ...stamp(propertyId),
+          checkId: check.id,
+          lineId: line.id,
+          reason,
+          ...(note ? { note } : {}),
+          ...approvalFields(approval),
+          ...keyOf(approval),
+        }
+        await put({
+          kind: 'pos.check.voidSent',
+          input,
+          label: `Table ${tableName} · ${line.name} voided after send`,
+        })
+        return input.idempotencyKey
+      },
+      [put, propertyId],
+    ),
+    comp: useCallback(
+      (
+        check: PosCheck,
+        tableName: string,
+        line: PosCheckLine,
+        reason: CompReason,
+        note: string | undefined,
+        approval: Approval,
+      ) =>
+        put({
+          kind: 'pos.check.comp',
+          input: {
+            ...stamp(propertyId),
+            checkId: check.id,
+            lineId: line.id,
+            reason,
+            ...(note ? { note } : {}),
+            ...approvalFields(approval),
+            ...keyOf(approval),
+          },
+          compedBy: serverName,
+          label: `Table ${tableName} · ${line.name} comped`,
+        }),
+      [put, propertyId, serverName],
     ),
     remove: useCallback(
       (

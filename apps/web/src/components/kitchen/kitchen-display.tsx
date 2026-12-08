@@ -212,7 +212,8 @@ type TicketProps = {
 const OVER = { fresh: '', amber: 'Over 10 min', rose: 'Over 15 min' } as const
 
 function Ticket({ ticket, now, busy, fresh, onBump, onPrint }: TicketProps) {
-  const name = `Table ${ticket.table}`
+  // A VOID ticket (brick 4) names itself first, so the cook stops that item.
+  const name = `${ticket.kind === 'void' ? 'VOID · ' : ''}Table ${ticket.table}`
   const id = useId()
   const age = ticketAge(ticket.sentAt, now)
   const timer = ticketTimer(ticket.sentAt, now)

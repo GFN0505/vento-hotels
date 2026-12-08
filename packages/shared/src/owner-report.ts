@@ -32,6 +32,9 @@ export const EXCEPTION_TYPES = [
   'room_discrepancy',
   'room_count_changed',
   'setup_changed',
+  // Stage 3 brick 4.
+  'pos_void_after_send',
+  'pos_comp',
 ] as const
 export type ExceptionType = (typeof EXCEPTION_TYPES)[number]
 
@@ -66,6 +69,8 @@ export const EXCEPTION_LABELS: Record<ExceptionType, { one: string; many: string
   room_discrepancy: { one: 'Room discrepancy', many: 'Room discrepancies' },
   room_count_changed: { one: 'Room count changed', many: 'Room count changed' },
   setup_changed: { one: 'Setup changed', many: 'Setup changes' },
+  pos_void_after_send: { one: 'POS void after send', many: 'POS voids after send' },
+  pos_comp: { one: 'Comp', many: 'Comps' },
 }
 
 export const exceptionLabel = (type: ExceptionType, count: number) =>

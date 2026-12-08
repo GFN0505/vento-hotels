@@ -2,12 +2,15 @@
 // with its open checks, most recent first, each with its lines (voided ones stay in the record, not
 // on the check). Every query is filtered by the session's group and a hotel the person may see.
 import {
+  COMP_LABELS,
+  type CompReason,
   checkTotal,
   type PosCheck,
   type PosCheckLine,
   type PosFloor,
   posCheckInputSchema,
   posFloorInputSchema,
+  reasonWords,
 } from '@vento/shared'
 import { and, asc, desc, eq, inArray, isNull, ne } from 'drizzle-orm'
 import { posCheckLineModifiers, posCheckLines, posChecks, posOutlets } from '../db/schema/pos.ts'
@@ -68,6 +71,17 @@ export async function checkViews(db: Reader, rows: readonly CheckRow[]): Promise
           modifiers: modifiers
             .filter((modifier) => modifier.lineId === line.id)
             .map(({ optionId, name, price }) => ({ optionId, name, price })),
+          comp:
+            line.compedAt && line.compValue
+              ? {
+                  value: line.compValue,
+                  reason: reasonWords(
+                    COMP_LABELS[line.compReason as CompReason] ?? line.compReason ?? '',
+                    line.compNote,
+                  ),
+                  byName: line.compedByName ?? '',
+                }
+              : null,
         }),
       )
     return {

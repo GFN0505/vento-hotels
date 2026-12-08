@@ -1615,8 +1615,9 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     const tickets = await t.db.execute<{ tbl: string; station: string; offline: boolean }>(sql`
       select tb.name as tbl, s.name as station, t.printed_offline as offline from pos_tickets t
       join pos_checks c on c.id = t.check_id join pos_tables tb on tb.id = c.table_id
-      join pos_stations s on s.id = t.station_id
-      where t.organization_id = ${orgId} and t.bumped_at is null order by t.number`)
+      join pos_stations s on s.id = t.station_id join pos_outlets o on o.id = c.outlet_id
+      where t.organization_id = ${orgId} and t.bumped_at is null
+        and o.name = 'Calabash restaurant' order by t.number`)
     expect(
       tickets.rows.map((row) => `${row.tbl} ${row.station}${row.offline ? ' offline' : ''}`),
     ).toEqual([
@@ -1627,5 +1628,37 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       '14 GRILL-1 offline',
       '14 BAR-2 offline',
     ])
+  })
+  it("puts last night's Pool bar void after send on table 3 in the report (stage-3-voids-and-comps.md)", async () => {
+    const orgId = await orgIdOf()
+    const events = await t.db.execute<{
+      business_date: string
+      actor_name: string
+      reason: string
+      amount: string
+      self: string
+      exception: string
+    }>(sql`
+      select e.business_date::text, e.actor_name, e.reason, e.after->>'amount' as amount,
+        e.after->>'selfApproved' as self, e.after->>'exception' as exception
+      from audit_events e join properties p on p.id = e.property_id
+      where e.organization_id = ${orgId} and e.action = 'pos_check.line_voided_after_send'
+        and p.name = 'Kora Victoria Island'
+      order by e.after->>'amount'`)
+    const [vi] = (
+      await t.db.execute<{ d: string }>(sql`
+        select (business_date - 1)::text as d from properties
+        where organization_id = ${orgId} and name = 'Kora Victoria Island'`)
+    ).rows
+    expect(events.rows).toEqual(
+      ['18000.00', '20000.00'].map((amount) => ({
+        business_date: vi?.d,
+        actor_name: 'Femi Adeyemi',
+        reason: 'Entered on the wrong table: re-rung on table 6',
+        amount,
+        self: 'true',
+        exception: 'pos_void_after_send',
+      })),
+    )
   })
 })

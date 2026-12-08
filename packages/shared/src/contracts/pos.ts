@@ -32,7 +32,9 @@ import {
 } from '../pos.ts'
 import {
   addLinesInputSchema,
+  compInputSchema,
   openCheckInputSchema,
+  posApproversSchema,
   posCheckInputSchema,
   posCheckSchema,
   posFloorInputSchema,
@@ -41,6 +43,7 @@ import {
   setCoversInputSchema,
   setHomeOutletInputSchema,
   thisPosDeviceSchema,
+  voidSentInputSchema,
   voidUnsentInputSchema,
 } from '../pos-orders.ts'
 
@@ -84,6 +87,12 @@ export const posContract = {
       setCovers: oc.input(setCoversInputSchema).output(posCheckSchema),
       send: oc.input(sendInputSchema).output(posCheckSchema),
       voidUnsent: oc.input(voidUnsentInputSchema).output(posCheckSchema),
+      // Brick 4 (spec: docs/specs/stage-3-voids-and-comps.md): pos.void_after_send, or a manager's
+      // approval; on the offline allow-list.
+      voidSent: oc.input(voidSentInputSchema).output(posCheckSchema),
+      comp: oc.input(compInputSchema).output(posCheckSchema),
     },
+    // Who may approve on this tablet, with PIN verifiers for offline (a registered POS tablet).
+    approvers: oc.input(z.object({ propertyId: idSchema })).output(posApproversSchema),
   },
 }

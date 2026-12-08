@@ -97,6 +97,8 @@ export const OFFLINE_COMMANDS = [
   'pos.check.setCovers',
   'pos.check.send',
   'pos.check.voidUnsent',
+  'pos.check.voidSent',
+  'pos.check.comp',
   'print.ticket',
 ] as const
 
@@ -115,6 +117,10 @@ function sendPos(command: PosCommand): Promise<PosCheck> {
       return api.pos.check.send(command.input)
     case 'pos.check.voidUnsent':
       return api.pos.check.voidUnsent(command.input)
+    case 'pos.check.voidSent':
+      return api.pos.check.voidSent(command.input)
+    case 'pos.check.comp':
+      return api.pos.check.comp(command.input)
   }
 }
 
