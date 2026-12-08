@@ -69,7 +69,7 @@ Covered by round 4 of the design prompt (screens 24–29).
 | Travel agents and commissions | pattern | 4 | |
 | Event booking flow (enquiry → definite) and spaces setup | partial #10 | 4 | |
 | **Guest requests queue (staff side)** | designed #37 | 4 | Where guest-app requests land: assign, done, response time |
-| Message templates and message log | designed #43 | 4 | WhatsApp templates need provider approval |
+| Message templates and message log | designed #43 · **built (Stage 4 brick 3)** | 4 | `/guests/messages/templates`: what isn't set up yet, a card per message (Confirmation, Pre-arrival, Review request) with on/off, email subject and text, SMS with its parts, placeholder chips, the fixed WhatsApp template with its Meta status, an SMS preview and **Send me a test**; the Channels card (replies to, SMS sender ID, review link, WhatsApp ids and token, Check connection, Demo WhatsApp on local servers). `/guests/messages`: the log with kind, channel, status, date filters and search, masked recipients, Send again on a failed one; cards on phones. The reservation detail lists its messages under Activity |
 
 ## 4. Restaurant & bar POS
 | Screen | Status | Stage | Notes |

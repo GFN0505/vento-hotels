@@ -1,13 +1,16 @@
 // `pnpm features`: the Vento team switches modules on or off for one hotel group (decision 0021).
 //   pnpm features list <group>
 //   pnpm features on|off|reset <group> <feature> --reason "Pilot from 1 Dec"
+//   pnpm features sms-sender <group> <hotel> <sender ID|default> --reason "Registered with Termii"
 // <group> is the group's slug or id. Needs DATABASE_URL (from .env, or set for the environment).
 import { createDatabase } from '../db/client.ts'
+import { setSmsSender } from '../guest-messages/sender.ts'
 import { findGroup, listGroupFeatures, SwitchError, switchFeature } from './switches.ts'
 
 const USAGE = `Usage:
   pnpm features list <group>
-  pnpm features on|off|reset <group> <feature> --reason "why"`
+  pnpm features on|off|reset <group> <feature> --reason "why"
+  pnpm features sms-sender <group> <hotel> <sender ID|default> --reason "why"`
 
 function option(args: string[], name: string): string {
   const at = args.indexOf(name)
@@ -22,6 +25,17 @@ async function main(args: string[]) {
   const { db, close } = createDatabase(url, { max: 1 })
   try {
     const group = await findGroup(db, groupRef)
+    if (command === 'sms-sender') {
+      const [, , hotel, sender] = args
+      if (!hotel || !sender) throw new SwitchError(USAGE)
+      const set = await setSmsSender(db, group.id, {
+        hotel,
+        sender,
+        reason: option(args, '--reason'),
+      })
+      console.log(`✓ ${set.hotel} sends SMS as "${set.sender}"`)
+      return
+    }
     if (command !== 'list') {
       if (command !== 'on' && command !== 'off' && command !== 'reset') throw new SwitchError(USAGE)
       if (!feature) throw new SwitchError(USAGE)

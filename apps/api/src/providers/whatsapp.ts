@@ -1,19 +1,156 @@
-// Every outside service sits behind an interface (decision 0011). The WhatsApp provider is an open
-// question in docs/DOMAIN.md, and messages must match approved templates, so nothing is sent yet:
-// the owner's daily report goes by email (brick 16). A provider implements this when it's chosen.
-export type WhatsAppMessage = { to: string; template: string; text: string }
+// WhatsApp behind an interface (decision 0011): Meta's WhatsApp Business Cloud API (decision 0039),
+// each hotel with its own number, business account and access token; in memory for Demo WhatsApp
+// on local servers and for tests. Business-initiated messages must be approved templates, so a
+// message is a template name and its body parameters, never free text.
+import type { WhatsAppTemplateStatus } from '@vento/shared'
+import { ProviderRejected } from './messaging.ts'
 
-export interface WhatsAppProvider {
-  // False until a provider is set up; callers then use email only.
-  readonly ready: boolean
-  send(message: WhatsAppMessage): Promise<void>
+export type WhatsAppCredentials = {
+  phoneNumberId: string
+  businessAccountId: string
+  token: string
+}
+export type WhatsAppTemplateMessage = {
+  // E.164.
+  to: string
+  template: string
+  language: string
+  parameters: string[]
 }
 
-export class NoWhatsAppProvider implements WhatsAppProvider {
-  readonly ready = false
+export interface WhatsAppProvider {
+  sendTemplate(
+    credentials: WhatsAppCredentials,
+    message: WhatsAppTemplateMessage,
+  ): Promise<{ id: string }>
+  // The number's display phone, or ProviderRejected with what's wrong.
+  check(credentials: WhatsAppCredentials): Promise<{ displayPhone: string }>
+  templateStatuses(
+    credentials: WhatsAppCredentials,
+    names: readonly string[],
+  ): Promise<Record<string, WhatsAppTemplateStatus>>
+}
 
-  async send(message: WhatsAppMessage): Promise<void> {
-    const { logger } = await import('../observability/log.ts')
-    logger.warn({ template: message.template }, 'No WhatsApp provider is set up; message not sent')
+// Meta's codes for a number that can't get the message on WhatsApp (not on WhatsApp, or Meta
+// chose not to deliver), and for a template that isn't there or isn't approved: SMS instead.
+const UNDELIVERABLE = new Set([131026, 131047, 131049, 132000, 132001, 132005, 132007, 132015])
+
+export class MetaWhatsAppProvider implements WhatsAppProvider {
+  readonly graphBase: string
+
+  constructor(options: { graphBase?: string; version?: string } = {}) {
+    this.graphBase = `${options.graphBase ?? 'https://graph.facebook.com'}/${options.version ?? 'v23.0'}`
+  }
+
+  private async call<T>(token: string, path: string, body?: unknown): Promise<T> {
+    const response = await fetch(`${this.graphBase}/${path}`, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: {
+        authorization: `Bearer ${token}`,
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      signal: AbortSignal.timeout(15_000),
+    })
+    const json = (await response.json().catch(() => ({}))) as T & {
+      error?: { code?: number; message?: string; error_data?: { details?: string } }
+    }
+    if (response.ok) return json
+    const code = json.error?.code ?? 0
+    if (response.status === 401 || code === 190) {
+      throw new ProviderRejected('The access token was refused. Paste a new one.')
+    }
+    if (UNDELIVERABLE.has(code)) {
+      throw new ProviderRejected('Not on WhatsApp', { undeliverable: true })
+    }
+    if (response.status >= 400 && response.status < 500 && response.status !== 429) {
+      throw new ProviderRejected(json.error?.message ?? 'WhatsApp refused the message')
+    }
+    throw new Error(`Meta answered ${response.status}`)
+  }
+
+  async sendTemplate(credentials: WhatsAppCredentials, message: WhatsAppTemplateMessage) {
+    const answer = await this.call<{ messages?: { id: string }[] }>(
+      credentials.token,
+      `${credentials.phoneNumberId}/messages`,
+      {
+        messaging_product: 'whatsapp',
+        recipient_type: 'individual',
+        to: message.to.replace(/^\+/, ''),
+        type: 'template',
+        template: {
+          name: message.template,
+          language: { code: message.language },
+          components: [
+            {
+              type: 'body',
+              parameters: message.parameters.map((text) => ({ type: 'text', text })),
+            },
+          ],
+        },
+      },
+    )
+    const id = answer.messages?.[0]?.id
+    if (!id) throw new Error('Meta gave no message id')
+    return { id }
+  }
+
+  async check(credentials: WhatsAppCredentials) {
+    const answer = await this.call<{ display_phone_number?: string }>(
+      credentials.token,
+      `${credentials.phoneNumberId}?fields=display_phone_number,verified_name`,
+    )
+    return { displayPhone: answer.display_phone_number ?? '' }
+  }
+
+  async templateStatuses(credentials: WhatsAppCredentials, names: readonly string[]) {
+    const answer = await this.call<{ data?: { name: string; status: string }[] }>(
+      credentials.token,
+      `${credentials.businessAccountId}/message_templates?fields=name,status&limit=200`,
+    )
+    const found = new Map((answer.data ?? []).map((t) => [t.name, t.status.toUpperCase()]))
+    return Object.fromEntries(
+      names.map((name) => {
+        const status = found.get(name)
+        const mapped: WhatsAppTemplateStatus =
+          status === 'APPROVED'
+            ? 'approved'
+            : status === 'REJECTED' || status === 'DISABLED' || status === 'PAUSED'
+              ? 'rejected'
+              : status
+                ? 'pending'
+                : 'not_set_up'
+        return [name, mapped]
+      }),
+    )
+  }
+}
+
+// Demo WhatsApp and tests: every template approved, sends kept; numbers in `notOnWhatsApp` are
+// refused as undeliverable, like Meta's 131026.
+export class MemoryWhatsAppProvider implements WhatsAppProvider {
+  readonly sent: (WhatsAppTemplateMessage & { id: string; phoneNumberId: string })[] = []
+  readonly notOnWhatsApp = new Set<string>()
+  // Tests set this to make the connection check fail.
+  refuseToken: string | null = null
+
+  async sendTemplate(credentials: WhatsAppCredentials, message: WhatsAppTemplateMessage) {
+    if (this.notOnWhatsApp.has(message.to)) {
+      throw new ProviderRejected('Not on WhatsApp', { undeliverable: true })
+    }
+    const id = `wamid.mem-${this.sent.length + 1}-${Date.now()}`
+    this.sent.push({ ...message, id, phoneNumberId: credentials.phoneNumberId })
+    return { id }
+  }
+
+  async check(credentials: WhatsAppCredentials) {
+    if (credentials.token === this.refuseToken) {
+      throw new ProviderRejected('The access token was refused. Paste a new one.')
+    }
+    return { displayPhone: '+234 800 000 0000' }
+  }
+
+  async templateStatuses(_credentials: WhatsAppCredentials, names: readonly string[]) {
+    return Object.fromEntries(names.map((name) => [name, 'approved' as const]))
   }
 }

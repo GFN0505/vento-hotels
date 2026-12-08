@@ -8,6 +8,7 @@ import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import type { Database } from '../db/client.ts'
 import { bookingSitePhotos } from '../db/schema/booking-site.ts'
+import { nudgeSender } from '../guest-messages/context.ts'
 import { reportError } from '../observability/errors.ts'
 import type { PaymentSettings } from '../paystack/context.ts'
 import type { EmailProvider } from '../providers/email.ts'
@@ -179,14 +180,17 @@ export function bookingSiteRoutes(deps: Deps) {
     const refused = limited(deps, c, 'write')
     if (refused) return refused
     const body = await readBody(c)
-    return answer(async () =>
-      confirmSiteBooking(
+    return answer(async () => {
+      const confirmed = await confirmSiteBooking(
         siteDeps,
         await site(c.req.param('slug')),
         body,
         clientAddress(c.req.raw.headers),
-      ),
-    )
+      )
+      // Stage 4 brick 3: its confirmation (queued with the booking) leaves now, not next minute.
+      nudgeSender(deps.payments?.queue)
+      return confirmed
+    })
   })
   return app
 }

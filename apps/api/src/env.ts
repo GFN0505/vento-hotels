@@ -63,6 +63,21 @@ const envSchema = infraEnvSchema.extend({
             .filter(Boolean)
         : undefined,
     ),
+  // Guest messages (Stage 4 brick 3, decision 0039). Unset on a local server: Demo providers in
+  // memory. On a real server without them, email and SMS answer "not set up".
+  RESEND_API_KEY: z.string().trim().min(1).optional(),
+  MESSAGES_EMAIL_FROM: z.email().default('bookings@mail.vento.ng'),
+  RESEND_WEBHOOK_SECRET: z.string().trim().min(1).optional(),
+  TERMII_API_KEY: z.string().trim().min(1).optional(),
+  TERMII_BASE_URL: z.url().default('https://api.ng.termii.com'),
+  TERMII_CHANNEL: z.enum(['generic', 'dnd']).default('generic'),
+  TERMII_WEBHOOK_SECRET: z.string().trim().min(1).optional(),
+  META_APP_SECRET: z.string().trim().min(1).optional(),
+  META_WEBHOOK_VERIFY_TOKEN: z.string().trim().min(1).optional(),
+  META_GRAPH_VERSION: z
+    .string()
+    .regex(/^v\d+\.\d+$/)
+    .default('v23.0'),
   // Error tracking (Sentry). Unset means off; logs still record every error.
   SENTRY_DSN: z.url().optional(),
   // debug, info (default), warn or error.

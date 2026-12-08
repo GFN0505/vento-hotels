@@ -15,6 +15,7 @@ import { enterMarketRateSchema, foliosContract } from './folios.ts'
 import { frontDeskContract } from './front-desk.ts'
 import { governanceContract } from './governance.ts'
 import { groupsContract } from './groups.ts'
+import { guestMessagesContract } from './guest-messages.ts'
 import { homeContract } from './home.ts'
 import { housekeepingContract } from './housekeeping.ts'
 import { kitchenContract } from './kitchen.ts'
@@ -70,6 +71,7 @@ export const contract = {
   ...paystackContract,
   ...nightAuditContract,
   ...groupsContract,
+  ...guestMessagesContract,
   ...reportsContract,
   ...ownerReportContract,
   ...exceptionsContract,

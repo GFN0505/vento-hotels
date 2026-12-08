@@ -39,6 +39,7 @@ import { seedCorporate } from './corporate.ts'
 import { seedFinance } from './finance.ts'
 import { type PendingFile, seedFrontDesk, writeIdPhotos } from './front-desk.ts'
 import { seedGroups } from './groups.ts'
+import { seedGuestMessages } from './guest-messages.ts'
 import { seedHousekeeping } from './housekeeping.ts'
 import { seedKitchen } from './kitchen.ts'
 import { seedLogo } from './logo.ts'
@@ -723,6 +724,10 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       actor,
     })
 
+    // Guest messages: templates on everywhere, Demo WhatsApp at Victoria Island and a log
+    // (stage-4-guest-messages.md).
+    const onMessages = await seedGuestMessages(tx, { organizationId, vi: hotelIds.vi, actor })
+
     return {
       status: 'seeded' as const,
       organizationId,
@@ -752,6 +757,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onOpenBill,
         ...onSite.lines,
         ...onSitePayments,
+        ...onMessages,
       ],
       businessDate,
       files,

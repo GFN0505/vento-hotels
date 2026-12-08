@@ -4,13 +4,21 @@ import { createApp } from './app.ts'
 import { createAuth } from './auth/auth.ts'
 import { createDatabase } from './db/client.ts'
 import { demoPaymentsAllowed, loadEnv, privateStorageSettings, storageSettings } from './env.ts'
+import type { MessagingSettings } from './guest-messages/context.ts'
 import { type Jobs, QueuedEmailProvider, startJobs } from './jobs/queue.ts'
 import { flushErrorTracking, reportError, startErrorTracking } from './observability/errors.ts'
 import { logger } from './observability/log.ts'
 import { refuseDemoConnections } from './paystack/startup.ts'
-import { ConsoleEmailProvider, FileEmailProvider, NoEmailProvider } from './providers/email.ts'
+import {
+  ConsoleEmailProvider,
+  FileEmailProvider,
+  NoEmailProvider,
+  ResendEmailProvider,
+} from './providers/email.ts'
 import { createPaymentProviders } from './providers/payment-providers.ts'
+import { MemorySmsProvider, NoSmsProvider, TermiiSmsProvider } from './providers/sms.ts'
 import { S3StorageProvider } from './providers/storage.ts'
+import { MemoryWhatsAppProvider, MetaWhatsAppProvider } from './providers/whatsapp.ts'
 import { RateLimiter } from './rate-limit.ts'
 import { healthCheck } from './system/health.ts'
 
@@ -42,12 +50,41 @@ if (storage && env.DEPLOY_ENV === 'local') {
     ?.prepareLocalBucket({ cors: false })
     .catch((error: unknown) => reportError(error, 'private storage setup'))
 }
-const deliver =
-  env.DEPLOY_ENV !== 'local'
+// Resend wherever its key is set (decision 0039); locally without it, the console or a folder.
+const deliver = env.RESEND_API_KEY
+  ? new ResendEmailProvider({ apiKey: env.RESEND_API_KEY, fromAddress: env.MESSAGES_EMAIL_FROM })
+  : env.DEPLOY_ENV !== 'local'
     ? new NoEmailProvider()
     : env.EMAIL_OUTBOX_DIR && env.NODE_ENV !== 'production'
       ? new FileEmailProvider(env.EMAIL_OUTBOX_DIR)
       : new ConsoleEmailProvider()
+// Guest messages (Stage 4 brick 3): Termii and Meta on servers; locally without keys, Demo
+// providers in memory so nothing reaches a real guest.
+const messages: MessagingSettings = {
+  email: deliver,
+  sms: env.TERMII_API_KEY
+    ? new TermiiSmsProvider({
+        apiKey: env.TERMII_API_KEY,
+        baseUrl: env.TERMII_BASE_URL,
+        channel: env.TERMII_CHANNEL,
+      })
+    : demoAllowed
+      ? new MemorySmsProvider()
+      : new NoSmsProvider(),
+  whatsapp: new MetaWhatsAppProvider({ version: env.META_GRAPH_VERSION }),
+  demoWhatsApp: new MemoryWhatsAppProvider(),
+  demoAllowed,
+  emailFromAddress: env.MESSAGES_EMAIL_FROM,
+  publicBaseUrl: env.PUBLIC_BASE_URL,
+  linkSecret: env.BETTER_AUTH_SECRET,
+  webhooks: {
+    resendSecret: env.RESEND_WEBHOOK_SECRET,
+    termiiSecret: env.TERMII_WEBHOOK_SECRET,
+    metaAppSecret: env.META_APP_SECRET,
+    metaVerifyToken: env.META_WEBHOOK_VERIFY_TOKEN,
+  },
+  allFeatures: env.VENTO_ALL_FEATURES,
+}
 // With jobs on, email goes through the queue and is retried if the provider fails.
 const jobs: Jobs | undefined = env.JOBS_ENABLED
   ? await startJobs({
@@ -59,6 +96,7 @@ const jobs: Jobs | undefined = env.JOBS_ENABLED
       payments,
       webOrigin: env.WEB_ORIGIN,
       allFeatures: env.VENTO_ALL_FEATURES,
+      messages,
     })
   : undefined
 const email = jobs ? new QueuedEmailProvider(jobs.queue) : deliver
@@ -86,6 +124,7 @@ const app = createApp({
   allFeatures: env.VENTO_ALL_FEATURES,
   nightAuditAnyTime: env.NIGHT_AUDIT_ANY_TIME,
   payments: { ...payments, queue: jobs?.queue },
+  messages,
   checkHealth: healthCheck({
     databaseUrl: env.DATABASE_URL,
     s3Endpoint: env.S3_ENDPOINT,

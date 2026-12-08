@@ -206,6 +206,9 @@ export const MODULES: readonly NavGroup[] = [
         icon: Users,
         feature: 'guests_sales',
         roles: [...FRONT_DESK_TEAM, 'sales', 'revenue_manager'],
+        // Messages (brick 3): its log comes with reading reservations, its templates with
+        // guest_messages.setup.
+        needs: ['reservation.manage', 'night_audit.run', 'leakage.view', 'guest_messages.setup'],
         stage: 4,
         about: 'Guest profiles, companies with credit, travel agents, groups and events.',
       },

@@ -23,6 +23,7 @@ import { Route as AppApprovalsRouteImport } from './routes/_app/approvals'
 import { Route as AppCashRouteImport } from './routes/_app/cash'
 import { Route as AppCorporateRouteImport } from './routes/_app/corporate'
 import { Route as AppFrontDeskRouteImport } from './routes/_app/front-desk'
+import { Route as AppGuestsRouteImport } from './routes/_app/guests'
 import { Route as AppHousekeepingRouteImport } from './routes/_app/housekeeping'
 import { Route as AppInspectionsRouteImport } from './routes/_app/inspections'
 import { Route as AppLeakageRouteImport } from './routes/_app/leakage'
@@ -50,6 +51,8 @@ import { Route as AppCashShiftsRouteImport } from './routes/_app/cash/shifts'
 import { Route as AppCorporateIndexRouteImport } from './routes/_app/corporate/index'
 import { Route as AppCorporateAccountIdRouteImport } from './routes/_app/corporate/$accountId'
 import { Route as AppFolioStayIdRouteImport } from './routes/_app/folio.$stayId'
+import { Route as AppGuestsIndexRouteImport } from './routes/_app/guests/index'
+import { Route as AppGuestsMessagesRouteImport } from './routes/_app/guests/messages'
 import { Route as AppMaintenanceIndexRouteImport } from './routes/_app/maintenance/index'
 import { Route as AppMaintenancePowerRouteImport } from './routes/_app/maintenance/power'
 import { Route as AppRatesIndexRouteImport } from './routes/_app/rates/index'
@@ -74,6 +77,8 @@ import { Route as AppSettingsMembersRouteImport } from './routes/_app/settings/m
 import { Route as AppSettingsPaymentsRouteImport } from './routes/_app/settings/payments'
 import { Route as AppSettingsPermissionsRouteImport } from './routes/_app/settings/permissions'
 import { Route as AppSettingsTaxesRouteImport } from './routes/_app/settings/taxes'
+import { Route as AppGuestsMessagesIndexRouteImport } from './routes/_app/guests/messages/index'
+import { Route as AppGuestsMessagesTemplatesRouteImport } from './routes/_app/guests/messages/templates'
 import { Route as AppRatesPlansIndexRouteImport } from './routes/_app/rates/plans/index'
 import { Route as AppRatesPlansPlanIdRouteImport } from './routes/_app/rates/plans/$planId'
 import { Route as AppRatesPlansNewRouteImport } from './routes/_app/rates/plans/new'
@@ -145,6 +150,11 @@ const AppCorporateRoute = AppCorporateRouteImport.update({
 const AppFrontDeskRoute = AppFrontDeskRouteImport.update({
   id: '/front-desk',
   path: '/front-desk',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppGuestsRoute = AppGuestsRouteImport.update({
+  id: '/guests',
+  path: '/guests',
   getParentRoute: () => AppRoute,
 } as any)
 const AppHousekeepingRoute = AppHousekeepingRouteImport.update({
@@ -282,6 +292,16 @@ const AppFolioStayIdRoute = AppFolioStayIdRouteImport.update({
   path: '/folio/$stayId',
   getParentRoute: () => AppRoute,
 } as any)
+const AppGuestsIndexRoute = AppGuestsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppGuestsRoute,
+} as any)
+const AppGuestsMessagesRoute = AppGuestsMessagesRouteImport.update({
+  id: '/messages',
+  path: '/messages',
+  getParentRoute: () => AppGuestsRoute,
+} as any)
 const AppMaintenanceIndexRoute = AppMaintenanceIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -403,6 +423,17 @@ const AppSettingsTaxesRoute = AppSettingsTaxesRouteImport.update({
   path: '/taxes',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const AppGuestsMessagesIndexRoute = AppGuestsMessagesIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppGuestsMessagesRoute,
+} as any)
+const AppGuestsMessagesTemplatesRoute =
+  AppGuestsMessagesTemplatesRouteImport.update({
+    id: '/templates',
+    path: '/templates',
+    getParentRoute: () => AppGuestsMessagesRoute,
+  } as any)
 const AppRatesPlansIndexRoute = AppRatesPlansIndexRouteImport.update({
   id: '/plans/',
   path: '/plans/',
@@ -433,6 +464,7 @@ export interface FileRoutesByFullPath {
   '/cash': typeof AppCashRouteWithChildren
   '/corporate': typeof AppCorporateRouteWithChildren
   '/front-desk': typeof AppFrontDeskRoute
+  '/guests': typeof AppGuestsRouteWithChildren
   '/housekeeping': typeof AppHousekeepingRoute
   '/inspections': typeof AppInspectionsRoute
   '/leakage': typeof AppLeakageRoute
@@ -458,6 +490,7 @@ export interface FileRoutesByFullPath {
   '/cash/shifts': typeof AppCashShiftsRoute
   '/corporate/$accountId': typeof AppCorporateAccountIdRoute
   '/folio/$stayId': typeof AppFolioStayIdRoute
+  '/guests/messages': typeof AppGuestsMessagesRouteWithChildren
   '/maintenance/power': typeof AppMaintenancePowerRoute
   '/rates/booking-site': typeof AppRatesBookingSiteRoute
   '/rates/calendar': typeof AppRatesCalendarRoute
@@ -478,14 +511,17 @@ export interface FileRoutesByFullPath {
   '/settings/taxes': typeof AppSettingsTaxesRoute
   '/cash/': typeof AppCashIndexRoute
   '/corporate/': typeof AppCorporateIndexRoute
+  '/guests/': typeof AppGuestsIndexRoute
   '/maintenance/': typeof AppMaintenanceIndexRoute
   '/rates/': typeof AppRatesIndexRoute
   '/reports/': typeof AppReportsIndexRoute
   '/reservations/': typeof AppReservationsIndexRoute
   '/restaurant/': typeof AppRestaurantIndexRoute
   '/settings/': typeof AppSettingsIndexRoute
+  '/guests/messages/templates': typeof AppGuestsMessagesTemplatesRoute
   '/rates/plans/$planId': typeof AppRatesPlansPlanIdRoute
   '/rates/plans/new': typeof AppRatesPlansNewRoute
+  '/guests/messages/': typeof AppGuestsMessagesIndexRoute
   '/rates/plans/': typeof AppRatesPlansIndexRoute
 }
 export interface FileRoutesByTo {
@@ -540,14 +576,17 @@ export interface FileRoutesByTo {
   '/settings/taxes': typeof AppSettingsTaxesRoute
   '/cash': typeof AppCashIndexRoute
   '/corporate': typeof AppCorporateIndexRoute
+  '/guests': typeof AppGuestsIndexRoute
   '/maintenance': typeof AppMaintenanceIndexRoute
   '/rates': typeof AppRatesIndexRoute
   '/reports': typeof AppReportsIndexRoute
   '/reservations': typeof AppReservationsIndexRoute
   '/restaurant': typeof AppRestaurantIndexRoute
   '/settings': typeof AppSettingsIndexRoute
+  '/guests/messages/templates': typeof AppGuestsMessagesTemplatesRoute
   '/rates/plans/$planId': typeof AppRatesPlansPlanIdRoute
   '/rates/plans/new': typeof AppRatesPlansNewRoute
+  '/guests/messages': typeof AppGuestsMessagesIndexRoute
   '/rates/plans': typeof AppRatesPlansIndexRoute
 }
 export interface FileRoutesById {
@@ -565,6 +604,7 @@ export interface FileRoutesById {
   '/_app/cash': typeof AppCashRouteWithChildren
   '/_app/corporate': typeof AppCorporateRouteWithChildren
   '/_app/front-desk': typeof AppFrontDeskRoute
+  '/_app/guests': typeof AppGuestsRouteWithChildren
   '/_app/housekeeping': typeof AppHousekeepingRoute
   '/_app/inspections': typeof AppInspectionsRoute
   '/_app/leakage': typeof AppLeakageRoute
@@ -591,6 +631,7 @@ export interface FileRoutesById {
   '/_app/cash/shifts': typeof AppCashShiftsRoute
   '/_app/corporate/$accountId': typeof AppCorporateAccountIdRoute
   '/_app/folio/$stayId': typeof AppFolioStayIdRoute
+  '/_app/guests/messages': typeof AppGuestsMessagesRouteWithChildren
   '/_app/maintenance/power': typeof AppMaintenancePowerRoute
   '/_app/rates/booking-site': typeof AppRatesBookingSiteRoute
   '/_app/rates/calendar': typeof AppRatesCalendarRoute
@@ -611,14 +652,17 @@ export interface FileRoutesById {
   '/_app/settings/taxes': typeof AppSettingsTaxesRoute
   '/_app/cash/': typeof AppCashIndexRoute
   '/_app/corporate/': typeof AppCorporateIndexRoute
+  '/_app/guests/': typeof AppGuestsIndexRoute
   '/_app/maintenance/': typeof AppMaintenanceIndexRoute
   '/_app/rates/': typeof AppRatesIndexRoute
   '/_app/reports/': typeof AppReportsIndexRoute
   '/_app/reservations/': typeof AppReservationsIndexRoute
   '/_app/restaurant/': typeof AppRestaurantIndexRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
+  '/_app/guests/messages/templates': typeof AppGuestsMessagesTemplatesRoute
   '/_app/rates/plans/$planId': typeof AppRatesPlansPlanIdRoute
   '/_app/rates/plans/new': typeof AppRatesPlansNewRoute
+  '/_app/guests/messages/': typeof AppGuestsMessagesIndexRoute
   '/_app/rates/plans/': typeof AppRatesPlansIndexRoute
 }
 export interface FileRouteTypes {
@@ -637,6 +681,7 @@ export interface FileRouteTypes {
     | '/cash'
     | '/corporate'
     | '/front-desk'
+    | '/guests'
     | '/housekeeping'
     | '/inspections'
     | '/leakage'
@@ -662,6 +707,7 @@ export interface FileRouteTypes {
     | '/cash/shifts'
     | '/corporate/$accountId'
     | '/folio/$stayId'
+    | '/guests/messages'
     | '/maintenance/power'
     | '/rates/booking-site'
     | '/rates/calendar'
@@ -682,14 +728,17 @@ export interface FileRouteTypes {
     | '/settings/taxes'
     | '/cash/'
     | '/corporate/'
+    | '/guests/'
     | '/maintenance/'
     | '/rates/'
     | '/reports/'
     | '/reservations/'
     | '/restaurant/'
     | '/settings/'
+    | '/guests/messages/templates'
     | '/rates/plans/$planId'
     | '/rates/plans/new'
+    | '/guests/messages/'
     | '/rates/plans/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -744,14 +793,17 @@ export interface FileRouteTypes {
     | '/settings/taxes'
     | '/cash'
     | '/corporate'
+    | '/guests'
     | '/maintenance'
     | '/rates'
     | '/reports'
     | '/reservations'
     | '/restaurant'
     | '/settings'
+    | '/guests/messages/templates'
     | '/rates/plans/$planId'
     | '/rates/plans/new'
+    | '/guests/messages'
     | '/rates/plans'
   id:
     | '__root__'
@@ -768,6 +820,7 @@ export interface FileRouteTypes {
     | '/_app/cash'
     | '/_app/corporate'
     | '/_app/front-desk'
+    | '/_app/guests'
     | '/_app/housekeeping'
     | '/_app/inspections'
     | '/_app/leakage'
@@ -794,6 +847,7 @@ export interface FileRouteTypes {
     | '/_app/cash/shifts'
     | '/_app/corporate/$accountId'
     | '/_app/folio/$stayId'
+    | '/_app/guests/messages'
     | '/_app/maintenance/power'
     | '/_app/rates/booking-site'
     | '/_app/rates/calendar'
@@ -814,14 +868,17 @@ export interface FileRouteTypes {
     | '/_app/settings/taxes'
     | '/_app/cash/'
     | '/_app/corporate/'
+    | '/_app/guests/'
     | '/_app/maintenance/'
     | '/_app/rates/'
     | '/_app/reports/'
     | '/_app/reservations/'
     | '/_app/restaurant/'
     | '/_app/settings/'
+    | '/_app/guests/messages/templates'
     | '/_app/rates/plans/$planId'
     | '/_app/rates/plans/new'
+    | '/_app/guests/messages/'
     | '/_app/rates/plans/'
   fileRoutesById: FileRoutesById
 }
@@ -935,6 +992,13 @@ declare module '@tanstack/react-router' {
       path: '/front-desk'
       fullPath: '/front-desk'
       preLoaderRoute: typeof AppFrontDeskRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/guests': {
+      id: '/_app/guests'
+      path: '/guests'
+      fullPath: '/guests'
+      preLoaderRoute: typeof AppGuestsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/housekeeping': {
@@ -1126,6 +1190,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppFolioStayIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/guests/': {
+      id: '/_app/guests/'
+      path: '/'
+      fullPath: '/guests/'
+      preLoaderRoute: typeof AppGuestsIndexRouteImport
+      parentRoute: typeof AppGuestsRoute
+    }
+    '/_app/guests/messages': {
+      id: '/_app/guests/messages'
+      path: '/messages'
+      fullPath: '/guests/messages'
+      preLoaderRoute: typeof AppGuestsMessagesRouteImport
+      parentRoute: typeof AppGuestsRoute
+    }
     '/_app/maintenance/': {
       id: '/_app/maintenance/'
       path: '/'
@@ -1294,6 +1372,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsTaxesRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/_app/guests/messages/': {
+      id: '/_app/guests/messages/'
+      path: '/'
+      fullPath: '/guests/messages/'
+      preLoaderRoute: typeof AppGuestsMessagesIndexRouteImport
+      parentRoute: typeof AppGuestsMessagesRoute
+    }
+    '/_app/guests/messages/templates': {
+      id: '/_app/guests/messages/templates'
+      path: '/templates'
+      fullPath: '/guests/messages/templates'
+      preLoaderRoute: typeof AppGuestsMessagesTemplatesRouteImport
+      parentRoute: typeof AppGuestsMessagesRoute
+    }
     '/_app/rates/plans/': {
       id: '/_app/rates/plans/'
       path: '/plans'
@@ -1349,6 +1441,33 @@ const AppCorporateRouteChildren: AppCorporateRouteChildren = {
 
 const AppCorporateRouteWithChildren = AppCorporateRoute._addFileChildren(
   AppCorporateRouteChildren,
+)
+
+interface AppGuestsMessagesRouteChildren {
+  AppGuestsMessagesTemplatesRoute: typeof AppGuestsMessagesTemplatesRoute
+  AppGuestsMessagesIndexRoute: typeof AppGuestsMessagesIndexRoute
+}
+
+const AppGuestsMessagesRouteChildren: AppGuestsMessagesRouteChildren = {
+  AppGuestsMessagesTemplatesRoute: AppGuestsMessagesTemplatesRoute,
+  AppGuestsMessagesIndexRoute: AppGuestsMessagesIndexRoute,
+}
+
+const AppGuestsMessagesRouteWithChildren =
+  AppGuestsMessagesRoute._addFileChildren(AppGuestsMessagesRouteChildren)
+
+interface AppGuestsRouteChildren {
+  AppGuestsMessagesRoute: typeof AppGuestsMessagesRouteWithChildren
+  AppGuestsIndexRoute: typeof AppGuestsIndexRoute
+}
+
+const AppGuestsRouteChildren: AppGuestsRouteChildren = {
+  AppGuestsMessagesRoute: AppGuestsMessagesRouteWithChildren,
+  AppGuestsIndexRoute: AppGuestsIndexRoute,
+}
+
+const AppGuestsRouteWithChildren = AppGuestsRoute._addFileChildren(
+  AppGuestsRouteChildren,
 )
 
 interface AppMaintenanceRouteChildren {
@@ -1457,6 +1576,7 @@ interface AppRouteChildren {
   AppCashRoute: typeof AppCashRouteWithChildren
   AppCorporateRoute: typeof AppCorporateRouteWithChildren
   AppFrontDeskRoute: typeof AppFrontDeskRoute
+  AppGuestsRoute: typeof AppGuestsRouteWithChildren
   AppHousekeepingRoute: typeof AppHousekeepingRoute
   AppInspectionsRoute: typeof AppInspectionsRoute
   AppLeakageRoute: typeof AppLeakageRoute
@@ -1487,6 +1607,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppCashRoute: AppCashRouteWithChildren,
   AppCorporateRoute: AppCorporateRouteWithChildren,
   AppFrontDeskRoute: AppFrontDeskRoute,
+  AppGuestsRoute: AppGuestsRouteWithChildren,
   AppHousekeepingRoute: AppHousekeepingRoute,
   AppInspectionsRoute: AppInspectionsRoute,
   AppLeakageRoute: AppLeakageRoute,

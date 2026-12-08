@@ -41,6 +41,9 @@ import { folioSummaryById, folioSummaryOf, getFolio, watchFolio } from './folios
 import { frontDeskHotels, frontDeskList } from './front-desk/list.ts'
 import { walkInCheckIn, walkInOptions } from './front-desk/walk-in.ts'
 import * as governance from './governance/service.ts'
+import { type MessagingSettings, nudgeSender } from './guest-messages/context.ts'
+import * as guestMessageLog from './guest-messages/log.ts'
+import * as guestMessageSettings from './guest-messages/settings.ts'
 import { uploadIdDocument, viewIdDocument } from './guests/registration/documents.ts'
 import { ruleSetFor } from './guests/registration/rules.ts'
 import * as registrations from './guests/registration/service.ts'
@@ -221,6 +224,8 @@ export type AppDeps = {
   payments: PaymentSettings
   // NIGHT_AUDIT_ANY_TIME: night audit opens at any hour (development and browser tests only).
   nightAuditAnyTime?: boolean
+  // Guest messages (Stage 4 brick 3): email, SMS and WhatsApp providers, links and webhook secrets.
+  messages: MessagingSettings
 }
 export type RequestContext = AppDeps & { headers: Headers; resHeaders?: Headers }
 
@@ -263,6 +268,9 @@ const audit = (context: RequestContext) => ({
   email: context.email,
   anyTime: context.nightAuditAnyTime ?? false,
 })
+
+// What guest messages need from a request's context (Stage 4 brick 3).
+const messaging = (context: RequestContext) => ({ db: context.db, messages: context.messages })
 
 // What the Paystack services need from a request's context.
 const pay = (context: RequestContext) => ({
@@ -596,9 +604,12 @@ export const router = base.router({
     quote: inOrganization.reservations.quote.handler(({ context, input }) =>
       quoteReservation(context.db, context.access, input),
     ),
-    create: inOrganization.reservations.create.handler(({ context, input }) =>
-      createReservation(context.db, context.access, input),
-    ),
+    create: inOrganization.reservations.create.handler(async ({ context, input }) => {
+      const booked = await createReservation(context.db, context.access, input)
+      // Its confirmation was queued with the booking (Stage 4 brick 3): send it now.
+      nudgeSender(context.payments.queue)
+      return booked
+    }),
     list: inOrganization.reservations.list.handler(({ context, input }) =>
       listReservations(context.db, context.access, input),
     ),
@@ -1132,6 +1143,36 @@ export const router = base.router({
         drawers.restoreDrawer(context.db, context.access, input),
       ),
     },
+  },
+  guestMessages: {
+    settings: inOrganization.guestMessages.settings.handler(({ context, input }) =>
+      guestMessageSettings.getMessageSettings(messaging(context), context.access, input),
+    ),
+    saveTemplate: inOrganization.guestMessages.saveTemplate.handler(({ context, input }) =>
+      guestMessageSettings.saveTemplate(messaging(context), context.access, input),
+    ),
+    saveChannels: inOrganization.guestMessages.saveChannels.handler(({ context, input }) =>
+      guestMessageSettings.saveChannels(messaging(context), context.access, input),
+    ),
+    checkWhatsApp: inOrganization.guestMessages.checkWhatsApp.handler(({ context, input }) =>
+      guestMessageSettings.checkWhatsApp(messaging(context), context.access, input),
+    ),
+    useDemoWhatsApp: inOrganization.guestMessages.useDemoWhatsApp.handler(({ context, input }) =>
+      guestMessageSettings.useDemoWhatsApp(messaging(context), context.access, input),
+    ),
+    sendTest: inOrganization.guestMessages.sendTest.handler(({ context, input }) =>
+      guestMessageSettings.sendTestMessage(messaging(context), context.access, input),
+    ),
+    log: inOrganization.guestMessages.log.handler(({ context, input }) =>
+      guestMessageLog.listMessages(context.db, context.access, input),
+    ),
+    resend: inOrganization.guestMessages.resend.handler(({ context, input }) =>
+      guestMessageLog.resendMessage(
+        { db: context.db, queue: context.payments.queue },
+        context.access,
+        input,
+      ),
+    ),
   },
   groups: {
     create: inOrganization.groups.create.handler(({ context, input }) =>

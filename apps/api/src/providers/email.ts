@@ -1,9 +1,24 @@
-// Every outside service sits behind an interface (decision 0011). The real email provider is still
-// an open question; until then emails print to the console locally and are captured in tests.
-export type EmailMessage = { to: string; subject: string; text: string }
+// Every outside service sits behind an interface (decision 0011). Resend sends email on servers
+// (decision 0039, Stage 4 brick 3); locally emails print to the console or land in a folder, and
+// tests capture them. Guest messages name the hotel as sender and its email as reply-to, and read
+// back the provider's id so delivery webhooks can find the message.
+export type EmailMessage = {
+  to: string
+  subject: string
+  text: string
+  // "Kora Victoria Island" in "Kora Victoria Island <bookings@…>"; the platform's name otherwise.
+  fromName?: string
+  replyTo?: string
+  // Resend drops a second send with the same key within 24 hours (a retried job).
+  idempotencyKey?: string
+}
+
+export type SentEmail = { id: string }
 
 export interface EmailProvider {
-  send(message: EmailMessage): Promise<void>
+  // The provider's id for the email, when it gives one.
+  // biome-ignore lint/suspicious/noConfusingVoidType: providers with no id (console, file) return nothing.
+  send(message: EmailMessage): Promise<SentEmail | undefined | void>
 }
 
 // On a real server with no email provider yet (an open question in docs/DOMAIN.md): refuse, with a
@@ -45,11 +60,62 @@ export class FileEmailProvider implements EmailProvider {
 export class MemoryEmailProvider implements EmailProvider {
   readonly sent: EmailMessage[] = []
 
-  async send(message: EmailMessage): Promise<void> {
+  async send(message: EmailMessage): Promise<SentEmail> {
     this.sent.push(message)
+    return { id: `mem-email-${this.sent.length}-${Date.now()}` }
   }
 
   lastTo(email: string): EmailMessage | undefined {
     return this.sent.findLast((m) => m.to === email)
+  }
+}
+
+// Resend (https://resend.com/docs/api-reference/emails/send-email): POST /emails with a bearer key,
+// answered with { id }. A 4xx is the email's own problem (refused, not retried by the caller);
+// anything else is thrown to be tried again.
+export class ResendEmailProvider implements EmailProvider {
+  readonly apiKey: string
+  readonly fromAddress: string
+  readonly fromName: string
+  readonly apiBase: string
+
+  constructor(options: {
+    apiKey: string
+    fromAddress: string
+    fromName?: string
+    apiBase?: string
+  }) {
+    this.apiKey = options.apiKey
+    this.fromAddress = options.fromAddress
+    this.fromName = options.fromName ?? 'Vento Hotels'
+    this.apiBase = options.apiBase ?? 'https://api.resend.com'
+  }
+
+  async send(message: EmailMessage): Promise<SentEmail> {
+    const { ProviderRejected } = await import('./messaging.ts')
+    // Quotes and angle brackets would break the From header.
+    const name = (message.fromName ?? this.fromName).replace(/["<>\r\n]/g, '')
+    const response = await fetch(`${this.apiBase}/emails`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${this.apiKey}`,
+        'content-type': 'application/json',
+        ...(message.idempotencyKey ? { 'idempotency-key': message.idempotencyKey } : {}),
+      },
+      body: JSON.stringify({
+        from: `${name} <${this.fromAddress}>`,
+        to: [message.to],
+        subject: message.subject,
+        text: message.text,
+        ...(message.replyTo ? { reply_to: message.replyTo } : {}),
+      }),
+      signal: AbortSignal.timeout(15_000),
+    })
+    const body = (await response.json().catch(() => ({}))) as { id?: string; message?: string }
+    if (response.ok && body.id) return { id: body.id }
+    if (response.status >= 400 && response.status < 500 && response.status !== 429) {
+      throw new ProviderRejected(body.message ?? 'Email refused')
+    }
+    throw new Error(`Resend answered ${response.status}`)
   }
 }

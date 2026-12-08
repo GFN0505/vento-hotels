@@ -41,6 +41,7 @@ import { folios } from '../db/schema/folios.ts'
 import { reservationCounters, reservations, stayNights, stays } from '../db/schema/reservations.ts'
 import { rooms, roomTypes } from '../db/schema/rooms.ts'
 import { rulesByNight } from '../finance/taxes.ts'
+import { queueMessages } from '../guest-messages/queue.ts'
 import { requireNotClosing } from '../night-audit/guard.ts'
 import { lockHotelRatesShared } from '../rates/context.ts'
 import { quoteStay, requireStayDates } from '../rates/quote.ts'
@@ -624,6 +625,12 @@ export async function bookInTx(
     ...(options.payLater ? { reason: options.payLater.reason } : {}),
   })
   await recordAuditMany(tx, access, [...events, ...stayEvents])
+  // Stage 4 brick 3: the guest's confirmation, queued with the booking when the hotel has it on. An
+  // import's and a walk-in's (already at the desk) aren't sent; a site booking awaiting payment
+  // gets it when the payment lands (booking-site/paid.ts).
+  if (input.source !== 'imported' && input.source !== 'walk_in' && !sitePay) {
+    await queueMessages(tx, { reservationId, kind: 'confirmation' })
+  }
   return { id: reservationId, number, sitePay }
 }
 
