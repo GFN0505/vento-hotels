@@ -344,6 +344,13 @@
       "when": 1796680622760,
       "tag": "0048_pos_voids_and_comps",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796715613234,
+      "tag": "0049_pos_bills_and_payments",
+      "breakpoints": true
     }
   ]
 }

@@ -260,15 +260,15 @@ async function claimReference(tx: Tx, access: Access, prepared: Prepared, paymen
   await lockKey(tx, `ref:${access.organizationId}:${method}:${terminalKey}:${prepared.reference}`)
   const [used] = await tx
     .select({
-      number: reservations.number,
+      number: sql<string>`coalesce(${reservations.number}, 'a restaurant check')`,
       amount: payments.amountNgn,
       businessDate: payments.businessDate,
       propertyId: payments.propertyId,
     })
     .from(paymentReferences)
     .innerJoin(payments, eq(payments.id, paymentReferences.paymentId))
-    .innerJoin(folios, eq(folios.id, payments.folioId))
-    .innerJoin(reservations, eq(reservations.id, folios.reservationId))
+    .leftJoin(folios, eq(folios.id, payments.folioId))
+    .leftJoin(reservations, eq(reservations.id, folios.reservationId))
     .where(
       and(
         eq(paymentReferences.organizationId, access.organizationId),

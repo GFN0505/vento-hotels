@@ -30,6 +30,7 @@ import { organizations } from './auth.ts'
 import { cashierShifts } from './cash.ts'
 import { corporateAccounts } from './corporate.ts'
 import { bankAccounts, fxRateSourceEnum, posTerminals } from './finance.ts'
+import { posChecks } from './pos.ts'
 import { reservations, stayNights, stays } from './reservations.ts'
 import { devices, properties } from './tenancy.ts'
 
@@ -129,7 +130,9 @@ export const payments = pgTable(
     id: id(),
     organizationId: organizationId(),
     propertyId: uuid().notNull(),
-    folioId: uuid().notNull(),
+    // A payment is on a folio, or on a restaurant check (brick 5): exactly one of the two.
+    folioId: uuid(),
+    posCheckId: uuid(),
     // The taker's open shift; none only for a refund by bank transfer (the hotel's bank pays it).
     shiftId: uuid(),
     direction: paymentDirectionEnum().notNull(),
@@ -213,6 +216,13 @@ export const payments = pgTable(
       foreignColumns: [bankAccounts.organizationId, bankAccounts.id],
     }).onDelete('restrict'),
     unique('payments_reverses_unique').on(t.reversesId),
+    foreignKey({
+      name: 'payments_pos_check_fk',
+      columns: [t.propertyId, t.posCheckId],
+      foreignColumns: [posChecks.propertyId, posChecks.id],
+    }).onDelete('restrict'),
+    index().on(t.posCheckId),
+    check('payments_target', sql`(${t.folioId} is null) <> (${t.posCheckId} is null)`),
     check(
       'payments_shift',
       sql`${t.shiftId} is not null or (${t.method} = 'bank_transfer' and ${t.direction} = 'out') or ${t.method}::text in ('city_ledger', 'brought_forward')`,

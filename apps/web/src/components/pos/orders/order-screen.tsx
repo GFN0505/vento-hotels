@@ -20,7 +20,7 @@ import {
   type VoidSentReason,
 } from '@vento/shared'
 import { ChevronLeft, Search } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useProperty } from '@/components/shell/property-context'
 import { Button } from '@/components/ui/button'
@@ -42,6 +42,9 @@ import {
 import { RemoveDialog } from './remove-dialog'
 import { CoversStepper } from './table-map'
 import type { PosCommands } from './use-pos'
+
+// Brick 5's bill, split, merge and pay load when the bill is opened, not with the order screen.
+const BillSheet = lazy(() => import('./bill-sheet').then((m) => ({ default: m.BillSheet })))
 
 type Props = {
   floor: ShownFloor
@@ -252,6 +255,7 @@ export function OrderScreen({ floor, check, menu, commands, propertyId, userName
           commands={commands}
           propertyId={propertyId}
           userName={userName}
+          timeZone={timeZone}
           onOfflineSend={(lines, sendKey, kind) =>
             setOfflineSend({
               sendKey,
@@ -306,6 +310,7 @@ function CheckPanel({
   commands,
   propertyId,
   userName,
+  timeZone,
   onOfflineSend,
 }: {
   className?: string
@@ -315,6 +320,7 @@ function CheckPanel({
   commands: PosCommands
   propertyId: string
   userName: string
+  timeZone: string
   onOfflineSend: (lines: PosCheckLine[], sendKey: string, kind?: 'order' | 'void') => void
 }) {
   const online = useOnline()
@@ -323,6 +329,7 @@ function CheckPanel({
   const [removing, setRemoving] = useState<PosCheckLine>()
   // A void after send or a comp (brick 4).
   const [correcting, setCorrecting] = useState<{ kind: Correction; line: PosCheckLine }>()
+  const [billing, setBilling] = useState(false)
   const groups = lineGroups(check.lines)
   const unsent = groups.unsent.length
 
@@ -421,7 +428,28 @@ function CheckPanel({
         >
           {unsent ? sendWords(unsent) : 'Nothing new to send'}
         </Button>
+        <Button
+          size="xl"
+          className="mt-2 h-12 w-full"
+          disabled={check.lines.length === 0}
+          onClick={() => setBilling(true)}
+        >
+          {check.status === 'billed' ? 'Bill · billed' : 'Bill'}
+        </Button>
       </div>
+      {billing ? (
+        <Suspense fallback={null}>
+          <BillSheet
+            floor={floor}
+            check={check}
+            tableName={tableName}
+            timeZone={timeZone}
+            propertyId={propertyId}
+            commands={commands}
+            onClose={() => setBilling(false)}
+          />
+        </Suspense>
+      ) : null}
       {correcting ? (
         <CorrectDialog
           kind={correcting.kind}

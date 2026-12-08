@@ -31,6 +31,13 @@ import {
   tablesSchema,
 } from '../pos.ts'
 import {
+  billInputSchema,
+  mergeInputSchema,
+  payInputSchema,
+  posChecksSchema,
+  splitInputSchema,
+} from '../pos-bills.ts'
+import {
   addLinesInputSchema,
   compInputSchema,
   openCheckInputSchema,
@@ -91,6 +98,12 @@ export const posContract = {
       // approval; on the offline allow-list.
       voidSent: oc.input(voidSentInputSchema).output(posCheckSchema),
       comp: oc.input(compInputSchema).output(posCheckSchema),
+      // Brick 5 (spec: docs/specs/stage-3-bills-and-payments.md): bill (and reprint), split and merge
+      // need pos.order; pay needs payment.take and the taker's open shift. All on the offline allow-list.
+      bill: oc.input(billInputSchema).output(posCheckSchema),
+      split: oc.input(splitInputSchema).output(posChecksSchema),
+      merge: oc.input(mergeInputSchema).output(posChecksSchema),
+      pay: oc.input(payInputSchema).output(posCheckSchema),
     },
     // Who may approve on this tablet, with PIN verifiers for offline (a registered POS tablet).
     approvers: oc.input(z.object({ propertyId: idSchema })).output(posApproversSchema),

@@ -322,6 +322,17 @@ export function describe(type: ExceptionType, row: EventRow): Out {
         amount: str(a.amount),
       }
     }
+    // Stage 3 brick 5: a bill printed again ("Calabash · Check 42 · copy 2 · ₦38,000.00").
+    case 'pos_bill_reprinted':
+      return {
+        ...base,
+        title: join(
+          str(a.number) && `Check ${a.number}`,
+          str(a.copy) && `copy ${a.copy}`,
+          row.actorName && `printed by ${row.actorName.split(/\s+/)[0]}`,
+        ),
+        amount: str(a.total),
+      }
     case 'line_set_aside': {
       const line = obj(a.line)
       return {

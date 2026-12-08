@@ -48,14 +48,15 @@ export async function matchViews(
       select m.id, m.payment_id, f.stay_id, m.property_id, m.kind, m.how, m.rule, m.by_member_id,
         m.by_name, m.created_at::text, m.business_date::text, m.unmatched_at::text,
         m.unmatched_by_name, m.unmatch_reason,
-        concat_ws(' ', g.title, g.first_name, g.last_name) as guest_name,
-        r.number as reservation_number, p.currency, p.amount::text, p.deposit
+        coalesce(concat_ws(' ', g.title, g.first_name, g.last_name), 'Restaurant check') as guest_name,
+        coalesce(r.number, 'Check ' || pc.number) as reservation_number, p.currency, p.amount::text, p.deposit
       from payment_matches m
       join payments p on p.id = m.payment_id
-      join folios f on f.id = p.folio_id
-      join stays s on s.id = f.stay_id
-      join guests g on g.id = s.guest_id
-      join reservations r on r.id = f.reservation_id
+      left join folios f on f.id = p.folio_id
+      left join stays s on s.id = f.stay_id
+      left join guests g on g.id = s.guest_id
+      left join reservations r on r.id = f.reservation_id
+      left join pos_checks pc on pc.id = p.pos_check_id
       where m.organization_id = ${access.organizationId}::uuid and (${where})
       ${tail}`)
     .then((r) => r.rows)

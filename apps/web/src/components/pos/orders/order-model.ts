@@ -9,6 +9,7 @@ import {
   checkTotal,
   linePrice,
   type ModifierGroup,
+  owedOf,
   type PosCheck,
   type PosCheckLine,
   type PosFloor,
@@ -28,8 +29,17 @@ export type ShownFloor = PosFloor & {
   savedHere: Set<string>
 }
 
+// What a check that was never billed or paid carries.
+export const noBill = (): Pick<
+  PosCheck,
+  'status' | 'billedAt' | 'billCopies' | 'taxes' | 'payments'
+> => ({ status: 'open', billedAt: null, billCopies: 0, taxes: null, payments: [] })
+
+// A change to a billed check takes the bill back, as the server does.
 function withLines(check: PosCheck, lines: PosCheckLine[]): PosCheck {
-  return { ...check, lines, total: checkTotal(lines) }
+  const reopened =
+    check.status === 'billed' ? { status: 'open' as const, taxes: null, billCopies: 0 } : {}
+  return { ...check, ...reopened, lines, total: checkTotal(lines) }
 }
 
 // The server's map with the tablet's waiting commands for this outlet on top.
@@ -58,6 +68,7 @@ export function shownFloor(floor: PosFloor, queue: readonly Queued[]): ShownFloo
             businessDate: '',
             total: '0.00',
             lines: [],
+            ...noBill(),
           },
           ...checks,
         ]
@@ -123,6 +134,74 @@ export function shownFloor(floor: PosFloor, queue: readonly Queued[]): ShownFloo
           ),
         )
         break
+      // Brick 5: the bill is printed (a reprint counts), checks split and merge, payments on the shift.
+      case 'pos.check.bill':
+        change(item.input.checkId, (check) => ({
+          ...check,
+          status: check.status === 'open' ? 'billed' : check.status,
+          billCopies: check.billCopies + 1,
+        }))
+        break
+      case 'pos.check.split': {
+        const source = checks.find((check) => check.id === item.input.checkId)
+        if (!source) break
+        const parts = item.input.parts
+        const moved = new Set(parts.flatMap((part) => part.lineIds))
+        for (const part of parts) savedHere.add(part.id)
+        const made = parts.map(
+          (part): PosCheck =>
+            withLines(
+              {
+                ...source,
+                id: part.id,
+                number: 0,
+                covers: 1,
+                openedAt: item.input.occurredAt,
+                ...noBill(),
+              },
+              source.lines.filter((line) => part.lineIds.includes(line.id)),
+            ),
+        )
+        change(source.id, (check) =>
+          withLines(
+            { ...check, status: 'open', taxes: null },
+            check.lines.filter((line) => !moved.has(line.id)),
+          ),
+        )
+        checks = [...made, ...checks]
+        break
+      }
+      case 'pos.check.merge': {
+        const from = checks.find((check) => check.id === item.input.fromCheckId)
+        if (!from) break
+        checks = checks.filter((check) => check.id !== from.id)
+        change(item.input.checkId, (check) =>
+          withLines({ ...check, status: 'open', taxes: null }, [...check.lines, ...from.lines]),
+        )
+        break
+      }
+      case 'pos.check.pay': {
+        const taken = item.input.lines
+        change(item.input.checkId, (check) => {
+          const had = check.payments.map((payment) => payment.id)
+          const added = taken
+            .filter((line) => !had.includes(line.id))
+            .map((line) => ({
+              id: line.id,
+              method: line.method,
+              amount: line.amount,
+              reference: line.reference ?? null,
+              terminal: null,
+              notConfirmed: line.method === 'bank_transfer',
+              byName: item.byName,
+              at: item.input.occurredAt,
+            }))
+          const next = { ...check, payments: [...check.payments, ...added] }
+          return owedOf(next) === '0.00' ? { ...next, status: 'paid' } : next
+        })
+        checks = checks.filter((check) => check.status !== 'paid')
+        break
+      }
     }
   }
   checks.sort((a, b) => b.openedAt.localeCompare(a.openedAt) || b.id.localeCompare(a.id))

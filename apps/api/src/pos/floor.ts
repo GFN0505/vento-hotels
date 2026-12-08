@@ -5,14 +5,18 @@ import {
   COMP_LABELS,
   type CompReason,
   checkTotal,
+  maskReference,
   type PosCheck,
   type PosCheckLine,
   type PosFloor,
   posCheckInputSchema,
   posFloorInputSchema,
   reasonWords,
+  terminalLabel,
 } from '@vento/shared'
-import { and, asc, desc, eq, inArray, isNull, ne } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
+import { posTerminals } from '../db/schema/finance.ts'
+import { payments } from '../db/schema/folios.ts'
 import { posCheckLineModifiers, posCheckLines, posChecks, posOutlets } from '../db/schema/pos.ts'
 import { loadBookingHotel, type Reader } from '../reservations/context.ts'
 import type { Access } from '../tenancy/access.ts'
@@ -51,6 +55,31 @@ export async function checkViews(db: Reader, rows: readonly CheckRow[]): Promise
             ),
           )
           .orderBy(asc(posCheckLineModifiers.position))
+  const paid = await db
+    .select({
+      id: payments.id,
+      checkId: payments.posCheckId,
+      method: payments.method,
+      amount: payments.amountNgn,
+      reference: payments.reference,
+      terminalName: posTerminals.name,
+      terminalProvider: posTerminals.provider,
+      byName: payments.byName,
+      occurredAt: payments.occurredAt,
+      // A transfer is evidence to check until it is matched to a bank line or confirmed.
+      notConfirmed: sql<boolean>`${payments.method} = 'bank_transfer'
+        and not exists (select 1 from payment_matches m where m.payment_id = ${payments}.id and m.unmatched_at is null)
+        and not exists (select 1 from payment_confirmations c where c.payment_id = ${payments}.id)`,
+    })
+    .from(payments)
+    .leftJoin(posTerminals, eq(posTerminals.id, payments.posTerminalId))
+    .where(
+      inArray(
+        payments.posCheckId,
+        rows.map((row) => row.id),
+      ),
+    )
+    .orderBy(asc(payments.occurredAt), asc(payments.id))
   return rows.map((row) => {
     const own = lines
       .filter((line) => line.checkId === row.id)
@@ -96,6 +125,28 @@ export async function checkViews(db: Reader, rows: readonly CheckRow[]): Promise
       businessDate: row.businessDate,
       total: checkTotal(own),
       lines: own,
+      status:
+        row.status === 'billed' || row.status === 'paid' || row.status === 'merged'
+          ? row.status
+          : 'open',
+      billedAt: row.billedAt?.toISOString() ?? null,
+      billCopies: row.billCopies,
+      taxes: row.taxes,
+      payments: paid
+        .filter((payment) => payment.checkId === row.id)
+        .map((payment) => ({
+          id: payment.id,
+          method: payment.method as 'cash' | 'pos_terminal' | 'bank_transfer',
+          amount: payment.amount,
+          reference: payment.reference ? maskReference(payment.reference) : null,
+          terminal:
+            payment.terminalName && payment.terminalProvider
+              ? terminalLabel({ provider: payment.terminalProvider, name: payment.terminalName })
+              : null,
+          notConfirmed: payment.notConfirmed,
+          byName: payment.byName,
+          at: payment.occurredAt.toISOString(),
+        })),
     }
   })
 }
@@ -148,7 +199,7 @@ export async function getFloor(
           eq(posChecks.organizationId, scope.organizationId),
           eq(posChecks.propertyId, scope.propertyId),
           eq(posChecks.outletId, outlet.id),
-          eq(posChecks.status, 'open'),
+          inArray(posChecks.status, ['open', 'billed']),
         ),
       )
       .orderBy(desc(posChecks.openedAt), desc(posChecks.id)),

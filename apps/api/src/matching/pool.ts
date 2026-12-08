@@ -52,11 +52,11 @@ export type PoolPayment = {
   occurredAt: Date
   byMemberId: string
   byName: string
-  stayId: string
+  stayId: string | null
   stayStatus: string
-  reservationId: string
+  reservationId: string | null
   reservationNumber: string
-  folioLetter: string
+  folioLetter: string | null
   deposit: boolean
   confirmedBy: string | null
   bankName: string | null
@@ -175,9 +175,9 @@ type PaymentRow = {
   occurred_at: string
   by_member_id: string
   by_name: string
-  stay_id: string
+  stay_id: string | null
   stay_status: string
-  reservation_id: string
+  reservation_id: string | null
   reservation_number: string
   folio_letter: string | null
   deposit: boolean
@@ -204,9 +204,10 @@ export async function loadPayments(
       select p.id, p.property_id, h.name as hotel_name, p.method, p.bank_account_id, p.pos_terminal_id,
         p.currency, p.amount::text, p.amount_ngn::text, p.fx_rate::text, p.fx_source,
         p.fx_rate_date::text, p.reference, p.sender_name,
-        concat_ws(' ', g.title, g.first_name, g.last_name) as guest_name,
+        coalesce(concat_ws(' ', g.title, g.first_name, g.last_name), concat_ws(' · ', o.name, 'Table ' || tb.name)) as guest_name,
         p.business_date::text, p.occurred_at::text, p.by_member_id, p.by_name, s.id as stay_id,
-        s.status::text as stay_status, r.id as reservation_id, r.number as reservation_number,
+        coalesce(s.status::text, 'check') as stay_status, r.id as reservation_id,
+        coalesce(r.number, 'Check ' || pc.number) as reservation_number,
         (select f2.letter::text from folio_postings fp join folios f2 on f2.id = fp.folio_id
           where fp.payment_id = p.id and fp.kind = 'payment'
             and not exists (select 1 from folio_postings x where x.reverses_id = fp.id)
@@ -215,10 +216,13 @@ export async function loadPayments(
         t.name as terminal_name
       from payments p
       join properties h on h.id = p.property_id
-      join folios f on f.id = p.folio_id
-      join stays s on s.id = f.stay_id
-      join guests g on g.id = s.guest_id
-      join reservations r on r.id = f.reservation_id
+      left join folios f on f.id = p.folio_id
+      left join stays s on s.id = f.stay_id
+      left join guests g on g.id = s.guest_id
+      left join reservations r on r.id = f.reservation_id
+      left join pos_checks pc on pc.id = p.pos_check_id
+      left join pos_outlets o on o.id = pc.outlet_id
+      left join pos_tables tb on tb.id = pc.table_id
       left join payment_confirmations c on c.payment_id = p.id
       left join bank_accounts a on a.id = p.bank_account_id
       left join pos_terminals t on t.id = p.pos_terminal_id
@@ -249,7 +253,7 @@ export async function loadPayments(
     stayStatus: row.stay_status,
     reservationId: row.reservation_id,
     reservationNumber: row.reservation_number,
-    folioLetter: row.folio_letter ?? 'A',
+    folioLetter: row.folio_letter ?? (row.stay_id ? 'A' : null),
     deposit: row.deposit,
     confirmedBy: row.confirmed_by,
     bankName: row.bank_name,

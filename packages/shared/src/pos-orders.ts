@@ -69,6 +69,29 @@ export const posCheckLineSchema = z.object({
 })
 export type PosCheckLine = z.infer<typeof posCheckLineSchema>
 
+// A payment on a check (Stage 3 brick 5). A transfer is Not confirmed until the matching queue or a
+// manager confirms it; the reference is masked.
+export const posCheckPaymentSchema = z.object({
+  id: idSchema,
+  method: z.enum(['cash', 'pos_terminal', 'bank_transfer']),
+  amount: z.string(),
+  reference: z.string().nullable(),
+  terminal: z.string().nullable(),
+  notConfirmed: z.boolean(),
+  byName: z.string(),
+  at: z.iso.datetime(),
+})
+export type PosCheckPayment = z.infer<typeof posCheckPaymentSchema>
+
+// What the total includes, backed out of all-in prices by the tax rules in force (billed and paid
+// checks only). Net + each line + rounding = the total.
+export const posCheckTaxesSchema = z.object({
+  net: z.string(),
+  lines: z.array(z.object({ name: z.string(), amount: z.string() })),
+  rounding: z.string(),
+})
+export type PosCheckTaxes = z.infer<typeof posCheckTaxesSchema>
+
 export const posCheckSchema = z.object({
   id: idSchema,
   number: z.number().int(),
@@ -83,6 +106,13 @@ export const posCheckSchema = z.object({
   total: z.string(),
   // Oldest first; voided lines are kept in the record, not here.
   lines: z.array(posCheckLineSchema),
+  // Brick 5: open → billed (the bill is printed) → paid. A paid check leaves the table map.
+  status: z.enum(['open', 'billed', 'paid', 'merged']).default('open'),
+  billedAt: z.iso.datetime().nullable().default(null),
+  // Bills printed so far: the second is "REPRINT · copy 2".
+  billCopies: z.number().int().default(0),
+  taxes: posCheckTaxesSchema.nullable().default(null),
+  payments: z.array(posCheckPaymentSchema).default([]),
 })
 export type PosCheck = z.infer<typeof posCheckSchema>
 
@@ -124,6 +154,7 @@ const command = {
   idempotencyKey: idSchema,
   occurredAt: z.iso.datetime(),
 }
+export const posCommand = command
 
 export const openCheckInputSchema = z.object({
   ...command,
@@ -346,11 +377,15 @@ export const minutesSince = (iso: string, now: number) =>
   Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60_000))
 
 // "3 · 9 min · ₦74,000" for a seated table on the map.
-export const seatedWords = (check: Pick<PosCheck, 'covers' | 'openedAt' | 'total'>, now: number) =>
+export const seatedWords = (
+  check: Pick<PosCheck, 'covers' | 'openedAt' | 'total'> & { status?: PosCheck['status'] },
+  now: number,
+) =>
   [
     String(check.covers),
     `${minutesSince(check.openedAt, now)} min`,
     ...(dec(check.total).isZero() ? [] : [formatNaira(check.total)]),
+    ...(check.status === 'billed' ? ['Billed'] : []),
   ].join(' · ')
 
 export type TableState = 'free' | 'seated' | 'waiting'
@@ -393,6 +428,8 @@ export function tablesWithChecks(
 export function floorWithCheck(floor: PosFloor, check: PosCheck): PosFloor {
   if (check.outletId !== floor.outlet.id) return floor
   const others = floor.checks.filter((row) => row.id !== check.id)
+  // A paid or merged check leaves the table map.
+  if (check.status === 'paid' || check.status === 'merged') return { ...floor, checks: others }
   const checks = [...others, check].sort(
     (a, b) => b.openedAt.localeCompare(a.openedAt) || b.id.localeCompare(a.id),
   )

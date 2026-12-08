@@ -99,28 +99,42 @@ export const OFFLINE_COMMANDS = [
   'pos.check.voidUnsent',
   'pos.check.voidSent',
   'pos.check.comp',
+  'pos.check.bill',
+  'pos.check.split',
+  'pos.check.merge',
+  'pos.check.pay',
   'print.ticket',
 ] as const
 
 const isPos = (command: Command): command is PosCommand => command.kind.startsWith('pos.check.')
 
 // A POS command, sent as the tablet took it; the answer is the check as the server has it.
-function sendPos(command: PosCommand): Promise<PosCheck> {
+function sendPos(command: PosCommand): Promise<PosCheck[]> {
+  const one = async (sent: Promise<PosCheck>) => [await sent]
+  const many = async (sent: Promise<{ checks: PosCheck[] }>) => (await sent).checks
   switch (command.kind) {
     case 'pos.check.open':
-      return api.pos.check.open(command.input)
+      return one(api.pos.check.open(command.input))
     case 'pos.check.addLines':
-      return api.pos.check.addLines(command.input)
+      return one(api.pos.check.addLines(command.input))
     case 'pos.check.setCovers':
-      return api.pos.check.setCovers(command.input)
+      return one(api.pos.check.setCovers(command.input))
     case 'pos.check.send':
-      return api.pos.check.send(command.input)
+      return one(api.pos.check.send(command.input))
     case 'pos.check.voidUnsent':
-      return api.pos.check.voidUnsent(command.input)
+      return one(api.pos.check.voidUnsent(command.input))
     case 'pos.check.voidSent':
-      return api.pos.check.voidSent(command.input)
+      return one(api.pos.check.voidSent(command.input))
     case 'pos.check.comp':
-      return api.pos.check.comp(command.input)
+      return one(api.pos.check.comp(command.input))
+    case 'pos.check.bill':
+      return one(api.pos.check.bill(command.input))
+    case 'pos.check.split':
+      return many(api.pos.check.split(command.input))
+    case 'pos.check.merge':
+      return many(api.pos.check.merge(command.input))
+    case 'pos.check.pay':
+      return one(api.pos.check.pay(command.input))
   }
 }
 
@@ -323,12 +337,14 @@ export function useOutboxRunner(memberId: string | undefined) {
     startOutbox(
       async (command) => {
         if (isPos(command)) {
-          const check = await sendPos(command)
-          // The map shows the server's check at once, so nothing flickers back while it refetches.
-          queryClient.setQueriesData<PosFloor>(
-            { queryKey: orpc.pos.floor.key() },
-            (data) => data && floorWithCheck(data, check),
-          )
+          const checks = await sendPos(command)
+          // The map shows the server's checks at once, so nothing flickers back while it refetches.
+          for (const check of checks) {
+            queryClient.setQueriesData<PosFloor>(
+              { queryKey: orpc.pos.floor.key() },
+              (data) => data && floorWithCheck(data, check),
+            )
+          }
           return { outcome: 'applied', message: null }
         }
         if (command.kind === 'print.ticket') {

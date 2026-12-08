@@ -76,13 +76,17 @@ export function PaymentsList({ propertyId, summary, search, onSearch, onOpen }: 
               >
                 <div className="flex min-w-0 grow basis-64 flex-col gap-0.5">
                   <span className="flex flex-wrap items-center gap-2">
-                    <Link
-                      to="/folio/$stayId"
-                      params={{ stayId: payment.stayId }}
-                      className="font-medium hover:text-pri-ink hover:underline"
-                    >
-                      {payment.guestName}
-                    </Link>
+                    {payment.stayId ? (
+                      <Link
+                        to="/folio/$stayId"
+                        params={{ stayId: payment.stayId }}
+                        className="font-medium hover:text-pri-ink hover:underline"
+                      >
+                        {payment.guestName}
+                      </Link>
+                    ) : (
+                      <span className="font-medium">{payment.guestName}</span>
+                    )}
                     <span className="num text-sm text-text-3">
                       {payment.reservationNumber} · {payment.folio}
                     </span>

@@ -116,8 +116,9 @@ export const deskPaymentViewSchema = z.object({
   method: z.enum(['bank_transfer', 'pos_terminal']),
   takenAt: at,
   businessDate: calendarDateSchema,
-  stayId: idSchema,
-  reservationId: idSchema,
+  // null for a restaurant check's payment (Stage 3 brick 5): no folio to open.
+  stayId: idSchema.nullable(),
+  reservationId: idSchema.nullable(),
   reservationNumber: z.string(),
   guestName: z.string(),
   folio: z.string(),

@@ -24,6 +24,7 @@ import {
 import { and, asc, count, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
+import { payments } from '../db/schema/folios.ts'
 import {
   posCheckLineModifiers,
   posCheckLines,
@@ -42,7 +43,9 @@ import {
 import { type BookingHotel, holdBookingHotel, type Tx } from '../reservations/context.ts'
 import type { Access } from '../tenancy/access.ts'
 import {
+  checkClosed,
   checkFull,
+  checkHasPayments,
   checkNotFound,
   choiceProblem,
   idReused,
@@ -124,6 +127,36 @@ export async function holdCheck(tx: Tx, access: Access, propertyId: string, chec
   return { hotel, scope, check }
 }
 
+// A check being changed (lines added or removed, a comp): refused once paid or merged or with a
+// payment on it; a billed one goes back to open, to be billed again.
+export async function holdEditableCheck(
+  tx: Tx,
+  access: Access,
+  propertyId: string,
+  checkId: string,
+) {
+  const held = await holdCheck(tx, access, propertyId, checkId)
+  const { check } = held
+  if (check.status === 'paid' || check.status === 'merged') throw checkClosed()
+  if (check.status === 'billed') {
+    const [paid] = await tx
+      .select({ n: count() })
+      .from(payments)
+      .where(eq(payments.posCheckId, check.id))
+    if ((paid?.n ?? 0) > 0) throw checkHasPayments()
+    await tx
+      .update(posChecks)
+      .set({ status: 'open', taxes: null, billedAt: null, billCopies: 0 })
+      .where(eq(posChecks.id, check.id))
+    await audit(tx, access, held.hotel, check, 'reopened_by_change', {
+      before: { status: 'billed' },
+      after: { status: 'open', number: check.number },
+    })
+    return { ...held, check: { ...check, status: 'open', taxes: null } }
+  }
+  return held
+}
+
 export async function openCheck(db: Db, access: Access, input: OpenCheckInput): Promise<PosCheck> {
   requireOrder(access)
   const ask = openCheckInputSchema.parse(input)
@@ -165,7 +198,7 @@ export async function openCheck(db: Db, access: Access, input: OpenCheckInput): 
     const [open] = await tx
       .select({ n: count() })
       .from(posChecks)
-      .where(and(eq(posChecks.tableId, table.id), eq(posChecks.status, 'open')))
+      .where(and(eq(posChecks.tableId, table.id), inArray(posChecks.status, ['open', 'billed'])))
     if ((open?.n ?? 0) >= POS_MAX_OPEN_CHECKS_PER_TABLE) throw tableFull()
     const number = await takeNumber(tx, scope, 'check')
     await tx.insert(posChecks).values({
@@ -298,7 +331,7 @@ export async function addLines(db: Db, access: Access, input: AddLinesInput): Pr
   requireOrder(access)
   const ask = addLinesInputSchema.parse(input)
   return db.transaction(async (tx) => {
-    const { hotel, scope, check } = await holdCheck(tx, access, ask.propertyId, ask.checkId)
+    const { hotel, scope, check } = await holdEditableCheck(tx, access, ask.propertyId, ask.checkId)
     const ids = ask.lines.map((line) => line.id)
     const seen = await tx
       .select({ id: posCheckLines.id, checkId: posCheckLines.checkId })
@@ -486,7 +519,7 @@ export async function voidUnsent(
   requireVoidUnsent(access)
   const ask = voidUnsentInputSchema.parse(input)
   return db.transaction(async (tx) => {
-    const { hotel, scope, check } = await holdCheck(tx, access, ask.propertyId, ask.checkId)
+    const { hotel, scope, check } = await holdEditableCheck(tx, access, ask.propertyId, ask.checkId)
     const [line] = await tx
       .select()
       .from(posCheckLines)

@@ -910,6 +910,48 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
+    test('bills and payments: the bill, split, merge and the Pay sheet for each method have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(180_000)
+      const domain = seedDemoGroup(`a11y-bills-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
+      await signIn(page, `femi@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/pos')
+      await page.getByRole('button', { name: /^Calabash restaurant/ }).click()
+      await page.getByRole('heading', { name: 'Tables' }).waitFor()
+      await page.getByRole('button', { name: /^Table 3 Free/ }).click()
+      await page.getByRole('button', { name: 'Open table' }).click()
+      await page.getByRole('button', { name: 'Drinks', exact: true }).click()
+      await page.getByRole('button', { name: /^Chapman ₦/ }).click()
+      await page.getByRole('button', { name: /^Star lager ₦/ }).click()
+      if (testInfo.project.name === 'mobile') {
+        await page.getByRole('button', { name: 'Check · 2' }).click()
+      }
+      await page.getByRole('button', { name: 'Bill', exact: true }).click()
+      const bill = page.getByRole('dialog', { name: 'Bill · Table 3' })
+      await bill.waitFor()
+      await expectAccessible(page)
+      await bill.getByRole('button', { name: 'Print bill' }).click()
+      await bill.getByRole('button', { name: 'Split', exact: true }).click()
+      await page.getByRole('dialog', { name: 'Split this check' }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: 'Back', exact: true }).click()
+      await bill.getByRole('button', { name: 'Merge' }).click()
+      await page.getByRole('dialog', { name: 'Merge with another check' }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: 'Back', exact: true }).click()
+      await bill.getByRole('button', { name: 'Take payment' }).click()
+      const paying = page.getByRole('dialog', { name: 'Take payment' })
+      await paying.waitFor()
+      await expectAccessible(page)
+      await paying.getByText('POS terminal', { exact: true }).click()
+      await expectAccessible(page)
+      await paying.getByText('Transfer', { exact: true }).click()
+      await expectAccessible(page)
+    })
+
     test("voids after send and comps: the void sheet with the manager's PIN and the comp sheet have no accessibility problems", async ({
       page,
     }, testInfo) => {

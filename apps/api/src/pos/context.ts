@@ -142,3 +142,45 @@ export const notThisDevice = () =>
     'POS_NOT_A_DEVICE',
     "This browser isn't a registered tablet. Register it in Settings › Devices first.",
   )
+
+// Bills, splits and payments (Stage 3 brick 5, spec: docs/specs/stage-3-bills-and-payments.md) ----
+
+export const PAY_ONLY = 'Only cashiers and managers take payments. Ask the cashier.'
+
+// Billing, splitting and merging are table work: the waiter's own permission.
+export const requireBill = requireOrder
+
+export function requirePay(access: Access): void {
+  requireFeature(access, 'restaurant_pos')
+  requirePermission(access, 'payment.take', PAY_ONLY)
+}
+
+export const checkClosed = () =>
+  make('CONFLICT', 'POS_CHECK_CLOSED', 'This check is already paid or merged. Open a new one.')
+
+export const checkHasPayments = () =>
+  make(
+    'CONFLICT',
+    'POS_CHECK_PAID_PART',
+    'This check has a payment on it. Finish paying it before changing it.',
+  )
+
+export const splitProblem = (message: string) => make('BAD_REQUEST', 'POS_SPLIT', message)
+
+export const mergeProblem = (message: string) => make('CONFLICT', 'POS_MERGE', message)
+
+export const nothingToBill = () =>
+  make('CONFLICT', 'POS_NOTHING_TO_BILL', 'There is nothing on this check to bill yet.')
+
+export const exclusiveOutlet = (outlet: string) =>
+  make(
+    'CONFLICT',
+    'POS_EXCLUSIVE_PRICES',
+    `${outlet}'s prices don't include taxes. Billing for that outlet isn't available yet. Ask your GM.`,
+  )
+
+export const overpaid = (owed: string) =>
+  make('CONFLICT', 'POS_OVERPAID', `Only ${owed} is left to pay on this check. Refresh the check.`)
+
+export const notBilled = () =>
+  make('CONFLICT', 'POS_NOT_BILLED', 'Print the bill before taking payment.')
