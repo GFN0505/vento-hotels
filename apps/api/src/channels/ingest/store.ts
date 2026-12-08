@@ -1,9 +1,15 @@
 // Booking revisions arrive (Stage 4 brick 5): who a channel acts as, and storing each revision raw
 // before anything is done with it, once per provider revision (a replay is a no-op).
-import { type Feature, PERMISSION_KEYS, type Permission, type PermissionRule } from '@vento/shared'
-import { and, eq, inArray } from 'drizzle-orm'
+import {
+  CHANNEL_LOG_DAYS,
+  type Feature,
+  PERMISSION_KEYS,
+  type Permission,
+  type PermissionRule,
+} from '@vento/shared'
+import { and, eq, inArray, lt, notInArray, sql } from 'drizzle-orm'
 import type { Database } from '../../db/client.ts'
-import { type channelConnections, channelEvents } from '../../db/schema/channels.ts'
+import { channelConnections, channelEvents } from '../../db/schema/channels.ts'
 import type { FetchedRevision } from '../../integrations/channels/provider.ts'
 import type { Access } from '../../tenancy/access.ts'
 
@@ -87,4 +93,38 @@ export async function storeRevisions(
     .filter((row) => row.result === 'pending')
     .sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''))
     .map((row) => row.id)
+}
+
+// NDPA: a worked revision keeps the guest's details (name, email, phone, notes) for CHANNEL_LOG_DAYS
+// days, like the sync log; after that only what the booking was (channel, reference, dates, rooms,
+// prices, result) stays. The reservation itself keeps the guest as any booking does. Revisions still
+// being worked are left alone. Group by group, like every other query on these tables.
+export async function purgeOldGuestDetails(
+  db: Pick<Database, 'selectDistinct' | 'update'>,
+  now = new Date(),
+) {
+  const before = new Date(now.getTime() - CHANNEL_LOG_DAYS * 86_400_000)
+  const groups = await db
+    .selectDistinct({ organizationId: channelConnections.organizationId })
+    .from(channelConnections)
+  let total = 0
+  for (const { organizationId } of groups) {
+    const done = await db
+      .update(channelEvents)
+      .set({
+        raw: sql`(${channelEvents.raw} - 'customer' - 'notes') || '{"guest_removed": true}'::jsonb`,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(channelEvents.organizationId, organizationId),
+          lt(channelEvents.receivedAt, before),
+          notInArray(channelEvents.result, ['pending', 'waiting']),
+          sql`not (${channelEvents.raw} ? 'guest_removed')`,
+        ),
+      )
+      .returning({ id: channelEvents.id })
+    total += done.length
+  }
+  return total
 }

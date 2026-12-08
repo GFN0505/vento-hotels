@@ -112,6 +112,10 @@ export async function settleOverbooked(
             and s.arrival <= ${dates.at(-1)} and s.departure > ${dates[0]})`,
         ),
       )
+      // SKIP LOCKED: a candidate held by another transaction (its own modify or cancel, which
+      // settles it itself) is left alone rather than waited for. The read of its nights below can
+      // then be a moment stale; the worst case is a flag left on that the next change on those
+      // nights, or that booking's own, clears. It never clears one that is still short.
       .for('update', { skipLocked: true })
     for (const candidate of candidates) {
       const over = await overNights(tx, scope, await confirmedNights(tx, candidate.id))

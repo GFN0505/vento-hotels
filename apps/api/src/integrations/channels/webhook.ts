@@ -11,8 +11,13 @@ import { channelConnections } from '../../db/schema/channels.ts'
 import { reportError } from '../../observability/errors.ts'
 import { logger } from '../../observability/log.ts'
 import { tokenHash } from '../../paystack/secrets.ts'
+import type { RateLimiter } from '../../rate-limit.ts'
 
-export function channelWebhook(deps: ChannelDeps) {
+// Calls a hotel's webhook may make a minute before it is answered 429 (Channex retries those later;
+// the 5-minute pull brings the bookings in regardless).
+const CALLS_PER_MINUTE = 120
+
+export function channelWebhook(deps: ChannelDeps & { limiter?: RateLimiter | undefined }) {
   return async (c: Context) => {
     const token = c.req.param('token') ?? ''
     const [connection] = token
@@ -22,6 +27,11 @@ export function channelWebhook(deps: ChannelDeps) {
           .where(eq(channelConnections.webhookTokenHash, tokenHash(token)))
       : []
     if (!connection?.connected) return c.json({ ok: false }, 404)
+    try {
+      deps.limiter?.take(`channel-webhook:${connection.id}`, CALLS_PER_MINUTE, 60)
+    } catch {
+      return c.json({ ok: false }, 429)
+    }
     let body: unknown
     try {
       body = await c.req.json()

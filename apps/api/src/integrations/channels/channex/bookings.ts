@@ -15,8 +15,8 @@
 //   the payload is stored before the ack.
 // - The `booking` webhook event: { event: 'booking', payload: { booking_id, property_id,
 //   revision_id }, property_id, timestamp }: a cue to pull, not the booking itself.
-// Card data (guarantee, raw_message and any card-looking key) is dropped before anything is
-// stored: Vento never keeps OTA virtual cards (decision 0010).
+// Card data (guarantee, raw_message, any key about a card, CVV or expiry, and card numbers typed into
+// text) is dropped before anything is stored: Vento never keeps OTA virtual cards (decision 0010).
 import { normalizePhone } from '@vento/shared'
 import { z } from 'zod'
 import {
@@ -27,24 +27,50 @@ import {
   type WebhookNotice,
 } from '../provider.ts'
 
-const CARD_KEYS = new Set([
-  'guarantee',
-  'raw_message',
-  'card_number',
-  'card_type',
-  'cardholder_name',
-  'cvv',
-  'cvc',
-  'expiration_date',
-  'virtual_card',
-])
+// Keys that hold card data, whatever the OTA or Channex calls them: anything about a card, its
+// CVV/CVC, expiry, the guarantee block or the raw message; "pan" only as a word of its own (so
+// "company" and "expand" stay).
+const CARD_KEY = /card|cvv|cvc|expir|guarantee|raw_message|(^|[_-])pan($|[_-])/i
+// Our own marker, added after stripping.
+const KEPT = new Set(['card_removed'])
+// Keys whose digits are a phone number or the booking's own ids and references, not a card.
+const PHONE_KEY = /phone|mobile|tel|(^|_)id$|code|reference|unique/i
+// 13 to 19 digits, spaces or dashes allowed between them, not part of a longer number or a "+234…".
+const DIGIT_RUN = /(?<![\d+])\d(?:[ -]?\d){12,18}(?!\d)/g
+const REDACTED = '[card number removed]'
 
-// A copy of the payload with every card field removed, at any depth. Says whether one was there.
-export function withoutCard(value: unknown): { value: unknown; removed: boolean } {
+// The Luhn check every payment card number passes.
+export function luhn(digits: string): boolean {
+  let sum = 0
+  for (let i = 0; i < digits.length; i++) {
+    let d = Number(digits[digits.length - 1 - i])
+    if (i % 2 === 1) {
+      d *= 2
+      if (d > 9) d -= 9
+    }
+    sum += d
+  }
+  return digits.length >= 13 && sum % 10 === 0
+}
+
+// A card number typed into free text (a note, a special request) replaced.
+function withoutCardNumbers(text: string): { value: string; removed: boolean } {
+  let removed = false
+  const value = text.replace(DIGIT_RUN, (run) => {
+    if (!luhn(run.replace(/\D/g, ''))) return run
+    removed = true
+    return REDACTED
+  })
+  return { value, removed }
+}
+
+// A copy of the payload with every card field removed and card numbers blanked out of text, at any
+// depth. Says whether anything was removed.
+export function withoutCard(value: unknown, key = ''): { value: unknown; removed: boolean } {
   if (Array.isArray(value)) {
     let removed = false
     const out = value.map((item) => {
-      const next = withoutCard(item)
+      const next = withoutCard(item, key)
       removed ||= next.removed
       return next.value
     })
@@ -53,17 +79,18 @@ export function withoutCard(value: unknown): { value: unknown; removed: boolean 
   if (value && typeof value === 'object') {
     let removed = false
     const out: Record<string, unknown> = {}
-    for (const [key, item] of Object.entries(value)) {
-      if (CARD_KEYS.has(key)) {
+    for (const [name, item] of Object.entries(value)) {
+      if (CARD_KEY.test(name) && !KEPT.has(name)) {
         if (item !== null && item !== undefined) removed = true
         continue
       }
-      const next = withoutCard(item)
+      const next = withoutCard(item, name)
       removed ||= next.removed
-      out[key] = next.value
+      out[name] = next.value
     }
     return { value: out, removed }
   }
+  if (typeof value === 'string' && !PHONE_KEY.test(key)) return withoutCardNumbers(value)
   return { value, removed: false }
 }
 

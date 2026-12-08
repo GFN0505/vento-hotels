@@ -17,6 +17,7 @@ import { writeReversal } from '../../folios/write.ts'
 import type { MatchingHotel } from '../../matching/context.ts'
 import { nightKeysOf, releaseCounts } from '../../reservations/change/rules.ts'
 import { addBooked, lockInventory } from '../../reservations/locks.ts'
+import { settleOverbooked } from '../../reservations/overbooked.ts'
 import { hasHistory } from '../../rooms/history.ts'
 import type { Access } from '../../tenancy/access.ts'
 import type { Created, Tx } from './kinds/types.ts'
@@ -350,6 +351,8 @@ async function cancelReservation(c: UndoContext, id: string) {
     })
     .where(eq(reservations.id, id))
   await addBooked(c.tx, scope, releaseCounts(keys))
+  // Stage 4 brick 5: an overbooked OTA booking on these nights may fit now.
+  await settleOverbooked(c.tx, c.access, c.hotel, { released: keys })
   const events: AuditEvent[] = [
     {
       action: 'reservation.cancelled',

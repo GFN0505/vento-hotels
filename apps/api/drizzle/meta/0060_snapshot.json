@@ -1,5 +1,5 @@
 {
-  "id": "52485631-dd11-4e61-9e01-6711b1bf8c88",
+  "id": "a618e0eb-610c-4965-9dce-f033f3fbdb06",
   "prevId": "ee0a80d6-e252-4f17-80f0-df1b3e7806b4",
   "version": "7",
   "dialect": "postgresql",
@@ -3524,6 +3524,15 @@
           "columnsFrom": ["connection_id"],
           "columnsTo": ["id"],
           "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "channel_events_reservation_id_reservations_id_fk": {
+          "name": "channel_events_reservation_id_reservations_id_fk",
+          "tableFrom": "channel_events",
+          "tableTo": "reservations",
+          "columnsFrom": ["reservation_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
           "onUpdate": "no action"
         },
         "channel_events_property_fk": {

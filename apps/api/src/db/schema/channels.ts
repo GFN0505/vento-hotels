@@ -22,6 +22,7 @@ import {
 import { id, timestamps } from '../columns.ts'
 import { organizations } from './auth.ts'
 import { ratePlans } from './rates.ts'
+import { reservations } from './reservations.ts'
 import { roomTypes } from './rooms.ts'
 import { properties } from './tenancy.ts'
 
@@ -271,7 +272,8 @@ export const channelEvents = pgTable(
     nextAttemptAt: timestamptz(),
     processedAt: timestamptz(),
     ackedAt: timestamptz(),
-    reservationId: uuid(),
+    // The reservation it made or changed (never deleted: reservations are kept).
+    reservationId: uuid().references(() => reservations.id, { onDelete: 'restrict' }),
     retriedByName: text(),
     ...timestamps,
   },

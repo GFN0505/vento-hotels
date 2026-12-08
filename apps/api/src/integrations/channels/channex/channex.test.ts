@@ -8,7 +8,7 @@ import {
   ChannelProviderUnavailable,
   RevisionUnreadable,
 } from '../provider.ts'
-import { parseChannexWebhook, revisionsOf, withoutCard } from './bookings.ts'
+import { luhn, parseChannexWebhook, revisionsOf, withoutCard } from './bookings.ts'
 import {
   ARI_CALLS_PER_MINUTE,
   BATCH_SIZE,
@@ -414,5 +414,26 @@ describe('Channex booking revisions', () => {
     expect(removed).toBe(true)
     expect(value).toEqual({ a: 1, rooms: [{}], deep: { keep: 'yes' } })
     expect(withoutCard({ guarantee: null }).removed).toBe(false)
+  })
+
+  it('drops a card under any name at any depth, keeps "company", and blanks card numbers in notes', () => {
+    const { value, removed } = withoutCard({
+      customer: { company: 'Acme Energy Ltd', phone: '+2348030001111' },
+      ota_reservation_code: '4111111111111111',
+      rooms: [{ meta: { vcc: { CardNumber: '4111111111111111', CVC: '123', ExpiryMonth: 12 } } }],
+      payment: { pan: '5555555555554444', expand: true },
+      notes: 'Pay with 4111 1111 1111 1111 please; room 4705123456; call 08030001111',
+    })
+    expect(removed).toBe(true)
+    expect(value).toEqual({
+      customer: { company: 'Acme Energy Ltd', phone: '+2348030001111' },
+      // The booking's own reference is never taken for a card.
+      ota_reservation_code: '4111111111111111',
+      rooms: [{ meta: { vcc: {} } }],
+      payment: { expand: true },
+      notes: 'Pay with [card number removed] please; room 4705123456; call 08030001111',
+    })
+    expect(luhn('4111111111111111')).toBe(true)
+    expect(luhn('4111111111111112')).toBe(false)
   })
 })

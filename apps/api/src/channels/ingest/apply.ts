@@ -12,14 +12,14 @@ import {
   newId,
   nightsBetween,
 } from '@vento/shared'
-import { and, eq, gt, sql } from 'drizzle-orm'
+import { and, desc, eq, gt, inArray, lt, sql } from 'drizzle-orm'
 import { guestChoice } from '../../booking-site/confirm.ts'
 import { channelEvents, channelMappings } from '../../db/schema/channels.ts'
-import { reservations } from '../../db/schema/reservations.ts'
+import { reservations, stays } from '../../db/schema/reservations.ts'
 import type { BookingRevision, RevisionRoom } from '../../integrations/channels/provider.ts'
 import { bookInTx, type CreateInput } from '../../reservations/book.ts'
 import { cancelReservation } from '../../reservations/change/end.ts'
-import { loadForChange, versionOf } from '../../reservations/change/load.ts'
+import { type Loaded, loadForChange, versionOf } from '../../reservations/change/load.ts'
 import { modifyReservation } from '../../reservations/change/modify.ts'
 import type { Tx } from '../../reservations/context.ts'
 import type { OverNight } from '../../reservations/overbooked.ts'
@@ -219,52 +219,136 @@ async function takeNew(
   }
 }
 
+// The channel's own room, compared as the channel sent it (its ids, dates, party and prices).
+const roomKey = (room: RevisionRoom) =>
+  JSON.stringify([
+    room.providerRoomTypeId,
+    room.providerRatePlanId,
+    room.arrival,
+    room.departure,
+    room.adults,
+    room.children,
+    room.nights.map((n) => [n.date, dec(n.price).toFixed(2)]),
+  ])
+
+// The revision last applied to this booking, parsed, to see what the channel itself changed
+// (null when there is none or it can no longer be read, e.g. its guest details were purged).
+async function previousRevision(
+  tx: Tx,
+  event: Event,
+  rev: BookingRevision,
+  parse: (raw: unknown) => BookingRevision,
+): Promise<BookingRevision | null> {
+  const [row] = await tx
+    .select({ raw: channelEvents.raw })
+    .from(channelEvents)
+    .where(
+      and(
+        eq(channelEvents.organizationId, event.organizationId),
+        eq(channelEvents.propertyId, event.propertyId),
+        eq(channelEvents.channelName, rev.channelName),
+        eq(channelEvents.channelReference, rev.channelReference),
+        inArray(channelEvents.result, ['taken', 'overbooked']),
+        lt(channelEvents.revisionAt, rev.revisionAt),
+      ),
+    )
+    .orderBy(desc(channelEvents.revisionAt))
+    .limit(1)
+  if (!row?.raw) return null
+  try {
+    return parse(row.raw)
+  } catch {
+    return null
+  }
+}
+
+type Live = Loaded['stays'][number]
+type Pair = { stay: Live; room: RevisionRoom; mapped: Mapped }
+
+// Each room of the revision with the stay it changes: first the stays already on that room type and
+// those dates, then, when exactly one room and one stay are left over, those two. Anything else is
+// ambiguous and left for a person, never paired by position.
+export function pairRooms(
+  live: readonly Live[],
+  rooms: readonly { room: RevisionRoom; mapped: Mapped }[],
+): Pair[] | null {
+  const left = [...live].sort((a, b) => a.id.localeCompare(b.id))
+  const pairs: Pair[] = []
+  const unpaired: { room: RevisionRoom; mapped: Mapped }[] = []
+  for (const item of rooms) {
+    const at = left.findIndex(
+      (stay) =>
+        stay.roomTypeId === item.mapped.roomTypeId &&
+        stay.arrival === item.room.arrival &&
+        stay.departure === item.room.departure,
+    )
+    if (at === -1) {
+      unpaired.push(item)
+      continue
+    }
+    const [stay] = left.splice(at, 1)
+    if (stay) pairs.push({ stay, ...item })
+  }
+  if (unpaired.length === 0) return pairs
+  const [onlyStay] = left
+  const [onlyRoom] = unpaired
+  if (left.length !== 1 || unpaired.length !== 1 || !onlyStay || !onlyRoom) return null
+  return [...pairs, { stay: onlyStay, ...onlyRoom }]
+}
+
 async function applyChange(
   tx: Tx,
   access: Access,
   event: Event,
   rev: BookingRevision,
   found: Found,
+  parse: (raw: unknown) => BookingRevision,
 ): Promise<Applied> {
   requireChangeable(found)
   const loaded = await loadForChange(tx, access, found.id)
-  const live = loaded.stays
-    .filter((stay) => stay.status === 'confirmed')
-    .sort((a, b) => a.id.localeCompare(b.id))
+  const live = loaded.stays.filter((stay) => stay.status === 'confirmed')
   if (live.length !== rev.rooms.length) {
     throw new NeedsLook(
       `${rev.channelName} now has ${rev.rooms.length} room(s) on this booking and Vento ${live.length}. Change it at the desk.`,
     )
   }
-  for (const [index, stay] of live.entries()) {
-    const room = rev.rooms[index] as RevisionRoom
-    const mapped = await mapRoom(tx, event, room)
+  // What the channel itself changed, compared like with like (its own prices, all-in, against its
+  // own last ones, never against Vento's prices before taxes): rooms it sent again unchanged are
+  // left as they are, even if the desk has moved them since.
+  const previous = await previousRevision(tx, event, rev, parse)
+  const before = new Map<string, number>()
+  for (const room of previous?.rooms ?? []) {
+    before.set(roomKey(room), (before.get(roomKey(room)) ?? 0) + 1)
+  }
+  const changed: RevisionRoom[] = []
+  for (const room of rev.rooms) {
+    const seen = before.get(roomKey(room)) ?? 0
+    if (previous && seen > 0) before.set(roomKey(room), seen - 1)
+    else changed.push(room)
+  }
+  if (changed.length === 0) return outcomeOf(tx, found.id)
+  const mapped = []
+  for (const room of rev.rooms) mapped.push({ room, mapped: await mapRoom(tx, event, room) })
+  const pairs = pairRooms(live, mapped)
+  if (!pairs) {
+    throw new NeedsLook(
+      `${rev.channelName} changed more than one room on this booking and Vento can't tell which is which. Change it at the desk.`,
+    )
+  }
+  for (const { stay, room, mapped: target } of pairs) {
+    if (!changed.includes(room)) continue
     const prices = pricesOf(room)
-    const stored = loaded.nights.filter((n) => n.stayId === stay.id)
-    const samePrices =
-      stored.length === prices.size &&
-      stored.every((n) => {
-        const sent = prices.get(n.date)
-        return sent !== undefined && dec(sent).equals(n.soldPrice)
-      })
-    const same =
-      stay.arrival === room.arrival &&
-      stay.departure === room.departure &&
-      stay.roomTypeId === mapped.roomTypeId &&
-      stay.adults === room.adults &&
-      stay.children === room.children &&
-      samePrices
-    if (same) continue
     await modifyReservation(
       tx,
       access,
       {
         reservationId: found.id,
         stayId: stay.id,
-        version: stay.version,
+        // Read again: an earlier room's change in this loop moved the reservation's version.
+        version: await stayVersion(tx, stay.id),
         arrival: room.arrival,
         departure: room.departure,
-        roomTypeId: mapped.roomTypeId,
+        roomTypeId: target.roomTypeId,
         adults: room.adults,
         children: room.children,
         idempotencyKey: newId(),
@@ -280,14 +364,23 @@ async function applyChange(
       },
     )
   }
+  return outcomeOf(tx, found.id)
+}
+
+async function stayVersion(tx: Tx, stayId: string): Promise<number> {
+  const [row] = await tx.select({ version: stays.version }).from(stays).where(eq(stays.id, stayId))
+  return row?.version ?? 0
+}
+
+async function outcomeOf(tx: Tx, reservationId: string): Promise<Applied> {
   const [after] = await tx
     .select({ overbooked: reservations.overbooked })
     .from(reservations)
-    .where(eq(reservations.id, found.id))
+    .where(eq(reservations.id, reservationId))
   return {
     result: after?.overbooked ? 'overbooked' : 'taken',
     message: null,
-    reservationId: found.id,
+    reservationId,
   }
 }
 
@@ -321,6 +414,8 @@ export async function applyRevision(
   event: Event,
   rev: BookingRevision,
   now: Date,
+  // The provider's parser, to read the revision applied before this one.
+  parse: (raw: unknown) => BookingRevision,
 ): Promise<Applied> {
   if (rev.currency !== 'NGN') {
     throw new NeedsLook(`In ${rev.currency}: Vento takes channel bookings in naira only for now.`)
@@ -339,7 +434,7 @@ export async function applyRevision(
   let applied: Applied
   if (rev.kind === 'new') {
     applied = found
-      ? await applyChange(tx, access, event, rev, found)
+      ? await applyChange(tx, access, event, rev, found, parse)
       : await takeNew(tx, access, event, rev)
   } else if (rev.kind === 'modified') {
     if (!found) {
@@ -352,7 +447,7 @@ export async function applyRevision(
         `The booking itself never reached Vento. Add it at the desk with ${rev.channelName} reference ${rev.channelReference}.`,
       )
     }
-    applied = await applyChange(tx, access, event, rev, found)
+    applied = await applyChange(tx, access, event, rev, found, parse)
   } else {
     if (!found) return { result: 'ignored_unknown', message: null, reservationId: null }
     applied = await applyCancel(tx, access, rev, found)

@@ -12,6 +12,7 @@ import { releaseUnpaidHolds } from '../booking-site/release.ts'
 import { CHANNELS_NOTIFY } from '../channels/changes.ts'
 import type { ChannelSettings } from '../channels/context.ts'
 import { hotelsToPull, pullHotel } from '../channels/ingest/pull.ts'
+import { purgeOldGuestDetails } from '../channels/ingest/store.ts'
 import { runPushJob } from '../channels/job.ts'
 import { hotelsToPush, purgeOldPushes } from '../channels/push.ts'
 import type { Database } from '../db/client.ts'
@@ -161,6 +162,8 @@ const QUEUES: Record<JobName, Parameters<PgBoss['createQueue']>[1]> = {
 }
 
 const HEARTBEAT_EVERY = '* * * * *'
+// Channex webhooks for one hotel within this many seconds queue one pull.
+const INGEST_SINGLETON_SECONDS = 10
 const EXPIRE_APPROVALS_EVERY = '* * * * *'
 // 03:30 UTC (04:30 in Lagos), clear of the night audit window.
 const PURGE_UPLOADS_AT = '30 3 * * *'
@@ -273,9 +276,16 @@ export async function startJobs(options: {
               CHANNEL_DEBOUNCE_SECONDS,
               (parsed as JobData<'channels.push'>).propertyId,
             )
-          : await boss.send(name, parsed)
-      // A debounced push already waiting for this hotel takes these changes too.
-      if (!id && name === 'channels.push') return
+          : name === 'channels.ingest'
+            ? // One pull per hotel at a time: a burst of webhooks within 10 seconds is one pull.
+              await boss.send(name, parsed, {
+                singletonKey: (parsed as JobData<'channels.ingest'>).propertyId,
+                singletonSeconds: INGEST_SINGLETON_SECONDS,
+              })
+            : await boss.send(name, parsed)
+      // A debounced push already waiting for this hotel takes these changes too; a pull already
+      // queued for the hotel takes these revisions too.
+      if (!id && (name === 'channels.push' || name === 'channels.ingest')) return
       if (!id) throw new Error(`The ${name} job was not queued`)
     },
   }
@@ -363,6 +373,8 @@ export async function startJobs(options: {
     await boss.work('channels.purge', async () => {
       const removed = await purgeOldPushes(deps)
       if (removed) logger.info({ removed }, 'Old channel pushes removed')
+      const cleared = await purgeOldGuestDetails(deps.db)
+      if (cleared) logger.info({ cleared }, 'Guest details removed from old channel bookings')
     })
     await boss.schedule('channels.purge', CHANNELS_PURGE_AT)
     listener = listenForChanges(options.databaseUrl, queue)

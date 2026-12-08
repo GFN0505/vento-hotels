@@ -39,6 +39,7 @@ ALTER TABLE "reservations" ADD COLUMN "channel_revision_at" text;--> statement-b
 ALTER TABLE "reservations" ADD COLUMN "overbooked" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "channel_events" ADD CONSTRAINT "channel_events_organization_id_organizations_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organizations"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "channel_events" ADD CONSTRAINT "channel_events_connection_id_channel_connections_id_fk" FOREIGN KEY ("connection_id") REFERENCES "public"."channel_connections"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "channel_events" ADD CONSTRAINT "channel_events_reservation_id_reservations_id_fk" FOREIGN KEY ("reservation_id") REFERENCES "public"."reservations"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "channel_events" ADD CONSTRAINT "channel_events_property_fk" FOREIGN KEY ("organization_id","property_id") REFERENCES "public"."properties"("organization_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "channel_events_revision_unique" ON "channel_events" USING btree ("connection_id","provider_revision_id");--> statement-breakpoint
 CREATE INDEX "channel_events_organization_id_property_id_received_at_index" ON "channel_events" USING btree ("organization_id","property_id","received_at");--> statement-breakpoint

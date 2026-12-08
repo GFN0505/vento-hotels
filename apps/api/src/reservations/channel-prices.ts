@@ -39,7 +39,10 @@ export function atChannelPrices<N extends ChannelNight>(
     const net =
       pricesIncludeTaxes || dec(planGross).lessThanOrEqualTo(0)
         ? toAmount(dec(sold))
-        : toAmount(dec(sold).times(night.soldPrice).dividedBy(planGross))
+        : // The plan's whole charge before taxes (extra adults too) to its all-in price.
+          toAmount(
+            dec(sold).times(dec(night.soldPrice).plus(night.extraAdult)).dividedBy(planGross),
+          )
     return {
       ...night,
       soldPrice: net,

@@ -191,7 +191,9 @@ async function work(deps: ChannelDeps, eventId: string, now: Date): Promise<Even
             rev.channelName,
           )
           // A savepoint: a reason to look rolls back only the attempt, and is recorded below.
-          outcome = await tx.transaction((inner) => applyRevision(inner, access, event, rev, now))
+          outcome = await tx.transaction((inner) =>
+            applyRevision(inner, access, event, rev, now, (raw) => provider.parseRevision(raw)),
+          )
         } catch (error) {
           const reason = lookReason(error)
           if (reason === null) throw error

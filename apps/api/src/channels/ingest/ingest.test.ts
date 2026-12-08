@@ -11,6 +11,7 @@ import {
   demoProviderRatePlanId,
   demoProviderRoomTypeId,
   newId,
+  type RatePlanView,
   type ReservationDetail,
 } from '@vento/shared'
 import { and, count, eq } from 'drizzle-orm'
@@ -22,13 +23,15 @@ import { guests, reservations, stayNights, stays } from '../../db/schema/reserva
 import { switchFeature } from '../../features/switches.ts'
 import { type DemoRevisionInput, demoRevision } from '../../integrations/channels/mock/bookings.ts'
 import { newWebhookToken, sealSecret } from '../../paystack/secrets.ts'
+import { TERMS } from '../../rates/testing.ts'
 import { bookStay, detailOf, modify } from '../../reservations/change/testing.ts'
 import { DAY, type KoraBooking, koraBooking } from '../../reservations/testing.ts'
 import { limitTo, type Person, person } from '../../tenancy/testing.ts'
 import { createTestApp } from '../../test/harness.ts'
 import { pushHotel } from '../push.ts'
 import { processEvent } from './process.ts'
-import { storeRevisions } from './store.ts'
+import { pullHotel } from './pull.ts'
+import { purgeOldGuestDetails, storeRevisions } from './store.ts'
 
 const url = process.env.TEST_DATABASE_URL
 const HOUR = 60 * 60_000
@@ -534,5 +537,168 @@ describe.skipIf(!url)('bookings from channels', { timeout: 120_000 }, () => {
       body: JSON.stringify({ event: 'booking', payload: { revision_id: 'x' } }),
     })
     expect(known.status).toBe(200)
+  })
+
+  // Rooms of different types on one booking, as Channex sends them (the demo sends one type).
+  const withRooms = (
+    fetched: ReturnType<typeof demoRevision>,
+    rooms: { roomTypeId: string; arrival: string; departure: string; price?: string }[],
+  ) => {
+    fetched.raw.rooms = rooms.map((r) => {
+      const days: Record<string, string> = {}
+      for (let d = r.arrival; d < r.departure; d = addDays(d, 1)) days[d] = r.price ?? '180000.00'
+      return {
+        room_type_id: demoProviderRoomTypeId(r.roomTypeId),
+        rate_plan_id: demoProviderRatePlanId(r.roomTypeId, k.bar.id),
+        checkin_date: r.arrival,
+        checkout_date: r.departure,
+        days,
+        occupancy: { adults: 2, children: 0, infants: 0 },
+      }
+    })
+    return fetched
+  }
+  const staysOf = async (reference: string) => {
+    const booked = await reservationOf(reference)
+    return t.db
+      .select({ roomTypeId: stays.roomTypeId, arrival: stays.arrival, departure: stays.departure })
+      .from(stays)
+      .where(eq(stays.reservationId, booked?.id ?? ''))
+  }
+  const BAR_ROWS = () =>
+    [k.types.dlk, k.types.exk, k.types.stq, k.types.jrs].map((type) => ({
+      channelId: 'booking_com',
+      roomTypeId: type.id,
+      ratePlanId: k.bar.id,
+      on: true,
+    }))
+
+  it('leaves the nights alone when a revision on a plan priced before taxes only changes the notes', async () => {
+    const plan = await t.rpc<RatePlanView & { message?: string }>(k.gm.cookie, 'ratePlans/create', {
+      propertyId: k.vi.id,
+      name: 'OTA before taxes',
+      code: 'OTX',
+      pricing: 'own',
+      roomTypes: [{ roomTypeId: k.types.stq.id, weekday: '99000' }],
+      ...TERMS,
+      pricesIncludeTaxes: false,
+    })
+    expect(plan.status).toBe(200)
+    const rows = [
+      ...BAR_ROWS(),
+      { channelId: 'expedia', roomTypeId: k.types.stq.id, ratePlanId: plan.data.id, on: true },
+    ]
+    expect(
+      (await t.rpc(k.sade.cookie, 'channels/saveMapping', { propertyId: k.vi.id, rows })).status,
+    ).toBe(200)
+    const base = {
+      reference: `51${Date.now() % 1e8}`,
+      bookingId: newId(),
+      ...room(k.types.stq.id, plan.data.id),
+      nightPrice: '150000.00',
+    }
+    expect((await send(revision(base))).result).toBe('taken')
+    const booked = await reservationOf(base.reference)
+    const nightsNow = () =>
+      t.db
+        .select({ id: stayNights.id, sold: stayNights.soldPrice, at: stayNights.updatedAt })
+        .from(stayNights)
+        .innerJoin(stays, eq(stays.id, stayNights.stayId))
+        .where(eq(stays.reservationId, booked?.id ?? ''))
+    const before = await nightsNow()
+    // Stored before taxes, below the channel's all-in price.
+    expect(Number(before[0]?.sold)).toBeLessThan(150000)
+    const notes = await send(revision({ ...base, status: 'modified', notes: 'Arriving late' }))
+    expect(notes.result).toBe('taken')
+    expect(await nightsNow()).toEqual(before)
+    expect(await auditFor(t, k.orgId, 'reservation.modified', booked?.id)).toHaveLength(0)
+    await t.rpc(k.sade.cookie, 'channels/saveMapping', { propertyId: k.vi.id, rows: BAR_ROWS() })
+  })
+
+  it('pairs each room with its stay by room type and dates, not by position', async () => {
+    const base = { reference: `52${Date.now() % 1e8}`, bookingId: newId() }
+    const first = withRooms(revision(base), [
+      { roomTypeId: k.types.dlk.id, arrival: addDays(DAY, 21), departure: addDays(DAY, 23) },
+      { roomTypeId: k.types.exk.id, arrival: addDays(DAY, 21), departure: addDays(DAY, 23) },
+    ])
+    expect((await send(first)).result).toBe('taken')
+    // Sent the other way round, the Executive King one night longer.
+    const changed = withRooms(revision({ ...base, status: 'modified' }), [
+      { roomTypeId: k.types.exk.id, arrival: addDays(DAY, 21), departure: addDays(DAY, 24) },
+      { roomTypeId: k.types.dlk.id, arrival: addDays(DAY, 21), departure: addDays(DAY, 23) },
+    ])
+    expect((await send(changed)).result).toBe('taken')
+    const after = await staysOf(base.reference)
+    expect(after).toEqual(
+      expect.arrayContaining([
+        { roomTypeId: k.types.dlk.id, arrival: addDays(DAY, 21), departure: addDays(DAY, 23) },
+        { roomTypeId: k.types.exk.id, arrival: addDays(DAY, 21), departure: addDays(DAY, 24) },
+      ]),
+    )
+    // Both rooms changed at once: which is which can't be told, so a person looks.
+    const both = withRooms(revision({ ...base, status: 'modified' }), [
+      { roomTypeId: k.types.exk.id, arrival: addDays(DAY, 22), departure: addDays(DAY, 25) },
+      { roomTypeId: k.types.dlk.id, arrival: addDays(DAY, 22), departure: addDays(DAY, 24) },
+    ])
+    const look = await send(both)
+    expect(look.result).toBe('needs_look')
+    expect((await eventOf(look.id)).message).toContain("can't tell which is which")
+  })
+
+  it('works a revision once when two pulls run at the same time', async () => {
+    const fetched = revision()
+    await storeRevisions(t.db, connection, [fetched])
+    await Promise.all([pullHotel(deps, k.vi.id), pullHotel(deps, k.vi.id)])
+    const [n] = await t.db
+      .select({ n: count() })
+      .from(reservations)
+      .where(eq(reservations.channelReference, fetched.summary.channelReference ?? ''))
+    expect(n?.n).toBe(1)
+  })
+
+  it('removes the guest’s details from revisions older than 90 days once worked', async () => {
+    const fetched = revision()
+    const { id } = await send(fetched)
+    await t.db
+      .update(channelEvents)
+      .set({ receivedAt: new Date(Date.now() - 91 * 24 * HOUR) })
+      .where(eq(channelEvents.id, id ?? ''))
+    expect(await purgeOldGuestDetails(t.db)).toBeGreaterThan(0)
+    const event = await eventOf(id)
+    expect(JSON.stringify(event.raw)).not.toContain('ada@guest.example')
+    expect(event.raw).toMatchObject({ guest_removed: true })
+    expect(event.channelReference).toBe(fetched.summary.channelReference)
+  })
+
+  it('shows initials and no Try again to someone who sets up channels but can’t manage bookings', async () => {
+    const off = (allowed: boolean) =>
+      t.rpc(k.owner.cookie, 'permissions/set', {
+        role: 'revenue_manager',
+        permission: 'reservation.manage',
+        allowed,
+        limit: null,
+        reason: 'Revenue looks after rates only here',
+      })
+    const unmapped = revision({
+      ...room(k.types.jrs.id, k.bb.id),
+      arrival: addDays(DAY, 40),
+      departure: addDays(DAY, 41),
+    })
+    const { id } = await send(unmapped)
+    expect((await eventOf(id)).result).toBe('needs_look')
+    expect((await off(false)).status).toBe(200)
+    try {
+      const list = await incoming(k.sade.cookie)
+      const row = list.data.items.find((item) => item.id === id)
+      expect(row).toMatchObject({ guestName: 'A. O.', canRetry: false })
+      expect(list.data.items.every((item) => item.reservation === null)).toBe(true)
+      const retry = await t.rpc(k.sade.cookie, 'channels/retry', {
+        propertyId: k.vi.id,
+        eventId: id,
+      })
+      expect(retry.status).toBe(403)
+    } finally {
+      await off(true)
+    }
   })
 })

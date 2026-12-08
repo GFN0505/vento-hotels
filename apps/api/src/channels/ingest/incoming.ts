@@ -1,7 +1,8 @@
 // Channels › Incoming (spec: flow 5): each booking revision received at the hotel, newest first,
 // with its channel, reference, kind and result, and Try again on one that needs a look (after the
 // mapping is fixed, say). rates.edit at the hotel, behind booking_engine; another group's or
-// hotel's event is not found. Try again is audited (channel_event.retried).
+// hotel's event is not found. Guest names show in full only to those who read reservations; Try again
+// also needs reservation.manage, and is audited (channel_event.retried).
 import { ORPCError } from '@orpc/server'
 import {
   type ChannelEventRow,
@@ -10,6 +11,7 @@ import {
   channelEventRetrySchema,
   channelIncomingInputSchema,
   pageOffset,
+  RESERVATION_READERS,
 } from '@vento/shared'
 import { and, count, desc, eq, type SQL } from 'drizzle-orm'
 import { recordAudit } from '../../audit/record.ts'
@@ -23,11 +25,15 @@ import { processEvent } from './process.ts'
 
 type Row = typeof channelEvents.$inferSelect
 
-function detailsOf(deps: ChannelDeps, row: Row) {
+// Initials only ("A. O."), for someone who sets up channels but doesn't see bookings.
+const initials = (first: string, last: string) => `${first.charAt(0)}. ${last.charAt(0)}.`
+
+function detailsOf(deps: ChannelDeps, row: Row, seesGuests: boolean) {
   try {
     const rev = providerOf(deps.channels, row.provider).parseRevision(row.raw)
+    const { firstName, lastName } = rev.guest
     return {
-      guestName: `${rev.guest.firstName} ${rev.guest.lastName}`,
+      guestName: seesGuests ? `${firstName} ${lastName}` : initials(firstName, lastName),
       arrival: rev.arrival,
       departure: rev.departure,
     }
@@ -71,7 +77,10 @@ export async function listIncoming(
       .from(properties)
       .where(eq(properties.id, hotel.id)),
   ])
-  const canRetry = can(access, 'rates.edit')
+  // Guests' names and the reservation link for those who read bookings; Try again books, changes
+  // or cancels, so it needs reservation.manage too.
+  const seesGuests = RESERVATION_READERS.some((permission) => can(access, permission))
+  const canRetry = can(access, 'rates.edit') && can(access, 'reservation.manage')
   const items: ChannelEventRow[] = rows.map(({ event, number }) => ({
     id: event.id,
     receivedAt: event.receivedAt.toISOString(),
@@ -81,8 +90,9 @@ export async function listIncoming(
     result: event.result,
     message: event.message,
     attempts: event.attempts,
-    reservation: event.reservationId && number ? { id: event.reservationId, number } : null,
-    ...detailsOf(deps, event),
+    reservation:
+      seesGuests && event.reservationId && number ? { id: event.reservationId, number } : null,
+    ...detailsOf(deps, event, seesGuests),
     canRetry: canRetry && event.result === 'needs_look',
     retriedByName: event.retriedByName,
   }))
@@ -101,6 +111,11 @@ export async function retryEvent(
   input: { propertyId: string; eventId: string },
 ): Promise<{ ok: true }> {
   requireChannelsEdit(access)
+  if (!can(access, 'reservation.manage')) {
+    throw new ORPCError('FORBIDDEN', {
+      message: 'Trying again books the room. Ask someone who manages reservations.',
+    })
+  }
   const ask = channelEventRetrySchema.parse(input)
   const found = await loadRatesProperty(deps.db, access, ask.propertyId)
   await deps.db.transaction(async (tx) => {

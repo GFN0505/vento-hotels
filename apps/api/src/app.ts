@@ -92,7 +92,12 @@ export function createApp(deps: AppDeps) {
   app.post(
     '/webhooks/channels/:token',
     bodyLimit({ maxSize: 256 * 1024, onError: (c) => c.json({ ok: false }, 413) }),
-    channelWebhook({ db: deps.db, channels: deps.channels, queue: deps.payments.queue }),
+    channelWebhook({
+      db: deps.db,
+      channels: deps.channels,
+      queue: deps.payments.queue,
+      limiter: deps.limiter,
+    }),
   )
 
   // Guest messages (Stage 4 brick 3): delivery events from Resend, Termii and Meta, each checked

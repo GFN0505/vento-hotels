@@ -44,10 +44,10 @@ With brick 4, OTAs see the right rooms and prices, but every Booking.com, Expedi
 - The webhook finds the hotel by a per-connection secret in its URL (as the Paystack and messaging webhooks); another group's references and ids give "not found" (tested).
 
 ### Property scoping
-- Each event belongs to one hotel; Incoming and Try again need `rates.edit` at that hotel; reservations follow the existing scoping (tested with a member limited to Ikeja).
+- Each event belongs to one hotel; Incoming needs `rates.edit` at that hotel and shows guests' names in full (and the reservation link) only to someone who also reads reservations there, else initials ("A. O."); Try again needs `rates.edit` and `reservation.manage` at that hotel (it books, changes or cancels); reservations follow the existing scoping (tested with a member limited to Ikeja).
 
 ### Permissions, limits and approvals
-- Ingest needs none (the channel is the actor). Try again: `rates.edit`. Relocating or walking an overbooked guest: the existing reservation permissions.
+- Ingest needs none (the channel is the actor). Try again: `rates.edit` and `reservation.manage`. Relocating or walking an overbooked guest: the existing reservation permissions.
 
 ### Audit events
 - `reservation.created`, `reservation.modified`, `reservation.cancelled` with actor the channel, the reference and the revision id; `reservation.overbooked`; `channel_event.retried` (who).
