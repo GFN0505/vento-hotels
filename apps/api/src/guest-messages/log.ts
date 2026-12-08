@@ -1,7 +1,7 @@
 // Guests › Messages › Log (spec: flow 6): every message to a hotel's guests, newest first, with
 // filters and search, recipients masked; the reservation detail shows one booking's. Send again on
-// a failed message re-queues that same row (the one resend, by a person, audited). Anyone who can
-// read reservations at the hotel.
+// a failed message re-queues that same row (the one resend, by a person, audited). The log: anyone
+// who can read reservations at the hotel; Send again: reservation.manage or guest_messages.setup.
 import { ORPCError } from '@orpc/server'
 import {
   type GuestMessageLog,
@@ -18,8 +18,14 @@ import { guestMessages } from '../db/schema/guest-messages.ts'
 import { guests, reservations } from '../db/schema/reservations.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import type { JobQueue } from '../jobs/queue.ts'
-import { type Access, requireListableHotel } from '../tenancy/access.ts'
-import { type MessageDeps, nudgeSender, requireMessageLog } from './context.ts'
+import { type Access, can, requireListableHotel } from '../tenancy/access.ts'
+import {
+  MESSAGE_RESENDERS,
+  type MessageDeps,
+  nudgeSender,
+  requireMessageLog,
+  requireMessageResend,
+} from './context.ts'
 
 type Db = MessageDeps['db']
 
@@ -58,7 +64,7 @@ type Selected = {
   redactedAt: Date | null
 }
 
-function viewOf(row: Selected): GuestMessageRow {
+function viewOf(row: Selected, mayResend: boolean): GuestMessageRow {
   return {
     id: row.id,
     at: (row.sentAt ?? row.createdAt).toISOString(),
@@ -70,7 +76,7 @@ function viewOf(row: Selected): GuestMessageRow {
     channel: row.channel,
     status: row.status,
     reason: row.reason,
-    canResend: row.status === 'failed' && row.channel !== null && !row.redactedAt,
+    canResend: mayResend && row.status === 'failed' && row.channel !== null && !row.redactedAt,
   }
 }
 
@@ -102,6 +108,7 @@ export async function listMessages(
 ): Promise<GuestMessageLog> {
   requireMessageLog(access)
   const ask = guestMessageLogInputSchema.parse(input)
+  const mayResend = MESSAGE_RESENDERS.some((permission) => can(access, permission))
   const hotel = await requireListableHotel(db, access, ask.propertyId)
   const [zone] = await db
     .select({ timeZone: properties.timeZone })
@@ -153,7 +160,7 @@ export async function listMessages(
       .where(where),
   ])
   return {
-    items: rows.map(viewOf),
+    items: rows.map((row) => viewOf(row, mayResend)),
     page: ask.page,
     pageSize: ask.pageSize,
     total: total?.n ?? 0,
@@ -168,7 +175,7 @@ export async function resendMessage(
   access: Access,
   input: { propertyId: string; id: string },
 ): Promise<GuestMessageRow> {
-  requireMessageLog(access)
+  requireMessageResend(access)
   const hotel = await requireListableHotel(deps.db, access, input.propertyId)
   const view = await deps.db.transaction(async (tx) => {
     const [row] = await tx
@@ -197,8 +204,10 @@ export async function resendMessage(
         status: 'queued',
         reason: null,
         attempts: 0,
+        resends: row.resends + 1,
         sendAfter: new Date(),
         claimedAt: null,
+        sendingAt: null,
         failedAt: null,
         providerMessageId: null,
         updatedAt: new Date(),
@@ -221,7 +230,7 @@ export async function resendMessage(
       and(eq(guestMessages.organizationId, access.organizationId), eq(guestMessages.id, row.id)),
     )
     if (!fresh) throw notFound()
-    return viewOf(fresh)
+    return viewOf(fresh, true)
   })
   nudgeSender(deps.queue)
   return view

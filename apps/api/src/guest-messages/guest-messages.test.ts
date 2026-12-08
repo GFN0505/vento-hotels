@@ -19,7 +19,11 @@ import { and, eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { auditFor } from '../approvals/testing.ts'
 import { releaseHold } from '../booking-site/release.ts'
-import { guestMessageSettings, guestMessages } from '../db/schema/guest-messages.ts'
+import {
+  guestMessageEarlyStatuses,
+  guestMessageSettings,
+  guestMessages,
+} from '../db/schema/guest-messages.ts'
 import { paymentRequests } from '../db/schema/paystack.ts'
 import { guests, reservations, stays } from '../db/schema/reservations.ts'
 import { properties } from '../db/schema/tenancy.ts'
@@ -33,7 +37,8 @@ import { createTestApp } from '../test/harness.ts'
 import { optOutLink } from './opt-out.ts'
 import { queueMessages } from './queue.ts'
 import { redactOld, scheduleDue } from './schedule.ts'
-import { sendDue } from './send.ts'
+import { CHECK_BEFORE_RESENDING, sendDue } from './send.ts'
+import { setSmsSender } from './sender.ts'
 
 const url = process.env.TEST_DATABASE_URL
 const TOKEN = 'EAAG-kora-vi-token-7f3a'
@@ -177,7 +182,7 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
       const saved = await t.rpc<GuestMessageSettings>(k.gm.cookie, 'guestMessages/saveChannels', {
         propertyId: k.vi.id,
         replyTo: 'frontdesk@kora.example',
-        smsSenderId: 'KoraVI',
+        // Hotels can't set their own SMS sender: refused as an unknown key or ignored.
         reviewLink: 'https://g.page/r/kora-vi/review',
         whatsappPhoneNumberId: '106540352242922',
         whatsappBusinessAccountId: '102290129340398',
@@ -199,28 +204,48 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
       expect(row?.whatsappTokenSealed).not.toContain(TOKEN)
       const events = await auditFor(t, k.orgId, 'guest_messages.channel_changed')
       expect(JSON.stringify(events)).not.toContain(TOKEN)
-      expect(events[0]?.after).toMatchObject({ smsSenderId: 'KoraVI', tokenReplaced: true })
+      expect(events[0]?.after).toMatchObject({ smsSenderId: 'Vento', tokenReplaced: true })
+      // The Vento team sets it once Termii has registered it.
+      expect(
+        await setSmsSender(t.db, k.orgId, {
+          hotel: k.vi.id,
+          sender: 'KoraVI',
+          reason: 'Registered with Termii',
+        }),
+      ).toEqual({ hotel: 'Kora Victoria Island', sender: 'KoraVI' })
+      expect((await settings(k.gm.cookie)).data.channels.smsSenderId).toBe('KoraVI')
+      const [sender] = await auditFor(t, k.orgId, 'guest_messages.channel_changed')
+      expect(sender).toMatchObject({
+        actorName: 'Vento team',
+        after: { smsSenderId: 'KoraVI' },
+        reason: 'Registered with Termii',
+      })
       // The other kinds on for the rest of the tests.
       await turnOn('pre_arrival')
       await turnOn('review_request')
     })
 
-    it('sends a test to the person, and logs nothing', async () => {
+    it('sends a test only to the person’s own email, five an hour, and logs nothing', async () => {
       const before = t.email.sent.length
-      const sent = await t.rpc<SendTestResult>(k.gm.cookie, 'guestMessages/sendTest', {
-        propertyId: k.vi.id,
-        kind: 'confirmation',
-        email: 'tunde@kora.example',
-        phone: '0803 111 2222',
-      })
-      expect(sent.data).toEqual({ sent: ['whatsapp', 'email'], problems: [] })
+      const test = () =>
+        t.rpc<SendTestResult>(k.gm.cookie, 'guestMessages/sendTest', {
+          propertyId: k.vi.id,
+          kind: 'confirmation',
+          email: 'someone.else@example.com',
+        })
+      const sent = await test()
+      expect(sent.data).toEqual({ sent: ['email'], problems: [] })
       expect(t.email.sent.at(-1)).toMatchObject({
-        to: 'tunde@kora.example',
+        to: k.gm.email,
         fromName: 'Kora Victoria Island',
         replyTo: 'frontdesk@kora.example',
       })
+      expect(t.email.sent.some((m) => m.to === 'someone.else@example.com')).toBe(false)
       expect(t.email.sent.at(-1)?.subject).toContain('[Test]')
       expect(t.email.sent.length).toBe(before + 1)
+      for (let i = 0; i < 4; i++) expect((await test()).status).toBe(200)
+      expect((await test()).status).toBe(429)
+      expect(t.email.sent.length).toBe(before + 5)
     })
   })
 
@@ -275,6 +300,76 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
       for (const phone of phones) {
         expect(t.whatsapp.sent.filter((m) => m.to === phone)).toHaveLength(1)
       }
+    })
+
+    it('never re-sends an SMS or WhatsApp whose worker died after calling the provider; an email goes again under its key', async () => {
+      const phone = freshPhone()
+      const booked = await bookGuest(addDays(today, 35), { phone, email: 'ada.dead@example.com' })
+      // A worker claimed both, marked them sending, and died 11 minutes ago.
+      const ago = new Date(Date.now() - 11 * 60_000)
+      await t.db
+        .update(guestMessages)
+        .set({ claimedAt: ago, sendingAt: ago, attempts: 1 })
+        .where(eq(guestMessages.reservationId, booked.id))
+      await sendDue(deps)
+      const rows = await rowsOf(booked.id)
+      expect(rows.find((r) => r.channel === 'whatsapp')).toMatchObject({
+        status: 'failed',
+        reason: CHECK_BEFORE_RESENDING,
+      })
+      expect(t.whatsapp.sent.filter((m) => m.to === phone)).toHaveLength(0)
+      const email = rows.find((r) => r.channel === 'email')
+      expect(email?.status).toBe('sent')
+      expect(t.email.lastTo('ada.dead@example.com')?.idempotencyKey).toBe(email?.id)
+    })
+
+    it('applies a delivery status that arrives before the sender records the provider id', async () => {
+      const phone = freshPhone()
+      const booked = await bookGuest(addDays(today, 36), { phone })
+      const original = t.whatsapp.sendTemplate.bind(t.whatsapp)
+      t.whatsapp.sendTemplate = async (credentials, message) => {
+        const sent = await original(credentials, message)
+        // Meta answers the webhook faster than our write.
+        const body = JSON.stringify({
+          entry: [{ changes: [{ value: { statuses: [{ id: sent.id, status: 'delivered' }] } }] }],
+        })
+        expect((await meta(body)).status).toBe(200)
+        return sent
+      }
+      try {
+        await sendDue(deps)
+      } finally {
+        t.whatsapp.sendTemplate = original
+      }
+      const [row] = await rowsOf(booked.id)
+      expect(row).toMatchObject({ channel: 'whatsapp', status: 'delivered' })
+      expect(row?.deliveredAt).toBeTruthy()
+      const early = await t.db
+        .select()
+        .from(guestMessageEarlyStatuses)
+        .where(eq(guestMessageEarlyStatuses.providerMessageId, row?.providerMessageId ?? ''))
+      expect(early).toHaveLength(0)
+    })
+
+    it('writes a Skipped row when the scheduler finds a message it won’t send, so it isn’t found again', async () => {
+      const booked = await bookGuest(addDays(today, 37), { phone: freshPhone() })
+      await t.db
+        .update(guestMessageSettings)
+        .set({ reviewLink: null })
+        .where(eq(guestMessageSettings.propertyId, k.vi.id))
+      try {
+        const added = await t.db.transaction((tx) =>
+          queueMessages(tx, { reservationId: booked.id, kind: 'review_request', always: true }),
+        )
+        expect(added).toBe(1)
+      } finally {
+        await t.db
+          .update(guestMessageSettings)
+          .set({ reviewLink: 'https://g.page/r/kora-vi/review' })
+          .where(eq(guestMessageSettings.propertyId, k.vi.id))
+      }
+      const [skipped] = (await rowsOf(booked.id)).filter((r) => r.kind === 'review_request')
+      expect(skipped).toMatchObject({ status: 'skipped', reason: 'No review link set' })
     })
 
     it('confirms a site booking only when its hold ends paid; a released hold sends nothing', async () => {
@@ -561,13 +656,60 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
         reason: 'Number not reachable',
       })
     })
+
+    it('opts out on a Termii STOP only for the groups whose sender ID sent to that number', async () => {
+      const row = await statusOf('sms', smsId)
+      if (!row?.recipient) throw new Error('no sms')
+      const optedOut = async () =>
+        (await t.db.select().from(guests).where(eq(guests.id, row.guestId)))[0]
+          ?.reviewRequestsOptedOutAt
+      const inbound = (receiver: string) =>
+        JSON.stringify({
+          type: 'inbound',
+          status: 'Received',
+          // As Termii may send it: no +, with spaces.
+          sender: row.recipient?.slice(1).replace(/(\d{3})(\d{3})/, '$1 $2 '),
+          receiver,
+          message: ' STOP ',
+        })
+      const post = (body: string) =>
+        t.app.request('/webhooks/messages/termii', {
+          method: 'POST',
+          headers: {
+            'x-termii-signature': createHmac('sha512', 'test-termii-secret')
+              .update(body)
+              .digest('hex'),
+          },
+          body,
+        })
+      expect((await post(inbound('OtherHotel'))).status).toBe(200)
+      expect(await optedOut()).toBeNull()
+      expect((await post(inbound('KoraVI'))).status).toBe(200)
+      expect(await optedOut()).toBeTruthy()
+    })
   })
 
   describe('the log', () => {
     it('masks recipients, filters and searches; the desk sends a failed one again, audited', async () => {
+      // A read-only reader (finance) sees it but may not send it again.
+      const finance = await person(t, k.orgId, 'Funmi Finance', 'finance')
+      await limitTo(t, k.owner, finance, [k.vi.id])
+      const seen = await log(finance.cookie, { status: 'failed', channel: 'sms' })
+      expect(seen.status).toBe(200)
+      expect(seen.data.items.every((r) => !r.canResend)).toBe(true)
+      expect(
+        (
+          await t.rpc(finance.cookie, 'guestMessages/resend', {
+            propertyId: k.vi.id,
+            id: seen.data.items[0]?.id,
+          })
+        ).status,
+      ).toBe(403)
       const failed = await log(k.frontDesk.cookie, { status: 'failed', channel: 'sms' })
       expect(failed.status).toBe(200)
-      const row = failed.data.items[0] as GuestMessageRow
+      const row = failed.data.items.find(
+        (r) => r.reason === 'Number not reachable',
+      ) as GuestMessageRow
       expect(row).toMatchObject({
         status: 'failed',
         reason: 'Number not reachable',
@@ -604,6 +746,27 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
       ).toEqual(expect.arrayContaining([expect.objectContaining({ id: row.id, status: 'sent' })]))
     })
 
+    it('sends a resent email under a new idempotency key, so Resend doesn’t drop it', async () => {
+      const booked = await bookGuest(addDays(today, 85), { email: 'ada.again@example.com' })
+      await sendDue(deps)
+      const [row] = await rowsOf(booked.id)
+      if (!row) throw new Error('no message')
+      await t.db
+        .update(guestMessages)
+        .set({ status: 'failed', reason: 'Email bounced' })
+        .where(eq(guestMessages.id, row.id))
+      const resent = await t.rpc(k.frontDesk.cookie, 'guestMessages/resend', {
+        propertyId: k.vi.id,
+        id: row.id,
+      })
+      expect(resent.status).toBe(200)
+      await sendDue(deps)
+      const keys = t.email.sent
+        .filter((m) => m.to === 'ada.again@example.com')
+        .map((m) => m.idempotencyKey)
+      expect(keys).toEqual([row.id, `${row.id}:resend-1`])
+    })
+
     it('shows another group and an Ikeja-only member nothing of Victoria Island', async () => {
       expect((await log(k.other.cookie)).status).toBe(404)
       expect((await log(ikejaGm.cookie)).status).toBe(404)
@@ -634,6 +797,7 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
         subject: null,
         kind: 'confirmation',
       })
+      expect(await redactOld(t.db)).toBe(0)
       const listed = (await log(k.frontDesk.cookie, { reservationId: booked.id })).data.items[0]
       expect(listed).toMatchObject({ recipient: null, canResend: false })
     })

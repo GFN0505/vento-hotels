@@ -43,11 +43,20 @@ export function requireMessageSetup(access: Access): void {
   requirePermission(access, 'guest_messages.setup', SETUP_ONLY)
 }
 
-// The log and Send again: anyone who can read reservations at the hotel.
+// The log: anyone who can read reservations at the hotel.
 export function requireMessageLog(access: Access): void {
   requireFeature(access, 'guests_sales')
   if (!RESERVATION_READERS.some((permission) => can(access, permission))) {
     throw noPermission("You don't have access to guest messages. Ask your GM.")
+  }
+}
+
+// Send again: people who manage reservations or set up messages, not read-only readers.
+export const MESSAGE_RESENDERS = ['reservation.manage', 'guest_messages.setup'] as const
+export function requireMessageResend(access: Access): void {
+  requireFeature(access, 'guests_sales')
+  if (!MESSAGE_RESENDERS.some((permission) => can(access, permission))) {
+    throw noPermission('Only the front desk and managers can send a message again.')
   }
 }
 

@@ -1,6 +1,7 @@
 // Guests › Messages › Templates (spec: flow 1–2): each hotel's three messages (on or off, email
 // subject and text, SMS text; the WhatsApp wording is Meta's approved template, shown read-only
-// with its status), the channels card (reply-to, SMS sender ID, review link, the hotel's WhatsApp
+// with its status), the channels card (reply-to, review link; the SMS sender ID is set by the
+// Vento team, sender.ts, the hotel's WhatsApp
 // number with its token sealed), Check connection and Send me a test. Set up guest messages
 // (guest_messages.setup), a personal sign-in, behind guests_sales. Every change is audited, never
 // with the token in it. Another group's or another hotel's ids answer "not found".
@@ -22,12 +23,15 @@ import {
   saveGuestMessageChannelsSchema,
   saveGuestMessageTemplateSchema,
   sendTestMessageSchema,
+  TEST_SENDS_PER_HOUR,
   WHATSAPP_TEMPLATES,
   type WhatsAppTemplateStatus,
 } from '@vento/shared'
-import { and, eq } from 'drizzle-orm'
+import { and, count, eq, gt, sql } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
+import { users } from '../db/schema/auth.ts'
 import { bookingSites } from '../db/schema/booking-site.ts'
+import { auditEvents } from '../db/schema/governance.ts'
 import { guestMessageSettings, guestMessageTemplates } from '../db/schema/guest-messages.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import { sealSecret } from '../paystack/secrets.ts'
@@ -37,7 +41,6 @@ import { type Access, propertyScope } from '../tenancy/access.ts'
 import { hotelArchived, hotelNotFound } from '../tenancy/errors.ts'
 import { type MessageDeps, requireMessageSetup } from './context.ts'
 import { hotelAddress, hotelSettings, templateTexts } from './facts.ts'
-import { whatsappReady } from './queue.ts'
 import { deliver, whatsappCredentials } from './send.ts'
 
 type Db = MessageDeps['db']
@@ -336,7 +339,6 @@ export async function saveChannels(
       .update(guestMessageSettings)
       .set({
         replyTo: ask.replyTo ?? null,
-        smsSenderId: ask.smsSenderId,
         reviewLink: ask.reviewLink ?? null,
         ...whatsapp,
         updatedAt: new Date(),
@@ -489,7 +491,9 @@ export async function useDemoWhatsApp(
 }
 
 // Send me a test: this message, filled with the hotel's own details and a sample booking, to the
-// address the person typed. Nothing is logged.
+// signed-in person's own email on file (never a typed address: that could message anyone in the
+// hotel's name). At most TEST_SENDS_PER_HOUR per person and hotel, counted from the audit events
+// `guest_messages.test_sent` under a lock; the message itself isn't in the log.
 export async function sendTestMessage(
   deps: MessageDeps,
   access: Access,
@@ -498,6 +502,46 @@ export async function sendTestMessage(
   requireMessageSetup(access)
   const ask = sendTestMessageSchema.parse(input)
   const hotel = await hotelOf(deps.db, access, ask.propertyId)
+  const [me] = await deps.db
+    .select({ email: users.email })
+    .from(users)
+    .where(eq(users.id, access.userId))
+  const email = me?.email ?? null
+  if (!email) {
+    throw new ORPCError('BAD_REQUEST', { message: 'Add an email to your profile first.' })
+  }
+  await deps.db.transaction(async (tx) => {
+    // One person's test sends at one hotel, one at a time.
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext(${`guest-message-test:${access.userId}:${hotel.id}`}))`,
+    )
+    const [recent] = await tx
+      .select({ n: count() })
+      .from(auditEvents)
+      .where(
+        and(
+          eq(auditEvents.organizationId, access.organizationId),
+          eq(auditEvents.actorUserId, access.userId),
+          eq(auditEvents.propertyId, hotel.id),
+          eq(auditEvents.action, 'guest_messages.test_sent'),
+          gt(auditEvents.createdAt, new Date(Date.now() - 60 * 60 * 1000)),
+        ),
+      )
+    if ((recent?.n ?? 0) >= TEST_SENDS_PER_HOUR) {
+      throw new ORPCError('TOO_MANY_REQUESTS', {
+        message: `That's ${TEST_SENDS_PER_HOUR} tests this hour. Try again later.`,
+      })
+    }
+    await recordAudit(tx, access, {
+      action: 'guest_messages.test_sent',
+      entityType: 'guest_message_template',
+      entityId: null,
+      propertyId: hotel.id,
+      businessDate: hotel.businessDate,
+      before: null,
+      after: { kind: ask.kind, channel: 'email' },
+    })
+  })
   const [settings, templates, site] = await Promise.all([
     hotelSettings(deps.db, access.organizationId, hotel.id),
     templatesOf(deps.db, access, hotel.id),
@@ -520,9 +564,7 @@ export async function sendTestMessage(
     check_in_time: hotel.checkInTime.slice(0, 5),
     review_link: settings?.reviewLink ?? null,
   }
-  const channels: GuestMessageChannel[] = []
-  if (ask.phone) channels.push(whatsappReady(settings, texts.whatsappStatus) ? 'whatsapp' : 'sms')
-  if (ask.email) channels.push('email')
+  const channels: GuestMessageChannel[] = ['email']
   const result: SendTestResult = { sent: [], problems: [] }
   for (const channel of channels) {
     const target = {
@@ -531,9 +573,10 @@ export async function sendTestMessage(
       texts: { ...texts, emailSubject: `[Test] ${texts.emailSubject}` },
       settings,
       hotelName: hotel.name,
-      email: ask.email ?? null,
-      phone: ask.phone ?? null,
+      email,
+      phone: null,
       messageId: null,
+      resends: 0,
     }
     try {
       const outcome = await deliver(deps, target, channel)

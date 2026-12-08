@@ -60,9 +60,9 @@ test.describe('desktop', () => {
     await expect(page.getByText('Confirmation saved')).toBeVisible()
     await confirmation.getByRole('button', { name: 'Send me a test' }).click()
     const dialog = page.getByRole('dialog', { name: 'Send me a test: Confirmation' })
-    await expect(dialog.getByLabel('Your email')).toHaveValue(`tunde@${domain}`)
+    await expect(dialog.getByText(`tunde@${domain}`)).toBeVisible()
     await dialog.getByRole('button', { name: 'Send test' }).click()
-    await expect(page.getByText(/^Test sent by Email/)).toBeVisible()
+    await expect(page.getByText(`Test sent to tunde@${domain}`)).toBeVisible()
 
     // The demo's site asks a deposit (brick 2); pay at the hotel keeps the guest's steps short.
     await page.goto('/rates/booking-site')

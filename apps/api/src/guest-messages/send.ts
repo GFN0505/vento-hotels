@@ -4,6 +4,10 @@
 // provider's id. WhatsApp that can't reach the number falls back to SMS (a new row, the WhatsApp
 // one Failed "Not on WhatsApp · SMS sent instead"). A provider hiccup is retried with backoff, up
 // to GUEST_MESSAGE_RULES.maxAttempts. Recipients and texts are never logged (NDPA).
+// A row is marked `sending_at` just before the provider is called. If its worker then dies, the
+// claim goes stale with the mark set: an email is sent again safely (Resend drops a repeat of its
+// idempotency key for 24 hours), but an SMS or WhatsApp may already have reached the guest, so it
+// becomes Failed "Check before sending again" and a person decides (Send again).
 import {
   GUEST_MESSAGE_RULES,
   type GuestMessageChannel,
@@ -21,17 +25,26 @@ import { ProviderRejected } from '../providers/messaging.ts'
 import { loadFeatures } from '../tenancy/access.ts'
 import type { MessageDeps } from './context.ts'
 import { loadFacts, type MessageFacts, smsSender, templateTexts, valuesOf } from './facts.ts'
-import { optOutLink } from './opt-out.ts'
+import { optOutLink, phoneHash } from './opt-out.ts'
 import { whatsappReady } from './queue.ts'
+import { applyEarlyStatuses } from './webhooks.ts'
 
 type Row = typeof guestMessages.$inferSelect
 type Outcome =
-  | { status: 'sent'; providerMessageId: string; recipient: string; subject?: string; body: string }
+  | {
+      status: 'sent'
+      providerMessageId: string
+      recipient: string
+      subject?: string
+      body: string
+      sender?: string
+    }
   | { status: 'skipped' | 'failed'; reason: string }
   | { status: 'fallback'; reason: string }
   | { status: 'retry' }
 
 const STALE_CLAIM = "interval '10 minutes'"
+export const CHECK_BEFORE_RESENDING = 'Check before sending again'
 
 // Works every due row; returns how many it finished (sent, failed or skipped).
 export async function sendDue(deps: MessageDeps, now = new Date()): Promise<number> {
@@ -49,13 +62,20 @@ export async function sendDue(deps: MessageDeps, now = new Date()): Promise<numb
 }
 
 async function claim(deps: MessageDeps, now: Date, limit: number): Promise<Row[]> {
+  // A dead worker's SMS or WhatsApp that may have gone: never re-sent on a guess.
+  await deps.db.execute(sql`
+    update guest_messages
+    set status = 'failed', reason = ${CHECK_BEFORE_RESENDING}, failed_at = ${now},
+      claimed_at = null, sending_at = null, updated_at = now()
+    where status = 'queued' and sending_at is not null and channel in ('sms', 'whatsapp')
+      and claimed_at < ${now}::timestamptz - ${sql.raw(STALE_CLAIM)}`)
   const { rows } = await deps.db.execute<{ id: string }>(sql`
     update guest_messages set claimed_at = ${now}, attempts = attempts + 1, updated_at = now()
     where id in (
       select id from guest_messages
       where status = 'queued' and send_after <= ${now}
         and (claimed_at is null or claimed_at < ${now}::timestamptz - ${sql.raw(STALE_CLAIM)})
-      order by send_after
+      order by send_after, id
       limit ${limit}
       for update skip locked)
     returning id`)
@@ -92,19 +112,27 @@ async function work(deps: MessageDeps, row: Row, now: Date): Promise<void> {
 async function record(deps: MessageDeps, row: Row, outcome: Outcome, now: Date) {
   const where = and(eq(guestMessages.id, row.id), eq(guestMessages.status, 'queued'))
   if (outcome.status === 'sent') {
-    await deps.db
-      .update(guestMessages)
-      .set({
-        status: 'sent',
-        providerMessageId: outcome.providerMessageId,
-        recipient: outcome.recipient,
-        subject: outcome.subject ?? null,
-        body: outcome.body,
-        sentAt: now,
-        claimedAt: null,
-        reason: null,
-      })
-      .where(where)
+    const channel = row.channel ?? 'email'
+    await deps.db.transaction(async (tx) => {
+      await tx
+        .update(guestMessages)
+        .set({
+          status: 'sent',
+          providerMessageId: outcome.providerMessageId,
+          recipient: outcome.recipient,
+          recipientHash: channel === 'email' ? null : phoneHash(deps.messages, outcome.recipient),
+          sender: outcome.sender ?? null,
+          subject: outcome.subject ?? null,
+          body: outcome.body,
+          sentAt: now,
+          claimedAt: null,
+          sendingAt: null,
+          reason: null,
+        })
+        .where(where)
+      // A delivery webhook that came before this write.
+      await applyEarlyStatuses(tx, channel, outcome.providerMessageId)
+    })
     return
   }
   if (outcome.status === 'retry') {
@@ -112,7 +140,7 @@ async function record(deps: MessageDeps, row: Row, outcome: Outcome, now: Date) 
       const reason = `Couldn't reach ${row.channel === 'email' ? 'the email service' : row.channel === 'sms' ? 'the SMS service' : 'WhatsApp'}. Send again later.`
       await deps.db
         .update(guestMessages)
-        .set({ status: 'failed', reason, failedAt: now, claimedAt: null })
+        .set({ status: 'failed', reason, failedAt: now, claimedAt: null, sendingAt: null })
         .where(where)
       return
     }
@@ -120,7 +148,7 @@ async function record(deps: MessageDeps, row: Row, outcome: Outcome, now: Date) 
     const wait = row.attempts * row.attempts * 60_000
     await deps.db
       .update(guestMessages)
-      .set({ sendAfter: new Date(now.getTime() + wait), claimedAt: null })
+      .set({ sendAfter: new Date(now.getTime() + wait), claimedAt: null, sendingAt: null })
       .where(where)
     return
   }
@@ -132,6 +160,7 @@ async function record(deps: MessageDeps, row: Row, outcome: Outcome, now: Date) 
         reason: outcome.reason,
         failedAt: outcome.status === 'skipped' ? null : now,
         claimedAt: null,
+        sendingAt: null,
       })
       .where(where)
     if (outcome.status === 'fallback') {
@@ -177,7 +206,15 @@ async function attempt(deps: MessageDeps, row: Row): Promise<Outcome> {
   }
   const why = stillWanted(facts, row.kind)
   if (why) return { status: 'skipped', reason: why }
-  return deliver(deps, targetOf(deps, facts, row), row.channel)
+  return deliver(deps, targetOf(deps, facts, row), row.channel, () => markSending(deps, row))
+}
+
+// Just before the provider call, committed on its own (see the header).
+async function markSending(deps: MessageDeps, row: Row) {
+  await deps.db
+    .update(guestMessages)
+    .set({ sendingAt: new Date() })
+    .where(and(eq(guestMessages.id, row.id), eq(guestMessages.status, 'queued')))
 }
 
 export type Target = {
@@ -190,12 +227,14 @@ export type Target = {
   phone: string | null
   // The message's id: the email's idempotency key and its opt-out link (none for a test).
   messageId: string | null
+  // Send again's count: a resend's email gets its own idempotency key.
+  resends: number
 }
 
 export function targetOf(
   deps: MessageDeps,
   facts: MessageFacts,
-  row: Pick<Row, 'id' | 'kind'>,
+  row: Pick<Row, 'id' | 'kind' | 'resends'>,
 ): Target {
   return {
     kind: row.kind,
@@ -206,6 +245,7 @@ export function targetOf(
     email: facts.guest.email,
     phone: facts.guest.phone,
     messageId: row.id,
+    resends: row.resends,
   }
 }
 
@@ -213,6 +253,8 @@ export async function deliver(
   deps: MessageDeps,
   target: Target,
   channel: GuestMessageChannel,
+  // Called right before the provider (the sender marks the row as sending).
+  beforeSend: () => Promise<void> = async () => {},
 ): Promise<Outcome> {
   const { values, texts, settings } = target
   if (channel === 'email') {
@@ -223,13 +265,14 @@ export async function deliver(
     if (target.kind === 'review_request' && target.messageId) {
       text += `\n\n--\n${REVIEW_OPT_OUT_LINE} ${optOutLink(deps.messages, target.messageId)}`
     }
+    await beforeSend()
     const sent = await deps.messages.email.send({
       to,
       subject,
       text,
       fromName: target.hotelName,
       ...(settings?.replyTo ? { replyTo: settings.replyTo } : {}),
-      ...(target.messageId ? { idempotencyKey: target.messageId } : {}),
+      ...(target.messageId ? { idempotencyKey: emailKey(target.messageId, target.resends) } : {}),
     })
     return {
       status: 'sent',
@@ -243,8 +286,10 @@ export async function deliver(
   if (!to) return { status: 'skipped', reason: 'No phone' }
   if (channel === 'sms') {
     const body = renderTemplate(texts.smsText, values)
-    const sent = await deps.messages.sms.send({ to, from: smsSender(settings), text: body })
-    return { status: 'sent', providerMessageId: sent.id, recipient: to, body }
+    const from = smsSender(settings)
+    await beforeSend()
+    const sent = await deps.messages.sms.send({ to, from, text: body })
+    return { status: 'sent', providerMessageId: sent.id, recipient: to, body, sender: from }
   }
   // WhatsApp: the hotel's number must still be connected and the template approved.
   if (!settings || !whatsappReady(settings, texts.whatsappStatus)) {
@@ -254,6 +299,7 @@ export async function deliver(
   const shown = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v || '–']))
   const body = renderTemplate(template.text, shown)
   const provider = settings.whatsappDemo ? deps.messages.demoWhatsApp : deps.messages.whatsapp
+  await beforeSend()
   const sent = await provider.sendTemplate(whatsappCredentials(settings), {
     to,
     template: template.name,
@@ -281,3 +327,7 @@ export function whatsappParameters(
 ): string[] {
   return [...text.matchAll(/\{([a-z_]+)\}/g)].map((m) => values[m[1] ?? ''] || '–')
 }
+
+// The email's idempotency key: the message, and each Send again its own.
+export const emailKey = (messageId: string, resends: number) =>
+  resends > 0 ? `${messageId}:resend-${resends}` : messageId

@@ -143,7 +143,17 @@ export const guestMessages = pgTable(
     sendAfter: timestamptz().notNull().defaultNow(),
     // A sender working the row; another sender skips it until this is 10 minutes old.
     claimedAt: timestamptz(),
+    // Set just before the provider is called: a claim gone stale after this may have reached the
+    // guest, so an SMS or WhatsApp is never sent twice on a guess ("Check before sending again").
+    sendingAt: timestamptz(),
     attempts: integer().notNull().default(0),
+    // Send again's count: part of the email's idempotency key, so a resend isn't deduplicated.
+    resends: integer().notNull().default(0),
+    // The SMS sender ID it went from (a STOP reply names it).
+    sender: text(),
+    // A keyed hash of the normalised phone, kept after the 12-month clean-up so a STOP still finds
+    // the guest; never the number itself.
+    recipientHash: text(),
     providerMessageId: text(),
     sentAt: timestamptz(),
     deliveredAt: timestamptz(),
@@ -171,7 +181,30 @@ export const guestMessages = pgTable(
       .on(t.channel, t.providerMessageId)
       .where(sql`${t.providerMessageId} is not null`),
     index().on(t.organizationId, t.propertyId, t.createdAt),
+    index('guest_messages_recipient_hash_index')
+      .on(t.recipientHash)
+      .where(sql`${t.recipientHash} is not null`),
     index('guest_messages_retention_index').on(t.createdAt).where(sql`${t.redactedAt} is null`),
     check('guest_messages_channel', sql`${t.channel} is not null or ${t.status}::text = 'skipped'`),
+  ],
+)
+
+// A delivery status whose provider id isn't recorded yet (the webhook beat the sender's write):
+// kept for a day and applied when the id is recorded. Holds no guest data and names no group: the
+// provider's id is the only key, as for the webhooks themselves.
+export const guestMessageEarlyStatuses = pgTable(
+  'guest_message_early_statuses',
+  {
+    id: id(),
+    channel: guestMessageChannelEnum().notNull(),
+    providerMessageId: text().notNull(),
+    status: guestMessageStatusEnum().notNull(),
+    reason: text(),
+    at: timestamptz().notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex('guest_message_early_statuses_unique').on(t.channel, t.providerMessageId, t.status),
+    index().on(t.createdAt),
   ],
 )

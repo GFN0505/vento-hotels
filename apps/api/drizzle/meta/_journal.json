@@ -400,6 +400,13 @@
       "when": 1796750375803,
       "tag": "0056_guest_messages",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1796752187614,
+      "tag": "0057_guest_messages_safety",
+      "breakpoints": true
     }
   ]
 }

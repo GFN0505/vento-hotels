@@ -2,7 +2,7 @@
 // "Don't send me review requests" link. Recorded on the guest's profile with an audit event (no
 // person acted: "Guest"). Confirmations and pre-arrival reminders are service messages and still go.
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import { and, eq, inArray, isNull } from 'drizzle-orm'
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { recordSystemAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { guestMessages } from '../db/schema/guest-messages.ts'
@@ -73,14 +73,34 @@ export async function optOut(
   })
 }
 
-// The guests we've messaged at this phone (E.164) on a channel: a STOP reply names only a number.
+// A phone as E.164 digits ("+2348031234567"), whatever spaces, dashes or leading + it came with;
+// null when it isn't a phone number.
+export function normalPhone(phone: string | null | undefined): string | null {
+  const digits = (phone ?? '').replace(/\D/g, '')
+  return /^[1-9]\d{7,14}$/.test(digits) ? `+${digits}` : null
+}
+
+// The keyed hash a message keeps of its phone, after the 12-month clean-up too.
+export function phoneHash(settings: Pick<MessagingSettings, 'linkSecret'>, phone: string | null) {
+  const normal = normalPhone(phone)
+  return normal
+    ? createHmac('sha256', settings.linkSecret).update(`phone:${normal}`).digest('base64url')
+    : null
+}
+
+// The guests we've messaged at this phone on a channel: a STOP reply names only a number. Matched
+// on the normalised phone's hash; optionally only one group's, or only messages from one SMS
+// sender ID (a reply to "Kora" stops Kora's guests, not every group's).
 export async function guestsMessagedAt(
   db: Pick<Database, 'selectDistinct'>,
+  settings: Pick<MessagingSettings, 'linkSecret'>,
   phone: string,
   channels: ('sms' | 'whatsapp')[],
-  organizationId?: string,
+  scope: { organizationId?: string; sender?: string } = {},
 ) {
-  const rows = await db
+  const hash = phoneHash(settings, phone)
+  if (!hash) return []
+  return db
     .selectDistinct({
       organizationId: guestMessages.organizationId,
       guestId: guestMessages.guestId,
@@ -88,10 +108,10 @@ export async function guestsMessagedAt(
     .from(guestMessages)
     .where(
       and(
-        eq(guestMessages.recipient, phone),
+        eq(guestMessages.recipientHash, hash),
         inArray(guestMessages.channel, channels),
-        organizationId ? eq(guestMessages.organizationId, organizationId) : undefined,
+        scope.organizationId ? eq(guestMessages.organizationId, scope.organizationId) : undefined,
+        scope.sender ? sql`lower(${guestMessages.sender}) = lower(${scope.sender})` : undefined,
       ),
     )
-  return rows
 }

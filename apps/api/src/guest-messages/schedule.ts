@@ -4,8 +4,10 @@
 //   at once on the same rule.
 // - Review request: the day after check-out from 11:00, at most 3 days late (a job that was down),
 //   only with a review link set.
-// Each queues through queueMessages (one per reservation, kind and channel, whoever runs first);
-// the NDPA clean-up blanks texts and recipients after 12 months, keeping the rest.
+// Each queues through queueMessages (one per reservation, kind and channel, whoever runs first),
+// oldest first, and always writes a row (Skipped with why, if it won't go), so no reservation is
+// found again every minute. The NDPA clean-up blanks texts and recipients after 12 months, keeping
+// the rest and the phone's keyed hash (a later STOP still finds the guest).
 import { GUEST_MESSAGE_RULES as RULES } from '@vento/shared'
 import { sql } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
@@ -27,6 +29,7 @@ export async function scheduleDue(db: Database, now = new Date()): Promise<numbe
       and ${at} >= (r.arrival - ${n(RULES.preArrivalDaysBefore)})::timestamp + ${RULES.preArrivalAt}::time
       and (r.arrival::timestamp + p.check_in_time) - ${at} > make_interval(hours => ${n(RULES.preArrivalMinHours)})
       and not exists (select 1 from guest_messages m where m.reservation_id = r.id and m.kind = 'pre_arrival')
+    order by r.arrival, r.id
     limit ${BATCH}`)
   const review = await db.execute<{ id: string }>(sql`
     select r.id from reservations r
@@ -43,6 +46,7 @@ export async function scheduleDue(db: Database, now = new Date()): Promise<numbe
       and ${at} >= (co.day + ${n(RULES.reviewDaysAfter)})::timestamp + ${RULES.reviewAt}::time
       and ${at}::date <= co.day + ${n(RULES.reviewDaysAfter + RULES.reviewMaxDaysLate)}
       and not exists (select 1 from guest_messages m where m.reservation_id = r.id and m.kind = 'review_request')
+    order by co.day, r.id
     limit ${BATCH}`)
   let queued = 0
   for (const [kind, rows] of [
@@ -50,7 +54,9 @@ export async function scheduleDue(db: Database, now = new Date()): Promise<numbe
     ['review_request', review.rows],
   ] as const) {
     for (const row of rows) {
-      queued += await db.transaction((tx) => queueMessages(tx, { reservationId: row.id, kind }))
+      queued += await db.transaction((tx) =>
+        queueMessages(tx, { reservationId: row.id, kind, always: true }),
+      )
     }
   }
   return queued
@@ -63,5 +69,8 @@ export async function redactOld(db: Database, now = new Date()): Promise<number>
     where redacted_at is null
       and created_at < ${now}::timestamptz - make_interval(months => ${n(RULES.retentionMonths)})
     returning id`)
+  // Early delivery statuses whose message never got its id recorded.
+  await db.execute(sql`
+    delete from guest_message_early_statuses where created_at < ${now}::timestamptz - interval '1 day'`)
   return rows.length
 }

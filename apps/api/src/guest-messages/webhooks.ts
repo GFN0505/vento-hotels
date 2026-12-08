@@ -8,11 +8,14 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 import { and, eq, inArray } from 'drizzle-orm'
 import type { Context } from 'hono'
 import { z } from 'zod'
-import { guestMessageSettings, guestMessages } from '../db/schema/guest-messages.ts'
-import { guests } from '../db/schema/reservations.ts'
+import {
+  guestMessageEarlyStatuses,
+  guestMessageSettings,
+  guestMessages,
+} from '../db/schema/guest-messages.ts'
 import { logger } from '../observability/log.ts'
 import type { MessageDeps } from './context.ts'
-import { guestsMessagedAt, isStop, optOut } from './opt-out.ts'
+import { guestsMessagedAt, isStop, normalPhone, optOut } from './opt-out.ts'
 
 type Channel = 'email' | 'sms' | 'whatsapp'
 type Update = { status: 'delivered' | 'read' | 'failed'; reason?: string; at: Date }
@@ -24,14 +27,77 @@ const FROM: Record<Update['status'], ('sent' | 'delivered')[]> = {
   failed: ['sent'],
 }
 
+type Writer = Pick<MessageDeps['db'], 'update' | 'insert' | 'select'>
+
+// Applies a provider's status; an id not recorded yet (the webhook beat the sender's write) is
+// kept in guest_message_early_statuses and applied by applyEarlyStatuses when the id is recorded.
 export async function applyStatus(
-  deps: Pick<MessageDeps, 'db'>,
+  deps: { db: Writer },
+  channel: Channel,
+  providerMessageId: string,
+  update: Update,
+): Promise<boolean> {
+  if (await moveStatus(deps.db, channel, providerMessageId, update)) return true
+  const [known] = await deps.db
+    .select({ id: guestMessages.id })
+    .from(guestMessages)
+    .where(
+      and(
+        eq(guestMessages.channel, channel),
+        eq(guestMessages.providerMessageId, providerMessageId),
+      ),
+    )
+  if (!known) {
+    await deps.db
+      .insert(guestMessageEarlyStatuses)
+      .values({
+        channel,
+        providerMessageId,
+        status: update.status,
+        reason: update.reason ?? null,
+        at: update.at,
+      })
+      .onConflictDoNothing()
+  }
+  return false
+}
+
+// Once the sender records a provider id: the statuses that arrived first, in order.
+export async function applyEarlyStatuses(
+  tx: Writer & Pick<MessageDeps['db'], 'delete'>,
+  channel: Channel,
+  providerMessageId: string,
+) {
+  const early = await tx
+    .delete(guestMessageEarlyStatuses)
+    .where(
+      and(
+        eq(guestMessageEarlyStatuses.channel, channel),
+        eq(guestMessageEarlyStatuses.providerMessageId, providerMessageId),
+      ),
+    )
+    .returning()
+  const order = { delivered: 1, read: 2, failed: 3 } as Record<string, number>
+  for (const event of early.sort((a, b) => (order[a.status] ?? 0) - (order[b.status] ?? 0))) {
+    if (event.status !== 'delivered' && event.status !== 'read' && event.status !== 'failed') {
+      continue
+    }
+    await moveStatus(tx, channel, providerMessageId, {
+      status: event.status,
+      at: event.at,
+      ...(event.reason ? { reason: event.reason } : {}),
+    })
+  }
+}
+
+async function moveStatus(
+  db: Pick<Writer, 'update'>,
   channel: Channel,
   providerMessageId: string,
   update: Update,
 ): Promise<boolean> {
   const at = update.at
-  const changed = await deps.db
+  const changed = await db
     .update(guestMessages)
     .set({
       status: update.status,
@@ -158,11 +224,6 @@ function termiiUpdate(status: string): Update | null {
   return null
 }
 
-const e164 = (digits: string | undefined) => {
-  const d = (digits ?? '').replace(/\D/g, '')
-  return /^[1-9]\d{7,14}$/.test(d) ? `+${d}` : null
-}
-
 export function termiiWebhook(deps: MessageDeps) {
   return async (c: Context) => {
     const secret = deps.messages.webhooks.termiiSecret
@@ -178,10 +239,14 @@ export function termiiWebhook(deps: MessageDeps) {
     const status = event.status ?? ''
     // A reply from the guest ("Received"): STOP opts them out of review requests.
     if (/received|inbound/i.test(`${status} ${event.type ?? ''}`)) {
-      const phone = e164(event.sender)
+      // Termii's inbound: the guest's number is the sender, our sender ID the receiver.
+      const phone = normalPhone(event.sender)
       if (phone && isStop(event.message ?? '')) {
+        const receiver = event.receiver?.trim()
         await optOut(deps.db, {
-          guestIds: await guestsMessagedAt(deps.db, phone, ['sms']),
+          guestIds: await guestsMessagedAt(deps.db, deps.messages, phone, ['sms'], {
+            ...(receiver && !normalPhone(receiver) ? { sender: receiver } : {}),
+          }),
           how: 'Replied STOP by SMS',
         })
       }
@@ -289,17 +354,16 @@ export function whatsappWebhook(deps: MessageDeps) {
 
 // The hotel's number names the group; its guests with this phone stop getting review requests.
 async function stopOnWhatsApp(deps: MessageDeps, numberId: string, from: string) {
-  const phone = e164(from)
+  const phone = normalPhone(from)
   if (!phone) return
   const [hotel] = await deps.db
     .select({ organizationId: guestMessageSettings.organizationId })
     .from(guestMessageSettings)
     .where(eq(guestMessageSettings.whatsappPhoneNumberId, numberId))
   if (!hotel) return
-  const matched = await deps.db
-    .select({ organizationId: guests.organizationId, guestId: guests.id })
-    .from(guests)
-    .where(and(eq(guests.organizationId, hotel.organizationId), eq(guests.phone, phone)))
+  const matched = await guestsMessagedAt(deps.db, deps.messages, phone, ['whatsapp', 'sms'], {
+    organizationId: hotel.organizationId,
+  })
   await optOut(deps.db, { guestIds: matched, how: 'Replied STOP on WhatsApp' })
 }
 

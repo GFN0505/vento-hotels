@@ -20,15 +20,21 @@ export function whatsappReady(
   return settings?.whatsappStatus === 'connected' && templateStatus === 'approved'
 }
 
-// Returns how many rows were added (0 when off, or already queued).
+// Returns how many rows were added (0 when off, or already queued). The scheduler asks for
+// `always`: a message it found due but won't send still gets a Skipped row with why, so the same
+// reservation isn't picked again every minute.
 export async function queueMessages(
   tx: Writer,
-  ask: { reservationId: string; kind: GuestMessageKind; sendAfter?: Date },
+  ask: { reservationId: string; kind: GuestMessageKind; sendAfter?: Date; always?: boolean },
 ): Promise<number> {
   const facts = await loadFacts(tx, ask.reservationId)
   if (!facts) return 0
-  if (!templateTexts(facts, ask.kind).on) return 0
-  if (ask.kind === 'review_request' && !facts.settings?.reviewLink) return 0
+  const off = !templateTexts(facts, ask.kind).on
+    ? 'Switched off in Templates'
+    : ask.kind === 'review_request' && !facts.settings?.reviewLink
+      ? 'No review link set'
+      : null
+  if (off && !ask.always) return 0
   const base = {
     organizationId: facts.reservation.organizationId,
     propertyId: facts.reservation.propertyId,
@@ -37,6 +43,7 @@ export async function queueMessages(
     kind: ask.kind,
     sendAfter: ask.sendAfter ?? new Date(),
   }
+  if (off) return insert(tx, [{ ...base, channel: null, status: 'skipped', reason: off }])
   const { phone, email } = facts.guest
   if (ask.kind === 'review_request' && facts.guest.optedOutAt) {
     return insert(tx, [{ ...base, channel: null, status: 'skipped', reason: OPTED_OUT }])

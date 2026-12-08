@@ -8,10 +8,11 @@ import { properties } from '../db/schema/tenancy.ts'
 import type { MessageDeps } from './context.ts'
 import { messageOfLink, optOut } from './opt-out.ts'
 
+// The page's colours, light and dark, as variables in one place (no app tokens on this bare page).
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`)
 
 function page(title: string, body: string) {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${escapeHtml(title)}</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.25rem;color:#1c1917;background:#fafaf9}@media(prefers-color-scheme:dark){body{color:#f5f5f4;background:#1c1917}}button{font:inherit;font-weight:600;min-height:44px;padding:0 1.25rem;border-radius:8px;border:0;background:#0f766e;color:#fff;cursor:pointer}</style></head><body><main><h1 style="font-size:1.25rem">${escapeHtml(title)}</h1>${body}</main></body></html>`
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${escapeHtml(title)}</title><style>:root{--text:#1c1917;--bg:#fafaf9;--accent:#0f766e;--on-accent:#fff}@media(prefers-color-scheme:dark){:root{--text:#f5f5f4;--bg:#1c1917;--accent:#14b8a6;--on-accent:#042f2e}}body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.25rem;color:var(--text);background:var(--bg)}button{font:inherit;font-weight:600;min-height:44px;padding:0 1.25rem;border-radius:8px;border:0;background:var(--accent);color:var(--on-accent);cursor:pointer}</style></head><body><main><h1 style="font-size:1.25rem">${escapeHtml(title)}</h1>${body}</main></body></html>`
 }
 
 async function messageOf(deps: MessageDeps, token: string) {

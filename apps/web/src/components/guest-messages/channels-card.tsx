@@ -1,4 +1,5 @@
-// The Channels card (spec flow 2): who replies get to, the SMS sender ID, the review link and the
+// The Channels card (spec flow 2): who replies get to, the SMS sender ID (shown; the Vento team sets
+// it after Termii registers it), the review link and the
 // hotel's WhatsApp (Meta phone number id, business account id, access token — sealed on the server
 // and only ever shown as ••••last4), with Check connection. Demo WhatsApp on local servers only.
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -18,7 +19,6 @@ import { errorData, problemMessage } from '@/lib/errors'
 
 type Form = {
   replyTo: string
-  smsSenderId: string
   reviewLink: string
   whatsappPhoneNumberId: string
   whatsappBusinessAccountId: string
@@ -28,7 +28,6 @@ type Key = keyof Form
 
 const formOf = (s: GuestMessageSettings): Form => ({
   replyTo: s.channels.replyTo ?? '',
-  smsSenderId: s.channels.smsSenderId,
   reviewLink: s.channels.reviewLink ?? '',
   whatsappPhoneNumberId: s.channels.whatsapp.demo ? '' : (s.channels.whatsapp.phoneNumberId ?? ''),
   whatsappBusinessAccountId: s.channels.whatsapp.demo
@@ -135,15 +134,15 @@ export function ChannelsCard({ settings, canWrite }: Props) {
             hint="Your front desk’s email."
             onChange={(event) => set('replyTo')(event.currentTarget.value)}
           />
-          <Field
-            label="SMS sender ID"
-            value={form.smsSenderId}
-            maxLength={11}
-            readOnly={!canWrite}
-            error={errors.smsSenderId}
-            hint="“Vento” until your own is registered with Termii."
-            onChange={(event) => set('smsSenderId')(event.currentTarget.value)}
-          />
+          <div className="flex flex-col gap-1.5">
+            <span className="text-sm font-medium">SMS sender ID</span>
+            <span className="flex h-11 items-center rounded-sm bg-surface-2 px-2.5 text-text lg:h-10">
+              {settings.channels.smsSenderId}
+            </span>
+            <span className="text-sm text-text-2">
+              Vento sets your own once Termii has registered it. Ask us.
+            </span>
+          </div>
         </div>
         <Field
           label="Review link"

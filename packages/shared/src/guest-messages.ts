@@ -5,7 +5,7 @@
 // phone set) is left out rather than sent half-empty.
 import { z } from 'zod'
 import { calendarDateSchema } from './dates.ts'
-import { emailField, phoneField } from './guests.ts'
+import { emailField } from './guests.ts'
 import { idSchema } from './ids.ts'
 import { pageQuerySchema, pageSchema } from './pagination.ts'
 
@@ -299,13 +299,11 @@ const optionalText = (max: number) =>
 export const SMS_SENDER_ID = /^[A-Za-z0-9 ]{3,11}$/
 export const DEFAULT_SMS_SENDER = 'Vento'
 
+// The SMS sender ID isn't here: the Vento team sets it once Termii has registered it
+// (`pnpm features sms-sender`); the page shows it.
 export const saveGuestMessageChannelsSchema = z.object({
   propertyId: idSchema,
   replyTo: emailField.optional(),
-  smsSenderId: z
-    .string()
-    .trim()
-    .regex(SMS_SENDER_ID, '3 to 11 letters or digits, as registered with Termii'),
   reviewLink: optionalText(500).pipe(
     z.url({ protocol: /^https$/, message: 'Paste the full link, starting https://' }).optional(),
   ),
@@ -330,17 +328,13 @@ export type SaveGuestMessageChannelsInput =
 
 export const guestMessagesHotelSchema = z.object({ propertyId: idSchema })
 
-export const sendTestMessageSchema = z
-  .object({
-    propertyId: idSchema,
-    kind: z.enum(GUEST_MESSAGE_KINDS),
-    email: emailField.optional(),
-    phone: phoneField.optional(),
-  })
-  .refine((value) => value.email || value.phone, {
-    message: 'Enter your email or phone',
-    path: ['email'],
-  })
+// Send me a test goes only to the signed-in person's own email on file: never to an address typed
+// in (it could message anyone in the hotel's name). At most TEST_SENDS_PER_HOUR per person per hotel.
+export const TEST_SENDS_PER_HOUR = 5
+export const sendTestMessageSchema = z.object({
+  propertyId: idSchema,
+  kind: z.enum(GUEST_MESSAGE_KINDS),
+})
 export type SendTestMessageInput =
   | z.input<typeof sendTestMessageSchema>
   | z.output<typeof sendTestMessageSchema>
