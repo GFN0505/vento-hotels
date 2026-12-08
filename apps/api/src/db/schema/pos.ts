@@ -199,6 +199,8 @@ export const posItems = pgTable(
     taxCategory: text().notNull(),
     // Off when the kitchen runs out: still on the menu, can't be ordered.
     available: boolean().notNull().default(true),
+    // Its photo on the guests' menu (brick 2c): a pos_item_photos name, or none.
+    photo: text(),
     archivedAt: archivedAt(),
     ...timestamps,
   },
@@ -223,6 +225,28 @@ export const posItems = pgTable(
       .where(sql`${t.archivedAt} is null`),
     check('pos_items_name', sql`char_length(${t.name}) between 2 and 40`),
     check('pos_items_tax_category', sql`${t.taxCategory} in ('food', 'beverage', 'exempt')`),
+  ],
+)
+
+// Menu photos as stored (brick 2c, spec: docs/specs/stage-3-menu-photos.md), as the booking site keeps
+// its photos: a random public name, never an id, and the object's key. Old files stay when a photo
+// is replaced, so a guest's page loaded a minute ago still shows what it loaded.
+export const posItemPhotos = pgTable(
+  'pos_item_photos',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    propertyId: uuid().notNull(),
+    // The public name in /api/guest-menu/photos/<name>: 16 random characters and the extension.
+    name: text().notNull(),
+    storageKey: text().notNull(),
+    contentType: text().notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    hotelOf('pos_item_photos_property_fk', t),
+    uniqueIndex('pos_item_photos_name_unique').on(t.name),
+    index().on(t.organizationId, t.propertyId),
   ],
 )
 

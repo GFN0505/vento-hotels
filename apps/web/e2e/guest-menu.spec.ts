@@ -58,7 +58,8 @@ test.describe('desktop', () => {
     await openOutlets(page)
     await expect(menuSwitch(page, 'Calabash restaurant')).toHaveAttribute('aria-checked', 'true')
     await expect(menuSwitch(page, 'Pool bar')).toHaveAttribute('aria-checked', 'false')
-    await expect(page.getByText("Off. Guests can't open this menu.")).toBeVisible()
+    // The Pool bar's and Room service's (brick 6b) are off.
+    await expect(page.getByText("Off. Guests can't open this menu.")).toHaveCount(2)
     const url = await openLink(page, 'Calabash restaurant').getAttribute('href')
     expect(url).toMatch(/\/m\/[A-Za-z0-9_-]{16}$/)
 

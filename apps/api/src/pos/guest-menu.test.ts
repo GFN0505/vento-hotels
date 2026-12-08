@@ -85,7 +85,13 @@ describe.skipIf(!url)("menu on guests' phones", () => {
     // Categories in menu order; Spirits (Hennessy VS, Pool bar only) has nothing here.
     expect(body.categories.map((c) => c.name)).toEqual(['Mains', 'Soups', 'Grills', 'Drinks'])
     const lager = body.categories[3]?.items.find((i) => i.name === 'Star lager')
-    expect(lager).toEqual({ name: 'Star lager', price: '4000.00', priceText: '₦4,000', groups: [] })
+    expect(lager).toEqual({
+      name: 'Star lager',
+      price: '4000.00',
+      priceText: '₦4,000',
+      groups: [],
+      photo: null,
+    })
     const tilapia = body.categories[0]?.items.find((i) => i.name === 'Grilled tilapia')
     expect(tilapia?.groups).toEqual([
       {

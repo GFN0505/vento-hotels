@@ -92,10 +92,11 @@ Calabash restaurant's menu is on (turned on by Femi through the service, so audi
 ## As built
 - Print QR is its own full-screen page (`/qr-cards`, like `/pos`), so the browser prints the cards and nothing else; its print stylesheet loads with it, keeping the app's first-page CSS within budget.
 - Per-table cards carry the outlet's one link (no `?t=`): a guessable table hint now would be untrustworthy later. Ordering from the table (guest app, Stage 4) will give each table its own link and the cards get reprinted then.
+- Since brick 2c ([stage-3-menu-photos.md](stage-3-menu-photos.md)) an item can carry a photo (`photo` in `guestMenuSchema`, its address or null), drawn as an 80px square beside the dish, lazy-loaded; a dish without one is drawn as before.
 - The guest's page uses the phone's light or dark setting (there's no account menu to choose), and system fonts so nothing waits on a download.
 
 ## Out of scope
-Ordering, calling the waiter or paying from the phone (guest app, Stage 4); photos, descriptions and allergens (not in brick 1's menu); languages; time-of-day menus; analytics of scans; a custom domain or short link.
+Ordering, calling the waiter or paying from the phone (guest app, Stage 4); descriptions and allergens (not in brick 1's menu); photos came later with brick 2c ([stage-3-menu-photos.md](stage-3-menu-photos.md)); languages; time-of-day menus; analytics of scans; a custom domain or short link.
 
 ## Open questions
 None.

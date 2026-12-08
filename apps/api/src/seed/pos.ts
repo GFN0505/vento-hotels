@@ -21,7 +21,7 @@ import type { Access } from '../tenancy/access.ts'
 const guestMenuTryIt = (slug: string | null) =>
   slug
     ? [
-        `Menu on guests' phones: open http://localhost:5180/m/${slug} on your phone or in a private window (no sign-in): Calabash restaurant's menu with all-in prices and Grilled tilapia's options. As Femi Adeyemi (password), switch Asun's Available off in Restaurant & bar › Menu and it leaves the guest menu within a minute. Outlets and tables › Menu on guests' phones: turn the Pool bar's on, Copy link, Print QR (one card per table), and New link for Calabash (the old link stops working)`,
+        `Menu on guests' phones: open http://localhost:5180/m/${slug} on your phone or in a private window (no sign-in): Calabash restaurant's menu with all-in prices, Grilled tilapia's options, and photos of Grilled tilapia, Jollof rice with chicken and Goat meat pepper soup. As Femi, open Suya platter in Restaurant & bar › Menu and Add photo: it shows on the guest menu within a minute, never on the tablets. As Femi Adeyemi (password), switch Asun's Available off in Restaurant & bar › Menu and it leaves the guest menu within a minute. Outlets and tables › Menu on guests' phones: turn the Pool bar's on, Copy link, Print QR (one card per table), and New link for Calabash (the old link stops working)`,
       ]
     : []
 

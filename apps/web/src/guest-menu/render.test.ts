@@ -13,6 +13,7 @@ const menu: GuestMenu = {
       items: [
         {
           name: 'Grilled tilapia',
+          photo: '/api/guest-menu/photos/AbCdEfGhIjKlMnOp.jpg',
           price: '24000.00',
           priceText: '₦24,000',
           groups: [
@@ -32,7 +33,7 @@ const menu: GuestMenu = {
     },
     {
       name: 'Drinks',
-      items: [{ name: 'Chapman', price: '6000.00', priceText: '₦6,000', groups: [] }],
+      items: [{ name: 'Chapman', price: '6000.00', priceText: '₦6,000', groups: [], photo: null }],
     },
   ],
 }
@@ -59,9 +60,17 @@ describe('the guest menu page', () => {
 
   it('escapes everything the hotel typed', () => {
     const html = renderMenu({ ...menu, outlet: '<img src=x onerror=alert(1)>', hotel: 'A & "B"' })
-    expect(html).not.toContain('<img')
+    expect(html).not.toContain('<img src=x')
     expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;')
     expect(html).toContain('A &amp; &quot;B&quot;')
+  })
+
+  it("shows a dish's photo lazily beside it, and nothing for a dish without one", () => {
+    const html = renderMenu(menu)
+    expect(html).toContain(
+      '<img src="/api/guest-menu/photos/AbCdEfGhIjKlMnOp.jpg" alt="" width="80" height="80" loading="lazy"',
+    )
+    expect(html.match(/<img /g)).toHaveLength(1)
   })
 
   it('has no jump links for one category, and a note for an empty menu', () => {

@@ -226,7 +226,13 @@ export function archiveCategory(db: Writer, access: Access, input: ArchiveInput)
   })
 }
 
-async function lockItem(tx: Tx, access: Access, hotel: BookingHotel, id: string, archived = false) {
+export async function lockItem(
+  tx: Tx,
+  access: Access,
+  hotel: BookingHotel,
+  id: string,
+  archived = false,
+) {
   const [row] = await tx
     .select()
     .from(posItems)
@@ -243,7 +249,7 @@ async function lockItem(tx: Tx, access: Access, hotel: BookingHotel, id: string,
   return row
 }
 
-async function viewOf(tx: Tx, id: string): Promise<MenuItem> {
+export async function viewOf(tx: Tx, id: string): Promise<MenuItem> {
   const [row] = await tx.select().from(posItems).where(eq(posItems.id, id))
   if (!row) throw notFound('item')
   const [view] = await itemViews(tx, [row])

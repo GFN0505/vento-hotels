@@ -19,12 +19,14 @@ import {
   posHotelInputSchema,
   posMenuSchema,
   posSetupSchema,
+  removeItemPhotoInputSchema,
   saveCategoryInputSchema,
   saveItemInputSchema,
   saveOutletInputSchema,
   saveStationInputSchema,
   saveTableInputSchema,
   setAvailableInputSchema,
+  setItemPhotoInputSchema,
   stationSchema,
   tableSchema,
   tablesInputSchema,
@@ -77,6 +79,10 @@ export const posContract = {
     setAvailable: oc.input(setAvailableInputSchema).output(menuItemSchema),
     archiveItem: oc.input(archiveInputSchema).output(archived),
     restoreItem: oc.input(archiveInputSchema).output(menuItemSchema),
+    // An item's photo for the guests' menu (brick 2c, spec: docs/specs/stage-3-menu-photos.md):
+    // pos.setup, a personal sign-in and a connection.
+    setItemPhoto: oc.input(setItemPhotoInputSchema).output(menuItemSchema),
+    removeItemPhoto: oc.input(removeItemPhotoInputSchema).output(menuItemSchema),
     // Menu on guests' phones (brick 2b, spec: docs/specs/stage-3-qr-menu.md): pos.setup, a personal
     // sign-in and a connection. The guest's page itself reads GET /api/guest-menu/:slug (no session).
     setGuestMenu: oc.input(setGuestMenuInputSchema).output(outletSchema),

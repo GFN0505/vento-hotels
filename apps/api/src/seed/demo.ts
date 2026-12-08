@@ -45,6 +45,7 @@ import { seedLogo } from './logo.ts'
 import { seedLostAndFound } from './lost-and-found.ts'
 import { seedMaintenance } from './maintenance.ts'
 import { seedMatching } from './matching.ts'
+import { seedMenuPhotos, writeMenuPhotos } from './menu-photos.ts'
 import { seedMinibar } from './minibar.ts'
 import { seedLastNight } from './night-audit.ts'
 import { seedOpenBill } from './open-bill.ts'
@@ -673,6 +674,13 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       vi: hotelIds.vi,
       femi: await accessFor(tx, booking, who('femi')),
     })
+    // Three Calabash dishes with a photo on the guests' menu (stage-3-menu-photos.md).
+    const menuFiles = await seedMenuPhotos(tx, {
+      organizationId,
+      vi: hotelIds.vi,
+      actor: await accessFor(tx, booking, who('femi')),
+      withPhotos: Boolean(options.storage),
+    })
     // KDS-VI-01 at the pass, and three Calabash tables already sent to it (stage-3-kitchen-display.md).
     const onKitchen = await seedKitchen(tx, {
       organizationId,
@@ -748,11 +756,13 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       businessDate,
       files,
       siteFiles: onSite.files,
+      menuFiles,
     }
   })
   // After the group is saved: storage is outside the database, so it's never written mid-transaction.
   await writeIdPhotos(options.privateStorage, result.files)
   await writeSitePhotos(options.storage, result.siteFiles)
+  await writeMenuPhotos(options.storage, result.menuFiles)
   if (options.storage) {
     await seedLogo(db, options.storage, {
       organizationId: result.organizationId,

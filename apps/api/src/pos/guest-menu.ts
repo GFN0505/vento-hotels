@@ -8,6 +8,7 @@ import {
   GUEST_MENU_SLUG,
   type GuestMenu,
   type ModifierRule,
+  menuPhotoPath,
   type NewGuestMenuLinkInput,
   newGuestMenuLinkInputSchema,
   type Outlet,
@@ -139,6 +140,7 @@ export async function readGuestMenu(
     .select({
       id: posItems.id,
       name: posItems.name,
+      photo: posItems.photo,
       price: posItemPrices.price,
       category: posCategories.name,
     })
@@ -171,6 +173,7 @@ export async function readGuestMenu(
       price: row.price,
       priceText: formatNaira(row.price),
       groups: groups.get(row.id) ?? [],
+      photo: row.photo ? menuPhotoPath(row.photo) : null,
     })
   }
   return {

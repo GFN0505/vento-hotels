@@ -9,6 +9,9 @@ Guests scan a QR card on the table and read your menu on their own phone, with n
 
 When you switch a dish off in **Menu** (86'd), it leaves guests' phones within a minute. Price changes show the same way.
 
+## Add a photo of a dish
+Go to **Restaurant & bar** › **Menu**, click the dish's name, and under **Photo** click **Add photo** and pick a photo from your phone or computer. It's made smaller on your device and saved at once, and guests see it beside the dish within a minute. Use **Change** to pick another or **Remove** to take it off. Photos show only on guests' phones, never on the restaurant tablets. Add a photo after you've saved a new dish.
+
 If an outlet's prices don't include taxes and service charge, the menu says so at the top.
 
 ## Turn it off

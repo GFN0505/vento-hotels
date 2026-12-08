@@ -10,7 +10,7 @@ import { registrationCardResponse } from './documents/service.ts'
 import { paystackWebhook } from './integrations/paystack/webhook.ts'
 import { reportError } from './observability/errors.ts'
 import { requestLog } from './observability/request-log.ts'
-import { guestMenuResponse } from './pos/guest-menu-http.ts'
+import { guestMenuPhotoResponse, guestMenuResponse } from './pos/guest-menu-http.ts'
 import { type AppDeps, router } from './router.ts'
 
 export function createApp(deps: AppDeps) {
@@ -57,6 +57,10 @@ export function createApp(deps: AppDeps) {
   )
 
   // The menu on guests' phones (Stage 3 brick 2b): no session, the link's slug is the only key.
+  // Its dishes' photos (brick 2c): the random name is the only key.
+  app.get('/api/guest-menu/photos/:name', (c) =>
+    guestMenuPhotoResponse(deps, c.req.param('name'), c.req.raw.headers),
+  )
   app.get('/api/guest-menu/:slug', (c) =>
     guestMenuResponse(deps, c.req.param('slug'), c.req.raw.headers),
   )
@@ -86,6 +90,8 @@ export function createApp(deps: AppDeps) {
     // The booking site's photos (Stage 4 brick 1), resized in the browser first.
     '/rpc/bookingSite/setPhoto',
   ])
+  // A menu item's photo for the guests' menu (brick 2c): 1 MB, so about 1.4 MB as base64.
+  const MENU_PHOTO = '/rpc/pos/setItemPhoto'
   for (const path of UPLOADS) {
     app.use(
       path,
@@ -95,8 +101,15 @@ export function createApp(deps: AppDeps) {
       }),
     )
   }
+  app.use(
+    MENU_PHOTO,
+    bodyLimit({
+      maxSize: 1536 * 1024,
+      onError: (c) => c.json({ message: 'Photos can be up to 1 MB.' }, 413),
+    }),
+  )
   app.use('/rpc/*', async (c, next) => {
-    if (UPLOADS.has(c.req.path)) return next()
+    if (UPLOADS.has(c.req.path) || c.req.path === MENU_PHOTO) return next()
     return bodyLimit({
       maxSize: 1024 * 1024,
       onError: (ctx) => ctx.json({ message: 'That request is too large' }, 413),
