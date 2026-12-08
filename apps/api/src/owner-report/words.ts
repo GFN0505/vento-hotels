@@ -333,6 +333,19 @@ export function describe(type: ExceptionType, row: EventRow): Out {
         ),
         amount: str(a.total),
       }
+    // Stage 3 brick 8: "Calabash · Check 42 · closes 23:00, closed 23:40".
+    case 'pos_bill_open_past_closing':
+      return {
+        ...base,
+        title: join(
+          str(a.outlet),
+          str(a.number) && `Check ${a.number}`,
+          str(a.closesAt) && `closes ${a.closesAt}`,
+          row.actorName &&
+            `${a.how === 'paid' ? 'paid' : 'posted to room'} by ${row.actorName.split(/\s+/)[0]}`,
+        ),
+        amount: null,
+      }
     case 'line_set_aside': {
       const line = obj(a.line)
       return {

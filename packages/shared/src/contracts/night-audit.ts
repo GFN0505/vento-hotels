@@ -65,6 +65,8 @@ export const CHECK_KINDS = [
   'taxes_in_force',
   // Stage 2 brick 8 (⚑ 9): open room discrepancies hold Run until a GM resolves them on Leakage.
   'room_discrepancies',
+  // Stage 3 brick 8: a POS bill still open or billed holds Run (no carry-over).
+  'open_bills',
 ] as const
 export type CheckKind = (typeof CHECK_KINDS)[number]
 

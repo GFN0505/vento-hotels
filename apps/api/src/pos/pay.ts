@@ -36,6 +36,7 @@ import type { Access } from '../tenancy/access.ts'
 import { happenedAt, holdCheck } from './checks.ts'
 import { checkClosed, idReused, notBilled, overpaid, requirePay } from './context.ts'
 import { checkView } from './floor.ts'
+import { noteIfPastClosing } from './past-closing.ts'
 
 const ZERO_UUID = '00000000-0000-0000-0000-000000000000'
 
@@ -184,6 +185,7 @@ export async function pay(db: MoneyDb, access: Access, input: PayInput): Promise
         .update(posChecks)
         .set({ status: 'paid', paidAt: at })
         .where(eq(posChecks.id, check.id))
+      await noteIfPastClosing(tx, access, hotel, check, at, 'paid')
     }
     await recordAuditMany(tx, access, events)
     return checkView(tx, scope, check.id)

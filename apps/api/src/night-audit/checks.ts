@@ -12,11 +12,12 @@ import {
   openDiscrepanciesWords,
   toAmount,
 } from '@vento/shared'
-import { and, asc, eq, inArray, isNull, lte, or, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm'
 import { approvals } from '../db/schema/approvals.ts'
 import { cashDrawers, cashierShifts } from '../db/schema/cash.ts'
 import { folioPostings, folios } from '../db/schema/folios.ts'
 import { paymentRequests } from '../db/schema/paystack.ts'
+import { posCheckLines, posChecks, posOutlets, posTables } from '../db/schema/pos.ts'
 import { guests, reservations, stayNights, stays } from '../db/schema/reservations.ts'
 import { rooms, roomTypes } from '../db/schema/rooms.ts'
 import { rulesInForceFor, taxSetupFor } from '../finance/taxes.ts'
@@ -226,6 +227,40 @@ export async function arrivalsDue(
   return out
 }
 
+// Stage 3 brick 8: bills still open or billed at the hotel (paid, merged and posted to room are
+// closed). A check with nothing on it is not a bill: it has nothing to pay or post.
+export async function billsOpen(db: Reader, access: Access, hotel: BookingHotel) {
+  // Lines at ₦0.00 (comped) owe nothing and can't be paid or posted, so a check of only those isn't a bill.
+  const live = and(
+    eq(posCheckLines.checkId, posChecks.id),
+    ne(posCheckLines.status, 'voided'),
+    sql`${posCheckLines.lineTotal} > 0`,
+  )
+  return db
+    .select({
+      checkId: posChecks.id,
+      number: posChecks.number,
+      outletName: posOutlets.name,
+      tableName: posTables.name,
+      serverName: posChecks.serverName,
+      openedAt: posChecks.openedAt,
+      total: sql<string>`coalesce((select sum(${posCheckLines.lineTotal}) from ${posCheckLines}
+        where ${live}), 0)::numeric(14,2)::text`,
+    })
+    .from(posChecks)
+    .innerJoin(posOutlets, eq(posOutlets.id, posChecks.outletId))
+    .innerJoin(posTables, eq(posTables.id, posChecks.tableId))
+    .where(
+      and(
+        eq(posChecks.organizationId, access.organizationId),
+        eq(posChecks.propertyId, hotel.id),
+        inArray(posChecks.status, ['open', 'billed']),
+        sql`exists (select 1 from ${posCheckLines} where ${live})`,
+      ),
+    )
+    .orderBy(asc(posChecks.openedAt))
+}
+
 async function approvalsWaiting(db: Reader, access: Access, hotel: BookingHotel) {
   const [row] = await db
     .select({ n: sql<number>`count(*)::int` })
@@ -294,7 +329,7 @@ export async function gatherChecks(
   hotel: BookingHotel,
   options: { firstAudit: boolean; now?: Date | undefined },
 ) {
-  const [departures, shifts, arrivals, approvalCount, paystack, taxes, discrepancies] =
+  const [departures, shifts, arrivals, approvalCount, paystack, taxes, discrepancies, bills] =
     await Promise.all([
       departuresDue(db, access, hotel),
       shiftsOpen(db, access, hotel),
@@ -303,6 +338,7 @@ export async function gatherChecks(
       paystackWaiting(db, access, hotel),
       taxCheck(db, access, hotel, options.firstAudit),
       openAt(db, { organizationId: access.organizationId, propertyId: hotel.id }),
+      billsOpen(db, access, hotel),
     ])
   const D = shortDate(hotel.businessDate)
   const others = shifts.filter((s) => s.memberId !== access.memberId)
@@ -339,6 +375,26 @@ export async function gatherChecks(
       step: 1,
       title: openDiscrepanciesWords(discrepancies.length),
       detail: discrepancies.map((row) => wordsOf(row.d)).join('; '),
+    })
+  }
+  if (bills.length) {
+    const clock = new Intl.DateTimeFormat('en-GB', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+      timeZone: hotel.timeZone,
+    })
+    checks.push({
+      kind: 'open_bills',
+      tone: 'block',
+      step: 1,
+      title: `${plural(bills.length, 'POS bill')} still open`,
+      detail: bills
+        .map(
+          (b) =>
+            `${b.outletName} · ${b.tableName} · ${naira(b.total)} · open since ${clock.format(b.openedAt)} · ${b.serverName.split(/\s+/)[0]}`,
+        )
+        .join('; '),
     })
   }
   if (taxes.blocks) {

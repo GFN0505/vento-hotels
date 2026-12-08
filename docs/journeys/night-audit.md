@@ -37,7 +37,7 @@ Calendar date is **Thu 26 Nov 2026**, 00:30. Business date is still **Wed 25 Nov
    - *Behind the scenes:* `stay.checked_out` at 00:44 against business date 25 Nov; no room charge for 25 Nov is posted to that stay. The row turns emerald.
 
 6. **Open POS bill at the Pool bar (from stage 3).**
-   - *Does:* sees "Pool bar · Table 2 · ₦31,200.00 · open since 23:15 · Femi". Femi is covering the bar's last orders. Ibrahim has no POS permissions, so he calls him. Femi asks the guest to sign and posts the bill to room 401 (in house, name checked).
+   - *Does:* sees "Pool bar · Table 2 · ₦31,200.00 · open since 23:15 · Femi". The check row reads "1 POS bill still open" (rose, blocks Run), with "Ask the server or the F&B manager to close it." Femi is covering the bar's last orders. Ibrahim has no POS permissions, so he calls him. Femi asks the guest to sign and posts the bill to room 401 (in house, name checked).
    - *Sees:* the check refreshes to green on its own within seconds.
    - *Behind the scenes:* check status `posted_to_room`; charge lands on the room 401 guest folio with tax lines on business date 25 Nov. Audit event `pos_check.posted_to_room` (Femi, bar tablet, Pool bar).
 

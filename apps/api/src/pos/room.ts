@@ -39,6 +39,7 @@ import {
   roomFolioClosed,
 } from './context.ts'
 import { checkView } from './floor.ts'
+import { noteIfPastClosing } from './past-closing.ts'
 
 type Db = Pick<Database, 'transaction' | 'select'>
 
@@ -148,6 +149,7 @@ export async function postToRoom(
         postedGuestName: guestName,
       })
       .where(eq(posChecks.id, check.id))
+    await noteIfPastClosing(tx, access, hotel, check, at, 'posted_to_room')
     await remember(tx, scope, check.id, ask.idempotencyKey, 'post')
     await recordAudit(tx, access, {
       action: 'pos_check.posted_to_room',

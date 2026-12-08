@@ -46,6 +46,7 @@ import { seedMaintenance } from './maintenance.ts'
 import { seedMatching } from './matching.ts'
 import { seedMinibar } from './minibar.ts'
 import { seedLastNight } from './night-audit.ts'
+import { seedOpenBill } from './open-bill.ts'
 import { seedPaystack } from './paystack.ts'
 import { seedPos } from './pos.ts'
 import { seedPowerLog } from './power-log.ts'
@@ -685,6 +686,13 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       femi: await accessFor(tx, booking, who('femi')),
     })
 
+    // Tonight's open Pool bar bill for night audit's checks (stage-3-night-audit-open-bills.md).
+    const onOpenBill = await seedOpenBill(tx, {
+      vi: hotelIds.vi,
+      businessDate,
+      femi: await accessFor(tx, booking, who('femi')),
+    })
+
     return {
       status: 'seeded' as const,
       organizationId,
@@ -711,6 +719,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onPos,
         ...onKitchen,
         ...onVoids,
+        ...onOpenBill,
       ],
       businessDate,
       files,
