@@ -1,7 +1,8 @@
 // Outlets, tables and menus in the demo (Stage 3 brick 1, stage-3-plan.md "Demo-world items",
 // stage-3-outlets-and-menus.md "Seed"): Kora Victoria Island's Calabash restaurant (closes 23:00,
 // 16 tables: main hall 1–10, terrace 11–14, private room 15–16) and Pool bar (closes at midnight,
-// tables 1–8 and Bar 1–4); stations KITCHEN-1, GRILL-1 and BAR-2; and the waiter walkthrough's
+// tables 1–8 and Bar 1–4) and Room service (brick 6b: no tables, closes 23:30, a few dishes and
+// drinks at their own prices); stations KITCHEN-1, GRILL-1 and BAR-2; and the waiter walkthrough's
 // menu at all-in prices (plan ⚑ 1), set up by Femi Adeyemi through the real services so each is
 // audited. Star lager is ₦4,000 at Calabash and ₦3,500 at the Pool bar. Calabash's menu is on guests'
 // phones at a random link (brick 2b). A hotel that already has outlets is left as it is.
@@ -27,6 +28,7 @@ const guestMenuTryIt = (slug: string | null) =>
 export const POS_TRY_IT = [
   "Menu: as Femi Adeyemi (password), Restaurant & bar › Menu lists Calabash and Pool bar prices, all-in: Star lager ₦4,000 at Calabash and ₦3,500 at the Pool bar, Hennessy VS at the Pool bar only. Open Grilled tilapia: its Side (Fried plantain +₦3,000) and Preparation (Extra pepper, No onions) groups. Switch Asun's Available off (it shows under 86'd) and Bring back; every change is in the audit log",
   "Take orders: register this browser as a Restaurant & bar tablet at Kora Victoria Island (as Adaeze, Settings › Devices; the seed's POS-VI-03, POS-VI-04 at Calabash and POS-VI-05 at the Pool bar are on the list), then, signed in as Femi Adeyemi (password) on it, open Restaurant & bar and choose Calabash restaurant as its outlet. Lock it and sign in as Emeka Nwosu (PIN 1586): tap table 4, 3 covers, add Jollof rice with chicken ×2, Suya platter, Goat meat pepper soup, Star lager ×3 and Asun (₦74,000), then Send. Table 12: Grilled tilapia with Fried plantain is ₦27,000. Go offline (DevTools › Network) and keep ordering: it syncs when you're back. Without a tablet, Emeka can sign in with his password and pick the outlet",
+  'Room service: on the same tablet (Emeka, PIN 1586), Switch outlet › Room service lists the open room-service orders instead of tables. New order, type room 308 (it reads Room 308 · Ms Ebere Nnamdi · in house; a room with no guest, e.g. 305, is refused), add Goat meat pepper soup (₦12,000 here, ₦11,000 at Calabash) and a Chapman, Send: the kitchen ticket reads Room service · Room 308. Bill, then Post to room: room 308 is already filled in',
   "Outlets and tables: as Femi Adeyemi (password), Restaurant & bar › Outlets and tables shows Calabash (closes 23:00) with its 16 tables in Main hall, Terrace and Private room, the Pool bar (closes at midnight) with its pool deck tables and Bar 1–4, and the stations KITCHEN-1, GRILL-1 and BAR-2. Add a table, or change one's seats",
 ]
 
@@ -68,6 +70,8 @@ type Item = {
   taxCategory: MenuTaxCategory
   calabash?: string
   pool?: string
+  // Room service's own price (brick 6b), a little above the restaurant's.
+  room?: string
   groups?: Group[]
 }
 
@@ -97,6 +101,7 @@ const ITEMS: Item[] = [
     station: 'KITCHEN-1',
     taxCategory: 'food',
     calabash: '14000',
+    room: '15000',
   },
   {
     name: 'Goat meat pepper soup',
@@ -104,6 +109,7 @@ const ITEMS: Item[] = [
     station: 'KITCHEN-1',
     taxCategory: 'food',
     calabash: '11000',
+    room: '12000',
   },
   {
     name: 'Suya platter',
@@ -127,6 +133,7 @@ const ITEMS: Item[] = [
     taxCategory: 'beverage',
     calabash: '6000',
     pool: '6000',
+    room: '6500',
   },
   {
     name: 'Star lager',
@@ -135,6 +142,7 @@ const ITEMS: Item[] = [
     taxCategory: 'beverage',
     calabash: '4000',
     pool: '3500',
+    room: '4500',
   },
   {
     name: 'Hennessy VS',
@@ -187,6 +195,13 @@ export async function seedPos(
     kind: 'bar',
     closesAt: '00:00',
   })
+  // Phone orders from the rooms (brick 6b): no tables, the kitchen's last order at 23:30.
+  const roomService = await saveOutlet(tx, by, {
+    propertyId,
+    name: 'Room service',
+    kind: 'room_service',
+    closesAt: '23:30',
+  })
   for (const [outletId, tables] of [
     [calabash.id, CALABASH_TABLES],
     [pool.id, POOL_TABLES],
@@ -195,13 +210,25 @@ export async function seedPos(
   }
   const stations: Record<Station, string> = {
     'KITCHEN-1': (
-      await saveStation(tx, by, { propertyId, name: 'KITCHEN-1', outletIds: [calabash.id] })
+      await saveStation(tx, by, {
+        propertyId,
+        name: 'KITCHEN-1',
+        outletIds: [calabash.id, roomService.id],
+      })
     ).id,
     'GRILL-1': (
-      await saveStation(tx, by, { propertyId, name: 'GRILL-1', outletIds: [calabash.id, pool.id] })
+      await saveStation(tx, by, {
+        propertyId,
+        name: 'GRILL-1',
+        outletIds: [calabash.id, pool.id, roomService.id],
+      })
     ).id,
     'BAR-2': (
-      await saveStation(tx, by, { propertyId, name: 'BAR-2', outletIds: [calabash.id, pool.id] })
+      await saveStation(tx, by, {
+        propertyId,
+        name: 'BAR-2',
+        outletIds: [calabash.id, pool.id, roomService.id],
+      })
     ).id,
   }
   const categories = {} as Record<Category, string>
@@ -217,6 +244,7 @@ export async function seedPos(
       prices: [
         ...(item.calabash ? [{ outletId: calabash.id, price: item.calabash }] : []),
         ...(item.pool ? [{ outletId: pool.id, price: item.pool }] : []),
+        ...(item.room ? [{ outletId: roomService.id, price: item.room }] : []),
       ],
       groups: item.groups ?? [],
     })

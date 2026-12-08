@@ -6,6 +6,8 @@ import {
   type CompReason,
   checkTotal,
   maskReference,
+  OUTLET_KINDS,
+  type OutletKind,
   type PosCheck,
   type PosCheckLine,
   type PosFloor,
@@ -24,6 +26,9 @@ import { checkNotFound, notFound, requireOrder, type Scope } from './context.ts'
 import { tablesOf } from './read.ts'
 
 type CheckRow = typeof posChecks.$inferSelect
+
+const outletKind = (kind: string): OutletKind =>
+  (OUTLET_KINDS as readonly string[]).includes(kind) ? (kind as OutletKind) : 'restaurant'
 
 // The checks with their live lines and each line's options, in the order they were taken.
 export async function checkViews(db: Reader, rows: readonly CheckRow[]): Promise<PosCheck[]> {
@@ -118,6 +123,15 @@ export async function checkViews(db: Reader, rows: readonly CheckRow[]): Promise
       number: row.number,
       outletId: row.outletId,
       tableId: row.tableId,
+      room:
+        row.roomId && row.roomStayId && row.roomNumber && row.roomGuestName
+          ? {
+              roomId: row.roomId,
+              stayId: row.roomStayId,
+              number: row.roomNumber,
+              guestName: row.roomGuestName,
+            }
+          : null,
       covers: row.covers,
       serverMemberId: row.serverMemberId,
       serverName: row.serverName,
@@ -208,7 +222,12 @@ export async function getFloor(
       .orderBy(desc(posChecks.openedAt), desc(posChecks.id)),
   ])
   return {
-    outlet: { id: outlet.id, name: outlet.name, pricesIncludeTaxes: outlet.pricesIncludeTaxes },
+    outlet: {
+      id: outlet.id,
+      name: outlet.name,
+      kind: outletKind(outlet.kind),
+      pricesIncludeTaxes: outlet.pricesIncludeTaxes,
+    },
     tables: tables.get(outlet.id) ?? [],
     checks: await checkViews(db, rows),
   }

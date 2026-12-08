@@ -14,7 +14,8 @@ import {
 } from '@vento/shared'
 import { esc, printHtml } from '@/components/kitchen/ticket-print'
 
-type Where = { outlet: string; table: string; timeZone: string }
+// place: "Table 12", or "Room 502" for a room-service order (brick 6b).
+type Where = { outlet: string; place: string; timeZone: string }
 
 const when = (iso: string, timeZone: string) =>
   new Intl.DateTimeFormat('en-GB', {
@@ -75,7 +76,7 @@ function body(check: PosCheck, where: Where, kind: Kind, room?: Room): string {
       ? `<hr><div class="r b"><span>Charge to room ${esc(room.roomNumber)}</span></div><div>${esc(room.guestName)}</div><div class="sig"><span>Guest signature</span></div>`
       : ''
   return `<section><div class="c"><strong>${esc(where.outlet)}</strong><span>${esc(title)}</span></div>
-<div class="r s"><span>Table ${esc(where.table)} · ${check.covers} ${check.covers === 1 ? 'cover' : 'covers'}</span><span>${when(check.billedAt ?? check.openedAt, where.timeZone)}</span></div>
+<div class="r s"><span>${esc(where.place)}${check.room ? '' : ` · ${check.covers} ${check.covers === 1 ? 'cover' : 'covers'}`}</span><span>${when(check.billedAt ?? check.openedAt, where.timeZone)}</span></div>
 <div class="r s"><span>${esc(check.serverName)}</span><span>${clockOf(check.openedAt, where.timeZone)}</span></div><hr>${lines}<hr>${taxes}
 <div class="r b"><span>Total</span><span>${totalWords(check.total)}</span></div><div class="s">${INCLUDES_WORDS}</div>${paid}${charge}</section>`
 }

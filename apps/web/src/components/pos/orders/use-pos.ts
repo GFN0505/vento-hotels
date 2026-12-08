@@ -77,8 +77,29 @@ export function usePosCommands(where: Where) {
       },
       [put, propertyId, outletId, serverName],
     ),
+    // Room service (brick 6b): an order for the room the tablet's in-house list names.
+    openRoom: useCallback(
+      async (room: PosInHouseRoom) => {
+        const id = newId()
+        await put({
+          kind: 'pos.check.open',
+          input: {
+            ...stamp(propertyId),
+            id,
+            outletId,
+            room: { roomId: room.roomId, stayId: room.stayId },
+            covers: 1,
+          },
+          serverName,
+          room: { number: room.roomNumber, guestName: room.guestName },
+          label: `Room ${room.roomNumber} · new order`,
+        })
+        return id
+      },
+      [put, propertyId, outletId, serverName],
+    ),
     add: useCallback(
-      (check: PosCheck, tableName: string, line: PosCheckLine) =>
+      (check: PosCheck, place: string, line: PosCheckLine) =>
         put({
           kind: 'pos.check.addLines',
           input: {
@@ -96,27 +117,27 @@ export function usePosCommands(where: Where) {
             ],
           },
           preview: [line],
-          label: `Table ${tableName} · ${line.quantity} × ${line.name}`,
+          label: `${place} · ${line.quantity} × ${line.name}`,
         }),
       [put, propertyId],
     ),
     setCovers: useCallback(
-      (check: PosCheck, tableName: string, covers: number) =>
+      (check: PosCheck, place: string, covers: number) =>
         put({
           kind: 'pos.check.setCovers',
           input: { ...stamp(propertyId), checkId: check.id, covers },
-          label: `Table ${tableName} · ${covers} ${covers === 1 ? 'cover' : 'covers'}`,
+          label: `${place} · ${covers} ${covers === 1 ? 'cover' : 'covers'}`,
         }),
       [put, propertyId],
     ),
     // Returns the Send's key: an offline print names it (`print.ticket`, Stage 3 brick 3).
     send: useCallback(
-      async (check: PosCheck, tableName: string, lines: number) => {
+      async (check: PosCheck, place: string, lines: number) => {
         const input = { ...stamp(propertyId), checkId: check.id }
         await put({
           kind: 'pos.check.send',
           input,
-          label: `Table ${tableName} · ${sendWords(lines)}`,
+          label: `${place} · ${sendWords(lines)}`,
         })
         return input.idempotencyKey
       },
@@ -124,12 +145,12 @@ export function usePosCommands(where: Where) {
     ),
     // The tablet printed a Send's kitchen tickets itself, offline: queued after the Send.
     printed: useCallback(
-      async (check: PosCheck, tableName: string, sendKey: string) => {
+      async (check: PosCheck, place: string, sendKey: string) => {
         await enqueue({
           kind: 'print.ticket',
           input: { ...stamp(propertyId), checkId: check.id, sendKey },
           memberId,
-          label: `Table ${tableName} · kitchen ticket`,
+          label: `${place} · kitchen ticket`,
         })
         void flush()
       },
@@ -139,7 +160,7 @@ export function usePosCommands(where: Where) {
     voidSent: useCallback(
       async (
         check: PosCheck,
-        tableName: string,
+        place: string,
         line: PosCheckLine,
         reason: VoidSentReason,
         note: string | undefined,
@@ -157,7 +178,7 @@ export function usePosCommands(where: Where) {
         await put({
           kind: 'pos.check.voidSent',
           input,
-          label: `Table ${tableName} · ${line.name} voided after send`,
+          label: `${place} · ${line.name} voided after send`,
         })
         return input.idempotencyKey
       },
@@ -166,7 +187,7 @@ export function usePosCommands(where: Where) {
     comp: useCallback(
       (
         check: PosCheck,
-        tableName: string,
+        place: string,
         line: PosCheckLine,
         reason: CompReason,
         note: string | undefined,
@@ -184,45 +205,45 @@ export function usePosCommands(where: Where) {
             ...keyOf(approval),
           },
           compedBy: serverName,
-          label: `Table ${tableName} · ${line.name} comped`,
+          label: `${place} · ${line.name} comped`,
         }),
       [put, propertyId, serverName],
     ),
     // Brick 5. The first bill makes the check billed; every later one is a reprint ("copy 2").
     bill: useCallback(
-      (check: PosCheck, tableName: string) =>
+      (check: PosCheck, place: string) =>
         put({
           kind: 'pos.check.bill',
           input: { ...stamp(propertyId), checkId: check.id },
-          label: `Table ${tableName} · ${billTitle(check)}`,
+          label: `${place} · ${billTitle(check)}`,
         }),
       [put, propertyId],
     ),
     split: useCallback(
-      (check: PosCheck, tableName: string, parts: { id: string; lineIds: string[] }[]) =>
+      (check: PosCheck, place: string, parts: { id: string; lineIds: string[] }[]) =>
         put({
           kind: 'pos.check.split',
           input: { ...stamp(propertyId), checkId: check.id, parts },
-          label: `Table ${tableName} · split into ${parts.length + 1} checks`,
+          label: `${place} · split into ${parts.length + 1} checks`,
         }),
       [put, propertyId],
     ),
     merge: useCallback(
-      (check: PosCheck, tableName: string, from: PosCheck) =>
+      (check: PosCheck, place: string, from: PosCheck) =>
         put({
           kind: 'pos.check.merge',
           input: { ...stamp(propertyId), checkId: check.id, fromCheckId: from.id },
-          label: `Table ${tableName} · merged with check ${from.number || 'new'}`,
+          label: `${place} · merged with check ${from.number || 'new'}`,
         }),
       [put, propertyId],
     ),
     pay: useCallback(
-      (check: PosCheck, tableName: string, lines: PosPayLine[]) =>
+      (check: PosCheck, place: string, lines: PosPayLine[]) =>
         put({
           kind: 'pos.check.pay',
           input: { ...stamp(propertyId), checkId: check.id, lines },
           byName: serverName,
-          label: `Table ${tableName} · payment ${totalWords(
+          label: `${place} · payment ${totalWords(
             lines.reduce((sum, line) => sum.plus(line.amount), dec('0')).toFixed(2),
           )}`,
         }),
@@ -230,7 +251,7 @@ export function usePosCommands(where: Where) {
     ),
     // Brick 6: charge the billed check to an in-house guest's room (no guest PIN; the guest signs).
     postToRoom: useCallback(
-      (check: PosCheck, tableName: string, room: PosInHouseRoom) =>
+      (check: PosCheck, place: string, room: PosInHouseRoom) =>
         put({
           kind: 'pos.check.postToRoom',
           input: {
@@ -241,14 +262,14 @@ export function usePosCommands(where: Where) {
           },
           roomNumber: room.roomNumber,
           guestName: room.guestName,
-          label: `Table ${tableName} · to room ${room.roomNumber}`,
+          label: `${place} · to room ${room.roomNumber}`,
         }),
       [put, propertyId],
     ),
     remove: useCallback(
       (
         check: PosCheck,
-        tableName: string,
+        place: string,
         line: PosCheckLine,
         reason: VoidUnsentReason,
         note?: string,
@@ -262,7 +283,7 @@ export function usePosCommands(where: Where) {
             reason,
             ...(note ? { note } : {}),
           },
-          label: `Table ${tableName} · ${line.name} removed`,
+          label: `${place} · ${line.name} removed`,
         }),
       [put, propertyId],
     ),

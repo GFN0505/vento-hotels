@@ -10,12 +10,16 @@ import { amountSchema, dec } from './money.ts'
 import { pageQuerySchema, pageSchema } from './pagination.ts'
 import { formatNaira } from './rates.ts'
 
-export const OUTLET_KINDS = ['restaurant', 'bar'] as const
+// Room service (brick 6b, stage-3-room-service.md) has no tables: its orders are taken against a
+// room with a guest in house.
+export const OUTLET_KINDS = ['restaurant', 'bar', 'room_service'] as const
 export type OutletKind = (typeof OUTLET_KINDS)[number]
 export const OUTLET_KIND_LABELS: Record<OutletKind, string> = {
   restaurant: 'Restaurant',
   bar: 'Bar',
+  room_service: 'Room service',
 }
+export const takesTables = (kind: OutletKind) => kind !== 'room_service'
 
 // The tax categories a menu item can have (a subset of TAX_CATEGORIES): its taxes and department.
 export const MENU_TAX_CATEGORIES = ['food', 'beverage', 'exempt'] as const

@@ -13,6 +13,7 @@ import {
   type PosTable,
   PRICE_BASIS_LABELS,
   type Station,
+  takesTables,
 } from '@vento/shared'
 import { AlertTriangle, Pencil, Plus, Store } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
@@ -140,7 +141,8 @@ function HotelOutlets({ propertyId }: { propertyId: string }) {
           <span className="flex flex-col gap-1">
             <span className="font-semibold text-text">No outlets yet</span>
             <span>
-              Add each restaurant and bar, then its tables and the kitchen and bar stations.
+              Add each restaurant, bar and room service, then the tables and the kitchen and bar
+              stations.
             </span>
           </span>
         </EmptyState>
@@ -199,6 +201,14 @@ function HotelOutlets({ propertyId }: { propertyId: string }) {
 
 type Lock = { disabled: boolean; title: string | undefined }
 
+// "16 tables", or "orders by room" for room service (brick 6b).
+const tablesWords = (outlet: Outlet) =>
+  !takesTables(outlet.kind)
+    ? 'orders by room'
+    : outlet.tables === 1
+      ? '1 table'
+      : `${outlet.tables} tables`
+
 const cardHead = 'flex flex-wrap items-center gap-3 border-b border-border px-4 py-3.5'
 
 function TableMap({
@@ -212,8 +222,10 @@ function TableMap({
   lock: Lock
   onEdit: (outlet: Outlet, table: PosTable | undefined, area: string | undefined) => void
 }) {
-  const [outletId, setOutletId] = useState(setup.outlets[0]?.id ?? '')
-  const outlet = setup.outlets.find((o) => o.id === outletId) ?? setup.outlets[0]
+  // Room service (brick 6b) has no tables.
+  const seated = setup.outlets.filter((o) => takesTables(o.kind))
+  const [outletId, setOutletId] = useState(seated[0]?.id ?? '')
+  const outlet = seated.find((o) => o.id === outletId) ?? seated[0]
   const [chosenArea, setArea] = useState<string>()
   const area = chosenArea && outlet?.areas.includes(chosenArea) ? chosenArea : outlet?.areas[0]
   const tables = useQuery({
@@ -239,11 +251,11 @@ function TableMap({
         ) : null}
       </div>
       <div className="flex flex-wrap gap-4 border-b border-border px-4 py-3">
-        {setup.outlets.length > 1 ? (
+        {seated.length > 1 ? (
           <Segmented
             label="Outlet"
             value={outlet.id}
-            options={setup.outlets.map((o) => ({ value: o.id, label: o.name }))}
+            options={seated.map((o) => ({ value: o.id, label: o.name }))}
             onChange={(id) => {
               setOutletId(id)
               setArea(undefined)
@@ -330,7 +342,7 @@ function Outlets({
               <span className="font-medium">{outlet.name}</span>
               <span className="text-sm text-text-2">
                 {OUTLET_KIND_LABELS[outlet.kind]} · {closesWords(outlet.closesAt)} ·{' '}
-                {outlet.tables === 1 ? '1 table' : `${outlet.tables} tables`}
+                {tablesWords(outlet)}
               </span>
               <span className="text-sm text-text-3">{prices(outlet)}</span>
             </span>
@@ -372,7 +384,9 @@ function Outlets({
                   {outlet.closesAt === '00:00' ? 'Midnight' : outlet.closesAt}
                 </td>
                 <td className={TD}>{prices(outlet)}</td>
-                <td className={cn(TD, 'num text-right')}>{outlet.tables}</td>
+                <td className={cn(TD, 'num text-right')}>
+                  {takesTables(outlet.kind) ? outlet.tables : 'By room'}
+                </td>
                 <td className={cn(TD, 'pr-4 text-right')}>{edit(outlet)}</td>
               </tr>
             ))}

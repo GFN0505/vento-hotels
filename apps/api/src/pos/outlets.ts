@@ -23,6 +23,7 @@ import { recordAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { isUniqueViolation, violatedConstraint } from '../db/errors.ts'
 import {
+  posChecks,
   posItemPrices,
   posItems,
   posOutlets,
@@ -32,7 +33,16 @@ import {
 } from '../db/schema/pos.ts'
 import { type BookingHotel, holdBookingHotel, type Tx } from '../reservations/context.ts'
 import type { Access } from '../tenancy/access.ts'
-import { nameTaken, notFound, onlySoldAt, requireSetup, stillUsed, tooMany } from './context.ts'
+import {
+  kindLocked,
+  nameTaken,
+  noRoomTables,
+  notFound,
+  onlySoldAt,
+  requireSetup,
+  stillUsed,
+  tooMany,
+} from './context.ts'
 import { outletView, stationsOf, tablesOf, tableView } from './read.ts'
 
 type Writer = Pick<Database, 'transaction'>
@@ -123,6 +133,27 @@ export function saveOutlet(db: Writer, access: Access, input: SaveOutletInput): 
         }
         if (ask.id) {
           const before = await lockOutlet(tx, access, hotel, ask.id)
+          // Room service and the table outlets read their open orders differently (brick 6b).
+          const roomish = (kind: string) => kind === 'room_service'
+          if (roomish(before.kind) !== roomish(ask.kind)) {
+            const [open] = await tx
+              .select({ n: count() })
+              .from(posChecks)
+              .where(
+                and(
+                  eq(posChecks.outletId, before.id),
+                  inArray(posChecks.status, ['open', 'billed']),
+                ),
+              )
+            if ((open?.n ?? 0) > 0) throw kindLocked(before.name)
+          }
+          if (ask.kind === 'room_service' && before.kind !== 'room_service') {
+            const [tables] = await tx
+              .select({ n: count() })
+              .from(posTables)
+              .where(and(eq(posTables.outletId, before.id), isNull(posTables.archivedAt)))
+            if ((tables?.n ?? 0) > 0) throw noRoomTables(true)
+          }
           const [row] = await tx
             .update(posOutlets)
             .set(fields)
@@ -244,6 +275,7 @@ export function saveTable(db: Writer, access: Access, input: SaveTableInput): Pr
       db.transaction(async (tx) => {
         const hotel = await holdBookingHotel(tx, access, ask.propertyId)
         const outlet = await lockOutlet(tx, access, hotel, ask.outletId)
+        if (outlet.kind === 'room_service') throw noRoomTables()
         const fields = { area: ask.area, name: ask.name, seats: ask.seats, shape: ask.shape }
         const same = and(
           eq(posTables.outletId, outlet.id),

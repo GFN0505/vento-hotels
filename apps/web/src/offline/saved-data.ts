@@ -70,7 +70,8 @@ const KEPT = new Set([
   'pos.items',
   'pos.tables',
   // The table map with its open checks and the tablet's outlet (Stage 3 brick 2): table names,
-  // items, covers and staff names, no guest data. With the menu, they stay through a PIN lock, so
+  // items, covers and staff names; a room-service order adds its room and the guest's display name
+  // (brick 6b), as the in-house list below has, and no contact or ID data. With the menu, they stay through a PIN lock, so
   // the next waiter on the tablet sells through a power cut.
   'pos.floor',
   'pos.thisDevice',

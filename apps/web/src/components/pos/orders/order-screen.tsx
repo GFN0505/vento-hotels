@@ -3,7 +3,8 @@
 // price (86'd ones say Sold out). An item without options adds in one tap; one with options opens
 // its sheet. The check on the right: "New · not sent" lines first, then each Send's lines under its
 // time; a new line can be removed with a reason; Send sends every new line. On a phone, Menu and
-// Check are two views of the same screen.
+// Check are two views of the same screen. A room-service order (brick 6b) shows its room and guest
+// instead of the table, with no covers or seats: every line is Shared.
 import {
   type CompReason,
   clockOf,
@@ -13,6 +14,7 @@ import {
   type PosCheck,
   type PosCheckLine,
   type PosMenu,
+  placeWords,
   seatWords,
   sendWords,
   totalLabel,
@@ -59,14 +61,15 @@ type Props = {
 export function OrderScreen({ floor, check, menu, commands, propertyId, userName, onBack }: Props) {
   const outletId = floor.outlet.id
   const table = floor.tables.find((row) => row.id === check.tableId)
-  const tableName = table?.name ?? ''
+  const place = placeWords(check, floor.tables)
+  const room = check.room
   const items = useMemo(() => soldAt(menu.items, outletId), [menu.items, outletId])
   const categories = menu.categories.filter((category) =>
     items.some((item) => item.categoryId === category.id),
   )
   const [category, setCategory] = useState(categories[0]?.id)
   const [find, setFind] = useState('')
-  const [seat, setSeat] = useState<number | null>(1)
+  const [seat, setSeat] = useState<number | null>(room ? null : 1)
   const [choosing, setChoosing] = useState<SoldItem>()
   const [view, setView] = useState<'menu' | 'check'>('menu')
   // A Send with no connection: the tablet prints its tickets (Stage 3 brick 3).
@@ -86,7 +89,7 @@ export function OrderScreen({ floor, check, menu, commands, propertyId, userName
     setCovers(next)
     clearTimeout(pending.current)
     pending.current = setTimeout(() => {
-      if (next !== check.covers) void commands.setCovers(check, tableName, next)
+      if (next !== check.covers) void commands.setCovers(check, place, next)
     }, 700)
   }
   useEffect(() => () => clearTimeout(pending.current), [])
@@ -96,7 +99,7 @@ export function OrderScreen({ floor, check, menu, commands, propertyId, userName
   const addLine = async (line: PosCheckLine | undefined) => {
     if (!line) return
     // The check shows it at once; a toast would sit over Send.
-    await commands.add(check, tableName, line)
+    await commands.add(check, place, line)
   }
   const tap = (item: SoldItem) => {
     if (!item.available) return
@@ -124,24 +127,29 @@ export function OrderScreen({ floor, check, menu, commands, propertyId, userName
         <Button
           size="icon"
           className="size-12 lg:size-12"
-          aria-label="Back to tables"
+          aria-label={room ? 'Back to orders' : 'Back to tables'}
           onClick={onBack}
         >
           <ChevronLeft className="size-5" aria-hidden="true" />
         </Button>
         <div className="flex min-w-0 flex-col">
-          <h1 className="text-lg font-semibold">Table {tableName}</h1>
+          <h1 className="text-lg font-semibold">
+            {place}
+            {room ? <span className="font-normal text-text-2"> · {room.guestName}</span> : null}
+          </h1>
           <span className="num text-sm text-text-2">
             {check.number ? `Check ${check.number}` : 'Saved on this device'} · opened{' '}
             {clockOf(check.openedAt)} · {check.serverName.split(' ')[0]}'s check
           </span>
         </div>
-        <div className="flex items-center gap-2">
-          <span aria-hidden="true" className="text-sm text-text-2">
-            Covers
-          </span>
-          <CoversStepper label="Covers" value={covers} onChange={changeCovers} />
-        </div>
+        {room ? null : (
+          <div className="flex items-center gap-2">
+            <span aria-hidden="true" className="text-sm text-text-2">
+              Covers
+            </span>
+            <CoversStepper label="Covers" value={covers} onChange={changeCovers} />
+          </div>
+        )}
       </div>
       <fieldset className="flex border-b border-border bg-surface lg:hidden">
         <legend className="sr-only">Show</legend>
@@ -201,7 +209,7 @@ export function OrderScreen({ floor, check, menu, commands, propertyId, userName
               ))}
             </fieldset>
           )}
-          <fieldset className="flex flex-wrap items-center gap-2">
+          <fieldset className={cn('flex flex-wrap items-center gap-2', room && 'hidden')}>
             <legend className="float-left mr-1 text-sm text-text-2">Next items for</legend>
             {[null, ...Array.from({ length: covers }, (_, i) => i + 1)].map((value) => (
               <button
@@ -251,7 +259,7 @@ export function OrderScreen({ floor, check, menu, commands, propertyId, userName
           className={cn(view !== 'check' && 'max-lg:hidden')}
           floor={floor}
           check={check}
-          tableName={tableName}
+          place={place}
           commands={commands}
           propertyId={propertyId}
           userName={userName}
@@ -264,7 +272,8 @@ export function OrderScreen({ floor, check, menu, commands, propertyId, userName
                 menu.stations,
                 {
                   outlet: floor.outlet.name,
-                  table: tableName,
+                  table: room?.number ?? table?.name ?? '',
+                  room: room?.number ?? null,
                   covers: check.covers,
                   checkNumber: check.number || null,
                   server: check.serverName,
@@ -281,7 +290,7 @@ export function OrderScreen({ floor, check, menu, commands, propertyId, userName
         <OfflineTickets
           tickets={offlineSend.tickets}
           timeZone={timeZone}
-          onPrinted={() => void commands.printed(check, tableName, offlineSend.sendKey)}
+          onPrinted={() => void commands.printed(check, place, offlineSend.sendKey)}
           onClose={() => setOfflineSend(undefined)}
         />
       ) : null}
@@ -306,7 +315,7 @@ function CheckPanel({
   className,
   floor,
   check,
-  tableName,
+  place,
   commands,
   propertyId,
   userName,
@@ -316,7 +325,7 @@ function CheckPanel({
   className?: string
   floor: ShownFloor
   check: PosCheck
-  tableName: string
+  place: string
   commands: PosCommands
   propertyId: string
   userName: string
@@ -422,7 +431,7 @@ function CheckPanel({
           disabled={unsent === 0}
           onClick={async () => {
             const lines = groups.unsent
-            const sendKey = await commands.send(check, tableName, unsent)
+            const sendKey = await commands.send(check, place, unsent)
             if (!online) onOfflineSend(lines, sendKey)
           }}
         >
@@ -442,7 +451,7 @@ function CheckPanel({
           <BillSheet
             floor={floor}
             check={check}
-            tableName={tableName}
+            place={place}
             timeZone={timeZone}
             propertyId={propertyId}
             commands={commands}
@@ -464,7 +473,7 @@ function CheckPanel({
             if (kind === 'void') {
               const key = await commands.voidSent(
                 check,
-                tableName,
+                place,
                 line,
                 reason as VoidSentReason,
                 note,
@@ -473,7 +482,7 @@ function CheckPanel({
               toast.success(`${line.name} voided. The kitchen gets a VOID ticket.`)
               if (!online) onOfflineSend([line], key, 'void')
             } else {
-              await commands.comp(check, tableName, line, reason as CompReason, note, approval)
+              await commands.comp(check, place, line, reason as CompReason, note, approval)
               toast.success(`${line.name} comped`)
             }
             setCorrecting(undefined)
@@ -486,7 +495,7 @@ function CheckPanel({
           line={removing}
           onClose={() => setRemoving(undefined)}
           onRemove={async (reason, note) => {
-            await commands.remove(check, tableName, removing, reason, note)
+            await commands.remove(check, place, removing, reason, note)
             toast.success(`${removing.name} removed`)
             setRemoving(undefined)
             setSelected(undefined)

@@ -6,7 +6,7 @@
 import { z } from 'zod'
 import { idSchema } from './ids.ts'
 import { dec, formatMoney, toAmount } from './money.ts'
-import { type PosTable, tableSchema } from './pos.ts'
+import { OUTLET_KINDS, type PosTable, tableSchema } from './pos.ts'
 import { formatNaira } from './rates.ts'
 
 export const POS_MAX_COVERS = 20
@@ -92,11 +92,23 @@ export const posCheckTaxesSchema = z.object({
 })
 export type PosCheckTaxes = z.infer<typeof posCheckTaxesSchema>
 
+// A room-service order's room (brick 6b): the stay in it when the order was taken and the guest's
+// display name then. No contact or ID data.
+export const posCheckRoomSchema = z.object({
+  roomId: idSchema,
+  stayId: idSchema,
+  number: z.string(),
+  guestName: z.string(),
+})
+export type PosCheckRoom = z.infer<typeof posCheckRoomSchema>
+
 export const posCheckSchema = z.object({
   id: idSchema,
   number: z.number().int(),
   outletId: idSchema,
-  tableId: idSchema,
+  // A table's check, or a room-service order with `room` instead (exactly one of the two).
+  tableId: idSchema.nullable(),
+  room: posCheckRoomSchema.nullable().default(null),
   covers: z.number().int(),
   serverMemberId: idSchema,
   serverName: z.string(),
@@ -121,6 +133,7 @@ export const posFloorSchema = z.object({
   outlet: z.object({
     id: idSchema,
     name: z.string(),
+    kind: z.enum(OUTLET_KINDS).default('restaurant'),
     pricesIncludeTaxes: z.boolean(),
   }),
   tables: z.array(tableSchema),
@@ -156,14 +169,22 @@ const command = {
 }
 export const posCommand = command
 
-export const openCheckInputSchema = z.object({
-  ...command,
-  // Made on the tablet: the check exists there before the server has seen it.
-  id: idSchema,
-  outletId: idSchema,
-  tableId: idSchema,
-  covers: coversSchema,
-})
+export const openCheckInputSchema = z
+  .object({
+    ...command,
+    // Made on the tablet: the check exists there before the server has seen it.
+    id: idSchema,
+    outletId: idSchema,
+    // A table at a restaurant or bar, or (room service, brick 6b) the room and the stay the tablet
+    // saw in it: the server checks again that the guest is in house there.
+    tableId: idSchema.optional(),
+    room: z.object({ roomId: idSchema, stayId: idSchema }).optional(),
+    covers: coversSchema,
+  })
+  .refine((input) => Boolean(input.tableId) !== Boolean(input.room), {
+    message: 'A table or a room.',
+    path: ['tableId'],
+  })
 export type OpenCheckInput = z.infer<typeof openCheckInputSchema>
 
 const unique = <T>(values: readonly T[]) => new Set(values).size === values.length
@@ -367,6 +388,28 @@ export function clockOf(iso: string, timeZone = 'Africa/Lagos'): string {
     timeZone,
   }).format(new Date(iso))
 }
+
+// "Table 12" or, for a room-service order, "Room 502".
+export function placeWords(
+  check: Pick<PosCheck, 'tableId' | 'room'>,
+  tables: readonly Pick<PosTable, 'id' | 'name'>[],
+): string {
+  if (check.room) return `Room ${check.room.number}`
+  return `Table ${tables.find((table) => table.id === check.tableId)?.name ?? ''}`.trim()
+}
+
+// The room-service list's order, newest first: room-service orders only.
+export const roomOrders = (checks: readonly PosCheck[]) =>
+  checks
+    .filter((check) => check.room)
+    .sort((a, b) => b.openedAt.localeCompare(a.openedAt) || b.id.localeCompare(a.id))
+
+export const itemsWords = (check: Pick<PosCheck, 'lines'>) => {
+  const n = check.lines.reduce((sum, line) => sum + line.quantity, 0)
+  return n === 0 ? 'Nothing yet' : `${n} ${n === 1 ? 'item' : 'items'}`
+}
+
+export const noGuestInRoomWords = (room: string) => `Room ${room} has no guest in house.`
 
 export const seatWords = (seat: number | null) => (seat === null ? 'Shared' : `Seat ${seat}`)
 

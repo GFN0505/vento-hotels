@@ -27,32 +27,24 @@ import type { PosCommands } from './use-pos'
 type Props = {
   floor: ShownFloor
   check: PosCheck
-  tableName: string
+  place: string
   timeZone: string
   propertyId: string
   commands: PosCommands
   onClose: () => void
 }
 
-export function BillSheet({
-  floor,
-  check,
-  tableName,
-  timeZone,
-  propertyId,
-  commands,
-  onClose,
-}: Props) {
+export function BillSheet({ floor, check, place, timeZone, propertyId, commands, onClose }: Props) {
   const [next, setNext] = useState<'split' | 'merge' | 'pay' | 'room'>()
   const can = useMe().can
   const canPay = can('payment.take')
   const canRoom = can('pos.post_to_room')
-  const where = { outlet: floor.outlet.name, table: tableName, timeZone }
+  const where = { outlet: floor.outlet.name, place, timeZone }
   const part = check.payments.length > 0
   const billed = check.status === 'billed'
 
   const print = async () => {
-    await commands.bill(check, tableName)
+    await commands.bill(check, place)
     // What the printed bill says: this print counted, and the check billed.
     printBill(
       {
@@ -70,7 +62,7 @@ export function BillSheet({
       <Dialog
         open={next === undefined}
         onClose={onClose}
-        title={`Bill · Table ${tableName}`}
+        title={`Bill · ${place}`}
         description={
           <span className="num">
             {check.number ? billTitle(check) : 'Saved on this device'}
@@ -174,7 +166,7 @@ export function BillSheet({
       {next === 'split' ? (
         <SplitDialog
           check={check}
-          tableName={tableName}
+          place={place}
           commands={commands}
           onClose={() => setNext(undefined)}
           onDone={onClose}
@@ -184,7 +176,7 @@ export function BillSheet({
         <MergeDialog
           floor={floor}
           check={check}
-          tableName={tableName}
+          place={place}
           commands={commands}
           onClose={() => setNext(undefined)}
           onDone={onClose}
@@ -193,7 +185,7 @@ export function BillSheet({
       {next === 'room' ? (
         <RoomSheet
           check={check}
-          tableName={tableName}
+          place={place}
           where={where}
           propertyId={propertyId}
           commands={commands}
@@ -204,7 +196,7 @@ export function BillSheet({
       {next === 'pay' ? (
         <PaySheet
           check={check}
-          tableName={tableName}
+          place={place}
           where={where}
           propertyId={propertyId}
           commands={commands}

@@ -1,7 +1,7 @@
 // What the outlet and menu procedures share (spec: docs/specs/stage-3-outlets-and-menus.md): the
 // restaurant_pos switch, who may read and change what, and the errors in the spec's words.
 import { ORPCError } from '@orpc/server'
-import { POS_MENU_READERS } from '@vento/shared'
+import { noGuestInRoomWords, POS_MENU_READERS } from '@vento/shared'
 import { type Access, can, requireFeature, requirePermission } from '../tenancy/access.ts'
 
 export type Scope = { organizationId: string; propertyId: string }
@@ -43,7 +43,7 @@ export function requireMenuRead(access: Access): void {
 const make = (status: 'BAD_REQUEST' | 'CONFLICT' | 'NOT_FOUND', code: string, message: string) =>
   new ORPCError(status, { message, data: { code } })
 
-export const notFound = (what: 'outlet' | 'table' | 'station' | 'category' | 'item') =>
+export const notFound = (what: 'outlet' | 'table' | 'station' | 'category' | 'item' | 'room') =>
   make(
     'NOT_FOUND',
     `POS_${what.toUpperCase()}_NOT_FOUND`,
@@ -133,6 +133,42 @@ export const lineSent = () =>
 export const checkFull = () =>
   make('CONFLICT', 'POS_LIMIT', 'A check can have up to 200 items. Open another check.')
 
+// Room service (brick 6b): an order is only taken for a room with a guest in house.
+export const roomNotInHouse = (room: string) =>
+  make('CONFLICT', 'POS_ROOM_NOT_IN_HOUSE', noGuestInRoomWords(room))
+
+// A room-service order goes to its own room's folio, or is paid another way (brick 6b).
+export const roomOrderElsewhere = (room: string) =>
+  make(
+    'CONFLICT',
+    'POS_ROOM_ORDER_ELSEWHERE',
+    `This order is for Room ${room}. Post it to Room ${room} or take another payment.`,
+  )
+
+// Send re-checks the guest is still in the room (brick 6b).
+export const roomCheckedOut = (room: string) =>
+  make(
+    'CONFLICT',
+    'POS_ROOM_CHECKED_OUT',
+    `Room ${room} checked out. Take payment for this order or void it.`,
+  )
+
+export const noRoomTables = (hasTables = false) =>
+  make(
+    'CONFLICT',
+    'POS_NO_TABLES',
+    hasTables
+      ? 'Room service takes orders by room number, so it has no tables. Remove its tables first.'
+      : 'Room service takes orders by room number, so it has no tables.',
+  )
+
+export const kindLocked = (name: string) =>
+  make(
+    'CONFLICT',
+    'POS_KIND_LOCKED',
+    `${name} has open orders. Close them before changing it to or from room service.`,
+  )
+
 export const tableFull = () =>
   make('CONFLICT', 'POS_LIMIT', 'This table has 50 open checks. Close some first.')
 
@@ -189,6 +225,13 @@ export function requirePostToRoom(access: Access): void {
   requireFeature(access, 'restaurant_pos')
   requireFeature(access, 'front_desk')
   requirePermission(access, 'pos.post_to_room', POST_ONLY)
+}
+
+// The in-house list: for post to room, and for taking a room-service order by room (brick 6b).
+export function requireInHouse(access: Access): void {
+  requireFeature(access, 'restaurant_pos')
+  requireFeature(access, 'front_desk')
+  if (!can(access, 'pos.post_to_room')) requirePermission(access, 'pos.order', POST_ONLY)
 }
 
 export const noRoomGuest = (room: string) =>

@@ -241,7 +241,8 @@ export async function billsOpen(db: Reader, access: Access, hotel: BookingHotel)
       checkId: posChecks.id,
       number: posChecks.number,
       outletName: posOutlets.name,
-      tableName: posTables.name,
+      // The table's name ("2"), or "Room 502" for a room-service order (brick 6b).
+      place: sql<string>`coalesce(${posTables.name}, 'Room ' || ${posChecks.roomNumber}, '')`,
       serverName: posChecks.serverName,
       openedAt: posChecks.openedAt,
       total: sql<string>`coalesce((select sum(${posCheckLines.lineTotal}) from ${posCheckLines}
@@ -249,7 +250,7 @@ export async function billsOpen(db: Reader, access: Access, hotel: BookingHotel)
     })
     .from(posChecks)
     .innerJoin(posOutlets, eq(posOutlets.id, posChecks.outletId))
-    .innerJoin(posTables, eq(posTables.id, posChecks.tableId))
+    .leftJoin(posTables, eq(posTables.id, posChecks.tableId))
     .where(
       and(
         eq(posChecks.organizationId, access.organizationId),
@@ -392,7 +393,7 @@ export async function gatherChecks(
       detail: bills
         .map(
           (b) =>
-            `${b.outletName} · ${b.tableName} · ${naira(b.total)} · open since ${clock.format(b.openedAt)} · ${b.serverName.split(/\s+/)[0]}`,
+            `${b.outletName} · ${b.place} · ${naira(b.total)} · open since ${clock.format(b.openedAt)} · ${b.serverName.split(/\s+/)[0]}`,
         )
         .join('; '),
     })

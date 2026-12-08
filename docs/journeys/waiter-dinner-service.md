@@ -1,7 +1,7 @@
 # Dinner service with a power cut
 
 ## Who, goal, device, stage
-- **Who:** Emeka Nwosu (waiter, `waiter`), Halima Yusuf (restaurant cashier, `cashier`), Femi Adeyemi (F&B manager, `fnb_manager`). Guests: Mr Daniel Mensah (in house, Acme Energy Ltd) and a table of three walk-in diners. Ibrahim Musa (night auditor) appears at the end.
+- **Who:** Emeka Nwosu (waiter, `waiter`), Halima Yusuf (restaurant cashier, `cashier`), Femi Adeyemi (F&B manager, `fnb_manager`). Guests: Mr Daniel Mensah (in house, Acme Energy Ltd), a table of three walk-in diners, and Ms Ebere Nnamdi (in house, room 308), who calls room service. Ibrahim Musa (night auditor) appears at the end.
 - **Goal:** run dinner at Calabash without losing an order or a naira, through a power and internet cut, and close the outlet cleanly before night audit.
 - **Device:** a shared POS tablet registered to Kora Victoria Island, outlet Calabash restaurant (Emeka); the cashier station tablet (Halima); a kitchen display screen and the 80mm kitchen printers KITCHEN-1 and GRILL-1 on the pass; drinks print at the bar printer BAR-2. Femi approves on whichever tablet is nearest.
 - **Stage:** 3 (Restaurant & bar).
@@ -50,6 +50,11 @@
 5. **Mr Mensah, table 12, with modifiers (19:40).**
    - *Does:* Emeka adds Grilled tilapia with modifiers "Side: fried plantain (+₦3,000)", "Extra pepper", "No onions", and a Chapman. Sends.
    - *Sees:* modifiers indented under the dish; the kitchen ticket shows them in large text. Subtotal ₦33,000.
+
+5b. **Room 308 calls room service (20:05).**
+   - *Does:* the phone at the cashier station rings: Ms Ebere Nnamdi in 308 wants Goat meat pepper soup and a Chapman. Halima taps **Switch outlet › Room service** (built, Stage 3 brick 6b; owner 8 Dec 2026), **New order**, types 308.
+   - *Sees:* the list of open room-service orders instead of a table map; "Room 308 · Ms Ebere Nnamdi · in house" (a room with no guest, e.g. 305, says "Room 305 has no guest in house." and can't be opened). The order screen is titled "Room 308 · Ms Ebere Nnamdi", with no covers or seats; the items are at room-service prices: pepper soup ₦12,000, Chapman ₦6,500, total **₦18,500.00**. **Send 2 to kitchen**: KITCHEN-1 and BAR-2 tickets read "Room service · Room 308". When the tray goes up, Halima taps **Bill**, **Post to room** (308 already filled in) and **Post and print**; the runner brings the printed bill back signed.
+   - *Behind the scenes:* the order is a check with the room and her stay instead of a table, taken from the tablet's saved in-house list (offline too) and re-checked by the server. It posts to her Folio A as "Room service · Room 308 · Check n", one posting per category with tax lines. Had it still been open at night audit, it would be listed as "Room service · Room 308" and block Run like any bill.
 
 6. **Split and pay table 4 (20:15).**
    - *Does:* Emeka taps **Split → By seat**: seats 1–2 (2× Jollof, 2× Star) and seat 3 (Suya, Pepper soup, 1× Star). He prints both bills and brings them to Halima.
@@ -118,6 +123,7 @@
     - *Does:* Femi, still on site, settles it with Halima (cash). A bill left open past closing is listed as an exception.
 
 ## What can go wrong
+- **Room-service call from a room with no guest:** New order says "Room 305 has no guest in house." and won't open; offline the saved list answers, and the server re-checks at sync (a refusal goes to Needs attention).
 - **Guest not in house:** post to room shows "Room 305 has no guest in house" and offers other payment methods. Offline, if the cached list cannot confirm, it is blocked: "Can't confirm the guest offline. Take another payment or wait for the connection."
 - **"No post" flag or over credit limit:** blocked with the reason; the waiter is told to send the guest to the front desk.
 - **Name doesn't match:** Emeka cannot override; he calls the front desk or takes another payment.
@@ -146,6 +152,7 @@
 - Offline: banner and queue count; Transfer recorded offline as Not confirmed; POS terminal payment and receipt print work; post to room for 502 succeeds from the cached in-house list and is blocked for a room not in it.
 - Back online: queue drains; Mr Mensah's guest folio (not the Acme folio) has the ₦27,000.00 charge with the tax lines inside it on business date 25 Nov 2026; comp recorded as cost, not revenue.
 - Two offline checks for table 9 both exist and appear under Needs attention.
+- Room service (step 5b): an order for room 308 at room-service prices, refused for 305; tickets read "Room service · Room 308"; posted to the room with 308 filled in (built as `apps/web/e2e/room-service.spec.ts`).
 - Shift close is disabled offline; blind count hides expected until submit; variance needs a reason.
 - Night audit check lists the open check for table 15 and blocks posting until it is closed.
 

@@ -1,4 +1,4 @@
-import { newId, type PosFloor, tableState } from '@vento/shared'
+import { itemsWords, newId, type PosFloor, placeWords, roomOrders, tableState } from '@vento/shared'
 import { describe, expect, it } from 'vitest'
 import type { Queued } from '@/offline/outbox-rules'
 import {
@@ -39,7 +39,12 @@ const tilapia: SoldItem = {
   groups: [side, prep],
 }
 const floor: PosFloor = {
-  outlet: { id: outletId, name: 'Calabash restaurant', pricesIncludeTaxes: true },
+  outlet: {
+    id: outletId,
+    name: 'Calabash restaurant',
+    kind: 'restaurant',
+    pricesIncludeTaxes: true,
+  },
   tables: [{ id: tableId, area: 'Main hall', name: '4', seats: 4, shape: 'square' }],
   checks: [],
 }
@@ -142,6 +147,30 @@ describe('POS order model', () => {
     expect(elsewhere.checks).toHaveLength(0)
   })
 
+  it('shows a room-service order opened offline with its room and guest', () => {
+    const roomId = newId()
+    const stayId = newId()
+    const id = newId()
+    const queue = [
+      {
+        ...base,
+        kind: 'pos.check.open',
+        input: { ...stamp, id, outletId, room: { roomId, stayId }, covers: 1 },
+        serverName: 'Emeka Nwosu',
+        room: { number: '502', guestName: 'Mr Daniel Mensah' },
+      },
+    ] as Queued[]
+    const shown = shownFloor({ ...floor, tables: [] }, queue)
+    const [check] = roomOrders(shown.checks)
+    expect(check).toMatchObject({
+      id,
+      tableId: null,
+      room: { roomId, stayId, number: '502', guestName: 'Mr Daniel Mensah' },
+    })
+    expect(check && placeWords(check, [])).toBe('Room 502')
+    expect(check && itemsWords(check)).toBe('Nothing yet')
+  })
+
   it('turns a table amber after 25 minutes with nothing sent', () => {
     const now = Date.parse('2026-11-25T19:00:00.000Z')
     const check = {
@@ -149,6 +178,7 @@ describe('POS order model', () => {
       number: 1,
       outletId,
       tableId,
+      room: null,
       covers: 2,
       serverMemberId: newId(),
       serverName: 'Emeka Nwosu',

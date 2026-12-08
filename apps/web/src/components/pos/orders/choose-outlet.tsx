@@ -36,8 +36,11 @@ function OutletList({
             <span className="flex grow flex-col">
               <span className="font-semibold">{outlet.name}</span>
               <span className="text-sm text-text-2">
-                {OUTLET_KIND_LABELS[outlet.kind]} · {outlet.tables.length}{' '}
-                {outlet.tables.length === 1 ? 'table' : 'tables'} · {closesWords(outlet.closesAt)}
+                {OUTLET_KIND_LABELS[outlet.kind]}
+                {outlet.kind === 'room_service'
+                  ? ' · orders by room'
+                  : ` · ${outlet.tables.length} ${outlet.tables.length === 1 ? 'table' : 'tables'}`}{' '}
+                · {closesWords(outlet.closesAt)}
               </span>
             </span>
             <ChevronRight className="size-5 text-text-3" aria-hidden="true" />

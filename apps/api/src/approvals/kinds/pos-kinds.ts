@@ -46,11 +46,13 @@ export async function findPosLine(
       line: posCheckLines,
       checkNumber: posChecks.number,
       table: posTables.name,
+      room: posChecks.roomNumber,
       outlet: posOutlets.name,
     })
     .from(posCheckLines)
     .innerJoin(posChecks, eq(posChecks.id, posCheckLines.checkId))
-    .innerJoin(posTables, eq(posTables.id, posChecks.tableId))
+    // A room-service order (brick 6b) has a room instead of a table.
+    .leftJoin(posTables, eq(posTables.id, posChecks.tableId))
     .innerJoin(posOutlets, eq(posOutlets.id, posChecks.outletId))
     .where(
       and(
@@ -61,7 +63,7 @@ export async function findPosLine(
       ),
     )
   if (!row) throw lineNotFound()
-  return row
+  return { ...row, place: row.room ? `Room ${row.room}` : `Table ${row.table ?? ''}` }
 }
 
 // What the line is worth: its total at the menu price (a comped line keeps it as its value).
@@ -95,7 +97,7 @@ export async function evaluatePos(
   const subject: FolioApprovalSubject = {
     folioAction: kind,
     hotelName: hotel.name,
-    guestName: `${found.outlet} · Table ${found.table}`,
+    guestName: `${found.outlet} · ${found.place}`,
     reservationNumber: `Check ${found.checkNumber}`,
     roomNumber: null,
     folioLabel: found.outlet,

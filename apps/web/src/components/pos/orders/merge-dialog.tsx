@@ -1,6 +1,6 @@
 // Merge two checks (spec: docs/specs/stage-3-bills-and-payments.md): pick another open check at this
 // outlet; its items move here and it closes as merged. A merge is in the audit log.
-import { clockOf, type PosCheck, totalWords } from '@vento/shared'
+import { clockOf, type PosCheck, placeWords, totalWords } from '@vento/shared'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
@@ -11,25 +11,29 @@ import type { PosCommands } from './use-pos'
 type Props = {
   floor: ShownFloor
   check: PosCheck
-  tableName: string
+  place: string
   commands: PosCommands
   onClose: () => void
   onDone: () => void
 }
 
-export function MergeDialog({ floor, check, tableName, commands, onClose, onDone }: Props) {
+export function MergeDialog({ floor, check, place, commands, onClose, onDone }: Props) {
+  // Room service (brick 6b) merges only orders for the same stay.
   const others = floor.checks.filter(
-    (row) => row.id !== check.id && row.payments.length === 0 && row.lines.length > 0,
+    (row) =>
+      row.id !== check.id &&
+      row.payments.length === 0 &&
+      row.lines.length > 0 &&
+      row.room?.stayId === check.room?.stayId,
   )
   const [from, setFrom] = useState<PosCheck>()
   const [busy, setBusy] = useState(false)
-  const name = (row: PosCheck) => floor.tables.find((table) => table.id === row.tableId)?.name ?? ''
   return (
     <Dialog
       open
       onClose={onClose}
       title="Merge with another check"
-      description={`Its items move onto Table ${tableName}'s check.`}
+      description={`Its items move onto ${place}'s check.`}
       footer={
         <>
           <Button size="xl" onClick={onClose}>
@@ -43,7 +47,7 @@ export function MergeDialog({ floor, check, tableName, commands, onClose, onDone
             onClick={async () => {
               if (!from) return
               setBusy(true)
-              await commands.merge(check, tableName, from)
+              await commands.merge(check, place, from)
               onDone()
             }}
           >
@@ -53,7 +57,11 @@ export function MergeDialog({ floor, check, tableName, commands, onClose, onDone
       }
     >
       {others.length === 0 ? (
-        <p className="text-text-2">There is no other open check at this outlet.</p>
+        <p className="text-text-2">
+          {check.room
+            ? `There is no other open order for room ${check.room.number}.`
+            : 'There is no other open check at this outlet.'}
+        </p>
       ) : (
         <fieldset className="flex flex-col gap-2">
           <legend className="sr-only">Check to merge in</legend>
@@ -74,7 +82,7 @@ export function MergeDialog({ floor, check, tableName, commands, onClose, onDone
                 onChange={() => setFrom(row)}
               />
               <span className="flex flex-col">
-                <span className="font-medium">Table {name(row)}</span>
+                <span className="font-medium">{placeWords(row, floor.tables)}</span>
                 <span className="num text-sm text-text-2">
                   {row.number ? `Check ${row.number}` : 'New'} · {row.serverName.split(' ')[0]} ·{' '}
                   {clockOf(row.openedAt)}

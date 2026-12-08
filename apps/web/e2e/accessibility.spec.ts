@@ -1017,6 +1017,40 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
+    test('room service: the order list (empty and with an order), New order with a refused room and the order screen have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(`a11y-rs-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
+      await signIn(page, `femi@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/pos')
+      await page.getByRole('button', { name: /^Room service/ }).click()
+      await page.getByText('No open room-service orders').waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: 'New order' }).click()
+      const dialog = page.getByRole('dialog', { name: 'New room-service order' })
+      await dialog.getByLabel('Room number').fill('305')
+      await dialog.getByText('Room 305 has no guest in house.').waitFor()
+      await expectAccessible(page)
+      await dialog.getByLabel('Room number').fill('308')
+      await dialog.getByText('Room 308 · Ms Ebere Nnamdi · in house').waitFor()
+      await expectAccessible(page)
+      await dialog.getByRole('button', { name: 'Open order' }).click()
+      await page.getByRole('heading', { name: 'Room 308 · Ms Ebere Nnamdi' }).waitFor()
+      await page.getByRole('button', { name: 'Drinks', exact: true }).click()
+      await page.getByRole('button', { name: /^Chapman ₦/ }).click()
+      if (testInfo.project.name === 'mobile') {
+        await page.getByRole('button', { name: 'Check · 1' }).click()
+      }
+      await page.getByRole('button', { name: /^1 Chapman/ }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: 'Back to orders' }).click()
+      await page.getByRole('button', { name: /^Room 308 · Ms Ebere Nnamdi/ }).waitFor()
+      await expectAccessible(page)
+    })
+
     test("voids after send and comps: the void sheet with the manager's PIN and the comp sheet have no accessibility problems", async ({
       page,
     }, testInfo) => {
