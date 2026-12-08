@@ -31,7 +31,9 @@ export const kitchenTicketSchema = z.object({
   kind: z.enum(['order', 'void']).default('order'),
   station: z.string(),
   outlet: z.string(),
+  // The table's name, or for a room-service order the room number (with `room` set too).
   table: z.string(),
+  room: z.string().nullable().default(null),
   covers: z.number().int(),
   checkNumber: z.number().int().nullable(),
   server: z.string(),
@@ -86,6 +88,10 @@ export const printTicketInputSchema = z.object({
 })
 export type PrintTicketInput = z.infer<typeof printTicketInputSchema>
 
+// "Table 12", or "Room 502" for a room-service order (brick 6b).
+export const ticketPlace = (ticket: Pick<KitchenTicket, 'table' | 'room'>) =>
+  ticket.room ? `Room ${ticket.room}` : `Table ${ticket.table}`
+
 // "4:05" or "16:05": minutes and seconds since the ticket was sent.
 export function ticketTimer(sentAt: string, now: number): string {
   const seconds = Math.max(0, Math.floor((now - Date.parse(sentAt)) / 1000))
@@ -106,6 +112,7 @@ export function offlineTickets(
   at: {
     outlet: string
     table: string
+    room?: string | null
     covers: number
     checkNumber: number | null
     server: string
@@ -121,6 +128,7 @@ export function offlineTickets(
     kind,
     station: stations.find((station) => station.id === stationId)?.name ?? 'Kitchen',
     ...at,
+    room: at.room ?? null,
     printedAt: at.sentAt,
     printedOffline: true,
     lines: lines

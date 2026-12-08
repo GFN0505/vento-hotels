@@ -60,7 +60,16 @@ export function shownFloor(floor: PosFloor, queue: readonly Queued[]): ShownFloo
             id: item.input.id,
             number: 0,
             outletId: item.input.outletId,
-            tableId: item.input.tableId,
+            tableId: item.input.tableId ?? null,
+            room:
+              item.input.room && item.room
+                ? {
+                    roomId: item.input.room.roomId,
+                    stayId: item.input.room.stayId,
+                    number: item.room.number,
+                    guestName: item.room.guestName,
+                  }
+                : null,
             covers: item.input.covers,
             serverMemberId: item.memberId,
             serverName: item.serverName,

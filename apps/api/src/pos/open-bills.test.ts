@@ -8,7 +8,7 @@ import { auditFor } from '../approvals/testing.ts'
 import { posOutlets } from '../db/schema/pos.ts'
 import { switchFeature } from '../features/switches.ts'
 import { setHotel } from '../finance/testing.ts'
-import { folioOf, inHouse, type KoraFolios, koraFolios, openShift } from '../folios/testing.ts'
+import { folioOf, inHouse, type KoraFolios, koraFolios } from '../folios/testing.ts'
 import { rpc } from '../reservations/change/testing.ts'
 import { DAY } from '../reservations/testing.ts'
 import { seedPos } from '../seed/pos.ts'
@@ -51,7 +51,7 @@ describe.skipIf(!url)('night audit open bills', () => {
     return inHouse(t, k, day, roomIndex)
   }
   // A billed check: a Chapman (drink) and a Jollof (food).
-  async function billed() {
+  async function _billed() {
     const id = newId()
     const tables = outlet().tables
     table = (table % tables.length) + 1
@@ -86,7 +86,7 @@ describe.skipIf(!url)('night audit open bills', () => {
       roomId: g.room.id,
       stayId: g.stay.id,
     })
-  const posCharges = async (stayId: string, letter: 'A' | 'B' = 'A') =>
+  const _posCharges = async (stayId: string, letter: 'A' | 'B' = 'A') =>
     (await folioOf(t, k.frontDesk, stayId, letter)).data.postings.items.filter(
       (p) => p.kind === 'charge' && (p.chargeCode === 'pos_food' || p.chargeCode === 'pos_drinks'),
     )

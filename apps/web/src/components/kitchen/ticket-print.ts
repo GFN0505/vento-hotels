@@ -32,7 +32,7 @@ function ticketHtml(ticket: KitchenTicket, timeZone: string): string {
   const check = ticket.checkNumber === null ? '' : ` · check ${ticket.checkNumber}`
   const number = ticket.number === null ? 'Not yet numbered (offline)' : `Ticket #${ticket.number}`
   return `<section><div class="h"><span>${ticket.kind === 'void' ? 'VOID · ' : ''}${esc(ticket.station)}</span><span>${clockOf(ticket.sentAt, timeZone)}</span></div>
-<div class="t"><div class="b"><small>TABLE</small><strong>${esc(ticket.table)}</strong></div><div class="w"><span>${esc(ticket.outlet)}${check}</span><span>Server: ${esc(ticket.server)}</span><span>${ticket.covers} ${ticket.covers === 1 ? 'cover' : 'covers'}</span></div></div>
+<div class="t"><div class="b"><small>${ticket.room ? 'ROOM' : 'TABLE'}</small><strong>${esc(ticket.room ?? ticket.table)}</strong></div><div class="w"><span>${esc(ticket.room ? `${ticket.outlet} · Room ${ticket.room}` : ticket.outlet)}${check}</span><span>Server: ${esc(ticket.server)}</span>${ticket.room ? '' : `<span>${ticket.covers} ${ticket.covers === 1 ? 'cover' : 'covers'}</span>`}</div></div>
 <hr>${lines}<hr>
 <div class="f"><span>Sent ${seconds(ticket.sentAt, timeZone)}</span><span>${number}</span></div>
 ${ticket.device ? `<div class="f"><span>Device ${esc(ticket.device)}</span>${ticket.printedOffline ? '<span>Printed offline</span>' : ''}</div>` : ''}</section>`

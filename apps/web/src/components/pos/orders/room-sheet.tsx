@@ -2,6 +2,7 @@
 // room, the screen names the guest ("Room 502 · Mr Daniel Mensah · in house") from the tablet's
 // saved in-house list, and one tap charges the bill to the room and prints it with a signature
 // line. There is no guest PIN. A room the desk switched off says so; the server re-checks at sync.
+// A room-service order's room is filled in already.
 import { useQuery } from '@tanstack/react-query'
 import { type PosCheck, roomChargesBlockedWords, roomLineWords, totalWords } from '@vento/shared'
 import { useState } from 'react'
@@ -16,23 +17,15 @@ import type { PosCommands } from './use-pos'
 
 type Props = {
   check: PosCheck
-  tableName: string
-  where: { outlet: string; table: string; timeZone: string }
+  place: string
+  where: { outlet: string; place: string; timeZone: string }
   propertyId: string
   commands: PosCommands
   onClose: () => void
   onDone: () => void
 }
 
-export function RoomSheet({
-  check,
-  tableName,
-  where,
-  propertyId,
-  commands,
-  onClose,
-  onDone,
-}: Props) {
+export function RoomSheet({ check, place, where, propertyId, commands, onClose, onDone }: Props) {
   const online = useOnline()
   // Read again each time the sheet opens, so a switch the desk just changed is seen; offline the saved
   // copy answers.
@@ -41,11 +34,15 @@ export function RoomSheet({
     staleTime: 0,
     refetchOnMount: 'always',
   })
-  const [typed, setTyped] = useState('')
+  // A room-service order (brick 6b) starts at its own room.
+  const [typed, setTyped] = useState(check.room?.number ?? '')
   const [busy, setBusy] = useState(false)
   const number = typed.trim()
   const rooms = list.data?.rooms
-  const room = number ? rooms?.find((row) => row.roomNumber === number) : undefined
+  const here = rooms?.filter((row) => row.roomNumber === number) ?? []
+  const room = number
+    ? (here.find((row) => row.stayId === check.room?.stayId) ?? here[0])
+    : undefined
   const blocked = room && !room.roomChargesAllowed
   const loading = list.isPending && online
   const notSaved = !rooms && !loading
@@ -63,7 +60,7 @@ export function RoomSheet({
   const submit = async () => {
     if (!room || blocked) return
     setBusy(true)
-    await commands.postToRoom(check, tableName, room)
+    await commands.postToRoom(check, place, room)
     printRoomSlip({ ...check, status: 'posted_to_room' }, where, room)
     toast.success(`Posted to room ${room.roomNumber}. The guest signs the printed bill.`)
     onDone()
@@ -76,7 +73,7 @@ export function RoomSheet({
       title="Post to room"
       description={
         <span className="num">
-          Table {tableName} · {totalWords(check.total)}
+          {place} · {totalWords(check.total)}
         </span>
       }
       footer={
@@ -100,7 +97,10 @@ export function RoomSheet({
         <Field
           label="Room number"
           inputMode="numeric"
-          autoFocus
+          autoFocus={!check.room}
+          // A room-service order goes to its own room only (brick 6b).
+          readOnly={Boolean(check.room)}
+          hint={check.room ? 'This order is for this room.' : undefined}
           value={typed}
           onChange={(event) => setTyped(event.target.value)}
         />

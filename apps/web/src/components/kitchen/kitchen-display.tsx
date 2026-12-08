@@ -12,6 +12,7 @@ import {
   type KitchenBoard,
   seatWords,
   ticketAge,
+  ticketPlace,
   ticketTimer,
 } from '@vento/shared'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -114,7 +115,7 @@ function Board({ board, stale, updatedAt }: { board: Ready; stale: boolean; upda
           : data,
       )
     } catch {
-      toast.error(`Couldn't bump table ${ticket.table}. Check the connection and try again.`)
+      toast.error(`Couldn't bump ${ticketPlace(ticket)}. Check the connection and try again.`)
     } finally {
       setBusy(undefined)
     }
@@ -213,7 +214,10 @@ const OVER = { fresh: '', amber: 'Over 10 min', rose: 'Over 15 min' } as const
 
 function Ticket({ ticket, now, busy, fresh, onBump, onPrint }: TicketProps) {
   // A VOID ticket (brick 4) names itself first, so the cook stops that item.
-  const name = `${ticket.kind === 'void' ? 'VOID · ' : ''}Table ${ticket.table}`
+  // A room-service order (brick 6b) reads "Room service · Room 502", with no covers.
+  const name = `${ticket.kind === 'void' ? 'VOID · ' : ''}${
+    ticket.room ? `${ticket.outlet} · ${ticketPlace(ticket)}` : ticketPlace(ticket)
+  }`
   const id = useId()
   const age = ticketAge(ticket.sentAt, now)
   const timer = ticketTimer(ticket.sentAt, now)
@@ -227,7 +231,8 @@ function Ticket({ ticket, now, busy, fresh, onBump, onPrint }: TicketProps) {
       <div className="kds-head" data-age={age}>
         <div>
           <h2 id={`${id}-name`}>
-            {name} · {ticket.covers} {ticket.covers === 1 ? 'cover' : 'covers'}
+            {name}
+            {ticket.room ? null : ` · ${ticket.covers} ${ticket.covers === 1 ? 'cover' : 'covers'}`}
           </h2>
           <small id={`${id}-where`}>
             {ticket.station} · {ticket.outlet} · {ticket.server}
@@ -321,7 +326,7 @@ function useNewTickets(board: Ready) {
     for (const id of ids) known.add(id)
     if (arrived.length === 0) return
     setFresh((now) => new Set([...now, ...arrived.map((ticket) => ticket.id)]))
-    setSaid(arrived.map((ticket) => `New ticket: Table ${ticket.table}`).join('. '))
+    setSaid(arrived.map((ticket) => `New ticket: ${ticketPlace(ticket)}`).join('. '))
     setTimeout(
       () => setFresh((now) => new Set([...now].filter((id) => !arrived.some((t) => t.id === id)))),
       NEW_MS,

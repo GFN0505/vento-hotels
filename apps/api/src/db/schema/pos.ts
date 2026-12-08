@@ -23,6 +23,7 @@ import {
 } from 'drizzle-orm/pg-core'
 import { amount, archivedAt, currency, id, timestamps } from '../columns.ts'
 import { members, organizations } from './auth.ts'
+import { rooms } from './rooms.ts'
 import { devices, properties } from './tenancy.ts'
 
 const organizationId = () =>
@@ -72,7 +73,7 @@ export const posOutlets = pgTable(
       .on(t.propertyId, sql`lower(${t.name})`)
       .where(sql`${t.archivedAt} is null`),
     check('pos_outlets_name', sql`char_length(${t.name}) between 2 and 40`),
-    check('pos_outlets_kind', sql`${t.kind} in ('restaurant', 'bar')`),
+    check('pos_outlets_kind', sql`${t.kind} in ('restaurant', 'bar', 'room_service')`),
     check('pos_outlets_closes_at', sql`${t.closesAt} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'`),
   ],
 )
@@ -338,7 +339,8 @@ export const posCounters = pgTable(
 
 // A table's check, opened on a tablet with the id the tablet made (UUID v7), so it exists there
 // before the server has seen it. It stays with the person who opened it. Statuses after `open`
-// (billed, paid, posted to a room) come with bricks 5 and 6.
+// (billed, paid, posted to a room) come with bricks 5 and 6. A room-service order (brick 6b,
+// stage-3-room-service.md) has a room and the stay in it instead of a table: exactly one of the two.
 export const posChecks = pgTable(
   'pos_checks',
   {
@@ -346,7 +348,15 @@ export const posChecks = pgTable(
     organizationId: organizationId(),
     propertyId: uuid().notNull(),
     outletId: uuid().notNull(),
-    tableId: uuid().notNull(),
+    tableId: uuid(),
+    // Room service (brick 6b): the room the guest called from, the stay in it when the order was
+    // taken, and the room number and display name as they were then (no contact or ID data). The
+    // stay has no foreign key, like posted_stay_id: importing stays here would make a cycle of schema
+    // modules; the server checks the stay is in that room at this hotel.
+    roomId: uuid(),
+    roomStayId: uuid(),
+    roomNumber: text(),
+    roomGuestName: text(),
     // Per hotel, from pos_counters.
     number: integer().notNull(),
     covers: integer().notNull(),
@@ -395,13 +405,28 @@ export const posChecks = pgTable(
       columns: [t.outletId, t.tableId],
       foreignColumns: [posTables.outletId, posTables.id],
     }).onDelete('restrict'),
+    foreignKey({
+      name: 'pos_checks_room_fk',
+      columns: [t.propertyId, t.roomId],
+      foreignColumns: [rooms.propertyId, rooms.id],
+    }).onDelete('restrict'),
     unique('pos_checks_number_unique').on(t.propertyId, t.number),
     index().on(t.organizationId, t.propertyId),
     index('pos_checks_open_idx').on(t.outletId, t.status),
     index().on(t.tableId),
+    index().on(t.roomId),
+    index().on(t.roomStayId),
     index().on(t.serverMemberId),
     index().on(t.openedByDeviceId),
     check('pos_checks_covers', sql`${t.covers} between 1 and 20`),
+    // A table or a room, never both or neither; a room comes with its stay, number and guest.
+    check(
+      'pos_checks_place',
+      sql`(${t.tableId} is null) <> (${t.roomId} is null)
+        and (${t.roomId} is null) = (${t.roomStayId} is null)
+        and (${t.roomId} is null) = (${t.roomNumber} is null)
+        and (${t.roomId} is null) = (${t.roomGuestName} is null)`,
+    ),
     check(
       'pos_checks_status',
       sql`${t.status} in ('open', 'billed', 'paid', 'merged', 'posted_to_room')`,

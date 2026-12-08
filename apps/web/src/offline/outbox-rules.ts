@@ -151,7 +151,13 @@ type PosBase = {
 }
 export type PosCommand = PosBase &
   (
-    | { kind: 'pos.check.open'; input: OpenCheckInput; serverName: string }
+    | {
+        kind: 'pos.check.open'
+        input: OpenCheckInput
+        serverName: string
+        // Room service (brick 6b): the room and guest the tablet saw, shown until the server answers.
+        room?: { number: string; guestName: string }
+      }
     | {
         kind: 'pos.check.addLines'
         input: AddLinesInput & { idempotencyKey: string; occurredAt: string }

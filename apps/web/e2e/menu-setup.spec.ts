@@ -32,7 +32,7 @@ test.describe('desktop', () => {
     await signedIn(page, 'femi', domain)
     await openMenu(page)
     await expect(
-      page.getByText('Kora Victoria Island · 2 outlets · 8 items · prices incl. taxes'),
+      page.getByText('Kora Victoria Island · 3 outlets · 8 items · prices incl. taxes'),
     ).toBeVisible()
     const row = (name: string) => page.getByRole('row').filter({ hasText: name })
     await expect(page.getByRole('columnheader', { name: 'Calabash restaurant' })).toBeVisible()

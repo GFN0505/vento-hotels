@@ -18,7 +18,7 @@ docs/help/
   reservations/        new and group reservations, the tape chart, modify and cancel, no-shows
   rates-and-channels/  rate plans, restrictions, booking engine, channel manager, promo codes
   guests-and-sales/    guest profiles, corporate accounts, travel agents, group blocks, events, guest messages
-  restaurant-and-bar/  outlets and menus, orders and tickets, post to room, split bills, voids and comps
+  restaurant-and-bar/  outlets and menus, orders and tickets, room service, post to room, split bills, voids and comps
   housekeeping/        room status board, assignments, room checks, inspections, minibar, lost and found
   maintenance/         work orders, out-of-order rooms, preventive schedules, power and diesel log
   inventory/           stores, requisitions, purchase orders, receiving, stock counts, recipes
@@ -80,5 +80,6 @@ docs/help/
 | [Export the guest register](reports/export-the-guest-register.md) | `front-desk-morning.md` step 11d | written |
 | [Read the owner's daily report](reports/read-the-owners-daily-report.md) | `owner-morning.md` steps 1–4 | written |
 | [Put your menu on guests' phones](restaurant-and-bar/put-your-menu-on-guests-phones.md) | `waiter-dinner-service.md` step 2 | written |
+| [Take a room-service order](restaurant-and-bar/take-a-room-service-order.md) | `waiter-dinner-service.md` step 5b | written |
 
 Status: `todo` · `written` · `published`

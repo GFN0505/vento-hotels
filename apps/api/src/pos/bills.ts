@@ -233,6 +233,11 @@ export async function split(db: Db, access: Access, input: SplitInput): Promise<
         ...scope,
         outletId: check.outletId,
         tableId: check.tableId,
+        // A room-service order's parts stay with its room (brick 6b).
+        roomId: check.roomId,
+        roomStayId: check.roomStayId,
+        roomNumber: check.roomNumber,
+        roomGuestName: check.roomGuestName,
         number,
         covers: 1,
         serverMemberId: check.serverMemberId,
@@ -292,6 +297,8 @@ export async function merge(db: Db, access: Access, input: MergeInput): Promise<
     liveStatus(target)
     liveStatus(from)
     if (target.outletId !== from.outletId) throw mergeProblem('Both checks must be at one outlet.')
+    if (target.roomStayId !== from.roomStayId)
+      throw mergeProblem('Both orders must be for one room.')
     if ((await hasPayments(tx, target.id)) || (await hasPayments(tx, from.id))) {
       throw checkHasPayments()
     }

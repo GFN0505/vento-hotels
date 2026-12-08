@@ -116,7 +116,9 @@ export async function kitchenBoard(
         kind: posTickets.kind,
         station: posStations.name,
         outlet: posOutlets.name,
-        table: posTables.name,
+        // A room-service order (brick 6b) shows its room instead of a table.
+        table: sql<string>`coalesce(${posTables.name}, ${posChecks.roomNumber}, '')`,
+        room: posChecks.roomNumber,
         covers: posChecks.covers,
         checkNumber: posChecks.number,
         server: posTickets.sentByName,
@@ -136,7 +138,7 @@ export async function kitchenBoard(
       .innerJoin(posStations, eq(posStations.id, posTickets.stationId))
       .innerJoin(posChecks, eq(posChecks.id, posTickets.checkId))
       .innerJoin(posOutlets, eq(posOutlets.id, posChecks.outletId))
-      .innerJoin(posTables, eq(posTables.id, posChecks.tableId))
+      .leftJoin(posTables, eq(posTables.id, posChecks.tableId))
       .leftJoin(sentBy, eq(sentBy.id, posTickets.deviceId))
       .where(
         and(

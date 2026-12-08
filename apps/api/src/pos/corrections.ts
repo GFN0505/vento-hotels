@@ -341,6 +341,7 @@ async function correct(
         number: check.number,
         outlet: found.outlet,
         table: found.table,
+        ...(found.room ? { room: found.room } : {}),
         name: line.name,
         quantity: line.quantity,
         amount: value,

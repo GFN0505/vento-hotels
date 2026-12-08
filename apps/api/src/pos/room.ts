@@ -34,9 +34,11 @@ import {
   notBilled,
   nothingToBill,
   postedWithPayments,
+  requireInHouse,
   requirePostToRoom,
   roomChargesOff,
   roomFolioClosed,
+  roomOrderElsewhere,
 } from './context.ts'
 import { checkView } from './floor.ts'
 import { noteIfPastClosing } from './past-closing.ts'
@@ -63,6 +65,10 @@ export async function postToRoom(
       .where(eq(payments.posCheckId, check.id))
       .limit(1)
     if (paid) throw postedWithPayments()
+    // A room-service order is charged to the room and stay it was taken for, nowhere else.
+    if (check.roomStayId && (ask.stayId !== check.roomStayId || ask.roomId !== check.roomId)) {
+      throw roomOrderElsewhere(check.roomNumber ?? '')
+    }
 
     const [room] = await tx
       .select({ id: rooms.id, number: rooms.number })
@@ -96,10 +102,12 @@ export async function postToRoom(
       .select({ name: posOutlets.name })
       .from(posOutlets)
       .where(eq(posOutlets.id, check.outletId))
-    const [table] = await tx
-      .select({ name: posTables.name })
-      .from(posTables)
-      .where(eq(posTables.id, check.tableId))
+    const [table] = check.tableId
+      ? await tx
+          .select({ name: posTables.name })
+          .from(posTables)
+          .where(eq(posTables.id, check.tableId))
+      : []
     const lines = await tx
       .select({ total: posCheckLines.lineTotal, category: posItems.taxCategory })
       .from(posCheckLines)
@@ -113,7 +121,9 @@ export async function postToRoom(
     }
     const rules = await rulesInForceFor(tx, access, hotel, hotel.businessDate)
     const where = { propertyId: hotel.id, businessDate: hotel.businessDate }
-    const place = `${outlet?.name ?? 'Restaurant'} · Table ${table?.name ?? ''}`.trim()
+    // "Calabash restaurant · Table 12", or "Room service · Room 502" (brick 6b).
+    const spot = check.roomNumber ? `Room ${check.roomNumber}` : `Table ${table?.name ?? ''}`
+    const place = `${outlet?.name ?? 'Restaurant'} · ${spot}`.trim()
     const at = happenedAt(ask.occurredAt)
     const posted: { postingId: string; category: string; gross: string }[] = []
     for (const [category, amount] of groups) {
@@ -174,13 +184,13 @@ export async function postToRoom(
 }
 
 // Rooms with a guest in house, with the desk's switch: what the tablet caches to name the guest and
-// check the room offline. Display name only, no contact or ID data.
+// check the room offline, for post to room and for room-service orders (brick 6b). Display name only, no contact or ID data.
 export async function inHouse(
   db: Db,
   access: Access,
   input: { propertyId: string },
 ): Promise<PosInHouse> {
-  requirePostToRoom(access)
+  requireInHouse(access)
   const rows = await db
     .select({
       roomId: rooms.id,

@@ -1,7 +1,8 @@
 // Restaurant & bar › Orders (spec: docs/specs/stage-3-take-orders.md; design #11 POSTables, POSOrder,
 // POSSwitch). Works out where the tablet is: one hotel (All hotels asks for one), its outlet (a
 // registered tablet's home outlet, ?outlet= after Switch outlet, or the one this browser last
-// used), then shows the table map or, with ?check=, the order screen. The map refreshes every 15
+// used), then shows the table map (or, at a room-service outlet, its list of open orders) or, with
+// ?check=, the order screen. The map refreshes every 15
 // seconds online; offline it reads the copy saved on the tablet with its queued commands on top.
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useRouteContext, useSearch } from '@tanstack/react-router'
@@ -21,6 +22,7 @@ import { ChooseOutlet, NotSetUp, PickOutlet } from './choose-outlet'
 import { shownFloor } from './order-model'
 import { OrderScreen } from './order-screen'
 import { PosFrame } from './pos-frame'
+import { RoomOrders } from './room-orders'
 import { TableMap } from './table-map'
 import { usePosCommands } from './use-pos'
 
@@ -89,7 +91,7 @@ function HotelPos({ propertyId }: { propertyId: string }) {
       return (
         <Centered
           title="No outlets yet"
-          body="This hotel has no restaurant or bar set up yet. Ask your F&B manager to add one in Restaurant & bar › Outlets and tables."
+          body="This hotel has no restaurant, bar or room service set up yet. Ask your F&B manager to add one in Restaurant & bar › Outlets and tables."
         />
       )
     }
@@ -152,6 +154,15 @@ function Workspace({
         propertyId={propertyId}
         userName={user.name}
         onBack={() => void navigate({ search: (prev) => ({ ...prev, check: undefined }) })}
+      />
+    )
+  } else if (outlet?.kind === 'room_service') {
+    body = (
+      <RoomOrders
+        floor={shown}
+        propertyId={propertyId}
+        commands={commands}
+        onOpen={(id) => void navigate({ search: (prev) => ({ ...prev, check: id }) })}
       />
     )
   } else {

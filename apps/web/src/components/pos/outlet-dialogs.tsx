@@ -161,7 +161,14 @@ export function OutletDialog({
           hint="e.g. Calabash restaurant"
           onChange={(event) => setName(event.target.value)}
         />
-        <Segmented label="Kind" value={kind} options={KINDS} onChange={setKind} />
+        <div className="flex flex-col gap-1.5">
+          <Segmented label="Kind" value={kind} options={KINDS} onChange={setKind} />
+          {kind === 'room_service' ? (
+            <p className="text-sm text-text-2">
+              Orders are taken by room number for guests in house, so it has no tables.
+            </p>
+          ) : null}
+        </div>
         <Field
           id="outlet-closes"
           label="Closes at"

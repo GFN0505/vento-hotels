@@ -40,6 +40,8 @@ import {
   posTables,
   posTickets,
 } from '../db/schema/pos.ts'
+import { guests, stays } from '../db/schema/reservations.ts'
+import { rooms } from '../db/schema/rooms.ts'
 import { type BookingHotel, holdBookingHotel, type Tx } from '../reservations/context.ts'
 import type { Access } from '../tenancy/access.ts'
 import {
@@ -55,6 +57,8 @@ import {
   notSoldHere,
   requireOrder,
   requireVoidUnsent,
+  roomCheckedOut,
+  roomNotInHouse,
   type Scope,
   tableFull,
 } from './context.ts'
@@ -171,6 +175,9 @@ export async function openCheck(db: Db, access: Access, input: OpenCheckInput): 
         organizationId: posChecks.organizationId,
         propertyId: posChecks.propertyId,
         tableId: posChecks.tableId,
+        outletId: posChecks.outletId,
+        roomId: posChecks.roomId,
+        roomStayId: posChecks.roomStayId,
       })
       .from(posChecks)
       .where(eq(posChecks.id, ask.id))
@@ -178,35 +185,21 @@ export async function openCheck(db: Db, access: Access, input: OpenCheckInput): 
       if (existing.organizationId !== scope.organizationId || existing.propertyId !== hotel.id) {
         throw idReused()
       }
-      if (existing.tableId !== ask.tableId) throw idReused()
+      if (existing.outletId !== ask.outletId) throw idReused()
+      if ((existing.tableId ?? undefined) !== ask.tableId) throw idReused()
+      if ((existing.roomId ?? undefined) !== ask.room?.roomId) throw idReused()
+      if ((existing.roomStayId ?? undefined) !== ask.room?.stayId) throw idReused()
       return checkView(tx, scope, ask.id)
     }
-    const [table] = await tx
-      .select({ id: posTables.id, name: posTables.name, outletName: posOutlets.name })
-      .from(posTables)
-      .innerJoin(posOutlets, eq(posOutlets.id, posTables.outletId))
-      .where(
-        and(
-          eq(posTables.id, ask.tableId),
-          eq(posTables.outletId, ask.outletId),
-          eq(posTables.organizationId, scope.organizationId),
-          eq(posTables.propertyId, scope.propertyId),
-          isNull(posTables.archivedAt),
-          isNull(posOutlets.archivedAt),
-        ),
-      )
-    if (!table) throw notFound('table')
-    const [open] = await tx
-      .select({ n: count() })
-      .from(posChecks)
-      .where(and(eq(posChecks.tableId, table.id), inArray(posChecks.status, ['open', 'billed'])))
-    if ((open?.n ?? 0) >= POS_MAX_OPEN_CHECKS_PER_TABLE) throw tableFull()
+    const place = ask.room
+      ? await roomPlace(tx, scope, ask.outletId, ask.room)
+      : await tablePlace(tx, scope, ask.outletId, ask.tableId ?? '')
     const number = await takeNumber(tx, scope, 'check')
     await tx.insert(posChecks).values({
       id: ask.id,
       ...scope,
       outletId: ask.outletId,
-      tableId: table.id,
+      ...place.columns,
       number,
       covers: ask.covers,
       serverMemberId: access.memberId,
@@ -218,15 +211,109 @@ export async function openCheck(db: Db, access: Access, input: OpenCheckInput): 
     await audit(tx, access, hotel, { id: ask.id }, 'opened', {
       after: {
         outletId: ask.outletId,
-        outlet: table.outletName,
-        tableId: table.id,
-        table: table.name,
+        outlet: place.outletName,
+        ...place.audit,
         covers: ask.covers,
         number,
       },
     })
     return checkView(tx, scope, ask.id)
   })
+}
+
+// A live table of a restaurant or bar of this hotel, under the open-checks limit.
+async function tablePlace(tx: Tx, scope: Scope, outletId: string, tableId: string) {
+  const [table] = await tx
+    .select({ id: posTables.id, name: posTables.name, outletName: posOutlets.name })
+    .from(posTables)
+    .innerJoin(posOutlets, eq(posOutlets.id, posTables.outletId))
+    .where(
+      and(
+        eq(posTables.id, tableId),
+        eq(posTables.outletId, outletId),
+        eq(posTables.organizationId, scope.organizationId),
+        eq(posTables.propertyId, scope.propertyId),
+        isNull(posTables.archivedAt),
+        isNull(posOutlets.archivedAt),
+        ne(posOutlets.kind, 'room_service'),
+      ),
+    )
+  if (!table) throw notFound('table')
+  const [open] = await tx
+    .select({ n: count() })
+    .from(posChecks)
+    .where(and(eq(posChecks.tableId, table.id), inArray(posChecks.status, ['open', 'billed'])))
+  if ((open?.n ?? 0) >= POS_MAX_OPEN_CHECKS_PER_TABLE) throw tableFull()
+  return {
+    outletName: table.outletName,
+    columns: { tableId: table.id },
+    audit: { tableId: table.id, table: table.name },
+  }
+}
+
+// Room service (brick 6b): a live room-service outlet of this hotel, and a guest still checked in
+// in the room the tablet named, in the stay it saw there. Re-checked when an offline order syncs.
+async function roomPlace(
+  tx: Tx,
+  scope: Scope,
+  outletId: string,
+  ask: { roomId: string; stayId: string },
+) {
+  const [outlet] = await tx
+    .select({ name: posOutlets.name })
+    .from(posOutlets)
+    .where(
+      and(
+        eq(posOutlets.id, outletId),
+        eq(posOutlets.organizationId, scope.organizationId),
+        eq(posOutlets.propertyId, scope.propertyId),
+        eq(posOutlets.kind, 'room_service'),
+        isNull(posOutlets.archivedAt),
+      ),
+    )
+  if (!outlet) throw notFound('outlet')
+  const [room] = await tx
+    .select({ id: rooms.id, number: rooms.number })
+    .from(rooms)
+    .where(
+      and(
+        eq(rooms.id, ask.roomId),
+        eq(rooms.organizationId, scope.organizationId),
+        eq(rooms.propertyId, scope.propertyId),
+      ),
+    )
+  if (!room) throw notFound('room')
+  const [stay] = await tx
+    .select({
+      id: stays.id,
+      nameToCome: stays.nameToCome,
+      title: guests.title,
+      firstName: guests.firstName,
+      lastName: guests.lastName,
+    })
+    .from(stays)
+    .innerJoin(guests, eq(guests.id, stays.guestId))
+    .where(
+      and(
+        eq(stays.id, ask.stayId),
+        eq(stays.organizationId, scope.organizationId),
+        eq(stays.propertyId, scope.propertyId),
+        eq(stays.roomId, room.id),
+        eq(stays.status, 'checked_in'),
+      ),
+    )
+  if (!stay || stay.nameToCome) throw roomNotInHouse(room.number)
+  const guestName = `${stay.title ? `${stay.title} ` : ''}${stay.firstName} ${stay.lastName}`
+  return {
+    outletName: outlet.name,
+    columns: {
+      roomId: room.id,
+      roomStayId: stay.id,
+      roomNumber: room.number,
+      roomGuestName: guestName,
+    },
+    audit: { roomId: room.id, room: room.number, stayId: stay.id, guestName },
+  }
 }
 
 type Ask = ReturnType<typeof addLinesInputSchema.parse>
@@ -439,6 +526,22 @@ export async function send(db: Db, access: Access, input: SendInput): Promise<Po
         and(eq(posCheckSends.checkId, check.id), eq(posCheckSends.sendKey, ask.idempotencyKey)),
       )
     if (done) return checkView(tx, scope, check.id)
+    // Room service (brick 6b): nothing goes to the kitchen for a guest who has left the room.
+    if (check.roomStayId) {
+      const [stay] = await tx
+        .select({ id: stays.id })
+        .from(stays)
+        .where(
+          and(
+            eq(stays.id, check.roomStayId),
+            eq(stays.organizationId, scope.organizationId),
+            eq(stays.propertyId, scope.propertyId),
+            eq(stays.status, 'checked_in'),
+            check.roomId ? eq(stays.roomId, check.roomId) : undefined,
+          ),
+        )
+      if (!stay) throw roomCheckedOut(check.roomNumber ?? '')
+    }
     const lines = await tx
       .select({
         id: posCheckLines.id,

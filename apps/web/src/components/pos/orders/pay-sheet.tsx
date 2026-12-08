@@ -32,8 +32,8 @@ import type { PosCommands } from './use-pos'
 
 type Props = {
   check: PosCheck
-  tableName: string
-  where: { outlet: string; table: string; timeZone: string }
+  place: string
+  where: { outlet: string; place: string; timeZone: string }
   propertyId: string
   commands: PosCommands
   onClose: () => void
@@ -42,15 +42,7 @@ type Props = {
 
 const clean = (value: string) => value.replace(/[^\d.]/g, '')
 
-export function PaySheet({
-  check,
-  tableName,
-  where,
-  propertyId,
-  commands,
-  onClose,
-  onDone,
-}: Props) {
+export function PaySheet({ check, place, where, propertyId, commands, onClose, onDone }: Props) {
   const online = useOnline()
   const options = useQuery(orpc.payments.options.queryOptions({ input: { propertyId } }))
   const data = options.data
@@ -99,7 +91,7 @@ export function PaySheet({
       posTerminalId: method === 'pos_terminal' ? terminalId : null,
       senderName: method === 'bank_transfer' && sender.trim() ? sender.trim() : null,
     }
-    await commands.pay(check, tableName, [line])
+    await commands.pay(check, place, [line])
     const after: PosCheck = {
       ...check,
       payments: [
@@ -135,7 +127,7 @@ export function PaySheet({
       title="Take payment"
       description={
         <span className="num">
-          Table {tableName} · {totalWords(owed)} left to pay
+          {place} · {totalWords(owed)} left to pay
         </span>
       }
       footer={

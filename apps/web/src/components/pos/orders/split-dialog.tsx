@@ -11,13 +11,13 @@ import type { PosCommands } from './use-pos'
 
 type Props = {
   check: PosCheck
-  tableName: string
+  place: string
   commands: PosCommands
   onClose: () => void
   onDone: () => void
 }
 
-export function SplitDialog({ check, tableName, commands, onClose, onDone }: Props) {
+export function SplitDialog({ check, place, commands, onClose, onDone }: Props) {
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState(false)
   const seats = seatsOf(check)
@@ -29,7 +29,7 @@ export function SplitDialog({ check, tableName, commands, onClose, onDone }: Pro
     })
   const submit = async (parts: { id: string; lineIds: string[] }[]) => {
     setBusy(true)
-    await commands.split(check, tableName, parts)
+    await commands.split(check, place, parts)
     onDone()
   }
   // Every seat but the first moves out, one new check each.
