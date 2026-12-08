@@ -26,6 +26,10 @@ export const NOTIFICATION_KINDS = [
   'site_refund_due',
   // Stage 4 brick 4: pushes to the channel manager keep failing (after 3 attempts in a row).
   'channels_failing',
+  // Stage 4 brick 5: a booking from a channel; one the hotel had no room for; one Vento couldn't take.
+  'channel_booking_received',
+  'channel_overbooked',
+  'channel_booking_needs_look',
 ] as const
 export const notificationKindSchema = z.enum(NOTIFICATION_KINDS)
 export type NotificationKind = z.infer<typeof notificationKindSchema>
@@ -120,6 +124,35 @@ export const notificationSubjectSchema = z.discriminatedUnion('kind', [
     failedAt: z.string(),
     message: z.string(),
   }),
+  z.object({
+    kind: z.literal('channel_booking_received'),
+    reservationId: idSchema,
+    number: z.string(),
+    channelName: z.string(),
+    guestName: z.string(),
+    arrival: calendarDateSchema,
+    departure: calendarDateSchema,
+  }),
+  z.object({
+    kind: z.literal('channel_overbooked'),
+    reservationId: idSchema,
+    number: z.string(),
+    channelName: z.string(),
+    reference: z.string(),
+    roomTypeName: z.string(),
+    guestName: z.string(),
+    // The guest's phone as the channel gave it, to call them (only to roles that see bookings).
+    guestPhone: z.string().nullable(),
+    arrival: calendarDateSchema,
+    departure: calendarDateSchema,
+  }),
+  z.object({
+    kind: z.literal('channel_booking_needs_look'),
+    eventId: idSchema,
+    channelName: z.string().nullable(),
+    reference: z.string().nullable(),
+    message: z.string(),
+  }),
 ])
 export type NotificationSubject = z.infer<typeof notificationSubjectSchema>
 
@@ -200,6 +233,24 @@ export const NOTIFICATION_RULES: Record<NotificationKind, NotificationRule> = {
     audience: { roles: ['general_manager', 'revenue_manager'] },
     needsAction: true,
     tone: 'ro',
+  },
+  channel_booking_received: {
+    label: 'New booking from a channel',
+    audience: { roles: ['front_desk', 'general_manager'] },
+    needsAction: false,
+    tone: 'em',
+  },
+  channel_overbooked: {
+    label: 'A channel sold a room you no longer have',
+    audience: { roles: ['general_manager', 'front_desk'] },
+    needsAction: true,
+    tone: 'ro',
+  },
+  channel_booking_needs_look: {
+    label: "A channel booking Vento couldn't take",
+    audience: { roles: ['general_manager', 'revenue_manager'] },
+    needsAction: true,
+    tone: 'am',
   },
 }
 

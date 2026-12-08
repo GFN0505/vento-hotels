@@ -81,6 +81,7 @@ export function createTestApp(
     }),
     demo: demoChannels,
     demoAllowed: true,
+    publicBaseUrl: 'http://localhost:5180',
   }
   const auth = createAuth({
     db: database.db,

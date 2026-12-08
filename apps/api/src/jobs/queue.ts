@@ -11,6 +11,8 @@ import { expireApprovals } from '../approvals/expire.ts'
 import { releaseUnpaidHolds } from '../booking-site/release.ts'
 import { CHANNELS_NOTIFY } from '../channels/changes.ts'
 import type { ChannelSettings } from '../channels/context.ts'
+import { hotelsToPull, pullHotel } from '../channels/ingest/pull.ts'
+import { purgeOldGuestDetails } from '../channels/ingest/store.ts'
 import { runPushJob } from '../channels/job.ts'
 import { hotelsToPush, purgeOldPushes } from '../channels/push.ts'
 import type { Database } from '../db/client.ts'
@@ -61,6 +63,10 @@ export const JOB_DATA = {
   // from the changing transaction, or a nudge from Channels); the minute tick catches anything
   // missed and failed pushes due again; purge trims the sync log after 90 days.
   'channels.push': z.object({ propertyId: z.uuid() }),
+  // Stage 4 brick 5: one hotel's bookings from channels: pull the revisions waiting at Channex,
+  // store them raw, work the due ones in order (each keeps its own retries at 1, 5 and 15
+  // minutes) and acknowledge them. Queued by Channex's webhook and by the tick (every 5 minutes).
+  'channels.ingest': z.object({ propertyId: z.uuid() }),
   'channels.tick': z.object({}),
   'channels.purge': z.object({}),
 } as const
@@ -145,6 +151,7 @@ const QUEUES: Record<JobName, Parameters<PgBoss['createQueue']>[1]> = {
   // minutes, then hourly for 24 hours) and the tick sends it again when due. A full resync can
   // wait on Channex's per-minute limit, hence the long expiry.
   'channels.push': { retryLimit: 0, expireInSeconds: 15 * 60, deleteAfterSeconds: 60 * 60 },
+  'channels.ingest': { retryLimit: 0, expireInSeconds: 10 * 60, deleteAfterSeconds: 60 * 60 },
   'channels.tick': { retryLimit: 0, expireInSeconds: 5 * 60, deleteAfterSeconds: 60 * 60 },
   'channels.purge': {
     retryLimit: 3,
@@ -155,6 +162,8 @@ const QUEUES: Record<JobName, Parameters<PgBoss['createQueue']>[1]> = {
 }
 
 const HEARTBEAT_EVERY = '* * * * *'
+// Channex webhooks for one hotel within this many seconds queue one pull.
+const INGEST_SINGLETON_SECONDS = 10
 const EXPIRE_APPROVALS_EVERY = '* * * * *'
 // 03:30 UTC (04:30 in Lagos), clear of the night audit window.
 const PURGE_UPLOADS_AT = '30 3 * * *'
@@ -267,9 +276,16 @@ export async function startJobs(options: {
               CHANNEL_DEBOUNCE_SECONDS,
               (parsed as JobData<'channels.push'>).propertyId,
             )
-          : await boss.send(name, parsed)
-      // A debounced push already waiting for this hotel takes these changes too.
-      if (!id && name === 'channels.push') return
+          : name === 'channels.ingest'
+            ? // One pull per hotel at a time: a burst of webhooks within 10 seconds is one pull.
+              await boss.send(name, parsed, {
+                singletonKey: (parsed as JobData<'channels.ingest'>).propertyId,
+                singletonSeconds: INGEST_SINGLETON_SECONDS,
+              })
+            : await boss.send(name, parsed)
+      // A debounced push already waiting for this hotel takes these changes too; a pull already
+      // queued for the hotel takes these revisions too.
+      if (!id && (name === 'channels.push' || name === 'channels.ingest')) return
       if (!id) throw new Error(`The ${name} job was not queued`)
     },
   }
@@ -340,15 +356,25 @@ export async function startJobs(options: {
         await boss.send('channels.push', { propertyId: hotel }, { startAfter: afterSeconds })
       })
     })
+    await boss.work('channels.ingest', { pollingIntervalSeconds: 1 }, async ([job]) => {
+      if (!job) return
+      const { propertyId } = JOB_DATA['channels.ingest'].parse(job.data)
+      await pullHotel(deps, propertyId)
+    })
     await boss.work('channels.tick', async () => {
       for (const propertyId of await hotelsToPush(deps)) {
         await queue.send('channels.push', { propertyId })
+      }
+      for (const propertyId of await hotelsToPull(deps)) {
+        await queue.send('channels.ingest', { propertyId })
       }
     })
     await boss.schedule('channels.tick', CHANNELS_TICK_EVERY)
     await boss.work('channels.purge', async () => {
       const removed = await purgeOldPushes(deps)
       if (removed) logger.info({ removed }, 'Old channel pushes removed')
+      const cleared = await purgeOldGuestDetails(deps.db)
+      if (cleared) logger.info({ cleared }, 'Guest details removed from old channel bookings')
     })
     await boss.schedule('channels.purge', CHANNELS_PURGE_AT)
     listener = listenForChanges(options.databaseUrl, queue)

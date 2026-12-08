@@ -258,3 +258,30 @@ export function maintenanceAttention(board: WorkOrderBoard): FloorAttention[] {
     },
   ]
 }
+
+// Stage 4 brick 5: a channel sold rooms the hotel didn't have. One line naming the bookings, opening
+// the first (each one clears as it is moved or walked).
+export function overbookedAttention(
+  overbooked: readonly { reservationId: string; number: string }[],
+  hotelId: string,
+): FloorAttention[] {
+  const [first] = overbooked
+  if (!first) return []
+  const one = overbooked.length === 1
+  const numbers = overbooked.map((o) => o.number)
+  return [
+    {
+      key: 'overbooked',
+      tone: 'amber',
+      title: one
+        ? 'A channel sold a room you no longer have'
+        : `Channels sold ${overbooked.length} rooms you no longer have`,
+      detail: `${numbers.slice(0, 4).join(', ')}${numbers.length > 4 ? ` and ${numbers.length - 4} more` : ''} · move the guest to another room type, or walk them.`,
+      action: {
+        label: one ? 'Open reservation' : `Open ${first.number}`,
+        to: '/reservations',
+        search: { q: first.number, hotel: hotelId },
+      },
+    },
+  ]
+}

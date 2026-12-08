@@ -11,6 +11,8 @@ import { countLines, submitCount } from './cash/shifts/count.ts'
 import { openShift } from './cash/shifts/open.ts'
 import { getShift, listShifts, myShift } from './cash/shifts/read.ts'
 import type { ChannelSettings } from './channels/context.ts'
+import { sendDemoBooking } from './channels/ingest/demo.ts'
+import * as channelIncoming from './channels/ingest/incoming.ts'
 import * as channelLog from './channels/log.ts'
 import * as channelSetup from './channels/settings.ts'
 import * as receipts from './city-ledger/receive.ts'
@@ -1180,6 +1182,15 @@ export const router = base.router({
     ),
     demoFailNext: inOrganization.channels.demoFailNext.handler(({ context, input }) =>
       channelSetup.demoFailNext(distribution(context), context.access, input),
+    ),
+    incoming: inOrganization.channels.incoming.handler(({ context, input }) =>
+      channelIncoming.listIncoming(distribution(context), context.access, input),
+    ),
+    retry: inOrganization.channels.retry.handler(({ context, input }) =>
+      channelIncoming.retryEvent(distribution(context), context.access, input),
+    ),
+    demoBooking: inOrganization.channels.demoBooking.handler(({ context, input }) =>
+      sendDemoBooking(distribution(context), context.access, input),
     ),
   },
   guestMessages: {

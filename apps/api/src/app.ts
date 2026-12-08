@@ -14,6 +14,7 @@ import {
   whatsappVerify,
   whatsappWebhook,
 } from './guest-messages/webhooks.ts'
+import { channelWebhook } from './integrations/channels/webhook.ts'
 import { paystackWebhook } from './integrations/paystack/webhook.ts'
 import { reportError } from './observability/errors.ts'
 import { requestLog } from './observability/request-log.ts'
@@ -84,6 +85,18 @@ export function createApp(deps: AppDeps) {
       email: deps.email,
       webOrigin: deps.webOrigin,
       payments: deps.payments,
+    }),
+  )
+
+  // Bookings from channels (Stage 4 brick 5): the URL's secret picks the hotel's connection.
+  app.post(
+    '/webhooks/channels/:token',
+    bodyLimit({ maxSize: 256 * 1024, onError: (c) => c.json({ ok: false }, 413) }),
+    channelWebhook({
+      db: deps.db,
+      channels: deps.channels,
+      queue: deps.payments.queue,
+      limiter: deps.limiter,
     }),
   )
 

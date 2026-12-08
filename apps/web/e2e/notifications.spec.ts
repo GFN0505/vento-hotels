@@ -74,8 +74,9 @@ test("the owner reads, opens and clears alerts; the GM has his; the desk has onl
   await signedIn(gm, 'tunde', domain)
   // Last night's close, the seed's three faults he didn't report himself (702, 905, the lift), the
   // room check difference in 406, and the booking site's: three bookings (Ada Okafor, Ngozi Eze and
-  // Bayo Adeyemi) and Ngozi Eze's deposit paid on the site.
-  await expect(bell(gm)).toHaveAccessibleName(/9 unread alerts$/)
+  // Bayo Adeyemi) and Ngozi Eze's deposit paid on the site; and the channels' (Stage 4 brick 5): three
+  // OTA bookings and the overbooked one.
+  await expect(bell(gm)).toHaveAccessibleName(/13 unread alerts$/)
   // The bell's panel shows the newest; the page has last night's close too.
   await gm.goto('/notifications')
   await expect(
@@ -83,10 +84,10 @@ test("the owner reads, opens and clears alerts; the GM has his; the desk has onl
   ).toBeVisible()
 
   // Chiamaka (front desk) isn't sent night audit alerts: only the booking site's three bookings and
-  // the deposit paid on it.
+  // the deposit paid on it, and the channels' three OTA bookings and the overbooked one.
   const desk = await (await browser.newContext()).newPage()
   await signedIn(desk, 'chiamaka', domain)
-  await expect(bell(desk)).toHaveAccessibleName(/4 unread alerts$/)
+  await expect(bell(desk)).toHaveAccessibleName(/8 unread alerts$/)
   await desk.goto('/notifications')
   await expect(desk.getByText(/Paid on the site · ₦[\d,.]+ · Ngozi Eze$/)).toBeVisible()
   await expect(

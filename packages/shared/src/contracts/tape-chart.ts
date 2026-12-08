@@ -143,6 +143,10 @@ export const chartStaySchema = z.object({
   // Confirmed and arriving on or after the business date, or in house with a night left.
   movable: z.boolean(),
   depositDue: z.object({ amount: z.string(), dueAt: z.iso.datetime() }).nullable(),
+  // Stage 4 brick 5: the OTA it came from ("Booking.com") and its reference there, and whether
+  // the OTA sold a room the hotel didn't have.
+  channel: z.object({ name: z.string(), reference: z.string() }).nullable(),
+  overbooked: z.boolean(),
 })
 export type ChartStay = z.infer<typeof chartStaySchema>
 

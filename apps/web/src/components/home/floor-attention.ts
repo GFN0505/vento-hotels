@@ -4,13 +4,14 @@
 // open discrepancies for the supervisor; urgent work orders on rooms in use for maintenance; open
 // discrepancies and urgent work orders for the GM.
 import { useQuery } from '@tanstack/react-query'
-import { LogIn, ScanEye, SprayCan, TriangleAlert } from 'lucide-react'
+import { BedDouble, LogIn, ScanEye, SprayCan, TriangleAlert } from 'lucide-react'
 import { orpc } from '@/lib/api'
 import type { AttentionItem } from './attention'
 import {
   discrepancyAttention,
   type FloorAttention,
   maintenanceAttention,
+  overbookedAttention,
   supervisorAttention,
   urgentAttention,
 } from './floor-model'
@@ -23,6 +24,7 @@ const ICONS = {
   discrepancies: ScanEye,
   urgent: TriangleAlert,
   'urgent-in-use': TriangleAlert,
+  overbooked: BedDouble,
 } as const
 
 const toItem = (item: FloorAttention): AttentionItem => ({
@@ -51,13 +53,20 @@ export function useFloorAttention(
     live === 'housekeeping' && readsDiscrepancies && !!propertyId,
   )
   const workOrders = useQuery(workOrdersQuery(hotelId, live === 'maintenance' && !!propertyId))
+  const desk = useQuery({
+    ...orpc.home.desk.queryOptions(input),
+    enabled: live === 'desk' && !!propertyId,
+  })
   let items: FloorAttention[] = []
   if (live === 'hotel' && hotel.data) {
-    const { discrepanciesOpen, urgentWorkOrders } = hotel.data
+    const { discrepanciesOpen, urgentWorkOrders, overbooked } = hotel.data
     items = [
+      ...overbookedAttention(overbooked ?? [], hotelId),
       ...discrepancyAttention(discrepanciesOpen ?? 0),
       ...urgentAttention(urgentWorkOrders ?? 0),
     ]
+  } else if (live === 'desk' && desk.data) {
+    items = overbookedAttention(desk.data.overbooked ?? [], hotelId)
   } else if (live === 'housekeeping' && board.data) {
     items = supervisorAttention(board.data, discrepancies)
   } else if (live === 'maintenance' && workOrders.data) {

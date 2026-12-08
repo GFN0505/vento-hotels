@@ -46,7 +46,11 @@ function bellLabel(waiting: number, unread: number) {
     waiting > 0 ? `${waiting} ${waiting === 1 ? 'approval' : 'approvals'} waiting for you` : '',
     unread > 0 ? `${unread} unread ${unread === 1 ? 'alert' : 'alerts'}` : '',
   ].filter(Boolean)
-  return parts.length ? `Notifications, ${parts.join(', ')}` : 'Notifications, nothing new'
+  // The badge's own figure leads, so the name holds what's on screen ("3", "9+").
+  const total = waiting + unread
+  return parts.length
+    ? `Notifications, ${total > 9 ? '9+' : total} new: ${parts.join(', ')}`
+    : 'Notifications, nothing new'
 }
 
 export function Bell() {
@@ -95,7 +99,7 @@ export function Bell() {
         {total > 0 ? (
           <span
             aria-hidden="true"
-            className="num absolute top-1 right-1 grid h-4 min-w-4 place-items-center rounded-full bg-ro-dot px-1 text-[10px] leading-none font-bold text-white lg:top-0 lg:right-0"
+            className="num absolute top-1 right-1 grid h-4 min-w-4 place-items-center rounded-full bg-ro px-1 text-[10px] leading-none font-bold text-surface lg:top-0 lg:right-0"
           >
             {total > 9 ? '9+' : total}
           </span>

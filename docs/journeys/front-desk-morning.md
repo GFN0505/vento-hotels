@@ -31,6 +31,11 @@
    - *Sees:* rows free for both nights light up; "Funmilayo Adebayo assigned to 408 · Undo".
    - *Behind the scenes:* the stay and room 408 are locked, 408 is checked free for 25 and 26 Nov, no inventory row changes; `stay.room_assigned`. About 5 seconds.
 
+3b. **07:20 An OTA arrival, and one Booking.com oversold (Stage 4 brick 5).**
+   - *Sees:* on the tape chart, an arrival with a small globe on its bar: "Yusuf Garba, Booking.com 4705123456, Deluxe King…"; the reservation says "Booking.com · Reference 4705123456 · Paid by OTA", so she takes no deposit for the room. Home's Needs attention has "A channel sold a room you no longer have · VI-2612-0767"; that bar is ringed in red and the Available row shows −1 for Deluxe King on that night.
+   - *Does:* Open reservation → **Modify** to Executive King for the same nights (or, with Tunde, **Cancel** with a reason to walk the guest to a partner hotel and call them on the phone the alert gives).
+   - *Behind the scenes:* both bookings came in from Channex without anyone typing them (`channels.ingest`), through the same booking service and inventory locks as the desk; the oversold one is `confirmed` with the overbooked flag, and the move clears it (`reservation.overbooking_cleared`) and sends channels the new availability.
+
 4. **07:35 Departure of an Acme Energy guest (Mr Kayode Ajibola).**
    - *Does:* Departures: "Kayode Ajibola · 4xx · Due out · ₦4,500.00 + ₦390,000.00 to Acme" → **Check out** (O). Stay 22–25 Nov · 3 nights, Deluxe King on Acme Energy B&B, routing Room nights to Acme Energy Ltd (from the booking).
    - *Sees:* his 3 nights (22, 23, 24 Nov · ₦390,000.00) are already on Folio B · Acme Energy Ltd, each posted by night audit on its business date, so the sheet has no Room nights to post (it appears only when a night is still uncharged). Step **Settle**: Folio A (his Minibar) ₦4,500.00; **Folio B · Acme Energy Ltd** ₦390,000.00 with **Settle to Acme Energy Ltd** already chosen and the credit line "Owes ₦4,420,000.00 · in house ₦0.00 · this stay ₦390,000.00 · ₦10,190,000.00 left of ₦15,000,000.00", and an optional **LPO number**.
@@ -177,6 +182,7 @@
 
 ## Becomes tests
 No journey spec of its own: each item names the feature specs that prove it (API tests under `apps/api/src/`, browser specs under `apps/web/e2e/`). Mr Mensah's check-in and routing also run end to end in `apps/web/e2e/journeys/golden-thread.spec.ts` (hop 4).
+- An OTA booking arrives on the tape chart with its channel and reference; an oversold one is flagged overbooked under Needs attention and cleared by Modify or Cancel (`apps/api/src/channels/ingest/ingest.test.ts`, `apps/web/e2e/ota-bookings.spec.ts`).
 - PIN sign-in lands on #30 with "Business date 25 Nov 2026"; audit has `member.signed_in_with_pin` with the device id (`apps/api/src/devices/devices.test.ts`, `apps/web/e2e/devices.spec.ts`).
 - Take payment is disabled until a shift is open; the opening float is stored (`apps/api/src/cash/shifts.test.ts`, `apps/api/src/cash/open.concurrency.test.ts`, `apps/web/e2e/cash.spec.ts`).
 - Check-out of Mr Ajibola splits across POS terminal (RRN required) on Folio A and Settle to Acme on Folio B; settlement checks Acme's exposure against its limit under the account lock and issues KHL-000119 with no shift on the city ledger payment; over the limit needs a reason and an approval (never Chiamaka's own); two hotels settling Acme at once can't both pass over the limit (race); a reverse check-out voids the invoice and the next number follows (`apps/api/src/city-ledger/*.test.ts`, `apps/web/e2e/city-ledger.spec.ts`).

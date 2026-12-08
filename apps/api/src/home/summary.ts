@@ -13,12 +13,14 @@ import {
   type HomeGroup,
   type HomeHotel,
   monthStart,
+  RESERVATION_READERS,
   toAmount,
 } from '@vento/shared'
 import { and, eq, isNull } from 'drizzle-orm'
 import { countWaiting } from '../approvals/service.ts'
 import { myOpenShift } from '../cash/shifts/open.ts'
 import type { Database } from '../db/client.ts'
+import { reservations } from '../db/schema/reservations.ts'
 import { roomTypes } from '../db/schema/rooms.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import { frontDeskCounts } from '../front-desk/list.ts'
@@ -114,7 +116,11 @@ export async function homeDesk(
         ? { state: 'open', number: mine.number, drawerName: mine.drawerName }
         : { state: 'elsewhere', number: mine.number, hotelName: mine.hotelName }
   }
-  return { ...day, asOf: now.toISOString(), shift }
+  const scope = { organizationId: access.organizationId, propertyId: day.hotel.id }
+  const overbooked = RESERVATION_READERS.some((p) => can(access, p))
+    ? await overbookedAt(db, scope)
+    : null
+  return { ...day, asOf: now.toISOString(), shift, overbooked }
 }
 
 export async function homeHotel(
@@ -126,14 +132,17 @@ export async function homeHotel(
   const { booking, ...day } = await dayOf(db, access, input.propertyId)
   const hotelId = day.hotel.id
   const scope = { organizationId: access.organizationId, propertyId: hotelId }
-  const [nightAudit, approvals, exceptions, discrepanciesOpen, urgent] = await Promise.all([
-    canReadAudit(access) ? auditOf(db, hotelId, day.hotel.businessDate, now) : null,
-    countWaiting(db, access, { propertyId: hotelId }).then((r) => r.waiting),
-    can(access, 'leakage.view') ? exceptionCount(db, access, booking) : null,
-    // Stage 2 brick 13: what housekeeping and maintenance hold open at the hotel.
-    openDiscrepancies(db, access, scope),
-    urgentWorkOrders(db, access, scope),
-  ])
+  const [nightAudit, approvals, exceptions, discrepanciesOpen, urgent, overbooked] =
+    await Promise.all([
+      canReadAudit(access) ? auditOf(db, hotelId, day.hotel.businessDate, now) : null,
+      countWaiting(db, access, { propertyId: hotelId }).then((r) => r.waiting),
+      can(access, 'leakage.view') ? exceptionCount(db, access, booking) : null,
+      // Stage 2 brick 13: what housekeeping and maintenance hold open at the hotel.
+      openDiscrepancies(db, access, scope),
+      urgentWorkOrders(db, access, scope),
+      // Stage 4 brick 5: OTA bookings the hotel had no room for, still to relocate or walk.
+      RESERVATION_READERS.some((p) => can(access, p)) ? overbookedAt(db, scope) : null,
+    ])
   return {
     ...day,
     asOf: now.toISOString(),
@@ -142,7 +151,24 @@ export async function homeHotel(
     exceptions,
     discrepanciesOpen,
     urgentWorkOrders: urgent,
+    overbooked,
   }
+}
+
+async function overbookedAt(db: Db, scope: { organizationId: string; propertyId: string }) {
+  return db
+    .select({ reservationId: reservations.id, number: reservations.number })
+    .from(reservations)
+    .where(
+      and(
+        eq(reservations.organizationId, scope.organizationId),
+        eq(reservations.propertyId, scope.propertyId),
+        eq(reservations.overbooked, true),
+        eq(reservations.status, 'confirmed'),
+      ),
+    )
+    .orderBy(reservations.arrival)
+    .limit(20)
 }
 
 async function auditOf(db: Db, propertyId: string, businessDate: string, now: Date) {

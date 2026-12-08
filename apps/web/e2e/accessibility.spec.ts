@@ -1942,5 +1942,34 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByText(/^Channels up to date · /).waitFor()
       await expectAccessible(page)
     })
+
+    test('OTA bookings: Incoming, the overbooked alert on Home and the reservation have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(`a11y-ota-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
+      await signIn(page, `tunde@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page
+        .getByRole('link', { name: /^Discrepancies open/ })
+        .first()
+        .waitFor()
+      await page.getByText('A channel sold a room you no longer have').waitFor()
+      await expectAccessible(page)
+      await page.goto('/rates/channels?tab=incoming')
+      await page.locator('tbody').getByText('Overbooked', { exact: true }).first().waitFor()
+      await expectAccessible(page)
+      await page.goto('/rates/channels?tab=incoming&result=needs_look')
+      await page.getByText('Nothing with this result.').waitFor()
+      await expectAccessible(page)
+      await page.goto('/rates/channels?tab=incoming&result=overbooked')
+      await page
+        .getByRole('link', { name: /^Open reservation / })
+        .first()
+        .click()
+      await page.getByText(/sold a room you no longer have$/).waitFor()
+      await expectAccessible(page)
+    })
   })
 }

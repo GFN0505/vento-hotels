@@ -3,7 +3,12 @@
 // replaced, so this runs in CI without a key.
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { ChannelProviderRejected, ChannelProviderUnavailable } from '../provider.ts'
+import {
+  ChannelProviderRejected,
+  ChannelProviderUnavailable,
+  RevisionUnreadable,
+} from '../provider.ts'
+import { luhn, parseChannexWebhook, revisionsOf, withoutCard } from './bookings.ts'
 import {
   ARI_CALLS_PER_MINUTE,
   BATCH_SIZE,
@@ -268,5 +273,167 @@ describe('Channex adapter', () => {
     )
     expect(closed).not.toHaveProperty('rate')
     expect(closed?.stop_sell).toBe(true)
+  })
+})
+
+type Revision = { data: { id: string; attributes: Record<string, unknown> } }
+const feedOf = (...revisions: Revision[]) => ({
+  meta: { total: revisions.length, page: 1, limit: 100 },
+  data: revisions.map((r) => ({ type: 'booking_revision', ...r.data })),
+})
+
+describe('Channex booking revisions', () => {
+  it('pulls the feed for the property, oldest first, card data dropped before anything is kept', async () => {
+    const { provider, calls } = channex([{ body: fixture('booking-revisions-feed') }])
+    const [fetched, ...rest] = await provider.fetchRevisions(credentials)
+    expect(rest).toHaveLength(0)
+    expect(calls[0]?.method).toBe('GET')
+    expect(calls[0]?.url).toContain('/booking_revisions/feed?')
+    expect(calls[0]?.url).toContain(`filter[property_id]=${PROPERTY}`)
+    expect(calls[0]?.url).toContain('order[inserted_at]=asc')
+    expect(calls[0]?.headers['user-api-key']).toBe(credentials.apiKey)
+    expect(fetched?.summary).toEqual({
+      providerRevisionId: 'a3e8b5c1-7f0e-4d7a-9a0b-2b4f1c3d5e60',
+      providerBookingId: '4f1e2d3c-5b6a-4789-8a0b-c1d2e3f4a5b6',
+      kind: 'new',
+      channelName: 'Booking.com',
+      channelReference: '4705123456',
+      revisionAt: '2026-12-08T10:03:29.335485',
+    })
+    const stored = JSON.stringify(fetched?.raw)
+    expect(stored).not.toContain('411111')
+    expect(stored).not.toContain('guarantee')
+    expect(stored).not.toContain('cvv')
+    expect(fetched?.raw.card_removed).toBe(true)
+    // Contact details stay: Channex removes them once acknowledged, so they are kept first.
+    expect(stored).toContain('aokafor.123456@guest.booking.com')
+  })
+
+  it('stops paging on an empty feed', async () => {
+    const { provider, calls } = channex([{ body: fixture('booking-revisions-empty') }])
+    expect(await provider.fetchRevisions(credentials)).toEqual([])
+    expect(calls).toHaveLength(1)
+  })
+
+  it('reads a stored revision in Vento terms', async () => {
+    const { provider } = channex([{ body: fixture('booking-revisions-feed') }])
+    const [fetched] = await provider.fetchRevisions(credentials)
+    const revision = provider.parseRevision(fetched?.raw)
+    expect(revision).toMatchObject({
+      kind: 'new',
+      channelName: 'Booking.com',
+      channelReference: '4705123456',
+      arrival: '2026-12-12',
+      departure: '2026-12-14',
+      currency: 'NGN',
+      total: '330000.00',
+      paidBy: 'ota',
+      guest: {
+        firstName: 'Ada',
+        lastName: 'Okafor',
+        email: 'aokafor.123456@guest.booking.com',
+        phone: '+2348030001111',
+      },
+      notes: 'Late arrival, around 22:00',
+    })
+    expect(revision.rooms).toEqual([
+      {
+        providerRoomTypeId: ROOM,
+        providerRatePlanId: RATE,
+        arrival: '2026-12-12',
+        departure: '2026-12-14',
+        adults: 2,
+        children: 0,
+        nights: [
+          { date: '2026-12-12', price: '165000.00' },
+          { date: '2026-12-13', price: '165000.00' },
+        ],
+      },
+    ])
+  })
+
+  it('reads modified and cancelled revisions, times comparable as text', () => {
+    const [modified, cancelled] = revisionsOf(
+      feedOf(
+        fixture('booking-revision-modified') as Revision,
+        fixture('booking-revision-cancelled') as Revision,
+      ),
+    )
+    expect(modified?.summary.kind).toBe('modified')
+    // "…11:15:02.1" padded so it sorts after "…10:03:29.335485".
+    expect(modified?.summary.revisionAt).toBe('2026-12-08T11:15:02.100000')
+    expect(cancelled?.summary.kind).toBe('cancelled')
+    expect(cancelled?.summary.channelReference).toBe('4705123456')
+    expect((cancelled?.summary.revisionAt ?? '') > (modified?.summary.revisionAt ?? '')).toBe(true)
+  })
+
+  it('refuses a revision it cannot read, saying which field', async () => {
+    const { provider } = channex([])
+    expect(() => provider.parseRevision({ id: 'x', status: 'new' })).toThrow(RevisionUnreadable)
+  })
+
+  it('acknowledges a revision, and takes a 404 as already acknowledged', async () => {
+    const { provider, calls } = channex([
+      { body: fixture('ack-success') },
+      {
+        status: 404,
+        body: { errors: { code: 'resource_not_found', title: 'Resource Not Found' } },
+      },
+    ])
+    await provider.ackRevision(credentials, 'a3e8b5c1-7f0e-4d7a-9a0b-2b4f1c3d5e60')
+    await provider.ackRevision(credentials, 'gone')
+    expect(calls[0]?.method).toBe('POST')
+    expect(calls[0]?.url).toMatch(/\/booking_revisions\/a3e8b5c1-7f0e-4d7a-9a0b-2b4f1c3d5e60\/ack$/)
+    expect(calls[1]?.url).toMatch(/\/booking_revisions\/gone\/ack$/)
+  })
+
+  it('fails an ack Channex refuses for another reason', async () => {
+    const { provider } = channex([{ status: 401, body: fixture('unauthorized') }])
+    await expect(provider.ackRevision(credentials, 'x')).rejects.toThrow(WRONG_CREDENTIALS)
+  })
+
+  it('takes a booking webhook as a cue to pull, anything else as nothing', () => {
+    expect(parseChannexWebhook(fixture('webhook-booking'))).toEqual({
+      kind: 'booking',
+      providerRevisionId: 'a3e8b5c1-7f0e-4d7a-9a0b-2b4f1c3d5e60',
+    })
+    expect(parseChannexWebhook({ event: 'non_acked_booking', payload: {} })).toEqual({
+      kind: 'booking',
+      providerRevisionId: null,
+    })
+    expect(parseChannexWebhook({ event: 'ari', payload: {} })).toEqual({ kind: 'other' })
+    expect(parseChannexWebhook('nonsense')).toEqual({ kind: 'other' })
+  })
+
+  it('drops card fields at any depth and says so', () => {
+    const { value, removed } = withoutCard({
+      a: 1,
+      rooms: [{ guarantee: { card_number: '4111' } }],
+      deep: { cvv: '123', keep: 'yes' },
+    })
+    expect(removed).toBe(true)
+    expect(value).toEqual({ a: 1, rooms: [{}], deep: { keep: 'yes' } })
+    expect(withoutCard({ guarantee: null }).removed).toBe(false)
+  })
+
+  it('drops a card under any name at any depth, keeps "company", and blanks card numbers in notes', () => {
+    const { value, removed } = withoutCard({
+      customer: { company: 'Acme Energy Ltd', phone: '+2348030001111' },
+      ota_reservation_code: '4111111111111111',
+      rooms: [{ meta: { vcc: { CardNumber: '4111111111111111', CVC: '123', ExpiryMonth: 12 } } }],
+      payment: { pan: '5555555555554444', expand: true },
+      notes: 'Pay with 4111 1111 1111 1111 please; room 4705123456; call 08030001111',
+    })
+    expect(removed).toBe(true)
+    expect(value).toEqual({
+      customer: { company: 'Acme Energy Ltd', phone: '+2348030001111' },
+      // The booking's own reference is never taken for a card.
+      ota_reservation_code: '4111111111111111',
+      rooms: [{ meta: { vcc: {} } }],
+      payment: { expand: true },
+      notes: 'Pay with [card number removed] please; room 4705123456; call 08030001111',
+    })
+    expect(luhn('4111111111111111')).toBe(true)
+    expect(luhn('4111111111111112')).toBe(false)
   })
 })

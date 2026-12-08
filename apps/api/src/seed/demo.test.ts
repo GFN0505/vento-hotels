@@ -503,8 +503,9 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       group by status order by status`)
     expect(ended.rows).toEqual([
       // Mr Kola Shittu's cancellation (brick 10) is the sixth; Bayo Adeyemi's unpaid site booking,
-      // released (Stage 4 brick 2), the seventh.
-      { status: 'cancelled', n: 7 },
+      // released (Stage 4 brick 2), the seventh; an OTA booking cancelled by its channel (Stage 4
+      // brick 5), the eighth.
+      { status: 'cancelled', n: 8 },
       { status: 'no_show', n: 1 },
     ])
     const penalties = await t.db.execute<{
@@ -551,11 +552,40 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     ])
     const modified = await t.db.execute<{ actor_name: string }>(sql`
       select actor_name from audit_events
-      where organization_id = ${org?.id} and action = 'reservation.modified'`)
+      where organization_id = ${org?.id} and action = 'reservation.modified'
+        and actor_name not in ('Booking.com', 'Expedia', 'Airbnb')`)
     expect(modified.rows.map((row) => row.actor_name).sort()).toEqual([
       'Chiamaka Eze',
       'Sade Bakare',
     ])
+  })
+
+  it('brings OTA bookings in at Victoria Island: new, changed, cancelled and one overbooked (Stage 4 brick 5)', async () => {
+    const [org] = await t.db
+      .select({ id: organizations.id })
+      .from(organizations)
+      .where(eq(organizations.slug, options.slug))
+    const events = await t.db.execute<{ kind: string; result: string; n: number }>(sql`
+      select kind::text, result::text, count(*)::int as n from channel_events
+      where organization_id = ${org?.id} group by 1, 2 order by 1, 2`)
+    expect(events.rows).toEqual([
+      { kind: 'cancelled', result: 'taken', n: 1 },
+      { kind: 'modified', result: 'taken', n: 1 },
+      { kind: 'new', result: 'overbooked', n: 1 },
+      { kind: 'new', result: 'taken', n: 3 },
+    ])
+    // No card data kept from the demo revisions' test cards.
+    const cards = await t.db.execute(sql`
+      select id from channel_events
+      where organization_id = ${org?.id} and raw::text ilike '%guarantee%'`)
+    expect(cards.rows).toHaveLength(0)
+    const cookie = await signInAs(`tunde@kora-${run}.example`)
+    const hotels = await t.rpc<{ items: Property[] }>(cookie, 'properties/list', {})
+    const vi = hotels.data.items.find((h) => h.name === 'Kora Victoria Island')?.id ?? ''
+    const home = await t.rpc<{ overbooked: { number: string }[] | null }>(cookie, 'home/hotel', {
+      propertyId: vi,
+    })
+    expect(home.data.overbooked).toHaveLength(1)
   })
 
   it('puts the coming week in rooms, 503 out of order and the statuses on the chart', async () => {
@@ -579,8 +609,9 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     expect(stayOf('Rasheed Shittu')?.roomId).toBe(roomOf('402')?.id)
     // Eight arriving this week without a room (Ada Okafor from the booking site among them): 2
     // Deluxe King and 1 Standard Queen today.
+    // The OTA bookings from Demo channels (Stage 4 brick 5) are counted on their own below.
     const week = chart.data.stays.filter(
-      (stay) => stay.arrival >= today && stay.arrival <= addDays(today, 6),
+      (stay) => !stay.channel && stay.arrival >= today && stay.arrival <= addDays(today, 6),
     )
     const waiting = week.filter((stay) => stay.roomId === null)
     expect(waiting).toHaveLength(8)
@@ -631,7 +662,8 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     const chidi = stayOf('Chidi Eze')
     expect(chidi?.roomId).toBeTruthy()
     const dlk = chart.data.roomTypes.find((type) => type.name === 'Deluxe King')
-    expect(dlk?.nights.find((n) => n.date === addDays(today, 4))?.left).toBe(0)
+    // −1: a channel sold one more on that night, the demo's overbooked OTA booking (Stage 4 brick 5).
+    expect(dlk?.nights.find((n) => n.date === addDays(today, 4))?.left).toBe(-1)
     const choices = await t.rpc<RoomOptions>(cookie, 'stays/roomOptions', {
       stayId: chidi?.id,
       version: chidi?.version,

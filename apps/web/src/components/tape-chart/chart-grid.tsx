@@ -24,8 +24,10 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Globe,
   Link2,
   LogIn,
+  TriangleAlert,
 } from 'lucide-react'
 import {
   type KeyboardEvent as ReactKeyboardEvent,
@@ -991,6 +993,8 @@ function Bar(p: RowProps & { stay: ChartStay; top: number }) {
         time === 'past' && 'border-border bg-surface-2 text-text-2',
         draggable && 'cursor-grab active:cursor-grabbing',
         lifted && 'opacity-40',
+        // A channel sold a room the hotel didn't have: the bar says so until it is moved or walked.
+        stay.overbooked && 'ring-2 ring-ro ring-offset-1 ring-offset-surface',
       )}
       style={{ top: p.top, left: span.start * p.colW + 2, width }}
     >
@@ -998,6 +1002,11 @@ function Bar(p: RowProps & { stay: ChartStay; top: number }) {
         <ChevronLeft className="-ml-1 size-3.5 flex-none" aria-hidden="true" />
       ) : null}
       {arrivingToday ? <LogIn className="size-3.5 flex-none" aria-hidden="true" /> : null}
+      {stay.overbooked ? (
+        <TriangleAlert className="size-3.5 flex-none" aria-hidden="true" />
+      ) : stay.channel ? (
+        <Globe className="size-3.5 flex-none" aria-hidden="true" />
+      ) : null}
       <span className="font-semibold">{text.name}</span>
       {text.sub ? <span className="font-normal">{text.sub}</span> : null}
       {span.clippedEnd ? (

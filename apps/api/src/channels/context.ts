@@ -18,6 +18,8 @@ export type ChannelSettings = {
   demoAllowed: boolean
   // VENTO_ALL_FEATURES: the push job reads the booking_engine switch as the API does.
   allFeatures?: boolean
+  // PUBLIC_BASE_URL: the hotel's webhook address for Channex (Stage 4 brick 5).
+  publicBaseUrl?: string
 }
 
 export type ChannelDeps = { db: Database; channels: ChannelSettings; queue?: JobQueue | undefined }

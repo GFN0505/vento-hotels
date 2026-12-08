@@ -31,6 +31,7 @@ import { reservationChanges, reservations, stays } from '../../db/schema/reserva
 import { type Access, can, personOf } from '../../tenancy/access.ts'
 import { type BookingHotel, readBookingHotel, type Tx } from '../context.ts'
 import { addBooked, lockInventory } from '../locks.ts'
+import { settleOverbooked } from '../overbooked.ts'
 import { foreignEquivalent } from '../quote.ts'
 import {
   type Loaded,
@@ -264,6 +265,15 @@ async function endInTx(
       .where(eq(reservations.id, loaded.reservation.id))
   }
   await addBooked(tx, scope, releaseCounts(keys))
+  // Stage 4 brick 5: an overbooked booking ended is no longer short; others on its nights may fit.
+  await settleOverbooked(tx, access, hotel, {
+    own: {
+      id: loaded.reservation.id,
+      number: loaded.reservation.number,
+      overbooked: loaded.reservation.overbooked,
+    },
+    released: keys,
+  })
 
   const released = releasedDates(loaded, room)
   const before = { status: loaded.reservation.status, version }

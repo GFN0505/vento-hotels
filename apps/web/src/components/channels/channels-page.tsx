@@ -1,15 +1,18 @@
-// Rates & channels › Channels (spec: docs/specs/stage-4-channel-send.md; design Channels): connect
-// a channel manager, map room types and rate plans to each channel, Full resync, Disconnect with a
-// reason, and the Sync log tab. Setup needs rates.edit at the hotel; the log needs rate calendar
-// read access. Online only.
+// Rates & channels › Channels (specs: docs/specs/stage-4-channel-send.md and stage-4-ota-bookings.md;
+// design Channels): connect a channel manager, map room types and rate plans to each channel, Full
+// resync, Disconnect with a reason, the Incoming tab (bookings the channels sent, with Try again) and
+// the Sync log tab. Setup and Incoming need rates.edit at the hotel; the log needs rate calendar read
+// access. Online only.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   CHANNEL_PROVIDER_LABELS,
   type ChannelSettings,
+  DEMO_BOOKING_KINDS,
+  DEMO_BOOKING_LABELS,
   mappedRowCount,
   type Property,
 } from '@vento/shared'
-import { RefreshCw, Unplug } from 'lucide-react'
+import { Copy, RefreshCw, Unplug } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/rates/confirm-dialog'
@@ -29,6 +32,7 @@ import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
 import { ConnectCard } from './connect-card'
 import { OFFLINE_STATUS } from './format'
+import { Incoming } from './incoming'
 import { MappingCard } from './mapping-card'
 import type { ChannelsSearch, OnChannelsSearch } from './search'
 import { ChannelStatusLine } from './status-line'
@@ -77,13 +81,27 @@ function HotelChannels({ hotel, search, onSearch }: Props & { hotel: Property })
       <ChannelStatusLine propertyId={hotel.id} />
       {canEdit ? <SubTabs tab={tab} onSearch={onSearch} /> : null}
       {tab === 'log' ? <SyncLog propertyId={hotel.id} search={search} onSearch={onSearch} /> : null}
+      {tab === 'incoming' ? (
+        <Incoming propertyId={hotel.id} search={search} onSearch={onSearch} />
+      ) : null}
     </div>
   )
 }
 
-function SubTabs({ tab, onSearch }: { tab: 'setup' | 'log'; onSearch: OnChannelsSearch }) {
+type Tab = 'setup' | 'incoming' | 'log'
+// Each tab keeps none of another's filters.
+const CLEARED = {
+  status: undefined,
+  result: undefined,
+  from: undefined,
+  to: undefined,
+  page: undefined,
+} as const
+
+function SubTabs({ tab, onSearch }: { tab: Tab; onSearch: OnChannelsSearch }) {
   const tabs = [
     { id: 'setup', label: 'Setup' },
+    { id: 'incoming', label: 'Incoming' },
     { id: 'log', label: 'Sync log' },
   ] as const
   return (
@@ -99,18 +117,7 @@ function SubTabs({ tab, onSearch }: { tab: 'setup' | 'log'; onSearch: OnChannels
             tab === t.id && 'border-pri text-text',
           )}
           onClick={() =>
-            onSearch(
-              t.id === 'log'
-                ? { tab: 'log' }
-                : {
-                    tab: undefined,
-                    status: undefined,
-                    from: undefined,
-                    to: undefined,
-                    page: undefined,
-                  },
-              { push: true },
-            )
+            onSearch({ ...CLEARED, tab: t.id === 'setup' ? undefined : t.id }, { push: true })
           }
         >
           {t.label}
@@ -126,7 +133,7 @@ function Setup({
   onSearch,
 }: {
   hotel: Property
-  tab: 'setup' | 'log'
+  tab: Tab
   onSearch: OnChannelsSearch
 }) {
   const settings = useQuery(
@@ -267,6 +274,12 @@ function SetupBody({
                 </Button>
               ) : null}
             </Card>
+            {connection.provider === 'channex' && connection.webhookUrl ? (
+              <WebhookCard url={connection.webhookUrl} />
+            ) : null}
+            {settings.demoAllowed && connection.provider === 'demo' ? (
+              <DemoBookings propertyId={settings.propertyId} disabled={!online || !mapped} />
+            ) : null}
             <MappingCard settings={settings} canWrite={online} />
           </>
         ) : (
@@ -308,5 +321,70 @@ function SetupBody({
         </p>
       </ReasonDialog>
     </>
+  )
+}
+
+// Channex calls this address when a booking arrives, so it is pulled at once (else every 5 minutes).
+function WebhookCard({ url }: { url: string }) {
+  const copy = () =>
+    void navigator.clipboard.writeText(url).then(
+      () => toast.success('Webhook address copied.'),
+      () => toast.error("Couldn't copy. Select the address and copy it."),
+    )
+  return (
+    <Card className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0">
+        <h2 className="font-semibold">Booking webhook</h2>
+        <p className="text-sm text-text-2">
+          In Channex, add a webhook for booking events with this address, so bookings reach Vento at
+          once. Without it Vento checks every 5 minutes.
+        </p>
+        <p className="num mt-1 truncate text-sm" title={url}>
+          {url}
+        </p>
+      </div>
+      <Button size="sm" className="max-lg:h-11" onClick={copy}>
+        <Copy className="size-4" aria-hidden="true" />
+        Copy address
+      </Button>
+    </Card>
+  )
+}
+
+// Demo channels only (local and test servers): a booking as Booking.com would send it.
+function DemoBookings({ propertyId, disabled }: { propertyId: string; disabled: boolean }) {
+  const queryClient = useQueryClient()
+  const send = useMutation(
+    orpc.channels.demoBooking.mutationOptions({
+      onSuccess: (result) => {
+        void queryClient.invalidateQueries({ queryKey: orpc.channels.incoming.key() })
+        toast.success(`Demo booking ${result.reference} sent. See it on Incoming.`)
+      },
+      onError: (error) => toast.error(problemMessage(error)),
+    }),
+  )
+  return (
+    <Card className="flex flex-col gap-3 p-5">
+      <div>
+        <h2 className="font-semibold">Send a demo booking</h2>
+        <p className="text-sm text-text-2">
+          As Booking.com would send it, through the same path as a real channel booking.
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {DEMO_BOOKING_KINDS.map((kind) => (
+          <Button
+            key={kind}
+            size="sm"
+            className="max-lg:h-11"
+            disabled={disabled || send.isPending}
+            loading={send.isPending && send.variables?.kind === kind}
+            onClick={() => send.mutate({ propertyId, kind })}
+          >
+            {DEMO_BOOKING_LABELS[kind]}
+          </Button>
+        ))}
+      </div>
+    </Card>
   )
 }

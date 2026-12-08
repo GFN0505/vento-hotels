@@ -55,6 +55,16 @@ export function StayCard({
           {nights === 1 ? '1 night' : `${nights} nights`} ·{' '}
           {room ? `Room ${room.number}` : 'Not assigned'}
         </span>
+        {stay.channel ? (
+          <span className="num text-sm text-text-2">
+            {stay.channel.name} · reference {stay.channel.reference}
+          </span>
+        ) : null}
+        {stay.overbooked ? (
+          <span className="text-sm font-medium text-ro">
+            Overbooked: move the guest or walk them.
+          </span>
+        ) : null}
         {stay.depositDue ? (
           <span className="num text-sm text-am">
             Deposit due {formatMoney({ amount: stay.depositDue.amount, currency: 'NGN' })}
