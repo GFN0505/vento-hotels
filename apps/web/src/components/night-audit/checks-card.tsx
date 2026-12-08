@@ -155,6 +155,26 @@ function CheckFix({ check, state, online, fixes }: Props & { check: AuditCheck }
       </>
     )
   }
+  // The bills are closed at the outlet: the night auditor has no POS permissions, so the row says who.
+  if (check.kind === 'open_bills') {
+    return (
+      <>
+        {detail}
+        {me.can('pos.order') ? (
+          <Link
+            to="/pos"
+            className="inline-flex min-h-11 items-center self-start text-sm font-medium text-pri-ink hover:underline lg:min-h-0"
+          >
+            Open the POS
+          </Link>
+        ) : (
+          <span className="text-sm text-text-2">
+            Ask the server or the F&amp;B manager to close it.
+          </span>
+        )}
+      </>
+    )
+  }
   if (check.kind === 'room_discrepancies') {
     return (
       <>

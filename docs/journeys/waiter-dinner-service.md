@@ -114,7 +114,7 @@
     - *Behind the scenes:* shift close is blocked offline, so it can only happen now. The variance is a cash exception with Halima's name. Unmatched transfers and terminal payments stay in the matching queue with ageing.
 
 13. **Open bills before night audit (23:10).**
-    - *Sees:* Ibrahim's night audit checks (screen 15) list "Calabash · table 15 · open since 21:55 · Emeka". Night audit cannot post until it is closed.
+    - *Sees:* Ibrahim's night audit checks (screen 15) list "1 POS bill still open: Calabash restaurant · 15 · ₦{total} · open since 21:55 · Emeka". Night audit cannot post until it is closed.
     - *Does:* Femi, still on site, settles it with Halima (cash). A bill left open past closing is listed as an exception.
 
 ## What can go wrong

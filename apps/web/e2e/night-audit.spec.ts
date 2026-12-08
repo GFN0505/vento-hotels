@@ -4,7 +4,7 @@
 // the arrivals as no-shows, while the departures (all with balances) still block.
 // Adaeze with All hotels picks Kora Abuja (no stays: a clean night), closes it in 3 clicks and sees
 // the business date move; a second Run from a page that hadn't caught up is told the day is
-// closed. Desktop and phone.
+// closed. Desktop and phone. Stage 3 brick 8: Ibrahim also sees the Pool bar's open bill, which blocks.
 import { expect, type Page, test } from '@playwright/test'
 import { seedDemoGroup, signIn } from './support'
 
@@ -73,6 +73,12 @@ test('fixes checks at Kora Victoria Island: a shift closed for Chiamaka, the arr
   await openAudit(ibrahim)
   await expect(ibrahim.getByText(/^Ask a GM or finance to close it, or Chiamaka/)).toBeVisible()
   await expect(ibrahim.getByRole('link', { name: 'Close for Chiamaka' })).toHaveCount(0)
+  // Stage 3 brick 8: the Pool bar's open bill is listed, and he has no POS to close it with.
+  await expect(ibrahim.getByText(/POS bills? still open$/)).toBeVisible()
+  await expect(
+    ibrahim.getByText(/Pool bar · 2 · ₦31,500\.00 · open since \d\d:\d\d · Femi/),
+  ).toBeVisible()
+  await expect(ibrahim.getByText('Ask the server or the F&B manager to close it.')).toBeVisible()
   await desk.close()
 
   await signedIn(page, 'tunde', domain)
