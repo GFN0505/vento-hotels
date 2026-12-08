@@ -26,4 +26,10 @@ describe.skipIf(!url)('sign-in limit', () => {
     // Another hotel on a different connection is unaffected.
     expect((await attempt('198.51.100.20')).status).toBe(401)
   })
+  it('never limits reading the session, so a long sign-in keeps working', async () => {
+    for (let i = 0; i < 120; i++) {
+      const res = await t.call('/api/auth/get-session', { ip: '203.0.113.30', method: 'GET' })
+      expect(res.status).not.toBe(429)
+    }
+  })
 })

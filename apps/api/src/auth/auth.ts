@@ -136,6 +136,10 @@ export function createAuth(deps: {
       window: 60,
       max: 100,
       customRules: {
+        // Better Auth's memory limiter resets a count only after a full quiet window, and the app
+        // checks the session more often than that, so a long sign-in would lock itself out after
+        // 100 checks. Reading your own session guesses nothing: leave it out of the limit.
+        '/get-session': false,
         '/sign-in/email': { window: 600, max: 15 },
         '/sign-up/email': { window: 600, max: 10 },
         '/request-password-reset': { window: 600, max: 5 },
