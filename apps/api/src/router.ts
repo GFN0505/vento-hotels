@@ -129,6 +129,7 @@ import { getPaymentRequest } from './paystack/request-views.ts'
 import { createPaymentRequest, stopRequest } from './paystack/requests.ts'
 import { syncBeforeImport } from './paystack/settlements.ts'
 import * as posChecks from './pos/checks.ts'
+import * as posCorrections from './pos/corrections.ts'
 import * as posDevice from './pos/device.ts'
 import { getCheck, getFloor } from './pos/floor.ts'
 import * as guestMenu from './pos/guest-menu.ts'
@@ -876,7 +877,16 @@ export const router = base.router({
       voidUnsent: inOrganization.pos.check.voidUnsent.handler(({ context, input }) =>
         posChecks.voidUnsent(context.db, context.access, input),
       ),
+      voidSent: inOrganization.pos.check.voidSent.handler(({ context, input }) =>
+        posCorrections.voidSent(context.db, context.access, input),
+      ),
+      comp: inOrganization.pos.check.comp.handler(({ context, input }) =>
+        posCorrections.comp(context.db, context.access, input),
+      ),
     },
+    approvers: inOrganization.pos.approvers.handler(({ context, input }) =>
+      posCorrections.posApprovers(context.db, context.access, input),
+    ),
   },
   stays: {
     roomOptions: inOrganization.stays.roomOptions.handler(({ context, input }) =>

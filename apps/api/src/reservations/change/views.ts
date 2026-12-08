@@ -107,7 +107,8 @@ export async function penaltiesOf(
     access,
     rows.map((row) => row.id),
   )
-  // Method of an approval that waived it: from the approval row.
+  // Method of an approval that waived it: from the approval row (only a POS tablet approves
+  // offline; a waiver never does).
   const approvalIds = rows.flatMap((row) => (row.approvalId ? [row.approvalId] : []))
   const methods = new Map(
     approvalIds.length
@@ -116,7 +117,7 @@ export async function penaltiesOf(
             .select({ id: approvals.id, method: approvals.method })
             .from(approvals)
             .where(inArray(approvals.id, approvalIds))
-        ).map((a) => [a.id, a.method])
+        ).map((a) => [a.id, a.method === 'pin_offline' ? 'pin_here' : a.method])
       : [],
   )
   return rows.map((row) => {

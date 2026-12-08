@@ -187,6 +187,8 @@ export const FOLIO_WORDS: Record<FolioApprovalSubject['folioAction'], string> = 
   transfer_confirmation: 'Confirm transfer',
   credit_limit: 'Settle',
   pay_later: 'Pay later',
+  pos_void: 'Void after send',
+  pos_comp: 'Comp',
 }
 
 // Brick 13b: "Pay later · ₦186,000.00 · Ngozi Okafor · Room 404 · Chiamaka Eze"

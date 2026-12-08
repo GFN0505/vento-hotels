@@ -4,6 +4,8 @@
 // covers, a Send or a removed line show at once. Lines are priced from the saved menu as a preview;
 // the server prices them again when they sync.
 import {
+  COMP_LABELS,
+  type CompReason,
   checkTotal,
   linePrice,
   type ModifierGroup,
@@ -11,6 +13,7 @@ import {
   type PosCheckLine,
   type PosFloor,
   type PosMenu,
+  reasonWords,
 } from '@vento/shared'
 import type { PosCommand, Queued } from '@/offline/outbox-rules'
 
@@ -84,6 +87,34 @@ export function shownFloor(floor: PosFloor, queue: readonly Queued[]): ShownFloo
           ),
         )
         break
+      case 'pos.check.voidSent':
+        change(item.input.checkId, (check) =>
+          withLines(
+            check,
+            check.lines.filter((line) => line.id !== item.input.lineId),
+          ),
+        )
+        break
+      case 'pos.check.comp':
+        change(item.input.checkId, (check) =>
+          withLines(
+            check,
+            check.lines.map((line) =>
+              line.id !== item.input.lineId || line.comp
+                ? line
+                : {
+                    ...line,
+                    lineTotal: '0.00',
+                    comp: {
+                      value: line.lineTotal,
+                      reason: compWords(item.input.reason, item.input.note),
+                      byName: item.compedBy,
+                    },
+                  },
+            ),
+          ),
+        )
+        break
       case 'pos.check.voidUnsent':
         change(item.input.checkId, (check) =>
           withLines(
@@ -97,6 +128,8 @@ export function shownFloor(floor: PosFloor, queue: readonly Queued[]): ShownFloo
   checks.sort((a, b) => b.openedAt.localeCompare(a.openedAt) || b.id.localeCompare(a.id))
   return { ...floor, checks, savedHere }
 }
+
+const compWords = (reason: CompReason, note?: string) => reasonWords(COMP_LABELS[reason], note)
 
 // An item's price at an outlet, or undefined when it isn't sold there.
 export const priceAt = (item: Pick<SoldItem, 'prices'>, outletId: string) =>
@@ -155,6 +188,7 @@ export function previewLine(args: {
     status: 'new',
     sentAt: null,
     addedByName: args.addedByName,
+    comp: null,
     modifiers: chosen.map((option) => ({
       optionId: option.id,
       name: option.name,

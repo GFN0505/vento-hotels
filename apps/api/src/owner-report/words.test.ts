@@ -18,6 +18,48 @@ const row = (action: string, after: Record<string, unknown>, extra: Partial<Even
   }) satisfies EventRow
 
 describe('exception words', () => {
+  it('reads a POS void after send with who rang it, and no second person on one’s own (⚑ 6)', () => {
+    const own = row(
+      'pos_check.line_voided_after_send',
+      {
+        exception: 'pos_void_after_send',
+        outlet: 'Pool bar',
+        table: '3',
+        name: 'Hennessy VS',
+        quantity: 1,
+        amount: '18000.00',
+        rungBy: 'Femi Adeyemi',
+        selfApproved: true,
+      },
+      { actorName: 'Femi Adeyemi', reason: 'Entered on the wrong table: re-rung on table 6' },
+    )
+    expect(words('pos_void_after_send', own)).toMatchObject({
+      title: 'Pool bar · Table 3 · 1 × Hennessy VS · Rung and voided by Femi · no second person',
+      by: 'Femi Adeyemi',
+      reason: 'Entered on the wrong table: re-rung on table 6',
+      amount: '18000.00',
+    })
+    const comped = row(
+      'pos_check.line_comped',
+      {
+        exception: 'pos_comp',
+        outlet: 'Calabash restaurant',
+        table: '12',
+        name: 'Chapman',
+        quantity: 1,
+        amount: '6000.00',
+        rungBy: 'Emeka Nwosu',
+        selfApproved: false,
+        approverName: 'Femi Adeyemi',
+      },
+      { actorName: 'Emeka Nwosu' },
+    )
+    expect(words('pos_comp', comped)).toMatchObject({
+      title: 'Calabash restaurant · Table 12 · 1 × Chapman · Rung and comped by Emeka',
+      approvedBy: 'Femi Adeyemi',
+      amount: '6000.00',
+    })
+  })
   it('reads a power log changed after night audit as the change, who and why', () => {
     const changed = row(
       'power_log.changed',

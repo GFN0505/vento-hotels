@@ -411,10 +411,13 @@ export const posTickets = pgTable(
     printedOffline: boolean().notNull().default(false),
     bumpedAt: timestamptz(),
     bumpedByDeviceId: uuid().references((): AnyPgColumn => devices.id, { onDelete: 'restrict' }),
+    // Brick 4: a VOID ticket lists lines voided after they were sent (its sendKey is the void's key).
+    kind: text().notNull().default('order'),
     ...timestamps,
   },
   (t) => [
     hotelOf('pos_tickets_property_fk', t),
+    check('pos_tickets_kind', sql`${t.kind} in ('order', 'void')`),
     unique('pos_tickets_property_id_id_unique').on(t.propertyId, t.id),
     foreignKey({
       name: 'pos_tickets_check_fk',
@@ -501,6 +504,22 @@ export const posCheckLines = pgTable(
     voidNote: text(),
     voidedAt: timestamptz(),
     voidedByMemberId: uuid().references(() => members.id, { onDelete: 'restrict' }),
+    // Brick 4: a void after send names who approved it (null: on their own permission) and the
+    // VOID ticket it went to the kitchen on.
+    voidApproverMemberId: uuid().references(() => members.id, { onDelete: 'restrict' }),
+    voidTicketId: uuid(),
+    // The outbox key of the void after send or the comp that changed the line: only that command's
+    // resend finds it done; any other is refused.
+    voidKey: uuid(),
+    compKey: uuid(),
+    // Brick 4 (plan ⚑ 6): a comp makes the line ₦0.00; its menu price is kept as the comp's value.
+    compedAt: timestamptz(),
+    compReason: text(),
+    compNote: text(),
+    compValue: amount(),
+    compedByMemberId: uuid().references(() => members.id, { onDelete: 'restrict' }),
+    compedByName: text(),
+    compApproverMemberId: uuid().references(() => members.id, { onDelete: 'restrict' }),
     ...timestamps,
   },
   (t) => [
@@ -532,18 +551,39 @@ export const posCheckLines = pgTable(
     index().on(t.itemId),
     index().on(t.stationId),
     index().on(t.ticketId),
+    foreignKey({
+      name: 'pos_check_lines_void_ticket_fk',
+      columns: [t.checkId, t.voidTicketId],
+      foreignColumns: [posTickets.checkId, posTickets.id],
+    }).onDelete('restrict'),
+    index().on(t.voidTicketId),
     index().on(t.addedByMemberId),
     index().on(t.voidedByMemberId),
+    index().on(t.voidApproverMemberId),
+    index().on(t.compedByMemberId),
+    index().on(t.compApproverMemberId),
     index().on(t.deviceId),
     check('pos_check_lines_seat', sql`${t.seat} is null or ${t.seat} between 1 and 20`),
     check('pos_check_lines_quantity', sql`${t.quantity} between 1 and 50`),
     check('pos_check_lines_note', sql`${t.note} is null or char_length(${t.note}) <= 60`),
     check('pos_check_lines_status', sql`${t.status} in ('new', 'sent', 'voided')`),
     check('pos_check_lines_currency', sql`${t.currency} = 'NGN'`),
-    check('pos_check_lines_prices', sql`${t.unitPrice} > 0 and ${t.lineTotal} > 0`),
+    check(
+      'pos_check_lines_prices',
+      sql`${t.unitPrice} > 0 and (${t.lineTotal} > 0 or ${t.compedAt} is not null)`,
+    ),
+    // A sent line keeps its ticket when it is voided after send.
     check(
       'pos_check_lines_sent',
-      sql`(${t.status} = 'sent') = (${t.ticketId} is not null and ${t.sentAt} is not null)`,
+      sql`(${t.ticketId} is null) = (${t.sentAt} is null) and (${t.status} <> 'sent' or ${t.ticketId} is not null) and (${t.status} <> 'new' or ${t.ticketId} is null)`,
+    ),
+    check(
+      'pos_check_lines_void_ticket',
+      sql`${t.voidTicketId} is null or (${t.status} = 'voided' and ${t.ticketId} is not null)`,
+    ),
+    check(
+      'pos_check_lines_comped',
+      sql`(${t.compedAt} is null) = (${t.compReason} is null) and (${t.compedAt} is null) = (${t.compValue} is null) and (${t.compedAt} is null or ${t.lineTotal} = 0)`,
     ),
     check(
       'pos_check_lines_voided',

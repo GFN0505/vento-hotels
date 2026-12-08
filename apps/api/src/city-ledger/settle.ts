@@ -323,7 +323,8 @@ export async function settleInTx(
         accountName: account.name,
         now,
       })
-      how = approval.method
+      // Only a POS tablet approves offline; a settlement never does.
+      how = approval.method === 'pin_offline' ? 'pin_here' : approval.method
     }
   }
   const paymentId = newId()

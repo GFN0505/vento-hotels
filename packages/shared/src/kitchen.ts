@@ -27,6 +27,8 @@ export const kitchenTicketSchema = z.object({
   // null: printed on the tablet before Vento numbered it (offline).
   id: idSchema.nullable(),
   number: z.number().int().nullable(),
+  // A VOID ticket (Stage 3 brick 4): the lines voided after they were sent.
+  kind: z.enum(['order', 'void']).default('order'),
   station: z.string(),
   outlet: z.string(),
   table: z.string(),
@@ -110,11 +112,13 @@ export function offlineTickets(
     sentAt: string
     device: string | null
   },
+  kind: 'order' | 'void' = 'order',
 ): KitchenTicket[] {
   const order = [...new Set(lines.map((line) => line.stationId))]
   return order.map((stationId) => ({
     id: null,
     number: null,
+    kind,
     station: stations.find((station) => station.id === stationId)?.name ?? 'Kitchen',
     ...at,
     printedAt: at.sentAt,

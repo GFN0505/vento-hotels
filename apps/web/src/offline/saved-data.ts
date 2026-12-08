@@ -74,6 +74,9 @@ const KEPT = new Set([
   // the next waiter on the tablet sells through a power cut.
   'pos.floor',
   'pos.thisDevice',
+  // Who may approve a void after send or a comp, with their PIN verifiers (brick 4), so the tablet
+  // checks a manager's PIN through a power cut. Cleared on a PIN lock, like all but the lists below.
+  'pos.approvers',
 ])
 
 type Json = Record<string, unknown>

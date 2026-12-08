@@ -8,6 +8,7 @@ import { eq } from 'drizzle-orm'
 import { type Actor, recordAudit, recordSystemAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { memberPins } from '../db/schema/tenancy.ts'
+import { makeOfflineKey } from './offline-key.ts'
 
 export const PIN_TRIES = 5
 export const PIN_LOCK_MINUTES = 15
@@ -18,6 +19,8 @@ type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
 export type PinRow = {
   pinId: string
   pinHash: string
+  // The offline approval key, set here on a right PIN when missing (brick 4).
+  offlineKey: string | null
   failedAttempts: number
   lockedUntil: Date | null
   lockCount: number
@@ -61,7 +64,13 @@ export async function tryPin(tx: Tx, row: PinRow, pin: string, where: PinWhere):
   if (right) {
     await tx
       .update(memberPins)
-      .set({ failedAttempts: 0, lockedUntil: null, lockCount: 0, updatedAt: now })
+      .set({
+        failedAttempts: 0,
+        lockedUntil: null,
+        lockCount: 0,
+        ...(row.offlineKey ? {} : { offlineKey: await makeOfflineKey(pin) }),
+        updatedAt: now,
+      })
       .where(eq(memberPins.id, row.pinId))
     return { ok: true }
   }

@@ -2,6 +2,7 @@
 import type {
   AddLinesInput,
   CheckInInput,
+  CompInput,
   InspectInput,
   LogLostItemInput,
   OpenCheckInput,
@@ -16,6 +17,7 @@ import type {
   SetRoomStatusInput,
   SubmitRoomCheckInput,
   TakePaymentInput,
+  VoidSentInput,
   VoidUnsentInput,
 } from '@vento/shared'
 
@@ -153,6 +155,9 @@ export type PosCommand = PosBase &
     | { kind: 'pos.check.setCovers'; input: SetCoversInput }
     | { kind: 'pos.check.send'; input: SendInput }
     | { kind: 'pos.check.voidUnsent'; input: VoidUnsentInput }
+    // Brick 4: a void after send or a comp, with a manager's approval when the person needs one.
+    | { kind: 'pos.check.voidSent'; input: VoidSentInput }
+    | { kind: 'pos.check.comp'; input: CompInput; compedBy: string }
   )
 
 // A kitchen ticket printed on the sending tablet while offline (Stage 3 brick 3, `print.ticket`):

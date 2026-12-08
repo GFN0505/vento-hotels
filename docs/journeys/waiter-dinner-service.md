@@ -9,6 +9,8 @@
 
 **Setting:** Wednesday 25 Nov 2026, business date 25 Nov 2026. Mr Mensah checked into room 502 at 11:35 (see `room-attendant-shift.md`). His stay has routing: room (Acme rate ₦180,000 per night) to the Acme Energy Ltd folio (city ledger), extras to his own guest folio.
 
+**As built in Stage 3 brick 4 (`stage-3-voids-and-comps.md`, ⚑ 6):** step 4's void after send and step 9's comp work as written on the tablet: Void on the sent Asun opens "Void Asun? Why?" with the reasons (Guest changed mind, Wrong item entered, Entered on the wrong table, Other) and a note; Femi picks himself under Approving manager and enters his PIN (**Approve void**); the Asun leaves the check (no strike-through) and the kitchen display shows "VOID · Table 4" with the item. Step 9: Femi comps the Chapman on his own permission with no PIN ("Service delay" plus "during power cut"); offline it is queued and Vento checks his permission when it syncs; with a waiter asking, Femi's PIN is checked on the tablet against its saved copy. The comped Chapman shows ₦0.00 with "Comp · ₦6,000.00 · Service delay: during power cut". The void slip is the VOID ticket, printed where the display prints or by the tablet offline.
+
 **Prices** below are the seed's Calabash prices, **all-in**: they include service charge and taxes (Stage 3 plan ⚑ 1, decided 7 Dec 2026; Calabash's setting "Prices include taxes and service charge" is on). Tax lines are backed out of each bill from configuration; this walkthrough shows service charge 10% and, for illustration only, VAT 7.5% and Lagos consumption tax 5%, each on the net, with the rounding kobo on the net line as on folios. Tests must read rates from configuration, not these numbers. Set up in Restaurant & bar › Menu (Stage 3 brick 1).
 
 | Item | Price |

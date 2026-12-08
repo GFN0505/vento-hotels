@@ -19,6 +19,9 @@ export const APPROVAL_KINDS = [
   'transfer_confirmation',
   'credit_limit',
   'pay_later',
+  // Stage 3 brick 4: a POS item voided after it was sent, or comped.
+  'pos_void',
+  'pos_comp',
 ] as const
 export type ApprovalKind = (typeof APPROVAL_KINDS)[number]
 export const approvalKindSchema = z.enum(APPROVAL_KINDS)
@@ -34,8 +37,9 @@ export type ApprovalStatus = (typeof APPROVAL_STATUSES)[number]
 export const approvalStatusSchema = z.enum(APPROVAL_STATUSES)
 
 // pin_here: the approver typed their PIN on the requester's screen (a registered hotel device);
-// inbox: the approver answered from their own session.
-export const APPROVAL_METHODS = ['pin_here', 'inbox'] as const
+// inbox: the approver answered from their own session; pin_offline: a POS tablet checked the PIN
+// against its saved verifiers while offline and the server checked the approver again at sync.
+export const APPROVAL_METHODS = ['pin_here', 'inbox', 'pin_offline'] as const
 export type ApprovalMethod = (typeof APPROVAL_METHODS)[number]
 export const approvalMethodSchema = z.enum(APPROVAL_METHODS)
 
@@ -64,6 +68,8 @@ export const APPROVAL_KIND_LABELS: Record<ApprovalKind, string> = {
   transfer_confirmation: 'Transfer',
   credit_limit: 'Credit limit',
   pay_later: 'Pay later',
+  pos_void: 'POS void',
+  pos_comp: 'Comp',
 }
 
 export const APPROVAL_STATUS_LABELS: Record<ApprovalStatus, string> = {
@@ -112,6 +118,8 @@ export function approvalWhat(kind: ApprovalKind, value: string): string {
   if (kind === 'transfer_confirmation') return `${naira} transfer to confirm`
   if (kind === 'credit_limit') return `${naira} over the credit limit`
   if (kind === 'pay_later') return `Pay later ${naira}`
+  if (kind === 'pos_void') return `${naira} void after send`
+  if (kind === 'pos_comp') return `${naira} comp`
   return `${formatPercent(value)}% discount`
 }
 

@@ -18,6 +18,7 @@ import { calendarDateSchema } from '../dates.ts'
 import { idSchema } from '../ids.ts'
 import { amountSchema } from '../money.ts'
 import { pageQuerySchema, pageSchema } from '../pagination.ts'
+import { posApprovalTargetSchema } from '../pos-orders.ts'
 import { discountReasonSchema, MAX_STAYS } from '../reservations.ts'
 import { changeFieldsSchema } from './changes.ts'
 import { paymentLineSchema } from './folios.ts'
@@ -148,6 +149,10 @@ export const folioSubjectSchema = z.object({
     'transfer_confirmation',
     'credit_limit',
     'pay_later',
+    // Stage 3 brick 4: `guestName` is "Pool bar · Table 3", `reservationNumber` "Check 12",
+    // `folioLabel` the outlet, `what` "2 × Chapman", `amount` the line at its menu price.
+    'pos_void',
+    'pos_comp',
   ]),
   hotelName: z.string(),
   guestName: z.string(),
@@ -353,6 +358,8 @@ export const approvalActionSchema = z.discriminatedUnion('kind', [
   }),
   z.object({ kind: z.literal('credit_limit'), settlement: creditLimitTargetSchema }),
   z.object({ kind: z.literal('pay_later'), payLater: payLaterTargetSchema }),
+  z.object({ kind: z.literal('pos_void'), pos: posApprovalTargetSchema }),
+  z.object({ kind: z.literal('pos_comp'), pos: posApprovalTargetSchema }),
 ])
 export type ApprovalActionInput = z.input<typeof approvalActionSchema>
 

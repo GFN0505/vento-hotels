@@ -52,7 +52,8 @@ export async function approvedBy(
     map.set(row.id, {
       approvalId: row.id,
       name: row.name ?? '',
-      method: row.method ?? 'inbox',
+      // Only a POS tablet approves offline (pin_offline); a shift never does.
+      method: row.method === 'pin_offline' ? 'pin_here' : (row.method ?? 'inbox'),
       deviceName: row.method === 'pin_here' ? (row.deviceName ?? null) : null,
       at: (row.answeredAt ?? row.requestedAt).toISOString(),
     })

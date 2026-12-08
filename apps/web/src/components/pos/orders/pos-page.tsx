@@ -149,6 +149,7 @@ function Workspace({
         check={check}
         menu={menu}
         commands={commands}
+        propertyId={propertyId}
         userName={user.name}
         onBack={() => void navigate({ search: (prev) => ({ ...prev, check: undefined }) })}
       />

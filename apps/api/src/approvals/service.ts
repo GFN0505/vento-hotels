@@ -111,6 +111,7 @@ import {
   isFolioKind,
 } from './kinds/folio-kinds.ts'
 import { evaluatePayLater, payLaterNeeded } from './kinds/pay-later.ts'
+import { evaluatePos, posApprovalNeeded } from './kinds/pos-kinds.ts'
 import { evaluateStayDiscount, STAY_DISCOUNT } from './kinds/stay-discount.ts'
 import { countWrongTry, wrongTriesLeft } from './wrong-tries.ts'
 
@@ -228,7 +229,7 @@ type Evaluated = {
   // The booking to resume it ("Continue booking"); only for a new booking's discount.
   draft: unknown
   requesterLimit: string | null
-  order: 'limit' | 'role' | 'credit'
+  order: 'limit' | 'role' | 'credit' | 'pos'
   // Never an approver for this one (a transfer's taker).
   excluded?: string | null
   // A credit_limit settlement: over the limit at all, and the account's name (brick 12).
@@ -245,8 +246,13 @@ async function evaluate(
   now: Date,
   deviceName: string | null,
 ): Promise<Evaluated> {
-  requireFeature(access, STAY_DISCOUNT.feature)
   const context = { now, deviceName }
+  // POS kinds are behind restaurant_pos (checked in evaluatePos), not the reservations switch.
+  if (action.kind === 'pos_void' || action.kind === 'pos_comp') {
+    const e = await evaluatePos(db, access, action.kind, action.pos, context)
+    return { ...e, valueKind: 'amount_ngn', draft: null }
+  }
+  requireFeature(access, STAY_DISCOUNT.feature)
   if (action.kind === 'stay_discount') {
     const e = await evaluateStayDiscount(db, access, action, context)
     return {
@@ -336,10 +342,18 @@ const whatOf = (kind: ApprovalKind, value: string) =>
               ? `a settlement ${naira(value)} over the credit limit`
               : kind === 'pay_later'
                 ? `Pay later ${naira(value)}`
-                : `${formatPercent(value)}%`
+                : kind === 'pos_void'
+                  ? `this ${naira(value)} void after send`
+                  : kind === 'pos_comp'
+                    ? `this ${naira(value)} comp`
+                    : `${formatPercent(value)}%`
 
 // Asking only makes sense over the requester's own limit, or without the permission.
 function requireNeeded(access: Access, evaluated: Evaluated) {
+  if (evaluated.kind === 'pos_void' || evaluated.kind === 'pos_comp') {
+    if (!posApprovalNeeded(access)) throw notNeeded(evaluated.value)
+    return
+  }
   if (evaluated.kind === 'pay_later') {
     payLaterNeeded(access, { covered: evaluated.covered ?? false })
     return
@@ -361,7 +375,7 @@ function requireNeeded(access: Access, evaluated: Evaluated) {
       !folioApprovalNeeded(access, {
         ...evaluated,
         kind: evaluated.kind,
-        order: evaluated.order === 'credit' ? 'role' : evaluated.order,
+        order: evaluated.order === 'limit' ? 'limit' : 'role',
         subject: evaluated.subject as never,
         excluded: evaluated.excluded ?? null,
       })
@@ -416,6 +430,7 @@ async function lockPin(tx: Tx, organizationId: string, memberId: string) {
     .select({
       pinId: memberPins.id,
       pinHash: memberPins.pinHash,
+      offlineKey: memberPins.offlineKey,
       failedAttempts: memberPins.failedAttempts,
       lockedUntil: memberPins.lockedUntil,
       lockCount: memberPins.lockCount,
@@ -662,6 +677,8 @@ export async function requestApproval(
   if (input.kind === 'penalty_waiver' && input.waiver.target !== 'penalty') {
     throw inboxNeedsRecordedPenalty()
   }
+  // A POS void or comp is approved on the tablet, where the item is (spec: stage-3-voids-and-comps).
+  if (input.kind === 'pos_void' || input.kind === 'pos_comp') throw pinHereNeedsDevice()
   const evaluated = await evaluate(db, access, input, now, device?.name ?? null)
   requireNeeded(access, evaluated)
   const approver = await requireApprover(db, access, evaluated, input.approverMemberId)

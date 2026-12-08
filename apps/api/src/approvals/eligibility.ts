@@ -124,16 +124,33 @@ function byCreditRoleThenName(a: Candidate, b: Candidate): number {
   return creditRank(a.role) - creditRank(b.role) || a.name.localeCompare(b.name)
 }
 
+// A POS void after send or comp (Stage 3 brick 4): the F&B manager, the GM, the group admin, then
+// the owner.
+const POS_ORDER: MemberRole[] = ['fnb_manager', 'general_manager', 'group_admin', 'owner']
+const posRank = (role: MemberRole) => {
+  const at = POS_ORDER.indexOf(role)
+  return at === -1 ? POS_ORDER.length : at
+}
+export function byPosRoleThenName(a: Candidate, b: Candidate): number {
+  return posRank(a.role) - posRank(b.role) || a.name.localeCompare(b.name)
+}
+
 export async function approversFor(
   db: Reader,
   where: { organizationId: string; propertyId: string },
   permission: Permission,
   value: string,
   requesterMemberId: string,
-  order: 'limit' | 'role' | 'credit' = 'limit',
+  order: 'limit' | 'role' | 'credit' | 'pos' = 'limit',
 ): Promise<{ approvers: Candidate[]; withoutPin: string[] }> {
   const sort =
-    order === 'credit' ? byCreditRoleThenName : order === 'role' ? byRoleThenName : byLimitThenName
+    order === 'pos'
+      ? byPosRoleThenName
+      : order === 'credit'
+        ? byCreditRoleThenName
+        : order === 'role'
+          ? byRoleThenName
+          : byLimitThenName
   const all = (await candidates(db, where.organizationId, where.propertyId, permission, value))
     .filter((c) => c.memberId !== requesterMemberId)
     .sort(sort)

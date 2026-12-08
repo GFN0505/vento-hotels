@@ -127,7 +127,7 @@ export const lineSent = () =>
   make(
     'CONFLICT',
     'POS_LINE_SENT',
-    'This item is with the kitchen. Voiding it needs a manager — coming soon.',
+    "This item is with the kitchen. Void it after send, with a manager's PIN.",
   )
 
 export const checkFull = () =>

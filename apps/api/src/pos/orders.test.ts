@@ -392,7 +392,7 @@ describe.skipIf(!url)('take orders and send', () => {
     const sent = await voidIt(emeka, chapman.id, 'wrong_item')
     expect(sent.status).toBe(409)
     expect(sent.data.message).toBe(
-      'This item is with the kitchen. Voiding it needs a manager — coming soon.',
+      "This item is with the kitchen. Void it after send, with a manager's PIN.",
     )
   })
 
