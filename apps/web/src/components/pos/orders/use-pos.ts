@@ -8,6 +8,7 @@ import {
   newId,
   type PosCheck,
   type PosCheckLine,
+  type PosInHouseRoom,
   type PosPayLine,
   sendWords,
   totalWords,
@@ -226,6 +227,23 @@ export function usePosCommands(where: Where) {
           )}`,
         }),
       [put, propertyId, serverName],
+    ),
+    // Brick 6: charge the billed check to an in-house guest's room (no guest PIN; the guest signs).
+    postToRoom: useCallback(
+      (check: PosCheck, tableName: string, room: PosInHouseRoom) =>
+        put({
+          kind: 'pos.check.postToRoom',
+          input: {
+            ...stamp(propertyId),
+            checkId: check.id,
+            roomId: room.roomId,
+            stayId: room.stayId,
+          },
+          roomNumber: room.roomNumber,
+          guestName: room.guestName,
+          label: `Table ${tableName} · to room ${room.roomNumber}`,
+        }),
+      [put, propertyId],
     ),
     remove: useCallback(
       (

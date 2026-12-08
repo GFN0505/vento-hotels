@@ -42,6 +42,14 @@ export const folioSettled = (letter: string, at: Date | null, tz: string) =>
 export const folioLimit = () =>
   make('CONFLICT', 'FOLIO_LIMIT', 'This stay already has Folio B. A stay has two folios at most.')
 
+export const roomChargesReasonRequired = () =>
+  make(
+    'BAD_REQUEST',
+    'ROOM_CHARGES_REASON_REQUIRED',
+    'Say why this room can no longer take room charges.',
+    { field: 'reason' },
+  )
+
 export const routingReasonRequired = () =>
   make(
     'BAD_REQUEST',

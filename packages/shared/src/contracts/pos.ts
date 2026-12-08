@@ -35,6 +35,8 @@ import {
   mergeInputSchema,
   payInputSchema,
   posChecksSchema,
+  posInHouseSchema,
+  postToRoomInputSchema,
   splitInputSchema,
 } from '../pos-bills.ts'
 import {
@@ -104,8 +106,11 @@ export const posContract = {
       split: oc.input(splitInputSchema).output(posChecksSchema),
       merge: oc.input(mergeInputSchema).output(posChecksSchema),
       pay: oc.input(payInputSchema).output(posCheckSchema),
+      postToRoom: oc.input(postToRoomInputSchema).output(posCheckSchema),
     },
     // Who may approve on this tablet, with PIN verifiers for offline (a registered POS tablet).
     approvers: oc.input(z.object({ propertyId: idSchema })).output(posApproversSchema),
+    // Rooms with a guest in house, for post to room (cached on the tablet for offline).
+    inHouse: oc.input(z.object({ propertyId: idSchema })).output(posInHouseSchema),
   },
 }

@@ -126,7 +126,10 @@ export async function checkViews(db: Reader, rows: readonly CheckRow[]): Promise
       total: checkTotal(own),
       lines: own,
       status:
-        row.status === 'billed' || row.status === 'paid' || row.status === 'merged'
+        row.status === 'billed' ||
+        row.status === 'paid' ||
+        row.status === 'merged' ||
+        row.status === 'posted_to_room'
           ? row.status
           : 'open',
       billedAt: row.billedAt?.toISOString() ?? null,

@@ -63,6 +63,39 @@ export const payInputSchema = z.object({
 })
 export type PayInput = z.input<typeof payInputSchema>
 
+// Post to room (Stage 3 brick 6, spec: docs/specs/stage-3-post-to-room.md): what is left on a billed
+// check goes to an in-house guest's folio. The waiter types the room; the tablet names the stay it
+// saw in it, and the server re-checks both at sync. No guest PIN: the guest signs the printed bill.
+export const postToRoomInputSchema = z.object({
+  ...posCommand,
+  checkId: idSchema,
+  roomId: idSchema,
+  stayId: idSchema,
+})
+export type PostToRoomInput = z.infer<typeof postToRoomInputSchema>
+
+// The tablet's cached list of rooms that can be charged: room, display name, stay and the desk's
+// switch. No contact or ID data (NDPA).
+export const posInHouseRoomSchema = z.object({
+  roomId: idSchema,
+  roomNumber: z.string(),
+  stayId: idSchema,
+  guestName: z.string(),
+  roomChargesAllowed: z.boolean(),
+})
+export const posInHouseSchema = z.object({ rooms: z.array(posInHouseRoomSchema) })
+export type PosInHouse = z.infer<typeof posInHouseSchema>
+export type PosInHouseRoom = z.infer<typeof posInHouseRoomSchema>
+
+// "Room 502 · Mr Daniel Mensah · in house"
+export const roomLineWords = (room: Pick<PosInHouseRoom, 'roomNumber' | 'guestName'>) =>
+  `Room ${room.roomNumber} · ${room.guestName} · in house`
+
+export const roomChargesBlockedWords = (roomNumber: string) =>
+  `Room ${roomNumber} can't take room charges. Send the guest to the front desk.`
+
+export const ROOM_CHARGES_REASONS = ['Pays cash only', 'Guest request', 'Card on hold'] as const
+
 // Split and merge answer with every check they touched, so the map shows them at once.
 export const posChecksSchema = z.object({ checks: z.array(posCheckSchema) })
 export type PosChecks = z.infer<typeof posChecksSchema>

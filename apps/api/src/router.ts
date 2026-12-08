@@ -139,6 +139,7 @@ import * as posMenu from './pos/menu.ts'
 import * as posOutlets from './pos/outlets.ts'
 import * as posPay from './pos/pay.ts'
 import { getPosMenu, getPosSetup, getPosTables, listPosItems } from './pos/read.ts'
+import * as posRoom from './pos/room.ts'
 import { getPowerLog } from './power-log/read.ts'
 import { savePowerLog } from './power-log/save.ts'
 import { archiveGenerator, saveGenerator, setPowerTarget } from './power-log/setup.ts'
@@ -894,10 +895,16 @@ export const router = base.router({
       pay: inOrganization.pos.check.pay.handler(({ context, input }) =>
         posPay.pay(context.db, context.access, input),
       ),
+      postToRoom: inOrganization.pos.check.postToRoom.handler(({ context, input }) =>
+        posRoom.postToRoom(context.db, context.access, input),
+      ),
       comp: inOrganization.pos.check.comp.handler(({ context, input }) =>
         posCorrections.comp(context.db, context.access, input),
       ),
     },
+    inHouse: inOrganization.pos.inHouse.handler(({ context, input }) =>
+      posRoom.inHouse(context.db, context.access, input),
+    ),
     approvers: inOrganization.pos.approvers.handler(({ context, input }) =>
       posCorrections.posApprovers(context.db, context.access, input),
     ),
@@ -1361,6 +1368,11 @@ export const router = base.router({
     setPayer: inOrganization.folios.setPayer.handler(async ({ context, input }) => {
       await posting.setPayer(context.db, context.access, input)
       return folioSummaryById(context.db, context.access, input.folioId)
+    }),
+    setRoomCharges: inOrganization.folios.setRoomCharges.handler(async ({ context, input }) => {
+      await posting.setRoomCharges(context.db, context.access, input)
+      const { stay } = await getFolio(context.db, context.access, { stayId: input.stayId })
+      return stay
     }),
     setRouting: inOrganization.folios.setRouting.handler(async ({ context, input }) => {
       await posting.setRouting(context.db, context.access, input)

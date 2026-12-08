@@ -179,6 +179,46 @@ export const exclusiveOutlet = (outlet: string) =>
     `${outlet}'s prices don't include taxes. Billing for that outlet isn't available yet. Ask your GM.`,
   )
 
+// Post to room (Stage 3 brick 6, spec: docs/specs/stage-3-post-to-room.md) ------------------------
+
+export const POST_ONLY =
+  'Only waiters, cashiers and F&B managers post to a room. Ask your F&B manager.'
+
+// Needs the front desk too: it writes to the guest's folio.
+export function requirePostToRoom(access: Access): void {
+  requireFeature(access, 'restaurant_pos')
+  requireFeature(access, 'front_desk')
+  requirePermission(access, 'pos.post_to_room', POST_ONLY)
+}
+
+export const noRoomGuest = (room: string) =>
+  make(
+    'CONFLICT',
+    'POS_NO_ROOM_GUEST',
+    `Room ${room} has no guest in house. Ask the guest to pay here, or send them to the front desk.`,
+  )
+
+export const roomChargesOff = (room: string) =>
+  make(
+    'CONFLICT',
+    'POS_ROOM_CHARGES_OFF',
+    `Room ${room} can't take room charges. Send the guest to the front desk.`,
+  )
+
+export const roomFolioClosed = (room: string) =>
+  make(
+    'CONFLICT',
+    'POS_ROOM_FOLIO_CLOSED',
+    `Room ${room}'s folio can't take charges. Send the guest to the front desk.`,
+  )
+
+export const postedWithPayments = () =>
+  make(
+    'CONFLICT',
+    'POS_POST_PART_PAID',
+    'This check has a payment on it. Finish paying it here; a part-paid check can’t go to a room.',
+  )
+
 export const overpaid = (owed: string) =>
   make('CONFLICT', 'POS_OVERPAID', `Only ${owed} is left to pay on this check. Refresh the check.`)
 

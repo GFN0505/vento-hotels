@@ -129,7 +129,7 @@ async function priced(tx: Tx, access: Access, propertyId: string, ask: Ask) {
 
 // The folio extras go on: Folio A, unless the stay routes everything (Folio B, or the group's
 // master folio). In house it is made if missing; after check-out only an existing one counts.
-async function extrasFolio(
+export async function extrasFolio(
   tx: Tx,
   access: Access,
   money: MoneyStay,

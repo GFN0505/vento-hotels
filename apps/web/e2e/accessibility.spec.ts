@@ -950,6 +950,13 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
       await paying.getByText('Transfer', { exact: true }).click()
       await expectAccessible(page)
+      // Post to room (brick 6): the room typed, the guest named.
+      await paying.getByRole('button', { name: 'Cancel' }).click()
+      await bill.getByRole('button', { name: 'Post to room' }).click()
+      const room = page.getByRole('dialog', { name: 'Post to room' })
+      await room.getByLabel('Room number').fill('308')
+      await room.getByText(/^Room 308 · /).waitFor()
+      await expectAccessible(page)
     })
 
     test("voids after send and comps: the void sheet with the manager's PIN and the comp sheet have no accessibility problems", async ({

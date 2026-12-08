@@ -347,6 +347,10 @@ export const stays = pgTable(
     // Brick 13b: the cover at check-in or the last change that raised the total (CoverSnapshot in
     // @vento/shared), for the lists: Pay later, or Not covered when a fallback let it through.
     cover: jsonb(),
+    // Stage 3 brick 6: the desk's one switch per stay. Off blocks "post to room" at the restaurant
+    // and bars (online and offline), with the reason it was turned off (e.g. "Pays cash only").
+    roomChargesAllowed: boolean().notNull().default(true),
+    roomChargesReason: text(),
     // Rises with every change, cancel or no-show (brick 6): a change sent on an older version is
     // refused ("Sade Bakare changed this booking at 11:08").
     version: integer().notNull().default(1),

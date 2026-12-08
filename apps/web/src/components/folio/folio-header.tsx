@@ -11,6 +11,7 @@ import { Actions } from './folio-actions'
 import type { FolioSearch } from './folio-page'
 import type { Open } from './folio-types'
 import { naira } from './format'
+import { RoomChargesControl } from './room-charges-control'
 import { RoutingControl } from './routing-control'
 
 export function FolioHeader({
@@ -179,6 +180,14 @@ export function FolioHeader({
             stayId={stayId}
             routing={stay.routing}
             inHouse={stay.status === 'checked_in'}
+            online={online}
+          />
+        ) : null}
+        {data.can.post && data.letter !== 'M' && stay.status === 'checked_in' ? (
+          <RoomChargesControl
+            stayId={stayId}
+            allowed={stay.roomChargesAllowed}
+            reason={stay.roomChargesReason}
             online={online}
           />
         ) : null}

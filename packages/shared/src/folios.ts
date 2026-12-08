@@ -46,6 +46,9 @@ export const SYSTEM_CHARGES = {
   meal_allocation: { label: 'Meals included', department: 'food', category: 'food' },
   cancellation_penalty: { label: 'Penalty', department: 'rooms', category: 'accommodation' },
   deposit_forfeited: { label: 'Deposit forfeited', department: 'rooms', category: 'accommodation' },
+  // Stage 3 brick 6: a restaurant or bar bill posted to the room, one line per item category.
+  pos_food: { label: 'Restaurant · food', department: 'food', category: 'food' },
+  pos_drinks: { label: 'Restaurant · drinks', department: 'beverage', category: 'beverage' },
 } as const satisfies Record<string, ChargeDefinition>
 export type SystemChargeCode = keyof typeof SYSTEM_CHARGES
 export type ChargeCode = DeskChargeCode | SystemChargeCode
@@ -80,6 +83,8 @@ export const POSTING_SOURCES = [
   'walk_in',
   'move',
   'payment',
+  // Stage 3 brick 6: a restaurant or bar bill posted to the room.
+  'pos',
 ] as const
 export type PostingSource = (typeof POSTING_SOURCES)[number]
 

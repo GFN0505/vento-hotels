@@ -180,6 +180,10 @@ export function shownFloor(floor: PosFloor, queue: readonly Queued[]): ShownFloo
         )
         break
       }
+      case 'pos.check.postToRoom':
+        // Charged to the room: the check leaves the table map at once.
+        checks = checks.filter((check) => check.id !== item.input.checkId)
+        break
       case 'pos.check.pay': {
         const taken = item.input.lines
         change(item.input.checkId, (check) => {
