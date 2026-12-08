@@ -19,10 +19,12 @@ export type AvailabilityValue = { providerRoomTypeId: string; date: string; avai
 
 // One night of a provider rate plan: the all-in price (decimal naira, "165000.00") and the three
 // restrictions Vento sends (decision 0039): stop sell, closed to arrival, minimum stay on arrival.
+// A rate plan Vento stops sending (mapping turned off, archived) goes once with stop sell and no
+// price (`rate: null`).
 export type RateValue = {
   providerRatePlanId: string
   date: string
-  rate: string
+  rate: string | null
   stopSell: boolean
   closedToArrival: boolean
   minStayArrival: number
@@ -66,5 +68,10 @@ export interface ChannelProvider {
   // The provider's room types and rate plans, to map ours to.
   listProviderRooms(credentials: ChannelCredentials): Promise<ProviderRoomsList>
   // Sends one batch, split by the provider's own size and rate limits. Returns how many values went.
-  pushAri(credentials: ChannelCredentials, batch: AriBatch): Promise<{ values: number }>
+  // `heartbeat` is called before each call to the provider, so a long resync keeps its claim.
+  pushAri(
+    credentials: ChannelCredentials,
+    batch: AriBatch,
+    heartbeat?: () => Promise<void>,
+  ): Promise<{ values: number }>
 }

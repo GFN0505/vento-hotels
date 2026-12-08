@@ -6,6 +6,7 @@ import { ORPCError } from '@orpc/server'
 import { newId, type TaxableCategory, type TaxBase, type TaxSetup } from '@vento/shared'
 import { and, eq, gt, isNull, sql } from 'drizzle-orm'
 import { type AuditEvent, recordAudit, recordAuditMany } from '../audit/record.ts'
+import { resyncHotels } from '../channels/resync.ts'
 import type { Database } from '../db/client.ts'
 import { isUniqueViolation } from '../db/errors.ts'
 import { taxes, taxRates, taxTemplates } from '../db/schema/finance.ts'
@@ -226,6 +227,13 @@ export async function setUpTaxes(
       })
     }
     await recordAuditMany(tx, access, events)
+    // Prices on channels are all-in: the hotels these taxes reach send everything again.
+    await resyncHotels(
+      tx,
+      access.organizationId,
+      hotels.map((h) => h.id),
+      access.userName,
+    )
     await recordAudit(tx, access, {
       action: 'taxes.set_up',
       entityType: 'property',
@@ -310,6 +318,12 @@ export async function createTax(
       reason: input.reason,
       setByName: access.userName,
     })
+    await resyncHotels(
+      tx,
+      access.organizationId,
+      covered.map((h) => h.id),
+      access.userName,
+    )
     await recordAudit(tx, access, {
       action: 'tax.created',
       entityType: 'tax',
@@ -381,6 +395,12 @@ export async function updateTax(
       }
       throw error
     }
+    await resyncHotels(
+      tx,
+      access.organizationId,
+      covered.map((h) => h.id),
+      access.userName,
+    )
     await recordAudit(tx, access, {
       action: 'tax.changed',
       entityType: 'tax',
@@ -457,6 +477,12 @@ export async function scheduleTaxRate(
       setByName: access.userName,
     })
     await bumpVersion(tx, tax)
+    await resyncHotels(
+      tx,
+      access.organizationId,
+      covered.map((h) => h.id),
+      access.userName,
+    )
     await recordAudit(tx, access, {
       action: 'tax_rate.scheduled',
       entityType: 'tax',
@@ -511,6 +537,12 @@ export async function cancelTaxRate(
       })
       .where(eq(taxRates.id, rate.id))
     await bumpVersion(tx, tax)
+    await resyncHotels(
+      tx,
+      access.organizationId,
+      covered.map((h) => h.id),
+      access.userName,
+    )
     await recordAudit(tx, access, {
       action: 'tax_rate.cancelled',
       entityType: 'tax',

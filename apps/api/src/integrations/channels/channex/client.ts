@@ -171,9 +171,15 @@ export class ChannexProvider implements ChannelProvider {
     }
   }
 
-  async #send(credentials: ChannelCredentials, endpoint: Endpoint, values: readonly unknown[]) {
+  async #send(
+    credentials: ChannelCredentials,
+    endpoint: Endpoint,
+    values: readonly unknown[],
+    heartbeat: (() => Promise<void>) | undefined,
+  ) {
     for (let start = 0; start < values.length; start += BATCH_SIZE) {
       await this.#slot(credentials.providerPropertyId, endpoint)
+      await heartbeat?.()
       const body = await this.#request(credentials, 'POST', `/${endpoint}`, {
         values: values.slice(start, start + BATCH_SIZE),
       })
@@ -183,7 +189,7 @@ export class ChannexProvider implements ChannelProvider {
     }
   }
 
-  async pushAri(credentials: ChannelCredentials, batch: AriBatch) {
+  async pushAri(credentials: ChannelCredentials, batch: AriBatch, heartbeat?: () => Promise<void>) {
     const availability = availabilityItems(
       credentials.providerPropertyId,
       batch.availability,
@@ -191,8 +197,12 @@ export class ChannexProvider implements ChannelProvider {
     )
     const restrictions = restrictionItems(credentials.providerPropertyId, batch.rates, batch.today)
     // Availability first: a sold-out night closes before its price moves.
-    if (availability.length) await this.#send(credentials, 'availability', availability)
-    if (restrictions.length) await this.#send(credentials, 'restrictions', restrictions)
+    if (availability.length) {
+      await this.#send(credentials, 'availability', availability, heartbeat)
+    }
+    if (restrictions.length) {
+      await this.#send(credentials, 'restrictions', restrictions, heartbeat)
+    }
     return { values: availability.length + restrictions.length }
   }
 }

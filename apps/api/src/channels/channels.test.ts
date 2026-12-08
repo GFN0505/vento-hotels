@@ -6,12 +6,14 @@
 // full resync window, the Channex key sealed, another group, an Ikeja-only GM and the switch off.
 import {
   addDays,
+  CHANNEL_DEBOUNCE_SECONDS,
   type ChannelLog,
   type ChannelSettings,
   type ChannelStatus,
   demoProviderRatePlanId,
   demoProviderRoomTypeId,
   newId,
+  type TaxSetup,
 } from '@vento/shared'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -21,14 +23,18 @@ import { notifications } from '../db/schema/notifications.ts'
 import { roomTypes } from '../db/schema/rooms.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import { switchFeature } from '../features/switches.ts'
+import { taxNamed } from '../finance/testing.ts'
 import { ChannexProvider } from '../integrations/channels/channex/client.ts'
-import { DEMO_FAILURE } from '../integrations/channels/mock/provider.ts'
+import { DEMO_FAILURE, DemoChannelsProvider } from '../integrations/channels/mock/provider.ts'
 import { bookStay, cancel, fieldsOf, modify, noShow } from '../reservations/change/testing.ts'
 import { DAY, type KoraBooking, koraBooking, quote } from '../reservations/testing.ts'
 import { outOfOrder, roomsOf } from '../tape-chart/testing.ts'
 import { limitTo, type Person, person } from '../tenancy/testing.ts'
 import { createTestApp } from '../test/harness.ts'
-import { coalesce, covers, pushHotel } from './push.ts'
+import { noteAriChanges } from './changes.ts'
+import { BUSY_RETRY_SECONDS, runPushJob } from './job.ts'
+import { coalesce, covers, hotelsToPush, PUSH_WENT_WRONG, pushHotel } from './push.ts'
+import { CHANNEX_PROPERTY_TAKEN } from './settings.ts'
 
 const url = process.env.TEST_DATABASE_URL
 const MINUTE = 60_000
@@ -460,6 +466,15 @@ describe.skipIf(!url)('channels', { timeout: 120_000 }, () => {
       expect(row?.apiKeySealed).not.toContain(key)
       const audits = await auditFor(t, k.orgId, 'channel_connection.connected')
       expect(JSON.stringify(audits)).not.toContain(key)
+      // One Channex property feeds one hotel.
+      const twice = await t.rpc<{ message: string }>(k.owner.cookie, 'channels/connect', {
+        propertyId: k.ph.id,
+        provider: 'channex',
+        providerPropertyId,
+        apiKey: key,
+      })
+      expect(twice.status).toBe(400)
+      expect(twice.data.message).toBe(CHANNEX_PROPERTY_TAKEN)
     } finally {
       t.channels.channex = original
       await t.rpc(k.sade.cookie, 'channels/disconnect', {
@@ -494,15 +509,179 @@ describe.skipIf(!url)('channels', { timeout: 120_000 }, () => {
   })
 
   it('turns everything off with the booking engine switch', async () => {
+    // A change waiting when the switch goes off is dropped by the next push, not kept for ever.
+    await bookStay(t, k.frontDesk.cookie, k.vi.id, exkRoom(addDays(DAY, 121)))
+    expect(await pending()).toHaveLength(1)
     await switchFeature(t.db, k.orgId, { feature: 'booking_engine', to: 'off', reason: 'Tests' })
     try {
       expect((await settings(k.gm.cookie)).status).toBe(403)
       expect((await status(k.gm.cookie)).data.state).toBe('off')
-      await bookStay(t, k.frontDesk.cookie, k.vi.id, exkRoom(addDays(DAY, 120)))
       expect(await pushHotel(deps, k.vi.id)).toBe('off')
+      expect(await pending()).toEqual([])
+      expect(await hotelsToPush(deps)).not.toContain(k.vi.id)
+      // Off: nothing is written at all.
+      await bookStay(t, k.frontDesk.cookie, k.vi.id, exkRoom(addDays(DAY, 120)))
+      expect(await pending()).toEqual([])
     } finally {
       await switchFeature(t.db, k.orgId, { feature: 'booking_engine', to: 'on', reason: 'Tests' })
     }
+    await drain()
+  })
+
+  it('holds new changes while a failing push waits for its retry, then sends them with it', async () => {
+    t.channels.demo.failNextPush(demoId())
+    await bookStay(t, k.frontDesk.cookie, k.vi.id, exkRoom(addDays(DAY, 140)))
+    const start = new Date()
+    expect(await pushHotel(deps, k.vi.id, start)).toBe('failed')
+    await bookStay(t, k.frontDesk.cookie, k.vi.id, exkRoom(addDays(DAY, 141)))
+    // The retry is a minute away: the new change waits, and the tick leaves the hotel alone.
+    const soon = new Date(start.getTime() + 10_000)
+    expect(await pushHotel(deps, k.vi.id, soon)).toBe('idle')
+    expect(await pending()).toHaveLength(1)
+    expect(await hotelsToPush(deps, soon)).not.toContain(k.vi.id)
+    const due = new Date(start.getTime() + 2 * MINUTE)
+    expect(await hotelsToPush(deps, due)).toContain(k.vi.id)
+    expect(await pushHotel(deps, k.vi.id, due)).toBe('sent')
+    expect(await pending()).toEqual([])
+    expect(available(k.types.exk.id, addDays(DAY, 141))).toBe(2)
+  })
+
+  it('answers busy while another worker holds the hotel, and takes over a stale claim', async () => {
+    await bookStay(t, k.frontDesk.cookie, k.vi.id, exkRoom(addDays(DAY, 150)))
+    const now = new Date()
+    await t.db
+      .update(channelConnections)
+      .set({ pushingSince: new Date(now.getTime() - MINUTE) })
+      .where(eq(channelConnections.propertyId, k.vi.id))
+    const asked: [string, number][] = []
+    const followUp = async (hotel: string, seconds: number) => {
+      asked.push([hotel, seconds])
+    }
+    expect(await runPushJob(deps, k.vi.id, followUp, now)).toBe('busy')
+    expect(asked).toEqual([[k.vi.id, BUSY_RETRY_SECONDS]])
+    expect(await pending()).toHaveLength(1)
+    // Six minutes on, the claim is stale (its worker died): another takes over and sends.
+    await t.db
+      .update(channelConnections)
+      .set({ pushingSince: new Date(now.getTime() - 6 * MINUTE) })
+      .where(eq(channelConnections.propertyId, k.vi.id))
+    expect(await pushHotel(deps, k.vi.id, now)).toBe('sent')
+    expect(available(k.types.exk.id, addDays(DAY, 150))).toBe(2)
+  })
+
+  it('asks for a follow-up push when changes commit while a push is sending', async () => {
+    const scope = { organizationId: k.orgId, propertyId: k.vi.id }
+    const date = addDays(DAY, 160)
+    let claimMoved = false
+    const busy = new (class extends DemoChannelsProvider {
+      override async pushAri(...args: Parameters<DemoChannelsProvider['pushAri']>) {
+        const [, , beat] = args
+        const [before] = await t.db
+          .select({ at: channelConnections.pushingSince })
+          .from(channelConnections)
+          .where(eq(channelConnections.propertyId, k.vi.id))
+        await beat?.()
+        const [after] = await t.db
+          .select({ at: channelConnections.pushingSince })
+          .from(channelConnections)
+          .where(eq(channelConnections.propertyId, k.vi.id))
+        claimMoved = Boolean(before?.at && after?.at && after.at > before.at)
+        // A booking commits at the desk mid-push.
+        await noteAriChanges(t.db, scope, [
+          {
+            kind: 'availability',
+            roomTypeId: k.types.stq.id,
+            ratePlanId: null,
+            from: date,
+            to: date,
+          },
+        ])
+        return t.demoChannels.pushAri(...args)
+      }
+    })()
+    await bookStay(t, k.frontDesk.cookie, k.vi.id, exkRoom(date))
+    const asked: number[] = []
+    const outcome = await runPushJob(
+      { ...deps, channels: { ...t.channels, demo: busy } },
+      k.vi.id,
+      async (_hotel, seconds) => {
+        asked.push(seconds)
+      },
+      new Date(Date.now() - MINUTE),
+    )
+    expect(outcome).toBe('sent')
+    expect(claimMoved).toBe(true)
+    expect(asked).toEqual([CHANNEL_DEBOUNCE_SECONDS])
+    await drain()
+    expect(await pending()).toEqual([])
+  })
+
+  it('logs our own failures in plain words, never the error text', async () => {
+    const broken = new (class extends DemoChannelsProvider {
+      override async pushAri(): Promise<{ values: number }> {
+        throw new Error('connection to 10.0.0.5 refused: internal detail')
+      }
+    })()
+    await bookStay(t, k.frontDesk.cookie, k.vi.id, exkRoom(addDays(DAY, 170)))
+    const start = new Date()
+    expect(
+      await pushHotel({ ...deps, channels: { ...t.channels, demo: broken } }, k.vi.id, start),
+    ).toBe('failed')
+    const shown = await log(k.gm.cookie, { status: 'retrying' })
+    expect(shown.data.items[0]?.message).toBe(PUSH_WENT_WRONG)
+    expect(JSON.stringify(shown.data)).not.toContain('10.0.0.5')
+    expect(await pushHotel(deps, k.vi.id, new Date(start.getTime() + 2 * MINUTE))).toBe('sent')
+  })
+
+  it('closes a mapping row turned off once (stop sell), then stops sending it', async () => {
+    const saved = await t.rpc<ChannelSettings>(k.sade.cookie, 'channels/saveMapping', {
+      propertyId: k.vi.id,
+      rows: [mapRow('booking_com', k.types.dlk.id, k.bb.id, false)],
+    })
+    expect(saved.status).toBe(200)
+    await drain()
+    const date = addDays(DAY, 200)
+    expect(rateOf(k.types.dlk.id, k.bb.id, date)).toMatchObject({ rate: null, stopSell: true })
+    // Deluxe King still sells on BAR: its rooms aren't closed.
+    expect(available(k.types.dlk.id, date)).toBeGreaterThan(0)
+    const before = t.demoChannels.pushesFor(demoId()).length
+    await t.rpc(k.sade.cookie, 'channels/resync', { propertyId: k.vi.id })
+    await drain()
+    const [last] = t.demoChannels.pushesFor(demoId()).slice(before)
+    expect(
+      last?.batch.rates.some(
+        (r) => r.providerRatePlanId === demoProviderRatePlanId(k.types.dlk.id, k.bb.id),
+      ),
+    ).toBe(false)
+  })
+
+  it('queues a full resync when a tax rate is scheduled', async () => {
+    const setup = (await t.rpc<TaxSetup>(k.finance.cookie, 'taxes/get', { propertyId: k.vi.id }))
+      .data
+    const sc = taxNamed(setup, 'Service charge')
+    const scheduled = await t.rpc(k.finance.cookie, 'taxes/schedule', {
+      propertyId: k.vi.id,
+      taxId: sc.id,
+      version: sc.version,
+      stop: false,
+      ratePercent: '12.5',
+      categories: ['accommodation', 'food', 'beverage', 'events'],
+      startsOn: addDays(DAY, 30),
+      source: 'Board meeting',
+      reason: 'Staff pool review',
+    })
+    expect(scheduled.status).toBe(200)
+    const queued = await t.db
+      .select()
+      .from(channelPushes)
+      .where(
+        and(
+          eq(channelPushes.propertyId, k.vi.id),
+          eq(channelPushes.kind, 'full_resync'),
+          eq(channelPushes.status, 'queued'),
+        ),
+      )
+    expect(queued).toHaveLength(1)
     await drain()
   })
 

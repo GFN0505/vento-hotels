@@ -122,7 +122,13 @@ export async function channelStatus(
   const [waiting] = await deps.db
     .select({ id: ariChanges.id })
     .from(ariChanges)
-    .where(and(eq(ariChanges.propertyId, hotel.id), isNull(ariChanges.pushId)))
+    .where(
+      and(
+        eq(ariChanges.organizationId, access.organizationId),
+        eq(ariChanges.propertyId, hotel.id),
+        isNull(ariChanges.pushId),
+      ),
+    )
     .limit(1)
   if (waiting || open.length > 0) return { ...base, state: 'sending', lastSuccessAt }
   return { ...base, state: 'up_to_date', lastSuccessAt }

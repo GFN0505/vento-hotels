@@ -54,10 +54,10 @@ function channex(
   return { provider, calls, sleeps }
 }
 
-const rate = (date: string, extra: Partial<{ rate: string; stopSell: boolean }> = {}) => ({
+const rate = (date: string, extra: Partial<{ rate: string | null; stopSell: boolean }> = {}) => ({
   providerRatePlanId: RATE,
   date,
-  rate: '177375.00',
+  rate: '177375.00' as string | null,
   stopSell: false,
   closedToArrival: false,
   minStayArrival: 1,
@@ -260,5 +260,13 @@ describe('Channex adapter', () => {
       ['2026-12-12', '2026-12-12', 0],
     ])
     expect(restrictionItems(PROPERTY, [rate('2026-12-01')], '2026-12-08')).toEqual([])
+    // A plan Vento stops sending: stop sell with no price.
+    const [closed] = restrictionItems(
+      PROPERTY,
+      [{ ...rate('2026-12-09'), rate: null, stopSell: true }],
+      '2026-12-08',
+    )
+    expect(closed).not.toHaveProperty('rate')
+    expect(closed?.stop_sell).toBe(true)
   })
 })

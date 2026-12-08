@@ -14,10 +14,11 @@ import {
   calendarDateIn,
   nextRetryAt,
 } from '@vento/shared'
-import { and, asc, eq, inArray, isNull, lt, lte, ne, or, sql } from 'drizzle-orm'
+import { and, asc, eq, gt, inArray, isNull, lt, lte, ne, or, sql } from 'drizzle-orm'
 import {
   ariChanges,
   channelConnections,
+  channelMappings,
   channelPushes,
   type PushRange,
 } from '../db/schema/channels.ts'
@@ -95,18 +96,49 @@ export const everything = (window: { from: string; to: string }): PushRange[] =>
     ...window,
   }))
 
+export const PUSH_WENT_WRONG = 'Something went wrong sending to channels.'
+
+// The provider's own words for the log; anything else is our fault and its detail goes to error
+// tracking only (never into the log, the notification or the status line).
 function messageOf(error: unknown): string {
   if (error instanceof ChannelProviderRejected || error instanceof ChannelProviderUnavailable) {
     return error.message
   }
   reportError(error, 'channels.push')
-  return error instanceof Error && error.message
-    ? error.message
-    : 'Something went wrong sending to channels.'
+  return PUSH_WENT_WRONG
 }
+
+// Switched off, or Demo channels where they aren't allowed: nothing will send what is waiting, so
+// it goes (changes dropped, open pushes stopped) and the tick stops asking.
+async function stopWaiting(tx: Tx, scope: Scope, message: string, now: Date) {
+  await tx
+    .delete(ariChanges)
+    .where(
+      and(
+        eq(ariChanges.organizationId, scope.organizationId),
+        eq(ariChanges.propertyId, scope.propertyId),
+        isNull(ariChanges.pushId),
+      ),
+    )
+  await tx
+    .update(channelPushes)
+    .set({ status: 'failed', message, nextAttemptAt: null, finishedAt: now, updatedAt: now })
+    .where(
+      and(
+        eq(channelPushes.organizationId, scope.organizationId),
+        eq(channelPushes.propertyId, scope.propertyId),
+        inArray(channelPushes.status, ['queued', 'retrying', 'sending']),
+      ),
+    )
+}
+
+type Tx = Parameters<Parameters<ChannelDeps['db']['transaction']>[0]>[0]
+type Scope = { organizationId: string; propertyId: string }
 
 type Claim = {
   connection: typeof channelConnections.$inferSelect
+  // pushingSince as claimed: the heartbeat moves it only while it is still ours.
+  claimedAt: Date
   pushIds: string[]
   mainId: string | null
   ranges: PushRange[]
@@ -131,7 +163,13 @@ async function claim(
       // Changes written just before Disconnect: nothing will send them.
       await tx
         .delete(ariChanges)
-        .where(and(eq(ariChanges.propertyId, propertyId), isNull(ariChanges.pushId)))
+        .where(
+          and(
+            eq(ariChanges.organizationId, scope.organizationId),
+            eq(ariChanges.propertyId, propertyId),
+            isNull(ariChanges.pushId),
+          ),
+        )
       return 'off'
     }
     if (
@@ -145,8 +183,14 @@ async function claim(
       scope.organizationId,
       deps.channels.allFeatures ?? false,
     )
-    if (!features.includes('booking_engine')) return 'off'
-    if (connection.provider === 'demo' && !deps.channels.demoAllowed) return 'off'
+    if (!features.includes('booking_engine')) {
+      await stopWaiting(tx, scope, 'Stopped: channels are switched off for this group.', now)
+      return 'off'
+    }
+    if (connection.provider === 'demo' && !deps.channels.demoAllowed) {
+      await stopWaiting(tx, scope, 'Stopped: Demo channels only work on demo servers.', now)
+      return 'off'
+    }
     const [hotel] = await tx
       .select({ businessDate: properties.businessDate, timeZone: properties.timeZone })
       .from(properties)
@@ -154,17 +198,27 @@ async function claim(
     if (!hotel) return 'idle'
     const window = windowFrom(hotel.businessDate)
 
-    const pending = await tx
-      .select()
-      .from(ariChanges)
-      .where(and(eq(ariChanges.propertyId, propertyId), isNull(ariChanges.pushId)))
-      .orderBy(asc(ariChanges.createdAt))
-      .for('update', { skipLocked: true })
+    // In retry backoff (a push failing, its next attempt still ahead), new changes wait for that
+    // attempt: the schedule holds and the alert isn't hastened. The due retry carries them.
+    const [backingOff] = await tx
+      .select({ id: channelPushes.id })
+      .from(channelPushes)
+      .where(
+        and(
+          eq(channelPushes.organizationId, scope.organizationId),
+          eq(channelPushes.propertyId, propertyId),
+          eq(channelPushes.status, 'retrying'),
+          gt(channelPushes.nextAttemptAt, now),
+        ),
+      )
+      .limit(1)
+    const inBackoff = connection.failedAttempts > 0 && Boolean(backingOff)
     const open = await tx
       .select()
       .from(channelPushes)
       .where(
         and(
+          eq(channelPushes.organizationId, scope.organizationId),
           eq(channelPushes.propertyId, propertyId),
           or(
             eq(channelPushes.status, 'queued'),
@@ -176,7 +230,32 @@ async function claim(
       )
       .orderBy(asc(channelPushes.createdAt))
       .for('update')
-    if (pending.length === 0 && open.length === 0) return 'idle'
+    if (inBackoff && open.length === 0) return 'idle'
+    const pending = await tx
+      .select()
+      .from(ariChanges)
+      .where(
+        and(
+          eq(ariChanges.organizationId, scope.organizationId),
+          eq(ariChanges.propertyId, propertyId),
+          isNull(ariChanges.pushId),
+        ),
+      )
+      .orderBy(asc(ariChanges.createdAt))
+      .for('update', { skipLocked: true })
+    // Mapping rows waiting to be closed at the provider count as work too.
+    const [closing] = await tx
+      .select({ id: channelMappings.id })
+      .from(channelMappings)
+      .where(
+        and(
+          eq(channelMappings.organizationId, scope.organizationId),
+          eq(channelMappings.propertyId, propertyId),
+          eq(channelMappings.closePending, true),
+        ),
+      )
+      .limit(1)
+    if (pending.length === 0 && open.length === 0 && !closing) return 'idle'
 
     const resyncs = open.filter((row) => row.status === 'queued' && row.kind === 'full_resync')
     const others = open.filter((row) => !resyncs.includes(row))
@@ -191,7 +270,7 @@ async function claim(
       })),
     )
     let mainId: string | null = resync?.id ?? null
-    if (!resync && pending.length > 0) {
+    if (!resync && (pending.length > 0 || (closing && others.length === 0))) {
       const clipped = clip(changeRanges, window)
       const [created] = await tx
         .insert(channelPushes)
@@ -258,6 +337,7 @@ async function claim(
       .where(eq(channelConnections.id, connection.id))
     return {
       connection,
+      claimedAt: now,
       pushIds,
       mainId,
       ranges,
@@ -267,14 +347,34 @@ async function claim(
   })
 }
 
-async function recordSuccess(deps: ChannelDeps, work: Claim, values: number, now: Date) {
+async function recordSuccess(
+  deps: ChannelDeps,
+  work: Claim,
+  sent: { values: number; closedMappingIds: string[] },
+  now: Date,
+) {
   const { connection } = work
+  const values = sent.values
   await deps.db.transaction(async (tx) => {
-    await tx
-      .select({ id: channelConnections.id })
+    const [locked] = await tx
+      .select({ id: channelConnections.id, connected: channelConnections.connected })
       .from(channelConnections)
       .where(eq(channelConnections.id, connection.id))
       .for('update')
+    // Disconnected meanwhile: Disconnect already stopped these pushes; leave them as it wrote them.
+    if (!locked?.connected) {
+      await tx
+        .update(channelConnections)
+        .set({ pushingSince: null, updatedAt: now })
+        .where(eq(channelConnections.id, connection.id))
+      return
+    }
+    if (sent.closedMappingIds.length > 0) {
+      await tx
+        .update(channelMappings)
+        .set({ closePending: false, updatedAt: now })
+        .where(inArray(channelMappings.id, sent.closedMappingIds))
+    }
     await tx
       .update(channelPushes)
       .set({
@@ -294,6 +394,7 @@ async function recordSuccess(deps: ChannelDeps, work: Claim, values: number, now
       .from(channelPushes)
       .where(
         and(
+          eq(channelPushes.organizationId, connection.organizationId),
           eq(channelPushes.propertyId, connection.propertyId),
           inArray(channelPushes.status, ['retrying', 'failed']),
         ),
@@ -321,7 +422,8 @@ async function recordSuccess(deps: ChannelDeps, work: Claim, values: number, now
     await tx
       .update(channelConnections)
       .set({
-        lastSuccessAt: now,
+        // Nothing sent (nothing mapped for those nights): not a sign channels are up to date.
+        ...(values > 0 ? { lastSuccessAt: now } : {}),
         pushingSince: null,
         // Another push still failing keeps the alert's count going; otherwise all clear.
         ...(stillFailing ? {} : { failedAttempts: 0, alertedAt: null }),
@@ -339,6 +441,13 @@ async function recordFailure(deps: ChannelDeps, work: Claim, message: string, no
       .from(channelConnections)
       .where(eq(channelConnections.id, connection.id))
       .for('update')
+    if (!locked?.connected) {
+      await tx
+        .update(channelConnections)
+        .set({ pushingSince: null, updatedAt: now })
+        .where(eq(channelConnections.id, connection.id))
+      return
+    }
     const rows = await tx
       .select()
       .from(channelPushes)
@@ -395,18 +504,28 @@ export async function pushHotel(
   const { connection } = work
   const scope = { organizationId: connection.organizationId, propertyId }
   try {
-    const values = await readAri(deps.db, scope, work.ranges, work.window)
+    // Capacity, bookings and prices from one snapshot.
+    const values = await deps.db.transaction((tx) => readAri(tx, scope, work.ranges, work.window), {
+      isolationLevel: 'repeatable read',
+      accessMode: 'read only',
+    })
     let sent = 0
     if (values.availability.length + values.rates.length > 0) {
       const provider = providerOf(deps.channels, connection.provider)
       const apiKey = connection.apiKeySealed ? openSecret(connection.apiKeySealed) : ''
       const result = await provider.pushAri(
         { providerPropertyId: connection.providerPropertyId, apiKey },
-        { ...values, today: work.today },
+        { availability: values.availability, rates: values.rates, today: work.today },
+        () => heartbeat(deps, work),
       )
       sent = result.values
     }
-    await recordSuccess(deps, work, sent, new Date(Math.max(now.getTime(), Date.now())))
+    await recordSuccess(
+      deps,
+      work,
+      { values: sent, closedMappingIds: values.closedMappingIds },
+      new Date(Math.max(now.getTime(), Date.now())),
+    )
     return 'sent'
   } catch (error) {
     await recordFailure(deps, work, messageOf(error), now)
@@ -414,11 +533,35 @@ export async function pushHotel(
   }
 }
 
+// A long push (a full resync waiting on Channex's per-minute limit) keeps its claim, so no other
+// worker takes the hotel over as stale and sends the same values twice.
+async function heartbeat(deps: ChannelDeps, work: Claim) {
+  const at = new Date(Math.max(Date.now(), work.claimedAt.getTime()))
+  await deps.db
+    .update(channelConnections)
+    .set({ pushingSince: at })
+    .where(
+      and(
+        eq(channelConnections.id, work.connection.id),
+        eq(channelConnections.pushingSince, work.claimedAt),
+      ),
+    )
+  // Later heartbeats match the new time.
+  work.claimedAt = at
+}
+
 // Whether the hotel has changes no push has taken yet (the job queues itself again).
 export async function hasPending(deps: Pick<ChannelDeps, 'db'>, propertyId: string) {
   const [row] = await deps.db
     .select({ id: ariChanges.id })
     .from(ariChanges)
+    .innerJoin(
+      channelConnections,
+      and(
+        eq(channelConnections.propertyId, ariChanges.propertyId),
+        eq(channelConnections.organizationId, ariChanges.organizationId),
+      ),
+    )
     .where(and(eq(ariChanges.propertyId, propertyId), isNull(ariChanges.pushId)))
     .limit(1)
   return Boolean(row)
@@ -426,23 +569,54 @@ export async function hasPending(deps: Pick<ChannelDeps, 'db'>, propertyId: stri
 
 // The minute tick: hotels with changes waiting (a NOTIFY missed while the worker was down), a full
 // resync asked for, or a failed push due again.
+// Hotels in retry backoff are left to their due retry; organization and hotel go together.
 export async function hotelsToPush(deps: Pick<ChannelDeps, 'db'>, now: Date = new Date()) {
-  const rows = await deps.db.execute<{ property_id: string }>(sql`
-    select distinct property_id from ${ariChanges} where push_id is null
-    union
-    select distinct property_id from ${channelPushes}
-    where status = 'queued' or (status = 'retrying' and next_attempt_at <= ${now.toISOString()}::timestamptz)
-      or (status = 'sending' and started_at < ${new Date(now.getTime() - STALE_CLAIM_MS).toISOString()}::timestamptz)`)
+  const at = now.toISOString()
+  const stale = new Date(now.getTime() - STALE_CLAIM_MS).toISOString()
+  const rows = await deps.db.execute<{ organization_id: string; property_id: string }>(sql`
+    select c.organization_id, c.property_id from ${channelConnections} c
+    where c.connected and (
+      exists (
+        select 1 from ${ariChanges} a
+        where a.organization_id = c.organization_id and a.property_id = c.property_id
+          and a.push_id is null
+          and not (c.failed_attempts > 0 and exists (
+            select 1 from ${channelPushes} r
+            where r.organization_id = c.organization_id and r.property_id = c.property_id
+              and r.status = 'retrying' and r.next_attempt_at > ${at}::timestamptz)))
+      or exists (
+        select 1 from ${channelMappings} m
+        where m.organization_id = c.organization_id and m.property_id = c.property_id
+          and m.close_pending)
+      or exists (
+        select 1 from ${channelPushes} p
+        where p.organization_id = c.organization_id and p.property_id = c.property_id
+          and (p.status = 'queued'
+            or (p.status = 'retrying' and p.next_attempt_at <= ${at}::timestamptz)
+            or (p.status = 'sending' and p.started_at < ${stale}::timestamptz))))`)
   return rows.rows.map((row) => row.property_id)
 }
 
 // The sync log keeps CHANNEL_LOG_DAYS days (their changes go with them).
 export async function purgeOldPushes(deps: Pick<ChannelDeps, 'db'>, now: Date = new Date()) {
   const before = new Date(now.getTime() - CHANNEL_LOG_DAYS * 86_400_000)
+  // Group by group, like every other query on these tables.
+  const groups = await deps.db
+    .selectDistinct({ organizationId: channelConnections.organizationId })
+    .from(channelConnections)
+  let total = 0
+  for (const { organizationId } of groups) {
+    total += await purgeGroup(deps, organizationId, before)
+  }
+  return total
+}
+
+async function purgeGroup(deps: Pick<ChannelDeps, 'db'>, organizationId: string, before: Date) {
   const removed = await deps.db
     .delete(channelPushes)
     .where(
       and(
+        eq(channelPushes.organizationId, organizationId),
         lt(channelPushes.createdAt, before),
         ne(channelPushes.status, 'retrying'),
         ne(channelPushes.status, 'sending'),

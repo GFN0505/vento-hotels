@@ -15,8 +15,9 @@ import {
   type SaveChannelMappingInput,
   saveChannelMappingSchema,
 } from '@vento/shared'
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray, ne } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
+import { isUniqueViolation } from '../db/errors.ts'
 import {
   ariChanges,
   channelConnections,
@@ -239,6 +240,36 @@ async function lockConnection(tx: Tx, access: Access, propertyId: string) {
   return row ?? null
 }
 
+export const CHANNEX_PROPERTY_TAKEN = 'That Channex property is already connected to another hotel.'
+
+const channexPropertyTaken = () =>
+  new ORPCError('BAD_REQUEST', {
+    message: CHANNEX_PROPERTY_TAKEN,
+    data: { code: 'PROVIDER_PROPERTY_TAKEN', field: 'providerPropertyId' },
+  })
+
+// One Channex property feeds one hotel (any group's): two hotels on it would overwrite each other.
+// The partial unique index is the last line; this answers in words first.
+async function requireFreeChannexProperty(
+  tx: Tx,
+  propertyId: string,
+  credentials: ChannelCredentials,
+) {
+  const [taken] = await tx
+    .select({ id: channelConnections.id })
+    .from(channelConnections)
+    .where(
+      and(
+        eq(channelConnections.provider, 'channex'),
+        eq(channelConnections.providerPropertyId, credentials.providerPropertyId),
+        eq(channelConnections.connected, true),
+        ne(channelConnections.propertyId, propertyId),
+      ),
+    )
+    .limit(1)
+  if (taken) throw channexPropertyTaken()
+}
+
 const notConnected = () =>
   new ORPCError('BAD_REQUEST', {
     message: 'Connect a channel manager first.',
@@ -264,6 +295,7 @@ export async function connectChannels(
   const hotel = await deps.db.transaction(async (tx) => {
     const hotel = await holdRatesProperty(tx, access, found.id)
     const before = await lockConnection(tx, access, hotel.id)
+    if (ask.provider === 'channex') await requireFreeChannexProperty(tx, hotel.id, credentials)
     const now = new Date()
     const values = {
       provider: ask.provider,
@@ -287,6 +319,11 @@ export async function connectChannels(
       .values({ ...scopeOf(access, hotel.id), ...values })
       .onConflictDoUpdate({ target: channelConnections.propertyId, set: values })
       .returning()
+      .catch((error: unknown) => {
+        // Another hotel connected the same Channex property at the same moment.
+        if (isUniqueViolation(error)) throw channexPropertyTaken()
+        throw error
+      })
     if (!connection) throw new Error('connection not saved')
     // Another provider or property: the old provider's ids mean nothing there.
     if (
@@ -439,9 +476,13 @@ export async function saveChannelMapping(
     })
     const now = new Date()
     for (const row of changed) {
+      // Turned off with provider ids: sent once more as closed, then never again.
+      const old = was.get(rowKey(row))
+      const closePending =
+        !row.on && Boolean(old?.on && (old.providerRoomTypeId || old.providerRatePlanId))
       await tx
         .insert(channelMappings)
-        .values({ ...scope, ...row })
+        .values({ ...scope, ...row, closePending })
         .onConflictDoUpdate({
           target: [
             channelMappings.propertyId,
@@ -451,8 +492,14 @@ export async function saveChannelMapping(
           ],
           set: {
             on: row.on,
-            providerRoomTypeId: row.providerRoomTypeId,
-            providerRatePlanId: row.providerRatePlanId,
+            // The ids it was sent under, so the close goes to the right place.
+            providerRoomTypeId: closePending
+              ? (old?.providerRoomTypeId ?? null)
+              : row.providerRoomTypeId,
+            providerRatePlanId: closePending
+              ? (old?.providerRatePlanId ?? null)
+              : row.providerRatePlanId,
+            closePending,
             updatedAt: now,
           },
         })
@@ -584,7 +631,7 @@ export async function disconnectChannels(
       .where(
         and(
           eq(channelPushes.propertyId, hotel.id),
-          inArray(channelPushes.status, ['queued', 'retrying']),
+          inArray(channelPushes.status, ['queued', 'retrying', 'sending']),
         ),
       )
     await tx

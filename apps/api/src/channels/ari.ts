@@ -5,7 +5,9 @@
 // - rate = the all-in price of one night at the plan's base occupancy, as the booking site quotes it
 //   (the plan's own or derived price, its meal allocation, the hotel's tax rules for that night);
 // - restrictions = closed → stop sell, closed to arrival, minimum stay on arrival. Nothing else.
-// Only mapped rows (on, with the provider's ids) of active room types and plans are read.
+// Only mapped rows (on, with the provider's ids) of active room types and plans are read. A row
+// turned off, or whose room type or plan was archived, is sent once more as closed (0 rooms, stop
+// sell, over the whole window) unless another live row still uses its provider ids.
 import { addDays, nightOf, nightTaxes } from '@vento/shared'
 import { and, eq, isNotNull, isNull } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
@@ -70,6 +72,48 @@ export async function mappedPairs(db: Reader, scope: Scope): Promise<MappedPair[
   return [...byRate.values()]
 }
 
+export type ClosingPair = {
+  mappingIds: string[]
+  providerRoomTypeId: string | null
+  providerRatePlanId: string | null
+}
+
+// Rows waiting to be closed at the provider: their provider room type gets 0 rooms (unless a live
+// pair still sells it) and their provider rate plan stop sell (unless a live pair still uses it).
+export async function closingPairs(
+  db: Reader,
+  scope: Scope,
+  live: readonly MappedPair[],
+): Promise<ClosingPair[]> {
+  const rows = await db
+    .select({
+      id: channelMappings.id,
+      providerRoomTypeId: channelMappings.providerRoomTypeId,
+      providerRatePlanId: channelMappings.providerRatePlanId,
+    })
+    .from(channelMappings)
+    .where(
+      and(
+        eq(channelMappings.organizationId, scope.organizationId),
+        eq(channelMappings.propertyId, scope.propertyId),
+        eq(channelMappings.closePending, true),
+      ),
+    )
+  const liveRooms = new Set(live.map((p) => p.providerRoomTypeId))
+  const liveRates = new Set(live.map((p) => p.providerRatePlanId))
+  return rows.map((row) => ({
+    mappingIds: [row.id],
+    providerRoomTypeId:
+      row.providerRoomTypeId && !liveRooms.has(row.providerRoomTypeId)
+        ? row.providerRoomTypeId
+        : null,
+    providerRatePlanId:
+      row.providerRatePlanId && !liveRates.has(row.providerRatePlanId)
+        ? row.providerRatePlanId
+        : null,
+  }))
+}
+
 const nightsOf = (from: string, to: string): string[] => {
   const out: string[] = []
   for (let date = from; date <= to; date = addDays(date, 1)) out.push(date)
@@ -97,10 +141,12 @@ export async function readAri(
   scope: Scope,
   ranges: readonly PushRange[],
   window: { from: string; to: string },
-): Promise<{ availability: AvailabilityValue[]; rates: RateValue[] }> {
+): Promise<{ availability: AvailabilityValue[]; rates: RateValue[]; closedMappingIds: string[] }> {
   const wanted = clip(ranges, window)
   const pairs = await mappedPairs(db, scope)
-  if (wanted.length === 0 || pairs.length === 0) return { availability: [], rates: [] }
+  const closing = await closingPairs(db, scope, pairs)
+  const closed = closedValues(closing, window)
+  if (wanted.length === 0 || pairs.length === 0) return { ...closed }
   const from = wanted.reduce((low, r) => earlier(r.from, low), window.to)
   const to = wanted.reduce((high, r) => later(r.to, high), window.from)
 
@@ -135,10 +181,9 @@ export async function readAri(
   const availability: AvailabilityValue[] = []
   if (roomNights.size > 0) {
     const typeIds = [...new Set([...roomNights.values()].map((n) => n.roomTypeId))]
-    const [capacity, booked] = await Promise.all([
-      capacityOf(db, scope, typeIds),
-      bookedFor(db, scope, typeIds, from, to),
-    ])
+    // One after the other on one snapshot (the caller's repeatable-read transaction).
+    const capacity = await capacityOf(db, scope, typeIds)
+    const booked = await bookedFor(db, scope, typeIds, from, to)
     for (const night of roomNights.values()) {
       const cap = capacity.get(night.roomTypeId)
       if (!cap) continue
@@ -157,7 +202,7 @@ export async function readAri(
     const hotel = (await groupHotels(db, scope.organizationId)).find(
       (h) => h.id === scope.propertyId,
     )
-    if (!hotel) return { availability, rates }
+    if (!hotel) return { ...closed, availability: [...closed.availability, ...availability] }
     const dates = [...new Set([...rateNights.values()].map((n) => n.date))]
     const rules = await rulesByNight(db as Database, scope, hotel, dates)
     for (const { pair, date } of rateNights.values()) {
@@ -185,5 +230,37 @@ export async function readAri(
       })
     }
   }
-  return { availability, rates }
+  return {
+    availability: [...closed.availability, ...availability],
+    rates: [...closed.rates, ...rates],
+    closedMappingIds: closed.closedMappingIds,
+  }
+}
+
+// Closed values for the window: 0 rooms and stop sell (no price) on every night.
+function closedValues(closing: readonly ClosingPair[], window: { from: string; to: string }) {
+  const availability: AvailabilityValue[] = []
+  const rates: RateValue[] = []
+  const rooms = new Set<string>()
+  const plans = new Set<string>()
+  for (const pair of closing) {
+    if (pair.providerRoomTypeId) rooms.add(pair.providerRoomTypeId)
+    if (pair.providerRatePlanId) plans.add(pair.providerRatePlanId)
+  }
+  for (const date of nightsOf(window.from, window.to)) {
+    for (const providerRoomTypeId of rooms) {
+      availability.push({ providerRoomTypeId, date, availability: 0 })
+    }
+    for (const providerRatePlanId of plans) {
+      rates.push({
+        providerRatePlanId,
+        date,
+        rate: null,
+        stopSell: true,
+        closedToArrival: false,
+        minStayArrival: 1,
+      })
+    }
+  }
+  return { availability, rates, closedMappingIds: closing.flatMap((pair) => pair.mappingIds) }
 }

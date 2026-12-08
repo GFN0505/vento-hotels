@@ -9,7 +9,7 @@ import { lastRateDate } from '@vento/shared'
 import { and, eq, inArray, isNotNull, isNull, notExists, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { type AuditEvent, recordAuditMany } from '../audit/record.ts'
-import { noteAriChanges } from '../channels/changes.ts'
+import { noteAriChanges, setClosing } from '../channels/changes.ts'
 import { ratePlanRoomTypes, ratePlans } from '../db/schema/rates.ts'
 import type { Access } from '../tenancy/access.ts'
 import type { Tx } from './context.ts'
@@ -22,6 +22,12 @@ export async function roomTypeRestored(
   roomType: { id: string; name: string },
 ): Promise<void> {
   // A mapped type comes back to its channels: rooms, prices and restrictions again (Stage 4 brick 4).
+  await setClosing(
+    tx,
+    { organizationId: access.organizationId, propertyId: property.id },
+    { roomTypeId: roomType.id },
+    false,
+  )
   await noteAriChanges(
     tx,
     { organizationId: access.organizationId, propertyId: property.id },

@@ -43,7 +43,8 @@ export class DemoChannelsProvider implements ChannelProvider {
     this.#failNext.add(providerPropertyId)
   }
 
-  async pushAri(credentials: ChannelCredentials, batch: AriBatch) {
+  async pushAri(credentials: ChannelCredentials, batch: AriBatch, heartbeat?: () => Promise<void>) {
+    await heartbeat?.()
     if (this.#failNext.delete(credentials.providerPropertyId)) {
       throw new ChannelProviderUnavailable(DEMO_FAILURE)
     }

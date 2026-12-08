@@ -95,6 +95,10 @@ export const channelConnections = pgTable(
   (t) => [
     inHotel('channel_connections_property_fk', t),
     uniqueIndex('channel_connections_property_unique').on(t.propertyId),
+    // One Channex property feeds one hotel: two hotels on it would overwrite each other's values.
+    uniqueIndex('channel_connections_channex_property_unique')
+      .on(t.provider, t.providerPropertyId)
+      .where(sql`${t.connected} and ${t.provider} = 'channex'`),
     index().on(t.organizationId),
   ],
 )
@@ -112,6 +116,9 @@ export const channelMappings = pgTable(
     on: boolean().notNull().default(false),
     providerRoomTypeId: text(),
     providerRatePlanId: text(),
+    // Turned off, or its room type or plan archived: the next push sends 0 availability and stop
+    // sell for its provider room type and rate plan once, then it is never sent again.
+    closePending: boolean().notNull().default(false),
     ...timestamps,
   },
   (t) => [

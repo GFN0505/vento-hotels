@@ -14,7 +14,7 @@ import {
 } from '@vento/shared'
 import { and, asc, eq, gte, inArray, isNull, ne, or, type SQL, sql } from 'drizzle-orm'
 import { type AuditEvent, recordAudit, recordAuditMany } from '../audit/record.ts'
-import { noteAriChanges } from '../channels/changes.ts'
+import { noteAriChanges, setClosing } from '../channels/changes.ts'
 import type { Database } from '../db/client.ts'
 import { isUniqueViolation } from '../db/errors.ts'
 import { rateDates, ratePlanRoomTypes, ratePlans } from '../db/schema/rates.ts'
@@ -746,6 +746,11 @@ export async function updateRatePlan(
 
 // A saved, archived or restored plan: channels get its prices and restrictions again on every night
 // from the business date (its followers come with it; an archived plan stops being sent).
+const scopeAt = (access: Access, property: RatesProperty) => ({
+  organizationId: access.organizationId,
+  propertyId: property.id,
+})
+
 const planChanged = (tx: Tx, access: Access, property: RatesProperty, ratePlanId: string) =>
   noteAriChanges(
     tx,
@@ -797,6 +802,8 @@ export async function archiveRatePlan(
       before: { archived: false },
       after: { archived: true, ...planEvent(property, plan), ...flags },
     })
+    // Its channels get it closed once (stop sell), then it isn't sent.
+    await setClosing(tx, scopeAt(access, property), { ratePlanId: plan.id }, true)
     await planChanged(tx, access, property, plan.id)
     return readBack(tx, access, property, plan.id)
   })
@@ -841,6 +848,7 @@ export async function restoreRatePlan(
         after: { archived: false, ...planEvent(property, plan), ...flags },
         reason: input.reason ?? null,
       })
+      await setClosing(tx, scopeAt(access, property), { ratePlanId: plan.id }, false)
       await planChanged(tx, access, property, plan.id)
       return readBack(tx, access, property, plan.id)
     })

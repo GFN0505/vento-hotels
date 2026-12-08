@@ -11,7 +11,8 @@ import { expireApprovals } from '../approvals/expire.ts'
 import { releaseUnpaidHolds } from '../booking-site/release.ts'
 import { CHANNELS_NOTIFY } from '../channels/changes.ts'
 import type { ChannelSettings } from '../channels/context.ts'
-import { hasPending, hotelsToPush, purgeOldPushes, pushHotel } from '../channels/push.ts'
+import { runPushJob } from '../channels/job.ts'
+import { hotelsToPush, purgeOldPushes } from '../channels/push.ts'
 import type { Database } from '../db/client.ts'
 import type { MessagingSettings } from '../guest-messages/context.ts'
 import { redactOld, scheduleDue } from '../guest-messages/schedule.ts'
@@ -329,16 +330,15 @@ export async function startJobs(options: {
     })
     await boss.schedule('guest_messages.purge', GUEST_MESSAGES_PURGE_AT)
   }
-  let listener: pg.Client | undefined
+  let listener: { stop: () => Promise<void> } | undefined
   if (db && options.channels) {
     const deps = { db, channels: options.channels, queue }
     await boss.work('channels.push', { pollingIntervalSeconds: 1 }, async ([job]) => {
       if (!job) return
       const { propertyId } = JOB_DATA['channels.push'].parse(job.data)
-      const outcome = await pushHotel(deps, propertyId)
-      if (outcome !== 'off' && outcome !== 'failed' && (await hasPending(deps, propertyId))) {
-        await queue.send('channels.push', { propertyId })
-      }
+      await runPushJob(deps, propertyId, async (hotel, afterSeconds) => {
+        await boss.send('channels.push', { propertyId: hotel }, { startAfter: afterSeconds })
+      })
     })
     await boss.work('channels.tick', async () => {
       for (const propertyId of await hotelsToPush(deps)) {
@@ -351,7 +351,7 @@ export async function startJobs(options: {
       if (removed) logger.info({ removed }, 'Old channel pushes removed')
     })
     await boss.schedule('channels.purge', CHANNELS_PURGE_AT)
-    listener = await listenForChanges(options.databaseUrl, queue)
+    listener = listenForChanges(options.databaseUrl, queue)
   }
   if (db && options.payments) {
     const deps: PaystackDeps = {
@@ -393,39 +393,68 @@ export async function startJobs(options: {
         : { ok: false as const, error: `no heartbeat for ${Math.round(since / 60_000)} minutes` }
     },
     stop: async () => {
-      await listener?.end().catch(() => undefined)
+      await listener?.stop()
       await boss.stop({ graceful: true, timeout: 10_000 })
     },
   }
 }
 
 // The transactions that change availability, rates or restrictions NOTIFY on commit (see
-// channels/changes.ts); this turns each into a debounced push for that hotel. If the connection
-// drops, the minute tick still finds the changes.
-async function listenForChanges(
-  databaseUrl: string,
-  queue: JobQueue,
-): Promise<pg.Client | undefined> {
-  const client = new pg.Client({
-    connectionString: databaseUrl,
-    application_name: 'vento-hotels-channels',
-  })
-  client.on('error', (error) => reportError(error, 'channels.listen'))
-  client.on('notification', (message) => {
-    const propertyId = message.payload
-    if (message.channel !== CHANNELS_NOTIFY || !propertyId) return
-    queue
-      .send('channels.push', { propertyId })
-      .catch((error) => reportError(error, 'channels.push'))
-  })
-  try {
-    await client.connect()
-    await client.query(`listen ${CHANNELS_NOTIFY}`)
-    return client
-  } catch (error) {
-    reportError(error, 'channels.listen')
-    await client.end().catch(() => undefined)
-    return undefined
+// channels/changes.ts); this turns each into a debounced push for that hotel. LISTEN needs a direct
+// connection (a transaction-pooling pooler drops it). If the connection drops it reconnects with
+// backoff, and the minute tick finds anything said meanwhile.
+function listenForChanges(databaseUrl: string, queue: JobQueue): { stop: () => Promise<void> } {
+  let client: pg.Client | undefined
+  let stopped = false
+  let wait = 1_000
+  let timer: NodeJS.Timeout | undefined
+
+  const again = (why: string) => {
+    if (stopped || timer) return
+    logger.warn({ retryInMs: wait, why }, 'Channel change listener lost; reconnecting')
+    const old = client
+    client = undefined
+    void old?.end().catch(() => undefined)
+    timer = setTimeout(() => {
+      timer = undefined
+      void connect()
+    }, wait)
+    wait = Math.min(wait * 2, 60_000)
+  }
+
+  const connect = async () => {
+    const next = new pg.Client({
+      connectionString: databaseUrl,
+      application_name: 'vento-hotels-channels',
+    })
+    next.on('error', (error) => again(error.message))
+    next.on('end', () => again('connection ended'))
+    next.on('notification', (message) => {
+      const propertyId = message.payload
+      if (message.channel !== CHANNELS_NOTIFY || !propertyId) return
+      queue
+        .send('channels.push', { propertyId })
+        .catch((error) => reportError(error, 'channels.push'))
+    })
+    client = next
+    try {
+      await next.connect()
+      await next.query(`listen ${CHANNELS_NOTIFY}`)
+      wait = 1_000
+    } catch (error) {
+      again(error instanceof Error ? error.message : 'could not connect')
+    }
+  }
+
+  void connect()
+  return {
+    stop: async () => {
+      stopped = true
+      if (timer) clearTimeout(timer)
+      const last = client
+      client = undefined
+      await last?.end().catch(() => undefined)
+    },
   }
 }
 

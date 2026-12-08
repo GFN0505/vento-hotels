@@ -28,7 +28,8 @@ export type ChannexRestrictionItem = {
   rate_plan_id: string
   date_from: string
   date_to: string
-  rate: string
+  // Left out for a plan Vento stops sending: only stop sell goes.
+  rate?: string
   stop_sell: boolean
   closed_to_arrival: boolean
   min_stay_arrival: number
@@ -42,17 +43,17 @@ const nextDay = (date: string) => {
 
 // Consecutive nights of one target with the same value become one range. Nights before `today`
 // are dropped (Channex refuses past dates).
-function ranges<V extends { date: string }, K extends string>(
+function ranges<V extends { date: string }, T>(
   values: readonly V[],
   today: string,
   target: (value: V) => string,
   same: (a: V, b: V) => boolean,
-  make: (first: V, from: string, to: string) => Record<K, unknown>,
-) {
+  make: (first: V, from: string, to: string) => T,
+): T[] {
   const sorted = values
     .filter((value) => value.date >= today)
     .sort((a, b) => target(a).localeCompare(target(b)) || a.date.localeCompare(b.date))
-  const out: Record<K, unknown>[] = []
+  const out: T[] = []
   let first: V | undefined
   let last: V | undefined
   for (const value of sorted) {
@@ -84,14 +85,14 @@ export function availabilityItems(
     today,
     (v) => v.providerRoomTypeId,
     (a, b) => a.availability === b.availability,
-    (v, from, to) => ({
+    (v, from, to): ChannexAvailabilityItem => ({
       property_id: propertyId,
       room_type_id: v.providerRoomTypeId,
       date_from: from,
       date_to: to,
       availability: Math.max(0, v.availability),
     }),
-  ) as ChannexAvailabilityItem[]
+  )
 }
 
 export function restrictionItems(
@@ -108,17 +109,17 @@ export function restrictionItems(
       a.stopSell === b.stopSell &&
       a.closedToArrival === b.closedToArrival &&
       a.minStayArrival === b.minStayArrival,
-    (v, from, to) => ({
+    (v, from, to): ChannexRestrictionItem => ({
       property_id: propertyId,
       rate_plan_id: v.providerRatePlanId,
       date_from: from,
       date_to: to,
-      rate: v.rate,
+      ...(v.rate === null ? {} : { rate: v.rate }),
       stop_sell: v.stopSell,
       closed_to_arrival: v.closedToArrival,
       min_stay_arrival: v.minStayArrival,
     }),
-  ) as ChannexRestrictionItem[]
+  )
 }
 
 // --- Responses --------------------------------------------------------------------------------------

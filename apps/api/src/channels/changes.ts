@@ -5,9 +5,11 @@
 // Postgres delivers a NOTIFY on `vento_channels` naming the hotel, which wakes the push job
 // (jobs/queue.ts); the job's minute tick catches anything a missed notification leaves behind.
 import type { AriChangeKind } from '@vento/shared'
-import { sql } from 'drizzle-orm'
+import { FEATURES } from '@vento/shared'
+import { and, eq, isNotNull, or, sql } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
-import { ariChanges, channelConnections } from '../db/schema/channels.ts'
+import { ariChanges, channelConnections, channelMappings } from '../db/schema/channels.ts'
+import { organizationFeatures } from '../db/schema/governance.ts'
 
 export const CHANNELS_NOTIFY = 'vento_channels'
 
@@ -22,6 +24,10 @@ export type AriChange = {
 }
 
 type Executor = Pick<Database, 'execute'>
+
+// Whether the booking engine is on when the group has no switch row of its own: released, or every
+// module on (VENTO_ALL_FEATURES, local and browser tests; read as the API reads it, decision 0021).
+const ON_BY_DEFAULT = FEATURES.booking_engine.released || process.env.VENTO_ALL_FEATURES === 'true'
 
 export async function noteAriChanges(
   tx: Executor,
@@ -46,7 +52,10 @@ export async function noteAriChanges(
         select 1 from ${channelConnections} c
         where c.organization_id = ${scope.organizationId}::uuid
           and c.property_id = ${scope.propertyId}::uuid and c.connected
-      )
+      ) and coalesce((
+        select f.enabled from ${organizationFeatures} f
+        where f.organization_id = ${scope.organizationId}::uuid and f.feature = 'booking_engine'
+      ), ${ON_BY_DEFAULT})
       returning property_id
     )
     select pg_notify(${CHANNELS_NOTIFY}, ${scope.propertyId}) from (select 1 from added limit 1) a`)
@@ -70,4 +79,37 @@ export function availabilityChanges(keys: Iterable<string>): AriChange[] {
     ratePlanId: null,
     ...range,
   }))
+}
+
+// A room type or rate plan archived (closing) or restored: its mapped rows are sent once more as
+// closed (0 rooms, stop sell) on the next push, or that pending close is called off. The caller
+// also notes an ARI change, which wakes the push.
+export async function setClosing(
+  tx: Pick<Database, 'update'>,
+  scope: { organizationId: string; propertyId: string },
+  target: { roomTypeId: string } | { ratePlanId: string },
+  closing: boolean,
+): Promise<void> {
+  await tx
+    .update(channelMappings)
+    .set({ closePending: closing, updatedAt: new Date() })
+    .where(
+      and(
+        eq(channelMappings.organizationId, scope.organizationId),
+        eq(channelMappings.propertyId, scope.propertyId),
+        'roomTypeId' in target
+          ? eq(channelMappings.roomTypeId, target.roomTypeId)
+          : eq(channelMappings.ratePlanId, target.ratePlanId),
+        // Only rows that were being sent need closing; a restore calls off any pending one.
+        closing
+          ? and(
+              eq(channelMappings.on, true),
+              or(
+                isNotNull(channelMappings.providerRoomTypeId),
+                isNotNull(channelMappings.providerRatePlanId),
+              ),
+            )
+          : undefined,
+      ),
+    )
 }

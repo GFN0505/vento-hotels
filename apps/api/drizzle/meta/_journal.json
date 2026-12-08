@@ -414,6 +414,13 @@
       "when": 1796755184133,
       "tag": "0058_channel_send",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1796757556478,
+      "tag": "0059_channel_close_and_unique_property",
+      "breakpoints": true
     }
   ]
 }
