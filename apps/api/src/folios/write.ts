@@ -133,7 +133,8 @@ export async function writePaymentPosting(
       reason: payment.reason ?? null,
       approvalId: payment.approvalId ?? null,
       source: 'payment',
-      byMemberId: who.memberId,
+      // No person for a booking site payment (Stage 4 brick 2): "Booking site" by name.
+      byMemberId: who.memberId || null,
       byName: who.userName,
       deviceId: who.deviceId,
     })

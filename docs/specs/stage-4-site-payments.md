@@ -1,6 +1,6 @@
 # Pay on the booking site
 
-- **Status:** draft
+- **Status:** built
 - **Stage:** 4 (brick 2 of `stage-4-plan.md`)
 - **Module:** Booking Engine & Channel Manager, with Finance (Paystack)
 - **Walkthroughs:** `docs/journeys/direct-booking.md` (adds the deposit at Kora Victoria Island)

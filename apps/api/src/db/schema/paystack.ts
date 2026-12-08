@@ -34,7 +34,13 @@ export const providerKindEnum = pgEnum('payment_provider_kind', ['paystack', 'de
 export const providerModeEnum = pgEnum('payment_provider_mode', ['live', 'test'])
 export const feePayerEnum = pgEnum('payment_fee_payer', ['guest', 'hotel'])
 export const connectionStatusEnum = pgEnum('payment_connection_status', ['active', 'disconnected'])
-export const paymentRequestKindEnum = pgEnum('payment_request_kind', ['transfer', 'card'])
+// `checkout`: the booking site's Paystack checkout (Stage 4 brick 2): card, transfer or USSD on
+// Paystack's own page, asked by no person and on no cashier shift.
+export const paymentRequestKindEnum = pgEnum('payment_request_kind', [
+  'transfer',
+  'card',
+  'checkout',
+])
 export const paymentRequestStatusEnum = pgEnum('payment_request_status', [
   'waiting',
   'paid',
@@ -150,8 +156,9 @@ export const paymentRequests = pgTable(
     folioId: uuid().notNull(),
     reservationId: uuid().notNull(),
     stayId: uuid().notNull(),
-    shiftId: uuid().notNull(),
-    memberId: uuid().notNull(),
+    // Null only for the booking site's checkout (no person, no shift: "Booking site" by name).
+    shiftId: uuid(),
+    memberId: uuid(),
     memberName: text().notNull(),
     deviceId: uuid().references(() => devices.id, { onDelete: 'set null' }),
     connectionId: uuid().notNull(),
@@ -217,6 +224,11 @@ export const paymentRequests = pgTable(
       foreignColumns: [paymentProviderFeeRates.id],
     }).onDelete('restrict'),
     check('payment_requests_currency', sql`${t.currency} = 'NGN'`),
+    // Written with ::text: the enum value is new in the same migration.
+    check(
+      'payment_requests_site',
+      sql`(${t.kind}::text = 'checkout') = (${t.shiftId} is null) and (${t.shiftId} is null) = (${t.memberId} is null)`,
+    ),
     check(
       'payment_requests_amounts',
       sql`${t.applied} > 0 and ${t.guestFee} >= 0 and ${t.gross} = ${t.applied} + ${t.guestFee}`,

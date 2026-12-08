@@ -10,6 +10,7 @@ import {
   dec,
   type FolioLetter,
   grossUp,
+  manageBookingPath,
   PAYSTACK_RULES,
   type PaymentRequestKind,
   type PaymentRequestView,
@@ -19,6 +20,7 @@ import {
 import { and, eq } from 'drizzle-orm'
 import { recordAudit, recordSystemAudit } from '../audit/record.ts'
 import { isUniqueViolation, violatedConstraint } from '../db/errors.ts'
+import { siteBookings } from '../db/schema/booking-site.ts'
 import { paymentProviderConnections, paymentRequests } from '../db/schema/paystack.ts'
 import {
   hashOf,
@@ -148,6 +150,17 @@ export async function requestInTx(
   return input.id
 }
 
+// Where Paystack sends the guest back: the booking's manage page, by its token only (never an
+// amount or an id in the address).
+async function siteCallbackUrl(deps: PaystackDeps, reservationId: string): Promise<string> {
+  const [row] = await deps.db
+    .select({ token: siteBookings.manageToken })
+    .from(siteBookings)
+    .where(eq(siteBookings.reservationId, reservationId))
+  if (!row) throw new Error('checkout request without a site booking')
+  return `${deps.webOrigin}${manageBookingPath(row.token)}?paying=1`
+}
+
 // After the request commits: Paystack makes the account or the link. Asked once per request (a
 // resend finds the account already there).
 export async function askProvider(deps: PaystackDeps, requestId: string): Promise<void> {
@@ -186,6 +199,16 @@ export async function askProvider(deps: PaystackDeps, requestId: string): Promis
           accountName: account.accountName || connection.businessName,
           nextCheckAt: new Date(Date.now() + 60_000),
         })
+        .where(eq(paymentRequests.id, request.id))
+    } else if (request.kind === 'checkout') {
+      // The booking site (Stage 4 brick 2): Paystack's own page, then back to the booking's page.
+      const link = await provider.createCheckoutRequest({
+        ...ask,
+        callbackUrl: await siteCallbackUrl(deps, request.reservationId),
+      })
+      await deps.db
+        .update(paymentRequests)
+        .set({ checkoutUrl: link.checkoutUrl, nextCheckAt: new Date(Date.now() + 60_000) })
         .where(eq(paymentRequests.id, request.id))
     } else {
       const link = await provider.createCardRequest(ask)

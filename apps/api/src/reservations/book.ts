@@ -106,10 +106,25 @@ export type BookOptions = {
   // The booking site (Stage 4 brick 1): never past rooms left, whatever the overbooking limit.
   noOverbooking?: boolean
   // Booked by a guest on the booking site: reservation.created says so, with their address's hash.
-  site?: { clientIpHash: string }
+  // Stage 4 brick 2: what the site asks to pay now, from the stay as priced here, held until a time.
+  site?: { clientIpHash: string; pay?: SitePayRule | undefined }
 }
 
-export type Booked = { id: string; number: string }
+export type SitePayRule = {
+  payNow: (stay: {
+    total: string
+    firstNight: string
+    nonRefundable: boolean
+  }) => { kind: 'deposit' | 'full'; amount: string } | null
+  holdUntil: Date
+}
+
+export type Booked = {
+  id: string
+  number: string
+  // The booking site's payment asked now, if any (Stage 4 brick 2).
+  sitePay?: { kind: 'deposit' | 'full'; amount: string } | null
+}
 
 function requestHash(input: CreateInput): string {
   const { idempotencyKey: _key, ...rest } = input
@@ -344,9 +359,23 @@ export async function bookInTx(
   await noteApprovalsUsedFor(tx, approvalIds, number)
 
   // Step 8: the reservation, its stays and nights; the rooms booked.
-  // The booking site asks no deposit until it takes payments (Stage 4 brick 2): pay at the hotel.
+  // The booking site asks its own deposit, not the plan's (Stage 4 brick 2): what the hotel's site
+  // setting says, from the stay as priced here, due when the unpaid hold ends; or nothing.
+  const sitePay = options.site?.pay
+    ? options.site.pay.payNow({
+        total: toAmount(priced.reduce((sum, stay) => sum.plus(stay.totals.total), dec('0'))),
+        firstNight: toAmount(
+          priced.reduce((sum, stay) => sum.plus(stay.taxes[0]?.gross ?? '0'), dec('0')),
+        ),
+        nonRefundable: priced.some((stay) => stay.cancellation.kind === 'non_refundable'),
+      })
+    : null
   const deposits =
-    byCompany || options.site ? [] : priced.flatMap((stay) => (stay.deposit ? [stay.deposit] : []))
+    byCompany || options.site
+      ? sitePay && options.site?.pay
+        ? [{ amount: sitePay.amount, dueAt: options.site.pay.holdUntil }]
+        : []
+      : priced.flatMap((stay) => (stay.deposit ? [stay.deposit] : []))
   const guarantee = byCompany ? 'company' : deposits.length ? 'deposit' : 'none'
   const depositDue = deposits.length
     ? toAmount(deposits.reduce((sum, d) => sum.plus(d.amount), dec('0')))
@@ -595,7 +624,7 @@ export async function bookInTx(
     ...(options.payLater ? { reason: options.payLater.reason } : {}),
   })
   await recordAuditMany(tx, access, [...events, ...stayEvents])
-  return { id: reservationId, number }
+  return { id: reservationId, number, sitePay }
 }
 
 export async function createReservation(

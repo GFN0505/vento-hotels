@@ -12,10 +12,12 @@ import {
   type SaveBookingSite,
   type SaveBookingSiteInput,
   type SetPlanOnSiteInput,
+  type SetSitePaymentInput,
   SITE_PHOTO_MAX_BYTES,
   type SitePhotoInput,
   saveBookingSiteInputSchema,
   setPlanOnSiteInputSchema,
+  setSitePaymentInputSchema,
   sitePhotoInputSchema,
 } from '@vento/shared'
 import { and, asc, eq, inArray, isNull, like, sql } from 'drizzle-orm'
@@ -23,6 +25,7 @@ import { type AuditEvent, recordAudit, recordAuditMany } from '../audit/record.t
 import type { Database } from '../db/client.ts'
 import { isUniqueViolation } from '../db/errors.ts'
 import { bookingSitePhotos, bookingSiteRoomTypes, bookingSites } from '../db/schema/booking-site.ts'
+import { paymentProviderConnections } from '../db/schema/paystack.ts'
 import { ratePlans } from '../db/schema/rates.ts'
 import { roomTypes } from '../db/schema/rooms.ts'
 import { properties } from '../db/schema/tenancy.ts'
@@ -33,6 +36,7 @@ import { inspectImage } from '../storage/image.ts'
 import { type Access, propertyScope, requireFeature, requirePermission } from '../tenancy/access.ts'
 import { hotelArchived, hotelNotFound, storageOff } from '../tenancy/errors.ts'
 import { photoUrl } from './access.ts'
+import { companyConnection, connectionProblem } from './pay.ts'
 
 type Reader = Pick<Database, 'select'>
 type Deps = { db: Database; storage?: StorageProvider | undefined }
@@ -53,7 +57,14 @@ const notFound = (what: string) =>
 
 type HotelRow = Pick<
   typeof properties.$inferSelect,
-  'id' | 'name' | 'businessDate' | 'checkInTime' | 'checkOutTime' | 'archivedAt'
+  | 'id'
+  | 'name'
+  | 'businessDate'
+  | 'checkInTime'
+  | 'checkOutTime'
+  | 'archivedAt'
+  | 'entityId'
+  | 'liveSince'
 >
 
 async function hotelOf(db: Reader, access: Access, propertyId: string, lock?: Tx) {
@@ -65,6 +76,8 @@ async function hotelOf(db: Reader, access: Access, propertyId: string, lock?: Tx
       checkInTime: properties.checkInTime,
       checkOutTime: properties.checkOutTime,
       archivedAt: properties.archivedAt,
+      entityId: properties.entityId,
+      liveSince: properties.liveSince,
     })
     .from(properties)
     .where(and(eq(properties.id, propertyId), propertyScope(access)))
@@ -136,7 +149,7 @@ async function readSettings(
     eq(roomTypes.organizationId, access.organizationId),
     eq(roomTypes.propertyId, hotel.id),
   )
-  const [site, types, texts, plans] = await Promise.all([
+  const [site, types, texts, plans, connection] = await Promise.all([
     siteRow(db, access, hotel.id),
     db
       .select({ id: roomTypes.id, name: roomTypes.name })
@@ -169,6 +182,7 @@ async function readSettings(
         ),
       )
       .orderBy(asc(ratePlans.sortOrder), asc(ratePlans.name)),
+    companyConnection(db, access.organizationId, hotel.entityId),
   ])
   const textOf = new Map(texts.map((row) => [row.roomTypeId, row]))
   return {
@@ -182,6 +196,10 @@ async function readSettings(
     checkInTime: hotel.checkInTime.slice(0, 5),
     checkOutTime: hotel.checkOutTime.slice(0, 5),
     coverPhotoUrl: photoUrl(site?.coverPhoto),
+    payment: site?.payment ?? 'hotel',
+    depositRule: site?.depositRule ?? null,
+    depositPercent: site?.depositPercent ? String(Number(site.depositPercent)) : null,
+    paystackBlocked: connectionProblem(connection, hotel),
     roomTypes: types.map((type) => ({
       roomTypeId: type.id,
       name: type.name,
@@ -366,6 +384,70 @@ export async function setPlanOnSite(
         businessDate: hotel.businessDate,
         before: { plan: plan.name, onBookingSite: plan.onBookingSite },
         after: { plan: plan.name, onBookingSite: ask.on },
+      })
+    }
+    return readSettings(tx, access, hotel)
+  })
+}
+
+const paymentFacts = (row: typeof bookingSites.$inferSelect) => ({
+  payment: row.payment,
+  depositRule: row.depositRule,
+  depositPercent: row.depositPercent,
+})
+
+// Booking site › Payment (Stage 4 brick 2): Pay at the hotel, a deposit (the first night, or 10–100%
+// of the stay) or full payment. Taking money needs the owning company's Paystack (live, or test on a
+// hotel not yet live); the connection is held FOR SHARE so a disconnect waits for this.
+export async function setSitePayment(
+  db: Database,
+  access: Access,
+  input: SetSitePaymentInput,
+): Promise<BookingSiteSettings> {
+  requireSiteSettings(access)
+  const ask = setSitePaymentInputSchema.parse(input)
+  return db.transaction(async (tx) => {
+    const hotel = await hotelOf(tx, access, ask.propertyId, tx)
+    if (ask.payment !== 'hotel') {
+      const [connection] = await tx
+        .select()
+        .from(paymentProviderConnections)
+        .where(
+          and(
+            eq(paymentProviderConnections.organizationId, access.organizationId),
+            eq(paymentProviderConnections.entityId, hotel.entityId),
+            eq(paymentProviderConnections.status, 'active'),
+          ),
+        )
+        .for('share')
+      const problem = connectionProblem(connection, hotel)
+      if (problem) {
+        throw new ORPCError('CONFLICT', { message: problem, data: { code: 'PAYSTACK_NEEDED' } })
+      }
+    }
+    const before = await ensureSite(tx, access, hotel)
+    const deposit = ask.payment === 'deposit'
+    const [after] = await tx
+      .update(bookingSites)
+      .set({
+        payment: ask.payment,
+        depositRule: deposit ? (ask.depositRule ?? 'first_night') : null,
+        depositPercent:
+          deposit && ask.depositRule === 'percent' ? String(ask.depositPercent ?? 0) : null,
+        updatedAt: new Date(),
+      })
+      .where(eq(bookingSites.id, before.id))
+      .returning()
+    if (!after) throw new Error('booking site not saved')
+    if (JSON.stringify(paymentFacts(before)) !== JSON.stringify(paymentFacts(after))) {
+      await recordAudit(tx, access, {
+        action: 'booking_site.payment_settings_changed',
+        entityType: 'booking_site',
+        entityId: after.id,
+        propertyId: hotel.id,
+        businessDate: hotel.businessDate,
+        before: paymentFacts(before),
+        after: paymentFacts(after),
       })
     }
     return readSettings(tx, access, hotel)

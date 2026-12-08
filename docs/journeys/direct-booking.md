@@ -4,9 +4,9 @@
 - **Who:** Ada Okafor, a guest in Lagos booking Kora Victoria Island for an anniversary. Staff: Tunde Bello (GM, sets up the site), Chiamaka Eze (front desk, morning).
 - **Goal:** for Ada, book two nights in under a minute from the hotel's Instagram link, paying at the hotel. For the hotel, a booking that can't break the inventory or a rate's restrictions and that the desk sees at once.
 - **Device:** Ada's Android phone on mobile data (Chrome). Tunde and Chiamaka use the front desk PC.
-- **Stage:** 4, brick 1 (pay at the hotel). Paying on the site comes with brick 2, and the confirmation message by WhatsApp, SMS or email with brick 3.
+- **Stage:** 4, brick 1 (pay at the hotel) and brick 2 (a deposit paid on the site, steps 6–8). The confirmation message by WhatsApp, SMS or email comes with brick 3.
 - **Screens:** 9 (booking engine: `BookingDesktop`, `BookingRooms`, `BookingCheckout`, `BookingDone`), Rates & channels › Booking site (pattern), the manage page, tape chart, notifications.
-- **Demo seed:** both Victoria Island (`/book/kora-victoria-island`) and Ikeja (`/book/kora-ikeja`) are on, with photos and texts; Best available and Bed & breakfast are on the site; Ada Okafor's booking from the site is already there, and the seed prints her manage link.
+- **Demo seed:** both Victoria Island (`/book/kora-victoria-island`) and Ikeja (`/book/kora-ikeja`) are on, with photos and texts; Best available and Bed & breakfast are on the site; Ada Okafor's booking from the site is already there, and the seed prints her manage link. Since brick 2 Victoria Island's site asks a 30% deposit (Demo Paystack, local only; Ikeja stays pay at the hotel): Ngozi Eze's site booking is paid, and Bayo Adeyemi's unpaid one was released after 30 minutes. Steps 1–5 read as on a site that takes no payment (Ikeja's, or Victoria Island's set back to **At the hotel**).
 
 ## The walkthrough
 
@@ -34,11 +34,30 @@
    - *Sees:* "Booking cancelled. Nothing to pay." After the free cancellation time the button is gone: "Call the hotel to change or cancel on +234 803 456 7890."
    - *Behind the scenes:* the desk's cancel service with reason "Cancelled by the guest online"; the nights are released at once.
 
+6. **Tunde asks for a deposit (brick 2).**
+   - *Does:* **Rates & channels › Booking site › Payment**: **Deposit**, **A percentage**, 30, **Save payment**.
+   - *Sees:* "The site asks for a deposit". Before Kora Hospitality Ltd connected Paystack the choices were greyed with "Connect Paystack in Settings › Payments first."; "Unpaid bookings are released after 30 minutes." under the heading.
+   - *Behind the scenes:* `booking_site.payment_settings_changed` with before and after. Non-refundable plans now show on the site, paid in full.
+
+7. **Ngozi pays her deposit on her phone.**
+   - *Does:* books Standard Queen · Best available for three nights as Ada did, sees "Pay ₦78,000 now (deposit) · ₦182,000 at the hotel" and "Paystack fee ₦1,285" in the summary, taps **Confirm and pay ₦79,285**, pays by card on Paystack's page.
+   - *Sees:* back on her booking's page, "Checking your payment…", then "You're booked, Ngozi" and "Paid ₦78,000 · ₦182,000 due at the hotel."
+   - *Behind the scenes:* one transaction books the room (held until 30 minutes from now, guarantee deposit) and makes a checkout payment request with no shift or member; Paystack's page is asked for after it commits. Paystack's webhook, the page's check and the every-minute job all go through Verify Transaction; whichever comes first records the payment once on Folio A (method Paystack, the business date, actor "Booking site"), the hold clears, and Chiamaka's bell says "Paid on the site · ₦78,000 · Ngozi Eze". The reservation's Deposit card reads "Paid on the booking site".
+
+8. **Bayo never pays.**
+   - *Does:* books, reaches Paystack's page and closes it.
+   - *Sees:* his booking's page: "Pay ₦79,285 by 14:32 to keep this booking." with **Try again** (a new Paystack transaction, same booking). After 14:32: "Booking released", "This booking was released because payment wasn't completed. Its rooms are back on sale." and **Book again**.
+   - *Behind the scenes:* the job gives the checkout one last Verify, then cancels through the desk's cancel service with "Payment not completed", no penalty, every night released. The desk sees the hold as "Awaiting payment · held until 14:32", then "Released · payment not completed". If his money still arrived, it would be recorded as credit and Chiamaka's bell would list "Paid after the booking was released · refund or rebook" under Needs action.
+
 ## Edge cases
 - Site switched off, the group's booking engine switched off, or an unknown link: "This hotel isn't taking online bookings right now." and nothing else about the hotel. A manage link still works.
 - Dates before the business date, more than 30 nights, or more than a year ahead: the dates step says which.
 - No connection: "Couldn't load. Check your connection and try again." with Try again; the staff app's service worker never answers for `/book/`.
+- Paystack not answering at Confirm: "Paystack isn't answering. Try again in a minute."; the booking stays held and the same tap (same key) returns its link.
+- A paid guest cancels online while it's free: the booking is cancelled, the money stays as credit and the bell lists "Refund ₦78,000 to Ngozi Eze · cancelled online"; the desk refunds through the refund path and its limits.
+- Paystack disconnected later, or test mode on a live hotel: the site goes back to pay at the hotel and hides non-refundable plans.
 
 ## Becomes tests
 - `apps/api/src/booking-site/booking-site.test.ts`: settings and permissions (scoped to the hotel), corporate-only plans, rooms and restrictions, confirm, idempotency, the honeypot, no overbooking, the site and the desk racing for the last room, manage and cancel, rate limits.
-- `apps/web/e2e/booking-site.spec.ts`: steps 1–5 on desktop and phone; `accessibility.spec.ts` covers the settings and every guest page, light and dark.
+- `apps/web/e2e/booking-site.spec.ts`: steps 1–5 on desktop and phone; `accessibility.spec.ts` covers the settings and every guest page, with the deposit and the hold, light and dark.
+- `apps/api/src/booking-site/site-payments.test.ts`: steps 6–8 (amounts, fee, verified-only recording, one payment from the webhook, the check and the job together, the release, late payment and online cancel as credit, Try again, Paystack down, Ikeja scoping and another group). `apps/web/e2e/site-payments.spec.ts`: steps 6–8 on desktop and phone with Demo Paystack.

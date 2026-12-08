@@ -52,6 +52,21 @@ const SUBJECTS: Record<(typeof NOTIFICATION_KINDS)[number], NotificationSubject>
     arrival: '2026-12-02',
     nights: 2,
   },
+  site_payment_received: {
+    kind: 'site_payment_received',
+    reservationId: '0193a6f0-0000-7000-8000-000000000401',
+    number: 'VI-2612-0071',
+    guestName: 'Ada Okafor',
+    amount: '81000.00',
+  },
+  site_refund_due: {
+    kind: 'site_refund_due',
+    reservationId: '0193a6f0-0000-7000-8000-000000000402',
+    number: 'VI-2612-0072',
+    guestName: 'Ada Okafor',
+    amount: '81000.00',
+    why: 'released',
+  },
 }
 
 describe('notification words', () => {
@@ -129,6 +144,7 @@ describe('notification words', () => {
       who: 'The approver named on the request',
     })
     expect(table).toContainEqual({ label: 'Night audit finished', who: 'GM and owner' })
+    expect(table).toContainEqual({ label: 'Paid on the site', who: 'Front desk and GM' })
     expect(table).toHaveLength(NOTIFICATION_KINDS.length + 1)
   })
 })

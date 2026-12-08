@@ -170,17 +170,26 @@ type EndInput =
   | ({ mode: 'cancel' } & z.output<typeof cancelInputSchema>)
   | ({ mode: 'no_show' } & z.output<typeof markNoShowInputSchema>)
 
+// For the booking site's own cancels (Stage 4 brick 2), never from a client: no penalty (an unpaid
+// hold released), and work under the reservation's lock before anything changes (its site payment).
+export type EndOptions = {
+  noPenalty?: boolean
+  underLock?: (tx: Tx, loaded: Loaded, hotel: BookingHotel) => Promise<void>
+}
+
 async function endInTx(
   tx: Tx,
   access: Access,
   hotel: BookingHotel,
   input: EndInput,
   hash: string,
+  options: EndOptions = {},
 ): Promise<ChangedReservation> {
   const now = new Date()
   const scope = { organizationId: access.organizationId, propertyId: hotel.id }
   // Step 2b: the reservation row.
   const loaded = await loadForChange(tx, access, input.reservationId, true)
+  await options.underLock?.(tx, loaded, hotel)
   // A room of a group ends alone (brick 14) and goes by its own version, so its siblings ending
   // meanwhile (night audit marks them one after another) don't refuse it.
   const room = groupRoom(loaded, input.stayId)
@@ -192,7 +201,9 @@ async function endInTx(
   // Step 4: release every night of every stay.
   const keys = live.flatMap((stay) => nightKeysOf(stay))
   await lockInventory(tx, scope, keys)
-  const { penalties, none } = endPenalties(loaded, input.mode, now, room)
+  const { penalties, none } = options.noPenalty
+    ? { penalties: [], none: 'free' as const }
+    : endPenalties(loaded, input.mode, now, room)
   const total = penalties.length ? totalOf(penalties) : null
 
   // Step 5: a waiver's approval, bound to exactly this action.
@@ -355,6 +366,7 @@ export async function cancelReservation(
   db: ChangeDb,
   access: Access,
   input: CancelInput,
+  options: EndOptions = {},
 ): Promise<ChangedReservation> {
   requireChange(access)
   const parsed = cancelInputSchema.parse(input)
@@ -363,7 +375,7 @@ export async function cancelReservation(
     db,
     access,
     { idempotencyKey: parsed.idempotencyKey, reservationId: parsed.reservationId, hash },
-    (tx, hotel) => endInTx(tx, access, hotel, { mode: 'cancel', ...parsed }, hash),
+    (tx, hotel) => endInTx(tx, access, hotel, { mode: 'cancel', ...parsed }, hash, options),
   )
 }
 

@@ -49,7 +49,7 @@ type Inner =
         reference: string | null
         byName: string
         businessDate: string
-        byMemberId: string
+        byMemberId: string | null
       }
     }
   | null

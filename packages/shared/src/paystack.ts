@@ -13,9 +13,13 @@ export const FEE_PAYERS = ['guest', 'hotel'] as const
 export type FeePayer = (typeof FEE_PAYERS)[number]
 export const feePayerSchema = z.enum(FEE_PAYERS)
 
-export const PAYMENT_REQUEST_KINDS = ['transfer', 'card'] as const
+// `checkout` is the booking site's (Stage 4 brick 2): the desk asks for a transfer or a card only.
+export const PAYMENT_REQUEST_KINDS = ['transfer', 'card', 'checkout'] as const
 export type PaymentRequestKind = (typeof PAYMENT_REQUEST_KINDS)[number]
 export const paymentRequestKindSchema = z.enum(PAYMENT_REQUEST_KINDS)
+export const DESK_REQUEST_KINDS = ['transfer', 'card'] as const
+export type DeskRequestKind = (typeof DESK_REQUEST_KINDS)[number]
+export const deskRequestKindSchema = z.enum(DESK_REQUEST_KINDS)
 export const PAYMENT_REQUEST_STATUSES = ['waiting', 'paid', 'expired', 'stopped', 'failed'] as const
 export type PaymentRequestStatus = (typeof PAYMENT_REQUEST_STATUSES)[number]
 

@@ -7,8 +7,9 @@ import { ORPCError } from '@orpc/server'
 import {
   nightsBetween,
   SITE_SOLD_OUT,
-  type SiteBooking,
+  type SiteConfirmed,
   siteConfirmInputSchema,
+  sitePayNow,
 } from '@vento/shared'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import type { z } from 'zod'
@@ -18,11 +19,14 @@ import { siteBookings } from '../db/schema/booking-site.ts'
 import { ratePlans } from '../db/schema/rates.ts'
 import { guests, reservations } from '../db/schema/reservations.ts'
 import { notify } from '../notifications/notify.ts'
+import type { PaystackDeps } from '../paystack/context.ts'
 import { type BookOptions, bookInTx, type CreateInput } from '../reservations/book.ts'
 import type { Tx } from '../reservations/context.ts'
 import { hashAddress, type LoadedSite } from './access.ts'
+import { checkoutUrlFor } from './checkout.ts'
 import { badDates, rateGone, SiteProblem } from './errors.ts'
 import { readSiteBooking } from './manage.ts'
+import { holdEnd, type PaySetup, sellable, sitePaySetup, siteRequestInTx } from './pay.ts'
 import { requireSiteDates } from './rooms.ts'
 
 export const newManageToken = () => randomBytes(12).toString('base64url')
@@ -122,6 +126,8 @@ export async function bookOnSiteInTx(
   input: Confirm,
   address: string,
   options: Pick<BookOptions, 'bookedAt' | 'bookedOnBusinessDate'> = {},
+  // Stage 4 brick 2: what the site asks to pay now (none: pay at the hotel).
+  pay: PaySetup = { setting: { payment: 'hotel' }, fee: null },
 ): Promise<string> {
   const { access } = loaded
   // Twins of one request queue on bookInTx's own key lock, taken here first: the second then
@@ -160,10 +166,21 @@ export async function bookOnSiteInTx(
     })),
   }
   await requireSitePlan(tx, loaded, input.ratePlanId)
+  const holdUntil = holdEnd(options.bookedAt)
   const booked = await bookInTx(tx, access, create, {
     trustQuote: true,
     noOverbooking: true,
-    site: { clientIpHash: hashAddress(address) },
+    site: {
+      clientIpHash: hashAddress(address),
+      pay: {
+        payNow: (stay) => {
+          // A non-refundable plan is paid now; with no way to take it, it isn't sold here.
+          if (!sellable(pay, stay.nonRefundable)) throw rateGone()
+          return pay.fee ? sitePayNow(pay.setting, stay) : null
+        },
+        holdUntil,
+      },
+    },
     ...options,
   })
   // The key was used by a desk booking (never by the site, checked above): not this one.
@@ -179,7 +196,29 @@ export async function bookOnSiteInTx(
     manageToken: newManageToken(),
     guestFirstName: input.firstName,
     clientIpHash: hashAddress(address),
+    ...(booked.sitePay
+      ? {
+          payNow: booked.sitePay.amount,
+          payKind: booked.sitePay.kind,
+          paymentHoldUntil: holdUntil,
+          paymentStatus: 'awaiting' as const,
+        }
+      : {}),
   })
+  // The checkout request in the same transaction; Paystack is asked after it commits.
+  if (booked.sitePay) {
+    await siteRequestInTx(
+      tx,
+      {
+        organizationId: access.organizationId,
+        propertyId: loaded.hotel.id,
+        entityId: loaded.hotel.entityId,
+        liveSince: loaded.hotel.liveSince,
+      },
+      booked.id,
+      holdUntil,
+    )
+  }
   await notify(tx, {
     organizationId: access.organizationId,
     propertyId: loaded.hotel.id,
@@ -196,12 +235,39 @@ export async function bookOnSiteInTx(
   return booked.id
 }
 
+export type SiteDeps = { db: Database; paystack: PaystackDeps | null }
+
+// After the booking: Paystack's checkout link when the site asked for money now.
+async function confirmed(
+  deps: SiteDeps,
+  loaded: LoadedSite,
+  reservationId: string,
+): Promise<SiteConfirmed> {
+  const booking = await readSiteBooking(deps.db, { reservationId })
+  if (booking.payment?.status !== 'awaiting' || !deps.paystack) {
+    return { ...booking, checkoutUrl: null }
+  }
+  const checkoutUrl = await checkoutUrlFor(
+    deps.paystack,
+    {
+      organizationId: loaded.site.organizationId,
+      propertyId: loaded.hotel.id,
+      entityId: loaded.hotel.entityId,
+      liveSince: loaded.hotel.liveSince,
+      reservationId,
+    },
+    false,
+  )
+  return { ...(await readSiteBooking(deps.db, { reservationId })), checkoutUrl }
+}
+
 export async function confirmSiteBooking(
-  db: Database,
+  deps: SiteDeps,
   loaded: LoadedSite,
   body: unknown,
   address: string,
-): Promise<SiteBooking> {
+): Promise<SiteConfirmed> {
+  const { db } = deps
   const parsed = siteConfirmInputSchema.safeParse(body)
   if (!parsed.success) {
     throw new SiteProblem(400, 'INVALID', parsed.error.issues[0]?.message ?? 'Check your details.')
@@ -212,9 +278,14 @@ export async function confirmSiteBooking(
   requireSiteDates(loaded, input)
   if (nightsBetween(input.arrival, input.departure) < 1) throw badDates('Check the dates.')
   const { access } = loaded
+  const pay = deps.paystack
+    ? await sitePaySetup(db, loaded)
+    : { setting: { payment: 'hotel' as const }, fee: null }
+  let reservationId: string
   try {
-    const reservationId = await db.transaction((tx) => bookOnSiteInTx(tx, loaded, input, address))
-    return await readSiteBooking(db, { reservationId })
+    reservationId = await db.transaction((tx) =>
+      bookOnSiteInTx(tx, loaded, input, address, {}, pay),
+    )
   } catch (error) {
     // Twins on two API processes: the second finds the first's booking by its key.
     if (
@@ -232,8 +303,9 @@ export async function confirmSiteBooking(
             eq(reservations.idempotencyKey, input.idempotencyKey),
           ),
         )
-      if (row) return readSiteBooking(db, { reservationId: row.id })
+      if (row) return confirmed(deps, loaded, row.id)
     }
     throw siteProblemOf(error)
   }
+  return confirmed(deps, loaded, reservationId)
 }

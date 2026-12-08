@@ -60,6 +60,7 @@ import {
   naira,
   nightsBetweenDates,
   nightsLabel,
+  sitePaymentLine,
   statusLabel,
   statusTone,
   stayRange,
@@ -388,7 +389,9 @@ function Header({
           </Summary>
           {ended ? (
             <Summary label="Deposit" value="—">
-              No longer due
+              {data.sitePayment?.status === 'released'
+                ? sitePaymentLine(data.sitePayment, tz)
+                : 'No longer due'}
             </Summary>
           ) : (
             <Summary
@@ -396,9 +399,11 @@ function Header({
               value={data.depositDue ? naira(data.depositDue.amount) : 'Not required'}
               tone={data.depositDue ? (isOverdue(data.depositDue) ? 'rose' : 'amber') : undefined}
             >
-              {data.depositDue
-                ? `${isOverdue(data.depositDue) ? 'overdue, was due' : 'due'} by ${instantLabel(data.depositDue.dueAt, tz)}`
-                : null}
+              {data.sitePayment?.status === 'awaiting'
+                ? sitePaymentLine(data.sitePayment, tz)
+                : data.depositDue
+                  ? `${isOverdue(data.depositDue) ? 'overdue, was due' : 'due'} by ${instantLabel(data.depositDue.dueAt, tz)}`
+                  : null}
             </Summary>
           )}
         </dl>
@@ -696,6 +701,9 @@ function DepositCard({ data }: { data: ReservationDetail }) {
             </Link>
           </Line>
         ) : null}
+        {data.sitePayment ? (
+          <Line label="Booking site">{sitePaymentLine(data.sitePayment, tz)}</Line>
+        ) : null}
         <Line label="Deposit rule">
           {stay && data.depositDue ? depositRuleWords(stay.terms.deposit) : 'Not required'}
         </Line>
@@ -709,7 +717,7 @@ function DepositCard({ data }: { data: ReservationDetail }) {
           <Line label="Received">
             {naira(received)}
             {firstPayment
-              ? ` · ${firstPayment.method === 'bank_transfer' ? 'transfer' : firstPayment.method === 'pos_terminal' ? 'POS' : 'cash'}${
+              ? ` · ${firstPayment.method === 'bank_transfer' ? 'transfer' : firstPayment.method === 'pos_terminal' ? 'POS' : firstPayment.method === 'paystack' ? 'Paystack' : 'cash'}${
                   firstPayment.transfer && !firstPayment.transfer.confirmed
                     ? ' · not confirmed in the bank yet'
                     : ''

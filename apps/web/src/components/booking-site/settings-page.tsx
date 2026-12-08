@@ -30,6 +30,7 @@ import { orpc } from '@/lib/api'
 import { errorCode, problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
+import { SitePayment } from './site-payment'
 import { SitePhoto } from './site-photo'
 import { SitePlans } from './site-plans'
 import { TextArea } from './text-area'
@@ -323,6 +324,8 @@ function SiteForm({ settings }: { settings: BookingSiteSettings }) {
           Save changes
         </Button>
       </div>
+
+      <SitePayment settings={settings} canWrite={canWrite} />
 
       <SitePlans settings={settings} canWrite={canWrite} />
 

@@ -9,7 +9,7 @@ import { calendarDateSchema } from '../dates.ts'
 import { idSchema } from '../ids.ts'
 import { amountSchema } from '../money.ts'
 import { pageSchema } from '../pagination.ts'
-import { paymentRequestKindSchema } from '../paystack.ts'
+import { deskRequestKindSchema } from '../paystack.ts'
 import {
   ID_DOCUMENT_TYPES,
   idTypeSchema,
@@ -474,7 +474,7 @@ export const walkInInputSchema = z.object({
   // Brick 11b: a Paystack transfer account or card link for Folio A, made in the walk-in's
   // transaction (the request's id is the device's); the provider is asked after it commits.
   paystack: z
-    .object({ requestId: z.uuidv7(), kind: paymentRequestKindSchema, applied: amountSchema })
+    .object({ requestId: z.uuidv7(), kind: deskRequestKindSchema, applied: amountSchema })
     .optional(),
 })
 export type WalkInInput = z.input<typeof walkInInputSchema>

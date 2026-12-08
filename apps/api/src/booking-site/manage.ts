@@ -4,6 +4,8 @@
 // online".
 import {
   allowedActions,
+  bookingSitePath,
+  clockAt,
   dec,
   formatNaira,
   MANAGE_TOKEN,
@@ -11,6 +13,7 @@ import {
   nightsBetween,
   SITE_CANCEL_REASON,
   type SiteBooking,
+  type SiteConfirmed,
   toAmount,
 } from '@vento/shared'
 import { and, eq } from 'drizzle-orm'
@@ -21,7 +24,10 @@ import { cancelReservation } from '../reservations/change/end.ts'
 import { type Loaded, loadForChange, termsOf, versionOf } from '../reservations/change/load.ts'
 import { loadFeatures } from '../tenancy/access.ts'
 import { siteAccess, siteHotelView } from './access.ts'
+import { checkCheckout, checkoutUrlFor, demoPay, holdOver, latestCheckout } from './checkout.ts'
+import type { SiteDeps } from './confirm.ts'
 import { bookingNotFound, SiteProblem } from './errors.ts'
+import { onSiteCancel, paidOnSite } from './paid.ts'
 import { cancellationWords } from './rooms.ts'
 
 type Reader = Pick<Database, 'select'>
@@ -83,7 +89,44 @@ async function load(db: Database, found: Found, options: Options) {
   return { access, loaded }
 }
 
-function view(found: Found, loaded: Loaded, now = new Date()): SiteBooking {
+type Db = Pick<Database, 'select' | 'execute'>
+
+// What the site asked to pay and where it stands (Stage 4 brick 2), or null: pay at the hotel.
+async function paymentView(
+  db: Db,
+  found: Found,
+  total: string,
+  cancelled: boolean,
+): Promise<SiteBooking['payment']> {
+  const { booking } = found
+  if (!booking.paymentStatus || !booking.payNow || !booking.payKind || !booking.paymentHoldUntil) {
+    return null
+  }
+  const [latest, paid] = await Promise.all([
+    latestCheckout(db, booking.reservationId),
+    paidOnSite(db, booking.reservationId),
+  ])
+  const request = latest?.request
+  const ended = request && ['failed', 'stopped', 'expired'].includes(request.status)
+  const status = booking.paymentStatus === 'released' && !cancelled ? 'paid' : booking.paymentStatus
+  return {
+    kind: booking.payKind === 'full' ? 'full' : 'deposit',
+    status: dec(paid).greaterThan(0) && status === 'awaiting' ? 'paid' : status,
+    now: booking.payNow,
+    nowText: formatNaira(booking.payNow),
+    chargeText: formatNaira(request?.gross ?? booking.payNow),
+    feeText: formatNaira(request?.guestFee ?? '0.00'),
+    laterText: formatNaira(toAmount(dec(total).minus(booking.payNow))),
+    paidText: formatNaira(paid),
+    holdUntil: booking.paymentHoldUntil.toISOString(),
+    holdUntilText: clockAt(booking.paymentHoldUntil.toISOString(), found.hotel.timeZone),
+    checkout: request?.status === 'waiting' ? 'waiting' : ended ? 'failed' : null,
+    demo: latest?.provider === 'demo',
+    bookAgain: found.site.on ? bookingSitePath(found.site.slug) : null,
+  }
+}
+
+async function view(db: Db, found: Found, loaded: Loaded, now = new Date()): Promise<SiteBooking> {
   const { reservation } = loaded
   const first = loaded.stays[0]
   const terms = first ? termsOf(first) : null
@@ -117,6 +160,7 @@ function view(found: Found, loaded: Loaded, now = new Date()): SiteBooking {
           .words
       : '',
     canCancel: freeToCancel(loaded, found.hotel, now),
+    payment: await paymentView(db, found, total, reservation.status === 'cancelled'),
   }
 }
 
@@ -128,7 +172,7 @@ export async function readSiteBooking(
   const found = await findBooking(db, where)
   if (!found) throw bookingNotFound()
   const { loaded } = await load(db, found, options)
-  return view(found, loaded)
+  return view(db, found, loaded)
 }
 
 export async function cancelSiteBooking(
@@ -139,7 +183,7 @@ export async function cancelSiteBooking(
   const found = await findBooking(db, { token })
   if (!found) throw bookingNotFound()
   const { access, loaded } = await load(db, found, options)
-  if (loaded.reservation.status === 'cancelled') return view(found, loaded)
+  if (loaded.reservation.status === 'cancelled') return view(db, found, loaded)
   if (!freeToCancel(loaded, found.hotel, new Date())) {
     throw new SiteProblem(
       409,
@@ -147,12 +191,70 @@ export async function cancelSiteBooking(
       'This booking can no longer be cancelled online. Call the hotel to change or cancel.',
     )
   }
-  await cancelReservation(db, access, {
-    idempotencyKey: newId(),
-    reservationId: loaded.reservation.id,
-    version: versionOf(loaded),
-    reason: 'guest_request',
-    reasonText: SITE_CANCEL_REASON,
-  })
+  await cancelReservation(
+    db,
+    access,
+    {
+      idempotencyKey: newId(),
+      reservationId: loaded.reservation.id,
+      version: versionOf(loaded),
+      reason: 'guest_request',
+      reasonText: SITE_CANCEL_REASON,
+    },
+    // A paid booking keeps its money as credit, listed for the desk to refund (Stage 4 brick 2).
+    { underLock: onSiteCancel },
+  )
   return readSiteBooking(db, { token }, options)
+}
+
+const whereOf = (found: Found) => ({
+  organizationId: found.booking.organizationId,
+  propertyId: found.hotel.id,
+  entityId: found.hotel.entityId,
+  liveSince: found.hotel.liveSince,
+  reservationId: found.booking.reservationId,
+})
+
+async function byToken(token: string, db: Database) {
+  const found = await findBooking(db, { token })
+  if (!found) throw bookingNotFound()
+  return found
+}
+
+// Paystack's callback page and its polling: Verify the booking's checkout now (the webhook and the
+// server's job record it too), then the booking as it stands.
+export async function checkSiteBooking(
+  deps: SiteDeps,
+  token: string,
+  options: Options = {},
+): Promise<SiteBooking> {
+  const found = await byToken(token, deps.db)
+  if (found.booking.paymentStatus && deps.paystack) {
+    await checkCheckout(deps.paystack, found.booking.reservationId)
+  }
+  return readSiteBooking(deps.db, { token }, options)
+}
+
+// Try again: a new Paystack transaction for the same booking while its hold lasts.
+export async function retrySitePayment(
+  deps: SiteDeps,
+  token: string,
+  options: Options = {},
+): Promise<SiteConfirmed> {
+  const found = await byToken(token, deps.db)
+  if (found.booking.paymentStatus !== 'awaiting' || !deps.paystack) throw holdOver()
+  const checkoutUrl = await checkoutUrlFor(deps.paystack, whereOf(found), true)
+  return { ...(await readSiteBooking(deps.db, { token }, options)), checkoutUrl }
+}
+
+// Demo Paystack's page on a local server: the guest pays.
+export async function demoPaySite(
+  deps: SiteDeps,
+  token: string,
+  options: Options = {},
+): Promise<SiteBooking> {
+  const found = await byToken(token, deps.db)
+  if (!deps.paystack) throw bookingNotFound()
+  await demoPay(deps.paystack, found.booking.reservationId)
+  return readSiteBooking(deps.db, { token }, options)
 }

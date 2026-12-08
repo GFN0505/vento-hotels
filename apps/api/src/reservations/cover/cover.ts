@@ -13,7 +13,7 @@ import {
   roomNightsLetter,
   toAmount,
 } from '@vento/shared'
-import { and, eq, gt, inArray, ne } from 'drizzle-orm'
+import { and, eq, gt, inArray, ne, sql } from 'drizzle-orm'
 import { exposureOf } from '../../corporate/exposure.ts'
 import { corporateAccounts } from '../../db/schema/corporate.ts'
 import { folios } from '../../db/schema/folios.ts'
@@ -199,6 +199,8 @@ export async function stayCover(
             ),
             eq(paymentRequests.status, 'waiting'),
             gt(paymentRequests.expiresAt, now),
+            // A booking site checkout isn't a guest paying at the desk (Stage 4 brick 2).
+            sql`${paymentRequests.kind}::text <> 'checkout'`,
           ),
         )
     : []
@@ -252,7 +254,12 @@ export async function stayCover(
       payments: money.counted,
       unconfirmed: money.unconfirmed,
       paystack: first
-        ? { kind: first.kind, applied: paystackWaiting, expiresAt: first.expiresAt.toISOString() }
+        ? {
+            // Checkouts aren't read here (above), so a desk request: a transfer or a card.
+            kind: first.kind === 'card' ? ('card' as const) : ('transfer' as const),
+            applied: paystackWaiting,
+            expiresAt: first.expiresAt.toISOString(),
+          }
         : null,
       company: company
         ? {

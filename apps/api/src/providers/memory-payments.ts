@@ -52,6 +52,11 @@ export class MemoryPaystack {
         memory.requests.push(request)
         return { checkoutUrl: `https://checkout.paystack.test/${request.reference}` }
       },
+      async createCheckoutRequest(request) {
+        fail()
+        memory.requests.push(request)
+        return { checkoutUrl: `https://checkout.paystack.test/${request.reference}` }
+      },
       async verify(reference) {
         memory.verifyCalls++
         fail()

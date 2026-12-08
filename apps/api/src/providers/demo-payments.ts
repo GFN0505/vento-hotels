@@ -61,6 +61,14 @@ export class DemoProvider implements PaymentProvider {
     return { checkoutUrl: `https://demo-paystack.invalid/pay/${request.reference}` }
   }
 
+  // No Paystack page: back to the booking's own page, which plays the checkout (demo=1).
+  async createCheckoutRequest(request: NewRequest & { callbackUrl: string }) {
+    this.#check(request)
+    const url = new URL(request.callbackUrl)
+    url.searchParams.set('demo', '1')
+    return { checkoutUrl: url.toString() }
+  }
+
   async verify(reference: string): Promise<Verified | null> {
     if (!this.#connectionId) return null
     const [event] = await this.#db

@@ -6,6 +6,7 @@
 import { PgBoss } from 'pg-boss'
 import { z } from 'zod'
 import { expireApprovals } from '../approvals/expire.ts'
+import { releaseUnpaidHolds } from '../booking-site/release.ts'
 import type { Database } from '../db/client.ts'
 import { purgePendingIdDocuments } from '../guests/registration/documents.ts'
 import { purgeImportFiles } from '../imports/read.ts'
@@ -270,6 +271,9 @@ export async function startJobs(options: {
     await boss.work('paystack.requests.check', async () => {
       const done = await sweepRequests(deps)
       if (done.recorded || done.expired) logger.info(done, 'Paystack requests checked')
+      // The booking site's unpaid holds, after the checks that may have paid them (Stage 4 brick 2).
+      const site = await releaseUnpaidHolds(deps)
+      if (site.released) logger.info(site, 'Unpaid site bookings released')
     })
     await boss.schedule('paystack.requests.check', PAYSTACK_CHECK_EVERY)
     await boss.work('paystack.settlements.sync', async () => {

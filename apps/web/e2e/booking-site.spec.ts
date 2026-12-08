@@ -55,6 +55,10 @@ test.describe('desktop', () => {
     await page.getByLabel('Deluxe King', { exact: true }).fill('32 m² · king bed · sea breeze')
     await page.getByRole('button', { name: 'Save changes' }).click()
     await expect(page.getByText('Booking site saved', { exact: true })).toBeVisible()
+    // The demo's site asks a 30% deposit (Stage 4 brick 2, its own test): back to pay at the hotel.
+    await page.getByRole('radio', { name: 'At the hotel' }).check()
+    await page.getByRole('button', { name: 'Save payment' }).click()
+    await expect(page.getByText('Guests pay at the hotel')).toBeVisible()
 
     await page.getByLabel('Take bookings on the site').uncheck()
     await page.getByRole('button', { name: 'Save changes' }).click()
