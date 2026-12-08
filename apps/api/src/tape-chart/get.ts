@@ -94,6 +94,9 @@ export async function getTapeChart(
         status: stays.status,
         depositDue: reservations.depositDue,
         depositDueAt: reservations.depositDueAt,
+        channelName: reservations.channelName,
+        channelReference: reservations.channelReference,
+        overbooked: reservations.overbooked,
       })
       .from(stays)
       .innerJoin(reservations, eq(reservations.id, stays.reservationId))
@@ -226,6 +229,11 @@ export async function getTapeChart(
         stay.depositDue && stay.depositDueAt
           ? { amount: stay.depositDue, dueAt: stay.depositDueAt.toISOString() }
           : null,
+      channel:
+        stay.channelName && stay.channelReference
+          ? { name: stay.channelName, reference: stay.channelReference }
+          : null,
+      overbooked: stay.overbooked,
     })),
   }
 }

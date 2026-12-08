@@ -1,13 +1,19 @@
 // Demo channels: the `mock` provider (decision 0010) for tests, local servers and sales demos. No
 // network: it reports Booking.com, Expedia and Airbnb, records every push in memory, and can be told
 // to fail the next push for a property (tests, and the demo's "what a failure looks like"). Allowed
-// on local and test servers only; the push job refuses it elsewhere.
+// on local and test servers only; the push job refuses it elsewhere. Bookings (brick 5) don't wait
+// at Demo channels: "Send a demo booking" stores a Channex-shaped revision straight away
+// (mock/bookings.ts), so the same reading code works it.
+import { parseChannexRevision } from '../channex/bookings.ts'
 import type {
   AriBatch,
+  BookingRevision,
   ChannelCredentials,
   ChannelProvider,
+  FetchedRevision,
   ProviderChannel,
   ProviderRoomsList,
+  WebhookNotice,
 } from '../provider.ts'
 import { ChannelProviderUnavailable } from '../provider.ts'
 
@@ -73,6 +79,25 @@ export class DemoChannelsProvider implements ChannelProvider {
       if (found) return found
     }
     return undefined
+  }
+
+  async fetchRevisions(): Promise<FetchedRevision[]> {
+    return []
+  }
+
+  // Acknowledgements recorded for tests.
+  readonly acked: string[] = []
+
+  async ackRevision(_credentials: ChannelCredentials, providerRevisionId: string): Promise<void> {
+    this.acked.push(providerRevisionId)
+  }
+
+  parseRevision(raw: unknown): BookingRevision {
+    return parseChannexRevision(raw)
+  }
+
+  parseWebhook(): WebhookNotice {
+    return { kind: 'other' }
   }
 
   pushesFor(providerPropertyId: string): RecordedPush[] {

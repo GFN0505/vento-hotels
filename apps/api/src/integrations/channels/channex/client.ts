@@ -5,15 +5,20 @@
 // per property (separate counters), so this keeps its own sliding window per property and endpoint
 // and waits for a slot; a 429 is ChannelProviderUnavailable with Channex's Retry-After. Lists page
 // 100 at a time (Channex's maximum). Values go in batches of BATCH_SIZE (far under the 10 MB limit).
+
 import {
   type AriBatch,
+  type BookingRevision,
   type ChannelCredentials,
   type ChannelProvider,
   ChannelProviderRejected,
   ChannelProviderUnavailable,
+  type FetchedRevision,
   type ProviderChannel,
   type ProviderRoomsList,
+  type WebhookNotice,
 } from '../provider.ts'
+import { parseChannexRevision, parseChannexWebhook, revisionsOf } from './bookings.ts'
 import {
   ariResultSchema,
   availabilityItems,
@@ -34,6 +39,8 @@ export const BATCH_SIZE = 1000
 export const ARI_CALLS_PER_MINUTE = 10
 const TIMEOUT_MS = 15_000
 const PAGE_LIMIT = 100
+// The feed pages at most this many revisions per pull; the rest come on the next.
+const FEED_PAGES = 10
 
 export const WRONG_CREDENTIALS = "Channex didn't accept that property id and key."
 export const NOT_ANSWERING = "Channex isn't answering. Try again in a minute."
@@ -97,7 +104,10 @@ export class ChannexProvider implements ChannelProvider {
     if (response.status === 404 && path.startsWith('/properties/')) {
       throw new ChannelProviderRejected(WRONG_CREDENTIALS)
     }
-    throw new ChannelProviderRejected(text ?? `Channex refused the request (${response.status}).`)
+    throw new ChannelProviderRejected(
+      text ?? `Channex refused the request (${response.status}).`,
+      response.status,
+    )
   }
 
   async #page<T>(
@@ -204,5 +214,53 @@ export class ChannexProvider implements ChannelProvider {
       await this.#send(credentials, 'restrictions', restrictions, heartbeat)
     }
     return { values: availability.length + restrictions.length }
+  }
+
+  // The revisions not yet acknowledged, oldest first. Acknowledged ones leave the feed, so the first
+  // page is read again until it is empty or FEED_PAGES pages were read.
+  async fetchRevisions(credentials: ChannelCredentials): Promise<FetchedRevision[]> {
+    const id = encodeURIComponent(credentials.providerPropertyId)
+    const out: FetchedRevision[] = []
+    const seen = new Set<string>()
+    for (let page = 1; page <= FEED_PAGES; page++) {
+      const body = await this.#request(
+        credentials,
+        'GET',
+        `/booking_revisions/feed?filter[property_id]=${id}&order[inserted_at]=asc&pagination[page]=${page}&pagination[limit]=${PAGE_LIMIT}`,
+      )
+      let found: FetchedRevision[]
+      try {
+        found = revisionsOf(body)
+      } catch {
+        throw new ChannelProviderUnavailable(NOT_ANSWERING)
+      }
+      const fresh = found.filter((r) => !seen.has(r.summary.providerRevisionId))
+      for (const r of fresh) seen.add(r.summary.providerRevisionId)
+      out.push(...fresh)
+      if (found.length < PAGE_LIMIT || fresh.length === 0) break
+    }
+    return out
+  }
+
+  async ackRevision(credentials: ChannelCredentials, providerRevisionId: string): Promise<void> {
+    try {
+      await this.#request(
+        credentials,
+        'POST',
+        `/booking_revisions/${encodeURIComponent(providerRevisionId)}/ack`,
+      )
+    } catch (error) {
+      // Already gone from Channex (acknowledged before, or removed): nothing more to tell it.
+      if (error instanceof ChannelProviderRejected && error.status === 404) return
+      throw error
+    }
+  }
+
+  parseRevision(raw: unknown): BookingRevision {
+    return parseChannexRevision(raw)
+  }
+
+  parseWebhook(body: unknown): WebhookNotice {
+    return parseChannexWebhook(body)
   }
 }

@@ -220,6 +220,15 @@ export const reservations = pgTable(
     groupName: text(),
     // Brick 17: the old system's booking reference, for an imported reservation (once per hotel).
     sourceReference: text(),
+    // Stage 4 brick 5: booked on an OTA through the channel manager: its name ("Booking.com"), its
+    // reservation code there (once per hotel and channel), who collects the money, the provider's
+    // time of the last revision applied (older ones are ignored), and whether the OTA sold a room
+    // the hotel didn't have (cleared when it fits again, is moved or is cancelled).
+    channelName: text(),
+    channelReference: text(),
+    channelPaidBy: text(),
+    channelRevisionAt: text(),
+    overbooked: boolean().notNull().default(false),
     masterFolio: boolean().notNull().default(false),
     idempotencyKey: uuid().notNull(),
     // A hash of the request, so a reused key with a different booking is refused.
@@ -256,6 +265,16 @@ export const reservations = pgTable(
     uniqueIndex('reservations_source_reference_unique')
       .on(t.propertyId, t.sourceReference)
       .where(sql`${t.sourceReference} is not null`),
+    uniqueIndex('reservations_channel_reference_unique')
+      .on(t.propertyId, t.channelName, t.channelReference)
+      .where(sql`${t.channelReference} is not null`),
+    index('reservations_overbooked_index')
+      .on(t.organizationId, t.propertyId)
+      .where(sql`${t.overbooked}`),
+    check(
+      'reservations_channel',
+      sql`(${t.channelReference} is null) = (${t.channelName} is null) and (${t.channelPaidBy} is null or ${t.channelPaidBy} in ('ota', 'hotel'))`,
+    ),
     index().on(t.organizationId, t.propertyId, t.arrival),
     index().on(t.organizationId, t.propertyId, t.bookedOnBusinessDate),
     index().on(t.organizationId, t.propertyId, t.status),

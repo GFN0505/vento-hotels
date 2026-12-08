@@ -40,7 +40,7 @@ function notesOf(input: { arrivalTime?: string | undefined; note?: string | unde
 // The guest of the group with this phone AND this email AND this name (any case), else a new one:
 // a stranger who knows someone's phone number can't attach a booking to their profile or see their
 // name. Only matched, never changed: a guest booking online can't rewrite a profile.
-async function guestChoice(
+export async function guestChoice(
   tx: Tx,
   organizationId: string,
   input: {

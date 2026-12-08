@@ -38,6 +38,12 @@ const daySchema = z.object({
   }),
 })
 
+// Stage 4 brick 5: OTA bookings the hotel had no room for, still to relocate or walk (null without
+// reservation read).
+const overbookedSchema = z
+  .array(z.object({ reservationId: idSchema, number: z.string() }))
+  .nullable()
+
 export const homeDeskSchema = daySchema.extend({
   hotel: hotelSchema,
   // When the figures were read (ISO): Home's "as of" when it shows a saved copy.
@@ -55,6 +61,7 @@ export const homeDeskSchema = daySchema.extend({
       z.object({ state: z.literal('elsewhere'), number: z.number().int(), hotelName: z.string() }),
     ])
     .nullable(),
+  overbooked: overbookedSchema,
 })
 export type HomeDesk = z.infer<typeof homeDeskSchema>
 
@@ -99,6 +106,7 @@ export const homeHotelSchema = daySchema.extend({
   // orders not resolved (null without work_order.manage), both behind the housekeeping switch.
   discrepanciesOpen: z.number().int().nullable(),
   urgentWorkOrders: z.number().int().nullable(),
+  overbooked: overbookedSchema,
 })
 export type HomeHotel = z.infer<typeof homeHotelSchema>
 

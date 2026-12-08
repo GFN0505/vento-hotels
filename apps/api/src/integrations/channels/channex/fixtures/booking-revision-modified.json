@@ -1,0 +1,73 @@
+{
+  "data": {
+    "type": "booking_revision",
+    "id": "b7c9d1e3-2a4b-4c6d-8e0f-1a2b3c4d5e6f",
+    "attributes": {
+      "id": "b7c9d1e3-2a4b-4c6d-8e0f-1a2b3c4d5e6f",
+      "property_id": "716305c4-561a-4561-a187-7f5b8aeb5920",
+      "booking_id": "4f1e2d3c-5b6a-4789-8a0b-c1d2e3f4a5b6",
+      "unique_id": "BDC-4705123456",
+      "system_id": "4705123456",
+      "ota_reservation_code": "4705123456",
+      "ota_name": "Booking.com",
+      "status": "modified",
+      "rooms": [
+        {
+          "amount": "335000.00",
+          "checkin_date": "2026-12-13",
+          "checkout_date": "2026-12-15",
+          "rate_plan_id": "bab451e7-9ab1-4cc4-aa16-107bf7bbabb2",
+          "room_type_id": "994d1375-dbbd-4072-8724-b2ab32ce781b",
+          "ota_unique_id": "63487209",
+          "days": {
+            "2026-12-13": "165000.00",
+            "2026-12-14": "170000.00"
+          },
+          "occupancy": {
+            "adults": 2,
+            "children": 0,
+            "infants": 0
+          }
+        }
+      ],
+      "services": [],
+      "guarantee": {
+        "card_number": "411111******1111",
+        "card_type": "VI",
+        "cardholder_name": "Test Card",
+        "cvv": "***",
+        "expiration_date": "12/2028",
+        "is_virtual": true,
+        "meta": {
+          "virtual_card_currency_code": "NGN"
+        }
+      },
+      "customer": {
+        "zip": "100001",
+        "surname": "Okafor",
+        "phone": "+234 803 000 1111",
+        "name": "Ada",
+        "mail": "aokafor.123456@guest.booking.com",
+        "language": "en",
+        "country": "NG",
+        "city": "Lagos",
+        "address": "1 Test Street",
+        "company": null
+      },
+      "occupancy": {
+        "adults": 2,
+        "children": 0,
+        "infants": 0
+      },
+      "arrival_date": "2026-12-13",
+      "departure_date": "2026-12-15",
+      "arrival_hour": "14:00",
+      "amount": "335000.00",
+      "currency": "NGN",
+      "payment_collect": "ota",
+      "payment_type": "credit_card",
+      "notes": "Late arrival, around 22:00",
+      "inserted_at": "2026-12-08T11:15:02.1"
+    }
+  }
+}

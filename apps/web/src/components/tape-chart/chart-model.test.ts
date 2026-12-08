@@ -52,6 +52,8 @@ const stay = (
   status: 'confirmed' as const,
   movable: true,
   depositDue: null,
+  channel: null,
+  overbooked: false,
 })
 
 const room = (id: string, number: string, floor = 5) => ({

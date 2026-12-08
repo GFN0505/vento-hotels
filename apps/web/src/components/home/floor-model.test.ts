@@ -6,6 +6,7 @@ import {
   discrepanciesOf,
   maintenanceAttention,
   maintenanceTiles,
+  overbookedAttention,
   supervisorAttention,
   supervisorTiles,
 } from './floor-model'
@@ -209,5 +210,28 @@ describe("maintenance's Home", () => {
       value: 'No readings yet',
       context: 'Log the first day',
     })
+  })
+})
+
+describe('overbooked attention', () => {
+  it('says nothing when no channel oversold', () => {
+    expect(overbookedAttention([], 'h1')).toEqual([])
+  })
+
+  it('opens the one booking, or the first of several', () => {
+    const one = overbookedAttention([{ reservationId: 'r1', number: 'KVI-1043' }], 'h1')
+    expect(one[0]).toMatchObject({
+      title: 'A channel sold a room you no longer have',
+      action: { label: 'Open reservation', search: { q: 'KVI-1043', hotel: 'h1' } },
+    })
+    const two = overbookedAttention(
+      [
+        { reservationId: 'r1', number: 'KVI-1043' },
+        { reservationId: 'r2', number: 'KVI-1050' },
+      ],
+      'h1',
+    )
+    expect(two[0]?.title).toBe('Channels sold 2 rooms you no longer have')
+    expect(two[0]?.detail).toContain('KVI-1043, KVI-1050')
   })
 })

@@ -5,6 +5,7 @@
 import { oc } from '@orpc/contract'
 import { z } from 'zod'
 import { endReasonSchema, penaltyKindSchema, penaltyStatusSchema } from '../changes.ts'
+import { reservationChannelSchema } from '../channel-bookings.ts'
 import { calendarDateSchema } from '../dates.ts'
 import {
   guestCorrectionsSchema,
@@ -432,6 +433,8 @@ export const reservationDetailSchema = z.object({
       holdUntil: z.iso.datetime(),
     })
     .nullable(),
+  // Stage 4 brick 5: booked on an OTA through the channel manager.
+  channel: reservationChannelSchema.nullable(),
   bookedAt: z.iso.datetime(),
   bookedOnBusinessDate: calendarDateSchema,
   bookedByName: z.string(),

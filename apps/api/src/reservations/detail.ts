@@ -563,6 +563,18 @@ export async function getReservation(
         ? { amount: reservation.depositDue, dueAt: reservation.depositDueAt.toISOString() }
         : null,
     sitePayment: await sitePaymentOf(db, reservation.id),
+    channel:
+      reservation.channelName && reservation.channelReference
+        ? {
+            name: reservation.channelName,
+            reference: reservation.channelReference,
+            paidBy:
+              reservation.channelPaidBy === 'ota' || reservation.channelPaidBy === 'hotel'
+                ? reservation.channelPaidBy
+                : null,
+            overbooked: reservation.overbooked,
+          }
+        : null,
     bookedAt: reservation.bookedAt.toISOString(),
     bookedOnBusinessDate: reservation.bookedOnBusinessDate,
     bookedByName: reservation.bookedByName,

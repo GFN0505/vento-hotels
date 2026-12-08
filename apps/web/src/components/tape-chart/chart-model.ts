@@ -301,6 +301,8 @@ export function barLabel(stay: ChartStay, typeName: string, roomNumber: string |
   return [
     stay.guestName,
     ...(stay.status === 'checked_in' ? ['in house'] : []),
+    ...(stay.overbooked ? ['overbooked'] : []),
+    ...(stay.channel ? [`${stay.channel.name} ${stay.channel.reference}`] : []),
     typeName,
     rangeLabel(stay.arrival, stay.departure, true),
     nights === 1 ? '1 night' : `${nights} nights`,

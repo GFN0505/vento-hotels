@@ -6,6 +6,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
+  CHANNEL_PAID_BY_LABELS,
   DISCOUNT_REASON_LABELS,
   dec,
   formatPhone,
@@ -208,6 +209,21 @@ export function ReservationDetailPage({ id }: { id: string }) {
   )
 }
 
+// "Booking.com · 4705123456 · Paid by OTA": where the booking came from and how it is paid.
+function ChannelLine({ channel }: { channel: NonNullable<ReservationDetail['channel']> }) {
+  return (
+    <span className="num flex flex-wrap items-center gap-2">
+      <span className="rounded-sm bg-surface-2 px-1.5 py-0.5 text-xs font-medium text-text ring-1 ring-border">
+        {channel.name}
+      </span>
+      <span>
+        Reference {channel.reference}
+        {channel.paidBy ? ` · ${CHANNEL_PAID_BY_LABELS[channel.paidBy]}` : ''}
+      </span>
+    </span>
+  )
+}
+
 function Crumbs({ number }: { number: string | undefined }) {
   return (
     <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm text-text-2">
@@ -298,6 +314,7 @@ function Header({
                 Booked {dateLabel(instantDate(data.bookedAt, tz))} by {data.bookedByName} ·{' '}
                 {SOURCE_LABELS[data.source]}
               </span>
+              {data.channel ? <ChannelLine channel={data.channel} /> : null}
               {data.property.archived ? <span>· {data.property.name} was archived</span> : null}
             </div>
           </div>
@@ -372,6 +389,15 @@ function Header({
         >
           {banner}
         </p>
+      ) : null}
+      {data.channel?.overbooked && !ended ? (
+        <div role="status" className="border-t border-border bg-ro-bg px-5 py-3 text-sm text-ro">
+          <p className="font-semibold">{data.channel.name} sold a room you no longer have</p>
+          <p className="mt-0.5 break-words">
+            Some nights of this stay are past the rooms you have. Move the guest to another room
+            type with Modify, or walk them: Cancel with a reason. Either clears this.
+          </p>
+        </div>
       ) : null}
       {stay ? (
         <dl className="grid gap-4 border-t border-border px-5 py-3.5 sm:grid-cols-2 lg:grid-cols-5">

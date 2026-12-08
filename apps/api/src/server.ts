@@ -95,6 +95,7 @@ const channels: ChannelSettings = {
   demo: new DemoChannelsProvider(),
   demoAllowed,
   allFeatures: env.VENTO_ALL_FEATURES,
+  publicBaseUrl: env.PUBLIC_BASE_URL,
 }
 // With jobs on, email goes through the queue and is retried if the provider fails.
 const jobs: Jobs | undefined = env.JOBS_ENABLED

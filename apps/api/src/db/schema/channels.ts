@@ -31,6 +31,16 @@ export const ariChangeKindEnum = pgEnum('ari_change_kind', [
   'rates',
   'restrictions',
 ])
+export const channelEventKindEnum = pgEnum('channel_event_kind', ['new', 'modified', 'cancelled'])
+export const channelEventResultEnum = pgEnum('channel_event_result', [
+  'pending',
+  'waiting',
+  'taken',
+  'overbooked',
+  'ignored_older',
+  'ignored_unknown',
+  'needs_look',
+])
 export const channelPushKindEnum = pgEnum('channel_push_kind', ['change', 'full_resync'])
 export const channelPushStatusEnum = pgEnum('channel_push_status', [
   'queued',
@@ -90,12 +100,18 @@ export const channelConnections = pgTable(
     alertedAt: timestamptz(),
     // A push job working the hotel; another waits until this is 5 minutes old.
     pushingSince: timestamptz(),
+    // Stage 4 brick 5: the secret in the hotel's webhook address (its SHA-256 finds the hotel; the
+    // sealed copy shows the address again), and when booking revisions were last pulled.
+    webhookTokenHash: text(),
+    webhookTokenSealed: text(),
+    lastPulledAt: timestamptz(),
     ...timestamps,
   },
   (t) => [
     inHotel('channel_connections_property_fk', t),
     uniqueIndex('channel_connections_property_unique').on(t.propertyId),
     // One Channex property feeds one hotel: two hotels on it would overwrite each other's values.
+    uniqueIndex('channel_connections_webhook_token_unique').on(t.webhookTokenHash),
     uniqueIndex('channel_connections_channex_property_unique')
       .on(t.provider, t.providerPropertyId)
       .where(sql`${t.connected} and ${t.provider} = 'channex'`),
@@ -220,5 +236,56 @@ export const ariChanges = pgTable(
       .where(sql`${t.pushId} is null`),
     index().on(t.pushId),
     check('ari_changes_range', sql`${t.fromDate} <= ${t.toDate}`),
+  ],
+)
+
+// Stage 4 brick 5 (spec: docs/specs/stage-4-ota-bookings.md): every booking revision a channel
+// sends, stored raw before anything is done with it (card data dropped first), once per provider
+// revision. The ingest job works it into a reservation and records the result; the provider is told
+// (acknowledged) only after that. Kind, channel and reference are read from the raw payload when it
+// is stored, so a payload Vento can't work still shows in Incoming.
+export const channelEvents = pgTable(
+  'channel_events',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    propertyId: uuid().notNull(),
+    connectionId: uuid()
+      .notNull()
+      .references(() => channelConnections.id, { onDelete: 'cascade' }),
+    provider: channelProviderEnum().notNull(),
+    providerRevisionId: text().notNull(),
+    providerBookingId: text(),
+    kind: channelEventKindEnum(),
+    // The OTA's name ("Booking.com") and its reservation code there.
+    channelName: text(),
+    channelReference: text(),
+    // The provider's own time for the revision, as sortable text with microseconds
+    // ("2026-12-08T10:03:29.335485"): revisions of one booking are applied in this order.
+    revisionAt: text(),
+    raw: jsonb().notNull(),
+    receivedAt: timestamptz().notNull().defaultNow(),
+    result: channelEventResultEnum().notNull().default('pending'),
+    message: text(),
+    attempts: integer().notNull().default(0),
+    nextAttemptAt: timestamptz(),
+    processedAt: timestamptz(),
+    ackedAt: timestamptz(),
+    reservationId: uuid(),
+    retriedByName: text(),
+    ...timestamps,
+  },
+  (t) => [
+    inHotel('channel_events_property_fk', t),
+    uniqueIndex('channel_events_revision_unique').on(t.connectionId, t.providerRevisionId),
+    index().on(t.organizationId, t.propertyId, t.receivedAt),
+    index('channel_events_reference_index').on(t.propertyId, t.channelName, t.channelReference),
+    index('channel_events_open_index')
+      .on(t.propertyId)
+      .where(sql`${t.result} in ('pending', 'waiting')`),
+    index('channel_events_unacked_index')
+      .on(t.connectionId)
+      .where(sql`${t.ackedAt} is null and ${t.result} not in ('pending', 'waiting')`),
+    index().on(t.reservationId),
   ],
 )

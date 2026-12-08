@@ -72,9 +72,51 @@ const SUBJECTS: Record<(typeof NOTIFICATION_KINDS)[number], NotificationSubject>
     failedAt: '2026-12-08T13:32:00.000Z',
     message: 'Channex isn’t answering',
   },
+  channel_booking_received: {
+    kind: 'channel_booking_received',
+    reservationId: '01930000-0000-7000-8000-000000000001',
+    number: 'KVI-1042',
+    channelName: 'Booking.com',
+    guestName: 'Ada Okafor',
+    arrival: '2026-12-12',
+    departure: '2026-12-14',
+  },
+  channel_overbooked: {
+    kind: 'channel_overbooked',
+    reservationId: '01930000-0000-7000-8000-000000000002',
+    number: 'KVI-1043',
+    channelName: 'Booking.com',
+    reference: '4705123456',
+    roomTypeName: 'Executive King',
+    guestName: 'Ada Okafor',
+    guestPhone: '+2348030001111',
+    arrival: '2026-12-12',
+    departure: '2026-12-14',
+  },
+  channel_booking_needs_look: {
+    kind: 'channel_booking_needs_look',
+    eventId: '01930000-0000-7000-8000-000000000003',
+    channelName: 'Expedia',
+    reference: 'EXP-88812',
+    message: 'Room type or rate not mapped in Vento.',
+  },
 }
 
 describe('notification words', () => {
+  it('says what a channel oversold and who to call', () => {
+    expect(wordsFor(SUBJECTS.channel_overbooked, 'Kora Victoria Island')).toEqual({
+      title: 'Booking.com sold an Executive King you no longer have',
+      detail:
+        '12 Dec–14 Dec · Ada Okafor · call +2348030001111 · Booking.com reference 4705123456 · Kora Victoria Island',
+      link: { to: '/reservations', search: { q: 'KVI-1043' }, label: 'Open reservation' },
+    })
+    expect(wordsFor(SUBJECTS.channel_booking_needs_look, 'Kora Ikeja').link).toEqual({
+      to: '/rates/channels',
+      search: { tab: 'incoming' },
+      label: 'Open Incoming',
+    })
+  })
+
   it('has words, a link and a dot for every kind', () => {
     for (const kind of NOTIFICATION_KINDS) {
       const words = wordsFor(SUBJECTS[kind], 'Kora Victoria Island')

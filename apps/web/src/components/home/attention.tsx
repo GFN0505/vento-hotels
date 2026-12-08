@@ -25,7 +25,13 @@ export type AttentionItem = {
   // Links about one hotel's data carry ?hotel=, so they open on that hotel (spec: hotel switch).
   action?: {
     label: string
-    to: '/settings/devices' | '/settings/members' | '/housekeeping' | '/leakage' | '/maintenance'
+    to:
+      | '/settings/devices'
+      | '/settings/members'
+      | '/housekeeping'
+      | '/leakage'
+      | '/maintenance'
+      | '/reservations'
     hotel?: string | undefined
     // Brick 13: a board filter to open on (?show=dirty).
     search?: Record<string, string> | undefined

@@ -164,6 +164,9 @@ export const channelSettingsSchema = z.object({
       disconnectReason: z.string().nullable(),
       channels: z.array(channelSchema),
       providerRooms: providerRoomsSchema,
+      // Stage 4 brick 5: where Channex sends booking events for this hotel (its secret is the
+      // path); null for Demo channels and connections made before it.
+      webhookUrl: z.string().nullable(),
     })
     .nullable(),
   roomTypes: z.array(z.object({ id: idSchema, name: z.string(), archived: z.boolean() })),

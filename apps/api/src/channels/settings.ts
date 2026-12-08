@@ -32,7 +32,7 @@ import {
   type ChannelCredentials,
   ChannelProviderRejected,
 } from '../integrations/channels/provider.ts'
-import { sealSecret } from '../paystack/secrets.ts'
+import { newWebhookToken, openSecret, sealSecret } from '../paystack/secrets.ts'
 import {
   holdRatesProperty,
   loadRatesProperty,
@@ -64,6 +64,10 @@ export async function connectionOf(db: Reader, access: Access, propertyId: strin
     )
   return row ?? null
 }
+
+// Where Channex sends booking events for the hotel: the token in the path is the only key.
+export const webhookUrlOf = (deps: ChannelDeps, token: string) =>
+  `${(deps.channels.publicBaseUrl ?? '').replace(/\/$/, '')}/webhooks/channels/${token}`
 
 const keyHint = (row: Pick<ConnectionRow, 'apiKeyLast4'>) =>
   row.apiKeyLast4 ? `••••${row.apiKeyLast4}` : null
@@ -123,6 +127,10 @@ async function readSettings(
           disconnectReason: connection.disconnectReason,
           channels: connection.channels,
           providerRooms: connection.providerRooms,
+          webhookUrl:
+            connection.provider === 'channex' && connection.webhookTokenSealed
+              ? webhookUrlOf(deps, openSecret(connection.webhookTokenSealed))
+              : null,
         }
       : null,
     // Active types, and archived ones still on the mapping ("Archived · not sent").
@@ -297,7 +305,13 @@ export async function connectChannels(
     const before = await lockConnection(tx, access, hotel.id)
     if (ask.provider === 'channex') await requireFreeChannexProperty(tx, hotel.id, credentials)
     const now = new Date()
+    // Stage 4 brick 5: Channex's webhook address, kept across reconnects so it needn't be set again.
+    const webhook =
+      ask.provider === 'channex' && !before?.webhookTokenHash ? newWebhookToken() : null
     const values = {
+      ...(webhook
+        ? { webhookTokenHash: webhook.hash, webhookTokenSealed: sealSecret(webhook.token) }
+        : {}),
       provider: ask.provider,
       connected: true,
       providerPropertyId: credentials.providerPropertyId,

@@ -1,6 +1,6 @@
 # Channel manager: OTA reservations come in
 
-- **Status:** approved (Stage 4 plan, owner 8 Dec 2026)
+- **Status:** built (Stage 4 brick 5, 8 Dec 2026)
 - **Stage:** 4 (brick 5 of `stage-4-plan.md`)
 - **Module:** Booking Engine & Channel Manager, with Reservations & Front Desk
 - **Walkthroughs:** `docs/journeys/00-golden-thread.md` hop 1 (OTA variant) and hop 2; `front-desk-morning.md` (an OTA arrival and the overbooked alert)

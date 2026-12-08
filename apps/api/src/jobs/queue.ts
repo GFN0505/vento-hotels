@@ -11,6 +11,7 @@ import { expireApprovals } from '../approvals/expire.ts'
 import { releaseUnpaidHolds } from '../booking-site/release.ts'
 import { CHANNELS_NOTIFY } from '../channels/changes.ts'
 import type { ChannelSettings } from '../channels/context.ts'
+import { hotelsToPull, pullHotel } from '../channels/ingest/pull.ts'
 import { runPushJob } from '../channels/job.ts'
 import { hotelsToPush, purgeOldPushes } from '../channels/push.ts'
 import type { Database } from '../db/client.ts'
@@ -61,6 +62,10 @@ export const JOB_DATA = {
   // from the changing transaction, or a nudge from Channels); the minute tick catches anything
   // missed and failed pushes due again; purge trims the sync log after 90 days.
   'channels.push': z.object({ propertyId: z.uuid() }),
+  // Stage 4 brick 5: one hotel's bookings from channels: pull the revisions waiting at Channex,
+  // store them raw, work the due ones in order (each keeps its own retries at 1, 5 and 15
+  // minutes) and acknowledge them. Queued by Channex's webhook and by the tick (every 5 minutes).
+  'channels.ingest': z.object({ propertyId: z.uuid() }),
   'channels.tick': z.object({}),
   'channels.purge': z.object({}),
 } as const
@@ -145,6 +150,7 @@ const QUEUES: Record<JobName, Parameters<PgBoss['createQueue']>[1]> = {
   // minutes, then hourly for 24 hours) and the tick sends it again when due. A full resync can
   // wait on Channex's per-minute limit, hence the long expiry.
   'channels.push': { retryLimit: 0, expireInSeconds: 15 * 60, deleteAfterSeconds: 60 * 60 },
+  'channels.ingest': { retryLimit: 0, expireInSeconds: 10 * 60, deleteAfterSeconds: 60 * 60 },
   'channels.tick': { retryLimit: 0, expireInSeconds: 5 * 60, deleteAfterSeconds: 60 * 60 },
   'channels.purge': {
     retryLimit: 3,
@@ -340,9 +346,17 @@ export async function startJobs(options: {
         await boss.send('channels.push', { propertyId: hotel }, { startAfter: afterSeconds })
       })
     })
+    await boss.work('channels.ingest', { pollingIntervalSeconds: 1 }, async ([job]) => {
+      if (!job) return
+      const { propertyId } = JOB_DATA['channels.ingest'].parse(job.data)
+      await pullHotel(deps, propertyId)
+    })
     await boss.work('channels.tick', async () => {
       for (const propertyId of await hotelsToPush(deps)) {
         await queue.send('channels.push', { propertyId })
+      }
+      for (const propertyId of await hotelsToPull(deps)) {
+        await queue.send('channels.ingest', { propertyId })
       }
     })
     await boss.schedule('channels.tick', CHANNELS_TICK_EVERY)

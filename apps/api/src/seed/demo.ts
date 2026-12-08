@@ -51,6 +51,7 @@ import { seedMenuPhotos, writeMenuPhotos } from './menu-photos.ts'
 import { seedMinibar } from './minibar.ts'
 import { seedLastNight } from './night-audit.ts'
 import { seedOpenBill } from './open-bill.ts'
+import { seedOtaBookings } from './ota-bookings.ts'
 import { seedPaystack } from './paystack.ts'
 import { seedPos } from './pos.ts'
 import { seedPowerLog } from './power-log.ts'
@@ -731,6 +732,12 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
     // Victoria Island on Demo channels with a sync log; Ikeja not connected
     // (stage-4-channel-send.md).
     const onChannels = await seedChannels(tx, { organizationId, vi: hotelIds.vi, actor })
+    // OTA bookings through Demo channels: new, changed, cancelled and one overbooked arrival
+    // (stage-4-ota-bookings.md).
+    const onOta = await seedOtaBookings(tx, {
+      vi: hotelIds.vi,
+      access: await accessFor(tx, booking, who('tunde')),
+    })
 
     return {
       status: 'seeded' as const,
@@ -763,6 +770,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onSitePayments,
         ...onMessages,
         ...onChannels,
+        ...onOta,
       ],
       businessDate,
       files,

@@ -105,6 +105,7 @@ function detail(overrides: Partial<ReservationDetail> = {}): ReservationDetail {
     },
     activity: [],
     canAudit: true,
+    channel: null,
     ...overrides,
   }
 }

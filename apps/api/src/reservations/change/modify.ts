@@ -37,13 +37,16 @@ import {
   stays,
 } from '../../db/schema/reservations.ts'
 import { devices } from '../../db/schema/tenancy.ts'
+import { rulesByNight } from '../../finance/taxes.ts'
 import { setStatusInTx } from '../../rooms/status/set-status.ts'
 import {
   type Access,
   ApprovalRequiredError,
   can,
+  personOf,
   requireWithinLimit,
 } from '../../tenancy/access.ts'
+import { atChannelPrices } from '../channel-prices.ts'
 import type { BookingHotel, Tx } from '../context.ts'
 import { changeRaisesInHouse, coverSnapshot, stayCover } from '../cover/cover.ts'
 import {
@@ -57,6 +60,7 @@ import {
 import { noPermission, restrictionReasonRequired, roomTypeRemoved, soldOut } from '../errors.ts'
 import { keepEarlierNights } from '../in-house.ts'
 import { addBooked, capacityOf, leftOn, lockInventory, type Scope } from '../locks.ts'
+import { settleOverbooked } from '../overbooked.ts'
 import { discountLimitOf } from '../pricing.ts'
 import { changePriceChanged, modifyDiscountOverLimit, nothingChanged } from './errors.ts'
 import { loadForChange, requireVersion, termsOf } from './load.ts'
@@ -81,9 +85,19 @@ function priceChangedMessage(priced: PricedChange) {
   return `The price changed since you opened this: ${plan} is now ${naira(fresh.soldPrice)} a night for ${formatRateDate(fresh.date, false)}. Check the new total with the guest and save again.`
 }
 
+// A channel's change (Stage 4 brick 5): its all-in prices per night, taken past the limit (the
+// reservation is then flagged overbooked), restrictions and late-change penalties not applied.
+export type ChannelChange = {
+  name: string
+  reference: string
+  revisionId: string
+  prices: ReadonlyMap<string, string>
+}
+
 // Locks the old and new nights in one statement and checks each new night can take its room. An
-// in-house stay's nights before the business date are left alone (decision 0030).
-async function moveRooms(tx: Tx, scope: Scope, priced: PricedChange) {
+// in-house stay's nights before the business date are left alone (decision 0030). A channel's
+// change is never refused for rooms.
+async function moveRooms(tx: Tx, scope: Scope, priced: PricedChange, channel = false) {
   const before = nightKeysOf(
     priced.inHouse ? { ...priced.stay, arrival: priced.from } : priced.stay,
   )
@@ -97,7 +111,7 @@ async function moveRooms(tx: Tx, scope: Scope, priced: PricedChange) {
     const type = capacity.get(roomTypeId)
     if (!type) throw await roomTypeRemoved(tx, scope, roomTypeId)
     const night = leftOn(type, booked.get(key) ?? 0, date)
-    if (night.bookable < count) {
+    if (night.bookable < count && !channel) {
       throw soldOut({ id: roomTypeId, name: type.name }, date, night.left, [])
     }
   }
@@ -197,6 +211,52 @@ async function writeNights(tx: Tx, scope: Scope, priced: PricedChange) {
   }
 }
 
+// The change at the channel's prices: every night written again (none kept), no discount.
+async function withChannelPrices(
+  tx: Tx,
+  access: Access,
+  hotel: BookingHotel,
+  priced: PricedChange,
+  channel: ChannelChange,
+): Promise<PricedChange> {
+  const rules = await rulesByNight(
+    tx,
+    access,
+    hotel,
+    priced.nights.map((n) => n.date),
+  )
+  const { nights, taxes, totals } = atChannelPrices(
+    priced.nights,
+    priced.taxes,
+    channel.prices,
+    rules,
+    termsOf(priced.stay).pricesIncludeTaxes,
+  )
+  return {
+    ...priced,
+    nights: nights.map((n) => ({ ...n, kept: false })),
+    taxes,
+    totals,
+    given: null,
+    discountAfter: null,
+    deposit: {
+      before: priced.deposit.before,
+      after: null,
+      changed: priced.deposit.before !== null,
+    },
+    latePenalty: null,
+  }
+}
+
+// Nights given back by a change (net counts below 0).
+const releasedKeys = (net: ReadonlyMap<string, number>) =>
+  [...net.entries()]
+    .filter(([, n]) => n < 0)
+    .map(([key]) => {
+      const [roomTypeId = '', date = ''] = key.split(':')
+      return { roomTypeId, date }
+    })
+
 export async function modifyInTx(
   tx: Tx,
   access: Access,
@@ -205,6 +265,7 @@ export async function modifyInTx(
   hash: string,
   // Night audit's Extend (nightAudit.extend only): saved and reported even when not covered.
   auditExtendCall = false,
+  channel: ChannelChange | null = null,
 ): Promise<ChangedReservation> {
   const now = new Date()
   const scope = { organizationId: access.organizationId, propertyId: hotel.id }
@@ -213,9 +274,10 @@ export async function modifyInTx(
   const stay = loaded.stays.find((s) => s.id === input.stayId)
   if (stay) await requireVersion(tx, loaded, input.version, stay.version, hotel.timeZone)
   requireAllowed(loaded, hotel, 'modify', groupRoom(loaded, input.stayId))
-  const priced = await priceChange(tx, access, hotel, loaded, input, now)
-  if (!priced.changed && !(stay && roomChanges(stay, input))) throw nothingChanged()
-  const broken = priced.breaks[0]
+  const listed = await priceChange(tx, access, hotel, loaded, input, now)
+  const priced = channel ? await withChannelPrices(tx, access, hotel, listed, channel) : listed
+  if (!priced.changed && !(stay && roomChanges(stay, input)) && !channel) throw nothingChanged()
+  const broken = channel ? undefined : priced.breaks[0]
   if (broken && !priced.breakAlreadyAllowed && !input.restrictionReason) {
     throw restrictionReasonRequired(broken.kind, broken.date)
   }
@@ -224,7 +286,7 @@ export async function modifyInTx(
   const room = await settleRoom(tx, scope, priced.stay, input, priced.from)
 
   // Steps 4–5: inventory for the old and new nights, then the approvals in id order.
-  const net = await moveRooms(tx, scope, priced)
+  const net = await moveRooms(tx, scope, priced, channel !== null)
   await lockApprovals(
     tx,
     access,
@@ -233,8 +295,10 @@ export async function modifyInTx(
     ),
   )
   const discountApproval = await requireChangeDiscount(tx, access, priced, input, { hotel, now })
-  if (priced.hash !== input.changeHash) throw changePriceChanged(priceChangedMessage(priced))
-  const late = priced.latePenalty
+  if (!channel && priced.hash !== input.changeHash) {
+    throw changePriceChanged(priceChangedMessage(priced))
+  }
+  const late = channel ? null : priced.latePenalty
   const waiver =
     late && input.waive
       ? await resolveWaiver(tx, access, input.waive, {
@@ -330,6 +394,16 @@ export async function modifyInTx(
     })
     .where(eq(reservations.id, loaded.reservation.id))
   await addBooked(tx, scope, net)
+  // Stage 4 brick 5: an overbooked reservation clears when its nights fit again (or is flagged, for
+  // a channel's change past the limit); others waiting on the nights released may now fit.
+  await settleOverbooked(tx, access, hotel, {
+    own: {
+      id: loaded.reservation.id,
+      number: loaded.reservation.number,
+      overbooked: loaded.reservation.overbooked,
+    },
+    released: releasedKeys(net),
+  })
 
   // Brick 13b: the stay as saved must be covered, or go ahead on Pay later.
   const live = hotel.liveSince !== null
@@ -462,7 +536,7 @@ export async function modifyInTx(
     before,
     after: afterView,
     businessDate: hotel.businessDate,
-    byMemberId: access.memberId,
+    byMemberId: personOf(access),
     byName: access.userName,
     deviceId: access.deviceId,
   })
@@ -492,7 +566,10 @@ export async function modifyInTx(
         changeId,
         stayId: old.id,
         restrictionReason: input.restrictionReason ?? null,
-        source: input.source === 'tape_chart' ? 'tape_chart' : 'dialog',
+        source: channel ? 'channel' : input.source === 'tape_chart' ? 'tape_chart' : 'dialog',
+        ...(channel
+          ? { channel: channel.name, reference: channel.reference, revisionId: channel.revisionId }
+          : {}),
         liveProperty: live,
       },
     },
@@ -609,7 +686,7 @@ export async function modifyReservation(
   db: ChangeDb,
   access: Access,
   input: ModifyInput,
-  options: { auditExtend?: boolean } = {},
+  options: { auditExtend?: boolean; channel?: ChannelChange } = {},
 ): Promise<ChangedReservation> {
   const parsed = modifyInputSchema.parse(input)
   requireChange(access, parsed)
@@ -618,6 +695,15 @@ export async function modifyReservation(
     db,
     access,
     { idempotencyKey: parsed.idempotencyKey, reservationId: parsed.reservationId, hash },
-    (tx, hotel) => modifyInTx(tx, access, hotel, parsed, hash, options.auditExtend ?? false),
+    (tx, hotel) =>
+      modifyInTx(
+        tx,
+        access,
+        hotel,
+        parsed,
+        hash,
+        options.auditExtend ?? false,
+        options.channel ?? null,
+      ),
   )
 }

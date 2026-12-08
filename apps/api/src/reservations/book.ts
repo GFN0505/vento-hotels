@@ -48,6 +48,7 @@ import { quoteStay, requireStayDates } from '../rates/quote.ts'
 import { type Access, personOf, scopeToProperties } from '../tenancy/access.ts'
 import { cellRoomTaken, roomWrongType } from './assign/errors.ts'
 import { conflictError, lockRoomsForStay, requireFits, roomConflict } from './assign/room-check.ts'
+import { atChannelPrices } from './channel-prices.ts'
 import {
   type BookingHotel,
   holdBookingHotel,
@@ -75,6 +76,7 @@ import {
   type NightKey,
   type Scope,
 } from './locks.ts'
+import { type OverNight, overbookedEvent } from './overbooked.ts'
 import {
   type PricedStay,
   priceChangedMessage,
@@ -90,6 +92,7 @@ export type CreateInput = Omit<z.output<typeof createReservationSchema>, 'source
     | 'walk_in'
     | 'imported'
     | 'booking_engine'
+    | 'ota'
 }
 
 // Internal options (not in the contract): the demo seed books "on earlier dates".
@@ -109,6 +112,20 @@ export type BookOptions = {
   // Booked by a guest on the booking site: reservation.created says so, with their address's hash.
   // Stage 4 brick 2: what the site asks to pay now, from the stay as priced here, held until a time.
   site?: { clientIpHash: string; pay?: SitePayRule | undefined }
+  // Stage 4 brick 5: an OTA booking from the channel manager. Taken past rooms left and the
+  // overbooking limit (flagged overbooked, never refused), restrictions not applied (the OTA already
+  // confirmed it), at the channel's all-in price per night of each stay, no deposit asked.
+  channel?: ChannelBooking
+}
+
+export type ChannelBooking = {
+  name: string
+  reference: string
+  paidBy: 'ota' | 'hotel' | null
+  revisionId: string
+  revisionAt: string
+  // Per stay (in the order of input.stays): the all-in price per night.
+  prices: ReadonlyMap<string, string>[]
 }
 
 export type SitePayRule = {
@@ -125,6 +142,8 @@ export type Booked = {
   number: string
   // The booking site's payment asked now, if any (Stage 4 brick 2).
   sitePay?: { kind: 'deposit' | 'full'; amount: string } | null
+  // A channel's booking taken past the limit: the nights it is short (Stage 4 brick 5).
+  over?: OverNight[]
 }
 
 function requestHash(input: CreateInput): string {
@@ -193,8 +212,15 @@ async function activeTypeIds(db: Reader, scope: Scope): Promise<string[]> {
   return rows.map((row) => row.id)
 }
 
-// Steps 3–4: lock every night the request needs and check each can take the rooms it asks for.
-async function holdRooms(tx: Tx, scope: Scope, input: CreateInput, noOverbooking: boolean) {
+// Steps 3–4: lock every night the request needs and check each can take the rooms it asks for. A
+// channel's booking is never refused here: the nights it is short are returned instead.
+async function holdRooms(
+  tx: Tx,
+  scope: Scope,
+  input: CreateInput,
+  noOverbooking: boolean,
+  channel = false,
+): Promise<{ wanted: Map<string, number>; over: OverNight[] }> {
   const wanted = new Map<string, number>()
   const keys: NightKey[] = []
   for (const stay of input.stays) {
@@ -206,18 +232,25 @@ async function holdRooms(tx: Tx, scope: Scope, input: CreateInput, noOverbooking
   const booked = await lockInventory(tx, scope, keys)
   const capacity = await capacityOf(tx, scope, [...new Set(keys.map((k) => k.roomTypeId))])
   const ordered = [...wanted.entries()].sort(([a], [b]) => a.localeCompare(b))
+  const over: OverNight[] = []
   for (const [key, count] of ordered) {
     const [roomTypeId = '', date = ''] = key.split(':')
     const type = capacity.get(roomTypeId)
     if (!type) throw await roomTypeRemoved(tx, scope, roomTypeId)
     const night = leftOn(type, booked.get(key) ?? 0, date)
+    if (channel) {
+      if (night.bookable < count) {
+        over.push({ roomTypeId, date, roomTypeName: type.name, over: count - night.bookable })
+      }
+      continue
+    }
     if ((noOverbooking ? night.left : night.bookable) < count) {
       const stay = input.stays.find((s) => s.roomTypeId === roomTypeId) ?? input.stays[0]
       const others = stay ? await alternatives(tx, scope, stay) : []
       throw soldOut({ id: roomTypeId, name: type.name }, date, night.left, others)
     }
   }
-  return wanted
+  return { wanted, over: over.sort((a, b) => a.date.localeCompare(b.date)) }
 }
 
 // Step 3 (brick 7): rooms picked on the tape chart, locked in id order, each checked to be of the
@@ -254,6 +287,22 @@ async function nextNumber(tx: Tx, scope: Scope, hotel: BookingHotel, businessDat
     })
     .returning({ last: reservationCounters.last })
   return reservationNumber(hotel.bookingPrefix, period, row?.last ?? 1)
+}
+
+// A stay priced at the channel's prices: no discount, no deposit, the plan's cancellation terms.
+function withChannelPrices(
+  priced: PricedStay,
+  prices: ReadonlyMap<string, string> | undefined,
+  rules: Parameters<typeof atChannelPrices>[3],
+): PricedStay {
+  const { nights, taxes, totals } = atChannelPrices(
+    priced.nights,
+    priced.taxes,
+    prices ?? new Map(),
+    rules,
+    priced.quote.terms.pricesIncludeTaxes,
+  )
+  return { ...priced, nights, taxes, totals, deposit: null, discount: null }
 }
 
 export async function bookInTx(
@@ -312,7 +361,14 @@ export async function bookInTx(
 
   // Step 3: rooms picked on the tape chart, locked and checked free (brick 7); step 4: inventory.
   const picked = await holdPickedRooms(tx, scope, input)
-  const wanted = await holdRooms(tx, scope, input, options.noOverbooking ?? false)
+  const channel = options.channel ?? null
+  const { wanted, over } = await holdRooms(
+    tx,
+    scope,
+    input,
+    options.noOverbooking ?? false,
+    channel !== null,
+  )
 
   // Step 5: price each stay as quoted, inside the locks.
   const allDates = input.stays.flatMap((stay) => nightKeys(stay).map((key) => key.date))
@@ -330,8 +386,11 @@ export async function bookInTx(
     const quote = await quoteStay(tx, access, { propertyId: hotel.id, ...stay })
     requireBookablePlan(quote, corporate)
     const broken = quote.breaks[0]
-    if (broken && !stay.restrictionReason) throw restrictionReasonRequired(broken.kind, broken.date)
-    const result = priceStay(quote, stay.discount, rules, hotel, bookedAt)
+    if (broken && !stay.restrictionReason && !channel) {
+      throw restrictionReasonRequired(broken.kind, broken.date)
+    }
+    const listed = priceStay(quote, stay.discount, rules, hotel, bookedAt)
+    const result = channel ? withChannelPrices(listed, channel.prices[index], rules) : listed
     // Step 5b: an approval for a discount over the limit is locked and checked here.
     const used = await requireDiscountAllowed(tx, access, result, stay, {
       propertyId: hotel.id,
@@ -343,7 +402,7 @@ export async function bookInTx(
       await markApprovalUsed(tx, used.id, { stayId: stayIds[index] ?? '', at: bookedAt })
     }
     approved.push(used)
-    if (!options.trustQuote && result.hash !== stay.quoteHash) {
+    if (!options.trustQuote && !channel && result.hash !== stay.quoteHash) {
       throw priceChanged(index, priceChangedMessage(result))
     }
     priced.push(result)
@@ -372,7 +431,7 @@ export async function bookInTx(
       })
     : null
   const deposits =
-    byCompany || options.site
+    byCompany || options.site || channel
       ? sitePay && options.site?.pay
         ? [{ amount: sitePay.amount, dueAt: options.site.pay.holdUntil }]
         : []
@@ -415,6 +474,15 @@ export async function bookInTx(
     requestHash: hash,
     groupName: group?.name ?? null,
     masterFolio: group?.masterFolio ?? false,
+    ...(channel
+      ? {
+          channelName: channel.name,
+          channelReference: channel.reference,
+          channelPaidBy: channel.paidBy,
+          channelRevisionAt: channel.revisionAt,
+          overbooked: over.length > 0,
+        }
+      : {}),
   })
   const events: AuditEvent[] = [...guest.events]
   const stayEvents: AuditEvent[] = []
@@ -453,7 +521,7 @@ export async function bookInTx(
       discountByMemberId: discount ? access.memberId : null,
       discountByName: discount ? access.userName : null,
       restrictionOverride:
-        broken && stay.restrictionReason
+        broken && stay.restrictionReason && !channel
           ? { kind: broken.kind, date: broken.date, reason: stay.restrictionReason }
           : null,
       roomId: stay.roomId ?? null,
@@ -554,7 +622,7 @@ export async function bookInTx(
         },
       })
     }
-    if (broken && stay.restrictionReason) {
+    if (broken && stay.restrictionReason && !channel) {
       stayEvents.push({
         action: 'stay.restriction_overridden',
         ...at,
@@ -618,20 +686,38 @@ export async function bookInTx(
       stays: storedStays,
       liveProperty: hotel.liveSince !== null,
       ...(options.site ? { channel: 'Booking site', clientIpHash: options.site.clientIpHash } : {}),
+      ...(channel
+        ? {
+            channel: channel.name,
+            reference: channel.reference,
+            revisionId: channel.revisionId,
+            paidBy: channel.paidBy,
+          }
+        : {}),
       ...(options.payLater
         ? { paid: false, payLaterReason: options.payLater.reason, exception: 'walk_in_unpaid' }
         : {}),
     },
     ...(options.payLater ? { reason: options.payLater.reason } : {}),
   })
+  if (over.length > 0) {
+    events.push(
+      overbookedEvent(hotel, { id: reservationId, number }, over, {
+        channel: channel?.name ?? null,
+        reference: channel?.reference ?? null,
+        guestName: guest.name,
+      }),
+    )
+  }
   await recordAuditMany(tx, access, [...events, ...stayEvents])
   // Stage 4 brick 3: the guest's confirmation, queued with the booking when the hotel has it on. An
   // import's and a walk-in's (already at the desk) aren't sent; a site booking awaiting payment
   // gets it when the payment lands (booking-site/paid.ts).
-  if (input.source !== 'imported' && input.source !== 'walk_in' && !sitePay) {
+  // An OTA's guest hears from the OTA (messages to them are out of brick 5).
+  if (input.source !== 'imported' && input.source !== 'walk_in' && !sitePay && !channel) {
     await queueMessages(tx, { reservationId, kind: 'confirmation' })
   }
-  return { id: reservationId, number, sitePay }
+  return { id: reservationId, number, sitePay, over }
 }
 
 export async function createReservation(

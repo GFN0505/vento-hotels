@@ -18,9 +18,13 @@ export type NotificationLink =
   | { to: '/housekeeping'; label: string }
   | { to: '/leakage'; search: { date: string; exception: string }; label: string }
   | { to: '/reservations'; search: { q: string }; label: string }
-  | { to: '/rates/channels'; search: { tab: 'log' }; label: string }
+  | { to: '/rates/channels'; search: { tab: 'log' | 'incoming' }; label: string }
 
 export type NotificationWords = { title: string; detail: string; link: NotificationLink }
+
+const stayDates = (arrival: string, departure: string) =>
+  `${formatRateDate(arrival, false)}–${formatRateDate(departure, false)}`
+const article = (word: string) => (/^[aeiou]/i.test(word) ? 'an' : 'a')
 
 export function wordsFor(subject: NotificationSubject, hotelName: string): NotificationWords {
   switch (subject.kind) {
@@ -103,6 +107,38 @@ export function wordsFor(subject: NotificationSubject, hotelName: string): Notif
         title: `Channels aren't updating at ${hotelName}`,
         detail: `Failing since ${whenLine(subject.failedAt)} · ${subject.message}`,
         link: { to: '/rates/channels', search: { tab: 'log' }, label: 'Open sync log' },
+      }
+    case 'channel_booking_received':
+      return {
+        title: `New ${subject.channelName} booking`,
+        detail: `${subject.guestName} · ${stayDates(subject.arrival, subject.departure)} · ${subject.number} · ${hotelName}`,
+        link: { to: '/reservations', search: { q: subject.number }, label: 'Open reservation' },
+      }
+    case 'channel_overbooked':
+      return {
+        title: `${subject.channelName} sold ${article(subject.roomTypeName)} ${subject.roomTypeName} you no longer have`,
+        detail: [
+          stayDates(subject.arrival, subject.departure),
+          subject.guestName,
+          subject.guestPhone ? `call ${subject.guestPhone}` : null,
+          `${subject.channelName} reference ${subject.reference}`,
+          hotelName,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        link: { to: '/reservations', search: { q: subject.number }, label: 'Open reservation' },
+      }
+    case 'channel_booking_needs_look':
+      return {
+        title: `A ${subject.channelName ?? 'channel'} booking needs a look`,
+        detail: [
+          subject.reference ? `Reference ${subject.reference}` : null,
+          subject.message,
+          hotelName,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        link: { to: '/rates/channels', search: { tab: 'incoming' }, label: 'Open Incoming' },
       }
   }
 }
