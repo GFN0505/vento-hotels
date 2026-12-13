@@ -1912,6 +1912,35 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
+    test('guest inbox: the list, a chat with its quick replies, the assign dialog and the follow-up template state have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(`a11y-inbox-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
+      await signIn(page, `chiamaka@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/inbox')
+      await page.getByRole('heading', { name: 'Guest inbox', level: 1 }).waitFor()
+      const chats = page.getByRole('region', { name: 'Chats' })
+      await chats.getByRole('button', { name: /Ada Okafor/ }).waitFor()
+      await expectAccessible(page)
+      await chats.getByRole('button', { name: /Ada Okafor/ }).click()
+      const chat = page.getByRole('region', { name: 'Chat with Ada Okafor' })
+      await chat.getByRole('button', { name: 'Quick replies' }).click()
+      await chat.getByRole('button', { name: /^Rooms and prices/ }).waitFor()
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
+      await chat.getByRole('button', { name: 'Assign' }).click()
+      await page.getByRole('dialog', { name: 'Assign chat' }).getByRole('radio').first().waitFor()
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
+      if (await chats.isHidden()) await chat.getByRole('button', { name: 'All chats' }).click()
+      await chats.getByRole('button', { name: /Daniel Mensah/ }).click()
+      await page.getByRole('button', { name: 'Send follow-up template' }).waitFor()
+      await expectAccessible(page)
+    })
+
     test('channels: the mapping, the full resync confirm, the disconnect dialog, the sync log and the calendar status line have no accessibility problems', async ({
       page,
     }, testInfo) => {

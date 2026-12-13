@@ -1,7 +1,8 @@
 // WhatsApp behind an interface (decision 0011): Meta's WhatsApp Business Cloud API (decision 0039),
 // each hotel with its own number, business account and access token; in memory for Demo WhatsApp
-// on local servers and for tests. Business-initiated messages must be approved templates, so a
-// message is a template name and its body parameters, never free text.
+// on local servers and for tests. Business-initiated messages must be approved templates (a name
+// and its body parameters); free text (sendText) only answers a guest inside WhatsApp's 24-hour
+// window, which the guest inbox checks before calling it (Stage 4 brick 6).
 import type { WhatsAppTemplateStatus } from '@vento/shared'
 import { ProviderRejected } from './messaging.ts'
 
@@ -18,7 +19,15 @@ export type WhatsAppTemplateMessage = {
   parameters: string[]
 }
 
+export type WhatsAppTextMessage = {
+  // E.164.
+  to: string
+  text: string
+}
+
 export interface WhatsAppProvider {
+  // A plain text reply (no link preview), for a guest who wrote in the last 24 hours.
+  sendText(credentials: WhatsAppCredentials, message: WhatsAppTextMessage): Promise<{ id: string }>
   sendTemplate(
     credentials: WhatsAppCredentials,
     message: WhatsAppTemplateMessage,
@@ -60,6 +69,13 @@ export class MetaWhatsAppProvider implements WhatsAppProvider {
     if (response.status === 401 || code === 190) {
       throw new ProviderRejected('The access token was refused. Paste a new one.')
     }
+    // A free-text reply outside the 24-hour window (templates never get this).
+    if (code === 131047) {
+      throw new ProviderRejected(
+        'Over 24 hours since the guest last wrote. Send the follow-up template.',
+        { undeliverable: true },
+      )
+    }
     if (UNDELIVERABLE.has(code)) {
       throw new ProviderRejected('Not on WhatsApp', { undeliverable: true })
     }
@@ -67,6 +83,23 @@ export class MetaWhatsAppProvider implements WhatsAppProvider {
       throw new ProviderRejected(json.error?.message ?? 'WhatsApp refused the message')
     }
     throw new Error(`Meta answered ${response.status}`)
+  }
+
+  async sendText(credentials: WhatsAppCredentials, message: WhatsAppTextMessage) {
+    const answer = await this.call<{ messages?: { id: string }[] }>(
+      credentials.token,
+      `${credentials.phoneNumberId}/messages`,
+      {
+        messaging_product: 'whatsapp',
+        recipient_type: 'individual',
+        to: message.to.replace(/^\+/, ''),
+        type: 'text',
+        text: { preview_url: false, body: message.text },
+      },
+    )
+    const id = answer.messages?.[0]?.id
+    if (!id) throw new Error('Meta gave no message id')
+    return { id }
   }
 
   async sendTemplate(credentials: WhatsAppCredentials, message: WhatsAppTemplateMessage) {
@@ -130,9 +163,31 @@ export class MetaWhatsAppProvider implements WhatsAppProvider {
 // refused as undeliverable, like Meta's 131026.
 export class MemoryWhatsAppProvider implements WhatsAppProvider {
   readonly sent: (WhatsAppTemplateMessage & { id: string; phoneNumberId: string })[] = []
+  readonly texts: (WhatsAppTextMessage & { id: string; phoneNumberId: string })[] = []
   readonly notOnWhatsApp = new Set<string>()
   // Tests set this to make the connection check fail.
   refuseToken: string | null = null
+  // Tests: the next text is refused with this reason (as Meta refuses one), or fails as a hiccup.
+  refuseNextText: string | null = null
+  failNextText = false
+
+  async sendText(credentials: WhatsAppCredentials, message: WhatsAppTextMessage) {
+    if (this.refuseNextText) {
+      const reason = this.refuseNextText
+      this.refuseNextText = null
+      throw new ProviderRejected(reason)
+    }
+    if (this.failNextText) {
+      this.failNextText = false
+      throw new Error('Meta answered 503')
+    }
+    if (this.notOnWhatsApp.has(message.to)) {
+      throw new ProviderRejected('Not on WhatsApp', { undeliverable: true })
+    }
+    const id = `wamid.mem-text-${this.texts.length + 1}-${Date.now()}`
+    this.texts.push({ ...message, id, phoneNumberId: credentials.phoneNumberId })
+    return { id }
+  }
 
   async sendTemplate(credentials: WhatsAppCredentials, message: WhatsAppTemplateMessage) {
     if (this.notOnWhatsApp.has(message.to)) {

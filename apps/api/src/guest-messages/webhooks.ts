@@ -3,7 +3,8 @@
 // message forward (sent → delivered → read, or sent → failed); an id we don't know is ignored. The
 // webhook finds the message by the provider's id and changes its status only, so no payload can
 // reach another group's data. A STOP reply opts the guest out of review requests. Bad signatures
-// are logged without the body.
+// are logged without the body. Stage 4 brick 6: WhatsApp messages from guests go into the guest
+// inbox (inbox/ingest.ts), and statuses move the inbox's own replies too.
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { and, eq, inArray } from 'drizzle-orm'
 import type { Context } from 'hono'
@@ -13,6 +14,8 @@ import {
   guestMessageSettings,
   guestMessages,
 } from '../db/schema/guest-messages.ts'
+import { hotelForNumber, type InboundMessage, ingestMessages } from '../inbox/ingest.ts'
+import { chatMessageKnown, moveChatStatus } from '../inbox/statuses.ts'
 import { logger } from '../observability/log.ts'
 import type { MessageDeps } from './context.ts'
 import { guestsMessagedAt, isStop, normalPhone, optOut } from './opt-out.ts'
@@ -37,7 +40,11 @@ export async function applyStatus(
   providerMessageId: string,
   update: Update,
 ): Promise<boolean> {
+  if (channel === 'whatsapp' && (await moveChatStatus(deps.db, providerMessageId, update))) {
+    return true
+  }
   if (await moveStatus(deps.db, channel, providerMessageId, update)) return true
+  if (channel === 'whatsapp' && (await chatMessageKnown(deps.db, providerMessageId))) return false
   const [known] = await deps.db
     .select({ id: guestMessages.id })
     .from(guestMessages)
@@ -285,12 +292,23 @@ const metaSchema = z.object({
                       }),
                     )
                     .optional(),
+                  contacts: z
+                    .array(
+                      z.object({
+                        wa_id: z.string().optional(),
+                        profile: z.object({ name: z.string().optional() }).optional(),
+                      }),
+                    )
+                    .optional(),
                   messages: z
                     .array(
                       z.object({
+                        id: z.string().optional(),
                         from: z.string(),
+                        timestamp: z.string().optional(),
                         type: z.string().optional(),
                         text: z.object({ body: z.string() }).optional(),
+                        button: z.object({ text: z.string().optional() }).optional(),
                       }),
                     )
                     .optional(),
@@ -346,10 +364,39 @@ export function whatsappWebhook(deps: MessageDeps) {
           if (!numberId || !isStop(message.text?.body ?? '')) continue
           await stopOnWhatsApp(deps, numberId, message.from)
         }
+        if (numberId && value.messages?.length) await toInbox(deps, numberId, value)
       }
     }
     return c.json({ ok: true })
   }
+}
+
+type MetaValue = z.infer<typeof metaSchema>['entry'][number]['changes'][number]['value']
+
+// The guests' messages into the hotel's inbox; a number no hotel has is ignored (200 to Meta).
+async function toInbox(deps: MessageDeps, numberId: string, value: MetaValue) {
+  const hotel = await hotelForNumber(deps.db, numberId)
+  if (!hotel) return
+  const names = new Map(
+    (value.contacts ?? []).map((c) => [c.wa_id ?? '', c.profile?.name ?? undefined]),
+  )
+  const messages: InboundMessage[] = (value.messages ?? []).flatMap((m) =>
+    m.id
+      ? [
+          {
+            id: m.id,
+            from: m.from,
+            timestamp: m.timestamp,
+            type: m.type,
+            text: m.text?.body ?? m.button?.text,
+            name: names.get(m.from),
+          },
+        ]
+      : [],
+  )
+  await ingestMessages(deps.db, hotel, messages, {
+    allFeatures: deps.messages.allFeatures ?? false,
+  })
 }
 
 // The hotel's number names the group; its guests with this phone stop getting review requests.

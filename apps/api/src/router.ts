@@ -70,6 +70,12 @@ import { dataImportTemplate } from './imports/data/template.ts'
 import { dataUndoPlan, undoDataImport } from './imports/data/undo.ts'
 import { getImport, importErrors, listImports } from './imports/read.ts'
 import { undoImport } from './imports/undo.ts'
+import { deleteConversation } from './inbox/delete.ts'
+import { sendDemoMessage } from './inbox/demo.ts'
+import * as inboxHandling from './inbox/handling.ts'
+import { listConversations, unreadCount } from './inbox/list.ts'
+import * as quickReplies from './inbox/quick-replies.ts'
+import * as inboxSend from './inbox/send.ts'
 import {
   contactedLostItem,
   disposeLostItem,
@@ -1221,6 +1227,57 @@ export const router = base.router({
         context.access,
         input,
       ),
+    ),
+  },
+  inbox: {
+    list: inOrganization.inbox.list.handler(({ context, input }) =>
+      listConversations(messaging(context), context.access, input),
+    ),
+    unread: inOrganization.inbox.unread.handler(({ context, input }) =>
+      unreadCount(context.db, context.access, input),
+    ),
+    open: inOrganization.inbox.open.handler(({ context, input }) =>
+      inboxHandling.openConversation(messaging(context), context.access, input),
+    ),
+    // A person sends at most 30 replies a minute: a stuck key or a script can't flood a guest.
+    send: inOrganization.inbox.send.handler(({ context, input }) => {
+      context.limiter.take(`inbox-send:${context.access.memberId}`, 30, 60)
+      return inboxSend.sendText(messaging(context), context.access, input)
+    }),
+    sendFollowUp: inOrganization.inbox.sendFollowUp.handler(({ context, input }) => {
+      context.limiter.take(`inbox-send:${context.access.memberId}`, 30, 60)
+      return inboxSend.sendFollowUp(messaging(context), context.access, input)
+    }),
+    retry: inOrganization.inbox.retry.handler(({ context, input }) => {
+      context.limiter.take(`inbox-send:${context.access.memberId}`, 30, 60)
+      return inboxSend.retryMessage(messaging(context), context.access, input)
+    }),
+    takeOver: inOrganization.inbox.takeOver.handler(({ context, input }) =>
+      inboxHandling.takeOver(messaging(context), context.access, input),
+    ),
+    handBack: inOrganization.inbox.handBack.handler(({ context, input }) =>
+      inboxHandling.handBack(messaging(context), context.access, input),
+    ),
+    assign: inOrganization.inbox.assign.handler(({ context, input }) =>
+      inboxHandling.assignConversation(messaging(context), context.access, input),
+    ),
+    assignees: inOrganization.inbox.assignees.handler(({ context, input }) =>
+      inboxHandling.listAssignees(messaging(context), context.access, input),
+    ),
+    delete: inOrganization.inbox.delete.handler(({ context, input }) =>
+      deleteConversation(messaging(context), context.access, input),
+    ),
+    quickReplies: inOrganization.inbox.quickReplies.handler(({ context, input }) =>
+      quickReplies.listQuickReplies(messaging(context), context.access, input),
+    ),
+    saveQuickReply: inOrganization.inbox.saveQuickReply.handler(({ context, input }) =>
+      quickReplies.saveQuickReply(messaging(context), context.access, input),
+    ),
+    deleteQuickReply: inOrganization.inbox.deleteQuickReply.handler(({ context, input }) =>
+      quickReplies.deleteQuickReply(messaging(context), context.access, input),
+    ),
+    demoMessage: inOrganization.inbox.demoMessage.handler(({ context, input }) =>
+      sendDemoMessage(messaging(context), context.access, input),
     ),
   },
   groups: {

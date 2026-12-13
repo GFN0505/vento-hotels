@@ -19,6 +19,7 @@ import { groupsContract } from './groups.ts'
 import { guestMessagesContract } from './guest-messages.ts'
 import { homeContract } from './home.ts'
 import { housekeepingContract } from './housekeeping.ts'
+import { inboxContract } from './inbox.ts'
 import { kitchenContract } from './kitchen.ts'
 import { lostItemsContract } from './lost-and-found.ts'
 import { matchingContract } from './matching.ts'
@@ -73,6 +74,7 @@ export const contract = {
   ...nightAuditContract,
   ...groupsContract,
   ...guestMessagesContract,
+  ...inboxContract,
   ...channelsContract,
   ...reportsContract,
   ...ownerReportContract,

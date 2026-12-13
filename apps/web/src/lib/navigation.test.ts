@@ -48,6 +48,7 @@ describe('navigation', () => {
       'Reports',
       'Corporate accounts',
       'Guests & sales',
+      'Guest inbox',
       'Housekeeping',
       'Lost and found',
     ])

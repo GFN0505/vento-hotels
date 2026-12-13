@@ -1,0 +1,54 @@
+// New reservation from a chat (spec: "New reservation from a chat"): the booking goes through the
+// booking service as any desk booking, with source WhatsApp and the conversation's id. In the same
+// transaction the chat gets a system line "Booked VI-2612-0041" linking to it, and a chat with no
+// profile is linked to the booking's guest (a new guest made in the sheet included).
+import { ORPCError } from '@orpc/server'
+import { eq } from 'drizzle-orm'
+import { conversationMessages, conversations } from '../db/schema/inbox.ts'
+import type { Tx } from '../reservations/context.ts'
+import { type Access, requirePermission } from '../tenancy/access.ts'
+import { ANSWER_ONLY, chatNotFound, conversationOf } from './context.ts'
+
+export async function linkBookingToChat(
+  tx: Tx,
+  access: Access,
+  booking: {
+    conversationId: string
+    propertyId: string
+    source: string
+    reservationId: string
+    number: string
+    guestId: string
+  },
+): Promise<void> {
+  if (!access.features.includes('booking_engine')) throw chatNotFound()
+  // Booking from a chat is answering it: the reservation permission alone isn't enough.
+  requirePermission(access, 'inbox.answer', ANSWER_ONLY)
+  if (booking.source !== 'whatsapp') {
+    throw new ORPCError('BAD_REQUEST', {
+      message: 'A booking from a WhatsApp chat has the source WhatsApp.',
+      data: { field: 'source' },
+    })
+  }
+  const row = await conversationOf(tx, access, booking.conversationId, { lock: true })
+  // A chat at another hotel isn't this booking's.
+  if (row.propertyId !== booking.propertyId) throw chatNotFound()
+  if (!row.guestId) {
+    await tx
+      .update(conversations)
+      .set({ guestId: booking.guestId, updatedAt: new Date() })
+      .where(eq(conversations.id, row.id))
+  }
+  await tx.insert(conversationMessages).values({
+    organizationId: row.organizationId,
+    propertyId: row.propertyId,
+    conversationId: row.id,
+    direction: 'system',
+    kind: 'system',
+    body: `Booked ${booking.number}`,
+    status: 'received',
+    sentByMemberId: access.memberId || null,
+    sentByName: access.userName,
+    reservationId: booking.reservationId,
+  })
+}

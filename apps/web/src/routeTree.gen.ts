@@ -25,6 +25,7 @@ import { Route as AppCorporateRouteImport } from './routes/_app/corporate'
 import { Route as AppFrontDeskRouteImport } from './routes/_app/front-desk'
 import { Route as AppGuestsRouteImport } from './routes/_app/guests'
 import { Route as AppHousekeepingRouteImport } from './routes/_app/housekeeping'
+import { Route as AppInboxRouteImport } from './routes/_app/inbox'
 import { Route as AppInspectionsRouteImport } from './routes/_app/inspections'
 import { Route as AppLeakageRouteImport } from './routes/_app/leakage'
 import { Route as AppLostAndFoundRouteImport } from './routes/_app/lost-and-found'
@@ -161,6 +162,11 @@ const AppGuestsRoute = AppGuestsRouteImport.update({
 const AppHousekeepingRoute = AppHousekeepingRouteImport.update({
   id: '/housekeeping',
   path: '/housekeeping',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppInboxRoute = AppInboxRouteImport.update({
+  id: '/inbox',
+  path: '/inbox',
   getParentRoute: () => AppRoute,
 } as any)
 const AppInspectionsRoute = AppInspectionsRouteImport.update({
@@ -472,6 +478,7 @@ export interface FileRoutesByFullPath {
   '/front-desk': typeof AppFrontDeskRoute
   '/guests': typeof AppGuestsRouteWithChildren
   '/housekeeping': typeof AppHousekeepingRoute
+  '/inbox': typeof AppInboxRoute
   '/inspections': typeof AppInspectionsRoute
   '/leakage': typeof AppLeakageRoute
   '/lost-and-found': typeof AppLostAndFoundRoute
@@ -543,6 +550,7 @@ export interface FileRoutesByTo {
   '/approvals': typeof AppApprovalsRoute
   '/front-desk': typeof AppFrontDeskRoute
   '/housekeeping': typeof AppHousekeepingRoute
+  '/inbox': typeof AppInboxRoute
   '/inspections': typeof AppInspectionsRoute
   '/leakage': typeof AppLeakageRoute
   '/lost-and-found': typeof AppLostAndFoundRoute
@@ -614,6 +622,7 @@ export interface FileRoutesById {
   '/_app/front-desk': typeof AppFrontDeskRoute
   '/_app/guests': typeof AppGuestsRouteWithChildren
   '/_app/housekeeping': typeof AppHousekeepingRoute
+  '/_app/inbox': typeof AppInboxRoute
   '/_app/inspections': typeof AppInspectionsRoute
   '/_app/leakage': typeof AppLeakageRoute
   '/_app/lost-and-found': typeof AppLostAndFoundRoute
@@ -692,6 +701,7 @@ export interface FileRouteTypes {
     | '/front-desk'
     | '/guests'
     | '/housekeeping'
+    | '/inbox'
     | '/inspections'
     | '/leakage'
     | '/lost-and-found'
@@ -763,6 +773,7 @@ export interface FileRouteTypes {
     | '/approvals'
     | '/front-desk'
     | '/housekeeping'
+    | '/inbox'
     | '/inspections'
     | '/leakage'
     | '/lost-and-found'
@@ -833,6 +844,7 @@ export interface FileRouteTypes {
     | '/_app/front-desk'
     | '/_app/guests'
     | '/_app/housekeeping'
+    | '/_app/inbox'
     | '/_app/inspections'
     | '/_app/leakage'
     | '/_app/lost-and-found'
@@ -1018,6 +1030,13 @@ declare module '@tanstack/react-router' {
       path: '/housekeeping'
       fullPath: '/housekeeping'
       preLoaderRoute: typeof AppHousekeepingRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/inbox': {
+      id: '/_app/inbox'
+      path: '/inbox'
+      fullPath: '/inbox'
+      preLoaderRoute: typeof AppInboxRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/inspections': {
@@ -1599,6 +1618,7 @@ interface AppRouteChildren {
   AppFrontDeskRoute: typeof AppFrontDeskRoute
   AppGuestsRoute: typeof AppGuestsRouteWithChildren
   AppHousekeepingRoute: typeof AppHousekeepingRoute
+  AppInboxRoute: typeof AppInboxRoute
   AppInspectionsRoute: typeof AppInspectionsRoute
   AppLeakageRoute: typeof AppLeakageRoute
   AppLostAndFoundRoute: typeof AppLostAndFoundRoute
@@ -1630,6 +1650,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppFrontDeskRoute: AppFrontDeskRoute,
   AppGuestsRoute: AppGuestsRouteWithChildren,
   AppHousekeepingRoute: AppHousekeepingRoute,
+  AppInboxRoute: AppInboxRoute,
   AppInspectionsRoute: AppInspectionsRoute,
   AppLeakageRoute: AppLeakageRoute,
   AppLostAndFoundRoute: AppLostAndFoundRoute,

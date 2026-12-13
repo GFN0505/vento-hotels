@@ -9,6 +9,7 @@ import { ORPCError } from '@orpc/server'
 import {
   DEFAULT_SMS_SENDER,
   DEFAULT_TEMPLATES,
+  FOLLOW_UP_TEMPLATE,
   formatPhone,
   GUEST_MESSAGE_KIND_LABELS,
   GUEST_MESSAGE_KINDS,
@@ -34,6 +35,7 @@ import { bookingSites } from '../db/schema/booking-site.ts'
 import { auditEvents } from '../db/schema/governance.ts'
 import { guestMessageSettings, guestMessageTemplates } from '../db/schema/guest-messages.ts'
 import { properties } from '../db/schema/tenancy.ts'
+import { seedQuickReplies } from '../inbox/quick-replies.ts'
 import { sealSecret } from '../paystack/secrets.ts'
 import { ProviderRejected } from '../providers/messaging.ts'
 import type { Tx } from '../reservations/context.ts'
@@ -143,6 +145,11 @@ async function readSettings(
         displayPhone: settings?.whatsappDisplayPhone ?? null,
         checkedAt: settings?.whatsappCheckedAt?.toISOString() ?? null,
         problem: settings?.whatsappProblem ?? null,
+        followUp: {
+          name: settings?.whatsappFollowUpTemplate ?? FOLLOW_UP_TEMPLATE.name,
+          language: settings?.whatsappFollowUpLanguage ?? FOLLOW_UP_TEMPLATE.language,
+          status: settings?.whatsappFollowUpStatus ?? 'not_set_up',
+        },
       },
     },
     missing: missingOf(deps, settings, templates),
@@ -246,6 +253,8 @@ const channelFacts = (row: SettingsRow | null) => ({
   whatsappBusinessAccountId: row?.whatsappBusinessAccountId ?? null,
   // Whether a token is saved, and its last four: never the token.
   whatsappToken: row?.whatsappTokenLast4 ? `••••${row.whatsappTokenLast4}` : null,
+  whatsappFollowUpTemplate: row?.whatsappFollowUpTemplate ?? FOLLOW_UP_TEMPLATE.name,
+  whatsappFollowUpLanguage: row?.whatsappFollowUpLanguage ?? FOLLOW_UP_TEMPLATE.language,
 })
 
 async function lockSettings(tx: Tx, access: Access, propertyId: string) {
@@ -303,6 +312,13 @@ export async function saveChannels(
           .where(eq(guestMessageSettings.whatsappPhoneNumberId, ask.whatsappPhoneNumberId ?? ''))
       : []
     if (taken && taken.id !== row.id) throw numberTaken()
+    const followUp = {
+      whatsappFollowUpTemplate: ask.whatsappFollowUpTemplate ?? FOLLOW_UP_TEMPLATE.name,
+      whatsappFollowUpLanguage: ask.whatsappFollowUpLanguage ?? FOLLOW_UP_TEMPLATE.language,
+    }
+    const followUpChanged =
+      followUp.whatsappFollowUpTemplate !== row.whatsappFollowUpTemplate ||
+      followUp.whatsappFollowUpLanguage !== row.whatsappFollowUpLanguage
     const whatsappChanged =
       (ask.whatsappPhoneNumberId ?? null) !== row.whatsappPhoneNumberId ||
       (ask.whatsappBusinessAccountId ?? null) !== row.whatsappBusinessAccountId ||
@@ -341,6 +357,9 @@ export async function saveChannels(
         replyTo: ask.replyTo ?? null,
         reviewLink: ask.reviewLink ?? null,
         ...whatsapp,
+        ...followUp,
+        // A renamed template is unknown until the next check.
+        ...(followUpChanged ? { whatsappFollowUpStatus: 'not_set_up' as const } : {}),
         updatedAt: new Date(),
       })
       .where(eq(guestMessageSettings.id, row.id))
@@ -348,7 +367,11 @@ export async function saveChannels(
     if (!after) throw new Error('message settings not saved')
     if (!wantsWhatsApp && !row.whatsappDemo) await setTemplateStatuses(tx, access, hotel.id, null)
     await auditChannels(tx, access, hotel, row, after)
-    return { hotel, check: wantsWhatsApp && whatsappChanged }
+    const connected = row.whatsappStatus === 'connected' || row.whatsappDemo
+    return {
+      hotel,
+      check: (wantsWhatsApp && whatsappChanged) || (followUpChanged && connected),
+    }
   })
   // Meta is asked after the save commits: a slow answer never holds the row.
   if (check) await runCheck(deps, access, hotel.id)
@@ -419,10 +442,10 @@ async function runCheck(deps: MessageDeps, access: Access, propertyId: string) {
   }
   try {
     const { displayPhone } = await provider.check(credentials)
-    const statuses = await provider.templateStatuses(
-      credentials,
-      GUEST_MESSAGE_KINDS.map((kind) => WHATSAPP_TEMPLATES[kind].name),
-    )
+    const statuses = await provider.templateStatuses(credentials, [
+      ...GUEST_MESSAGE_KINDS.map((kind) => WHATSAPP_TEMPLATES[kind].name),
+      settings.whatsappFollowUpTemplate,
+    ])
     outcome = { status: 'connected', problem: null, displayPhone, statuses }
   } catch (error) {
     const problem =
@@ -439,10 +462,16 @@ async function runCheck(deps: MessageDeps, access: Access, propertyId: string) {
         whatsappProblem: outcome.problem,
         whatsappDisplayPhone: settings.whatsappDemo ? 'Demo WhatsApp' : outcome.displayPhone,
         whatsappCheckedAt: new Date(),
+        whatsappFollowUpStatus:
+          outcome.statuses?.[settings.whatsappFollowUpTemplate] ?? 'not_set_up',
         updatedAt: new Date(),
       })
       .where(eq(guestMessageSettings.id, settings.id))
     await setTemplateStatuses(tx, access, propertyId, outcome.statuses)
+    // Stage 4 brick 6: the guest inbox's default quick replies, when WhatsApp first connects.
+    if (outcome.status === 'connected' && settings.whatsappStatus !== 'connected') {
+      await seedQuickReplies(tx, access.organizationId, propertyId)
+    }
   })
 }
 

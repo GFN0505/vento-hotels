@@ -62,6 +62,7 @@ import { seedRooms } from './rooms.ts'
 import { seedSitePayments } from './site-payments.ts'
 import { seedTapeChart } from './tape-chart.ts'
 import { seedVoids } from './voids.ts'
+import { seedWhatsAppInbox } from './whatsapp-inbox.ts'
 
 // The demo hotels went live on Vento this many business days before the seed was loaded.
 export const LIVE_DAYS_AGO = 10
@@ -739,6 +740,20 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       access: await accessFor(tx, booking, who('tunde')),
     })
 
+    // Guest inbox: two WhatsApp chats at Victoria Island, quick replies and the follow-up
+    // template approved (stage-4-whatsapp-inbox.md).
+    const chiamaka = who('chiamaka')
+    const onInbox = await seedWhatsAppInbox(tx, {
+      organizationId,
+      vi: hotelIds.vi,
+      chiamaka: {
+        organizationId,
+        userId: chiamaka.userId,
+        memberId: chiamaka.memberId,
+        userName: chiamaka.name,
+      },
+    })
+
     return {
       status: 'seeded' as const,
       organizationId,
@@ -771,6 +786,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onMessages,
         ...onChannels,
         ...onOta,
+        ...onInbox,
       ],
       businessDate,
       files,

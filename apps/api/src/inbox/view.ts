@@ -1,0 +1,201 @@
+// What an open chat shows (spec: flow 2): the guest's profile if their number matched one (name,
+// past stays) or "New guest", who is handling it, the newest messages with their statuses, whether
+// free text is still allowed (24 hours after the guest's last message) and the hotel's follow-up
+// template. A handler who has lost the hotel reads as nobody.
+import {
+  type Conversation,
+  FOLLOW_UP_TEMPLATE,
+  INBOX_RULES,
+  maskEmail,
+  maskPhone,
+} from '@vento/shared'
+import { and, count, desc, eq, max, sql } from 'drizzle-orm'
+import type { Database } from '../db/client.ts'
+import { members, users } from '../db/schema/auth.ts'
+import { guestMessageSettings } from '../db/schema/guest-messages.ts'
+import { conversationMessages, conversations } from '../db/schema/inbox.ts'
+import { guests, reservations } from '../db/schema/reservations.ts'
+import { properties } from '../db/schema/tenancy.ts'
+import { type Access, can } from '../tenancy/access.ts'
+import { type ConversationRowDb, canSetUpInbox, conversationOf } from './context.ts'
+
+type Reader = Pick<Database, 'select'>
+
+// The handler, if they still work at the conversation's hotel (members of the same group only).
+export const handlerValid = sql<boolean>`exists (
+  select 1 from members m
+  where m.id = ${conversations.handlerMemberId}
+    and m.organization_id = ${conversations.organizationId}
+    and (m.all_properties or m.role in ('owner', 'group_admin')
+      or exists (select 1 from member_properties mp
+        where mp.member_id = m.id and mp.property_id = ${conversations.propertyId})))`
+
+export const handlerName = sql<string | null>`case when ${handlerValid} then (
+  select u.name from members m join users u on u.id = m.user_id
+  where m.id = ${conversations.handlerMemberId}) end`
+
+export const windowOpen = (lastInboundAt: Date | null, now: Date) =>
+  lastInboundAt !== null &&
+  now.getTime() - lastInboundAt.getTime() < INBOX_RULES.windowHours * 60 * 60 * 1000
+
+export const guestDisplayName = (row: {
+  firstName: string | null
+  lastName: string | null
+  whatsappName: string | null
+  guestPhone: string
+}) =>
+  row.firstName && row.lastName
+    ? `${row.firstName} ${row.lastName}`
+    : row.whatsappName || maskPhone(row.guestPhone)
+
+async function profileOf(db: Reader, organizationId: string, guestId: string | null) {
+  if (!guestId) return null
+  const [guest] = await db
+    .select({
+      id: guests.id,
+      title: guests.title,
+      firstName: guests.firstName,
+      lastName: guests.lastName,
+      phone: guests.phone,
+      email: guests.email,
+      nationality: guests.nationality,
+    })
+    .from(guests)
+    .where(and(eq(guests.organizationId, organizationId), eq(guests.id, guestId)))
+  if (!guest) return null
+  const [past] = await db
+    .select({ stays: count(), lastStay: max(reservations.departure) })
+    .from(reservations)
+    .where(
+      and(
+        eq(reservations.organizationId, organizationId),
+        eq(reservations.guestId, guest.id),
+        eq(reservations.status, 'checked_out'),
+      ),
+    )
+  return {
+    id: guest.id,
+    title: guest.title,
+    firstName: guest.firstName,
+    lastName: guest.lastName,
+    maskedPhone: guest.phone ? maskPhone(guest.phone) : null,
+    maskedEmail: guest.email ? maskEmail(guest.email) : null,
+    nationality: guest.nationality,
+    stays: past?.stays ?? 0,
+    lastStay: past?.lastStay ?? null,
+  }
+}
+
+async function messagesOf(db: Reader, conversationId: string) {
+  const rows = await db
+    .select({
+      id: conversationMessages.id,
+      direction: conversationMessages.direction,
+      kind: conversationMessages.kind,
+      body: conversationMessages.body,
+      status: conversationMessages.status,
+      reason: conversationMessages.reason,
+      at: conversationMessages.at,
+      by: conversationMessages.sentByName,
+      reservationId: conversationMessages.reservationId,
+      reservationNumber: reservations.number,
+    })
+    .from(conversationMessages)
+    .leftJoin(reservations, eq(reservations.id, conversationMessages.reservationId))
+    .where(eq(conversationMessages.conversationId, conversationId))
+    .orderBy(desc(conversationMessages.at), desc(conversationMessages.id))
+    .limit(INBOX_RULES.messagesShown)
+  const [total] = await db
+    .select({ n: count() })
+    .from(conversationMessages)
+    .where(eq(conversationMessages.conversationId, conversationId))
+  return {
+    earlier: Math.max(0, (total?.n ?? 0) - rows.length),
+    messages: rows.reverse().map((m) => ({
+      id: m.id,
+      direction: m.direction,
+      kind: m.kind,
+      text: m.body,
+      status: m.status,
+      reason: m.reason,
+      at: m.at.toISOString(),
+      by: m.by,
+      reservation:
+        m.reservationId && m.reservationNumber
+          ? { id: m.reservationId, number: m.reservationNumber }
+          : null,
+    })),
+  }
+}
+
+export async function conversationView(
+  db: Reader,
+  access: Access,
+  conversationId: string,
+  now = new Date(),
+): Promise<Conversation> {
+  const row: ConversationRowDb = await conversationOf(db, access, conversationId)
+  const [extra] = await db
+    .select({
+      hotelName: properties.name,
+      handlerName,
+      followUpName: guestMessageSettings.whatsappFollowUpTemplate,
+      followUpStatus: guestMessageSettings.whatsappFollowUpStatus,
+      whatsappStatus: guestMessageSettings.whatsappStatus,
+    })
+    .from(conversations)
+    .innerJoin(properties, eq(properties.id, conversations.propertyId))
+    .leftJoin(guestMessageSettings, eq(guestMessageSettings.propertyId, conversations.propertyId))
+    .where(eq(conversations.id, row.id))
+  const [guest, { messages, earlier }] = await Promise.all([
+    profileOf(db, access.organizationId, row.guestId),
+    messagesOf(db, row.id),
+  ])
+  const open = windowOpen(row.lastInboundAt, now)
+  return {
+    id: row.id,
+    propertyId: row.propertyId,
+    hotelName: extra?.hotelName ?? '',
+    phone: row.guestPhone,
+    whatsappName: row.whatsappName,
+    guestName: guestDisplayName({
+      firstName: guest?.firstName ?? null,
+      lastName: guest?.lastName ?? null,
+      whatsappName: row.whatsappName,
+      guestPhone: row.guestPhone,
+    }),
+    guest,
+    handler:
+      row.handlerMemberId && extra?.handlerName
+        ? { memberId: row.handlerMemberId, name: extra.handlerName }
+        : null,
+    window: {
+      open,
+      closesAt: row.lastInboundAt
+        ? new Date(
+            row.lastInboundAt.getTime() + INBOX_RULES.windowHours * 60 * 60 * 1000,
+          ).toISOString()
+        : null,
+    },
+    followUp: {
+      name: extra?.followUpName ?? FOLLOW_UP_TEMPLATE.name,
+      status: extra?.followUpStatus ?? 'not_set_up',
+    },
+    connected: extra?.whatsappStatus === 'connected',
+    messages,
+    earlier,
+    canDelete: canSetUpInbox(access),
+    canBook: can(access, 'reservation.manage') && access.features.includes('front_desk'),
+  }
+}
+
+// The handler's display name for audit events ("Tunde Bello").
+export async function memberName(db: Reader, memberId: string | null): Promise<string | null> {
+  if (!memberId) return null
+  const [row] = await db
+    .select({ name: users.name })
+    .from(users)
+    .innerJoin(members, eq(members.userId, users.id))
+    .where(eq(members.id, memberId))
+  return row?.name ?? null
+}

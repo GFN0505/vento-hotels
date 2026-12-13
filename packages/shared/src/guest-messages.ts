@@ -304,23 +304,48 @@ export const DEFAULT_SMS_SENDER = 'Vento'
 export const saveGuestMessageChannelsSchema = z.object({
   propertyId: idSchema,
   replyTo: emailField.optional(),
-  reviewLink: optionalText(500).pipe(
-    z.url({ protocol: /^https$/, message: 'Paste the full link, starting https://' }).optional(),
-  ),
+  reviewLink: optionalText(500)
+    .pipe(
+      z.url({ protocol: /^https$/, message: 'Paste the full link, starting https://' }).optional(),
+    )
+    // The service parses again what oRPC already parsed: a blank field is undefined by then.
+    .optional(),
   // Blank number id: WhatsApp off. A blank token keeps the one saved.
-  whatsappPhoneNumberId: optionalText(30).pipe(
-    z
-      .string()
-      .regex(/^\d{5,30}$/, 'Digits only, from WhatsApp Manager')
-      .optional(),
-  ),
-  whatsappBusinessAccountId: optionalText(30).pipe(
-    z
-      .string()
-      .regex(/^\d{5,30}$/, 'Digits only, from WhatsApp Manager')
-      .optional(),
-  ),
-  whatsappToken: optionalText(1000),
+  whatsappPhoneNumberId: optionalText(30)
+    .pipe(
+      z
+        .string()
+        .regex(/^\d{5,30}$/, 'Digits only, from WhatsApp Manager')
+        .optional(),
+    )
+    .optional(),
+  whatsappBusinessAccountId: optionalText(30)
+    .pipe(
+      z
+        .string()
+        .regex(/^\d{5,30}$/, 'Digits only, from WhatsApp Manager')
+        .optional(),
+    )
+    .optional(),
+  whatsappToken: optionalText(1000).optional(),
+  // Stage 4 brick 6: the guest inbox's follow-up template as named in WhatsApp Manager, and its
+  // language code. Blank keeps the default (vento_follow_up, en).
+  whatsappFollowUpTemplate: optionalText(512)
+    .pipe(
+      z
+        .string()
+        .regex(/^[a-z0-9_]+$/, 'Lower-case letters, digits and _ only, as in WhatsApp Manager')
+        .optional(),
+    )
+    .optional(),
+  whatsappFollowUpLanguage: optionalText(10)
+    .pipe(
+      z
+        .string()
+        .regex(/^[a-z]{2,3}(_[A-Z]{2})?$/, 'A language code such as en or en_GB')
+        .optional(),
+    )
+    .optional(),
 })
 export type SaveGuestMessageChannelsInput =
   | z.input<typeof saveGuestMessageChannelsSchema>
@@ -372,6 +397,12 @@ export const guestMessageSettingsSchema = z.object({
       displayPhone: z.string().nullable(),
       checkedAt: z.string().nullable(),
       problem: z.string().nullable(),
+      // The guest inbox's follow-up template (Stage 4 brick 6) and its status in Meta.
+      followUp: z.object({
+        name: z.string(),
+        language: z.string(),
+        status: z.enum(WHATSAPP_TEMPLATE_STATUSES),
+      }),
     }),
   }),
   // What isn't set up yet, in words ("WhatsApp isn't connected: messages go by SMS and email.").

@@ -173,6 +173,15 @@ apps/
                              (settings.ts), the log and Send again (log.ts), delivery webhooks
                              (webhooks.ts), STOP and the email's opt-out link (opt-out.ts,
                              opt-out-http.ts)
+      inbox/                 guest inbox (Stage 4 brick 6): WhatsApp messages from the webhook stored
+                             once per hotel and Meta id, the conversation per hotel and number, the
+                             profile link (ingest.ts); delivery statuses (statuses.ts); the list,
+                             counts and unread badge (list.ts); the open chat (view.ts); replies with
+                             the composer's key and the 24-hour window, the follow-up template and
+                             Try again (send.ts); take over, hand back, assign (handling.ts); quick
+                             replies (quick-replies.ts); Delete chat (keeping only the guest's message ids, deleted_chat_messages) and the 12-month clean-up
+                             (delete.ts); the booking's link to its chat (link.ts); Send a demo
+                             message (demo.ts)
       channels/              channel manager (Stage 4 brick 4): ARI changes written inside the
                              changing transaction, only for a connected hotel, with a NOTIFY on commit
                              (changes.ts); what a push sends, read after commit from the inventory rows
@@ -372,6 +381,10 @@ apps/
                              Incoming and Sync log tabs, Full resync, Disconnect, the webhook address and
                              Send a demo booking), connect-card.tsx, mapping-card.tsx, incoming.tsx,
                              sync-log.tsx, and status-line.tsx on the Rate calendar
+      components/inbox/      Guest inbox (/inbox, Stage 4 brick 6): inbox-page.tsx, conversation-list.tsx,
+                             chat-panel.tsx, chat-actions.tsx, chat-messages.tsx, chat-composer.tsx,
+                             quick-replies.tsx and quick-replies-sheet.tsx, assign-dialog.tsx and
+                             chat-booking.tsx (the New reservation sheet with the chat's guest)
       components/guest-messages/ Guests › Messages: templates-page.tsx, template-card.tsx,
                              channels-card.tsx, send-test-dialog.tsx (/guests/messages/templates), the
                              log (log-page.tsx, log-table.tsx at /guests/messages) and the reservation
