@@ -41,6 +41,10 @@ export const BACKGROUND_PROCEDURES: ReadonlySet<string> = new Set([
   'workOrders.board',
   // Room checks due refresh every minute on My rooms and Room checks (Stage 2 brick 8).
   'roomChecks.due',
+  // The guest inbox's list refreshes every 15 seconds while open, and the nav badge with it
+  // (Stage 4 brick 6).
+  'inbox.list',
+  'inbox.unread',
 ])
 
 export async function guardDeviceSession(

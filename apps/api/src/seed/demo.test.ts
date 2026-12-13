@@ -1748,6 +1748,30 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       { guest: 'Ngozi Eze', status: 'paid', reservation: 'confirmed', paid: true },
     ])
   })
+  it("opens Chiamaka's guest inbox on Ada Okafor's unread chat and Mr Mensah's she handles (stage-4-whatsapp-inbox.md)", async () => {
+    const orgId = await orgIdOf()
+    await switchFeature(t.db, orgId, { feature: 'booking_engine', to: 'on', reason: 'Seed test' })
+    const cookie = await signInAs(`chiamaka@${options.emailDomain}`)
+    const list = await t.rpc<{
+      items: {
+        guestName: string
+        unread: number
+        linked: boolean
+        handler: { name: string } | null
+      }[]
+      counts: { unread: number; mine: number; unassigned: number }
+    }>(cookie, 'inbox/list', {})
+    expect(list.status).toBe(200)
+    expect(list.data.items).toMatchObject([
+      { guestName: 'Ada Okafor', unread: 1, linked: false, handler: null },
+      { guestName: 'Daniel Mensah', unread: 0, linked: true, handler: { name: 'Chiamaka Eze' } },
+    ])
+    expect(list.data.counts).toEqual({ unread: 1, mine: 1, unassigned: 1 })
+    const replies = await t.db.execute<{ n: string }>(sql`
+      select count(*)::text as n from quick_replies where organization_id = ${orgId}`)
+    expect(Number(replies.rows[0]?.n)).toBe(5)
+  })
+
   it("logs Mr Mensah's pre-arrival, Ada Okafor's confirmation and Ngozi Eze's failed SMS (stage-4-guest-messages.md)", async () => {
     const orgId = await orgIdOf()
     const templates = await t.db.execute<{ n: string }>(sql`

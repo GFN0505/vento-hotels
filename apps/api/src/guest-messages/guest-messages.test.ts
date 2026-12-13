@@ -484,6 +484,11 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
       await scheduleDue(t.db, new Date('2026-12-11T09:00:00Z'))
       expect((await rowsOf(booked.id)).filter((r) => r.kind === 'review_request')).toHaveLength(0)
       await scheduleDue(t.db, new Date('2026-12-11T10:30:00Z'))
+      // Queued "now" by the wall clock: due at the test's clock instead, whatever today is.
+      await t.db
+        .update(guestMessages)
+        .set({ sendAfter: new Date('2026-12-11T10:30:00Z') })
+        .where(eq(guestMessages.reservationId, booked.id))
       await sendDue(deps, new Date('2026-12-11T10:31:00Z'))
       const [review] = (await rowsOf(booked.id)).filter((r) => r.kind === 'review_request')
       expect(review).toMatchObject({ channel: 'whatsapp', status: 'sent' })

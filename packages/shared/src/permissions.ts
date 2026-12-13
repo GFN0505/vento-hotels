@@ -135,6 +135,9 @@ export const PERMISSIONS = {
   // link, connect WhatsApp. Personal sign-in. The message log and Send again come with reading
   // reservations at the hotel.
   'guest_messages.setup': { label: 'Set up guest messages' },
+  // Stage 4 brick 6: read and answer the hotel's WhatsApp chats, take one over, hand it back or
+  // assign it. Quick replies and Delete chat come with guest_messages.setup.
+  'inbox.answer': { label: 'Answer guest chats' },
   // Back office and owner
   'fx.enter': { label: 'Enter FX rates' },
   'payroll.approve': { label: 'Approve payroll run' },
@@ -230,7 +233,7 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
   },
   {
     label: 'Guests & sales',
-    permissions: ['guest_messages.setup'],
+    permissions: ['guest_messages.setup', 'inbox.answer'],
   },
   {
     label: 'Back office',
@@ -370,9 +373,12 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'leakage.view': yes,
     'exception.review': yes,
     'guest_messages.setup': yes,
+    'inbox.answer': yes,
   },
   revenue_manager: {
     'reservation.manage': yes,
+    // Reservations are taken by the revenue manager's team (Stage 4 brick 6).
+    'inbox.answer': yes,
     'stay.rate_override': upTo('25'),
     'penalty.waive': yes,
     'room.move': yes,
@@ -400,6 +406,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'work_order.report': yes,
     'lost_found.log': yes,
     'lost_found.manage': yes,
+    'inbox.answer': yes,
   },
   finance: {
     'finance.setup': yes,
@@ -466,7 +473,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
   },
   // Their own modules' permissions arrive with those modules.
   // Corporate accounts and their rates (brick 12); their own module's other rows arrive in Stage 4.
-  sales: { 'corporate.manage': yes },
+  sales: { 'corporate.manage': yes, 'inbox.answer': yes },
   // Their own modules' other permissions arrive with Stage 2.
   housekeeping_supervisor: {
     'room.status': yes,

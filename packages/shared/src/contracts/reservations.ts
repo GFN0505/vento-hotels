@@ -292,6 +292,9 @@ export const createReservationSchema = z.object({
   guest: guestChoiceSchema,
   source: deskSourceSchema,
   notes: z.string().trim().max(NOTES_MAX, 'Use 500 characters or fewer').optional(),
+  // Booked from a guest inbox chat (Stage 4 brick 6): source WhatsApp; the chat gets a "Booked"
+  // line and, if it had no profile, the booking's guest.
+  conversationId: idSchema.optional(),
   // The corporate account the booking is for (brick 12): its plans, guarantee Company when it has
   // credit, and each stay's routing from its Pays for.
   ...corporate,

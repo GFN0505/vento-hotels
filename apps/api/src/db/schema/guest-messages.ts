@@ -106,6 +106,11 @@ export const guestMessageSettings = pgTable(
     whatsappDisplayPhone: text(),
     whatsappCheckedAt: timestamptz(),
     whatsappProblem: text(),
+    // Stage 4 brick 6: the guest inbox's follow-up template, sent outside the 24-hour window, and
+    // its status in Meta as last checked.
+    whatsappFollowUpTemplate: text().notNull().default('vento_follow_up'),
+    whatsappFollowUpLanguage: text().notNull().default('en'),
+    whatsappFollowUpStatus: whatsappTemplateStatusEnum().notNull().default('not_set_up'),
     ...timestamps,
   },
   (t) => [

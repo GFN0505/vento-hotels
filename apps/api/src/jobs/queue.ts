@@ -21,6 +21,7 @@ import { redactOld, scheduleDue } from '../guest-messages/schedule.ts'
 import { sendDue } from '../guest-messages/send.ts'
 import { purgePendingIdDocuments } from '../guests/registration/documents.ts'
 import { purgeImportFiles } from '../imports/read.ts'
+import { deleteOldConversations } from '../inbox/delete.ts'
 import { followCalendar } from '../night-audit/follow-calendar.ts'
 import { runNightAudit } from '../night-audit/job.ts'
 import { reportError } from '../observability/errors.ts'
@@ -69,6 +70,8 @@ export const JOB_DATA = {
   'channels.ingest': z.object({ propertyId: z.uuid() }),
   'channels.tick': z.object({}),
   'channels.purge': z.object({}),
+  // Stage 4 brick 6: guest inbox chats past 12 months since their last message, deleted (NDPA).
+  'inbox.retention': z.object({}),
 } as const
 
 export type JobName = keyof typeof JOB_DATA
@@ -159,6 +162,12 @@ const QUEUES: Record<JobName, Parameters<PgBoss['createQueue']>[1]> = {
     expireInSeconds: 15 * 60,
     deleteAfterSeconds: 7 * 24 * 60 * 60,
   },
+  'inbox.retention': {
+    retryLimit: 3,
+    retryDelay: 300,
+    expireInSeconds: 15 * 60,
+    deleteAfterSeconds: 7 * 24 * 60 * 60,
+  },
 }
 
 const HEARTBEAT_EVERY = '* * * * *'
@@ -184,6 +193,8 @@ const GUEST_MESSAGES_PURGE_AT = '45 3 * * *'
 // Stage 4 brick 4: the backstop for pushes every minute; the sync log trimmed at 04:00 UTC.
 const CHANNELS_TICK_EVERY = '* * * * *'
 const CHANNELS_PURGE_AT = '0 4 * * *'
+// Stage 4 brick 6: 02:00 UTC is 03:00 in Lagos.
+const INBOX_RETENTION_AT = '0 2 * * *'
 
 export type Jobs = {
   queue: JobQueue
@@ -345,6 +356,10 @@ export async function startJobs(options: {
       if (redacted) logger.info({ redacted }, 'Old guest message texts deleted')
     })
     await boss.schedule('guest_messages.purge', GUEST_MESSAGES_PURGE_AT)
+    await boss.work('inbox.retention', async () => {
+      await deleteOldConversations(db)
+    })
+    await boss.schedule('inbox.retention', INBOX_RETENTION_AT)
   }
   let listener: { stop: () => Promise<void> } | undefined
   if (db && options.channels) {
