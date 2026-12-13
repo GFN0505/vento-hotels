@@ -442,6 +442,20 @@
       "when": 1797164477665,
       "tag": "0062_deleted_chat_messages",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1797165723768,
+      "tag": "0063_instagram_inbox",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1797167793538,
+      "tag": "0064_connected_channel_claims",
+      "breakpoints": true
     }
   ]
 }

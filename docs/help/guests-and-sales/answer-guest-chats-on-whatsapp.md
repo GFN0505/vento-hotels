@@ -20,7 +20,7 @@ WhatsApp only lets a hotel send free text within 24 hours of the guest's last me
 ## Hand back or assign
 - **Hand back** puts the chat back to **Unassigned** for the next person.
 - **Assign** gives it to a colleague who answers chats at your hotel.
-- Use the filters **All**, **Unread**, **Mine** and **Unassigned**, and search by the guest's name or the last 4 digits of their number.
+- Use the filters **All**, **Unread**, **Mine** and **Unassigned**, **Channel** (All, WhatsApp, Instagram), and search by the guest's name or the last 4 digits of their number.
 
 ## If a reply fails
 A reply WhatsApp refuses shows **Failed** with the reason and **Try again**. Clicking Send twice never sends twice.
@@ -33,6 +33,7 @@ A reply WhatsApp refuses shows **Failed** with the reason and **Try again**. Cli
 Chats need a connection. Offline, the chats that loaded stay on screen and the reply box says "You're offline. Reconnect to send." Nothing is queued: a reply sent hours late would confuse the guest.
 
 ## Related
+- [Answer guest chats on Instagram](answer-guest-chats-on-instagram.md)
 - [Take a phone booking](../reservations/take-a-phone-booking.md)
 - [Change or cancel a booking](../reservations/change-or-cancel-a-booking.md)
 - [When the internet or power drops](../getting-started/when-the-internet-drops.md)

@@ -1,12 +1,14 @@
-// "Send a demo message" (spec: "Demo"): on local and test servers only, for a hotel on Demo WhatsApp,
-// a made-up guest's message goes through the same ingest as Meta's webhook, so the inbox, the
-// unread badge and a booking from the chat can be tried without a phone.
+// "Send a demo message" (spec: "Demo"): on local and test servers only, for a hotel on Demo WhatsApp
+// or (brick 7) Demo Instagram, a made-up guest's message goes through the same ingest as Meta's
+// webhook, so the inbox, the unread badge and a booking from the chat can be tried without a phone.
 import { ORPCError } from '@orpc/server'
-import { newId } from '@vento/shared'
+import { type DemoMessageInput, demoMessageSchema, newId } from '@vento/shared'
 import { hotelSettings } from '../guest-messages/facts.ts'
+import { DEMO_INSTAGRAM_GUESTS } from '../providers/instagram.ts'
 import { type Access, requireListableHotel } from '../tenancy/access.ts'
 import { type InboxDeps, requireInbox } from './context.ts'
 import { ingestMessages } from './ingest.ts'
+import { ingestInstagram } from './instagram.ts'
 
 // Made-up guests (never real people) and the questions Nigerian guests actually ask.
 const GUESTS = [
@@ -27,14 +29,39 @@ const pick = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.
 export async function sendDemoMessage(
   deps: InboxDeps,
   access: Access,
-  input: { propertyId: string },
+  input: DemoMessageInput,
 ): Promise<{ conversationId: string }> {
   requireInbox(access)
+  const ask = demoMessageSchema.parse(input)
   if (!deps.messages.demoAllowed) {
     throw new ORPCError('FORBIDDEN', { message: 'Demo messages are for local servers only.' })
   }
-  const hotel = await requireListableHotel(deps.db, access, input.propertyId)
+  const hotel = await requireListableHotel(deps.db, access, ask.propertyId)
   const settings = await hotelSettings(deps.db, access.organizationId, hotel.id)
+  if (ask.channel === 'instagram') {
+    if (!settings?.instagramDemo || settings.instagramStatus !== 'connected') {
+      throw new ORPCError('NOT_FOUND', {
+        message: 'This hotel isn’t on Demo Instagram. Turn it on in Guest messages.',
+        data: { code: 'NOT_DEMO' },
+      })
+    }
+    const guest = pick(DEMO_INSTAGRAM_GUESTS)
+    const [conversationId] = await ingestInstagram(
+      deps,
+      { organizationId: access.organizationId, propertyId: hotel.id },
+      [
+        {
+          sender: guest.id,
+          recipient: 'demo',
+          timestamp: Date.now(),
+          message: { mid: `aWdfZAG1-demo-${newId()}`, text: pick(QUESTIONS) },
+        },
+      ],
+      { allFeatures: deps.messages.allFeatures ?? false, waitForProfiles: true },
+    )
+    if (!conversationId) throw new Error('demo message not stored')
+    return { conversationId }
+  }
   if (!settings?.whatsappDemo || settings.whatsappStatus !== 'connected') {
     throw new ORPCError('NOT_FOUND', {
       message: 'This hotel isn’t on Demo WhatsApp. Turn it on in Guest messages.',

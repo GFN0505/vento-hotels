@@ -11,6 +11,7 @@ import {
   resendGuestMessageSchema,
   saveGuestMessageChannelsSchema,
   saveGuestMessageTemplateSchema,
+  saveInstagramSchema,
   sendTestMessageSchema,
   sendTestResultSchema,
 } from '../guest-messages.ts'
@@ -22,6 +23,10 @@ export const guestMessagesContract = {
     saveChannels: oc.input(saveGuestMessageChannelsSchema).output(guestMessageSettingsSchema),
     checkWhatsApp: oc.input(guestMessagesHotelSchema).output(guestMessageSettingsSchema),
     useDemoWhatsApp: oc.input(guestMessagesHotelSchema).output(guestMessageSettingsSchema),
+    // Stage 4 brick 7: the hotel's Instagram account for the guest inbox.
+    saveInstagram: oc.input(saveInstagramSchema).output(guestMessageSettingsSchema),
+    checkInstagram: oc.input(guestMessagesHotelSchema).output(guestMessageSettingsSchema),
+    useDemoInstagram: oc.input(guestMessagesHotelSchema).output(guestMessageSettingsSchema),
     sendTest: oc.input(sendTestMessageSchema).output(sendTestResultSchema),
     log: oc.input(guestMessageLogInputSchema).output(guestMessageLogSchema),
     resend: oc.input(resendGuestMessageSchema).output(guestMessageRowSchema),

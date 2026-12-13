@@ -47,6 +47,7 @@ import { frontDeskHotels, frontDeskList } from './front-desk/list.ts'
 import { walkInCheckIn, walkInOptions } from './front-desk/walk-in.ts'
 import * as governance from './governance/service.ts'
 import { type MessagingSettings, nudgeSender } from './guest-messages/context.ts'
+import * as instagramSettings from './guest-messages/instagram-settings.ts'
 import * as guestMessageLog from './guest-messages/log.ts'
 import * as guestMessageSettings from './guest-messages/settings.ts'
 import { uploadIdDocument, viewIdDocument } from './guests/registration/documents.ts'
@@ -1214,6 +1215,15 @@ export const router = base.router({
     ),
     useDemoWhatsApp: inOrganization.guestMessages.useDemoWhatsApp.handler(({ context, input }) =>
       guestMessageSettings.useDemoWhatsApp(messaging(context), context.access, input),
+    ),
+    saveInstagram: inOrganization.guestMessages.saveInstagram.handler(({ context, input }) =>
+      instagramSettings.saveInstagram(messaging(context), context.access, input),
+    ),
+    checkInstagram: inOrganization.guestMessages.checkInstagram.handler(({ context, input }) =>
+      instagramSettings.checkInstagram(messaging(context), context.access, input),
+    ),
+    useDemoInstagram: inOrganization.guestMessages.useDemoInstagram.handler(({ context, input }) =>
+      instagramSettings.useDemoInstagram(messaging(context), context.access, input),
     ),
     sendTest: inOrganization.guestMessages.sendTest.handler(({ context, input }) =>
       guestMessageSettings.sendTestMessage(messaging(context), context.access, input),

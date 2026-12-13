@@ -1,18 +1,20 @@
-// The chats, newest first: filters (All, Unread, Mine, Unassigned) with counts, search by name or
-// the number's last digits, and one row per chat (bold with a dot while unread).
+// The chats, newest first: filters (All, Unread, Mine, Unassigned) with counts, the Channel filter,
+// search by name, @username or the number's last digits, and one row per chat (bold with a dot while
+// unread, its channel named).
 import type { ConversationRow, InboxList } from '@vento/shared'
 import { Search, SearchX } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { RowsSkeleton } from '@/components/settings/load-states'
 import { Pagination } from '@/components/ui/pagination'
 import { cn } from '@/lib/cn'
+import { ChannelBadge, ChannelFilter } from './channel'
 import { ageWords } from './format'
 import { INBOX_PAGE_SIZE, type InboxSearch, type OnInboxSearch } from './search'
 
 type Filter = NonNullable<InboxSearch['filter']> | 'all'
 
 const EMPTY: Record<Filter, string> = {
-  all: "No WhatsApp chats yet. When guests message your hotel's WhatsApp number, they appear here.",
+  all: 'No chats yet. When guests message your hotel on WhatsApp or Instagram, they appear here.',
   unread: 'Nothing unread. New messages show here first.',
   mine: "You aren't handling any chats. Open one and take it over.",
   unassigned: 'Every chat has someone handling it.',
@@ -68,14 +70,28 @@ export function ConversationList({
             </button>
           ))}
         </div>
-        <SearchBox value={search.q ?? ''} onSearch={(q) => onSearch({ q, page: undefined })} />
+        <div className="flex items-center gap-2">
+          <div className="min-w-0 grow">
+            <SearchBox value={search.q ?? ''} onSearch={(q) => onSearch({ q, page: undefined })} />
+          </div>
+          <ChannelFilter
+            value={search.channel}
+            onChange={(channel) => onSearch({ channel, page: undefined })}
+          />
+        </div>
       </div>
       {pending ? (
         <RowsSkeleton rows={6} label="Loading chats" />
       ) : items.length === 0 ? (
         <div className="flex grow flex-col items-center gap-3 px-6 py-12 text-center text-text-2">
           <SearchX className="size-6 text-text-3" aria-hidden="true" />
-          <p className="max-w-xs">{search.q ? `No chats match "${search.q}".` : EMPTY[filter]}</p>
+          <p className="max-w-xs">
+            {search.q
+              ? `No chats match "${search.q}".`
+              : search.channel && filter === 'all'
+                ? `No ${search.channel === 'instagram' ? 'Instagram' : 'WhatsApp'} chats yet.`
+                : EMPTY[filter]}
+          </p>
         </div>
       ) : (
         <ul className="min-h-0 grow overflow-y-auto">
@@ -130,7 +146,7 @@ function SearchBox({
         value={text}
         maxLength={60}
         onChange={(event) => setText(event.target.value)}
-        placeholder="Name or last 4 digits"
+        placeholder="Name, @username or last 4 digits"
         className="h-11 w-full rounded-sm border border-input bg-surface pr-3 pl-8 text-base outline-none placeholder:text-text-3 focus-visible:ring-2 focus-visible:ring-ring lg:h-8"
       />
     </label>
@@ -174,9 +190,12 @@ function Row({
         {row.lastPreview}
       </span>
       <span className="flex items-center gap-1.5 truncate text-xs text-text-2">
+        <ChannelBadge channel={row.channel} />
         {showHotel ? <span className="truncate">{row.hotelName} ·</span> : null}
         <span className="truncate">{row.handler ? row.handler.name : 'Unassigned'}</span>
-        <span className="num ml-auto flex-none">{row.maskedPhone}</span>
+        <span className="num ml-auto flex-none">
+          {row.maskedPhone ?? (row.instagramUsername ? `@${row.instagramUsername}` : '')}
+        </span>
       </span>
     </button>
   )

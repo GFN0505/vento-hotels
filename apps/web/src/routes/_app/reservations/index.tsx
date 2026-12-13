@@ -22,6 +22,7 @@ const SOURCES: readonly ReservationSource[] = [
   'phone',
   'email',
   'whatsapp',
+  'instagram',
   'booking_engine',
   'ota',
   'corporate',

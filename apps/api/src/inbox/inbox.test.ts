@@ -180,6 +180,55 @@ describe.skipIf(!url)('guest inbox', { timeout: 120_000 }, () => {
       expect(stray).toHaveLength(0)
     })
 
+    it('routes nothing to an unconfirmed number, and an unconfirmed claim blocks nobody', async () => {
+      const number = `1066${Date.now().toString().slice(-11)}`
+      t.whatsapp.refuseToken = 'EAAG-squatter'
+      try {
+        const squat = await t.rpc<{ channels: { whatsapp: { status: string } } }>(
+          k.owner.cookie,
+          'guestMessages/saveChannels',
+          {
+            propertyId: k.ph.id,
+            whatsappPhoneNumberId: number,
+            whatsappBusinessAccountId: '102290129340399',
+            whatsappToken: 'EAAG-squatter',
+            reviewLink: '',
+          },
+        )
+        expect(squat.data.channels.whatsapp.status).toBe('failed')
+      } finally {
+        t.whatsapp.refuseToken = null
+      }
+      const from = freshPhone()
+      await inbound(from, 'Hello', { numberId: number })
+      const dropped = await t.db
+        .select()
+        .from(conversations)
+        .where(eq(conversations.guestPhone, `+${from}`))
+      expect(dropped).toHaveLength(0)
+      const [other] = await t.db
+        .select({ organizationId: properties.organizationId })
+        .from(properties)
+        .where(eq(properties.id, k.otherHotel.id))
+      await switchFeature(t.db, other?.organizationId ?? '', {
+        feature: 'guests_sales',
+        to: 'on',
+        reason: 'Tests',
+      })
+      const owner = await t.rpc<{ channels: { whatsapp: { status: string } } }>(
+        k.other.cookie,
+        'guestMessages/saveChannels',
+        {
+          propertyId: k.otherHotel.id,
+          whatsappPhoneNumberId: number,
+          whatsappBusinessAccountId: '102290129340400',
+          whatsappToken: 'EAAG-the-real-owner',
+          reviewLink: '',
+        },
+      )
+      expect(owner.data.channels.whatsapp.status).toBe('connected')
+    })
+
     it('stores a photo as a line saying so, without downloading it', async () => {
       const from = freshPhone()
       await inbound(from, '', { type: 'image' })
@@ -497,7 +546,7 @@ describe.skipIf(!url)('guest inbox', { timeout: 120_000 }, () => {
       const fields = {
         firstName: 'Ada',
         lastName: 'Okafor',
-        phone: chat.guestPhone,
+        phone: chat.guestPhone ?? undefined,
         nationality: 'NG',
       }
       const wrong = await book(t, k.frontDesk.cookie, k.vi.id, [stay], {
@@ -558,7 +607,7 @@ describe.skipIf(!url)('guest inbox', { timeout: 120_000 }, () => {
             fields: {
               firstName: 'Ada',
               lastName: 'Okafor',
-              phone: chat.guestPhone,
+              phone: chat.guestPhone ?? undefined,
               nationality: 'NG',
             },
           },

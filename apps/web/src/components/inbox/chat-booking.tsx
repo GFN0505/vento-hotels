@@ -1,6 +1,7 @@
 // New reservation from a chat: the existing booking sheet with the chat's hotel, its guest (the
-// profile the number matched, or the WhatsApp name and number) and source WhatsApp. Booked, the
-// chat stays open and shows "Booked VI-2612-0041".
+// profile the number matched, or the name and number from WhatsApp, or the name from Instagram,
+// which gives no number) and the chat's channel as the source. Booked, the chat stays open and
+// shows "Booked VI-2612-0041".
 import { useQueryClient } from '@tanstack/react-query'
 import type { Conversation } from '@vento/shared'
 import { useMemo } from 'react'
@@ -16,13 +17,22 @@ export function ChatBooking({ chat, onClose }: { chat: Conversation; onClose: ()
   const preset: ChatPreset = useMemo(
     () => ({
       conversationId: chat.id,
+      source: chat.channel,
       hotelId: chat.propertyId,
       businessDate: hotel?.businessDate ?? new Date().toISOString().slice(0, 10),
       guest: chat.guest ?? undefined,
       ...splitName(chat.whatsappName),
-      phone: chat.phone,
+      phone: chat.phone ?? '',
     }),
-    [chat.id, chat.propertyId, chat.guest, chat.whatsappName, chat.phone, hotel?.businessDate],
+    [
+      chat.id,
+      chat.channel,
+      chat.propertyId,
+      chat.guest,
+      chat.whatsappName,
+      chat.phone,
+      hotel?.businessDate,
+    ],
   )
   return (
     <BookingSheet

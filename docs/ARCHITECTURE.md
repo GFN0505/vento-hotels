@@ -172,7 +172,9 @@ apps/
                              (schedule.ts), templates and channels with the sealed WhatsApp token
                              (settings.ts), the log and Send again (log.ts), delivery webhooks
                              (webhooks.ts), STOP and the email's opt-out link (opt-out.ts,
-                             opt-out-http.ts)
+                             opt-out-http.ts); Stage 4 brick 7: the Instagram account on the
+                             Channels card (instagram-settings.ts) and the signed Instagram webhook
+                             (instagram-webhook.ts)
       inbox/                 guest inbox (Stage 4 brick 6): WhatsApp messages from the webhook stored
                              once per hotel and Meta id, the conversation per hotel and number, the
                              profile link (ingest.ts); delivery statuses (statuses.ts); the list,
@@ -181,7 +183,12 @@ apps/
                              Try again (send.ts); take over, hand back, assign (handling.ts); quick
                              replies (quick-replies.ts); Delete chat (keeping only the guest's message ids, deleted_chat_messages) and the 12-month clean-up
                              (delete.ts); the booking's link to its chat (link.ts); Send a demo
-                             message (demo.ts)
+                             message (demo.ts). Stage 4 brick 7: conversations and messages carry a
+                             channel (whatsapp or instagram); storeMessage in ingest.ts serves both;
+                             instagram.ts brings Instagram DMs in (hotel by account id, conversation
+                             by the guest's Instagram-scoped id, echoes, unsend, read receipts, the
+                             profile call once), and send.ts branches on the channel for its window
+                             (24 hours, then HUMAN_AGENT to 7 days) and provider
       channels/              channel manager (Stage 4 brick 4): ARI changes written inside the
                              changing transaction, only for a connected hotel, with a NOTIFY on commit
                              (changes.ts); what a push sends, read after commit from the inventory rows
@@ -271,6 +278,8 @@ apps/
       observability/         pino logs with request ids, Sentry error reports          (brick 17)
       providers/email.ts     EmailProvider and its console, file and memory versions   (brick 5); SMS, payments, channel manager as each stage needs them
       providers/whatsapp.ts  WhatsAppProvider with NoWhatsAppProvider only (brick 16): nothing is sent until a provider is chosen
+      providers/instagram.ts InstagramProvider (Stage 4 brick 7): Meta's Instagram messaging (graph.instagram.com) with
+                             sendText, check and profile, and the memory version for Demo Instagram and tests
       providers/payments.ts  PaymentProvider (brick 11b), with demo-payments.ts (Demo Paystack, local and
                              tests only), memory-payments.ts (unit tests) and payment-providers.ts
       providers/storage.ts   StorageProvider: S3 API (RustFS locally, R2 in production) and an in-memory version (Stage 1)
@@ -384,9 +393,11 @@ apps/
       components/inbox/      Guest inbox (/inbox, Stage 4 brick 6): inbox-page.tsx, conversation-list.tsx,
                              chat-panel.tsx, chat-actions.tsx, chat-messages.tsx, chat-composer.tsx,
                              quick-replies.tsx and quick-replies-sheet.tsx, assign-dialog.tsx and
-                             chat-booking.tsx (the New reservation sheet with the chat's guest)
+                             chat-booking.tsx (the New reservation sheet with the chat's guest), and
+                             channel.tsx (the channel label and the Channel filter, brick 7)
       components/guest-messages/ Guests › Messages: templates-page.tsx, template-card.tsx,
-                             channels-card.tsx, send-test-dialog.tsx (/guests/messages/templates), the
+                             channels-card.tsx (with whatsapp-fields.tsx and brick 7's
+                             instagram-block.tsx), send-test-dialog.tsx (/guests/messages/templates), the
                              log (log-page.tsx, log-table.tsx at /guests/messages) and the reservation
                              detail's list (reservation-messages.tsx)
       components/maintenance/power-*.tsx Assets & power at /maintenance/power (Stage 2 brick 12), a tab
@@ -553,7 +564,7 @@ pg-boss on the same Postgres, no Redis. `apps/api/src/jobs/queue.ts` holds each 
 ## Providers behind interfaces
 *Built in brick 5: `EmailProvider` (console, file and memory versions; no real provider chosen yet). Built in Stage 1: `StorageProvider` (S3 and memory versions); `EInvoiceProvider` with the no-op `NoEInvoiceProvider` (brick 12, decision 0035). The others are planned, as each stage needs them.*
 **Built (Stage 4 brick 3, decision 0039):** `ResendEmailProvider` (when `RESEND_API_KEY` is set; it then carries the platform's email too), `SmsProvider` with `TermiiSmsProvider`, `WhatsAppProvider` with `MetaWhatsAppProvider` (Cloud API template sends with each hotel's own number id and sealed token), and memory versions for tests and Demo WhatsApp. Their delivery webhooks are outside `/rpc` at `/webhooks/messages/resend` (Svix signature), `/termii` (HMAC-SHA512) and `/whatsapp` (GET verify token, POST `X-Hub-Signature-256` with `META_APP_SECRET`); each checks the signature on the raw body, finds the message by its provider id and only moves its status forward (unknown ids ignored), and a STOP reply opts the guest out. The review email's link is `/api/messages/opt-out/<message>.<signature>`: a page with one button, so a mail scanner opening it changes nothing.
-Every outside service sits behind an interface in `apps/api/src/providers/` with a fake for tests and local work: `EmailProvider`, `SmsProvider`, `WhatsAppProvider`, `PaymentProvider` (Paystack), `ChannelProvider` (one channel manager: Channex with Demo channels, `apps/api/src/integrations/channels/`, Stage 4 brick 4; `CHANNEX_BASE_URL` picks staging or production, the key is per hotel and sealed), `StorageProvider`, `EInvoiceProvider` (NRS e-invoicing through an accredited provider: called after an invoice's transaction commits, it may set the invoice's e-invoice columns once and never its content). Which provider to use is an open question in `docs/DOMAIN.md` until decided in `docs/decisions/`.
+Every outside service sits behind an interface in `apps/api/src/providers/` with a fake for tests and local work: `EmailProvider`, `SmsProvider`, `WhatsAppProvider`, `InstagramProvider` (Meta's Instagram messaging, Stage 4 brick 7), `PaymentProvider` (Paystack), `ChannelProvider` (one channel manager: Channex with Demo channels, `apps/api/src/integrations/channels/`, Stage 4 brick 4; `CHANNEX_BASE_URL` picks staging or production, the key is per hotel and sealed), `StorageProvider`, `EInvoiceProvider` (NRS e-invoicing through an accredited provider: called after an invoice's transaction commits, it may set the invoice's e-invoice columns once and never its content). Which provider to use is an open question in `docs/DOMAIN.md` until decided in `docs/decisions/`.
 
 ## Environments
 *Built in brick 18: Contabo servers running Docker Compose, deployed from GitHub Actions (decision 0026). Runbook: [ops/deploy.md](ops/deploy.md). The servers themselves aren't set up yet, so deploy steps are skipped until they are.*

@@ -1,0 +1,4 @@
+DROP INDEX "guest_message_settings_whatsapp_number_unique";--> statement-breakpoint
+DROP INDEX "guest_message_settings_instagram_account_unique";--> statement-breakpoint
+CREATE UNIQUE INDEX "guest_message_settings_whatsapp_number_unique" ON "guest_message_settings" USING btree ("whatsapp_phone_number_id") WHERE "guest_message_settings"."whatsapp_phone_number_id" is not null and "guest_message_settings"."whatsapp_status" = 'connected';--> statement-breakpoint
+CREATE UNIQUE INDEX "guest_message_settings_instagram_account_unique" ON "guest_message_settings" USING btree ("instagram_account_id") WHERE "guest_message_settings"."instagram_account_id" is not null and "guest_message_settings"."instagram_status" = 'connected';

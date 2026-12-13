@@ -128,13 +128,13 @@ async function moveStatus(
 const failures = { signature: 0 }
 export const messageWebhookFailures = failures
 
-function safeEqual(a: string, b: string): boolean {
+export function safeEqual(a: string, b: string): boolean {
   const x = Buffer.from(a)
   const y = Buffer.from(b)
   return x.length === y.length && timingSafeEqual(x, y)
 }
 
-function refused(c: Context, provider: string) {
+export function refused(c: Context, provider: string) {
   failures.signature++
   logger.warn({ provider }, 'Message webhook signature failed')
   return c.json({ ok: false }, 401)
@@ -333,15 +333,25 @@ export function whatsappVerify(deps: MessageDeps) {
   }
 }
 
+// Meta's X-Hub-Signature-256 over the raw body with the Vento app secret (WhatsApp and Instagram).
+export function metaSigned(secret: string | undefined, given: string, raw: string): boolean {
+  if (!secret) return false
+  const expected = `sha256=${createHmac('sha256', secret).update(raw).digest('hex')}`
+  return safeEqual(given, expected)
+}
+
 export function whatsappWebhook(deps: MessageDeps) {
   return async (c: Context) => {
-    const secret = deps.messages.webhooks.metaAppSecret
     const raw = await c.req.text()
-    const given = c.req.header('x-hub-signature-256') ?? ''
-    const expected = secret
-      ? `sha256=${createHmac('sha256', secret).update(raw).digest('hex')}`
-      : ''
-    if (!secret || !safeEqual(given, expected)) return refused(c, 'whatsapp')
+    if (
+      !metaSigned(
+        deps.messages.webhooks.metaAppSecret,
+        c.req.header('x-hub-signature-256') ?? '',
+        raw,
+      )
+    ) {
+      return refused(c, 'whatsapp')
+    }
     const parsed = metaSchema.safeParse(safeJson(raw))
     if (!parsed.success) return c.json({ ok: false }, 400)
     for (const entry of parsed.data.entry) {
@@ -406,7 +416,12 @@ async function stopOnWhatsApp(deps: MessageDeps, numberId: string, from: string)
   const [hotel] = await deps.db
     .select({ organizationId: guestMessageSettings.organizationId })
     .from(guestMessageSettings)
-    .where(eq(guestMessageSettings.whatsappPhoneNumberId, numberId))
+    .where(
+      and(
+        eq(guestMessageSettings.whatsappPhoneNumberId, numberId),
+        eq(guestMessageSettings.whatsappStatus, 'connected'),
+      ),
+    )
   if (!hotel) return
   const matched = await guestsMessagedAt(deps.db, deps.messages, phone, ['whatsapp', 'sms'], {
     organizationId: hotel.organizationId,
@@ -414,7 +429,7 @@ async function stopOnWhatsApp(deps: MessageDeps, numberId: string, from: string)
   await optOut(deps.db, { guestIds: matched, how: 'Replied STOP on WhatsApp' })
 }
 
-function safeJson(raw: string): unknown {
+export function safeJson(raw: string): unknown {
   try {
     return JSON.parse(raw)
   } catch {

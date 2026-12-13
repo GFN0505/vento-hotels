@@ -3,17 +3,23 @@
 // then the hotel's WhatsApp number is called outside the transaction, then Meta's id is recorded;
 // delivery statuses come from the webhook. Free text only while the guest's last message is under 24
 // hours old, checked here; after that only the hotel's follow-up template, once Meta approved it.
-// Sends are never queued: a reply sent hours late would confuse the guest.
+// Sends are never queued: a reply sent hours late would confuse the guest. Instagram (brick 7): free
+// text for 24 hours, then a person's reply with Meta's HUMAN_AGENT tag up to 7 days, then nothing
+// (no template); up to 1,000 characters.
 import { ORPCError } from '@orpc/server'
 import {
   type Conversation,
+  type ConversationChannel,
+  chatWindow,
   FOLLOW_UP_TEMPLATE,
   fillQuickReply,
   firstNameOf,
+  INBOX_RULES,
   type SendChatInput,
   type SendFollowUpInput,
   sendChatSchema,
   sendFollowUpSchema,
+  utf8Bytes,
 } from '@vento/shared'
 import { and, eq, isNull, lt } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
@@ -24,6 +30,7 @@ import { properties } from '../db/schema/tenancy.ts'
 import { hotelSettings } from '../guest-messages/facts.ts'
 import { CHECK_BEFORE_RESENDING, whatsappCredentials } from '../guest-messages/send.ts'
 import { reportError } from '../observability/errors.ts'
+import { INSTAGRAM_CLOSED } from '../providers/instagram.ts'
 import { ProviderRejected } from '../providers/messaging.ts'
 import { type Access, personOf } from '../tenancy/access.ts'
 import {
@@ -33,14 +40,21 @@ import {
   type InboxDeps,
   requireInbox,
 } from './context.ts'
+import { instagramCredentials, instagramProvider } from './instagram.ts'
 import { applyEarlyChatStatuses } from './statuses.ts'
-import { conversationView, windowOpen } from './view.ts'
+import { conversationView } from './view.ts'
 
 type Settings = NonNullable<Awaited<ReturnType<typeof hotelSettings>>>
 type MessageRow = typeof conversationMessages.$inferSelect
 
-export const NOT_CONNECTED = 'Connect WhatsApp in Guest messages to send from Vento.'
-export const NO_ANSWER = "WhatsApp didn't answer. Try again."
+const NOT_CONNECTED: Record<ConversationChannel, string> = {
+  whatsapp: 'Connect WhatsApp in Guest messages to send from Vento.',
+  instagram: 'Connect Instagram in Guest messages to send from Vento.',
+}
+const NO_ANSWER: Record<ConversationChannel, string> = {
+  whatsapp: "WhatsApp didn't answer. Try again.",
+  instagram: "Instagram didn't answer. Try again.",
+}
 
 // A reply still Sending after this long lost its sender (the server stopped between writing the row
 // and hearing from Meta). Meta may or may not have it, so it becomes Failed "Check before sending
@@ -76,10 +90,32 @@ export function windowClosed(name: string) {
   )
 }
 
+export const instagramClosed = () => refuse(INSTAGRAM_CLOSED, 'WINDOW_CLOSED')
+
 async function connectedSettings(deps: InboxDeps, row: ConversationRowDb): Promise<Settings> {
   const settings = await hotelSettings(deps.db, row.organizationId, row.propertyId)
-  if (settings?.whatsappStatus !== 'connected') throw refuse(NOT_CONNECTED, 'NOT_CONNECTED')
+  const status = row.channel === 'instagram' ? settings?.instagramStatus : settings?.whatsappStatus
+  if (!settings || status !== 'connected') {
+    throw refuse(NOT_CONNECTED[row.channel], 'NOT_CONNECTED')
+  }
   return settings
+}
+
+// Free text may go now: WhatsApp inside 24 hours; Instagram inside 7 days (tagged after 24 hours)
+// and within its 1,000 characters.
+async function checkText(deps: InboxDeps, row: ConversationRowDb, text: string): Promise<void> {
+  const window = chatWindow(row.channel, row.lastInboundAt, new Date())
+  if (row.channel === 'instagram') {
+    if (utf8Bytes(text) > INBOX_RULES.instagramMessageMax) {
+      throw new ORPCError('BAD_REQUEST', {
+        message: 'Too long for Instagram. Shorten the reply.',
+        data: { code: 'TOO_LONG', field: 'text' },
+      })
+    }
+    if (window === 'closed') throw instagramClosed()
+    return
+  }
+  if (window !== 'open') throw windowClosed((await firstNameFor(deps, row)) ?? 'the guest')
 }
 
 // The guest's first name for the template and the refusal: the profile's, else WhatsApp's.
@@ -91,7 +127,8 @@ async function firstNameFor(deps: InboxDeps, row: ConversationRowDb): Promise<st
       .where(and(eq(guests.organizationId, row.organizationId), eq(guests.id, row.guestId)))
     if (guest) return guest.firstName
   }
-  return row.whatsappName ? firstNameOf(row.whatsappName) : null
+  const name = row.whatsappName ?? row.instagramName
+  return name ? firstNameOf(name) : null
 }
 
 // A key used before: the same chat's message is the answer; another chat's is a mistake.
@@ -131,6 +168,7 @@ async function writeOutgoing(
           organizationId: row.organizationId,
           propertyId: row.propertyId,
           conversationId: row.id,
+          channel: row.channel,
           direction: 'out',
           kind: message.kind,
           body: message.body,
@@ -168,22 +206,12 @@ async function deliver(
   message: MessageRow,
   parameters: string[],
 ): Promise<void> {
-  const provider = settings.whatsappDemo ? deps.messages.demoWhatsApp : deps.messages.whatsapp
-  const credentials = whatsappCredentials(settings)
   let outcome: { id: string } | { reason: string }
   try {
-    outcome =
-      message.kind === 'template'
-        ? await provider.sendTemplate(credentials, {
-            to: row.guestPhone,
-            template: settings.whatsappFollowUpTemplate,
-            language: settings.whatsappFollowUpLanguage,
-            parameters,
-          })
-        : await provider.sendText(credentials, { to: row.guestPhone, text: message.body })
+    outcome = await callProvider(deps, settings, row, message, parameters)
   } catch (error) {
     if (!(error instanceof ProviderRejected)) reportError(error, 'inbox.send')
-    outcome = { reason: error instanceof ProviderRejected ? error.message : NO_ANSWER }
+    outcome = { reason: error instanceof ProviderRejected ? error.message : NO_ANSWER[row.channel] }
   }
   const now = new Date()
   await deps.db.transaction(async (tx) => {
@@ -204,6 +232,35 @@ async function deliver(
         )
     }
   })
+}
+
+// The chat's own channel: Instagram's text (tagged as a person's reply after 24 hours), or
+// WhatsApp's text or follow-up template.
+function callProvider(
+  deps: InboxDeps,
+  settings: Settings,
+  row: ConversationRowDb,
+  message: MessageRow,
+  parameters: string[],
+): Promise<{ id: string }> {
+  if (row.channel === 'instagram') {
+    return instagramProvider(deps.messages, settings).sendText(instagramCredentials(settings), {
+      to: row.instagramId ?? '',
+      text: message.body,
+      humanAgent: chatWindow('instagram', row.lastInboundAt, new Date()) === 'human_agent',
+    })
+  }
+  const provider = settings.whatsappDemo ? deps.messages.demoWhatsApp : deps.messages.whatsapp
+  const credentials = whatsappCredentials(settings)
+  const to = row.guestPhone ?? ''
+  return message.kind === 'template'
+    ? provider.sendTemplate(credentials, {
+        to,
+        template: settings.whatsappFollowUpTemplate,
+        language: settings.whatsappFollowUpLanguage,
+        parameters,
+      })
+    : provider.sendText(credentials, { to, text: message.body })
 }
 
 async function hotelName(deps: InboxDeps, propertyId: string): Promise<string> {
@@ -232,9 +289,7 @@ export async function sendText(
     { kind: 'text', body: ask.text, key: ask.idempotencyKey },
     async (row) => {
       held.settings = await connectedSettings(deps, row)
-      if (!windowOpen(row.lastInboundAt, new Date())) {
-        throw windowClosed((await firstNameFor(deps, row)) ?? 'the guest')
-      }
+      await checkText(deps, row, ask.text)
     },
   )
   if (written && held.settings) {
@@ -254,6 +309,12 @@ export async function sendFollowUp(
     return conversationView(deps.db, access, ask.conversationId)
   }
   const row = await conversationOf(deps.db, access, ask.conversationId)
+  if (row.channel !== 'whatsapp') {
+    throw refuse(
+      'Instagram has no follow-up template. Reply while the chat is open.',
+      'NO_TEMPLATE',
+    )
+  }
   const settings = await connectedSettings(deps, row)
   if (settings.whatsappFollowUpStatus !== 'approved') {
     throw refuse('Set up the follow-up template in Guest messages.', 'FOLLOW_UP_NOT_APPROVED')
@@ -311,9 +372,7 @@ export async function retryMessage(
     if (message?.direction !== 'out' || message.status !== 'failed') return null
     const settings = await connectedSettings(deps, row)
     held.settings = settings
-    if (message.kind === 'text' && !windowOpen(row.lastInboundAt, new Date())) {
-      throw windowClosed((await firstNameFor(deps, row)) ?? 'the guest')
-    }
+    if (message.kind === 'text') await checkText(deps, row, message.body)
     if (message.kind === 'template' && settings.whatsappFollowUpStatus !== 'approved') {
       throw refuse('Set up the follow-up template in Guest messages.', 'FOLLOW_UP_NOT_APPROVED')
     }

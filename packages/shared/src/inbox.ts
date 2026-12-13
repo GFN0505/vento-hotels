@@ -1,13 +1,20 @@
 // Guest inbox (Stage 4 brick 6, spec: docs/specs/stage-4-whatsapp-inbox.md): every WhatsApp chat
 // with a hotel in one inbox, one conversation per guest number per hotel, answered by the team with
 // quick replies, a handler, unread counts and a booking started from the chat. Free text only inside
-// WhatsApp's 24-hour window; after it, the hotel's one approved follow-up template.
+// WhatsApp's 24-hour window; after it, the hotel's one approved follow-up template. Brick 7
+// (stage-4-instagram-inbox.md): Instagram DMs in the same inbox, one conversation per guest's
+// Instagram-scoped id per hotel; free text for 24 hours, then Meta's HUMAN_AGENT tag up to 7 days,
+// then closed (Instagram has no template).
 import { z } from 'zod'
 import { idSchema } from './ids.ts'
 import { pageQuerySchema, pageSchema } from './pagination.ts'
 
-export const CONVERSATION_CHANNELS = ['whatsapp'] as const
+export const CONVERSATION_CHANNELS = ['whatsapp', 'instagram'] as const
 export type ConversationChannel = (typeof CONVERSATION_CHANNELS)[number]
+export const CONVERSATION_CHANNEL_LABELS: Record<ConversationChannel, string> = {
+  whatsapp: 'WhatsApp',
+  instagram: 'Instagram',
+}
 
 export const INBOX_FILTERS = ['all', 'unread', 'mine', 'unassigned'] as const
 export type InboxFilter = (typeof INBOX_FILTERS)[number]
@@ -58,7 +65,52 @@ export const INBOX_RULES = {
   pollMs: 15_000,
   // The newest messages shown in a chat.
   messagesShown: 200,
+  // Instagram: after the 24 hours, a person may still reply with Meta's HUMAN_AGENT tag this long
+  // after the guest's last message; then nothing can be sent until the guest writes again.
+  instagramHumanAgentDays: 7,
+  // Instagram's limit for a text message, in UTF-8 bytes (Meta: "UTF-8, less than 1000 bytes"), so
+  // an emoji or a "₦" counts for more than one.
+  instagramMessageMax: 1000,
 } as const
+
+const utf8 = new TextEncoder()
+// A text's size as Meta measures Instagram's limit.
+export const utf8Bytes = (text: string): number => utf8.encode(text).length
+
+// Where a chat's composer stands: free text, a reply from a person with Meta's HUMAN_AGENT tag
+// (Instagram, 24 hours to 7 days), only the follow-up template (WhatsApp after 24 hours), or
+// nothing (Instagram after 7 days, or no message from the guest yet).
+export const CHAT_WINDOWS = ['open', 'human_agent', 'template', 'closed'] as const
+export type ChatWindow = (typeof CHAT_WINDOWS)[number]
+
+const HOUR_MS = 60 * 60 * 1000
+
+export function chatWindow(
+  channel: ConversationChannel,
+  lastInboundAt: Date | null,
+  now: Date,
+): ChatWindow {
+  if (!lastInboundAt) return channel === 'whatsapp' ? 'template' : 'closed'
+  const age = now.getTime() - lastInboundAt.getTime()
+  if (age < INBOX_RULES.windowHours * HOUR_MS) return 'open'
+  if (channel === 'whatsapp') return 'template'
+  return age < INBOX_RULES.instagramHumanAgentDays * 24 * HOUR_MS ? 'human_agent' : 'closed'
+}
+
+// When the current window ends: free text's 24 hours, or Instagram's 7 days for a person's reply.
+export function chatWindowEnds(
+  channel: ConversationChannel,
+  lastInboundAt: Date | null,
+  now: Date,
+): Date | null {
+  if (!lastInboundAt) return null
+  const window = chatWindow(channel, lastInboundAt, now)
+  const hours =
+    window === 'human_agent' || (window === 'closed' && channel === 'instagram')
+      ? INBOX_RULES.instagramHumanAgentDays * 24
+      : INBOX_RULES.windowHours
+  return new Date(lastInboundAt.getTime() + hours * HOUR_MS)
+}
 
 // The hotel's one follow-up template (name and language set on the WhatsApp channel card). Its body
 // as Vento asks hotels to submit it to Meta; parameters {{1}} guest first name, {{2}} hotel name.
@@ -99,9 +151,30 @@ const MEDIA_WORDS: Record<string, string> = {
   sticker: 'Sent a sticker',
   contacts: 'Sent a contact',
 }
-export function mediaLine(type: string | undefined): string {
-  return `${MEDIA_WORDS[type ?? ''] ?? 'Sent a message Vento can’t show'} · open WhatsApp to see it`
+// Instagram's own kinds: a story reply or mention, a shared post or reel.
+const INSTAGRAM_WORDS: Record<string, string> = {
+  story_mention: 'Mentioned you in their story',
+  share: 'Shared a post',
+  ig_reel: 'Shared a reel',
+  reel: 'Shared a reel',
+  file: 'Sent a file',
 }
+
+export function mediaLine(
+  type: string | undefined,
+  channel: ConversationChannel = 'whatsapp',
+): string {
+  const words =
+    MEDIA_WORDS[type ?? ''] ?? INSTAGRAM_WORDS[type ?? ''] ?? 'Sent a message Vento can’t show'
+  return `${words} · open ${CONVERSATION_CHANNEL_LABELS[channel]} to see it`
+}
+
+// A guest who unsends an Instagram message: its text goes, this line stays.
+export const UNSENT_LINE = 'Unsent a message'
+// The name a chat shows when Instagram didn't give the guest's profile.
+export const INSTAGRAM_GUEST = 'Instagram guest'
+// A message the hotel sent from the Instagram app rather than from Vento.
+export const SENT_FROM_INSTAGRAM = 'Sent from Instagram'
 
 // Seeded for every hotel that connects WhatsApp, in Kora's voice (ux-writing).
 export const DEFAULT_QUICK_REPLIES: readonly { title: string; text: string }[] = [
@@ -133,7 +206,9 @@ export const inboxListInputSchema = pageQuerySchema.extend({
   // One hotel, or (unset) every hotel the person may answer.
   propertyId: idSchema.optional(),
   filter: z.enum(INBOX_FILTERS).default('all'),
-  // A guest's name, or the last digits of their number.
+  // One channel, or (unset) both.
+  channel: z.enum(CONVERSATION_CHANNELS).optional(),
+  // A guest's name, their Instagram @username, or the last digits of their number.
   search: z.string().trim().max(60).optional(),
 })
 export type InboxListInput = z.input<typeof inboxListInputSchema>
@@ -226,6 +301,13 @@ export type SaveQuickReplyInput = z.input<typeof saveQuickReplySchema>
 
 export const deleteQuickReplySchema = z.object({ id: idSchema })
 
+// Send a demo message (local and test servers): a made-up guest on WhatsApp or Instagram.
+export const demoMessageSchema = z.object({
+  propertyId: idSchema,
+  channel: z.enum(CONVERSATION_CHANNELS).default('whatsapp'),
+})
+export type DemoMessageInput = z.input<typeof demoMessageSchema>
+
 // --- Outputs -----------------------------------------------------------------------------------
 
 const handlerSchema = z.object({ memberId: z.string(), name: z.string() }).nullable()
@@ -234,10 +316,14 @@ export const conversationRowSchema = z.object({
   id: idSchema,
   propertyId: idSchema,
   hotelName: z.string(),
-  // The profile's name, else the name the guest set on WhatsApp, else their masked number.
+  channel: z.enum(CONVERSATION_CHANNELS),
+  // The profile's name, else the name the guest set on WhatsApp or Instagram, else their masked
+  // number (WhatsApp) or "Instagram guest".
   guestName: z.string(),
-  // "+234 803 ••• 4567"
-  maskedPhone: z.string(),
+  // "+234 803 ••• 4567" on WhatsApp; null on Instagram, which gives no number.
+  maskedPhone: z.string().nullable(),
+  // "tolu.travels" on Instagram (shown with an @).
+  instagramUsername: z.string().nullable(),
   linked: z.boolean(),
   unread: z.number().int().min(0),
   handler: handlerSchema,
@@ -251,8 +337,11 @@ export type ConversationRow = z.infer<typeof conversationRowSchema>
 export const inboxHotelSchema = z.object({
   id: idSchema,
   name: z.string(),
-  // WhatsApp connected (or Demo WhatsApp): chats can arrive.
+  // WhatsApp or Instagram connected (or on Demo): chats can arrive.
   connected: z.boolean(),
+  // Each channel on its own, for Send a demo message's choice.
+  whatsapp: z.boolean(),
+  instagram: z.boolean(),
 })
 export type InboxHotel = z.infer<typeof inboxHotelSchema>
 
@@ -291,10 +380,14 @@ export const conversationSchema = z.object({
   id: idSchema,
   propertyId: idSchema,
   hotelName: z.string(),
-  // E.164: the person answering writes to it, and a booking from the chat fills it in.
-  phone: z.string(),
-  // The name the guest set on WhatsApp, if any.
+  channel: z.enum(CONVERSATION_CHANNELS),
+  // E.164: the person answering writes to it, and a booking from the chat fills it in. Null on
+  // Instagram, which gives no number.
+  phone: z.string().nullable(),
+  // The name the guest set on WhatsApp or Instagram, if any.
   whatsappName: z.string().nullable(),
+  // Instagram: the guest's @username, without the @.
+  instagramUsername: z.string().nullable(),
   guestName: z.string(),
   // The guest profile the number matched (one profile only), with masked contact details.
   guest: z
@@ -312,15 +405,18 @@ export const conversationSchema = z.object({
     .nullable(),
   handler: handlerSchema,
   window: z.object({
+    // Free text, or (Instagram) a person's reply with the HUMAN_AGENT tag: a reply can be typed.
     open: z.boolean(),
-    // When free text stops (24 hours after the guest's last message).
+    state: z.enum(CHAT_WINDOWS),
+    // When the current window stops (24 hours, or 7 days on Instagram, after the guest's last
+    // message).
     closesAt: z.string().nullable(),
   }),
   followUp: z.object({
     name: z.string(),
     status: z.enum(['not_set_up', 'pending', 'approved', 'rejected']),
   }),
-  // WhatsApp still connected at the hotel: sending needs it.
+  // The chat's channel still connected at the hotel: sending needs it.
   connected: z.boolean(),
   messages: z.array(chatMessageSchema),
   // Older messages not shown (more than INBOX_RULES.messagesShown).

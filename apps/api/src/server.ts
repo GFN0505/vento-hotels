@@ -18,6 +18,7 @@ import {
   NoEmailProvider,
   ResendEmailProvider,
 } from './providers/email.ts'
+import { MemoryInstagramProvider, MetaInstagramProvider } from './providers/instagram.ts'
 import { createPaymentProviders } from './providers/payment-providers.ts'
 import { MemorySmsProvider, NoSmsProvider, TermiiSmsProvider } from './providers/sms.ts'
 import { S3StorageProvider } from './providers/storage.ts'
@@ -76,6 +77,8 @@ const messages: MessagingSettings = {
       : new NoSmsProvider(),
   whatsapp: new MetaWhatsAppProvider({ version: env.META_GRAPH_VERSION }),
   demoWhatsApp: new MemoryWhatsAppProvider(),
+  instagram: new MetaInstagramProvider({ version: env.META_GRAPH_VERSION }),
+  demoInstagram: new MemoryInstagramProvider(),
   demoAllowed,
   emailFromAddress: env.MESSAGES_EMAIL_FROM,
   publicBaseUrl: env.PUBLIC_BASE_URL,

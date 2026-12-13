@@ -111,15 +111,31 @@ export const guestMessageSettings = pgTable(
     whatsappFollowUpTemplate: text().notNull().default('vento_follow_up'),
     whatsappFollowUpLanguage: text().notNull().default('en'),
     whatsappFollowUpStatus: whatsappTemplateStatusEnum().notNull().default('not_set_up'),
+    // Stage 4 brick 7: the hotel's Instagram professional account for the guest inbox, its token
+    // sealed like WhatsApp's, and what Meta's profile call said at the last check. Demo Instagram
+    // (local servers only) records sends and never calls Meta.
+    instagramStatus: whatsappConnectionStatusEnum().notNull().default('not_set_up'),
+    instagramDemo: boolean().notNull().default(false),
+    instagramAccountId: text(),
+    instagramTokenSealed: text(),
+    instagramTokenLast4: text(),
+    instagramUsername: text(),
+    instagramCheckedAt: timestamptz(),
+    instagramProblem: text(),
     ...timestamps,
   },
   (t) => [
     inHotel('guest_message_settings_property_fk', t),
     uniqueIndex('guest_message_settings_property_unique').on(t.propertyId),
-    // An incoming WhatsApp webhook names the number; one hotel per number.
+    // An incoming WhatsApp webhook names the number; one connected hotel per number. Only a
+    // connection Meta confirmed holds it, so typing someone else's number claims nothing.
     uniqueIndex('guest_message_settings_whatsapp_number_unique')
       .on(t.whatsappPhoneNumberId)
-      .where(sql`${t.whatsappPhoneNumberId} is not null`),
+      .where(sql`${t.whatsappPhoneNumberId} is not null and ${t.whatsappStatus} = 'connected'`),
+    // An Instagram webhook names the account; one connected hotel per account (as WhatsApp).
+    uniqueIndex('guest_message_settings_instagram_account_unique')
+      .on(t.instagramAccountId)
+      .where(sql`${t.instagramAccountId} is not null and ${t.instagramStatus} = 'connected'`),
     index().on(t.organizationId),
     check('guest_message_settings_sender', sql`${t.smsSenderId} ~ '^[A-Za-z0-9 ]{3,11}$'`),
   ],

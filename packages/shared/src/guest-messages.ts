@@ -347,6 +347,24 @@ export const saveGuestMessageChannelsSchema = z.object({
     )
     .optional(),
 })
+// Stage 4 brick 7: the hotel's Instagram professional account for the guest inbox. A blank account
+// id turns Instagram off; a blank token keeps the one saved.
+export const saveInstagramSchema = z.object({
+  propertyId: idSchema,
+  instagramAccountId: optionalText(30)
+    .pipe(
+      z
+        .string()
+        .regex(/^\d{5,30}$/, 'Digits only: the account id from Meta’s Instagram settings')
+        .optional(),
+    )
+    .optional(),
+  instagramToken: optionalText(1000).optional(),
+})
+export type SaveInstagramInput =
+  | z.input<typeof saveInstagramSchema>
+  | z.output<typeof saveInstagramSchema>
+
 export type SaveGuestMessageChannelsInput =
   | z.input<typeof saveGuestMessageChannelsSchema>
   | z.output<typeof saveGuestMessageChannelsSchema>
@@ -403,6 +421,18 @@ export const guestMessageSettingsSchema = z.object({
         language: z.string(),
         status: z.enum(WHATSAPP_TEMPLATE_STATUSES),
       }),
+    }),
+    // Stage 4 brick 7: Instagram DMs in the guest inbox.
+    instagram: z.object({
+      status: z.enum(WHATSAPP_CONNECTION_STATUSES),
+      demo: z.boolean(),
+      accountId: z.string().nullable(),
+      // "••••3f9a": never the token.
+      tokenHint: z.string().nullable(),
+      // "korahotels_vi", from Meta's profile call (shown with an @).
+      username: z.string().nullable(),
+      checkedAt: z.string().nullable(),
+      problem: z.string().nullable(),
     }),
   }),
   // What isn't set up yet, in words ("WhatsApp isn't connected: messages go by SMS and email.").

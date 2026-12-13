@@ -11,6 +11,7 @@ import { DemoChannelsProvider } from '../integrations/channels/mock/provider.ts'
 import type { PaymentSettings } from '../paystack/context.ts'
 import { DemoProvider } from '../providers/demo-payments.ts'
 import { MemoryEmailProvider } from '../providers/email.ts'
+import { MemoryInstagramProvider } from '../providers/instagram.ts'
 import { MemoryPaystack } from '../providers/memory-payments.ts'
 import { MemorySmsProvider } from '../providers/sms.ts'
 import { MemoryStorageProvider } from '../providers/storage.ts'
@@ -53,11 +54,15 @@ export function createTestApp(
   const sms = new MemorySmsProvider()
   const whatsapp = new MemoryWhatsAppProvider()
   const demoWhatsApp = new MemoryWhatsAppProvider()
+  const instagram = new MemoryInstagramProvider()
+  const demoInstagram = new MemoryInstagramProvider()
   const messages: MessagingSettings = {
     email,
     sms,
     whatsapp,
     demoWhatsApp,
+    instagram,
+    demoInstagram,
     demoAllowed: true,
     emailFromAddress: 'bookings@mail.vento.test',
     publicBaseUrl: 'http://localhost:5180',
@@ -205,6 +210,8 @@ export function createTestApp(
     sms,
     whatsapp,
     demoWhatsApp,
+    instagram,
+    demoInstagram,
     close: database.close,
     call,
     signUp,

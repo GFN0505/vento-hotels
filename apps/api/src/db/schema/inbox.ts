@@ -1,5 +1,6 @@
 // Guest inbox (Stage 4 brick 6, spec: docs/specs/stage-4-whatsapp-inbox.md): one conversation per
-// guest number per hotel and channel, its messages both ways, and each hotel's quick replies. A
+// guest number per hotel and channel, its messages both ways, and each hotel's quick replies. Brick
+// 7 adds Instagram: its conversations are keyed by the guest's Instagram-scoped id instead. A
 // conversation and its messages are deleted outright 12 months after its last message, or at once
 // by Delete chat (NDPA); only the audit event stays.
 import { sql } from 'drizzle-orm'
@@ -21,7 +22,7 @@ import { members, organizations } from './auth.ts'
 import { guests, reservations } from './reservations.ts'
 import { properties } from './tenancy.ts'
 
-export const conversationChannelEnum = pgEnum('conversation_channel', ['whatsapp'])
+export const conversationChannelEnum = pgEnum('conversation_channel', ['whatsapp', 'instagram'])
 export const chatDirectionEnum = pgEnum('chat_direction', ['in', 'out', 'system'])
 export const chatMessageKindEnum = pgEnum('chat_message_kind', [
   'text',
@@ -59,10 +60,16 @@ export const conversations = pgTable(
     organizationId: organizationId(),
     propertyId: uuid().notNull(),
     channel: conversationChannelEnum().notNull().default('whatsapp'),
-    // E.164, normalised: the key with the hotel. A guest who changes number starts a new one.
-    guestPhone: text().notNull(),
+    // WhatsApp: E.164, normalised: the key with the hotel. A guest who changes number starts a new
+    // one. Null on Instagram, which gives no number.
+    guestPhone: text(),
     // The name the guest set on WhatsApp (Meta's contacts.profile.name), as last seen.
     whatsappName: text(),
+    // Instagram (brick 7): the guest's Instagram-scoped id (IGSID), the key with the hotel; their
+    // name and @username from Meta's profile call when the chat opened (null if it failed).
+    instagramId: text(),
+    instagramName: text(),
+    instagramUsername: text(),
     // The group's guest profile when exactly one profile's phone matched, or the guest booked from
     // the chat; null is "New guest".
     guestId: uuid(),
@@ -86,10 +93,19 @@ export const conversations = pgTable(
       foreignColumns: [guests.organizationId, guests.id],
     }).onDelete('restrict'),
     uniqueIndex('conversations_hotel_phone_unique').on(t.propertyId, t.channel, t.guestPhone),
+    uniqueIndex('conversations_hotel_instagram_unique')
+      .on(t.propertyId, t.channel, t.instagramId)
+      .where(sql`${t.instagramId} is not null`),
     index('conversations_list_index').on(t.organizationId, t.propertyId, t.lastMessageAt),
     index().on(t.handlerMemberId),
     index('conversations_retention_index').on(t.lastMessageAt),
     check('conversations_phone_e164', sql`${t.guestPhone} ~ '^\\+[1-9][0-9]{7,14}$'`),
+    // Each channel's own key, and only it (compared as text: the enum value is new in this
+    // migration's transaction).
+    check(
+      'conversations_channel_key',
+      sql`(${t.channel}::text = 'whatsapp' and ${t.guestPhone} is not null and ${t.instagramId} is null) or (${t.channel}::text = 'instagram' and ${t.instagramId} is not null and ${t.guestPhone} is null)`,
+    ),
     check('conversations_unread', sql`${t.unread} >= 0`),
   ],
 )
@@ -103,6 +119,8 @@ export const conversationMessages = pgTable(
     conversationId: uuid()
       .notNull()
       .references(() => conversations.id, { onDelete: 'cascade' }),
+    // The conversation's channel: Meta's ids are unique per channel, not across them.
+    channel: conversationChannelEnum().notNull().default('whatsapp'),
     direction: chatDirectionEnum().notNull(),
     kind: chatMessageKindEnum().notNull(),
     // As sent or received; a media message's line ("Sent a photo · open WhatsApp to see it").
@@ -129,7 +147,7 @@ export const conversationMessages = pgTable(
   (t) => [
     inHotel('conversation_messages_property_fk', t),
     uniqueIndex('conversation_messages_provider_id_unique')
-      .on(t.propertyId, t.providerMessageId)
+      .on(t.propertyId, t.channel, t.providerMessageId)
       .where(sql`${t.providerMessageId} is not null`),
     uniqueIndex('conversation_messages_key_unique')
       .on(t.organizationId, t.idempotencyKey)
@@ -170,12 +188,13 @@ export const deletedChatMessages = pgTable(
     id: id(),
     organizationId: organizationId(),
     propertyId: uuid().notNull(),
+    channel: conversationChannelEnum().notNull().default('whatsapp'),
     providerMessageId: text().notNull(),
     ...timestamps,
   },
   (t) => [
     inHotel('deleted_chat_messages_property_fk', t),
-    uniqueIndex('deleted_chat_messages_unique').on(t.propertyId, t.providerMessageId),
+    uniqueIndex('deleted_chat_messages_unique').on(t.propertyId, t.channel, t.providerMessageId),
     index().on(t.createdAt),
   ],
 )

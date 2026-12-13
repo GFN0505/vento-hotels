@@ -2,7 +2,8 @@
 // subject and text, SMS text; the WhatsApp wording is Meta's approved template, shown read-only
 // with its status), the channels card (reply-to, review link; the SMS sender ID is set by the
 // Vento team, sender.ts, the hotel's WhatsApp
-// number with its token sealed), Check connection and Send me a test. Set up guest messages
+// number with its token sealed), Check connection and Send me a test. Brick 7's Instagram account
+// is saved and checked in instagram-settings.ts and read out here. Set up guest messages
 // (guest_messages.setup), a personal sign-in, behind guests_sales. Every change is audited, never
 // with the token in it. Another group's or another hotel's ids answer "not found".
 import { ORPCError } from '@orpc/server'
@@ -30,6 +31,7 @@ import {
 } from '@vento/shared'
 import { and, count, eq, gt, sql } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
+import { isUniqueViolation } from '../db/errors.ts'
 import { users } from '../db/schema/auth.ts'
 import { bookingSites } from '../db/schema/booking-site.ts'
 import { auditEvents } from '../db/schema/governance.ts'
@@ -49,7 +51,7 @@ type Db = MessageDeps['db']
 type Reader = Pick<Db, 'select' | 'execute'>
 type SettingsRow = typeof guestMessageSettings.$inferSelect
 
-async function hotelOf(db: Reader, access: Access, propertyId: string) {
+export async function hotelOf(db: Reader, access: Access, propertyId: string) {
   const [row] = await db
     .select({
       id: properties.id,
@@ -67,7 +69,7 @@ async function hotelOf(db: Reader, access: Access, propertyId: string) {
   if (row.archivedAt) throw hotelArchived()
   return row
 }
-type Hotel = Awaited<ReturnType<typeof hotelOf>>
+export type Hotel = Awaited<ReturnType<typeof hotelOf>>
 
 async function templatesOf(db: Reader, access: Access, propertyId: string) {
   const rows = await db
@@ -107,7 +109,7 @@ function missingOf(
   return missing
 }
 
-async function readSettings(
+export async function readSettings(
   deps: MessageDeps,
   db: Reader,
   access: Access,
@@ -150,6 +152,15 @@ async function readSettings(
           language: settings?.whatsappFollowUpLanguage ?? FOLLOW_UP_TEMPLATE.language,
           status: settings?.whatsappFollowUpStatus ?? 'not_set_up',
         },
+      },
+      instagram: {
+        status: settings?.instagramStatus ?? 'not_set_up',
+        demo: settings?.instagramDemo ?? false,
+        accountId: settings?.instagramAccountId ?? null,
+        tokenHint: settings?.instagramTokenLast4 ? `••••${settings.instagramTokenLast4}` : null,
+        username: settings?.instagramUsername ?? null,
+        checkedAt: settings?.instagramCheckedAt?.toISOString() ?? null,
+        problem: settings?.instagramProblem ?? null,
       },
     },
     missing: missingOf(deps, settings, templates),
@@ -257,7 +268,7 @@ const channelFacts = (row: SettingsRow | null) => ({
   whatsappFollowUpLanguage: row?.whatsappFollowUpLanguage ?? FOLLOW_UP_TEMPLATE.language,
 })
 
-async function lockSettings(tx: Tx, access: Access, propertyId: string) {
+export async function lockSettings(tx: Tx, access: Access, propertyId: string) {
   await tx
     .insert(guestMessageSettings)
     .values({ organizationId: access.organizationId, propertyId })
@@ -309,7 +320,13 @@ export async function saveChannels(
       ? await tx
           .select({ id: guestMessageSettings.id })
           .from(guestMessageSettings)
-          .where(eq(guestMessageSettings.whatsappPhoneNumberId, ask.whatsappPhoneNumberId ?? ''))
+          .where(
+            and(
+              eq(guestMessageSettings.whatsappPhoneNumberId, ask.whatsappPhoneNumberId ?? ''),
+              // Only a hotel Meta confirmed holds a number: an unconfirmed claim blocks nobody.
+              eq(guestMessageSettings.whatsappStatus, 'connected'),
+            ),
+          )
       : []
     if (taken && taken.id !== row.id) throw numberTaken()
     const followUp = {
@@ -454,6 +471,35 @@ async function runCheck(deps: MessageDeps, access: Access, propertyId: string) {
         : "Meta didn't answer. Try again in a minute."
     outcome = { status: 'failed', problem, displayPhone: null, statuses: null }
   }
+  try {
+    await recordCheck(deps, access, propertyId, settings, outcome)
+  } catch (error) {
+    if (!isUniqueViolation(error)) throw error
+    // Another hotel had Meta confirm this number first: it keeps it.
+    await deps.db
+      .update(guestMessageSettings)
+      .set({
+        whatsappStatus: 'failed',
+        whatsappProblem: 'Another hotel already uses this WhatsApp number.',
+        whatsappCheckedAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(eq(guestMessageSettings.id, settings.id))
+  }
+}
+
+async function recordCheck(
+  deps: MessageDeps,
+  access: Access,
+  propertyId: string,
+  settings: SettingsRow,
+  outcome: {
+    status: 'connected' | 'failed'
+    problem: string | null
+    displayPhone: string | null
+    statuses: Record<string, WhatsAppTemplateStatus> | null
+  },
+) {
   await deps.db.transaction(async (tx) => {
     await tx
       .update(guestMessageSettings)

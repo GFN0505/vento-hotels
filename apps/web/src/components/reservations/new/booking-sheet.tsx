@@ -99,10 +99,12 @@ export type BookingPreset = {
   }
 }
 
-// New reservation from a guest inbox chat (Stage 4 brick 6): the chat's hotel, its guest (the
-// profile it matched, or the name and number from WhatsApp) and source WhatsApp.
+// New reservation from a guest inbox chat (Stage 4 bricks 6 and 7): the chat's hotel, its guest
+// (the profile it matched, or the name and number from WhatsApp, or the name from Instagram) and
+// the chat's channel as the source.
 export type ChatPreset = {
   conversationId: string
+  source: 'whatsapp' | 'instagram'
   hotelId: string
   businessDate: string
   guest: GuestMatch | undefined
@@ -132,7 +134,7 @@ export function BookingSheet({ onClose, resume, preset, account, chat, onBooked 
     const scopeKey = scope.kind === 'hotel' ? scope.hotel.id : 'all'
     startDraft({
       ...newDraft(scopeKey, chat.hotelId, chat.businessDate, addDays(chat.businessDate, 1)),
-      source: 'whatsapp',
+      source: chat.source,
       conversationId: chat.conversationId,
       guest: chat.guest
         ? {
