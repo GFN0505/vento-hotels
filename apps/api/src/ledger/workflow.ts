@@ -70,7 +70,7 @@ export async function ledgerOverview(db: Database, access: Access): Promise<Ledg
 export async function journalApprovers(
   db: Database,
   access: Access,
-  input: { entityId: string },
+  input: { entityId: string; journalId?: string | undefined },
 ): Promise<JournalApprovers> {
   requireLedger(access, 'journal.post', POST_ONLY)
   const company = await loadCompany(db, access, input.entityId)
@@ -85,8 +85,12 @@ export async function journalApprovers(
     'credit',
   )
   const hotelIds = company.hotels.map((h) => h.id)
+  const drafter = input.journalId
+    ? (await loadJournal(db, access, input.journalId)).journal.draftedByMemberId
+    : null
   const approvers: JournalApprovers['approvers'] = []
   for (const c of found.approvers) {
+    if (c.memberId === drafter) continue
     if (!(await coversCompany(db, access.organizationId, c.memberId, hotelIds))) continue
     approvers.push({ memberId: c.memberId, name: c.name, role: c.roleLabel, limit: c.limit })
   }

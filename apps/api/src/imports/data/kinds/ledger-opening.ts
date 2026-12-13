@@ -273,6 +273,25 @@ async function postOpening(tx: Tx, access: Access, company: Company, jobId: stri
       .where(and(eq(importRows.jobId, jobId), inArray(importRows.status, ['valid', 'applied'])))
       .orderBy(asc(importRows.rowNumber))
   ).map((r) => r.normalized as LedgerOpeningRow)
+  // Checked again under the company's lock: the city ledger openings, deposits or months may have
+  // changed since the preview.
+  const accounts = await tx
+    .select({
+      id: ledgerAccounts.id,
+      role: ledgerAccounts.role,
+      archivedAt: ledgerAccounts.archivedAt,
+    })
+    .from(ledgerAccounts)
+    .where(eq(ledgerAccounts.entityId, company.id))
+  const archived = rows.find((r) => accounts.find((a) => a.id === r.accountId)?.archivedAt)
+  const problem = archived
+    ? `${archived.number} ${archived.name} was archived since the preview.`
+    : await fileProblem(tx, company, asOf, rows, new Map(accounts.map((a) => [a.id, a.role])))
+  if (problem) {
+    throw new ORPCError('CONFLICT', {
+      message: `${problem} Things changed since the preview: upload the file again.`,
+    })
+  }
   const totals = journalTotals(rows)
   const [made] = await tx
     .insert(ledgerJournals)

@@ -144,3 +144,6 @@ export const approverNotEligible = (name: string, company: string) =>
     'APPROVER_NOT_ELIGIBLE',
     `${name} can't approve journals for ${company}. Ask finance or the owner.`,
   )
+
+export const keyReused = () =>
+  make('CONFLICT', 'IDEMPOTENCY_CONFLICT', 'This request was already used for another journal.')

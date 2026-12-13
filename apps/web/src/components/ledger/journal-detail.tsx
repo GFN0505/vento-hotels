@@ -231,22 +231,24 @@ function Links({ journal, onOpen }: { journal: JournalDetail; onOpen: (id: strin
   )
 }
 
-function useApprovers(entityId: string) {
-  return useQuery(orpc.ledger.approvers.queryOptions({ input: { entityId } }))
+function useApprovers(entityId: string, journalId: string | undefined) {
+  return useQuery(orpc.ledger.approvers.queryOptions({ input: { entityId, journalId } }))
 }
 
 function ApproverField({
   entityId,
+  journalId,
   value,
   onChange,
   error,
 }: {
   entityId: string
+  journalId?: string | undefined
   value: string
   onChange: (id: string) => void
   error?: string | undefined
 }) {
-  const approvers = useApprovers(entityId)
+  const approvers = useApprovers(entityId, journalId)
   const options = (approvers.data?.approvers ?? []).map((a) => ({
     value: a.memberId,
     label: `${a.name} · ${a.role}`,
@@ -324,7 +326,12 @@ function SubmitDialog({
       }
     >
       <form id={formId} onSubmit={send} noValidate className="flex flex-col gap-4">
-        <ApproverField entityId={company.id} value={approver} onChange={setApprover} />
+        <ApproverField
+          entityId={company.id}
+          journalId={journal.id}
+          value={approver}
+          onChange={setApprover}
+        />
         {problem ? (
           <p role="alert" className="rounded-sm bg-ro-bg px-3 py-2 text-sm text-ro">
             {problem}

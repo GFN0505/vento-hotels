@@ -42,6 +42,7 @@ import {
   journalNotFound,
   journalNotPosted,
   journalUnbalanced,
+  keyReused,
   numberingMissing,
   POST_ONLY,
 } from './errors.ts'
@@ -384,7 +385,7 @@ export async function draftJournal(
   requireLedger(access, 'journal.post', POST_ONLY)
   const company = await loadCompany(db, access, input.entityId)
   await ensureChart(db, access.organizationId, company)
-  const replay = await byKey(db, access, input.idempotencyKey)
+  const replay = await byKey(db, access, input.idempotencyKey, { entityId: company.id })
   if (replay) return journalView(db, access, replay, company)
   await requireJournalDate(db, company, input.date)
   const lines = await cleanLines(db, company, input.lines)
@@ -428,14 +429,21 @@ export async function draftJournal(
     return journalView(db, access, journal, company)
   } catch (error) {
     if (isUniqueViolation(error)) {
-      const again = await byKey(db, access, input.idempotencyKey)
+      const again = await byKey(db, access, input.idempotencyKey, { entityId: company.id })
       if (again) return journalView(db, access, again, company)
     }
     throw error
   }
 }
 
-async function byKey(db: Pick<Database, 'select'>, access: Access, key: string) {
+// A replay returns what the key made, only when it made the same thing: a draft for this company,
+// or the reversal of this journal. A key used for anything else is a conflict, never a leak.
+async function byKey(
+  db: Pick<Database, 'select'>,
+  access: Access,
+  key: string,
+  expect: { entityId: string; reversesId?: string },
+) {
   const [row] = await db
     .select()
     .from(ledgerJournals)
@@ -445,6 +453,13 @@ async function byKey(db: Pick<Database, 'select'>, access: Access, key: string) 
         eq(ledgerJournals.idempotencyKey, key),
       ),
     )
+  if (!row) return undefined
+  const same =
+    row.entityId === expect.entityId &&
+    (expect.reversesId === undefined
+      ? row.source === 'manual'
+      : row.source === 'reversal' && row.reversesId === expect.reversesId)
+  if (!same) throw keyReused()
   return row
 }
 
@@ -634,9 +649,20 @@ export async function postJournal(
   }
   await requireJournalDate(tx, company, current.date)
   const lines = await tx
-    .select({ debit: ledgerJournalLines.debit, credit: ledgerJournalLines.credit })
+    .select({
+      debit: ledgerJournalLines.debit,
+      credit: ledgerJournalLines.credit,
+      number: ledgerAccounts.number,
+      name: ledgerAccounts.name,
+      archivedAt: ledgerAccounts.archivedAt,
+    })
     .from(ledgerJournalLines)
+    .innerJoin(ledgerAccounts, eq(ledgerAccounts.id, ledgerJournalLines.accountId))
     .where(eq(ledgerJournalLines.journalId, current.id))
+  // Accounts are archived under the same company lock, so this sees the latest: none archived since
+  // the draft or the approval request.
+  const archived = lines.find((l) => l.archivedAt)
+  if (archived) throw accountArchived(accountLabel(archived))
   const totals = requireBalanced(lines)
   if (current.reversesId) {
     const [already] = await tx
@@ -717,7 +743,10 @@ export async function draftReversal(
 ): Promise<{ journal: JournalRecord; company: Company }> {
   requireLedger(access, 'journal.post', POST_ONLY)
   const { journal: original, company } = await loadJournal(db, access, input.id)
-  const replay = await byKey(db, access, input.idempotencyKey)
+  const replay = await byKey(db, access, input.idempotencyKey, {
+    entityId: company.id,
+    reversesId: original.id,
+  })
   if (replay) return { journal: replay, company }
   if (original.status !== 'posted') throw journalNotPosted()
   if (original.source === 'opening' || original.source === 'reversal') throw journalNotPosted()
@@ -782,7 +811,10 @@ export async function draftReversal(
     return { journal, company }
   } catch (error) {
     if (isUniqueViolation(error)) {
-      const again = await byKey(db, access, input.idempotencyKey)
+      const again = await byKey(db, access, input.idempotencyKey, {
+        entityId: company.id,
+        reversesId: original.id,
+      })
       if (again) return { journal: again, company }
       const other = await reversalOf(db, original.id)
       throw journalAlreadyReversed(other?.number ?? null)

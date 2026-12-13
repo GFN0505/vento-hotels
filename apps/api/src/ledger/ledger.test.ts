@@ -272,6 +272,119 @@ describe.skipIf(!url)('the ledger', { timeout: 180_000 }, () => {
       expect(back.data.rejected?.comment).toBe('Attach the petty cash count first')
     })
 
+    it('never lets the drafter approve, even when someone else submits the journal', async () => {
+      // Drafter A (the owner), submitter B (Kunle), approver A: refused when asked.
+      const mine = await draft(t, k.owner, k.hospitality.id, DAY, 'Owner accrual', [
+        { account: '6110', debit: '80000' },
+        { account: '2020', credit: '80000' },
+      ])
+      expect(mine.status).toBe(200)
+      const asked = await submit(t, k.finance, mine.data.id, k.owner)
+      expect(asked.data.data?.code).toBe('SELF_APPROVAL')
+      const list = await t.rpc<{ approvers: { name: string }[] }>(
+        k.finance.cookie,
+        'ledger/approvers',
+        { entityId: k.hospitality.id, journalId: mine.data.id },
+      )
+      expect(list.data.approvers.map((a) => a.name)).not.toContain('Adaeze Okafor')
+      // And under the journal's lock at approval: a request that names the drafter is refused.
+      const kunles = await draft(t, k.finance, k.hospitality.id, DAY, 'Kunle accrual', [
+        { account: '6110', debit: '90000' },
+        { account: '2020', credit: '90000' },
+      ])
+      const waiting = await submit(t, k.finance, kunles.data.id, k.owner)
+      expect(waiting.data.status).toBe('pending_approval')
+      await t.db
+        .update(ledgerJournals)
+        .set({ draftedByMemberId: k.owner.memberId })
+        .where(eq(ledgerJournals.id, kunles.data.id))
+      const yes = await approve(t, k.owner, waiting.data.approval?.id ?? '', PINS.owner)
+      expect(yes.status).toBe(403)
+      const still = await t.rpc<JournalDetail>(k.finance.cookie, 'ledger/journal', {
+        id: kunles.data.id,
+      })
+      expect(still.data.status).toBe('pending_approval')
+    })
+
+    it('refuses to post a journal whose account was archived while it waited', async () => {
+      const made = await t.rpc<Coded & { id: string; version: number }>(
+        k.finance.cookie,
+        'ledger/createAccount',
+        {
+          entityId: k.hospitality.id,
+          number: '6480',
+          name: 'Uniforms',
+          type: 'expense',
+          department: 'admin',
+        },
+      )
+      const waiting = await submit(
+        t,
+        k.finance,
+        (
+          await draft(t, k.finance, k.hospitality.id, DAY, 'Uniforms accrual', [
+            { account: '6480', debit: '70000' },
+            { account: '2020', credit: '70000' },
+          ])
+        ).data.id,
+        k.owner,
+      )
+      const gone = await t.rpc(k.finance.cookie, 'ledger/archiveAccount', {
+        id: made.data.id,
+        version: made.data.version,
+      })
+      expect(gone.status).toBe(200)
+      const yes = await approve(t, k.owner, waiting.data.approval?.id ?? '', PINS.owner)
+      expect(yes.data.data?.code).toBe('ACCOUNT_ARCHIVED')
+    })
+
+    it('replays a draft by its key only for the same company, and refuses the key elsewhere', async () => {
+      const { byNumber } = await accountsOf(t, k.finance, k.hospitality.id)
+      const key = newId()
+      const body = (entityId: string, accountIds: [string, string]) => ({
+        entityId,
+        idempotencyKey: key,
+        date: DAY,
+        memo: 'Keyed accrual',
+        lines: [
+          {
+            accountId: accountIds[0],
+            propertyId: null,
+            department: null,
+            debit: '1000',
+            credit: '',
+            memo: null,
+          },
+          {
+            accountId: accountIds[1],
+            propertyId: null,
+            department: null,
+            debit: '',
+            credit: '1000',
+            memo: null,
+          },
+        ],
+      })
+      const first = await t.rpc<JournalDetail>(
+        k.finance.cookie,
+        'ledger/draftJournal',
+        body(k.hospitality.id, [byNumber('6110').id, byNumber('2020').id]),
+      )
+      const again = await t.rpc<JournalDetail>(
+        k.finance.cookie,
+        'ledger/draftJournal',
+        body(k.hospitality.id, [byNumber('6110').id, byNumber('2020').id]),
+      )
+      expect(again.data.id).toBe(first.data.id)
+      const ph = await accountsOf(t, k.finance, k.phLtd.id)
+      const elsewhere = await t.rpc<Coded>(
+        k.finance.cookie,
+        'ledger/draftJournal',
+        body(k.phLtd.id, [ph.byNumber('6110').id, ph.byNumber('2020').id]),
+      )
+      expect(elsewhere.data.data?.code).toBe('IDEMPOTENCY_CONFLICT')
+    })
+
     it('keeps posted journals append-only in the database, and balanced by a database check', async () => {
       const [posted] = await t.db
         .select()

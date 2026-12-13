@@ -6,7 +6,9 @@
 // table is per hotel), and waits JOURNAL_APPROVAL_DAYS, not a desk's 30 minutes or business date.
 import { createHash } from 'node:crypto'
 import {
+  dec,
   type FolioApprovalSubject,
+  formatMoney,
   JOURNAL_APPROVAL_DAYS,
   journalTotals,
   ledgerDateLabel,
@@ -28,6 +30,7 @@ import {
   journalChanged,
   journalNotDraft,
   POST_ONLY,
+  selfApproval,
 } from '../../ledger/errors.ts'
 import {
   loadJournal,
@@ -60,7 +63,8 @@ export type EvaluatedJournal = {
   actionKey: string
   requesterLimit: null
   order: 'credit'
-  excluded: null
+  // The journal's drafter: never its approver, even when someone else submits it.
+  excluded: string | null
   // Approvers must work at every one of these hotels.
   companyHotelIds: string[]
   expiresAt: Date
@@ -110,11 +114,11 @@ async function linesOf(db: Pick<Database, 'select'>, journalId: string) {
 
 // "Dr 6150 Security ₦3,250,000.00 · Cr 2020 Accrued expenses ₦3,250,000.00"
 function linesInWords(lines: Awaited<ReturnType<typeof linesOf>>): string {
-  const naira = (v: string) => `₦${Number(v).toLocaleString('en-NG', { minimumFractionDigits: 2 })}`
+  const naira = (amount: string) => formatMoney({ amount, currency: 'NGN' })
   const words = lines
     .slice(0, 4)
     .map((l) =>
-      Number(l.debit) > 0
+      dec(l.debit).greaterThan(0)
         ? `Dr ${l.number} ${l.name} ${naira(toAmount(l.debit))}`
         : `Cr ${l.number} ${l.name} ${naira(toAmount(l.credit))}`,
     )
@@ -187,7 +191,7 @@ export async function evaluateManualJournal(
     actionKey: journal.id,
     requesterLimit: null,
     order: 'credit',
-    excluded: null,
+    excluded: journal.draftedByMemberId,
     companyHotelIds: company.hotels.map((h) => h.id),
     expiresAt: journalExpiry(context.now),
   }
@@ -243,6 +247,8 @@ export async function applyJournalApproval(
   if (journal?.status !== 'pending_approval' || journal.approvalId !== row.id) {
     throw journalChanged()
   }
+  // Under the journal's lock: whoever submitted it, its drafter never approves it.
+  if (journal.draftedByMemberId === access.memberId) throw selfApproval()
   const lines = await linesOf(tx, journal.id)
   if (journalBinding({ ...journal, lines }) !== row.bindingHash) {
     throw journalChanged()

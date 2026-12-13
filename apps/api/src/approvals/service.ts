@@ -426,7 +426,9 @@ async function requireApprover(
   approverMemberId: string,
 ): Promise<Candidate> {
   if (approverMemberId === access.memberId) throw selfApproval(evaluated.kind)
-  if (evaluated.excluded && approverMemberId === evaluated.excluded) throw selfConfirm()
+  if (evaluated.excluded && approverMemberId === evaluated.excluded) {
+    throw evaluated.kind === 'manual_journal' ? selfApproval(evaluated.kind) : selfConfirm()
+  }
   const where = { organizationId: access.organizationId, propertyId: evaluated.hotel.id }
   const found = await candidate(db, where, evaluated.permission, evaluated.value, approverMemberId)
   if (!found) {

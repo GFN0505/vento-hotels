@@ -303,7 +303,10 @@ export const ledgerContract = {
     discardJournal: oc
       .input(z.object({ id: idSchema, version: z.number().int().min(1) }))
       .output(journalDetailSchema),
-    approvers: oc.input(entityInput).output(journalApproversSchema),
+    // With the journal, its drafter is left out (nobody approves a journal they drafted).
+    approvers: oc
+      .input(entityInput.extend({ journalId: idSchema.optional() }))
+      .output(journalApproversSchema),
     submitJournal: oc.input(submitJournalSchema).output(journalDetailSchema),
     reverseJournal: oc.input(reverseJournalSchema).output(journalDetailSchema),
     months: oc.input(entityInput).output(monthListSchema),

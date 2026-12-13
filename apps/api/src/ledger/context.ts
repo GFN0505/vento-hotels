@@ -4,7 +4,7 @@
 // COMPANY_ACCESS_REQUIRED rule, so an Ikeja-only member sees no ledger). Writes serialize per
 // company on a transaction-scoped advisory lock, so numbering, month locks and the one opening
 // journal never race.
-import { calendarDateIn, type Permission } from '@vento/shared'
+import type { Permission } from '@vento/shared'
 import { and, asc, eq, isNull, sql } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
 import { invoiceCounters } from '../db/schema/city-ledger.ts'
@@ -82,12 +82,14 @@ export async function companyById(
     )
     // Oldest first: the company section of the owner's report goes on its first hotel's report.
     .orderBy(asc(properties.id))
+  // A company with no active hotel has no ledger here: nobody "works at every" one of none, and
+  // there is no business date to date its journals by.
   // ISO dates sort as text.
-  const latestDate =
-    hotels
-      .map((h) => h.businessDate)
-      .sort()
-      .at(-1) ?? calendarDateIn('Africa/Lagos')
+  const latestDate = hotels
+    .map((h) => h.businessDate)
+    .sort()
+    .at(-1)
+  if (!latestDate) return null
   return { id: entity.id, name: entity.name, prefix: entity.prefix, hotels, latestDate }
 }
 
