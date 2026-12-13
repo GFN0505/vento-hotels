@@ -64,12 +64,12 @@ Each hop lists the module, who acts, the screens, the record created or changed,
 - **Record:** POS check for table 12: Grilled tilapia with fried plantain (₦27,000.00) and a Chapman, comped by Femi ("Service delay during power cut"). Posted to room 502 offline at 20:45 and applied at 21:20: **₦27,000.00** all-in (Calabash's prices include taxes and service charge, plan ⚑ 1; the old ₦33,075.00 added them on top), with its tax lines inside it (service charge ₦2,204.08, VAT ₦1,653.06*, consumption tax ₦1,102.04*, net ₦22,040.82) on **Folio A**, because routing sends only room charges to Acme, as two postings (food `pos_food`, drinks `pos_drinks`) with source `pos` (**built, Stage 3 brick 6**; the front desk's **Room charges allowed** switch for the stay must be on).
 - **Protected by:** *Permission limit:* the comp needs the F&B manager's permission and a reason (built in Stage 3 brick 4: the Chapman is ₦0.00 with no tax lines, its ₦6,000.00 menu price recorded as the comp's value, plan ⚑ 6); it becomes the "1 comp ₦6,000 (Femi)" exception in the owner's daily report. *Scoping and leakage:* post to room only for an in-house guest with a name check; offline, only because 502 was in the cached in-house list. *Business date:* posted on 25 Nov because 25 Nov wasn't closed. *Append-only posting:* the charge carries its tax lines and the POS check id. *Audit event:* `pos_check.posted_to_room`, comp with approver; replayed commands are idempotent.
 
-### 6. The recipe takes stock, and low stock becomes a purchase order (25–27 Nov)
+### 6. Low stock becomes a purchase order (25–27 Nov)
 - **Module:** 6 Inventory & Procurement.
-- **Who:** Vento deducts; a storekeeper raises the requisition and PO; the PO is approved and received at the gate.
-- **Screens:** 14 inventory (stock against par, requisitions, purchase orders, recipe cost), 29 approvals inbox, 44 receiving on a phone.
-- **Record:** when the check posts at 21:20, the recipes deduct stock: the tilapia and plantain from the kitchen store, the Chapman's ingredients from the bar store (comped, so costed but not revenue). Tilapia in the kitchen store drops below its reorder level (quantities are illustrative seed values). A requisition (kitchen → main store) follows; the main store is also short, so the storekeeper raises a purchase order to the fish supplier. The PO is approved, received on 27 Nov at the gate with a photo of the delivery note, and the average cost updates.
-- **Protected by:** *Scoping:* stores belong to Kora Victoria Island. *Permission limit:* the PO needs approval (limits not yet in the matrix; see Open questions). *Audit event:* `stock.deducted` linked to the POS check, `requisition.submitted`, `purchase_order.approved`, `goods.received`. The food cost % for Calabash on #14 uses the recipe cost at the time of sale.
+- **Who:** Femi (F&B manager) raises the kitchen's requisition; the storekeeper issues it and raises the PO; Tunde approves it; the storekeeper receives it at the gate.
+- **Screens:** 14 inventory (stock against par, requisitions, purchase orders, stock count), 29 approvals inbox, 44 receiving on a phone.
+- **Record:** recipes are out of the MVP (owner, 7 Dec 2026; [Stage 5 plan](../specs/stage-5-plan.md)), so the dinner deducts no stock. Stock moves only by issues, transfers, receipts and counts. On 25 Nov the kitchen's requisition for tilapia is approved by Femi and issued from the main store by the storekeeper (Dr F&B cost of sales, Cr inventory, at average cost: food cost comes from issues). The main store falls below its reorder level (quantities are illustrative seed values) and shows on the store page. The storekeeper raises a purchase order to Bariga Fresh Fish Ltd; it is over the storekeeper's limit, so Tunde approves it (within his ₦500,000 limit). It is received on 27 Nov at the gate with a photo of the delivery note; stock and average cost update (Dr inventory, Cr goods received not invoiced), and the supplier's bill is entered against the order and receipt.
+- **Protected by:** *Scoping:* stores belong to Kora Victoria Island. *Permission limit:* `purchase_order.approve` (GM ≤ ₦500,000, finance ≤ ₦5,000,000, owner any; approval kind `purchase_order`, never the raiser). *Leakage:* receiving more than ordered needs a reason (`received_over_order`); a bill above what was received at the ordered price is `bill_over_order`. *Audit event:* `requisition.submitted`, `requisition.issued`, `purchase_order.approved`, `goods.received`.
 
 ### 7. Housekeeping turns the room, minibar, and the room next door (26 Nov)
 - **Module:** 5 Housekeeping & Maintenance, with 6 Inventory (minibar stock) and 1 (folio).
@@ -100,7 +100,7 @@ Each hop lists the module, who acts, the screens, the record created or changed,
   | Cash (Chiamaka's shift) / guest ledger (deposit) | ₦30,000.00 | ₦30,000.00 |
 
   Then the owner's daily report for 25 Nov is queued: occupancy 71% (85 of 119), ADR ₦159,000, and the comp from hop 5 among the exceptions ([owner's morning](owner-morning.md), step 1).
-- **Protected by:** *Business date:* the date moves only after the journal balances; a second run for 25 Nov returns "Already closed". *Append-only posting:* a retry never posts a second room charge; mistakes after audit are corrections on the next date, linked to the original. *Scoping:* one journal per property per business date, posted to the entity that owns the property. *Audit event:* `night_audit.started`, `night_audit.completed`.
+- **Protected by:** *Business date:* the date moves once the day close reconciles (decision 0036); a second run for 25 Nov returns "Already closed". *Ledger (Stage 5, decision 0040):* a job posts the journal right after the roll, never inside it, so a missing account mapping can't stop night audit; the journal balances because the day close already does, and any unmapped line goes to Suspense for finance to map. *Append-only posting:* a retry never posts a second room charge; mistakes after audit are corrections on the next date, linked to the original. *Scoping:* one journal per property per business date, posted to the entity that owns the property. *Audit event:* `night_audit.started`, `night_audit.completed`.
 
 ### 9. Check-out and settle to Acme's city ledger (Sat 28 Nov, morning)
 - **Module:** 1 Reservations & Front Desk, 7 Finance (city ledger).
@@ -165,7 +165,7 @@ Modules: 1 Reservations & Front Desk · 2 Booking Engine & Channel Manager · 3 
 | 3. Pre-arrival message and guest app | Stage 4 | Before that, the ETA is typed by the desk |
 | 4. Check-in with routing | Stage 1 | Room readiness from housekeeping from stage 2 |
 | 5. Dinner posted to room | Stage 3 | Before that, front desk posts the charge by hand (#31) |
-| 6. Recipe stock, requisition, PO | Stage 5 | |
+| 6. Requisition, issue, PO and receiving | Stage 5 | Recipes and stock deducted by sales are out of the MVP (owner, 7 Dec 2026) |
 | 7. Housekeeping, minibar, OOO | Stage 2 | Minibar stock deduction from stage 5 |
 | 8. Night audit and owner's daily report | Stage 1 | Ledger posting from stage 5 |
 | 9. Check-out, settle to Acme | Stage 1 | Brick 12: credit check, numbered invoice PDF, balance and statement in Stage 1; ledger posting Stage 5 |
@@ -201,7 +201,7 @@ test.describe.serial("golden thread: Mr Mensah's Acme stay", () => {
   test.fixme("3 · pre-arrival WhatsApp logged; guest app sets ETA 11:30", ...);         // stage 4
   test("4 · check-in to 502: two folios, room routed to Acme, ₦30,000 deposit", ...);   // stage 1
   test.fixme("5 · Calabash table 12 posts ₦27,000.00 to Folio A, not Folio B", ...);    // stage 3
-  test.fixme("6 · recipe deducts stock; low tilapia leads to a received PO", ...);      // stage 5
+  test.fixme("6 · tilapia issued to the kitchen; low stock leads to an approved, received PO", ...); // stage 5
   test("7 · minibar ₦7,500.00 all-in on Folio A, posted by Blessing from 502", ...);    // stage 2 (brick 10)
   test.fixme("7 · minibar stock deducted from the housekeeping store", ...);           // stage 5
   test("7 · 503 out of order D → D+2 from its work order (WO-0412 in the walkthrough)", ...); // stage 2
@@ -231,7 +231,7 @@ Key assertions:
 - *Answered (brick 12):* **routing source:** from the corporate account's **Pays for** (room nights · everything · nothing), copied to the stay at booking, changeable on the folio (a reason when in house). The future reservations import carries the account number, so routing comes from the account.
 - **Guest app and the company folio:** may Mr Mensah see Folio B and Acme's negotiated rate in the guest app? Corporates often don't want guests to see the rate.
 - **Pre-arrival for corporate guests:** sent to the guest, the travel desk, or both? Whose phone and consent count?
-- **Low stock to purchase order:** does reaching the reorder level create a draft requisition or PO automatically, or only flag it? Who approves a PO, and up to what amount? The permissions matrix has no procurement rows.
+- **Low stock to purchase order:** *Answered (owner, 13 Dec 2026, Stage 5 plan ⚑ 10):* reaching the reorder level only flags the item; no automatic requisition or PO. POs are approved by the GM up to ₦500,000, finance up to ₦5,000,000, the owner any, never the raiser.
 - **Demo world gaps:** no storekeeper, fish supplier, HR member or maintenance member is named; recipe quantities and stock levels for tilapia aren't seeded yet.
 - **Business date for back office:** city ledger payments and payroll belong to the entity, not a property. Which business date (or calendar date) do the 15 Dec payment and the 30 Nov payroll run post on?
 - **Allocation and WHT:** *Answered for Stage 1 (owner, 29 Nov 2026):* oldest invoice first, worked out at read time; allocation per the remittance advice comes with credit notes and WHT in Stage 5. Still open: Do corporates like Acme deduct WHT from hotel invoices, and how is the shortfall recorded?
