@@ -1,7 +1,8 @@
 // Merging two duplicate profiles (spec: "Merge"). Both rows are locked in id order, so two people
 // merging the same pair at once queue: the second finds the other archived ("Already merged").
 // In one transaction everything linked to the other profile moves to the kept one (reservations,
-// stays, conversations, guest messages, notes; ID data only when the kept profile has none), the
+// stays, conversations, guest messages, notes; each kind of ID data only when the kept profile has
+// none of that kind), the
 // chosen fields are copied, flags are combined, and the other profile is archived with a pointer
 // to the kept one. Never deleted. Inventory isn't touched: the bookings stay as they are.
 import { ORPCError } from '@orpc/server'
@@ -104,9 +105,14 @@ const FIELD_COLUMNS: Record<MergeField, (keyof Guest)[]> = {
   nationality: ['nationality'],
 }
 
-// Whether the profile holds ID data: a registration with an ID number, or an ID photo.
-async function hasIdData(tx: Tx, organizationId: string, guestId: string): Promise<boolean> {
-  const [registration] = await tx
+// Each kind of ID data is decided on its own: a kept profile with a registration but no ID photo
+// still takes the other's photo, and the other way round.
+async function holdsRegistration(
+  tx: Tx,
+  organizationId: string,
+  guestId: string,
+): Promise<boolean> {
+  const [row] = await tx
     .select({ id: guestRegistrations.id })
     .from(guestRegistrations)
     .where(
@@ -117,8 +123,11 @@ async function hasIdData(tx: Tx, organizationId: string, guestId: string): Promi
       ),
     )
     .limit(1)
-  if (registration) return true
-  const [document] = await tx
+  return Boolean(row)
+}
+
+async function holdsIdDocument(tx: Tx, organizationId: string, guestId: string): Promise<boolean> {
+  const [row] = await tx
     .select({ id: guestIdDocuments.id })
     .from(guestIdDocuments)
     .where(
@@ -128,7 +137,7 @@ async function hasIdData(tx: Tx, organizationId: string, guestId: string): Promi
       ),
     )
     .limit(1)
-  return Boolean(document)
+  return Boolean(row)
 }
 
 // Re-points one table's guest links; returns how many moved.
@@ -225,6 +234,8 @@ export async function mergeGuests(
         vip: kept.vip || other.vip,
         preferences: unionPreferences(kept.preferences, other.preferences),
         reviewRequestsOptedOutAt: optedOut,
+        // The other profile's blacklist history stays on its archived row (append-only);
+        // readProfile reads it through mergedIntoId.
         blacklisted,
         blacklistReason: kept.blacklisted
           ? kept.blacklistReason
@@ -239,15 +250,20 @@ export async function mergeGuests(
       })
       .where(eq(guests.id, kept.id))
 
-    const idMoves = !(await hasIdData(tx, org, kept.id))
+    const registrationsMove = !(await holdsRegistration(tx, org, kept.id))
+    const documentsMove = !(await holdsIdDocument(tx, org, kept.id))
     const moved = {
       reservations: await move(tx, reservations, org, other.id, kept.id),
       stays: await move(tx, stays, org, other.id, kept.id),
       conversations: await move(tx, conversations, org, other.id, kept.id),
       guestMessages: await move(tx, guestMessages, org, other.id, kept.id),
       notes: await move(tx, guestNotes, org, other.id, kept.id),
-      registrations: idMoves ? await move(tx, guestRegistrations, org, other.id, kept.id) : 0,
-      idDocuments: idMoves ? await move(tx, guestIdDocuments, org, other.id, kept.id) : 0,
+      // ID data the kept profile already has of that kind stays on the archived profile, reached
+      // through its mergedIntoId (export and erasure follow it).
+      registrations: registrationsMove
+        ? await move(tx, guestRegistrations, org, other.id, kept.id)
+        : 0,
+      idDocuments: documentsMove ? await move(tx, guestIdDocuments, org, other.id, kept.id) : 0,
     }
     const keptValues = Object.fromEntries(changed.map((c) => [c, next[c as keyof Guest]]))
     await recordAudit(tx, access, {

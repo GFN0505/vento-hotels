@@ -757,9 +757,10 @@ export async function bookInTx(
   }
   // Stage 4 brick 3: the guest's confirmation, queued with the booking when the hotel has it on. An
   // import's and a walk-in's (already at the desk) aren't sent; a site booking awaiting payment
-  // gets it when the payment lands (booking-site/paid.ts).
+  // gets it when the payment lands (booking-site/paid.ts), and any other site booking once its
+  // site row (with the booker's own contact) is written (booking-site/confirm.ts).
   // An OTA's guest hears from the OTA (messages to them are out of brick 5).
-  if (input.source !== 'imported' && input.source !== 'walk_in' && !sitePay && !channel) {
+  if (input.source !== 'imported' && input.source !== 'walk_in' && !options.site && !channel) {
     await queueMessages(tx, { reservationId, kind: 'confirmation' })
   }
   return { id: reservationId, number, sitePay, over }

@@ -157,25 +157,31 @@ export async function archiveNote(
   input: { noteId: string },
 ): Promise<GuestProfile> {
   requireGuestEdit(access)
+  const notFound = () => new ORPCError('NOT_FOUND', { message: "We couldn't find that note" })
   return db.transaction(async (tx) => {
+    const noteWhere = and(
+      eq(guestNotes.id, input.noteId),
+      eq(guestNotes.organizationId, access.organizationId),
+      isNull(guestNotes.archivedAt),
+    )
+    const [seen] = await tx
+      .select({ guestId: guestNotes.guestId })
+      .from(guestNotes)
+      .where(noteWhere)
+    if (!seen) throw notFound()
+    // The guest first, then the note, as a merge locks them: never the other way round.
+    const guest = await lockGuest(tx, access, seen.guestId)
     const [note] = await tx
       .select()
       .from(guestNotes)
-      .where(
-        and(
-          eq(guestNotes.id, input.noteId),
-          eq(guestNotes.organizationId, access.organizationId),
-          isNull(guestNotes.archivedAt),
-        ),
-      )
+      .where(and(noteWhere, eq(guestNotes.guestId, guest.id)))
       .for('update')
-    if (!note) throw new ORPCError('NOT_FOUND', { message: "We couldn't find that note" })
+    if (!note) throw notFound()
     if (note.byMemberId !== access.memberId) {
       throw new ORPCError('FORBIDDEN', {
         message: 'Only the person who wrote a note can archive it.',
       })
     }
-    const guest = await lockGuest(tx, access, note.guestId)
     await tx.update(guestNotes).set({ archivedAt: new Date() }).where(eq(guestNotes.id, note.id))
     await recordAudit(tx, access, {
       action: 'guest.note_archived',

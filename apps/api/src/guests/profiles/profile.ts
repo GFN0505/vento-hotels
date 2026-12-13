@@ -13,6 +13,7 @@ import {
 } from '@vento/shared'
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import type { z } from 'zod'
+import { recordAudit } from '../../audit/record.ts'
 import type { Database } from '../../db/client.ts'
 import { guestRegistrations } from '../../db/schema/front-desk.ts'
 import { guestBlacklistEvents, guestNotes } from '../../db/schema/guest-profiles.ts'
@@ -219,17 +220,26 @@ export async function guestStays(
 }
 
 // The full phone and email, for people who correct a guest's details (Show on the profile).
+// Show: the full phone and email, for people who correct details. Each look is audited (who and
+// which guest, never the values: NDPA 2023).
 export async function guestContact(
-  db: Db,
+  db: Database,
   access: Access,
   input: { id: string },
 ): Promise<{ phone: string | null; email: string | null }> {
   requireGuestEdit(access)
-  const found = await activeGuestId(db, access, input.id)
-  const [row] = await db
-    .select({ phone: guests.phone, email: guests.email })
-    .from(guests)
-    .where(and(eq(guests.id, found.id), eq(guests.organizationId, access.organizationId)))
-  if (!row) throw guestNotFound()
-  return row
+  return db.transaction(async (tx) => {
+    const found = await activeGuestId(tx, access, input.id)
+    const [row] = await tx
+      .select({ phone: guests.phone, email: guests.email })
+      .from(guests)
+      .where(and(eq(guests.id, found.id), eq(guests.organizationId, access.organizationId)))
+    if (!row) throw guestNotFound()
+    await recordAudit(tx, access, {
+      action: 'guest.contact_viewed',
+      entityType: 'guest',
+      entityId: found.id,
+    })
+    return row
+  })
 }

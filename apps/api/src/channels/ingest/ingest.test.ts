@@ -337,22 +337,27 @@ describe.skipIf(!url)('bookings from channels', { timeout: 120_000 }, () => {
       .where(eq(reservations.id, booked?.id ?? ''))
   })
 
-  it('matches a guest on phone or email with the last name (brick 9), never changing the profile', async () => {
+  it('matches a guest on phone or email with both names (brick 9), never changing the profile', async () => {
     const mail = `kunle.${Date.now()}@guest.example`
     const phone = `+23480${freshDigits()}`
     const a = revision({ guest: { name: 'Kunle', surname: 'Adeyemi', mail, phone } })
-    // Another email on the same phone, the last name in other letters: the same profile.
+    // Another email on the same phone, the names in other letters: the same profile.
     const b = revision({
-      guest: { name: 'K.', surname: 'ADÉYEMI', mail: `x${mail}`, phone },
+      guest: { name: 'KUNLE', surname: 'ADÉYEMI', mail: `x${mail}`, phone },
     })
     // The same phone with another last name (a family's number): a new profile.
     const c = revision({ guest: { name: 'Bisi', surname: 'Okon', mail: null, phone } })
-    for (const r of [a, b, c]) await send(r)
+    // The same phone and surname with another first name: a new profile too.
+    const d = revision({ guest: { name: 'Tayo', surname: 'Adeyemi', mail: null, phone } })
+    for (const r of [a, b, c, d]) await send(r)
     const ids = await Promise.all(
-      [a, b, c].map(async (r) => (await reservationOf(r.summary.channelReference ?? ''))?.guestId),
+      [a, b, c, d].map(
+        async (r) => (await reservationOf(r.summary.channelReference ?? ''))?.guestId,
+      ),
     )
     expect(ids[1]).toBe(ids[0])
     expect(ids[2]).not.toBe(ids[0])
+    expect(ids[3]).not.toBe(ids[0])
     const [g] = await t.db
       .select()
       .from(guests)

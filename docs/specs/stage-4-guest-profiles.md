@@ -43,7 +43,7 @@ The group has one guest record per person, but nobody can see it. The desk can't
   - VIP is true if either was VIP
   - blacklisted if either was; both reasons are kept in the history
   - the other profile gets `archivedAt` and `mergedIntoId`; it is never deleted
-  - ID data: the kept profile's stays as it is; if it has none, the other's moves
+  - ID data, each kind on its own: the other's registrations move only when the kept profile has no registration with an ID, and its ID photos and scans only when the kept profile has none. Rows not moved stay on the archived profile, and any guest data export or erasure follows `mergedIntoId` to reach them
   - audited `guest.merged` with both ids, the kept fields' names (masked values) and counts moved
 
   Merging an archived profile, a profile into itself, or across groups is refused. Opening a merged profile's link shows the kept one.
@@ -51,7 +51,7 @@ The group has one guest record per person, but nobody can see it. The desk can't
   - **Warning:** a banner with the reason in New reservation (guest step and review), Modify, Walk-in, Check-in, the reservation detail and the tape chart's booking popover.
   - **Block:** a per-hotel setting **Block blacklisted guests** (off by default; GM). When on, the desk can't book, walk in or check in a blacklisted guest at that hotel ("Blacklisted guests can't be booked at <hotel>. Ask the GM to lift it.").
   - **Incoming bookings:** site, OTA and chat bookings are never refused, since the guest or channel has already been told yes. A blacklisted guest's incoming booking goes under **Needs attention** for the GM and front desk: "Blacklisted guest booked · <name> · <dates> · <reason>".
-- **Matching incoming bookings:** when a site, OTA or chat booking arrives (bricks 1, 5 and 8), the guest joins an existing profile when its normalised phone or lower-case email matches exactly one active profile **and** the last name matches, ignoring case, accents and spaces. Otherwise a new profile is created, and it shows under Possible duplicates if phone or email matched. The booking's own details never overwrite the profile's. This replaces brick 1's "phone, email and name all match" rule with the plan's phone-or-email rule, guarded by last name, so a shared family phone doesn't merge two people.
+- **Matching incoming bookings:** when a site, OTA or chat booking arrives (bricks 1, 5 and 8), the guest joins an existing profile when its normalised phone or lower-case email matches exactly one active profile **and** that profile's first name and last name both match, ignoring case, accents and spaces. Otherwise a new profile is created, and it shows under Possible duplicates if phone or email matched. The booking's own details never overwrite the profile's, and its confirmation and later messages go to the phone and email typed on the booking, never the profile's. This replaces brick 1's "phone, email and name all match" rule with the plan's phone-or-email rule, guarded by both names, so a shared family phone or email doesn't merge two people.
 - **ID:** numbers stay encrypted and masked, and images private with short-lived links (decision 0031). The profile shows "ID on file" and the masked number to people who can already see it at check-in.
 
 ### Organization isolation
@@ -68,7 +68,7 @@ The group has one guest record per person, but nobody can see it. The desk can't
 - No approvals.
 
 ### Audit events
-`guest.updated`, `guest.vip_changed`, `guest.note_added`, `guest.note_archived`, `guest.preferences_changed`, `guest.blacklisted` (reason), `guest.blacklist_lifted` (reason), `guest.merged`, and `property.blacklist_block_changed`.
+`guest.updated`, `guest.vip_changed`, `guest.note_added`, `guest.note_archived`, `guest.preferences_changed`, `guest.blacklisted` (reason), `guest.blacklist_lifted` (reason), `guest.merged`, `guest.contact_viewed` (Show: who and which guest, never the values), and `property.blacklist_block_changed`.
 
 ### Leakage exceptions
 - None. A blacklisted guest's incoming booking is an attention line in the owner's daily report.
@@ -103,7 +103,7 @@ Follow `ux-writing`. **Guests**, **Possible duplicates**, **Merge**, **Blacklist
 Undoing a merge, loyalty points, marketing segments, guest documents beyond the existing ID, a guest-facing profile, company profiles (Stage 1), automatic merging, matching on name alone, travel agents (brick 10).
 
 ## Tests
-- Service: list, search and duplicate pairs; profile stays scoped to an Ikeja-only member; edit, VIP, preferences and notes; merge moves every linked row, archives the other and is audited, with refusals (archived, self, other group, concurrent); blacklist with a reason, the warning flags and the block per hotel on book, walk-in, check-in and sync; incoming site, OTA and chat booking matching (phone or email plus last name; shared phone with a different last name gives a new profile and a duplicate pair); a blacklisted incoming booking goes under Needs attention; cross-organization.
+- Service: list, search and duplicate pairs; profile stays scoped to an Ikeja-only member; edit, VIP, preferences and notes; merge moves every linked row, archives the other and is audited, with refusals (archived, self, other group, concurrent); blacklist with a reason, the warning flags and the block per hotel on book, walk-in, check-in and sync; incoming site, OTA and chat booking matching (phone or email plus first and last name; phone only; email only; phone and email naming different profiles; shared phone with a different first or last name gives a new profile and a duplicate pair; messages to the booker's own contact); a blacklisted incoming booking goes under Needs attention; cross-organization.
 - e2e (desktop and phone): open a profile from a reservation, merge the seeded pair, blacklist a guest and see the banner in New reservation. Accessibility lines for the list and the profile, light and dark.
 
 ## Demo seed

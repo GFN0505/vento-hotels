@@ -84,8 +84,8 @@ Cancellation policy and deposit rule (illustrative, set on the rate plan): depos
     - *Sees:* "Kora Victoria Island: Thank you for staying with us, Sarah. How was your stay? {link}". She gives 5 stars and writes a line; Tunde sees it on his home screen.
 
 14. **She comes back, to Ikeja (Stage 4 brick 9).**
-    - *Does:* in February Sarah books Kora Ikeja GRA on its website with the same email and her last name.
-    - *Sees (staff):* the booking joins her profile (her email names one profile and the last name matches), so Ifeoma at Ikeja opens **Guests › Ms Sarah Collins** from the reservation and sees her December stay at Victoria Island, the preference Chiamaka added ("Late check-out when possible") and Chiamaka's note. Ifeoma ticks **VIP guest**.
+    - *Does:* in February Sarah books Kora Ikeja GRA on its website with the same email and her name.
+    - *Sees (staff):* the booking joins her profile (her email names one profile and her first and last name match), so Ifeoma at Ikeja opens **Guests › Ms Sarah Collins** from the reservation and sees her December stay at Victoria Island, the preference Chiamaka added ("Late check-out when possible") and Chiamaka's note. Ifeoma ticks **VIP guest**.
     - *Behind the scenes:* one profile across the group; stays and total spent show only at the hotels the member works at; the booking's own details never overwrite the profile's. Had she typed a new email and a new phone, a second profile would show under **Possible duplicates** for Tunde to merge (stays, notes and chats move to the kept one, audited `guest.merged`). Help: `docs/help/guests-and-sales/guest-profiles.md`.
 
 ### Alternative path: she cancels inside the penalty window
@@ -103,7 +103,7 @@ Instead of step 4, on **Tue 8 Dec at 10:00** (28 hours before arrival) she taps 
 - **Request not picked up in time:** it turns overdue on the queue and the supervisor is notified.
 - **Online payment fails at check-out:** the folio stays open; she can pay at the desk by card, transfer or POS terminal.
 - **Paystack webhook arrives twice or before the redirect:** unique on reference and event; recorded once.
-- **Same phone, another last name:** her travelling companion books with Sarah's phone and his own surname: a new profile, never Sarah's (the matching rule needs the last name too).
+- **Same phone, another last name:** her travelling companion books with Sarah's phone and his own surname: a new profile, never Sarah's (the matching rule needs the first and last name too).
 - **Internet down at the hotel during her stay:** guest app actions hit the server over her mobile data; staff screens queue offline and pick up requests when back.
 
 ## Targets
@@ -125,7 +125,7 @@ Instead of step 4, on **Tue 8 Dec at 10:00** (28 hours before arrival) she taps 
 - Room service order creates a POS check and kitchen ticket and posts ₦24,500.00 (from configuration) to her folio.
 - Balance payment shows the NGN amount, a GBP indication with rate, source and date, and posts a `card_online` payment; balance becomes ₦0.00.
 - Invoice PDF lists tax lines and payments.
-- A returning guest's site booking joins her profile by email and last name; the profile shows stays at the member's hotels only; two profiles merged move their stays and notes (`apps/api/src/guests/profiles/profiles.test.ts`, `apps/api/src/booking-site/booking-site.test.ts`, `apps/web/e2e/guest-profiles.spec.ts`).
+- A returning guest's site booking joins her profile by email and name; the profile shows stays at the member's hotels only; two profiles merged move their stays and notes (`apps/api/src/guests/profiles/profiles.test.ts`, `apps/api/src/booking-site/booking-site.test.ts`, `apps/web/e2e/guest-profiles.spec.ts`).
 - Cancellation inside the window charges the first night from the stored policy, refunds ₦0.00, releases inventory and is listed in the cancellations report.
 
 ## Open questions

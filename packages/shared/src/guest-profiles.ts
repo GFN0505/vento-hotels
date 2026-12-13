@@ -231,9 +231,10 @@ export function blacklistedBookingMessage(hotelName: string): string {
   return `Blacklisted guests can't be booked at ${hotelName}. Ask the GM to lift it.`
 }
 
-// The matching rule's last-name test: case, accents and spaces don't count, so "Nwókó" matches
-// "nwoko" and "Da Silva" matches "DaSilva"; hyphens and other letters still do.
-export function sameLastName(a: string, b: string): boolean {
+// The matching rule's name test (first name and last name each): case, accents and spaces don't
+// count, so "Nwókó" matches "nwoko" and "Da Silva" matches "DaSilva"; hyphens and other letters
+// still do.
+export function sameName(a: string, b: string): boolean {
   const plain = (value: string) =>
     value.normalize('NFD').replace(/\p{M}/gu, '').replace(/\s+/g, '').toLowerCase()
   return plain(a) === plain(b)

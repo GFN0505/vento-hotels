@@ -130,6 +130,11 @@ export const siteBookings = pgTable(
     manageToken: text().notNull(),
     // The first name typed on the site: what the manage page greets, never the matched profile's.
     guestFirstName: text().notNull().default(''),
+    // Stage 4 brick 9: the phone (E.164) and email typed on the site. The confirmation and later
+    // messages go here, never to the matched profile's contact: a booking that joins a profile
+    // can't send its details to someone else's phone or inbox.
+    guestPhone: text(),
+    guestEmail: text(),
     // A hash of the guest's network address, for abuse reviews; never the address itself.
     clientIpHash: text().notNull(),
     // Stage 4 brick 2: what the site asked to pay now (the hotel receives it; the fee is on the

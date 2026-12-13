@@ -19,7 +19,7 @@ import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { auditFor } from '../../approvals/testing.ts'
 import { members } from '../../db/schema/auth.ts'
-import { guestIdDocuments } from '../../db/schema/front-desk.ts'
+import { guestIdDocuments, guestRegistrations } from '../../db/schema/front-desk.ts'
 import { guestMessages } from '../../db/schema/guest-messages.ts'
 import { guestBlacklistEvents, guestNotes } from '../../db/schema/guest-profiles.ts'
 import { conversations } from '../../db/schema/inbox.ts'
@@ -32,6 +32,7 @@ import { DAY, type KoraBooking, koraBooking, quote } from '../../reservations/te
 import { roomsOf } from '../../tape-chart/testing.ts'
 import { limitTo, type Person, person } from '../../tenancy/testing.ts'
 import { createTestApp } from '../../test/harness.ts'
+import { matchIncomingGuest } from './match.ts'
 
 const url = process.env.TEST_DATABASE_URL
 
@@ -182,6 +183,10 @@ describe.skipIf(!url)('guest profiles', { timeout: 120_000 }, () => {
         id: g.guestId,
       })
       expect(contact.data.email).toBe('tolu.ade@example.com')
+      // Show is audited: who looked at which guest, never the values.
+      const [viewed] = await auditFor(t, k.orgId, 'guest.contact_viewed', g.guestId)
+      expect(viewed).toBeDefined()
+      expect(JSON.stringify(viewed)).not.toContain('tolu.ade@example.com')
       const viewer = await call(k.finance.cookie, 'contact', { id: g.guestId })
       expect(viewer.status).toBe(403)
     })
@@ -504,6 +509,110 @@ describe.skipIf(!url)('guest profiles', { timeout: 120_000 }, () => {
         .where(and(eq(guests.organizationId, k.orgId), eq(guests.firstName, 'Ngozi')))
       expect(merged.length).toBeGreaterThanOrEqual(2)
     })
+  })
+
+  describe('matching incoming bookings', () => {
+    const match = (incoming: Parameters<typeof matchIncomingGuest>[2]) =>
+      matchIncomingGuest(t.db, k.orgId, incoming)
+
+    it('joins on the phone alone, ignoring case, accents and spaces in both names', async () => {
+      const own = phone()
+      const g = await booked({ firstName: 'Ngózi', lastName: 'Da Silva', phone: own })
+      expect(await match({ firstName: 'NGOZI', lastName: 'dasilva', phone: own })).toBe(g.guestId)
+    })
+
+    it('joins on the email alone, whatever its case', async () => {
+      const email = `kemi.${seq++}@guest.example`
+      const g = await booked({ firstName: 'Kemi', lastName: 'Lawal', email })
+      expect(
+        await match({ firstName: 'Kemi', lastName: 'Lawal', email: email.toUpperCase() }),
+      ).toBe(g.guestId)
+    })
+
+    it('makes a new profile when the phone and the email name two profiles, shown as duplicates', async () => {
+      const own = phone()
+      const email = `bisi.${seq++}@guest.example`
+      const byPhone = await booked({ firstName: 'Bisi', lastName: 'Ojo', phone: own })
+      const byEmail = await booked({ firstName: 'Bisi', lastName: 'Ojo', email })
+      expect(await match({ firstName: 'Bisi', lastName: 'Ojo', phone: own, email })).toBeNull()
+      const fresh = await booked({ firstName: 'Bisi', lastName: 'Ojo', phone: own, email })
+      expect(fresh.guestId).not.toBe(byPhone.guestId)
+      expect(fresh.guestId).not.toBe(byEmail.guestId)
+      const pairs = await call<{ items: DuplicatePair[] }>(k.frontDesk.cookie, 'duplicates', {})
+      const ids = pairs.data.items.map((p) => [p.a.id, p.b.id].sort().join())
+      expect(ids).toContain([fresh.guestId, byPhone.guestId].sort().join())
+    })
+
+    it('makes a new profile for the same phone and surname with another first name', async () => {
+      const own = phone()
+      await booked({ firstName: 'Ada', lastName: 'Eze', phone: own })
+      expect(await match({ firstName: 'Ngozi', lastName: 'Eze', phone: own })).toBeNull()
+    })
+  })
+
+  it("merges ID data per kind: a kept registration keeps the other's, but its ID photo moves", async () => {
+    const kept = await booked({ firstName: 'Femi', lastName: 'Ajayi', phone: phone() })
+    const other = await booked({ firstName: 'Femi', lastName: 'Ajayi', phone: phone() })
+    const registration = (of: typeof kept) => ({
+      organizationId: k.orgId,
+      propertyId: k.vi.id,
+      stayId: of.stay.id,
+      reservationId: of.id,
+      guestId: of.guestId,
+      lead: true,
+      cardNumber: `RC-TEST-${newId()}`,
+      firstName: 'Femi',
+      lastName: 'Ajayi',
+      nationality: 'NG',
+      idType: 'nin' as const,
+      idNumberCipher: 'test-cipher',
+      idNumberMasked: '•••••••1234',
+      ruleSetVersion: 'test',
+      source: 'desk' as const,
+      businessDate: DAY,
+      byMemberId: k.frontDesk.memberId,
+      byName: 'Chiamaka Eze',
+    })
+    await t.db.insert(guestRegistrations).values(registration(kept))
+    const [left] = await t.db
+      .insert(guestRegistrations)
+      .values(registration(other))
+      .returning({ id: guestRegistrations.id })
+    const [photo] = await t.db
+      .insert(guestIdDocuments)
+      .values({
+        organizationId: k.orgId,
+        propertyId: k.vi.id,
+        guestId: other.guestId,
+        storageKey: `test/${newId()}`,
+        contentType: 'image/png',
+        byteSize: 10,
+        sha256: 'x',
+        status: 'attached',
+        source: 'upload',
+        byMemberId: k.frontDesk.memberId,
+        byName: 'Chiamaka Eze',
+        attachedAt: new Date(),
+      })
+      .returning({ id: guestIdDocuments.id })
+    const merged = await call(k.gm.cookie, 'merge', {
+      keptId: kept.guestId,
+      otherId: other.guestId,
+      fields: {},
+    })
+    expect(merged.status).toBe(200)
+    const [doc] = await t.db
+      .select({ guestId: guestIdDocuments.guestId })
+      .from(guestIdDocuments)
+      .where(eq(guestIdDocuments.id, photo?.id ?? ''))
+    expect(doc?.guestId).toBe(kept.guestId)
+    const [stayed] = await t.db
+      .select({ guestId: guestRegistrations.guestId })
+      .from(guestRegistrations)
+      .where(eq(guestRegistrations.id, left?.id ?? ''))
+    expect(stayed?.guestId).toBe(other.guestId)
+    const [event] = await auditFor(t, k.orgId, 'guest.merged', kept.guestId)
+    expect(event?.after).toMatchObject({ moved: { registrations: 0, idDocuments: 1 } })
   })
 
   it('answers FEATURE_OFF when guests & sales is off', async () => {

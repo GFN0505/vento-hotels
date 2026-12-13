@@ -34,10 +34,10 @@ Bookings from your website, OTAs and chats are never refused, because the guest 
 3. Choose the **Profile to keep**, then for each detail that differs, whose value stays.
 4. Click **Merge** and confirm: "Merge into one profile? Stays, notes and chats move to the kept profile. This can't be undone."
 
-The other profile is archived and its old link opens the kept one. Preferences are joined. If either was VIP or blacklisted, the kept profile is too. If two people merge the same pair at once, the second sees "Already merged. Open the kept profile."
+Merge is group-wide: it moves the guest's stays at every hotel, not only yours. The other profile is archived and its old link opens the kept one. Preferences are joined. If either was VIP or blacklisted, the kept profile is too. If two people merge the same pair at once, the second sees "Already merged. Open the kept profile."
 
 ## How bookings find a guest
-A booking from your website, an OTA or a chat joins an existing profile when its phone or email belongs to exactly one profile **and** the last name matches (capitals, accents and spaces don't count). Otherwise Vento makes a new profile, so a family sharing one phone stays separate. The booking never changes the profile's details. If it looks like the same person, merge them from **Possible duplicates**.
+A booking from your website, an OTA or a chat joins an existing profile when its phone or email belongs to exactly one profile **and** both the first and last name match (capitals, accents and spaces don't count). Otherwise Vento makes a new profile, so a family sharing one phone stays separate. The booking never changes the profile's details, and its confirmation goes to the phone and email the guest typed. If it looks like the same person, merge them from **Possible duplicates**.
 
 ## Related
 - [Take a phone booking](../reservations/take-a-phone-booking.md)

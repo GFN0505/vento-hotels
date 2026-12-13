@@ -25,6 +25,7 @@ import { ratePlans } from '../db/schema/rates.ts'
 import { reservations, roomTypeInventory } from '../db/schema/reservations.ts'
 import { roomTypes } from '../db/schema/rooms.ts'
 import { switchFeature } from '../features/switches.ts'
+import { loadFacts } from '../guest-messages/facts.ts'
 import { book, type KoraBooking, koraBooking, type Problem } from '../reservations/testing.ts'
 import { limitTo, type Person, person } from '../tenancy/testing.ts'
 import { createTestApp } from '../test/harness.ts'
@@ -379,14 +380,15 @@ describe.skipIf(!url)('booking site', { timeout: 120_000 }, () => {
       expect(sentTo.map((n) => n.memberId)).toContain(k.frontDesk.memberId)
     })
 
-    it("matches a profile on phone or email with the last name, and never shows the profile's name", async () => {
-      const guestOf = async (number: string) => {
+    it("matches a profile on phone or email with both names, and never shows or messages the profile's contact", async () => {
+      const rowOf = async (number: string) => {
         const [row] = await t.db
-          .select({ guestId: reservations.guestId })
+          .select({ id: reservations.id, guestId: reservations.guestId })
           .from(reservations)
           .where(and(eq(reservations.organizationId, k.orgId), eq(reservations.number, number)))
-        return row?.guestId
+        return row
       }
+      const guestOf = async (number: string) => (await rowOf(number))?.guestId
       const ada = await guestOf(booked.number)
       // A stranger with Ada's phone and another last name: a new guest, greeted by the name they
       // typed.
@@ -412,6 +414,16 @@ describe.skipIf(!url)('booking site', { timeout: 120_000 }, () => {
       )
       expect(await guestOf(again.body.number)).toBe(ada)
       expect(again.body.firstName).toBe('ADA')
+      // Its messages go to the phone typed on the site, not the profile's.
+      const facts = await loadFacts(t.db, (await rowOf(again.body.number))?.id ?? '')
+      expect(facts?.guest).toMatchObject({
+        phone: '+2348095529999',
+        email: 'ada.okafor@example.com',
+      })
+      // Ada's phone and surname with another first name: someone else, a new guest.
+      const sister = await confirm({ firstName: 'Ngozi', lastName: 'Okafor' }, '10.0.0.33')
+      expect(sister.status).toBe(200)
+      expect(await guestOf(sister.body.number)).not.toBe(ada)
     })
 
     it('returns the same booking for a double tap or a retry with the same key', async () => {

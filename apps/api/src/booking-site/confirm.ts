@@ -6,6 +6,7 @@ import { randomBytes } from 'node:crypto'
 import { ORPCError } from '@orpc/server'
 import {
   nightsBetween,
+  normalizePhone,
   SITE_SOLD_OUT,
   type SiteConfirmed,
   siteConfirmInputSchema,
@@ -18,6 +19,7 @@ import { isUniqueViolation, violatedConstraint } from '../db/errors.ts'
 import { siteBookings } from '../db/schema/booking-site.ts'
 import { ratePlans } from '../db/schema/rates.ts'
 import { reservations } from '../db/schema/reservations.ts'
+import { queueMessages } from '../guest-messages/queue.ts'
 import { matchIncomingGuest } from '../guests/profiles/match.ts'
 import { chatForSiteRef, linkSiteBookingToChat } from '../inbox/link.ts'
 import { notify } from '../notifications/notify.ts'
@@ -190,6 +192,8 @@ export async function bookOnSiteInTx(
     reservationId: booked.id,
     manageToken: newManageToken(),
     guestFirstName: input.firstName,
+    guestPhone: input.phone ? normalizePhone(input.phone) : null,
+    guestEmail: input.email?.trim() || null,
     clientIpHash: hashAddress(address),
     ...(booked.sitePay
       ? {
@@ -200,6 +204,9 @@ export async function bookOnSiteInTx(
         }
       : {}),
   })
+  // Not paying now: the confirmation, queued after the site row so it reaches the booker's own
+  // phone and email (a site booking paying now gets it from booking-site/paid.ts).
+  if (!booked.sitePay) await queueMessages(tx, { reservationId: booked.id, kind: 'confirmation' })
   // The checkout request in the same transaction; Paystack is asked after it commits.
   if (booked.sitePay) {
     await siteRequestInTx(
