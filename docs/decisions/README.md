@@ -52,5 +52,6 @@ Things still undecided stay under *Open questions* in `docs/DOMAIN.md` until the
 | [0037](0037-check-in-needs-the-stay-covered.md) | A guest gets a room only when the stay is covered: paid, company credit, Paystack waiting, or Pay later approved by a GM or finance | accepted |
 | [0038](0038-group-master-folio.md) | A group's master folio is Folio M of its first stay | accepted |
 | [0039](0039-stage-4-providers.md) | Stage 4 providers: Channex, Meta, Resend, Termii, Claude | accepted |
+| [0040](0040-stage-5-back-office-choices.md) | Stage 5 back office: ledger by job with Suspense, one e-invoicing provider, no money movement, commission as bills, agents through corporate accounts | accepted |
 
 Template: [0000-template.md](0000-template.md)
