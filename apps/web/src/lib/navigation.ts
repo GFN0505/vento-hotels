@@ -15,6 +15,7 @@ import {
   Landmark,
   ListChecks,
   type LucideIcon,
+  MessageCircle,
   Moon,
   Package,
   PackageSearch,
@@ -36,6 +37,7 @@ export type ModulePath =
   | '/reports'
   | '/corporate'
   | '/guests'
+  | '/inbox'
   | '/rates'
   | '/housekeeping'
   | '/my-rooms'
@@ -211,6 +213,17 @@ export const MODULES: readonly NavGroup[] = [
         needs: ['reservation.manage', 'night_audit.run', 'leakage.view', 'guest_messages.setup'],
         stage: 4,
         about: 'Guest profiles, companies with credit, travel agents, groups and events.',
+      },
+      {
+        to: '/inbox',
+        tagline: 'WhatsApp chats with guests',
+        label: 'Guest inbox',
+        icon: MessageCircle,
+        feature: 'booking_engine',
+        roles: [...FRONT_DESK_TEAM, 'sales', 'revenue_manager'],
+        needs: ['inbox.answer'],
+        stage: 4,
+        about: "Every WhatsApp chat with the hotel's number: answer, assign and book from it.",
       },
     ],
   },

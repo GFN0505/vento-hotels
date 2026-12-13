@@ -78,6 +78,8 @@ export type Draft = {
         busy: { from: string; to: string; why: string }[]
       }
     | undefined
+  // Booked from a guest inbox chat (Stage 4 brick 6): source WhatsApp, linked to the chat.
+  conversationId?: string | undefined
   savedAt: number | undefined
 }
 

@@ -23,6 +23,8 @@ type Form = {
   whatsappPhoneNumberId: string
   whatsappBusinessAccountId: string
   whatsappToken: string
+  whatsappFollowUpTemplate: string
+  whatsappFollowUpLanguage: string
 }
 type Key = keyof Form
 
@@ -34,7 +36,17 @@ const formOf = (s: GuestMessageSettings): Form => ({
     ? ''
     : (s.channels.whatsapp.businessAccountId ?? ''),
   whatsappToken: '',
+  whatsappFollowUpTemplate: s.channels.whatsapp.followUp.name,
+  whatsappFollowUpLanguage: s.channels.whatsapp.followUp.language,
 })
+
+// The guest inbox's follow-up template, as Meta last reported it (Stage 4 brick 6).
+const FOLLOW_UP_STATUS = {
+  approved: 'Approved by Meta',
+  pending: 'Waiting for Meta to approve it',
+  rejected: 'Rejected by Meta: fix it in WhatsApp Manager',
+  not_set_up: 'Not found in WhatsApp Manager yet',
+} as const
 
 const CONNECTION: Record<
   WhatsAppConnectionStatus,
@@ -215,6 +227,25 @@ export function ChannelsCard({ settings, canWrite }: Props) {
             }
             onChange={(event) => set('whatsappToken')(event.currentTarget.value)}
           />
+          <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_140px]">
+            <Field
+              label="Follow-up template"
+              autoComplete="off"
+              value={form.whatsappFollowUpTemplate}
+              readOnly={!canWrite}
+              error={errors.whatsappFollowUpTemplate}
+              hint={`For guest inbox chats after 24 hours. ${FOLLOW_UP_STATUS[whatsapp.followUp.status]}.`}
+              onChange={(event) => set('whatsappFollowUpTemplate')(event.currentTarget.value)}
+            />
+            <Field
+              label="Language"
+              autoComplete="off"
+              value={form.whatsappFollowUpLanguage}
+              readOnly={!canWrite}
+              error={errors.whatsappFollowUpLanguage}
+              onChange={(event) => set('whatsappFollowUpLanguage')(event.currentTarget.value)}
+            />
+          </div>
         </div>
 
         <div className="flex flex-wrap justify-end gap-2">

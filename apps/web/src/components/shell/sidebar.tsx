@@ -1,10 +1,13 @@
 // Navy sidebar from the designs (Shell components · Sidebar): Home, the modules grouped as Front
 // office, Revenue, Operations and Back office, and Settings at the foot. Each person sees the
 // modules switched on for their group (decision 0021) that their role uses (lib/navigation.ts).
+import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Settings } from 'lucide-react'
 import { type ComponentType, useCallback, useEffect, useRef, useState } from 'react'
 import { Logo } from '@/components/logo'
+import { useOptionalProperty } from '@/components/shell/property-context'
+import { orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { HOME_ENTRY, type NavGroup } from '@/lib/navigation'
 
@@ -27,12 +30,15 @@ function Item({
   label,
   icon: Icon,
   exact,
+  badge,
   onNavigate,
 }: {
   to: string
   label: string
   icon: ComponentType<{ className?: string }>
   exact?: boolean
+  // Unread guest chats beside Guest inbox; nothing at zero.
+  badge?: number | undefined
   onNavigate: (() => void) | undefined
 }) {
   return (
@@ -44,11 +50,31 @@ function Item({
     >
       <Icon className="size-[18px] flex-none" aria-hidden="true" />
       <span className="truncate">{label}</span>
+      {badge ? (
+        <span className="num ml-auto rounded-full bg-pri px-1.5 text-xs leading-5 font-semibold text-white">
+          {badge > 99 ? '99+' : badge}
+          <span className="sr-only"> unread</span>
+        </span>
+      ) : null}
     </Link>
   )
 }
 
+// Unread guest chats at the selected hotel (or every hotel), every 15 seconds while the app is open
+// (INBOX_RULES.pollMs, written out so the shell loads without @vento/shared).
+function useInboxUnread(shown: boolean): number | undefined {
+  const scope = useOptionalProperty()?.scope
+  const propertyId = scope?.kind === 'hotel' ? scope.hotel.id : undefined
+  const unread = useQuery({
+    ...orpc.inbox.unread.queryOptions({ input: propertyId ? { propertyId } : {} }),
+    enabled: shown && scope !== undefined,
+    refetchInterval: 15_000,
+  })
+  return unread.data?.unread
+}
+
 export function Sidebar({ groupName, groups, showSettings, onNavigate }: SidebarProps) {
+  const unread = useInboxUnread(groups.some((g) => g.entries.some((e) => e.to === '/inbox')))
   // The fade at the bottom shows only while there's more menu to scroll to.
   const scroller = useRef<HTMLDivElement>(null)
   const [moreBelow, setMoreBelow] = useState(false)
@@ -91,7 +117,12 @@ export function Sidebar({ groupName, groups, showSettings, onNavigate }: Sidebar
                 </div>
               ) : null}
               {group.entries.map((entry) => (
-                <Item key={entry.to} {...entry} onNavigate={onNavigate} />
+                <Item
+                  key={entry.to}
+                  {...entry}
+                  badge={entry.to === '/inbox' ? unread : undefined}
+                  onNavigate={onNavigate}
+                />
               ))}
             </div>
           ))}

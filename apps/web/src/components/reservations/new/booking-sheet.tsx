@@ -9,6 +9,7 @@ import {
   type ApprovalView,
   addDays,
   firstNameOf,
+  type GuestMatch,
   type Property,
 } from '@vento/shared'
 import { Check } from 'lucide-react'
@@ -28,6 +29,7 @@ import { NEEDS_LIVE } from '../queries'
 import {
   clearDraft,
   type Draft,
+  EMPTY_GUEST,
   getDraft,
   newDraft,
   rememberSource,
@@ -97,8 +99,23 @@ export type BookingPreset = {
   }
 }
 
+// New reservation from a guest inbox chat (Stage 4 brick 6): the chat's hotel, its guest (the
+// profile it matched, or the name and number from WhatsApp) and source WhatsApp.
+export type ChatPreset = {
+  conversationId: string
+  hotelId: string
+  businessDate: string
+  guest: GuestMatch | undefined
+  firstName: string
+  lastName: string
+  phone: string
+}
+
 type SheetProps = {
   onClose: () => void
+  chat?: ChatPreset | undefined
+  // Booked from a chat: the chat stays open and shows the booking instead of going to it.
+  onBooked?: ((booked: { id: string; number: string }) => void) | undefined
   // Booked from a tape chart cell: the room type, the night and the room (brick 7).
   preset?: BookingPreset | undefined
   // "Continue booking" from the bell: the request whose stored booking reopens at Review.
@@ -107,8 +124,29 @@ type SheetProps = {
   account?: AccountSearchItem | undefined
 }
 
-export function BookingSheet({ onClose, resume, preset, account }: SheetProps) {
+export function BookingSheet({ onClose, resume, preset, account, chat, onBooked }: SheetProps) {
   const { scope, properties } = useProperty()
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per chat opened.
+  useEffect(() => {
+    if (!chat || !scope) return
+    const scopeKey = scope.kind === 'hotel' ? scope.hotel.id : 'all'
+    startDraft({
+      ...newDraft(scopeKey, chat.hotelId, chat.businessDate, addDays(chat.businessDate, 1)),
+      source: 'whatsapp',
+      conversationId: chat.conversationId,
+      guest: chat.guest
+        ? {
+            picked: chat.guest,
+            title: chat.guest.title ?? '',
+            firstName: chat.guest.firstName,
+            lastName: chat.guest.lastName,
+            phone: '',
+            email: '',
+            nationality: chat.guest.nationality,
+          }
+        : { ...EMPTY_GUEST, firstName: chat.firstName, lastName: chat.lastName, phone: chat.phone },
+    })
+  }, [chat?.conversationId])
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per account page opened.
   useEffect(() => {
     if (!account || !scope) return
@@ -330,12 +368,16 @@ export function BookingSheet({ onClose, resume, preset, account }: SheetProps) {
       const booked = await create.mutateAsync(input)
       inFlight.current.clear()
       setRetrying(false)
-      rememberSource(current.source)
+      if (!current.conversationId) rememberSource(current.source)
       const name = `${current.guest.firstName.trim()} ${current.guest.lastName.trim()}`
       toast.success(`Booked ${booked.number} for ${name}`)
       clearDraft()
       void queryClient.invalidateQueries({ queryKey: orpc.reservations.key() })
       onClose()
+      if (onBooked) {
+        onBooked(booked)
+        return
+      }
       void navigate({
         to: '/reservations/$reservationId',
         params: { reservationId: booked.id },

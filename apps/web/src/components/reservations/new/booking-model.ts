@@ -306,6 +306,7 @@ export function createInput(
       ? { kind: 'existing', id: draft.guest.picked.id, corrections: guestCorrections(draft.guest) }
       : { kind: 'new', fields: guest },
     source: draft.source,
+    ...(draft.conversationId ? { conversationId: draft.conversationId } : {}),
     ...(draft.notes.trim() ? { notes: draft.notes.trim() } : {}),
     ...(draft.corporate ? { corporateAccountId: draft.corporate.id } : {}),
     stays: [
