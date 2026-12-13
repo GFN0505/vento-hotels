@@ -1,6 +1,6 @@
 # Guest inbox: WhatsApp
 
-- **Status:** approved (Stage 4 brick 6, 13 Dec 2026)
+- **Status:** built (Stage 4 brick 6, 13 Dec 2026)
 - **Stage:** 4 (brick 6 of `stage-4-plan.md`)
 - **Module:** Booking Engine & Channel Manager, with Guests & Sales and Reservations & Front Desk
 - **Walkthroughs:** `docs/journeys/direct-booking.md` (a chat that becomes a booking, new section); `front-desk-morning.md` (answering the overnight chats)
