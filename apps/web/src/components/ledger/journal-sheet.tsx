@@ -276,9 +276,13 @@ function JournalForm({
                   ))}
                 </select>
               </label>
-              <label className="flex min-w-0 flex-col gap-1 text-sm font-medium text-text-2">
+              <label
+                htmlFor={`${line.key}-debit`}
+                className="flex min-w-0 flex-col gap-1 text-sm font-medium text-text-2"
+              >
                 <span className={cn(index > 0 && 'md:sr-only')}>Debit</span>
                 <Input
+                  id={`${line.key}-debit`}
                   inputMode="decimal"
                   aria-label={`Line ${index + 1} debit`}
                   value={line.debit}
@@ -286,9 +290,13 @@ function JournalForm({
                   className="num h-11 text-right lg:h-9"
                 />
               </label>
-              <label className="flex min-w-0 flex-col gap-1 text-sm font-medium text-text-2">
+              <label
+                htmlFor={`${line.key}-credit`}
+                className="flex min-w-0 flex-col gap-1 text-sm font-medium text-text-2"
+              >
                 <span className={cn(index > 0 && 'md:sr-only')}>Credit</span>
                 <Input
+                  id={`${line.key}-credit`}
                   inputMode="decimal"
                   aria-label={`Line ${index + 1} credit`}
                   value={line.credit}

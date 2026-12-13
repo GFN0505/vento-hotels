@@ -44,7 +44,8 @@ export function JournalsTab({ company, can, search, onSearch }: Props) {
         <Card className="overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
             <h2 className="font-semibold">Journals</h2>
-            <div className="flex flex-wrap gap-1" role="group" aria-label="Source">
+            <fieldset className="flex flex-wrap gap-1">
+              <legend className="sr-only">Source</legend>
               {SOURCES.map((source) => {
                 const on = search.source === source
                 return (
@@ -64,7 +65,7 @@ export function JournalsTab({ company, can, search, onSearch }: Props) {
                   </button>
                 )
               })}
-            </div>
+            </fieldset>
           </div>
           {list.isPending ? (
             <RowsSkeleton rows={5} label="Loading journals" />
