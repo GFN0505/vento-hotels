@@ -3,6 +3,7 @@
 // webhook, so the inbox, the unread badge and a booking from the chat can be tried without a phone.
 import { ORPCError } from '@orpc/server'
 import { type DemoMessageInput, demoMessageSchema, newId } from '@vento/shared'
+import { askAssistant } from '../assistant/ask.ts'
 import { hotelSettings } from '../guest-messages/facts.ts'
 import { DEMO_INSTAGRAM_GUESTS } from '../providers/instagram.ts'
 import { type Access, requireListableHotel } from '../tenancy/access.ts'
@@ -60,6 +61,7 @@ export async function sendDemoMessage(
       { allFeatures: deps.messages.allFeatures ?? false, waitForProfiles: true },
     )
     if (!conversationId) throw new Error('demo message not stored')
+    askAssistant(deps.queue, [conversationId])
     return { conversationId }
   }
   if (!settings?.whatsappDemo || settings.whatsappStatus !== 'connected') {
@@ -85,5 +87,6 @@ export async function sendDemoMessage(
     { allFeatures: deps.messages.allFeatures ?? false },
   )
   if (!conversationId) throw new Error('demo message not stored')
+  askAssistant(deps.queue, [conversationId])
   return { conversationId }
 }

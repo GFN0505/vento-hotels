@@ -2,6 +2,7 @@
 // service), in its lock order, re-checking rooms left (never the overbooking limit), restrictions
 // and the plan, and re-quoting: the guest never sends a price. A double tap or a retry with the same
 // key returns the same booking. The desk hears of it in the same transaction (a notification).
+
 import { randomBytes } from 'node:crypto'
 import { ORPCError } from '@orpc/server'
 import {
@@ -18,6 +19,7 @@ import { isUniqueViolation, violatedConstraint } from '../db/errors.ts'
 import { siteBookings } from '../db/schema/booking-site.ts'
 import { ratePlans } from '../db/schema/rates.ts'
 import { guests, reservations } from '../db/schema/reservations.ts'
+import { chatForSiteRef, linkSiteBookingToChat } from '../inbox/link.ts'
 import { notify } from '../notifications/notify.ts'
 import type { PaystackDeps } from '../paystack/context.ts'
 import { type BookOptions, bookInTx, type CreateInput } from '../reservations/book.ts'
@@ -148,11 +150,19 @@ export async function bookOnSiteInTx(
     )
   if (replayed) return replayed.id
   const guest = await guestChoice(tx, access.organizationId, input)
+  // Stage 4 brick 8: a booking from the assistant's link counts for the chat's channel.
+  const chat = input.chat
+    ? await chatForSiteRef(tx, {
+        organizationId: access.organizationId,
+        propertyId: loaded.hotel.id,
+        ref: input.chat,
+      })
+    : null
   const create: CreateInput = {
     idempotencyKey: input.idempotencyKey,
     propertyId: loaded.hotel.id,
     guest,
-    source: 'booking_engine',
+    source: chat?.channel ?? input.channel ?? 'booking_engine',
     notes: notesOf(input),
     stays: Array.from({ length: input.rooms }, () => ({
       roomTypeId: input.roomTypeId,
@@ -218,6 +228,19 @@ export async function bookOnSiteInTx(
       booked.id,
       holdUntil,
     )
+  }
+  if (chat) {
+    const [made] = await tx
+      .select({ guestId: reservations.guestId })
+      .from(reservations)
+      .where(eq(reservations.id, booked.id))
+    if (made) {
+      await linkSiteBookingToChat(tx, chat, {
+        reservationId: booked.id,
+        number: booked.number,
+        guestId: made.guestId,
+      })
+    }
   }
   await notify(tx, {
     organizationId: access.organizationId,

@@ -6,6 +6,7 @@
 import { sql } from 'drizzle-orm'
 import {
   type AnyPgColumn,
+  boolean,
   check,
   foreignKey,
   index,
@@ -37,6 +38,20 @@ export const chatMessageStatusEnum = pgEnum('chat_message_status', [
   'delivered',
   'read',
   'failed',
+])
+
+// Brick 8: why the booking assistant handed a chat to the team (HANDOVER_REASONS in @vento/shared).
+export const handoverReasonEnum = pgEnum('assistant_handover_reason', [
+  'discount',
+  'complaint',
+  'group',
+  'unsure',
+  'asked_for_person',
+  'payment',
+  'other',
+  'not_text',
+  'price_check',
+  'error',
 ])
 
 const timestamptz = () => timestamp({ withTimezone: true, mode: 'date' })
@@ -83,10 +98,18 @@ export const conversations = pgTable(
     // Inbound messages since anyone at the hotel last opened it.
     unread: integer().notNull().default(0),
     lastOpenedAt: timestamptz(),
+    // Brick 8: the booking assistant handed this chat to the team (when, and why); it stays silent
+    // until someone clicks Let the assistant answer, which clears both.
+    assistantHandedOverAt: timestamptz(),
+    assistantReasons: handoverReasonEnum().array(),
+    // Brick 8: the chat's reference in the assistant's booking links, made on the first link; a
+    // booking from it lands in this chat. Random, never the id; gone with the chat.
+    siteRef: text(),
     ...timestamps,
   },
   (t) => [
     inHotel('conversations_property_fk', t),
+    uniqueIndex('conversations_site_ref_unique').on(t.siteRef).where(sql`${t.siteRef} is not null`),
     foreignKey({
       name: 'conversations_guest_fk',
       columns: [t.organizationId, t.guestId],
@@ -134,6 +157,8 @@ export const conversationMessages = pgTable(
     idempotencyKey: uuid(),
     sentByMemberId: uuid().references(() => members.id, { onDelete: 'set null' }),
     sentByName: text(),
+    // Brick 8: written by the booking assistant (sentByName is "Assistant").
+    byAssistant: boolean().notNull().default(false),
     // A system line for a booking made from the chat.
     reservationId: uuid().references(() => reservations.id, { onDelete: 'set null' }),
     // When it happened: Meta's timestamp for the guest's, our clock for ours.

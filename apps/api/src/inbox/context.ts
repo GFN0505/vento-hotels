@@ -7,6 +7,7 @@ import { and, eq } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
 import { conversations } from '../db/schema/inbox.ts'
 import type { MessagingSettings } from '../guest-messages/context.ts'
+import type { JobQueue } from '../jobs/queue.ts'
 import {
   type Access,
   can,
@@ -15,7 +16,12 @@ import {
   scopeToProperties,
 } from '../tenancy/access.ts'
 
-export type InboxDeps = { db: Database; messages: MessagingSettings }
+export type InboxDeps = {
+  db: Database
+  messages: MessagingSettings
+  // Stage 4 brick 8: a guest's message queues the booking assistant's turn.
+  queue?: JobQueue | undefined
+}
 type Reader = Pick<Database, 'select'>
 
 export const ANSWER_ONLY = "You don't have access to guest chats. Ask your GM."

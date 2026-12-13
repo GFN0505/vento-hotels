@@ -1760,16 +1760,50 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
         handler: { name: string } | null
       }[]
       counts: { unread: number; mine: number; unassigned: number }
-    }>(cookie, 'inbox/list', {})
+    }>(cookie, 'inbox/list', { channel: 'whatsapp' })
     expect(list.status).toBe(200)
-    expect(list.data.items).toMatchObject([
-      { guestName: 'Ada Okafor', unread: 1, linked: false, handler: null },
-      { guestName: 'Daniel Mensah', unread: 0, linked: true, handler: { name: 'Chiamaka Eze' } },
-    ])
-    expect(list.data.counts).toEqual({ unread: 1, mine: 1, unassigned: 1 })
+    // Instagram's chats (brick 7) and the booking assistant's (brick 8) sit beside these two.
+    const byName = (name: string) => list.data.items.find((item) => item.guestName === name)
+    expect(byName('Ada Okafor')).toMatchObject({ unread: 1, linked: false, handler: null })
+    expect(byName('Daniel Mensah')).toMatchObject({
+      unread: 0,
+      linked: true,
+      handler: { name: 'Chiamaka Eze' },
+    })
+    expect(list.data.counts.mine).toBe(1)
     const replies = await t.db.execute<{ n: string }>(sql`
       select count(*)::text as n from quick_replies where organization_id = ${orgId}`)
     expect(Number(replies.rows[0]?.n)).toBe(5)
+  })
+
+  it('has the booking assistant on at Victoria Island, one chat quoted and one handed over (stage-4-booking-assistant.md)', async () => {
+    const orgId = await orgIdOf()
+    const settings = await t.db.execute<{ on: boolean; daily_cap: number; length: number }>(sql`
+      select s.on, s.daily_cap, length(s.what_to_know) as length from assistant_settings s
+      where s.organization_id = ${orgId}`)
+    expect(settings.rows).toEqual([{ on: true, daily_cap: 300, length: expect.any(Number) }])
+    const chats = await t.db.execute<{
+      channel: string
+      unread: number
+      handler: string | null
+      reasons: string[] | null
+      reply: string
+    }>(sql`
+      select c.channel::text as channel, c.unread, c.handler_member_id as handler,
+        c.assistant_reasons::text[] as reasons, m.body as reply
+      from conversations c
+      join conversation_messages m on m.conversation_id = c.id and m.by_assistant
+      where c.organization_id = ${orgId}
+      order by c.channel::text`)
+    const [instagram, whatsapp] = chats.rows
+    expect(whatsapp?.reply).toContain('assistant')
+    expect(whatsapp?.reply).toMatch(/₦[\d,]+/)
+    expect(whatsapp?.reply).toContain('channel=whatsapp')
+    expect(instagram).toMatchObject({
+      unread: 1,
+      handler: null,
+      reasons: ['discount', 'group'],
+    })
   })
 
   it("logs Mr Mensah's pre-arrival, Ada Okafor's confirmation and Ngozi Eze's failed SMS (stage-4-guest-messages.md)", async () => {

@@ -1,8 +1,11 @@
 // Implements the shared contract. Middleware runs in order: who is asking (session), which
 // organization (from the session, never from input), then which properties they may see.
+
 import { implement, ORPCError } from '@orpc/server'
 import { contract } from '@vento/shared'
 import * as approvals from './approvals/service.ts'
+import { letAssistantAnswer } from './assistant/hand-back.ts'
+import { getAssistant, recentAnswers, saveAssistant } from './assistant/settings.ts'
 import type { Auth } from './auth/auth.ts'
 import * as bookingSite from './booking-site/settings.ts'
 import * as drawers from './cash/drawers/service.ts'
@@ -291,7 +294,11 @@ const distribution = (context: RequestContext) => ({
 })
 
 // What guest messages need from a request's context (Stage 4 brick 3).
-const messaging = (context: RequestContext) => ({ db: context.db, messages: context.messages })
+const messaging = (context: RequestContext) => ({
+  db: context.db,
+  messages: context.messages,
+  queue: context.payments.queue,
+})
 
 // What the Paystack services need from a request's context.
 const pay = (context: RequestContext) => ({
@@ -1288,6 +1295,20 @@ export const router = base.router({
     ),
     demoMessage: inOrganization.inbox.demoMessage.handler(({ context, input }) =>
       sendDemoMessage(messaging(context), context.access, input),
+    ),
+    letAssistantAnswer: inOrganization.inbox.letAssistantAnswer.handler(({ context, input }) =>
+      letAssistantAnswer(messaging(context), context.access, input),
+    ),
+  },
+  assistant: {
+    get: inOrganization.assistant.get.handler(({ context, input }) =>
+      getAssistant(messaging(context), context.access, input),
+    ),
+    save: inOrganization.assistant.save.handler(({ context, input }) =>
+      saveAssistant(messaging(context), context.access, input),
+    ),
+    recent: inOrganization.assistant.recent.handler(({ context, input }) =>
+      recentAnswers(messaging(context), context.access, input),
     ),
   },
   groups: {

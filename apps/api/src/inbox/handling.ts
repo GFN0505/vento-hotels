@@ -95,7 +95,15 @@ async function setHandler(
 ) {
   await tx
     .update(conversations)
-    .set({ handlerMemberId: to?.memberId ?? null, updatedAt: new Date() })
+    .set({
+      handlerMemberId: to?.memberId ?? null,
+      // Brick 8: a person taking the chat silences the booking assistant in it until someone
+      // clicks Let the assistant answer; handing back to unassigned doesn't wake it.
+      ...(to
+        ? { assistantHandedOverAt: sql`coalesce(${conversations.assistantHandedOverAt}, now())` }
+        : {}),
+      updatedAt: new Date(),
+    })
     .where(eq(conversations.id, row.id))
   await recordAudit(tx, access, {
     action: event.action,

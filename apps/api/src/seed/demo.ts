@@ -31,6 +31,7 @@ import {
 import { makeOfflineKey } from '../devices/offline-key.ts'
 import type { StorageProvider } from '../providers/storage.ts'
 import { seedApprovals } from './approvals.ts'
+import { seedBookingAssistant } from './booking-assistant.ts'
 import { seedBookingSite, writeSitePhotos } from './booking-site.ts'
 import { seedCash } from './cash.ts'
 import { seedChanges } from './changes.ts'
@@ -772,6 +773,8 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       organizationId,
       viId: hotelIds.vi,
       ownerMemberId: owner.memberId,
+      // Brick 8: the booking assistant is seeded after the group is saved, turned on by Tunde.
+      tunde: actorOf('tunde'),
       people: seeded.map(({ name, email, role, pin }) => ({ name, email, role, pin })),
       tryToday: [
         ...tryToday,
@@ -819,11 +822,18 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       memberId: result.ownerMemberId,
     })
   }
+  // The booking assistant answers its two demo chats through the real turn, which writes in its own
+  // transactions (stage-4-booking-assistant.md).
+  const onAssistant = await seedBookingAssistant(db, {
+    organizationId: result.organizationId,
+    vi: result.viId,
+    tunde: result.tunde,
+  })
   return {
     status: result.status,
     organizationId: result.organizationId,
     people: result.people,
-    tryToday: result.tryToday,
+    tryToday: [...result.tryToday, ...onAssistant],
     businessDate: result.businessDate,
   }
 }

@@ -100,6 +100,7 @@ const SUBJECTS: Record<(typeof NOTIFICATION_KINDS)[number], NotificationSubject>
     reference: 'EXP-88812',
     message: 'Room type or rate not mapped in Vento.',
   },
+  assistant_cap_reached: { kind: 'assistant_cap_reached', businessDate: '2026-12-13', cap: 300 },
 }
 
 describe('notification words', () => {

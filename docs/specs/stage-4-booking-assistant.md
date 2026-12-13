@@ -1,6 +1,6 @@
 # AI booking assistant
 
-- **Status:** approved (Stage 4 brick 8, 13 Dec 2026)
+- **Status:** built (Stage 4 brick 8, 13 Dec 2026)
 - **Stage:** 4 (brick 8 of `stage-4-plan.md`)
 - **Module:** Booking Engine & Channel Manager
 - **Walkthroughs:** `docs/journeys/direct-booking.md` (a chat answered by the assistant that ends in a booking link, and one handed to staff); golden thread "Stage 4 is done when" line on the assistant

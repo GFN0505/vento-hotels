@@ -4,6 +4,7 @@
 // in messages point, and the webhooks' secrets. Built once in server.ts; tests pass memory ones.
 import { RESERVATION_READERS } from '@vento/shared'
 import type { Database } from '../db/client.ts'
+import type { AssistantModel } from '../integrations/assistant/provider.ts'
 import type { JobQueue } from '../jobs/queue.ts'
 import { reportError } from '../observability/errors.ts'
 import type { EmailProvider } from '../providers/email.ts'
@@ -37,9 +38,18 @@ export type MessagingSettings = {
   }
   // VENTO_ALL_FEATURES: the sender reads the guests_sales switch as the API does.
   allFeatures?: boolean
+  // Stage 4 brick 8: the booking assistant's model. Claude where ANTHROPIC_API_KEY is set, the mock
+  // on local and test servers, none elsewhere (the hotel's switch says "Not available on this
+  // server").
+  assistant?: AssistantModel | undefined
 }
 
-export type MessageDeps = { db: Database; messages: MessagingSettings }
+export type MessageDeps = {
+  db: Database
+  messages: MessagingSettings
+  // Stage 4 brick 8: a guest's WhatsApp message queues the booking assistant's turn.
+  queue?: JobQueue | undefined
+}
 
 export const SETUP_ONLY = 'Only a GM or the owner can set up guest messages. Ask your GM.'
 

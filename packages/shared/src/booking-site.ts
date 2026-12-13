@@ -18,6 +18,9 @@ export const RESERVED_SITE_SLUGS = ['manage', 'photos', 'api', 'assets'] as cons
 export const MANAGE_TOKEN = /^[A-Za-z0-9_-]{16}$/
 // A photo's public name: 16 random characters and its extension, never an id.
 export const SITE_PHOTO_NAME = /^[A-Za-z0-9_-]{16}\.(jpg|png|webp)$/
+// A chat's reference in an assistant's booking link (brick 8): 9 random bytes as base64url. Never
+// the conversation's id.
+export const SITE_CHAT_REF = /^[A-Za-z0-9_-]{12}$/
 
 export const SITE_MAX_ROOMS = 4
 export const SITE_MAX_NIGHTS = 30
@@ -366,6 +369,10 @@ export const siteConfirmInputSchema = z.object({
   note: z.string().trim().max(SITE_NOTE_MAX, `Use ${SITE_NOTE_MAX} characters or fewer`).optional(),
   // The honeypot: hidden from people, filled in by bots. Anything here and nothing is booked.
   website: z.string().max(200).optional(),
+  // Stage 4 brick 8: a link the booking assistant sent in a chat. The chat's channel becomes the
+  // reservation's source, and its reference puts "Booked VI-…" in that chat.
+  channel: z.enum(['whatsapp', 'instagram']).optional().catch(undefined),
+  chat: z.string().regex(SITE_CHAT_REF).optional().catch(undefined),
 })
 export type SiteConfirmInput = z.input<typeof siteConfirmInputSchema>
 
@@ -430,5 +437,5 @@ export const SITE_SOLD_OUT = 'Someone just booked the last room. Pick another ro
 export const SITE_PRIVACY =
   'We use your details only for this booking. See how we handle your data.'
 export const SITE_PRIVACY_TEXT =
-  'The hotel uses your name, phone and email only to hold and manage this booking and to contact you about it, under the Nigeria Data Protection Act 2023. They are kept with your booking, never sold or shared for marketing, and you can ask the hotel to see or correct them.'
+  'The hotel uses your name, phone and email only to hold and manage this booking and to contact you about it, under the Nigeria Data Protection Act 2023. They are kept with your booking, never sold or shared for marketing, and you can ask the hotel to see or correct them. If you message the hotel on WhatsApp or Instagram, its booking assistant (an AI) may answer from the hotel’s own information; the hotel’s team can read the chat, and it is kept for 12 months or deleted when you ask.'
 export const SITE_CANCEL_REASON = 'Cancelled by the guest online'

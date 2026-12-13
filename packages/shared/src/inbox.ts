@@ -6,6 +6,7 @@
 // Instagram-scoped id per hotel; free text for 24 hours, then Meta's HUMAN_AGENT tag up to 7 days,
 // then closed (Instagram has no template).
 import { z } from 'zod'
+import { HANDOVER_REASONS } from './assistant.ts'
 import { idSchema } from './ids.ts'
 import { pageQuerySchema, pageSchema } from './pagination.ts'
 
@@ -372,6 +373,8 @@ export const chatMessageSchema = z.object({
   at: z.string(),
   // Who sent it from the hotel; null for the guest's and system lines.
   by: z.string().nullable(),
+  // Written by the booking assistant (brick 8): the chat marks it Assistant.
+  assistant: z.boolean(),
   reservation: z.object({ id: idSchema, number: z.string() }).nullable(),
 })
 export type ChatMessage = z.infer<typeof chatMessageSchema>
@@ -418,6 +421,14 @@ export const conversationSchema = z.object({
   }),
   // The chat's channel still connected at the hotel: sending needs it.
   connected: z.boolean(),
+  // Brick 8: the hotel's booking assistant. `on`: it's on at the hotel (and its module); `answering`:
+  // it answers this chat's next message (no handler, not handed over); `handedOver`: it handed the
+  // chat to the team and stays silent until someone lets it answer again.
+  assistant: z.object({
+    on: z.boolean(),
+    answering: z.boolean(),
+    handedOver: z.object({ reasons: z.array(z.enum(HANDOVER_REASONS)), at: z.string() }).nullable(),
+  }),
   messages: z.array(chatMessageSchema),
   // Older messages not shown (more than INBOX_RULES.messagesShown).
   earlier: z.number().int(),

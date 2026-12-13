@@ -3,11 +3,12 @@
 // two: sending email with retries, and a heartbeat that /health watches; Stage 1 adds the daily
 // clean-up of unconfirmed uploads (and, from brick 11, statement files) and, with approvals, their expiry every minute. Night audit steps, ARI
 // pushes, webhooks, messages and reports join from Stage 1.
-import { CHANNEL_DEBOUNCE_SECONDS } from '@vento/shared'
+import { ASSISTANT_RULES, CHANNEL_DEBOUNCE_SECONDS } from '@vento/shared'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { z } from 'zod'
 import { expireApprovals } from '../approvals/expire.ts'
+import { replyToChat } from '../assistant/reply.ts'
 import { releaseUnpaidHolds } from '../booking-site/release.ts'
 import { CHANNELS_NOTIFY } from '../channels/changes.ts'
 import type { ChannelSettings } from '../channels/context.ts'
@@ -76,6 +77,9 @@ export const JOB_DATA = {
   // Stage 4 brick 7: a new Instagram chat's name and @username from Meta's profile call, kept out
   // of the webhook's request.
   'inbox.instagram_profile': z.object({ conversationId: z.uuid() }),
+  // Stage 4 brick 8: the booking assistant's turn in one chat, debounced per chat after a guest's
+  // message.
+  'assistant.reply': z.object({ conversationId: z.uuid() }),
 } as const
 
 export type JobName = keyof typeof JOB_DATA
@@ -178,6 +182,14 @@ const QUEUES: Record<JobName, Parameters<PgBoss['createQueue']>[1]> = {
     retryDelay: 60,
     expireInSeconds: 5 * 60,
     deleteAfterSeconds: 24 * 60 * 60,
+  },
+  // Never retried: a guest never gets a late duplicate; a failure hands the chat over instead.
+  // The model has 30 seconds; the job expires a little after.
+  'assistant.reply': {
+    policy: 'short',
+    retryLimit: 0,
+    expireInSeconds: 60,
+    deleteAfterSeconds: 60 * 60,
   },
 }
 
@@ -290,24 +302,38 @@ export async function startJobs(options: {
       const parsed = JOB_DATA[name].parse(data)
       // A hotel's pushes are debounced: a burst of changes becomes one push a few seconds later.
       const id =
-        name === 'channels.push'
-          ? await boss.sendDebounced(
-              name,
-              parsed,
-              null,
-              CHANNEL_DEBOUNCE_SECONDS,
-              (parsed as JobData<'channels.push'>).propertyId,
-            )
-          : name === 'channels.ingest'
-            ? // One pull per hotel at a time: a burst of webhooks within 10 seconds is one pull.
-              await boss.send(name, parsed, {
-                singletonKey: (parsed as JobData<'channels.ingest'>).propertyId,
-                singletonSeconds: INGEST_SINGLETON_SECONDS,
-              })
-            : await boss.send(name, parsed)
+        name === 'assistant.reply'
+          ? // One waiting turn per chat (the queue's short policy), started a few seconds later:
+            // the guest's quick messages get one answer. A message after the turn started queues
+            // the next one, and the turn under way sends nothing (reply.ts).
+            await boss.send(name, parsed, {
+              singletonKey: (parsed as JobData<'assistant.reply'>).conversationId,
+              startAfter: ASSISTANT_RULES.debounceSeconds,
+            })
+          : name === 'channels.push'
+            ? await boss.sendDebounced(
+                name,
+                parsed,
+                null,
+                CHANNEL_DEBOUNCE_SECONDS,
+                (parsed as JobData<'channels.push'>).propertyId,
+              )
+            : name === 'channels.ingest'
+              ? // One pull per hotel at a time: a burst of webhooks within 10 seconds is one pull.
+                await boss.send(name, parsed, {
+                  singletonKey: (parsed as JobData<'channels.ingest'>).propertyId,
+                  singletonSeconds: INGEST_SINGLETON_SECONDS,
+                })
+              : await boss.send(name, parsed)
       // A debounced push already waiting for this hotel takes these changes too; a pull already
-      // queued for the hotel takes these revisions too.
-      if (!id && (name === 'channels.push' || name === 'channels.ingest')) return
+      // queued for the hotel takes these revisions too; an assistant turn waiting for the chat
+      // answers this message too.
+      if (
+        !id &&
+        (name === 'channels.push' || name === 'channels.ingest' || name === 'assistant.reply')
+      ) {
+        return
+      }
       if (!id) throw new Error(`The ${name} job was not queued`)
     },
   }
@@ -375,6 +401,11 @@ export async function startJobs(options: {
       if (!job) return
       const { conversationId } = JOB_DATA['inbox.instagram_profile'].parse(job.data)
       await fetchInstagramProfile(deps, conversationId)
+    })
+    await boss.work('assistant.reply', { pollingIntervalSeconds: 1 }, async ([job]) => {
+      if (!job) return
+      const { conversationId } = JOB_DATA['assistant.reply'].parse(job.data)
+      await replyToChat({ db, messages: deps.messages, queue }, conversationId)
     })
   }
   let listener: { stop: () => Promise<void> } | undefined

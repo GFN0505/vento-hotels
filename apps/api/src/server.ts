@@ -6,6 +6,8 @@ import type { ChannelSettings } from './channels/context.ts'
 import { createDatabase } from './db/client.ts'
 import { demoPaymentsAllowed, loadEnv, privateStorageSettings, storageSettings } from './env.ts'
 import type { MessagingSettings } from './guest-messages/context.ts'
+import { AnthropicAssistantModel, sdkCreate } from './integrations/assistant/anthropic.ts'
+import { MockAssistantModel } from './integrations/assistant/mock.ts'
 import { ChannexProvider } from './integrations/channels/channex/client.ts'
 import { DemoChannelsProvider } from './integrations/channels/mock/provider.ts'
 import { type Jobs, QueuedEmailProvider, startJobs } from './jobs/queue.ts'
@@ -90,6 +92,12 @@ const messages: MessagingSettings = {
     metaVerifyToken: env.META_WEBHOOK_VERIFY_TOKEN,
   },
   allFeatures: env.VENTO_ALL_FEATURES,
+  // Booking assistant (Stage 4 brick 8): Claude with a key; the scripted mock on local servers.
+  assistant: env.ANTHROPIC_API_KEY
+    ? new AnthropicAssistantModel(sdkCreate(env.ANTHROPIC_API_KEY))
+    : demoAllowed
+      ? new MockAssistantModel()
+      : undefined,
 }
 // Channel manager (Stage 4 brick 4): Channex for every hotel connected to it; Demo channels (in
 // memory) only where demo payments are allowed: local servers.

@@ -19,6 +19,7 @@ export type NotificationLink =
   | { to: '/leakage'; search: { date: string; exception: string }; label: string }
   | { to: '/reservations'; search: { q: string }; label: string }
   | { to: '/rates/channels'; search: { tab: 'log' | 'incoming' }; label: string }
+  | { to: '/rates/assistant'; label: string }
 
 export type NotificationWords = { title: string; detail: string; link: NotificationLink }
 
@@ -139,6 +140,12 @@ export function wordsFor(subject: NotificationSubject, hotelName: string): Notif
           .filter(Boolean)
           .join(' · '),
         link: { to: '/rates/channels', search: { tab: 'incoming' }, label: 'Open Incoming' },
+      }
+    case 'assistant_cap_reached':
+      return {
+        title: 'Assistant reached today’s limit',
+        detail: `${subject.cap.toLocaleString('en-GB')} messages on ${formatRateDate(subject.businessDate, false)}. New chats go to your team · ${hotelName}`,
+        link: { to: '/rates/assistant', label: 'Open Booking assistant' },
       }
   }
 }

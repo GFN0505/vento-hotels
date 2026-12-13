@@ -103,7 +103,7 @@ export function createApp(deps: AppDeps) {
 
   // Guest messages (Stage 4 brick 3): delivery events from Resend, Termii and Meta, each checked
   // against its signature; and the review email's opt-out page (the signed link is the only key).
-  const messageDeps = { db: deps.db, messages: deps.messages }
+  const messageDeps = { db: deps.db, messages: deps.messages, queue: deps.payments.queue }
   const webhookLimit = bodyLimit({
     maxSize: 256 * 1024,
     onError: (c) => c.json({ ok: false }, 413),
@@ -114,11 +114,7 @@ export function createApp(deps: AppDeps) {
   app.post('/webhooks/messages/whatsapp', webhookLimit, whatsappWebhook(messageDeps))
   // Stage 4 brick 7: Instagram DMs, on the same Meta app (same verify token and app secret).
   app.get('/webhooks/messages/instagram', whatsappVerify(messageDeps))
-  app.post(
-    '/webhooks/messages/instagram',
-    webhookLimit,
-    instagramWebhook({ ...messageDeps, queue: deps.payments.queue }),
-  )
+  app.post('/webhooks/messages/instagram', webhookLimit, instagramWebhook(messageDeps))
   app.get('/api/messages/opt-out/:token', optOutPage(messageDeps))
   app.post('/api/messages/opt-out/:token', webhookLimit, optOutSubmit(messageDeps))
 

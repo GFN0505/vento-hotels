@@ -6,6 +6,7 @@ import { createAuth } from '../auth/auth.ts'
 import type { ChannelSettings } from '../channels/context.ts'
 import { createDatabase } from '../db/client.ts'
 import type { MessagingSettings } from '../guest-messages/context.ts'
+import { MockAssistantModel } from '../integrations/assistant/mock.ts'
 import { ChannexProvider } from '../integrations/channels/channex/client.ts'
 import { DemoChannelsProvider } from '../integrations/channels/mock/provider.ts'
 import type { PaymentSettings } from '../paystack/context.ts'
@@ -56,6 +57,8 @@ export function createTestApp(
   const demoWhatsApp = new MemoryWhatsAppProvider()
   const instagram = new MemoryInstagramProvider()
   const demoInstagram = new MemoryInstagramProvider()
+  // Stage 4 brick 8: the scripted assistant, never Anthropic's API.
+  const assistant = new MockAssistantModel()
   const messages: MessagingSettings = {
     email,
     sms,
@@ -73,6 +76,7 @@ export function createTestApp(
       metaAppSecret: 'test-meta-app-secret',
       metaVerifyToken: 'test-meta-verify',
     },
+    assistant,
   }
   // Channel manager (Stage 4 brick 4): Demo channels in memory; Channex never called from tests
   // (its adapter is tested with recorded payloads, channex.test.ts).
@@ -212,6 +216,7 @@ export function createTestApp(
     demoWhatsApp,
     instagram,
     demoInstagram,
+    assistant,
     close: database.close,
     call,
     signUp,
