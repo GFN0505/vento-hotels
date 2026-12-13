@@ -179,7 +179,7 @@ apps/
                              counts and unread badge (list.ts); the open chat (view.ts); replies with
                              the composer's key and the 24-hour window, the follow-up template and
                              Try again (send.ts); take over, hand back, assign (handling.ts); quick
-                             replies (quick-replies.ts); Delete chat and the 12-month clean-up
+                             replies (quick-replies.ts); Delete chat (keeping only the guest's message ids, deleted_chat_messages) and the 12-month clean-up
                              (delete.ts); the booking's link to its chat (link.ts); Send a demo
                              message (demo.ts)
       channels/              channel manager (Stage 4 brick 4): ARI changes written inside the

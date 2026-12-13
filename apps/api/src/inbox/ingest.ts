@@ -3,13 +3,14 @@
 // anything else in the payload); the conversation by hotel × the guest's number (E.164); the message
 // is stored once (hotel × Meta's id: a replay is a no-op). A new conversation is linked to a guest
 // profile only when exactly one profile in the group has that number. Text is kept as sent; other
-// kinds are a line saying what was sent (no media download). A group with booking_engine off gets
-// nothing stored.
-import { mediaLine } from '@vento/shared'
+// kinds are a line saying what was sent (no media download); reactions are left out. A group with
+// booking_engine off gets nothing stored. A late replay never brings a chat back: a message older
+// than the retention window, or one from a deleted chat (its id kept without text), is dropped.
+import { INBOX_RULES, mediaLine } from '@vento/shared'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
 import { guestMessageSettings } from '../db/schema/guest-messages.ts'
-import { conversationMessages, conversations } from '../db/schema/inbox.ts'
+import { conversationMessages, conversations, deletedChatMessages } from '../db/schema/inbox.ts'
 import { guests } from '../db/schema/reservations.ts'
 import { normalPhone } from '../guest-messages/opt-out.ts'
 import { loadFeatures } from '../tenancy/access.ts'
@@ -70,6 +71,16 @@ function whenOf(timestamp: string | undefined, now: Date): Date {
   return at > now ? now : at
 }
 
+// Older than the chats Vento keeps (12 months): deleted already, or about to be.
+export function pastRetention(at: Date, now: Date): boolean {
+  const limit = new Date(now)
+  limit.setMonth(limit.getMonth() - INBOX_RULES.retentionMonths)
+  return at < limit
+}
+
+// A reaction (an emoji on a message) isn't a message to answer.
+const IGNORED_TYPES = new Set(['reaction'])
+
 // The one profile in the group with this number, or null (none, or more than one).
 async function onlyProfile(tx: Pick<Database, 'select'>, organizationId: string, phone: string) {
   const rows = await tx
@@ -99,11 +110,22 @@ export async function ingestMessages(
   const touched: string[] = []
   for (const message of messages) {
     const phone = normalPhone(message.from)
-    if (!phone || !message.id) continue
+    if (!phone || !message.id || IGNORED_TYPES.has(message.type ?? '')) continue
     const at = whenOf(message.timestamp, now)
+    if (pastRetention(at, now)) continue
     const { kind, body } = bodyOf(message)
     const name = message.name?.trim().slice(0, 100) || null
     const id = await db.transaction(async (tx) => {
+      const [deleted] = await tx
+        .select({ id: deletedChatMessages.id })
+        .from(deletedChatMessages)
+        .where(
+          and(
+            eq(deletedChatMessages.propertyId, hotel.propertyId),
+            eq(deletedChatMessages.providerMessageId, message.id),
+          ),
+        )
+      if (deleted) return null
       const [created] = await tx
         .insert(conversations)
         .values({ ...hotel, guestPhone: phone, whatsappName: name, lastMessageAt: at })

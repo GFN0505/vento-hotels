@@ -3,10 +3,10 @@
 // masked and no message text. The daily job deletes conversations whose last message is over 12
 // months old (wall-clock time, not the business date) and logs counts only.
 import { type DeleteChatInput, deleteChatSchema, INBOX_RULES, maskPhone } from '@vento/shared'
-import { count, eq, inArray, sql } from 'drizzle-orm'
+import { count, eq, inArray, lt, sql } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
-import { conversationMessages, conversations } from '../db/schema/inbox.ts'
+import { conversationMessages, conversations, deletedChatMessages } from '../db/schema/inbox.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import { logger } from '../observability/log.ts'
 import type { Access } from '../tenancy/access.ts'
@@ -29,6 +29,12 @@ export async function deleteConversation(
       .select({ name: properties.name, businessDate: properties.businessDate })
       .from(properties)
       .where(eq(properties.id, row.propertyId))
+    // The guest's message ids (no text), so Meta replaying one later doesn't bring the chat back.
+    await tx.execute(sql`
+      insert into ${deletedChatMessages} (organization_id, property_id, provider_message_id)
+      select organization_id, property_id, provider_message_id from ${conversationMessages}
+      where conversation_id = ${row.id} and direction = 'in' and provider_message_id is not null
+      on conflict do nothing`)
     await tx.delete(conversations).where(eq(conversations.id, row.id))
     await recordAudit(tx, access, {
       action: 'conversation.deleted',
@@ -76,6 +82,14 @@ export async function deleteOldConversations(
     deleted += gone.length
     if (rows.length < BATCH) break
   }
-  if (deleted) logger.info({ deleted }, 'Old guest chats deleted')
+  const limit = new Date(now)
+  limit.setMonth(limit.getMonth() - INBOX_RULES.retentionMonths)
+  const ids = await db
+    .delete(deletedChatMessages)
+    .where(lt(deletedChatMessages.createdAt, limit))
+    .returning({ id: deletedChatMessages.id })
+  if (deleted || ids.length) {
+    logger.info({ deleted, deletedIds: ids.length }, 'Old guest chats deleted')
+  }
   return deleted
 }

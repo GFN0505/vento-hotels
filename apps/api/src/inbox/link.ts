@@ -6,8 +6,8 @@ import { ORPCError } from '@orpc/server'
 import { eq } from 'drizzle-orm'
 import { conversationMessages, conversations } from '../db/schema/inbox.ts'
 import type { Tx } from '../reservations/context.ts'
-import type { Access } from '../tenancy/access.ts'
-import { chatNotFound, conversationOf } from './context.ts'
+import { type Access, requirePermission } from '../tenancy/access.ts'
+import { ANSWER_ONLY, chatNotFound, conversationOf } from './context.ts'
 
 export async function linkBookingToChat(
   tx: Tx,
@@ -22,6 +22,8 @@ export async function linkBookingToChat(
   },
 ): Promise<void> {
   if (!access.features.includes('booking_engine')) throw chatNotFound()
+  // Booking from a chat is answering it: the reservation permission alone isn't enough.
+  requirePermission(access, 'inbox.answer', ANSWER_ONLY)
   if (booking.source !== 'whatsapp') {
     throw new ORPCError('BAD_REQUEST', {
       message: 'A booking from a WhatsApp chat has the source WhatsApp.',

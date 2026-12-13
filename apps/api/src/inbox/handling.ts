@@ -22,13 +22,14 @@ import { memberProperties, properties } from '../db/schema/tenancy.ts'
 import type { Tx } from '../reservations/context.ts'
 import { type Access, effectiveRules } from '../tenancy/access.ts'
 import { type ConversationRowDb, conversationOf, type InboxDeps, requireInbox } from './context.ts'
+import { failStaleSends } from './send.ts'
 import { conversationView } from './view.ts'
 
 type Reader = Pick<Database, 'select' | 'selectDistinct'>
 
-// Members at the hotel who may answer chats there, with the group's overrides applied.
-async function answerers(db: Reader, access: Access, propertyId: string): Promise<Assignee[]> {
-  const rows = await db
+// Everyone in the group who works at the hotel (all hotels, owner or group admin, or listed).
+async function peopleAt(db: Reader, access: Access, propertyId: string) {
+  return db
     .selectDistinct({ memberId: members.id, name: users.name, role: members.role })
     .from(members)
     .innerJoin(users, eq(users.id, members.userId))
@@ -47,22 +48,26 @@ async function answerers(db: Reader, access: Access, propertyId: string): Promis
       ),
     )
     .orderBy(asc(users.name))
-  const allowed = new Map<string, boolean>()
-  const result: Assignee[] = []
-  for (const row of rows) {
-    const role = row.role as MemberRole
-    if (!allowed.has(role)) {
-      const rules = await effectiveRules(db, access.organizationId, role)
-      allowed.set(role, rules['inbox.answer'].allowed)
-    }
-    if (!allowed.get(role)) continue
-    result.push({
+}
+
+// Members at the hotel who may answer chats there, with the group's overrides applied (one rules
+// read per role present, a handful at most).
+async function answerers(db: Reader, access: Access, propertyId: string): Promise<Assignee[]> {
+  const rows = await peopleAt(db, access, propertyId)
+  const roles = [...new Set(rows.map((row) => row.role as MemberRole))]
+  const rules = await Promise.all(
+    roles.map((role) => effectiveRules(db, access.organizationId, role)),
+  )
+  const allowed = new Map(
+    roles.map((role, i) => [role, rules[i]?.['inbox.answer'].allowed ?? false]),
+  )
+  return rows
+    .filter((row) => allowed.get(row.role as MemberRole))
+    .map((row) => ({
       memberId: row.memberId,
       name: row.name,
-      role: ROLE_INFO[role]?.label ?? role,
-    })
-  }
-  return result
+      role: ROLE_INFO[row.role as MemberRole]?.label ?? row.role,
+    }))
 }
 
 async function businessDateOf(tx: Reader, propertyId: string): Promise<string | null> {
@@ -76,31 +81,9 @@ async function businessDateOf(tx: Reader, propertyId: string): Promise<string | 
 // The current handler if they still work at the hotel, else nobody.
 async function currentHandler(tx: Reader, access: Access, row: ConversationRowDb) {
   if (!row.handlerMemberId) return null
-  const people = await answerersOrAny(tx, access, row.propertyId)
+  // Anyone still at the hotel: a handler whose role lost inbox.answer still shows by name.
+  const people = await peopleAt(tx, access, row.propertyId)
   return people.find((p) => p.memberId === row.handlerMemberId) ?? null
-}
-
-// Anyone still at the hotel (a handler whose role lost inbox.answer still shows by name).
-async function answerersOrAny(tx: Reader, access: Access, propertyId: string) {
-  const rows = await tx
-    .selectDistinct({ memberId: members.id, name: users.name })
-    .from(members)
-    .innerJoin(users, eq(users.id, members.userId))
-    .leftJoin(
-      memberProperties,
-      and(eq(memberProperties.memberId, members.id), eq(memberProperties.propertyId, propertyId)),
-    )
-    .where(
-      and(
-        eq(members.organizationId, access.organizationId),
-        or(
-          eq(members.allProperties, true),
-          sql`${members.role} in ('owner', 'group_admin')`,
-          sql`${memberProperties.id} is not null`,
-        ),
-      ),
-    )
-  return rows
 }
 
 async function setHandler(
@@ -223,12 +206,17 @@ export async function openConversation(
   input: { conversationId: string },
 ): Promise<Conversation> {
   requireInbox(access)
-  const row = await conversationOf(deps.db, access, input.conversationId)
-  if (row.unread > 0) {
-    await deps.db
-      .update(conversations)
-      .set({ unread: 0, lastOpenedAt: new Date(), updatedAt: new Date() })
-      .where(eq(conversations.id, row.id))
-  }
-  return conversationView(deps.db, access, row.id)
+  // Under the row lock ingest takes too: a message arriving now is counted after this, never lost.
+  const id = await deps.db.transaction(async (tx) => {
+    const row = await conversationOf(tx, access, input.conversationId, { lock: true })
+    await failStaleSends(tx, row.id)
+    if (row.unread > 0) {
+      await tx
+        .update(conversations)
+        .set({ unread: 0, lastOpenedAt: new Date(), updatedAt: new Date() })
+        .where(eq(conversations.id, row.id))
+    }
+    return row.id
+  })
+  return conversationView(deps.db, access, id)
 }

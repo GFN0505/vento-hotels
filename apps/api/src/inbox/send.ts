@@ -15,13 +15,14 @@ import {
   sendChatSchema,
   sendFollowUpSchema,
 } from '@vento/shared'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, isNull, lt } from 'drizzle-orm'
+import type { Database } from '../db/client.ts'
 import { isUniqueViolation } from '../db/errors.ts'
 import { conversationMessages, conversations } from '../db/schema/inbox.ts'
 import { guests } from '../db/schema/reservations.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import { hotelSettings } from '../guest-messages/facts.ts'
-import { whatsappCredentials } from '../guest-messages/send.ts'
+import { CHECK_BEFORE_RESENDING, whatsappCredentials } from '../guest-messages/send.ts'
 import { reportError } from '../observability/errors.ts'
 import { ProviderRejected } from '../providers/messaging.ts'
 import { type Access, personOf } from '../tenancy/access.ts'
@@ -40,6 +41,30 @@ type MessageRow = typeof conversationMessages.$inferSelect
 
 export const NOT_CONNECTED = 'Connect WhatsApp in Guest messages to send from Vento.'
 export const NO_ANSWER = "WhatsApp didn't answer. Try again."
+
+// A reply still Sending after this long lost its sender (the server stopped between writing the row
+// and hearing from Meta). Meta may or may not have it, so it becomes Failed "Check before sending
+// again" (brick 3's rule) and Try again is the person's call, never an automatic resend.
+export const STALE_SEND_MS = 2 * 60_000
+
+export async function failStaleSends(
+  db: Pick<Database, 'update'>,
+  conversationId: string,
+  now = new Date(),
+): Promise<void> {
+  await db
+    .update(conversationMessages)
+    .set({ status: 'failed', reason: CHECK_BEFORE_RESENDING, failedAt: now, updatedAt: now })
+    .where(
+      and(
+        eq(conversationMessages.conversationId, conversationId),
+        eq(conversationMessages.direction, 'out'),
+        eq(conversationMessages.status, 'sending'),
+        isNull(conversationMessages.providerMessageId),
+        lt(conversationMessages.updatedAt, new Date(now.getTime() - STALE_SEND_MS)),
+      ),
+    )
+}
 
 const refuse = (message: string, code: string) =>
   new ORPCError('BAD_REQUEST', { message, data: { code } })
@@ -277,6 +302,7 @@ export async function retryMessage(
   const held: { settings?: Settings } = {}
   const claimed = await deps.db.transaction(async (tx) => {
     const row = await conversationOf(tx, access, found.conversationId, { lock: true })
+    await failStaleSends(tx, row.id)
     const [message] = await tx
       .select()
       .from(conversationMessages)

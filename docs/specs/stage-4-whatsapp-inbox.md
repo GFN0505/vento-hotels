@@ -43,6 +43,8 @@ Nigerian guests ask about rooms, prices and directions on WhatsApp. Today that l
 - **Switch and hotel:** every inbox procedure needs the `booking_engine` feature on for the group (else not found). The page follows the selected hotel; All hotels lists chats from the hotels the person may answer, each with the hotel's name.
 - **Demo:** the demo WhatsApp provider records sends in memory and approves the follow-up template; on local and test servers a **Send a demo message** button posts a guest message through the same ingest path (never on production).
 
+- **As built (review, 13 Dec 2026):** the open chat shows the guest's full number to people who answer chats at the hotel (so they can call); the list, search and audit events mask it. Reactions are ignored; messages older than 12 months and replays of a deleted chat's messages (ids kept without text) are dropped. A reply stuck in Sending for 2 minutes becomes Failed "Check before sending again". Linking a booking to a chat needs `inbox.answer` too.
+
 ### Organization isolation
 - Conversations, messages and quick replies carry `organizationId` and `propertyId` from the hotel found by `phone_number_id` (webhook) or the session (staff); another group's conversation or message ids give "not found" (tested).
 

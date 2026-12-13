@@ -17,7 +17,7 @@ import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { auditFor } from '../approvals/testing.ts'
 import { guestMessageSettings } from '../db/schema/guest-messages.ts'
-import { conversationMessages, conversations } from '../db/schema/inbox.ts'
+import { conversationMessages, conversations, deletedChatMessages } from '../db/schema/inbox.ts'
 import { reservations } from '../db/schema/reservations.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import { switchFeature } from '../features/switches.ts'
@@ -70,7 +70,7 @@ describe.skipIf(!url)('guest inbox', { timeout: 120_000 }, () => {
   const inbound = (
     from: string,
     text: string,
-    extra: { id?: string; type?: string; name?: string; numberId?: string } = {},
+    extra: { id?: string; type?: string; name?: string; numberId?: string; at?: Date } = {},
   ) =>
     meta({
       messaging_product: 'whatsapp',
@@ -83,7 +83,7 @@ describe.skipIf(!url)('guest inbox', { timeout: 120_000 }, () => {
         {
           from,
           id: extra.id ?? `wamid.${newId()}`,
-          timestamp: String(Math.floor(Date.now() / 1000)),
+          timestamp: String(Math.floor((extra.at?.getTime() ?? Date.now()) / 1000)),
           type: extra.type ?? 'text',
           ...(extra.type && extra.type !== 'text'
             ? { image: { id: '1' } }
@@ -188,6 +188,17 @@ describe.skipIf(!url)('guest inbox', { timeout: 120_000 }, () => {
         kind: 'media',
         body: 'Sent a photo · open WhatsApp to see it',
       })
+    })
+
+    it('leaves out reactions and messages older than the 12 months Vento keeps', async () => {
+      const from = freshPhone()
+      await inbound(from, '', { type: 'reaction' })
+      await inbound(from, 'From last year', { at: new Date(Date.now() - 400 * 24 * HOUR) })
+      const rows = await t.db
+        .select()
+        .from(conversations)
+        .where(eq(conversations.guestPhone, `+${from}`))
+      expect(rows).toHaveLength(0)
     })
 
     it('links a new chat to the only profile with that number, never to one of two', async () => {
@@ -308,6 +319,52 @@ describe.skipIf(!url)('guest inbox', { timeout: 120_000 }, () => {
         status: 'sent',
         reason: null,
       })
+    })
+  })
+
+  describe('a reply whose sender stopped', () => {
+    it('turns a reply stuck in Sending into Failed "Check before sending again", and Try again sends it', async () => {
+      const chat = await newChat()
+      const [stuck] = await t.db
+        .insert(conversationMessages)
+        .values({
+          organizationId: chat.organizationId,
+          propertyId: chat.propertyId,
+          conversationId: chat.id,
+          direction: 'out',
+          kind: 'text',
+          body: 'Yes, a Deluxe King is free.',
+          status: 'sending',
+          idempotencyKey: newId(),
+          at: new Date(Date.now() - 5 * 60_000),
+          updatedAt: new Date(Date.now() - 5 * 60_000),
+        })
+        .returning()
+      // A send still in flight (under 2 minutes) is left alone.
+      const [fresh] = await t.db
+        .insert(conversationMessages)
+        .values({
+          organizationId: chat.organizationId,
+          propertyId: chat.propertyId,
+          conversationId: chat.id,
+          direction: 'out',
+          kind: 'text',
+          body: 'One moment.',
+          status: 'sending',
+          idempotencyKey: newId(),
+        })
+        .returning()
+      const view = await open(k.frontDesk.cookie, chat.id)
+      const byId = (id?: string) => view.data.messages.find((m) => m.id === id)
+      expect(byId(stuck?.id)).toMatchObject({
+        status: 'failed',
+        reason: 'Check before sending again',
+      })
+      expect(byId(fresh?.id)).toMatchObject({ status: 'sending' })
+      const sentBefore = t.whatsapp.texts.length
+      const again = await call<Conversation>(k.frontDesk.cookie, 'retry', { messageId: stuck?.id })
+      expect(again.data.messages.find((m) => m.id === stuck?.id)).toMatchObject({ status: 'sent' })
+      expect(t.whatsapp.texts.length).toBe(sentBefore + 1)
     })
   })
 
@@ -470,6 +527,50 @@ describe.skipIf(!url)('guest inbox', { timeout: 120_000 }, () => {
     })
   })
 
+  it('refuses to link a booking to a chat for someone who books but doesn’t answer chats', async () => {
+    const chat = await newChat()
+    const set = (allowed: boolean) =>
+      t.rpc(k.owner.cookie, 'permissions/set', {
+        role: 'revenue_manager',
+        permission: 'inbox.answer',
+        allowed,
+        reason: 'Revenue doesn’t answer guest chats here',
+      })
+    await set(false)
+    try {
+      const booked = await book(
+        t,
+        k.sade.cookie,
+        k.vi.id,
+        [
+          {
+            roomTypeId: k.types.stq.id,
+            ratePlanId: k.bar.id,
+            arrival: addDays(DAY, 30),
+            departure: addDays(DAY, 31),
+          },
+        ],
+        {
+          source: 'whatsapp',
+          conversationId: chat.id,
+          guest: {
+            kind: 'new',
+            fields: {
+              firstName: 'Ada',
+              lastName: 'Okafor',
+              phone: chat.guestPhone,
+              nationality: 'NG',
+            },
+          },
+        },
+      )
+      expect(booked.status).toBe(403)
+      expect(await messagesOf(chat.id)).toHaveLength(1)
+    } finally {
+      await set(true)
+    }
+  })
+
   describe('deleting and keeping', () => {
     it('deletes a chat with a reason, leaving only the audit event', async () => {
       const chat = await newChat()
@@ -485,6 +586,33 @@ describe.skipIf(!url)('guest inbox', { timeout: 120_000 }, () => {
       expect(JSON.stringify(audit)).not.toContain(chat.guestPhone)
       expect(JSON.stringify(audit)).not.toContain('20–22 Dec')
       expect((await open(k.gm.cookie, chat.id)).status).toBe(404)
+    })
+
+    it('drops Meta replaying a deleted chat’s message, keeping only its id', async () => {
+      const from = freshPhone()
+      const id = `wamid.${newId()}`
+      await inbound(from, 'Please forget me', { id })
+      const chat = await chatOf(from)
+      const del = await call(k.gm.cookie, 'delete', {
+        conversationId: chat.id,
+        reason: 'Guest asked us to delete the chat',
+      })
+      expect(del.status).toBe(200)
+      await inbound(from, 'Please forget me', { id })
+      const rows = await t.db
+        .select()
+        .from(conversations)
+        .where(eq(conversations.guestPhone, `+${from}`))
+      expect(rows).toHaveLength(0)
+      const kept = await t.db
+        .select()
+        .from(deletedChatMessages)
+        .where(eq(deletedChatMessages.providerMessageId, id))
+      expect(kept).toHaveLength(1)
+      expect(JSON.stringify(kept)).not.toContain('forget')
+      // A new message from the same guest starts a new chat.
+      await inbound(from, 'Hello again')
+      expect((await chatOf(from)).unread).toBe(1)
     })
 
     it('deletes chats 12 months after their last message, once', async () => {

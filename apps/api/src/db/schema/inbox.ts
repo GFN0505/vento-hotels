@@ -159,3 +159,23 @@ export const quickReplies = pgTable(
     ),
   ],
 )
+
+// Meta's ids of the guest's messages in a deleted chat (Delete chat), ids only: no text, no number.
+// Meta can deliver a webhook again days later; a replay of one of these is dropped, so a deleted
+// chat never comes back. Kept as long as the chats themselves (12 months), then cleared by the
+// retention job.
+export const deletedChatMessages = pgTable(
+  'deleted_chat_messages',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    propertyId: uuid().notNull(),
+    providerMessageId: text().notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    inHotel('deleted_chat_messages_property_fk', t),
+    uniqueIndex('deleted_chat_messages_unique').on(t.propertyId, t.providerMessageId),
+    index().on(t.createdAt),
+  ],
+)
