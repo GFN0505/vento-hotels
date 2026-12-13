@@ -4,7 +4,7 @@
 // transaction the chat gets a system line "Booked VI-2612-0041" linking to it, and a chat with no
 // profile is linked to the booking's guest (a new guest made in the sheet included).
 import { ORPCError } from '@orpc/server'
-import { CONVERSATION_CHANNEL_LABELS } from '@vento/shared'
+import { CONVERSATION_CHANNEL_LABELS, normalizePhone } from '@vento/shared'
 import { and, eq } from 'drizzle-orm'
 import { conversationMessages, conversations } from '../db/schema/inbox.ts'
 import type { Tx } from '../reservations/context.ts'
@@ -82,11 +82,18 @@ export async function chatForSiteRef(
 export async function linkSiteBookingToChat(
   tx: Tx,
   chat: { id: string },
-  booking: { reservationId: string; number: string; guestId: string },
+  booking: { reservationId: string; number: string; guestId: string; phone: string | undefined },
 ): Promise<void> {
   const [row] = await tx.select().from(conversations).where(eq(conversations.id, chat.id))
   if (!row) return
-  if (!row.guestId) {
+  // Whoever holds the link can book with any name: the chat takes the booking's guest only when
+  // the booking's phone is the chat's own WhatsApp number. Instagram has no number: never.
+  const samePhone =
+    row.channel === 'whatsapp' &&
+    row.guestPhone !== null &&
+    booking.phone !== undefined &&
+    normalizePhone(booking.phone) === row.guestPhone
+  if (!row.guestId && samePhone) {
     await tx
       .update(conversations)
       .set({ guestId: booking.guestId, updatedAt: new Date() })

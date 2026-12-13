@@ -11,12 +11,15 @@ import {
   ASSISTANT_NAME,
   ASSISTANT_RULES,
   type AssistantOutcome,
-  amountsIn,
   chatWindow,
-  dec,
   type HandoverReason,
   handoverLine,
   INBOX_RULES,
+  numbersIn,
+  phonesIn,
+  type ReplyAllowed,
+  replyProblem,
+  urlsIn,
   utf8Bytes,
 } from '@vento/shared'
 import { and, count, desc, eq, inArray } from 'drizzle-orm'
@@ -90,6 +93,15 @@ async function historyOf(db: Reader, conversationId: string): Promise<HistoryMes
   }))
 }
 
+// What the guest wrote since the hotel's last message.
+function guestWords(history: HistoryMessage[]): string {
+  const words: string[] = []
+  for (let i = history.length - 1; i >= 0 && history[i]?.role === 'guest'; i--) {
+    words.unshift(history[i]?.text ?? '')
+  }
+  return words.join('\n')
+}
+
 async function wroteBefore(db: Reader, conversationId: string): Promise<boolean> {
   const [row] = await db
     .select({ id: conversationMessages.id })
@@ -146,14 +158,25 @@ const failed = (error: string): Decision => ({
   error,
 })
 
-// Every ₦ or NGN amount in the reply must be one the quote returned this turn.
-export function pricesQuoted(text: string, state: TurnState): boolean {
-  const quoted = [...state.amounts].map((amount) => dec(amount))
-  return amountsIn(text).every((amount) => quoted.some((q) => q.equals(dec(amount))))
+// A guest asking for a person (or writing STOP) goes to the team before any model is asked.
+const ASKS_FOR_PERSON =
+  /^\s*stop[\s.!]*$|\b(agents?|human|manager|receptionist|a person|real person|someone|somebody|call me|speak (?:to|with)|talk (?:to|with))\b/im
+
+export const asksForPerson = (text: string): boolean => ASKS_FOR_PERSON.test(text)
+
+// What the reply may contain beyond its words: this turn's totals, links and input numbers, and
+// the numbers and links in the hotel's own facts (its phone, its address, a map link).
+function allowedBy(state: TurnState, facts: string): ReplyAllowed {
+  return {
+    totals: [...state.amounts],
+    numbers: [...state.numbers, ...numbersIn(facts)],
+    urls: [...state.urls, ...urlsIn(facts)],
+    phones: phonesIn(facts),
+  }
 }
 
 // What the turn came to, from the model's reply and what its tools did.
-export function decide(reply: AssistantReply, state: TurnState): Decision {
+export function decide(reply: AssistantReply, state: TurnState, facts: string): Decision {
   if (state.reasons.length > 0 || reply.kind === 'stopped') {
     return handedOver(state.reasons.length > 0 ? state.reasons : ['other'])
   }
@@ -161,7 +184,9 @@ export function decide(reply: AssistantReply, state: TurnState): Decision {
   const text = reply.text.trim()
   if (!text) return failed('empty')
   if (text.length > ASSISTANT_RULES.replyMax) return handedOver(['unsure'])
-  if (!pricesQuoted(text, state)) {
+  const problem = replyProblem(text, allowedBy(state, facts))
+  if (problem === 'unsure') return handedOver(['unsure'])
+  if (problem === 'price_check') {
     return {
       outcome: 'blocked_price',
       reasons: ['price_check'],
@@ -231,6 +256,11 @@ async function record(deps: AssistantDeps, turn: Turn) {
         .where(eq(assistantSettings.propertyId, row.propertyId))
         .for('update')
       if (!settings?.on) return null
+      // The window, the hotel's channel and its booking site, as at the start of the turn.
+      if (chatWindow(row.channel, row.lastInboundAt, new Date()) !== 'open') return null
+      const channelSettings = await hotelSettings(tx, row.organizationId, row.propertyId)
+      if (!connected(channelSettings, row)) return null
+      if (!(await siteSlugOf(tx, row.organizationId, row.propertyId))) return null
       // A newer message from the guest: its own job answers both.
       const waiting = await waitingMessage(tx, row)
       if (waiting?.id !== turn.inboundId) return null
@@ -309,7 +339,7 @@ async function record(deps: AssistantDeps, turn: Turn) {
         latencyMs: turn.latencyMs,
         error: decision.error,
       })
-      return { row, reply }
+      return { row, reply, channelSettings }
     })
   } catch (error) {
     // Another job for the same message wrote it first.
@@ -360,11 +390,14 @@ export async function replyToChat(
   const started = Date.now()
   const firstMessage = !(await wroteBefore(db, chat.id))
   let reply: AssistantReply | AssistantUnavailable | null = null
-  if (waiting.kind === 'text') {
+  const instructions = await instructionsFor(db, loaded, settings.whatToKnow)
+  const history = await historyOf(db, chat.id)
+  const person = asksForPerson(guestWords(history))
+  if (waiting.kind === 'text' && !person) {
     const request = {
-      instructions: await instructionsFor(db, loaded, settings.whatToKnow),
+      instructions,
       context: contextFor(loaded, chat.channel, !firstMessage),
-      history: await historyOf(db, chat.id),
+      history,
       tools: ASSISTANT_TOOLS,
     }
     const handler = toolHandler(
@@ -381,12 +414,14 @@ export async function replyToChat(
     )
   }
   let decision: Decision
-  if (!reply) {
+  if (person) {
+    decision = handedOver(['asked_for_person'])
+  } else if (!reply) {
     decision = { ...handedOver(['not_text']), text: ASSISTANT_LINES.notText }
   } else if (reply instanceof AssistantUnavailable) {
     decision = failed(reply.kind)
   } else {
-    decision = decide(reply, state)
+    decision = decide(reply, state, instructions)
   }
   const opening = firstMessage ? `${ASSISTANT_LINES.opening(loaded.hotel.name)} ` : ''
   if (
@@ -423,6 +458,6 @@ export async function replyToChat(
     },
     'Assistant turn',
   )
-  await deliver(deps, channelSettings, written.row, written.reply, [])
+  await deliver(deps, written.channelSettings, written.row, written.reply, [])
   return { outcome: decision.outcome, reasons: decision.reasons }
 }

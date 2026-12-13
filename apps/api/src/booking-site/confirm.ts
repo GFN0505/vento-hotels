@@ -2,7 +2,6 @@
 // service), in its lock order, re-checking rooms left (never the overbooking limit), restrictions
 // and the plan, and re-quoting: the guest never sends a price. A double tap or a retry with the same
 // key returns the same booking. The desk hears of it in the same transaction (a notification).
-
 import { randomBytes } from 'node:crypto'
 import { ORPCError } from '@orpc/server'
 import {
@@ -150,7 +149,9 @@ export async function bookOnSiteInTx(
     )
   if (replayed) return replayed.id
   const guest = await guestChoice(tx, access.organizationId, input)
-  // Stage 4 brick 8: a booking from the assistant's link counts for the chat's channel.
+  // Stage 4 brick 8: a booking from the assistant's link counts for the chat's channel, found by
+  // the chat's reference at this hotel only. The link's `channel` is never trusted on its own: a
+  // public parameter can't fake where a booking came from.
   const chat = input.chat
     ? await chatForSiteRef(tx, {
         organizationId: access.organizationId,
@@ -162,7 +163,7 @@ export async function bookOnSiteInTx(
     idempotencyKey: input.idempotencyKey,
     propertyId: loaded.hotel.id,
     guest,
-    source: chat?.channel ?? input.channel ?? 'booking_engine',
+    source: chat?.channel ?? 'booking_engine',
     notes: notesOf(input),
     stays: Array.from({ length: input.rooms }, () => ({
       roomTypeId: input.roomTypeId,
@@ -239,6 +240,7 @@ export async function bookOnSiteInTx(
         reservationId: booked.id,
         number: booked.number,
         guestId: made.guestId,
+        phone: input.phone,
       })
     }
   }

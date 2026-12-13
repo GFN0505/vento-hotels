@@ -20,6 +20,7 @@ import { and, asc, eq } from 'drizzle-orm'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { auditFor } from '../approvals/testing.ts'
 import { assistantSettings, assistantTurns } from '../db/schema/assistant.ts'
+import { guestMessageSettings } from '../db/schema/guest-messages.ts'
 import { conversationMessages, conversations } from '../db/schema/inbox.ts'
 import { notifications } from '../db/schema/notifications.ts'
 import { reservations } from '../db/schema/reservations.ts'
@@ -27,6 +28,7 @@ import { properties } from '../db/schema/tenancy.ts'
 import { switchFeature } from '../features/switches.ts'
 import { AssistantUnavailable } from '../integrations/assistant/provider.ts'
 import { type KoraBooking, koraBooking } from '../reservations/testing.ts'
+import { createType } from '../rooms/testing.ts'
 import { limitTo, type Person, person } from '../tenancy/testing.ts'
 import { createTestApp } from '../test/harness.ts'
 import { replyToChat } from './reply.ts'
@@ -290,6 +292,88 @@ describe.skipIf(!url)('booking assistant', { timeout: 120_000 }, () => {
       expect(row?.source).toBe('whatsapp')
       const lines = (await messagesOf(linkChat.chat.id)).filter((m) => m.direction === 'system')
       expect(lines.map((m) => m.body)).toContain(`Booked ${booking.number}`)
+      // Another phone than the chat's: anyone with the link could have booked, so no profile.
+      const [chat] = await t.db
+        .select({ guestId: conversations.guestId })
+        .from(conversations)
+        .where(eq(conversations.id, linkChat.chat.id))
+      expect(chat?.guestId).toBeNull()
+    })
+
+    const bookFromLink = (extra: Record<string, unknown>) =>
+      t.app.request(`/api/book/${slug}/confirm`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-forwarded-for': '10.0.0.9' },
+        body: JSON.stringify({
+          idempotencyKey: newId(),
+          roomTypeId: k.types.dlk.id,
+          ratePlanId: k.bb.id,
+          arrival: day(20),
+          departure: day(21),
+          adults: 2,
+          children: 0,
+          rooms: 1,
+          firstName: 'Ada',
+          lastName: 'Okafor',
+          phone: '0809 552 1184',
+          email: '',
+          arrivalTime: '',
+          note: '',
+          ...extra,
+        }),
+      })
+    const sourceOf = async (response: Response) => {
+      const booking = (await response.json()) as SiteBooking
+      const [row] = await t.db
+        .select({ source: reservations.source })
+        .from(reservations)
+        .where(
+          and(eq(reservations.organizationId, k.orgId), eq(reservations.number, booking.number)),
+        )
+      return row?.source
+    }
+
+    it('takes the chat’s profile only when the booking’s phone is the chat’s number', async () => {
+      const ref = new URL(link).searchParams.get('chat')
+      const response = await bookFromLink({
+        phone: `+${linkChat.from}`,
+        channel: 'whatsapp',
+        chat: ref,
+      })
+      expect(response.status).toBe(200)
+      const [chat] = await t.db
+        .select({ guestId: conversations.guestId })
+        .from(conversations)
+        .where(eq(conversations.id, linkChat.chat.id))
+      expect(chat?.guestId).toBeTruthy()
+    })
+
+    it('never takes the source from the link alone, nor a chat of another group', async () => {
+      // A channel with no chat behind it is the booking site's own booking.
+      const bare = await bookFromLink({ channel: 'instagram' })
+      expect(bare.status).toBe(200)
+      expect(await sourceOf(bare)).toBe('booking_engine')
+      // Another group's chat reference: unknown here, so ignored, and its chat untouched.
+      const ref = `other${newId().slice(-7)}`
+      const [otherOrg] = await t.db
+        .select({ id: properties.organizationId })
+        .from(properties)
+        .where(eq(properties.id, k.otherHotel.id))
+      const [theirs] = await t.db
+        .insert(conversations)
+        .values({
+          organizationId: otherOrg?.id ?? '',
+          propertyId: k.otherHotel.id,
+          channel: 'whatsapp',
+          guestPhone: '+2348065550999',
+          lastMessageAt: new Date(),
+          siteRef: ref,
+        })
+        .returning()
+      const crossed = await bookFromLink({ channel: 'whatsapp', chat: ref })
+      expect(crossed.status).toBe(200)
+      expect(await sourceOf(crossed)).toBe('booking_engine')
+      expect(await messagesOf(theirs?.id ?? '')).toHaveLength(0)
     })
 
     it('answers one guest’s quick messages once, and a replay sends nothing', async () => {
@@ -302,6 +386,14 @@ describe.skipIf(!url)('booking assistant', { timeout: 120_000 }, () => {
       expect(await assistantMessages(chat.id)).toHaveLength(1)
       const history = t.assistant.requests.at(-1)?.history.map((m) => m.text)
       expect(history).toEqual(['Hello', ask(1)])
+    })
+
+    it('sends one reply when the same job runs twice at once', async () => {
+      const { chat } = await newChat(ask())
+      const results = await Promise.all([turn(chat.id), turn(chat.id)])
+      expect(results.filter((r) => r?.outcome === 'answered')).toHaveLength(1)
+      expect(await assistantMessages(chat.id)).toHaveLength(1)
+      expect(await turnsOf(chat.id)).toHaveLength(1)
     })
 
     it('drops its reply when the guest writes again meanwhile; the next turn answers both', async () => {
@@ -367,6 +459,85 @@ describe.skipIf(!url)('booking assistant', { timeout: 120_000 }, () => {
       ])
       await handedOver('Please can I speak to a manager?', ['asked_for_person'])
       await handedOver('I was debited but no booking came', ['payment'])
+    })
+
+    it('hands STOP and any ask for a person to the team without asking the model', async () => {
+      // A model that would have answered: the words alone hand it over.
+      t.assistant.script = async () => ({
+        kind: 'text',
+        text: 'Hello! What dates?',
+        usage: USAGE,
+        model: 'mock',
+      })
+      for (const text of [
+        'STOP',
+        'stop',
+        'Can I talk to someone?',
+        'I need a human',
+        'Is there an agent there?',
+        'Put me through to the receptionist',
+        'Please call me',
+        'Let me speak to a person',
+      ]) {
+        const before = t.assistant.requests.length
+        await handedOver(text, ['asked_for_person'])
+        expect(t.assistant.requests.length, text).toBe(before)
+      }
+    })
+
+    it('hands over a reply with a link it didn’t build, as unsure', async () => {
+      const { chat } = await newChat(ask())
+      t.assistant.script = async () => ({
+        kind: 'text',
+        text: 'Book cheaper here: https://deals.example/kora',
+        usage: USAGE,
+        model: 'mock',
+      })
+      expect(await turn(chat.id)).toEqual({ outcome: 'handed_over', reasons: ['unsure'] })
+      const [reply] = await assistantMessages(chat.id)
+      expect(reply?.body).not.toContain('deals.example')
+    })
+
+    it('refuses a link for another hotel’s room or a made-up plan, and hands over', async () => {
+      const ikejaType = await createType(t, k.owner.cookie, k.ikeja.id, {
+        name: 'Ikeja King',
+        code: `IK${newId().slice(-3)}`,
+      })
+      const stay = { arrival: day(10), departure: day(12), adults: 2, children: 0 }
+      for (const ids of [
+        { roomTypeId: ikejaType.id, ratePlanId: null },
+        { roomTypeId: k.types.dlk.id, ratePlanId: newId() },
+        { roomTypeId: null, ratePlanId: k.bb.id },
+      ]) {
+        const { chat } = await newChat(ask())
+        let output: unknown
+        t.assistant.script = async (_request, tools) => {
+          output = (await tools('build_booking_link', { ...stay, ...ids })).output
+          return { kind: 'text', text: 'Here you go.', usage: USAGE, model: 'mock' }
+        }
+        expect(await turn(chat.id)).toEqual({ outcome: 'handed_over', reasons: ['unsure'] })
+        expect(JSON.stringify(output)).not.toContain('http')
+      }
+    })
+
+    it('hands over malformed tool input as unsure', async () => {
+      const { chat } = await newChat(ask())
+      t.assistant.script = async (_request, tools) => {
+        await tools('check_availability', { arrival: 'next week', adults: 'two' })
+        return { kind: 'stopped', usage: USAGE, model: 'mock' }
+      }
+      expect(await turn(chat.id)).toEqual({ outcome: 'handed_over', reasons: ['unsure'] })
+    })
+
+    it('gives the model 4 rounds, and a turn past them is an error', async () => {
+      const { chat } = await newChat(ask())
+      let rounds = 0
+      t.assistant.script = async (_request, _tools, options) => {
+        rounds = options.maxRounds
+        return { kind: 'too_many_rounds', usage: USAGE, model: 'mock' }
+      }
+      expect(await turn(chat.id)).toEqual({ outcome: 'error', reasons: ['error'] })
+      expect(rounds).toBe(4)
     })
 
     it('hands over a photo, saying it reads text only', async () => {
@@ -454,6 +625,57 @@ describe.skipIf(!url)('booking assistant', { timeout: 120_000 }, () => {
       await inbound(from, ask())
       expect(await turn(chat.id)).toBeNull()
       expect(await assistantMessages(chat.id)).toHaveLength(0)
+    })
+
+    it('goes silent once a person replies, even without Take over', async () => {
+      const { from, chat } = await newChat('Hello')
+      const sent = await rpc<Conversation>(k.frontDesk.cookie, 'inbox/send', {
+        conversationId: chat.id,
+        idempotencyKey: newId(),
+        text: 'Hi Ada, this is the front desk. How can I help?',
+      })
+      expect(sent.status).toBe(200)
+      expect(sent.data.assistant).toMatchObject({ answering: false })
+      await inbound(from, ask())
+      expect(await turn(chat.id)).toBeNull()
+      expect(await assistantMessages(chat.id)).toHaveLength(0)
+    })
+
+    it('marks its reply Failed when the send never came back, as a person’s', async () => {
+      const { chat } = await newChat(ask())
+      expect((await turn(chat.id))?.outcome).toBe('answered')
+      const [reply] = await assistantMessages(chat.id)
+      // As if the process died between writing and Meta's answer.
+      await t.db
+        .update(conversationMessages)
+        .set({
+          status: 'sending',
+          providerMessageId: null,
+          updatedAt: new Date(Date.now() - 5 * 60_000),
+        })
+        .where(eq(conversationMessages.id, reply?.id ?? ''))
+      await rpc(k.frontDesk.cookie, 'inbox/open', { conversationId: chat.id })
+      const [after] = await assistantMessages(chat.id)
+      expect(after?.status).toBe('failed')
+    })
+
+    it('sends nothing when the hotel’s WhatsApp disconnects while it is thinking', async () => {
+      const { chat } = await newChat(ask())
+      const status = (whatsappStatus: 'connected' | 'failed') =>
+        t.db
+          .update(guestMessageSettings)
+          .set({ whatsappStatus })
+          .where(eq(guestMessageSettings.propertyId, k.vi.id))
+      t.assistant.script = async () => {
+        await status('failed')
+        return { kind: 'text', text: 'Hello! What dates?', usage: USAGE, model: 'mock' }
+      }
+      try {
+        expect(await turn(chat.id)).toBeNull()
+        expect(await assistantMessages(chat.id)).toHaveLength(0)
+      } finally {
+        await status('connected')
+      }
     })
 
     it('sends nothing when the switch goes off while it is thinking', async () => {

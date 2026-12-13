@@ -19,11 +19,18 @@ import { and, eq, isNull } from 'drizzle-orm'
 import { z } from 'zod'
 import type { LoadedSite } from '../booking-site/access.ts'
 import { SiteProblem } from '../booking-site/errors.ts'
-import { requireSiteDates, roomsOnSite } from '../booking-site/rooms.ts'
+import { requireSiteDates, roomsOnSite, sitePlanIds } from '../booking-site/rooms.ts'
 import type { Database } from '../db/client.ts'
 import { conversations } from '../db/schema/inbox.ts'
+import { roomTypes } from '../db/schema/rooms.ts'
 import type { AssistantToolSpec, ToolHandler } from '../integrations/assistant/provider.ts'
 
+const partyInput = z.object({
+  arrival: calendarDateSchema,
+  departure: calendarDateSchema,
+  adults: z.number(),
+  children: z.number(),
+})
 const party = {
   arrival: calendarDateSchema,
   departure: calendarDateSchema,
@@ -32,7 +39,8 @@ const party = {
 }
 const availabilityInput = z.object({
   ...party,
-  rooms: z.number().int().min(1).max(9).nullable().optional(),
+  // Any count is well-formed; more than 4 rooms is a group (handed over), not a mistake.
+  rooms: z.number().int().min(1).max(1000).nullable().optional(),
 })
 const linkInput = z.object({
   ...party,
@@ -97,14 +105,29 @@ export const ASSISTANT_TOOLS: readonly AssistantToolSpec[] = [
 
 export type ToolCallRecord = { name: string; input: unknown; output: unknown }
 
-// What one turn's tools found: calls in order, hand-over reasons, and every amount quoted.
+// What one turn's tools found: calls in order, hand-over reasons, every amount quoted, the links
+// built and the numbers the model asked with (a reply may repeat them: replyProblem).
 export type TurnState = {
   calls: ToolCallRecord[]
   reasons: HandoverReason[]
   amounts: Set<string>
+  urls: Set<string>
+  numbers: Set<string>
 }
 
-export const newTurnState = (): TurnState => ({ calls: [], reasons: [], amounts: new Set() })
+export const newTurnState = (): TurnState => ({
+  calls: [],
+  reasons: [],
+  amounts: new Set(),
+  urls: new Set(),
+  numbers: new Set(),
+})
+
+const remember = (state: TurnState, input: z.output<typeof partyInput>) => {
+  for (const value of [input.arrival, input.departure, input.adults, input.children]) {
+    for (const part of String(value).split('-')) state.numbers.add(part)
+  }
+}
 
 type ToolContext = {
   db: Database
@@ -183,6 +206,33 @@ function linkFor(context: ToolContext, input: z.output<typeof linkInput>, ref: s
   return `${context.publicBaseUrl}${bookingSitePath(context.loaded.site.slug)}?${query}`
 }
 
+async function onThisSite(
+  context: ToolContext,
+  input: z.output<typeof linkInput>,
+): Promise<boolean> {
+  const { loaded } = context
+  if (input.roomTypeId) {
+    const [type] = await context.db
+      .select({ id: roomTypes.id })
+      .from(roomTypes)
+      .where(
+        and(
+          eq(roomTypes.id, input.roomTypeId),
+          eq(roomTypes.organizationId, loaded.site.organizationId),
+          eq(roomTypes.propertyId, loaded.hotel.id),
+          isNull(roomTypes.archivedAt),
+        ),
+      )
+    if (!type) return false
+  }
+  if (input.ratePlanId) {
+    if (!input.roomTypeId) return false
+    const plans = await sitePlanIds(context.db, loaded)
+    if (!plans.has(input.ratePlanId)) return false
+  }
+  return true
+}
+
 export function toolHandler(context: ToolContext, state: TurnState): ToolHandler {
   const handOver = (name: string, input: unknown, reason: HandoverReason) => {
     state.reasons.push(reason)
@@ -193,14 +243,17 @@ export function toolHandler(context: ToolContext, state: TurnState): ToolHandler
   return async (name, input) => {
     if (name === 'hand_over') {
       const parsed = handOverInput.safeParse(input)
-      return handOver(name, input, parsed.success ? parsed.data.reason : 'other')
+      return handOver(name, input, parsed.success ? parsed.data.reason : 'unsure')
     }
     if (name === 'check_availability') {
       const parsed = availabilityInput.safeParse(input)
-      const wanted = parsed.success ? (parsed.data.rooms ?? 1) : 0
-      if (!parsed.success || wanted > Math.min(SITE_MAX_ROOMS, ASSISTANT_RULES.maxRooms)) {
+      // Malformed input is the model's mistake, not the guest's group.
+      if (!parsed.success) return handOver(name, input, 'unsure')
+      const wanted = parsed.data.rooms ?? 1
+      if (wanted > Math.min(SITE_MAX_ROOMS, ASSISTANT_RULES.maxRooms)) {
         return handOver(name, input, 'group')
       }
+      remember(state, parsed.data)
       try {
         // As the site sells on a server that takes payments: the hotel's own payment setting.
         const rooms = await roomsOnSite(context.db, context.loaded, parsed.data, true)
@@ -217,7 +270,9 @@ export function toolHandler(context: ToolContext, state: TurnState): ToolHandler
     }
     if (name === 'build_booking_link') {
       const parsed = linkInput.safeParse(input)
-      if (!parsed.success) return handOver(name, input, 'group')
+      if (!parsed.success) return handOver(name, input, 'unsure')
+      // A room type or plan the hotel's site doesn't sell (another hotel's, made up): refused.
+      if (!(await onThisSite(context, parsed.data))) return handOver(name, input, 'unsure')
       try {
         requireSiteDates(context.loaded, parsed.data)
       } catch (error) {
@@ -227,6 +282,8 @@ export function toolHandler(context: ToolContext, state: TurnState): ToolHandler
       const output = {
         url: linkFor(context, parsed.data, await chatRef(context.db, context.conversation.id)),
       }
+      remember(state, parsed.data)
+      state.urls.add(output.url)
       state.calls.push({ name, input, output })
       return { output }
     }

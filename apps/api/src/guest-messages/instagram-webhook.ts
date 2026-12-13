@@ -4,7 +4,6 @@
 // is read; each `messaging` event's hotel is found by its Instagram account id alone (the recipient
 // of a guest's message, the sender of an echo); an account no hotel has is ignored with 200, so
 // Meta doesn't retry. Reactions and anything else are left out.
-
 import type { Context } from 'hono'
 import { z } from 'zod'
 import { askAssistant } from '../assistant/ask.ts'

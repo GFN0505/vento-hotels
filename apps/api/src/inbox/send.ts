@@ -186,6 +186,9 @@ async function writeOutgoing(
           lastMessageAt: now,
           lastPreview: message.body.slice(0, 120),
           lastDirection: 'out',
+          // Brick 8: a person answering silences the booking assistant in this chat, taken over
+          // or not, until someone clicks Let the assistant answer.
+          assistantHandedOverAt: row.assistantHandedOverAt ?? now,
           updatedAt: now,
         })
         .where(eq(conversations.id, row.id))

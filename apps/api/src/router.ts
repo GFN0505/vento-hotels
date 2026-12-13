@@ -1,6 +1,5 @@
 // Implements the shared contract. Middleware runs in order: who is asking (session), which
 // organization (from the session, never from input), then which properties they may see.
-
 import { implement, ORPCError } from '@orpc/server'
 import { contract } from '@vento/shared'
 import * as approvals from './approvals/service.ts'

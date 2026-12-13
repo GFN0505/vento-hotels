@@ -102,18 +102,6 @@ export const ASSISTANT_OUTCOME_LABELS: Record<AssistantOutcome, string> = {
   error: 'Error',
 }
 
-// ₦ or NGN amounts in a reply ("₦357,000", "₦ 357,000.00", "NGN 357000"), as decimal strings
-// without commas. Each must match a quote from the same turn before the reply is sent.
-export function amountsIn(text: string): string[] {
-  const found: string[] = []
-  for (const match of text.matchAll(/(?:₦|\bNGN)\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?/gi)) {
-    const whole = (match[1] ?? '').replace(/,/g, '')
-    const kobo = (match[2] ?? '').padEnd(2, '0')
-    found.push(`${Number(whole)}.${kobo}`)
-  }
-  return found
-}
-
 // --- Inputs ------------------------------------------------------------------------------------
 
 export const assistantHotelInputSchema = z.object({ propertyId: idSchema })
