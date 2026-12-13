@@ -52,6 +52,7 @@ import { organizations } from '../db/schema/auth.ts'
 import { switchFeature } from '../features/switches.ts'
 import { createTestApp } from '../test/harness.ts'
 import { LIVE_DAYS_AGO, seedDemo } from './demo.ts'
+import { OPENINGS, securityMemo } from './ledger.ts'
 import { weddingDay } from './reservations.ts'
 import { fixtureName, ZENITH_XLSX_MAPPING, zenithStatementXlsx } from './statements.ts'
 
@@ -1924,6 +1925,89 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       { kind: 'change', status: 'sent', attempts: 1 },
       { kind: 'change', status: 'sent', attempts: 2 },
       { kind: 'change', status: 'sent', attempts: 1 },
+    ])
+  })
+  it("opens the three companies' ledgers at go-live, locks the month before and leaves Kunle's accrual for Adaeze (stage-5-chart-of-accounts.md)", async () => {
+    const orgId = await orgIdOf()
+    await switchFeature(t.db, orgId, { feature: 'finance', to: 'on', reason: 'Seed test' })
+    const cookie = await signInAs(`kunle@${options.emailDomain}`)
+    const overview = await t.rpc<{
+      companies: { id: string; name: string; unmapped: number; waiting: number }[]
+    }>(cookie, 'ledger/overview', {})
+    expect(overview.status).toBe(200)
+    expect(overview.data.companies.map((c) => [c.name, c.unmapped, c.waiting])).toEqual([
+      ['Kora Hospitality Ltd', 0, 1],
+      ['Kora Hotels Abuja Ltd', 0, 0],
+      ['Kora PH Ltd', 0, 0],
+    ])
+    const openings = await t.db.execute<{
+      company: string
+      date: string
+      debit: string
+      credit: string
+      city: string
+    }>(sql`
+      select e.name as company, j.date::text as date, j.total_debit::text as debit,
+        j.total_credit::text as credit,
+        coalesce((select sum(l.debit - l.credit) from ledger_journal_lines l
+          join ledger_accounts a on a.id = l.account_id
+          where l.journal_id = j.id and a.role = 'city_ledger_control'), 0)::text as city
+      from ledger_journals j join entities e on e.id = j.entity_id
+      where j.organization_id = ${orgId} and j.source = 'opening' and j.status = 'posted'
+      order by e.name`)
+    const asOf = addDays(calendarDateIn('Africa/Lagos'), -(LIVE_DAYS_AGO + 1))
+    const sum = (rows: readonly (readonly [string, string, string])[], side: 1 | 2) =>
+      toAmount(rows.reduce((total, r) => total.plus(r[side] || '0'), dec('0')))
+    expect(openings.rows).toEqual([
+      {
+        company: 'Kora Hospitality Ltd',
+        date: asOf,
+        debit: sum(OPENINGS.hospitality, 1),
+        credit: sum(OPENINGS.hospitality, 2),
+        city: '5880000.00',
+      },
+      {
+        company: 'Kora Hotels Abuja Ltd',
+        date: asOf,
+        debit: sum(OPENINGS.abuja, 1),
+        credit: sum(OPENINGS.abuja, 2),
+        city: '0',
+      },
+      {
+        company: 'Kora PH Ltd',
+        date: asOf,
+        debit: sum(OPENINGS.ph, 1),
+        credit: sum(OPENINGS.ph, 2),
+        city: '13450000.00',
+      },
+    ])
+    for (const row of openings.rows) expect(row.debit).toBe(row.credit)
+    // The control agrees with the city ledger opening balances of each company.
+    const cityOpenings = await t.db.execute<{ company: string; total: string }>(sql`
+      select e.name as company, sum(i.amount)::text as total
+      from city_ledger_invoices i join entities e on e.id = i.entity_id
+      where i.organization_id = ${orgId} and i.kind = 'opening' group by e.name order by e.name`)
+    expect(cityOpenings.rows).toEqual([
+      { company: 'Kora Hospitality Ltd', total: '5880000.00' },
+      { company: 'Kora PH Ltd', total: '13450000.00' },
+    ])
+    const locked = await t.db.execute<{ month: string; by: string }>(sql`
+      select distinct month, locked_by_name as by from ledger_periods
+      where organization_id = ${orgId} and status = 'locked'`)
+    const [y, m] = asOf.split('-').map(Number)
+    const before = m === 1 ? `${(y ?? 0) - 1}-12` : `${y}-${String((m ?? 1) - 1).padStart(2, '0')}`
+    expect(locked.rows).toEqual([{ month: before, by: 'Kunle Ade' }])
+    const waiting = await t.db.execute<{ memo: string; debit: string; approver: string }>(sql`
+      select j.memo, j.total_debit::text as debit, u.name as approver
+      from ledger_journals j join approvals a on a.id = j.approval_id
+      join members m on m.id = a.approver_member_id join users u on u.id = m.user_id
+      where j.organization_id = ${orgId} and j.status = 'pending_approval'`)
+    expect(waiting.rows).toEqual([
+      {
+        memo: securityMemo(calendarDateIn('Africa/Lagos')),
+        debit: '3250000.00',
+        approver: 'Adaeze Okafor',
+      },
     ])
   })
 })

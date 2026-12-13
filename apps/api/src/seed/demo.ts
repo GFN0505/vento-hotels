@@ -46,6 +46,7 @@ import { seedGuestProfiles } from './guest-profiles.ts'
 import { seedHousekeeping } from './housekeeping.ts'
 import { seedInstagramInbox } from './instagram-inbox.ts'
 import { seedKitchen } from './kitchen.ts'
+import { seedLedger } from './ledger.ts'
 import { seedLogo } from './logo.ts'
 import { seedLostAndFound } from './lost-and-found.ts'
 import { seedMaintenance } from './maintenance.ts'
@@ -790,6 +791,17 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       chiamaka: await accessFor(tx, booking, who('chiamaka')),
     })
 
+    // Ledgers: the three companies' charts, opening balances as of go-live, the month before locked,
+    // and Kunle's accrual waiting for Adaeze (stage-5-chart-of-accounts.md).
+    const onLedger = await seedLedger(tx, {
+      businessDate,
+      asOf: addDays(businessDate, -(LIVE_DAYS_AGO + 1)),
+      companies: companyIds,
+      hotels: { hospitality: hotelIds.vi, abuja: hotelIds.abuja, ph: hotelIds.ph },
+      kunle: await groupAccess('kunle'),
+      adaezeMemberId: owner.memberId,
+    })
+
     return {
       status: 'seeded' as const,
       organizationId,
@@ -828,6 +840,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onInstagram,
         ...onProfiles,
         ...onAgents,
+        ...onLedger,
       ],
       businessDate,
       files,

@@ -1,6 +1,6 @@
 # Chart of accounts, opening balances and journals
 
-- **Status:** approved (Stage 5 plan, owner 13 Dec 2026; ⚑ 1, 2, 3 and 5 as recommended)
+- **Status:** built (Stage 5 brick 1, 13 Dec 2026; approved in the Stage 5 plan, owner 13 Dec 2026, ⚑ 1, 2, 3 and 5 as recommended)
 - **Stage:** 5 (brick 1 of `stage-5-plan.md`)
 - **Module:** Finance
 - **Walkthroughs:** `docs/journeys/going-live.md` (a short step: load the ledger's opening balances); `00-golden-thread.md` Stage table only. Kunle's "closing November" walkthrough comes with brick 2.
