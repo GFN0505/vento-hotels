@@ -77,7 +77,7 @@
 14. **Chiamaka answers and books from the DM.**
    - *Does:* **Take over**, **Quick replies › Rooms and prices**, edits and **Send**; Tolu answers "Book it"; **New reservation** opens the sheet with Tolu's name and source **Instagram**; Chiamaka asks Tolu for her number in the chat, types it in and books.
    - *Sees:* her reply with Sent, then Read (Instagram reports read, not delivered); "Booked VI-2612-00xx" in the chat. Two days later the reply box says "Over 24 hours · Instagram allows a reply from a person for 7 days"; after 7 days it's replaced by "Instagram doesn't allow replies 7 days after the guest's last message. Ask them to message again." (Instagram has no template.)
-   - *Behind the scenes:* replies up to 1,000 characters, sent through the hotel's account with the composer's key; after 24 hours with Meta's `HUMAN_AGENT` tag, all checked on the server. A reply someone sends from the Instagram app on their phone shows in the chat as **Sent from Instagram**; a message Tolu unsends loses its text ("Unsent a message").
+   - *Behind the scenes:* replies up to Meta's 1,000 bytes (an emoji or ₦ counts for more than one; "Too long for Instagram"), sent through the hotel's account with the composer's key; after 24 hours with Meta's `HUMAN_AGENT` tag, all checked on the server. A reply someone sends from the Instagram app on their phone shows in the chat as **Sent from Instagram**; a message Tolu unsends loses its text ("Unsent a message").
 
 ## Edge cases
 - Site switched off, the group's booking engine switched off, or an unknown link: "This hotel isn't taking online bookings right now." and nothing else about the hotel. A manage link still works.

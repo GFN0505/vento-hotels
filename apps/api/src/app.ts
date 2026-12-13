@@ -114,7 +114,11 @@ export function createApp(deps: AppDeps) {
   app.post('/webhooks/messages/whatsapp', webhookLimit, whatsappWebhook(messageDeps))
   // Stage 4 brick 7: Instagram DMs, on the same Meta app (same verify token and app secret).
   app.get('/webhooks/messages/instagram', whatsappVerify(messageDeps))
-  app.post('/webhooks/messages/instagram', webhookLimit, instagramWebhook(messageDeps))
+  app.post(
+    '/webhooks/messages/instagram',
+    webhookLimit,
+    instagramWebhook({ ...messageDeps, queue: deps.payments.queue }),
+  )
   app.get('/api/messages/opt-out/:token', optOutPage(messageDeps))
   app.post('/api/messages/opt-out/:token', webhookLimit, optOutSubmit(messageDeps))
 

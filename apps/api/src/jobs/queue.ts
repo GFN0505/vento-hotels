@@ -22,6 +22,7 @@ import { sendDue } from '../guest-messages/send.ts'
 import { purgePendingIdDocuments } from '../guests/registration/documents.ts'
 import { purgeImportFiles } from '../imports/read.ts'
 import { deleteOldConversations } from '../inbox/delete.ts'
+import { fetchInstagramProfile } from '../inbox/instagram.ts'
 import { followCalendar } from '../night-audit/follow-calendar.ts'
 import { runNightAudit } from '../night-audit/job.ts'
 import { reportError } from '../observability/errors.ts'
@@ -72,6 +73,9 @@ export const JOB_DATA = {
   'channels.purge': z.object({}),
   // Stage 4 brick 6: guest inbox chats past 12 months since their last message, deleted (NDPA).
   'inbox.retention': z.object({}),
+  // Stage 4 brick 7: a new Instagram chat's name and @username from Meta's profile call, kept out
+  // of the webhook's request.
+  'inbox.instagram_profile': z.object({ conversationId: z.uuid() }),
 } as const
 
 export type JobName = keyof typeof JOB_DATA
@@ -167,6 +171,13 @@ const QUEUES: Record<JobName, Parameters<PgBoss['createQueue']>[1]> = {
     retryDelay: 300,
     expireInSeconds: 15 * 60,
     deleteAfterSeconds: 7 * 24 * 60 * 60,
+  },
+  // A guest's profile that Meta still won't give after three tries stays "Instagram guest".
+  'inbox.instagram_profile': {
+    retryLimit: 3,
+    retryDelay: 60,
+    expireInSeconds: 5 * 60,
+    deleteAfterSeconds: 24 * 60 * 60,
   },
 }
 
@@ -360,6 +371,11 @@ export async function startJobs(options: {
       await deleteOldConversations(db)
     })
     await boss.schedule('inbox.retention', INBOX_RETENTION_AT)
+    await boss.work('inbox.instagram_profile', async ([job]) => {
+      if (!job) return
+      const { conversationId } = JOB_DATA['inbox.instagram_profile'].parse(job.data)
+      await fetchInstagramProfile(deps, conversationId)
+    })
   }
   let listener: { stop: () => Promise<void> } | undefined
   if (db && options.channels) {

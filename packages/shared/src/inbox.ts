@@ -68,9 +68,14 @@ export const INBOX_RULES = {
   // Instagram: after the 24 hours, a person may still reply with Meta's HUMAN_AGENT tag this long
   // after the guest's last message; then nothing can be sent until the guest writes again.
   instagramHumanAgentDays: 7,
-  // Instagram's limit for a text message.
+  // Instagram's limit for a text message, in UTF-8 bytes (Meta: "UTF-8, less than 1000 bytes"), so
+  // an emoji or a "₦" counts for more than one.
   instagramMessageMax: 1000,
 } as const
+
+const utf8 = new TextEncoder()
+// A text's size as Meta measures Instagram's limit.
+export const utf8Bytes = (text: string): number => utf8.encode(text).length
 
 // Where a chat's composer stands: free text, a reply from a person with Meta's HUMAN_AGENT tag
 // (Instagram, 24 hours to 7 days), only the follow-up template (WhatsApp after 24 hours), or

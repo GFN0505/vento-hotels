@@ -35,7 +35,8 @@ type Db = Pick<Database, 'select' | 'transaction'>
 
 const PREVIEW = 120
 
-// The hotel whose WhatsApp number this is; Demo WhatsApp numbers never come from Meta.
+// The hotel whose WhatsApp number this is, once Meta confirmed the connection (a number typed in
+// but never confirmed routes nothing); Demo WhatsApp numbers never come from Meta.
 export async function hotelForNumber(db: Db, phoneNumberId: string): Promise<InboxHotel | null> {
   const [row] = await db
     .select({
@@ -46,6 +47,7 @@ export async function hotelForNumber(db: Db, phoneNumberId: string): Promise<Inb
     .where(
       and(
         eq(guestMessageSettings.whatsappPhoneNumberId, phoneNumberId),
+        eq(guestMessageSettings.whatsappStatus, 'connected'),
         eq(guestMessageSettings.whatsappDemo, false),
       ),
     )
@@ -151,7 +153,8 @@ async function oursWaiting(tx: Tx, conversationId: string, body: string) {
         eq(conversationMessages.direction, 'out'),
         eq(conversationMessages.status, 'sending'),
         isNull(conversationMessages.providerMessageId),
-        eq(conversationMessages.body, body),
+        // Meta may trim what it echoes back.
+        sql`btrim(${conversationMessages.body}) = ${body.trim()}`,
       ),
     )
     .limit(1)

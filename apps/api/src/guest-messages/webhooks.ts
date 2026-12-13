@@ -416,7 +416,12 @@ async function stopOnWhatsApp(deps: MessageDeps, numberId: string, from: string)
   const [hotel] = await deps.db
     .select({ organizationId: guestMessageSettings.organizationId })
     .from(guestMessageSettings)
-    .where(eq(guestMessageSettings.whatsappPhoneNumberId, numberId))
+    .where(
+      and(
+        eq(guestMessageSettings.whatsappPhoneNumberId, numberId),
+        eq(guestMessageSettings.whatsappStatus, 'connected'),
+      ),
+    )
   if (!hotel) return
   const matched = await guestsMessagedAt(deps.db, deps.messages, phone, ['whatsapp', 'sms'], {
     organizationId: hotel.organizationId,

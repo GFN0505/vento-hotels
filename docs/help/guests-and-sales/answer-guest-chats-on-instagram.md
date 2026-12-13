@@ -12,7 +12,7 @@ One Instagram account can belong to one hotel only. Leave the account id blank a
 ## What's different on Instagram
 - **No phone number.** Instagram doesn't share the guest's number, so the chat shows their name and @username instead (or "Instagram guest" if Instagram doesn't say), and it isn't matched to a guest profile. When you book from the chat, ask the guest for a phone number or email and type it in: the booking needs one.
 - **Bookings say Instagram.** **New reservation** in the chat sets **How they booked** to Instagram.
-- **Up to 1,000 characters** per reply.
+- **Shorter replies.** Instagram takes about 1,000 letters per reply, fewer if you use emoji or ₦. If a reply is too long, the box says "Too long for Instagram".
 - **Read, not delivered.** Under your reply you'll see **Sent**, then **Read** when the guest has seen it.
 - **Photos, story mentions and shared posts** show as a line like "Sent a photo · open Instagram to see it". A reply to your story shows the guest's words after "Replied to your story:".
 - **Replies from the Instagram app.** If someone answers from the hotel's Instagram on their phone, the message still shows in the chat, marked **Sent from Instagram**.

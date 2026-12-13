@@ -13,6 +13,7 @@ import {
   type InstagramEvent,
   ingestInstagram,
 } from '../inbox/instagram.ts'
+import type { JobQueue } from '../jobs/queue.ts'
 import type { MessageDeps } from './context.ts'
 import { metaSigned, refused, safeJson } from './webhooks.ts'
 
@@ -70,7 +71,7 @@ export function eventOf(raw: unknown): InstagramEvent | null {
   }
 }
 
-export function instagramWebhook(deps: MessageDeps) {
+export function instagramWebhook(deps: MessageDeps & { queue?: JobQueue | undefined }) {
   return async (c: Context) => {
     const raw = await c.req.text()
     const given = c.req.header('x-hub-signature-256') ?? ''
@@ -95,6 +96,7 @@ export function instagramWebhook(deps: MessageDeps) {
       if (!hotel) continue
       await ingestInstagram(deps, hotel, events, {
         allFeatures: deps.messages.allFeatures ?? false,
+        queue: deps.queue,
       })
     }
     return c.json({ ok: true })

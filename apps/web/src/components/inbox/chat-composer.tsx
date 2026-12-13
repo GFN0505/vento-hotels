@@ -6,7 +6,7 @@
 // text, so a double click or a retry sends once.
 import { useMutation } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { type Conversation, newId } from '@vento/shared'
+import { type Conversation, newId, utf8Bytes } from '@vento/shared'
 import { type FormEvent, type KeyboardEvent, type ReactNode, useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { orpc } from '@/lib/api'
@@ -16,8 +16,11 @@ import { CHANNEL_NAMES } from './channel'
 import { firstWord } from './format'
 import { QuickRepliesButton, QuickReplyList } from './quick-replies'
 
-// Meta's limits for a text: WhatsApp's and Instagram's.
+// Meta's limits for a text: WhatsApp's in characters, Instagram's in UTF-8 bytes (an emoji or a
+// "₦" takes more than one), counted the same way here as on the server.
 const MAX = { whatsapp: 4096, instagram: 1000 } as const
+const sizeOf = (chat: Conversation, text: string) =>
+  chat.channel === 'instagram' ? utf8Bytes(text) : text.length
 
 export function ChatComposer({
   chat,
@@ -135,14 +138,16 @@ function Reply({ chat, settle }: { chat: Conversation; settle: (next: Conversati
           onToggle={() => setPicking((was) => !was)}
         />
         <div className="flex items-center gap-3">
-          {text.length > max - 200 ? (
-            <span className="num text-xs text-text-3">{max - text.length} left</span>
+          {sizeOf(chat, text) > max ? (
+            <span className="text-xs text-ro">Too long for {CHANNEL_NAMES[chat.channel]}</span>
+          ) : sizeOf(chat, text) > max - 200 ? (
+            <span className="num text-xs text-text-3">{max - sizeOf(chat, text)} left</span>
           ) : null}
           <Button
             type="submit"
             variant="primary"
             className="max-lg:h-11"
-            disabled={!text.trim()}
+            disabled={!text.trim() || sizeOf(chat, text) > max}
             loading={send.isPending}
           >
             Send

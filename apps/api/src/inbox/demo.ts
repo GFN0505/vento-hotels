@@ -57,7 +57,7 @@ export async function sendDemoMessage(
           message: { mid: `aWdfZAG1-demo-${newId()}`, text: pick(QUESTIONS) },
         },
       ],
-      { allFeatures: deps.messages.allFeatures ?? false },
+      { allFeatures: deps.messages.allFeatures ?? false, waitForProfiles: true },
     )
     if (!conversationId) throw new Error('demo message not stored')
     return { conversationId }

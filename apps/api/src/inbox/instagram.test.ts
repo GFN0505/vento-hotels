@@ -95,10 +95,15 @@ describe.skipIf(!url)('guest inbox on Instagram', { timeout: 120_000 }, () => {
       .from(conversationMessages)
       .where(eq(conversationMessages.conversationId, conversationId))
       .orderBy(conversationMessages.at)
+  // The profile call runs after the webhook answers (a job on servers; here, without waiting).
+  const profiled = async (guestId: string) => {
+    await expect.poll(async () => (await chatOf(guestId)).instagramUsername).toBe('tolu.travels')
+    return chatOf(guestId)
+  }
   const newChat = async (at?: Date) => {
     const guest = freshGuest()
     await dm(guest, { text: 'How much is a Deluxe this weekend?' }, at ? { at } : {})
-    return { guest, chat: await chatOf(guest) }
+    return { guest, chat: await profiled(guest) }
   }
 
   beforeAll(async () => {
@@ -177,6 +182,48 @@ describe.skipIf(!url)('guest inbox on Instagram', { timeout: 120_000 }, () => {
       } finally {
         t.instagram.refuseToken = null
       }
+    })
+
+    it('routes nothing to an unconfirmed account, and an unconfirmed claim blocks nobody', async () => {
+      const account = `1785${Date.now().toString().slice(-11)}`
+      t.instagram.refuseToken = 'IGAA-squatter'
+      try {
+        const squat = await t.rpc<GuestMessageSettings>(
+          k.owner.cookie,
+          'guestMessages/saveInstagram',
+          {
+            propertyId: k.ph.id,
+            instagramAccountId: account,
+            instagramToken: 'IGAA-squatter',
+          },
+        )
+        expect(squat.data.channels.instagram.status).toBe('failed')
+      } finally {
+        t.instagram.refuseToken = null
+      }
+      const guest = freshGuest()
+      expect((await dm(guest, { text: 'Hello' }, { account })).status).toBe(200)
+      const dropped = await t.db
+        .select()
+        .from(conversations)
+        .where(eq(conversations.instagramId, guest))
+      expect(dropped).toHaveLength(0)
+      const owner = await t.rpc<GuestMessageSettings>(
+        k.owner.cookie,
+        'guestMessages/saveInstagram',
+        {
+          propertyId: k.ikeja.id,
+          instagramAccountId: account,
+          instagramToken: 'IGAA-the-real-owner',
+        },
+      )
+      expect(owner.data.channels.instagram.status).toBe('connected')
+      await dm(guest, { text: 'Hello again' }, { account })
+      const [routed] = await t.db
+        .select({ propertyId: conversations.propertyId })
+        .from(conversations)
+        .where(eq(conversations.instagramId, guest))
+      expect(routed?.propertyId).toBe(k.ikeja.id)
     })
 
     it('answers the verify handshake with Meta’s challenge', async () => {
@@ -344,6 +391,11 @@ describe.skipIf(!url)('guest inbox on Instagram', { timeout: 120_000 }, () => {
     it('keeps a reply to Instagram’s 1,000 characters, and shows Meta’s refusal', async () => {
       const { chat } = await newChat()
       expect((await send(k.frontDesk.cookie, chat.id, 'a'.repeat(1001))).status).toBe(400)
+      // Meta counts UTF-8 bytes: 501 "é" are 1,002 bytes.
+      const accents = await send(k.frontDesk.cookie, chat.id, 'é'.repeat(501))
+      expect(accents.status).toBe(400)
+      expect(accents.data.message).toBe('Too long for Instagram. Shorten the reply.')
+      expect((await send(k.frontDesk.cookie, chat.id, 'é'.repeat(500))).status).toBe(200)
       t.instagram.refuseNextText = "This person isn't available right now."
       const failed = await send(k.frontDesk.cookie, chat.id, 'Hello')
       expect(failed.data.messages.at(-1)).toMatchObject({
@@ -413,6 +465,11 @@ describe.skipIf(!url)('guest inbox on Instagram', { timeout: 120_000 }, () => {
       expect(reservation?.source).toBe('instagram')
       const view = await open(k.frontDesk.cookie, chat.id)
       expect(view.data.messages.at(-1)?.text).toBe(`Booked ${booked.data.number}`)
+      const [line] = await t.db
+        .select({ channel: conversationMessages.channel })
+        .from(conversationMessages)
+        .where(eq(conversationMessages.reservationId, booked.data.id))
+      expect(line?.channel).toBe('instagram')
     })
   })
 
@@ -421,7 +478,7 @@ describe.skipIf(!url)('guest inbox on Instagram', { timeout: 120_000 }, () => {
       const guest = freshGuest()
       const mid = `aWdfZAG1${newId()}`
       await dm(guest, { mid, text: 'Please delete my chat' })
-      const chat = await chatOf(guest)
+      const chat = await profiled(guest)
       const deleted = await call(k.gm.cookie, 'delete', {
         conversationId: chat.id,
         reason: 'Guest asked on the phone',

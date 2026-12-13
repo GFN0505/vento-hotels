@@ -19,6 +19,7 @@ import {
   type SendFollowUpInput,
   sendChatSchema,
   sendFollowUpSchema,
+  utf8Bytes,
 } from '@vento/shared'
 import { and, eq, isNull, lt } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
@@ -105,9 +106,9 @@ async function connectedSettings(deps: InboxDeps, row: ConversationRowDb): Promi
 async function checkText(deps: InboxDeps, row: ConversationRowDb, text: string): Promise<void> {
   const window = chatWindow(row.channel, row.lastInboundAt, new Date())
   if (row.channel === 'instagram') {
-    if (text.length > INBOX_RULES.instagramMessageMax) {
+    if (utf8Bytes(text) > INBOX_RULES.instagramMessageMax) {
       throw new ORPCError('BAD_REQUEST', {
-        message: 'Instagram takes up to 1,000 characters. Shorten the reply.',
+        message: 'Too long for Instagram. Shorten the reply.',
         data: { code: 'TOO_LONG', field: 'text' },
       })
     }

@@ -46,6 +46,7 @@ export async function linkBookingToChat(
     organizationId: row.organizationId,
     propertyId: row.propertyId,
     conversationId: row.id,
+    channel: row.channel,
     direction: 'system',
     kind: 'system',
     body: `Booked ${booking.number}`,

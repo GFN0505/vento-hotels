@@ -9,7 +9,7 @@ import {
   type SaveInstagramInput,
   saveInstagramSchema,
 } from '@vento/shared'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
 import { isUniqueViolation } from '../db/errors.ts'
 import { guestMessageSettings } from '../db/schema/guest-messages.ts'
@@ -79,7 +79,13 @@ async function writeInstagram(
     const [taken] = await tx
       .select({ id: guestMessageSettings.id })
       .from(guestMessageSettings)
-      .where(eq(guestMessageSettings.instagramAccountId, accountId))
+      .where(
+        and(
+          eq(guestMessageSettings.instagramAccountId, accountId),
+          // Only a hotel Meta confirmed holds an account: an unconfirmed claim blocks nobody.
+          eq(guestMessageSettings.instagramStatus, 'connected'),
+        ),
+      )
     if (taken && taken.id !== row.id) throw accountTaken()
   }
   const changed = accountId !== row.instagramAccountId || Boolean(ask.instagramToken)
@@ -170,22 +176,36 @@ async function runInstagramCheck(deps: MessageDeps, access: Access, hotel: Hotel
         : "Meta didn't answer. Try again in a minute."
     outcome = { status: 'failed', problem, username: settings.instagramUsername }
   }
-  await deps.db.transaction(async (tx) => {
-    await tx
+  try {
+    await deps.db.transaction(async (tx) => {
+      await tx
+        .update(guestMessageSettings)
+        .set({
+          instagramStatus: outcome.status,
+          instagramProblem: outcome.problem,
+          instagramUsername: outcome.username,
+          instagramCheckedAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(eq(guestMessageSettings.id, settings.id))
+      // The guest inbox's default quick replies, when the hotel's first chat channel connects.
+      if (outcome.status === 'connected' && settings.instagramStatus !== 'connected') {
+        await seedQuickReplies(tx, access.organizationId, hotel.id)
+      }
+    })
+  } catch (error) {
+    if (!isUniqueViolation(error)) throw error
+    // Another hotel had Meta confirm this account first: it keeps it.
+    await deps.db
       .update(guestMessageSettings)
       .set({
-        instagramStatus: outcome.status,
-        instagramProblem: outcome.problem,
-        instagramUsername: outcome.username,
+        instagramStatus: 'failed',
+        instagramProblem: 'Another hotel already uses this Instagram account.',
         instagramCheckedAt: new Date(),
         updatedAt: new Date(),
       })
       .where(eq(guestMessageSettings.id, settings.id))
-    // The guest inbox's default quick replies, when the hotel's first chat channel connects.
-    if (outcome.status === 'connected' && settings.instagramStatus !== 'connected') {
-      await seedQuickReplies(tx, access.organizationId, hotel.id)
-    }
-  })
+  }
 }
 
 export async function checkInstagram(

@@ -7,14 +7,16 @@
 // echo of a message the hotel sent from the Instagram app is stored as "Sent from Instagram"; an
 // echo of Vento's own reply is not (it is already there). A guest's unsend removes that message's
 // text. Instagram reports read, not delivered. A new chat's name and @username come from Meta's
-// profile call, once, after the message is stored (never inside the transaction); "Instagram
-// guest" if it fails.
+// profile call, once, in a job after the message is stored (never in the webhook's request or a
+// transaction); "Instagram guest" until then, or if it fails.
 import { INBOX_RULES, mediaLine, SENT_FROM_INSTAGRAM, UNSENT_LINE } from '@vento/shared'
 import { and, eq, inArray, lte } from 'drizzle-orm'
 import { guestMessageSettings } from '../db/schema/guest-messages.ts'
 import { conversationMessages, conversations } from '../db/schema/inbox.ts'
 import type { MessagingSettings } from '../guest-messages/context.ts'
 import { hotelSettings } from '../guest-messages/facts.ts'
+import type { JobQueue } from '../jobs/queue.ts'
+import { reportError } from '../observability/errors.ts'
 import { logger } from '../observability/log.ts'
 import { openSecret } from '../paystack/secrets.ts'
 import type { InstagramCredentials } from '../providers/instagram.ts'
@@ -49,7 +51,8 @@ type Db = InboxDeps['db']
 export const accountOf = (event: InstagramEvent) =>
   event.message?.isEcho ? event.sender : event.recipient
 
-// The hotel whose Instagram account this is; Demo Instagram accounts never come from Meta.
+// The hotel whose Instagram account this is, once Meta confirmed the connection (an account typed
+// in but never confirmed routes nothing); Demo Instagram accounts never come from Meta.
 export async function hotelForInstagram(
   db: Pick<Db, 'select'>,
   accountId: string,
@@ -63,6 +66,7 @@ export async function hotelForInstagram(
     .where(
       and(
         eq(guestMessageSettings.instagramAccountId, accountId),
+        eq(guestMessageSettings.instagramStatus, 'connected'),
         eq(guestMessageSettings.instagramDemo, false),
       ),
     )
@@ -154,32 +158,62 @@ async function unsend(db: Db, hotel: InboxHotel, mid: string) {
   })
 }
 
-// A new chat's name and @username, once. Meta's answer is outside any transaction; a failure
-// leaves "Instagram guest".
-async function fetchProfile(
+// A new chat's name and @username, once (the job inbox.instagram_profile, so Meta's answer never
+// holds up the webhook). Throws when Meta won't say, so the job tries again; a chat that's gone or
+// already has its profile is left alone.
+export async function fetchInstagramProfile(
   deps: InboxDeps,
-  settings: Settings | null,
   conversationId: string,
-  guestId: string,
-) {
+): Promise<void> {
+  const [chat] = await deps.db
+    .select({
+      organizationId: conversations.organizationId,
+      propertyId: conversations.propertyId,
+      instagramId: conversations.instagramId,
+      username: conversations.instagramUsername,
+    })
+    .from(conversations)
+    .where(and(eq(conversations.id, conversationId), eq(conversations.channel, 'instagram')))
+  if (!chat?.instagramId || chat.username) return
+  const settings = await hotelSettings(deps.db, chat.organizationId, chat.propertyId)
   if (!settings) return
-  try {
-    const profile = await instagramProvider(deps.messages, settings).profile(
-      instagramCredentials(settings),
-      guestId,
+  const profile = await instagramProvider(deps.messages, settings).profile(
+    instagramCredentials(settings),
+    chat.instagramId,
+  )
+  await deps.db
+    .update(conversations)
+    .set({
+      instagramName: profile.name?.slice(0, 100) ?? null,
+      instagramUsername: profile.username?.slice(0, 60) ?? null,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(conversations.id, conversationId),
+        eq(conversations.organizationId, chat.organizationId),
+      ),
     )
-    await deps.db
-      .update(conversations)
-      .set({
-        instagramName: profile.name?.slice(0, 100) ?? null,
-        instagramUsername: profile.username?.slice(0, 60) ?? null,
-        updatedAt: new Date(),
-      })
-      .where(eq(conversations.id, conversationId))
-  } catch {
-    // No guest data in the log: the hotel and that the call failed.
-    logger.warn({ propertyId: settings.propertyId }, 'Instagram profile not available')
+}
+
+// Queued when there's a job queue; otherwise (tests, a server without jobs) started after the
+// webhook's work without waiting, or awaited for a demo message (in memory, no network).
+function profileLater(
+  deps: InboxDeps,
+  conversationId: string,
+  options: { queue?: JobQueue | undefined; wait?: boolean },
+): Promise<void> | undefined {
+  if (options.queue) {
+    options.queue
+      .send('inbox.instagram_profile', { conversationId })
+      .catch((error: unknown) => reportError(error, 'inbox.instagram_profile'))
+    return undefined
   }
+  const run = fetchInstagramProfile(deps, conversationId).catch(() => {
+    // No guest data in the log: only that Meta didn't say.
+    logger.warn('Instagram profile not available')
+  })
+  return options.wait ? run : undefined
 }
 
 // Stores the hotel's events; returns the conversation ids that got a new message.
@@ -187,13 +221,19 @@ export async function ingestInstagram(
   deps: InboxDeps,
   hotel: InboxHotel,
   events: readonly InstagramEvent[],
-  options: { allFeatures?: boolean; now?: Date } = {},
+  options: {
+    allFeatures?: boolean
+    now?: Date
+    queue?: JobQueue | undefined
+    // Send a demo message: the chat shows its name as soon as the call returns.
+    waitForProfiles?: boolean
+  } = {},
 ): Promise<string[]> {
   const features = await loadFeatures(deps.db, hotel.organizationId, options.allFeatures)
   if (!features.includes('booking_engine')) return []
   const now = options.now ?? new Date()
   const touched: string[] = []
-  const created: { id: string; guestId: string }[] = []
+  const created: string[] = []
   for (const event of events) {
     const at = whenOf(event.timestamp, now)
     if (event.read?.mid) {
@@ -225,11 +265,13 @@ export async function ingestInstagram(
     )
     if (!stored) continue
     touched.push(stored.id)
-    if (stored.created) created.push({ id: stored.id, guestId })
+    if (stored.created) created.push(stored.id)
   }
-  if (created.length > 0) {
-    const settings = await hotelSettings(deps.db, hotel.organizationId, hotel.propertyId)
-    for (const chat of created) await fetchProfile(deps, settings, chat.id, chat.guestId)
+  for (const conversationId of created) {
+    await profileLater(deps, conversationId, {
+      queue: options.queue,
+      wait: options.waitForProfiles ?? false,
+    })
   }
   return touched
 }

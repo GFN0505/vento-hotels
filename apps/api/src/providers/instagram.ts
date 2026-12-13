@@ -93,8 +93,9 @@ export class MetaInstagramProvider implements InstagramProvider {
       credentials.token,
       'me?fields=user_id,username',
     )
-    // A token for another account would answer, but for the wrong hotel.
-    if (answer.user_id !== undefined && String(answer.user_id) !== credentials.accountId) {
+    // A token for another account would answer, but for the wrong hotel; an answer that doesn't
+    // say whose account it is proves nothing.
+    if (answer.user_id === undefined || String(answer.user_id) !== credentials.accountId) {
       throw new ProviderRejected(
         'This token is for another Instagram account. Check the account id.',
       )

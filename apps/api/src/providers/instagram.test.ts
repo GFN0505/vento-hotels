@@ -112,4 +112,11 @@ describe('MetaInstagramProvider', () => {
       'This token is for another Instagram account.',
     )
   })
+
+  it('refuses an answer that doesn’t say whose account it is', async () => {
+    vi.stubGlobal('fetch', answer({ username: 'korahotels_vi' }))
+    await expect(new MetaInstagramProvider().check(credentials)).rejects.toBeInstanceOf(
+      ProviderRejected,
+    )
+  })
 })

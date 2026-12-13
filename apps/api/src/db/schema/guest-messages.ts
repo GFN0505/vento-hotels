@@ -127,14 +127,15 @@ export const guestMessageSettings = pgTable(
   (t) => [
     inHotel('guest_message_settings_property_fk', t),
     uniqueIndex('guest_message_settings_property_unique').on(t.propertyId),
-    // An incoming WhatsApp webhook names the number; one hotel per number.
+    // An incoming WhatsApp webhook names the number; one connected hotel per number. Only a
+    // connection Meta confirmed holds it, so typing someone else's number claims nothing.
     uniqueIndex('guest_message_settings_whatsapp_number_unique')
       .on(t.whatsappPhoneNumberId)
-      .where(sql`${t.whatsappPhoneNumberId} is not null`),
-    // An Instagram webhook names the account; one hotel per account.
+      .where(sql`${t.whatsappPhoneNumberId} is not null and ${t.whatsappStatus} = 'connected'`),
+    // An Instagram webhook names the account; one connected hotel per account (as WhatsApp).
     uniqueIndex('guest_message_settings_instagram_account_unique')
       .on(t.instagramAccountId)
-      .where(sql`${t.instagramAccountId} is not null`),
+      .where(sql`${t.instagramAccountId} is not null and ${t.instagramStatus} = 'connected'`),
     index().on(t.organizationId),
     check('guest_message_settings_sender', sql`${t.smsSenderId} ~ '^[A-Za-z0-9 ]{3,11}$'`),
   ],
