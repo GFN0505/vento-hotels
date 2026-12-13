@@ -84,6 +84,12 @@ export const ownerReportSchema = z.object({
   exceptions: z.number().int(),
   // Stage 2 brick 9: notes and Mark reviewed on the exceptions above, one per exception with any.
   followUps: z.array(followUpSummarySchema),
+  // Stage 5 brick 1 (plan ⚑ 3): the owning company's own exceptions (manual journals, months
+  // reopened) since the hotel's previous close, on one hotel's report of the company and only for a
+  // reader who works at every hotel of it; null otherwise.
+  company: z
+    .object({ id: idSchema, name: z.string(), groups: z.array(exceptionGroupSchema) })
+    .nullable(),
 })
 export type OwnerReport = z.infer<typeof ownerReportSchema>
 

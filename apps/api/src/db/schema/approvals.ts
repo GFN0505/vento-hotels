@@ -31,6 +31,7 @@ export const approvalKindEnum = pgEnum('approval_kind', [
   'pay_later',
   'pos_void',
   'pos_comp',
+  'manual_journal',
 ])
 export const approvalStatusEnum = pgEnum('approval_status', [
   'pending',

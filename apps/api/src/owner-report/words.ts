@@ -414,6 +414,21 @@ export function describe(type: ExceptionType, row: EventRow): Out {
       return { ...base, title: str(a.words) ?? join(str(a.number) && `Room ${a.number}`) }
     case 'room_count_changed':
       return { ...base, title: join(actionWords(row.action), str(a.number) && `Room ${a.number}`) }
+    // Stage 5 brick 1: drafted by one person, approved (and posted) by another.
+    case 'manual_journal':
+      return {
+        ...base,
+        title: join(str(a.number), str(a.memo), str(a.source) === 'reversal' && 'reversal'),
+        by: str(a.draftedByName) ?? row.actorName,
+        approvedBy: str(a.approverName),
+        amount: str(a.amount),
+      }
+    case 'period_reopened':
+      return {
+        ...base,
+        title: join(str(a.monthLabel) && `${a.monthLabel} reopened`, str(a.companyName)),
+        approvedBy: null,
+      }
     default:
       return {
         ...base,

@@ -40,6 +40,8 @@ export const importKindEnum = pgEnum('import_kind', [
   'companies',
   'reservations',
   'opening_balances',
+  // Stage 5 brick 1: a company's ledger opening balances (docs/specs/stage-5-chart-of-accounts.md).
+  'ledger_opening_balances',
 ])
 export const importStatusEnum = pgEnum('import_status', [
   'uploaded',

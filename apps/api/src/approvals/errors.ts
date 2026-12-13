@@ -19,13 +19,15 @@ export const selfApproval = (kind?: string) =>
     'SELF_APPROVAL',
     kind === 'cash_variance'
       ? "You can't approve your own difference. Ask another manager."
-      : kind === 'credit_limit'
-        ? "You can't approve your own settlement. Ask another manager."
-        : kind === 'pay_later'
-          ? "You can't approve your own Pay later. Ask another manager."
-          : kind === 'pos_void' || kind === 'pos_comp'
-            ? "You can't approve your own request. Ask another manager."
-            : "You can't approve your own discount. Ask another manager.",
+      : kind === 'manual_journal'
+        ? "You can't approve your own journal. Ask finance or the owner."
+        : kind === 'credit_limit'
+          ? "You can't approve your own settlement. Ask another manager."
+          : kind === 'pay_later'
+            ? "You can't approve your own Pay later. Ask another manager."
+            : kind === 'pos_void' || kind === 'pos_comp'
+              ? "You can't approve your own request. Ask another manager."
+              : "You can't approve your own discount. Ask another manager.",
   )
 
 // `what` as people say it: "15%", or "this waiver".
@@ -137,6 +139,13 @@ export const approvalExpired = (approverName: string, at: Date, timeZone: string
     'CONFLICT',
     'APPROVAL_EXPIRED',
     `${firstNameOf(approverName)}'s approval expired at ${clockAt(at, timeZone)}. Ask again.`,
+  )
+
+export const journalInboxOnly = () =>
+  make(
+    'BAD_REQUEST',
+    'JOURNAL_INBOX_ONLY',
+    "Journals are approved from the approver's own inbox. Send it to them.",
   )
 
 export const approvalNotMatching = (approverName: string) =>

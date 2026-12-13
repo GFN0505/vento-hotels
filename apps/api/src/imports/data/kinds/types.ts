@@ -16,7 +16,13 @@ export type Checked = {
   errors: Problem[]
 }
 
-export type CheckContext = { db: Reader; access: Access; hotel: MatchingHotel }
+// `asOf`: the date the file's balances are at, for kinds that ask for one (ledger opening balances).
+export type CheckContext = {
+  db: Reader
+  access: Access
+  hotel: MatchingHotel
+  asOf?: string | undefined
+}
 export type ApplyContext = { tx: Tx; access: Access; hotel: MatchingHotel; jobId: string }
 
 // What applying a row made, for its undo; `version` where undo checks nothing changed since.

@@ -153,6 +153,10 @@ export const folioSubjectSchema = z.object({
     // `folioLabel` the outlet, `what` "2 × Chapman", `amount` the line at its menu price.
     'pos_void',
     'pos_comp',
+    // Stage 5 brick 1: `hotelName` is the company, `guestName` and `what` the memo,
+    // `reservationNumber` "Manual journal" or "Reversal of JE-…", `folioLabel` the date, `amount`
+    // the total debits, `detail` the lines in words, `correction` a reversal.
+    'manual_journal',
   ]),
   hotelName: z.string(),
   guestName: z.string(),
@@ -360,6 +364,7 @@ export const approvalActionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('pay_later'), payLater: payLaterTargetSchema }),
   z.object({ kind: z.literal('pos_void'), pos: posApprovalTargetSchema }),
   z.object({ kind: z.literal('pos_comp'), pos: posApprovalTargetSchema }),
+  z.object({ kind: z.literal('manual_journal'), journal: z.object({ journalId: idSchema }) }),
 ])
 export type ApprovalActionInput = z.input<typeof approvalActionSchema>
 

@@ -23,6 +23,7 @@ import { homeContract } from './home.ts'
 import { housekeepingContract } from './housekeeping.ts'
 import { inboxContract } from './inbox.ts'
 import { kitchenContract } from './kitchen.ts'
+import { ledgerContract } from './ledger.ts'
 import { lostItemsContract } from './lost-and-found.ts'
 import { matchingContract } from './matching.ts'
 import { minibarContract } from './minibar.ts'
@@ -96,6 +97,7 @@ export const contract = {
   ...posContract,
   ...bookingSiteContract,
   ...assistantContract,
+  ...ledgerContract,
   fxRates: { ...financeContract.fxRates, enterMarket: foliosMarket },
 }
 export type Contract = typeof contract
@@ -114,6 +116,7 @@ export * from './governance.ts'
 export * from './groups.ts'
 export * from './home.ts'
 export * from './housekeeping.ts'
+export * from './ledger.ts'
 export * from './lost-and-found.ts'
 export * from './matching.ts'
 export * from './minibar.ts'

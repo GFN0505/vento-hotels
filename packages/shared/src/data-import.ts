@@ -3,6 +3,8 @@
 // so they never drift. Row checks that need the database (codes, duplicates, availability) live in
 // the API; field checks reuse the screens' schemas (guestFieldsSchema, createAccountSchema).
 import { z } from 'zod'
+import { calendarDateSchema } from './dates.ts'
+import type { Feature } from './features.ts'
 import type { Permission } from './permissions.ts'
 
 export const DATA_IMPORT_KINDS = [
@@ -11,6 +13,8 @@ export const DATA_IMPORT_KINDS = [
   'companies',
   'reservations',
   'opening_balances',
+  // Stage 5 brick 1: the old system's trial balance, posted as one opening journal.
+  'ledger_opening_balances',
 ] as const
 export type DataImportKind = (typeof DATA_IMPORT_KINDS)[number]
 export const dataImportKindSchema = z.enum(DATA_IMPORT_KINDS)
@@ -32,6 +36,10 @@ type KindInfo = {
   // Besides data.import (a credit limit in a companies file also needs corporate.credit).
   permission: Permission
   fileName: string
+  // The module it belongs to (decision 0021).
+  feature: Feature
+  // Asks for an as-of date with the file (the date its balances are at).
+  asOf?: boolean
 }
 
 export const DATA_IMPORT_KIND_INFO: Record<DataImportKind, KindInfo> = {
@@ -42,6 +50,7 @@ export const DATA_IMPORT_KIND_INFO: Record<DataImportKind, KindInfo> = {
     hint: 'by number, type and floor',
     permission: 'rooms.setup',
     fileName: 'rooms',
+    feature: 'front_desk',
   },
   guests: {
     label: 'Guests',
@@ -50,6 +59,7 @@ export const DATA_IMPORT_KIND_INFO: Record<DataImportKind, KindInfo> = {
     hint: 'names and contact details',
     permission: 'reservation.manage',
     fileName: 'guests',
+    feature: 'front_desk',
   },
   companies: {
     label: 'Companies',
@@ -58,6 +68,7 @@ export const DATA_IMPORT_KIND_INFO: Record<DataImportKind, KindInfo> = {
     hint: 'corporate accounts with credit limits',
     permission: 'corporate.manage',
     fileName: 'companies',
+    feature: 'front_desk',
   },
   reservations: {
     label: 'Future reservations',
@@ -66,6 +77,7 @@ export const DATA_IMPORT_KIND_INFO: Record<DataImportKind, KindInfo> = {
     hint: 'with deposits already paid',
     permission: 'reservation.manage',
     fileName: 'future-reservations',
+    feature: 'front_desk',
   },
   opening_balances: {
     label: 'Opening balances',
@@ -74,6 +86,17 @@ export const DATA_IMPORT_KIND_INFO: Record<DataImportKind, KindInfo> = {
     hint: 'what companies still owe, by old invoice',
     permission: 'corporate.credit',
     fileName: 'opening-balances',
+    feature: 'front_desk',
+  },
+  ledger_opening_balances: {
+    label: 'Ledger opening balances',
+    one: 'account',
+    many: 'accounts',
+    hint: "the old system's trial balance, for the hotel's company",
+    permission: 'ledger.setup',
+    fileName: 'ledger-opening-balances',
+    feature: 'finance',
+    asOf: true,
   },
 }
 
@@ -138,6 +161,11 @@ export const DATA_IMPORT_COLUMNS: Record<DataImportKind, readonly DataImportColu
     col('invoice', 'Old invoice number', true, 'VI/2610/0214', 'As printed on the old invoice.'),
     col('date', 'Invoice date', true, '12/10/2026', 'The old invoice date: ageing starts here.'),
     col('amount', 'Amount outstanding', true, '3,720,000.00', 'Still owed, not the invoice total.'),
+  ],
+  ledger_opening_balances: [
+    col('account', 'Account number', true, '1110', 'A 4-digit account of the company, active.'),
+    col('debit', 'Debit', false, '48,500,000.00', 'In naira. A debit or a credit on each row.'),
+    col('credit', 'Credit', false, '', 'Debits must equal credits.'),
   ],
 }
 
@@ -221,6 +249,8 @@ export type DataImportJob = z.infer<typeof dataImportJobSchema>
 export const createDataImportSchema = z.object({
   propertyId: z.string().uuid(),
   kind: dataImportKindSchema,
+  // Ledger opening balances: the date the balances are at (in an open month).
+  asOf: calendarDateSchema.optional(),
   fileName: z.string().trim().min(1).max(200),
   // Base64 of the file (5 MB at most before encoding).
   content: z

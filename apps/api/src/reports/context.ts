@@ -9,6 +9,8 @@ import {
   formatRateDate,
   MAX_REPORT_DAYS,
   MAX_REPORT_ROWS,
+  monthFirstDay,
+  monthLastDay,
   nightsBetween,
   REPORTS,
   type ReportColumn,
@@ -17,6 +19,7 @@ import {
   type ReportRow,
   type ReportTable,
   type ReportView,
+  reportFeature,
 } from '@vento/shared'
 import { and, desc, eq, lte } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
@@ -30,7 +33,8 @@ export type Row = Record<string, unknown>
 export const REPORT_ONLY = "You can't open this report. Ask your GM."
 
 export function requireReport(access: Access, key: ReportKey): void {
-  requireFeature(access, 'front_desk')
+  // Each report is behind its module: the trial balance behind finance (stage 5 brick 1).
+  requireFeature(access, reportFeature(key))
   if (!REPORTS[key].readers.some((permission) => can(access, permission))) {
     throw new ORPCError('FORBIDDEN', { message: REPORT_ONLY })
   }
@@ -95,6 +99,13 @@ export async function datesOf(
   const dating = REPORTS[input.report].dating
   const today = hotel.businessDate
   if (dating === 'now') return { date: null, from: null, to: null, latest: null }
+  // A ledger month: `date` is any day of it; the period is the whole month.
+  if (dating === 'month') {
+    const month = (input.date ?? today).slice(0, 7)
+    if (`${month}-01` > today)
+      throw datesError(`Pick ${longDate(today)}'s month or an earlier one.`)
+    return { date: null, from: monthFirstDay(month), to: monthLastDay(month), latest: today }
+  }
   if (dating === 'day') return { date: input.date ?? today, from: null, to: null, latest: null }
   if (dating === 'night') {
     const date = input.date ?? today

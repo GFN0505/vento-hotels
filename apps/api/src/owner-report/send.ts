@@ -20,7 +20,7 @@ import { logger } from '../observability/log.ts'
 import type { EmailProvider } from '../providers/email.ts'
 import { readBookingHotel } from '../reservations/context.ts'
 import { type Access, can, loadAccess } from '../tenancy/access.ts'
-import { buildOwnerReport } from './read.ts'
+import { buildOwnerReport, companySection } from './read.ts'
 
 export type OwnerReportDeps = {
   db: Database
@@ -147,6 +147,24 @@ export function textOf(report: OwnerReport, link: string | null): string {
       }
     }
   }
+  // Stage 5 brick 1: the company's own exceptions, for a reader who sees the whole company.
+  const company = report.company
+  if (company && company.groups.length > 0) {
+    lines.push('', `${company.name} · company ledger`)
+    for (const group of company.groups) {
+      lines.push('', `${group.label} (${group.items.length})`)
+      for (const item of group.items) {
+        const parts = [
+          item.title,
+          item.amount ? formatMoney({ amount: item.amount, currency: item.currency }) : null,
+          item.by,
+          item.reason ? `Reason: ${item.reason}` : null,
+          item.approvedBy ? `approved by ${item.approvedBy}` : null,
+        ].filter(Boolean)
+        lines.push(`- ${parts.join(' · ')}`)
+      }
+    }
+  }
   const closedAt = new Intl.DateTimeFormat('en-GB', {
     timeZone: report.hotel.timeZone,
     hour: '2-digit',
@@ -204,19 +222,23 @@ export async function sendOwnerReport(
     )
     // Every recipient passed the same check (leakage.view at this hotel), so one report built with
     // the first one's access is what each of them could read. Build per person if that changes.
+    // The company section (stage 5 brick 1) is per reader: built for each recipient.
     const first = recipients[0]
-    let message: { subject: string; text: string } | null = null
+    const messages: { to: string; subject: string; text: string }[] = []
     let exceptions = 0
     if (first) {
       const hotel = await readBookingHotel(tx, first.access, close.propertyId)
       const report = await buildOwnerReport(tx, first.access, hotel, close.businessDate)
       exceptions = report.exceptions
-      message = {
-        subject: subjectOf(report),
-        text: textOf(
-          report,
-          deps.webOrigin ? reportLink(deps.webOrigin, close.propertyId, close.businessDate) : null,
-        ),
+      const link = deps.webOrigin
+        ? reportLink(deps.webOrigin, close.propertyId, close.businessDate)
+        : null
+      for (const recipient of recipients) {
+        const own = {
+          ...report,
+          company: await companySection(tx, recipient.access, hotel, close.businessDate),
+        }
+        messages.push({ to: recipient.email, subject: subjectOf(own), text: textOf(own, link) })
       }
     } else {
       logger.warn(
@@ -238,13 +260,11 @@ export async function sendOwnerReport(
       },
       'Vento',
     )
-    return { close, message, to: recipients.map((r) => r.email) }
+    return { close, messages, to: recipients.map((r) => r.email) }
   })
   if (!prepared) return null
-  const { close, message, to } = prepared
-  if (message) {
-    for (const email of to) await deps.email.send({ to: email, ...message })
-  }
+  const { close, messages, to } = prepared
+  for (const message of messages) await deps.email.send(message)
   logger.info(
     { organizationId: close.organizationId, propertyId: close.propertyId, sent: to.length },
     "Owner's daily report sent",

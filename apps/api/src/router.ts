@@ -84,6 +84,11 @@ import * as inboxHandling from './inbox/handling.ts'
 import { listConversations, unreadCount } from './inbox/list.ts'
 import * as quickReplies from './inbox/quick-replies.ts'
 import * as inboxSend from './inbox/send.ts'
+import * as ledgerAccounts from './ledger/accounts.ts'
+import * as ledgerJournals from './ledger/journals.ts'
+import * as ledgerMappings from './ledger/mappings.ts'
+import * as ledgerPeriods from './ledger/periods.ts'
+import * as ledgerWorkflow from './ledger/workflow.ts'
 import {
   contactedLostItem,
   disposeLostItem,
@@ -1585,6 +1590,62 @@ export const router = base.router({
     ),
     setPlanAgents: inOrganization.travelAgents.setPlanAgents.handler(({ context, input }) =>
       agentPlans.setPlanAgents(context.db, context.access, input),
+    ),
+  },
+  ledger: {
+    overview: inOrganization.ledger.overview.handler(({ context }) =>
+      ledgerWorkflow.ledgerOverview(context.db, context.access),
+    ),
+    accounts: inOrganization.ledger.accounts.handler(({ context, input }) =>
+      ledgerAccounts.listAccounts(context.db, context.access, input),
+    ),
+    createAccount: inOrganization.ledger.createAccount.handler(({ context, input }) =>
+      ledgerAccounts.createAccount(context.db, context.access, input),
+    ),
+    updateAccount: inOrganization.ledger.updateAccount.handler(({ context, input }) =>
+      ledgerAccounts.updateAccount(context.db, context.access, input),
+    ),
+    archiveAccount: inOrganization.ledger.archiveAccount.handler(({ context, input }) =>
+      ledgerAccounts.archiveAccount(context.db, context.access, input),
+    ),
+    mappings: inOrganization.ledger.mappings.handler(({ context, input }) =>
+      ledgerMappings.listMappings(context.db, context.access, input),
+    ),
+    setMapping: inOrganization.ledger.setMapping.handler(({ context, input }) =>
+      ledgerMappings.setMapping(context.db, context.access, input),
+    ),
+    journals: inOrganization.ledger.journals.handler(({ context, input }) =>
+      ledgerJournals.listJournals(context.db, context.access, input),
+    ),
+    journal: inOrganization.ledger.journal.handler(({ context, input }) =>
+      ledgerJournals.getJournal(context.db, context.access, input),
+    ),
+    draftJournal: inOrganization.ledger.draftJournal.handler(({ context, input }) =>
+      ledgerJournals.draftJournal(context.db, context.access, input),
+    ),
+    updateJournal: inOrganization.ledger.updateJournal.handler(({ context, input }) =>
+      ledgerJournals.updateJournal(context.db, context.access, input),
+    ),
+    discardJournal: inOrganization.ledger.discardJournal.handler(({ context, input }) =>
+      ledgerJournals.discardJournal(context.db, context.access, input),
+    ),
+    approvers: inOrganization.ledger.approvers.handler(({ context, input }) =>
+      ledgerWorkflow.journalApprovers(context.db, context.access, input),
+    ),
+    submitJournal: inOrganization.ledger.submitJournal.handler(({ context, input }) =>
+      ledgerWorkflow.submitJournal(context.db, context.access, input),
+    ),
+    reverseJournal: inOrganization.ledger.reverseJournal.handler(({ context, input }) =>
+      ledgerWorkflow.reverseJournal(context.db, context.access, input),
+    ),
+    months: inOrganization.ledger.months.handler(({ context, input }) =>
+      ledgerPeriods.listMonths(context.db, context.access, input),
+    ),
+    lockMonth: inOrganization.ledger.lockMonth.handler(({ context, input }) =>
+      ledgerPeriods.lockMonth(context.db, context.access, input),
+    ),
+    reopenMonth: inOrganization.ledger.reopenMonth.handler(({ context, input }) =>
+      ledgerPeriods.reopenMonth(context.db, context.access, input),
     ),
   },
   cityLedger: {
