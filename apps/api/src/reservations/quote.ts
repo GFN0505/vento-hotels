@@ -22,6 +22,7 @@ import { fxRateFor } from '../finance/fx-rates.ts'
 import { rulesByNight } from '../finance/taxes.ts'
 import { quoteStay } from '../rates/quote.ts'
 import type { Access } from '../tenancy/access.ts'
+import { agentPlanIds, bookingAgent } from '../travel-agents/booking.ts'
 import {
   type BookingHotel,
   loadBookingHotel,
@@ -92,6 +93,7 @@ export async function quoteReservation(
   const account = input.corporateAccountId
     ? await bookingAccount(db, access, input.corporateAccountId)
     : null
+  const agent = input.travelAgentId ? await bookingAgent(db, access, input.travelAgentId) : null
   requireBookablePlan(
     quote,
     account
@@ -99,6 +101,9 @@ export async function quoteReservation(
           account,
           planIds: await linkedPlanIds(db, access.organizationId, account.id, hotel.id),
         }
+      : null,
+    agent
+      ? { agent, planIds: await agentPlanIds(db, access.organizationId, agent.id, hotel.id) }
       : null,
   )
   const rules = await rulesByNight(

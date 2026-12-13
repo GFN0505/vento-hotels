@@ -54,6 +54,7 @@ const stay = (
   movable: true,
   depositDue: null,
   channel: null,
+  agent: null,
   overbooked: false,
 })
 

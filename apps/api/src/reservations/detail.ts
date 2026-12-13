@@ -27,6 +27,7 @@ import { bankAccounts } from '../db/schema/finance.ts'
 import { auditEvents } from '../db/schema/governance.ts'
 import { guests, reservations, stayNights, stays } from '../db/schema/reservations.ts'
 import { rooms, roomTypes } from '../db/schema/rooms.ts'
+import { travelAgents } from '../db/schema/travel-agents.ts'
 import { methodSettings } from '../finance/payment-methods.ts'
 import { rulesByNight } from '../finance/taxes.ts'
 import { registrationsOf } from '../guests/registration/capture.ts'
@@ -357,6 +358,12 @@ export async function getReservation(
         .from(corporateAccounts)
         .where(eq(corporateAccounts.id, reservation.corporateAccountId))
     : []
+  const [agent] = reservation.travelAgentId
+    ? await db
+        .select({ id: travelAgents.id, name: travelAgents.name })
+        .from(travelAgents)
+        .where(eq(travelAgents.id, reservation.travelAgentId))
+    : []
   const stayRows = await db
     .select({ stay: stays, roomTypeName: roomTypes.name, roomNumber: rooms.number })
     .from(stays)
@@ -564,6 +571,14 @@ export async function getReservation(
     guarantee: reservation.guarantee,
     corporate: account
       ? { id: account.id, number: formatAccountNumber(account.number), name: account.name }
+      : null,
+    travelAgent: agent
+      ? {
+          id: agent.id,
+          name: agent.name,
+          reference: reservation.agentReference,
+          commissionPercent: reservation.agentCommissionPercent,
+        }
       : null,
     notes: reservation.notes,
     quotedTotal: reservation.quotedTotal,

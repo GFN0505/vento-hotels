@@ -5,6 +5,7 @@
 // retry after a timeout returns the same reservation.
 import {
   type AccountSearchItem,
+  type AgentSearchItem,
   DESK_SOURCES,
   type DeskSource,
   type DiscountReason,
@@ -67,6 +68,10 @@ export type Draft = {
   // The corporate account the booking is for (brick 12): its negotiated plans first, guarantee
   // Company when it has credit, routing from its Pays for. Not on walk-ins.
   corporate?: AccountSearchItem | undefined
+  // Or the travel agent it is for (Stage 4 brick 10): its linked plans first, source Travel agent,
+  // and the agency's own reference. Never with an account.
+  agent?: AgentSearchItem | undefined
+  agentReference?: string | undefined
   // Booked from a tape chart cell (brick 7): the room, assigned in the booking's transaction while
   // the draft stays on its room type.
   room?:

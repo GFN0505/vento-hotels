@@ -148,6 +148,8 @@ export const chartStaySchema = z.object({
   // Stage 4 brick 5: the OTA it came from ("Booking.com") and its reference there, and whether
   // the OTA sold a room the hotel didn't have.
   channel: z.object({ name: z.string(), reference: z.string() }).nullable(),
+  // Stage 4 brick 10: the travel agent it was booked for, and the agency's reference.
+  agent: z.object({ name: z.string(), reference: z.string().nullable() }).nullable(),
   overbooked: z.boolean(),
 })
 export type ChartStay = z.infer<typeof chartStaySchema>

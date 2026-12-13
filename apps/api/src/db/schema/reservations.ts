@@ -29,6 +29,7 @@ import { corporateAccounts, stayRoutingEnum } from './corporate.ts'
 import { ratePlans } from './rates.ts'
 import { rooms, roomTypes } from './rooms.ts'
 import { devices, properties } from './tenancy.ts'
+import { commissionPercent, travelAgents } from './travel-agents.ts'
 
 export const reservationStatusEnum = pgEnum('reservation_status', [
   'tentative',
@@ -226,6 +227,11 @@ export const reservations = pgTable(
     guarantee: reservationGuaranteeEnum().notNull(),
     // The corporate account it was booked for (brick 12).
     corporateAccountId: uuid(),
+    // Stage 4 brick 10: the travel agent it was booked for (never with an account), the agency's
+    // own reference, and the agent's commission % as it was at booking (for the record only).
+    travelAgentId: uuid(),
+    agentReference: text(),
+    agentCommissionPercent: commissionPercent(),
     depositDue: amount(),
     depositDueAt: timestamptz(),
     // Incl. taxes, for reference: folios are the bill from brick 10.
@@ -280,6 +286,31 @@ export const reservations = pgTable(
       foreignColumns: [corporateAccounts.organizationId, corporateAccounts.id],
     }).onDelete('restrict'),
     index().on(t.corporateAccountId).where(sql`${t.corporateAccountId} is not null`),
+    foreignKey({
+      name: 'reservations_travel_agent_fk',
+      columns: [t.organizationId, t.travelAgentId],
+      foreignColumns: [travelAgents.organizationId, travelAgents.id],
+    }).onDelete('restrict'),
+    // An agent's bookings, newest first.
+    index('reservations_travel_agent_index')
+      .on(t.organizationId, t.travelAgentId, t.bookedAt)
+      .where(sql`${t.travelAgentId} is not null`),
+    // One active booking per agent's reference at a hotel, whatever the capitals.
+    uniqueIndex('reservations_agent_reference_unique')
+      .on(t.propertyId, t.travelAgentId, sql`lower(${t.agentReference})`)
+      .where(sql`${t.agentReference} is not null and ${t.status} not in ('cancelled', 'no_show')`),
+    check(
+      'reservations_one_holder',
+      sql`${t.corporateAccountId} is null or ${t.travelAgentId} is null`,
+    ),
+    check(
+      'reservations_agent_fields',
+      sql`${t.travelAgentId} is not null or (${t.agentReference} is null and ${t.agentCommissionPercent} is null)`,
+    ),
+    check(
+      'reservations_agent_reference',
+      sql`${t.agentReference} is null or char_length(${t.agentReference}) between 1 and 40`,
+    ),
     foreignKey({
       name: 'reservations_guest_fk',
       columns: [t.organizationId, t.guestId],

@@ -78,7 +78,7 @@ export const restrictionReasonRequired = (kind: RestrictionKind, date: string) =
 export const planCorporateOnly = (plan: string) =>
   bad(
     'PLAN_CORPORATE_ONLY',
-    `${plan} is for corporate accounts. Corporate bookings come with corporate accounts.`,
+    `${plan} is for linked corporate accounts and travel agents. Pick the account or agent it's for.`,
   )
 
 export const idempotencyConflict = (existing: { id: string; number: string }) =>

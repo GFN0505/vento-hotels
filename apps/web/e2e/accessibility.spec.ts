@@ -1941,6 +1941,27 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
+    test('travel agents: the list, an agent with its linked plans and bookings, and its edit sheet have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(`a11y-agents-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
+      await signIn(page, `tunde@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/guests/agents')
+      await page.getByRole('heading', { name: 'Travel agents', level: 1 }).waitFor()
+      await page.getByRole('link', { name: /Skyline Travel & Tours/ }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('link', { name: /Skyline Travel & Tours/ }).click()
+      await page.getByRole('heading', { name: 'Skyline Travel & Tours', level: 1 }).waitFor()
+      await page.getByText('SKY-55790').waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: 'Edit' }).click()
+      await page.getByRole('dialog', { name: 'Edit Skyline Travel & Tours' }).waitFor()
+      await expectAccessible(page)
+    })
+
     test('guest inbox: the list, a chat with its quick replies, the assign dialog and the follow-up template state have no accessibility problems', async ({
       page,
     }, testInfo) => {

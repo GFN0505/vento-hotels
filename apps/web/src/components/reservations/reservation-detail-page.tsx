@@ -28,6 +28,7 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { AuditSheet } from '@/components/audit/audit-sheet'
+import { CORPORATE_READ } from '@/components/corporate/permissions'
 import { TakePaymentDialog } from '@/components/folio/take-payment-dialog'
 import { CheckInSheet } from '@/components/front-desk/check-in-sheet'
 import { ReverseDialog, StayRegistration } from '@/components/front-desk/stay-registration'
@@ -39,6 +40,7 @@ import { RoomMoveDialog } from '@/components/rooms/room-move-dialog'
 import { FormSkeleton } from '@/components/settings/load-states'
 import { TH } from '@/components/settings/table-styles'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
+import { agentDetailLine } from '@/components/travel-agents/format'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { StatusBadge } from '@/components/ui/status-badge'
@@ -802,6 +804,12 @@ function DepositCard({ data }: { data: ReservationDetail }) {
             </Link>
           </Line>
         ) : null}
+        {data.travelAgent ? (
+          <Line label="Travel agent">
+            <AgentName agent={data.travelAgent} />
+            {agentDetailLine(data.travelAgent) ? ` · ${agentDetailLine(data.travelAgent)}` : ''}
+          </Line>
+        ) : null}
         {data.sitePayment ? (
           <Line label="Booking site">{sitePaymentLine(data.sitePayment, tz)}</Line>
         ) : null}
@@ -1007,5 +1015,20 @@ function MoreMenu({
         </div>
       ) : null}
     </div>
+  )
+}
+
+// The agency links to its page for those who may read travel agents; plain text for the rest.
+function AgentName({ agent }: { agent: { id: string; name: string } }) {
+  const me = useMe()
+  if (!me.has('guests_sales') || !CORPORATE_READ.some((p) => me.can(p))) return <>{agent.name}</>
+  return (
+    <Link
+      to="/guests/agents/$agentId"
+      params={{ agentId: agent.id }}
+      className="text-pri-ink hover:underline"
+    >
+      {agent.name}
+    </Link>
   )
 }

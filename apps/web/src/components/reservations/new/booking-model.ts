@@ -308,6 +308,12 @@ export function createInput(
       ? { kind: 'existing', id: draft.guest.picked.id, corrections: guestCorrections(draft.guest) }
       : { kind: 'new', fields: guest },
     source: draft.source,
+    ...(draft.agent
+      ? {
+          travelAgentId: draft.agent.id,
+          ...(draft.agentReference?.trim() ? { agentReference: draft.agentReference.trim() } : {}),
+        }
+      : {}),
     ...(draft.conversationId ? { conversationId: draft.conversationId } : {}),
     ...(draft.notes.trim() ? { notes: draft.notes.trim() } : {}),
     ...(draft.corporate ? { corporateAccountId: draft.corporate.id } : {}),
@@ -338,6 +344,9 @@ export function stepFor(code: string | undefined): Draft['step'] {
   switch (code) {
     case 'ACCOUNT_NOT_FOUND':
     case 'ACCOUNT_ARCHIVED':
+    case 'AGENT_NOT_FOUND':
+    case 'AGENT_ARCHIVED':
+    case 'AGENT_REFERENCE_TAKEN':
     case 'PAST_DATE':
     case 'TOO_FAR_AHEAD':
     case 'STAY_TOO_LONG':

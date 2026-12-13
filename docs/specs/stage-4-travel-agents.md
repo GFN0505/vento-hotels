@@ -1,6 +1,6 @@
 # Travel agents
 
-- **Status:** approved (Stage 4 brick 10, 13 Dec 2026)
+- **Status:** built (Stage 4 brick 10, 13 Dec 2026)
 - **Stage:** 4 (brick 10 of `stage-4-plan.md`)
 - **Module:** Guests & Sales, with Reservations & Front Desk
 - **Walkthroughs:** `docs/journeys/00-golden-thread.md` hop 1 (a travel-agent variant beside Acme's travel desk), only if it reads naturally; otherwise a short section in `front-desk-morning.md`

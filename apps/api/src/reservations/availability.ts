@@ -22,6 +22,7 @@ import type { Database } from '../db/client.ts'
 import { rulesByNight } from '../finance/taxes.ts'
 import { type BookableOption, type BookableType, bookableByType } from '../rates/quote.ts'
 import { type Access, can } from '../tenancy/access.ts'
+import { agentPlanIds, bookingAgent } from '../travel-agents/booking.ts'
 import { loadBookingHotel, requireReservationManage } from './context.ts'
 import { bookedFor, type Capacity, capacityOf, keyOf, leftOn, type Scope } from './locks.ts'
 import { discountLimitOf } from './pricing.ts'
@@ -187,7 +188,15 @@ export async function availability(
         (await bookingAccount(db, access, input.corporateAccountId)).id,
         hotel.id,
       )
-    : new Set<string>()
+    : input.travelAgentId
+      ? // Or a travel agent's linked plans (Stage 4 brick 10).
+        await agentPlanIds(
+          db,
+          access.organizationId,
+          (await bookingAgent(db, access, input.travelAgentId)).id,
+          hotel.id,
+        )
+      : new Set<string>()
   const { types, anyPlans } = await bookableByType(db, access, input, linked)
   const scope = { organizationId: access.organizationId, propertyId: hotel.id }
   const capacity = await capacityOf(

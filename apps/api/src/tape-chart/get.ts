@@ -21,6 +21,7 @@ import { and, asc, eq, gt, inArray, isNull, lt } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
 import { guests, reservations, stays } from '../db/schema/reservations.ts'
 import { roomOutOfOrder, rooms, roomTypes } from '../db/schema/rooms.ts'
+import { travelAgents } from '../db/schema/travel-agents.ts'
 import { faultsByRoom } from '../maintenance/faults.ts'
 import { loadBookingHotel } from '../reservations/context.ts'
 import { segmentsForStays } from '../reservations/in-house.ts'
@@ -99,11 +100,14 @@ export async function getTapeChart(
         depositDueAt: reservations.depositDueAt,
         channelName: reservations.channelName,
         channelReference: reservations.channelReference,
+        agentName: travelAgents.name,
+        agentReference: reservations.agentReference,
         overbooked: reservations.overbooked,
       })
       .from(stays)
       .innerJoin(reservations, eq(reservations.id, stays.reservationId))
       .innerJoin(guests, eq(guests.id, stays.guestId))
+      .leftJoin(travelAgents, eq(travelAgents.id, reservations.travelAgentId))
       .where(
         and(
           eq(stays.organizationId, scope.organizationId),
@@ -237,6 +241,7 @@ export async function getTapeChart(
         stay.channelName && stay.channelReference
           ? { name: stay.channelName, reference: stay.channelReference }
           : null,
+      agent: stay.agentName ? { name: stay.agentName, reference: stay.agentReference } : null,
       overbooked: stay.overbooked,
     })),
   }

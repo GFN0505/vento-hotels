@@ -61,6 +61,12 @@ export function StayCard({
             {stay.channel.name} · reference {stay.channel.reference}
           </span>
         ) : null}
+        {stay.agent ? (
+          <span className="num text-sm text-text-2">
+            Travel agent · {stay.agent.name}
+            {stay.agent.reference ? ` · ref ${stay.agent.reference}` : ''}
+          </span>
+        ) : null}
         {stay.blacklistReason ? (
           <BlacklistBanner reason={stay.blacklistReason} className="mt-1.5 px-3 py-2" />
         ) : null}

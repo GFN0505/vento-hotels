@@ -1,7 +1,13 @@
 // Review & book (spec): everything on one page: guest, stay, room type, plan and its terms in words,
 // the nightly table with tax lines, deposit and cancellation; any restriction broken with its
 // reason (required); any discount with its reason; a same-guest overlapping booking as a note.
-import { DISCOUNT_REASON_LABELS, type Property, SOURCE_LABELS, type StayQuote } from '@vento/shared'
+import {
+  DISCOUNT_REASON_LABELS,
+  formatCommission,
+  type Property,
+  SOURCE_LABELS,
+  type StayQuote,
+} from '@vento/shared'
 import type { ReactNode } from 'react'
 import { BlacklistBanner, useBlockedAt } from '@/components/guests/blacklist-banner'
 import { TH } from '@/components/settings/table-styles'
@@ -70,8 +76,19 @@ export function StepReview({ draft, quote, hotel, showErrors }: Props) {
             <span className="num block text-sm text-text-3">{draft.corporate.number}</span>
           </Item>
         ) : null}
+        {draft.agent ? (
+          <Item label="Travel agent">
+            {draft.agent.name}
+            {draft.agentReference?.trim() ? ` · ref ${draft.agentReference.trim()}` : ''}
+            {formatCommission(draft.agent.commissionPercent) ? (
+              <span className="num block text-sm text-text-3">
+                Commission {formatCommission(draft.agent.commissionPercent)} (for your records)
+              </span>
+            ) : null}
+          </Item>
+        ) : null}
         <Item label="How they booked">
-          {SOURCE_LABELS[draft.source]}
+          {draft.agent ? SOURCE_LABELS.travel_agent : SOURCE_LABELS[draft.source]}
           {draft.notes.trim() ? (
             <span className="block text-sm text-text-3">{draft.notes.trim()}</span>
           ) : null}
