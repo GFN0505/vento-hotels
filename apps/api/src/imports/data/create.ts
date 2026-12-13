@@ -13,6 +13,8 @@ import {
 import { recordAudit } from '../../audit/record.ts'
 import type { Database } from '../../db/client.ts'
 import { importJobs, importRows } from '../../db/schema/matching.ts'
+import { ensureChart } from '../../ledger/chart.ts'
+import { loadCompany } from '../../ledger/context.ts'
 import { loadHotel } from '../../matching/context.ts'
 import type { StorageProvider } from '../../providers/storage.ts'
 import type { Access } from '../../tenancy/access.ts'
@@ -37,7 +39,12 @@ export async function createDataImport(
   const bytes = Buffer.from(input.content, 'base64')
   const grid = readGrid(input.fileName, bytes)
   const rows = sheetRows(input.kind, grid)
-  const checked = await KINDS[input.kind].check({ db, access, hotel }, rows)
+  // The ledger kind reads the company's chart: made on first use, as Finance › Ledger does.
+  if (input.kind === 'ledger_opening_balances') {
+    const company = await loadCompany(db, access, hotel.entityId)
+    await ensureChart(db, access.organizationId, company)
+  }
+  const checked = await KINDS[input.kind].check({ db, access, hotel, asOf: input.asOf }, rows)
   const id = newId()
   const fileHash = createHash('sha256').update(bytes).digest('hex')
   const fileKey = storage ? `imports/${access.organizationId}/${id}` : null

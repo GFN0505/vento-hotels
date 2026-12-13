@@ -162,3 +162,52 @@ export async function exceptionsOf(
     return { type, label: exceptionLabel(type, items.length), items }
   })
 }
+
+// The company's own exceptions (stage 5 brick 1): ledger events with no hotel, naming the company,
+// recorded in the window (after the previous close, up to this one).
+export async function companyExceptionsOf(
+  db: Reader,
+  organizationId: string,
+  entityId: string,
+  window: { after: Date | null; upTo: Date },
+): Promise<ExceptionGroup[]> {
+  const result = await db.execute<{
+    id: string
+    action: string
+    actor_name: string | null
+    reason: string | null
+    after: Record<string, unknown>
+    created_at: Date | string
+  }>(sql`
+    select e.id, e.action, e.actor_name, e.reason, e.after, e.created_at
+    from audit_events e
+    where e.organization_id = ${organizationId}::uuid
+      and e.property_id is null
+      and e.after->>'exception' in ('manual_journal', 'period_reopened')
+      and e.after->>'entityId' = ${entityId}
+      and e.created_at <= ${window.upTo.toISOString()}::timestamptz
+      ${window.after ? sql`and e.created_at > ${window.after.toISOString()}::timestamptz` : sql``}
+    order by e.created_at
+  `)
+  const byType = new Map<ExceptionType, ExceptionItem[]>()
+  for (const r of result.rows) {
+    const row: EventRow = {
+      id: r.id,
+      action: r.action,
+      actorName: r.actor_name,
+      reason: r.reason,
+      after: r.after ?? {},
+      createdAt: new Date(r.created_at),
+      approverName: null,
+      reservationId: null,
+      drawerName: null,
+    }
+    const type = typeOf(row)
+    if (!type) continue
+    byType.set(type, [...(byType.get(type) ?? []), itemOf(type, row)])
+  }
+  return EXCEPTION_TYPES.filter((type) => byType.has(type)).map((type) => {
+    const items = byType.get(type) ?? []
+    return { type, label: exceptionLabel(type, items.length), items }
+  })
+}

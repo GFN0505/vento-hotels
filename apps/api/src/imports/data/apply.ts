@@ -178,7 +178,10 @@ export async function applyDataImport(
   await loadHotel(db, access, found.propertyId, { write: true })
   if (found.status === 'applied') return dataJobView(db, access, found)
   if (found.status !== 'previewed') throw notPreviewed()
-  if (found.errorCount > 0 && !input.skipProblems) throw problemsLeft(found.errorCount)
+  // A ledger opening balance posts whole or not at all: its problems can't be skipped.
+  if (found.errorCount > 0 && (!input.skipProblems || found.kind === 'ledger_opening_balances')) {
+    throw problemsLeft(found.errorCount)
+  }
   if (found.validCount === 0) throw nothingToImport()
   while ((await applyBatch(db, access, found.id)) > 0) {
     // Batch after batch until no row is left to apply.

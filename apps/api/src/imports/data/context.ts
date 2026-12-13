@@ -17,6 +17,8 @@ const KIND_ONLY: Record<DataImportKind, string> = {
   companies: 'Importing companies needs the right to manage corporate accounts.',
   reservations: 'Importing reservations needs the right to make reservations.',
   opening_balances: 'Importing opening balances needs the right to set credit limits.',
+  ledger_opening_balances:
+    'Importing ledger opening balances needs the right to set up the ledger.',
 }
 
 export function canImport(access: Access, kind: DataImportKind): boolean {
@@ -24,7 +26,8 @@ export function canImport(access: Access, kind: DataImportKind): boolean {
 }
 
 export function requireDataImport(access: Access, kind: DataImportKind): void {
-  requireFeature(access, 'front_desk')
+  // Each kind is behind its module (decision 0021): ledger opening balances behind finance.
+  requireFeature(access, DATA_IMPORT_KIND_INFO[kind].feature)
   if (!can(access, 'data.import')) {
     throw importForbidden('Only a GM, finance or the owner can import data. Ask your GM.')
   }
@@ -34,8 +37,12 @@ export function requireDataImport(access: Access, kind: DataImportKind): void {
 
 // Reading the Data import page: anyone who may import at least one kind.
 export function requireDataImportRead(access: Access): void {
-  requireFeature(access, 'front_desk')
-  if (!DATA_IMPORT_KINDS.some((kind) => canImport(access, kind))) {
+  const on = DATA_IMPORT_KINDS.filter((kind) =>
+    access.features.includes(DATA_IMPORT_KIND_INFO[kind].feature),
+  )
+  // Front desk off and finance off: the page is off, as before (the switch's own error).
+  if (on.length === 0) requireFeature(access, 'front_desk')
+  if (!on.some((kind) => canImport(access, kind))) {
     throw importForbidden('Only a GM, finance or the owner can import data. Ask your GM.')
   }
 }

@@ -176,6 +176,7 @@ export const MODULES: readonly NavGroup[] = [
           'corporate.manage',
           'corporate.credit',
           'city_ledger.receive',
+          'ledger.view',
         ],
         stage: 1,
         about:
@@ -374,6 +375,8 @@ export const MODULES: readonly NavGroup[] = [
         icon: Landmark,
         feature: 'finance',
         roles: ['general_manager', 'finance'],
+        // Stage 5 brick 1: the ledger, for whoever may read it.
+        needs: ['ledger.view'],
         stage: 5,
         about: 'City ledger, the books per company, reconciliation and taxes.',
       },

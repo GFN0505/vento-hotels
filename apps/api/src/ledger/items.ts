@@ -1,0 +1,166 @@
+// What a company maps to its accounts (spec: "Mapping"): every charge code; VAT, the state taxes of
+// its hotels' states and its hotels' service charges; each payment method at each of its hotels; its
+// bank accounts; its hotels' POS terminals; the city ledger and guest deposits. Read live, so a new
+// bank account or terminal appears at once (unmapped until someone maps it).
+import {
+  CHARGE_CODES,
+  chargeOf,
+  DEFAULT_BANK_ACCOUNT,
+  DEFAULT_CHARGE_ACCOUNTS,
+  DEFAULT_CONTROL_ACCOUNTS,
+  DEFAULT_PAYMENT_ACCOUNTS,
+  DEFAULT_TAX_ACCOUNTS,
+  DEFAULT_TERMINAL_ACCOUNT,
+  MAPPED_PAYMENT_METHOD_LABELS,
+  MAPPED_PAYMENT_METHODS,
+  type MappingKind,
+  maskAccountNumber,
+  stateCodeOf,
+} from '@vento/shared'
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
+import { bankAccounts, posTerminals, taxes } from '../db/schema/finance.ts'
+import { properties } from '../db/schema/tenancy.ts'
+import type { Company, Reader } from './context.ts'
+
+export type MappingItem = {
+  kind: MappingKind
+  key: string
+  label: string
+  hotelId: string | null
+  hotelName: string | null
+  // The seeded chart's account number it posts to by default.
+  defaultNumber: string
+}
+
+export async function mappingItems(
+  db: Pick<Reader, 'select'>,
+  organizationId: string,
+  company: Company,
+): Promise<MappingItem[]> {
+  const items: MappingItem[] = CHARGE_CODES.map((code) => ({
+    kind: 'charge_code',
+    key: code,
+    label: chargeOf(code).label,
+    hotelId: null,
+    hotelName: null,
+    defaultNumber: DEFAULT_CHARGE_ACCOUNTS[code],
+  }))
+  const hotelIds = company.hotels.map((h) => h.id)
+  const hotelStates = hotelIds.length
+    ? await db
+        .select({ id: properties.id, state: properties.state })
+        .from(properties)
+        .where(inArray(properties.id, hotelIds))
+    : []
+  const states = new Set(hotelStates.map((h) => stateCodeOf(h.state)).filter(Boolean))
+  const hotelName = new Map(company.hotels.map((h) => [h.id, h.name]))
+  const taxRows = await db
+    .select({
+      id: taxes.id,
+      kind: taxes.kind,
+      name: taxes.name,
+      stateCode: taxes.stateCode,
+      propertyId: taxes.propertyId,
+    })
+    .from(taxes)
+    .where(eq(taxes.organizationId, organizationId))
+    .orderBy(asc(taxes.kind), asc(taxes.name))
+  for (const tax of taxRows) {
+    const applies =
+      tax.kind === 'vat' ||
+      (tax.kind === 'state_tax' && tax.stateCode !== null && states.has(tax.stateCode)) ||
+      (tax.kind === 'service_charge' && tax.propertyId !== null && hotelName.has(tax.propertyId))
+    if (!applies) continue
+    items.push({
+      kind: 'tax',
+      key: tax.id,
+      label: tax.name,
+      hotelId: tax.propertyId,
+      hotelName: tax.propertyId ? (hotelName.get(tax.propertyId) ?? null) : null,
+      defaultNumber: DEFAULT_TAX_ACCOUNTS[tax.kind],
+    })
+  }
+  for (const hotel of company.hotels) {
+    for (const method of MAPPED_PAYMENT_METHODS) {
+      items.push({
+        kind: 'payment_method',
+        key: `${hotel.id}:${method}`,
+        label: MAPPED_PAYMENT_METHOD_LABELS[method],
+        hotelId: hotel.id,
+        hotelName: hotel.name,
+        defaultNumber: DEFAULT_PAYMENT_ACCOUNTS[method],
+      })
+    }
+  }
+  const banks = await db
+    .select({
+      id: bankAccounts.id,
+      bankName: bankAccounts.bankName,
+      accountNumber: bankAccounts.accountNumber,
+    })
+    .from(bankAccounts)
+    .where(
+      and(
+        eq(bankAccounts.organizationId, organizationId),
+        eq(bankAccounts.entityId, company.id),
+        isNull(bankAccounts.archivedAt),
+      ),
+    )
+    .orderBy(asc(bankAccounts.bankName))
+  for (const bank of banks) {
+    items.push({
+      kind: 'bank_account',
+      key: bank.id,
+      label: `${bank.bankName} ${maskAccountNumber(bank.accountNumber)}`,
+      hotelId: null,
+      hotelName: null,
+      defaultNumber: DEFAULT_BANK_ACCOUNT,
+    })
+  }
+  const terminals = hotelIds.length
+    ? await db
+        .select({
+          id: posTerminals.id,
+          name: posTerminals.name,
+          propertyId: posTerminals.propertyId,
+        })
+        .from(posTerminals)
+        .where(
+          and(
+            eq(posTerminals.organizationId, organizationId),
+            inArray(posTerminals.propertyId, hotelIds),
+            isNull(posTerminals.archivedAt),
+          ),
+        )
+        .orderBy(asc(posTerminals.name))
+    : []
+  for (const terminal of terminals) {
+    items.push({
+      kind: 'pos_terminal',
+      key: terminal.id,
+      label: terminal.name,
+      hotelId: terminal.propertyId,
+      hotelName: hotelName.get(terminal.propertyId) ?? null,
+      defaultNumber: DEFAULT_TERMINAL_ACCOUNT,
+    })
+  }
+  items.push(
+    {
+      kind: 'city_ledger',
+      key: '',
+      label: 'City ledger',
+      hotelId: null,
+      hotelName: null,
+      defaultNumber: DEFAULT_CONTROL_ACCOUNTS.city_ledger,
+    },
+    {
+      kind: 'deposits',
+      key: '',
+      label: 'Guest deposits',
+      hotelId: null,
+      hotelName: null,
+      defaultNumber: DEFAULT_CONTROL_ACCOUNTS.deposits,
+    },
+  )
+  return items
+}

@@ -145,6 +145,14 @@ export const PERMISSIONS = {
   // profiles, and turn on Block blacklisted guests at a hotel. Personal sign-in.
   'guest.blacklist_merge': { label: 'Blacklist and merge guests' },
   // Back office and owner
+  // Stage 5 brick 1: each company's ledger. Reading it (chart, mapping, journals, months, trial
+  // balance) needs access to every hotel of the company; all four need a personal sign-in.
+  'ledger.view': { label: "View a company's ledger and trial balance" },
+  'ledger.setup': { label: 'Set up the chart of accounts, mapping and opening balances' },
+  // Every manual journal and reversal is approved by someone else (kind manual_journal).
+  'journal.post': { label: 'Draft, submit and reverse manual journals' },
+  // Reopening a locked month is the owner's alone, with a reason.
+  'period.lock': { label: 'Lock a month' },
   'fx.enter': { label: 'Enter FX rates' },
   'payroll.approve': { label: 'Approve payroll run' },
   'leakage.view': { label: "View owner's daily report and leakage alerts" },
@@ -248,7 +256,16 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
   },
   {
     label: 'Back office',
-    permissions: ['fx.enter', 'payroll.approve', 'leakage.view', 'exception.review'],
+    permissions: [
+      'ledger.view',
+      'ledger.setup',
+      'journal.post',
+      'period.lock',
+      'fx.enter',
+      'payroll.approve',
+      'leakage.view',
+      'exception.review',
+    ],
   },
 ]
 export const PERMISSION_KEYS = Object.keys(PERMISSIONS) as Permission[]
@@ -453,6 +470,11 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'payroll.approve': yes,
     'leakage.view': yes,
     'exception.review': yes,
+    // Stage 5 brick 1.
+    'ledger.view': yes,
+    'ledger.setup': yes,
+    'journal.post': yes,
+    'period.lock': yes,
   },
   cashier: {
     'pos.order': yes,

@@ -25,7 +25,10 @@ export function DataImportPage() {
   const { current, allHotels, scope, ready } = useProperty()
   if (me.isPending || (!scope && !ready)) return <RowsSkeleton rows={4} label="Loading imports" />
   const kinds = DATA_IMPORT_KINDS.filter(
-    (kind) => me.can('data.import') && me.can(DATA_IMPORT_KIND_INFO[kind].permission),
+    (kind) =>
+      me.has(DATA_IMPORT_KIND_INFO[kind].feature) &&
+      me.can('data.import') &&
+      me.can(DATA_IMPORT_KIND_INFO[kind].permission),
   )
   if (kinds.length === 0) {
     return (

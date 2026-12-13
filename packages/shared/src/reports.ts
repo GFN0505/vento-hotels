@@ -1,6 +1,7 @@
 // The reports catalogue (spec: docs/specs/stage-1-reports.md, design #35): every Stage 1 report,
 // what it's for, how it is dated and who may open it. The API checks the readers; the web hides
 // what a person can't open. One layout for all of them (the report viewer).
+import type { Feature } from './features.ts'
 import {
   CITY_LEDGER_READERS,
   FOLIO_READERS,
@@ -21,13 +22,22 @@ export const REPORT_KEYS = [
   'shifts',
   'deposits',
   'ageing',
+  // Stage 5 brick 1: per company and month, behind finance.
+  'trial_balance',
 ] as const
 export type ReportKey = (typeof REPORT_KEYS)[number]
 
 // How a report is dated: one closed business date (read from its day close), one date, one night
 // (the business date or earlier), a period of business dates (up to MAX_REPORT_DAYS), a period of
-// closed dates, or now.
-export type ReportDating = 'closed_day' | 'day' | 'night' | 'period' | 'closed_period' | 'now'
+// closed dates, now, or a month (the ledger's; `date` is any day in it).
+export type ReportDating =
+  | 'closed_day'
+  | 'day'
+  | 'night'
+  | 'period'
+  | 'closed_period'
+  | 'now'
+  | 'month'
 
 export type ReportGroup = 'front_office' | 'money' | 'control'
 export const REPORT_GROUP_LABELS: Record<ReportGroup, string> = {
@@ -42,6 +52,8 @@ type ReportDefinition = {
   group: ReportGroup
   dating: ReportDating
   readers: readonly Permission[]
+  // The module it belongs to; front desk unless said.
+  feature?: Feature
 }
 
 export const REPORTS: Record<ReportKey, ReportDefinition> = {
@@ -108,6 +120,14 @@ export const REPORTS: Record<ReportKey, ReportDefinition> = {
     dating: 'now',
     readers: CITY_LEDGER_READERS,
   },
+  trial_balance: {
+    label: 'Trial balance',
+    about: "A company's accounts for a month: opening, debits, credits and closing",
+    group: 'money',
+    dating: 'month',
+    readers: ['ledger.view'],
+    feature: 'finance',
+  },
   shifts: {
     label: 'Cashier shifts',
     about: 'Takings by method, float and difference per shift',
@@ -140,6 +160,8 @@ export const MAX_REPORT_ROWS = 2000
 export function canOpenReport(key: ReportKey, can: (permission: Permission) => boolean): boolean {
   return REPORTS[key].readers.some(can)
 }
+
+export const reportFeature = (key: ReportKey): Feature => REPORTS[key].feature ?? 'front_desk'
 
 // The first day of a date's month: the default start of a period, and the flash's month to date.
 export const monthStart = (date: string) => `${date.slice(0, 8)}01`

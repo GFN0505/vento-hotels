@@ -22,6 +22,7 @@ import { Route as AppSectionRouteImport } from './routes/_app/$section'
 import { Route as AppApprovalsRouteImport } from './routes/_app/approvals'
 import { Route as AppCashRouteImport } from './routes/_app/cash'
 import { Route as AppCorporateRouteImport } from './routes/_app/corporate'
+import { Route as AppFinanceRouteImport } from './routes/_app/finance'
 import { Route as AppFrontDeskRouteImport } from './routes/_app/front-desk'
 import { Route as AppGuestsRouteImport } from './routes/_app/guests'
 import { Route as AppHousekeepingRouteImport } from './routes/_app/housekeeping'
@@ -51,6 +52,7 @@ import { Route as AppCashMatchingRouteImport } from './routes/_app/cash/matching
 import { Route as AppCashShiftsRouteImport } from './routes/_app/cash/shifts'
 import { Route as AppCorporateIndexRouteImport } from './routes/_app/corporate/index'
 import { Route as AppCorporateAccountIdRouteImport } from './routes/_app/corporate/$accountId'
+import { Route as AppFinanceIndexRouteImport } from './routes/_app/finance/index'
 import { Route as AppFolioStayIdRouteImport } from './routes/_app/folio.$stayId'
 import { Route as AppGuestsIndexRouteImport } from './routes/_app/guests/index'
 import { Route as AppGuestsGuestIdRouteImport } from './routes/_app/guests/$guestId'
@@ -152,6 +154,11 @@ const AppCashRoute = AppCashRouteImport.update({
 const AppCorporateRoute = AppCorporateRouteImport.update({
   id: '/corporate',
   path: '/corporate',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppFinanceRoute = AppFinanceRouteImport.update({
+  id: '/finance',
+  path: '/finance',
   getParentRoute: () => AppRoute,
 } as any)
 const AppFrontDeskRoute = AppFrontDeskRouteImport.update({
@@ -298,6 +305,11 @@ const AppCorporateAccountIdRoute = AppCorporateAccountIdRouteImport.update({
   id: '/$accountId',
   path: '/$accountId',
   getParentRoute: () => AppCorporateRoute,
+} as any)
+const AppFinanceIndexRoute = AppFinanceIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppFinanceRoute,
 } as any)
 const AppFolioStayIdRoute = AppFolioStayIdRouteImport.update({
   id: '/folio/$stayId',
@@ -505,6 +517,7 @@ export interface FileRoutesByFullPath {
   '/approvals': typeof AppApprovalsRoute
   '/cash': typeof AppCashRouteWithChildren
   '/corporate': typeof AppCorporateRouteWithChildren
+  '/finance': typeof AppFinanceRouteWithChildren
   '/front-desk': typeof AppFrontDeskRoute
   '/guests': typeof AppGuestsRouteWithChildren
   '/housekeeping': typeof AppHousekeepingRoute
@@ -558,6 +571,7 @@ export interface FileRoutesByFullPath {
   '/settings/taxes': typeof AppSettingsTaxesRoute
   '/cash/': typeof AppCashIndexRoute
   '/corporate/': typeof AppCorporateIndexRoute
+  '/finance/': typeof AppFinanceIndexRoute
   '/guests/': typeof AppGuestsIndexRoute
   '/maintenance/': typeof AppMaintenanceIndexRoute
   '/rates/': typeof AppRatesIndexRoute
@@ -630,6 +644,7 @@ export interface FileRoutesByTo {
   '/settings/taxes': typeof AppSettingsTaxesRoute
   '/cash': typeof AppCashIndexRoute
   '/corporate': typeof AppCorporateIndexRoute
+  '/finance': typeof AppFinanceIndexRoute
   '/guests': typeof AppGuestsIndexRoute
   '/maintenance': typeof AppMaintenanceIndexRoute
   '/rates': typeof AppRatesIndexRoute
@@ -659,6 +674,7 @@ export interface FileRoutesById {
   '/_app/approvals': typeof AppApprovalsRoute
   '/_app/cash': typeof AppCashRouteWithChildren
   '/_app/corporate': typeof AppCorporateRouteWithChildren
+  '/_app/finance': typeof AppFinanceRouteWithChildren
   '/_app/front-desk': typeof AppFrontDeskRoute
   '/_app/guests': typeof AppGuestsRouteWithChildren
   '/_app/housekeeping': typeof AppHousekeepingRoute
@@ -713,6 +729,7 @@ export interface FileRoutesById {
   '/_app/settings/taxes': typeof AppSettingsTaxesRoute
   '/_app/cash/': typeof AppCashIndexRoute
   '/_app/corporate/': typeof AppCorporateIndexRoute
+  '/_app/finance/': typeof AppFinanceIndexRoute
   '/_app/guests/': typeof AppGuestsIndexRoute
   '/_app/maintenance/': typeof AppMaintenanceIndexRoute
   '/_app/rates/': typeof AppRatesIndexRoute
@@ -743,6 +760,7 @@ export interface FileRouteTypes {
     | '/approvals'
     | '/cash'
     | '/corporate'
+    | '/finance'
     | '/front-desk'
     | '/guests'
     | '/housekeeping'
@@ -796,6 +814,7 @@ export interface FileRouteTypes {
     | '/settings/taxes'
     | '/cash/'
     | '/corporate/'
+    | '/finance/'
     | '/guests/'
     | '/maintenance/'
     | '/rates/'
@@ -868,6 +887,7 @@ export interface FileRouteTypes {
     | '/settings/taxes'
     | '/cash'
     | '/corporate'
+    | '/finance'
     | '/guests'
     | '/maintenance'
     | '/rates'
@@ -896,6 +916,7 @@ export interface FileRouteTypes {
     | '/_app/approvals'
     | '/_app/cash'
     | '/_app/corporate'
+    | '/_app/finance'
     | '/_app/front-desk'
     | '/_app/guests'
     | '/_app/housekeeping'
@@ -950,6 +971,7 @@ export interface FileRouteTypes {
     | '/_app/settings/taxes'
     | '/_app/cash/'
     | '/_app/corporate/'
+    | '/_app/finance/'
     | '/_app/guests/'
     | '/_app/maintenance/'
     | '/_app/rates/'
@@ -1069,6 +1091,13 @@ declare module '@tanstack/react-router' {
       path: '/corporate'
       fullPath: '/corporate'
       preLoaderRoute: typeof AppCorporateRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/finance': {
+      id: '/_app/finance'
+      path: '/finance'
+      fullPath: '/finance'
+      preLoaderRoute: typeof AppFinanceRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/front-desk': {
@@ -1273,6 +1302,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/corporate/$accountId'
       preLoaderRoute: typeof AppCorporateAccountIdRouteImport
       parentRoute: typeof AppCorporateRoute
+    }
+    '/_app/finance/': {
+      id: '/_app/finance/'
+      path: '/'
+      fullPath: '/finance/'
+      preLoaderRoute: typeof AppFinanceIndexRouteImport
+      parentRoute: typeof AppFinanceRoute
     }
     '/_app/folio/$stayId': {
       id: '/_app/folio/$stayId'
@@ -1576,6 +1612,18 @@ const AppCorporateRouteWithChildren = AppCorporateRoute._addFileChildren(
   AppCorporateRouteChildren,
 )
 
+interface AppFinanceRouteChildren {
+  AppFinanceIndexRoute: typeof AppFinanceIndexRoute
+}
+
+const AppFinanceRouteChildren: AppFinanceRouteChildren = {
+  AppFinanceIndexRoute: AppFinanceIndexRoute,
+}
+
+const AppFinanceRouteWithChildren = AppFinanceRoute._addFileChildren(
+  AppFinanceRouteChildren,
+)
+
 interface AppGuestsMessagesRouteChildren {
   AppGuestsMessagesTemplatesRoute: typeof AppGuestsMessagesTemplatesRoute
   AppGuestsMessagesIndexRoute: typeof AppGuestsMessagesIndexRoute
@@ -1720,6 +1768,7 @@ interface AppRouteChildren {
   AppApprovalsRoute: typeof AppApprovalsRoute
   AppCashRoute: typeof AppCashRouteWithChildren
   AppCorporateRoute: typeof AppCorporateRouteWithChildren
+  AppFinanceRoute: typeof AppFinanceRouteWithChildren
   AppFrontDeskRoute: typeof AppFrontDeskRoute
   AppGuestsRoute: typeof AppGuestsRouteWithChildren
   AppHousekeepingRoute: typeof AppHousekeepingRoute
@@ -1752,6 +1801,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppApprovalsRoute: AppApprovalsRoute,
   AppCashRoute: AppCashRouteWithChildren,
   AppCorporateRoute: AppCorporateRouteWithChildren,
+  AppFinanceRoute: AppFinanceRouteWithChildren,
   AppFrontDeskRoute: AppFrontDeskRoute,
   AppGuestsRoute: AppGuestsRouteWithChildren,
   AppHousekeepingRoute: AppHousekeepingRoute,

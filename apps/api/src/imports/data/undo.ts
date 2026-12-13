@@ -39,7 +39,7 @@ function requireWithin(job: DataJob, timeZone: string) {
   }
 }
 
-const MONEY_KINDS = new Set(['reservations', 'opening_balances'])
+const MONEY_KINDS = new Set(['reservations', 'opening_balances', 'ledger_opening_balances'])
 
 export async function dataUndoPlan(
   db: Database,

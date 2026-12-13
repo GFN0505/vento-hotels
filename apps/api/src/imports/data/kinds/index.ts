@@ -1,6 +1,7 @@
 import type { DataImportKind } from '@vento/shared'
 import { companiesKind } from './companies.ts'
 import { guestsKind } from './guests.ts'
+import { ledgerOpeningKind } from './ledger-opening.ts'
 import { openingKind } from './opening.ts'
 import { reservationsKind } from './reservations.ts'
 import { roomsKind } from './rooms.ts'
@@ -13,4 +14,5 @@ export const KINDS: Record<DataImportKind, Kind<never>> = {
   companies: companiesKind as Kind<never>,
   reservations: reservationsKind as Kind<never>,
   opening_balances: openingKind as Kind<never>,
+  ledger_opening_balances: ledgerOpeningKind as Kind<never>,
 }

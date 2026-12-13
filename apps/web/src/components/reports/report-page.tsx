@@ -313,6 +313,28 @@ function Filters({
       </p>
     )
   }
+  // A ledger month (the trial balance): any day of it goes in the address as `date`.
+  if (dating === 'month') {
+    return (
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="flex flex-col gap-1 text-sm font-medium text-text-2">
+          Month
+          <input
+            type="month"
+            className={DATE_INPUT}
+            value={(search.date ?? view?.from ?? '').slice(0, 7)}
+            max={latest?.slice(0, 7)}
+            onChange={(event) =>
+              event.target.value && onSearch({ date: `${event.target.value}-01` })
+            }
+          />
+        </label>
+        <p className="pb-2 text-sm text-text-3 lg:pb-1.5">
+          {view ? `${view.hotel.entityName}: every hotel of the company` : 'The hotel’s company'}
+        </p>
+      </div>
+    )
+  }
   if (dating === 'period' || dating === 'closed_period') {
     return (
       <div className="flex flex-wrap items-end gap-3">

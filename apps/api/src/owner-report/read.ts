@@ -2,13 +2,14 @@
 // within the reader's access (archived hotels stay readable); the date defaults to the last closed
 // one. An open or never-closed date answers with its state and no figures, never an estimate.
 import type { DayCloseFigures, OwnerReport, OwnerReportInput } from '@vento/shared'
-import { and, desc, eq, lte } from 'drizzle-orm'
+import { and, desc, eq, lt, lte } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
 import { dayCloses } from '../db/schema/night-audit.ts'
 import { followUpSummaries } from '../exceptions/summaries.ts'
+import { companyById, worksAtEvery } from '../ledger/context.ts'
 import { type BookingHotel, readBookingHotel } from '../reservations/context.ts'
 import { type Access, requireFeature, requirePermission } from '../tenancy/access.ts'
-import { exceptionsOf } from './exceptions.ts'
+import { companyExceptionsOf, exceptionsOf } from './exceptions.ts'
 import { figuresOf } from './figures.ts'
 
 type Reader = Pick<Database, 'select' | 'execute'>
@@ -74,7 +75,14 @@ export async function buildOwnerReport(
     date,
     lastClosed: last,
   }
-  const empty = { close: null, figures: null, groups: [], exceptions: 0, followUps: [] }
+  const empty = {
+    close: null,
+    figures: null,
+    groups: [],
+    exceptions: 0,
+    followUps: [],
+    company: null,
+  }
   if (!date) return { ...head, state: 'never', ...empty }
   const close = await closeOn(db, access.organizationId, hotel.id, date)
   if (!close) {
@@ -95,6 +103,7 @@ export async function buildOwnerReport(
       hotel.id,
       groups.flatMap((g) => g.items.map((i) => i.id)),
     ),
+    company: await companySection(db, access, hotel, date),
   }
 }
 
@@ -106,4 +115,38 @@ export async function readOwnerReport(
   requireOwnerReport(access)
   const hotel = await readBookingHotel(db, access, input.propertyId)
   return buildOwnerReport(db, access, hotel, input.date)
+}
+
+// Stage 5 brick 1 (plan ⚑ 3): the owning company's own exceptions (manual journals posted, months
+// reopened) recorded after the hotel's previous close and up to this one. Listed once, on the
+// company's oldest hotel's report, and only for a reader who works at every hotel of the company
+// with finance on; null otherwise.
+export async function companySection(
+  db: Reader,
+  access: Access,
+  hotel: Pick<BookingHotel, 'id' | 'entityId'>,
+  date: string,
+): Promise<OwnerReport['company']> {
+  if (!access.features.includes('finance')) return null
+  const company = await companyById(db, access.organizationId, hotel.entityId)
+  if (!company || company.hotels[0]?.id !== hotel.id || !worksAtEvery(access, company)) return null
+  const close = await closeOn(db, access.organizationId, hotel.id, date)
+  if (!close) return null
+  const [previous] = await db
+    .select({ closedAt: dayCloses.closedAt })
+    .from(dayCloses)
+    .where(
+      and(
+        eq(dayCloses.organizationId, access.organizationId),
+        eq(dayCloses.propertyId, hotel.id),
+        lt(dayCloses.businessDate, date),
+      ),
+    )
+    .orderBy(desc(dayCloses.businessDate))
+    .limit(1)
+  const groups = await companyExceptionsOf(db, access.organizationId, company.id, {
+    after: previous?.closedAt ?? null,
+    upTo: close.closedAt,
+  })
+  return { id: company.id, name: company.name, groups }
 }

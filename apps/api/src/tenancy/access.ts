@@ -64,6 +64,11 @@ const NOT_ON_SHARED_DEVICES: Permission[] = [
   'assistant.setup',
   // Blacklisting and merging guests are a named manager's decisions (Stage 4 brick 9).
   'guest.blacklist_merge',
+  // The ledger is back-office work on a personal sign-in (Stage 5 brick 1).
+  'ledger.view',
+  'ledger.setup',
+  'journal.post',
+  'period.lock',
 ]
 
 export async function effectiveRules(

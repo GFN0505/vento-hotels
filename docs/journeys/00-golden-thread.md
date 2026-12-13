@@ -167,7 +167,7 @@ Modules: 1 Reservations & Front Desk · 2 Booking Engine & Channel Manager · 3 
 | 5. Dinner posted to room | Stage 3 | Before that, front desk posts the charge by hand (#31) |
 | 6. Requisition, issue, PO and receiving | Stage 5 | Recipes and stock deducted by sales are out of the MVP (owner, 7 Dec 2026) |
 | 7. Housekeeping, minibar, OOO | Stage 2 | Minibar stock deduction from stage 5 |
-| 8. Night audit and owner's daily report | Stage 1 | Ledger posting from stage 5 |
+| 8. Night audit and owner's daily report | Stage 1 | Ledger posting from stage 5: the chart of accounts, mapping, opening balances, manual journals, month locks and trial balance are built (Stage 5 brick 1); night audit posting to the ledger is brick 2 |
 | 9. Check-out, settle to Acme | Stage 1 | Brick 12: credit check, numbered invoice PDF, balance and statement in Stage 1; ledger posting Stage 5 |
 | 10. Invoice, ageing, transfer received | Stage 1 | Brick 12: receipt from the bank line, applied oldest first, ageing and statement; allocation to named invoices, WHT and credit notes Stage 5 |
 | 11. Service charge in payroll | Stage 5 | |

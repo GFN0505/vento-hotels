@@ -41,6 +41,9 @@ export const EXCEPTION_TYPES = [
   'pos_bill_open_past_closing',
   // Stage 4 brick 9: a site, OTA or chat booking taken for a blacklisted guest.
   'blacklisted_guest_booked',
+  // Stage 5 brick 1: company-only, in the report's company section (plan ⚑ 3).
+  'manual_journal',
+  'period_reopened',
 ] as const
 export type ExceptionType = (typeof EXCEPTION_TYPES)[number]
 
@@ -86,6 +89,8 @@ export const EXCEPTION_LABELS: Record<ExceptionType, { one: string; many: string
     one: 'Blacklisted guest booked',
     many: 'Blacklisted guests booked',
   },
+  manual_journal: { one: 'Manual journal', many: 'Manual journals' },
+  period_reopened: { one: 'Month reopened', many: 'Months reopened' },
 }
 
 export const exceptionLabel = (type: ExceptionType, count: number) =>

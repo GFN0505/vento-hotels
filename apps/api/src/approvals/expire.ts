@@ -15,7 +15,11 @@ export async function expireApprovals(db: Database, now = new Date()): Promise<n
       isNull(approvals.usedAt),
       or(
         lte(approvals.expiresAt, now),
-        sql`exists (select 1 from ${properties} where ${properties.id} = ${approvals.propertyId} and ${ne(properties.businessDate, approvals.businessDate)})`,
+        // A journal's approval waits its own days, not the hotel's business date (stage 5 brick 1).
+        and(
+          ne(approvals.kind, 'manual_journal'),
+          sql`exists (select 1 from ${properties} where ${properties.id} = ${approvals.propertyId} and ${ne(properties.businessDate, approvals.businessDate)})`,
+        ),
       ),
     )
     // In id order, skipping rows a booking holds: the job never waits on a booking (it gets them
