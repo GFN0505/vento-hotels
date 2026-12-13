@@ -89,12 +89,21 @@ export async function requireReferenceFree(
 // What a booking's audit events say about its agent: id, name and the agency's reference.
 export async function agentOnBooking(
   db: Reader,
-  reservation: { travelAgentId: string | null; agentReference: string | null },
+  reservation: {
+    organizationId: string
+    travelAgentId: string | null
+    agentReference: string | null
+  },
 ): Promise<{ id: string; name: string; reference: string | null } | null> {
   if (!reservation.travelAgentId) return null
   const [row] = await db
     .select({ id: travelAgents.id, name: travelAgents.name })
     .from(travelAgents)
-    .where(eq(travelAgents.id, reservation.travelAgentId))
+    .where(
+      and(
+        eq(travelAgents.organizationId, reservation.organizationId),
+        eq(travelAgents.id, reservation.travelAgentId),
+      ),
+    )
   return row ? { ...row, reference: reservation.agentReference } : null
 }

@@ -399,6 +399,27 @@ describe.skipIf(!url)('travel agents', { timeout: 120_000 }, () => {
       expect(freed.booked.status, JSON.stringify(freed.booked.data)).toBe(200)
     })
 
+    it('names the booking that won when two desks send one reference at once, never a cancelled one', async () => {
+      const old = await book(k.frontDesk, viStay(), {
+        travelAgentId: skyline.id,
+        agentReference: 'SKY-93001',
+      })
+      await cancel(t, k.frontDesk.cookie, old.booked.data.id)
+      const racers = await Promise.all(
+        Array.from({ length: 4 }, () =>
+          book(k.frontDesk, viStay(), { travelAgentId: skyline.id, agentReference: 'SKY-93001' }),
+        ),
+      )
+      const won = racers.filter((r) => r.booked.status === 200)
+      expect(won).toHaveLength(1)
+      const winner = won[0]?.booked.data.number ?? ''
+      for (const lost of racers.filter((r) => r.booked.status !== 200)) {
+        expect(lost.booked.data.data?.code).toBe('AGENT_REFERENCE_TAKEN')
+        expect(lost.booked.data.message).toContain(winner)
+        expect(lost.booked.data.message).not.toContain(old.booked.data.number)
+      }
+    })
+
     it('refuses an agent and an account on one booking, and a reference without an agent', async () => {
       const account = await newAccount(t, k.sales)
       const both = await book(k.frontDesk, viStay(), {

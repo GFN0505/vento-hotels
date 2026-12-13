@@ -556,7 +556,10 @@ export async function modifyInTx(
     businessDate: hotel.businessDate,
   }
   // Stage 4 brick 10: the travel agent and its reference travel with the change (unchanged by it).
-  const agent = await agentOnBooking(tx, loaded.reservation)
+  const agent = await agentOnBooking(tx, {
+    ...loaded.reservation,
+    organizationId: access.organizationId,
+  })
   const events: AuditEvent[] = [
     {
       action: 'reservation.modified',

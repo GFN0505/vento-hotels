@@ -55,7 +55,7 @@ import {
   requireReferenceFree,
   shareActiveAgent,
 } from '../travel-agents/booking.ts'
-import { agentAndAccount, referenceTaken } from '../travel-agents/errors.ts'
+import { agentAndAccount } from '../travel-agents/errors.ts'
 import { cellRoomTaken, roomWrongType } from './assign/errors.ts'
 import { conflictError, lockRoomsForStay, requireFits, roomConflict } from './assign/room-check.ts'
 import { atChannelPrices } from './channel-prices.ts'
@@ -846,20 +846,14 @@ export async function bookWith(
       parsed.travelAgentId &&
       parsed.agentReference
     ) {
-      const reference = parsed.agentReference
-      const [clash] = await db
-        .select({ id: reservations.id, number: reservations.number })
-        .from(reservations)
-        .where(
-          and(
-            eq(reservations.organizationId, access.organizationId),
-            eq(reservations.propertyId, parsed.propertyId),
-            eq(reservations.travelAgentId, parsed.travelAgentId),
-            sql`lower(${reservations.agentReference}) = lower(${reference})`,
-          ),
-        )
-        .limit(1)
-      if (clash) throw referenceTaken(reference, clash)
+      // The same lookup as before booking, which skips cancelled and no-show bookings as the
+      // index does; it throws naming the booking that won.
+      await requireReferenceFree(
+        db,
+        { organizationId: access.organizationId, propertyId: parsed.propertyId },
+        parsed.travelAgentId,
+        parsed.agentReference,
+      )
     }
     // The room's exclusion constraint caught what its lock should have.
     const picked = parsed.stays.find((stay) => stay.roomId)
