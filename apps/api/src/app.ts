@@ -7,6 +7,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { bookingSiteRoutes } from './booking-site/http.ts'
 import { invoiceResponse, statementResponse } from './documents/city-ledger-links.ts'
 import { registrationCardResponse } from './documents/service.ts'
+import { instagramWebhook } from './guest-messages/instagram-webhook.ts'
 import { optOutPage, optOutSubmit } from './guest-messages/opt-out-http.ts'
 import {
   resendWebhook,
@@ -111,6 +112,9 @@ export function createApp(deps: AppDeps) {
   app.post('/webhooks/messages/termii', webhookLimit, termiiWebhook(messageDeps))
   app.get('/webhooks/messages/whatsapp', whatsappVerify(messageDeps))
   app.post('/webhooks/messages/whatsapp', webhookLimit, whatsappWebhook(messageDeps))
+  // Stage 4 brick 7: Instagram DMs, on the same Meta app (same verify token and app secret).
+  app.get('/webhooks/messages/instagram', whatsappVerify(messageDeps))
+  app.post('/webhooks/messages/instagram', webhookLimit, instagramWebhook(messageDeps))
   app.get('/api/messages/opt-out/:token', optOutPage(messageDeps))
   app.post('/api/messages/opt-out/:token', webhookLimit, optOutSubmit(messageDeps))
 

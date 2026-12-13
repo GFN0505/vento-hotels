@@ -1,11 +1,16 @@
 // What an open chat shows (spec: flow 2): the guest's profile if their number matched one (name,
 // past stays) or "New guest", who is handling it, the newest messages with their statuses, whether
 // free text is still allowed (24 hours after the guest's last message) and the hotel's follow-up
-// template. A handler who has lost the hotel reads as nobody.
+// template. A handler who has lost the hotel reads as nobody. Instagram chats (brick 7) show the
+// guest's @username instead of a number, and their own window (7 days, tagged after 24 hours).
 import {
   type Conversation,
+  type ConversationChannel,
+  chatWindow,
+  chatWindowEnds,
   FOLLOW_UP_TEMPLATE,
   INBOX_RULES,
+  INSTAGRAM_GUEST,
   maskEmail,
   maskPhone,
 } from '@vento/shared'
@@ -34,19 +39,25 @@ export const handlerName = sql<string | null>`case when ${handlerValid} then (
   select u.name from members m join users u on u.id = m.user_id
   where m.id = ${conversations.handlerMemberId}) end`
 
-export const windowOpen = (lastInboundAt: Date | null, now: Date) =>
-  lastInboundAt !== null &&
-  now.getTime() - lastInboundAt.getTime() < INBOX_RULES.windowHours * 60 * 60 * 1000
-
+// The profile's name, else the name the guest set on the channel, else (Instagram) their @username
+// or "Instagram guest", (WhatsApp) their masked number.
 export const guestDisplayName = (row: {
+  channel: ConversationChannel
   firstName: string | null
   lastName: string | null
   whatsappName: string | null
-  guestPhone: string
-}) =>
-  row.firstName && row.lastName
-    ? `${row.firstName} ${row.lastName}`
-    : row.whatsappName || maskPhone(row.guestPhone)
+  instagramName: string | null
+  instagramUsername: string | null
+  guestPhone: string | null
+}) => {
+  if (row.firstName && row.lastName) return `${row.firstName} ${row.lastName}`
+  if (row.channel === 'instagram') {
+    return (
+      row.instagramName || (row.instagramUsername ? `@${row.instagramUsername}` : INSTAGRAM_GUEST)
+    )
+  }
+  return row.whatsappName || (row.guestPhone ? maskPhone(row.guestPhone) : '')
+}
 
 async function profileOf(db: Reader, organizationId: string, guestId: string | null) {
   if (!guestId) return null
@@ -142,6 +153,7 @@ export async function conversationView(
       followUpName: guestMessageSettings.whatsappFollowUpTemplate,
       followUpStatus: guestMessageSettings.whatsappFollowUpStatus,
       whatsappStatus: guestMessageSettings.whatsappStatus,
+      instagramStatus: guestMessageSettings.instagramStatus,
     })
     .from(conversations)
     .innerJoin(properties, eq(properties.id, conversations.propertyId))
@@ -151,18 +163,20 @@ export async function conversationView(
     profileOf(db, access.organizationId, row.guestId),
     messagesOf(db, row.id),
   ])
-  const open = windowOpen(row.lastInboundAt, now)
+  const state = chatWindow(row.channel, row.lastInboundAt, now)
+  const closesAt = chatWindowEnds(row.channel, row.lastInboundAt, now)
   return {
     id: row.id,
     propertyId: row.propertyId,
     hotelName: extra?.hotelName ?? '',
+    channel: row.channel,
     phone: row.guestPhone,
-    whatsappName: row.whatsappName,
+    whatsappName: row.whatsappName ?? row.instagramName,
+    instagramUsername: row.instagramUsername,
     guestName: guestDisplayName({
+      ...row,
       firstName: guest?.firstName ?? null,
       lastName: guest?.lastName ?? null,
-      whatsappName: row.whatsappName,
-      guestPhone: row.guestPhone,
     }),
     guest,
     handler:
@@ -170,18 +184,17 @@ export async function conversationView(
         ? { memberId: row.handlerMemberId, name: extra.handlerName }
         : null,
     window: {
-      open,
-      closesAt: row.lastInboundAt
-        ? new Date(
-            row.lastInboundAt.getTime() + INBOX_RULES.windowHours * 60 * 60 * 1000,
-          ).toISOString()
-        : null,
+      open: state === 'open' || state === 'human_agent',
+      state,
+      closesAt: closesAt?.toISOString() ?? null,
     },
     followUp: {
       name: extra?.followUpName ?? FOLLOW_UP_TEMPLATE.name,
       status: extra?.followUpStatus ?? 'not_set_up',
     },
-    connected: extra?.whatsappStatus === 'connected',
+    connected:
+      (row.channel === 'instagram' ? extra?.instagramStatus : extra?.whatsappStatus) ===
+      'connected',
     messages,
     earlier,
     canDelete: canSetUpInbox(access),

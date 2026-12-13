@@ -1,6 +1,6 @@
 # Guest inbox: Instagram
 
-- **Status:** approved (Stage 4 brick 7, 13 Dec 2026)
+- **Status:** built (Stage 4 brick 7, 13 Dec 2026)
 - **Stage:** 4 (brick 7 of `stage-4-plan.md`)
 - **Module:** Booking Engine & Channel Manager, with Guests & Sales and Reservations & Front Desk
 - **Walkthroughs:** `docs/journeys/direct-booking.md` (the chat section gets an Instagram variant)
@@ -35,6 +35,7 @@ Same as brick 6: front desk and reservations answer, sales manager and GM assign
 - **Provider:** the messaging provider gains a channel kind (`whatsapp` | `instagram`); an `InstagramProvider` (Meta Instagram messaging adapter per Meta's current docs, plus demo and memory providers) with `sendText`, `check`, `profile`. Nothing else in the inbox changes shape beyond the channel column.
 - **Reservation source** `instagram` (label "Instagram").
 - **Demo:** **Send a demo message** offers WhatsApp or Instagram on local and test servers.
+- **As built (13 Dec 2026):** the adapter uses Meta's Instagram API with Instagram Login (graph.instagram.com, `/{account id}/messages`, the profile call `/{IGSID}?fields=name,username`, Check connection `/me?fields=user_id,username`, refused if the token is for another account), so no Facebook Page token is stored. A story reply keeps the guest's words after "Replied to your story:" (a reply with no words is the line alone). The counts beside the list filters follow the Channel filter; the nav badge counts both channels. Instagram gives no number, so a booking from an Instagram chat asks for a phone or email at the desk as any new guest does. Read receipts mark the message seen and every earlier reply in the chat. Demo Instagram's handle is the hotel's name ("kora_ikeja") unless seeded (@korahotels_vi).
 
 ### Organization isolation
 - The hotel comes only from the recipient account id (webhook) or the session; another group's ids give "not found" (tested).

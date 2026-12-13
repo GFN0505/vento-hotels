@@ -82,5 +82,6 @@ docs/help/
 | [Put your menu on guests' phones](restaurant-and-bar/put-your-menu-on-guests-phones.md) | `waiter-dinner-service.md` step 2 (with dish photos, brick 2c) | written |
 | [Take a room-service order](restaurant-and-bar/take-a-room-service-order.md) | `waiter-dinner-service.md` step 5b | written |
 | [Answer guest chats on WhatsApp](guests-and-sales/answer-guest-chats-on-whatsapp.md) | direct-booking, front-desk-morning | written |
+| [Answer guest chats on Instagram](guests-and-sales/answer-guest-chats-on-instagram.md) | direct-booking | written |
 
 Status: `todo` · `written` · `published`

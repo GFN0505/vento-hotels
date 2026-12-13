@@ -497,7 +497,7 @@ describe.skipIf(!url)('guest inbox', { timeout: 120_000 }, () => {
       const fields = {
         firstName: 'Ada',
         lastName: 'Okafor',
-        phone: chat.guestPhone,
+        phone: chat.guestPhone ?? undefined,
         nationality: 'NG',
       }
       const wrong = await book(t, k.frontDesk.cookie, k.vi.id, [stay], {
@@ -558,7 +558,7 @@ describe.skipIf(!url)('guest inbox', { timeout: 120_000 }, () => {
             fields: {
               firstName: 'Ada',
               lastName: 'Okafor',
-              phone: chat.guestPhone,
+              phone: chat.guestPhone ?? undefined,
               nationality: 'NG',
             },
           },

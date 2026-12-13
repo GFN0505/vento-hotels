@@ -44,6 +44,8 @@ export const RESERVATION_SOURCES = [
   'phone',
   'email',
   'whatsapp',
+  // Stage 4 brick 7: booked from an Instagram chat in the guest inbox.
+  'instagram',
   'booking_engine',
   'ota',
   'corporate',
@@ -55,7 +57,7 @@ export type ReservationSource = (typeof RESERVATION_SOURCES)[number]
 export const reservationSourceSchema = z.enum(RESERVATION_SOURCES)
 
 // What the desk can pick in this brick; walk-in is brick 8, the others come with their channels.
-export const DESK_SOURCES = ['phone', 'whatsapp', 'email', 'direct'] as const
+export const DESK_SOURCES = ['phone', 'whatsapp', 'instagram', 'email', 'direct'] as const
 export type DeskSource = (typeof DESK_SOURCES)[number]
 export const deskSourceSchema = z.enum(DESK_SOURCES)
 
@@ -65,6 +67,7 @@ export const SOURCE_LABELS: Record<ReservationSource, string> = {
   phone: 'Phone',
   email: 'Email',
   whatsapp: 'WhatsApp',
+  instagram: 'Instagram',
   booking_engine: 'Booking site',
   ota: 'OTA',
   corporate: 'Corporate',

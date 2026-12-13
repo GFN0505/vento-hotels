@@ -1,12 +1,13 @@
-// A guest's WhatsApp message into the inbox (spec: "Main path · In"), inline in brick 3's signed
-// webhook, one small transaction per message. The hotel is found by Meta's phone_number_id (never by
+// A guest's message into the inbox (spec: "Main path · In"), inline in the signed webhooks, one small
+// transaction per message: storeMessage serves both channels (brick 7's Instagram in instagram.ts);
+// the rest of this file is WhatsApp's, from brick 3's webhook. The hotel is found by Meta's phone_number_id (never by
 // anything else in the payload); the conversation by hotel × the guest's number (E.164); the message
 // is stored once (hotel × Meta's id: a replay is a no-op). A new conversation is linked to a guest
 // profile only when exactly one profile in the group has that number. Text is kept as sent; other
 // kinds are a line saying what was sent (no media download); reactions are left out. A group with
 // booking_engine off gets nothing stored. A late replay never brings a chat back: a message older
 // than the retention window, or one from a deleted chat (its id kept without text), is dropped.
-import { INBOX_RULES, mediaLine } from '@vento/shared'
+import { type ConversationChannel, INBOX_RULES, mediaLine } from '@vento/shared'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
 import { guestMessageSettings } from '../db/schema/guest-messages.ts'
@@ -63,10 +64,12 @@ export function bodyOf(message: InboundMessage): { kind: 'text' | 'media'; body:
   return { kind: 'media', body: mediaLine(message.type) }
 }
 
-function whenOf(timestamp: string | undefined, now: Date): Date {
-  const seconds = Number(timestamp)
-  if (!Number.isFinite(seconds) || seconds <= 0) return now
-  const at = new Date(seconds * 1000)
+// Meta's timestamp (Unix seconds on WhatsApp, milliseconds on Instagram), never in the future.
+export function whenOf(timestamp: string | number | undefined, now: Date): Date {
+  const value = Number(timestamp)
+  if (!Number.isFinite(value) || value <= 0) return now
+  // Seconds until the year 2286; anything larger is milliseconds.
+  const at = new Date(value < 1e10 ? value * 1000 : value)
   // A clock ahead of ours never puts a message in the future.
   return at > now ? now : at
 }
@@ -97,7 +100,144 @@ async function onlyProfile(tx: Pick<Database, 'select'>, organizationId: string,
   return rows.length === 1 ? (rows[0]?.id ?? null) : null
 }
 
-// Stores each message; returns the conversation ids that got a new message.
+// One message for the inbox, from either channel: the guest's (in), or on Instagram the hotel's own
+// sent from the Instagram app (out, an echo).
+export type StoredMessage = {
+  channel: ConversationChannel
+  // The conversation's key with the hotel: the guest's number, or their Instagram-scoped id.
+  key: { guestPhone: string } | { instagramId: string }
+  providerMessageId: string
+  direction: 'in' | 'out'
+  kind: 'text' | 'media'
+  body: string
+  at: Date
+  // WhatsApp: the name the guest set, as last seen.
+  name?: string | null
+  // An echo: who the chat says sent it ("Sent from Instagram").
+  sentByName?: string
+}
+
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
+
+const keyOf = (key: StoredMessage['key']) =>
+  'guestPhone' in key
+    ? eq(conversations.guestPhone, key.guestPhone)
+    : eq(conversations.instagramId, key.instagramId)
+
+// A message of a deleted chat (Delete chat kept its id): never brings the chat back.
+async function deletedBefore(tx: Tx, hotel: InboxHotel, message: StoredMessage) {
+  const [deleted] = await tx
+    .select({ id: deletedChatMessages.id })
+    .from(deletedChatMessages)
+    .where(
+      and(
+        eq(deletedChatMessages.propertyId, hotel.propertyId),
+        eq(deletedChatMessages.channel, message.channel),
+        eq(deletedChatMessages.providerMessageId, message.providerMessageId),
+      ),
+    )
+  return Boolean(deleted)
+}
+
+// An echo of Vento's own reply that Meta sent before the sender recorded its id: the reply is
+// already in the chat (Sending, same text).
+async function oursWaiting(tx: Tx, conversationId: string, body: string) {
+  const [ours] = await tx
+    .select({ id: conversationMessages.id })
+    .from(conversationMessages)
+    .where(
+      and(
+        eq(conversationMessages.conversationId, conversationId),
+        eq(conversationMessages.direction, 'out'),
+        eq(conversationMessages.status, 'sending'),
+        isNull(conversationMessages.providerMessageId),
+        eq(conversationMessages.body, body),
+      ),
+    )
+    .limit(1)
+  return Boolean(ours)
+}
+
+// Stores one message in its conversation (made if new), in one transaction. Returns the
+// conversation and whether it was new, or null when nothing was stored (a replay, a deleted chat's
+// message, or an echo of Vento's own reply).
+export async function storeMessage(
+  db: Db,
+  hotel: InboxHotel,
+  message: StoredMessage,
+  options: { now: Date; onCreated?: (tx: Tx, conversationId: string) => Promise<void> },
+): Promise<{ id: string; created: boolean } | null> {
+  const { now } = options
+  const at = message.at
+  const inbound = message.direction === 'in'
+  return db.transaction(async (tx) => {
+    if (await deletedBefore(tx, hotel, message)) return null
+    const [created] = await tx
+      .insert(conversations)
+      .values({
+        ...hotel,
+        channel: message.channel,
+        ...message.key,
+        ...(message.name ? { whatsappName: message.name } : {}),
+        lastMessageAt: at,
+      })
+      .onConflictDoNothing()
+      .returning({ id: conversations.id })
+    if (created && options.onCreated) await options.onCreated(tx, created.id)
+    const [conversation] = await tx
+      .select({ id: conversations.id })
+      .from(conversations)
+      .where(
+        and(
+          eq(conversations.propertyId, hotel.propertyId),
+          eq(conversations.organizationId, hotel.organizationId),
+          eq(conversations.channel, message.channel),
+          keyOf(message.key),
+        ),
+      )
+      .for('update')
+    if (!conversation) return null
+    if (!inbound && (await oursWaiting(tx, conversation.id, message.body))) return null
+    const [stored] = await tx
+      .insert(conversationMessages)
+      .values({
+        ...hotel,
+        conversationId: conversation.id,
+        channel: message.channel,
+        direction: message.direction,
+        kind: message.kind,
+        body: message.body,
+        status: inbound ? 'received' : 'sent',
+        providerMessageId: message.providerMessageId,
+        ...(message.sentByName ? { sentByName: message.sentByName, sentAt: at } : {}),
+        at,
+      })
+      .onConflictDoNothing()
+      .returning({ id: conversationMessages.id })
+    // A replay of a message already stored changes nothing.
+    if (!stored) return null
+    const newer = sql`${at}::timestamptz >= ${conversations.lastMessageAt}`
+    await tx
+      .update(conversations)
+      .set({
+        ...(inbound
+          ? {
+              unread: sql`${conversations.unread} + 1`,
+              lastInboundAt: sql`greatest(${conversations.lastInboundAt}, ${at}::timestamptz)`,
+            }
+          : {}),
+        lastMessageAt: sql`greatest(${conversations.lastMessageAt}, ${at}::timestamptz)`,
+        lastPreview: sql`case when ${newer} then ${message.body.slice(0, PREVIEW)} else ${conversations.lastPreview} end`,
+        lastDirection: sql`case when ${newer} then ${message.direction}::chat_direction else ${conversations.lastDirection} end`,
+        ...(message.name ? { whatsappName: message.name } : {}),
+        updatedAt: now,
+      })
+      .where(eq(conversations.id, conversation.id))
+    return { id: conversation.id, created: Boolean(created) }
+  })
+}
+
+// WhatsApp: stores each message; returns the conversation ids that got a new message.
 export async function ingestMessages(
   db: Db,
   hotel: InboxHotel,
@@ -113,77 +253,32 @@ export async function ingestMessages(
     if (!phone || !message.id || IGNORED_TYPES.has(message.type ?? '')) continue
     const at = whenOf(message.timestamp, now)
     if (pastRetention(at, now)) continue
-    const { kind, body } = bodyOf(message)
-    const name = message.name?.trim().slice(0, 100) || null
-    const id = await db.transaction(async (tx) => {
-      const [deleted] = await tx
-        .select({ id: deletedChatMessages.id })
-        .from(deletedChatMessages)
-        .where(
-          and(
-            eq(deletedChatMessages.propertyId, hotel.propertyId),
-            eq(deletedChatMessages.providerMessageId, message.id),
-          ),
-        )
-      if (deleted) return null
-      const [created] = await tx
-        .insert(conversations)
-        .values({ ...hotel, guestPhone: phone, whatsappName: name, lastMessageAt: at })
-        .onConflictDoNothing({
-          target: [conversations.propertyId, conversations.channel, conversations.guestPhone],
-        })
-        .returning({ id: conversations.id })
-      if (created) {
-        const guestId = await onlyProfile(tx, hotel.organizationId, phone)
-        if (guestId) {
-          await tx.update(conversations).set({ guestId }).where(eq(conversations.id, created.id))
-        }
-      }
-      const [conversation] = await tx
-        .select({ id: conversations.id })
-        .from(conversations)
-        .where(
-          and(
-            eq(conversations.propertyId, hotel.propertyId),
-            eq(conversations.organizationId, hotel.organizationId),
-            eq(conversations.channel, 'whatsapp'),
-            eq(conversations.guestPhone, phone),
-          ),
-        )
-        .for('update')
-      if (!conversation) return null
-      const [stored] = await tx
-        .insert(conversationMessages)
-        .values({
-          ...hotel,
-          conversationId: conversation.id,
-          direction: 'in',
-          kind,
-          body,
-          status: 'received',
-          providerMessageId: message.id,
-          at,
-        })
-        .onConflictDoNothing()
-        .returning({ id: conversationMessages.id })
-      // A replay of a message already stored changes nothing.
-      if (!stored) return null
-      const newer = sql`${at}::timestamptz >= ${conversations.lastMessageAt}`
-      await tx
-        .update(conversations)
-        .set({
-          unread: sql`${conversations.unread} + 1`,
-          lastInboundAt: sql`greatest(${conversations.lastInboundAt}, ${at}::timestamptz)`,
-          lastMessageAt: sql`greatest(${conversations.lastMessageAt}, ${at}::timestamptz)`,
-          lastPreview: sql`case when ${newer} then ${body.slice(0, PREVIEW)} else ${conversations.lastPreview} end`,
-          lastDirection: sql`case when ${newer} then 'in'::chat_direction else ${conversations.lastDirection} end`,
-          ...(name ? { whatsappName: name } : {}),
-          updatedAt: now,
-        })
-        .where(eq(conversations.id, conversation.id))
-      return conversation.id
-    })
-    if (id) touched.push(id)
+    const stored = await storeMessage(
+      db,
+      hotel,
+      {
+        channel: 'whatsapp',
+        key: { guestPhone: phone },
+        providerMessageId: message.id,
+        direction: 'in',
+        ...bodyOf(message),
+        at,
+        name: message.name?.trim().slice(0, 100) || null,
+      },
+      {
+        now,
+        onCreated: async (tx, conversationId) => {
+          const guestId = await onlyProfile(tx, hotel.organizationId, phone)
+          if (guestId) {
+            await tx
+              .update(conversations)
+              .set({ guestId })
+              .where(eq(conversations.id, conversationId))
+          }
+        },
+      },
+    )
+    if (stored) touched.push(stored.id)
   }
   return touched
 }

@@ -1,11 +1,13 @@
 // What guest messages need from the server (Stage 4 brick 3): the platform's email and SMS
-// providers, Meta for hotels' own WhatsApp numbers and Demo WhatsApp for local servers, where links
+// providers, Meta for hotels' own WhatsApp numbers and Instagram accounts and their Demo ones for
+// local servers, where links
 // in messages point, and the webhooks' secrets. Built once in server.ts; tests pass memory ones.
 import { RESERVATION_READERS } from '@vento/shared'
 import type { Database } from '../db/client.ts'
 import type { JobQueue } from '../jobs/queue.ts'
 import { reportError } from '../observability/errors.ts'
 import type { EmailProvider } from '../providers/email.ts'
+import type { InstagramProvider } from '../providers/instagram.ts'
 import type { SmsProvider } from '../providers/sms.ts'
 import type { WhatsAppProvider } from '../providers/whatsapp.ts'
 import { noPermission } from '../reservations/errors.ts'
@@ -17,6 +19,9 @@ export type MessagingSettings = {
   whatsapp: WhatsAppProvider
   // Demo WhatsApp: allowed on local servers only (demoAllowed), never sends anything.
   demoWhatsApp: WhatsAppProvider
+  // Stage 4 brick 7: Meta for hotels' Instagram accounts; Demo Instagram on local servers only.
+  instagram: InstagramProvider
+  demoInstagram: InstagramProvider
   demoAllowed: boolean
   // "bookings@…": shown as the sender's address on the templates page.
   emailFromAddress: string

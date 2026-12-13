@@ -1,14 +1,26 @@
 // One chat: who the guest is (their profile, or "New guest"), who's handling it, the actions (Take
 // over or Hand back, Assign, New reservation, Delete chat), the messages and the composer.
+import type { Conversation } from '@vento/shared'
 import { ArrowLeft } from 'lucide-react'
 import { useState } from 'react'
 import { LoadError } from '@/components/settings/load-states'
 import { isConnectionProblem } from '@/lib/errors'
 import { useMe } from '@/lib/me'
+import { ChannelBadge } from './channel'
 import { ChatActions } from './chat-actions'
 import { ChatComposer } from './chat-composer'
 import { ChatMessages } from './chat-messages'
 import { useChat } from './use-chat'
+
+// "+234 803 555 0101 · 2 stays, last 2026-10-12 · Kora Victoria Island", or on Instagram
+// "@tolu.travels · New guest · Kora Victoria Island".
+function subtitle(chat: Conversation): string {
+  const contact = chat.phone ?? (chat.instagramUsername ? `@${chat.instagramUsername}` : null)
+  const guest = chat.guest
+    ? `${chat.guest.stays === 0 ? 'No stays yet' : `${chat.guest.stays} ${chat.guest.stays === 1 ? 'stay' : 'stays'}`}${chat.guest.lastStay ? `, last ${chat.guest.lastStay}` : ''}`
+    : 'New guest'
+  return [contact, guest, chat.hotelName].filter(Boolean).join(' · ')
+}
 
 export function ChatPanel({
   conversationId,
@@ -45,15 +57,11 @@ export function ChatPanel({
           <header className="flex flex-col gap-3 border-b border-border px-4 py-3">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0">
-                <h2 className="truncate text-md font-semibold">{data.guestName}</h2>
-                <p className="num text-sm text-text-2">
-                  {data.phone}
-                  {data.guest
-                    ? ` · ${data.guest.stays === 0 ? 'No stays yet' : `${data.guest.stays} ${data.guest.stays === 1 ? 'stay' : 'stays'}`}${data.guest.lastStay ? `, last ${data.guest.lastStay}` : ''}`
-                    : ' · New guest'}
-                  {' · '}
-                  {data.hotelName}
-                </p>
+                <div className="flex min-w-0 items-center gap-2">
+                  <h2 className="truncate text-md font-semibold">{data.guestName}</h2>
+                  <ChannelBadge channel={data.channel} />
+                </div>
+                <p className="num text-sm text-text-2">{subtitle(data)}</p>
               </div>
               <p className="text-sm font-medium text-text-2">
                 {data.handler

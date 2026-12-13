@@ -29,11 +29,12 @@ export async function deleteConversation(
       .select({ name: properties.name, businessDate: properties.businessDate })
       .from(properties)
       .where(eq(properties.id, row.propertyId))
-    // The guest's message ids (no text), so Meta replaying one later doesn't bring the chat back.
+    // The chat's message ids (no text), so Meta replaying one later (a guest's message, or on
+    // Instagram an echo of the hotel's) doesn't bring the chat back.
     await tx.execute(sql`
-      insert into ${deletedChatMessages} (organization_id, property_id, provider_message_id)
-      select organization_id, property_id, provider_message_id from ${conversationMessages}
-      where conversation_id = ${row.id} and direction = 'in' and provider_message_id is not null
+      insert into ${deletedChatMessages} (organization_id, property_id, channel, provider_message_id)
+      select organization_id, property_id, channel, provider_message_id from ${conversationMessages}
+      where conversation_id = ${row.id} and direction <> 'system' and provider_message_id is not null
       on conflict do nothing`)
     await tx.delete(conversations).where(eq(conversations.id, row.id))
     await recordAudit(tx, access, {
@@ -45,7 +46,9 @@ export async function deleteConversation(
       reason: ask.reason,
       before: {
         channel: row.channel,
-        phone: maskPhone(row.guestPhone),
+        ...(row.guestPhone
+          ? { phone: maskPhone(row.guestPhone) }
+          : { instagram: maskHandle(row.instagramUsername) }),
         hotel: hotel?.name ?? null,
         messages: messages?.n ?? 0,
       },
@@ -53,6 +56,12 @@ export async function deleteConversation(
     })
   })
   return { deleted: true }
+}
+
+// "@to••••••" from "tolu.travels": enough to recognise in the log, not to find the guest.
+export function maskHandle(username: string | null): string | null {
+  if (!username) return null
+  return `@${username.slice(0, 2)}${'•'.repeat(Math.max(3, username.length - 2))}`
 }
 
 const BATCH = 500

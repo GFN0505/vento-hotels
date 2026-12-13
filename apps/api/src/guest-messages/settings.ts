@@ -2,7 +2,8 @@
 // subject and text, SMS text; the WhatsApp wording is Meta's approved template, shown read-only
 // with its status), the channels card (reply-to, review link; the SMS sender ID is set by the
 // Vento team, sender.ts, the hotel's WhatsApp
-// number with its token sealed), Check connection and Send me a test. Set up guest messages
+// number with its token sealed), Check connection and Send me a test. Brick 7's Instagram account
+// is saved and checked in instagram-settings.ts and read out here. Set up guest messages
 // (guest_messages.setup), a personal sign-in, behind guests_sales. Every change is audited, never
 // with the token in it. Another group's or another hotel's ids answer "not found".
 import { ORPCError } from '@orpc/server'
@@ -49,7 +50,7 @@ type Db = MessageDeps['db']
 type Reader = Pick<Db, 'select' | 'execute'>
 type SettingsRow = typeof guestMessageSettings.$inferSelect
 
-async function hotelOf(db: Reader, access: Access, propertyId: string) {
+export async function hotelOf(db: Reader, access: Access, propertyId: string) {
   const [row] = await db
     .select({
       id: properties.id,
@@ -67,7 +68,7 @@ async function hotelOf(db: Reader, access: Access, propertyId: string) {
   if (row.archivedAt) throw hotelArchived()
   return row
 }
-type Hotel = Awaited<ReturnType<typeof hotelOf>>
+export type Hotel = Awaited<ReturnType<typeof hotelOf>>
 
 async function templatesOf(db: Reader, access: Access, propertyId: string) {
   const rows = await db
@@ -107,7 +108,7 @@ function missingOf(
   return missing
 }
 
-async function readSettings(
+export async function readSettings(
   deps: MessageDeps,
   db: Reader,
   access: Access,
@@ -150,6 +151,15 @@ async function readSettings(
           language: settings?.whatsappFollowUpLanguage ?? FOLLOW_UP_TEMPLATE.language,
           status: settings?.whatsappFollowUpStatus ?? 'not_set_up',
         },
+      },
+      instagram: {
+        status: settings?.instagramStatus ?? 'not_set_up',
+        demo: settings?.instagramDemo ?? false,
+        accountId: settings?.instagramAccountId ?? null,
+        tokenHint: settings?.instagramTokenLast4 ? `••••${settings.instagramTokenLast4}` : null,
+        username: settings?.instagramUsername ?? null,
+        checkedAt: settings?.instagramCheckedAt?.toISOString() ?? null,
+        problem: settings?.instagramProblem ?? null,
       },
     },
     missing: missingOf(deps, settings, templates),
@@ -257,7 +267,7 @@ const channelFacts = (row: SettingsRow | null) => ({
   whatsappFollowUpLanguage: row?.whatsappFollowUpLanguage ?? FOLLOW_UP_TEMPLATE.language,
 })
 
-async function lockSettings(tx: Tx, access: Access, propertyId: string) {
+export async function lockSettings(tx: Tx, access: Access, propertyId: string) {
   await tx
     .insert(guestMessageSettings)
     .values({ organizationId: access.organizationId, propertyId })

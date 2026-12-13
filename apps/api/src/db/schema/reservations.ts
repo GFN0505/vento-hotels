@@ -51,6 +51,8 @@ export const reservationSourceEnum = pgEnum('reservation_source', [
   'phone',
   'email',
   'whatsapp',
+  // Stage 4 brick 7: booked from an Instagram chat.
+  'instagram',
   'booking_engine',
   'ota',
   'corporate',

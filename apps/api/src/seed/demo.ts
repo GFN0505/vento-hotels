@@ -42,6 +42,7 @@ import { type PendingFile, seedFrontDesk, writeIdPhotos } from './front-desk.ts'
 import { seedGroups } from './groups.ts'
 import { seedGuestMessages } from './guest-messages.ts'
 import { seedHousekeeping } from './housekeeping.ts'
+import { seedInstagramInbox } from './instagram-inbox.ts'
 import { seedKitchen } from './kitchen.ts'
 import { seedLogo } from './logo.ts'
 import { seedLostAndFound } from './lost-and-found.ts'
@@ -753,6 +754,18 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         userName: chiamaka.name,
       },
     })
+    // Instagram DMs in the same inbox: @tolu.travels unread, @ngozi.eats handled by Chiamaka
+    // (stage-4-instagram-inbox.md).
+    const onInstagram = await seedInstagramInbox(tx, {
+      organizationId,
+      vi: hotelIds.vi,
+      chiamaka: {
+        organizationId,
+        userId: chiamaka.userId,
+        memberId: chiamaka.memberId,
+        userName: chiamaka.name,
+      },
+    })
 
     return {
       status: 'seeded' as const,
@@ -787,6 +800,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onChannels,
         ...onOta,
         ...onInbox,
+        ...onInstagram,
       ],
       businessDate,
       files,

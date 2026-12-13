@@ -1,8 +1,10 @@
 // New reservation from a chat (spec: "New reservation from a chat"): the booking goes through the
-// booking service as any desk booking, with source WhatsApp and the conversation's id. In the same
+// booking service as any desk booking, with the chat's channel as its source (WhatsApp, or Instagram
+// from brick 7) and the conversation's id. In the same
 // transaction the chat gets a system line "Booked VI-2612-0041" linking to it, and a chat with no
 // profile is linked to the booking's guest (a new guest made in the sheet included).
 import { ORPCError } from '@orpc/server'
+import { CONVERSATION_CHANNEL_LABELS } from '@vento/shared'
 import { eq } from 'drizzle-orm'
 import { conversationMessages, conversations } from '../db/schema/inbox.ts'
 import type { Tx } from '../reservations/context.ts'
@@ -24,13 +26,14 @@ export async function linkBookingToChat(
   if (!access.features.includes('booking_engine')) throw chatNotFound()
   // Booking from a chat is answering it: the reservation permission alone isn't enough.
   requirePermission(access, 'inbox.answer', ANSWER_ONLY)
-  if (booking.source !== 'whatsapp') {
+  const row = await conversationOf(tx, access, booking.conversationId, { lock: true })
+  if (booking.source !== row.channel) {
+    const label = CONVERSATION_CHANNEL_LABELS[row.channel]
     throw new ORPCError('BAD_REQUEST', {
-      message: 'A booking from a WhatsApp chat has the source WhatsApp.',
+      message: `A booking from ${label === 'Instagram' ? 'an' : 'a'} ${label} chat has the source ${label}.`,
       data: { field: 'source' },
     })
   }
-  const row = await conversationOf(tx, access, booking.conversationId, { lock: true })
   // A chat at another hotel isn't this booking's.
   if (row.propertyId !== booking.propertyId) throw chatNotFound()
   if (!row.guestId) {

@@ -2,6 +2,7 @@
 // WhatsApp webhook: found by Meta's id only (it is globally unique and the payload is signed), and a
 // status only moves forward (sent → delivered → read, or sent → failed). A status that arrives
 // before the sender records Meta's id waits in brick 3's early statuses and is applied then.
+// WhatsApp's only: Instagram's read receipts are applied by inbox/instagram.ts.
 import { and, eq, inArray } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
 import { guestMessageEarlyStatuses } from '../db/schema/guest-messages.ts'
@@ -36,6 +37,7 @@ export async function moveChatStatus(
     })
     .where(
       and(
+        eq(conversationMessages.channel, 'whatsapp'),
         eq(conversationMessages.providerMessageId, providerMessageId),
         eq(conversationMessages.direction, 'out'),
         inArray(conversationMessages.status, FROM[update.status]),
@@ -49,7 +51,12 @@ export async function chatMessageKnown(db: Writer, providerMessageId: string): P
   const [row] = await db
     .select({ id: conversationMessages.id })
     .from(conversationMessages)
-    .where(eq(conversationMessages.providerMessageId, providerMessageId))
+    .where(
+      and(
+        eq(conversationMessages.channel, 'whatsapp'),
+        eq(conversationMessages.providerMessageId, providerMessageId),
+      ),
+    )
     .limit(1)
   return Boolean(row)
 }

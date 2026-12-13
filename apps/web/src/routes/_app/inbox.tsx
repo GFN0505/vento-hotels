@@ -1,6 +1,7 @@
-// Guest inbox (spec: docs/specs/stage-4-whatsapp-inbox.md): every WhatsApp chat with the hotel,
-// behind the booking_engine switch (decision 0021). The filter, search, page and open chat live in
-// the URL (?filter=unread&q=4567&chat=…), so Back on a phone closes the chat.
+// Guest inbox (specs: stage-4-whatsapp-inbox.md, stage-4-instagram-inbox.md): every WhatsApp and
+// Instagram chat with the hotel, behind the booking_engine switch (decision 0021). The filter,
+// channel, search, page and open chat live in the URL (?filter=unread&channel=instagram&q=4567&
+// chat=…), so Back on a phone closes the chat.
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useCallback } from 'react'
 import { FeatureGate } from '@/components/feature-gate'
@@ -17,6 +18,9 @@ function readSearch(search: Record<string, unknown>): InboxSearch {
   const page = Number(search.page)
   return {
     ...(isFilter(search.filter) ? { filter: search.filter } : {}),
+    ...(search.channel === 'whatsapp' || search.channel === 'instagram'
+      ? { channel: search.channel }
+      : {}),
     ...(typeof search.q === 'string' && search.q.trim() ? { q: search.q.slice(0, 60) } : {}),
     ...(Number.isInteger(page) && page > 1 ? { page } : {}),
     ...(typeof search.chat === 'string' && /^[0-9a-f-]{36}$/i.test(search.chat)

@@ -6,6 +6,7 @@ import type { Auth } from './auth/auth.ts'
 import type { Database } from './db/client.ts'
 import { ChannexProvider } from './integrations/channels/channex/client.ts'
 import { DemoChannelsProvider } from './integrations/channels/mock/provider.ts'
+import { MemoryInstagramProvider } from './providers/instagram.ts'
 import { NoSmsProvider } from './providers/sms.ts'
 import { MemoryWhatsAppProvider } from './providers/whatsapp.ts'
 import { RateLimiter } from './rate-limit.ts'
@@ -34,6 +35,8 @@ const deps = (checkHealth: HealthCheck) => ({
     sms: new NoSmsProvider(),
     whatsapp: new MemoryWhatsAppProvider(),
     demoWhatsApp: new MemoryWhatsAppProvider(),
+    instagram: new MemoryInstagramProvider(),
+    demoInstagram: new MemoryInstagramProvider(),
     demoAllowed: false,
     emailFromAddress: 'bookings@mail.vento.test',
     publicBaseUrl: 'http://localhost:5180',

@@ -1,7 +1,8 @@
 // The inbox list (spec: flow 2 and "Unread"): one hotel's chats, or (no hotel) every chat at the
 // hotels the person may answer, each with its hotel's name; newest first, server-paginated. Filters
-// All, Unread, Mine and Unassigned; search by name or the last digits of the number. The counts
-// beside the filters and the nav badge are counted in the same scope.
+// All, Unread, Mine and Unassigned, and (brick 7) a channel; search by name, Instagram @username or
+// the last digits of the number. The counts beside the filters are counted in the same scope and
+// channel; the nav badge counts both channels.
 import {
   type InboxList,
   type InboxListInput,
@@ -45,9 +46,11 @@ function searchOf(search: string | undefined): SQL | undefined {
   if (digits.length >= 3 && digits.length === words.replace(/[\s+()-]/g, '').length) {
     return sql`${conversations.guestPhone} like ${`%${digits}`}`
   }
-  const like = `%${words.replace(/[%_\\]/g, '\\$&')}%`
+  const like = `%${words.replace(/^@/, '').replace(/[%_\\]/g, '\\$&')}%`
   return or(
     ilike(conversations.whatsappName, like),
+    ilike(conversations.instagramName, like),
+    ilike(conversations.instagramUsername, like),
     sql`(${guests.firstName} || ' ' || ${guests.lastName}) ilike ${like}`,
   )
 }
@@ -57,7 +60,8 @@ async function hotelsOf(db: Reader, access: Access, propertyId: string | undefin
     .select({
       id: properties.id,
       name: properties.name,
-      status: guestMessageSettings.whatsappStatus,
+      whatsapp: guestMessageSettings.whatsappStatus,
+      instagram: guestMessageSettings.instagramStatus,
     })
     .from(properties)
     .leftJoin(guestMessageSettings, eq(guestMessageSettings.propertyId, properties.id))
@@ -69,7 +73,11 @@ async function hotelsOf(db: Reader, access: Access, propertyId: string | undefin
       ),
     )
     .orderBy(asc(properties.name))
-  return rows.map((row) => ({ id: row.id, name: row.name, connected: row.status === 'connected' }))
+  return rows.map((row) => {
+    const whatsapp = row.whatsapp === 'connected'
+    const instagram = row.instagram === 'connected'
+    return { id: row.id, name: row.name, connected: whatsapp || instagram, whatsapp, instagram }
+  })
 }
 
 export async function listConversations(
@@ -80,7 +88,10 @@ export async function listConversations(
   requireInbox(access)
   const ask = inboxListInputSchema.parse(input)
   if (ask.propertyId) await requireListableHotel(deps.db, access, ask.propertyId)
-  const scope = scopeOf(access, ask.propertyId)
+  const scope = and(
+    scopeOf(access, ask.propertyId),
+    ask.channel ? eq(conversations.channel, ask.channel) : undefined,
+  ) as SQL
   const filter =
     ask.filter === 'unread'
       ? gt(conversations.unread, 0)
@@ -95,8 +106,11 @@ export async function listConversations(
       id: conversations.id,
       propertyId: conversations.propertyId,
       hotelName: properties.name,
+      channel: conversations.channel,
       guestPhone: conversations.guestPhone,
       whatsappName: conversations.whatsappName,
+      instagramName: conversations.instagramName,
+      instagramUsername: conversations.instagramUsername,
       guestId: conversations.guestId,
       firstName: guests.firstName,
       lastName: guests.lastName,
@@ -148,8 +162,10 @@ export async function listConversations(
       id: row.id,
       propertyId: row.propertyId,
       hotelName: row.hotelName,
+      channel: row.channel,
       guestName: guestDisplayName(row),
-      maskedPhone: maskPhone(row.guestPhone),
+      maskedPhone: row.guestPhone ? maskPhone(row.guestPhone) : null,
+      instagramUsername: row.instagramUsername,
       linked: row.guestId !== null,
       unread: row.unread,
       handler:

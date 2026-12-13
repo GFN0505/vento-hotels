@@ -1,6 +1,7 @@
-// The guest inbox's state in the URL: filter, search, page and the open chat.
+// The guest inbox's state in the URL: filter, channel, search, page and the open chat.
 export type InboxSearch = {
   filter?: 'unread' | 'mine' | 'unassigned' | undefined
+  channel?: 'whatsapp' | 'instagram' | undefined
   q?: string | undefined
   page?: number | undefined
   chat?: string | undefined

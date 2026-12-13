@@ -4,7 +4,7 @@
 - **Who:** Ada Okafor, a guest in Lagos booking Kora Victoria Island for an anniversary. Staff: Tunde Bello (GM, sets up the site), Chiamaka Eze (front desk, morning).
 - **Goal:** for Ada, book two nights in under a minute from the hotel's Instagram link, paying at the hotel. For the hotel, a booking that can't break the inventory or a rate's restrictions and that the desk sees at once.
 - **Device:** Ada's Android phone on mobile data (Chrome). Tunde and Chiamaka use the front desk PC.
-- **Stage:** 4, brick 1 (pay at the hotel) and brick 2 (a deposit paid on the site, steps 6–8). Brick 3 adds the confirmation message by WhatsApp or SMS and email (step 3). Brick 6 adds the Guest inbox: Ada asks on WhatsApp first and Chiamaka books from the chat (steps 9–12).
+- **Stage:** 4, brick 1 (pay at the hotel) and brick 2 (a deposit paid on the site, steps 6–8). Brick 3 adds the confirmation message by WhatsApp or SMS and email (step 3). Brick 6 adds the Guest inbox: Ada asks on WhatsApp first and Chiamaka books from the chat (steps 9–12). Brick 7 adds Instagram DMs to the same inbox (steps 13–14).
 - **Screens:** 9 (booking engine: `BookingDesktop`, `BookingRooms`, `BookingCheckout`, `BookingDone`), Rates & channels › Booking site (pattern), the manage page, tape chart, notifications.
 - **Demo seed:** both Victoria Island (`/book/kora-victoria-island`) and Ikeja (`/book/kora-ikeja`) are on, with photos and texts; Best available and Bed & breakfast are on the site; Ada Okafor's booking from the site is already there, and the seed prints her manage link. Since brick 2 Victoria Island's site asks a 30% deposit (Demo Paystack, local only; Ikeja stays pay at the hotel): Ngozi Eze's site booking is paid, and Bayo Adeyemi's unpaid one was released after 30 minutes. Steps 1–5 read as on a site that takes no payment (Ikeja's, or Victoria Island's set back to **At the hotel**).
 
@@ -51,7 +51,7 @@
 
 9. **Ada asks on WhatsApp first (brick 6).**
    - *Does:* from her other phone, writes to Kora Victoria Island's WhatsApp number: "Hi, do you have a room for 20–22 Dec? Two of us, a Deluxe if possible."
-   - *Sees (Chiamaka, front desk PC):* **Guest inbox 1** in the menu. In Guest inbox, Ada's chat is first: bold with a dot, "Unassigned", "2 min". She opens it; above the messages, "+234 809 551 0423 · New guest" (the number matches no profile), and the badge clears for everyone.
+   - *Sees (Chiamaka, front desk PC):* **Guest inbox 2** in the menu (Ada's chat and an Instagram DM, step 13). In Guest inbox, Ada's chat is first: bold with a dot, a **WhatsApp** label, "Unassigned", "2 min". She opens it; above the messages, "+234 809 551 0423 · New guest" (the number matches no profile), and the badge drops to 1 for everyone.
    - *Behind the scenes:* Meta calls brick 3's signed WhatsApp webhook; the message is stored once (hotel × Meta's id), in a conversation for that hotel and number. The list reads again every 15 seconds; there are no sockets.
 
 10. **Chiamaka answers.**
@@ -68,6 +68,17 @@
    - *Sees:* Ada hasn't written again. Instead of the reply box: "Over 24 hours since Ada's last message. WhatsApp only allows an approved template now." and **Send follow-up template** (the hotel's approved `vento_follow_up`, with her first name and the hotel's name). When Ada answers, the reply box is back. At the end of her shift Chiamaka clicks **Hand back** (or **Assign** to Tunde).
    - *Behind the scenes:* `conversation.handed_back` / `conversation.assigned`. Chats are kept 12 months after their last message; **Delete chat** (GM, on Ada's request, with a reason) removes it at once and leaves only the audit event.
 
+13. **Tolu asks on Instagram (brick 7).**
+   - *Does (Tunde, once):* on **Guest messages › Channels › Instagram**, pastes the hotel's Instagram professional account id and an access token from Meta, **Save Instagram**; the block shows "Connected · @korahotels_vi". (In the demo, Victoria Island is on Demo Instagram already.)
+   - *Does (guest):* @tolu.travels sends Kora Victoria Island's Instagram a DM: "How much is a Deluxe this weekend? Friday to Sunday, two of us."
+   - *Sees (Chiamaka):* the chat in the same list, bold with a dot and an **Instagram** label, "Tolu Adeyemi", "@tolu.travels" where a WhatsApp chat shows the number. **Channel: Instagram** narrows the list to Instagram chats.
+   - *Behind the scenes:* Meta calls the signed Instagram webhook (same app secret and verify token as WhatsApp); the hotel is found by its Instagram account id only; the DM is stored once (hotel × channel × Meta's id), in a conversation for the hotel and Tolu's Instagram-scoped id; her name and @username come from Meta's profile call once ("Instagram guest" if it fails). Instagram gives no number, so the chat isn't linked to a profile until a booking is made from it.
+
+14. **Chiamaka answers and books from the DM.**
+   - *Does:* **Take over**, **Quick replies › Rooms and prices**, edits and **Send**; Tolu answers "Book it"; **New reservation** opens the sheet with Tolu's name and source **Instagram**; Chiamaka asks Tolu for her number in the chat, types it in and books.
+   - *Sees:* her reply with Sent, then Read (Instagram reports read, not delivered); "Booked VI-2612-00xx" in the chat. Two days later the reply box says "Over 24 hours · Instagram allows a reply from a person for 7 days"; after 7 days it's replaced by "Instagram doesn't allow replies 7 days after the guest's last message. Ask them to message again." (Instagram has no template.)
+   - *Behind the scenes:* replies up to 1,000 characters, sent through the hotel's account with the composer's key; after 24 hours with Meta's `HUMAN_AGENT` tag, all checked on the server. A reply someone sends from the Instagram app on their phone shows in the chat as **Sent from Instagram**; a message Tolu unsends loses its text ("Unsent a message").
+
 ## Edge cases
 - Site switched off, the group's booking engine switched off, or an unknown link: "This hotel isn't taking online bookings right now." and nothing else about the hotel. A manage link still works.
 - Dates before the business date, more than 30 nights, or more than a year ahead: the dates step says which.
@@ -75,7 +86,7 @@
 - Paystack not answering at Confirm: "Paystack isn't answering. Try again in a minute."; the booking stays held and the same tap (same key) returns its link.
 - A paid guest cancels online while it's free: the booking is cancelled, the money stays as credit and the bell lists "Refund ₦78,000 to Ngozi Eze · cancelled online"; the desk refunds through the refund path and its limits.
 - Paystack disconnected later, or test mode on a live hotel: the site goes back to pay at the hotel and hides non-refundable plans.
-- Guest inbox offline: the chats that loaded stay on screen and the reply box says "You're offline. Reconnect to send." (nothing is queued). A reply Meta refuses shows Failed with the reason and **Try again**. A photo or voice note reads "Sent a photo · open WhatsApp to see it".
+- Guest inbox offline: the chats that loaded stay on screen and the reply box says "You're offline. Reconnect to send." (nothing is queued). A reply Meta refuses shows Failed with the reason and **Try again**. A photo or voice note reads "Sent a photo · open WhatsApp to see it" (on Instagram, "… open Instagram to see it"; a story reply keeps the words after "Replied to your story:"). Instagram not connected: the Channels card says what's missing; the inbox's empty state names both channels. A DM to a guest who blocked the account: Failed with Meta's reason.
 
 ## Becomes tests
 - `apps/api/src/booking-site/booking-site.test.ts`: settings and permissions (scoped to the hotel), corporate-only plans, rooms and restrictions, confirm, idempotency, the honeypot, no overbooking, the site and the desk racing for the last room, manage and cancel, rate limits.
@@ -83,3 +94,4 @@
 - `apps/api/src/guest-messages/guest-messages.test.ts` and `apps/web/e2e/guest-messages.spec.ts`: the confirmation after a site booking (step 3), on desktop and phone.
 - `apps/api/src/booking-site/site-payments.test.ts`: steps 6–8 (amounts, fee, verified-only recording, one payment from the webhook, the check and the job together, the release, late payment and online cancel as credit, Try again, Paystack down, Ikeja scoping and another group). `apps/web/e2e/site-payments.spec.ts`: steps 6–8 on desktop and phone with Demo Paystack.
 - `apps/api/src/inbox/inbox.test.ts`: steps 9–12 (ingest and replay, profile link, the 24-hour window, the follow-up template, idempotent send, statuses, unread, take over, hand back, assign, quick replies, booking from the chat, Delete chat, retention, the switch, another group and Ikeja). `apps/web/e2e/inbox.spec.ts`: steps 9–11 on desktop and the follow-up template on a phone; `accessibility.spec.ts` covers the Guest inbox, light and dark.
+- `apps/api/src/inbox/instagram.test.ts`: steps 13–14 (the signed Instagram webhook: new, replay, unknown account, a photo, a story reply, a reaction, echoes, unsend, read; the profile and its fallback; replies inside 24 hours, tagged to 7 days and refused after; the channel filter; source Instagram; Delete chat's tombstone; the connection, one hotel per account, a refused token; Demo Instagram; another group and Ikeja). `apps/web/e2e/inbox.spec.ts`: an Instagram demo DM arrives and is answered (desktop).

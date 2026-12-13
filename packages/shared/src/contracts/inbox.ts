@@ -1,7 +1,8 @@
-// Guest inbox (Stage 4 brick 6, spec: docs/specs/stage-4-whatsapp-inbox.md): WhatsApp chats per
+// Guest inbox (Stage 4 bricks 6 and 7): WhatsApp and Instagram chats per
 // hotel, answered by people with Answer guest chats (inbox.answer); quick replies and Delete chat
 // with Set up guest messages. Behind the booking_engine switch. Inbound messages and delivery
-// statuses arrive through brick 3's signed WhatsApp webhook, outside /rpc.
+// statuses arrive through brick 3's signed WhatsApp webhook and brick 7's Instagram one, outside
+// /rpc.
 import { oc } from '@orpc/contract'
 import { z } from 'zod'
 import {
@@ -11,6 +12,7 @@ import {
   conversationSchema,
   deleteChatSchema,
   deleteQuickReplySchema,
+  demoMessageSchema,
   inboxHotelsInputSchema,
   inboxListInputSchema,
   inboxListSchema,
@@ -42,8 +44,6 @@ export const inboxContract = {
     saveQuickReply: oc.input(saveQuickReplySchema).output(quickRepliesSchema),
     deleteQuickReply: oc.input(deleteQuickReplySchema).output(quickRepliesSchema),
     // Local and test servers only: a guest message through the same ingest as Meta's webhook.
-    demoMessage: oc
-      .input(z.object({ propertyId: z.uuidv7() }))
-      .output(z.object({ conversationId: z.uuidv7() })),
+    demoMessage: oc.input(demoMessageSchema).output(z.object({ conversationId: z.uuidv7() })),
   },
 }
