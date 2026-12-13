@@ -37,6 +37,7 @@ const bar: RatePlanView = {
   datedFromBusinessDate: 0,
   canDelete: false,
   linkedAccounts: [],
+  linkedAgents: [],
 }
 
 describe('plan form', () => {

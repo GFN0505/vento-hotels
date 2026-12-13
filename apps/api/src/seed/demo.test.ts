@@ -331,6 +331,8 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       ['NRF', 'derived', 'anyone'],
       ['ACME', 'own', 'corporate_only'],
       ['ACME-BB', 'own', 'corporate_only'],
+      // Stage 4 brick 10: the travel agents' plan, linked to Skyline Travel & Tours.
+      ['AGNET', 'own', 'corporate_only'],
     ])
     expect(plans.data.items[1]).toMatchObject({
       adjustment: { kind: 'amount', value: '18000.00' },

@@ -1,7 +1,8 @@
-// Guests & sales' two pages (Stage 4 brick 9): Guests (profiles) and Messages, each shown to the
-// people who can open it.
+// Guests & sales' pages: Guests (profiles, brick 9), Travel agents (brick 10) and Messages, each
+// shown to the people who can open it.
 import { Link } from '@tanstack/react-router'
 import { GUEST_READERS } from '@vento/shared'
+import { CORPORATE_READ } from '@/components/corporate/permissions'
 import { useMessageTabs } from '@/components/guest-messages/messages-hotel'
 import { cn } from '@/lib/cn'
 import { useMe } from '@/lib/me'
@@ -11,6 +12,12 @@ export function useGuestsTabs() {
   const messages = useMessageTabs()
   const tabs = [
     { to: '/guests', label: 'Guests', shown: GUEST_READERS.some((p) => me.can(p)), exact: true },
+    {
+      to: '/guests/agents',
+      label: 'Travel agents',
+      shown: CORPORATE_READ.some((p) => me.can(p)),
+      exact: false,
+    },
     {
       to: messages[0]?.to ?? '/guests/messages',
       label: 'Messages',

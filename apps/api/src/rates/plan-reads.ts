@@ -9,6 +9,7 @@ import { auditEvents } from '../db/schema/governance.ts'
 import { rateDates, ratePlanRoomTypes, ratePlans } from '../db/schema/rates.ts'
 import { stays } from '../db/schema/reservations.ts'
 import { rooms, roomTypes } from '../db/schema/rooms.ts'
+import { travelAgentPlans, travelAgents } from '../db/schema/travel-agents.ts'
 import { type Access, can, scopeToProperties } from '../tenancy/access.ts'
 import {
   isLive,
@@ -56,7 +57,7 @@ export async function findPlan(db: Reader, access: Access, id: string): Promise<
   return row
 }
 
-// Views for plans of one hotel, in the order given, in four queries whatever the count.
+// Views for plans of one hotel, in the order given, in a fixed number of queries whatever the count.
 export async function planViews(
   db: Reader,
   property: RatesProperty,
@@ -65,7 +66,7 @@ export async function planViews(
   if (rows.length === 0) return []
   const ids = rows.map((row) => row.id)
   const parentIds = rows.flatMap((row) => (row.parentId ? [row.parentId] : []))
-  const [types, parents, children, dated, used, linked] = await Promise.all([
+  const [types, parents, children, dated, used, linked, agents] = await Promise.all([
     db
       .select({
         ratePlanId: ratePlanRoomTypes.ratePlanId,
@@ -111,6 +112,17 @@ export async function planViews(
         and(inArray(corporateAccountPlans.ratePlanId, ids), isNull(corporateAccounts.archivedAt)),
       )
       .orderBy(asc(corporateAccounts.name)),
+    // Stage 4 brick 10: the active travel agents they're linked to.
+    db
+      .select({
+        ratePlanId: travelAgentPlans.ratePlanId,
+        id: travelAgents.id,
+        name: travelAgents.name,
+      })
+      .from(travelAgentPlans)
+      .innerJoin(travelAgents, eq(travelAgents.id, travelAgentPlans.agentId))
+      .where(and(inArray(travelAgentPlans.ratePlanId, ids), isNull(travelAgents.archivedAt)))
+      .orderBy(asc(travelAgents.name)),
   ])
   const parentBy = new Map(parents.map((p) => [p.id, p]))
   const datedBy = new Map(dated.map((d) => [d.ratePlanId, d.value]))
@@ -139,6 +151,9 @@ export async function planViews(
       datedFromBusinessDate: datedBy.get(row.id) ?? 0,
       canDelete: row.archivedAt !== null && mine.length === 0 && !used.has(row.id),
       linkedAccounts: linked.filter((l) => l.ratePlanId === row.id).map((l) => l.name),
+      linkedAgents: agents
+        .filter((a) => a.ratePlanId === row.id)
+        .map((a) => ({ id: a.id, name: a.name })),
     }
   })
 }

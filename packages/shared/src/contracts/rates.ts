@@ -113,6 +113,8 @@ export const ratePlanViewSchema = z.object({
   canDelete: z.boolean(),
   // Corporate-only plans: the active corporate accounts it is linked to, by name (brick 12).
   linkedAccounts: z.array(z.string()),
+  // Stage 4 brick 10: the active travel agents it is linked to.
+  linkedAgents: z.array(z.object({ id: idSchema, name: z.string() })),
 })
 export type RatePlanView = z.infer<typeof ratePlanViewSchema>
 

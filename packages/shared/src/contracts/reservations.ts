@@ -26,6 +26,7 @@ import {
   reservationStatusSchema,
 } from '../reservations.ts'
 import { taxKindSchema } from '../taxes.ts'
+import { agentReferenceSchema } from '../travel-agents.ts'
 
 // `data.code` on errors from these procedures, so the web app can react. The message is always fit
 // to show.
@@ -49,6 +50,11 @@ export const RESERVATION_ERROR_CODES = [
   'PLAN_NOT_LINKED',
   'ACCOUNT_NOT_FOUND',
   'ACCOUNT_ARCHIVED',
+  // Stage 4 brick 10: booking for a travel agent.
+  'AGENT_NOT_FOUND',
+  'AGENT_ARCHIVED',
+  'AGENT_AND_ACCOUNT',
+  'AGENT_REFERENCE_TAKEN', // data: { reservationId, number }
   'TAXES_NOT_SET_UP',
   'PAST_DATE',
   'TOO_FAR_AHEAD',
@@ -90,12 +96,22 @@ const departureIssue = { message: 'Departure must be after arrival', path: ['dep
 
 // --- Availability -----------------------------------------------------------------------------------
 
-// Booking for a corporate account (brick 12): its corporate-only plans join the list, first.
-const corporate = { corporateAccountId: idSchema.optional() }
+// Booking for a corporate account (brick 12) or a travel agent (Stage 4 brick 10): its linked
+// plans join the list, first. One or the other, never both.
+const corporate = { corporateAccountId: idSchema.optional(), travelAgentId: idSchema.optional() }
+const oneHolder = (input: {
+  corporateAccountId?: string | undefined
+  travelAgentId?: string | undefined
+}) => !(input.corporateAccountId && input.travelAgentId)
+const oneHolderIssue = {
+  message: 'Pick a travel agent or a corporate account, not both',
+  path: ['travelAgentId'],
+}
 
 export const availabilityInputSchema = z
   .object({ ...hotel, ...stayDates, ...party, ...corporate })
   .refine(afterArrival, departureIssue)
+  .refine(oneHolder, oneHolderIssue)
 export type AvailabilityInput = z.infer<typeof availabilityInputSchema>
 
 export const stayTermsSchema = z.object({
@@ -200,6 +216,7 @@ export const quoteInputSchema = z
     ...corporate,
   })
   .refine(afterArrival, departureIssue)
+  .refine(oneHolder, oneHolderIssue)
 export type StayQuoteInput = z.input<typeof quoteInputSchema>
 
 export const summedLineSchema = z.object({
@@ -285,53 +302,61 @@ export const guestChoiceSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('new'), fields: guestFieldsSchema }),
 ])
 
-export const createReservationSchema = z.object({
-  // Made when the sheet opened: pressing twice, or a retry after a timeout, returns the same booking.
-  idempotencyKey: z.uuidv7(),
-  ...hotel,
-  guest: guestChoiceSchema,
-  source: deskSourceSchema,
-  notes: z.string().trim().max(NOTES_MAX, 'Use 500 characters or fewer').optional(),
-  // Booked from a guest inbox chat (Stage 4 brick 6): source WhatsApp; the chat gets a "Booked"
-  // line and, if it had no profile, the booking's guest.
-  conversationId: idSchema.optional(),
-  // The corporate account the booking is for (brick 12): its plans, guarantee Company when it has
-  // credit, and each stay's routing from its Pays for.
-  ...corporate,
-  stays: z
-    .array(
-      z
-        .object({
-          roomTypeId: idSchema,
-          ratePlanId: idSchema,
-          ...stayDates,
-          ...party,
-          quoteHash: z.string().min(1),
-          discount: discountInputSchema.optional(),
-          restrictionReason: z
-            .string()
-            .trim()
-            .min(3, 'Say why, in a few words')
-            .max(300)
-            .optional(),
-          // An approval for a discount over the member's limit (spec: stage-1-approvals.md).
-          approvalId: idSchema.optional(),
-          // Booked from a tape chart cell: the room, assigned in the booking's transaction.
-          roomId: idSchema.optional(),
-        })
-        .refine(afterArrival, departureIssue),
-    )
-    .min(1)
-    .max(MAX_STAYS)
-    // An approval covers one stay (spec: stage-1-approvals.md).
-    .refine(
-      (list) => {
-        const ids = list.flatMap((stay) => (stay.approvalId ? [stay.approvalId] : []))
-        return new Set(ids).size === ids.length
-      },
-      { message: 'An approval covers one stay. Ask for each stay.' },
-    ),
-})
+export const createReservationSchema = z
+  .object({
+    // Made when the sheet opened: pressing twice, or a retry after a timeout, returns the same booking.
+    idempotencyKey: z.uuidv7(),
+    ...hotel,
+    guest: guestChoiceSchema,
+    source: deskSourceSchema,
+    notes: z.string().trim().max(NOTES_MAX, 'Use 500 characters or fewer').optional(),
+    // Booked from a guest inbox chat (Stage 4 brick 6): source WhatsApp; the chat gets a "Booked"
+    // line and, if it had no profile, the booking's guest.
+    conversationId: idSchema.optional(),
+    // The corporate account the booking is for (brick 12): its plans, guarantee Company when it has
+    // credit, and each stay's routing from its Pays for. Or the travel agent it is for (Stage 4
+    // brick 10): source Travel agent, its linked plans, its reference and commission % kept on it.
+    ...corporate,
+    agentReference: agentReferenceSchema.optional(),
+    stays: z
+      .array(
+        z
+          .object({
+            roomTypeId: idSchema,
+            ratePlanId: idSchema,
+            ...stayDates,
+            ...party,
+            quoteHash: z.string().min(1),
+            discount: discountInputSchema.optional(),
+            restrictionReason: z
+              .string()
+              .trim()
+              .min(3, 'Say why, in a few words')
+              .max(300)
+              .optional(),
+            // An approval for a discount over the member's limit (spec: stage-1-approvals.md).
+            approvalId: idSchema.optional(),
+            // Booked from a tape chart cell: the room, assigned in the booking's transaction.
+            roomId: idSchema.optional(),
+          })
+          .refine(afterArrival, departureIssue),
+      )
+      .min(1)
+      .max(MAX_STAYS)
+      // An approval covers one stay (spec: stage-1-approvals.md).
+      .refine(
+        (list) => {
+          const ids = list.flatMap((stay) => (stay.approvalId ? [stay.approvalId] : []))
+          return new Set(ids).size === ids.length
+        },
+        { message: 'An approval covers one stay. Ask for each stay.' },
+      ),
+  })
+  .refine(oneHolder, oneHolderIssue)
+  .refine((input) => !input.agentReference || input.travelAgentId, {
+    message: 'Pick the travel agent this reference is from',
+    path: ['agentReference'],
+  })
 export type CreateReservationInput = z.input<typeof createReservationSchema>
 
 export const createdReservationSchema = z.object({ id: idSchema, number: z.string() })
@@ -429,6 +454,16 @@ export const reservationDetailSchema = z.object({
   source: reservationSourceSchema,
   guarantee: z.enum(['none', 'deposit', 'company']),
   corporate: z.object({ id: idSchema, number: z.string(), name: z.string() }).nullable(),
+  // Stage 4 brick 10: the travel agent it was booked for, its reference and the commission % as
+  // it was at booking (for the record; not tracked).
+  travelAgent: z
+    .object({
+      id: idSchema,
+      name: z.string(),
+      reference: z.string().nullable(),
+      commissionPercent: z.string().nullable(),
+    })
+    .nullable(),
   notes: z.string().nullable(),
   quotedTotal: z.string(),
   // Payments less refunds over every folio of the booking, so the page says paid in full or part.

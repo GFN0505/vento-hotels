@@ -41,6 +41,7 @@ import { systemContract } from './system.ts'
 import { tapeChartContract } from './tape-chart.ts'
 import { teamContract } from './team.ts'
 import { tenancyContract } from './tenancy.ts'
+import { travelAgentsContract } from './travel-agents.ts'
 import { workOrdersContract } from './work-orders.ts'
 
 const foliosMarket = oc
@@ -72,6 +73,7 @@ export const contract = {
   ...matchingContract,
   corporate: corporateContract.corporate,
   cityLedger: corporateContract.cityLedger,
+  ...travelAgentsContract,
   documents: { ...frontDeskContract.documents, ...corporateContract.documents },
   ...paystackContract,
   ...nightAuditContract,
@@ -129,4 +131,5 @@ export * from './system.ts'
 export * from './tape-chart.ts'
 export * from './team.ts'
 export * from './tenancy.ts'
+export * from './travel-agents.ts'
 export * from './work-orders.ts'

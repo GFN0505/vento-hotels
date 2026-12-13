@@ -221,6 +221,9 @@ import * as logo from './tenancy/logo.ts'
 import * as hotels from './tenancy/properties.ts'
 import * as hotelArchive from './tenancy/property-archive.ts'
 import * as tenancy from './tenancy/service.ts'
+import * as agents from './travel-agents/agents.ts'
+import * as agentPlans from './travel-agents/plans.ts'
+import * as agentsRead from './travel-agents/read.ts'
 
 export type AppDeps = {
   checkHealth: HealthCheck
@@ -1556,6 +1559,32 @@ export const router = base.router({
     ),
     linkablePlans: inOrganization.corporate.linkablePlans.handler(({ context, input }) =>
       plans.linkablePlans(context.db, context.access, input),
+    ),
+  },
+  travelAgents: {
+    list: inOrganization.travelAgents.list.handler(({ context, input }) =>
+      agentsRead.listAgents(context.db, context.access, input),
+    ),
+    search: inOrganization.travelAgents.search.handler(({ context, input }) =>
+      agentsRead.searchAgents(context.db, context.access, input),
+    ),
+    get: inOrganization.travelAgents.get.handler(({ context, input }) =>
+      agentsRead.getAgent(context.db, context.access, input),
+    ),
+    bookings: inOrganization.travelAgents.bookings.handler(({ context, input }) =>
+      agentsRead.agentBookings(context.db, context.access, input),
+    ),
+    create: inOrganization.travelAgents.create.handler(({ context, input }) =>
+      agents.createAgent(context.db, context.access, input),
+    ),
+    update: inOrganization.travelAgents.update.handler(({ context, input }) =>
+      agents.updateAgent(context.db, context.access, input),
+    ),
+    archive: inOrganization.travelAgents.archive.handler(({ context, input }) =>
+      agents.archiveAgent(context.db, context.access, input),
+    ),
+    setPlanAgents: inOrganization.travelAgents.setPlanAgents.handler(({ context, input }) =>
+      agentPlans.setPlanAgents(context.db, context.access, input),
     ),
   },
   cityLedger: {

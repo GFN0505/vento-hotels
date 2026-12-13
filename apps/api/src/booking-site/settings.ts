@@ -367,7 +367,7 @@ export async function setPlanOnSite(
     if (!plan) throw notFound('that rate plan')
     if (ask.on && plan.bookableBy === 'corporate_only') {
       throw new ORPCError('BAD_REQUEST', {
-        message: `${plan.name} is for corporate accounts, so it never sells on the booking site.`,
+        message: `${plan.name} is for linked accounts and agents, so it never sells on the booking site.`,
       })
     }
     if (plan.onBookingSite !== ask.on) {

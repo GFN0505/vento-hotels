@@ -64,6 +64,7 @@ import { seedRoomChecks } from './room-checks.ts'
 import { seedRooms } from './rooms.ts'
 import { seedSitePayments } from './site-payments.ts'
 import { seedTapeChart } from './tape-chart.ts'
+import { seedTravelAgents } from './travel-agents.ts'
 import { seedVoids } from './voids.ts'
 import { seedWhatsAppInbox } from './whatsapp-inbox.ts'
 
@@ -779,6 +780,16 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       ifeoma: await accessFor(tx, booking, who('ifeoma')),
     })
 
+    // Travel agents: Skyline (10%, Agent net, two bookings) and Harmattan Holidays
+    // (stage-4-travel-agents.md).
+    const onAgents = await seedTravelAgents(tx, {
+      organizationId,
+      vi: hotelIds.vi,
+      businessDate,
+      tunde: await accessFor(tx, booking, who('tunde')),
+      chiamaka: await accessFor(tx, booking, who('chiamaka')),
+    })
+
     return {
       status: 'seeded' as const,
       organizationId,
@@ -816,6 +827,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onInbox,
         ...onInstagram,
         ...onProfiles,
+        ...onAgents,
       ],
       businessDate,
       files,

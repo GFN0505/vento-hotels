@@ -49,6 +49,13 @@ import { notifyInEvent } from '../notifications/notify.ts'
 import { lockHotelRatesShared } from '../rates/context.ts'
 import { quoteStay, requireStayDates } from '../rates/quote.ts'
 import { type Access, personOf, scopeToProperties } from '../tenancy/access.ts'
+import {
+  type AgentRow,
+  agentPlanIds,
+  requireReferenceFree,
+  shareActiveAgent,
+} from '../travel-agents/booking.ts'
+import { agentAndAccount } from '../travel-agents/errors.ts'
 import { cellRoomTaken, roomWrongType } from './assign/errors.ts'
 import { conflictError, lockRoomsForStay, requireFits, roomConflict } from './assign/room-check.ts'
 import { atChannelPrices } from './channel-prices.ts'
@@ -354,6 +361,27 @@ export async function bookInTx(
         }
       })()
     : null
+  // Stage 4 brick 10: the travel agent FOR SHARE at the same step (never with an account): archived
+  // meanwhile is refused, its linked plans here are read, and its reference must be free here.
+  if (input.travelAgentId && input.corporateAccountId) throw agentAndAccount()
+  const agent: { agent: AgentRow; planIds: ReadonlySet<string> } | null = input.travelAgentId
+    ? await (async () => {
+        const row = await shareActiveAgent(tx, access, input.travelAgentId as string)
+        return {
+          agent: row,
+          planIds: await agentPlanIds(tx, access.organizationId, row.id, hotel.id),
+        }
+      })()
+    : null
+  const agentReference = (agent && input.agentReference) || null
+  if (agent && agentReference) {
+    await requireReferenceFree(tx, scope, agent.agent.id, agentReference)
+  }
+  // Picking an agent makes a desk booking's source Travel agent; a walk-in or an import keeps its own.
+  const source =
+    agent && input.source !== 'walk_in' && input.source !== 'imported'
+      ? 'travel_agent'
+      : input.source
   // Guaranteed by the company: credit, and it pays for something. No deposit is asked then.
   const byCompany = corporate !== null && isBillable(corporate.account)
   const accountRouting = corporate ? routingFor(corporate.account.paysFor) : 'none'
@@ -387,7 +415,7 @@ export async function bookInTx(
   await lockApprovals(tx, access, approvalIds)
   for (const [index, stay] of input.stays.entries()) {
     const quote = await quoteStay(tx, access, { propertyId: hotel.id, ...stay })
-    requireBookablePlan(quote, corporate)
+    requireBookablePlan(quote, corporate, agent)
     const broken = quote.breaks[0]
     if (broken && !stay.restrictionReason && !channel) {
       throw restrictionReasonRequired(broken.kind, broken.date)
@@ -468,10 +496,14 @@ export async function bookInTx(
     ...scope,
     number,
     status: 'confirmed',
-    source: input.source,
+    source,
     guestId: guest.id,
     guarantee,
     corporateAccountId: corporate?.account.id ?? null,
+    travelAgentId: agent?.agent.id ?? null,
+    agentReference,
+    // A snapshot: a later change to the agent doesn't rewrite this booking.
+    agentCommissionPercent: agent?.agent.commissionPercent ?? null,
     depositDue,
     depositDueAt,
     quotedTotal,
@@ -677,7 +709,7 @@ export async function bookInTx(
     after: {
       number,
       status: 'confirmed',
-      source: input.source,
+      source,
       ...(input.conversationId ? { conversationId: input.conversationId } : {}),
       guarantee,
       corporateAccountId: corporate?.account.id ?? null,
@@ -688,6 +720,16 @@ export async function bookInTx(
               name: corporate.account.name,
             },
             routing,
+          }
+        : {}),
+      ...(agent
+        ? {
+            travelAgent: {
+              id: agent.agent.id,
+              name: agent.agent.name,
+              reference: agentReference,
+              commissionPercent: agent.agent.commissionPercent,
+            },
           }
         : {}),
       guestId: guest.id,
@@ -749,7 +791,7 @@ export async function bookInTx(
     await linkBookingToChat(tx, access, {
       conversationId: input.conversationId,
       propertyId: hotel.id,
-      source: input.source,
+      source,
       reservationId,
       number,
       guestId: guest.id,
@@ -796,6 +838,22 @@ export async function bookWith(
       const existing = await existingBooking(db, access, parsed.idempotencyKey)
       if (existing) return replay(existing, requestHash(parsed))
       throw keyUsedElsewhere()
+    }
+    // Two bookings with one agent's reference raced past the check: name the one that won.
+    if (
+      isUniqueViolation(error) &&
+      violatedConstraint(error) === 'reservations_agent_reference_unique' &&
+      parsed.travelAgentId &&
+      parsed.agentReference
+    ) {
+      // The same lookup as before booking, which skips cancelled and no-show bookings as the
+      // index does; it throws naming the booking that won.
+      await requireReferenceFree(
+        db,
+        { organizationId: access.organizationId, propertyId: parsed.propertyId },
+        parsed.travelAgentId,
+        parsed.agentReference,
+      )
     }
     // The room's exclusion constraint caught what its lock should have.
     const picked = parsed.stays.find((stay) => stay.roomId)

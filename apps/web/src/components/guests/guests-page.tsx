@@ -12,6 +12,7 @@ import {
 } from '@vento/shared'
 import { ChevronRight, CopyCheck, Search, SearchX, Users, WifiOff } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { CORPORATE_READ } from '@/components/corporate/permissions'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
 import { TD, TH } from '@/components/settings/table-styles'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -70,6 +71,8 @@ export function GuestsPage({
   if (!canRead) {
     // Message templates without guest profiles (e.g. a marketing role): the section's other page.
     if (me.can('guest_messages.setup')) return <Navigate to="/guests/messages/templates" replace />
+    // Sales without guest profiles: the section's travel agents (brick 10).
+    if (CORPORATE_READ.some((p) => me.can(p))) return <Navigate to="/guests/agents" replace />
     return <NoAccess what="guest profiles" ask="Ask your GM if you need them." />
   }
   const pairs = duplicates.data?.items.length ?? 0

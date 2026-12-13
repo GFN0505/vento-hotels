@@ -83,17 +83,22 @@ export async function linkedPlanIds(
   return new Set(rows.map((row) => row.id))
 }
 
-// A booking's plan check: a corporate-only plan needs an account it's linked to. Brick 4's
-// PLAN_CORPORATE_ONLY stands without an account.
+// A booking's plan check: a corporate-only plan needs an account or a travel agent (Stage 4 brick
+// 10) it's linked to. Brick 4's PLAN_CORPORATE_ONLY stands without either.
 export type BookingCorporate = { account: AccountRow; planIds: ReadonlySet<string> } | null
+export type BookingAgentLink = { agent: { name: string }; planIds: ReadonlySet<string> } | null
 
 export function requireBookablePlan(
   quote: { ratePlanId: string; planName: string; terms: { bookableBy: string } },
   corporate: BookingCorporate,
+  agent: BookingAgentLink = null,
 ): void {
   if (quote.terms.bookableBy !== 'corporate_only') return
-  if (!corporate) throw planCorporateOnly(quote.planName)
-  if (!corporate.planIds.has(quote.ratePlanId)) {
-    throw planNotLinked(quote.planName, corporate.account.name)
-  }
+  const holder = corporate
+    ? { name: corporate.account.name, planIds: corporate.planIds }
+    : agent
+      ? { name: agent.agent.name, planIds: agent.planIds }
+      : null
+  if (!holder) throw planCorporateOnly(quote.planName)
+  if (!holder.planIds.has(quote.ratePlanId)) throw planNotLinked(quote.planName, holder.name)
 }

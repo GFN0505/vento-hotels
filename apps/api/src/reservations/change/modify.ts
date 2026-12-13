@@ -46,6 +46,7 @@ import {
   personOf,
   requireWithinLimit,
 } from '../../tenancy/access.ts'
+import { agentOnBooking } from '../../travel-agents/booking.ts'
 import { atChannelPrices } from '../channel-prices.ts'
 import type { BookingHotel, Tx } from '../context.ts'
 import { changeRaisesInHouse, coverSnapshot, stayCover } from '../cover/cover.ts'
@@ -554,6 +555,11 @@ export async function modifyInTx(
     propertyId: hotel.id,
     businessDate: hotel.businessDate,
   }
+  // Stage 4 brick 10: the travel agent and its reference travel with the change (unchanged by it).
+  const agent = await agentOnBooking(tx, {
+    ...loaded.reservation,
+    organizationId: access.organizationId,
+  })
   const events: AuditEvent[] = [
     {
       action: 'reservation.modified',
@@ -570,6 +576,7 @@ export async function modifyInTx(
         ...(channel
           ? { channel: channel.name, reference: channel.reference, revisionId: channel.revisionId }
           : {}),
+        ...(agent ? { travelAgent: agent } : {}),
         liveProperty: live,
       },
     },

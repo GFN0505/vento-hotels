@@ -82,6 +82,8 @@ import { Route as AppSettingsMembersRouteImport } from './routes/_app/settings/m
 import { Route as AppSettingsPaymentsRouteImport } from './routes/_app/settings/payments'
 import { Route as AppSettingsPermissionsRouteImport } from './routes/_app/settings/permissions'
 import { Route as AppSettingsTaxesRouteImport } from './routes/_app/settings/taxes'
+import { Route as AppGuestsAgentsIndexRouteImport } from './routes/_app/guests/agents/index'
+import { Route as AppGuestsAgentsAgentIdRouteImport } from './routes/_app/guests/agents/$agentId'
 import { Route as AppGuestsMessagesIndexRouteImport } from './routes/_app/guests/messages/index'
 import { Route as AppGuestsMessagesTemplatesRouteImport } from './routes/_app/guests/messages/templates'
 import { Route as AppRatesPlansIndexRouteImport } from './routes/_app/rates/plans/index'
@@ -453,6 +455,16 @@ const AppSettingsTaxesRoute = AppSettingsTaxesRouteImport.update({
   path: '/taxes',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const AppGuestsAgentsIndexRoute = AppGuestsAgentsIndexRouteImport.update({
+  id: '/agents/',
+  path: '/agents/',
+  getParentRoute: () => AppGuestsRoute,
+} as any)
+const AppGuestsAgentsAgentIdRoute = AppGuestsAgentsAgentIdRouteImport.update({
+  id: '/agents/$agentId',
+  path: '/agents/$agentId',
+  getParentRoute: () => AppGuestsRoute,
+} as any)
 const AppGuestsMessagesIndexRoute = AppGuestsMessagesIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -553,9 +565,11 @@ export interface FileRoutesByFullPath {
   '/reservations/': typeof AppReservationsIndexRoute
   '/restaurant/': typeof AppRestaurantIndexRoute
   '/settings/': typeof AppSettingsIndexRoute
+  '/guests/agents/$agentId': typeof AppGuestsAgentsAgentIdRoute
   '/guests/messages/templates': typeof AppGuestsMessagesTemplatesRoute
   '/rates/plans/$planId': typeof AppRatesPlansPlanIdRoute
   '/rates/plans/new': typeof AppRatesPlansNewRoute
+  '/guests/agents/': typeof AppGuestsAgentsIndexRoute
   '/guests/messages/': typeof AppGuestsMessagesIndexRoute
   '/rates/plans/': typeof AppRatesPlansIndexRoute
 }
@@ -623,9 +637,11 @@ export interface FileRoutesByTo {
   '/reservations': typeof AppReservationsIndexRoute
   '/restaurant': typeof AppRestaurantIndexRoute
   '/settings': typeof AppSettingsIndexRoute
+  '/guests/agents/$agentId': typeof AppGuestsAgentsAgentIdRoute
   '/guests/messages/templates': typeof AppGuestsMessagesTemplatesRoute
   '/rates/plans/$planId': typeof AppRatesPlansPlanIdRoute
   '/rates/plans/new': typeof AppRatesPlansNewRoute
+  '/guests/agents': typeof AppGuestsAgentsIndexRoute
   '/guests/messages': typeof AppGuestsMessagesIndexRoute
   '/rates/plans': typeof AppRatesPlansIndexRoute
 }
@@ -704,9 +720,11 @@ export interface FileRoutesById {
   '/_app/reservations/': typeof AppReservationsIndexRoute
   '/_app/restaurant/': typeof AppRestaurantIndexRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
+  '/_app/guests/agents/$agentId': typeof AppGuestsAgentsAgentIdRoute
   '/_app/guests/messages/templates': typeof AppGuestsMessagesTemplatesRoute
   '/_app/rates/plans/$planId': typeof AppRatesPlansPlanIdRoute
   '/_app/rates/plans/new': typeof AppRatesPlansNewRoute
+  '/_app/guests/agents/': typeof AppGuestsAgentsIndexRoute
   '/_app/guests/messages/': typeof AppGuestsMessagesIndexRoute
   '/_app/rates/plans/': typeof AppRatesPlansIndexRoute
 }
@@ -785,9 +803,11 @@ export interface FileRouteTypes {
     | '/reservations/'
     | '/restaurant/'
     | '/settings/'
+    | '/guests/agents/$agentId'
     | '/guests/messages/templates'
     | '/rates/plans/$planId'
     | '/rates/plans/new'
+    | '/guests/agents/'
     | '/guests/messages/'
     | '/rates/plans/'
   fileRoutesByTo: FileRoutesByTo
@@ -855,9 +875,11 @@ export interface FileRouteTypes {
     | '/reservations'
     | '/restaurant'
     | '/settings'
+    | '/guests/agents/$agentId'
     | '/guests/messages/templates'
     | '/rates/plans/$planId'
     | '/rates/plans/new'
+    | '/guests/agents'
     | '/guests/messages'
     | '/rates/plans'
   id:
@@ -935,9 +957,11 @@ export interface FileRouteTypes {
     | '/_app/reservations/'
     | '/_app/restaurant/'
     | '/_app/settings/'
+    | '/_app/guests/agents/$agentId'
     | '/_app/guests/messages/templates'
     | '/_app/rates/plans/$planId'
     | '/_app/rates/plans/new'
+    | '/_app/guests/agents/'
     | '/_app/guests/messages/'
     | '/_app/rates/plans/'
   fileRoutesById: FileRoutesById
@@ -1467,6 +1491,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsTaxesRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/_app/guests/agents/': {
+      id: '/_app/guests/agents/'
+      path: '/agents'
+      fullPath: '/guests/agents/'
+      preLoaderRoute: typeof AppGuestsAgentsIndexRouteImport
+      parentRoute: typeof AppGuestsRoute
+    }
+    '/_app/guests/agents/$agentId': {
+      id: '/_app/guests/agents/$agentId'
+      path: '/agents/$agentId'
+      fullPath: '/guests/agents/$agentId'
+      preLoaderRoute: typeof AppGuestsAgentsAgentIdRouteImport
+      parentRoute: typeof AppGuestsRoute
+    }
     '/_app/guests/messages/': {
       id: '/_app/guests/messages/'
       path: '/'
@@ -1556,6 +1594,8 @@ interface AppGuestsRouteChildren {
   AppGuestsMergeRoute: typeof AppGuestsMergeRoute
   AppGuestsMessagesRoute: typeof AppGuestsMessagesRouteWithChildren
   AppGuestsIndexRoute: typeof AppGuestsIndexRoute
+  AppGuestsAgentsAgentIdRoute: typeof AppGuestsAgentsAgentIdRoute
+  AppGuestsAgentsIndexRoute: typeof AppGuestsAgentsIndexRoute
 }
 
 const AppGuestsRouteChildren: AppGuestsRouteChildren = {
@@ -1563,6 +1603,8 @@ const AppGuestsRouteChildren: AppGuestsRouteChildren = {
   AppGuestsMergeRoute: AppGuestsMergeRoute,
   AppGuestsMessagesRoute: AppGuestsMessagesRouteWithChildren,
   AppGuestsIndexRoute: AppGuestsIndexRoute,
+  AppGuestsAgentsAgentIdRoute: AppGuestsAgentsAgentIdRoute,
+  AppGuestsAgentsIndexRoute: AppGuestsAgentsIndexRoute,
 }
 
 const AppGuestsRouteWithChildren = AppGuestsRoute._addFileChildren(

@@ -36,6 +36,7 @@ function detail(overrides: Partial<ReservationDetail> = {}): ReservationDetail {
     source: 'phone',
     guarantee: 'deposit',
     corporate: null,
+    travelAgent: null,
     notes: null,
     quotedTotal: '617400.00',
     paid: '0.00',

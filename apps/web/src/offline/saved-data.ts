@@ -46,6 +46,11 @@ const KEPT = new Set([
   // offline under the banner; company figures only, no guest names (invoices aren't kept).
   'corporate.list',
   'corporate.get',
+  // Travel agents (Stage 4 brick 10): the agencies, their linked plans and the picker's answers,
+  // like corporate accounts; agency data only. Their bookings (guest names) aren't kept.
+  'travelAgents.list',
+  'travelAgents.get',
+  'travelAgents.search',
   // The attendant's rooms in order with their checklists (Stage 2 brick 3): room numbers and flags,
   // no guest names, so Start, Done and DND work through a power cut.
   'housekeeping.myRooms',

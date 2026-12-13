@@ -435,7 +435,7 @@ export async function saveChannelMapping(
       if (!channel) throw mappingProblem('That channel isn’t on this connection. Connect again.')
       if (plan.bookableBy !== 'anyone' && row.on) {
         throw mappingProblem(
-          `${plan.name} is for corporate accounts only: it isn't sent to channels.`,
+          `${plan.name} is for linked accounts and agents only: it isn't sent to channels.`,
         )
       }
       const where = `${type.name} · ${plan.name} on ${channel}`

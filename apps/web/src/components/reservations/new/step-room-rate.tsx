@@ -121,11 +121,13 @@ export function StepRoomRate({ draft, availability, hotelName }: Props) {
     return <StateMessage>No rates set for {hotelName} yet. Ask your GM to set rates.</StateMessage>
   }
 
-  // Booking for a corporate account: room types with its negotiated plans come first (brick 12).
+  // Booking for a corporate account (brick 12) or a travel agent (Stage 4 brick 10): room types
+  // with its linked plans come first.
   const negotiated = (type: AvailabilityRoomType) => type.plans.some((plan) => plan.negotiated)
-  const types = draft.corporate
-    ? [...data.roomTypes].sort((a, b) => Number(negotiated(b)) - Number(negotiated(a)))
-    : data.roomTypes
+  const types =
+    draft.corporate || draft.agent
+      ? [...data.roomTypes].sort((a, b) => Number(negotiated(b)) - Number(negotiated(a)))
+      : data.roomTypes
   // The chosen type, or the first that can be sold, starts open.
   const open = opened ?? draft.roomTypeId ?? types.find((type) => type.sellable)?.id
   return (
@@ -147,7 +149,7 @@ export function StepRoomRate({ draft, availability, hotelName }: Props) {
           key={type.id}
           type={type}
           draft={draft}
-          accountName={draft.corporate?.name}
+          accountName={draft.corporate?.name ?? draft.agent?.name}
           basis={basis}
           expanded={type.id === open}
           onExpand={() => setOpened(type.id)}
