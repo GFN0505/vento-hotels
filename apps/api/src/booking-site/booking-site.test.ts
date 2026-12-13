@@ -379,7 +379,7 @@ describe.skipIf(!url)('booking site', { timeout: 120_000 }, () => {
       expect(sentTo.map((n) => n.memberId)).toContain(k.frontDesk.memberId)
     })
 
-    it("matches a profile only on phone, email and name, and never shows the profile's name", async () => {
+    it("matches a profile on phone or email with the last name, and never shows the profile's name", async () => {
       const guestOf = async (number: string) => {
         const [row] = await t.db
           .select({ guestId: reservations.guestId })
@@ -388,7 +388,8 @@ describe.skipIf(!url)('booking site', { timeout: 120_000 }, () => {
         return row?.guestId
       }
       const ada = await guestOf(booked.number)
-      // A stranger with Ada's phone: a new guest, greeted by the name they typed.
+      // A stranger with Ada's phone and another last name: a new guest, greeted by the name they
+      // typed.
       const stranger = await confirm(
         { firstName: 'Mallam', lastName: 'Sani', email: 'sani@example.com' },
         '10.0.0.30',
@@ -398,12 +399,15 @@ describe.skipIf(!url)('booking site', { timeout: 120_000 }, () => {
       expect(await guestOf(stranger.body.number)).not.toBe(ada)
       const read = await get<SiteBooking>(`/api/book/manage/${stranger.body.manageToken}`)
       expect(read.body.firstName).toBe('Mallam')
-      // Ada's phone and email with another name: still a new guest.
-      const other = await confirm({ firstName: 'Ngozi' }, '10.0.0.31')
-      expect(await guestOf(other.body.number)).not.toBe(ada)
-      // Ada herself, in other letters' case: her profile.
+      // Ada's email in other letters' case, another phone, her last name: her profile (Stage 4
+      // brick 9's rule), still greeted as typed.
       const again = await confirm(
-        { firstName: 'ADA', lastName: 'okafor', email: 'Ada.Okafor@example.com' },
+        {
+          firstName: 'ADA',
+          lastName: 'okafor',
+          phone: '0809 552 9999',
+          email: 'Ada.Okafor@example.com',
+        },
         '10.0.0.32',
       )
       expect(await guestOf(again.body.number)).toBe(ada)

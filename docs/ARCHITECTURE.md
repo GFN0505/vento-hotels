@@ -82,6 +82,12 @@ apps/
       front-desk/            the Front desk lists and the Pick a hotel figures, the walk-in (Stage 1 brick 8)
       guests/registration/   registrations (brick 8): the rule set in force, capture, reveal, ID
                              number encryption (crypto.ts, decision 0031), ID photos and scans (documents.ts)
+      guests/profiles/       guest profiles (Stage 4 brick 9): the list and possible duplicates (list.ts, raw SQL
+                             over the trigram search), the profile and its stays scoped to the member's hotels
+                             (profile.ts), edits, VIP, preferences and notes (edit.ts), the blacklist and the
+                             per-hotel block (blacklist.ts; requireNotBlocked is called by book and check-in),
+                             the merge that moves every table pointing at a guest (merge.ts), and the one
+                             matcher for site, OTA and chat bookings (match.ts)
       documents/             the registration card: its data, the @react-pdf builder, the signed 5-minute link
                              and the print / reprint service (brick 8); invoice.ts (the A4 city ledger invoice,
                              rendered from its frozen snapshot, with REPRINT · copy n and VOID) and

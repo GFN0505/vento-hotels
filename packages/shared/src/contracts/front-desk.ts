@@ -90,6 +90,9 @@ export const frontDeskRowSchema = z.object({
   guestId: idSchema,
   guestName: z.string(),
   guestShort: z.string(),
+  // Stage 4 brick 9: the guest's blacklist reason, kept with the list so an offline check-in
+  // still warns.
+  blacklistReason: z.string().nullable(),
   // A group's room (brick 14): the group's name, and whether its guest is still to come.
   group: z.string().nullable(),
   nameToCome: z.boolean(),
@@ -280,6 +283,9 @@ export const checkInPrepareSchema = z.object({
     lastName: z.string(),
     nationality: z.string(),
     hasContact: z.boolean(),
+    // Stage 4 brick 9: the blacklist's reason (a warning), and whether this hotel blocks it.
+    blacklistReason: z.string().nullable(),
+    blocked: z.boolean(),
   }),
   hotel: z.object({
     id: idSchema,

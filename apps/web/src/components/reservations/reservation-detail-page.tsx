@@ -10,6 +10,7 @@ import {
   DISCOUNT_REASON_LABELS,
   dec,
   formatPhone,
+  GUEST_READERS,
   type ReservationDetail,
   SOURCE_LABELS,
   toAmount,
@@ -32,6 +33,7 @@ import { CheckInSheet } from '@/components/front-desk/check-in-sheet'
 import { ReverseDialog, StayRegistration } from '@/components/front-desk/stay-registration'
 import { GroupPage } from '@/components/groups/group-page'
 import { ReservationMessages } from '@/components/guest-messages/reservation-messages'
+import { BlacklistBanner } from '@/components/guests/blacklist-banner'
 import { Message } from '@/components/rooms/message'
 import { RoomMoveDialog } from '@/components/rooms/room-move-dialog'
 import { FormSkeleton } from '@/components/settings/load-states'
@@ -396,6 +398,11 @@ function Header({
           {banner}
         </p>
       ) : null}
+      {data.guest.blacklistReason && !ended ? (
+        <div className="border-t border-border px-5 py-3">
+          <BlacklistBanner reason={data.guest.blacklistReason} />
+        </div>
+      ) : null}
       {data.channel?.overbooked && !ended ? (
         <div role="status" className="border-t border-border bg-ro-bg px-5 py-3 text-sm text-ro">
           <p className="font-semibold">{data.channel.name} sold a room you no longer have</p>
@@ -704,6 +711,12 @@ function NightsCard({
 
 function GuestCard({ data }: { data: ReservationDetail }) {
   const countries = useCountries()
+  const me = useMe()
+  // The profile (Stage 4 brick 9) opens for people who can read guests, with the module on.
+  const profile = me.has('guests_sales') && GUEST_READERS.some((p) => me.can(p))
+  const name = [data.guest.title, data.guest.firstName, data.guest.lastName]
+    .filter(Boolean)
+    .join(' ')
   const nationality =
     countries?.find((country) => country.code === data.guest.nationality)?.demonym ??
     data.guest.nationality
@@ -712,7 +725,22 @@ function GuestCard({ data }: { data: ReservationDetail }) {
       <h2 className="border-b border-border px-5 py-3.5 text-[15px] font-semibold">Guest</h2>
       <dl className="flex flex-col gap-2 px-5 py-4">
         <Line label="Name">
-          {[data.guest.title, data.guest.firstName, data.guest.lastName].filter(Boolean).join(' ')}
+          {profile ? (
+            <Link
+              to="/guests/$guestId"
+              params={{ guestId: data.guest.id }}
+              className="font-medium text-pri-ink hover:underline"
+            >
+              {name}
+            </Link>
+          ) : (
+            name
+          )}
+          {data.guest.vip ? (
+            <StatusBadge tone="amber" className="ml-2">
+              VIP
+            </StatusBadge>
+          ) : null}
         </Line>
         <Line label="Nationality">{nationality}</Line>
         <Line label="Phone">{data.guest.phone ? formatPhone(data.guest.phone) : '—'}</Line>

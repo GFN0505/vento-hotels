@@ -9,6 +9,7 @@
 // cash or POS taken here first counts.
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  blacklistedBookingMessage,
   type CheckedIn,
   type CheckInPrepare,
   dec,
@@ -29,8 +30,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { ConfirmTransferDialog } from '@/components/folio/confirm-transfer-dialog'
 import { TakePaymentDialog } from '@/components/folio/take-payment-dialog'
+import { BlacklistBanner } from '@/components/guests/blacklist-banner'
 import { Message } from '@/components/rooms/message'
 import { RoomMoveDialog } from '@/components/rooms/room-move-dialog'
+import { useProperty } from '@/components/shell/property-context'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useDiscardGuard } from '@/components/ui/discard-guard'
@@ -101,6 +104,7 @@ export function CheckInSheet({
 }) {
   const online = useOnline()
   const me = useMe()
+  const { properties } = useProperty()
   const queryClient = useQueryClient()
   const prepared = useQuery({
     ...orpc.checkIn.prepare.queryOptions({ input: { stayId: target.stayId } }),
@@ -224,7 +228,12 @@ export function CheckInSheet({
   const departure = stay?.departure ?? row?.departure ?? target.businessDate
   const nights = stay?.nights ?? row?.nights ?? 1
   const number = stay?.number ?? row?.number ?? ''
-  const blocked = data?.blocked ?? row?.checkInBlocked ?? null
+  // Stage 4 brick 9: the blacklist warning from prepare, or offline from the cached row (the block
+  // itself is enforced when the check-in syncs).
+  const blacklistReason = data?.guest.blacklistReason ?? row?.blacklistReason ?? null
+  const hotelName = properties.find((p) => p.id === target.propertyId)?.name ?? 'this hotel'
+  const blacklistBlocked = data?.guest.blocked ? blacklistedBookingMessage(hotelName) : null
+  const blocked = data?.blocked ?? blacklistBlocked ?? row?.checkInBlocked ?? null
   const problems = problemsOf(form, rules)
   const warnings = warningsOf(form, { departure, today: target.businessDate })
   const photoProblem =
@@ -546,6 +555,12 @@ export function CheckInSheet({
           }}
         >
           <div className="flex min-w-0 flex-col gap-5">
+            {blacklistReason ? (
+              <BlacklistBanner
+                reason={blacklistReason}
+                blockedAt={data?.guest.blocked ? hotelName : null}
+              />
+            ) : null}
             <nav aria-label="Steps" className="flex flex-wrap gap-1.5">
               {STEPS.map((item, i) => {
                 const done = i < index

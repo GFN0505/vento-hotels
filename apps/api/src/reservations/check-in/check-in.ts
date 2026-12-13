@@ -22,6 +22,7 @@ import { isExclusionViolation, isUniqueViolation, violatedConstraint } from '../
 import { reservationChanges, reservations, stays } from '../../db/schema/reservations.ts'
 import { devices } from '../../db/schema/tenancy.ts'
 import { cardLink } from '../../documents/card-link.ts'
+import { requireNotBlocked } from '../../guests/profiles/blacklist.ts'
 import { captureRegistrations } from '../../guests/registration/capture.ts'
 import { idFingerprint } from '../../guests/registration/crypto.ts'
 import { CHECK_IN_ONLY } from '../../guests/registration/messages.ts'
@@ -244,6 +245,9 @@ export async function checkInStay(
     })
     guestId = swapped.id
   }
+  // Stage 4 brick 9: a hotel that blocks blacklisted guests refuses the check-in (an offline one
+  // too, when it syncs: the sync queue shows this reason).
+  await requireNotBlocked(tx, hotel, access.organizationId, guestId)
   const [profile] = await tx
     .execute<{
       first_name: string

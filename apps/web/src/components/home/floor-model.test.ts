@@ -2,6 +2,7 @@ import type { Board, BoardRoom, PowerLog, WorkOrderBoard, WorkOrderCard } from '
 import { describe, expect, it } from 'vitest'
 import {
   arrivalRooms,
+  blacklistedAttention,
   dieselTile,
   discrepanciesOf,
   maintenanceAttention,
@@ -233,5 +234,32 @@ describe('overbooked attention', () => {
     )
     expect(two[0]?.title).toBe('Channels sold 2 rooms you no longer have')
     expect(two[0]?.detail).toContain('KVI-1043, KVI-1050')
+  })
+})
+
+describe('blacklisted guest attention', () => {
+  it('names the guest, the dates and the reason, and opens the reservation', () => {
+    const items = blacklistedAttention(
+      [
+        {
+          reservationId: 'r1',
+          number: 'KVI-1044',
+          guestName: 'Samuel Ogbu',
+          arrival: '2026-12-12',
+          departure: '2026-12-14',
+          reason: 'Left without paying',
+        },
+      ],
+      'h1',
+    )
+    expect(items).toEqual([
+      expect.objectContaining({
+        title: 'Blacklisted guest booked',
+        detail: expect.stringContaining('Samuel Ogbu · '),
+        action: expect.objectContaining({ search: { q: 'KVI-1044', hotel: 'h1' } }),
+      }),
+    ])
+    expect(items[0]?.detail).toContain('Left without paying')
+    expect(blacklistedAttention([], 'h1')).toEqual([])
   })
 })

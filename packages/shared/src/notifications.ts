@@ -32,6 +32,8 @@ export const NOTIFICATION_KINDS = [
   'channel_booking_needs_look',
   // Stage 4 brick 8: the booking assistant reached the hotel's daily limit; chats go to staff.
   'assistant_cap_reached',
+  // Stage 4 brick 9: a site, OTA or chat booking for a blacklisted guest (taken, never refused).
+  'blacklisted_guest_booked',
 ] as const
 export const notificationKindSchema = z.enum(NOTIFICATION_KINDS)
 export type NotificationKind = z.infer<typeof notificationKindSchema>
@@ -156,6 +158,15 @@ export const notificationSubjectSchema = z.discriminatedUnion('kind', [
     message: z.string(),
   }),
   z.object({
+    kind: z.literal('blacklisted_guest_booked'),
+    reservationId: idSchema,
+    number: z.string(),
+    guestName: z.string(),
+    arrival: calendarDateSchema,
+    departure: calendarDateSchema,
+    reason: z.string(),
+  }),
+  z.object({
     kind: z.literal('assistant_cap_reached'),
     businessDate: calendarDateSchema,
     cap: z.number().int(),
@@ -264,6 +275,12 @@ export const NOTIFICATION_RULES: Record<NotificationKind, NotificationRule> = {
     audience: { roles: ['general_manager'] },
     needsAction: false,
     tone: 'am',
+  },
+  blacklisted_guest_booked: {
+    label: 'Blacklisted guest booked',
+    audience: { roles: ['general_manager', 'front_desk'] },
+    needsAction: true,
+    tone: 'ro',
   },
 }
 

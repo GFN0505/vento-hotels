@@ -52,6 +52,11 @@ import { type MessagingSettings, nudgeSender } from './guest-messages/context.ts
 import * as instagramSettings from './guest-messages/instagram-settings.ts'
 import * as guestMessageLog from './guest-messages/log.ts'
 import * as guestMessageSettings from './guest-messages/settings.ts'
+import * as guestBlacklist from './guests/profiles/blacklist.ts'
+import * as guestEdit from './guests/profiles/edit.ts'
+import * as guestList from './guests/profiles/list.ts'
+import * as guestMerge from './guests/profiles/merge.ts'
+import * as guestProfile from './guests/profiles/profile.ts'
 import { uploadIdDocument, viewIdDocument } from './guests/registration/documents.ts'
 import { ruleSetFor } from './guests/registration/rules.ts'
 import * as registrations from './guests/registration/service.ts'
@@ -1054,6 +1059,55 @@ export const router = base.router({
   guests: {
     search: inOrganization.guests.search.handler(({ context, input }) =>
       searchGuests(context.db, context.access, input),
+    ),
+    // Stage 4 brick 9: guest profiles across the group.
+    list: inOrganization.guests.list.handler(({ context, input }) =>
+      guestList.listGuests(context.db, context.access, input),
+    ),
+    duplicates: inOrganization.guests.duplicates.handler(({ context }) =>
+      guestList.duplicatePairs(context.db, context.access),
+    ),
+    get: inOrganization.guests.get.handler(({ context, input }) =>
+      guestProfile.getProfile(context.db, context.access, input),
+    ),
+    stays: inOrganization.guests.stays.handler(({ context, input }) =>
+      guestProfile.guestStays(context.db, context.access, input),
+    ),
+    contact: inOrganization.guests.contact.handler(({ context, input }) =>
+      guestProfile.guestContact(context.db, context.access, input),
+    ),
+    update: inOrganization.guests.update.handler(({ context, input }) =>
+      guestEdit.updateGuest(context.db, context.access, input),
+    ),
+    setVip: inOrganization.guests.setVip.handler(({ context, input }) =>
+      guestEdit.setVip(context.db, context.access, input),
+    ),
+    setPreferences: inOrganization.guests.setPreferences.handler(({ context, input }) =>
+      guestEdit.setPreferences(context.db, context.access, input),
+    ),
+    addNote: inOrganization.guests.addNote.handler(({ context, input }) =>
+      guestEdit.addNote(context.db, context.access, input),
+    ),
+    archiveNote: inOrganization.guests.archiveNote.handler(({ context, input }) =>
+      guestEdit.archiveNote(context.db, context.access, input),
+    ),
+    blacklist: inOrganization.guests.blacklist.handler(({ context, input }) =>
+      guestBlacklist.blacklistGuest(context.db, context.access, input),
+    ),
+    liftBlacklist: inOrganization.guests.liftBlacklist.handler(({ context, input }) =>
+      guestBlacklist.liftBlacklist(context.db, context.access, input),
+    ),
+    compare: inOrganization.guests.compare.handler(({ context, input }) =>
+      guestMerge.compareGuests(context.db, context.access, input),
+    ),
+    merge: inOrganization.guests.merge.handler(({ context, input }) =>
+      guestMerge.mergeGuests(context.db, context.access, input),
+    ),
+    blacklistBlock: inOrganization.guests.blacklistBlock.handler(({ context, input }) =>
+      guestBlacklist.blacklistBlock(context.db, context.access, input),
+    ),
+    setBlacklistBlock: inOrganization.guests.setBlacklistBlock.handler(({ context, input }) =>
+      guestBlacklist.setBlacklistBlock(context.db, context.access, input),
     ),
   },
   taxes: {

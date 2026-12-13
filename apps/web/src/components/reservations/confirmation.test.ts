@@ -60,6 +60,8 @@ function detail(overrides: Partial<ReservationDetail> = {}): ReservationDetail {
       lastName: 'Collins',
       phone: '+447700900123',
       email: null,
+      vip: false,
+      blacklistReason: null,
       nationality: 'GB',
     },
     stays: [
@@ -107,6 +109,7 @@ function detail(overrides: Partial<ReservationDetail> = {}): ReservationDetail {
     activity: [],
     canAudit: true,
     channel: null,
+    blacklistedGuestBooked: false,
     ...overrides,
   }
 }

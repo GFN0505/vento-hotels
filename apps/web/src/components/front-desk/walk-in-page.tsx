@@ -44,6 +44,7 @@ import {
   PaymentLines,
   toInput as paymentInput,
 } from '@/components/folio/payment-lines'
+import { BlacklistBanner, useBlockedAt } from '@/components/guests/blacklist-banner'
 import { PaystackRequestPanel } from '@/components/paystack/request-panel'
 import { Message } from '@/components/rooms/message'
 import { PickHotel } from '@/components/shell/pick-hotel'
@@ -123,6 +124,7 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
   } | null>(null)
   const [phone, setPhone] = useState('')
   const [match, setMatch] = useState<GuestMatch | null>(null)
+  const blockedAt = useBlockedAt(hotel, Boolean(match?.blacklistReason))
   const [form, setForm] = useState<RegistrationForm>(() =>
     emptyRegistration({ firstName: '', lastName: '', nationality: 'NG' }),
   )
@@ -834,6 +836,9 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
                   >
                     <span className="font-medium">
                       {guest.firstName} {guest.lastName}
+                      {guest.blacklistReason ? (
+                        <span className="ml-2 text-xs font-semibold text-ro">Blacklisted</span>
+                      ) : null}
                     </span>
                     <span className="num text-text-3">
                       {guest.maskedPhone ?? guest.maskedEmail}
@@ -842,7 +847,10 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
                 </li>
               ))}
             </ul>
-          ) : digits.length >= 7 && !match && search.data ? (
+          ) : null}
+          {match?.blacklistReason ? (
+            <BlacklistBanner reason={match.blacklistReason} blockedAt={blockedAt} />
+          ) : !match && digits.length >= 7 && search.data && !search.data.length ? (
             <p className="flex items-center gap-1.5 text-sm text-text-3">
               <Search className="size-3.5" aria-hidden="true" /> No returning guest with that
               number.

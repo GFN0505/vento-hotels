@@ -42,8 +42,10 @@ import { reservationCounters, reservations, stayNights, stays } from '../db/sche
 import { rooms, roomTypes } from '../db/schema/rooms.ts'
 import { rulesByNight } from '../finance/taxes.ts'
 import { queueMessages } from '../guest-messages/queue.ts'
+import { blacklistReasonOf, requireNotBlocked } from '../guests/profiles/blacklist.ts'
 import { linkBookingToChat } from '../inbox/link.ts'
 import { requireNotClosing } from '../night-audit/guard.ts'
+import { notifyInEvent } from '../notifications/notify.ts'
 import { lockHotelRatesShared } from '../rates/context.ts'
 import { quoteStay, requireStayDates } from '../rates/quote.ts'
 import { type Access, personOf, scopeToProperties } from '../tenancy/access.ts'
@@ -416,6 +418,16 @@ export async function bookInTx(
     propertyId: hotel.id,
     businessDate,
   })
+  // Step 6b (Stage 4 brick 9): a blacklisted guest. The desk is refused where the hotel blocks
+  // them; a site or channel booking is taken (the guest was already told yes) and flagged for
+  // Needs attention. An import carries bookings the old system already confirmed.
+  const incoming = Boolean(options.site || channel)
+  if (!incoming && input.source !== 'imported') {
+    await requireNotBlocked(tx, hotel, access.organizationId, guest.id)
+  }
+  const blacklistReason = incoming
+    ? await blacklistReasonOf(tx, access.organizationId, guest.id)
+    : null
   const number = await nextNumber(tx, scope, hotel, businessDate)
   await noteApprovalsUsedFor(tx, approvalIds, number)
 
@@ -484,6 +496,7 @@ export async function bookInTx(
           overbooked: over.length > 0,
         }
       : {}),
+    blacklistedGuestBooked: blacklistReason !== null,
   })
   const events: AuditEvent[] = [...guest.events]
   const stayEvents: AuditEvent[] = []
@@ -699,6 +712,10 @@ export async function bookInTx(
       ...(options.payLater
         ? { paid: false, payLaterReason: options.payLater.reason, exception: 'walk_in_unpaid' }
         : {}),
+      // Never refused (the guest was told yes): the owner's daily report lists it instead.
+      ...(blacklistReason !== null
+        ? { blacklistedGuest: true, exception: 'blacklisted_guest_booked', blacklistReason }
+        : {}),
     },
     ...(options.payLater ? { reason: options.payLater.reason } : {}),
   })
@@ -712,6 +729,22 @@ export async function bookInTx(
     )
   }
   await recordAuditMany(tx, access, [...events, ...stayEvents])
+  if (blacklistReason !== null) {
+    await notifyInEvent(tx, {
+      organizationId: access.organizationId,
+      propertyId: hotel.id,
+      eventKey: `blacklisted-booked:${reservationId}`,
+      subject: {
+        kind: 'blacklisted_guest_booked',
+        reservationId,
+        number,
+        guestName: guest.name,
+        arrival,
+        departure,
+        reason: blacklistReason,
+      },
+    })
+  }
   if (input.conversationId) {
     await linkBookingToChat(tx, access, {
       conversationId: input.conversationId,

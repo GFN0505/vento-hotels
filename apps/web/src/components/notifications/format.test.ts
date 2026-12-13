@@ -93,6 +93,15 @@ const SUBJECTS: Record<(typeof NOTIFICATION_KINDS)[number], NotificationSubject>
     arrival: '2026-12-12',
     departure: '2026-12-14',
   },
+  blacklisted_guest_booked: {
+    kind: 'blacklisted_guest_booked',
+    reservationId: '01930000-0000-7000-8000-000000000004',
+    number: 'KVI-1044',
+    guestName: 'Samuel Ogbu',
+    arrival: '2026-12-12',
+    departure: '2026-12-14',
+    reason: 'Left without paying',
+  },
   channel_booking_needs_look: {
     kind: 'channel_booking_needs_look',
     eventId: '01930000-0000-7000-8000-000000000003',

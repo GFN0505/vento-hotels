@@ -62,6 +62,8 @@ const NOT_ON_SHARED_DEVICES: Permission[] = [
   'guest_messages.setup',
   // What the booking assistant tells guests is setup (Stage 4 brick 8).
   'assistant.setup',
+  // Blacklisting and merging guests are a named manager's decisions (Stage 4 brick 9).
+  'guest.blacklist_merge',
 ]
 
 export async function effectiveRules(

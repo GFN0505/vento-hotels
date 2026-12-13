@@ -194,6 +194,8 @@ export const guestMatchSchema = z.object({
   maskedPhone: z.string().nullable(),
   maskedEmail: z.string().nullable(),
   nationality: z.string(),
+  // Stage 4 brick 9: the blacklist's reason, shown as a warning wherever the guest is picked.
+  blacklistReason: z.string().nullable(),
 })
 export type GuestMatch = z.infer<typeof guestMatchSchema>
 

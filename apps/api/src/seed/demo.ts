@@ -42,6 +42,7 @@ import { seedFinance } from './finance.ts'
 import { type PendingFile, seedFrontDesk, writeIdPhotos } from './front-desk.ts'
 import { seedGroups } from './groups.ts'
 import { seedGuestMessages } from './guest-messages.ts'
+import { seedGuestProfiles } from './guest-profiles.ts'
 import { seedHousekeeping } from './housekeeping.ts'
 import { seedInstagramInbox } from './instagram-inbox.ts'
 import { seedKitchen } from './kitchen.ts'
@@ -768,6 +769,16 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       },
     })
 
+    // Guest profiles: Mr Kwame Mensah across two hotels, the Ama Owusu duplicates, a blacklisted guest
+    // and Victoria Island's block (stage-4-guest-profiles.md).
+    const onProfiles = await seedGuestProfiles(tx, {
+      organizationId,
+      hotels: booking.hotels,
+      businessDate,
+      tunde: await accessFor(tx, booking, who('tunde')),
+      ifeoma: await accessFor(tx, booking, who('ifeoma')),
+    })
+
     return {
       status: 'seeded' as const,
       organizationId,
@@ -804,6 +815,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onOta,
         ...onInbox,
         ...onInstagram,
+        ...onProfiles,
       ],
       businessDate,
       files,

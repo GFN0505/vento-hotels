@@ -1912,6 +1912,35 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
+    test('guest profiles: the list, possible duplicates, a profile, the blacklist dialog and the merge view have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(
+        `a11y-profiles-${theme}-${testInfo.project.name}`,
+        'Demo-pass-42!',
+      )
+      await signIn(page, `tunde@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/guests?q=Mensah')
+      await page.getByRole('heading', { name: 'Guests', level: 1 }).waitFor()
+      await page.getByRole('link', { name: /Mr Kwame Mensah/ }).waitFor()
+      await expectAccessible(page)
+      await page.goto('/guests?view=duplicates')
+      await page.getByRole('link', { name: 'Compare Ms Ama Owusu and Ms Ama Owusu' }).click()
+      await page.getByRole('heading', { name: 'Merge guests', level: 1 }).waitFor()
+      await expectAccessible(page)
+      await page.goto('/guests?q=Bankole&view=blacklisted')
+      await page.getByRole('link', { name: /Mr Segun Bankole/ }).click()
+      await page.getByRole('heading', { name: 'Mr Segun Bankole', level: 1 }).waitFor()
+      await page.getByRole('heading', { name: 'Blacklist history' }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: 'Lift blacklist' }).click()
+      await page.getByRole('dialog', { name: 'Lift the blacklist on Mr Segun Bankole?' }).waitFor()
+      await expectAccessible(page)
+    })
+
     test('guest inbox: the list, a chat with its quick replies, the assign dialog and the follow-up template state have no accessibility problems', async ({
       page,
     }, testInfo) => {

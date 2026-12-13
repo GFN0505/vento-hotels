@@ -115,6 +115,12 @@ export function wordsFor(subject: NotificationSubject, hotelName: string): Notif
         detail: `${subject.guestName} · ${stayDates(subject.arrival, subject.departure)} · ${subject.number} · ${hotelName}`,
         link: { to: '/reservations', search: { q: subject.number }, label: 'Open reservation' },
       }
+    case 'blacklisted_guest_booked':
+      return {
+        title: 'Blacklisted guest booked',
+        detail: `${subject.guestName} · ${stayDates(subject.arrival, subject.departure)} · ${subject.reason} · ${hotelName}`,
+        link: { to: '/reservations', search: { q: subject.number }, label: 'Open reservation' },
+      }
     case 'channel_overbooked':
       return {
         title: `${subject.channelName} sold ${article(subject.roomTypeName)} ${subject.roomTypeName} you no longer have`,

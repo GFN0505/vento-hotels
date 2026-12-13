@@ -4,10 +4,11 @@
 // open discrepancies for the supervisor; urgent work orders on rooms in use for maintenance; open
 // discrepancies and urgent work orders for the GM.
 import { useQuery } from '@tanstack/react-query'
-import { BedDouble, LogIn, ScanEye, SprayCan, TriangleAlert } from 'lucide-react'
+import { BedDouble, LogIn, ScanEye, ShieldAlert, SprayCan, TriangleAlert } from 'lucide-react'
 import { orpc } from '@/lib/api'
 import type { AttentionItem } from './attention'
 import {
+  blacklistedAttention,
   discrepancyAttention,
   type FloorAttention,
   maintenanceAttention,
@@ -29,7 +30,9 @@ const ICONS = {
 
 const toItem = (item: FloorAttention): AttentionItem => ({
   key: item.key,
-  icon: ICONS[item.key as keyof typeof ICONS] ?? TriangleAlert,
+  icon: item.key.startsWith('blacklisted-')
+    ? ShieldAlert
+    : (ICONS[item.key as keyof typeof ICONS] ?? TriangleAlert),
   tone: item.tone,
   title: item.title,
   detail: item.detail,
@@ -59,14 +62,18 @@ export function useFloorAttention(
   })
   let items: FloorAttention[] = []
   if (live === 'hotel' && hotel.data) {
-    const { discrepanciesOpen, urgentWorkOrders, overbooked } = hotel.data
+    const { discrepanciesOpen, urgentWorkOrders, overbooked, blacklistedBookings } = hotel.data
     items = [
+      ...blacklistedAttention(blacklistedBookings ?? [], hotelId),
       ...overbookedAttention(overbooked ?? [], hotelId),
       ...discrepancyAttention(discrepanciesOpen ?? 0),
       ...urgentAttention(urgentWorkOrders ?? 0),
     ]
   } else if (live === 'desk' && desk.data) {
-    items = overbookedAttention(desk.data.overbooked ?? [], hotelId)
+    items = [
+      ...blacklistedAttention(desk.data.blacklistedBookings ?? [], hotelId),
+      ...overbookedAttention(desk.data.overbooked ?? [], hotelId),
+    ]
   } else if (live === 'housekeeping' && board.data) {
     items = supervisorAttention(board.data, discrepancies)
   } else if (live === 'maintenance' && workOrders.data) {

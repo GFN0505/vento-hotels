@@ -1,0 +1,44 @@
+# Guest profiles, blacklist and merging
+
+Every guest has one profile across your hotels. Open **Guests** to find a guest, see their stays, preferences and notes, mark them VIP or blacklisted, and merge two profiles that are the same person. Profiles need a connection.
+
+## Find a guest
+1. Open **Guests** (under Guests & sales). The list shows every guest of the group, the latest stay first.
+2. Type a name, phone or email in the search. Phones and emails show masked, like `+234 803 ••• 4567`.
+3. Use **All**, **VIP**, **Blacklisted** or **Possible duplicates** to narrow the list.
+4. Click a guest to open the profile. From a reservation, click the guest's name.
+
+## What a profile shows
+- **Details**: title, name, nationality and the masked phone and email. **Show** reveals them if you manage reservations. If you can see IDs at check-in, you also see "ID on file" with the masked number.
+- **Stays** at the hotels you work at, newest first, each linking to its reservation. **Total spent** counts those hotels only.
+- **Preferences**: short tags such as "High floor" or "Extra pillows", up to 20. Type one and click **Add**; click × to remove it.
+- **Notes**: dated, with who wrote them. Notes can't be edited; you can **Archive** your own.
+- **VIP**: tick **VIP guest**.
+
+Click **Edit** to correct a name, title, nationality, phone or email. Leave phone or email empty to keep what's on file.
+
+## Blacklist a guest (GMs)
+1. Open the profile and click **Blacklist**.
+2. Say why (5 to 500 characters), for example "Damaged room 214, unpaid ₦180,000, 2 Nov", and click **Blacklist**.
+
+From then on, anyone who books, walks in, checks in or opens a reservation for this guest sees a red banner: "Blacklisted · <reason>". Each set and lift stays in **Blacklist history**. To undo it, click **Lift blacklist** and give a reason.
+
+### Block blacklisted guests at a hotel
+In **Settings › Hotels**, open the hotel and set **Block blacklisted guests** to **Yes**. The desk then can't book, walk in or check in a blacklisted guest at that hotel: "Blacklisted guests can't be booked at <hotel>. Ask the GM to lift it." A check-in done offline is refused when it syncs and waits in the sync queue with that reason.
+
+Bookings from your website, OTAs and chats are never refused, because the guest has already been told yes. They show under **Needs attention** on Home: "Blacklisted guest booked · <name> · <dates> · <reason>".
+
+## Merge two profiles (GMs)
+1. In **Guests**, choose **Possible duplicates**. Two profiles show here when they share a phone or an email, or the same name and nationality.
+2. Click **Compare** to see them side by side.
+3. Choose the **Profile to keep**, then for each detail that differs, whose value stays.
+4. Click **Merge** and confirm: "Merge into one profile? Stays, notes and chats move to the kept profile. This can't be undone."
+
+The other profile is archived and its old link opens the kept one. Preferences are joined. If either was VIP or blacklisted, the kept profile is too. If two people merge the same pair at once, the second sees "Already merged. Open the kept profile."
+
+## How bookings find a guest
+A booking from your website, an OTA or a chat joins an existing profile when its phone or email belongs to exactly one profile **and** the last name matches (capitals, accents and spaces don't count). Otherwise Vento makes a new profile, so a family sharing one phone stays separate. The booking never changes the profile's details. If it looks like the same person, merge them from **Possible duplicates**.
+
+## Related
+- [Take a phone booking](../reservations/take-a-phone-booking.md)
+- [Answer guest chats on WhatsApp](answer-guest-chats-on-whatsapp.md)

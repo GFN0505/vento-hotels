@@ -53,6 +53,8 @@ import { Route as AppCorporateIndexRouteImport } from './routes/_app/corporate/i
 import { Route as AppCorporateAccountIdRouteImport } from './routes/_app/corporate/$accountId'
 import { Route as AppFolioStayIdRouteImport } from './routes/_app/folio.$stayId'
 import { Route as AppGuestsIndexRouteImport } from './routes/_app/guests/index'
+import { Route as AppGuestsGuestIdRouteImport } from './routes/_app/guests/$guestId'
+import { Route as AppGuestsMergeRouteImport } from './routes/_app/guests/merge'
 import { Route as AppGuestsMessagesRouteImport } from './routes/_app/guests/messages'
 import { Route as AppMaintenanceIndexRouteImport } from './routes/_app/maintenance/index'
 import { Route as AppMaintenancePowerRouteImport } from './routes/_app/maintenance/power'
@@ -305,6 +307,16 @@ const AppGuestsIndexRoute = AppGuestsIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppGuestsRoute,
 } as any)
+const AppGuestsGuestIdRoute = AppGuestsGuestIdRouteImport.update({
+  id: '/$guestId',
+  path: '/$guestId',
+  getParentRoute: () => AppGuestsRoute,
+} as any)
+const AppGuestsMergeRoute = AppGuestsMergeRouteImport.update({
+  id: '/merge',
+  path: '/merge',
+  getParentRoute: () => AppGuestsRoute,
+} as any)
 const AppGuestsMessagesRoute = AppGuestsMessagesRouteImport.update({
   id: '/messages',
   path: '/messages',
@@ -509,6 +521,8 @@ export interface FileRoutesByFullPath {
   '/cash/shifts': typeof AppCashShiftsRoute
   '/corporate/$accountId': typeof AppCorporateAccountIdRoute
   '/folio/$stayId': typeof AppFolioStayIdRoute
+  '/guests/$guestId': typeof AppGuestsGuestIdRoute
+  '/guests/merge': typeof AppGuestsMergeRoute
   '/guests/messages': typeof AppGuestsMessagesRouteWithChildren
   '/maintenance/power': typeof AppMaintenancePowerRoute
   '/rates/assistant': typeof AppRatesAssistantRoute
@@ -578,6 +592,8 @@ export interface FileRoutesByTo {
   '/cash/shifts': typeof AppCashShiftsRoute
   '/corporate/$accountId': typeof AppCorporateAccountIdRoute
   '/folio/$stayId': typeof AppFolioStayIdRoute
+  '/guests/$guestId': typeof AppGuestsGuestIdRoute
+  '/guests/merge': typeof AppGuestsMergeRoute
   '/maintenance/power': typeof AppMaintenancePowerRoute
   '/rates/assistant': typeof AppRatesAssistantRoute
   '/rates/booking-site': typeof AppRatesBookingSiteRoute
@@ -656,6 +672,8 @@ export interface FileRoutesById {
   '/_app/cash/shifts': typeof AppCashShiftsRoute
   '/_app/corporate/$accountId': typeof AppCorporateAccountIdRoute
   '/_app/folio/$stayId': typeof AppFolioStayIdRoute
+  '/_app/guests/$guestId': typeof AppGuestsGuestIdRoute
+  '/_app/guests/merge': typeof AppGuestsMergeRoute
   '/_app/guests/messages': typeof AppGuestsMessagesRouteWithChildren
   '/_app/maintenance/power': typeof AppMaintenancePowerRoute
   '/_app/rates/assistant': typeof AppRatesAssistantRoute
@@ -735,6 +753,8 @@ export interface FileRouteTypes {
     | '/cash/shifts'
     | '/corporate/$accountId'
     | '/folio/$stayId'
+    | '/guests/$guestId'
+    | '/guests/merge'
     | '/guests/messages'
     | '/maintenance/power'
     | '/rates/assistant'
@@ -804,6 +824,8 @@ export interface FileRouteTypes {
     | '/cash/shifts'
     | '/corporate/$accountId'
     | '/folio/$stayId'
+    | '/guests/$guestId'
+    | '/guests/merge'
     | '/maintenance/power'
     | '/rates/assistant'
     | '/rates/booking-site'
@@ -881,6 +903,8 @@ export interface FileRouteTypes {
     | '/_app/cash/shifts'
     | '/_app/corporate/$accountId'
     | '/_app/folio/$stayId'
+    | '/_app/guests/$guestId'
+    | '/_app/guests/merge'
     | '/_app/guests/messages'
     | '/_app/maintenance/power'
     | '/_app/rates/assistant'
@@ -1240,6 +1264,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppGuestsIndexRouteImport
       parentRoute: typeof AppGuestsRoute
     }
+    '/_app/guests/$guestId': {
+      id: '/_app/guests/$guestId'
+      path: '/$guestId'
+      fullPath: '/guests/$guestId'
+      preLoaderRoute: typeof AppGuestsGuestIdRouteImport
+      parentRoute: typeof AppGuestsRoute
+    }
+    '/_app/guests/merge': {
+      id: '/_app/guests/merge'
+      path: '/merge'
+      fullPath: '/guests/merge'
+      preLoaderRoute: typeof AppGuestsMergeRouteImport
+      parentRoute: typeof AppGuestsRoute
+    }
     '/_app/guests/messages': {
       id: '/_app/guests/messages'
       path: '/messages'
@@ -1514,11 +1552,15 @@ const AppGuestsMessagesRouteWithChildren =
   AppGuestsMessagesRoute._addFileChildren(AppGuestsMessagesRouteChildren)
 
 interface AppGuestsRouteChildren {
+  AppGuestsGuestIdRoute: typeof AppGuestsGuestIdRoute
+  AppGuestsMergeRoute: typeof AppGuestsMergeRoute
   AppGuestsMessagesRoute: typeof AppGuestsMessagesRouteWithChildren
   AppGuestsIndexRoute: typeof AppGuestsIndexRoute
 }
 
 const AppGuestsRouteChildren: AppGuestsRouteChildren = {
+  AppGuestsGuestIdRoute: AppGuestsGuestIdRoute,
+  AppGuestsMergeRoute: AppGuestsMergeRoute,
   AppGuestsMessagesRoute: AppGuestsMessagesRouteWithChildren,
   AppGuestsIndexRoute: AppGuestsIndexRoute,
 }

@@ -205,6 +205,8 @@ export function draftFromRequest(detail: ApprovalDetail, scopeKey: string): Draf
               maskedPhone: 'On file',
               maskedEmail: null,
               nationality: guest.corrections?.nationality ?? 'NG',
+              // Not kept in a saved draft: the booking itself refuses where the hotel blocks.
+              blacklistReason: null,
             },
             title: guest.corrections?.title ?? '',
             firstName: guest.corrections?.firstName ?? firstName,

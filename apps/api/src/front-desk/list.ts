@@ -66,6 +66,8 @@ async function loadStays(
       firstName: guests.firstName,
       lastName: guests.lastName,
       nationality: guests.nationality,
+      blacklisted: guests.blacklisted,
+      blacklistReason: guests.blacklistReason,
       roomTypeId: stays.roomTypeId,
       roomTypeName: roomTypes.name,
       roomId: stays.roomId,
@@ -263,6 +265,7 @@ export async function frontDeskList(
       // A group room not named yet never shows its group's contact (brick 14).
       guestName: s.nameToCome ? NAME_TO_COME : `${s.firstName} ${s.lastName}`,
       guestShort: s.nameToCome ? NAME_TO_COME : shortGuestName(s.firstName, s.lastName),
+      blacklistReason: s.blacklisted && !s.nameToCome ? s.blacklistReason : null,
       group: s.groupName,
       nameToCome: s.nameToCome,
       nationality: s.nationality,

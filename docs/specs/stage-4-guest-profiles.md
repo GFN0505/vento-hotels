@@ -1,6 +1,6 @@
 # Guest profiles across the group
 
-- **Status:** approved (Stage 4 brick 9, 13 Dec 2026)
+- **Status:** built (Stage 4 brick 9, 13 Dec 2026)
 - **Stage:** 4 (brick 9 of `stage-4-plan.md`)
 - **Module:** Guests & Sales, with Reservations & Front Desk
 - **Walkthroughs:** `docs/journeys/front-desk-morning.md` (a blacklisted arrival warned at check-in); `docs/journeys/guest-stay.md` (a repeat guest's profile); `direct-booking.md` (a site, OTA or chat booking joins the guest's profile)

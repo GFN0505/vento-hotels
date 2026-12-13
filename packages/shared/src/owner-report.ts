@@ -39,6 +39,8 @@ export const EXCEPTION_TYPES = [
   'pos_bill_reprinted',
   // Stage 3 brick 8.
   'pos_bill_open_past_closing',
+  // Stage 4 brick 9: a site, OTA or chat booking taken for a blacklisted guest.
+  'blacklisted_guest_booked',
 ] as const
 export type ExceptionType = (typeof EXCEPTION_TYPES)[number]
 
@@ -79,6 +81,10 @@ export const EXCEPTION_LABELS: Record<ExceptionType, { one: string; many: string
   pos_bill_open_past_closing: {
     one: 'Bill open past closing',
     many: 'Bills open past closing',
+  },
+  blacklisted_guest_booked: {
+    one: 'Blacklisted guest booked',
+    many: 'Blacklisted guests booked',
   },
 }
 

@@ -1866,6 +1866,42 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       where organization_id = ${orgId} and status::text = 'queued'`)
     expect(queued.rows[0]?.n).toBe('0')
   })
+  it("has Mr Kwame Mensah at two hotels, the Ama Owusu pair, a blacklisted guest and Victoria Island's block (stage-4-guest-profiles.md)", async () => {
+    const orgId = await orgIdOf()
+    const kwame = await t.db.execute<{
+      hotel: string
+      status: string
+      vip: boolean
+      prefs: string[]
+    }>(sql`
+      select p.name as hotel, r.status::text as status, g.vip, g.preferences as prefs
+      from reservations r join guests g on g.id = r.guest_id join properties p on p.id = r.property_id
+      where r.organization_id = ${orgId} and g.first_name = 'Kwame' and g.last_name = 'Mensah'
+      order by r.arrival`)
+    expect(kwame.rows).toEqual([
+      expect.objectContaining({ hotel: 'Kora Victoria Island', status: 'checked_out', vip: true }),
+      expect.objectContaining({ hotel: 'Kora Ikeja GRA', status: 'confirmed' }),
+    ])
+    expect(kwame.rows[0]?.prefs).toEqual(['High floor', 'Extra pillows'])
+    const amas = await t.db.execute<{ n: string }>(sql`
+      select count(distinct id)::text as n from guests
+      where organization_id = ${orgId} and first_name = 'Ama' and last_name = 'Owusu'
+        and phone = '+233205551289' and archived_at is null`)
+    expect(amas.rows[0]?.n).toBe('2')
+    const blocked = await t.db.execute<{ name: string; on: boolean }>(sql`
+      select name, block_blacklisted_guests as on from properties
+      where organization_id = ${orgId} and name in ('Kora Victoria Island', 'Kora Ikeja GRA')
+      order by name`)
+    expect(blocked.rows).toEqual([
+      { name: 'Kora Ikeja GRA', on: false },
+      { name: 'Kora Victoria Island', on: true },
+    ])
+    const segun = await t.db.execute<{ reason: string; events: string }>(sql`
+      select g.blacklist_reason as reason,
+        (select count(*) from guest_blacklist_events e where e.guest_id = g.id)::text as events
+      from guests g where g.organization_id = ${orgId} and g.blacklisted`)
+    expect(segun.rows).toEqual([{ reason: expect.stringContaining('room 214'), events: '1' }])
+  })
   it('puts Victoria Island on Demo channels with a sync log, Ikeja not connected (stage-4-channel-send.md)', async () => {
     const orgId = await orgIdOf()
     const connections = await t.db.execute<{ hotel: string; provider: string; mapped: string }>(sql`

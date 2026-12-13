@@ -11,6 +11,8 @@ import {
 } from '@vento/shared'
 import { Search, UserRound } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useId, useMemo, useState } from 'react'
+import { BlacklistBanner, useBlockedAt } from '@/components/guests/blacklist-banner'
+import { useProperty } from '@/components/shell/property-context'
 import { Combobox } from '@/components/ui/combobox'
 import { Field, Input } from '@/components/ui/field'
 import { Segmented } from '@/components/ui/segmented'
@@ -32,6 +34,11 @@ export function StepGuest({ draft, problems, showErrors }: Props) {
   const titlesId = useId()
   const listId = useId()
   const guest = draft.guest
+  const { properties } = useProperty()
+  const blockedAt = useBlockedAt(
+    properties.find((p) => p.id === draft.hotelId),
+    Boolean(guest.picked?.blacklistReason),
+  )
   useEffect(() => {
     const timer = setTimeout(() => setQ(text.trim()), 200)
     return () => clearTimeout(timer)
@@ -157,8 +164,13 @@ export function StepGuest({ draft, problems, showErrors }: Props) {
             >
               <UserRound className="size-4 flex-none text-text-3" aria-hidden="true" />
               <span className="flex min-w-0 grow flex-col">
-                <span className="truncate font-medium">
-                  {[match.title, match.firstName, match.lastName].filter(Boolean).join(' ')}
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="truncate font-medium">
+                    {[match.title, match.firstName, match.lastName].filter(Boolean).join(' ')}
+                  </span>
+                  {match.blacklistReason ? (
+                    <span className="flex-none text-xs font-semibold text-ro">Blacklisted</span>
+                  ) : null}
                 </span>
                 <span className="num truncate text-sm text-text-2">
                   {[match.nationality, match.maskedPhone, match.maskedEmail]
@@ -169,6 +181,9 @@ export function StepGuest({ draft, problems, showErrors }: Props) {
             </div>
           ))}
         </div>
+        {guest.picked?.blacklistReason ? (
+          <BlacklistBanner reason={guest.picked.blacklistReason} blockedAt={blockedAt} />
+        ) : null}
         {guest.picked ? (
           <p className="flex flex-wrap items-center gap-x-2 text-sm text-text-2">
             Booking for {guest.picked.firstName} {guest.picked.lastName}, already a guest of the

@@ -36,6 +36,7 @@ describe("Home's figures", () => {
       ...day,
       shift: { state: 'open', number: 3, drawerName: 'Desk 1' },
       overbooked: null,
+      blacklistedBookings: null,
     }
     const tiles = deskTiles(desk)
     expect(tiles.map((t) => [t.label, t.value, t.context])).toEqual([
@@ -55,6 +56,7 @@ describe("Home's figures", () => {
     const hotel: HomeHotel = {
       ...day,
       overbooked: null,
+      blacklistedBookings: null,
       nightAudit: {
         lastClose: {
           businessDate: '2026-11-24',
@@ -98,6 +100,7 @@ describe("Home's figures", () => {
       discrepanciesOpen: 1,
       urgentWorkOrders: 0,
       overbooked: null,
+      blacklistedBookings: null,
     })
     expect(tiles.slice(-2).map((t) => [t.label, t.value, t.context, t.tone, t.to])).toEqual([
       ['Discrepancies open', '1', 'Holds night audit until resolved', 'amber', '/leakage'],
