@@ -12,6 +12,7 @@ import { Download, FileUp } from 'lucide-react'
 import { type DragEvent, useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { Field } from '@/components/ui/field'
 import { api, orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { problemMessage } from '@/lib/errors'
@@ -27,6 +28,8 @@ type Props = {
 export function StartImport({ propertyId, kinds, onUploaded }: Props) {
   const online = useOnline()
   const [kind, setKind] = useState<DataImportKind>(kinds[0] ?? 'rooms')
+  // Ledger opening balances: the date the old trial balance is at (stage 5 brick 1).
+  const [asOf, setAsOf] = useState('')
   const [problem, setProblem] = useState<string>()
   const [dragging, setDragging] = useState(false)
   const input = useRef<HTMLInputElement>(null)
@@ -38,13 +41,25 @@ export function StartImport({ propertyId, kinds, onUploaded }: Props) {
   const upload = async (file: File | undefined) => {
     if (!file) return
     setProblem(undefined)
+    if (info.asOf && !asOf) {
+      setProblem('Pick the date the balances are at first.')
+      return
+    }
     if (file.size > IMPORT_MAX_BYTES) {
       setProblem('That file is over 5 MB. Split it into smaller files.')
       return
     }
     try {
       const content = await base64Of(file)
-      onUploaded(await create.mutateAsync({ propertyId, kind, fileName: file.name, content }))
+      onUploaded(
+        await create.mutateAsync({
+          propertyId,
+          kind,
+          fileName: file.name,
+          content,
+          ...(info.asOf ? { asOf } : {}),
+        }),
+      )
     } catch (error) {
       setProblem(problemMessage(error))
     } finally {
@@ -72,7 +87,10 @@ export function StartImport({ propertyId, kinds, onUploaded }: Props) {
         </span>
         <fieldset
           aria-labelledby={labelId}
-          className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5"
+          className={cn(
+            'grid grid-cols-1 gap-2.5 sm:grid-cols-2',
+            kinds.length > 5 ? 'lg:grid-cols-3' : 'lg:grid-cols-5',
+          )}
         >
           {kinds.map((each) => {
             const Icon = KIND_ICONS[each]
@@ -155,6 +173,16 @@ export function StartImport({ propertyId, kinds, onUploaded }: Props) {
         </Card>
         <Card className="flex flex-col gap-3 p-4 sm:p-5">
           <span className="text-sm font-semibold text-text-2">3 · Upload</span>
+          {info.asOf ? (
+            <Field
+              label="Balances as of"
+              type="date"
+              value={asOf}
+              onChange={(event) => setAsOf(event.target.value)}
+              hint="The date of the old system's trial balance, for the company that owns this hotel. Its month must be open."
+              className="h-11 lg:h-9"
+            />
+          ) : null}
           {/* biome-ignore lint/a11y/noStaticElementInteractions: dropping a file is a shortcut; Choose file is the keyboard and screen reader path. */}
           <div
             onDragOver={(event) => {

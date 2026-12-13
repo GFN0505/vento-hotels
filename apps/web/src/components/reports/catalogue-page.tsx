@@ -10,6 +10,7 @@ import {
   REPORTS,
   type ReportGroup,
   type ReportKey,
+  reportFeature,
 } from '@vento/shared'
 import {
   ArrowRight,
@@ -23,6 +24,7 @@ import {
   PlaneLanding,
   PlaneTakeoff,
   Receipt,
+  Rows3,
   Scale,
   Sunrise,
   Wallet,
@@ -45,6 +47,7 @@ export const REPORT_ICONS: Record<ReportKey, LucideIcon> = {
   shifts: Wallet,
   no_shows: Ban,
   discounts: Percent,
+  trial_balance: Rows3,
 }
 
 const GROUP_TONES: Record<ReportGroup, string> = {
@@ -59,7 +62,7 @@ export function CataloguePage() {
   useScopedTitle('Reports')
   const me = useMe()
   if (me.isPending) return <CatalogueSkeleton />
-  const open = REPORT_KEYS.filter((key) => canOpenReport(key, me.can))
+  const open = REPORT_KEYS.filter((key) => me.has(reportFeature(key)) && canOpenReport(key, me.can))
   if (open.length === 0) {
     return <NoAccess what="reports" ask="Ask your GM which reports you need." />
   }

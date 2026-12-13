@@ -78,6 +78,7 @@ export function ReportBody({ report }: { report: OwnerReport }) {
         />
       </div>
       <Exceptions report={report} />
+      <CompanyExceptions report={report} />
     </>
   )
 }
@@ -182,6 +183,41 @@ function Exceptions({ report }: { report: OwnerReport }) {
           onClose={close}
         />
       ) : null}
+    </section>
+  )
+}
+
+// Stage 5 brick 1: the owning company's own exceptions (manual journals, months reopened) since the
+// previous close, for a reader who sees every hotel of the company. Listed, not followed up here.
+function CompanyExceptions({ report }: { report: OwnerReport }) {
+  const company = report.company
+  if (!company || company.groups.length === 0) return null
+  return (
+    <section aria-labelledby="company-exceptions" className="flex flex-col gap-3">
+      <h2 id="company-exceptions" className="text-lg font-semibold">
+        {company.name}
+        <span className="text-sm font-normal text-text-2"> · company ledger</span>
+      </h2>
+      {company.groups.map((group) => (
+        <Card key={group.type} className="overflow-hidden">
+          <div className="flex items-center justify-between gap-3 border-b border-border bg-surface-2/60 px-4 py-2.5">
+            <h3 className="font-semibold">{group.label}</h3>
+            <span className="num text-sm text-text-2">{group.items.length}</span>
+          </div>
+          <ul className="divide-y divide-border">
+            {group.items.map((item) => (
+              <li key={item.id}>
+                <ItemRow
+                  item={item}
+                  hotelId={report.hotel.id}
+                  followUp={undefined}
+                  timeZone={report.hotel.timeZone}
+                />
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ))}
     </section>
   )
 }

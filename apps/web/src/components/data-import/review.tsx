@@ -46,7 +46,9 @@ export function Review({ job, hotelName, onChange, onDone }: Props) {
 function Preview({ job, onChange, onDone }: Props) {
   const online = useOnline()
   const info = DATA_IMPORT_KIND_INFO[job.kind]
-  const [skip, setSkip] = useState(true)
+  // A ledger opening balance posts whole or not at all (stage 5 brick 1): nothing to skip.
+  const canSkip = job.kind !== 'ledger_opening_balances'
+  const [skip, setSkip] = useState(canSkip)
   const key = useRef(newId())
   const apply = useMutation(orpc.dataImport.apply.mutationOptions())
   // While it imports, the job's progress, every second.
@@ -142,8 +144,11 @@ function Preview({ job, onChange, onDone }: Props) {
           <span className="text-sm font-semibold text-text-2">Import</span>
           <Line label="Ready" value={count(ready, 'row', 'rows')} />
           <Line label="Already in Vento · skipped" value={count(duplicates, 'row', 'rows')} />
-          <Line label="Problems · skipped when ticked" value={count(problems, 'row', 'rows')} />
-          {problems ? (
+          <Line
+            label={canSkip ? 'Problems · skipped when ticked' : 'Problems · fix them to import'}
+            value={count(problems, 'row', 'rows')}
+          />
+          {problems && canSkip ? (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label
                 htmlFor="skip-problems"

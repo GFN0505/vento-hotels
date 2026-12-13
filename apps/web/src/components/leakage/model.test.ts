@@ -33,6 +33,7 @@ const report = (extra: Partial<OwnerReport>): OwnerReport => ({
   groups: [],
   exceptions: 0,
   followUps: [],
+  company: null,
   ...extra,
 })
 

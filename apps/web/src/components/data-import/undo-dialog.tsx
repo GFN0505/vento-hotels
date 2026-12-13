@@ -14,6 +14,7 @@ import { clock, count, timeLeft } from './format'
 const MONEY_LABEL: Partial<Record<DataImportJob['kind'], string>> = {
   reservations: 'Deposits reversed',
   opening_balances: 'Opening balances voided',
+  ledger_opening_balances: 'Opening journal reversed',
 }
 
 export function UndoDialog({
