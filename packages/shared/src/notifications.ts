@@ -30,6 +30,8 @@ export const NOTIFICATION_KINDS = [
   'channel_booking_received',
   'channel_overbooked',
   'channel_booking_needs_look',
+  // Stage 4 brick 8: the booking assistant reached the hotel's daily limit; chats go to staff.
+  'assistant_cap_reached',
 ] as const
 export const notificationKindSchema = z.enum(NOTIFICATION_KINDS)
 export type NotificationKind = z.infer<typeof notificationKindSchema>
@@ -153,6 +155,11 @@ export const notificationSubjectSchema = z.discriminatedUnion('kind', [
     reference: z.string().nullable(),
     message: z.string(),
   }),
+  z.object({
+    kind: z.literal('assistant_cap_reached'),
+    businessDate: calendarDateSchema,
+    cap: z.number().int(),
+  }),
 ])
 export type NotificationSubject = z.infer<typeof notificationSubjectSchema>
 
@@ -250,6 +257,12 @@ export const NOTIFICATION_RULES: Record<NotificationKind, NotificationRule> = {
     label: "A channel booking Vento couldn't take",
     audience: { roles: ['general_manager', 'revenue_manager'] },
     needsAction: true,
+    tone: 'am',
+  },
+  assistant_cap_reached: {
+    label: 'Assistant reached today’s limit',
+    audience: { roles: ['general_manager'] },
+    needsAction: false,
     tone: 'am',
   },
 }

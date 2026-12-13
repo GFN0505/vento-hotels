@@ -9,6 +9,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 import { and, eq, inArray } from 'drizzle-orm'
 import type { Context } from 'hono'
 import { z } from 'zod'
+import { askAssistant } from '../assistant/ask.ts'
 import {
   guestMessageEarlyStatuses,
   guestMessageSettings,
@@ -404,9 +405,10 @@ async function toInbox(deps: MessageDeps, numberId: string, value: MetaValue) {
         ]
       : [],
   )
-  await ingestMessages(deps.db, hotel, messages, {
+  const touched = await ingestMessages(deps.db, hotel, messages, {
     allFeatures: deps.messages.allFeatures ?? false,
   })
+  askAssistant(deps.queue, touched)
 }
 
 // The hotel's number names the group; its guests with this phone stop getting review requests.

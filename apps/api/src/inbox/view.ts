@@ -16,6 +16,7 @@ import {
 } from '@vento/shared'
 import { and, count, desc, eq, max, sql } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
+import { assistantSettings } from '../db/schema/assistant.ts'
 import { members, users } from '../db/schema/auth.ts'
 import { guestMessageSettings } from '../db/schema/guest-messages.ts'
 import { conversationMessages, conversations } from '../db/schema/inbox.ts'
@@ -57,6 +58,20 @@ export const guestDisplayName = (row: {
     )
   }
   return row.whatsappName || (row.guestPhone ? maskPhone(row.guestPhone) : '')
+}
+
+// Brick 8: whether the hotel's assistant answers this chat's next message, or handed it over.
+function assistantState(row: ConversationRowDb, on: boolean): Conversation['assistant'] {
+  // Silenced by the assistant's own hand-over (with its reasons) or by a person taking the chat.
+  const handedOver =
+    row.assistantHandedOverAt && row.assistantReasons?.length
+      ? { reasons: row.assistantReasons, at: row.assistantHandedOverAt.toISOString() }
+      : null
+  return {
+    on,
+    answering: on && !row.assistantHandedOverAt && !row.handlerMemberId,
+    handedOver,
+  }
 }
 
 async function profileOf(db: Reader, organizationId: string, guestId: string | null) {
@@ -108,6 +123,7 @@ async function messagesOf(db: Reader, conversationId: string) {
       reason: conversationMessages.reason,
       at: conversationMessages.at,
       by: conversationMessages.sentByName,
+      byAssistant: conversationMessages.byAssistant,
       reservationId: conversationMessages.reservationId,
       reservationNumber: reservations.number,
     })
@@ -131,6 +147,7 @@ async function messagesOf(db: Reader, conversationId: string) {
       reason: m.reason,
       at: m.at.toISOString(),
       by: m.by,
+      assistant: m.byAssistant,
       reservation:
         m.reservationId && m.reservationNumber
           ? { id: m.reservationId, number: m.reservationNumber }
@@ -154,10 +171,12 @@ export async function conversationView(
       followUpStatus: guestMessageSettings.whatsappFollowUpStatus,
       whatsappStatus: guestMessageSettings.whatsappStatus,
       instagramStatus: guestMessageSettings.instagramStatus,
+      assistantOn: assistantSettings.on,
     })
     .from(conversations)
     .innerJoin(properties, eq(properties.id, conversations.propertyId))
     .leftJoin(guestMessageSettings, eq(guestMessageSettings.propertyId, conversations.propertyId))
+    .leftJoin(assistantSettings, eq(assistantSettings.propertyId, conversations.propertyId))
     .where(eq(conversations.id, row.id))
   const [guest, { messages, earlier }] = await Promise.all([
     profileOf(db, access.organizationId, row.guestId),
@@ -195,6 +214,7 @@ export async function conversationView(
     connected:
       (row.channel === 'instagram' ? extra?.instagramStatus : extra?.whatsappStatus) ===
       'connected',
+    assistant: assistantState(row, extra?.assistantOn ?? false),
     messages,
     earlier,
     canDelete: canSetUpInbox(access),

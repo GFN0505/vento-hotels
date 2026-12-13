@@ -75,6 +75,20 @@ let picked: Picked | null = null
 let roomsWanted = 1
 let idempotencyKey = ''
 
+// Stage 4 brick 8: the booking assistant's link says which chat it came from (kept for the whole
+// visit, so the booking counts for WhatsApp or Instagram) and may name a room and plan to open on.
+const opened = new URLSearchParams(window.location.search)
+const fromChat = {
+  ...(opened.get('channel') === 'whatsapp' || opened.get('channel') === 'instagram'
+    ? { channel: opened.get('channel') }
+    : {}),
+  ...(/^[A-Za-z0-9_-]{12}$/.test(opened.get('chat') ?? '') ? { chat: opened.get('chat') } : {}),
+}
+let chosenInLink: { room: string; plan: string } | null =
+  opened.get('room') && opened.get('plan')
+    ? { room: opened.get('room') ?? '', plan: opened.get('plan') ?? '' }
+    : null
+
 function searchFromAddress(): Search {
   const query = new URLSearchParams(window.location.search)
   const arrival = query.get('in') ?? hotel.firstArrival
@@ -141,6 +155,18 @@ async function showRooms(search: Search, notice = '') {
     if (error instanceof Offline) return failed(() => void showRooms(search, notice))
     // Dates the site doesn't take: back to the dates, saying why.
     showSearch(search, (error as Problem).message)
+    return
+  }
+  // The link's room and plan, once: straight to the details when it can still be booked.
+  const inLink = chosenInLink
+  chosenInLink = null
+  const linkType = rooms.roomTypes.find((t) => t.roomTypeId === inLink?.room && !t.unavailable)
+  const linkPlan = linkType?.plans.find((p) => p.ratePlanId === inLink?.plan && !p.blocked)
+  if (linkType && linkPlan && linkType.left > 0) {
+    picked = { roomType: linkType, plan: linkPlan }
+    roomsWanted = 1
+    idempotencyKey = uuidv7()
+    go('details', search, true)
     return
   }
   show(renderRooms(hotel, rooms, search, notice), `Rooms · ${hotel.name}`)
@@ -232,6 +258,7 @@ async function confirm(search: Search, form: HTMLFormElement) {
         arrivalTime: text('arrivalTime'),
         note: text('note'),
         website: text('website'),
+        ...fromChat,
       }),
     })
     const manage = `/book/manage/${booking.manageToken}`

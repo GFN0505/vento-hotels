@@ -1941,6 +1941,36 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
+    test('booking assistant: its settings with the sample chats and Recent answers, and the inbox with an assistant chat and a handed-over one have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(
+        `a11y-assistant-${theme}-${testInfo.project.name}`,
+        'Demo-pass-42!',
+      )
+      await signIn(page, `tunde@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/rates/assistant')
+      await page.getByRole('heading', { name: 'Booking assistant', level: 1 }).waitFor()
+      await page.getByRole('heading', { name: 'Recent answers' }).waitFor()
+      await page.getByText('Chinedu Okeke').first().waitFor()
+      await expectAccessible(page)
+      await page.getByText('Details').first().click()
+      await expectAccessible(page)
+      await page.goto('/inbox')
+      const chats = page.getByRole('region', { name: 'Chats' })
+      await chats.getByRole('button', { name: /Chinedu Okeke/ }).click()
+      await page.getByText('Assistant is answering').waitFor()
+      await expectAccessible(page)
+      const back = page.getByRole('button', { name: 'All chats' })
+      if (await back.isVisible()) await back.click()
+      await chats.getByRole('button', { name: /Kemi Bankole/ }).click()
+      await page.getByRole('button', { name: 'Let the assistant answer' }).waitFor()
+      await expectAccessible(page)
+    })
+
     test('channels: the mapping, the full resync confirm, the disconnect dialog, the sync log and the calendar status line have no accessibility problems', async ({
       page,
     }, testInfo) => {

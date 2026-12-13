@@ -1,9 +1,11 @@
 // The messages, oldest at the top, with a day line between days. The guest's on the left, the
 // hotel's on the right with who sent it and how far it got (Sent, Delivered, Read, Failed with Try
 // again), and Vento's own lines ("Booked VI-2612-0041") in the middle.
+
 import { useMutation } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import type { ChatMessage, Conversation } from '@vento/shared'
+import { Bot } from 'lucide-react'
 import { Fragment, useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -100,10 +102,16 @@ function Bubble({
         {message.kind === 'template' ? (
           <span className="mb-0.5 block text-xs font-medium text-text-2">Follow-up template</span>
         ) : null}
+        {message.assistant ? (
+          <span className="mb-0.5 flex items-center gap-1 text-xs font-medium text-pri-ink">
+            <Bot className="size-3.5" aria-hidden="true" />
+            Assistant
+          </span>
+        ) : null}
         {message.text}
       </div>
       <p className="num flex flex-wrap items-center gap-x-1.5 text-xs text-text-3">
-        {mine && message.by ? <span>{message.by} ·</span> : null}
+        {mine && message.by && !message.assistant ? <span>{message.by} ·</span> : null}
         <span>{clockOf(message.at)}</span>
         {mine ? (
           <span className={cn(message.status === 'failed' && 'text-ro')}>

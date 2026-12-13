@@ -54,6 +54,15 @@ export function ChatActions({ chat, meId, settle, onDone, onDeleted }: Props) {
     },
     onError: failed,
   })
+  // Brick 8: give the chat back to the booking assistant.
+  const letAssistant = useMutation({
+    ...orpc.inbox.letAssistantAnswer.mutationOptions(),
+    onSuccess: (next) => {
+      settle(next)
+      onDone('The assistant answers this chat again')
+    },
+    onError: failed,
+  })
   const remove = useMutation({
     ...orpc.inbox.delete.mutationOptions(),
     onSuccess: () => {
@@ -65,7 +74,7 @@ export function ChatActions({ chat, meId, settle, onDone, onDeleted }: Props) {
   })
   const mine = chat.handler?.memberId === meId
   const other = chat.handler && !mine ? chat.handler : undefined
-  const busy = takeOver.isPending || handBack.isPending
+  const busy = takeOver.isPending || handBack.isPending || letAssistant.isPending
 
   return (
     <div className="flex flex-wrap gap-2">
@@ -91,6 +100,16 @@ export function ChatActions({ chat, meId, settle, onDone, onDeleted }: Props) {
           Take over
         </Button>
       )}
+      {chat.assistant.on && !chat.assistant.answering ? (
+        <Button
+          className="max-lg:h-11"
+          disabled={!online || busy}
+          loading={letAssistant.isPending}
+          onClick={() => letAssistant.mutate({ conversationId: chat.id })}
+        >
+          Let the assistant answer
+        </Button>
+      ) : null}
       <Button className="max-lg:h-11" disabled={!online} onClick={() => setOpen('assign')}>
         Assign
       </Button>

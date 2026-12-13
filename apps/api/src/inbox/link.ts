@@ -4,8 +4,8 @@
 // transaction the chat gets a system line "Booked VI-2612-0041" linking to it, and a chat with no
 // profile is linked to the booking's guest (a new guest made in the sheet included).
 import { ORPCError } from '@orpc/server'
-import { CONVERSATION_CHANNEL_LABELS } from '@vento/shared'
-import { eq } from 'drizzle-orm'
+import { CONVERSATION_CHANNEL_LABELS, normalizePhone } from '@vento/shared'
+import { and, eq } from 'drizzle-orm'
 import { conversationMessages, conversations } from '../db/schema/inbox.ts'
 import type { Tx } from '../reservations/context.ts'
 import { type Access, requirePermission } from '../tenancy/access.ts'
@@ -53,6 +53,62 @@ export async function linkBookingToChat(
     status: 'received',
     sentByMemberId: access.memberId || null,
     sentByName: access.userName,
+    reservationId: booking.reservationId,
+  })
+}
+
+// Stage 4 brick 8: the booking assistant's link carries the chat's reference. A booking made on the
+// site from it gets the chat's channel as its source and the same "Booked" line in the chat, from
+// the site (no member). Only a chat at the booking's hotel, in its group; an unknown reference is
+// ignored. Returns the chat's channel, or null.
+export async function chatForSiteRef(
+  tx: Tx,
+  booking: { organizationId: string; propertyId: string; ref: string },
+): Promise<{ id: string; channel: 'whatsapp' | 'instagram' } | null> {
+  const [row] = await tx
+    .select({ id: conversations.id, channel: conversations.channel })
+    .from(conversations)
+    .where(
+      and(
+        eq(conversations.organizationId, booking.organizationId),
+        eq(conversations.propertyId, booking.propertyId),
+        eq(conversations.siteRef, booking.ref),
+      ),
+    )
+    .for('update')
+  return row ?? null
+}
+
+export async function linkSiteBookingToChat(
+  tx: Tx,
+  chat: { id: string },
+  booking: { reservationId: string; number: string; guestId: string; phone: string | undefined },
+): Promise<void> {
+  const [row] = await tx.select().from(conversations).where(eq(conversations.id, chat.id))
+  if (!row) return
+  // Whoever holds the link can book with any name: the chat takes the booking's guest only when
+  // the booking's phone is the chat's own WhatsApp number. Instagram has no number: never.
+  const samePhone =
+    row.channel === 'whatsapp' &&
+    row.guestPhone !== null &&
+    booking.phone !== undefined &&
+    normalizePhone(booking.phone) === row.guestPhone
+  if (!row.guestId && samePhone) {
+    await tx
+      .update(conversations)
+      .set({ guestId: booking.guestId, updatedAt: new Date() })
+      .where(eq(conversations.id, row.id))
+  }
+  await tx.insert(conversationMessages).values({
+    organizationId: row.organizationId,
+    propertyId: row.propertyId,
+    conversationId: row.id,
+    channel: row.channel,
+    direction: 'system',
+    kind: 'system',
+    body: `Booked ${booking.number}`,
+    status: 'received',
+    sentByName: 'Booking site',
     reservationId: booking.reservationId,
   })
 }

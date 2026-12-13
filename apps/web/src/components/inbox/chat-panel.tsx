@@ -1,7 +1,7 @@
 // One chat: who the guest is (their profile, or "New guest"), who's handling it, the actions (Take
 // over or Hand back, Assign, New reservation, Delete chat), the messages and the composer.
-import type { Conversation } from '@vento/shared'
-import { ArrowLeft } from 'lucide-react'
+import { type Conversation, handoverLine } from '@vento/shared'
+import { ArrowLeft, Bot } from 'lucide-react'
 import { useState } from 'react'
 import { LoadError } from '@/components/settings/load-states'
 import { isConnectionProblem } from '@/lib/errors'
@@ -20,6 +20,21 @@ function subtitle(chat: Conversation): string {
     ? `${chat.guest.stays === 0 ? 'No stays yet' : `${chat.guest.stays} ${chat.guest.stays === 1 ? 'stay' : 'stays'}`}${chat.guest.lastStay ? `, last ${chat.guest.lastStay}` : ''}`
     : 'New guest'
   return [contact, guest, chat.hotelName].filter(Boolean).join(' · ')
+}
+
+// Brick 8: whether the booking assistant answers this chat, or why it handed it over.
+function AssistantState({ chat }: { chat: Conversation }) {
+  if (!chat.assistant.on) return null
+  if (chat.assistant.answering) {
+    return (
+      <p className="flex items-center gap-1 text-sm text-pri-ink">
+        <Bot className="size-3.5" aria-hidden="true" />
+        Assistant is answering
+      </p>
+    )
+  }
+  if (!chat.assistant.handedOver) return null
+  return <p className="text-sm text-am">{handoverLine(chat.assistant.handedOver.reasons)}</p>
 }
 
 export function ChatPanel({
@@ -63,13 +78,16 @@ export function ChatPanel({
                 </div>
                 <p className="num text-sm text-text-2">{subtitle(data)}</p>
               </div>
-              <p className="text-sm font-medium text-text-2">
-                {data.handler
-                  ? data.handler.memberId === me.data?.member.id
-                    ? 'You are handling this'
-                    : `${data.handler.name} is handling this`
-                  : 'Unassigned'}
-              </p>
+              <div className="flex flex-col items-end gap-0.5 text-right">
+                <p className="text-sm font-medium text-text-2">
+                  {data.handler
+                    ? data.handler.memberId === me.data?.member.id
+                      ? 'You are handling this'
+                      : `${data.handler.name} is handling this`
+                    : 'Unassigned'}
+                </p>
+                <AssistantState chat={data} />
+              </div>
             </div>
             <ChatActions
               chat={data}

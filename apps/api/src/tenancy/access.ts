@@ -60,6 +60,8 @@ const NOT_ON_SHARED_DEVICES: Permission[] = [
   'city_ledger.receive',
   // Guest messages' texts and the hotel's WhatsApp token are setup (Stage 4 brick 3).
   'guest_messages.setup',
+  // What the booking assistant tells guests is setup (Stage 4 brick 8).
+  'assistant.setup',
 ]
 
 export async function effectiveRules(

@@ -151,10 +151,19 @@ export async function siteRooms(
   loaded: LoadedSite,
   input: Record<string, unknown>,
 ): Promise<SiteRooms> {
-  const { db } = deps
   const parsed = siteSearchSchema.safeParse(input)
   if (!parsed.success) throw badDates(parsed.error.issues[0]?.message ?? 'Check the dates.')
-  const search: SiteSearch = parsed.data
+  return roomsOnSite(deps.db, loaded, parsed.data, Boolean(deps.paystack))
+}
+
+// What the site shows for a search (the booking assistant's quote reads the same, brick 8).
+// `payOnline`: the server takes payments, so the hotel's own payment setting applies.
+export async function roomsOnSite(
+  db: Database,
+  loaded: LoadedSite,
+  search: SiteSearch,
+  payOnline: boolean,
+): Promise<SiteRooms> {
   const nights = requireSiteDates(loaded, search)
   const [found, onSite, texts, pay] = await Promise.all([
     availability(db, loaded.access, { propertyId: loaded.hotel.id, ...search }),
@@ -168,7 +177,7 @@ export async function siteRooms(
           eq(bookingSiteRoomTypes.propertyId, loaded.hotel.id),
         ),
       ),
-    deps.paystack ? sitePaySetup(db, loaded) : HOTEL_ONLY,
+    payOnline ? sitePaySetup(db, loaded) : HOTEL_ONLY,
   ])
   const textOf = new Map(texts.map((row) => [row.roomTypeId, row]))
   const roomTypes = found.roomTypes.map((type) => {

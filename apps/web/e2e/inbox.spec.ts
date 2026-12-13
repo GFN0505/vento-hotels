@@ -25,8 +25,8 @@ test.describe('desktop', () => {
     test.setTimeout(180_000)
     const domain = seedDemoGroup(`inbox-${testInfo.project.name}`, PASSWORD)
     await openInbox(page, domain)
-    // Ada on WhatsApp and @tolu.travels on Instagram.
-    await expect(page.getByRole('link', { name: /Guest inbox\s*2\s*unread/ })).toBeVisible()
+    // Ada on WhatsApp, @tolu.travels on Instagram, and the booking assistant's two (brick 8).
+    await expect(page.getByRole('link', { name: /Guest inbox\s*4\s*unread/ })).toBeVisible()
 
     const chats = page.getByRole('region', { name: 'Chats' })
     await chats.getByRole('button', { name: /Ada Okafor/ }).click()
@@ -35,7 +35,7 @@ test.describe('desktop', () => {
       chat.getByText('Hi, do you have a room for 20–22 Dec?', { exact: false }),
     ).toBeVisible()
     await expect(chat.getByText('New guest', { exact: false })).toBeVisible()
-    await expect(page.getByRole('link', { name: /Guest inbox\s*1\s*unread/ })).toBeVisible()
+    await expect(page.getByRole('link', { name: /Guest inbox\s*3\s*unread/ })).toBeVisible()
 
     await chat.getByRole('button', { name: 'Take over' }).click()
     await expect(chat.getByText('You are handling this', { exact: true })).toBeVisible()
@@ -83,7 +83,7 @@ test.describe('desktop', () => {
     await page.getByLabel('Demo message channel').selectOption('whatsapp')
     await page.getByRole('button', { name: 'Send a demo message' }).click()
     await expect(page.getByText('A demo guest wrote to the hotel').first()).toBeVisible()
-    await expect(page.getByRole('link', { name: /Guest inbox\s*2\s*unread/ })).toBeVisible()
+    await expect(page.getByRole('link', { name: /Guest inbox\s*4\s*unread/ })).toBeVisible()
 
     // Instagram: a demo DM arrives, shows with its channel, and is answered from the same inbox.
     await page.getByLabel('Demo message channel').selectOption('instagram')
@@ -94,12 +94,72 @@ test.describe('desktop', () => {
     const dm = page.getByRole('region', { name: /^Chat with / })
     await expect(dm.getByText('Instagram', { exact: true })).toBeVisible()
     await expect(dm.getByText(/^@/)).toBeVisible()
+    // Taken first, so the booking assistant leaves it to Chiamaka.
+    await dm.getByRole('button', { name: 'Take over' }).click()
+    await expect(dm.getByText('You are handling this', { exact: true })).toBeVisible()
     await dm
       .getByRole('textbox', { name: /^Reply to / })
       .fill('Hello, yes: we have rooms this weekend.')
     await dm.getByRole('button', { name: /^Send/ }).click()
     await expect(dm.getByText('we have rooms this weekend', { exact: false })).toBeVisible()
-    await expect(dm.getByText(/· Sent$/)).toBeVisible()
+    await expect(dm.getByText(/· Sent$/).last()).toBeVisible()
+  })
+
+  test('the booking assistant answers with a link, hands over, and is taken over and given back', async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(180_000)
+    const domain = seedDemoGroup(`inbox-assistant-${testInfo.project.name}`, PASSWORD)
+    // Tunde turns it off and on again in Rates & channels › Booking assistant.
+    await signIn(page, `tunde@${domain}`, PASSWORD)
+    await page.getByRole('heading', { name: /^Good/ }).waitFor()
+    await page.goto('/rates/assistant')
+    await expect(page.getByRole('heading', { name: 'Booking assistant', level: 1 })).toBeVisible()
+    const on = page.getByRole('checkbox', { name: /Let the assistant answer guests/ })
+    await expect(on).toBeChecked()
+    await on.uncheck()
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect(page.getByText('Booking assistant saved. It’s off.')).toBeVisible()
+    await page.getByRole('checkbox', { name: /Let the assistant answer guests/ }).check()
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect(page.getByText('Booking assistant saved', { exact: true })).toBeVisible()
+    await expect(page.getByText('Chinedu Okeke').first()).toBeVisible()
+
+    // Chinedu's WhatsApp chat: the assistant's quote and link, marked Assistant.
+    await page.goto('/inbox')
+    const chats = page.getByRole('region', { name: 'Chats' })
+    await chats.getByRole('button', { name: /Chinedu Okeke/ }).click()
+    const chat = page.getByRole('region', { name: 'Chat with Chinedu Okeke' })
+    await expect(chat.getByText('Assistant is answering')).toBeVisible()
+    await expect(chat.getByText(/channel=whatsapp/)).toBeVisible()
+    await chat.getByRole('button', { name: 'Take over' }).click()
+    await expect(chat.getByText('You are handling this', { exact: true })).toBeVisible()
+    await expect(chat.getByText('Assistant is answering')).toHaveCount(0)
+    await chat.getByRole('button', { name: 'Let the assistant answer' }).click()
+    await expect(chat.getByText('Assistant is answering')).toBeVisible()
+
+    // @kemi.weekends asked for a discount for a wedding: handed over.
+    await chats.getByRole('button', { name: /Kemi Bankole/ }).click()
+    const kemi = page.getByRole('region', { name: 'Chat with Kemi Bankole' })
+    await expect(
+      kemi.getByText('Handed over by the assistant · discount and group').first(),
+    ).toBeVisible()
+    await expect(kemi.getByRole('button', { name: 'Let the assistant answer' })).toBeVisible()
+
+    // A demo guest writes: the assistant answers within seconds (the mock model on this server).
+    await page.getByLabel('Demo message channel').selectOption('whatsapp')
+    await page.getByRole('button', { name: 'Send a demo message' }).click()
+    await expect(page.getByText('A demo guest wrote to the hotel').first()).toBeVisible()
+    const guest = /Ifeoma Chukwu|Babatunde Lawal|Zainab Musa|Emeka Obi/
+    await chats.getByRole('button', { name: guest }).first().click()
+    const demo = page.getByRole('region', { name: guest })
+    await expect(demo).toBeVisible()
+    await expect(async () => {
+      await page.reload()
+      await expect(demo.getByText('Assistant', { exact: true }).first()).toBeVisible({
+        timeout: 2_000,
+      })
+    }).toPass({ timeout: 45_000 })
   })
 })
 

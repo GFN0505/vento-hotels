@@ -266,7 +266,7 @@ export function renderCheckout(
 <label class="flex flex-col gap-1"><span class="${LABEL}">A note to the hotel <span class="font-normal text-text-3">(optional)</span></span><textarea class="${FIELD}" name="note" rows="3" maxlength="300" placeholder="High floor, extra pillows…"></textarea></label>
 <div aria-hidden="true" class="absolute -left-[9999px] size-px overflow-hidden"><label>Website<input name="website" tabindex="-1" autocomplete="off" /></label></div>
 <details class="text-[14px] text-text-2"><summary class="cursor-pointer">We use your details only for this booking. <span class="font-medium text-pri-ink underline">See how we handle your data.</span></summary>
-<p class="mt-2">The hotel uses your name, phone and email only to hold and manage this booking and to contact you about it, under the Nigeria Data Protection Act 2023. They are kept with your booking, never sold or shared for marketing, and you can ask the hotel to see or correct them.</p></details>
+<p class="mt-2">The hotel uses your name, phone and email only to hold and manage this booking and to contact you about it, under the Nigeria Data Protection Act 2023. They are kept with your booking, never sold or shared for marketing, and you can ask the hotel to see or correct them. If you message the hotel on WhatsApp or Instagram, its booking assistant (an AI) may answer from the hotel’s own information; the hotel’s team can read the chat, and it is kept for 12 months or deleted when you ask.</p></details>
 <p id="confirm-error" role="alert" class="text-[14px] font-medium text-ro empty:hidden">${esc(error)}</p>
 <button type="submit" class="${BUTTON} num" data-submit>${esc(confirmLabel(total?.pay ?? null))}</button>
 </form>

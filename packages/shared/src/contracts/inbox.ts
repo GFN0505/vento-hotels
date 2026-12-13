@@ -37,6 +37,8 @@ export const inboxContract = {
     retry: oc.input(retryChatSchema).output(conversationSchema),
     takeOver: oc.input(takeOverSchema).output(conversationSchema),
     handBack: oc.input(conversationIdSchema).output(conversationSchema),
+    // Brick 8: Let the assistant answer: clears the handler and the assistant's hand-over.
+    letAssistantAnswer: oc.input(conversationIdSchema).output(conversationSchema),
     assign: oc.input(assignChatSchema).output(conversationSchema),
     assignees: oc.input(conversationIdSchema).output(z.array(assigneeSchema)),
     delete: oc.input(deleteChatSchema).output(z.object({ deleted: z.literal(true) })),

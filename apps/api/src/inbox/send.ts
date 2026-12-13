@@ -44,7 +44,7 @@ import { instagramCredentials, instagramProvider } from './instagram.ts'
 import { applyEarlyChatStatuses } from './statuses.ts'
 import { conversationView } from './view.ts'
 
-type Settings = NonNullable<Awaited<ReturnType<typeof hotelSettings>>>
+export type Settings = NonNullable<Awaited<ReturnType<typeof hotelSettings>>>
 type MessageRow = typeof conversationMessages.$inferSelect
 
 const NOT_CONNECTED: Record<ConversationChannel, string> = {
@@ -186,6 +186,9 @@ async function writeOutgoing(
           lastMessageAt: now,
           lastPreview: message.body.slice(0, 120),
           lastDirection: 'out',
+          // Brick 8: a person answering silences the booking assistant in this chat, taken over
+          // or not, until someone clicks Let the assistant answer.
+          assistantHandedOverAt: row.assistantHandedOverAt ?? now,
           updatedAt: now,
         })
         .where(eq(conversations.id, row.id))
@@ -198,8 +201,9 @@ async function writeOutgoing(
   }
 }
 
-// Calls the hotel's number and records what happened. Never throws for the provider's answer.
-async function deliver(
+// Calls the hotel's number and records what happened. Never throws for the provider's answer. The
+// booking assistant's replies (brick 8) go out through here too.
+export async function deliver(
   deps: InboxDeps,
   settings: Settings,
   row: ConversationRowDb,

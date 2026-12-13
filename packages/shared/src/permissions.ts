@@ -138,6 +138,9 @@ export const PERMISSIONS = {
   // Stage 4 brick 6: read and answer the hotel's WhatsApp chats, take one over, hand it back or
   // assign it. Quick replies and Delete chat come with guest_messages.setup.
   'inbox.answer': { label: 'Answer guest chats' },
+  // Stage 4 brick 8: turn the hotel's booking assistant on or off, write what guests should know,
+  // set its daily limit and read its recent answers. Personal sign-in.
+  'assistant.setup': { label: 'Set up booking assistant' },
   // Back office and owner
   'fx.enter': { label: 'Enter FX rates' },
   'payroll.approve': { label: 'Approve payroll run' },
@@ -233,7 +236,7 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
   },
   {
     label: 'Guests & sales',
-    permissions: ['guest_messages.setup', 'inbox.answer'],
+    permissions: ['guest_messages.setup', 'inbox.answer', 'assistant.setup'],
   },
   {
     label: 'Back office',
@@ -374,6 +377,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'exception.review': yes,
     'guest_messages.setup': yes,
     'inbox.answer': yes,
+    'assistant.setup': yes,
   },
   revenue_manager: {
     'reservation.manage': yes,
