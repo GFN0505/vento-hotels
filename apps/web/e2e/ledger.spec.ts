@@ -24,7 +24,7 @@ const monthOnly = (date: string) =>
 async function approve(page: Page, amount: string) {
   const row = new RegExp(`Journal ${amount.replace(/[.,]/g, '\\$&')}`)
   await page.getByRole('button', { name: row }).click()
-  const card = page.getByRole('article', { name: /^Post the ₦/ })
+  const card = page.getByRole('article', { name: row })
   await card.getByRole('button', { name: 'Decline' }).waitFor()
   const withPin = card.getByRole('button', { name: 'Approve with PIN' })
   if (await withPin.isVisible()) {
