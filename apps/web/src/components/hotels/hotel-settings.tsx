@@ -20,6 +20,7 @@ import { usePageTitle } from '@/lib/title'
 import { useOnline } from '@/offline/connection'
 import { AddressFields } from './address-fields'
 import { ArchiveHotel } from './archive-hotel'
+import { BlacklistBlockCard } from './blacklist-block-card'
 import { BusinessDatePanel } from './business-date-panel'
 import { addressMissing, hotelStatus } from './format'
 import { IdentityCard } from './identity-card'
@@ -168,6 +169,7 @@ export function HotelSettings({
           <BusinessDatePanel hotel={base} />
         </Section>
       </form>
+      <BlacklistBlockCard hotel={base} online={online} />
 
       {canTimes ? (
         // The page's one Save. Phones: always at the foot of the screen. Wider screens: once

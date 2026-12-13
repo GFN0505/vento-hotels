@@ -39,6 +39,7 @@ const stay = (
   number: `VI-2611-0${id}`,
   guestName: `Daniel ${last}`,
   guestShort: `${last} D.`,
+  blacklistReason: null,
   roomTypeId: 't1',
   planName: 'Best available',
   arrival,

@@ -20,7 +20,7 @@ import { and, eq, isNull } from 'drizzle-orm'
 import { countWaiting } from '../approvals/service.ts'
 import { myOpenShift } from '../cash/shifts/open.ts'
 import type { Database } from '../db/client.ts'
-import { reservations } from '../db/schema/reservations.ts'
+import { guests, reservations } from '../db/schema/reservations.ts'
 import { roomTypes } from '../db/schema/rooms.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import { frontDeskCounts } from '../front-desk/list.ts'
@@ -117,10 +117,11 @@ export async function homeDesk(
         : { state: 'elsewhere', number: mine.number, hotelName: mine.hotelName }
   }
   const scope = { organizationId: access.organizationId, propertyId: day.hotel.id }
-  const overbooked = RESERVATION_READERS.some((p) => can(access, p))
-    ? await overbookedAt(db, scope)
-    : null
-  return { ...day, asOf: now.toISOString(), shift, overbooked }
+  const reads = RESERVATION_READERS.some((p) => can(access, p))
+  const [overbooked, blacklistedBookings] = reads
+    ? await Promise.all([overbookedAt(db, scope), blacklistedBookingsAt(db, scope)])
+    : [null, null]
+  return { ...day, asOf: now.toISOString(), shift, overbooked, blacklistedBookings }
 }
 
 export async function homeHotel(
@@ -132,7 +133,8 @@ export async function homeHotel(
   const { booking, ...day } = await dayOf(db, access, input.propertyId)
   const hotelId = day.hotel.id
   const scope = { organizationId: access.organizationId, propertyId: hotelId }
-  const [nightAudit, approvals, exceptions, discrepanciesOpen, urgent, overbooked] =
+  const reads = RESERVATION_READERS.some((p) => can(access, p))
+  const [nightAudit, approvals, exceptions, discrepanciesOpen, urgent, overbooked, blacklisted] =
     await Promise.all([
       canReadAudit(access) ? auditOf(db, hotelId, day.hotel.businessDate, now) : null,
       countWaiting(db, access, { propertyId: hotelId }).then((r) => r.waiting),
@@ -141,7 +143,9 @@ export async function homeHotel(
       openDiscrepancies(db, access, scope),
       urgentWorkOrders(db, access, scope),
       // Stage 4 brick 5: OTA bookings the hotel had no room for, still to relocate or walk.
-      RESERVATION_READERS.some((p) => can(access, p)) ? overbookedAt(db, scope) : null,
+      reads ? overbookedAt(db, scope) : null,
+      // Stage 4 brick 9: site, OTA and chat bookings of a blacklisted guest, still to come.
+      reads ? blacklistedBookingsAt(db, scope) : null,
     ])
   return {
     ...day,
@@ -152,7 +156,44 @@ export async function homeHotel(
     discrepanciesOpen,
     urgentWorkOrders: urgent,
     overbooked,
+    blacklistedBookings: blacklisted,
   }
+}
+
+// Incoming bookings flagged when taken for a blacklisted guest: listed while confirmed and the
+// guest is still blacklisted (lifting it, cancelling or checking in clears the line).
+async function blacklistedBookingsAt(
+  db: Db,
+  scope: { organizationId: string; propertyId: string },
+) {
+  const rows = await db
+    .select({
+      reservationId: reservations.id,
+      number: reservations.number,
+      firstName: guests.firstName,
+      lastName: guests.lastName,
+      arrival: reservations.arrival,
+      departure: reservations.departure,
+      reason: guests.blacklistReason,
+    })
+    .from(reservations)
+    .innerJoin(guests, eq(guests.id, reservations.guestId))
+    .where(
+      and(
+        eq(reservations.organizationId, scope.organizationId),
+        eq(reservations.propertyId, scope.propertyId),
+        eq(reservations.blacklistedGuestBooked, true),
+        eq(reservations.status, 'confirmed'),
+        eq(guests.blacklisted, true),
+      ),
+    )
+    .orderBy(reservations.arrival)
+    .limit(20)
+  return rows.map(({ firstName, lastName, reason, ...row }) => ({
+    ...row,
+    guestName: `${firstName} ${lastName}`,
+    reason: reason ?? '',
+  }))
 }
 
 async function overbookedAt(db: Db, scope: { organizationId: string; propertyId: string }) {

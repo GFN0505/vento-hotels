@@ -159,9 +159,19 @@ export const guests = pgTable(
     email: text(),
     // ISO 3166-1 alpha-2.
     nationality: char({ length: 2 }).notNull().default('NG'),
-    // Stage 2 brick 3: a VIP's stayover is made up first. Seeded only; a switch on the guest comes
-    // with guest profiles.
+    // Stage 2 brick 3: a VIP's stayover is made up first. A switch on the profile since Stage 4
+    // brick 9.
     vip: boolean().notNull().default(false),
+    // Stage 4 brick 9 (guest profiles): a warning with its reason at booking and check-in, and a
+    // block at hotels that turned it on. The history of setting and lifting it is in
+    // guest_blacklist_events.
+    blacklisted: boolean().notNull().default(false),
+    blacklistReason: text(),
+    blacklistedAt: timestamptz(),
+    // Short tags ("High floor"), 1–40 characters, up to 20.
+    preferences: text().array().notNull().default(sql`'{}'::text[]`),
+    // Merged into another profile (archived with it): a link to this one opens the kept profile.
+    mergedIntoId: uuid(),
     // Stage 4 brick 3: the guest asked for no review requests (STOP, or the email's link). Service
     // messages (confirmation, pre-arrival) still go.
     reviewRequestsOptedOutAt: timestamptz(),
@@ -181,6 +191,20 @@ export const guests = pgTable(
     index('guests_search_trgm_index').using('gin', sql`${t.search} gin_trgm_ops`),
     unique('guests_organization_id_id_unique').on(t.organizationId, t.id),
     check('guests_contact', sql`${t.phone} is not null or ${t.email} is not null`),
+    foreignKey({
+      name: 'guests_merged_into_fk',
+      columns: [t.organizationId, t.mergedIntoId],
+      foreignColumns: [t.organizationId, t.id],
+    }).onDelete('restrict'),
+    index().on(t.mergedIntoId).where(sql`${t.mergedIntoId} is not null`),
+    index('guests_blacklisted_index').on(t.organizationId).where(sql`${t.blacklisted}`),
+    check(
+      'guests_blacklist',
+      sql`(${t.blacklisted}) = (${t.blacklistReason} is not null) and (${t.blacklisted}) = (${t.blacklistedAt} is not null)`,
+    ),
+    check('guests_merged_archived', sql`${t.mergedIntoId} is null or ${t.archivedAt} is not null`),
+    check('guests_merged_not_self', sql`${t.mergedIntoId} is null or ${t.mergedIntoId} <> ${t.id}`),
+    check('guests_preferences', sql`cardinality(${t.preferences}) <= 20`),
     check('guests_phone_e164', sql`${t.phone} is null or ${t.phone} ~ '^\\+[1-9][0-9]{7,14}$'`),
     check(
       'guests_names',
@@ -231,6 +255,9 @@ export const reservations = pgTable(
     channelPaidBy: text(),
     channelRevisionAt: text(),
     overbooked: boolean().notNull().default(false),
+    // Stage 4 brick 9: a site, OTA or chat booking for a blacklisted guest (never refused): under
+    // Needs attention while it is confirmed and the guest is still blacklisted.
+    blacklistedGuestBooked: boolean().notNull().default(false),
     masterFolio: boolean().notNull().default(false),
     idempotencyKey: uuid().notNull(),
     // A hash of the request, so a reused key with a different booking is refused.
@@ -270,6 +297,14 @@ export const reservations = pgTable(
     uniqueIndex('reservations_channel_reference_unique')
       .on(t.propertyId, t.channelName, t.channelReference)
       .where(sql`${t.channelReference} is not null`),
+    index('reservations_blacklisted_guest_index')
+      .on(t.organizationId, t.propertyId)
+      .where(sql`${t.blacklistedGuestBooked}`),
+    index('reservations_organization_id_guest_id_arrival_index').on(
+      t.organizationId,
+      t.guestId,
+      t.arrival,
+    ),
     index('reservations_overbooked_index')
       .on(t.organizationId, t.propertyId)
       .where(sql`${t.overbooked}`),

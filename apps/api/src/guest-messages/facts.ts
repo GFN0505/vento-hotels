@@ -57,6 +57,7 @@ export async function loadFacts(db: Reader, reservationId: string) {
       sitePhone: bookingSites.phone,
       manageToken: siteBookings.manageToken,
       siteFirstName: siteBookings.guestFirstName,
+      site: { id: siteBookings.id, phone: siteBookings.guestPhone, email: siteBookings.guestEmail },
     })
     .from(reservations)
     .innerJoin(
@@ -112,8 +113,14 @@ export async function loadFacts(db: Reader, reservationId: string) {
         (select max(s.checked_out_at)::text from stays s where s.reservation_id = ${reservationId}::uuid) as checked_out_at`),
   ])
   const more = extra.rows[0]
+  // A site booking (the site, or a chat's booking link) is answered at the contact typed on the
+  // site, never the matched profile's (Stage 4 brick 9). Rows from before brick 9 have neither.
+  const { site, ...rest } = row
+  const typed = site?.id && (site.phone || site.email)
+  const guest = typed ? { ...row.guest, phone: site.phone, email: site.email } : row.guest
   return {
-    ...row,
+    ...rest,
+    guest,
     settings,
     templates: new Map(templates.map((t) => [t.kind, t])),
     roomTypes: more?.room_types ?? null,

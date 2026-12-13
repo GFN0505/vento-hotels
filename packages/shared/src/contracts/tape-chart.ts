@@ -125,6 +125,8 @@ export const chartStaySchema = z.object({
   number: z.string(),
   guestName: z.string(),
   guestShort: z.string(),
+  // Stage 4 brick 9: the guest's blacklist reason, shown on the bar's card.
+  blacklistReason: z.string().nullable(),
   roomTypeId: idSchema,
   planName: z.string(),
   arrival: calendarDateSchema,

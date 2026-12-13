@@ -3,6 +3,7 @@
 // reason (required); any discount with its reason; a same-guest overlapping booking as a note.
 import { DISCOUNT_REASON_LABELS, type Property, SOURCE_LABELS, type StayQuote } from '@vento/shared'
 import type { ReactNode } from 'react'
+import { BlacklistBanner, useBlockedAt } from '@/components/guests/blacklist-banner'
 import { TH } from '@/components/settings/table-styles'
 import { Field } from '@/components/ui/field'
 import { cn } from '@/lib/cn'
@@ -26,6 +27,8 @@ type Props = {
 }
 
 export function StepReview({ draft, quote, hotel, showErrors }: Props) {
+  const blacklistReason = draft.guest.picked?.blacklistReason ?? null
+  const blockedAt = useBlockedAt(hotel, blacklistReason !== null)
   if (!quote) {
     return <p className="text-text-2">Pick a room and plan first.</p>
   }
@@ -39,6 +42,7 @@ export function StepReview({ draft, quote, hotel, showErrors }: Props) {
       <h3 id="review-heading" className="text-[15px] font-semibold">
         Review &amp; book
       </h3>
+      {blacklistReason ? <BlacklistBanner reason={blacklistReason} blockedAt={blockedAt} /> : null}
       <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
         <Item label="Guest">
           {name}

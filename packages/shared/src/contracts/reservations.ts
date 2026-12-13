@@ -464,7 +464,12 @@ export const reservationDetailSchema = z.object({
     phone: z.string().nullable(),
     email: z.string().nullable(),
     nationality: z.string(),
+    // Stage 4 brick 9: VIP, and the blacklist's reason (a warning; null when not blacklisted).
+    vip: z.boolean(),
+    blacklistReason: z.string().nullable(),
   }),
+  // Stage 4 brick 9: a site, OTA or chat booking taken for a blacklisted guest.
+  blacklistedGuestBooked: z.boolean(),
   // Sum of the stays' versions, for cancel and no-show.
   version: z.number().int(),
   // Cancelled or marked no-show: when, by whom, why.

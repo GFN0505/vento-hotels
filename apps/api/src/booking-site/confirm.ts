@@ -6,6 +6,7 @@ import { randomBytes } from 'node:crypto'
 import { ORPCError } from '@orpc/server'
 import {
   nightsBetween,
+  normalizePhone,
   SITE_SOLD_OUT,
   type SiteConfirmed,
   siteConfirmInputSchema,
@@ -17,7 +18,9 @@ import type { Database } from '../db/client.ts'
 import { isUniqueViolation, violatedConstraint } from '../db/errors.ts'
 import { siteBookings } from '../db/schema/booking-site.ts'
 import { ratePlans } from '../db/schema/rates.ts'
-import { guests, reservations } from '../db/schema/reservations.ts'
+import { reservations } from '../db/schema/reservations.ts'
+import { queueMessages } from '../guest-messages/queue.ts'
+import { matchIncomingGuest } from '../guests/profiles/match.ts'
 import { chatForSiteRef, linkSiteBookingToChat } from '../inbox/link.ts'
 import { notify } from '../notifications/notify.ts'
 import type { PaystackDeps } from '../paystack/context.ts'
@@ -38,9 +41,9 @@ function notesOf(input: { arrivalTime?: string | undefined; note?: string | unde
   return parts.filter(Boolean).join(' · ') || undefined
 }
 
-// The guest of the group with this phone AND this email AND this name (any case), else a new one:
-// a stranger who knows someone's phone number can't attach a booking to their profile or see their
-// name. Only matched, never changed: a guest booking online can't rewrite a profile.
+// The guest of an incoming booking: the profile the group's one matching rule finds (Stage 4 brick
+// 9, guests/profiles/match.ts), else a new one. Only matched, never changed: a guest booking online
+// can't rewrite a profile, and nothing of the profile is shown back to them.
 export async function guestChoice(
   tx: Tx,
   organizationId: string,
@@ -51,25 +54,8 @@ export async function guestChoice(
     email?: string | undefined
   },
 ): Promise<CreateInput['guest']> {
-  const [found] =
-    input.phone && input.email
-      ? await tx
-          .select({ id: guests.id })
-          .from(guests)
-          .where(
-            and(
-              eq(guests.organizationId, organizationId),
-              isNull(guests.archivedAt),
-              eq(guests.phone, input.phone),
-              sql`lower(${guests.email}) = lower(${input.email})`,
-              sql`lower(${guests.firstName}) = lower(${input.firstName})`,
-              sql`lower(${guests.lastName}) = lower(${input.lastName})`,
-            ),
-          )
-          .orderBy(guests.createdAt)
-          .limit(1)
-      : []
-  if (found) return { kind: 'existing', id: found.id }
+  const found = await matchIncomingGuest(tx, organizationId, input)
+  if (found) return { kind: 'existing', id: found }
   return {
     kind: 'new',
     fields: {
@@ -206,6 +192,8 @@ export async function bookOnSiteInTx(
     reservationId: booked.id,
     manageToken: newManageToken(),
     guestFirstName: input.firstName,
+    guestPhone: input.phone ? normalizePhone(input.phone) : null,
+    guestEmail: input.email?.trim() || null,
     clientIpHash: hashAddress(address),
     ...(booked.sitePay
       ? {
@@ -216,6 +204,9 @@ export async function bookOnSiteInTx(
         }
       : {}),
   })
+  // Not paying now: the confirmation, queued after the site row so it reaches the booker's own
+  // phone and email (a site booking paying now gets it from booking-site/paid.ts).
+  if (!booked.sitePay) await queueMessages(tx, { reservationId: booked.id, kind: 'confirmation' })
   // The checkout request in the same transaction; Paystack is asked after it commits.
   if (booked.sitePay) {
     await siteRequestInTx(

@@ -141,6 +141,9 @@ export const PERMISSIONS = {
   // Stage 4 brick 8: turn the hotel's booking assistant on or off, write what guests should know,
   // set its daily limit and read its recent answers. Personal sign-in.
   'assistant.setup': { label: 'Set up booking assistant' },
+  // Stage 4 brick 9: blacklist a guest and lift it (a reason each time), merge two duplicate
+  // profiles, and turn on Block blacklisted guests at a hotel. Personal sign-in.
+  'guest.blacklist_merge': { label: 'Blacklist and merge guests' },
   // Back office and owner
   'fx.enter': { label: 'Enter FX rates' },
   'payroll.approve': { label: 'Approve payroll run' },
@@ -236,7 +239,12 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
   },
   {
     label: 'Guests & sales',
-    permissions: ['guest_messages.setup', 'inbox.answer', 'assistant.setup'],
+    permissions: [
+      'guest_messages.setup',
+      'inbox.answer',
+      'assistant.setup',
+      'guest.blacklist_merge',
+    ],
   },
   {
     label: 'Back office',
@@ -259,6 +267,10 @@ export const RESERVATION_READERS: readonly Permission[] = [
   'night_audit.run',
   'leakage.view',
 ]
+// Reading guest profiles (Stage 4 brick 9): reservation readers, as the reservation detail shows
+// the booked guest. Editing a profile's details, preferences, notes and VIP needs
+// reservation.manage, as correcting a guest while booking does.
+export const GUEST_READERS: readonly Permission[] = RESERVATION_READERS
 // Reading the tape chart (and the phone day list): reservation readers, and housekeeping and
 // maintenance through their room permissions (they see bars without opening reservations).
 export const TAPE_CHART_READERS: readonly Permission[] = [
@@ -378,6 +390,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'guest_messages.setup': yes,
     'inbox.answer': yes,
     'assistant.setup': yes,
+    'guest.blacklist_merge': yes,
   },
   revenue_manager: {
     'reservation.manage': yes,

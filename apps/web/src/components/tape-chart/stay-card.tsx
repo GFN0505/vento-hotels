@@ -12,6 +12,7 @@ import {
 import { ArrowLeftRight, ExternalLink, LogIn, Pencil, Printer } from 'lucide-react'
 import { toast } from 'sonner'
 import { printPdf } from '@/components/front-desk/print-card'
+import { BlacklistBanner } from '@/components/guests/blacklist-banner'
 import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api'
 import { problemMessage } from '@/lib/errors'
@@ -59,6 +60,9 @@ export function StayCard({
           <span className="num text-sm text-text-2">
             {stay.channel.name} · reference {stay.channel.reference}
           </span>
+        ) : null}
+        {stay.blacklistReason ? (
+          <BlacklistBanner reason={stay.blacklistReason} className="mt-1.5 px-3 py-2" />
         ) : null}
         {stay.overbooked ? (
           <span className="text-sm font-medium text-ro">

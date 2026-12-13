@@ -44,6 +44,21 @@ const overbookedSchema = z
   .array(z.object({ reservationId: idSchema, number: z.string() }))
   .nullable()
 
+// Stage 4 brick 9: site, OTA and chat bookings of a blacklisted guest, still to come (null without
+// reservation read).
+const blacklistedBookingsSchema = z
+  .array(
+    z.object({
+      reservationId: idSchema,
+      number: z.string(),
+      guestName: z.string(),
+      arrival: calendarDateSchema,
+      departure: calendarDateSchema,
+      reason: z.string(),
+    }),
+  )
+  .nullable()
+
 export const homeDeskSchema = daySchema.extend({
   hotel: hotelSchema,
   // When the figures were read (ISO): Home's "as of" when it shows a saved copy.
@@ -62,6 +77,7 @@ export const homeDeskSchema = daySchema.extend({
     ])
     .nullable(),
   overbooked: overbookedSchema,
+  blacklistedBookings: blacklistedBookingsSchema,
 })
 export type HomeDesk = z.infer<typeof homeDeskSchema>
 
@@ -107,6 +123,7 @@ export const homeHotelSchema = daySchema.extend({
   discrepanciesOpen: z.number().int().nullable(),
   urgentWorkOrders: z.number().int().nullable(),
   overbooked: overbookedSchema,
+  blacklistedBookings: blacklistedBookingsSchema,
 })
 export type HomeHotel = z.infer<typeof homeHotelSchema>
 

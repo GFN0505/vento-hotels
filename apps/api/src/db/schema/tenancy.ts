@@ -107,6 +107,9 @@ export const properties = pgTable(
     pendingEntityFrom: calendarDate(),
     // The current logo. Old files are kept, so documents already issued keep what they showed.
     logoUploadId: uuid(),
+    // Stage 4 brick 9: the desk can't book, walk in or check in a blacklisted guest here (the GM's
+    // switch). Site, OTA and chat bookings are never refused.
+    blockBlacklistedGuests: boolean().notNull().default(false),
     archivedAt: archivedAt(),
     // Bumped by every edit of the settings form; a save names the version it started from.
     version: integer().notNull().default(1),

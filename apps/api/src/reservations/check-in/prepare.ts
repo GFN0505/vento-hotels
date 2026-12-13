@@ -98,8 +98,12 @@ export async function prepareCheckIn(
       nationality: guests.nationality,
       phone: guests.phone,
       email: guests.email,
+      blacklisted: guests.blacklisted,
+      blacklistReason: guests.blacklistReason,
+      blocks: properties.blockBlacklistedGuests,
     })
     .from(guests)
+    .innerJoin(properties, eq(properties.id, hotel.id))
     .where(eq(guests.id, stay.guestId))
   if (!guest) throw stayNotFound()
   const [all, busy, ruleSet, previous] = await Promise.all([
@@ -196,6 +200,8 @@ export async function prepareCheckIn(
       lastName: guest.lastName,
       nationality: guest.nationality,
       hasContact: Boolean(guest.phone || guest.email),
+      blacklistReason: guest.blacklisted ? guest.blacklistReason : null,
+      blocked: guest.blacklisted && guest.blocks,
     },
     hotel: {
       id: hotel.id,

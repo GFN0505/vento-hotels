@@ -33,6 +33,12 @@ const matchColumns = {
   nationality: guests.nationality,
 }
 
+const searchColumns = {
+  ...matchColumns,
+  blacklisted: guests.blacklisted,
+  blacklistReason: guests.blacklistReason,
+}
+
 // Up to 5 of the group's guests by name, phone or email (3+ characters). Group-wide by design: a
 // guest is one profile across the hotels; their stays elsewhere are never shown here.
 export async function searchGuests(
@@ -46,7 +52,7 @@ export async function searchGuests(
   // "0803 456" finds +234803456…: a leading 0 stands for the Nigerian code.
   const phoneDigits = digits.startsWith('0') ? `234${digits.slice(1)}` : digits
   const rows = await db
-    .select(matchColumns)
+    .select(searchColumns)
     .from(guests)
     .where(
       and(
@@ -63,8 +69,9 @@ export async function searchGuests(
     .orderBy(desc(sql`similarity(${guests.search}, ${text})`), guests.lastName)
     .limit(5)
   // Contact details leave the server masked only (NDPA 2023).
-  return rows.map(({ phone, email, ...row }) => ({
+  return rows.map(({ phone, email, blacklisted, blacklistReason, ...row }) => ({
     ...row,
+    blacklistReason: blacklisted ? blacklistReason : null,
     maskedPhone: phone ? maskPhone(phone) : null,
     maskedEmail: email ? maskEmail(email) : null,
   }))

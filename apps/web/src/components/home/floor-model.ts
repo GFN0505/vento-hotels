@@ -9,6 +9,7 @@ import {
   formatQuantity,
   formatRateDate,
   type PowerLog,
+  rangeLabel,
   type WorkOrderBoard,
   workOrderAge,
 } from '@vento/shared'
@@ -284,4 +285,30 @@ export function overbookedAttention(
       },
     },
   ]
+}
+
+// Stage 4 brick 9: a site, OTA or chat booking taken for a blacklisted guest (never refused, since
+// the guest was already told yes). One line each, the first three, opening the reservation.
+export function blacklistedAttention(
+  bookings: readonly {
+    reservationId: string
+    number: string
+    guestName: string
+    arrival: string
+    departure: string
+    reason: string
+  }[],
+  hotelId: string,
+): FloorAttention[] {
+  return bookings.slice(0, 3).map((b) => ({
+    key: `blacklisted-${b.reservationId}`,
+    tone: 'amber',
+    title: 'Blacklisted guest booked',
+    detail: `${b.guestName} · ${rangeLabel(b.arrival, b.departure)} · ${b.reason}`,
+    action: {
+      label: 'Open reservation',
+      to: '/reservations',
+      search: { q: b.number, hotel: hotelId },
+    },
+  }))
 }

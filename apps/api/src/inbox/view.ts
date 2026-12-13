@@ -85,6 +85,8 @@ async function profileOf(db: Reader, organizationId: string, guestId: string | n
       phone: guests.phone,
       email: guests.email,
       nationality: guests.nationality,
+      blacklisted: guests.blacklisted,
+      blacklistReason: guests.blacklistReason,
     })
     .from(guests)
     .where(and(eq(guests.organizationId, organizationId), eq(guests.id, guestId)))
@@ -109,6 +111,7 @@ async function profileOf(db: Reader, organizationId: string, guestId: string | n
     nationality: guest.nationality,
     stays: past?.stays ?? 0,
     lastStay: past?.lastStay ?? null,
+    blacklistReason: guest.blacklisted ? guest.blacklistReason : null,
   }
 }
 

@@ -10,6 +10,7 @@ import {
   type ChannelIncoming,
   demoProviderRatePlanId,
   demoProviderRoomTypeId,
+  type HomeDesk,
   newId,
   type RatePlanView,
   type ReservationDetail,
@@ -20,6 +21,7 @@ import { auditFor } from '../../approvals/testing.ts'
 import { channelConnections, channelEvents } from '../../db/schema/channels.ts'
 import { notifications } from '../../db/schema/notifications.ts'
 import { guests, reservations, stayNights, stays } from '../../db/schema/reservations.ts'
+import { properties } from '../../db/schema/tenancy.ts'
 import { switchFeature } from '../../features/switches.ts'
 import { type DemoRevisionInput, demoRevision } from '../../integrations/channels/mock/bookings.ts'
 import { newWebhookToken, sealSecret } from '../../paystack/secrets.ts'
@@ -32,6 +34,10 @@ import { pushHotel } from '../push.ts'
 import { processEvent } from './process.ts'
 import { pullHotel } from './pull.ts'
 import { purgeOldGuestDetails, storeRevisions } from './store.ts'
+
+// Phones the test database has never seen: earlier runs leave their guests behind, and two
+// profiles on one number never match (the matching rule).
+const freshDigits = () => String(Math.floor(Math.random() * 1e8)).padStart(8, '0')
 
 const url = process.env.TEST_DATABASE_URL
 const HOUR = 60 * 60_000
@@ -331,28 +337,76 @@ describe.skipIf(!url)('bookings from channels', { timeout: 120_000 }, () => {
       .where(eq(reservations.id, booked?.id ?? ''))
   })
 
-  it('matches a guest only on phone, email and name together', async () => {
+  it('matches a guest on phone or email with both names (brick 9), never changing the profile', async () => {
     const mail = `kunle.${Date.now()}@guest.example`
-    const a = revision({
-      guest: { name: 'Kunle', surname: 'Adeyemi', mail, phone: '+2348030002222' },
-    })
+    const phone = `+23480${freshDigits()}`
+    const a = revision({ guest: { name: 'Kunle', surname: 'Adeyemi', mail, phone } })
+    // Another email on the same phone, the names in other letters: the same profile.
     const b = revision({
-      guest: { name: 'Kunle', surname: 'Adeyemi', mail, phone: '+2348030002222' },
+      guest: { name: 'KUNLE', surname: 'ADÉYEMI', mail: `x${mail}`, phone },
     })
-    const c = revision({
-      guest: { name: 'Kunle', surname: 'Adeyemi', mail: `x${mail}`, phone: '+2348030002222' },
-    })
-    for (const r of [a, b, c]) await send(r)
+    // The same phone with another last name (a family's number): a new profile.
+    const c = revision({ guest: { name: 'Bisi', surname: 'Okon', mail: null, phone } })
+    // The same phone and surname with another first name: a new profile too.
+    const d = revision({ guest: { name: 'Tayo', surname: 'Adeyemi', mail: null, phone } })
+    for (const r of [a, b, c, d]) await send(r)
     const ids = await Promise.all(
-      [a, b, c].map(async (r) => (await reservationOf(r.summary.channelReference ?? ''))?.guestId),
+      [a, b, c, d].map(
+        async (r) => (await reservationOf(r.summary.channelReference ?? ''))?.guestId,
+      ),
     )
-    expect(ids[0]).toBe(ids[1])
+    expect(ids[1]).toBe(ids[0])
     expect(ids[2]).not.toBe(ids[0])
+    expect(ids[3]).not.toBe(ids[0])
     const [g] = await t.db
       .select()
       .from(guests)
       .where(eq(guests.id, ids[0] ?? ''))
-    expect(g?.email).toBe(mail)
+    expect(g).toMatchObject({ email: mail, firstName: 'Kunle', lastName: 'Adeyemi' })
+  })
+
+  it("takes a blacklisted guest's OTA booking and puts it under Needs attention", async () => {
+    const phone = `+23490${freshDigits()}`
+    const dates = { arrival: addDays(DAY, 70), departure: addDays(DAY, 71) }
+    const first = revision({
+      ...dates,
+      guest: { name: 'Femi', surname: 'Bassey', mail: null, phone },
+    })
+    await send(first)
+    const guestId = (await reservationOf(first.summary.channelReference ?? ''))?.guestId ?? ''
+    await t.db
+      .update(guests)
+      .set({ blacklisted: true, blacklistReason: 'Left without paying', blacklistedAt: new Date() })
+      .where(eq(guests.id, guestId))
+    // Even where the hotel blocks blacklisted guests: the channel already said yes.
+    await t.db
+      .update(properties)
+      .set({ blockBlacklistedGuests: true })
+      .where(eq(properties.id, k.vi.id))
+    try {
+      const again = revision({
+        ...dates,
+        guest: { name: 'Femi', surname: 'Bassey', mail: null, phone },
+      })
+      expect((await send(again)).result).toBe('taken')
+      const booked = await reservationOf(again.summary.channelReference ?? '')
+      expect(booked).toMatchObject({ guestId, blacklistedGuestBooked: true, status: 'confirmed' })
+      // The owner's daily report lists it.
+      const [audit] = await auditFor(t, k.orgId, 'reservation.created', booked?.id)
+      expect(audit?.after).toMatchObject({
+        exception: 'blacklisted_guest_booked',
+        blacklistReason: 'Left without paying',
+      })
+      const home = await t.rpc<HomeDesk>(k.frontDesk.cookie, 'home/desk', { propertyId: k.vi.id })
+      expect(home.data.blacklistedBookings).toContainEqual(
+        expect.objectContaining({ reservationId: booked?.id, reason: 'Left without paying' }),
+      )
+    } finally {
+      await t.db
+        .update(properties)
+        .set({ blockBlacklistedGuests: false })
+        .where(eq(properties.id, k.vi.id))
+    }
   })
 
   it('takes an OTA booking past the limit as overbooked, alerts, closes channels and clears on a move', async () => {

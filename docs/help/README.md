@@ -84,5 +84,6 @@ docs/help/
 | [Answer guest chats on WhatsApp](guests-and-sales/answer-guest-chats-on-whatsapp.md) | direct-booking, front-desk-morning | written |
 | [Answer guest chats on Instagram](guests-and-sales/answer-guest-chats-on-instagram.md) | direct-booking | written |
 | [Let the booking assistant answer guests](guests-and-sales/let-the-booking-assistant-answer-guests.md) | direct-booking | written |
+| [Guest profiles, blacklist and merging](guests-and-sales/guest-profiles.md) | front-desk-morning, guest-stay, direct-booking | written |
 
 Status: `todo` · `written` · `published`

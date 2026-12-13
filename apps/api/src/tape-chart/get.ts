@@ -82,6 +82,8 @@ export async function getTapeChart(
         number: reservations.number,
         firstName: guests.firstName,
         lastName: guests.lastName,
+        blacklisted: guests.blacklisted,
+        blacklistReason: guests.blacklistReason,
         nameToCome: stays.nameToCome,
         roomTypeId: stays.roomTypeId,
         terms: stays.terms,
@@ -209,6 +211,7 @@ export async function getTapeChart(
       // A group room not named yet never shows the group's contact (brick 14).
       guestName: stay.nameToCome ? NAME_TO_COME : `${stay.firstName} ${stay.lastName}`,
       guestShort: stay.nameToCome ? NAME_TO_COME : shortGuestName(stay.firstName, stay.lastName),
+      blacklistReason: stay.blacklisted ? stay.blacklistReason : null,
       roomTypeId: stay.roomTypeId,
       planName: (stay.terms as { planName: string }).planName,
       arrival: stay.arrival,

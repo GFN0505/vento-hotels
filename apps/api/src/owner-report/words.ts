@@ -334,6 +334,13 @@ export function describe(type: ExceptionType, row: EventRow): Out {
         amount: str(a.total),
       }
     // Stage 3 brick 8: "Calabash · Check 42 · closes 23:00, closed 23:40".
+    case 'blacklisted_guest_booked':
+      return {
+        ...base,
+        title: join(str(a.number), str(a.guestName), str(a.channel)),
+        by: str(a.channel) ?? row.actorName,
+        reason: str(a.blacklistReason) ?? row.reason,
+      }
     case 'pos_bill_open_past_closing':
       return {
         ...base,

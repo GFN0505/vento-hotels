@@ -18,6 +18,7 @@ import { frontDeskContract } from './front-desk.ts'
 import { governanceContract } from './governance.ts'
 import { groupsContract } from './groups.ts'
 import { guestMessagesContract } from './guest-messages.ts'
+import { guestProfilesContract } from './guest-profiles.ts'
 import { homeContract } from './home.ts'
 import { housekeepingContract } from './housekeeping.ts'
 import { inboxContract } from './inbox.ts'
@@ -59,6 +60,7 @@ export const contract = {
   ...ratesContract,
   ...reservationsContract,
   reservations: { ...reservationsContract.reservations, ...changesContract.reservations },
+  guests: { ...reservationsContract.guests, ...guestProfilesContract.guests },
   penalties: changesContract.penalties,
   ...approvalsContract,
   ...notificationsContract,

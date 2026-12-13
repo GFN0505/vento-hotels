@@ -24,6 +24,7 @@ import { toast } from 'sonner'
 import { ApprovalPrompt } from '@/components/approvals/approval-prompt'
 import { answerLine } from '@/components/approvals/format'
 import { type PayLater, PayLaterDialog, usePayLaterWait } from '@/components/front-desk/pay-later'
+import { BlacklistBanner } from '@/components/guests/blacklist-banner'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog } from '@/components/ui/dialog'
@@ -307,6 +308,9 @@ export function ModifyDialog({ detail, onClose, departure: prefill, source }: Pr
             submit()
           }}
         >
+          {detail.guest.blacklistReason ? (
+            <BlacklistBanner reason={detail.guest.blacklistReason} />
+          ) : null}
           <div className="grid gap-3 sm:grid-cols-2">
             <Field
               label="Arrive"

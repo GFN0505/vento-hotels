@@ -404,6 +404,8 @@ export const conversationSchema = z.object({
       nationality: z.string(),
       stays: z.number().int(),
       lastStay: z.string().nullable(),
+      // Stage 4 brick 9: the blacklist's reason, a warning in the chat and its booking sheet.
+      blacklistReason: z.string().nullable(),
     })
     .nullable(),
   handler: handlerSchema,
