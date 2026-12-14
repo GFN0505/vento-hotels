@@ -93,8 +93,13 @@ export const commentRequired = (requesterName: string) =>
 export const requesterLeft = (name: string, hotel: string) =>
   make('CONFLICT', 'REQUESTER_LEFT', `${name} no longer works at ${hotel}.`)
 
+// A request the system cancelled (not its requester) says why in its reason, with this prefix:
+// "Cancelled: KHL-000118 was voided by reverse check-out". The answer names that, not the requester.
+export const SYSTEM_CANCELLED = 'Cancelled: '
+
 type Closed = {
   status: string
+  reason?: string | null
   requesterName: string
   answeredAt: Date | null
   expiresAt: Date
@@ -108,13 +113,15 @@ type Closed = {
 export function notPending(row: Closed) {
   const at = (when: Date | null) => clockAt(when ?? row.updatedAt, row.timeZone)
   const message =
-    row.status === 'cancelled'
-      ? `${firstNameOf(row.requesterName)} cancelled this request at ${at(row.updatedAt)}.`
-      : row.status === 'expired'
-        ? `This request expired at ${at(row.expiresAt)}.`
-        : row.status === 'approved'
-          ? `You already approved this request at ${at(row.answeredAt)}.`
-          : 'You already answered this request.'
+    row.status === 'cancelled' && row.reason?.startsWith(SYSTEM_CANCELLED)
+      ? `${row.reason}.`
+      : row.status === 'cancelled'
+        ? `${firstNameOf(row.requesterName)} cancelled this request at ${at(row.updatedAt)}.`
+        : row.status === 'expired'
+          ? `This request expired at ${at(row.expiresAt)}.`
+          : row.status === 'approved'
+            ? `You already approved this request at ${at(row.answeredAt)}.`
+            : 'You already answered this request.'
   return make('CONFLICT', 'APPROVAL_NOT_PENDING', message, { status: row.status })
 }
 

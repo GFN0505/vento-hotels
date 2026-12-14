@@ -16,7 +16,10 @@
 //      account row, and FOR UPDATE deadlocked against it. Bookings read it FOR SHARE.
 //   2f. the company's invoice counter FOR UPDATE (brick 12: a settlement's invoice number). Check-out
 //      with a settlement: 2 → 2b → (2c) → 2d → 2e → 2f → 3 → 4 → 5; a receipt: 2e → the statement
-//      line; a reverse check-out with an invoice: 2 → 2b → 2d → 2e.
+//      line; a reverse check-out with an invoice: 2 → 2b → 2d → 2e, where 2 is the stay's hotel and
+//      the hotels of the receipts whose WHT is on the invoice (a WHT release is dated by its
+//      receipt's hotel), all FOR SHARE in id order, read beforehand without a lock; a WHT that
+//      appears at another hotel between that read and 2e refuses the void (INVOICE_JUST_PAID).
 //      Editing a company's invoice numbering takes the company row FOR NO KEY UPDATE, then the
 //      counter: a settlement's invoice insert only takes KEY SHARE on the company, so they never cycle.
 //   3. rooms FOR UPDATE in id order, then room types (room writes). Brick 7: assigning or moving a

@@ -170,6 +170,19 @@ export const whtReceiptOnly = () =>
   make('BAD_REQUEST', 'WHT_NOT_ALLOWED', 'WHT is recorded with a payment, not a credit note.')
 export const creditNoteHasNoMoneyLeft = () =>
   make('CONFLICT', 'ALLOCATION_OVER', 'Nothing of this credit note is left to allocate.')
+export const creditNoteKeepsShare = (invoice: string, amount: string) =>
+  make(
+    'BAD_REQUEST',
+    'CREDIT_NOTE_KEEPS_SHARE',
+    `This credit note keeps ${naira(amount)} on ${invoice}, the invoice it corrects. Only what is above that can move.`,
+    { amount },
+  )
+export const invoiceJustPaid = () =>
+  make(
+    'CONFLICT',
+    'INVOICE_JUST_PAID',
+    'A company payment was just recorded on this invoice. Try again.',
+  )
 export const reverseBlockedByCreditNote = (invoice: string, notes: string) =>
   make(
     'CONFLICT',

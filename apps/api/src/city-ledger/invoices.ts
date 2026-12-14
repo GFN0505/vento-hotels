@@ -24,6 +24,7 @@ import {
   toAmount,
 } from '@vento/shared'
 import { and, asc, eq, inArray, sql } from 'drizzle-orm'
+import { SYSTEM_CANCELLED } from '../approvals/errors.ts'
 import { recordAudit } from '../audit/record.ts'
 import { cityLedgerInvoices, invoiceCounters } from '../db/schema/city-ledger.ts'
 import type { corporateAccounts } from '../db/schema/corporate.ts'
@@ -413,16 +414,21 @@ export async function activeInvoiceOf(db: Reader, folioIds: readonly string[]) {
     )
 }
 
+// How a void came about, in the words a cancelled credit note request gives its approver.
+export type VoidedBy = 'reverse check-out' | 'an import undo'
+
 // Void (reverse check-out the same business date): the number is kept, the content unchanged; the
-// trigger lets the void columns be set once.
+// trigger lets the void columns be set once. `heldHotels`: the hotels the caller holds FOR SHARE at
+// lock step 2, which must include the hotels of the invoice's WHT (whtHotelsOf).
 export async function voidInvoice(
   tx: Tx,
   access: Access,
   invoice: InvoiceRow,
   hotel: Pick<BookingHotel, 'id' | 'businessDate'>,
   reason: string,
-  now = new Date(),
+  options: { now?: Date; by: VoidedBy; heldHotels?: ReadonlySet<string> },
 ): Promise<void> {
+  const now = options.now ?? new Date()
   await tx
     .update(cityLedgerInvoices)
     .set({
@@ -436,14 +442,14 @@ export async function voidInvoice(
     .where(and(eq(cityLedgerInvoices.id, invoice.id), sql`${cityLedgerInvoices.status} = 'issued'`))
   // Stage 5 brick 3: the money on it goes back to Unallocated, its WHT is released, and a credit
   // note still waiting on it is withdrawn.
-  const released = await releaseInvoiceRows(
-    tx,
-    access,
-    invoice.id,
-    hotel.businessDate,
-    `Invoice voided: ${reason}`.slice(0, 200),
+  const released = await releaseInvoiceRows(tx, access, {
+    invoiceId: invoice.id,
+    businessDate: hotel.businessDate,
+    reason: `Invoice voided: ${reason}`.slice(0, 200),
+    cancelWords: `${SYSTEM_CANCELLED}${invoice.numberText} was voided by ${options.by}`,
+    heldHotels: options.heldHotels ?? new Set([hotel.id]),
     now,
-  )
+  })
   await recordAudit(tx, access, {
     action: 'invoice.voided',
     entityType: 'city_ledger_invoice',

@@ -37,6 +37,8 @@ import {
   allocationOver,
   allocationReasonRequired,
   allocationUnknownInvoice,
+  creditNoteKeepsShare,
+  invoiceJustPaid,
   naira,
   whtOverGuard,
   whtReceiptOnly,
@@ -59,6 +61,9 @@ export type AllocationSource = {
   propertyId: string
   // The day the money exists from: the receipt's date, the credit note's approval date.
   datedFrom: string
+  // A credit note's share of its own invoice, given when approved: it always stays there, so only
+  // the remainder above it can be moved (owner, 14 Dec 2026).
+  keeps?: { invoiceId: string; amount: string } | null
 }
 
 export const receiptSource = (receipt: Receipt): AllocationSource => ({
@@ -234,6 +239,14 @@ export async function writeAllocation(
       amount: (before?.amount ?? dec('0')).plus(row.amount),
       wht: whtAmount.greaterThan(0) ? row.wht : (before?.wht ?? null),
     })
+  }
+  const keeps = source.keeps
+  if (keeps && dec(keeps.amount).greaterThan(0)) {
+    const there = wanted.get(keeps.invoiceId)?.amount ?? dec('0')
+    if (there.lessThan(keeps.amount)) {
+      const invoice = ledger.invoices.find((i) => i.id === keeps.invoiceId)
+      throw creditNoteKeepsShare(invoice ? invoiceLabel(invoice) : 'its invoice', keeps.amount)
+    }
   }
   let total = dec('0')
   for (const [invoiceId, want] of wanted) {
@@ -551,14 +564,54 @@ export async function releaseReceiptRows(
 
 // An invoice voided (reverse check-out the same business date): the money on it, receipts' and
 // credit notes', goes back to Unallocated, and its WHT is released.
-export async function releaseInvoiceRows(
-  tx: Tx,
-  access: Access,
-  invoiceId: string,
-  businessDate: string,
-  reason: string,
-  now: Date,
+// The hotels whose business date dates a release of this invoice's WHT: the hotels of the receipts
+// that recorded it. Read without a lock, so the caller can take them FOR SHARE at lock step 2, before
+// the reservation (2b) and the account (2e), like every other hotel lock.
+export async function whtHotelsOf(
+  db: Reader,
+  organizationId: string,
+  invoiceIds: readonly string[],
 ) {
+  if (invoiceIds.length === 0) return []
+  const rows = await db
+    .select({ propertyId: cityLedgerWht.propertyId })
+    .from(cityLedgerWht)
+    .where(
+      and(
+        eq(cityLedgerWht.organizationId, organizationId),
+        inArray(cityLedgerWht.invoiceId, [...invoiceIds]),
+        isNull(cityLedgerWht.releasedAt),
+      ),
+    )
+  return [...new Set(rows.map((r) => r.propertyId))]
+}
+
+// Lock step 2 for several hotels at once: their rows FOR SHARE in id order (shared locks never wait
+// on each other; night audit's FOR UPDATE holds only its own hotel, so no cycle).
+export async function holdHotelsForShare(tx: Tx, organizationId: string, ids: readonly string[]) {
+  if (ids.length === 0) return
+  await tx
+    .select({ id: properties.id })
+    .from(properties)
+    .where(and(eq(properties.organizationId, organizationId), inArray(properties.id, [...ids])))
+    .orderBy(properties.id)
+    .for('share')
+}
+
+export type InvoiceRelease = {
+  invoiceId: string
+  // The invoice's hotel's business date: allocations are released on it.
+  businessDate: string
+  reason: string
+  // Why a waiting credit note's request was cancelled, as its approver will read it.
+  cancelWords: string
+  // Hotels the caller already holds FOR SHARE (step 2): every WHT row's hotel must be one of them.
+  heldHotels: ReadonlySet<string>
+  now: Date
+}
+
+export async function releaseInvoiceRows(tx: Tx, access: Access, release: InvoiceRelease) {
+  const { invoiceId, businessDate, reason, now } = release
   const set = {
     releasedAt: now,
     releasedByName: access.userName,
@@ -575,13 +628,17 @@ export async function releaseInvoiceRows(
     .returning({ amount: cityLedgerAllocations.amount })
   // WHT posted in its receipt's hotel's day (Dr WHT receivable) and comes back out in that hotel's
   // day too: each row's release is dated with its own hotel's business date, which may differ from
-  // the invoice's hotel's. Those hotels are held FOR SHARE so their date can't roll meanwhile.
+  // the invoice's hotel's. The caller took those hotels FOR SHARE at step 2 (whtHotelsOf, read before
+  // any lock); the account lock (2e) it holds now stops new WHT, so a hotel missing from what it
+  // holds means a receipt landed between that read and 2e: refused, to be tried again, rather than
+  // locking a hotel out of order.
   const whtRows = await tx
     .select({ id: cityLedgerWht.id, propertyId: cityLedgerWht.propertyId })
     .from(cityLedgerWht)
     .where(and(eq(cityLedgerWht.invoiceId, invoiceId), isNull(cityLedgerWht.releasedAt)))
     .for('update')
   const hotelIds = [...new Set(whtRows.map((w) => w.propertyId))]
+  if (hotelIds.some((id) => !release.heldHotels.has(id))) throw invoiceJustPaid()
   const dates = new Map<string, string>()
   if (hotelIds.length) {
     const hotels = await tx
@@ -590,8 +647,6 @@ export async function releaseInvoiceRows(
       .where(
         and(eq(properties.organizationId, access.organizationId), inArray(properties.id, hotelIds)),
       )
-      .orderBy(properties.id)
-      .for('share')
     for (const h of hotels) dates.set(h.id, h.businessDate)
   }
   const wht: { amount: string }[] = []
@@ -620,7 +675,7 @@ export async function releaseInvoiceRows(
   if (approvalIds.length) {
     await tx
       .update(approvals)
-      .set({ status: 'cancelled', reason: 'Invoice voided', updatedAt: now })
+      .set({ status: 'cancelled', reason: release.cancelWords, updatedAt: now })
       .where(and(inArray(approvals.id, approvalIds), eq(approvals.status, 'pending')))
   }
   const sum = (rows: { amount: string }[]) =>

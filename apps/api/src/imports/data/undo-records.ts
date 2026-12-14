@@ -384,7 +384,7 @@ async function voidOpening(c: UndoContext, id: string) {
     .from(cityLedgerInvoices)
     .where(eq(cityLedgerInvoices.id, id))
   if (invoice?.status !== 'issued') return
-  await voidInvoice(c.tx, c.access, invoice, c.hotel, why(c))
+  await voidInvoice(c.tx, c.access, invoice, c.hotel, why(c), { by: 'an import undo' })
 }
 
 // Removes a row's records; returns why one was kept after all (a foreign key found meanwhile).
