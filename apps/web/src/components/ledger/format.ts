@@ -1,5 +1,6 @@
 // Words for Finance › Ledger: money, dates, statuses and the New journal footer.
 import {
+  type AccountType,
   formatMoney,
   formatRateDate,
   JOURNAL_STATUS_LABELS,
@@ -18,6 +19,15 @@ export const STATUS_TONES: Record<JournalStatus, 'emerald' | 'amber' | 'slate' |
   discarded: 'slate',
 }
 export const statusLabel = (status: JournalStatus) => JOURNAL_STATUS_LABELS[status]
+
+// Beside each group heading on the chart of accounts: what the accounting word means.
+export const ACCOUNT_GROUP_HINTS: Record<AccountType, string> = {
+  asset: 'what the company owns or is owed',
+  liability: 'what it owes others',
+  equity: "the owners' stake and past profits",
+  income: 'money earned',
+  expense: 'what it costs to run the hotels',
+}
 
 // The New journal footer: "Balanced", or "Debits and credits differ by ₦1,000.00."
 export function footerWords(lines: readonly { debit: string; credit: string }[]) {

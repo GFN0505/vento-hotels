@@ -125,7 +125,7 @@ export const REPORTS: Record<ReportKey, ReportDefinition> = {
   },
   trial_balance: {
     label: 'Trial balance',
-    about: "A company's accounts for a month: opening, debits, credits and closing",
+    about: "Every account's total for a month, to check the books balance",
     group: 'money',
     dating: 'month',
     readers: ['ledger.view'],
@@ -133,7 +133,7 @@ export const REPORTS: Record<ReportKey, ReportDefinition> = {
   },
   profit_and_loss: {
     label: 'P&L',
-    about: 'Income and expenses by department for a month and the year to date',
+    about: 'Did the hotel make money? Income minus costs, by department',
     group: 'money',
     dating: 'month',
     readers: ['pnl.view'],
@@ -141,7 +141,7 @@ export const REPORTS: Record<ReportKey, ReportDefinition> = {
   },
   account_detail: {
     label: 'Account detail',
-    about: "One account's lines for a month, with a running balance",
+    about: 'Every entry under one account for a month, with its running balance',
     group: 'money',
     dating: 'month',
     readers: ['ledger.view'],

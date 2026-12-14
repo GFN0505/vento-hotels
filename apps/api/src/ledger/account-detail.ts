@@ -133,10 +133,10 @@ export async function accountDetail(
   return {
     account: { id: account.id, label },
     figures: [
-      money('Opening', opening, 'signed'),
+      money('Opening balance', opening, 'signed'),
       money('Debits', debits, 'money'),
       money('Credits', credits, 'money'),
-      money('Closing', closing, 'signed'),
+      money('Closing balance', closing, 'signed'),
     ],
     tables: [
       table(columns, rows, {

@@ -30,6 +30,7 @@ import { api, orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { problemMessage } from '@/lib/errors'
 import { useOnline } from '@/offline/connection'
+import { ACCOUNT_GROUP_HINTS } from './format'
 
 type Props = { company: LedgerCompany; canSetup: boolean }
 
@@ -117,6 +118,7 @@ export function AccountsTab({ company, canSetup }: Props) {
                       className="border-b border-border bg-surface-2/60 px-4 py-2 text-sm font-semibold text-text-2"
                     >
                       {ACCOUNT_TYPE_GROUPS[type]}
+                      <span className="font-normal"> · {ACCOUNT_GROUP_HINTS[type]}</span>
                     </th>
                   </tr>
                   {ofType.map((account) => (

@@ -22,8 +22,8 @@ import { errorCode, problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
 import { offlineSince, useOnline } from '@/offline/connection'
 import { REPORT_ICONS } from './catalogue-page'
-import { cellText, coverLabel, downloadCsv } from './format'
-import { LedgerFilters } from './ledger-filters'
+import { cellText, coverLabel, downloadCsv, pnlSummary } from './format'
+import { LedgerAbout, LedgerFilters } from './ledger-filters'
 import { printReport } from './print'
 import { RegisterExport } from './register-export'
 import { ReportTable } from './report-table'
@@ -172,6 +172,7 @@ function HotelReport({
           </>
         }
       />
+      {REPORTS[report].dating === 'month' ? <LedgerAbout report={report} /> : null}
       {!online && view ? (
         <div
           role="status"
@@ -243,6 +244,7 @@ function HotelReport({
 }
 
 function ReportBody({ view, stale }: { view: ReportView; stale: boolean }) {
+  const summary = pnlSummary(view)
   return (
     <article
       aria-label={`${view.title}, ${coverLabel(view)}`}
@@ -252,6 +254,9 @@ function ReportBody({ view, stale }: { view: ReportView; stale: boolean }) {
         stale && 'opacity-60',
       )}
     >
+      {summary ? (
+        <p className="num border-b border-border px-4 py-3 text-[15px] font-medium">{summary}</p>
+      ) : null}
       {view.figures.length ? (
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-b border-border px-4 py-4 lg:grid-cols-4">
           {view.figures.map((f) => (

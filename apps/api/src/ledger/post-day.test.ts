@@ -621,9 +621,11 @@ describe.skipIf(!url)('the ledger posts itself', { timeout: 180_000 }, () => {
         Number(detail.data.figures.find((f) => f.label === label)?.value)
       const rows = detail.data.tables[0]?.rows ?? []
       expect(rows.length).toBeGreaterThan(0)
-      const closing = figure('Opening') + figure('Debits') - figure('Credits')
-      expect(closing.toFixed(2)).toBe(figure('Closing').toFixed(2))
-      expect(Number(rows.at(-1)?.cells.balance).toFixed(2)).toBe(figure('Closing').toFixed(2))
+      const closing = figure('Opening balance') + figure('Debits') - figure('Credits')
+      expect(closing.toFixed(2)).toBe(figure('Closing balance').toFixed(2))
+      expect(Number(rows.at(-1)?.cells.balance).toFixed(2)).toBe(
+        figure('Closing balance').toFixed(2),
+      )
       // Another company's account isn't found here.
       const ph = await accountIdOf(k.phLtd.id, '1210')
       const wrong = await report(k.finance, { report: 'account_detail', date: D, accountId: ph })
