@@ -1,6 +1,6 @@
 # Allocation and credit notes
 
-- **Status:** approved (Stage 5 plan row 3, owner 13 Dec 2026, ⚑ 7 and ⚑ 9 as recommended)
+- **Status:** built (Stage 5 brick 3; approved as Stage 5 plan row 3, owner 13 Dec 2026, ⚑ 7 and ⚑ 9 as recommended)
 - **Stage:** 5 (brick 3 of `stage-5-plan.md`)
 - **Module:** Finance (city ledger), with Guests & Sales (travel agents)
 - **Walkthroughs:** `docs/journeys/00-golden-thread.md` hop 10 (the receipt is allocated to the invoices the remittance names; the Stage 1 "oldest first" paragraph becomes history) and its edge case "Transfer short of the invoices" (WHT recorded).
