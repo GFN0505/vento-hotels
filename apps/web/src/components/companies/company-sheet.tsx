@@ -19,6 +19,7 @@ import { focusFirstProblem } from '@/lib/forms'
 import { useOnline } from '@/offline/connection'
 import { ArchiveCompany } from './company-archive'
 import * as F from './company-form-model'
+import { CompanyReminders } from './company-reminders'
 import { InvoiceNumbers } from './invoice-numbers'
 
 type Props = {
@@ -228,6 +229,9 @@ export function CompanySheet({ company: given, onClose, onCreated }: Props) {
             readOnly={readOnly}
             onChange={set}
           />
+        ) : null}
+        {company?.reminders ? (
+          <CompanyReminders company={company} reminders={company.reminders} />
         ) : null}
         <dl className="flex flex-col gap-1">
           <dt className="text-sm font-medium text-text-2">Base currency</dt>

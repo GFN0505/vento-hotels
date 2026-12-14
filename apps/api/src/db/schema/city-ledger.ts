@@ -458,3 +458,82 @@ export const cityLedgerWht = pgTable(
     ),
   ],
 )
+
+// --- Statements and reminders (Stage 5 brick 4, spec: docs/specs/stage-5-statements-reminders.md) --
+
+export const cityLedgerMessageKindEnum = pgEnum('city_ledger_message_kind', [
+  'statement',
+  'before_due',
+  'due',
+  'past_7',
+  'past_30',
+])
+export const cityLedgerMessageStatusEnum = pgEnum('city_ledger_message_status', [
+  'queued',
+  'sent',
+  'delivered',
+  'failed',
+])
+
+// One email to a corporate account's billing email: a statement (the 1st's or Send now) or an
+// invoice reminder. Its id is Resend's idempotency key, so a retried job never sends twice; the
+// unique keys make the daily job's queueing idempotent (one reminder per invoice and step, one
+// automatic statement per account, company and month). Resend's webhook finds it by Resend's id and
+// moves only its status. The address it went to is kept when the billing email changes.
+export const cityLedgerMessages = pgTable(
+  'city_ledger_messages',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    entityId: uuid().notNull(),
+    accountId: uuid().notNull(),
+    kind: cityLedgerMessageKindEnum().notNull(),
+    // Reminders only.
+    invoiceId: uuid(),
+    // Statements only.
+    periodFrom: calendarDate(),
+    periodTo: calendarDate(),
+    recipient: text().notNull(),
+    subject: text().notNull(),
+    // Null: Automatic (the daily job).
+    sentByMemberId: uuid().references(() => members.id, { onDelete: 'restrict' }),
+    sentByName: text(),
+    status: cityLedgerMessageStatusEnum().notNull().default('queued'),
+    providerMessageId: text(),
+    reason: text(),
+    attempts: integer().notNull().default(0),
+    sentAt: timestamptz(),
+    deliveredAt: timestamptz(),
+    failedAt: timestamptz(),
+    ...timestamps,
+  },
+  (t) => [
+    index().on(t.organizationId),
+    index().on(t.organizationId, t.accountId, t.createdAt),
+    index().on(t.invoiceId),
+    uniqueIndex('city_ledger_messages_provider_unique')
+      .on(t.providerMessageId)
+      .where(sql`${t.providerMessageId} is not null`),
+    uniqueIndex('city_ledger_messages_reminder_unique')
+      .on(t.invoiceId, t.kind)
+      .where(sql`${t.invoiceId} is not null`),
+    uniqueIndex('city_ledger_messages_statement_unique')
+      .on(t.accountId, t.entityId, t.periodFrom)
+      .where(sql`${t.kind} = 'statement' and ${t.sentByMemberId} is null`),
+    inEntity('city_ledger_messages_entity_fk', t),
+    ofAccount('city_ledger_messages_account_fk', t),
+    foreignKey({
+      name: 'city_ledger_messages_invoice_fk',
+      columns: [t.organizationId, t.invoiceId],
+      foreignColumns: [cityLedgerInvoices.organizationId, cityLedgerInvoices.id],
+    }).onDelete('restrict'),
+    check(
+      'city_ledger_messages_target',
+      sql`(${t.kind} = 'statement') = (${t.invoiceId} is null and ${t.periodFrom} is not null and ${t.periodTo} is not null)`,
+    ),
+    check(
+      'city_ledger_messages_sender',
+      sql`(${t.sentByMemberId} is null) = (${t.sentByName} is null)`,
+    ),
+  ],
+)

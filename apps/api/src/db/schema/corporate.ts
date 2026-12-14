@@ -5,6 +5,7 @@
 // settlement and receipt takes, so the credit check is serialized per account.
 import { sql } from 'drizzle-orm'
 import {
+  boolean,
   check,
   foreignKey,
   index,
@@ -52,6 +53,8 @@ export const corporateAccounts = pgTable(
     creditLimit: amount().notNull().default('0.00'),
     currency: currency(),
     paymentTermsDays: integer().notNull().default(30),
+    // Stage 5 brick 4: statements and reminders by email (both this and the company's must be on).
+    remindersOn: boolean().notNull().default(true),
     archivedAt: archivedAt(),
     version: integer().notNull().default(1),
     ...timestamps,

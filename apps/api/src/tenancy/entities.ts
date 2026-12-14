@@ -46,6 +46,7 @@ const baseColumns = {
   pendingVatRegistered: entities.pendingVatRegistered,
   pendingVatFrom: entities.pendingVatFrom,
   baseCurrency: entities.baseCurrency,
+  remindersOn: entities.remindersOn,
   archivedAt: entities.archivedAt,
   version: entities.version,
 }
@@ -58,6 +59,7 @@ type EntityRow = {
   pendingVatRegistered: boolean | null
   pendingVatFrom: string | null
   baseCurrency: string
+  remindersOn: boolean
   archivedAt: Date | null
   version: number
 }
@@ -168,6 +170,17 @@ function toView(
     canEdit: can(access, 'setup.manage') && owned.every((hotel) => sees(access, hotel.id)),
     ownsLiveHotel: liveHotels(owned).length > 0,
     invoiceNumbering: seesNumbering(access) ? numberingView(row, counter) : null,
+    // Stage 5 brick 4: behind the finance switch, for readers of the city ledger.
+    reminders:
+      access.features.includes('finance') && seesNumbering(access)
+        ? {
+            on: row.remindersOn,
+            canSwitch:
+              can(access, 'city_ledger.remind') &&
+              !row.archivedAt &&
+              owned.every((hotel) => sees(access, hotel.id)),
+          }
+        : null,
   }
 }
 

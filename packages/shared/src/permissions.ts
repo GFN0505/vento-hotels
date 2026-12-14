@@ -78,6 +78,9 @@ export const PERMISSIONS = {
   // Stage 5 brick 3: draft a credit note against a stay invoice, with a reason; approved from the
   // inbox by finance or the owner who didn't draft it (kind credit_note). Personal sign-in.
   'city_ledger.credit_note': { label: 'Draft a credit note' },
+  // Stage 5 brick 4: the Send reminders switches (company and account) and Send now. Behind the
+  // finance switch; personal sign-in.
+  'city_ledger.remind': { label: 'Send statements and reminders' },
   'cashier_shift.operate': { label: 'Open, count and close own cashier shift' },
   // Measured on the shift's total difference in naira (cashier shifts spec).
   'cashier_shift.variance': {
@@ -215,6 +218,7 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
       'corporate.credit',
       'city_ledger.receive',
       'city_ledger.credit_note',
+      'city_ledger.remind',
       'cashier_shift.operate',
       'cashier_shift.variance',
       'cashier_shift.close_other',
@@ -475,6 +479,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'corporate.credit': yes,
     'city_ledger.receive': yes,
     'city_ledger.credit_note': yes,
+    'city_ledger.remind': yes,
     'cashier_shift.operate': yes,
     'cashier_shift.variance': yes,
     'cashier_shift.close_other': yes,

@@ -243,7 +243,7 @@ async function receiptSources(db: Reader, receipts: readonly Receipt[]) {
 
 // One block per guest transfer account of the hotels on the statement (all the company's hotels
 // when no invoice names one); hotels sharing an account share its block.
-async function payToOf(db: Reader, hotels: StatementCompany['hotels']) {
+export async function payToOf(db: Reader, hotels: StatementCompany['hotels']) {
   const accountOf = new Map<string, string>()
   for (const hotel of hotels) {
     const id = (await methodSettings(db, hotel.id)).bank_transfer.guestTransferAccountId

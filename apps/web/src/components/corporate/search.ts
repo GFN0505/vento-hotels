@@ -9,7 +9,16 @@ export type AccountsSearch = {
   sheet?: 'new' | undefined
 }
 
-export const ACCOUNT_SHEETS = ['edit', 'credit', 'statement', 'receive', 'rate', 'book'] as const
+export const ACCOUNT_SHEETS = [
+  'edit',
+  'credit',
+  'statement',
+  'receive',
+  'rate',
+  'book',
+  // Stage 5 brick 4: Send now.
+  'send',
+] as const
 export type AccountSheet = (typeof ACCOUNT_SHEETS)[number]
 
 export type AccountSearch = {
@@ -17,6 +26,8 @@ export type AccountSearch = {
   company?: string | undefined
   ipage?: number | undefined
   rpage?: number | undefined
+  // Stage 5 brick 4: the Statements and reminders log's page.
+  mpage?: number | undefined
   sheet?: AccountSheet | undefined
 }
 

@@ -21,10 +21,11 @@ A statement covers every hotel of that company, so you need to work at all of th
 ## Good to know
 - A statement is built when you print it, from the invoices and payments as they are then. Every download is recorded.
 - Up to 500 lines: "This statement has 812 lines. Pick a shorter period."
-- Sending statements by email comes later; for now download the PDF and send it yourself.
+- To email it to the company instead, use **Send now** under **Statements and reminders**, or let Vento send it on the 1st: see [Send statements and reminders](send-statements-and-reminders.md).
 - Printing needs a connection.
 
 ## Related
 - [Receive a company payment](receive-a-company-payment.md)
 - [Allocate payments, WHT and credit notes](allocate-payments-wht-and-credit-notes.md)
+- [Send statements and reminders](send-statements-and-reminders.md)
 - [Set up a corporate account](set-up-a-corporate-account.md)

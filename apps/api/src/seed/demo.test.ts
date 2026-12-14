@@ -55,6 +55,7 @@ import { LIVE_DAYS_AGO, seedDemo } from './demo.ts'
 import { OPENINGS, securityMemo } from './ledger.ts'
 import { weddingDay } from './reservations.ts'
 import { fixtureName, ZENITH_XLSX_MAPPING, zenithStatementXlsx } from './statements.ts'
+import { ACME_BOUNCE } from './statements-reminders.ts'
 
 const url = process.env.TEST_DATABASE_URL
 const PASSWORD = 'Demo-pass-42!'
@@ -2077,5 +2078,21 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       left join corporate_accounts a on a.id = t.bills_to_account_id
       where t.organization_id = ${orgId} and t.name = 'Skyline Travel & Tours'`)
     expect(skyline.rows).toEqual([{ account: 'Skyline Travel & Tours Ltd' }])
+  })
+
+  it("turns Kora Hospitality Ltd's reminders on and logs Acme's statement and a bounced reminder (stage-5-statements-reminders.md)", async () => {
+    const orgId = await orgIdOf()
+    const switches = await t.db.execute<{ name: string; on: boolean }>(sql`
+      select name, reminders_on as on from entities where organization_id = ${orgId} order by name`)
+    expect(switches.rows.find((r) => r.name === 'Kora Hospitality Ltd')?.on).toBe(true)
+    expect(switches.rows.filter((r) => r.on)).toHaveLength(1)
+    const log = await t.db.execute<{ kind: string; status: string; reason: string | null }>(sql`
+      select m.kind, m.status, m.reason from city_ledger_messages m
+      join corporate_accounts a on a.id = m.account_id
+      where m.organization_id = ${orgId} and a.name = 'Acme Energy Ltd' order by m.kind -- enum order`)
+    expect(log.rows).toEqual([
+      { kind: 'statement', status: 'delivered', reason: null },
+      { kind: 'past_7', status: 'failed', reason: ACME_BOUNCE },
+    ])
   })
 })

@@ -14,6 +14,14 @@ import {
   invoiceStatusSchema,
   whtCertificateSchema,
 } from '../city-ledger.ts'
+import {
+  cityLedgerMessageRowSchema,
+  listCityLedgerMessagesSchema,
+  sendStatementNowSchema,
+  sentStatementSchema,
+  setAccountRemindersSchema,
+  setCompanyRemindersSchema,
+} from '../city-ledger-messages.ts'
 import { rcNumberSchema, tinSchema } from '../company-ids.ts'
 import {
   accountFieldsSchema,
@@ -81,6 +89,11 @@ export const CORPORATE_ERROR_CODES = [
   'CREDIT_NOTE_OVER_LIMIT', // data: { limit }
   'CREDIT_NOTE_NOT_PENDING',
   'IDEMPOTENCY_CONFLICT',
+  // Stage 5 brick 4.
+  'NO_BILLING_EMAIL',
+  'SENT_RECENTLY', // data: { at }
+  'STATEMENT_NOT_SENT',
+  'COMPANY_NOT_FOUND',
   'PROPERTY_NOT_FOUND',
   'PROPERTY_ARCHIVED',
   'FEATURE_OFF',
@@ -175,6 +188,8 @@ export const companyFiguresSchema = z.object({
   canStatement: z.boolean(),
   // The company's latest business date across its hotels (statement and ageing as of).
   asOf: calendarDateSchema,
+  // Stage 5 brick 4: the company's Send reminders (Settings › Companies).
+  remindersOn: z.boolean(),
 })
 export type CompanyFigures = z.infer<typeof companyFiguresSchema>
 
@@ -193,6 +208,8 @@ export const accountDetailSchema = z.object({
   paymentTermsDays: z.number().int(),
   version: z.number().int(),
   archived: z.boolean(),
+  // Stage 5 brick 4: the account's own Send reminders (on by default).
+  remindersOn: z.boolean(),
   credit: creditViewSchema,
   hotel: z.object({ id: idSchema, name: z.string(), businessDate: calendarDateSchema }).nullable(),
   // The as-of date for ageing and Past terms.
@@ -215,6 +232,8 @@ export const accountDetailSchema = z.object({
     book: z.boolean(),
     addRate: z.boolean(),
     seeFigures: z.boolean(),
+    // Stage 5 brick 4: Send reminders and Send now (`city_ledger.remind`, the finance switch).
+    remind: z.boolean(),
   }),
 })
 export type AccountDetail = z.infer<typeof accountDetailSchema>
@@ -601,6 +620,11 @@ export const corporateContract = {
     withdrawCreditNote: oc
       .input(z.object({ creditNoteId: idSchema }))
       .output(z.object({ ok: z.boolean() })),
+    // Stage 5 brick 4: statements and reminders by email, and their log.
+    messages: oc.input(listCityLedgerMessagesSchema).output(pageSchema(cityLedgerMessageRowSchema)),
+    setAccountReminders: oc.input(setAccountRemindersSchema).output(z.object({ on: z.boolean() })),
+    setCompanyReminders: oc.input(setCompanyRemindersSchema).output(z.object({ on: z.boolean() })),
+    sendStatement: oc.input(sendStatementNowSchema).output(sentStatementSchema),
   },
   documents: {
     invoiceLink: oc.input(z.object({ invoiceId: idSchema })).output(link),

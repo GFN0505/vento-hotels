@@ -65,6 +65,7 @@ import { accessFor, seedReservations } from './reservations.ts'
 import { seedRoomChecks } from './room-checks.ts'
 import { seedRooms } from './rooms.ts'
 import { seedSitePayments } from './site-payments.ts'
+import { seedStatementsReminders } from './statements-reminders.ts'
 import { seedTapeChart } from './tape-chart.ts'
 import { seedTravelAgents } from './travel-agents.ts'
 import { seedVoids } from './voids.ts'
@@ -815,6 +816,15 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       tunde: await accessFor(tx, booking, who('tunde')),
     })
 
+    // Statements and reminders: Kora Hospitality Ltd's Send reminders on, Acme's log with last
+    // month's statement Delivered and a reminder Failed (stage-5-statements-reminders.md).
+    const onReminders = await seedStatementsReminders(tx, {
+      organizationId,
+      hospitalityId: companyIds.hospitality,
+      acmeId: corporate.acmeId,
+      kunle: await groupAccess('kunle'),
+    })
+
     return {
       status: 'seeded' as const,
       organizationId,
@@ -855,6 +865,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onAgents,
         ...onLedger,
         ...onAllocation,
+        ...onReminders,
       ],
       businessDate,
       files,

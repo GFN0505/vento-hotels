@@ -19,7 +19,9 @@ import {
 } from './print-format.ts'
 import { FONT, registerFonts } from './registration-card.ts'
 
-export type InvoicePrint = { copy: number; void: boolean }
+// `emailed`: the copy attached to a reminder (Stage 5 brick 4), marked COPY; it is not a print, so
+// it takes no copy number and raises no exception.
+export type InvoicePrint = { copy: number; void: boolean; emailed?: boolean }
 
 type Block = { label: string; lines: string[] }
 type Row = { date: string; description: string; qty: string; amount: string }
@@ -55,7 +57,7 @@ const qtyOf = (qty: number | null) => (qty === null ? '' : String(qty))
 
 export function invoiceLayout(data: InvoiceData, print: InvoicePrint): InvoiceLayout {
   const { issuer, billTo, stay } = data
-  const reprint = print.copy > 1 ? `REPRINT · copy ${print.copy}` : null
+  const reprint = print.emailed ? 'COPY' : print.copy > 1 ? `REPRINT · copy ${print.copy}` : null
   const paid = dec(data.paid)
   const sums: Sum[] = [{ label: 'Total', value: naira(data.total) }]
   if (!paid.isZero()) sums.push({ label: 'Paid on the folio', value: naira(toAmount(paid.neg())) })
@@ -139,7 +141,7 @@ export function invoiceLayout(data: InvoiceData, print: InvoicePrint): InvoiceLa
     footer: [
       `Issued by ${data.issuedBy}`,
       dateTime(data.issuedAt, data.timeZone),
-      print.copy > 1 ? `Copy ${print.copy}` : null,
+      !print.emailed && print.copy > 1 ? `Copy ${print.copy}` : null,
     ]
       .filter(Boolean)
       .join(' · '),

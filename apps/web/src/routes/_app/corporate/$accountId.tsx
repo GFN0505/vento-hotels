@@ -19,6 +19,7 @@ function readSearch(search: Record<string, unknown>): AccountSearch {
         : undefined,
     ipage: pageOf(search.ipage),
     rpage: pageOf(search.rpage),
+    mpage: pageOf(search.mpage),
     sheet: ACCOUNT_SHEETS.find((s) => s === search.sheet),
   }
 }

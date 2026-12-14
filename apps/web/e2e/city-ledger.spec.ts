@@ -435,3 +435,48 @@ test('Tunde drafts a credit note for Kunle; Kunle approves one and it is numbere
   await expect(approved).toBeVisible()
   await kunle.context().close()
 })
+
+// Stage 5 brick 4 (spec: docs/specs/stage-5-statements-reminders.md, "Tests"): Kunle switches the
+// company's Send reminders (the seed has it on: off, then on again), sends Acme a statement now and
+// sees it in the log; a second Send now within 5 minutes is refused in the server's words.
+test('Kunle turns reminders on and sends Acme a statement now', async ({ page }, testInfo) => {
+  test.setTimeout(120_000)
+  const domain = seedDemoGroup(`cl-remind-${testInfo.project.name}`, PASSWORD)
+  await signedIn(page, 'kunle', domain)
+  await page.goto('/settings/companies')
+  await page.getByRole('button', { name: 'Kora Hospitality Ltd' }).click()
+  const company = page.getByRole('dialog', { name: 'Kora Hospitality Ltd' })
+  const remind = company.getByRole('switch', { name: 'Send reminders' })
+  await expect(remind).toHaveAttribute('aria-checked', 'true')
+  await remind.click()
+  await expect(page.getByText('Reminders off for Kora Hospitality Ltd')).toBeVisible()
+  await expect(remind).toHaveAttribute('aria-checked', 'false')
+  await remind.click()
+  await expect(page.getByText('Reminders on for Kora Hospitality Ltd')).toBeVisible()
+  await expect(remind).toHaveAttribute('aria-checked', 'true')
+  await page.keyboard.press('Escape')
+
+  await page.goto('/corporate')
+  await page.getByLabel('Hotel', { exact: true }).selectOption({ label: 'All hotels' })
+  await page
+    .getByRole('link', { name: /^Acme Energy Ltd/ })
+    .first()
+    .click()
+  await page.getByRole('heading', { name: 'Statements and reminders' }).waitFor()
+  // The seed's statement on the 1st, delivered.
+  const log = page.getByRole('region', { name: 'Statements and reminders sent' })
+  await expect(log.getByText('Delivered').first()).toBeVisible()
+  await page.getByRole('button', { name: 'Send now' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Send statement' })
+  await dialog.getByRole('button', { name: 'Send statement' }).click()
+  await expect(page.getByText('Statement sent to accounts@acme-energy.example')).toBeVisible()
+  await expect(log.getByText('Kunle Ade').filter({ visible: true }).first()).toBeVisible()
+  await expect(log.getByText(/^(Queued|Sent)$/).first()).toBeVisible()
+
+  await page.getByRole('button', { name: 'Send now' }).click()
+  await page
+    .getByRole('dialog', { name: 'Send statement' })
+    .getByRole('button', { name: 'Send statement' })
+    .click()
+  await expect(page.getByText(/^Sent at \d\d:\d\d\. Try again in a few minutes\.$/)).toBeVisible()
+})

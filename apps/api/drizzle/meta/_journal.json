@@ -519,6 +519,13 @@
       "when": 1797215373230,
       "tag": "0073_allocation_foreign_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1797226686294,
+      "tag": "0074_statements_reminders",
+      "breakpoints": true
     }
   ]
 }
