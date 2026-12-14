@@ -42,10 +42,9 @@ export function statementLayout(data: StatementData): StatementLayout {
     { label: AGEING_LABELS[3], value: naira(ageing.d90) },
   ]
   if (!dec(ageing.credit).isZero()) {
-    ageingCells.push({ label: 'Credit', value: naira(dec(ageing.credit).neg().toFixed(2)) })
+    ageingCells.push({ label: 'Unallocated', value: naira(dec(ageing.credit).neg().toFixed(2)) })
   }
   ageingCells.push({ label: 'Total', value: naira(ageing.total) })
-  const oldestFirst = 'Payments are applied to the oldest invoice first.'
   return {
     issuer: {
       name: issuer.entityName,
@@ -97,9 +96,10 @@ export function statementLayout(data: StatementData): StatementLayout {
       },
     ],
     ageing: { label: 'Ageing', cells: ageingCells },
+    // Since Stage 5 brick 3 each payment line names the invoices it paid; nothing is implied.
     pastTerms: dec(ageing.pastTerms).greaterThan(0)
-      ? `${naira(ageing.pastTerms)} is past the ${account.termsDays}-day terms. ${oldestFirst}`
-      : oldestFirst,
+      ? `${naira(ageing.pastTerms)} is past the ${account.termsDays}-day terms.`
+      : '',
     payBy: {
       label: 'Pay by transfer',
       blocks: data.payTo.map((pay) => [
@@ -279,7 +279,7 @@ export function statementDocument(data: StatementData): ReactElement {
             ),
           ),
         ),
-        h(Text, { style: { marginTop: 6 } }, l.pastTerms),
+        l.pastTerms ? h(Text, { style: { marginTop: 6 } }, l.pastTerms) : null,
       ),
       h(
         View,
@@ -328,7 +328,7 @@ export function statementText(data: StatementData): string[] {
     ...l.rows.map((r) => cells(r.cells)),
     l.ageing.label,
     ...l.ageing.cells.map((c) => `${c.label} ${c.value}`),
-    l.pastTerms,
+    ...(l.pastTerms ? [l.pastTerms] : []),
     l.payBy.label,
     ...l.payBy.blocks.flat(),
     l.payBy.reference,

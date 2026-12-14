@@ -51,6 +51,8 @@ const day = (lines: { taxId?: string; name: string; amount: string }[]): DayInpu
     },
   ],
   receipts: [],
+  wht: '0.00',
+  creditNotes: [],
   depositsHeld: '0.00',
   depositsBefore: '0.00',
   labels: new Map(),
@@ -86,5 +88,70 @@ describe("a POS bill's taxes", () => {
       unmappedKey: null,
     })
     expect(balance(lines)).toBe('0.00')
+  })
+})
+
+// Stage 5 brick 3: WHT and credit notes on the day journal.
+describe('WHT and credit notes', () => {
+  const books = {
+    guestLedger: 'gl',
+    suspense: 'suspense',
+    accountFor: (item: Item) =>
+      ({ charge_code: 'room', tax: 'vat', city_ledger: 'cl', wht_receivable: 'wht' })[
+        item.kind as 'charge_code' | 'tax' | 'city_ledger' | 'wht_receivable'
+      ] ?? null,
+  }
+  const quiet: DayInput = {
+    ...day([]),
+    outletBills: [],
+    outletPayments: [],
+  }
+
+  it('moves WHT from the city ledger to WHT receivable', () => {
+    const lines = toLines(dayEntries({ ...quiet, wht: '15000.00' }), books, HOTEL)
+    expect(lines.find((l) => l.accountId === 'wht')).toMatchObject({ debit: '15000.00' })
+    expect(lines.find((l) => l.accountId === 'cl')).toMatchObject({ credit: '15000.00' })
+    expect(balance(lines)).toBe('0.00')
+  })
+
+  it('reverses a credit note’s revenue by department and its taxes, crediting the city ledger', () => {
+    const lines = toLines(
+      dayEntries({
+        ...quiet,
+        creditNotes: [
+          {
+            number: 'KHL-CN-000001',
+            lines: [
+              { kind: 'charge', code: 'room_night', department: 'rooms', amount: '68372.09' },
+              { kind: 'tax', taxId: 'vat-id', name: 'VAT', amount: '5127.91' },
+            ],
+          },
+        ],
+      }),
+      books,
+      HOTEL,
+    )
+    expect(lines.find((l) => l.accountId === 'room')).toMatchObject({
+      debit: '68372.09',
+      department: 'rooms',
+    })
+    expect(lines.find((l) => l.accountId === 'vat')).toMatchObject({ debit: '5127.91' })
+    expect(lines.find((l) => l.accountId === 'cl')).toMatchObject({
+      credit: '73500.00',
+      memo: 'Credit note KHL-CN-000001',
+    })
+    expect(balance(lines)).toBe('0.00')
+  })
+
+  it('sends WHT to Suspense, named, while WHT receivable is unmapped', () => {
+    const unmapped = {
+      ...books,
+      accountFor: (item: Item) => (item.kind === 'city_ledger' ? 'cl' : null),
+    }
+    const lines = toLines(dayEntries({ ...quiet, wht: '15000.00' }), unmapped, HOTEL)
+    expect(lines.find((l) => l.accountId === 'suspense')).toMatchObject({
+      debit: '15000.00',
+      unmappedKind: 'wht_receivable',
+    })
   })
 })

@@ -1,6 +1,7 @@
 // What a company maps to its accounts (spec: "Mapping"): every charge code; VAT, the state taxes of
 // its hotels' states and its hotels' service charges; each payment method at each of its hotels; its
-// bank accounts; its hotels' POS terminals; the city ledger and guest deposits. Read live, so a new
+// bank accounts; its hotels' POS terminals; the city ledger, guest deposits and WHT receivable (Stage 5
+// brick 3: WHT companies deduct from city ledger invoices). Read live, so a new
 // bank account or terminal appears at once (unmapped until someone maps it).
 import {
   CHARGE_CODES,
@@ -160,6 +161,14 @@ export async function mappingItems(
       hotelId: null,
       hotelName: null,
       defaultNumber: DEFAULT_CONTROL_ACCOUNTS.deposits,
+    },
+    {
+      kind: 'wht_receivable',
+      key: '',
+      label: 'WHT receivable',
+      hotelId: null,
+      hotelName: null,
+      defaultNumber: DEFAULT_CONTROL_ACCOUNTS.wht_receivable,
     },
   )
   return items

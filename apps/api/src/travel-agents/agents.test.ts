@@ -17,9 +17,9 @@ import {
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { auditFor } from '../approvals/testing.ts'
-import { type KoraCorporate, koraCorporate, newAccount } from '../corporate/testing.ts'
+import { type KoraCorporate, koraCorporate, newAccount, withCredit } from '../corporate/testing.ts'
 import { members } from '../db/schema/auth.ts'
-import { reservations } from '../db/schema/reservations.ts'
+import { reservations, stays } from '../db/schema/reservations.ts'
 import { travelAgents } from '../db/schema/travel-agents.ts'
 import { switchFeature } from '../features/switches.ts'
 import { cancel, detailOf, modify, rpc } from '../reservations/change/testing.ts'
@@ -352,6 +352,43 @@ describe.skipIf(!url)('travel agents', { timeout: 120_000 }, () => {
         source: 'travel_agent',
         travelAgent: { id: skyline.id, reference: 'SKY-55821', commissionPercent: '10.00' },
       })
+    })
+
+    // Stage 5 brick 3 (plan ⚑ 7): an agency that pays through a corporate account.
+    it('bills a booking for an agent linked to a corporate account to that account', async () => {
+      const harmattan = await newAgent()
+      await linkAgents(agentNet.id, [skyline.id, harmattan.id])
+      const account = await withCredit(t, k, await newAccount(t, k.sales, { tin: '20918836-0001' }))
+      const linked = await rpc<AgentDetail>(t, k.sales.cookie, 'travelAgents/update', {
+        agentId: harmattan.id,
+        version: harmattan.version,
+        billsToAccountId: account.id,
+      })
+      expect(linked.status, JSON.stringify(linked.data)).toBe(200)
+      expect(linked.data.billsTo).toMatchObject({ id: account.id, name: account.name })
+      const [event] = await auditFor(t, k.orgId, 'travel_agent.updated', harmattan.id)
+      expect(event?.after).toMatchObject({ billsTo: { before: null, after: account.name } })
+      const { booked } = await book(k.frontDesk, viStay(), { travelAgentId: harmattan.id })
+      expect(booked.status, JSON.stringify(booked.data)).toBe(200)
+      const [reservation] = await t.db
+        .select()
+        .from(reservations)
+        .where(eq(reservations.id, booked.data.id))
+      expect(reservation?.corporateAccountId).toBeNull()
+      const [stay] = await t.db
+        .select({ billToAccountId: stays.billToAccountId })
+        .from(stays)
+        .where(eq(stays.reservationId, booked.data.id))
+      expect(stay?.billToAccountId).toBe(account.id)
+      // An account that isn't the group's can't be named.
+      const refused = await rpc(t, k.sales.cookie, 'travelAgents/update', {
+        agentId: harmattan.id,
+        version: linked.data.version,
+        billsToAccountId: '0190a0a0-0000-7000-8000-00000000dead',
+      })
+      expect((refused.data as { data?: { code?: string } }).data?.code).toBe(
+        'BILLS_TO_ACCOUNT_ARCHIVED',
+      )
     })
 
     it('carries the agent and reference on reservation.modified', async () => {

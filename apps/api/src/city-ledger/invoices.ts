@@ -37,6 +37,7 @@ import { vatRegisteredOn } from '../finance/taxes.ts'
 import type { FolioRow, Reader, Tx } from '../folios/context.ts'
 import type { BookingHotel } from '../reservations/context.ts'
 import type { Access } from '../tenancy/access.ts'
+import { releaseInvoiceRows } from './allocate.ts'
 import { numberingMissing } from './errors.ts'
 
 export type AccountRow = typeof corporateAccounts.$inferSelect
@@ -433,6 +434,16 @@ export async function voidInvoice(
       voidBusinessDate: hotel.businessDate,
     })
     .where(and(eq(cityLedgerInvoices.id, invoice.id), sql`${cityLedgerInvoices.status} = 'issued'`))
+  // Stage 5 brick 3: the money on it goes back to Unallocated, its WHT is released, and a credit
+  // note still waiting on it is withdrawn.
+  const released = await releaseInvoiceRows(
+    tx,
+    access,
+    invoice.id,
+    hotel.businessDate,
+    `Invoice voided: ${reason}`.slice(0, 200),
+    now,
+  )
   await recordAudit(tx, access, {
     action: 'invoice.voided',
     entityType: 'city_ledger_invoice',
@@ -450,6 +461,7 @@ export async function voidInvoice(
       folioId: invoice.folioId,
       stayId: invoice.stayId,
       status: 'void',
+      released,
     },
   })
 }

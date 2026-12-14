@@ -306,7 +306,8 @@ describe.skipIf(!url)('printing invoices and statements', { timeout: 180_000 }, 
       expect(data.lines[4]).toMatchObject({ charges: `-${voided?.amount}` })
       expect(data.lines[4]?.detail).toMatch(/^Void · /)
       expect(data.lines[5]).toMatchObject({
-        detail: 'Transfer received · Zenith ••••4471',
+        // Stage 5 brick 3: the line names the invoices the transfer was allocated to.
+        detail: 'Transfer received · Zenith ••••4471 · VI/2610/0214 ₦500,000.00',
         payments: '500000.00',
       })
       expect(data.closingBalance).toBe(data.lines.at(-1)?.balance)

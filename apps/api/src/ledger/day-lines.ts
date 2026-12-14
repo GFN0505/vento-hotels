@@ -20,6 +20,7 @@ import {
 import type {
   ChargeRow,
   ChargeTaxRow,
+  CreditNoteDayRow,
   GuestLedgerRow,
   OutletBill,
   PaymentRow,
@@ -52,6 +53,9 @@ export type DayInput = {
   outletBills: OutletBill[]
   outletPayments: PaymentRow[]
   receipts: ReceiptRow[]
+  // Stage 5 brick 3: WHT recorded that day (net of releases) and credit notes approved that day.
+  wht: string
+  creditNotes: CreditNoteDayRow[]
   depositsHeld: string
   depositsBefore: string
   // Names for terminals and bank accounts (memos), and the taxes of the hotel by name (a POS bill's
@@ -207,6 +211,59 @@ function outletEntries(input: DayInput): Entry[] {
   return [...out, ...paymentEntries(input, input.outletPayments, ' · outlet bills')]
 }
 
+const CITY_LEDGER: Target = { item: { kind: 'city_ledger', key: '', label: 'City ledger' } }
+
+// WHT deducted: the company owes it to the tax office in the hotel's name, so it leaves the city
+// ledger for WHT receivable until the credit note from FIRS settles it.
+function whtEntries(input: DayInput): Entry[] {
+  const amount = dec(input.wht)
+  if (amount.isZero()) return []
+  const memo = 'WHT deducted by companies'
+  return [
+    {
+      target: { item: { kind: 'wht_receivable', key: '', label: 'WHT receivable' } },
+      department: null,
+      memo,
+      amount,
+    },
+    { target: CITY_LEDGER, department: null, memo, amount: amount.negated() },
+  ]
+}
+
+// A credit note reverses its invoice's revenue (net per charge code, in its department) and taxes,
+// and lowers what the company owes.
+function creditNoteEntries(input: DayInput): Entry[] {
+  return input.creditNotes.flatMap((note) => {
+    const out: Entry[] = []
+    let total = dec('0')
+    for (const line of note.lines) {
+      total = total.plus(line.amount)
+      out.push(
+        line.kind === 'charge'
+          ? {
+              target: { item: chargeItem(line.code) },
+              department: departmentOf(line.department),
+              memo: `Credit note ${note.number} · ${codeLabel(line.code)}`,
+              amount: dec(line.amount),
+            }
+          : {
+              target: { item: taxItem(line.taxId, line.name) },
+              department: null,
+              memo: `Credit note ${note.number} · ${line.name}`,
+              amount: dec(line.amount),
+            },
+      )
+    }
+    out.push({
+      target: CITY_LEDGER,
+      department: null,
+      memo: `Credit note ${note.number}`,
+      amount: total.negated(),
+    })
+    return out
+  })
+}
+
 export function dayEntries(input: DayInput): Entry[] {
   const deposits = dec(input.depositsHeld).minus(input.depositsBefore)
   return [
@@ -251,6 +308,8 @@ export function dayEntries(input: DayInput): Entry[] {
         },
       ]
     }),
+    ...whtEntries(input),
+    ...creditNoteEntries(input),
   ]
 }
 

@@ -58,6 +58,8 @@ const NOT_ON_SHARED_DEVICES: Permission[] = [
   'corporate.manage',
   'corporate.credit',
   'city_ledger.receive',
+  // Credit notes (Stage 5 brick 3).
+  'city_ledger.credit_note',
   // Guest messages' texts and the hotel's WhatsApp token are setup (Stage 4 brick 3).
   'guest_messages.setup',
   // What the booking assistant tells guests is setup (Stage 4 brick 8).

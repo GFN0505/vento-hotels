@@ -17,6 +17,8 @@ import { sendDemoBooking } from './channels/ingest/demo.ts'
 import * as channelIncoming from './channels/ingest/incoming.ts'
 import * as channelLog from './channels/log.ts'
 import * as channelSetup from './channels/settings.ts'
+import * as allocations from './city-ledger/allocations.ts'
+import * as creditNotes from './city-ledger/credit-notes.ts'
 import * as receipts from './city-ledger/receive.ts'
 import { settleFolio } from './city-ledger/settle.ts'
 import * as accounts from './corporate/accounts.ts'
@@ -27,7 +29,7 @@ import { forfeitDeposit } from './deposits/forfeit.ts'
 import { listDeposits } from './deposits/list.ts'
 import * as devices from './devices/service.ts'
 import { BACKGROUND_PROCEDURES, guardDeviceSession } from './devices/session-guard.ts'
-import { invoiceLink, statementLink } from './documents/city-ledger-links.ts'
+import { creditNoteLink, invoiceLink, statementLink } from './documents/city-ledger-links.ts'
 import { printRegistrationCard } from './documents/service.ts'
 import {
   addExceptionNote,
@@ -1523,6 +1525,9 @@ export const router = base.router({
     invoiceLink: inOrganization.documents.invoiceLink.handler(({ context, input }) =>
       invoiceLink(context, context.access, input),
     ),
+    creditNoteLink: inOrganization.documents.creditNoteLink.handler(({ context, input }) =>
+      creditNoteLink(context, context.access, input),
+    ),
     statementLink: inOrganization.documents.statementLink.handler(({ context, input }) =>
       statementLink(context, context.access, input),
     ),
@@ -1677,6 +1682,41 @@ export const router = base.router({
     ),
     settleFolio: inOrganization.cityLedger.settleFolio.handler(({ context, input }) =>
       settleFolio(context.db, context.access, input),
+    ),
+    allocation: inOrganization.cityLedger.allocation.handler(({ context, input }) =>
+      allocations.allocationPanel(context.db, context.access, input),
+    ),
+    allocate: inOrganization.cityLedger.allocate.handler(({ context, input }) =>
+      allocations.allocate(context.db, context.access, input),
+    ),
+    addCertificate: inOrganization.cityLedger.addCertificate.handler(({ context, input }) =>
+      allocations.addCertificate(context.db, context.access, input),
+    ),
+    creditNotePreview: inOrganization.cityLedger.creditNotePreview.handler(({ context, input }) =>
+      creditNotes.previewCreditNote(context.db, context.access, input),
+    ),
+    creditNoteApprovers: inOrganization.cityLedger.creditNoteApprovers.handler(
+      ({ context, input }) =>
+        creditNotes.creditNoteApprovers(context.db, context.access, input, (propertyId, value) =>
+          approvals.creditNoteApproverList(context.db, context.access, propertyId, value),
+        ),
+    ),
+    draftCreditNote: inOrganization.cityLedger.draftCreditNote.handler(({ context, input }) =>
+      creditNotes.draftCreditNote(
+        context.db,
+        context.access,
+        input,
+        (tx, creditNoteId, approverMemberId, idempotencyKey) =>
+          approvals.requestApproval(
+            tx,
+            context.access,
+            { kind: 'credit_note', creditNote: { creditNoteId }, approverMemberId, idempotencyKey },
+            null,
+          ),
+      ),
+    ),
+    withdrawCreditNote: inOrganization.cityLedger.withdrawCreditNote.handler(({ context, input }) =>
+      creditNotes.withdrawCreditNote(context.db, context.access, input),
     ),
   },
   ruleSets: {

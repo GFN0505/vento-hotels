@@ -70,7 +70,8 @@ async function roomFigures(db: Reader, s: Scope, D: string) {
 }
 
 // Guest folios: every posting's gross (charges +, payments −). City ledger: invoices issued less
-// voided, less receipts kept. Each "through" a date, or "on" it. An imported opening invoice has no
+// voided, less receipts kept, less credit notes approved and WHT deducted (Stage 5 brick 3: a credit
+// note at its invoice's hotel, WHT at its receipt's, as the day journal posts them). Each "through" a date, or "on" it. An imported opening invoice has no
 // hotel (it is the company's), so it counts at the hotel it was imported at: the first close brings
 // it forward (going-live step 13, decision 0036).
 const folioTotal = (s: Scope, cmp: ReturnType<typeof sql>) =>
@@ -85,6 +86,9 @@ function ledgerTotal(s: Scope, on: (col: string) => ReturnType<typeof sql>) {
     - coalesce((select sum(amount) from city_ledger_invoices where ${atHotel(s)} and status = 'void' and ${on('void_business_date')}), 0)
     - coalesce((select sum(amount) from city_ledger_receipts where property_id = ${s.propertyId}::uuid and ${on('business_date')}), 0)
     + coalesce((select sum(amount) from city_ledger_receipts where property_id = ${s.propertyId}::uuid and release_kind is not null and ${on('coalesce(reverse_business_date, business_date)')}), 0)
+    - coalesce((select sum(amount) from credit_notes where property_id = ${s.propertyId}::uuid and status = 'approved' and ${on('business_date')}), 0)
+    - coalesce((select sum(amount) from city_ledger_wht where property_id = ${s.propertyId}::uuid and ${on('business_date')}), 0)
+    + coalesce((select sum(amount) from city_ledger_wht where property_id = ${s.propertyId}::uuid and released_at is not null and ${on('release_business_date')}), 0)
     as v`
 }
 

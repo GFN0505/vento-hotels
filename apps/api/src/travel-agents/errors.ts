@@ -64,3 +64,12 @@ export const planNotLinkable = () =>
     'Only plans for linked accounts and agents can be linked. Set Who can book it first.',
     { field: 'ratePlanId' },
   )
+
+// Stage 5 brick 3 (plan ⚑ 7): Bills to corporate account names an account that isn't live.
+export const billsToAccountArchived = () =>
+  make(
+    'BAD_REQUEST',
+    'BILLS_TO_ACCOUNT_ARCHIVED',
+    "That corporate account was archived or isn't in your group. Pick another.",
+    { field: 'billsToAccountId' },
+  )

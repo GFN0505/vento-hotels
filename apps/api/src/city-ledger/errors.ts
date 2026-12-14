@@ -2,7 +2,7 @@
 // error and edge cases"), each with a `data.code` from CORPORATE_ERROR_CODES / FOLIO_ERROR_CODES so
 // the web app can react.
 import { ORPCError } from '@orpc/server'
-import { clockAt, firstNameOf, formatMoney } from '@vento/shared'
+import { clockAt, dec, firstNameOf, formatMoney } from '@vento/shared'
 
 type Status = 'BAD_REQUEST' | 'FORBIDDEN' | 'CONFLICT' | 'NOT_FOUND'
 
@@ -129,4 +129,68 @@ export const withinCreditLimit = (name: string, over: boolean) =>
     over
       ? `You can settle over ${name}'s limit yourself, with a reason.`
       : `This is within ${name}'s limit. Settle it directly.`,
+  )
+
+// --- Allocation, WHT and credit notes (Stage 5 brick 3) --------------------------------------------
+
+export const allocationOver = (left: string, label: string) =>
+  make('BAD_REQUEST', 'ALLOCATION_OVER', `That's more than ${naira(left)} left on ${label}.`, {
+    left,
+    label,
+  })
+export const allocationUnknownInvoice = () =>
+  make(
+    'CONFLICT',
+    'ALLOCATION_OVER',
+    "One of those invoices isn't open on this account any more. Refresh and try again.",
+  )
+export const allocationReasonRequired = () =>
+  make('BAD_REQUEST', 'ALLOCATION_REASON_REQUIRED', 'Say why the allocation changes.', {
+    field: 'reason',
+  })
+export const whtNotFound = () => make('NOT_FOUND', 'WHT_NOT_FOUND', "We couldn't find that WHT")
+export const whtCertificateSet = (number: string) =>
+  make('CONFLICT', 'WHT_CERTIFICATE_SET', `This WHT already has certificate ${number}.`)
+export const receiptNothingToAllocate = () =>
+  make(
+    'CONFLICT',
+    'ALLOCATION_OVER',
+    'Nothing open on this account. The receipt stays unallocated.',
+  )
+
+export const CREDIT_NOTE_ONLY =
+  'Only a GM, finance or the owner can draft a credit note. Ask your GM.'
+export const creditNoteNotFound = () =>
+  make('NOT_FOUND', 'CREDIT_NOTE_NOT_FOUND', "We couldn't find that credit note")
+export const creditNoteNotAllowed = (why: 'void' | 'opening') =>
+  make(
+    'CONFLICT',
+    'CREDIT_NOTE_NOT_ALLOWED',
+    why === 'void'
+      ? 'This invoice was voided. Nothing to credit.'
+      : "Opening balances can't take a credit note. Ask finance to post a journal.",
+  )
+export const creditNoteOverLimit = (limit: string, number: string) =>
+  make(
+    'BAD_REQUEST',
+    'CREDIT_NOTE_OVER_LIMIT',
+    dec(limit).isZero()
+      ? `${number} has nothing left to credit.`
+      : `That's more than ${naira(limit)} left to credit on ${number}.`,
+    { limit, field: 'amount' },
+  )
+export const creditNoteNotPending = (status: string) =>
+  make(
+    'CONFLICT',
+    'CREDIT_NOTE_NOT_PENDING',
+    status === 'approved'
+      ? 'This credit note was already approved.'
+      : `This credit note was already ${status}.`,
+    { status },
+  )
+export const creditNoteChanged = () =>
+  make(
+    'CONFLICT',
+    'CREDIT_NOTE_NOT_PENDING',
+    'This credit note changed since it was sent. Ask for a new approval.',
   )

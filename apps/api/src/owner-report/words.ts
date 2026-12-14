@@ -443,6 +443,19 @@ export function describe(type: ExceptionType, row: EventRow): Out {
         by: null,
         approvedBy: null,
       }
+    // Stage 5 brick 3: "Credit note KHL-CN-000001 · against KHL-000120 · Acme Energy Ltd".
+    case 'credit_note':
+      return {
+        ...base,
+        title: join(
+          str(a.number) && `Credit note ${a.number}`,
+          str(a.invoiceNumber) && `against ${a.invoiceNumber}`,
+          str(a.accountName),
+        ),
+        by: str(a.draftedByName) ?? row.actorName,
+        approvedBy: str(a.approverName),
+        amount: str(a.amount),
+      }
     default:
       return {
         ...base,

@@ -15,12 +15,19 @@ import {
 import { and, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
 import { isUniqueViolation } from '../db/errors.ts'
+import { corporateAccounts } from '../db/schema/corporate.ts'
 import { auditEvents } from '../db/schema/governance.ts'
 import { travelAgents } from '../db/schema/travel-agents.ts'
 import type { MoneyDb, Reader, Tx } from '../folios/context.ts'
 import type { Access } from '../tenancy/access.ts'
 import { requireAgentManage } from './access.ts'
-import { agentChanged, agentIsArchived, agentNameTaken, agentNotFound } from './errors.ts'
+import {
+  agentChanged,
+  agentIsArchived,
+  agentNameTaken,
+  agentNotFound,
+  billsToAccountArchived,
+} from './errors.ts'
 import { agentDetail } from './read.ts'
 
 type Agent = typeof travelAgents.$inferSelect
@@ -33,6 +40,8 @@ const FIELDS = [
   'iataNumber',
   'commissionPercent',
   'notes',
+  // Stage 5 brick 3 (plan ⚑ 7): the corporate account the agency pays through.
+  'billsToAccountId',
 ] as const
 type Field = (typeof FIELDS)[number]
 
@@ -84,6 +93,28 @@ async function explainClash(
   throw error
 }
 
+// A live corporate account of the group, by name for the audit ("before/after" reads as names).
+async function billsToName(db: Reader, access: Access, accountId: string | null | undefined) {
+  if (!accountId) return null
+  const [account] = await db
+    .select({ name: corporateAccounts.name, archivedAt: corporateAccounts.archivedAt })
+    .from(corporateAccounts)
+    .where(
+      and(
+        eq(corporateAccounts.id, accountId),
+        eq(corporateAccounts.organizationId, access.organizationId),
+      ),
+    )
+  return account ? { name: account.name, archived: account.archivedAt !== null } : null
+}
+
+async function requireBillsTo(db: Reader, access: Access, accountId: string | null | undefined) {
+  if (!accountId) return null
+  const found = await billsToName(db, access, accountId)
+  if (!found || found.archived) throw billsToAccountArchived()
+  return found.name
+}
+
 async function lockAgent(tx: Tx, access: Access, agentId: string): Promise<Agent> {
   const [row] = await tx
     .select()
@@ -126,6 +157,7 @@ export async function createAgent(
   try {
     return await db.transaction(async (tx) => {
       await requireNameFree(tx, access, input.name)
+      const billsTo = await requireBillsTo(tx, access, input.billsToAccountId)
       const values = {
         name: input.name,
         contactName: input.contactName ?? null,
@@ -134,6 +166,7 @@ export async function createAgent(
         iataNumber: input.iataNumber ?? null,
         commissionPercent: input.commissionPercent ?? null,
         notes: input.notes ?? null,
+        billsToAccountId: input.billsToAccountId ?? null,
       }
       const [row] = await tx
         .insert(travelAgents)
@@ -143,7 +176,7 @@ export async function createAgent(
       await recordAudit(tx, access, {
         action: 'travel_agent.created',
         ...at(row.id),
-        after: audited(values),
+        after: { ...audited(values), billsTo },
       })
       return agentDetail(tx, access, row.id)
     })
@@ -174,6 +207,13 @@ export async function updateAgent(
       }
       if (Object.keys(changed).length === 0) return agentDetail(tx, access, row.id)
       if (changed.name) await requireNameFree(tx, access, changed.name, row.id)
+      const billsToChanged = 'billsToAccountId' in changed
+      const billsTo = billsToChanged
+        ? {
+            before: (await billsToName(tx, access, row.billsToAccountId))?.name ?? null,
+            after: await requireBillsTo(tx, access, changed.billsToAccountId),
+          }
+        : null
       await tx
         .update(travelAgents)
         .set({ ...changed, name: changed.name ?? row.name, version: row.version + 1 })
@@ -188,6 +228,8 @@ export async function updateAgent(
           name: changed.name ?? row.name,
           // Booked reservations keep the commission % they were booked with.
           ...('commissionPercent' in changed ? { newBookingsOnly: true } : {}),
+          // New bookings for the agent bill to this account; booked stays keep their bill-to.
+          ...(billsTo ? { billsTo } : {}),
         },
       })
       return agentDetail(tx, access, row.id)
