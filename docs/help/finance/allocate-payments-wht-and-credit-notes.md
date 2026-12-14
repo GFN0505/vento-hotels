@@ -30,7 +30,7 @@ WHT goes into the ledger on the business date of the hotel where the payment was
 3. Check the lines: the room, each tax and the total, all taken from the invoice in proportion.
 4. **Submit for approval**. It waits in the approver's inbox for up to 30 days.
 
-Once approved, it gets its number (KHL-CN-000001), its **PDF** opens from the invoice row, and it lowers what the company owes. If it's for more than is still open on the invoice, the rest is **Unallocated**: use **Allocate** on the credit note's row to put it on another invoice. Every approved credit note is in the owner's daily report.
+Once approved, it gets its number (KHL-CN-000001), its **PDF** opens from the invoice row, and it lowers what the company owes. If it's for more than is still open on the invoice, the rest is **Unallocated**: use **Allocate** on the credit note's row to put it on another invoice. What it gave its own invoice always stays there: "This credit note keeps ₦50,000.00 on KHL-000118, the invoice it corrects. Only what is above that can move." Every approved credit note is in the owner's daily report.
 
 While a credit note is waiting, you can **Withdraw** it. It then keeps no number.
 
