@@ -252,7 +252,7 @@ export async function setAsideLine(
   return view
 }
 
-// Releases a set aside (the caller holds its line); the line goes back to Bank lines.
+// Releases a set aside (the caller holds its line); the line goes back to Money in.
 export async function releaseSetAside(
   tx: Tx,
   access: Access,

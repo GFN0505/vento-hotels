@@ -1,5 +1,5 @@
 // One bank account's month (spec: stage-5-bank-reconciliation.md, "Reconciliation", "Sign off"): the
-// statement closing balance, less money in not yet on the statement, plus money out not yet on the
+// statement closing balance, plus money in not yet on the statement, less money out not yet on the
 // statement, less lines Vento records after the month, against the ledger balance; the difference;
 // the statement lines not yet in Vento; Sign off (one click and the PIN) when nothing stands in the
 // way, else why not. A signed month shows the figures as they were signed.
@@ -175,11 +175,11 @@ export function ReconciliationPage({ accountId, month, onMonth }: Props) {
                 }
               />
               <Sum
-                label="Less money in not yet on the statement"
+                label="Plus money in not yet on the statement"
                 value={signedNaira(f.moneyIn.total)}
               />
               <Sum
-                label="Plus money out not yet on the statement"
+                label="Less money out not yet on the statement"
                 value={signedNaira(f.moneyOut.total)}
               />
               {f.later.items.length ? (

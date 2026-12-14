@@ -27,9 +27,10 @@ export type ReconciliationItemKind = (typeof RECONCILIATION_ITEM_KINDS)[number]
 
 const naira = (amount: string) => formatMoney({ amount, currency: 'NGN' })
 
-// The arithmetic of the page (spec: "Reconciliation"): statement closing − money in not yet on the
-// statement + money out not yet on the statement − lines on the statement Vento records next month
-// (signed: in positive) − ledger balance.
+// The arithmetic of the page (spec: "Reconciliation"): statement closing + money in not yet on the
+// statement (in the books, not yet at the bank) − money out not yet on the statement − lines on the
+// statement Vento records after the month (signed: in positive) − ledger balance. What's left is the
+// statement lines not yet in Vento (signed), so ₦0.00 once every line is explained.
 export function reconciliationDifference(input: {
   closing: string
   moneyIn: string
@@ -39,8 +40,8 @@ export function reconciliationDifference(input: {
 }): string {
   return toAmount(
     dec(input.closing)
-      .minus(input.moneyIn)
-      .plus(input.moneyOut)
+      .plus(input.moneyIn)
+      .minus(input.moneyOut)
       .minus(input.later)
       .minus(input.ledger),
   )

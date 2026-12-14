@@ -24,6 +24,7 @@ import {
 } from '@vento/shared'
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
+import { requireLinesOpen } from '../bank/months.ts'
 import { cityLedgerInvoices, cityLedgerReceipts } from '../db/schema/city-ledger.ts'
 import { corporateAccounts } from '../db/schema/corporate.ts'
 import { bankAccounts } from '../db/schema/finance.ts'
@@ -249,7 +250,7 @@ export async function suggestAccounts(
   return { items: one ? [one] : [] }
 }
 
-// The Bank lines row's suggestion and Receive action (matching's lines list): only for readers who
+// The Money in row's suggestion and Receive action (matching's lines list): only for readers who
 // can receive for the line's company, on unmatched naira bank lines.
 export async function receiveHintsFor(
   db: Reader,
@@ -574,6 +575,8 @@ async function release(
       if (hotel) await holdBookingHotel(tx, access, hotel.id)
       const account = await lockAccount(tx, access.organizationId, found.accountId)
       await lockLine(tx, found.statementLineId)
+      // A line in a signed bank month stays as it was signed (Stage 5 brick 7).
+      await requireLinesOpen(tx, [found.statementLineId])
       const [receipt] = await tx
         .select()
         .from(cityLedgerReceipts)

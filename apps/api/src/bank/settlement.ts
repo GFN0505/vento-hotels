@@ -9,6 +9,7 @@
 // Only with finance on, a line after the opening balances (if any), and the bank account mapped. A date
 // Vento can't post (after the latest business date, a locked month) leaves the settlement without a
 // journal; the reconciliation lists it as "Settlement not posted".
+import { ORPCError } from '@orpc/server'
 import { dec, newId, toAmount } from '@vento/shared'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import { recordSystemAudit } from '../audit/record.ts'
@@ -108,6 +109,16 @@ async function terminalGross(tx: Tx, posTerminalId: string, date: string): Promi
   return toAmount(rows.rows[0]?.gross ?? '0')
 }
 
+// The ledger's refusals that leave a settlement unposted (it then counts in the difference until
+// finance posts it by hand): a locked month, a date after the latest business date, an archived
+// account, or the company's journal numbering not set up.
+const SKIPPED = new Set([
+  'MONTH_LOCKED',
+  'JOURNAL_DATE_LATE',
+  'ACCOUNT_ARCHIVED',
+  'NUMBERING_MISSING',
+])
+
 // Posts the settlement's journal in a savepoint: a refusal leaves the set aside without one.
 export async function postSettlement(
   tx: Tx,
@@ -191,8 +202,10 @@ export async function postSettlement(
       })
       return journal.id
     })
-  } catch {
-    return null
+  } catch (error) {
+    // Only the ledger's own refusals leave the set aside without a journal; anything else is a fault.
+    if (error instanceof ORPCError && SKIPPED.has(String(error.data?.code))) return null
+    throw error
   }
 }
 

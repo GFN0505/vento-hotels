@@ -132,10 +132,27 @@ export async function seedBankReconciliation(tx: Tx, context: BankSeedContext): 
       hotelId: context.vi,
     })
   }
-  // The closing balance that agrees with the ledger once every line waiting is explained.
+  await typeDemoClosing(tx, organizationId, kunle, zenith, D.slice(0, 7))
+  return [
+    `Finance › Bank › Zenith ••••4471: ${D.slice(0, 7)}'s reconciliation in progress (Kunle Ade)`,
+    'Matching › Money out: Accept the petty cash top-up; post the ₦25,000.00 POS web purchase',
+  ]
+}
+
+// The statement closing balance that leaves the month at ₦0.00 once every line still waiting is
+// explained: closing + in − out − later − ledger = the lines not yet in Vento, so closing = ledger −
+// in + out + later + lines not yet in Vento. Explaining a line moves the ledger (or a record) and the
+// lines by the same amount, so the answer stays put; it is typed only when the current one differs.
+// Returns whether it typed one.
+export async function typeDemoClosing(
+  tx: Tx,
+  organizationId: string,
+  kunle: Access,
+  zenith: string,
+  month: string,
+): Promise<boolean> {
   const account = await loadAccount(tx, kunle, zenith)
   if (!account.ledgerAccountId) throw new Error('The demo needs Zenith mapped to 1110')
-  const month = D.slice(0, 7)
   const opening = await openingDateOf(tx, account.company.id)
   const now = await figuresFor(
     tx,
@@ -146,19 +163,17 @@ export async function seedBankReconciliation(tx: Tx, context: BankSeedContext): 
   )
   const closing = toAmount(
     dec(now.ledgerBalance)
-      .plus(now.moneyIn.total)
-      .minus(now.moneyOut.total)
+      .minus(now.moneyIn.total)
+      .plus(now.moneyOut.total)
       .plus(now.later.total)
       .plus(now.notInVento.total),
   )
+  if (now.closing.balance === closing) return false
   await setClosing(db(tx), kunle, {
     idempotencyKey: newId(),
     bankAccountId: zenith,
     month,
     balance: closing,
   })
-  return [
-    `Finance › Bank › Zenith ••••4471: ${month}'s reconciliation in progress (Kunle Ade)`,
-    'Matching › Money out: Accept the petty cash top-up; post the ₦25,000.00 POS web purchase',
-  ]
+  return true
 }

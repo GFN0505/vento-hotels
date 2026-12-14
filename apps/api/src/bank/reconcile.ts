@@ -28,6 +28,7 @@ import { isUniqueViolation } from '../db/errors.ts'
 import { bankReconciliations, bankStatementBalances } from '../db/schema/bank.ts'
 import { pinBlocked, tryPin } from '../devices/pin-counter.ts'
 import { hashOf, inMoneyTransaction, type MoneyDb } from '../folios/context.ts'
+import { idempotencyConflict } from '../folios/errors.ts'
 import { holdLedger } from '../ledger/context.ts'
 import type { Access } from '../tenancy/access.ts'
 import { currentClosing } from './balances.ts'
@@ -336,6 +337,10 @@ export async function signOff(
       ),
     )
   if (replay[0]) {
+    // The same key for another account or month is a different request, never a replay.
+    if (replay[0].bankAccountId !== input.bankAccountId || replay[0].month !== input.month) {
+      throw idempotencyConflict()
+    }
     return getReconciliation(db, access, {
       bankAccountId: replay[0].bankAccountId,
       month: replay[0].month,

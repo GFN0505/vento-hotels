@@ -2,8 +2,8 @@
 // typed) to a database seeded before it, without starting over, and gives terminal and Paystack
 // settlements already set aside their settlement journal:
 //   node --env-file=../../.env src/seed/bank-reconciliation-once.ts   (from apps/api)
-// Safe to run twice: a group whose Zenith account already has money out tied to Vento is left as it
-// is, and a settlement with a journal is skipped. Never in production.
+// Safe to run twice: a group whose Zenith account already has money out tied to Vento only gets its
+// closing balance retyped if it no longer agrees, and a settlement with a journal is skipped. Never in production.
 import { and, eq, sql } from 'drizzle-orm'
 import { postSettlement } from '../bank/settlement.ts'
 import { createDatabase } from '../db/client.ts'
@@ -11,7 +11,7 @@ import { members, organizations, users } from '../db/schema/auth.ts'
 import { statementLineSetAsides } from '../db/schema/matching.ts'
 import { entities, properties } from '../db/schema/tenancy.ts'
 import { loadLines } from '../matching/pool.ts'
-import { seedBankReconciliation } from './bank-reconciliation.ts'
+import { seedBankReconciliation, typeDemoClosing } from './bank-reconciliation.ts'
 import { zenithAccount } from './matching.ts'
 import { accessFor } from './reservations.ts'
 
@@ -107,7 +107,21 @@ async function main() {
         where organization_id = ${org.id}::uuid and bank_account_id = ${zenith}::uuid limit 1`)
     ).rows
     if (already) {
-      console.log('✓ The bank reconciliation demo is already here. Nothing to add.')
+      // Brick 7's first cut typed the closing balance with the difference's signs the wrong way
+      // round; retype it when it no longer leaves the month at ₦0.00.
+      const [demoMonth] = (
+        await db.execute<{
+          month: string
+        }>(sql`select max(month) as month from bank_statement_balances
+          where bank_account_id = ${zenith}::uuid and source = 'typed'`)
+      ).rows
+      const month = demoMonth?.month ?? vi.businessDate.slice(0, 7)
+      const typed = await db.transaction((tx) => typeDemoClosing(tx, org.id, access, zenith, month))
+      console.log(
+        typed
+          ? '✓ The bank reconciliation demo is already here. Its closing balance is retyped.'
+          : '✓ The bank reconciliation demo is already here. Nothing to add.',
+      )
       return
     }
     const lines = await db.transaction(async (tx) =>

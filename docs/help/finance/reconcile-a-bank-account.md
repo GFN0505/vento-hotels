@@ -23,8 +23,8 @@ When a terminal or Paystack settlement line is set aside (automatically or by yo
 **Finance › Bank** lists the accounts, with the last month signed and lines still to explain. Open one and pick the month:
 
 - **Statement closing balance**: from the statement, or **Type closing balance** if the file had no balance column.
-- **Less money in not yet on the statement**: desk transfers in the books the bank hasn't shown yet.
-- **Plus money out not yet on the statement**: bill payments and top-ups the bank hasn't shown yet.
+- **Plus money in not yet on the statement**: desk transfers in the books the bank hasn't shown yet.
+- **Less money out not yet on the statement**: bill payments and top-ups the bank hasn't shown yet.
 - **Less lines Vento records after the month**, when a line is matched to a payment dated later.
 - **Ledger balance**: the bank's ledger account at the month's end.
 - **Difference**: ₦0.00 when everything is explained.
@@ -33,5 +33,7 @@ When a terminal or Paystack settlement line is set aside (automatically or by yo
 
 ## Sign off
 **Sign off**, then your PIN. It's possible once the month is over, the month before is signed, the closing balance is set, no line is waiting and the difference is ₦0.00; otherwise the page says what's in the way ("Sign off November first."). It then reads "Signed by Kunle Ade, 2 Dec 2026", and the month's lines are locked. A signed month can't be reopened.
+
+Sign off freezes the statement side and the figures as signed. A journal or payment dated in that month afterwards still changes the ledger, and shows in the next month's reconciliation; to stop that, lock the month in **Finance › Ledger › Months**.
 
 **Reports › Bank reconciliation** prints the month on A4, signed or not.

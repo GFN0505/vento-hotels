@@ -6,7 +6,7 @@
 - **Device:** Kunle on the finance office PC.
 - **Stage:** 5, brick 7 (`specs/stage-5-bank-reconciliation.md`). Payroll payments join Money out with brick 13.
 - **Screens:** Cash › Matching › Money out, Finance › Bank, a month's reconciliation, Reports › Bank reconciliation, the owner's daily report.
-- **Demo seed:** Zenith ••••4471's statement carries money out: the Victoria Island petty cash top-up (₦100,000.00, ref ZEN/TRF/88190, waiting with "Reference found"), Bariga's INV-2041 payment (₦416,500.00 net of WHT, matched), an SMS alert charge and a transfer levy (posted to 6130 Bank charges) and a ₦25,000.00 POS web purchase nobody has explained. The month is the go-live month, still running, with the closing balance typed.
+- **Demo seed:** Zenith ••••4471's statement carries money out: the Victoria Island petty cash top-up (₦100,000.00, ref ZEN/TRF/88190, waiting with "Reference found"), Bariga's INV-2041 payment (₦416,500.00 net of WHT, matched), an SMS alert charge and a transfer levy (posted to 6130 Bank charges) and a ₦25,000.00 POS web purchase nobody has explained. The month is the go-live month, still running, with the closing balance typed so the difference reaches ₦0.00 once the lines still waiting are explained.
 
 ## The walkthrough
 
@@ -28,7 +28,7 @@
 
 4. **Kunle reads the month.**
    - *Does:* **Finance › Bank** › Zenith Bank ••••4471.
-   - *Sees:* Statement closing balance, money in and out not yet on the statement, Ledger balance, Difference; "Statement lines not yet in Vento" is empty. Sign off waits: "December isn't over yet. Sign it off from 1 Jan 2027."
+   - *Sees:* Statement closing balance, money in and out not yet on the statement, Ledger balance, Difference; "Statement lines not yet in Vento" lists what still waits (two guest transfers and a company payment in Money in), and the difference equals them. Sign off waits: "December isn't over yet. Sign it off from 1 Jan 2027."
    - *Record:* nothing; the figures are read from the ledger and the statement.
 
 5. **At month end, Kunle signs off.**

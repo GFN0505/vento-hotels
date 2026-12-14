@@ -130,6 +130,26 @@ describe.skipIf(!url)('bank reconciliation', { timeout: 240_000 }, () => {
     })
     expect(paid.data.payments[0]?.net).toBe('416500.00')
     payment = { id: paid.data.payments[0]?.id ?? '' }
+    // A second payment on 30 Oct that reaches the bank in November: money out not yet on October's
+    // statement.
+    let late = await enterBill(
+      t,
+      k.finance,
+      billInput(k, bariga.id, 'INV-2042', [{ account: '5110', amount: '20000' }], {
+        billDate: '2026-10-28',
+      }),
+    )
+    late = (await approveBill(t, k.finance, late)).data
+    const paidLate = await rpc<BillDetail>(k.finance, 'bills/pay', {
+      billId: late.id,
+      source: 'bank',
+      bankAccountId: k.bankId,
+      paidOn: '2026-10-30',
+      amount: '20000',
+      reference: 'ZEN/TRF/88250',
+      idempotencyKey: newId(),
+    })
+    expect(paidLate.data.payments[0]?.net).toBe('19600.00')
     await rpc(k.finance, 'pettyCash/setUp', {
       propertyId: k.vi.id,
       accountId: k.accounts.byNumber('1020').id,
@@ -178,12 +198,12 @@ describe.skipIf(!url)('bank reconciliation', { timeout: 240_000 }, () => {
       date: '2026-10-31',
       source: 'import',
     })
-    // Every record waits, every line waits.
+    // Every record waits, every line waits: the difference is the lines not yet in Vento.
     expect(view.data.figures).toMatchObject({
-      ledgerBalance: '483500.00',
-      moneyOut: { total: '516500.00' },
+      ledgerBalance: '463900.00',
+      moneyOut: { total: '536100.00' },
       notInVento: { total: '-516602.50' },
-      difference: '516397.50',
+      difference: '-516602.50',
     })
     expect(view.data.can.signOff).toBe(false)
     // The same file again: refused by fingerprint.
@@ -296,6 +316,14 @@ describe.skipIf(!url)('bank reconciliation', { timeout: 240_000 }, () => {
       ['6130', '52.50', '0.00'],
       ['1110', '0.00', '52.50'],
     ])
+    // The owner can read what the bank took: the line's date, amount and narration.
+    const [postedEvent] = await auditFor(t, k.orgId, 'bank_charge.posted', sms.id)
+    expect(postedEvent?.after).toMatchObject({
+      date: '2026-10-31',
+      amount: '52.50',
+      narration: 'SMS ALERT CHARGES',
+      expenseAccount: expect.stringContaining('6130'),
+    })
     const stamp = await lineNamed('STAMP DUTY')
     const first = await charge(stamp.id)
     const done = await lineNamed('STAMP DUTY', 'done')
@@ -321,13 +349,17 @@ describe.skipIf(!url)('bank reconciliation', { timeout: 240_000 }, () => {
     expect(await auditFor(t, k.orgId, 'bank_charge.posted')).toHaveLength(3)
   })
 
-  it('reconciles October to ₦0.00; refuses sign off before an earlier month, with a wrong PIN', async () => {
+  it('reconciles October to ₦0.00 with a payment in transit; refuses sign off before an earlier month, with a wrong PIN', async () => {
     const view = await reconciliation('2026-10')
+    // Closing ₦483,397.50 − ₦19,600.00 not yet at the bank − ledger ₦463,797.50 = ₦0.00.
     expect(view.data.figures).toMatchObject({
       closing: { balance: '483397.50' },
-      ledgerBalance: '483397.50',
+      ledgerBalance: '463797.50',
       moneyIn: { total: '0.00', items: [] },
-      moneyOut: { total: '0.00', items: [] },
+      moneyOut: {
+        total: '19600.00',
+        items: [{ kind: 'bill_payment', date: '2026-10-30', amount: '19600.00' }],
+      },
       notInVento: { items: [] },
       difference: '0.00',
     })
@@ -361,6 +393,8 @@ describe.skipIf(!url)('bank reconciliation', { timeout: 240_000 }, () => {
       difference: '0.00',
       closing: '483397.50',
     })
+    // The same key for another month is a different request.
+    expect((await signOff('2026-11', PINS.kunle, key)).data.data?.code).toBe('IDEMPOTENCY_CONFLICT')
   })
 
   it('locks a signed month: no unmatch, no reversal, no new lines dated in it', async () => {

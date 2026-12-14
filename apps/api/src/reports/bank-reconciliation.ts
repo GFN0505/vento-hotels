@@ -126,7 +126,7 @@ export async function bankReconciliation(
     ],
     notes: [
       `${chosen.label} · ${monthLabel(month)} · ${signed}.`,
-      `Difference = statement closing balance − money in not yet on the statement + money out not yet on the statement − lines in Vento after the month − ledger balance: ${signedNaira(f.difference ?? '0.00')}.`,
+      `Difference = statement closing balance + money in not yet on the statement − money out not yet on the statement − lines in Vento after the month − ledger balance: ${signedNaira(f.difference ?? '0.00')}.`,
     ],
     source: view.signed ? 'As signed: the figures stored at sign off' : SOURCE,
     empty: null,

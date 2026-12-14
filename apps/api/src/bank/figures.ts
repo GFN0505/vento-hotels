@@ -3,7 +3,8 @@
 // Vento's bank movements dated in the month or before with no statement line dated by month end
 // (money in and money out not yet on the statement); lines on the statement by month end whose Vento
 // record is dated after it (posted later: a timing item, listed so the arithmetic closes); and the
-// statement lines nobody matched or posted. Difference = C − in + out − later − L.
+// statement lines nobody matched or posted. Difference = C + in − out − later − L, which leaves the
+// statement lines not yet in Vento (signed).
 //
 // Vento's bank movements are those that post to the account's ledger account: desk transfers taken
 // into it (in the ledger once their day is closed and posted), city ledger receipts on its lines,
@@ -18,6 +19,7 @@ import {
   type ReconciliationFigures,
   type ReconciliationItem,
   type ReconciliationLine,
+  reconciliationDifference,
   toAmount,
 } from '@vento/shared'
 import { sql } from 'drizzle-orm'
@@ -290,7 +292,13 @@ export async function computeFigures(
   const moneyOut = total(outItems)
   const laterTotal = total(later)
   const difference = closing
-    ? toAmount(dec(closing.balance).minus(moneyIn).plus(moneyOut).minus(laterTotal).minus(ledger))
+    ? reconciliationDifference({
+        closing: closing.balance,
+        moneyIn,
+        moneyOut,
+        later: laterTotal,
+        ledger,
+      })
     : null
   return {
     closing: {
