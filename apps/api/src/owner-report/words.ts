@@ -456,6 +456,26 @@ export function describe(type: ExceptionType, row: EventRow): Out {
         approvedBy: str(a.approverName),
         amount: str(a.amount),
       }
+    // Stage 5 brick 6: "Petty cash count · counted ₦95,500.00 of ₦96,000.00".
+    case 'petty_cash_variance': {
+      const difference = str(a.difference)
+      return {
+        ...base,
+        title: join(
+          'Petty cash count',
+          str(a.counted) &&
+            str(a.expected) &&
+            `counted ${naira(str(a.counted))} of ${naira(str(a.expected))}`,
+        ),
+        amount: difference && difference !== '0.00' ? absolute(difference) : null,
+        sign:
+          difference && difference !== '0.00'
+            ? difference.startsWith('-')
+              ? 'short'
+              : 'over'
+            : null,
+      }
+    }
     default:
       return {
         ...base,

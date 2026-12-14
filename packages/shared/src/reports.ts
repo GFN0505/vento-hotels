@@ -3,6 +3,7 @@
 // what a person can't open. One layout for all of them (the report viewer).
 import type { Feature } from './features.ts'
 import {
+  BILL_READERS,
   CITY_LEDGER_READERS,
   FOLIO_READERS,
   type Permission,
@@ -27,6 +28,8 @@ export const REPORT_KEYS = [
   // Stage 5 brick 2: the P&L (a hotel, or every hotel of its company) and one account's lines.
   'profit_and_loss',
   'account_detail',
+  // Stage 5 brick 6: AP ageing, "What we owe", per hotel as of a date.
+  'payables',
 ] as const
 export type ReportKey = (typeof REPORT_KEYS)[number]
 
@@ -145,6 +148,14 @@ export const REPORTS: Record<ReportKey, ReportDefinition> = {
     group: 'money',
     dating: 'month',
     readers: ['ledger.view'],
+    feature: 'finance',
+  },
+  payables: {
+    label: 'What we owe',
+    about: 'Supplier bills still to pay at the hotel, by how overdue they are',
+    group: 'money',
+    dating: 'day',
+    readers: BILL_READERS,
     feature: 'finance',
   },
   shifts: {

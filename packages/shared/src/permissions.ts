@@ -162,6 +162,15 @@ export const PERMISSIONS = {
   // Stage 5 brick 2 (plan ⚑ 4): the P&L in Reports, for the hotels within access; the company
   // total only with access to every hotel of the company.
   'pnl.view': { label: 'View the P&L of your hotels' },
+  // Stage 5 brick 6: suppliers (group-wide), each hotel's supplier bills and petty cash. All need a
+  // personal sign-in. Approving a bill has a naira limit (plan ⚑ 10); nobody approves their own
+  // above it. Paying records a payment made at the bank (plan ⚑ 12); it also sets up and tops up
+  // petty cash.
+  'supplier.manage': { label: 'Add and change suppliers' },
+  'bill.enter': { label: 'Enter supplier bills' },
+  'bill.approve': { label: 'Approve supplier bills', limit: 'amount_ngn' },
+  'bill.pay': { label: 'Record bill payments and top up petty cash' },
+  'petty_cash.spend': { label: 'Spend and count petty cash' },
   'fx.enter': { label: 'Enter FX rates' },
   'payroll.approve': { label: 'Approve payroll run' },
   'leakage.view': { label: "View owner's daily report and leakage alerts" },
@@ -273,6 +282,11 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
       'journal.post',
       'period.lock',
       'pnl.view',
+      'supplier.manage',
+      'bill.enter',
+      'bill.approve',
+      'bill.pay',
+      'petty_cash.spend',
       'fx.enter',
       'payroll.approve',
       'leakage.view',
@@ -332,6 +346,12 @@ export const POS_MENU_READERS: readonly Permission[] = [
   'pos.post_to_room',
   'pos.void_before_send',
 ]
+// Reading suppliers (Stage 5 brick 6): whoever keeps them, enters bills or pays them.
+export const SUPPLIER_READERS: readonly Permission[] = ['supplier.manage', 'bill.enter', 'bill.pay']
+// Reading a hotel's bills: whoever enters, approves or pays them.
+export const BILL_READERS: readonly Permission[] = ['bill.enter', 'bill.approve', 'bill.pay']
+// Reading a hotel's petty cash: whoever spends it or tops it up.
+export const PETTY_CASH_READERS: readonly Permission[] = ['petty_cash.spend', 'bill.pay']
 export const permissionSchema = z.enum(PERMISSION_KEYS as [Permission, ...Permission[]])
 
 export function limitKindOf(permission: Permission): LimitKind | undefined {
@@ -423,6 +443,11 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'inbox.answer': yes,
     'assistant.setup': yes,
     'guest.blacklist_merge': yes,
+    // Stage 5 brick 6 (plan ⚑ 10).
+    'supplier.manage': yes,
+    'bill.enter': yes,
+    'bill.approve': upTo('500000'),
+    'petty_cash.spend': yes,
   },
   revenue_manager: {
     'reservation.manage': yes,
@@ -494,6 +519,12 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'period.lock': yes,
     // Stage 5 brick 2.
     'pnl.view': yes,
+    // Stage 5 brick 6 (plan ⚑ 10).
+    'supplier.manage': yes,
+    'bill.enter': yes,
+    'bill.approve': upTo('5000000'),
+    'bill.pay': yes,
+    'petty_cash.spend': yes,
   },
   cashier: {
     'pos.order': yes,
@@ -561,7 +592,13 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'power_log.manage': yes,
     'power_log.view': yes,
   },
-  storekeeper: { 'work_order.report': yes, 'lost_found.log': yes },
+  storekeeper: {
+    'work_order.report': yes,
+    'lost_found.log': yes,
+    // Stage 5 brick 6: keeps suppliers and enters bills, which always need a GM or above.
+    'supplier.manage': yes,
+    'bill.enter': yes,
+  },
   hr: {},
   viewer: {},
 }

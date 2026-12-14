@@ -28,6 +28,9 @@ export const APPROVAL_KINDS = [
   // Stage 5 brick 3: a credit note against a stay invoice, approved from the inbox by finance or
   // the owner who didn't draft it; numbered and frozen by the approval.
   'credit_note',
+  // Stage 5 brick 6: a supplier bill over its enterer's bill.approve limit, approved from the inbox
+  // by someone whose limit covers it, never the enterer; posted to the ledger by the approval.
+  'bill',
 ] as const
 export type ApprovalKind = (typeof APPROVAL_KINDS)[number]
 export const approvalKindSchema = z.enum(APPROVAL_KINDS)
@@ -78,6 +81,7 @@ export const APPROVAL_KIND_LABELS: Record<ApprovalKind, string> = {
   pos_comp: 'Comp',
   manual_journal: 'Journal',
   credit_note: 'Credit note',
+  bill: 'Bill',
 }
 
 export const APPROVAL_STATUS_LABELS: Record<ApprovalStatus, string> = {
@@ -130,6 +134,7 @@ export function approvalWhat(kind: ApprovalKind, value: string): string {
   if (kind === 'pos_comp') return `${naira} comp`
   if (kind === 'manual_journal') return `${naira} journal`
   if (kind === 'credit_note') return `${naira} credit note`
+  if (kind === 'bill') return `${naira} bill`
   return `${formatPercent(value)}% discount`
 }
 

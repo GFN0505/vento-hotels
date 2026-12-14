@@ -1,7 +1,8 @@
 // What a company maps to its accounts (spec: "Mapping"): every charge code; VAT, the state taxes of
 // its hotels' states and its hotels' service charges; each payment method at each of its hotels; its
 // bank accounts; its hotels' POS terminals; the city ledger, guest deposits and WHT receivable (Stage 5
-// brick 3: WHT companies deduct from city ledger invoices). Read live, so a new
+// brick 3: WHT companies deduct from city ledger invoices); accounts payable, input VAT, WHT payable,
+// cash over and short and opening balance equity (Stage 5 brick 6: bills and petty cash). Read live, so a new
 // bank account or terminal appears at once (unmapped until someone maps it).
 import {
   CHARGE_CODES,
@@ -14,8 +15,10 @@ import {
   DEFAULT_TERMINAL_ACCOUNT,
   MAPPED_PAYMENT_METHOD_LABELS,
   MAPPED_PAYMENT_METHODS,
+  MAPPING_KIND_LABELS,
   type MappingKind,
   maskAccountNumber,
+  PAYABLES_CONTROLS,
   stateCodeOf,
 } from '@vento/shared'
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
@@ -170,6 +173,15 @@ export async function mappingItems(
       hotelName: null,
       defaultNumber: DEFAULT_CONTROL_ACCOUNTS.wht_receivable,
     },
+    // Stage 5 brick 6: supplier bills, their payments and petty cash.
+    ...PAYABLES_CONTROLS.map((kind) => ({
+      kind,
+      key: '',
+      label: MAPPING_KIND_LABELS[kind],
+      hotelId: null,
+      hotelName: null,
+      defaultNumber: DEFAULT_CONTROL_ACCOUNTS[kind],
+    })),
   )
   return items
 }

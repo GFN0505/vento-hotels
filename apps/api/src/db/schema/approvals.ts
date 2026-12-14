@@ -35,6 +35,8 @@ export const approvalKindEnum = pgEnum('approval_kind', [
   // Stage 5 brick 3: a credit note, approved from the inbox by finance or the owner who didn't
   // draft it; numbered and frozen by the approval.
   'credit_note',
+  // Stage 5 brick 6: a supplier bill over its enterer's limit.
+  'bill',
 ])
 export const approvalStatusEnum = pgEnum('approval_status', [
   'pending',

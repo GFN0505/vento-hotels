@@ -21,6 +21,7 @@ import { settleOverbooked } from '../../reservations/overbooked.ts'
 import { hasHistory } from '../../rooms/history.ts'
 import type { Access } from '../../tenancy/access.ts'
 import { assessLedgerOpening, reverseLedgerOpening } from './kinds/ledger-opening.ts'
+import { assessSupplierRow, removeSupplierRow } from './kinds/suppliers.ts'
 import type { Created, Tx } from './kinds/types.ts'
 
 export type UndoContext = {
@@ -180,6 +181,9 @@ export async function assessRow(c: UndoContext, records: Created[]): Promise<Ass
       return assessOpening(c, first.id)
     case 'ledger_opening':
       return assessLedgerOpening(c.tx, first.id)
+    case 'supplier':
+    case 'opening_bill':
+      return assessSupplierRow(c, records)
     default:
       return { keep: null }
   }
@@ -416,6 +420,9 @@ export async function removeRow(c: UndoContext, records: Created[]): Promise<str
     case 'ledger_opening':
       await reverseLedgerOpening(c.tx, c.access, first.id, why(c))
       return null
+    case 'supplier':
+    case 'opening_bill':
+      return removeSupplierRow(c, records, why(c))
     default:
       return null
   }

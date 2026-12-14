@@ -66,6 +66,7 @@ import { seedRoomChecks } from './room-checks.ts'
 import { seedRooms } from './rooms.ts'
 import { seedSitePayments } from './site-payments.ts'
 import { seedStatementsReminders } from './statements-reminders.ts'
+import { seedSuppliersBills } from './suppliers-bills.ts'
 import { seedTapeChart } from './tape-chart.ts'
 import { seedTravelAgents } from './travel-agents.ts'
 import { seedVoids } from './voids.ts'
@@ -825,6 +826,17 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       kunle: await groupAccess('kunle'),
     })
 
+    // Suppliers, bills and petty cash: Bariga's bill Paid with WHT, another overdue, Mainland's
+    // diesel waiting for Kunle, and Victoria Island's petty cash (stage-5-suppliers-bills.md).
+    const onSuppliers = await seedSuppliersBills(tx, {
+      vi: hotelIds.vi,
+      hospitalityId: companyIds.hospitality,
+      businessDate,
+      since: addDays(businessDate, -(LIVE_DAYS_AGO + 1)),
+      kunle: await groupAccess('kunle'),
+      tunde: await accessFor(tx, booking, who('tunde')),
+    })
+
     return {
       status: 'seeded' as const,
       organizationId,
@@ -866,6 +878,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onLedger,
         ...onAllocation,
         ...onReminders,
+        ...onSuppliers,
       ],
       businessDate,
       files,

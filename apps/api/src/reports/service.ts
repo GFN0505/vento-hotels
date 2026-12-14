@@ -11,6 +11,7 @@ import { flash, revenue, taxSummary } from './closes.ts'
 import { type Body, datesOf, reportHotel, viewOf } from './context.ts'
 import { discounts, noShows } from './control.ts'
 import { ageing, deposits, shifts } from './money.ts'
+import { payables } from './payables.ts'
 import { registerBody } from './register.ts'
 import { stayReport } from './stays.ts'
 
@@ -45,6 +46,8 @@ export async function getReport(db: Db, access: Access, raw: ReportInput): Promi
         return deposits(db, access, hotel)
       case 'ageing':
         return ageing(db, access, hotel)
+      case 'payables':
+        return payables(db, access, hotel, dates.date as string)
       case 'trial_balance':
         return trialBalance(db, access, hotel, (dates.from as string).slice(0, 7))
       case 'profit_and_loss':

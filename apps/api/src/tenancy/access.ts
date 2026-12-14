@@ -73,6 +73,12 @@ const NOT_ON_SHARED_DEVICES: Permission[] = [
   'ledger.setup',
   'journal.post',
   'period.lock',
+  // Suppliers, bills and petty cash (Stage 5 brick 6).
+  'supplier.manage',
+  'bill.enter',
+  'bill.approve',
+  'bill.pay',
+  'petty_cash.spend',
 ]
 
 export async function effectiveRules(

@@ -207,10 +207,9 @@ export async function journalView(
       reverse:
         poster &&
         journal.status === 'posted' &&
-        journal.source !== 'reversal' &&
-        journal.source !== 'opening' &&
-        // Closed days never change: a night audit journal isn't reversed (Stage 5 brick 2).
-        journal.source !== 'night_audit' &&
+        // Closed days never change (night audit), opening balances and reversals stand, and bill,
+        // payment and petty cash journals are reversed from their documents (Stage 5 brick 6).
+        journal.source === 'manual' &&
         !reversedBy,
     },
   }
@@ -756,13 +755,10 @@ export async function draftReversal(
   })
   if (replay) return { journal: replay, company }
   if (original.status !== 'posted') throw journalNotPosted()
-  if (
-    original.source === 'opening' ||
-    original.source === 'reversal' ||
-    original.source === 'night_audit'
-  ) {
-    throw journalNotPosted()
-  }
+  // Only a manual journal is reversed by hand: the opening balances, reversals and night audit have
+  // their own way back, and a bill, bill payment or petty cash journal is reversed from its document
+  // (void the bill, reverse the payment), so the document and the ledger never disagree.
+  if (original.source !== 'manual') throw journalNotPosted()
   const existing = await reversalOf(db, original.id)
   if (existing) throw journalAlreadyReversed(existing.number)
   await requireJournalDate(db, company, input.date)
