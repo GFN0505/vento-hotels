@@ -987,6 +987,7 @@ function requireAnswerable(row: Row, access: Access, now: Date) {
   if (status !== 'pending') {
     throw notPending({
       status,
+      reason: row.reason,
       requesterName: row.requesterName,
       answeredAt: row.answeredAt,
       expiresAt: row.expiresAt,

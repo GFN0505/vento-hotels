@@ -782,7 +782,9 @@ describe.skipIf(!url)('allocation, WHT and credit notes', { timeout: 180_000 }, 
       // A void from under the approver (reverse check-out refuses this; the void itself still copes).
       const access = await accessOf(k.finance.memberId)
       await t.db.transaction((tx) =>
-        voidInvoice(tx, access, invoice, { id: k.vi.id, businessDate: addDays(day, 2) }, 'Test'),
+        voidInvoice(tx, access, invoice, { id: k.vi.id, businessDate: addDays(day, 2) }, 'Test', {
+          by: 'reverse check-out',
+        }),
       )
       expect(await noteOf(note.data.id)).toMatchObject({
         status: 'withdrawn',
@@ -793,6 +795,10 @@ describe.skipIf(!url)('allocation, WHT and credit notes', { timeout: 180_000 }, 
       expect(approval?.status).toBe('cancelled')
       const late = await answer(k.finance, approvalId, KUNLE_PIN)
       expect(late.data.data?.code).toBe('APPROVAL_NOT_PENDING')
+      // The approver reads what happened, not the requester's name.
+      expect(late.data.message).toBe(
+        `Cancelled: ${invoice.numberText} was voided by reverse check-out.`,
+      )
       const on = await t.db
         .select()
         .from(cityLedgerAllocations)
@@ -822,11 +828,12 @@ describe.skipIf(!url)('allocation, WHT and credit notes', { timeout: 180_000 }, 
       expect(panel.data).toMatchObject({ source: 'credit_note', unallocated: '50000.00' })
       const [openingRow] = (await invoices(acct.id)).filter((r) => r.kind === 'opening')
       const openingId = openingRow?.id as string
-      const place = (rows: Row[]) =>
+      const place = (rows: Row[], reason?: string) =>
         rpc<{ ok: boolean }>(t, k.finance.cookie, 'cityLedger/allocate', {
           idempotencyKey: newId(),
           creditNoteId: note.data.id,
           allocations: rows,
+          ...(reason ? { reason } : {}),
         })
       const withWht = await place([
         {
@@ -847,6 +854,35 @@ describe.skipIf(!url)('allocation, WHT and credit notes', { timeout: 180_000 }, 
         { invoiceId: openingId, amount: '50000.00' },
       ])
       expect(placed.status).toBe(200)
+      // Its own invoice keeps the ₦50,000.00 it was given on approval: only the rest can move.
+      const offOwn = await place(
+        [
+          { invoiceId: invoice.id, amount: '49999.99' },
+          { invoiceId: openingId, amount: '50000.00' },
+        ],
+        'Remittance names the opening balance',
+      )
+      expect(offOwn.data.data?.code).toBe('CREDIT_NOTE_KEEPS_SHARE')
+      expect(offOwn.data.message).toBe(
+        `This credit note keeps ₦50,000.00 on ${invoice.numberText}, the invoice it corrects. Only what is above that can move.`,
+      )
+      const moved = await place(
+        [
+          { invoiceId: invoice.id, amount: '50000.00' },
+          { invoiceId: openingId, amount: '40000.00' },
+        ],
+        'Remittance names less of the opening balance',
+      )
+      expect(moved.status, JSON.stringify(moved.data)).toBe(200)
+      expect((await invoices(acct.id)).find((r) => r.id === openingId)?.open).toBe('60000.00')
+      const back = await place(
+        [
+          { invoiceId: invoice.id, amount: '50000.00' },
+          { invoiceId: openingId, amount: '50000.00' },
+        ],
+        'Back as the remittance says',
+      )
+      expect(back.status).toBe(200)
       const rows = await invoices(acct.id)
       expect(rows.find((r) => r.id === openingId)?.open).toBe('50000.00')
       expect(rows.find((r) => r.id === invoice.id)?.creditNotes[0]?.unallocated).toBe('0.00')

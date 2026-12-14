@@ -11,9 +11,14 @@ import {
   allocationSourceSchema,
   formatAccountNumber,
 } from '@vento/shared'
-import { and, eq } from 'drizzle-orm'
+import { and, asc, eq } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
-import { cityLedgerReceipts, cityLedgerWht, creditNotes } from '../db/schema/city-ledger.ts'
+import {
+  cityLedgerAllocations,
+  cityLedgerReceipts,
+  cityLedgerWht,
+  creditNotes,
+} from '../db/schema/city-ledger.ts'
 import {
   hashOf,
   inMoneyTransaction,
@@ -61,6 +66,18 @@ async function creditNoteSource(db: Reader | Tx, access: Access, id: string, loc
     .where(and(eq(creditNotes.id, id), eq(creditNotes.organizationId, access.organizationId)))
   const [note] = lock ? await query.for('update') : await query
   if (note?.status !== 'approved' || !note.businessDate) throw creditNoteNotFound()
+  // What it gave its own invoice when approved: its first allocation there.
+  const [first] = await db
+    .select({ amount: cityLedgerAllocations.amount })
+    .from(cityLedgerAllocations)
+    .where(
+      and(
+        eq(cityLedgerAllocations.creditNoteId, note.id),
+        eq(cityLedgerAllocations.invoiceId, note.invoiceId),
+      ),
+    )
+    .orderBy(asc(cityLedgerAllocations.createdAt), asc(cityLedgerAllocations.id))
+    .limit(1)
   const source: AllocationSource = {
     kind: 'credit_note',
     id: note.id,
@@ -69,6 +86,7 @@ async function creditNoteSource(db: Reader | Tx, access: Access, id: string, loc
     accountId: note.accountId,
     propertyId: note.propertyId,
     datedFrom: note.businessDate,
+    keeps: first ? { invoiceId: note.invoiceId, amount: first.amount } : null,
   }
   return { note, source }
 }

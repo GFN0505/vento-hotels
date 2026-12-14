@@ -8,6 +8,7 @@ import type { FolioStay } from '@vento/shared'
 import { newId, reservationStatusFrom } from '@vento/shared'
 import { and, eq, gte, inArray, isNull, ne, sql } from 'drizzle-orm'
 import { recordAudit } from '../../audit/record.ts'
+import { holdHotelsForShare, whtHotelsOf } from '../../city-ledger/allocate.ts'
 import { reverseBlockedByCreditNote } from '../../city-ledger/errors.ts'
 import { activeInvoiceOf, voidInvoice } from '../../city-ledger/invoices.ts'
 import { creditNotes } from '../../db/schema/city-ledger.ts'
@@ -51,6 +52,11 @@ export async function reverseCheckOut(
     access,
     { key: input.idempotencyKey, kind: 'check_out_reverse', hash: hashOf(input) },
     async (tx) => {
+      // Step 2 for every hotel this may touch: the stay's own and, when its invoice carries WHT
+      // received at other hotels, theirs (a WHT release is dated by its receipt's hotel), FOR SHARE
+      // in id order before the reservation (2b) and the account (2e). Read without a lock first.
+      const heldHotels = new Set(await hotelsOfReverse(tx, access, input.stayId))
+      await holdHotelsForShare(tx, access.organizationId, [...heldHotels])
       const money = await holdStay(tx, access, input.stayId)
       const { stay, hotel } = money
       await requireNotClosing(tx, hotel)
@@ -135,7 +141,11 @@ export async function reverseCheckOut(
       const voided: { id: string; number: string }[] = []
       for (const invoice of invoices) {
         await reverseSettlement(tx, access, money, invoice.paymentId, input.reason, now)
-        await voidInvoice(tx, access, invoice, hotel, input.reason, now)
+        await voidInvoice(tx, access, invoice, hotel, input.reason, {
+          now,
+          by: 'reverse check-out',
+          heldHotels,
+        })
         voided.push({ id: invoice.id, number: invoice.numberText })
       }
       const version = stay.version + 1
@@ -271,4 +281,24 @@ async function reverseSettlement(
     posting,
     { kind: 'void', reason, paymentId: id },
   )
+}
+
+// The stay's hotel and the hotels of the WHT on its folios' invoices, read without a lock. Another
+// group's or an unknown stay gives none here; holdStay then refuses it as before.
+async function hotelsOfReverse(tx: Tx, access: Access, stayId: string): Promise<string[]> {
+  const [stay] = await tx
+    .select({ propertyId: stays.propertyId })
+    .from(stays)
+    .where(and(eq(stays.id, stayId), eq(stays.organizationId, access.organizationId)))
+  if (!stay) return []
+  const folioIds = (
+    await tx.select({ id: folios.id }).from(folios).where(eq(folios.stayId, stayId))
+  ).map((f) => f.id)
+  const invoices = await activeInvoiceOf(tx, folioIds)
+  const wht = await whtHotelsOf(
+    tx,
+    access.organizationId,
+    invoices.map((i) => i.id),
+  )
+  return [...new Set([stay.propertyId, ...wht])]
 }

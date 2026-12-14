@@ -74,6 +74,8 @@ export const CORPORATE_ERROR_CODES = [
   'WHT_CERTIFICATE_SET',
   'WHT_NOT_ALLOWED', // WHT without the receipt's money on the invoice, over the guard, on a credit note
   'CREDIT_NOTE_ON_INVOICE', // reverse check-out refused: the invoice has a credit note
+  'CREDIT_NOTE_KEEPS_SHARE', // data: { amount }: Change allocation can't take it off its own invoice
+  'INVOICE_JUST_PAID', // a void raced a receipt's WHT at another hotel: try again
   'CREDIT_NOTE_NOT_FOUND',
   'CREDIT_NOTE_NOT_ALLOWED', // a voided invoice or an opening balance
   'CREDIT_NOTE_OVER_LIMIT', // data: { limit }
