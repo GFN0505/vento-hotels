@@ -5,6 +5,12 @@
 // and are never reused; an issued invoice is frozen (its snapshot and SHA-256), and the migration's
 // trigger lets it only take its void columns once and its e-invoice columns once, never deleted. A
 // receipt only takes its release once (undo or reverse), as brick 11's matches.
+//
+// Stage 5 brick 3 (spec: docs/specs/stage-5-allocation-credit-notes.md): allocations (a receipt's or
+// an approved credit note's money on a named invoice) and WHT deducted are stored, append-only; a
+// change stamps `released_at` on the old rows and writes new ones. Credit notes against stay
+// invoices are numbered per company from the counter's own credit note sequence when approved, and
+// frozen like invoices. Balance = issued invoices − active receipts − approved credit notes − WHT.
 import { sql } from 'drizzle-orm'
 import {
   type AnyPgColumn,
@@ -32,6 +38,12 @@ import { devices, entities, properties } from './tenancy.ts'
 export const invoiceKindEnum = pgEnum('city_ledger_invoice_kind', ['stay', 'opening'])
 export const invoiceStatusEnum = pgEnum('city_ledger_invoice_status', ['issued', 'void'])
 export const receiptReleaseEnum = pgEnum('city_ledger_receipt_release', ['undo', 'reverse'])
+export const creditNoteStatusEnum = pgEnum('credit_note_status', [
+  'pending',
+  'approved',
+  'rejected',
+  'withdrawn',
+])
 
 const organizationId = () =>
   uuid()
@@ -62,11 +74,17 @@ export const invoiceCounters = pgTable(
     firstNumber: integer().notNull().default(1),
     nextNumber: integer().notNull().default(1),
     firstIssuedAt: timestamptz(),
+    // Credit notes have their own gapless sequence ({prefix}-CN-000001), taken when one is approved.
+    creditNoteNextNumber: integer().notNull().default(1),
     ...timestamps,
   },
   (t) => [
     index().on(t.organizationId),
     inEntity('invoice_counters_entity_fk', t),
+    check(
+      'invoice_counters_credit_note_number',
+      sql`${t.creditNoteNextNumber} between 1 and 1000000`,
+    ),
     unique('invoice_counters_prefix_unique').on(t.organizationId, t.prefix),
     check('invoice_counters_prefix', sql`${t.prefix} ~ '^[A-Z]{2,5}$'`),
     check(
@@ -229,6 +247,205 @@ export const cityLedgerReceipts = pgTable(
     check(
       'city_ledger_receipts_release',
       sql`(${t.releaseKind} is null) = (${t.reversedAt} is null) and (${t.releaseKind} is distinct from 'reverse' or ${t.reverseReason} is not null)`,
+    ),
+  ],
+)
+
+// A credit note against one issued stay invoice (spec: "Credit note"): drafted with a reason and an
+// approver's request in one step (pending), then approved (numbered, frozen with its snapshot and
+// SHA-256, never changed again), rejected or withdrawn (no number). `lines` are the invoice's net
+// per charge code and each tax, reversed in proportion when drafted (never recomputed).
+export const creditNotes = pgTable(
+  'credit_notes',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    entityId: uuid().notNull(),
+    propertyId: uuid().notNull(),
+    accountId: uuid().notNull(),
+    invoiceId: uuid().notNull(),
+    amount: amount().notNull(),
+    currency: currency(),
+    reason: text().notNull(),
+    // CreditNoteLine[] (@vento/shared): what the ledger posts.
+    lines: jsonb().notNull(),
+    status: creditNoteStatusEnum().notNull().default('pending'),
+    approvalId: uuid(),
+    draftedByMemberId: uuid().notNull(),
+    draftedByName: text().notNull(),
+    deviceId: uuid().references(() => devices.id, { onDelete: 'set null' }),
+    idempotencyKey: uuid().notNull(),
+    // Set once, on approval, in the approver's transaction.
+    number: integer(),
+    numberText: text(),
+    snapshot: jsonb(),
+    contentHash: text(),
+    approvedAt: timestamptz(),
+    approvedByMemberId: uuid(),
+    approvedByName: text(),
+    // The invoice's hotel's business date when approved: the day journal it posts in.
+    businessDate: calendarDate(),
+    // Set once when rejected or withdrawn.
+    closedAt: timestamptz(),
+    closedByName: text(),
+    closeReason: text(),
+    ...timestamps,
+  },
+  (t) => [
+    index().on(t.organizationId, t.accountId, t.entityId),
+    index().on(t.invoiceId),
+    index().on(t.organizationId, t.propertyId, t.businessDate),
+    unique('credit_notes_organization_id_id_unique').on(t.organizationId, t.id),
+    unique('credit_notes_key_unique').on(t.organizationId, t.idempotencyKey),
+    uniqueIndex('credit_notes_number_unique')
+      .on(t.entityId, t.number)
+      .where(sql`${t.number} is not null`),
+    inEntity('credit_notes_entity_fk', t),
+    ofAccount('credit_notes_account_fk', t),
+    foreignKey({
+      name: 'credit_notes_property_fk',
+      columns: [t.organizationId, t.propertyId],
+      foreignColumns: [properties.organizationId, properties.id],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'credit_notes_invoice_fk',
+      columns: [t.organizationId, t.invoiceId],
+      foreignColumns: [cityLedgerInvoices.organizationId, cityLedgerInvoices.id],
+    }).onDelete('restrict'),
+    check('credit_notes_amount', sql`${t.amount} > 0`),
+    check('credit_notes_currency', sql`${t.currency} = 'NGN'`),
+    check('credit_notes_reason', sql`char_length(${t.reason}) between 3 and 200`),
+    check(
+      'credit_notes_approved',
+      sql`(${t.status} = 'approved') = (${t.number} is not null and ${t.numberText} is not null and ${t.snapshot} is not null and ${t.contentHash} is not null and ${t.approvedAt} is not null and ${t.businessDate} is not null)`,
+    ),
+    check(
+      'credit_notes_closed',
+      sql`(${t.status} in ('rejected', 'withdrawn')) = (${t.closedAt} is not null)`,
+    ),
+  ],
+)
+
+// Money on a named invoice: from a receipt or an approved credit note. Released (a change, an Undo
+// or Reverse of the receipt, or a void of the invoice) by stamping `released_at`, never deleted.
+export const cityLedgerAllocations = pgTable(
+  'city_ledger_allocations',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    entityId: uuid().notNull(),
+    accountId: uuid().notNull(),
+    receiptId: uuid(),
+    creditNoteId: uuid(),
+    invoiceId: uuid().notNull(),
+    amount: amount().notNull(),
+    currency: currency(),
+    // Where and on which business date it was made (statements as of a date read it).
+    propertyId: uuid(),
+    businessDate: calendarDate().notNull(),
+    byMemberId: uuid(),
+    byName: text().notNull(),
+    releasedAt: timestamptz(),
+    releasedByName: text(),
+    releaseBusinessDate: calendarDate(),
+    releaseReason: text(),
+    ...timestamps,
+  },
+  (t) => [
+    index().on(t.organizationId, t.accountId, t.entityId),
+    index().on(t.receiptId),
+    index().on(t.creditNoteId),
+    index().on(t.invoiceId),
+    inEntity('city_ledger_allocations_entity_fk', t),
+    ofAccount('city_ledger_allocations_account_fk', t),
+    foreignKey({
+      name: 'city_ledger_allocations_receipt_fk',
+      columns: [t.organizationId, t.receiptId],
+      foreignColumns: [cityLedgerReceipts.organizationId, cityLedgerReceipts.id],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'city_ledger_allocations_credit_note_fk',
+      columns: [t.organizationId, t.creditNoteId],
+      foreignColumns: [creditNotes.organizationId, creditNotes.id],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'city_ledger_allocations_invoice_fk',
+      columns: [t.organizationId, t.invoiceId],
+      foreignColumns: [cityLedgerInvoices.organizationId, cityLedgerInvoices.id],
+    }).onDelete('restrict'),
+    check('city_ledger_allocations_amount', sql`${t.amount} > 0`),
+    check('city_ledger_allocations_currency', sql`${t.currency} = 'NGN'`),
+    check(
+      'city_ledger_allocations_source',
+      sql`(${t.receiptId} is null) <> (${t.creditNoteId} is null)`,
+    ),
+    check(
+      'city_ledger_allocations_release',
+      sql`(${t.releasedAt} is null) = (${t.releaseBusinessDate} is null)`,
+    ),
+  ],
+)
+
+// WHT a company deducted from an invoice, recorded with a receipt's allocation: the amount it
+// typed and the certificate number, or Awaited (null) until Add certificate fills it once. Posts
+// Dr WHT receivable, Cr city ledger control on the receipt's hotel's business date; a release posts
+// it back on the release date.
+export const cityLedgerWht = pgTable(
+  'city_ledger_wht',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    entityId: uuid().notNull(),
+    accountId: uuid().notNull(),
+    receiptId: uuid().notNull(),
+    invoiceId: uuid().notNull(),
+    amount: amount().notNull(),
+    currency: currency(),
+    certificateNumber: text(),
+    certificateAddedAt: timestamptz(),
+    certificateByName: text(),
+    propertyId: uuid().notNull(),
+    businessDate: calendarDate().notNull(),
+    byMemberId: uuid().notNull(),
+    byName: text().notNull(),
+    releasedAt: timestamptz(),
+    releasedByName: text(),
+    releaseBusinessDate: calendarDate(),
+    releaseReason: text(),
+    ...timestamps,
+  },
+  (t) => [
+    index().on(t.organizationId, t.accountId, t.entityId),
+    index().on(t.receiptId),
+    index().on(t.invoiceId),
+    index().on(t.organizationId, t.propertyId, t.businessDate),
+    unique('city_ledger_wht_organization_id_id_unique').on(t.organizationId, t.id),
+    inEntity('city_ledger_wht_entity_fk', t),
+    ofAccount('city_ledger_wht_account_fk', t),
+    foreignKey({
+      name: 'city_ledger_wht_property_fk',
+      columns: [t.organizationId, t.propertyId],
+      foreignColumns: [properties.organizationId, properties.id],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'city_ledger_wht_receipt_fk',
+      columns: [t.organizationId, t.receiptId],
+      foreignColumns: [cityLedgerReceipts.organizationId, cityLedgerReceipts.id],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'city_ledger_wht_invoice_fk',
+      columns: [t.organizationId, t.invoiceId],
+      foreignColumns: [cityLedgerInvoices.organizationId, cityLedgerInvoices.id],
+    }).onDelete('restrict'),
+    check('city_ledger_wht_amount', sql`${t.amount} > 0`),
+    check('city_ledger_wht_currency', sql`${t.currency} = 'NGN'`),
+    check(
+      'city_ledger_wht_certificate',
+      sql`${t.certificateNumber} is null or char_length(${t.certificateNumber}) between 1 and 40`,
+    ),
+    check(
+      'city_ledger_wht_release',
+      sql`(${t.releasedAt} is null) = (${t.releaseBusinessDate} is null)`,
     ),
   ],
 )

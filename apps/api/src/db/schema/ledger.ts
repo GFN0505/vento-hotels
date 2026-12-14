@@ -59,6 +59,8 @@ export const ledgerMappingKindEnum = pgEnum('ledger_mapping_kind', [
   'pos_terminal',
   'city_ledger',
   'deposits',
+  // Stage 5 brick 3: WHT a company deducted (Dr WHT receivable).
+  'wht_receivable',
 ])
 // Stage 5 brick 2: `night_audit`, one per company, hotel and closed business date.
 export const journalSourceEnum = pgEnum('journal_source', [

@@ -75,6 +75,9 @@ export const PERMISSIONS = {
   'corporate.credit': { label: "Set a corporate account's credit limit and terms" },
   // From an imported bank line only; access to every hotel of the company; personal sign-in.
   'city_ledger.receive': { label: 'Receive a payment to the city ledger' },
+  // Stage 5 brick 3: draft a credit note against a stay invoice, with a reason; approved from the
+  // inbox by finance or the owner who didn't draft it (kind credit_note). Personal sign-in.
+  'city_ledger.credit_note': { label: 'Draft a credit note' },
   'cashier_shift.operate': { label: 'Open, count and close own cashier shift' },
   // Measured on the shift's total difference in naira (cashier shifts spec).
   'cashier_shift.variance': {
@@ -211,6 +214,7 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
       'corporate.manage',
       'corporate.credit',
       'city_ledger.receive',
+      'city_ledger.credit_note',
       'cashier_shift.operate',
       'cashier_shift.variance',
       'cashier_shift.close_other',
@@ -382,6 +386,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'credit_limit.exceed': yes,
     'corporate.manage': yes,
     'city_ledger.receive': yes,
+    'city_ledger.credit_note': yes,
     'cashier_shift.operate': yes,
     'cashier_shift.variance': upTo('100000'),
     'rates.edit': yes,
@@ -469,6 +474,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'corporate.manage': yes,
     'corporate.credit': yes,
     'city_ledger.receive': yes,
+    'city_ledger.credit_note': yes,
     'cashier_shift.operate': yes,
     'cashier_shift.variance': yes,
     'cashier_shift.close_other': yes,

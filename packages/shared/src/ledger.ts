@@ -179,6 +179,8 @@ export const MAPPING_KINDS = [
   'pos_terminal',
   'city_ledger',
   'deposits',
+  // Stage 5 brick 3: WHT companies deduct from city ledger invoices.
+  'wht_receivable',
 ] as const
 export type MappingKind = (typeof MAPPING_KINDS)[number]
 export const mappingKindSchema = z.enum(MAPPING_KINDS)
@@ -190,6 +192,7 @@ export const MAPPING_KIND_LABELS: Record<MappingKind, string> = {
   pos_terminal: 'POS terminals',
   city_ledger: 'City ledger',
   deposits: 'Guest deposits',
+  wht_receivable: 'WHT receivable',
 }
 // What type a mapped account must be (a tax to a liability, a payment to an asset).
 export const MAPPING_ACCOUNT_TYPE: Record<MappingKind, AccountType> = {
@@ -200,6 +203,7 @@ export const MAPPING_ACCOUNT_TYPE: Record<MappingKind, AccountType> = {
   pos_terminal: 'asset',
   city_ledger: 'asset',
   deposits: 'liability',
+  wht_receivable: 'asset',
 }
 
 // The payment methods mapped per hotel: what the desk and Paystack take.
@@ -243,7 +247,11 @@ export const DEFAULT_PAYMENT_ACCOUNTS: Record<MappedPaymentMethod, string> = {
 }
 export const DEFAULT_BANK_ACCOUNT = '1110'
 export const DEFAULT_TERMINAL_ACCOUNT = '1140'
-export const DEFAULT_CONTROL_ACCOUNTS = { city_ledger: '1220', deposits: '2210' } as const
+export const DEFAULT_CONTROL_ACCOUNTS = {
+  city_ledger: '1220',
+  deposits: '2210',
+  wht_receivable: '1240',
+} as const
 
 // --- Journals -------------------------------------------------------------------------------------
 

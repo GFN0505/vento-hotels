@@ -1,10 +1,12 @@
-// The city ledger's pure rules (spec: docs/specs/stage-1-city-ledger.md): invoice numbers, the
-// oldest-first application of receipts (decided 29 Nov: worked out at read time, nothing stored),
-// ageing buckets, an invoice's status and the amount in words. Balances are derived, never stored:
-// balance = issued invoices − active receipts, per account per company.
+// The city ledger's pure rules (spec: docs/specs/stage-1-city-ledger.md): invoice and credit note
+// numbers, the oldest-first suggestion for a new receipt, ageing buckets, an invoice's status and the
+// amount in words. Balances are derived, never stored: balance = issued invoices − active receipts −
+// approved credit notes − WHT deducted, per account per company. Since Stage 5 brick 3 allocations
+// are stored (city-ledger/balances.ts); `applyOldestFirst` is the Stage 1 read-time rule the
+// migration froze receipts with, kept so tests can prove it did.
 import { z } from 'zod'
 import { nightsBetween } from './dates.ts'
-import { dec, toAmount } from './money.ts'
+import { amountSchema, dec, toAmount } from './money.ts'
 
 // --- Invoice numbers ------------------------------------------------------------------------------
 
@@ -44,6 +46,11 @@ export function suggestInvoicePrefix(name: string): string {
   if (letters.length >= 2) return letters
   const fallback = (words[0] ?? 'INV').toUpperCase().slice(0, 3)
   return fallback.length >= 2 ? fallback : 'INV'
+}
+
+// "KHL-CN-000001": per company, its own gapless sequence, taken when the credit note is approved.
+export function formatCreditNoteNumber(prefix: string, number: number): string {
+  return `${prefix}-CN-${String(number).padStart(6, '0')}`
 }
 
 // --- Oldest first ---------------------------------------------------------------------------------
@@ -127,6 +134,109 @@ export function applyPayment(
   return { applied, credit: toAmount(left.greaterThan(0) ? left : '0') }
 }
 
+// --- Allocation (Stage 5 brick 3) -----------------------------------------------------------------
+
+// One invoice row of the Allocate panel: money on it and, optionally, the WHT the company deducted.
+// A certificate number of null is Awaited.
+export const whtCertificateSchema = z
+  .string()
+  .trim()
+  .max(40, 'Use 40 characters or fewer')
+  .transform((value) => (value === '' ? null : value))
+export const allocationRowSchema = z.object({
+  invoiceId: z.uuid(),
+  amount: amountSchema,
+  wht: z
+    .object({
+      amount: amountSchema,
+      certificateNumber: whtCertificateSchema.nullable(),
+    })
+    .nullable()
+    .optional(),
+})
+export type AllocationRowInput = z.input<typeof allocationRowSchema>
+export type AllocationRow = z.output<typeof allocationRowSchema>
+
+// Totals of an Allocate panel: what goes on invoices and what stays Unallocated (never below zero
+// in a valid panel; the server refuses more than the receipt).
+export function allocationTotals(
+  receipt: string,
+  rows: readonly { amount: string }[],
+): { allocated: string; unallocated: string; over: boolean } {
+  const allocated = rows.reduce((sum, row) => sum.plus(row.amount || '0'), dec('0'))
+  const left = dec(receipt).minus(allocated)
+  return {
+    allocated: toAmount(allocated),
+    unallocated: toAmount(left.greaterThan(0) ? left : '0'),
+    over: left.lessThan(0),
+  }
+}
+
+// --- Credit notes (Stage 5 brick 3) --------------------------------------------------------------
+
+// What a credit note reverses: the invoice's net per charge code (and department) and each tax,
+// from the folio's stored postings and tax lines, in proportion. Positive amounts; the ledger posts
+// them as debits.
+export type CreditNoteLine =
+  | { kind: 'charge'; code: string; label: string; department: string | null; amount: string }
+  | { kind: 'tax'; taxId: string; name: string; ratePercent: string; amount: string }
+
+// Each line × amount ÷ total, rounded half-up once, the remainder on the largest line so the lines
+// add up to the amount exactly. Lines of zero are dropped. `total` is the invoice's charges total.
+export function proportionalLines<T extends { amount: string }>(
+  lines: readonly T[],
+  amount: string,
+  total: string,
+): T[] {
+  if (dec(total).isZero()) return []
+  const shares = lines.map((line) => ({
+    line,
+    share: dec(toAmount(dec(line.amount).times(amount).div(total))),
+  }))
+  const sum = shares.reduce((acc, s) => acc.plus(s.share), dec('0'))
+  const left = dec(amount).minus(sum)
+  if (!left.isZero() && shares.length) {
+    let largest = 0
+    shares.forEach((s, index) => {
+      if (
+        dec(s.line.amount)
+          .abs()
+          .greaterThan(dec(shares[largest]?.line.amount ?? '0').abs())
+      ) {
+        largest = index
+      }
+    })
+    const target = shares[largest]
+    if (target) target.share = target.share.plus(left)
+  }
+  return shares
+    .filter((s) => !s.share.isZero())
+    .map((s) => ({ ...s.line, amount: toAmount(s.share) }))
+}
+
+export const CREDIT_NOTE_STATUSES = [
+  'pending',
+  'approved',
+  'rejected',
+  'withdrawn',
+  'expired',
+] as const
+export type CreditNoteStatus = (typeof CREDIT_NOTE_STATUSES)[number]
+export const creditNoteStatusSchema = z.enum(CREDIT_NOTE_STATUSES)
+export const CREDIT_NOTE_STATUS_LABELS: Record<CreditNoteStatus, string> = {
+  pending: 'Waiting for approval',
+  approved: 'Approved',
+  rejected: 'Rejected',
+  withdrawn: 'Withdrawn',
+  expired: 'Approval expired',
+}
+
+export const creditNoteReasonSchema = z
+  .string()
+  .trim()
+  .min(3, 'Say why the invoice is credited')
+  .max(200, 'Use 200 characters or fewer')
+
 // --- Ageing ---------------------------------------------------------------------------------------
 
 export type Ageing = {
@@ -136,8 +246,10 @@ export type Ageing = {
   d90: string
   // Open amounts whose due date is before the as-of date.
   pastTerms: string
+  // Unallocated (Stage 5 brick 3): receipts and credit notes not on any invoice. It lowers the
+  // balance but doesn't age.
   credit: string
-  // The four buckets less any credit: always the balance.
+  // The four buckets less any unallocated: always the balance.
   total: string
 }
 export const ageingSchema = z.object({
