@@ -35,7 +35,7 @@ export async function runMatching(
   const lines = await loadLines(
     db,
     access.organizationId,
-    sql`l.status = 'unmatched' and ((l.kind = 'bank' and ${idIn('l.bank_account_id', accounts)})
+    sql`l.status = 'unmatched' and l.direction = 'in' and ((l.kind = 'bank' and ${idIn('l.bank_account_id', accounts)})
         or (l.kind = 'terminal' and ${idIn('l.pos_terminal_id', terminals)}))`,
   )
   const payments = await loadPayments(
@@ -93,7 +93,7 @@ async function settlePaystack(
   const lines = await loadLines(
     db,
     access.organizationId,
-    sql`l.status = 'unmatched' and l.kind = 'bank' and ${idIn('l.bank_account_id', accounts)}`,
+    sql`l.status = 'unmatched' and l.direction = 'in' and l.kind = 'bank' and ${idIn('l.bank_account_id', accounts)}`,
   )
   const days = await paystackDays(db, access.organizationId, accounts)
   let count = 0
@@ -138,7 +138,7 @@ async function settleTerminals(
   const lines = await loadLines(
     db,
     access.organizationId,
-    sql`l.status = 'unmatched' and l.kind = 'bank' and ${idIn('l.bank_account_id', accounts)}`,
+    sql`l.status = 'unmatched' and l.direction = 'in' and l.kind = 'bank' and ${idIn('l.bank_account_id', accounts)}`,
   )
   const days = await terminalDays(db, access.organizationId, accounts)
   let count = 0

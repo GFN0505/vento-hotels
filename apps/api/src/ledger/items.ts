@@ -182,6 +182,15 @@ export async function mappingItems(
       hotelName: null,
       defaultNumber: DEFAULT_CONTROL_ACCOUNTS[kind],
     })),
+    // Stage 5 brick 7: the fees inside card terminal and Paystack settlements.
+    {
+      kind: 'card_fees',
+      key: '',
+      label: MAPPING_KIND_LABELS.card_fees,
+      hotelId: null,
+      hotelName: null,
+      defaultNumber: DEFAULT_CONTROL_ACCOUNTS.card_fees,
+    },
   )
   return items
 }

@@ -1,5 +1,6 @@
 // The two statement kinds (spec: "Import"): from a parsed row and the person's column mapping to the
-// line as it will be stored, or the row's problems. Bank statements keep credits and skip debits;
+// line as it will be stored, or the row's problems. Bank statements keep credits, and debits too
+// when the group has finance on (Stage 5 brick 7: money out, `direction` out; skipped otherwise);
 // terminal reports keep successful card payments of registered terminals of the picked provider,
 // routed to the terminal's hotel. Only mapped fields are kept (`raw`); a card number column can't
 // be mapped, so it is never read past the parser.
@@ -17,6 +18,8 @@ import { parseAmount, parseDate } from '../imports/parse.ts'
 
 export type NormalizedLine = {
   kind: 'bank' | 'terminal'
+  // Stage 5 brick 7: a debit is `out` (absent on rows validated before it: `in`).
+  direction?: 'in' | 'out'
   date: string
   time: string | null
   valueDate: string | null
@@ -60,6 +63,9 @@ export type KindContext = {
   provider: string | null
   terminals: Map<string, Terminal>
   canAccess: (propertyId: string) => boolean
+  // Stage 5 brick 7: keep debits (finance on), and the account's signed months (refused).
+  debits?: boolean
+  signedMonths?: ReadonlySet<string>
 }
 
 const mappedFields = (mapping: StatementMapping): [string, string][] =>
@@ -158,19 +164,32 @@ function validateBank(
   const balance = mapping.balance ? amountOf(rowNumber, raw, 'balance', errors) : null
   const valueDate =
     mapping.valueDate && raw.valueDate ? parseDate(raw.valueDate, mapping.dateFormat) : null
+  const out = debit ? debitAmount(raw, mapping) : null
+  if (when && ctx.signedMonths?.has(when.date.slice(0, 7)) && (credit || (out && ctx.debits))) {
+    errors.push(
+      rowError(
+        rowNumber,
+        'date',
+        `date ${raw.date ?? ''} is in a month that is signed off. Skip the row.`,
+      ),
+    )
+  }
   if (errors.length) return { ...base, status: 'invalid', errors }
-  if (debit || !credit || !when) return { ...base, status: 'skipped', skippedAs: 'debit', errors }
+  if (!when || (!credit && !(out && ctx.debits))) {
+    return { ...base, status: 'skipped', skippedAs: 'debit', errors }
+  }
   return {
     ...base,
     status: 'valid',
     errors,
     normalized: {
       kind: 'bank',
+      direction: credit ? 'in' : 'out',
       date: when.date,
       time: when.time,
       valueDate: valueDate?.date ?? null,
       currency: ctx.currency,
-      amount: credit,
+      amount: credit ?? (out as string),
       fee: null,
       settledAmount: null,
       narration: (raw.narration ?? '').trim() || '(no narration)',
@@ -182,6 +201,16 @@ function validateBank(
       fingerprint: '',
     },
   }
+}
+
+// A debit's amount, positive: the Amount out column, or the signed Amount's money-out side. Null
+// for a row with no money either way.
+function debitAmount(raw: Record<string, string>, mapping: BankMapping): string | null {
+  const text = mapping.amountMode === 'split' ? raw.amountOut : raw.amount
+  const parsed = text ? parseAmount(text) : null
+  if (!parsed?.ok || !parsed.value) return null
+  const value = dec(parsed.value).abs()
+  return value.greaterThan(0) ? value.toFixed(2) : null
 }
 
 function validateTerminal(
@@ -267,7 +296,8 @@ function fingerprintAll(rows: ValidatedRow[], source: string) {
     const line = row.normalized
     if (!line) continue
     const parts = [
-      line.kind,
+      // Credits keep brick 11's fingerprint; a debit's differs from a credit of the same amount.
+      line.direction === 'out' ? 'bank-out' : line.kind,
       line.posTerminalId ?? source,
       line.date,
       line.amount,

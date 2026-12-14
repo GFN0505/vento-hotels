@@ -50,6 +50,8 @@ export const EXCEPTION_TYPES = [
   'credit_note',
   // Stage 5 brick 6: a petty cash count that differs from what it should hold.
   'petty_cash_variance',
+  // Stage 5 brick 7: money out of a bank account with no record in Vento after the flag-after days.
+  'bank_debit_unexplained',
 ] as const
 export type ExceptionType = (typeof EXCEPTION_TYPES)[number]
 
@@ -103,6 +105,7 @@ export const EXCEPTION_LABELS: Record<ExceptionType, { one: string; many: string
   },
   credit_note: { one: 'Credit note', many: 'Credit notes' },
   petty_cash_variance: { one: 'Petty cash difference', many: 'Petty cash differences' },
+  bank_debit_unexplained: { one: 'Money out not explained', many: 'Money out not explained' },
 }
 
 export const exceptionLabel = (type: ExceptionType, count: number) =>

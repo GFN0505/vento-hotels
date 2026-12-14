@@ -15,7 +15,13 @@ import { type Access, can } from '../tenancy/access.ts'
 
 export type JobRow = typeof importJobs.$inferSelect
 
-export type JobCounts = { credits: number; debits: number; declined: number; duplicates: number }
+export type JobCounts = {
+  credits: number
+  debits: number
+  moneyOut: number
+  declined: number
+  duplicates: number
+}
 
 export async function jobViews(
   db: Reader,
@@ -92,6 +98,7 @@ export async function jobViews(
         rows: job.rowCount,
         credits: counts.credits ?? 0,
         debits: counts.debits ?? 0,
+        moneyOut: counts.moneyOut ?? 0,
         declined: counts.declined ?? 0,
         duplicates: counts.duplicates ?? 0,
         problems: job.errorCount,
@@ -106,7 +113,9 @@ export async function jobViews(
             from:
               line.kind === 'terminal'
                 ? `POS · ${line.narration}`
-                : `Transfer · ${senderWords(line.narration)}`,
+                : line.direction === 'out'
+                  ? `Money out · ${line.narration}`
+                  : `Transfer · ${senderWords(line.narration)}`,
             reference: line.reference ?? line.rrn,
             amount: line.amount,
           }

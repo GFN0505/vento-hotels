@@ -6,6 +6,9 @@ import * as approvals from './approvals/service.ts'
 import { letAssistantAnswer } from './assistant/hand-back.ts'
 import { getAssistant, recentAnswers, saveAssistant } from './assistant/settings.ts'
 import type { Auth } from './auth/auth.ts'
+import * as bankLinks from './bank/link.ts'
+import * as moneyOut from './bank/money-out.ts'
+import * as bankReconcile from './bank/reconcile.ts'
 import * as bookingSite from './booking-site/settings.ts'
 import * as drawers from './cash/drawers/service.ts'
 import { closeShift } from './cash/shifts/close.ts'
@@ -1691,6 +1694,40 @@ export const router = base.router({
     restore: inOrganization.suppliers.restore.handler(({ context, input }) =>
       suppliers.restoreSupplier(context.db, context.access, input),
     ),
+  },
+  bank: {
+    accounts: inOrganization.bank.accounts.handler(({ context }) =>
+      bankReconcile.listBankAccounts(context.db, context.access),
+    ),
+    reconciliation: inOrganization.bank.reconciliation.handler(({ context, input }) =>
+      bankReconcile.getReconciliation(context.db, context.access, input),
+    ),
+    setClosing: inOrganization.bank.setClosing.handler(({ context, input }) =>
+      bankReconcile.setClosing(context.db, context.access, input),
+    ),
+    signOff: inOrganization.bank.signOff.handler(({ context, input }) =>
+      bankReconcile.signOff(context.db, context.access, input),
+    ),
+    moneyOut: {
+      list: inOrganization.bank.moneyOut.list.handler(({ context, input }) =>
+        moneyOut.listMoneyOut(context.db, context.access, input),
+      ),
+      candidates: inOrganization.bank.moneyOut.candidates.handler(({ context, input }) =>
+        moneyOut.debitCandidates(context.db, context.access, input),
+      ),
+      chargeOptions: inOrganization.bank.moneyOut.chargeOptions.handler(({ context, input }) =>
+        moneyOut.chargeOptions(context.db, context.access, input),
+      ),
+      match: inOrganization.bank.moneyOut.match.handler(({ context, input }) =>
+        bankLinks.matchDebit(context.db, context.access, input),
+      ),
+      charge: inOrganization.bank.moneyOut.charge.handler(({ context, input }) =>
+        bankLinks.postCharge(context.db, context.access, input),
+      ),
+      undo: inOrganization.bank.moneyOut.undo.handler(({ context, input }) =>
+        bankLinks.undoDebit(context.db, context.access, input),
+      ),
+    },
   },
   bills: {
     list: inOrganization.bills.list.handler(({ context, input }) =>

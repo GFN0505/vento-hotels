@@ -8,6 +8,7 @@
 import type { ImportJobView } from '@vento/shared'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
+import { storeClosingBalances } from '../bank/balances.ts'
 import type { Database } from '../db/client.ts'
 import { importJobs, importRows, statementLines } from '../db/schema/matching.ts'
 import { loadHotel, requireImport } from '../matching/context.ts'
@@ -48,6 +49,7 @@ async function storeLines(db: Db, access: Access, jobId: string, skipProblems: b
             return {
               organizationId: access.organizationId,
               kind: line.kind,
+              direction: line.direction ?? 'in',
               bankAccountId: line.kind === 'bank' ? job.bankAccountId : null,
               posTerminalId: line.posTerminalId,
               propertyId: line.propertyId,
@@ -105,6 +107,8 @@ async function storeLines(db: Db, access: Access, jobId: string, skipProblems: b
       .where(eq(importJobs.id, job.id))
       .returning()
     if (!applied) throw importNotReady()
+    // Stage 5 brick 7: each month's closing balance from the statement's running balance.
+    await storeClosingBalances(tx, access, applied)
     return { job: applied, fresh: true, imported: appliedRows.length }
   })
 }
@@ -134,8 +138,12 @@ async function resultOf(db: Db, access: Access, job: JobRow, imported: number) {
   const suggested = mine
     .map((line) => pool.suggest.forLine(line))
     .filter((s) => s.confidence !== 'none' && s.paymentId)
+  const out = await db.execute<{ n: number }>(
+    sql`select count(*)::int as n from statement_lines where import_job_id = ${job.id}::uuid and direction = 'out'`,
+  )
   return {
     imported,
+    moneyOut: out.rows[0]?.n ?? 0,
     matched: counts?.matched ?? 0,
     settlements: counts?.settlements ?? 0,
     paystack: counts?.paystack ?? 0,

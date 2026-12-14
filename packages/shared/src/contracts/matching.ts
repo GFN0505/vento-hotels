@@ -263,7 +263,9 @@ export const importJobViewSchema = z.object({
   counts: z.object({
     rows: z.number().int(),
     credits: z.number().int(),
+    // Debits skipped (finance off); `moneyOut`: debits kept as money out (Stage 5 brick 7).
     debits: z.number().int(),
+    moneyOut: z.number().int().default(0),
     declined: z.number().int(),
     duplicates: z.number().int(),
     problems: z.number().int(),
@@ -277,6 +279,8 @@ export const importJobViewSchema = z.object({
       settlements: z.number().int(),
       // Brick 11b: Paystack settlements set aside (not counted in `settlements`).
       paystack: z.number().int().default(0),
+      // Stage 5 brick 7: debits imported as money out.
+      moneyOut: z.number().int().default(0),
       suggestedLines: z.number().int(),
       suggestedPayments: z.number().int(),
       left: z.number().int(),
@@ -323,7 +327,8 @@ export const settlementOptionSchema = z.object({
 export type SettlementOption = z.infer<typeof settlementOptionSchema>
 
 export const agedItemSchema = z.object({
-  side: z.enum(['payment', 'line']),
+  // Stage 5 brick 7: `debit`, money out of the bank not matched or posted (bank_debit_unexplained).
+  side: z.enum(['payment', 'line', 'debit']),
   id: idSchema,
   // The owner's report line (brick 16).
   words: z.string(),

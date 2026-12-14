@@ -19,6 +19,7 @@ import {
 } from '@vento/shared'
 import { and, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
+import { signedMonthsOf } from '../bank/months.ts'
 import type { Database } from '../db/client.ts'
 import { bankAccounts, posTerminals } from '../db/schema/finance.ts'
 import { importJobs, importRows, statementMappings } from '../db/schema/matching.ts'
@@ -39,7 +40,7 @@ import {
   validateRows,
 } from '../matching/statements.ts'
 import type { StorageProvider } from '../providers/storage.ts'
-import type { Access } from '../tenancy/access.ts'
+import { type Access, can } from '../tenancy/access.ts'
 import { columnsRequired, importNotFound, importNotReady } from './errors.ts'
 import { type Grid, readGrid } from './parse.ts'
 import { type JobRow, jobView } from './view.ts'
@@ -62,6 +63,14 @@ export async function importSources(
   const hotel = await loadHotel(db, access, input.propertyId)
   const uses = await accountUses(db, access.organizationId)
   const ids = accountsAt(uses, hotel.id)
+  // Stage 5 brick 7: whoever reconciles also imports the company's other naira accounts (the one
+  // suppliers are paid from), for their money out.
+  if (access.features.includes('finance') && can(access, 'bank.reconcile') && !access.deviceId) {
+    const own = await db.execute<{ id: string }>(sql`select id from bank_accounts
+      where organization_id = ${access.organizationId}::uuid and entity_id = ${hotel.entityId}::uuid
+        and currency = 'NGN' and archived_at is null`)
+    for (const row of own.rows) if (!ids.includes(row.id)) ids.push(row.id)
+  }
   // One after another: callers may run this inside their transaction (one client).
   const rows = ids.length
     ? await db
@@ -132,7 +141,13 @@ async function kindContext(
       .where(eq(bankAccounts.id, job.bankAccountId))
     currency = account?.currency ?? 'NGN'
   }
+  // Stage 5 brick 7: money out comes in with finance on (NGN accounts: reconciliation is NGN only).
+  const debits = access.features.includes('finance') && currency === 'NGN'
   return {
+    debits,
+    signedMonths: job.bankAccountId
+      ? await signedMonthsOf(db, access.organizationId, job.bankAccountId)
+      : new Set<string>(),
     businessDate,
     bankAccountId: job.bankAccountId,
     currency,
@@ -169,8 +184,10 @@ async function preview(
     row.status === 'valid' && row.normalized && known.has(row.normalized.fingerprint)
       ? 'duplicate'
       : row.status
+  const valid = (row: (typeof rows)[number]) => status(row) === 'valid'
   const counts = {
-    credits: rows.filter((row) => status(row) === 'valid').length,
+    credits: rows.filter((row) => valid(row) && row.normalized?.direction !== 'out').length,
+    moneyOut: rows.filter((row) => valid(row) && row.normalized?.direction === 'out').length,
     debits: rows.filter((row) => row.skippedAs === 'debit').length,
     declined: rows.filter((row) => row.skippedAs === 'declined').length,
     duplicates: rows.filter((row) => status(row) === 'duplicate').length,
@@ -197,7 +214,7 @@ async function preview(
         status: 'previewed',
         mapping,
         rowCount: rows.length,
-        validCount: counts.credits,
+        validCount: counts.credits + counts.moneyOut,
         errorCount,
         counts,
       })

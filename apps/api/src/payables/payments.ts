@@ -14,10 +14,11 @@ import {
   toAmount,
   type WhtPreview,
 } from '@vento/shared'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { isUniqueViolation } from '../db/errors.ts'
+import { bankLineLinks } from '../db/schema/bank.ts'
 import {
   billPayments,
   bills,
@@ -38,6 +39,7 @@ import {
   PAY_ONLY,
   paymentBeforeBill,
   paymentNotFound,
+  paymentOnStatement,
   paymentReversed,
   paymentTooLarge,
   pettyCashNotSetUp,
@@ -334,6 +336,12 @@ export async function reversePayment(
         .from(billPayments)
         .where(eq(billPayments.reversesId, peek.id))
       if (already) throw paymentReversed()
+      // Stage 5 brick 7: a payment matched to a bank line is unmatched first (Matching › Money out).
+      const [onStatement] = await tx
+        .select({ id: bankLineLinks.id })
+        .from(bankLineLinks)
+        .where(and(eq(bankLineLinks.billPaymentId, peek.id), isNull(bankLineLinks.releasedAt)))
+      if (onStatement) throw paymentOnStatement()
       const supplier = await supplierOf(tx, bill)
       const reversed = await reverseDocument(tx, access, company, {
         journalId: peek.journalId,

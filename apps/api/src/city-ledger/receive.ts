@@ -138,7 +138,8 @@ async function entityOfAccounts(db: Reader, organizationId: string, ids: readonl
 async function lineOf(db: Reader, access: Access, lineId: string) {
   const [line] = await loadLines(db, access.organizationId, sql`l.id = ${lineId}::uuid`)
   if (!line) throw lineNotFound()
-  if (line.kind !== 'bank' || !line.bankAccountId) throw notACompanyLine()
+  if (line.kind !== 'bank' || !line.bankAccountId || line.direction !== 'in')
+    throw notACompanyLine()
   const entityId = (await entityOfAccounts(db, access.organizationId, [line.bankAccountId])).get(
     line.bankAccountId,
   )
@@ -714,7 +715,7 @@ export async function receivableLines(
   const lines = await loadLines(
     db,
     access.organizationId,
-    sql`l.kind = 'bank' and l.status = 'unmatched' and l.currency = 'NGN' and ${idIn(
+    sql`l.kind = 'bank' and l.direction = 'in' and l.status = 'unmatched' and l.currency = 'NGN' and ${idIn(
       'l.bank_account_id',
       bank.map((b) => b.id),
     )}`,

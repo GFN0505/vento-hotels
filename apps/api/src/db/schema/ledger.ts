@@ -67,6 +67,8 @@ export const ledgerMappingKindEnum = pgEnum('ledger_mapping_kind', [
   'wht_payable',
   'cash_over_short',
   'opening_equity',
+  // Stage 5 brick 7: the fees inside card terminal and Paystack settlements.
+  'card_fees',
 ])
 // Stage 5 brick 2: `night_audit`, one per company, hotel and closed business date.
 export const journalSourceEnum = pgEnum('journal_source', [
@@ -78,6 +80,9 @@ export const journalSourceEnum = pgEnum('journal_source', [
   'bill',
   'bill_payment',
   'petty_cash',
+  // Stage 5 brick 7: a bank charge from a statement line; a card or Paystack settlement.
+  'bank_charge',
+  'card_settlement',
 ])
 export const journalStatusEnum = pgEnum('journal_status', [
   'draft',

@@ -33,6 +33,8 @@ export const reportInputSchema = z.object({
   companyWide: z.boolean().optional(),
   // Account detail: the account (of the picked hotel's company); omitted for the first one.
   accountId: idSchema.optional(),
+  // Bank reconciliation (Stage 5 brick 7): the company bank account; omitted for the first one.
+  bankAccountId: idSchema.optional(),
 })
 export type ReportInput = z.infer<typeof reportInputSchema>
 
