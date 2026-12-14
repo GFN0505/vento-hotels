@@ -1,6 +1,6 @@
 # Bank reconciliation
 
-- **Status:** approved (Stage 5 plan row 7, owner 13 Dec 2026)
+- **Status:** built (Stage 5 brick 7, 15 Dec 2026; approved 13 Dec 2026, Stage 5 plan row 7). Where the build differs, see "As built" at the end.
 - **Stage:** 5 (brick 7 of `stage-5-plan.md`; brick 5, NRS e-invoicing, is shelved and nothing here depends on it)
 - **Module:** Finance (bank)
 - **Walkthroughs:** Kunle reconciling Zenith ••••4471 for November in the Stage 5 close walkthrough; Stage 1's bank matching walkthrough gains money out.
@@ -87,3 +87,22 @@ Kunle gets the Zenith statement at month end and ticks it against Vento by hand.
 
 ## Demo seed
 Zenith ••••4471's November statement carries money out: the Paid Bariga bill payment, the Victoria Island petty cash top-up, a bank charge and stamp duty (both posted), and the closing balance, so November reconciles to ₦0.00 and is ready for Kunle to sign off. One unexplained debit lands in December for the owner's report. A one-off `apps/api/src/seed/bank-reconciliation-once.ts` does the same on an already-seeded database, idempotently.
+
+## As built (15 Dec 2026)
+Choices made where the spec was silent or couldn't be met as written:
+- **Demo month.** The demo's ledger opens the day before go-live, so there is no finished November to sign. The seed builds the go-live month in progress instead: the top-up waits with "Reference found", Bariga's payment is matched, the SMS charge and transfer levy are posted to 6130, a ₦25,000.00 POS web purchase is unexplained, and the closing balance is typed so the difference is ₦0.00. Sign off waits for the month to end. The e2e test therefore matches, posts and reads the month but doesn't sign; signing is covered by the service tests.
+- **The month must be over to sign** (the company's latest business date is after the month's end), so a month isn't signed while lines can still arrive.
+- **Lines Vento records after the month.** A statement line in the month matched to a payment dated after it is its own section ("Less lines Vento records after the month") rather than an unexplained line; the difference formula subtracts it.
+- **Closing balance.** Taken per month from the import (the last line's running balance in that month, newest-first files handled) and typed on the Bank page (Type closing balance, dated the month's end), not at the import's mapping step. Append-only; the newest wins.
+- **Access.** An account is listed only to members with access to every hotel of its company (the spec says every hotel it serves; a company account serves them all).
+- **Money out in Matching** per hotel lists the debits of the hotel's company's NGN accounts. Statement import for those accounts is offered to anyone with `bank.reconcile`.
+- **Bill payments matched to a line** can't be reversed on the bill until unmatched ("This payment is matched to a bank line. Unmatch it in Matching › Money out first.").
+- **Card fees** post when a terminal or Paystack settlement line is set aside (automatically at import or by hand): Dr bank (arrived), Dr card fees (terminal gross − arrived), Cr the provider's clearing account (Suspense when none is mapped); reversed when brought back. Card fees maps to 6130 on first use (audited `ledger_mapping.card_fees_added`). Lines on or before the opening date post nothing. `apps/api/src/seed/bank-reconciliation-once.ts` backfills these journals on an already-seeded database.
+- **Set-asides as other income or not a hotel payment** post no journal; until finance journals them they appear under Statement lines not yet in Vento and in the difference.
+
+Open questions (also in `DOMAIN.md`):
+1. Paystack's fee: the settlement doesn't store the gross, so Paystack settlements post no fee. Fetch the gross from Paystack, or post fees from the settlement report?
+2. Refunds by transfer and transfers between the group's own accounts have no record to match. Add them to Money out's candidates, or keep them as manual journals?
+3. Should other income and not-a-hotel-payment set-asides post a journal (to which account)?
+4. Credits on an account used only for suppliers aren't listed under money in; acceptable?
+5. Should a month be signable before it ends (e.g. a statement dated the 30th)?

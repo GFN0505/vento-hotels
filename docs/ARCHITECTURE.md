@@ -156,6 +156,11 @@ apps/
                              and undo (match.ts, unmatch.ts), set aside and settlements (set-aside.ts),
                              reads (read.ts, read-matches.ts, read-set-asides.ts), matching.aged for the
                              owner's report (aged.ts), the Matching card (settings.ts)
+      bank/                  bank reconciliation (Stage 5 brick 7): accounts and access (context.ts),
+                             signed months (months.ts), closing balances (balances.ts), the figures
+                             (figures.ts), the page and Sign off (reconcile.ts), Money out reads and
+                             suggestions (money-out.ts), match, bank charge and undo (link.ts), card
+                             fee settlement journals (settlement.ts), unexplained debits (aged.ts)
       exceptions/            quick turns and the follow-up on exceptions (Stage 2 brick 9): the group's
                              quick-turn hours (settings.ts), the short-stay facts on stay.checked_out and
                              the re-made check after a clean (quick-turn.ts), the hotel's GM (gm.ts),
@@ -345,10 +350,12 @@ apps/
       components/leakage/    Leakage (brick 16): the owner's daily report on screen, figures, Revenue and
                              Cash collected, exceptions by type (report-body.tsx), date arrows and states
                              (leakage-page.tsx), pure words (model.ts)
-      components/matching/   Cash › Matching (brick 11): tiles, segments, Bank lines with the queue's
+      components/matching/   Cash › Matching (brick 11): tiles, segments, Money in with the queue's
                              keys, Desk payments, Matched, Set aside, Imports, the match sheet, Set aside,
                              the import sheet (account, Columns, preview, result); the Matching card is
                              components/finance/matching-card.tsx
+      components/bank/       Finance › Bank (Stage 5 brick 7): the accounts, a month's reconciliation,
+                             Type closing balance and Sign off; Money out is matching/money-out-list.tsx
       components/tape-chart/ the tape chart grid, bar card, room menu, extend popover, phone day list (brick 7);
                              components/rooms/ room-move-dialog.tsx and out-of-order-dialog.tsx
       components/housekeeping/ the room status board at /housekeeping (Stage 2 brick 1): board-model.ts

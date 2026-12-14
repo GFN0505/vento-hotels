@@ -22,7 +22,7 @@ docs/help/
   housekeeping/        room status board, assignments, room checks, inspections, minibar, lost and found
   maintenance/         work orders, out-of-order rooms, preventive schedules, power and diesel log
   inventory/           stores, requisitions, purchase orders, receiving, stock counts, recipes
-  finance/             folios, payments, city ledger, reconciliation, foreign currency, taxes, ledger, bills
+  finance/             folios, payments, city ledger, reconciliation, foreign currency, taxes, ledger, bills, bank
   night-audit/         running the night audit, fixing what blocks it, the business date
   hr-and-payroll/      employees, rosters, attendance, payroll, service charge distribution, leave
   reports/             the report catalogue, exporting to PDF and Excel
@@ -77,6 +77,7 @@ docs/help/
 | [Allocate payments, WHT and credit notes](finance/allocate-payments-wht-and-credit-notes.md) | `00-golden-thread.md` hop 10 | written |
 | [Send statements and reminders](finance/send-statements-and-reminders.md) | `00-golden-thread.md` hop 10, `owner-morning.md` step 6 | written |
 | [Enter and pay supplier bills, and keep petty cash](finance/pay-suppliers-and-petty-cash.md) | `supplier-bills.md` | written |
+| [Reconcile a bank account](finance/reconcile-a-bank-account.md) | `bank-reconciliation.md` | written |
 | [Run the night audit](front-desk/run-the-night-audit.md) | `night-audit.md` steps 2–14, `going-live.md` step 13 | written |
 | [Close a shift for someone else](finance/close-a-shift-for-someone-else.md) | `night-audit.md` step 7 | written |
 | [Night audit journals, Suspense and the P&L](finance/night-audit-journals-and-suspense.md) | `night-audit.md` step 14, `00-golden-thread.md` hop 8 | written |
