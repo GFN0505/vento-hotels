@@ -26,14 +26,21 @@ import {
   toAmount,
 } from '@vento/shared'
 import { and, eq, inArray, sql } from 'drizzle-orm'
+import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 import { owedInView } from '../corporate/read.ts'
 import { type GroupHotel, groupHotels } from '../corporate/scope.ts'
-import { bills } from '../db/schema/payables.ts'
+import { bills, pettyCashEntries, pettyCashFloats } from '../db/schema/payables.ts'
 import { today } from '../finance/context.ts'
 import type { Reader } from '../folios/context.ts'
 import { noLedgerPermission, personalSignIn } from '../ledger/errors.ts'
 import { openOf } from '../payables/sql.ts'
-import { type Access, can, requireFeature, requireListableHotel } from '../tenancy/access.ts'
+import {
+  type Access,
+  can,
+  requireFeature,
+  requireListableHotel,
+  scopeToProperties,
+} from '../tenancy/access.ts'
 import { hotelNotFound } from '../tenancy/errors.ts'
 
 export const OVERVIEW_ONLY = 'Only finance, the owner and your GM can open the money overview.'
@@ -145,24 +152,37 @@ async function bankBalances(
   return new Map(result.rows.map((r) => [r.entity_id, toAmount(r.balance)]))
 }
 
+// Petty cash and bills are scoped as their own pages scope them (the member's properties, or the
+// chosen hotel), not by the active hotels above: a float or bill at an archived hotel still shows on
+// its page, so it counts on the tile too.
+const scopedTo = (access: Access, column: AnyPgColumn, propertyId: string | null) =>
+  and(scopeToProperties(access, column), propertyId ? eq(column, propertyId) : undefined)
+
 async function pettyCash(
   db: Reader,
-  organizationId: string,
-  hotelIds: readonly string[],
+  access: Access,
+  propertyId: string | null,
 ): Promise<{ balance: string; floats: number }> {
-  const result = await db.execute<{ balance: string; floats: number }>(sql`
-    select coalesce(sum(e.amount), 0)::text as balance, count(distinct f.id)::int as floats
-    from petty_cash_floats f
-    left join petty_cash_entries e on e.petty_cash_id = f.id
-    where f.organization_id = ${organizationId}::uuid and f.property_id = any(${ids(hotelIds)})`)
-  const row = result.rows[0]
+  const [row] = await db
+    .select({
+      balance: sql<string>`coalesce(sum(${pettyCashEntries.amount}), 0)::text`,
+      floats: sql<number>`count(distinct ${pettyCashFloats.id})::int`,
+    })
+    .from(pettyCashFloats)
+    .leftJoin(pettyCashEntries, eq(pettyCashEntries.pettyCashId, pettyCashFloats.id))
+    .where(
+      and(
+        eq(pettyCashFloats.organizationId, access.organizationId),
+        scopedTo(access, pettyCashFloats.propertyId, propertyId),
+      ),
+    )
   return { balance: toAmount(row?.balance ?? '0'), floats: Number(row?.floats ?? 0) }
 }
 
 async function weOwe(
   db: Reader,
-  organizationId: string,
-  hotelIds: readonly string[],
+  access: Access,
+  propertyId: string | null,
 ): Promise<NonNullable<FinanceOverview['weOwe']>> {
   // Calendar dates in Lagos, as the Bills page counts them, so the tile matches its filters.
   const now = today()
@@ -175,8 +195,8 @@ async function weOwe(
     .from(bills)
     .where(
       and(
-        eq(bills.organizationId, organizationId),
-        inArray(bills.propertyId, [...hotelIds]),
+        eq(bills.organizationId, access.organizationId),
+        scopedTo(access, bills.propertyId, propertyId),
         inArray(bills.status, ['approved', 'part_paid']),
       ),
     )
@@ -254,9 +274,9 @@ export async function financeOverview(
           period.to,
         )
       : null,
-    petty ? pettyCash(db, access.organizationId, hotelIds) : null,
+    petty ? pettyCash(db, access, input.propertyId) : null,
     owed ? owedInView(db, access, input.propertyId ?? undefined) : null,
-    canAny(access, BILL_READERS) ? weOwe(db, access.organizationId, hotelIds) : null,
+    canAny(access, BILL_READERS) ? weOwe(db, access, input.propertyId) : null,
   ])
   const bank = banks
     ? {

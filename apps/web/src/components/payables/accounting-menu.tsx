@@ -75,13 +75,13 @@ export function AccountingMenu({ items }: { items: readonly AccountingItem[] }) 
 
   const onMenuKey = (event: KeyboardEvent) => {
     const list = itemsOf(menu.current)
-    const at = list.indexOf(document.activeElement as HTMLElement)
+    const current = list.indexOf(document.activeElement as HTMLElement)
     const move = (index: number) => {
       event.preventDefault()
       list[(index + list.length) % list.length]?.focus()
     }
-    if (event.key === 'ArrowDown') move(at + 1)
-    else if (event.key === 'ArrowUp') move(at - 1)
+    if (event.key === 'ArrowDown') move(current + 1)
+    else if (event.key === 'ArrowUp') move(current - 1)
     else if (event.key === 'Home') move(0)
     else if (event.key === 'End') move(list.length - 1)
     else if (event.key === 'Escape') {

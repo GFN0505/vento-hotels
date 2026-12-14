@@ -7,6 +7,8 @@
 2. Open **Finance** in the menu.
 3. The header says which days you're looking at: "December so far, to 13 Dec · Compared with 1–13 Nov". The month runs to the last day night audit has closed, because the books are written after night audit. Before the month's first night audit, you see last month in full ("November in full · Compared with October").
 
+With **All hotels**, the days run to the most recent night audit among your hotels. A hotel whose night audit is behind counts only the days it has closed, so for a day or two it may add less than the others.
+
 **This month**
 - **Money in**: revenue from rooms, food, drinks and everything else, without VAT, consumption tax or service charge (those belong to the government and the staff).
 - **Money out**: what the hotel spent: costs, wages, supplies, repairs.
@@ -24,7 +26,7 @@
 Figures show in whole naira. A screen reader reads the exact amount, kobo included.
 
 ## Open the page behind a figure
-- **Money in**, **Money out** or **Profit** → the **P&L** for the month: the hotel's, or with All hotels the company's total when you can see all its hotels.
+- **Money in**, **Money out** or **Profit** → the **P&L** for the month: the hotel's, or with All hotels the company's total when you can see all its hotels. The P&L covers the whole month, so an entry finance dated after the last night audit shows there before it shows on the overview.
 - **Cash in the bank** → the **Trial balance**.
 - **Petty cash** → **Finance › Petty cash**.
 - **Owed to us** → **Corporate accounts**, showing those that owe.

@@ -2,10 +2,12 @@
 // hotels, last month to the same day, the month before the first close, who sees which section,
 // property scoping and organization isolation.
 import { addDays, type FinanceOverview, newId } from '@vento/shared'
+import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { addAccount } from '../city-ledger/testing.ts'
 import { cityLedgerInvoices } from '../db/schema/city-ledger.ts'
 import { dayCloses, nightAuditRuns } from '../db/schema/night-audit.ts'
+import { properties } from '../db/schema/tenancy.ts'
 import { today } from '../finance/context.ts'
 import { post } from '../ledger/testing.ts'
 import {
@@ -267,5 +269,23 @@ describe.skipIf(!url)('finance overview', { timeout: 240_000 }, () => {
     const vi = await overview(k.gm, k.vi.id)
     expect(vi.data.cash).toBeNull()
     expect(vi.data.profitAndLoss).not.toBeNull()
+  })
+
+  // Last: it archives Ikeja. Its open bill (F-3) still shows on the Bills page, so it still counts.
+  it('counts a bill at an archived hotel, as the Bills page lists it', async () => {
+    await t.db
+      .update(properties)
+      .set({ archivedAt: new Date() })
+      .where(eq(properties.id, k.ikeja.id))
+    const all = await overview(k.owner, null)
+    expect(all.status).toBe(200)
+    expect(all.data.hotels.map((h) => h.id)).not.toContain(k.ikeja.id)
+    expect(all.data.weOwe).toMatchObject({ total: '40000.00', overdue: '10000.00' })
+    const list = await t.rpc<{ items: unknown[] }>(k.owner.cookie, 'bills/list', {
+      view: 'to_pay',
+      page: 1,
+      pageSize: 50,
+    })
+    expect(list.data.items).toHaveLength(3)
   })
 })
