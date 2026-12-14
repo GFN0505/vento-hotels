@@ -148,9 +148,11 @@ export async function recordPayment(db: Database, access: Access, raw: RecordPay
   await ensureChart(db, access.organizationId, where.company)
   try {
     const bill = await db.transaction(async (tx) => {
+      // The hotel FOR SHARE first (lock step 2), then the bill: the order the inbox's yes takes
+      // (approvals/service.ts), so night audit (hotel FOR UPDATE) can't cross it.
+      const { hotel, company } = await loadBillHotel(tx, access, current.propertyId, { hold: true })
       const bill = await lockBill(tx, access.organizationId, input.billId)
       if (!isOpen(bill)) throw billNotOpen()
-      const { hotel, company } = await loadBillHotel(tx, access, bill.propertyId, { hold: true })
       const open = dec(bill.total).minus(await paidOn(tx, bill.id))
       if (dec(gross).greaterThan(open)) throw paymentTooLarge(toAmount(open))
       const payable = await controlAccount(tx, company.id, 'accounts_payable')
@@ -323,13 +325,15 @@ export async function reversePayment(
   const reason = input.reason.trim()
   try {
     const bill = await db.transaction(async (tx) => {
+      // The hotel FOR SHARE first (lock step 2), then the bill: the order the inbox's yes takes
+      // (approvals/service.ts), so night audit (hotel FOR UPDATE) can't cross it.
+      const { hotel, company } = await loadBillHotel(tx, access, current.propertyId, { hold: true })
       const bill = await lockBill(tx, access.organizationId, current.id)
       const [already] = await tx
         .select({ id: billPayments.id })
         .from(billPayments)
         .where(eq(billPayments.reversesId, peek.id))
       if (already) throw paymentReversed()
-      const { hotel, company } = await loadBillHotel(tx, access, bill.propertyId, { hold: true })
       const supplier = await supplierOf(tx, bill)
       const reversed = await reverseDocument(tx, access, company, {
         journalId: peek.journalId,

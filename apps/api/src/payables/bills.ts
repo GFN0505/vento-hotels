@@ -6,6 +6,7 @@
 // enterer's own limit, Submit for approval asks one approver in the inbox (approval kind `bill`,
 // waits 30 days like a journal; never the enterer; limit and state re-checked at the yes).
 import { createHash } from 'node:crypto'
+import { ORPCError } from '@orpc/server'
 import {
   type BillFields,
   billFieldsSchema,
@@ -45,6 +46,7 @@ import {
   approvalRequired,
   billChanged,
   billHasPayments,
+  billMonthLocked,
   billNotDraft,
   billNotFound,
   billNumberTaken,
@@ -392,8 +394,9 @@ export async function updateBill(db: Database, access: Access, raw: UpdateBillIn
 
 export async function discardBill(db: Database, access: Access, billId: string) {
   requireEnter(access)
-  await findBill(db, access, billId)
+  const current = await findBill(db, access, billId)
   await db.transaction(async (tx) => {
+    await loadBillHotel(tx, access, current.propertyId, { hold: true })
     const draft = await lockDraft(tx, access, billId)
     await tx.delete(bills).where(eq(bills.id, draft.id))
     await recordAudit(tx, access, {
@@ -554,6 +557,9 @@ export async function approveBill(
   const where = await loadBillHotel(db, access, current.propertyId)
   await ensureChart(db, access.organizationId, where.company)
   const bill = await db.transaction(async (tx) => {
+    // The hotel FOR SHARE first (lock step 2), then the bill: the order the inbox's yes takes
+    // (approvals/service.ts), so night audit (hotel FOR UPDATE) can't cross it.
+    await loadBillHotel(tx, access, current.propertyId, { hold: true })
     const draft = await lockDraft(tx, access, input.billId, input.version)
     return postApproval(tx, access, draft, {
       memberId: access.memberId,
@@ -593,6 +599,7 @@ export async function submitBill(
   const where = await loadBillHotel(db, access, current.propertyId)
   await ensureChart(db, access.organizationId, where.company)
   const bill = await db.transaction(async (tx) => {
+    await loadBillHotel(tx, access, current.propertyId, { hold: true })
     const draft = await lockDraft(tx, access, input.billId)
     await requireJournalDate(tx, where.company, draft.billDate)
     await controlAccount(tx, where.company.id, 'accounts_payable')
@@ -648,11 +655,19 @@ export async function applyBillApproval(
   const bill = await lockBill(tx, access.organizationId, row.actionKey)
   if (bill.status !== 'pending_approval' || bill.approvalId !== row.id) throw billChanged()
   if (billBinding(bill, await linesOf(tx, bill.id)) !== row.bindingHash) throw billChanged()
-  await postApproval(tx, access, bill, {
-    memberId: access.memberId,
-    name: access.userName,
-    approvalId: row.id,
-  })
+  try {
+    await postApproval(tx, access, bill, {
+      memberId: access.memberId,
+      name: access.userName,
+      approvalId: row.id,
+    })
+  } catch (error) {
+    // The approver can't re-date someone else's bill: say what to do instead.
+    if (error instanceof ORPCError && error.data?.code === 'MONTH_LOCKED') {
+      throw billMonthLocked(String(error.data.month ?? bill.billDate.slice(0, 7)))
+    }
+    throw error
+  }
 }
 
 // Declined (with the approver's words) or withdrawn: the bill is a draft again.
@@ -702,12 +717,14 @@ export async function voidBill(
   input: { billId: string; reason: string },
 ) {
   requireEnter(access)
-  await findBill(db, access, input.billId)
+  const current = await findBill(db, access, input.billId)
   const bill = await db.transaction(async (tx) => {
+    // The hotel FOR SHARE first (lock step 2), then the bill: the order the inbox's yes takes
+    // (approvals/service.ts), so night audit (hotel FOR UPDATE) can't cross it.
+    const { hotel, company } = await loadBillHotel(tx, access, current.propertyId, { hold: true })
     const bill = await lockBill(tx, access.organizationId, input.billId)
     if (bill.status === 'part_paid' || bill.status === 'paid') throw billHasPayments()
     if (bill.status === 'void') throw cantVoid('void')
-    const { hotel, company } = await loadBillHotel(tx, access, bill.propertyId, { hold: true })
     const now = new Date()
     let voidJournalId: string | null = null
     if (bill.status === 'approved') {

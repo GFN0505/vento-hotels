@@ -140,3 +140,7 @@ export const keyReused = () =>
   make('CONFLICT', 'IDEMPOTENCY_CONFLICT', 'This request was already used for something else.')
 export const receiptNotFound = () =>
   make('NOT_FOUND', 'BAD_REQUEST', "We couldn't find that receipt")
+
+// Stage 5 brick 6 review: a bill whose month was locked while it waited, at the approver's yes.
+export const billMonthLocked = (month: string) =>
+  make('CONFLICT', 'MONTH_LOCKED', 'Month is locked. Decline and re-date the bill.', { month })

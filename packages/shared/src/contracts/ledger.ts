@@ -29,6 +29,7 @@ export const LEDGER_ERROR_CODES = [
   'FEATURE_OFF',
   'COMPANY_NOT_FOUND',
   'COMPANY_ACCESS_REQUIRED',
+  'ACCOUNT_CONTROLLED', // Stage 5 brick 6: a payables control account in a manual journal
   'PERSONAL_SIGN_IN',
   'ACCOUNT_NOT_FOUND',
   'ACCOUNT_NUMBER_TAKEN',

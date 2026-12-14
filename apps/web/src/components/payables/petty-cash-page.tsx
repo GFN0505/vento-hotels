@@ -1,7 +1,7 @@
 // Finance › Petty cash (spec: stage-5-suppliers-bills, "User flow" 5): one float per hotel. What's in
 // the tin, the float, the last count, and every movement (top ups, expenses, bills paid from it,
 // counts). New expense and Count cash for petty_cash.spend; Top up and Set up for bill.pay. The count
-// is blind: the dialog asks what's in the tin before it shows what was expected.
+// is compared with the balance on the page; it isn't blind.
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import {
   LEDGER_DEPARTMENT_LABELS,

@@ -36,7 +36,7 @@ A wrong payment is reversed with a reason (**Reverse payment**), never deleted. 
 Finance sets it up once per hotel: **Finance › Petty cash** › the cash account and the **Float**, then **Top up** from the bank.
 - **New expense**: amount, what it was for, account, department, an optional supplier and a photo of the receipt. Vento refuses an expense that would take the tin below ₦0.00.
 - **Top up** (finance): from a company bank account, with the bank reference.
-- **Count cash**: count the tin and type what's there before you see what was expected. Then: "Counted ₦95,500.00 · Expected ₦96,000.00 · Short ₦500.00". A difference is posted to cash over and short and shows on the owner's daily report with your name.
+- **Count cash**: count the tin and type what's there. Vento compares it with the balance on the page (the balance stays in view, so this isn't a blind count). Then: "Counted ₦95,500.00 · Expected ₦96,000.00 · Short ₦500.00". A difference is posted to cash over and short and shows on the owner's daily report with your name.
 
 ## What we owe
 **Reports › What we owe** shows, as of a date, what each hotel owes each supplier: not yet due, 1–30, 31–60, 61–90 and over 90 days past due, with the open bills underneath. Bills shows **Due this week** and **Overdue** at the top.
@@ -46,4 +46,6 @@ Finance sets it up once per hotel: **Finance › Petty cash** › the cash accou
 - Approve: within the limit on **Approve supplier bills**.
 - Record payments and top up petty cash: finance and the owner (**Record bill payments and top up petty cash**).
 - Spend and count petty cash: GMs and finance (**Spend and count petty cash**).
+- Bring suppliers in from a spreadsheet: **Settings › Data import** › Suppliers. Rows with an open bill come in approved, so only the owner or a group admin (no limit on **Approve supplier bills**) can bring those; for anyone else they show as row problems and the other suppliers still come in.
+- Accounts payable, input VAT and WHT payable can't be used in a manual journal: they move only with bills, payments and petty cash, so the ledger always agrees with **What we owe**.
 - You need to sign in as yourself (not with a PIN on a shared device), a connection, and the Finance module.

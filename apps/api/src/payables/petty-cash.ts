@@ -1,7 +1,7 @@
 // Petty cash (spec: "Petty cash"): one float per hotel, set up and topped up by finance (`bill.pay`),
 // spent and counted by the GM and finance (`petty_cash.spend`). Balance = the sum of its entries.
 // An expense never takes it below ₦0.00 (the float row is locked while it is checked). A count is
-// typed blind; its difference posts to cash over and short and, when not ₦0.00, is a
+// compared with the balance (shown to the counter, so not blind); its difference posts to cash over and short and, when not ₦0.00, is a
 // `petty_cash_variance` exception on the owner's daily report. Each movement posts its own journal
 // (source `petty_cash`) on its date; receipt photos go to the private bucket with short links.
 import {
@@ -455,8 +455,9 @@ export async function topUp(db: Database, access: Access, input: TopUpInput) {
   return view(db, access, where)
 }
 
-// A blind count: the counter types what is in the box; the expected balance is worked out here and
-// shown only in the answer. On the hotel's business date.
+// A count: the counter types what is in the box; the balance it is compared with is worked out here
+// at that moment (the page shows the balance, which spenders need, so the count isn't blind). On the
+// hotel's business date.
 export async function countCash(
   db: Database,
   access: Access,
@@ -464,17 +465,36 @@ export async function countCash(
 ): Promise<CountResult> {
   requireSpend(access)
   const where = await loadBillHotel(db, access, input.propertyId)
-  const replay = await entryByKey(db, access, input.idempotencyKey)
-  if (replay?.counted && replay.expected) {
+  const stored = async (): Promise<CountResult | null> => {
+    const replay = await entryByKey(db, access, input.idempotencyKey)
+    if (!replay?.counted || !replay.expected) return null
     return {
       counted: toAmount(replay.counted),
       expected: toAmount(replay.expected),
       difference: toAmount(replay.amount),
     }
   }
+  const replayed = await stored()
+  if (replayed) return replayed
   await ensureChart(db, access.organizationId, where.company)
   const counted = toAmount(input.counted)
   if (dec(counted).lessThan(0)) throw notPositive('counted')
+  try {
+    return await countInTx(db, access, input, counted)
+  } catch (error) {
+    // The same count sent twice at once: the one that landed is the answer.
+    const landed = isUniqueViolation(error) ? await stored() : null
+    if (landed) return landed
+    throw error
+  }
+}
+
+async function countInTx(
+  db: Database,
+  access: Access,
+  input: { propertyId: string; note?: string | undefined; idempotencyKey: string },
+  counted: string,
+): Promise<CountResult> {
   return db.transaction(async (tx) => {
     const { hotel, company } = await loadBillHotel(tx, access, input.propertyId, { hold: true })
     const float = await lockFloat(tx, hotel.id)

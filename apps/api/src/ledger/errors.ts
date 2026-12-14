@@ -35,6 +35,14 @@ export const accountNameTaken = (name: string) =>
   make('CONFLICT', 'ACCOUNT_NAME_TAKEN', `An account called ${name} already exists.`, {
     field: 'name',
   })
+// Accounts payable, input VAT and WHT payable move only with bills and payments, so the ledger's
+// payables always agree with What we owe (Stage 5 brick 6).
+export const accountControlled = (label: string) =>
+  make(
+    'CONFLICT',
+    'ACCOUNT_CONTROLLED',
+    `${label} moves only with supplier bills and payments. Enter a bill, or record or reverse a payment, instead.`,
+  )
 export const accountArchived = (label: string) =>
   make('CONFLICT', 'ACCOUNT_ARCHIVED', `${label} is archived.`)
 export const accountSystem = (label: string, what: 'archived' | 'retyped') =>

@@ -1,7 +1,7 @@
 // Petty cash's forms (spec: stage-5-suppliers-bills, "Petty cash"): Set up (finance: cash account and
 // float), New expense (date, amount, account, department, note, optional supplier, receipt photo,
-// refused below ₦0.00 by the API), Top up (from a company bank account) and Count cash, typed blind:
-// the expected balance shows only after the count is saved ("Counted ₦… · Expected ₦… · Short ₦…").
+// refused below ₦0.00 by the API), Top up (from a company bank account) and Count cash, compared with
+// the balance (not blind); after saving it shows ("Counted ₦… · Expected ₦… · Short ₦…").
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   type CountResult,
@@ -436,7 +436,7 @@ function CountDialog({ propertyId, onClose }: { propertyId: string; onClose: () 
   return (
     <FormDialog
       title="Count cash"
-      description="Count what's in the tin and type it. You'll see what was expected after saving."
+      description="Count what's in the tin and type it. We'll compare it with the balance."
       submitLabel="Save count"
       pending={save.isPending}
       failure={save.error ? problemMessage(save.error) : undefined}

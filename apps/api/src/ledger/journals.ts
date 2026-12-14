@@ -25,7 +25,12 @@ import { recordAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { isUniqueViolation } from '../db/errors.ts'
 import { approvals } from '../db/schema/approvals.ts'
-import { ledgerAccounts, ledgerJournalLines, ledgerJournals } from '../db/schema/ledger.ts'
+import {
+  ledgerAccounts,
+  ledgerJournalLines,
+  ledgerJournals,
+  ledgerMappings,
+} from '../db/schema/ledger.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import { type Access, can } from '../tenancy/access.ts'
 import { accountLabel } from './accounts.ts'
@@ -33,6 +38,7 @@ import { ensureChart } from './chart.ts'
 import { type Company, holdLedger, loadCompany, requireLedger, type Tx, toIso } from './context.ts'
 import {
   accountArchived,
+  accountControlled,
   accountNotFound,
   hotelNotOfCompany,
   journalAlreadyReversed,
@@ -304,6 +310,31 @@ export async function requireJournalDate(
   await requireOpenDate(db, company.id, date)
 }
 
+// The payables control accounts (Stage 5 brick 6): never in a manual journal, so AP in the ledger
+// can't drift from What we owe. Looked up from the mapping at draft, edit and post.
+const CONTROLLED = ['accounts_payable', 'input_vat', 'wht_payable'] as const
+
+export async function refuseControlled(
+  db: Pick<Database, 'select'>,
+  entityId: string,
+  accountIds: readonly string[],
+) {
+  if (accountIds.length === 0) return
+  const [hit] = await db
+    .select({ number: ledgerAccounts.number, name: ledgerAccounts.name })
+    .from(ledgerMappings)
+    .innerJoin(ledgerAccounts, eq(ledgerAccounts.id, ledgerMappings.accountId))
+    .where(
+      and(
+        eq(ledgerMappings.entityId, entityId),
+        inArray(ledgerMappings.kind, [...CONTROLLED]),
+        inArray(ledgerMappings.accountId, [...accountIds]),
+      ),
+    )
+    .limit(1)
+  if (hit) throw accountControlled(accountLabel(hit))
+}
+
 // Each line: an active account of the company, a hotel of the company, one side positive.
 export async function cleanLines(
   db: Pick<Database, 'select'>,
@@ -395,6 +426,11 @@ export async function draftJournal(
   if (replay) return journalView(db, access, replay, company)
   await requireJournalDate(db, company, input.date)
   const lines = await cleanLines(db, company, input.lines)
+  await refuseControlled(
+    db,
+    company.id,
+    lines.map((l) => l.accountId),
+  )
   const totals = journalTotals(lines)
   try {
     const journal = await db.transaction(async (tx) => {
@@ -478,6 +514,11 @@ export async function updateJournal(
   const { journal: found, company } = await loadJournal(db, access, input.id)
   await requireJournalDate(db, company, input.date)
   const lines = await cleanLines(db, company, input.lines)
+  await refuseControlled(
+    db,
+    company.id,
+    lines.map((l) => l.accountId),
+  )
   const totals = journalTotals(lines)
   const journal = await db.transaction(async (tx) => {
     const current = await lockDraft(tx, found.id, input.version)
@@ -656,6 +697,7 @@ export async function postJournal(
   await requireJournalDate(tx, company, current.date)
   const lines = await tx
     .select({
+      accountId: ledgerJournalLines.accountId,
       debit: ledgerJournalLines.debit,
       credit: ledgerJournalLines.credit,
       number: ledgerAccounts.number,
@@ -669,6 +711,14 @@ export async function postJournal(
   // the draft or the approval request.
   const archived = lines.find((l) => l.archivedAt)
   if (archived) throw accountArchived(accountLabel(archived))
+  // A control mapped since the draft is refused at the yes too; a reversal may still undo an older one.
+  if (current.source === 'manual') {
+    await refuseControlled(
+      tx,
+      company.id,
+      lines.map((l) => l.accountId),
+    )
+  }
   const totals = requireBalanced(lines)
   if (current.reversesId) {
     const [already] = await tx

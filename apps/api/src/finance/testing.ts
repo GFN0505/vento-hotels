@@ -89,6 +89,7 @@ export async function koraFinance(t: TestApp) {
     gm,
     frontDesk,
     other,
+    otherOrgId,
     otherHotel,
   }
 }

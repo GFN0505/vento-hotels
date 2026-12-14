@@ -5,6 +5,8 @@
 // journal (source `bill`, the import's id) Dr opening balance equity, Cr accounts payable, dated the
 // hotel's business date. Undo (undo-records.ts) voids the bill and reverses its journal unless it
 // has been paid since, and archives a supplier the row added that nothing else uses.
+
+import { ORPCError } from '@orpc/server'
 import {
   dec,
   defaultDueDate,
@@ -29,7 +31,7 @@ import { companyNotFound } from '../../../ledger/errors.ts'
 import { controlAccount } from '../../../payables/context.ts'
 import { postDocument, reverseDocument } from '../../../payables/post.ts'
 import { createSupplierInTx } from '../../../payables/suppliers.ts'
-import type { Access } from '../../../tenancy/access.ts'
+import { type Access, can } from '../../../tenancy/access.ts'
 import { dateCell, headerOf, moneyCell, type Problem } from '../cells.ts'
 import { checked, type Kind, plural, type Tx } from './types.ts'
 
@@ -116,6 +118,13 @@ function openBillOf(c: Record<string, string>, errors: Problem[], businessDate: 
   return { invoice, billDate, dueDate: due, amount: money.value }
 }
 
+// An open bill comes in approved, posting straight to accounts payable with no second person, so
+// only someone whose bill.approve has no limit (the owner or a group admin by default) brings one.
+const OPENING_BILLS =
+  'Only the owner or a group admin brings in open bills. Leave the bill columns empty, or ask them to import this file.'
+const mayImportBills = (access: Access) =>
+  can(access, 'bill.approve') && access.rules['bill.approve'].limit === null
+
 export const suppliersKind: Kind<SupplierImportRow> = {
   async check({ db, access, hotel }, rows) {
     const existing = await existingSuppliers(db, access)
@@ -160,6 +169,8 @@ export const suppliersKind: Kind<SupplierImportRow> = {
         }
       }
       const bill = openBillOf(c, errors, hotel.businessDate)
+      if (bill && !mayImportBills(access))
+        errors.push({ field: h('openAmount'), message: OPENING_BILLS })
       const name = parsed.success ? parsed.data.name.toLowerCase() : ''
       if (bill && name) {
         const key = `${name}|${bill.invoice.toLowerCase()}`
@@ -204,6 +215,8 @@ export const suppliersKind: Kind<SupplierImportRow> = {
       )
     const supplier = found ?? (await createSupplierInTx(tx, access, row.fields, jobId))
     if (!row.bill) return { created: [{ kind: 'supplier', id: supplier.id, version: 1 }] }
+    // Checked at preview too; the person applying may not be the one who previewed.
+    if (!mayImportBills(access)) throw new ORPCError('FORBIDDEN', { message: OPENING_BILLS })
     const billId = await openingBill(tx, access, hotel, jobId, supplier, row.bill)
     created.push({ kind: 'opening_bill', id: billId })
     if (!found) created.push({ kind: 'supplier', id: supplier.id, version: 1 })

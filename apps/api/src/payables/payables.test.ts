@@ -1,7 +1,7 @@
 // Stage 5 brick 6 (docs/specs/stage-5-suppliers-bills.md, "Tests"): suppliers and their bank change
 // exception, bills through approval within and above limits (never by the enterer), decline and
 // void, payments with WHT (with and without a TIN, lowered with a reason), caps and locked months,
-// reversals and the status they leave, the journals each event posts, petty cash with a blind count,
+// reversals and the status they leave, the journals each event posts, petty cash and its count,
 // What we owe, the suppliers import with undo, and who may see what.
 import {
   type ApprovalView,
@@ -9,17 +9,20 @@ import {
   type BillList,
   type CountResult,
   type DataImportJob,
+  dec,
   newId,
   type PettyCashView,
   type ReportView,
   type Supplier,
+  toAmount,
 } from '@vento/shared'
 import { and, asc, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { auditFor } from '../approvals/testing.ts'
 import { ledgerAccounts, ledgerJournalLines, ledgerJournals } from '../db/schema/ledger.ts'
 import { bills } from '../db/schema/payables.ts'
-import { PINS } from '../ledger/testing.ts'
+import { switchFeature } from '../features/switches.ts'
+import { draft, PINS } from '../ledger/testing.ts'
 import { createTestApp } from '../test/harness.ts'
 import {
   approveBill,
@@ -507,7 +510,7 @@ describe.skipIf(!url)('suppliers, bills and petty cash', { timeout: 240_000 }, (
   })
 
   describe('petty cash', () => {
-    it('is set up by finance, refuses to go below zero, and counts blind', async () => {
+    it('is set up by finance, refuses to go below zero, and counts against the balance', async () => {
       const none = await t.rpc<PettyCashView>(k.gm.cookie, 'pettyCash/get', { propertyId: k.vi.id })
       expect(none.data.pettyCash).toBeNull()
       const gmSetUp = await t.rpc<Coded>(k.gm.cookie, 'pettyCash/setUp', {
@@ -681,6 +684,288 @@ describe.skipIf(!url)('suppliers, bills and petty cash', { timeout: 240_000 }, (
         q: 'Lekki',
       })
       expect(lekkiNow.data.items).toHaveLength(1)
+    })
+  })
+
+  describe('races, replays, isolation and the ledger (review)', () => {
+    const viExpense = (who: typeof k.gm, amount: string, key = newId()) =>
+      t.rpc<PettyCashView & Coded>(who.cookie, 'pettyCash/expense', {
+        propertyId: k.vi.id,
+        date: '2026-11-25',
+        amount,
+        accountId: k.accounts.byNumber('6310').id,
+        department: 'maintenance',
+        note: 'Race for the tin',
+        idempotencyKey: key,
+      })
+    const balanceAt = async (propertyId: string) =>
+      (await t.rpc<PettyCashView>(k.finance.cookie, 'pettyCash/get', { propertyId })).data.pettyCash
+        ?.balance
+    const approvedBill = async (invoice: string, amount: string, propertyId = k.vi.id) => {
+      const made = await enterBill(t, k.finance, {
+        ...billInput(k, bariga.id, invoice, [{ account: '5110', amount }]),
+        propertyId,
+      })
+      return (await approveBill(t, k.finance, made)).data
+    }
+    const reverseByHand = (journalId: string | null | undefined) =>
+      t.rpc<Coded>(k.finance.cookie, 'ledger/reverseJournal', {
+        id: journalId,
+        date: '2026-11-25',
+        reason: 'Trying',
+        approverMemberId: k.owner.memberId,
+        idempotencyKey: newId(),
+      })
+
+    it('two expenses at once never take the tin below zero', async () => {
+      const before = (await balanceAt(k.vi.id)) ?? '0.00'
+      const share = toAmount(dec(before).times('0.75'))
+      const results = await Promise.all([viExpense(k.gm, share), viExpense(k.finance, share)])
+      expect(results.map((r) => r.status).sort()).toEqual([200, 400])
+      expect(results.find((r) => r.status === 400)?.data.data?.code).toBe('PETTY_CASH_SHORT')
+      expect(await balanceAt(k.vi.id)).toBe(toAmount(dec(before).minus(share)))
+      const top = await t.rpc<PettyCashView>(k.finance.cookie, 'pettyCash/topUp', {
+        propertyId: k.vi.id,
+        bankAccountId: k.bankId,
+        amount: '100000',
+        date: '2026-11-25',
+        reference: 'ZEN/TRF/0200',
+        idempotencyKey: newId(),
+      })
+      expect(top.status).toBe(200)
+    })
+
+    it('two payments at once never pay a bill twice', async () => {
+      const bill = await approvedBill('INV-RACE', '100000')
+      const results = await Promise.all([
+        pay(k.finance, bill.id, { amount: '100000' }),
+        pay(k.owner, bill.id, { amount: '100000' }),
+      ])
+      // The second waits for the bill, then finds it paid.
+      const refused = results.filter((r) => r.status !== 200)
+      expect(refused).toHaveLength(1)
+      expect(['BILL_NOT_OPEN', 'PAYMENT_TOO_LARGE']).toContain(refused[0]?.data.data?.code)
+      expect(await auditFor(t, k.orgId, 'bill.payment_recorded', bill.id)).toHaveLength(1)
+    })
+
+    it('replays a payment and its reversal by key, once each, with their audit events', async () => {
+      const bill = await approvedBill('INV-REPLAY', '50000')
+      const key = newId()
+      const first = await pay(k.finance, bill.id, { amount: '50000', idempotencyKey: key })
+      const again = await pay(k.finance, bill.id, { amount: '50000', idempotencyKey: key })
+      expect([first.status, again.status]).toEqual([200, 200])
+      expect(again.data.payments).toHaveLength(1)
+      const [recorded] = await auditFor(t, k.orgId, 'bill.payment_recorded', bill.id)
+      expect(recorded?.after).toMatchObject({ gross: '50000.00', wht: '1000.00', net: '49000.00' })
+      const paymentId = first.data.payments[0]?.id
+      const undoKey = newId()
+      const reverse = () =>
+        t.rpc<BillDetail & Coded>(k.finance.cookie, 'bills/reversePayment', {
+          paymentId,
+          reason: 'Paid twice at the bank',
+          idempotencyKey: undoKey,
+        })
+      expect((await reverse()).status).toBe(200)
+      const replay = await reverse()
+      expect(replay.status).toBe(200)
+      expect(replay.data.status).toBe('approved')
+      const reversed = await auditFor(t, k.orgId, 'bill.payment_reversed', bill.id)
+      expect(reversed).toHaveLength(1)
+      expect(reversed[0]?.reason).toBe('Paid twice at the bank')
+    })
+
+    it('replays an expense, a top up and a count by key, once each, with their audit events', async () => {
+      const before = (await balanceAt(k.vi.id)) ?? '0.00'
+      const expenses = (await auditFor(t, k.orgId, 'petty_cash.expense')).length
+      const tops = (await auditFor(t, k.orgId, 'petty_cash.topped_up')).length
+      const counts = (await auditFor(t, k.orgId, 'petty_cash.counted')).length
+      const spendKey = newId()
+      expect((await viExpense(k.gm, '1000', spendKey)).status).toBe(200)
+      expect((await viExpense(k.gm, '1000', spendKey)).status).toBe(200)
+      const topKey = newId()
+      const topUp = () =>
+        t.rpc<PettyCashView>(k.finance.cookie, 'pettyCash/topUp', {
+          propertyId: k.vi.id,
+          bankAccountId: k.bankId,
+          amount: '2000',
+          date: '2026-11-25',
+          reference: 'ZEN/TRF/0300',
+          idempotencyKey: topKey,
+        })
+      expect((await topUp()).status).toBe(200)
+      expect((await topUp()).status).toBe(200)
+      expect(await balanceAt(k.vi.id)).toBe(toAmount(dec(before).plus(1000)))
+      const countKey = newId()
+      const count = () =>
+        t.rpc<CountResult>(k.gm.cookie, 'pettyCash/count', {
+          propertyId: k.vi.id,
+          counted: toAmount(dec(before).plus(1000)),
+          idempotencyKey: countKey,
+        })
+      // Sent twice at once: one count, the same answer both times.
+      const [a, b] = await Promise.all([count(), count()])
+      expect(a.data).toEqual(b.data)
+      expect(a.data.difference).toBe('0.00')
+      expect(await auditFor(t, k.orgId, 'petty_cash.expense')).toHaveLength(expenses + 1)
+      expect(await auditFor(t, k.orgId, 'petty_cash.topped_up')).toHaveLength(tops + 1)
+      expect(await auditFor(t, k.orgId, 'petty_cash.counted')).toHaveLength(counts + 1)
+      const [setUp] = await auditFor(t, k.orgId, 'petty_cash.set_up')
+      expect(setUp?.after).toMatchObject({ float: '100000.00' })
+    })
+
+    it('answers another group with not found for payments, petty cash and receipts', async () => {
+      await switchFeature(t.db, k.otherOrgId, {
+        feature: 'finance',
+        to: 'on',
+        reason: 'Isolation test',
+      })
+      const bill = await approvedBill('INV-ISO', '10000')
+      const paid = await pay(k.finance, bill.id, { amount: '10000' })
+      const theirPay = await pay(k.other, bill.id, { amount: '10000' })
+      expect(theirPay.status).toBe(404)
+      const theirReverse = await t.rpc<Coded>(k.other.cookie, 'bills/reversePayment', {
+        paymentId: paid.data.payments[0]?.id,
+        reason: 'Not ours',
+        idempotencyKey: newId(),
+      })
+      expect(theirReverse.status).toBe(404)
+      const theirTin = await t.rpc<Coded>(k.other.cookie, 'pettyCash/get', { propertyId: k.vi.id })
+      expect(theirTin.status).toBe(404)
+      const entries = await t.rpc<{ items: { id: string }[] }>(k.gm.cookie, 'pettyCash/entries', {
+        propertyId: k.vi.id,
+      })
+      const theirReceipt = await t.rpc<Coded>(k.other.cookie, 'pettyCash/receipt', {
+        entryId: entries.data.items[0]?.id,
+      })
+      expect(theirReceipt.status).toBe(404)
+    })
+
+    it('keeps Ikeja payments, petty cash and receipts from a Victoria Island member', async () => {
+      const set = await t.rpc<PettyCashView>(k.finance.cookie, 'pettyCash/setUp', {
+        propertyId: k.ikeja.id,
+        accountId: k.accounts.byNumber('1020').id,
+        float: '50000',
+      })
+      expect(set.status).toBe(200)
+      await t.rpc(k.finance.cookie, 'pettyCash/topUp', {
+        propertyId: k.ikeja.id,
+        bankAccountId: k.bankId,
+        amount: '50000',
+        date: '2026-11-25',
+        reference: 'ZEN/TRF/0400',
+        idempotencyKey: newId(),
+      })
+      await t.rpc(k.finance.cookie, 'pettyCash/expense', {
+        propertyId: k.ikeja.id,
+        date: '2026-11-25',
+        amount: '500',
+        accountId: k.accounts.byNumber('6310').id,
+        note: 'Ikeja bulbs',
+        idempotencyKey: newId(),
+      })
+      const ikejaEntries = await t.rpc<{ items: { id: string }[] }>(
+        k.finance.cookie,
+        'pettyCash/entries',
+        { propertyId: k.ikeja.id },
+      )
+      const bill = await approvedBill('INV-IKJ', '20000', k.ikeja.id)
+      const paid = await pay(k.finance, bill.id, { amount: '10000' })
+      const notHers = [
+        await pay(k.viFinance, bill.id, { amount: '10000' }),
+        await t.rpc<Coded>(k.viFinance.cookie, 'bills/reversePayment', {
+          paymentId: paid.data.payments[0]?.id,
+          reason: 'Not mine',
+          idempotencyKey: newId(),
+        }),
+        await t.rpc<Coded>(k.viFinance.cookie, 'pettyCash/get', { propertyId: k.ikeja.id }),
+        await t.rpc<Coded>(k.viFinance.cookie, 'pettyCash/expense', {
+          propertyId: k.ikeja.id,
+          date: '2026-11-25',
+          amount: '100',
+          accountId: k.accounts.byNumber('6310').id,
+          note: 'Not my tin',
+          idempotencyKey: newId(),
+        }),
+        await t.rpc<Coded>(k.viFinance.cookie, 'pettyCash/receipt', {
+          entryId: ikejaEntries.data.items[0]?.id,
+        }),
+      ]
+      expect(notHers.map((r) => r.status)).toEqual([404, 404, 404, 404, 404])
+    })
+
+    it('refuses the yes when the approver limit was lowered after the request', async () => {
+      const bill = await enterBill(
+        t,
+        k.gm,
+        billInput(k, diesel.id, 'MDS-LIMIT', [{ account: '6430', amount: '850000' }]),
+      )
+      const asked = await t.rpc<BillDetail>(k.gm.cookie, 'bills/submit', {
+        billId: bill.id,
+        approverMemberId: k.finance.memberId,
+        idempotencyKey: newId(),
+      })
+      const lower = (limit: string) =>
+        t.rpc(k.owner.cookie, 'permissions/set', {
+          role: 'finance',
+          permission: 'bill.approve',
+          allowed: true,
+          limit,
+          reason: 'Tighter this week',
+        })
+      await lower('500000')
+      const yes = await t.rpc<Coded>(k.finance.cookie, 'approvals/approve', {
+        id: asked.data.approval?.id,
+        pin: PINS.kunle,
+      })
+      await lower('5000000')
+      expect(yes.status).not.toBe(200)
+      const still = await t.rpc<BillDetail>(k.finance.cookie, 'bills/get', { billId: bill.id })
+      expect(still.data.status).not.toBe('approved')
+      expect(still.data.journalNumber).toBeNull()
+    })
+
+    it('the ledger refuses reversing payment and petty cash journals by hand', async () => {
+      const bill = await approvedBill('INV-HAND', '10000')
+      await pay(k.finance, bill.id, { amount: '10000' })
+      const [payment] = await t.db
+        .select()
+        .from(ledgerJournals)
+        .where(and(eq(ledgerJournals.source, 'bill_payment'), eq(ledgerJournals.status, 'posted')))
+      const [petty] = await t.db
+        .select()
+        .from(ledgerJournals)
+        .where(and(eq(ledgerJournals.source, 'petty_cash'), eq(ledgerJournals.status, 'posted')))
+      for (const journal of [payment, petty]) {
+        expect((await reverseByHand(journal?.id)).data.data?.code).toBe('JOURNAL_NOT_POSTED')
+      }
+    })
+
+    it('keeps payables control accounts out of manual journals', async () => {
+      for (const account of ['2010', '1250', '2110']) {
+        const made = await draft(t, k.finance, k.hospitality.id, '2026-11-25', 'Fix payables', [
+          { account, debit: '1000' },
+          { account: '6110', credit: '1000' },
+        ])
+        expect(made.status).toBe(409)
+        expect(made.data.data?.code).toBe('ACCOUNT_CONTROLLED')
+      }
+    })
+
+    it('refuses open bills in the suppliers import from someone with a bill limit', async () => {
+      const job = await t.rpc<DataImportJob & Coded>(k.finance.cookie, 'dataImport/create', {
+        propertyId: k.vi.id,
+        kind: 'suppliers',
+        fileName: 'suppliers.csv',
+        content: Buffer.from(
+          [
+            'Name,WHT category,Open bill: invoice number,Bill date,Amount still to pay',
+            'Ikoyi Ice Ltd,Supply of goods,II-1,01/11/2026,5000',
+            'Yaba Gas Ltd,Supply of goods,,,',
+          ].join('\n'),
+        ).toString('base64'),
+      })
+      expect(job.status).toBe(200)
+      expect(job.data.counts.problems).toBe(1)
     })
   })
 

@@ -37,7 +37,7 @@
 
 6. **Tunde counts the tin.**
    - *Does:* **Count cash**, types what he counted, **Save count**.
-   - *Sees:* only then, "Counted ₦74,500.00 · Expected ₦75,000.00 · Short ₦500.00".
+   - *Sees:* "Counted ₦74,500.00 · Expected ₦75,000.00 · Short ₦500.00".
    - *Behind the scenes:* Dr 6160 Cash over and short, Cr 1020; `petty_cash.counted` with `exception: 'petty_cash_variance'`, on tomorrow morning's owner's report with Tunde's name.
 
 7. **Adaeze reads what is owed.**
@@ -52,5 +52,5 @@
 - Offline: the pages show what was loaded; nothing queues.
 
 ## Becomes tests
-- `apps/api/src/payables/payables.test.ts`: suppliers (unique name, archive, the bank change exception and email only with bills), bills (invoice number per supplier, approve within the limit, the inbox above it, never your own, re-checked at approval, decline, void rules), balanced journals for bill, payment with WHT, reversal, void, expense, top up and count, WHT with and without TIN and the override, caps and locked months, What we owe buckets, the blind count exception, the suppliers import with open bills and undo, Ikeja scoping and another group.
+- `apps/api/src/payables/payables.test.ts`: suppliers (unique name, archive, the bank change exception and email only with bills), bills (invoice number per supplier, approve within the limit, the inbox above it, never your own, re-checked at approval, decline, void rules), balanced journals for bill, payment with WHT, reversal, void, expense, top up and count, WHT with and without TIN and the override, caps and locked months, What we owe buckets, the count variance exception, races on one float and one bill, key replays, the control accounts refused in manual journals, the suppliers import with open bills and undo, Ikeja scoping and another group.
 - `apps/web/e2e/suppliers-bills.spec.ts`: steps 2, 4 and 5 on desktop and phone; `accessibility.spec.ts` covers Suppliers, Bills, a bill, Record payment, Petty cash, Count cash and What we owe, light and dark.
