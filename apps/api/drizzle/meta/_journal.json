@@ -512,6 +512,13 @@
       "when": 1797212690462,
       "tag": "0072_allocation_credit_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1797215373230,
+      "tag": "0073_allocation_foreign_keys",
+      "breakpoints": true
     }
   ]
 }

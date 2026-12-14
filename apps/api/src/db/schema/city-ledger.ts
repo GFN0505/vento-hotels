@@ -28,7 +28,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core'
 import { amount, calendarDate, currency, id, timestamps } from '../columns.ts'
-import { organizations } from './auth.ts'
+import { members, organizations } from './auth.ts'
 import { corporateAccounts } from './corporate.ts'
 import { bankAccounts } from './finance.ts'
 import { folios, payments } from './folios.ts'
@@ -271,7 +271,9 @@ export const creditNotes = pgTable(
     lines: jsonb().notNull(),
     status: creditNoteStatusEnum().notNull().default('pending'),
     approvalId: uuid(),
-    draftedByMemberId: uuid().notNull(),
+    draftedByMemberId: uuid()
+      .notNull()
+      .references(() => members.id, { onDelete: 'restrict' }),
     draftedByName: text().notNull(),
     deviceId: uuid().references(() => devices.id, { onDelete: 'set null' }),
     idempotencyKey: uuid().notNull(),
@@ -281,7 +283,7 @@ export const creditNotes = pgTable(
     snapshot: jsonb(),
     contentHash: text(),
     approvedAt: timestamptz(),
-    approvedByMemberId: uuid(),
+    approvedByMemberId: uuid().references(() => members.id, { onDelete: 'restrict' }),
     approvedByName: text(),
     // The invoice's hotel's business date when approved: the day journal it posts in.
     businessDate: calendarDate(),
@@ -343,7 +345,7 @@ export const cityLedgerAllocations = pgTable(
     // Where and on which business date it was made (statements as of a date read it).
     propertyId: uuid(),
     businessDate: calendarDate().notNull(),
-    byMemberId: uuid(),
+    byMemberId: uuid().references(() => members.id, { onDelete: 'restrict' }),
     byName: text().notNull(),
     releasedAt: timestamptz(),
     releasedByName: text(),
@@ -358,6 +360,11 @@ export const cityLedgerAllocations = pgTable(
     index().on(t.invoiceId),
     inEntity('city_ledger_allocations_entity_fk', t),
     ofAccount('city_ledger_allocations_account_fk', t),
+    foreignKey({
+      name: 'city_ledger_allocations_property_fk',
+      columns: [t.organizationId, t.propertyId],
+      foreignColumns: [properties.organizationId, properties.id],
+    }).onDelete('restrict'),
     foreignKey({
       name: 'city_ledger_allocations_receipt_fk',
       columns: [t.organizationId, t.receiptId],
@@ -406,7 +413,9 @@ export const cityLedgerWht = pgTable(
     certificateByName: text(),
     propertyId: uuid().notNull(),
     businessDate: calendarDate().notNull(),
-    byMemberId: uuid().notNull(),
+    byMemberId: uuid()
+      .notNull()
+      .references(() => members.id, { onDelete: 'restrict' }),
     byName: text().notNull(),
     releasedAt: timestamptz(),
     releasedByName: text(),
