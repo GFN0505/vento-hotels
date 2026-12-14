@@ -173,7 +173,10 @@ export function ReceiptsTable(props: Props) {
         </>
       )}
       {allocating ? (
-        <AllocateSheet receiptId={allocating.id} onClose={() => setAllocating(undefined)} />
+        <AllocateSheet
+          source={{ receiptId: allocating.id }}
+          onClose={() => setAllocating(undefined)}
+        />
       ) : null}
       {reversing ? (
         <ReverseReceipt

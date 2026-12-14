@@ -1,6 +1,8 @@
 // Under an invoice (Stage 5 brick 3): its WHT, "WHT ₦75,000.00 · Awaited" with Add certificate, and
 // its credit notes, "Credit note KHL-CN-000001 · against KHL-000120 · Rate correction", with the PDF
-// once approved and Withdraw while waiting. Certificates are audited and post nothing.
+// once approved and Withdraw while waiting. An approved note with money left over (more than was open
+// on its invoice) shows "₦… unallocated" with Allocate; Change allocation once it is placed.
+// Certificates are audited and post nothing.
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { CREDIT_NOTE_STATUS_LABELS, type InvoiceRow, newId, type WhtView } from '@vento/shared'
 import { useRef, useState } from 'react'
@@ -10,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { ReasonDialog } from '@/components/ui/reason-dialog'
 import { api, orpc } from '@/lib/api'
 import { problemMessage } from '@/lib/errors'
+import { AllocateSheet } from './allocate-sheet'
 import { creditNoteWords, naira, whtWords } from './format'
 import { PRINT_OFFLINE } from './print'
 
@@ -18,6 +21,7 @@ type Props = { invoice: InvoiceRow; online: boolean }
 export function InvoiceExtras({ invoice, online }: Props) {
   const client = useQueryClient()
   const [adding, setAdding] = useState<WhtView>()
+  const [allocating, setAllocating] = useState<string>()
   const refresh = () => {
     for (const k of [orpc.corporate.key(), orpc.cityLedger.key(), orpc.approvals.key()])
       void client.invalidateQueries({ queryKey: k })
@@ -60,7 +64,22 @@ export function InvoiceExtras({ invoice, online }: Props) {
           <span className={note.status === 'approved' ? undefined : 'text-text-3'}>
             {creditNoteWords(note, invoice.number)} · −{naira(note.amount)}
             {note.status === 'approved' ? '' : ` · ${CREDIT_NOTE_STATUS_LABELS[note.status]}`}
+            {note.status === 'approved' && note.unallocated !== '0.00'
+              ? ` · ${naira(note.unallocated)} unallocated`
+              : ''}
           </span>
+          {note.canAllocate ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              className={small}
+              disabled={!online}
+              aria-label={`${note.unallocated !== '0.00' ? 'Allocate' : 'Change allocation'} · credit note ${note.number ?? ''}`}
+              onClick={() => setAllocating(note.id)}
+            >
+              {note.unallocated !== '0.00' ? 'Allocate' : 'Change allocation'}
+            </Button>
+          ) : null}
           {note.canPrint ? (
             <Button
               size="sm"
@@ -88,6 +107,12 @@ export function InvoiceExtras({ invoice, online }: Props) {
           ) : null}
         </span>
       ))}
+      {allocating ? (
+        <AllocateSheet
+          source={{ creditNoteId: allocating }}
+          onClose={() => setAllocating(undefined)}
+        />
+      ) : null}
       {adding ? (
         <AddCertificate
           wht={adding}

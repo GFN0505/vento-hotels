@@ -1,5 +1,6 @@
-import { creditStatus, creditUsedPercent } from '@vento/shared'
+import { creditStatus, creditUsedPercent, type OpenInvoice } from '@vento/shared'
 import { describe, expect, it } from 'vitest'
+import { rowsFrom } from './allocation-rows'
 import {
   ageingShares,
   allocatedLine,
@@ -124,6 +125,37 @@ describe('the Allocate panel', () => {
     expect(allocatedLine('1000.00', ['1000.01'])).toBe(
       'Allocated ₦1,000.01 · ₦0.01 more than the receipt',
     )
+    expect(allocatedLine('500.00', ['500.01'], 'credit note')).toBe(
+      'Allocated ₦500.01 · ₦0.01 more than the credit note',
+    )
+  })
+
+  it('says the WHT guard before saving: beside the payment, at most 10%', () => {
+    const invoice = {
+      id: 'i1',
+      label: 'KHL-000118',
+      issueDate: '2026-11-20',
+      hotelName: null,
+      open: '300000.00',
+      current: '0.00',
+      currentWht: null,
+      suggested: '0.00',
+    } as unknown as OpenInvoice
+    const draft = (amount: string, whtAmount: string) => ({
+      i1: { amount, wht: true, whtAmount, certificate: '', awaited: true },
+    })
+    expect(rowsFrom([invoice], draft('', '15000'))).toEqual({
+      problem: "Allocate this payment's money to KHL-000118 to record WHT on it.",
+    })
+    expect(rowsFrom([invoice], draft('260000', '40000'))).toEqual({
+      problem:
+        'WHT on KHL-000118 can be at most 10% of what it settles. Check the remittance advice.',
+    })
+    expect(rowsFrom([invoice], draft('270000', '30000'))).toEqual({
+      rows: [
+        { invoiceId: 'i1', amount: '270000', wht: { amount: '30000', certificateNumber: null } },
+      ],
+    })
   })
 
   it('names WHT and credit notes as the spec writes them', () => {

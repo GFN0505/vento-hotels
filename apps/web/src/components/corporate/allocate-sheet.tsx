@@ -1,5 +1,5 @@
-// Allocate / Change allocation on a receipt (Stage 5 brick 3, "User flow" 3): the same Allocate
-// panel as Receive, for a receipt already on the account. Allocating money left needs no reason;
+// Allocate / Change allocation on a receipt or an approved credit note's remainder (Stage 5 brick 3,
+// "User flow" 3): the same Allocate panel as Receive, for money already on the account. Allocating money left needs no reason;
 // changing what is allocated (or its WHT) replaces it and asks why, recorded with the name.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { formatRateDate, newId } from '@vento/shared'
@@ -11,18 +11,21 @@ import { Sheet } from '@/components/ui/sheet'
 import { api, orpc } from '@/lib/api'
 import { problemMessage } from '@/lib/errors'
 import { useOnline } from '@/offline/connection'
-import { AllocatePanel, type AllocationDrafts, draftsFrom, rowsFrom } from './allocate-panel'
+import { AllocatePanel } from './allocate-panel'
+import { type AllocationDrafts, draftsFrom, rowsFrom } from './allocation-rows'
 import { naira } from './format'
 import { RECEIVE_OFFLINE } from './receive-sheet'
 
-type Props = { receiptId: string; onClose: () => void }
+// Exactly one of the two: the money being placed.
+export type AllocationSource = { receiptId: string } | { creditNoteId: string }
+type Props = { source: AllocationSource; onClose: () => void }
 
-export function AllocateSheet({ receiptId, onClose }: Props) {
+export function AllocateSheet({ source, onClose }: Props) {
   const online = useOnline()
   const client = useQueryClient()
   const key = useRef(newId())
   const panel = useQuery({
-    ...orpc.cityLedger.allocation.queryOptions({ input: { receiptId } }),
+    ...orpc.cityLedger.allocation.queryOptions({ input: source }),
     enabled: online,
     retry: false,
   })
@@ -36,7 +39,7 @@ export function AllocateSheet({ receiptId, onClose }: Props) {
     mutationFn: () =>
       api.cityLedger.allocate({
         idempotencyKey: key.current,
-        receiptId,
+        ...source,
         allocations: out && 'rows' in out ? out.rows : [],
         ...(p?.changing && reason.trim() ? { reason: reason.trim() } : {}),
       }),
@@ -97,6 +100,7 @@ export function AllocateSheet({ receiptId, onClose }: Props) {
           <>
             <AllocatePanel
               receipt={p.amount}
+              source={p.source}
               invoices={p.invoices}
               drafts={drafts}
               onChange={setDrafts}

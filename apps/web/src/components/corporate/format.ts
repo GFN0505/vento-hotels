@@ -149,12 +149,16 @@ export function cleanAmount(typed: string): string | null {
   return /^\d{1,12}(\.\d{1,2})?$/.test(value) ? value : null
 }
 
-// "Allocated ₦2,260,000.00 · Unallocated ₦0.00", or what is over the receipt.
-export function allocatedLine(receipt: string, amounts: readonly string[]): string {
+// "Allocated ₦2,260,000.00 · Unallocated ₦0.00", or what is over the receipt (or credit note).
+export function allocatedLine(
+  receipt: string,
+  amounts: readonly string[],
+  noun: 'receipt' | 'credit note' = 'receipt',
+): string {
   const allocated = amounts.reduce((sum, a) => sum.plus(cleanAmount(a) || '0'), dec('0'))
   const left = dec(receipt).minus(allocated)
   if (left.isNegative()) {
-    return `Allocated ${naira(toAmount(allocated))} · ${naira(toAmount(left.abs()))} more than the receipt`
+    return `Allocated ${naira(toAmount(allocated))} · ${naira(toAmount(left.abs()))} more than the ${noun}`
   }
   return `Allocated ${naira(toAmount(allocated))} · Unallocated ${naira(toAmount(left))}`
 }
