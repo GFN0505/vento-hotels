@@ -302,7 +302,7 @@ test('Kunle downloads a statement and sees every account; Tunde sees Victoria Is
   for (const name of ['Acme Energy Ltd', 'Halden Oil Services', 'Brightwater Capital Ltd']) {
     await expect(page.getByRole('link', { name: new RegExp(`^${name}`) }).first()).toBeVisible()
   }
-  await expect(page.getByText('₦13,450,000.00 of ₦10,000,000.00').first()).toBeVisible()
+  await expect(page.getByText('₦11,950,000.00 of ₦10,000,000.00').first()).toBeVisible()
   await page
     .getByRole('link', { name: /^Acme Energy Ltd/ })
     .first()

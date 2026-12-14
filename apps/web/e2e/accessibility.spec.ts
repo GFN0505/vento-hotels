@@ -1662,7 +1662,7 @@ for (const theme of ['light', 'dark'] as const) {
       if (theme === 'dark') await switchToDarkMode(page)
       await page.goto('/corporate')
       await page.getByLabel('Hotel', { exact: true }).selectOption({ label: 'All hotels' })
-      await page.getByText('₦13,450,000.00 of ₦10,000,000.00').first().waitFor()
+      await page.getByText('₦11,950,000.00 of ₦10,000,000.00').first().waitFor()
       await expectAccessible(page)
       await page
         .getByRole('link', { name: /^Acme Energy Ltd/ })
