@@ -25,6 +25,7 @@ import { JournalsTab } from './journals-tab'
 import { MappingTab } from './mapping-tab'
 import { MonthsTab } from './months-tab'
 import type { LedgerSearch, LedgerTab, OnLedgerSearch } from './search'
+import { SuspenseBanner } from './suspense-banner'
 
 const JournalSheet = lazy(() =>
   import('./journal-sheet').then((m) => ({ default: m.JournalSheet })),
@@ -144,6 +145,7 @@ export function LedgerPage({ search, onSearch }: Props) {
           </>
         }
       />
+      <SuspenseBanner company={company} onSearch={onSearch} />
       <nav aria-label="Ledger" className="-mt-1 flex gap-1 overflow-x-auto">
         {TABS.map((each) => {
           const active = each.tab === tab
@@ -154,7 +156,11 @@ export function LedgerPage({ search, onSearch }: Props) {
               aria-current={active ? 'page' : undefined}
               onClick={() =>
                 onSearch(
-                  { tab: each.tab === 'journals' ? undefined : each.tab, page: undefined },
+                  {
+                    tab: each.tab === 'journals' ? undefined : each.tab,
+                    page: undefined,
+                    unmapped: undefined,
+                  },
                   { push: true },
                 )
               }
@@ -185,7 +191,12 @@ export function LedgerPage({ search, onSearch }: Props) {
       ) : tab === 'accounts' ? (
         <AccountsTab company={company} canSetup={can?.setup ?? false} />
       ) : tab === 'mapping' ? (
-        <MappingTab company={company} canSetup={can?.setup ?? false} />
+        <MappingTab
+          company={company}
+          canSetup={can?.setup ?? false}
+          unmappedOnly={search.unmapped ?? false}
+          onShowAll={() => onSearch({ unmapped: undefined })}
+        />
       ) : (
         <MonthsTab company={company} can={can} />
       )}

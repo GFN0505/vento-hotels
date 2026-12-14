@@ -24,6 +24,8 @@ import { purgePendingIdDocuments } from '../guests/registration/documents.ts'
 import { purgeImportFiles } from '../imports/read.ts'
 import { deleteOldConversations } from '../inbox/delete.ts'
 import { fetchInstagramProfile } from '../inbox/instagram.ts'
+import { backfillLedger } from '../ledger/backfill.ts'
+import { postDayJob } from '../ledger/jobs.ts'
 import { followCalendar } from '../night-audit/follow-calendar.ts'
 import { runNightAudit } from '../night-audit/job.ts'
 import { reportError } from '../observability/errors.ts'
@@ -80,6 +82,15 @@ export const JOB_DATA = {
   // Stage 4 brick 8: the booking assistant's turn in one chat, debounced per chat after a guest's
   // message.
   'assistant.reply': z.object({ conversationId: z.uuid() }),
+  // Stage 5 brick 2: one hotel's closed business date into its company's ledger, queued after the
+  // roll commits (one per hotel and date); and the backfill of every closed date not yet posted,
+  // for a group (finance switched on) or one company (a month reopened).
+  'ledger.post-day': z.object({
+    organizationId: z.uuid(),
+    propertyId: z.uuid(),
+    businessDate: z.iso.date(),
+  }),
+  'ledger.backfill': z.object({ organizationId: z.uuid(), entityId: z.uuid().optional() }),
 } as const
 
 export type JobName = keyof typeof JOB_DATA
@@ -190,6 +201,22 @@ const QUEUES: Record<JobName, Parameters<PgBoss['createQueue']>[1]> = {
     retryLimit: 0,
     expireInSeconds: 60,
     deleteAfterSeconds: 60 * 60,
+  },
+  // Retried 5 times from 30 seconds with backoff; idempotent per hotel and date (one journal). A
+  // date still not posted is caught up by the hotel's next night or a backfill.
+  'ledger.post-day': {
+    retryLimit: 5,
+    retryDelay: 30,
+    retryBackoff: true,
+    expireInSeconds: 10 * 60,
+    deleteAfterSeconds: 7 * 24 * 60 * 60,
+  },
+  'ledger.backfill': {
+    retryLimit: 3,
+    retryDelay: 60,
+    retryBackoff: true,
+    expireInSeconds: 30 * 60,
+    deleteAfterSeconds: 7 * 24 * 60 * 60,
   },
 }
 
@@ -324,13 +351,21 @@ export async function startJobs(options: {
                   singletonKey: (parsed as JobData<'channels.ingest'>).propertyId,
                   singletonSeconds: INGEST_SINGLETON_SECONDS,
                 })
-              : await boss.send(name, parsed)
+              : name === 'ledger.post-day'
+                ? // One job per hotel and date: a second queueing while it waits is the same job.
+                  await boss.send(name, parsed, {
+                    singletonKey: `${(parsed as JobData<'ledger.post-day'>).propertyId}:${(parsed as JobData<'ledger.post-day'>).businessDate}`,
+                  })
+                : await boss.send(name, parsed)
       // A debounced push already waiting for this hotel takes these changes too; a pull already
       // queued for the hotel takes these revisions too; an assistant turn waiting for the chat
       // answers this message too.
       if (
         !id &&
-        (name === 'channels.push' || name === 'channels.ingest' || name === 'assistant.reply')
+        (name === 'channels.push' ||
+          name === 'channels.ingest' ||
+          name === 'assistant.reply' ||
+          name === 'ledger.post-day')
       ) {
         return
       }
@@ -338,7 +373,7 @@ export async function startJobs(options: {
     },
   }
   if (db) {
-    const deps = { db, queue, email: options.email }
+    const deps = { db, queue, email: options.email, allFeatures: options.allFeatures ?? false }
     await boss.work(
       'night_audit.run',
       { pollingIntervalSeconds: 1, includeMetadata: true },
@@ -376,6 +411,20 @@ export async function startJobs(options: {
       if (sent > 0) logger.info({ sent }, 'Late room checks alerted')
     })
     await boss.schedule('room_checks.late', ROOM_CHECKS_LATE_EVERY)
+    const ledger = { allFeatures: options.allFeatures ?? false }
+    await boss.work('ledger.post-day', async ([job]) => {
+      if (!job) return
+      const day = JOB_DATA['ledger.post-day'].parse(job.data)
+      await postDayJob(db, day, ledger)
+    })
+    await boss.work('ledger.backfill', async ([job]) => {
+      if (!job) return
+      const scope = JOB_DATA['ledger.backfill'].parse(job.data)
+      const done = await backfillLedger(db, scope, ledger)
+      if (done.posted || done.blocked) {
+        logger.info({ posted: done.posted, blocked: done.blocked }, 'Ledger backfilled')
+      }
+    })
   }
   if (db && options.messages) {
     const deps = { db, messages: options.messages }
@@ -556,5 +605,29 @@ export class QueuedEmailProvider implements EmailProvider {
 
   send(message: EmailMessage): Promise<void> {
     return this.queue.send('email.send', message)
+  }
+}
+
+// One job from a command line (no workers here): `pnpm features on <group> finance` queues the
+// ledger's backfill for the API's workers to run (Stage 5 brick 2).
+export async function sendJobOnce<N extends JobName>(
+  databaseUrl: string,
+  name: N,
+  data: JobData<N>,
+): Promise<void> {
+  const boss = new PgBoss({
+    connectionString: databaseUrl,
+    schema: 'pgboss',
+    application_name: 'vento-hotels-cli',
+    supervise: false,
+    schedule: false,
+  })
+  boss.on('error', (error) => reportError(error, 'jobs.cli'))
+  await boss.start()
+  try {
+    await boss.createQueue(name, QUEUES[name])
+    await boss.send(name, JOB_DATA[name].parse(data))
+  } finally {
+    await boss.stop({ graceful: false })
   }
 }

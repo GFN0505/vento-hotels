@@ -60,7 +60,13 @@ export const ledgerMappingKindEnum = pgEnum('ledger_mapping_kind', [
   'city_ledger',
   'deposits',
 ])
-export const journalSourceEnum = pgEnum('journal_source', ['manual', 'opening', 'reversal'])
+// Stage 5 brick 2: `night_audit`, one per company, hotel and closed business date.
+export const journalSourceEnum = pgEnum('journal_source', [
+  'manual',
+  'opening',
+  'reversal',
+  'night_audit',
+])
 export const journalStatusEnum = pgEnum('journal_status', [
   'draft',
   'pending_approval',
@@ -177,6 +183,9 @@ export const ledgerJournals = pgTable(
     // The approval it waits for or was posted by (approvals table; no key, as decision 0018).
     approvalId: uuid(),
     importJobId: uuid(),
+    // A night audit journal (Stage 5 brick 2): the hotel and the business date it closes (= date).
+    propertyId: uuid(),
+    businessDate: calendarDate(),
     draftedByMemberId: uuid(),
     draftedByName: text().notNull(),
     approvedByMemberId: uuid(),
@@ -196,7 +205,14 @@ export const ledgerJournals = pgTable(
     index().on(t.reversesId),
     index().on(t.approvalId),
     index().on(t.importJobId),
+    index().on(t.propertyId),
     ofEntity('ledger_journals_entity_fk', t),
+    ofHotel('ledger_journals_property_fk', t),
+    // One night audit journal per company, hotel and business date: a retry or a second job finds
+    // it and does nothing. Only night audit journals carry a hotel (the check below).
+    uniqueIndex('ledger_journals_night_audit_unique')
+      .on(t.entityId, t.propertyId, t.businessDate)
+      .where(sql`${t.propertyId} is not null`),
     unique('ledger_journals_entity_id_id_unique').on(t.entityId, t.id),
     unique('ledger_journals_idempotency_unique').on(t.organizationId, t.idempotencyKey),
     uniqueIndex('ledger_journals_number_unique')
@@ -215,6 +231,11 @@ export const ledgerJournals = pgTable(
     check(
       'ledger_journals_balanced',
       sql`${t.status} <> 'posted' or (${t.totalDebit} = ${t.totalCredit} and ${t.totalDebit} > 0)`,
+    ),
+    check(
+      'ledger_journals_night_audit',
+      sql`(${t.source}::text = 'night_audit') = (${t.propertyId} is not null and ${t.businessDate} is not null)
+        and (${t.businessDate} is null or ${t.businessDate} = ${t.date})`,
     ),
     check(
       'ledger_journals_reversal',
@@ -239,6 +260,10 @@ export const ledgerJournalLines = pgTable(
     credit: amount().notNull().default('0'),
     currency: currency(),
     memo: text(),
+    // A night audit line in Suspense (Stage 5 brick 2): the item that had no account, so the
+    // Ledger page can count what is left to map. Null on every other line.
+    unmappedKind: ledgerMappingKindEnum(),
+    unmappedKey: text(),
     ...timestamps,
   },
   (t) => [
@@ -265,6 +290,10 @@ export const ledgerJournalLines = pgTable(
     ),
     check('ledger_journal_lines_naira', sql`${t.currency} = 'NGN'`),
     check('ledger_journal_lines_memo', sql`${t.memo} is null or char_length(${t.memo}) <= 200`),
+    check(
+      'ledger_journal_lines_unmapped',
+      sql`(${t.unmappedKind} is null) = (${t.unmappedKey} is null)`,
+    ),
   ],
 )
 

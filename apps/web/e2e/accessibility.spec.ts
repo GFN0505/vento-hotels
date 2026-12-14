@@ -2109,5 +2109,36 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByText('Locked', { exact: true }).first().waitFor()
       await expectAccessible(page)
     })
+    test('ledger posts: the Suspense banner, a night audit journal, the P&L and account detail have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(
+        `a11y-ledger-posts-${theme}-${testInfo.project.name}`,
+        'Demo-pass-42!',
+      )
+      await signIn(page, `kunle@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/finance?source=night_audit')
+      await page.getByText(/in suspense · map/).waitFor()
+      await page
+        .getByRole('button', { name: /^JE-KHL-/ })
+        .first()
+        .click()
+      await page
+        .getByText(/^Created by night audit/)
+        .first()
+        .waitFor()
+      await expectAccessible(page)
+      await page.goto('/finance?tab=mapping&unmapped=true')
+      await page.getByRole('button', { name: 'Show every item' }).waitFor()
+      await expectAccessible(page)
+      await signIn(page, `tunde@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      await page.goto('/reports/profit_and_loss')
+      await page.getByText('Kora Victoria Island only').first().waitFor()
+      await expectAccessible(page)
+    })
   })
 }

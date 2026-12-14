@@ -5,6 +5,7 @@
 // <group> is the group's slug or id. Needs DATABASE_URL (from .env, or set for the environment).
 import { createDatabase } from '../db/client.ts'
 import { setSmsSender } from '../guest-messages/sender.ts'
+import { sendJobOnce } from '../jobs/queue.ts'
 import { findGroup, listGroupFeatures, SwitchError, switchFeature } from './switches.ts'
 
 const USAGE = `Usage:
@@ -43,6 +44,12 @@ async function main(args: string[]) {
       console.log(
         `✓ ${feature} ${command === 'reset' ? 'reset to the default' : `switched ${command}`} for ${group.name}`,
       )
+      // Stage 5 brick 2: every closed business date goes into its company's ledger (idempotent,
+      // so switching on again only posts what is missing).
+      if (feature === 'finance' && command === 'on') {
+        await sendJobOnce(url, 'ledger.backfill', { organizationId: group.id })
+        console.log('✓ Ledger backfill queued: every closed business date posts to its company')
+      }
     }
     console.log(`\n${group.name} (${group.slug})`)
     for (const state of await listGroupFeatures(db, group.id)) {

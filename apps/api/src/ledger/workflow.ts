@@ -23,6 +23,7 @@ import { companyNotFound, POST_ONLY } from './errors.ts'
 import { draftReversal, dropReversal, journalView, loadJournal, waitingCount } from './journals.ts'
 import { companyUnmapped } from './mappings.ts'
 import { lockedThrough } from './periods.ts'
+import { suspenseOf } from './suspense.ts'
 
 // The companies the member can read the ledger of (every hotel of it within their access), each
 // with its chart made on first sight.
@@ -52,6 +53,7 @@ export async function ledgerOverview(db: Database, access: Access): Promise<Ledg
       accounts: accounts?.n ?? 0,
       unmapped: await companyUnmapped(db, access.organizationId, company),
       waiting: await waitingCount(db, company.id),
+      suspense: await suspenseOf(db, company.id),
     })
   }
   const personal = !access.deviceId

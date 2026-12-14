@@ -170,6 +170,10 @@ export function table(
 
 export type Body = Pick<ReportView, 'figures' | 'tables' | 'notes' | 'source' | 'empty'> & {
   truncated?: boolean
+  // The P&L's scope and account detail's account (Stage 5 brick 2).
+  companyWide?: boolean
+  canCompanyWide?: boolean
+  account?: ReportView['account']
 }
 
 export function viewOf(
@@ -185,6 +189,7 @@ export function viewOf(
     hotel: {
       id: hotel.id,
       name: hotel.name,
+      entityId: hotel.entityId,
       entityName: hotel.entityName,
       businessDate: hotel.businessDate,
       timeZone: hotel.timeZone,
@@ -194,6 +199,9 @@ export function viewOf(
     to: dates.to,
     latest: dates.latest,
     foreignOnly: options.foreignOnly ?? false,
+    companyWide: body.companyWide ?? false,
+    canCompanyWide: body.canCompanyWide ?? false,
+    account: body.account ?? null,
     figures: body.figures,
     tables: body.tables,
     notes: body.notes,

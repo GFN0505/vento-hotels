@@ -1,6 +1,6 @@
 // What Finance › Ledger keeps in the address (the URL holds the state), read by hand in the route
 // (bundle-budget.json): the company, the tab, the open journal, the journal sheet, the source
-// filter and the page.
+// filter, the page, and Mapping's unmapped-only filter.
 // Types only: a value from @vento/shared would pull the whole package into the first page.
 import type { JournalSource } from '@vento/shared'
 
@@ -14,6 +14,8 @@ export type LedgerSearch = {
   sheet?: 'new' | 'edit' | undefined
   source?: JournalSource | undefined
   page?: number | undefined
+  // Mapping: only the items with no account (the Suspense banner's Map).
+  unmapped?: true | undefined
 }
 
 export type OnLedgerSearch = (patch: Partial<LedgerSearch>, options?: { push?: boolean }) => void
@@ -32,9 +34,13 @@ export function readLedgerSearch(search: Record<string, unknown>): LedgerSearch 
     journal: idOf(search.journal),
     sheet: search.sheet === 'new' || search.sheet === 'edit' ? search.sheet : undefined,
     source:
-      search.source === 'manual' || search.source === 'opening' || search.source === 'reversal'
+      search.source === 'manual' ||
+      search.source === 'opening' ||
+      search.source === 'reversal' ||
+      search.source === 'night_audit'
         ? search.source
         : undefined,
     page: Number.isInteger(page) && page > 1 ? page : undefined,
+    unmapped: search.unmapped === true || search.unmapped === 'true' ? true : undefined,
   }
 }

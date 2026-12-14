@@ -9,13 +9,16 @@
 // - The month before the opening month is locked by Kunle (October in the designs); the rest open.
 // - Kunle drafts "Accrue {D's month} security contract ₦3,250,000.00" at Kora Hospitality Ltd and
 //   sends it to Adaeze, who approves it from her inbox with her PIN.
+// - Stage 5 brick 2: every closed business date posted by the backfill, Laundry left unmapped at
+//   Kora Hospitality Ltd so Suspense shows.
 // Every figure is made up. Written through the services, with their audit events.
 import { addMonths, ledgerDateLabel, monthLabel, monthOf, newId } from '@vento/shared'
 import { and, eq } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
-import { ledgerAccounts } from '../db/schema/ledger.ts'
+import { ledgerAccounts, ledgerJournals, ledgerMappings } from '../db/schema/ledger.ts'
 import { applyDataImport } from '../imports/data/apply.ts'
 import { createDataImport } from '../imports/data/create.ts'
+import { backfillLedger } from '../ledger/backfill.ts'
 import { ensureChart } from '../ledger/chart.ts'
 import { loadCompany } from '../ledger/context.ts'
 import { draftJournal } from '../ledger/journals.ts'
@@ -166,8 +169,55 @@ export async function seedLedger(tx: Tx, context: LedgerSeedContext): Promise<st
     idempotencyKey: newId(),
   })
   const locked = monthLabel(addMonths(monthOf(context.asOf), -1))
+  const posts = await seedLedgerPosts(tx, {
+    organizationId: kunle.organizationId,
+    hospitality: context.companies.hospitality,
+  })
   return [
+    ...posts,
     `Ledger (as Kunle): Finance › Ledger shows Kora Hospitality Ltd's opening balances at ${ledgerDateLabel(context.asOf)} and ${locked} locked under Months; Trial balance balances`,
     `Journal approval (as Adaeze): "${memo}" ₦3,250,000.00 from Kunle waits in the inbox; approve it with your PIN and it posts with its number`,
   ]
 }
+
+// Stage 5 brick 2 (spec: stage-5-ledger-posts.md, "Demo seed"): every closed business date since
+// go-live posted to its company's ledger by the backfill, with Laundry at Kora Hospitality Ltd left
+// unmapped (only the first time) so its charges wait in Suspense and the Ledger page shows the banner.
+export async function seedLedgerPosts(
+  tx: Tx,
+  context: { organizationId: string; hospitality: string },
+): Promise<string[]> {
+  const [posted] = await tx
+    .select({ id: ledgerJournals.id })
+    .from(ledgerJournals)
+    .where(
+      and(
+        eq(ledgerJournals.organizationId, context.organizationId),
+        eq(ledgerJournals.source, 'night_audit'),
+      ),
+    )
+    .limit(1)
+  if (!posted) {
+    await tx
+      .delete(ledgerMappings)
+      .where(
+        and(
+          eq(ledgerMappings.entityId, context.hospitality),
+          eq(ledgerMappings.kind, 'charge_code'),
+          eq(ledgerMappings.key, UNMAPPED_IN_DEMO),
+        ),
+      )
+  }
+  const done = await backfillLedger(
+    db(tx),
+    { organizationId: context.organizationId },
+    { force: true },
+  )
+  return [
+    `Ledger posts itself (as Kunle): Finance › Ledger › Journals has a Night audit journal per hotel for every closed date (${done.posted} posted now); Laundry isn't mapped at Kora Hospitality Ltd, so the Suspense banner shows above the tabs; Map opens Mapping filtered to it`,
+    'P&L (as Tunde): Reports › P&L shows Kora Victoria Island only; as Kunle or Adaeze, Show › every hotel of the company',
+  ]
+}
+
+// The charge code the demo leaves unmapped: Kora Victoria Island charges laundry most days.
+export const UNMAPPED_IN_DEMO = 'laundry'

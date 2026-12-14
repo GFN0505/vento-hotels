@@ -24,6 +24,9 @@ export const REPORT_KEYS = [
   'ageing',
   // Stage 5 brick 1: per company and month, behind finance.
   'trial_balance',
+  // Stage 5 brick 2: the P&L (a hotel, or every hotel of its company) and one account's lines.
+  'profit_and_loss',
+  'account_detail',
 ] as const
 export type ReportKey = (typeof REPORT_KEYS)[number]
 
@@ -123,6 +126,22 @@ export const REPORTS: Record<ReportKey, ReportDefinition> = {
   trial_balance: {
     label: 'Trial balance',
     about: "A company's accounts for a month: opening, debits, credits and closing",
+    group: 'money',
+    dating: 'month',
+    readers: ['ledger.view'],
+    feature: 'finance',
+  },
+  profit_and_loss: {
+    label: 'P&L',
+    about: 'Income and expenses by department for a month and the year to date',
+    group: 'money',
+    dating: 'month',
+    readers: ['pnl.view'],
+    feature: 'finance',
+  },
+  account_detail: {
+    label: 'Account detail',
+    about: "One account's lines for a month, with a running balance",
     group: 'money',
     dating: 'month',
     readers: ['ledger.view'],

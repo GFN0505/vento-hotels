@@ -85,6 +85,7 @@ import { listConversations, unreadCount } from './inbox/list.ts'
 import * as quickReplies from './inbox/quick-replies.ts'
 import * as inboxSend from './inbox/send.ts'
 import * as ledgerAccounts from './ledger/accounts.ts'
+import { queueBackfill } from './ledger/jobs.ts'
 import * as ledgerJournals from './ledger/journals.ts'
 import * as ledgerMappings from './ledger/mappings.ts'
 import * as ledgerPeriods from './ledger/periods.ts'
@@ -296,6 +297,7 @@ const audit = (context: RequestContext) => ({
   queue: context.payments.queue,
   email: context.email,
   anyTime: context.nightAuditAnyTime ?? false,
+  allFeatures: context.allFeatures ?? false,
 })
 
 // What the channel manager needs from a request's context (Stage 4 brick 4).
@@ -1644,9 +1646,15 @@ export const router = base.router({
     lockMonth: inOrganization.ledger.lockMonth.handler(({ context, input }) =>
       ledgerPeriods.lockMonth(context.db, context.access, input),
     ),
-    reopenMonth: inOrganization.ledger.reopenMonth.handler(({ context, input }) =>
-      ledgerPeriods.reopenMonth(context.db, context.access, input),
-    ),
+    // Stage 5 brick 2: the company's dates the lock held back post once it reopens.
+    reopenMonth: inOrganization.ledger.reopenMonth.handler(async ({ context, input }) => {
+      const month = await ledgerPeriods.reopenMonth(context.db, context.access, input)
+      await queueBackfill(context.payments.queue, {
+        organizationId: context.access.organizationId,
+        entityId: input.entityId,
+      })
+      return month
+    }),
   },
   cityLedger: {
     suggestAccounts: inOrganization.cityLedger.suggestAccounts.handler(({ context, input }) =>

@@ -498,6 +498,13 @@
       "when": 1797192806098,
       "tag": "0070_ledger_import",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1797207507970,
+      "tag": "0071_ledger_night_audit",
+      "breakpoints": true
     }
   ]
 }

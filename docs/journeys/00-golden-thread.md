@@ -85,7 +85,7 @@ Each hop lists the module, who acts, the screens, the record created or changed,
 - **Module:** 1 Reservations & Front Desk (night audit), 7 Finance (ledger).
 - **Who:** Ibrahim ([night audit](night-audit.md), steps 9–14); the night auditor again for 26 and 27 Nov.
 - **Screens:** 15 night audit wizard, 35 report viewer, 20 owner's daily report.
-- **Record:** each night, one room charge of **₦180,000.00** with the tax lines inside it, on **Folio B** (the routing), keyed by stay + business date + `room`. In the reports for 25 Nov, Mr Mensah is one of the 85 occupied rooms and in the foreign nationals section of the guest register. The ledger journal for Kora Victoria Island, business date 25 Nov, posted to **Kora Hospitality Ltd**, includes his lines:
+- **Record:** each night, one room charge of **₦180,000.00** with the tax lines inside it, on **Folio B** (the routing), keyed by stay + business date + `room`. In the reports for 25 Nov, Mr Mensah is one of the 85 occupied rooms and in the foreign nationals section of the guest register. The ledger journal for Kora Victoria Island, business date 25 Nov, posted to **Kora Hospitality Ltd** by the `ledger.post-day` job ("Created by night audit"), includes his lines (inside the day's lines, which are by charge code and payment method for the whole hotel):
 
   | Line (25 Nov) | Debit | Credit |
   |---|---|---|
@@ -100,7 +100,7 @@ Each hop lists the module, who acts, the screens, the record created or changed,
   | Cash (Chiamaka's shift) / guest ledger (deposit) | ₦30,000.00 | ₦30,000.00 |
 
   Then the owner's daily report for 25 Nov is queued: occupancy 71% (85 of 119), ADR ₦159,000, and the comp from hop 5 among the exceptions ([owner's morning](owner-morning.md), step 1).
-- **Protected by:** *Business date:* the date moves once the day close reconciles (decision 0036); a second run for 25 Nov returns "Already closed". *Ledger (Stage 5, decision 0040):* a job posts the journal right after the roll, never inside it, so a missing account mapping can't stop night audit; the journal balances because the day close already does, and any unmapped line goes to Suspense for finance to map. *Append-only posting:* a retry never posts a second room charge; mistakes after audit are corrections on the next date, linked to the original. *Scoping:* one journal per property per business date, posted to the entity that owns the property. *Audit event:* `night_audit.started`, `night_audit.completed`.
+- **Protected by:** *Business date:* the date moves once the day close reconciles (decision 0036); a second run for 25 Nov returns "Already closed". *Ledger (Stage 5, decision 0040):* a job posts the journal right after the roll, never inside it, so a missing account mapping can't stop night audit; the journal balances because the day close already does, and any unmapped line goes to Suspense for finance to map. *Append-only posting:* a retry never posts a second room charge; mistakes after audit are corrections on the next date, linked to the original. *Scoping:* one journal per property per business date, posted to the entity that owns the property; the GM sees their own hotel's P&L only (`pnl.view`), while the trial balance and journals stay with finance and the owner (`ledger.view`). *Audit event:* `night_audit.started`, `night_audit.completed`, `journal.posted` (source `night_audit`, actor Night audit).
 
 ### 9. Check-out and settle to Acme's city ledger (Sat 28 Nov, morning)
 - **Module:** 1 Reservations & Front Desk, 7 Finance (city ledger).

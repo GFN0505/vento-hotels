@@ -29,6 +29,10 @@ export const reportInputSchema = z.object({
   to: calendarDateSchema.optional(),
   // The guest register: foreign nationals only.
   foreignOnly: z.boolean().optional(),
+  // The P&L: every hotel of the picked hotel's company (needs access to all of them).
+  companyWide: z.boolean().optional(),
+  // Account detail: the account (of the picked hotel's company); omitted for the first one.
+  accountId: idSchema.optional(),
 })
 export type ReportInput = z.infer<typeof reportInputSchema>
 
@@ -79,6 +83,7 @@ export const reportViewSchema = z.object({
   hotel: z.object({
     id: idSchema,
     name: z.string(),
+    entityId: idSchema,
     entityName: z.string(),
     businessDate: calendarDateSchema,
     timeZone: z.string(),
@@ -90,6 +95,11 @@ export const reportViewSchema = z.object({
   // Latest date the picker offers (the business date, or the last closed date).
   latest: calendarDateSchema.nullable(),
   foreignOnly: z.boolean(),
+  // The P&L: whether it covers the company, and whether this member may ask for that.
+  companyWide: z.boolean(),
+  canCompanyWide: z.boolean(),
+  // Account detail: the account shown.
+  account: z.object({ id: idSchema, label: z.string() }).nullable(),
   figures: z.array(reportFigureSchema),
   tables: z.array(reportTableSchema),
   // Lines under the tables ("Revenue excludes service charge and taxes").

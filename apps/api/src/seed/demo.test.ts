@@ -1932,14 +1932,33 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     await switchFeature(t.db, orgId, { feature: 'finance', to: 'on', reason: 'Seed test' })
     const cookie = await signInAs(`kunle@${options.emailDomain}`)
     const overview = await t.rpc<{
-      companies: { id: string; name: string; unmapped: number; waiting: number }[]
+      companies: {
+        id: string
+        name: string
+        unmapped: number
+        waiting: number
+        suspense: { balance: string; items: number }
+      }[]
     }>(cookie, 'ledger/overview', {})
     expect(overview.status).toBe(200)
+    // Stage 5 brick 2: Laundry is left unmapped at Kora Hospitality Ltd, so its charges wait in
+    // Suspense.
     expect(overview.data.companies.map((c) => [c.name, c.unmapped, c.waiting])).toEqual([
-      ['Kora Hospitality Ltd', 0, 1],
+      ['Kora Hospitality Ltd', 1, 1],
       ['Kora Hotels Abuja Ltd', 0, 0],
       ['Kora PH Ltd', 0, 0],
     ])
+    const hospitality = overview.data.companies[0]
+    expect(Number(hospitality?.suspense.balance)).toBeGreaterThan(0)
+    expect(hospitality?.suspense.items).toBe(1)
+    // Last night's day close at each hotel with anything on its books is in its company's ledger.
+    const posts = await t.db.execute<{ hotel: string; balanced: boolean }>(sql`
+      select p.name as hotel, j.total_debit = j.total_credit as balanced
+      from ledger_journals j join properties p on p.id = j.property_id
+      where j.organization_id = ${orgId} and j.source = 'night_audit' and j.status = 'posted'
+      order by p.name`)
+    expect(posts.rows.map((r) => r.hotel)).toContain('Kora Victoria Island')
+    expect(posts.rows.every((r) => r.balanced)).toBe(true)
     const openings = await t.db.execute<{
       company: string
       date: string

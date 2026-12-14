@@ -1,6 +1,6 @@
 # The ledger posts itself
 
-- **Status:** approved (Stage 5 brick 2; Stage 5 plan row 2, owner 13 Dec 2026, ⚑ 3 and 4 as recommended)
+- **Status:** built (Stage 5 brick 2; Stage 5 plan row 2, owner 13 Dec 2026, ⚑ 3 and 4 as recommended)
 - **Stage:** 5 (brick 2 of `stage-5-plan.md`)
 - **Module:** Finance
 - **Walkthroughs:** `docs/journeys/00-golden-thread.md` hop 8 (ledger lines, "Protected by"), hops 9 and 10 (only the lines this brick posts); `docs/journeys/night-audit.md` (a line after the roll: the journal is queued).
