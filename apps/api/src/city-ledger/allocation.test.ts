@@ -502,6 +502,26 @@ describe.skipIf(!url)('allocation, WHT and credit notes', { timeout: 180_000 }, 
       expect(numbered?.numberText).toBe('KHL-CN-000002')
     })
 
+    it('numbers two notes approved at once without a gap or a repeat', async () => {
+      const one = await draftNote(k.gm, stay.invoice.id, '100.00', k.finance)
+      const two = await draftNote(k.gm, stay.invoice.id, '200.00', k.owner)
+      const answers = await Promise.all([
+        approve(k.finance, await approvalOf(one.data.id), KUNLE_PIN),
+        approve(k.owner, await approvalOf(two.data.id), PINS.owner),
+      ])
+      expect(answers.map((a) => a.status)).toEqual([200, 200])
+      const numbers = await t.db
+        .select({ numberText: creditNotes.numberText })
+        .from(creditNotes)
+        .where(and(eq(creditNotes.accountId, acme.id), eq(creditNotes.status, 'approved')))
+      expect(numbers.map((n) => n.numberText).sort()).toEqual([
+        'KHL-CN-000001',
+        'KHL-CN-000002',
+        'KHL-CN-000003',
+        'KHL-CN-000004',
+      ])
+    })
+
     it('keeps another group out', async () => {
       const theirs = await rpc(t, k.other.cookie, 'cityLedger/creditNotePreview', {
         invoiceId: stay.invoice.id,
