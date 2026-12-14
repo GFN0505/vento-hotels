@@ -86,6 +86,8 @@ import { Route as AppSettingsMembersRouteImport } from './routes/_app/settings/m
 import { Route as AppSettingsPaymentsRouteImport } from './routes/_app/settings/payments'
 import { Route as AppSettingsPermissionsRouteImport } from './routes/_app/settings/permissions'
 import { Route as AppSettingsTaxesRouteImport } from './routes/_app/settings/taxes'
+import { Route as AppFinanceBankIndexRouteImport } from './routes/_app/finance/bank/index'
+import { Route as AppFinanceBankAccountIdRouteImport } from './routes/_app/finance/bank/$accountId'
 import { Route as AppFinanceBillsIndexRouteImport } from './routes/_app/finance/bills/index'
 import { Route as AppFinanceBillsBillIdRouteImport } from './routes/_app/finance/bills/$billId'
 import { Route as AppGuestsAgentsIndexRouteImport } from './routes/_app/guests/agents/index'
@@ -481,6 +483,16 @@ const AppSettingsTaxesRoute = AppSettingsTaxesRouteImport.update({
   path: '/taxes',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const AppFinanceBankIndexRoute = AppFinanceBankIndexRouteImport.update({
+  id: '/bank/',
+  path: '/bank/',
+  getParentRoute: () => AppFinanceRoute,
+} as any)
+const AppFinanceBankAccountIdRoute = AppFinanceBankAccountIdRouteImport.update({
+  id: '/bank/$accountId',
+  path: '/bank/$accountId',
+  getParentRoute: () => AppFinanceRoute,
+} as any)
 const AppFinanceBillsIndexRoute = AppFinanceBillsIndexRouteImport.update({
   id: '/bills/',
   path: '/bills/',
@@ -605,11 +617,13 @@ export interface FileRoutesByFullPath {
   '/reservations/': typeof AppReservationsIndexRoute
   '/restaurant/': typeof AppRestaurantIndexRoute
   '/settings/': typeof AppSettingsIndexRoute
+  '/finance/bank/$accountId': typeof AppFinanceBankAccountIdRoute
   '/finance/bills/$billId': typeof AppFinanceBillsBillIdRoute
   '/guests/agents/$agentId': typeof AppGuestsAgentsAgentIdRoute
   '/guests/messages/templates': typeof AppGuestsMessagesTemplatesRoute
   '/rates/plans/$planId': typeof AppRatesPlansPlanIdRoute
   '/rates/plans/new': typeof AppRatesPlansNewRoute
+  '/finance/bank/': typeof AppFinanceBankIndexRoute
   '/finance/bills/': typeof AppFinanceBillsIndexRoute
   '/guests/agents/': typeof AppGuestsAgentsIndexRoute
   '/guests/messages/': typeof AppGuestsMessagesIndexRoute
@@ -682,11 +696,13 @@ export interface FileRoutesByTo {
   '/reservations': typeof AppReservationsIndexRoute
   '/restaurant': typeof AppRestaurantIndexRoute
   '/settings': typeof AppSettingsIndexRoute
+  '/finance/bank/$accountId': typeof AppFinanceBankAccountIdRoute
   '/finance/bills/$billId': typeof AppFinanceBillsBillIdRoute
   '/guests/agents/$agentId': typeof AppGuestsAgentsAgentIdRoute
   '/guests/messages/templates': typeof AppGuestsMessagesTemplatesRoute
   '/rates/plans/$planId': typeof AppRatesPlansPlanIdRoute
   '/rates/plans/new': typeof AppRatesPlansNewRoute
+  '/finance/bank': typeof AppFinanceBankIndexRoute
   '/finance/bills': typeof AppFinanceBillsIndexRoute
   '/guests/agents': typeof AppGuestsAgentsIndexRoute
   '/guests/messages': typeof AppGuestsMessagesIndexRoute
@@ -771,11 +787,13 @@ export interface FileRoutesById {
   '/_app/reservations/': typeof AppReservationsIndexRoute
   '/_app/restaurant/': typeof AppRestaurantIndexRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
+  '/_app/finance/bank/$accountId': typeof AppFinanceBankAccountIdRoute
   '/_app/finance/bills/$billId': typeof AppFinanceBillsBillIdRoute
   '/_app/guests/agents/$agentId': typeof AppGuestsAgentsAgentIdRoute
   '/_app/guests/messages/templates': typeof AppGuestsMessagesTemplatesRoute
   '/_app/rates/plans/$planId': typeof AppRatesPlansPlanIdRoute
   '/_app/rates/plans/new': typeof AppRatesPlansNewRoute
+  '/_app/finance/bank/': typeof AppFinanceBankIndexRoute
   '/_app/finance/bills/': typeof AppFinanceBillsIndexRoute
   '/_app/guests/agents/': typeof AppGuestsAgentsIndexRoute
   '/_app/guests/messages/': typeof AppGuestsMessagesIndexRoute
@@ -860,11 +878,13 @@ export interface FileRouteTypes {
     | '/reservations/'
     | '/restaurant/'
     | '/settings/'
+    | '/finance/bank/$accountId'
     | '/finance/bills/$billId'
     | '/guests/agents/$agentId'
     | '/guests/messages/templates'
     | '/rates/plans/$planId'
     | '/rates/plans/new'
+    | '/finance/bank/'
     | '/finance/bills/'
     | '/guests/agents/'
     | '/guests/messages/'
@@ -937,11 +957,13 @@ export interface FileRouteTypes {
     | '/reservations'
     | '/restaurant'
     | '/settings'
+    | '/finance/bank/$accountId'
     | '/finance/bills/$billId'
     | '/guests/agents/$agentId'
     | '/guests/messages/templates'
     | '/rates/plans/$planId'
     | '/rates/plans/new'
+    | '/finance/bank'
     | '/finance/bills'
     | '/guests/agents'
     | '/guests/messages'
@@ -1025,11 +1047,13 @@ export interface FileRouteTypes {
     | '/_app/reservations/'
     | '/_app/restaurant/'
     | '/_app/settings/'
+    | '/_app/finance/bank/$accountId'
     | '/_app/finance/bills/$billId'
     | '/_app/guests/agents/$agentId'
     | '/_app/guests/messages/templates'
     | '/_app/rates/plans/$planId'
     | '/_app/rates/plans/new'
+    | '/_app/finance/bank/'
     | '/_app/finance/bills/'
     | '/_app/guests/agents/'
     | '/_app/guests/messages/'
@@ -1589,6 +1613,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsTaxesRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/_app/finance/bank/': {
+      id: '/_app/finance/bank/'
+      path: '/bank'
+      fullPath: '/finance/bank/'
+      preLoaderRoute: typeof AppFinanceBankIndexRouteImport
+      parentRoute: typeof AppFinanceRoute
+    }
+    '/_app/finance/bank/$accountId': {
+      id: '/_app/finance/bank/$accountId'
+      path: '/bank/$accountId'
+      fullPath: '/finance/bank/$accountId'
+      preLoaderRoute: typeof AppFinanceBankAccountIdRouteImport
+      parentRoute: typeof AppFinanceRoute
+    }
     '/_app/finance/bills/': {
       id: '/_app/finance/bills/'
       path: '/bills'
@@ -1692,7 +1730,9 @@ interface AppFinanceRouteChildren {
   AppFinancePettyCashRoute: typeof AppFinancePettyCashRoute
   AppFinanceSuppliersRoute: typeof AppFinanceSuppliersRoute
   AppFinanceIndexRoute: typeof AppFinanceIndexRoute
+  AppFinanceBankAccountIdRoute: typeof AppFinanceBankAccountIdRoute
   AppFinanceBillsBillIdRoute: typeof AppFinanceBillsBillIdRoute
+  AppFinanceBankIndexRoute: typeof AppFinanceBankIndexRoute
   AppFinanceBillsIndexRoute: typeof AppFinanceBillsIndexRoute
 }
 
@@ -1700,7 +1740,9 @@ const AppFinanceRouteChildren: AppFinanceRouteChildren = {
   AppFinancePettyCashRoute: AppFinancePettyCashRoute,
   AppFinanceSuppliersRoute: AppFinanceSuppliersRoute,
   AppFinanceIndexRoute: AppFinanceIndexRoute,
+  AppFinanceBankAccountIdRoute: AppFinanceBankAccountIdRoute,
   AppFinanceBillsBillIdRoute: AppFinanceBillsBillIdRoute,
+  AppFinanceBankIndexRoute: AppFinanceBankIndexRoute,
   AppFinanceBillsIndexRoute: AppFinanceBillsIndexRoute,
 }
 

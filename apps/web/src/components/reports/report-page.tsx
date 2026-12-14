@@ -122,6 +122,7 @@ function HotelReport({
         foreignOnly: report === 'register' ? (search.foreign ?? false) : undefined,
         companyWide: report === 'profit_and_loss' ? (search.all ?? false) : undefined,
         accountId: report === 'account_detail' ? search.account : undefined,
+        bankAccountId: report === 'bank_reconciliation' ? search.account : undefined,
       },
     }),
     placeholderData: keepPreviousData,

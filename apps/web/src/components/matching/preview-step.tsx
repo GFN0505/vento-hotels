@@ -25,7 +25,8 @@ export function PreviewStep({
   const [skip, setSkip] = useState(true)
   const [anyway, setAnyway] = useState(false)
   const problems = job.counts.problems
-  const credits = job.counts.credits
+  // Credits and, with finance on, money out (Stage 5 brick 7): every line the import stores.
+  const credits = job.counts.credits + job.counts.moneyOut
   const held = job.duplicateOf && !anyway
   return (
     <div className="flex flex-col gap-4">

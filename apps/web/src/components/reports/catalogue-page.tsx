@@ -19,6 +19,7 @@ import {
   BookUser,
   ChartColumn,
   Coins,
+  Landmark,
   type LucideIcon,
   Percent,
   PiggyBank,
@@ -54,6 +55,7 @@ export const REPORT_ICONS: Record<ReportKey, LucideIcon> = {
   profit_and_loss: ChartColumn,
   account_detail: ScrollText,
   payables: Truck,
+  bank_reconciliation: Landmark,
 }
 
 const GROUP_TONES: Record<ReportGroup, string> = {

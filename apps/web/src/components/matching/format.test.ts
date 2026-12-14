@@ -6,11 +6,34 @@ describe('matching words', () => {
     expect(
       previewSummary({
         kind: 'bank_statement',
-        counts: { rows: 9, credits: 6, debits: 1, declined: 0, duplicates: 1, problems: 1 },
+        counts: {
+          rows: 9,
+          credits: 6,
+          debits: 1,
+          moneyOut: 0,
+          declined: 0,
+          duplicates: 1,
+          problems: 1,
+        },
       }),
     ).toBe(
       '9 rows · 6 credits to import · 1 debit skipped · 1 line already imported · 1 row to fix',
     )
+    // Finance on (Stage 5 brick 7): debits come in as money out.
+    expect(
+      previewSummary({
+        kind: 'bank_statement',
+        counts: {
+          rows: 9,
+          credits: 6,
+          debits: 0,
+          moneyOut: 1,
+          declined: 0,
+          duplicates: 1,
+          problems: 1,
+        },
+      }),
+    ).toBe('9 rows · 6 credits to import · 1 money out · 1 line already imported · 1 row to fix')
     expect(
       resultSummary({
         imported: 6,
@@ -20,6 +43,7 @@ describe('matching words', () => {
         suggestedLines: 2,
         suggestedPayments: 1,
         left: 1,
+        moneyOut: 0,
       }),
     ).toBe(
       '1 matched automatically · 2 terminal settlements set aside · 1 Paystack settlement set aside · 2 lines suggested for 1 payment · 1 left to match',

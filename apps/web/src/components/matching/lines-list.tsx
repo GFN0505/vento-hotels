@@ -1,4 +1,4 @@
-// Bank lines (spec: "The queue"): bank and terminal lines not tied to a desk payment yet, oldest
+// Money in, formerly Bank lines (spec: "The queue"): bank and terminal lines not tied to a desk payment yet, oldest
 // first, each with its best suggestion and confidence, its age (rose past the hotel's threshold),
 // and Match (the suggestion, one click with Undo), Find a payment and Set aside. A company's
 // transfer also offers Receive to city ledger (brick 12, R). Keys: ↑↓ move, ↵ match, F find,
@@ -155,7 +155,7 @@ export function LinesList({ propertyId, summary, search, onSearch, onOpen }: Lis
   return (
     <div className="flex flex-col gap-3">
       <div className="overflow-hidden rounded-md border border-border bg-surface shadow-card">
-        <ul ref={listRef} className="divide-y divide-border" aria-label="Bank lines">
+        <ul ref={listRef} className="divide-y divide-border" aria-label="Money in">
           {data.items.map((line) => {
             const s = line.suggestion
             return (

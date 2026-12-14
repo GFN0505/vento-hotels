@@ -287,7 +287,7 @@ test('receives the Acme transfer from Cash › Matching and reverses the receipt
   await reverse.getByLabel('Reason for reversing').fill('Wrong company, it was Halden')
   await reverse.getByRole('button', { name: 'Reverse receipt' }).click()
   await expect(page.getByText('Receipt reversed')).toBeVisible()
-  await page.getByRole('button', { name: 'Bank lines', exact: true }).first().click()
+  await page.getByRole('button', { name: 'Money in', exact: true }).first().click()
   await expect(
     page.getByRole('listitem').filter({ hasText: 'ACME ENERGY LTD PYT KHL-000118' }).first(),
   ).toBeVisible()
