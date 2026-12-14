@@ -1,6 +1,6 @@
 # Suppliers, bills and expenses
 
-- **Status:** approved (Stage 5 plan row 6, owner 13 Dec 2026; ⚑ 10 and ⚑ 12 as recommended)
+- **Status:** built (Stage 5 brick 6, 14 Dec 2026; approved in the Stage 5 plan row 6, owner 13 Dec 2026; ⚑ 10 and ⚑ 12 as recommended)
 - **Stage:** 5 (brick 6 of `stage-5-plan.md`; brick 5, NRS e-invoicing, is shelved and nothing here depends on it)
 - **Module:** Finance (payables)
 - **Walkthroughs:** a new `docs/journeys/` walkthrough for Kunle entering, approving and paying a supplier bill and Tunde's petty cash at Victoria Island; the golden thread's supplier hop if it names one.

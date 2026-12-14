@@ -27,6 +27,7 @@ All walkthroughs describe the same day, 25 Nov 2026, at Kora Victoria Island, so
 | [Dinner service with a power cut](waiter-dinner-service.md) | Waiter, cashier, F&B manager | Stage 3 | Stage 3 |
 | [A guest's stay](guest-stay.md) | Guest (booking engine and guest app) | Stage 4 | Stage 4 |
 | [Direct booking](direct-booking.md) | Guest on a phone, GM, front desk | Stage 4 | Stage 4 (payment in brick 2, messages in brick 3) |
+| [Supplier bills and petty cash](supplier-bills.md) | Finance, GM | Stage 5 | Stage 5 (purchase orders in brick 10) |
 
 A journey's e2e test grows with the stages: steps that need a later stage are skipped (`test.fixme`) until that stage lands.
 
