@@ -63,6 +63,12 @@ import { transferBinding } from '../folios/bindings.ts'
 import { holdStay } from '../folios/context.ts'
 import { selfConfirm } from '../folios/errors.ts'
 import { backToDraft, markPending } from '../ledger/journals.ts'
+import {
+  applyBillApproval,
+  billBackToDraft,
+  lockBillForAnswer,
+  markBillSent,
+} from '../payables/bills.ts'
 import { applyConfirmation, findTransfer } from '../payments/confirm.ts'
 import {
   applyWaiver,
@@ -102,6 +108,7 @@ import {
   waiverNotNeeded,
   wrongPin,
 } from './errors.ts'
+import { BILL, evaluateBill } from './kinds/bill.ts'
 import { CASH_VARIANCE, evaluateCashVariance } from './kinds/cash-variance.ts'
 import {
   evaluateModifyDiscount,
@@ -179,7 +186,7 @@ const mine = (access: Access) =>
   )
 
 // Kinds that wait their own days (JOURNAL_APPROVAL_DAYS) and are answered only from the inbox.
-const LONG_WAIT: readonly ApprovalKind[] = ['manual_journal', 'credit_note']
+const LONG_WAIT: readonly ApprovalKind[] = ['manual_journal', 'credit_note', 'bill']
 const longWait = (kind: ApprovalKind) => LONG_WAIT.includes(kind)
 
 function statusOf(row: Row, now: Date) {
@@ -279,6 +286,11 @@ async function evaluate(
     const e = await evaluateManualJournal(db, access, action.journal, context)
     return { ...e, valueKind: 'amount_ngn', draft: null }
   }
+  // Supplier bills are behind finance (checked in evaluateBill).
+  if (action.kind === 'bill') {
+    const e = await evaluateBill(db, access, action.bill, context)
+    return { ...e, valueKind: BILL.valueKind, draft: null }
+  }
   // Credit notes are city ledger work, behind front desk (checked in evaluateCreditNote).
   if (action.kind === 'credit_note') {
     const e = await evaluateCreditNote(db, access, action.creditNote, context)
@@ -371,23 +383,25 @@ const whatOf = (kind: ApprovalKind, value: string) =>
       ? `a ${naira(value)} journal`
       : kind === 'credit_note'
         ? `a ${naira(value)} credit note`
-        : kind === 'cash_variance'
-          ? `a ${naira(value)} difference`
-          : kind === 'refund'
-            ? `a ${naira(value)} refund`
-            : kind === 'posting_void'
-              ? `this ${naira(value)} void`
-              : kind === 'transfer_confirmation'
-                ? `this ${naira(value)} transfer`
-                : kind === 'credit_limit'
-                  ? `a settlement ${naira(value)} over the credit limit`
-                  : kind === 'pay_later'
-                    ? `Pay later ${naira(value)}`
-                    : kind === 'pos_void'
-                      ? `this ${naira(value)} void after send`
-                      : kind === 'pos_comp'
-                        ? `this ${naira(value)} comp`
-                        : `${formatPercent(value)}%`
+        : kind === 'bill'
+          ? `a ${naira(value)} bill`
+          : kind === 'cash_variance'
+            ? `a ${naira(value)} difference`
+            : kind === 'refund'
+              ? `a ${naira(value)} refund`
+              : kind === 'posting_void'
+                ? `this ${naira(value)} void`
+                : kind === 'transfer_confirmation'
+                  ? `this ${naira(value)} transfer`
+                  : kind === 'credit_limit'
+                    ? `a settlement ${naira(value)} over the credit limit`
+                    : kind === 'pay_later'
+                      ? `Pay later ${naira(value)}`
+                      : kind === 'pos_void'
+                        ? `this ${naira(value)} void after send`
+                        : kind === 'pos_comp'
+                          ? `this ${naira(value)} comp`
+                          : `${formatPercent(value)}%`
 
 // Asking only makes sense over the requester's own limit, or without the permission.
 function requireNeeded(access: Access, evaluated: Evaluated) {
@@ -395,6 +409,11 @@ function requireNeeded(access: Access, evaluated: Evaluated) {
   if (evaluated.kind === 'manual_journal') return
   // Every credit note too (plan ⚑ 9).
   if (evaluated.kind === 'credit_note') return
+  // A bill is asked only above the enterer's own bill.approve limit (plan ⚑ 10).
+  if (evaluated.kind === 'bill') {
+    if (!overLimit(evaluated.value, evaluated.requesterLimit)) throw notNeeded(evaluated.value)
+    return
+  }
   if (evaluated.kind === 'pos_void' || evaluated.kind === 'pos_comp') {
     if (!posApprovalNeeded(access)) throw notNeeded(evaluated.value)
     return
@@ -650,6 +669,33 @@ export async function creditNoteApproverList(
   }
 }
 
+// Before a bill is submitted: who can approve it at its hotel (bill.approve with a limit covering
+// the total, never the enterer). The same list the inbox request is checked against.
+export async function billApproverList(
+  db: Reader,
+  access: Access,
+  propertyId: string,
+  value: string,
+): Promise<{ approvers: Approvers['approvers']; withoutPin: string[] }> {
+  const found = await approversFor(
+    db,
+    { organizationId: access.organizationId, propertyId },
+    BILL.permission,
+    value,
+    access.memberId,
+    'limit',
+  )
+  return {
+    approvers: found.approvers.map((c) => ({
+      memberId: c.memberId,
+      name: c.name,
+      role: c.roleLabel,
+      limit: c.limit,
+    })),
+    withoutPin: found.withoutPin,
+  }
+}
+
 // Approve here: the approver types their PIN on the requester's screen, which must be a registered
 // device of the hotel (a 4-digit PIN is safe only behind the device secret, decision 0022). The
 // requester's session is unchanged; no session is made for the approver.
@@ -788,6 +834,9 @@ export async function requestApproval(
       if (evaluated.kind === 'credit_note') {
         await lockCreditNoteForAnswer(tx, access.organizationId, evaluated.actionKey)
       }
+      if (evaluated.kind === 'bill') {
+        await lockBillForAnswer(tx, access.organizationId, evaluated.actionKey)
+      }
       await cancelOthers(tx, access, evaluated.actionKey, businessDate)
       await tx.insert(approvals).values({
         id,
@@ -840,6 +889,7 @@ export async function requestApproval(
         await markPending(tx, access, evaluated.actionKey, id, approver.name)
       }
       if (evaluated.kind === 'credit_note') await markCreditNoteSent(tx, evaluated.actionKey, id)
+      if (evaluated.kind === 'bill') await markBillSent(tx, evaluated.actionKey, id)
     })
   } catch (error) {
     if (isUniqueViolation(error)) {
@@ -967,7 +1017,7 @@ export async function countWaiting(
 
 // Answering follows the kind's module: journals are behind finance, the rest behind front desk.
 const featureOf = (kind: ApprovalKind) =>
-  kind === 'manual_journal' ? 'finance' : STAY_DISCOUNT.feature
+  kind === 'manual_journal' || kind === 'bill' ? 'finance' : STAY_DISCOUNT.feature
 
 // A credit note's hotel FOR SHARE (lock step 2: its business date can't roll while it is stamped),
 // then its account (2e) and the credit note, before the approval row.
@@ -1015,6 +1065,11 @@ export async function approveRequest(
     // A journal posts on this yes: the journal first (the order Submit takes), then the approval.
     if (peek.kind === 'manual_journal') await lockJournalRow(tx, peek.actionKey)
     const noteHotel = peek.kind === 'credit_note' ? await holdCreditNote(tx, access, peek) : null
+    // A bill posts on this yes: its hotel FOR SHARE (lock step 2), then the bill, then the approval.
+    if (peek.kind === 'bill') {
+      await holdBookingHotel(tx, access, peek.propertyId)
+      await lockBillForAnswer(tx, access.organizationId, peek.actionKey)
+    }
     // The hotel FOR SHARE first (lock step 2: the business date can't roll and the hotel can't be
     // archived while the waiver is stamped), then the reservation (2b): the order cancel takes, and
     // night audit (hotel FOR UPDATE, then reservations) can't cross it.
@@ -1094,6 +1149,7 @@ export async function approveRequest(
       await applyInboxConfirmation(tx, access, row, transferStay, now)
     }
     if (row.kind === 'manual_journal') await applyJournalApproval(tx, access, row, now)
+    if (row.kind === 'bill') await applyBillApproval(tx, access, row)
     if (row.kind === 'credit_note' && noteHotel) {
       await applyCreditNoteApproval(
         tx,
@@ -1204,6 +1260,7 @@ export async function declineRequest(
     if (peek.kind === 'manual_journal') await lockJournalRow(tx, peek.actionKey)
     if (peek.kind === 'credit_note')
       await lockCreditNoteForAnswer(tx, access.organizationId, peek.actionKey)
+    if (peek.kind === 'bill') await lockBillForAnswer(tx, access.organizationId, peek.actionKey)
     const row = await lockRow(tx, access, input.id)
     requireAnswerable(row, access, now)
     const comment = input.comment.trim()
@@ -1242,6 +1299,8 @@ export async function declineRequest(
     if (row.kind === 'credit_note') {
       await closeCreditNote(tx, access, row.actionKey, { status: 'rejected', reason: comment }, now)
     }
+    // A declined bill goes back to its enterer as a draft, with the approver's words.
+    if (row.kind === 'bill') await billBackToDraft(tx, access, row.actionKey, { comment })
   })
   return toView(await loadRow(db, access, input.id), access)
 }
@@ -1259,6 +1318,7 @@ export async function cancelRequest(
     if (peek.kind === 'manual_journal') await lockJournalRow(tx, peek.actionKey)
     if (peek.kind === 'credit_note')
       await lockCreditNoteForAnswer(tx, access.organizationId, peek.actionKey)
+    if (peek.kind === 'bill') await lockBillForAnswer(tx, access.organizationId, peek.actionKey)
     const row = await lockRow(tx, access, input.id)
     if (row.requesterMemberId !== access.memberId) throw approvalNotFound()
     const status = statusOf(row, now)
@@ -1283,6 +1343,7 @@ export async function cancelRequest(
     if (row.kind === 'credit_note') {
       await closeCreditNote(tx, access, row.actionKey, { status: 'withdrawn', reason }, now)
     }
+    if (row.kind === 'bill') await billBackToDraft(tx, access, row.actionKey, null)
   })
   return toView(await loadRow(db, access, input.id), access)
 }

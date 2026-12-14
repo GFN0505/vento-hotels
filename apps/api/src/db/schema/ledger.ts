@@ -61,6 +61,12 @@ export const ledgerMappingKindEnum = pgEnum('ledger_mapping_kind', [
   'deposits',
   // Stage 5 brick 3: WHT a company deducted (Dr WHT receivable).
   'wht_receivable',
+  // Stage 5 brick 6: supplier bills, their payments and petty cash.
+  'accounts_payable',
+  'input_vat',
+  'wht_payable',
+  'cash_over_short',
+  'opening_equity',
 ])
 // Stage 5 brick 2: `night_audit`, one per company, hotel and closed business date.
 export const journalSourceEnum = pgEnum('journal_source', [
@@ -68,6 +74,10 @@ export const journalSourceEnum = pgEnum('journal_source', [
   'opening',
   'reversal',
   'night_audit',
+  // Stage 5 brick 6: one per approved bill, bill payment and petty cash movement.
+  'bill',
+  'bill_payment',
+  'petty_cash',
 ])
 export const journalStatusEnum = pgEnum('journal_status', [
   'draft',

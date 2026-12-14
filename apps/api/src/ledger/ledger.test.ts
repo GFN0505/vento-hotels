@@ -67,7 +67,8 @@ describe.skipIf(!url)('the ledger', { timeout: 180_000 }, () => {
         .select({ n: count() })
         .from(ledgerAccounts)
         .where(eq(ledgerAccounts.entityId, k.hospitality.id))
-      expect(made?.n).toBe(69)
+      // 69 accounts, plus 3030 Opening balance equity and 6160 Cash over and short (Stage 5 brick 6).
+      expect(made?.n).toBe(71)
       const seeded = await auditFor(t, k.orgId, 'ledger_chart.seeded', k.hospitality.id)
       expect(seeded).toHaveLength(1)
     })

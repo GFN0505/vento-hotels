@@ -135,6 +135,8 @@ export const HOTEL_CHART: readonly ChartAccount[] = [
   a('2990', 'Suspense', 'liability', undefined, 'suspense'),
   a('3010', 'Share capital', 'equity'),
   a('3020', 'Retained earnings', 'equity', undefined, 'retained_earnings'),
+  // Stage 5 brick 6: the other side of supplier bills brought in as opening balances.
+  a('3030', 'Opening balance equity', 'equity'),
   a('4010', 'Room revenue', 'income', 'rooms'),
   a('4020', 'Early check-in and late check-out', 'income', 'rooms'),
   a('4030', 'No-show and cancellation revenue', 'income', 'rooms'),
@@ -159,6 +161,8 @@ export const HOTEL_CHART: readonly ChartAccount[] = [
   a('6130', 'Bank charges', 'expense', 'admin'),
   a('6140', 'Insurance', 'expense', 'admin'),
   a('6150', 'Security', 'expense', 'admin'),
+  // Stage 5 brick 6: petty cash count differences.
+  a('6160', 'Cash over and short', 'expense', 'admin'),
   a('6210', 'Sales and marketing', 'expense', 'sales_marketing'),
   a('6310', 'Repairs and maintenance', 'expense', 'maintenance'),
   a('6410', 'Electricity', 'expense', 'utilities'),
@@ -181,6 +185,12 @@ export const MAPPING_KINDS = [
   'deposits',
   // Stage 5 brick 3: WHT companies deduct from city ledger invoices.
   'wht_receivable',
+  // Stage 5 brick 6: supplier bills, their payments and petty cash.
+  'accounts_payable',
+  'input_vat',
+  'wht_payable',
+  'cash_over_short',
+  'opening_equity',
 ] as const
 export type MappingKind = (typeof MAPPING_KINDS)[number]
 export const mappingKindSchema = z.enum(MAPPING_KINDS)
@@ -193,6 +203,11 @@ export const MAPPING_KIND_LABELS: Record<MappingKind, string> = {
   city_ledger: 'City ledger',
   deposits: 'Guest deposits',
   wht_receivable: 'WHT receivable',
+  accounts_payable: 'Accounts payable',
+  input_vat: 'Input VAT',
+  wht_payable: 'WHT payable',
+  cash_over_short: 'Cash over and short',
+  opening_equity: 'Opening balance equity',
 }
 // What type a mapped account must be (a tax to a liability, a payment to an asset).
 export const MAPPING_ACCOUNT_TYPE: Record<MappingKind, AccountType> = {
@@ -204,6 +219,11 @@ export const MAPPING_ACCOUNT_TYPE: Record<MappingKind, AccountType> = {
   city_ledger: 'asset',
   deposits: 'liability',
   wht_receivable: 'asset',
+  accounts_payable: 'liability',
+  input_vat: 'asset',
+  wht_payable: 'liability',
+  cash_over_short: 'expense',
+  opening_equity: 'equity',
 }
 
 // The payment methods mapped per hotel: what the desk and Paystack take.
@@ -251,12 +271,37 @@ export const DEFAULT_CONTROL_ACCOUNTS = {
   city_ledger: '1220',
   deposits: '2210',
   wht_receivable: '1240',
+  // Stage 5 brick 6.
+  accounts_payable: '2010',
+  input_vat: '1250',
+  wht_payable: '2110',
+  cash_over_short: '6160',
+  opening_equity: '3030',
 } as const
+// The payables controls (Stage 5 brick 6), mapped once like WHT receivable.
+export const PAYABLES_CONTROLS = [
+  'accounts_payable',
+  'input_vat',
+  'wht_payable',
+  'cash_over_short',
+  'opening_equity',
+] as const
+export type PayablesControl = (typeof PAYABLES_CONTROLS)[number]
 
 // --- Journals -------------------------------------------------------------------------------------
 
 // Stage 5 brick 2: `night_audit`, one per hotel per closed business date, posted by a job.
-export const JOURNAL_SOURCES = ['manual', 'opening', 'reversal', 'night_audit'] as const
+// Stage 5 brick 6: `bill` (an approved supplier bill), `bill_payment` and `petty_cash`, one journal
+// per event, posted by Vento from the document; reversed from the document, never by hand.
+export const JOURNAL_SOURCES = [
+  'manual',
+  'opening',
+  'reversal',
+  'night_audit',
+  'bill',
+  'bill_payment',
+  'petty_cash',
+] as const
 export type JournalSource = (typeof JOURNAL_SOURCES)[number]
 export const journalSourceSchema = z.enum(JOURNAL_SOURCES)
 export const JOURNAL_SOURCE_LABELS: Record<JournalSource, string> = {
@@ -264,6 +309,9 @@ export const JOURNAL_SOURCE_LABELS: Record<JournalSource, string> = {
   opening: 'Opening balances',
   reversal: 'Reversal',
   night_audit: 'Night audit',
+  bill: 'Supplier bill',
+  bill_payment: 'Bill payment',
+  petty_cash: 'Petty cash',
 }
 
 // Rejected sends a journal back to draft (with the approver's comment); discarded is a draft's end.

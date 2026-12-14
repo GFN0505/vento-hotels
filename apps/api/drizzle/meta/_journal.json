@@ -526,6 +526,13 @@
       "when": 1797226686294,
       "tag": "0074_statements_reminders",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1797277996300,
+      "tag": "0075_suppliers_bills",
+      "breakpoints": true
     }
   ]
 }

@@ -161,6 +161,10 @@ export const folioSubjectSchema = z.object({
     // the invoice's number, `folioLabel` "Credit note", `what` the reason, `detail` the lines in
     // words, `amount` the credit note.
     'credit_note',
+    // Stage 5 brick 6: `hotelName` is the bill's hotel, `guestName` the supplier,
+    // `reservationNumber` the supplier's invoice number, `folioLabel` "Bill dated 12 Dec 2026",
+    // `what` the first line, `detail` the lines in words, `amount` the bill's total.
+    'bill',
   ]),
   hotelName: z.string(),
   guestName: z.string(),
@@ -373,6 +377,7 @@ export const approvalActionSchema = z.discriminatedUnion('kind', [
     kind: z.literal('credit_note'),
     creditNote: z.object({ creditNoteId: idSchema }),
   }),
+  z.object({ kind: z.literal('bill'), bill: z.object({ billId: idSchema }) }),
 ])
 export type ApprovalActionInput = z.input<typeof approvalActionSchema>
 

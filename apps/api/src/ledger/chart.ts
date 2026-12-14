@@ -2,7 +2,7 @@
 // with finance on (and for a company added later), Vento copies its hotel chart in and maps every
 // item that exists then to the chart's account for it. Idempotent: under the company's ledger lock,
 // a company that has any account is left as it is. One system event records it.
-import { DEFAULT_CONTROL_ACCOUNTS, HOTEL_CHART } from '@vento/shared'
+import { DEFAULT_CONTROL_ACCOUNTS, HOTEL_CHART, PAYABLES_CONTROLS } from '@vento/shared'
 import { and, count, eq, isNull } from 'drizzle-orm'
 import { recordSystemAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
@@ -139,6 +139,96 @@ async function mapWhtInTx(tx: Tx, organizationId: string, company: Company) {
   )
 }
 
+// Stage 5 brick 6 added the payables controls. A chart seeded before it gets, once, the two new
+// accounts (6160 Cash over and short, 3030 Opening balance equity) where their numbers are free, and
+// each control mapped to its default account where that account exists with the right type and
+// nothing maps the control yet. One system event records it; a mapping someone later changes stays.
+const PAYABLES_MAPPED = 'ledger_mapping.payables_added'
+const payablesDone = new Set<string>()
+
+async function payablesMapped(db: Pick<Database, 'select'>, entityId: string): Promise<boolean> {
+  if (payablesDone.has(entityId)) return true
+  const [seen] = await db
+    .select({ id: auditEvents.id })
+    .from(auditEvents)
+    .where(and(eq(auditEvents.action, PAYABLES_MAPPED), eq(auditEvents.entityId, entityId)))
+    .limit(1)
+  if (seen) payablesDone.add(entityId)
+  return Boolean(seen)
+}
+
+export async function mapPayablesInTx(tx: Tx, organizationId: string, company: Company) {
+  await holdLedger(tx, company.id)
+  if (await payablesMapped(tx, company.id)) return
+  const existing = await tx
+    .select({
+      id: ledgerAccounts.id,
+      number: ledgerAccounts.number,
+      type: ledgerAccounts.type,
+      archivedAt: ledgerAccounts.archivedAt,
+    })
+    .from(ledgerAccounts)
+    .where(eq(ledgerAccounts.entityId, company.id))
+  const byNumber = new Map(existing.map((a) => [a.number, a]))
+  const added: string[] = []
+  for (const number of ['6160', '3030']) {
+    const seeded = HOTEL_CHART.find((a) => a.number === number)
+    if (!seeded || byNumber.has(number)) continue
+    const [made] = await tx
+      .insert(ledgerAccounts)
+      .values({
+        organizationId,
+        entityId: company.id,
+        number,
+        name: seeded.name,
+        type: seeded.type,
+        department: seeded.department ?? null,
+      })
+      .onConflictDoNothing()
+      .returning({
+        id: ledgerAccounts.id,
+        number: ledgerAccounts.number,
+        type: ledgerAccounts.type,
+      })
+    if (made) {
+      byNumber.set(number, { ...made, archivedAt: null })
+      added.push(number)
+    }
+  }
+  const mapped = await tx
+    .select({ kind: ledgerMappings.kind })
+    .from(ledgerMappings)
+    .where(eq(ledgerMappings.entityId, company.id))
+  const have = new Set(mapped.map((m) => m.kind))
+  const rows = PAYABLES_CONTROLS.flatMap((kind) => {
+    const account = byNumber.get(DEFAULT_CONTROL_ACCOUNTS[kind])
+    const type = HOTEL_CHART.find((a) => a.number === DEFAULT_CONTROL_ACCOUNTS[kind])?.type
+    if (have.has(kind) || !account || account.archivedAt || account.type !== type) return []
+    return [
+      {
+        organizationId,
+        entityId: company.id,
+        kind,
+        key: '',
+        propertyId: null,
+        accountId: account.id,
+      },
+    ]
+  })
+  if (rows.length) await tx.insert(ledgerMappings).values(rows)
+  await recordSystemAudit(
+    tx,
+    organizationId,
+    {
+      action: PAYABLES_MAPPED,
+      entityType: 'entity',
+      entityId: company.id,
+      after: { companyName: company.name, accountsAdded: added, mapped: rows.map((r) => r.kind) },
+    },
+    'Vento',
+  )
+}
+
 // Before any ledger read or write: the chart exists. Reads stay cheap once it does.
 export async function ensureChart(
   db: Pick<Database, 'select' | 'transaction'>,
@@ -148,8 +238,12 @@ export async function ensureChart(
   if (!(await hasChart(db, company.id))) {
     await db.transaction((tx) => seedChartInTx(tx, organizationId, company))
   }
-  if (await whtMapped(db, company.id)) return
-  await db.transaction((tx) => mapWhtInTx(tx, organizationId, company))
+  if (!(await whtMapped(db, company.id))) {
+    await db.transaction((tx) => mapWhtInTx(tx, organizationId, company))
+  }
+  if (!(await payablesMapped(db, company.id))) {
+    await db.transaction((tx) => mapPayablesInTx(tx, organizationId, company))
+  }
 }
 
 export async function accountByNumber(

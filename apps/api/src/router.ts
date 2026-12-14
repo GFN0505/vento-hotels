@@ -148,6 +148,11 @@ import { resumeNightAudit, startNightAudit } from './night-audit/start.ts'
 import * as notifications from './notifications/service.ts'
 import { noteOrganization } from './observability/request-context.ts'
 import { readOwnerReport } from './owner-report/read.ts'
+import { billOptions, getBill, listBills } from './payables/bill-view.ts'
+import * as payBills from './payables/bills.ts'
+import * as payments from './payables/payments.ts'
+import * as pettyCash from './payables/petty-cash.ts'
+import * as suppliers from './payables/suppliers.ts'
 import { confirmTransfer } from './payments/confirm.ts'
 import { paymentOptions } from './payments/options.ts'
 import { refund } from './payments/refund.ts'
@@ -1660,6 +1665,117 @@ export const router = base.router({
         entityId: input.entityId,
       })
       return month
+    }),
+  },
+  // Stage 5 brick 6: suppliers, bills and petty cash. Vento records payments; it moves no money.
+  suppliers: {
+    list: inOrganization.suppliers.list.handler(({ context, input }) =>
+      suppliers.listSuppliers(context.db, context.access, input),
+    ),
+    get: inOrganization.suppliers.get.handler(({ context, input }) =>
+      suppliers.getSupplier(context.db, context.access, input.supplierId),
+    ),
+    create: inOrganization.suppliers.create.handler(({ context, input }) =>
+      suppliers.createSupplier(context.db, context.access, input),
+    ),
+    update: inOrganization.suppliers.update.handler(({ context, input }) =>
+      suppliers.updateSupplier(
+        { db: context.db, email: context.email, webOrigin: context.webOrigin },
+        context.access,
+        input,
+      ),
+    ),
+    archive: inOrganization.suppliers.archive.handler(({ context, input }) =>
+      suppliers.archiveSupplier(context.db, context.access, input),
+    ),
+    restore: inOrganization.suppliers.restore.handler(({ context, input }) =>
+      suppliers.restoreSupplier(context.db, context.access, input),
+    ),
+  },
+  bills: {
+    list: inOrganization.bills.list.handler(({ context, input }) =>
+      listBills(context.db, context.access, input),
+    ),
+    get: inOrganization.bills.get.handler(({ context, input }) =>
+      getBill(context.db, context.access, input.billId),
+    ),
+    options: inOrganization.bills.options.handler(({ context, input }) =>
+      billOptions(context.db, context.access, input.propertyId),
+    ),
+    approvers: inOrganization.bills.approvers.handler(async ({ context, input }) => {
+      payBills.requireEnter(context.access)
+      await loadBookingHotel(context.db, context.access, input.propertyId)
+      return approvals.billApproverList(context.db, context.access, input.propertyId, input.total)
+    }),
+    create: inOrganization.bills.create.handler(({ context, input }) =>
+      payBills.createBill(context.db, context.access, input),
+    ),
+    update: inOrganization.bills.update.handler(({ context, input }) =>
+      payBills.updateBill(context.db, context.access, input),
+    ),
+    discard: inOrganization.bills.discard.handler(({ context, input }) =>
+      payBills.discardBill(context.db, context.access, input.billId),
+    ),
+    approve: inOrganization.bills.approve.handler(({ context, input }) =>
+      payBills.approveBill(context.db, context.access, input),
+    ),
+    submit: inOrganization.bills.submit.handler(({ context, input }) =>
+      payBills.submitBill(
+        context.db,
+        context.access,
+        input,
+        (tx, billId, approverMemberId, idempotencyKey) =>
+          approvals.requestApproval(
+            tx,
+            context.access,
+            { kind: 'bill', bill: { billId }, approverMemberId, idempotencyKey },
+            null,
+          ),
+      ),
+    ),
+    void: inOrganization.bills.void.handler(({ context, input }) =>
+      payBills.voidBill(context.db, context.access, input),
+    ),
+    whtPreview: inOrganization.bills.whtPreview.handler(({ context, input }) =>
+      payments.whtPreview(context.db, context.access, input),
+    ),
+    pay: inOrganization.bills.pay.handler(({ context, input }) =>
+      payments.recordPayment(context.db, context.access, input),
+    ),
+    reversePayment: inOrganization.bills.reversePayment.handler(({ context, input }) =>
+      payments.reversePayment(context.db, context.access, input),
+    ),
+  },
+  pettyCash: {
+    get: inOrganization.pettyCash.get.handler(({ context, input }) =>
+      pettyCash.getPettyCash(context.db, context.access, input.propertyId),
+    ),
+    entries: inOrganization.pettyCash.entries.handler(({ context, input }) =>
+      pettyCash.listEntries(context.db, context.access, input),
+    ),
+    setUp: inOrganization.pettyCash.setUp.handler(({ context, input }) =>
+      pettyCash.setUpPettyCash(context.db, context.access, input),
+    ),
+    expense: inOrganization.pettyCash.expense.handler(({ context, input }) =>
+      pettyCash.recordExpense(
+        { db: context.db, privateStorage: context.privateStorage },
+        context.access,
+        input,
+      ),
+    ),
+    topUp: inOrganization.pettyCash.topUp.handler(({ context, input }) =>
+      pettyCash.topUp(context.db, context.access, input),
+    ),
+    count: inOrganization.pettyCash.count.handler(({ context, input }) =>
+      pettyCash.countCash(context.db, context.access, input),
+    ),
+    receipt: inOrganization.pettyCash.receipt.handler(({ context, input }) => {
+      context.resHeaders?.set('cache-control', 'no-store')
+      return pettyCash.receiptLink(
+        { db: context.db, privateStorage: context.privateStorage },
+        context.access,
+        input.entryId,
+      )
     }),
   },
   cityLedger: {

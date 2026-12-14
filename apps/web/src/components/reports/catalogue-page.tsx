@@ -29,6 +29,7 @@ import {
   Scale,
   ScrollText,
   Sunrise,
+  Truck,
   Wallet,
 } from 'lucide-react'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -52,6 +53,7 @@ export const REPORT_ICONS: Record<ReportKey, LucideIcon> = {
   trial_balance: Rows3,
   profit_and_loss: ChartColumn,
   account_detail: ScrollText,
+  payables: Truck,
 }
 
 const GROUP_TONES: Record<ReportGroup, string> = {

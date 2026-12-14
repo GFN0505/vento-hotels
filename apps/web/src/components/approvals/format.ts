@@ -171,7 +171,9 @@ export const rowTitle = (view: Pick<ApprovalView, 'subject'>) =>
             ? journalRow(view.subject)
             : view.subject.folioAction === 'credit_note'
               ? creditNoteRow(view.subject)
-              : `${FOLIO_WORDS[view.subject.folioAction]} ${naira(view.subject.amount)} · ${view.subject.reservationNumber}`
+              : view.subject.folioAction === 'bill'
+                ? billRow(view.subject)
+                : `${FOLIO_WORDS[view.subject.folioAction]} ${naira(view.subject.amount)} · ${view.subject.reservationNumber}`
       : isWaiverSubject(view.subject)
         ? `Waive ${naira(view.subject.penalty.amount)} · ${view.subject.reservationNumber}`
         : `Discount ${view.subject.percent}% · ${view.subject.guestName}`
@@ -195,7 +197,17 @@ export const FOLIO_WORDS: Record<FolioApprovalSubject['folioAction'], string> = 
   pos_comp: 'Comp',
   manual_journal: 'Journal',
   credit_note: 'Credit note',
+  bill: 'Bill',
 }
+
+// Stage 5 brick 6: "Bill ₦850,000.00 · MDS-0412 · Mainland Diesel Supply Ltd · Tunde Bello"
+export const billRow = (subject: FolioApprovalSubject) =>
+  [
+    `Bill ${naira(subject.amount)}`,
+    subject.reservationNumber,
+    subject.guestName,
+    subject.requesterName,
+  ].join(' · ')
 
 // Stage 5 brick 3: "Credit note ₦73,500.00 · KHL-000118 · Acme Energy Ltd"
 export const creditNoteRow = (subject: FolioApprovalSubject) =>
@@ -248,6 +260,10 @@ export function folioTitle(subject: FolioApprovalSubject): string {
     // "Approve a ₦73,500.00 credit note to Acme Energy Ltd against KHL-000118?"
     return `Approve ${withArticle(subject.amount)} credit note to ${subject.guestName} against ${subject.reservationNumber}?`
   }
+  if (subject.folioAction === 'bill') {
+    // "Approve the ₦850,000.00 bill MDS-0412 from Mainland Diesel Supply Ltd?"
+    return `Approve the ${naira(subject.amount)} bill ${subject.reservationNumber} from ${subject.guestName}?`
+  }
   if (subject.folioAction === 'transfer_confirmation') {
     return `Confirm ${withArticle(subject.amount)} transfer for ${subject.guestName}?`
   }
@@ -268,6 +284,14 @@ export function folioMeta(subject: FolioApprovalSubject, askedAt: Date, timeZone
   if (subject.folioAction === 'manual_journal' || subject.folioAction === 'credit_note') {
     // "Kora Hospitality Ltd · Dated 25 Nov 2026 · Drafted by Kunle · Asked at 09:12."
     return `${subject.hotelName} · ${subject.folioLabel} · Drafted by ${first} · Asked at ${clockAt(askedAt, timeZone)}.`
+  }
+  if (subject.folioAction === 'bill') {
+    // "Kora Victoria Island · Bill dated 13 Dec 2026 · Entered by Tunde (limit ₦500,000.00) · Asked at 09:12."
+    const limit =
+      subject.requesterLimit === null || dec(subject.requesterLimit).isZero()
+        ? ''
+        : ` (limit ${naira(subject.requesterLimit)})`
+    return `${subject.hotelName} · ${subject.folioLabel} · Entered by ${first}${limit} · Asked at ${clockAt(askedAt, timeZone)}.`
   }
   if (subject.folioAction === 'credit_limit') {
     // "Room 4xx · Kayode Ajibola · Requested by Chiamaka · Asked at 07:36 on FD-VI-01."
@@ -299,6 +323,13 @@ export function folioFigures(subject: FolioApprovalSubject) {
       { label: 'Reason', value: subject.what },
       { label: 'Lines', value: subject.detail ?? '' },
       { label: 'Credit note', value: naira(subject.amount), strong: true },
+    ]
+  }
+  if (subject.folioAction === 'bill') {
+    return [
+      { label: 'Supplier', value: `${subject.guestName} · ${subject.reservationNumber}` },
+      { label: 'Lines', value: subject.detail ?? subject.what },
+      { label: 'Bill', value: naira(subject.amount), strong: true },
     ]
   }
   const rows: { label: string; value: string; strong?: boolean }[] = [
@@ -341,17 +372,19 @@ export const folioApproveLabel = (subject: FolioApprovalSubject) =>
       : 'Approve and post'
     : subject.folioAction === 'credit_note'
       ? 'Approve credit note'
-      : subject.folioAction === 'credit_limit'
-        ? 'Approve settlement'
-        : subject.folioAction === 'pay_later'
-          ? 'Approve Pay later'
-          : subject.folioAction === 'refund'
-            ? `Approve and refund ${naira(subject.amount)}`
-            : subject.folioAction === 'posting_void'
-              ? subject.correction
-                ? 'Approve correction'
-                : 'Approve void'
-              : 'Confirm transfer received'
+      : subject.folioAction === 'bill'
+        ? 'Approve bill'
+        : subject.folioAction === 'credit_limit'
+          ? 'Approve settlement'
+          : subject.folioAction === 'pay_later'
+            ? 'Approve Pay later'
+            : subject.folioAction === 'refund'
+              ? `Approve and refund ${naira(subject.amount)}`
+              : subject.folioAction === 'posting_void'
+                ? subject.correction
+                  ? 'Approve correction'
+                  : 'Approve void'
+                : 'Confirm transfer received'
 
 export const nobodyFolioLine = (subject: FolioApprovalSubject) =>
   `Nobody at ${subject.hotelName} can approve this right now. Ask finance or the owner.`

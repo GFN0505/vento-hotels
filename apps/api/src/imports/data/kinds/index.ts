@@ -5,6 +5,7 @@ import { ledgerOpeningKind } from './ledger-opening.ts'
 import { openingKind } from './opening.ts'
 import { reservationsKind } from './reservations.ts'
 import { roomsKind } from './rooms.ts'
+import { suppliersKind } from './suppliers.ts'
 import type { Kind } from './types.ts'
 
 // Each kind's normalized row is stored as JSON in import_rows and read back as its own type.
@@ -15,4 +16,5 @@ export const KINDS: Record<DataImportKind, Kind<never>> = {
   reservations: reservationsKind as Kind<never>,
   opening_balances: openingKind as Kind<never>,
   ledger_opening_balances: ledgerOpeningKind as Kind<never>,
+  suppliers: suppliersKind as Kind<never>,
 }

@@ -15,6 +15,8 @@ export const DATA_IMPORT_KINDS = [
   'opening_balances',
   // Stage 5 brick 1: the old system's trial balance, posted as one opening journal.
   'ledger_opening_balances',
+  // Stage 5 brick 6: the group's suppliers, each row optionally with an open bill at the hotel.
+  'suppliers',
 ] as const
 export type DataImportKind = (typeof DATA_IMPORT_KINDS)[number]
 export const dataImportKindSchema = z.enum(DATA_IMPORT_KINDS)
@@ -98,6 +100,15 @@ export const DATA_IMPORT_KIND_INFO: Record<DataImportKind, KindInfo> = {
     feature: 'finance',
     asOf: true,
   },
+  suppliers: {
+    label: 'Suppliers',
+    one: 'supplier',
+    many: 'suppliers',
+    hint: 'with bills still to pay at the hotel, as opening balances',
+    permission: 'supplier.manage',
+    fileName: 'suppliers',
+    feature: 'finance',
+  },
 }
 
 const col = (
@@ -166,6 +177,36 @@ export const DATA_IMPORT_COLUMNS: Record<DataImportKind, readonly DataImportColu
     col('account', 'Account number', true, '1110', 'A 4-digit account of the company, active.'),
     col('debit', 'Debit', false, '48,500,000.00', 'In naira. A debit or a credit on each row.'),
     col('credit', 'Credit', false, '', 'Debits must equal credits.'),
+  ],
+  suppliers: [
+    col('name', 'Name', true, 'Bariga Fresh Fish Ltd', 'Unique among active suppliers.'),
+    col('tin', 'TIN', false, '20394857-0001', 'Without one, WHT is at the higher rate.'),
+    col('rcNumber', 'RC number', false, 'RC 1234567', ''),
+    col('contactName', 'Contact name', false, 'Bisi Ade', ''),
+    col('phone', 'Phone', false, '0802 555 0199', ''),
+    col('email', 'Email', false, 'accounts@example.com', ''),
+    col('address', 'Address', false, '4 Market Road, Bariga, Lagos', ''),
+    col('bankName', 'Bank', false, 'Zenith Bank', 'Bank, account number and name together.'),
+    col('accountNumber', 'Account number', false, '0123456789', '10 digits.'),
+    col('accountName', 'Account name', false, 'Bariga Fresh Fish Ltd', ''),
+    col(
+      'whtCategory',
+      'WHT category',
+      true,
+      'Supply of goods',
+      'Supply of goods, Building and construction, Other contracts, Professional fees, Commission, Rent, Other services or No WHT.',
+    ),
+    col('payeeType', 'Payee type', false, 'Company', 'Company or Individual. Empty is Company.'),
+    col(
+      'invoice',
+      'Open bill: invoice number',
+      false,
+      'INV-2033',
+      "The supplier's number, if a bill is still to pay.",
+    ),
+    col('billDate', 'Bill date', false, '28/11/2026', 'Needed with an open bill.'),
+    col('dueDate', 'Due date', false, '28/12/2026', 'Empty is the bill date + 30 days.'),
+    col('openAmount', 'Amount still to pay', false, '640,000.00', 'In naira, not the bill total.'),
   ],
 }
 
