@@ -9,6 +9,7 @@ import { members, users } from '../db/schema/auth.ts'
 import { nightAuditRuns } from '../db/schema/night-audit.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import type { JobQueue } from '../jobs/queue.ts'
+import { queuePostDay } from '../ledger/jobs.ts'
 import { notifyInEvent } from '../notifications/notify.ts'
 import { reportError } from '../observability/errors.ts'
 import type { EmailProvider } from '../providers/email.ts'
@@ -24,6 +25,8 @@ export type AuditDeps = {
   email?: EmailProvider | undefined
   // NIGHT_AUDIT_ANY_TIME: development and browser tests only (refused in production).
   anyTime?: boolean | undefined
+  // VENTO_ALL_FEATURES: whether `finance` is on reads the modules as the API does.
+  allFeatures?: boolean | undefined
 }
 
 export const isStale = (run: Pick<RunRow, 'status' | 'updatedAt'>, now = new Date()) =>
@@ -124,7 +127,20 @@ export async function runNightAudit(
         .where(eq(nightAuditRuns.id, run.id))
       try {
         const closed = await roll(deps.db, access, run, options.now)
-        if (closed) await queueOwnerReport(deps, closed.dayCloseId)
+        if (closed) {
+          await queueOwnerReport(deps, closed.dayCloseId)
+          // Stage 5 brick 2: the day's journal, after the roll committed (decision 0040).
+          await queuePostDay(
+            deps.db,
+            deps.queue,
+            {
+              organizationId: run.organizationId,
+              propertyId: run.propertyId,
+              businessDate: run.businessDate,
+            },
+            { allFeatures: deps.allFeatures },
+          )
+        }
         return
       } catch (error) {
         // A walk-in or check-in that slipped in before the run: post it, then roll again.

@@ -75,6 +75,14 @@ export const ledgerCompanySchema = z.object({
   // Items not mapped to an account (posting would use Suspense).
   unmapped: z.number().int(),
   waiting: z.number().int(),
+  // Stage 5 brick 2: what the night audit journals left in Suspense (the credit balance; a debit
+  // balance is negative), the distinct items behind it still not mapped, and whether they are all
+  // charge codes ("map 2 charge codes") or not ("map 3 items").
+  suspense: z.object({
+    balance: z.string(),
+    items: z.number().int(),
+    chargeCodesOnly: z.boolean(),
+  }),
 })
 export type LedgerCompany = z.infer<typeof ledgerCompanySchema>
 
@@ -195,6 +203,9 @@ export type JournalLine = z.infer<typeof journalLineSchema>
 export const journalDetailSchema = journalRowSchema.extend({
   entityId: idSchema,
   companyName: z.string(),
+  // A night audit journal's hotel and the business date it closes (Stage 5 brick 2); else null.
+  hotelName: z.string().nullable(),
+  businessDate: calendarDateSchema.nullable(),
   lines: z.array(journalLineSchema),
   totals: z.object({ debit: z.string(), credit: z.string(), balanced: z.boolean() }),
   version: z.number().int(),

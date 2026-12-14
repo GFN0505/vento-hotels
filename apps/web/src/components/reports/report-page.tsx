@@ -23,6 +23,7 @@ import { useMe } from '@/lib/me'
 import { offlineSince, useOnline } from '@/offline/connection'
 import { REPORT_ICONS } from './catalogue-page'
 import { cellText, coverLabel, downloadCsv } from './format'
+import { LedgerFilters } from './ledger-filters'
 import { printReport } from './print'
 import { RegisterExport } from './register-export'
 import { ReportTable } from './report-table'
@@ -32,6 +33,9 @@ export type ReportSearch = {
   from?: string | undefined
   to?: string | undefined
   foreign?: boolean | undefined
+  // The P&L for the whole company; account detail's account (Stage 5 brick 2).
+  all?: boolean | undefined
+  account?: string | undefined
 }
 export type OnReportSearch = (patch: Partial<ReportSearch>) => void
 
@@ -116,6 +120,8 @@ function HotelReport({
         from: search.from,
         to: search.to,
         foreignOnly: report === 'register' ? (search.foreign ?? false) : undefined,
+        companyWide: report === 'profit_and_loss' ? (search.all ?? false) : undefined,
+        accountId: report === 'account_detail' ? search.account : undefined,
       },
     }),
     placeholderData: keepPreviousData,
@@ -313,27 +319,9 @@ function Filters({
       </p>
     )
   }
-  // A ledger month (the trial balance): any day of it goes in the address as `date`.
+  // A ledger month: any day of it goes in the address as `date`.
   if (dating === 'month') {
-    return (
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1 text-sm font-medium text-text-2">
-          Month
-          <input
-            type="month"
-            className={DATE_INPUT}
-            value={(search.date ?? view?.from ?? '').slice(0, 7)}
-            max={latest?.slice(0, 7)}
-            onChange={(event) =>
-              event.target.value && onSearch({ date: `${event.target.value}-01` })
-            }
-          />
-        </label>
-        <p className="pb-2 text-sm text-text-3 lg:pb-1.5">
-          {view ? `${view.hotel.entityName}: every hotel of the company` : 'The hotel’s company'}
-        </p>
-      </div>
-    )
+    return <LedgerFilters report={report} view={view} search={search} onSearch={onSearch} />
   }
   if (dating === 'period' || dating === 'closed_period') {
     return (

@@ -7,6 +7,7 @@ import type { OnReportSearch, ReportSearch } from '@/components/reports/report-p
 import { ReportRoute } from '@/components/reports/report-route'
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const dateOf = (value: unknown) =>
   typeof value === 'string' && DATE.test(value) ? value : undefined
 
@@ -17,6 +18,9 @@ function readSearch(search: Record<string, unknown>): ReportSearch {
     from: dateOf(search.from),
     to: dateOf(search.to),
     foreign: search.foreign === true || search.foreign === 'true' ? true : undefined,
+    all: search.all === true || search.all === 'true' ? true : undefined,
+    account:
+      typeof search.account === 'string' && UUID.test(search.account) ? search.account : undefined,
   }
 }
 

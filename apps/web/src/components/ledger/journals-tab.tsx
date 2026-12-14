@@ -1,5 +1,5 @@
 // Ledger › Journals (design #15): the company's journals, waiting and drafts first, then posted,
-// newest first, with All sources / Manual / Opening / Reversal; the open journal's lines beside the
+// newest first, with All sources / Night audit / Manual / Opening / Reversal; the open journal's lines beside the
 // list (below it on a phone), with what can be done to it.
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import type { JournalRow, JournalSource, LedgerCompany, LedgerOverview } from '@vento/shared'
@@ -19,7 +19,13 @@ import { JournalDetailCard } from './journal-detail'
 import type { LedgerSearch, OnLedgerSearch } from './search'
 
 const PAGE_SIZE = 50
-const SOURCES: readonly (JournalSource | undefined)[] = [undefined, 'manual', 'opening', 'reversal']
+const SOURCES: readonly (JournalSource | undefined)[] = [
+  undefined,
+  'night_audit',
+  'manual',
+  'opening',
+  'reversal',
+]
 
 type Props = {
   company: LedgerCompany

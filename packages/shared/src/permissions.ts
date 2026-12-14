@@ -153,6 +153,9 @@ export const PERMISSIONS = {
   'journal.post': { label: 'Draft, submit and reverse manual journals' },
   // Reopening a locked month is the owner's alone, with a reason.
   'period.lock': { label: 'Lock a month' },
+  // Stage 5 brick 2 (plan ⚑ 4): the P&L in Reports, for the hotels within access; the company
+  // total only with access to every hotel of the company.
+  'pnl.view': { label: 'View the P&L of your hotels' },
   'fx.enter': { label: 'Enter FX rates' },
   'payroll.approve': { label: 'Approve payroll run' },
   'leakage.view': { label: "View owner's daily report and leakage alerts" },
@@ -261,6 +264,7 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
       'ledger.setup',
       'journal.post',
       'period.lock',
+      'pnl.view',
       'fx.enter',
       'payroll.approve',
       'leakage.view',
@@ -395,6 +399,8 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'power_log.view': yes,
     'power_log.target': yes,
     'fx.enter': yes,
+    // Stage 5 brick 2: their own hotels' P&L only (plan ⚑ 4).
+    'pnl.view': yes,
     'pos.setup': yes,
     'pos.order': yes,
     'pos.post_to_room': yes,
@@ -475,6 +481,8 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'ledger.setup': yes,
     'journal.post': yes,
     'period.lock': yes,
+    // Stage 5 brick 2.
+    'pnl.view': yes,
   },
   cashier: {
     'pos.order': yes,

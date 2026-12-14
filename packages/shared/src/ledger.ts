@@ -247,13 +247,15 @@ export const DEFAULT_CONTROL_ACCOUNTS = { city_ledger: '1220', deposits: '2210' 
 
 // --- Journals -------------------------------------------------------------------------------------
 
-export const JOURNAL_SOURCES = ['manual', 'opening', 'reversal'] as const
+// Stage 5 brick 2: `night_audit`, one per hotel per closed business date, posted by a job.
+export const JOURNAL_SOURCES = ['manual', 'opening', 'reversal', 'night_audit'] as const
 export type JournalSource = (typeof JOURNAL_SOURCES)[number]
 export const journalSourceSchema = z.enum(JOURNAL_SOURCES)
 export const JOURNAL_SOURCE_LABELS: Record<JournalSource, string> = {
   manual: 'Manual',
   opening: 'Opening balances',
   reversal: 'Reversal',
+  night_audit: 'Night audit',
 }
 
 // Rejected sends a journal back to draft (with the approver's comment); discarded is a draft's end.
@@ -406,3 +408,28 @@ export const lockedWords = (month: string) =>
   `${monthLabel(month)} is locked. Ask the owner to reopen it.`
 
 export const ledgerDateLabel = (date: string) => formatRateDate(date, true)
+
+// --- Night audit journals (Stage 5 brick 2) -------------------------------------------------------
+
+// "Kora Victoria Island · day close 25 Nov 2026": a night audit journal's memo.
+export const dayCloseMemo = (hotelName: string, businessDate: string) =>
+  `${hotelName} · day close ${ledgerDateLabel(businessDate)}`
+
+// The Ledger page's banner (spec: "Suspense banner"): "₦84,000.00 in suspense · map 2 charge
+// codes". Items are counted as charge codes when every one is; otherwise as items. With nothing
+// left to map, the balance waits for a manual journal.
+export function suspenseWords(balance: string, items: number, chargeCodesOnly: boolean): string {
+  const amount = naira(toAmount(dec(balance).abs()))
+  if (items === 0) return `${amount} in suspense · everything is mapped, move it with a journal`
+  const noun = chargeCodesOnly
+    ? items === 1
+      ? 'charge code'
+      : 'charge codes'
+    : items === 1
+      ? 'item'
+      : 'items'
+  return `${amount} in suspense · map ${items} ${noun}`
+}
+
+// "Nothing posted for November 2026 yet.": an empty P&L.
+export const nothingPostedWords = (month: string) => `Nothing posted for ${monthLabel(month)} yet.`

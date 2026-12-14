@@ -10,6 +10,9 @@ import {
   addDays,
   type FolioPage,
   type InvoiceRow,
+  type JournalDetail,
+  type JournalRow,
+  type LedgerOverview,
   type NightAuditState,
   newId,
   type ReservationDetail,
@@ -429,8 +432,45 @@ test.describe
       expect(close.figures.balanced).toBe(true)
     })
 
-    // Stage 5: the journal for Kora Hospitality Ltd, business date D, with the lines in hop 8.
-    test.fixme('8 · the D journal for Kora Hospitality Ltd balances with Mr Mensah’s lines', () => {})
+    // Stage 5 brick 2: the job posts D's journal for Kora Victoria Island to Kora Hospitality Ltd
+    // after the roll. Its lines are by charge code and method for the whole hotel, so Mr Mensah's
+    // room night and deposit sit inside them.
+    test('8 · the D journal for Kora Hospitality Ltd balances with Mr Mensah’s lines', async () => {
+      test.setTimeout(120_000)
+      const overview = await financeRpc<LedgerOverview>('ledger/overview', {})
+      const company = overview.companies.find((c) => c.name === 'Kora Hospitality Ltd')
+      expect(company).toBeTruthy()
+      const find = async () => {
+        const page = await financeRpc<{ items: JournalRow[] }>('ledger/journals', {
+          entityId: company?.id,
+          source: 'night_audit',
+          pageSize: 100,
+        })
+        return page.items.find(
+          (j) => j.date === D && j.memo.startsWith('Kora Victoria Island · day close'),
+        )
+      }
+      await expect.poll(async () => (await find())?.status, { timeout: 60_000 }).toBe('posted')
+      const row = await find()
+      const journal = await financeRpc<JournalDetail>('ledger/journal', { id: row?.id })
+      expect(journal).toMatchObject({
+        source: 'night_audit',
+        businessDate: D,
+        hotelName: 'Kora Victoria Island',
+        companyName: 'Kora Hospitality Ltd',
+      })
+      expect(journal.totals.balanced).toBe(true)
+      expect(journal.lines.every((l) => l.hotelName === 'Kora Victoria Island')).toBe(true)
+      const amount = (memo: string, side: 'debit' | 'credit') =>
+        Number(journal.lines.find((l) => l.memo === memo)?.[side] ?? 0)
+      // At least his ₦180,000.00 night and its tax lines, and his ₦30,000.00 cash deposit.
+      expect(amount('Guest ledger · Room night', 'debit')).toBeGreaterThanOrEqual(180_000)
+      expect(amount('Room night', 'credit')).toBeGreaterThanOrEqual(146_938.77)
+      expect(amount('Service charge · Room night', 'credit')).toBeGreaterThanOrEqual(14_693.88)
+      expect(amount('VAT · Room night', 'credit')).toBeGreaterThan(0)
+      expect(amount('Cash', 'debit')).toBeGreaterThanOrEqual(30_000)
+      expect(journal.can.reverse).toBe(false)
+    })
 
     test('9 · check-out settles ₦540,000.00 to Acme within the credit limit; invoice issued', async () => {
       const before = await financeRpc<AccountDetail>('corporate/get', { accountId: acmeId })

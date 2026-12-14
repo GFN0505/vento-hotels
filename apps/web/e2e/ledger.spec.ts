@@ -100,6 +100,47 @@ test.describe('desktop', () => {
   })
 })
 
+// Stage 5 brick 2 (spec: stage-5-ledger-posts.md, "Tests"): last night's day closes are posted by
+// night audit; Laundry is unmapped at Kora Hospitality Ltd, so Suspense shows; Tunde reads the P&L
+// of Kora Victoria Island only.
+test.describe('the ledger posts itself', () => {
+  test('Suspense, a night audit journal, and the P&L of last night’s month', async ({
+    page,
+    browser,
+    isMobile,
+  }, testInfo) => {
+    test.setTimeout(240_000)
+    const domain = seedDemoGroup(`ledger-posts-${testInfo.project.name}`, PASSWORD)
+    await signedIn(page, 'kunle', domain)
+    await page.goto('/finance')
+    await expect(page.getByRole('heading', { name: 'General ledger', level: 1 })).toBeVisible()
+    await expect(page.getByText(/in suspense · map 1 charge code$/)).toBeVisible()
+    await page.getByRole('button', { name: 'Map', exact: true }).click()
+    await expect(page.getByLabel(/^Account for Laundry/)).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Show every item' })).toBeVisible()
+
+    await page.goto('/finance?source=night_audit')
+    await page
+      .getByRole('button', { name: /^JE-KHL-/ })
+      .first()
+      .click()
+    await expect(page.getByText(/^Created by night audit · Kora /).first()).toBeVisible()
+    if (isMobile) {
+      const wide = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      )
+      expect(wide).toBe(false)
+    }
+
+    const tunde = await (await browser.newContext()).newPage()
+    await signedIn(tunde, 'tunde', domain)
+    await tunde.goto(`/reports/profit_and_loss?date=${lagosDay(-1)}`)
+    await expect(tunde.getByRole('heading', { name: /P&L/, level: 1 })).toBeVisible()
+    await expect(tunde.getByText('Kora Victoria Island only').first()).toBeVisible()
+    await expect(tunde.getByText('Rooms profit')).toBeVisible()
+  })
+})
+
 test.describe('phone', () => {
   test.skip(({ isMobile }) => !isMobile, 'Desktop has its own test above.')
 

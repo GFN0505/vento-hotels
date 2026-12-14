@@ -204,6 +204,10 @@ export function JournalDetailCard({ journalId, company, canPost, onEdit, onOpen 
 }
 
 function whoLine(journal: JournalDetail): string {
+  // Stage 5 brick 2: a closed day's journal is posted by the job, with no drafter or approver.
+  if (journal.source === 'night_audit') {
+    return ['Created by night audit', journal.hotelName].filter(Boolean).join(' · ')
+  }
   const parts = [`Drafted by ${journal.draftedByName}`]
   if (journal.status === 'pending_approval' && journal.approval?.approverName) {
     parts.push(`waiting for ${journal.approval.approverName}`)

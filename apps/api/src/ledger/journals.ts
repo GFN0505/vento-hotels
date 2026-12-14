@@ -144,12 +144,17 @@ export async function journalView(
     journal.status === 'posted' ? reversalOf(db, journal.id) : undefined,
   ])
   const totals = journalTotals(lines.map((l) => ({ debit: l.debit, credit: l.credit })))
+  const hotelName = journal.propertyId
+    ? (lines.find((l) => l.propertyId === journal.propertyId)?.hotelName ?? null)
+    : null
   const poster = can(access, 'journal.post') && !access.deviceId
   const editable = status === 'draft' && journal.source !== 'opening'
   return {
     id: journal.id,
     entityId: journal.entityId,
     companyName: company.name,
+    hotelName,
+    businessDate: journal.businessDate,
     number: journal.number,
     date: journal.date,
     source: journal.source,
@@ -204,6 +209,8 @@ export async function journalView(
         journal.status === 'posted' &&
         journal.source !== 'reversal' &&
         journal.source !== 'opening' &&
+        // Closed days never change: a night audit journal isn't reversed (Stage 5 brick 2).
+        journal.source !== 'night_audit' &&
         !reversedBy,
     },
   }
@@ -613,7 +620,7 @@ export async function backToDraft(
 
 // The next number of the company's month, under the counter's row lock (gapless: a rolled-back
 // posting gives its number back).
-async function nextNumber(tx: Tx, organizationId: string, entityId: string, month: string) {
+export async function nextNumber(tx: Tx, organizationId: string, entityId: string, month: string) {
   const result = await tx.execute<{ n: number }>(sql`
     insert into ledger_journal_counters (organization_id, entity_id, month, next_number)
     values (${organizationId}::uuid, ${entityId}::uuid, ${month}, 2)
@@ -749,7 +756,13 @@ export async function draftReversal(
   })
   if (replay) return { journal: replay, company }
   if (original.status !== 'posted') throw journalNotPosted()
-  if (original.source === 'opening' || original.source === 'reversal') throw journalNotPosted()
+  if (
+    original.source === 'opening' ||
+    original.source === 'reversal' ||
+    original.source === 'night_audit'
+  ) {
+    throw journalNotPosted()
+  }
   const existing = await reversalOf(db, original.id)
   if (existing) throw journalAlreadyReversed(existing.number)
   await requireJournalDate(db, company, input.date)

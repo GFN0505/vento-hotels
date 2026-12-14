@@ -429,6 +429,20 @@ export function describe(type: ExceptionType, row: EventRow): Out {
         title: join(str(a.monthLabel) && `${a.monthLabel} reopened`, str(a.companyName)),
         approvedBy: null,
       }
+    // Stage 5 brick 2: "Kora Victoria Island · 30 Nov 2026 · November 2026 is locked".
+    case 'ledger_post_blocked':
+      return {
+        ...base,
+        title: join(
+          str(a.hotelName),
+          str(a.dateLabel),
+          a.reason === 'no_numbering'
+            ? `${str(a.companyName)} has no invoice prefix to number journals`
+            : str(a.monthLabel) && `${a.monthLabel} is locked`,
+        ),
+        by: null,
+        approvedBy: null,
+      }
     default:
       return {
         ...base,

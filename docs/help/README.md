@@ -76,6 +76,7 @@ docs/help/
 | [Print a statement](finance/print-a-statement.md) | `owner-morning.md` step 6 | written |
 | [Run the night audit](front-desk/run-the-night-audit.md) | `night-audit.md` steps 2–14, `going-live.md` step 13 | written |
 | [Close a shift for someone else](finance/close-a-shift-for-someone-else.md) | `night-audit.md` step 7 | written |
+| [Night audit journals, Suspense and the P&L](finance/night-audit-journals-and-suspense.md) | `night-audit.md` step 14, `00-golden-thread.md` hop 8 | written |
 | [Open a report, print it or take it to Excel](reports/open-a-report.md) | `night-audit.md` step 12, `owner-morning.md` step 1b | written |
 | [Export the guest register](reports/export-the-guest-register.md) | `front-desk-morning.md` step 11d | written |
 | [Read the owner's daily report](reports/read-the-owners-daily-report.md) | `owner-morning.md` steps 1–4 | written |

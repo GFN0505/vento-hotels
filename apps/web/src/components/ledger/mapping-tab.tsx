@@ -23,9 +23,17 @@ import { useOnline } from '@/offline/connection'
 
 const NOT_MAPPED = 'Not mapped · posts to Suspense'
 
-type Props = { company: LedgerCompany; canSetup: boolean }
+type Props = {
+  company: LedgerCompany
+  canSetup: boolean
+  // The Suspense banner's Map: only the items with no active account.
+  unmappedOnly: boolean
+  onShowAll: () => void
+}
 
-export function MappingTab({ company, canSetup }: Props) {
+const isUnmapped = (row: MappingRow) => !row.account || row.account.archived
+
+export function MappingTab({ company, canSetup, unmappedOnly, onShowAll }: Props) {
   const online = useOnline()
   const client = useQueryClient()
   const list = useQuery(orpc.ledger.mappings.queryOptions({ input: { entityId: company.id } }))
@@ -55,14 +63,25 @@ export function MappingTab({ company, canSetup }: Props) {
       </Card>
     )
   }
-  const items = list.data.items
+  const items = unmappedOnly ? list.data.items.filter(isUnmapped) : list.data.items
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-sm text-text-2">
-        {list.data.unmapped === 0
-          ? 'Every item posts to an account.'
-          : `${list.data.unmapped} ${list.data.unmapped === 1 ? 'item is' : 'items are'} not mapped and would post to Suspense.`}
-      </p>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <p className="text-sm text-text-2">
+          {list.data.unmapped === 0
+            ? 'Every item posts to an account.'
+            : `${list.data.unmapped} ${list.data.unmapped === 1 ? 'item is' : 'items are'} not mapped and would post to Suspense.`}
+        </p>
+        {unmappedOnly ? (
+          <button
+            type="button"
+            onClick={onShowAll}
+            className="inline-flex min-h-11 items-center text-sm font-medium text-pri-ink hover:underline lg:min-h-0"
+          >
+            Show every item
+          </button>
+        ) : null}
+      </div>
       {MAPPING_KINDS.map((kind) => {
         const rows = items.filter((r) => r.kind === kind)
         if (rows.length === 0) return null

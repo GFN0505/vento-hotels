@@ -8,6 +8,7 @@ const view = {
   hotel: {
     id: '0190a0a0-0000-7000-8000-000000000001',
     name: 'Kora Victoria Island',
+    entityId: '0190a0a0-0000-7000-8000-000000000002',
     entityName: 'Kora Hospitality Ltd',
     businessDate: '2026-12-01',
     timeZone: 'Africa/Lagos',
@@ -17,6 +18,9 @@ const view = {
   to: '2026-11-30',
   latest: '2026-12-01',
   foreignOnly: false,
+  companyWide: false,
+  canCompanyWide: false,
+  account: null,
   figures: [{ label: 'Received', value: '1500.00', kind: 'money', context: null, tone: null }],
   tables: [
     {

@@ -3,6 +3,8 @@
 // generic view. Reads only: nothing here writes, except the register's export (register.ts).
 import { type ReportInput, type ReportView, reportInputSchema } from '@vento/shared'
 import type { Database } from '../db/client.ts'
+import { accountDetail } from '../ledger/account-detail.ts'
+import { profitAndLoss } from '../ledger/pnl.ts'
 import { trialBalance } from '../ledger/trial-balance.ts'
 import type { Access } from '../tenancy/access.ts'
 import { flash, revenue, taxSummary } from './closes.ts'
@@ -45,6 +47,16 @@ export async function getReport(db: Db, access: Access, raw: ReportInput): Promi
         return ageing(db, access, hotel)
       case 'trial_balance':
         return trialBalance(db, access, hotel, (dates.from as string).slice(0, 7))
+      case 'profit_and_loss':
+        return profitAndLoss(
+          db,
+          access,
+          hotel,
+          (dates.from as string).slice(0, 7),
+          input.companyWide ?? false,
+        )
+      case 'account_detail':
+        return accountDetail(db, access, hotel, (dates.from as string).slice(0, 7), input.accountId)
     }
   })()
   return viewOf(input.report, hotel, dates, body, { foreignOnly })

@@ -17,6 +17,7 @@ import {
   Ban,
   BedDouble,
   BookUser,
+  ChartColumn,
   Coins,
   type LucideIcon,
   Percent,
@@ -26,6 +27,7 @@ import {
   Receipt,
   Rows3,
   Scale,
+  ScrollText,
   Sunrise,
   Wallet,
 } from 'lucide-react'
@@ -48,6 +50,8 @@ export const REPORT_ICONS: Record<ReportKey, LucideIcon> = {
   no_shows: Ban,
   discounts: Percent,
   trial_balance: Rows3,
+  profit_and_loss: ChartColumn,
+  account_detail: ScrollText,
 }
 
 const GROUP_TONES: Record<ReportGroup, string> = {
