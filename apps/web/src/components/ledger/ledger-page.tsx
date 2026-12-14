@@ -31,11 +31,29 @@ const JournalSheet = lazy(() =>
   import('./journal-sheet').then((m) => ({ default: m.JournalSheet })),
 )
 
-const TABS: readonly { tab: LedgerTab; label: string }[] = [
-  { tab: 'journals', label: 'Journals' },
-  { tab: 'accounts', label: 'Chart of accounts' },
-  { tab: 'mapping', label: 'Mapping' },
-  { tab: 'months', label: 'Months' },
+// Each tab's one plain line, for the owner as much as for finance.
+const TABS: readonly { tab: LedgerTab; label: string; about: string }[] = [
+  {
+    tab: 'journals',
+    label: 'Journals',
+    about: "The company's books. Each hotel's day is written here automatically after night audit.",
+  },
+  {
+    tab: 'accounts',
+    label: 'Chart of accounts',
+    about: 'The list of headings money is recorded under, like Cash, Room revenue or VAT owed.',
+  },
+  {
+    tab: 'mapping',
+    label: 'Mapping',
+    about:
+      'Tells Vento which heading each charge, tax and payment goes to. Anything not mapped waits in Suspense.',
+  },
+  {
+    tab: 'months',
+    label: 'Months',
+    about: "Lock a month once it's checked so nothing changes it.",
+  },
 ]
 
 type Props = { search: LedgerSearch; onSearch: OnLedgerSearch }
@@ -180,6 +198,7 @@ export function LedgerPage({ search, onSearch }: Props) {
           )
         })}
       </nav>
+      <p className="-mt-2 text-sm text-text-2">{TABS.find((each) => each.tab === tab)?.about}</p>
       {!online ? (
         <p className="flex items-center gap-2 rounded-lg bg-am-bg px-4 py-3 text-am">
           <WifiOff className="size-4 flex-none" aria-hidden="true" />

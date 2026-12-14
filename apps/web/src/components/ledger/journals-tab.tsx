@@ -1,5 +1,5 @@
 // Ledger › Journals (design #15): the company's journals, waiting and drafts first, then posted,
-// newest first, with All sources / Night audit / Manual / Opening / Reversal; the open journal's lines beside the
+// newest first, with All sources / Night audit / Manual / Opening balances / Reversal; the open journal's lines beside the
 // list (below it on a phone), with what can be done to it.
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import type { JournalRow, JournalSource, LedgerCompany, LedgerOverview } from '@vento/shared'
@@ -84,7 +84,7 @@ export function JournalsTab({ company, can, search, onSearch }: Props) {
             <EmptyState icon={NotebookPen} className="m-4 border-dashed shadow-none">
               {search.source
                 ? `No ${JOURNAL_SOURCE_LABELS[search.source].toLowerCase()} journals.`
-                : 'No journals yet. Post an accrual or depreciation as a manual journal.'}
+                : "No journals yet. Each hotel's day appears here after its next night audit."}
             </EmptyState>
           ) : (
             <ScrollRegion label="Journals" className="md:overflow-x-auto">

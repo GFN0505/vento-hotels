@@ -5,6 +5,7 @@ import {
   dec,
   formatMoney,
   formatRateDate,
+  monthLabel,
   type ReportCellKind,
   type ReportColumn,
   type ReportView,
@@ -45,6 +46,28 @@ export function coverLabel(view: Pick<ReportView, 'date' | 'from' | 'to'>): stri
     return `${formatRateDate(view.from, view.from.slice(0, 4) !== view.to.slice(0, 4))}–${formatRateDate(view.to)}`
   }
   return 'As of now'
+}
+
+// --- P&L in one sentence -----------------------------------------------------------------------
+
+// The P&L's opening line for an owner who isn't an accountant, built only from the Totals table the
+// report already returns: "Kora Victoria Island made a ₦1,250,000.00 profit in November 2026
+// (₦9,800,000.00 profit year to date)." A negative figure is a loss.
+export function pnlSummary(view: ReportView): string | null {
+  if (view.report !== 'profit_and_loss' || view.empty || !view.from) return null
+  const totals = view.tables.find((t) => t.title === 'Totals')
+  const net = totals?.rows.find((r) => r.cells.account === 'Net profit')?.cells
+  if (!net?.month || !net.ytd) return null
+  const who = view.companyWide ? view.hotel.entityName : view.hotel.name
+  const month = dec(net.month)
+  const made = month.isZero()
+    ? 'broke even'
+    : `made a ${naira(month.abs().toFixed(2))} ${month.isNegative() ? 'loss' : 'profit'}`
+  const ytd = dec(net.ytd)
+  const year = ytd.isZero()
+    ? 'broke even'
+    : `${naira(ytd.abs().toFixed(2))} ${ytd.isNegative() ? 'loss' : 'profit'}`
+  return `${who} ${made} in ${monthLabel(view.from.slice(0, 7))} (${year} year to date).`
 }
 
 // --- Excel (CSV) -------------------------------------------------------------------------------

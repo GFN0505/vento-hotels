@@ -1,6 +1,6 @@
 import type { ReportView } from '@vento/shared'
 import { describe, expect, it } from 'vitest'
-import { cellText, coverLabel, reportCsv, reportFileName } from './format'
+import { cellText, coverLabel, pnlSummary, reportCsv, reportFileName } from './format'
 
 const view = {
   report: 'revenue',
@@ -93,5 +93,41 @@ describe('the Excel file', () => {
     expect(reportFileName(view, 'csv')).toBe(
       'revenue-by-department-and-payment-method-kora-victoria-island-2026-11-30.csv',
     )
+  })
+})
+
+describe('P&L summary', () => {
+  const pnl = (month: string, ytd: string, companyWide = false): ReportView => ({
+    ...view,
+    report: 'profit_and_loss',
+    title: 'P&L',
+    from: '2026-11-01',
+    companyWide,
+    tables: [
+      {
+        title: 'Totals',
+        columns: [
+          { key: 'account', label: 'Account', kind: 'text' },
+          { key: 'month', label: 'Month', kind: 'signed' },
+          { key: 'ytd', label: 'Year to date', kind: 'signed' },
+        ],
+        rows: [{ cells: { account: 'Net profit', month, ytd }, tone: null, reservationId: null }],
+        total: null,
+        empty: 'Nothing posted',
+      },
+    ],
+  })
+  it('says the hotel made a profit, with the year to date', () => {
+    expect(pnlSummary(pnl('1250000.00', '9800000.00'))).toBe(
+      'Kora Victoria Island made a ₦1,250,000.00 profit in November 2026 (₦9,800,000.00 profit year to date).',
+    )
+  })
+  it('says loss when the net is negative, and names the company when it covers every hotel', () => {
+    expect(pnlSummary(pnl('-40000.00', '0.00', true))).toBe(
+      'Kora Hospitality Ltd made a ₦40,000.00 loss in November 2026 (broke even year to date).',
+    )
+  })
+  it('says nothing for other reports', () => {
+    expect(pnlSummary(view)).toBeNull()
   })
 })

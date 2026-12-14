@@ -23,6 +23,7 @@ import { api, orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { problemMessage } from '@/lib/errors'
 import { useOnline } from '@/offline/connection'
+import { DebitCreditHint } from './debit-credit-hint'
 import { longDate, naira, STATUS_TONES, statusLabel } from './format'
 
 type Props = {
@@ -138,6 +139,7 @@ export function JournalDetailCard({ journalId, company, canPost, onEdit, onOpen 
           </tfoot>
         </table>
       </div>
+      <DebitCreditHint className="px-4 py-3" />
       <Links journal={journal} onOpen={onOpen} />
       {canPost && (journal.can.edit || journal.can.reverse) ? (
         <div className="flex flex-wrap gap-2 border-t border-border px-4 py-3">

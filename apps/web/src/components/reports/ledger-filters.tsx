@@ -2,9 +2,21 @@
 // report"): a month; for the P&L, this hotel or the whole company (finance and the owner only); for
 // account detail, which account of the hotel's company.
 import { useQuery } from '@tanstack/react-query'
-import type { ReportKey, ReportView } from '@vento/shared'
+import { REPORTS, type ReportKey, type ReportView } from '@vento/shared'
+import { DebitCreditHint } from '@/components/ledger/debit-credit-hint'
 import { orpc } from '@/lib/api'
 import type { OnReportSearch, ReportSearch } from './report-page'
+
+// What the report is for, in one plain line (the catalogue's), and what Debit and Credit mean where
+// the report has those columns.
+export function LedgerAbout({ report }: { report: ReportKey }) {
+  return (
+    <div className="-mt-2 flex flex-col gap-1">
+      <p className="text-text-2">{REPORTS[report].about}.</p>
+      {report === 'profit_and_loss' ? null : <DebitCreditHint />}
+    </div>
+  )
+}
 
 const FIELD =
   'h-11 rounded-sm border border-border-strong bg-surface px-2.5 text-sm text-text lg:h-8 num'

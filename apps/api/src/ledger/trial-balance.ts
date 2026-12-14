@@ -105,10 +105,10 @@ export async function trialBalance(
     .sort((a, b) => a.number.localeCompare(b.number))
   const columns = [
     col('account', 'Account'),
-    col('opening', 'Opening', 'signed'),
+    col('opening', 'Opening balance', 'signed'),
     col('debits', 'Debits', 'money'),
     col('credits', 'Credits', 'money'),
-    col('closing', 'Closing', 'signed'),
+    col('closing', 'Closing balance', 'signed'),
   ]
   const sum = (
     list: typeof shown,

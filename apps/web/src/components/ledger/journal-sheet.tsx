@@ -22,6 +22,7 @@ import { api, orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { problemMessage } from '@/lib/errors'
 import { useOnline } from '@/offline/connection'
+import { DebitCreditHint } from './debit-credit-hint'
 import { footerWords, naira } from './format'
 
 type Line = {
@@ -217,6 +218,7 @@ function JournalForm({
         </div>
         <fieldset className="flex flex-col gap-3">
           <legend className="mb-2 text-sm font-semibold text-text-2">Lines</legend>
+          <DebitCreditHint />
           {lines.map((line, index) => (
             <div
               key={line.key}
