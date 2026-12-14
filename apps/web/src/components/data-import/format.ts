@@ -7,6 +7,7 @@ import {
   Landmark,
   type LucideIcon,
   ReceiptText,
+  Truck,
   UsersRound,
 } from 'lucide-react'
 
@@ -17,6 +18,7 @@ export const KIND_ICONS: Record<DataImportKind, LucideIcon> = {
   reservations: CalendarRange,
   opening_balances: ReceiptText,
   ledger_opening_balances: Landmark,
+  suppliers: Truck,
 }
 
 export function saveFile(file: { fileName: string; contentType: string; base64: string }) {

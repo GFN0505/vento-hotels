@@ -7,6 +7,7 @@ import { Link } from '@tanstack/react-router'
 import { Landmark, Plus, Rows3, WifiOff } from 'lucide-react'
 import { lazy, Suspense, useEffect } from 'react'
 import { typing } from '@/components/corporate/permissions'
+import { FinanceTabs } from '@/components/payables/finance-tabs'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
 import { NoAccess } from '@/components/team/no-access'
@@ -116,6 +117,7 @@ export function LedgerPage({ search, onSearch }: Props) {
 
   return (
     <div className="flex flex-col gap-5">
+      <FinanceTabs />
       <PageHeader
         scope="group-wide"
         title="General ledger"

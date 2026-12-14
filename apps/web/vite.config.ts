@@ -67,6 +67,15 @@ export default defineConfig({
         manualChunks: (id) => {
           if (/node_modules\/.*(better-auth|@better-fetch|nanostores)/.test(id)) return 'auth'
           if (/node_modules\/.*\/(react|react-dom|scheduler)\//.test(id)) return 'react'
+          // The back office's API contracts (ledger, bills, city ledger, matching, finance
+          // settings) in their own file: it still loads with the first page, but @vento/shared no
+          // longer outgrows the largest-file budget as Stage 5 adds modules.
+          if (
+            /packages\/shared\/src\/contracts\/(ledger|payables|corporate|matching|finance|paystack)\.ts$/.test(
+              id,
+            )
+          )
+            return 'contracts-money'
           // The offline code runs before the first render; kept in one small file so the bundler
           // doesn't fold it into a route and make the first page load that whole route.
           if (/\/src\/offline\/(connection|saved-data|store|unreachable)\.ts$/.test(id))

@@ -374,11 +374,19 @@ export const MODULES: readonly NavGroup[] = [
         label: 'Finance',
         icon: Landmark,
         feature: 'finance',
-        roles: ['general_manager', 'finance'],
-        // Stage 5 brick 1: the ledger, for whoever may read it.
-        needs: ['ledger.view'],
+        roles: ['general_manager', 'finance', 'storekeeper'],
+        // Stage 5 brick 1: the ledger, for whoever may read it; brick 6: bills, suppliers and
+        // petty cash for whoever enters, approves or pays them.
+        needs: [
+          'ledger.view',
+          'supplier.manage',
+          'bill.enter',
+          'bill.approve',
+          'bill.pay',
+          'petty_cash.spend',
+        ],
         stage: 5,
-        about: 'City ledger, the books per company, reconciliation and taxes.',
+        about: 'The books per company, supplier bills, petty cash, reconciliation and taxes.',
       },
       {
         to: '/hr',
