@@ -30,6 +30,7 @@ import {
 } from '../db/schema/tenancy.ts'
 import { makeOfflineKey } from '../devices/offline-key.ts'
 import type { StorageProvider } from '../providers/storage.ts'
+import { seedAllocationCreditNotes } from './allocation-credit-notes.ts'
 import { seedApprovals } from './approvals.ts'
 import { seedBookingAssistant } from './booking-assistant.ts'
 import { seedBookingSite, writeSitePhotos } from './booking-site.ts'
@@ -802,6 +803,18 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       adaezeMemberId: owner.memberId,
     })
 
+    // Allocation and credit notes: Halden short-paid by WHT (Awaited), Tunde's credit note on
+    // KHL-000118 waiting for Kunle, Skyline billed through its own account (stage-5-allocation-
+    // credit-notes.md).
+    const onAllocation = await seedAllocationCreditNotes(tx, {
+      organizationId,
+      businessDate,
+      ph: hotelIds.ph,
+      haldenId: corporate.haldenId,
+      kunle: await groupAccess('kunle'),
+      tunde: await accessFor(tx, booking, who('tunde')),
+    })
+
     return {
       status: 'seeded' as const,
       organizationId,
@@ -841,6 +854,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onProfiles,
         ...onAgents,
         ...onLedger,
+        ...onAllocation,
       ],
       businessDate,
       files,

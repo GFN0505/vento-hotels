@@ -2,14 +2,15 @@
 // the account page's receivable lines (spec: "Receive to city ledger", owner's answer to question 4:
 // from a bank line only). A receipt is per company: the company is the line's bank account's, and
 // the receiver must work at every active hotel that company owns. Never automatic: the matching run
-// never receives a line, because a receipt changes what a company owes. Lock order: the account row
-// FOR UPDATE (2e), then the line FOR UPDATE, then the receipt (undo and reverse).
+// never receives a line, because a receipt changes what a company owes. Lock order: the receipt's
+// hotel FOR SHARE (2), the account row (2e), then the line FOR UPDATE, then the receipt (undo and
+// reverse). Since Stage 5 brick 3 a receipt is allocated when received (allocate.ts): to the
+// invoices the Allocate panel names, else oldest first; Undo and Reverse release its allocations
+// and WHT with it.
 import {
   type AccountSuggestion,
-  applyPayment,
   dec,
   formatAccountNumber,
-  formatRateDate,
   MATCH_UNDO_SECONDS,
   namesSender,
   newId,
@@ -37,9 +38,20 @@ import {
 } from '../folios/context.ts'
 import { noPermission } from '../folios/errors.ts'
 import { idIn, loadLines, type PoolLine, shortAccount } from '../matching/pool.ts'
+import { holdBookingHotel } from '../reservations/context.ts'
 import { type Access, can, requireFeature } from '../tenancy/access.ts'
 import { hotelArchived, hotelNotFound } from '../tenancy/errors.ts'
-import { type LedgerInvoiceRow, loadLedgers, orderOf } from './balances.ts'
+import {
+  appliedNow,
+  auditAllocation,
+  companyLedger,
+  oldestFirst,
+  openInvoicesFor,
+  receiptSource,
+  releaseReceiptRows,
+  writeAllocation,
+} from './allocate.ts'
+import { invoiceLabel, receiptAllocation } from './balances.ts'
 import {
   accountArchived,
   accountNotFound,
@@ -136,13 +148,7 @@ async function lineOf(db: Reader, access: Access, lineId: string) {
 
 // --- Labels --------------------------------------------------------------------------------------
 
-// "KHL-000118", "Opening balance 12 Oct 2026".
-export const invoiceLabel = (
-  invoice: Pick<LedgerInvoiceRow, 'kind' | 'numberText' | 'issueDate'>,
-) =>
-  invoice.kind === 'opening'
-    ? `Opening balance ${formatRateDate(invoice.issueDate)}`
-    : invoice.numberText
+export { invoiceLabel } from './balances.ts'
 
 // --- Suggestions ---------------------------------------------------------------------------------
 
@@ -277,7 +283,7 @@ export async function receiveHintsFor(
 
 // --- Preview -------------------------------------------------------------------------------------
 
-async function accountRow(db: Reader, organizationId: string, accountId: string) {
+export async function accountRow(db: Reader, organizationId: string, accountId: string) {
   const [row] = await db
     .select()
     .from(corporateAccounts)
@@ -291,19 +297,6 @@ async function accountRow(db: Reader, organizationId: string, accountId: string)
   return row
 }
 
-async function ledgerOf(db: Reader, organizationId: string, accountId: string, entityId: string) {
-  const ledgers = await loadLedgers(db, organizationId, [accountId], { entityIds: [entityId] })
-  const ledger = ledgers.get(accountId)?.get(entityId)
-  const invoices = (ledger?.invoices ?? []).filter((i) => i.status === 'issued')
-  const open = ledger?.allocation.open ?? new Map<string, string>()
-  return {
-    balance: ledger?.allocation.balance ?? '0.00',
-    invoices,
-    open,
-    byReceipt: ledger?.allocation.byReceipt ?? new Map(),
-  }
-}
-
 export async function previewReceipt(
   db: Reader,
   access: Access,
@@ -315,18 +308,8 @@ export async function previewReceipt(
   requireCompanyAccess(access, company)
   if (line.currency !== 'NGN') throw lineNotNaira()
   const account = await accountRow(db, access.organizationId, input.accountId)
-  const ledger = await ledgerOf(db, access.organizationId, account.id, entityId)
-  const byId = new Map(ledger.invoices.map((i) => [i.id, i]))
-  const applied = applyPayment(
-    ledger.invoices.map((i) => ({
-      id: i.id,
-      issueDate: i.issueDate,
-      order: orderOf(i),
-      amount: i.amount,
-      open: ledger.open.get(i.id) ?? '0.00',
-    })),
-    line.amount,
-  )
+  const ledger = await companyLedger(db, access.organizationId, account.id, entityId)
+  const balance = ledger.allocation.balance
   return {
     line: {
       id: line.id,
@@ -338,17 +321,9 @@ export async function previewReceipt(
     },
     entityName: company.name,
     accountName: account.name,
-    owes: toAmount(ledger.balance),
-    after: toAmount(dec(ledger.balance).minus(line.amount)),
-    applied: applied.applied.map((a) => {
-      const invoice = byId.get(a.invoiceId)
-      return {
-        label: invoice ? invoiceLabel(invoice) : '',
-        amount: a.amount,
-        open: a.open,
-      }
-    }),
-    credit: applied.credit,
+    owes: toAmount(balance),
+    after: toAmount(dec(balance).minus(line.amount)),
+    invoices: await openInvoicesFor(db, ledger, { ref: null, amount: line.amount }),
   }
 }
 
@@ -375,22 +350,20 @@ async function appliedOf(
   organizationId: string,
   receipt: { id: string; accountId: string; entityId: string },
 ) {
-  const ledger = await ledgerOf(db, organizationId, receipt.accountId, receipt.entityId)
+  const ledger = await companyLedger(db, organizationId, receipt.accountId, receipt.entityId)
   const byId = new Map(ledger.invoices.map((i) => [i.id, i]))
-  const applied = (ledger.byReceipt.get(receipt.id) ?? []) as {
-    invoiceId: string
-    amount: string
-  }[]
+  const mine = receiptAllocation(ledger, receipt.id)
   return {
-    balance: ledger.balance,
-    applied: applied.map((a) => {
+    balance: ledger.allocation.balance,
+    applied: mine.applied.map((a) => {
       const invoice = byId.get(a.invoiceId)
       return { label: invoice ? invoiceLabel(invoice) : '', amount: a.amount }
     }),
+    unallocated: mine.unallocated,
   }
 }
 
-async function lockAccount(tx: Tx, organizationId: string, accountId: string) {
+export async function lockAccount(tx: Tx, organizationId: string, accountId: string) {
   const [row] = await tx
     .select()
     .from(corporateAccounts)
@@ -446,7 +419,8 @@ export async function receive(
     access,
     { key: input.idempotencyKey, kind: 'city_ledger_receive', hash: hashOf(input) },
     async (tx) => {
-      // Step 2e, then the line.
+      // Step 2 (WHT posts on this hotel's business date), 2e, then the line.
+      const held = await holdBookingHotel(tx, access, hotel.id)
       const locked = await lockAccount(tx, access.organizationId, account.id)
       if (locked.archivedAt) throw accountArchived(locked.name)
       const state = await lockLine(tx, line.id)
@@ -454,26 +428,44 @@ export async function receive(
       if (state.status !== 'unmatched') throw lineNotUnmatched(await holderOf(tx, line.id))
       if (line.currency !== 'NGN') throw lineNotNaira()
       const id = newId()
-      await tx.insert(cityLedgerReceipts).values({
-        id,
-        organizationId: access.organizationId,
-        entityId,
-        accountId: account.id,
-        statementLineId: line.id,
-        bankAccountId: line.bankAccountId as string,
-        amount: line.amount,
-        receivedOn: line.date,
-        propertyId: hotel.id,
-        businessDate: hotel.businessDate,
-        byMemberId: access.memberId,
-        byName: access.userName,
-        deviceId: access.deviceId,
-        idempotencyKey: input.idempotencyKey,
-      })
+      const [receipt] = await tx
+        .insert(cityLedgerReceipts)
+        .values({
+          id,
+          organizationId: access.organizationId,
+          entityId,
+          accountId: account.id,
+          statementLineId: line.id,
+          bankAccountId: line.bankAccountId as string,
+          amount: line.amount,
+          receivedOn: line.date,
+          propertyId: hotel.id,
+          businessDate: hotel.businessDate,
+          byMemberId: access.memberId,
+          byName: access.userName,
+          deviceId: access.deviceId,
+          idempotencyKey: input.idempotencyKey,
+        })
+        .returning()
+      if (!receipt) throw new Error('receipt not written')
       await tx
         .update(statementLines)
         .set({ status: 'matched' })
         .where(eq(statementLines.id, line.id))
+      // Under the account's lock: the panel's rows, else oldest first.
+      const ledger = await companyLedger(tx, access.organizationId, account.id, entityId)
+      const rows =
+        input.allocations ??
+        oldestFirst(await openInvoicesFor(tx, ledger, { ref: null, amount: line.amount }))
+      const change = await writeAllocation(tx, access, {
+        source: receiptSource(receipt),
+        ledger,
+        rows,
+        businessDate: held.businessDate,
+        atReceive: true,
+        reason: null,
+        now: new Date(),
+      })
       const after = await appliedOf(tx, access.organizationId, {
         id,
         accountId: account.id,
@@ -497,8 +489,18 @@ export async function receive(
           entityName: company.name,
           amount: line.amount,
           appliedTo: after.applied,
+          unallocated: after.unallocated,
           balanceAfter: after.balance,
         },
+      })
+      await auditAllocation(tx, access, {
+        source: receiptSource(receipt),
+        account,
+        entityName: company.name,
+        businessDate: held.businessDate,
+        reason: null,
+        before: null,
+        change,
       })
       return { propertyId: hotel.id, result: { receiptId: id } }
     },
@@ -506,7 +508,7 @@ export async function receive(
   return receiptView(db, access, result.receiptId)
 }
 
-async function receiptRow(db: Reader, access: Access, receiptId: string) {
+export async function receiptRow(db: Reader, access: Access, receiptId: string) {
   const [row] = await db
     .select()
     .from(cityLedgerReceipts)
@@ -535,6 +537,7 @@ async function receiptView(db: Reader, access: Access, receiptId: string): Promi
     amount: row.amount,
     balanceAfter: toAmount(after.balance),
     applied: after.applied,
+    unallocated: after.unallocated,
     undoSeconds:
       row.reversedAt === null && row.byMemberId === access.memberId
         ? Math.max(0, Math.ceil(MATCH_UNDO_SECONDS - age))
@@ -567,6 +570,7 @@ async function release(
       hash: hashOf({ ...input, ...(how.kind === 'reverse' ? { reason: how.reason } : {}) }),
     },
     async (tx) => {
+      if (hotel) await holdBookingHotel(tx, access, hotel.id)
       const account = await lockAccount(tx, access.organizationId, found.accountId)
       await lockLine(tx, found.statementLineId)
       const [receipt] = await tx
@@ -589,6 +593,19 @@ async function release(
         if (age > MATCH_UNDO_SECONDS + UNDO_GRACE_SECONDS) throw receiptUndoExpired()
       }
       const reason = how.kind === 'reverse' ? how.reason.trim() : null
+      const before = appliedNow(
+        await companyLedger(tx, access.organizationId, receipt.accountId, receipt.entityId),
+        { kind: 'receipt', id: receipt.id },
+      )
+      // Its allocations and WHT go with it (WHT reverses in the ledger on this business date).
+      await releaseReceiptRows(
+        tx,
+        access,
+        receipt.id,
+        businessDate,
+        reason ?? 'Receipt undone',
+        now,
+      )
       await tx
         .update(cityLedgerReceipts)
         .set({
@@ -622,6 +639,7 @@ async function release(
         entityName: company.name,
         amount: receipt.amount,
         receivedBy: receipt.byName,
+        released: before,
       }
       await recordAudit(tx, access, {
         action: how.kind === 'undo' ? 'city_ledger.receipt_undone' : 'city_ledger.receipt_reversed',

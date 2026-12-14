@@ -158,6 +158,10 @@ function AboutCard({ agent }: { agent: AgentDetail }) {
         <dd className="num">{commission ? `${commission} (for your records)` : 'Not set'}</dd>
         <dt className="text-text-3">Email</dt>
         <dd className="break-all">{agent.email ?? '—'}</dd>
+        <dt className="text-text-3">Bills to</dt>
+        <dd>
+          {agent.billsTo ? `${agent.billsTo.name} · ${agent.billsTo.number}` : 'The guest pays'}
+        </dd>
         {agent.notes ? (
           <>
             <dt className="text-text-3">Notes</dt>

@@ -117,8 +117,9 @@ Each hop lists the module, who acts, the screens, the record created or changed,
 - **Module:** 7 Finance.
 - **Who:** Kunle Ade (finance, group); Mrs Okafor and Tunde chase the October invoice ([owner's morning](owner-morning.md), step 6).
 - **Screens:** 10 corporate account (Acme: invoices, payments received, ageing, statement), 21 A4 statement, 34 payment matching queue; Stage 5: 45 receivables and 15 city ledger ageing with Allocate.
-- **Record:** KHL-000120 ages in 0–30 days on Acme's account page. On 15 Dec Acme transfers **₦2,260,000.00** to Kora Hospitality Ltd's Zenith ••••4471 with a remittance advice naming two invoices: what's left of the 12 Oct opening balance (₦1,720,000.00 after the ₦2,000,000.00 of 23 Nov) and Mr Mensah's KHL-000120 (₦540,000.00). The transfer arrives on the next bank statement Kunle imports (Cash › Matching, Bank lines), with "Suggested: City ledger · Acme Energy Ltd · invoice number". He presses **Receive to city ledger**, confirms Acme Energy Ltd · CL-0001, sees "after this" and the invoices it covers, and **Receive ₦2,260,000.00**. Acme's balance drops by ₦2,260,000.00. Ledger (Stage 5): bank (Kora Hospitality Ltd) Dr ₦2,260,000.00, city ledger (Acme) Cr ₦2,260,000.00.
-- **Stage 1 (brick 12):** the receipt is applied **oldest first** at read time, not to the invoices the remittance names: it covers the oldest open amounts (the 12 Oct balance, then the 2 Nov one), so KHL-000120 still shows Open while the balance is the same either way. The statement says "Payments are applied to the oldest invoice first." Allocation to named invoices (from the remittance advice), WHT short-payments and credit notes are Stage 5.
+- **Record:** KHL-000120 ages in 0–30 days on Acme's account page. On 15 Dec Acme transfers **₦2,260,000.00** to Kora Hospitality Ltd's Zenith ••••4471 with a remittance advice naming two invoices: what's left of the 12 Oct opening balance (₦1,720,000.00 after the ₦2,000,000.00 of 23 Nov) and Mr Mensah's KHL-000120 (₦540,000.00). The transfer arrives on the next bank statement Kunle imports (Cash › Matching, Bank lines), with "Suggested: City ledger · Acme Energy Ltd · invoice number". He presses **Receive to city ledger**, confirms Acme Energy Ltd · CL-0001 and sees "after this". **Allocate** lists Acme's open invoices oldest first with an amount on each, prefilled oldest first (the 12 Oct balance, then the 2 Nov one); following the remittance he types ₦1,720,000.00 on the 12 Oct opening balance and ₦540,000.00 on KHL-000120 and clears the 2 Nov one: "Allocated ₦2,260,000.00 · Unallocated ₦0.00". **Receive ₦2,260,000.00**: both named invoices read Paid, stored as allocations (`city_ledger.allocated`). Acme's balance drops by ₦2,260,000.00. Ledger (Stage 5): bank (Kora Hospitality Ltd) Dr ₦2,260,000.00, city ledger (Acme) Cr ₦2,260,000.00.
+- **Built (Stage 5 brick 3):** allocation to the invoices the remittance names, stored; a mistake is **Change allocation** on the receipt (with a reason). The statement's payment line names the invoices it paid. A credit note against KHL-000120 (for example a rate correction) is drafted by Tunde and approved by Kunle or Adaeze, numbered KHL-CN-000001 on approval.
+- *History (Stage 1 brick 12):* the receipt was applied **oldest first** at read time, so KHL-000120 showed Open while the 2 Nov balance looked paid; receipts made then were frozen as those oldest-first allocations when brick 3 landed.
 - **Protected by:** *Scoping:* receiving needs `city_ledger.receive` and access to every hotel Kora Hospitality Ltd owns (Kunle has the whole group); the receipt's company is the bank account's company. *Append-only:* a wrong receipt has an 8-second Undo, then **Reverse receipt** with a reason (the line goes back to Bank lines; an exception for the owner), never an edit. A receipt only ever comes from a bank line, so every naira that lowers Acme's balance has the bank's own record behind it. *Audit event:* `city_ledger.received` (with what it was applied to at the time); `city_ledger.receipt_reversed` if reversed. An unreceived transfer ages on Bank lines and shows as an unmatched payment exception.
 
 ### 11. Service charge reaches the staff through payroll (Mon 30 Nov)
@@ -153,7 +154,7 @@ Modules: 1 Reservations & Front Desk · 2 Booking Engine & Channel Manager · 3 
 | WO-0412 and 503 OOO | 5 | 1 (availability), 2 (ARI) |
 | Ledger journals, Kora Hospitality Ltd | 7 (night audit, settlement, payment) | 8 (service charge payable), 10 (revenue, cash by entity) |
 | City ledger invoice KHL-000120 (28 Nov) | 1 / 7 (settlement at check-out) | 7 (ageing, statement, allocation in Stage 5), 10 (ageing) |
-| Bank transfer from Acme (15 Dec) | 7 (statement import, Bank lines) | 7 (receipt to the city ledger, oldest first; allocation in Stage 5), 10 (cash by entity) |
+| Bank transfer from Acme (15 Dec) | 7 (statement import, Bank lines) | 7 (receipt to the city ledger, allocated to the named invoices), 10 (cash by entity) |
 | Service charge pool, November | 7 (tax lines on postings) | 8 (payroll run) |
 | Audit events and exceptions | every module | 1 (owner's daily report), 10 (leakage) |
 
@@ -169,7 +170,7 @@ Modules: 1 Reservations & Front Desk · 2 Booking Engine & Channel Manager · 3 
 | 7. Housekeeping, minibar, OOO | Stage 2 | Minibar stock deduction from stage 5 |
 | 8. Night audit and owner's daily report | Stage 1 | Ledger posting from stage 5: the chart of accounts, mapping, opening balances, manual journals, month locks and trial balance are built (Stage 5 brick 1); night audit posting to the ledger is brick 2 |
 | 9. Check-out, settle to Acme | Stage 1 | Brick 12: credit check, numbered invoice PDF, balance and statement in Stage 1; ledger posting Stage 5 |
-| 10. Invoice, ageing, transfer received | Stage 1 | Brick 12: receipt from the bank line, applied oldest first, ageing and statement; allocation to named invoices, WHT and credit notes Stage 5 |
+| 10. Invoice, ageing, transfer received | Stage 1, Stage 5 | Brick 12: receipt from the bank line, ageing and statement; Stage 5 brick 3: allocation to named invoices, WHT and credit notes |
 | 11. Service charge in payroll | Stage 5 | |
 | 12. Group analytics | Stage 6 | Owner's daily report figures from stage 1 |
 
@@ -179,7 +180,7 @@ Modules: 1 Reservations & Front Desk · 2 Booking Engine & Channel Manager · 3 
 - **Dinner synced after 25 Nov was closed:** it posts to the current business date with the original time kept and is flagged for the auditor; the 25 Nov journal isn't touched.
 - **Acme over its limit at check-out:** the Settle step reads "Over Acme Energy Ltd's ₦… limit by ₦…", needs a reason and a GM's, finance's or the owner's yes (PIN here or inbox); the stay can't be checked out with a balance unless it's paid or goes to the city ledger. Two hotels settling Acme at the same moment are serialized on Acme's account row, so they can't both slip under the limit.
 - **A receipt only comes from a bank line:** a company paying by cash or cheque at the desk pays the folio like any guest; a cheque lodged later shows on the statement and is received from there. No receipt is typed by hand in Stage 1.
-- **Transfer short of the invoices** (for example short by WHT): it's received for what arrived and applied oldest first; the rest stays owed and ages. Recording WHT credit notes is Stage 5.
+- **Transfer short of the invoices** (for example short by WHT): it's received for what arrived; in Allocate Kunle ticks **WHT deducted** on the invoice with the amount and the certificate number or **Awaited**. The invoice reads Paid with "WHT ₦… · Awaited" until **Add certificate**. A short payment without WHT stays owed and ages.
 - **Charge corrected after audit:** a linked correction on a later date; the closed reports and the payroll pool for the original month don't change silently.
 - **Another organization's Acme:** a company with the same name in another organization is invisible; every query is scoped by `organizationId`.
 
@@ -209,7 +210,7 @@ test.describe.serial("golden thread: Mr Mensah's Acme stay", () => {
   test("7 · stayover clean of 502 on D+1: Blessing turns it, Grace inspects it", ...); // stage 2
   test("8 · night audit posts one room charge per night to Folio B", ...);              // stage 1 (ledger lines fixme until stage 5)
   test("9 · check-out settles ₦540,000.00 to Acme within the credit limit; invoice issued", ...); // stage 1 (brick 12)
-  test.fixme("10 · invoice ages; ₦2,260,000.00 transfer received oldest first, allocated", ...); // receipt stage 1 (brick 12), allocation stage 5
+  test("10 · ₦2,260,000.00 transfer allocated to the 12 Oct balance and Mr Mensah's invoice", ...); // Stage 5 brick 3
   test.fixme("11 · ₦47,393.88 service charge in November's pool and payroll run", ...); // stage 5
   test.fixme("12 · group home shows 25 Nov: 71%, ADR ₦159,000, Acme in ageing", ...);   // stage 6
 });
@@ -221,7 +222,7 @@ Key assertions:
 - Dinner and minibar: both land on Folio A with tax lines from configuration and the right business date; the comp is costed, not revenue, and is an exception.
 - Night audit: three runs give exactly three room charges on Folio B; the 25 Nov journal for Kora Hospitality Ltd balances and contains the lines in hop 8.
 - Check-out: Folio A and Folio B both reach ₦0.00; Folio B's `city_ledger` payment has no shift; Acme's balance rises by ₦540,000.00; an invoice with the next Kora Hospitality Ltd number exists with 30-day terms and a content hash.
-- Payment: the receipt lowers Acme's balance by the line's amount, applied oldest first, and the line is matched; ageing still sums to the balance; (Stage 5) allocation marks the named invoices paid and the ledger posts only to Kora Hospitality Ltd.
+- Payment: the receipt lowers Acme's balance by the line's amount and the line is matched; the allocation marks the named invoices paid; ageing still sums to the balance; the ledger posts only to Kora Hospitality Ltd.
 - Payroll: the service charge pool for November equals the sum of service charge tax lines posted in November at Kora Victoria Island.
 - Analytics: RevPAR = room revenue ÷ available room nights excluding 503; a front desk member can't open the group home.
 - Every hop writes its audit events with actor, device, property and business date.

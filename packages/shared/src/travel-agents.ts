@@ -4,6 +4,7 @@
 // percentage, a decimal string with up to two places.
 import { z } from 'zod'
 import { emailField, phoneField } from './guests.ts'
+import { idSchema } from './ids.ts'
 import { dec } from './money.ts'
 
 export const AGENT_NAME_MAX = 120
@@ -67,6 +68,8 @@ export const agentFieldsSchema = z.object({
   iataNumber: iataNumberSchema.optional(),
   commissionPercent: commissionPercentSchema.optional(),
   notes: agentNotesSchema.optional(),
+  // Stage 5 brick 3 (plan ⚑ 7): the corporate account the agency pays through.
+  billsToAccountId: idSchema.optional(),
 })
 export type AgentFields = z.infer<typeof agentFieldsSchema>
 export type AgentFieldsInput = z.input<typeof agentFieldsSchema>

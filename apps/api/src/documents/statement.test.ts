@@ -6,7 +6,7 @@ import type { LedgerInvoiceRow, LedgerReceiptRow } from '../city-ledger/balances
 import { ageingOf } from '../city-ledger/balances.ts'
 import { drawsFooter, pagesIn, statementFixture, usesNairaFont } from './pdf-testing.ts'
 import { renderStatement, statementText } from './statement.ts'
-import { asOf, entriesOf } from './statement-data.ts'
+import { entriesOf } from './statement-data.ts'
 
 describe('the printed statement', () => {
   it('prints the company owed, the account, every ageing bucket, a void, a receipt and an opening balance', () => {
@@ -51,7 +51,7 @@ describe('the printed statement', () => {
         '61–90 days ₦500,000.00',
         '90+ days ₦220,000.00',
         'Total ₦2,160,000.00',
-        '₦1,720,000.00 is past the 30-day terms. Payments are applied to the oldest invoice first.',
+        '₦1,720,000.00 is past the 30-day terms.',
       ]),
     )
   })
@@ -101,7 +101,7 @@ describe('the printed statement', () => {
     )
   })
 
-  it('shows a credit balance as Credit, in the ageing too, with nothing past terms', () => {
+  it('shows a credit balance as Credit, Unallocated in the ageing, with nothing past terms', () => {
     const text = statementText(
       statementFixture({
         closingBalance: '-200000.00',
@@ -118,9 +118,10 @@ describe('the printed statement', () => {
     )
     expect(text).toContain('Credit ₦200,000.00')
     expect(text).not.toContain('Balance due ₦0.00')
-    expect(text).toContain('Credit −₦200,000.00')
+    // Stage 5 brick 3: money not on an invoice is Unallocated; each payment line names its invoices.
+    expect(text).toContain('Unallocated −₦200,000.00')
     expect(text).toContain('Total −₦200,000.00')
-    expect(text).toContain('Payments are applied to the oldest invoice first.')
+    expect(text.join('\n')).not.toContain('oldest invoice first')
   })
 
   it('renders an A4 PDF with the ₦ font, over pages when the period is long', async () => {
@@ -162,6 +163,15 @@ const invoice = (
   voidBusinessDate: null,
   ...extra,
 })
+const emptyState = {
+  open: new Map(),
+  byReceipt: new Map(),
+  byCreditNote: new Map(),
+  wht: new Map(),
+  credit: '0.00',
+  balance: '0.00',
+}
+
 const receipt = (id: string, receivedOn: string, amount: string, reversedOn?: string) =>
   ({
     id,
@@ -221,31 +231,51 @@ describe('the statement entries', () => {
       '2026-11-01',
       '2026-11-25',
     )
-    expect(entries.map((e) => `${e.kind}:${'receipt' in e ? e.receipt.id : e.invoice.id}`)).toEqual(
-      ['invoice:KHL-4', 'invoice:KHL-5', 'void:KHL-5', 'receipt:r1'],
-    )
+    expect(
+      entries.map(
+        (e) => `${e.kind}:${'receipt' in e ? e.receipt.id : 'invoice' in e ? e.invoice.id : ''}`,
+      ),
+    ).toEqual(['invoice:KHL-4', 'invoice:KHL-5', 'void:KHL-5', 'receipt:r1'])
   })
 
   it('keeps a reversed receipt on its date and reverses it on its own line, so a past statement never changes', () => {
     const ledger = {
+      entityId: 'e',
       invoices: [invoice('KHL-6', '2026-10-01', '540000.00')],
       receipts: [
         receipt('r1', '2026-10-10', '540000.00', '2026-11-05'),
         // An Undo within 8 seconds never counted.
         { ...receipt('r2', '2026-10-12', '7.00'), releaseKind: 'undo' as const, reversedAt: made },
       ],
+      // The receipt was on the invoice until it was reversed (Stage 5 brick 3: stored allocations).
+      allocations: [
+        {
+          id: 'al1',
+          receiptId: 'r1',
+          creditNoteId: null,
+          invoiceId: 'KHL-6',
+          amount: '540000.00',
+          businessDate: '2026-10-10',
+          releasedAt: made,
+          releaseBusinessDate: '2026-11-05',
+          createdAt: made,
+        },
+      ],
+      wht: [],
+      creditNotes: [],
     }
     // October's statement, printed before or after the reversal, is the same.
     const october = entriesOf(ledger, '2026-10-01', '2026-10-31')
     expect(october.entries.map((e) => e.kind)).toEqual(['invoice', 'receipt'])
-    const octoberAgeing = ageingOf(asOf(ledger, '2026-10-31'), '2026-10-31')
+    const octoberAgeing = ageingOf({ ...ledger, allocation: emptyState }, '2026-10-31')
     expect(octoberAgeing.total).toBe('0.00')
+    expect(octoberAgeing.credit).toBe('0.00')
     // November's shows the reversal; the opening balance carries October's receipt.
     const november = entriesOf(ledger, '2026-11-01', '2026-11-30')
     expect(november.opening).toBe('0.00')
     expect(november.entries.map((e) => `${e.kind}:${e.date}`)).toEqual([
       'receipt_reversed:2026-11-05',
     ])
-    expect(ageingOf(asOf(ledger, '2026-11-30'), '2026-11-30').total).toBe('540000.00')
+    expect(ageingOf({ ...ledger, allocation: emptyState }, '2026-11-30').total).toBe('540000.00')
   })
 })

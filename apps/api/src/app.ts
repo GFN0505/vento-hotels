@@ -5,7 +5,11 @@ import { ResponseHeadersPlugin } from '@orpc/server/plugins'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { bookingSiteRoutes } from './booking-site/http.ts'
-import { invoiceResponse, statementResponse } from './documents/city-ledger-links.ts'
+import {
+  creditNoteResponse,
+  invoiceResponse,
+  statementResponse,
+} from './documents/city-ledger-links.ts'
 import { registrationCardResponse } from './documents/service.ts'
 import { instagramWebhook } from './guest-messages/instagram-webhook.ts'
 import { optOutPage, optOutSubmit } from './guest-messages/opt-out-http.ts'
@@ -63,6 +67,9 @@ export function createApp(deps: AppDeps) {
   app.get('/api/files/invoice', (c) => invoiceResponse(deps.db, deps.cardSecret, c.req.query('t')))
   app.get('/api/files/statement', (c) =>
     statementResponse(deps.db, deps.cardSecret, c.req.query('t')),
+  )
+  app.get('/api/files/credit-note', (c) =>
+    creditNoteResponse(deps.db, deps.cardSecret, c.req.query('t')),
   )
 
   // The menu on guests' phones (Stage 3 brick 2b): no session, the link's slug is the only key.

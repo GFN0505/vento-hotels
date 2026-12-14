@@ -318,6 +318,9 @@ export async function ageing(db: Reader, access: Access, hotel: BookingHotel): P
           col('d61', b2, 'money'),
           col('d90', b3, 'money'),
           col('past', 'Past terms', 'money'),
+          // Stage 5 brick 3: receipts and credit notes not on any invoice lower the balance but
+          // don't age.
+          col('unallocated', 'Unallocated', 'money'),
           col('balance', 'Balance', 'signed'),
         ],
         owing.map((a) => {
@@ -331,6 +334,7 @@ export async function ageing(db: Reader, access: Access, hotel: BookingHotel): P
               d61: g?.d61_90 ?? null,
               d90: g?.d90 ?? null,
               past: g?.pastTerms ?? null,
+              unallocated: g?.credit ?? null,
               balance: a.figures?.balance ?? null,
             },
             {
@@ -351,13 +355,16 @@ export async function ageing(db: Reader, access: Access, hotel: BookingHotel): P
             d61: sumOf((a) => a.figures?.ageing.d61_90 ?? '0'),
             d90: sumOf((a) => a.figures?.ageing.d90 ?? '0'),
             past: sumOf((a) => a.figures?.ageing.pastTerms ?? '0'),
+            unallocated: sumOf((a) => a.figures?.ageing.credit ?? '0'),
             balance: sumOf((a) => a.figures?.balance ?? '0'),
           },
           empty: 'No company owes this hotel anything.',
         },
       ),
     ],
-    notes: ['By days since each invoice was issued; receipts pay the oldest first.'],
+    notes: [
+      'By days since each invoice was issued, on what is still open on it after the payments, credit notes and WHT allocated to it.',
+    ],
     source: LIVE_SOURCE(hotel),
     empty: null,
   }

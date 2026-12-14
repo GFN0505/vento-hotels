@@ -46,6 +46,8 @@ export const EXCEPTION_TYPES = [
   'period_reopened',
   // Stage 5 brick 2: a closed date's journal not posted because its month is locked.
   'ledger_post_blocked',
+  // Stage 5 brick 3: every approved credit note, on its invoice's hotel's report.
+  'credit_note',
 ] as const
 export type ExceptionType = (typeof EXCEPTION_TYPES)[number]
 
@@ -97,6 +99,7 @@ export const EXCEPTION_LABELS: Record<ExceptionType, { one: string; many: string
     one: 'Day not posted to the ledger',
     many: 'Days not posted to the ledger',
   },
+  credit_note: { one: 'Credit note', many: 'Credit notes' },
 }
 
 export const exceptionLabel = (type: ExceptionType, count: number) =>

@@ -42,6 +42,7 @@ import { type DayInput, dayEntries, type Item, type Resolver, toLines } from './
 import {
   chargeRows,
   chargeTaxRows,
+  creditNoteRows,
   type Day,
   depositsBefore,
   folioPaymentRows,
@@ -49,6 +50,7 @@ import {
   outletBills,
   outletPaymentRows,
   receiptRows,
+  whtRows,
 } from './day-rows.ts'
 import { nextNumber } from './journals.ts'
 import { lockedThrough } from './periods.ts'
@@ -200,6 +202,8 @@ async function dayInput(
     outletBills: await outletBills(tx, d),
     outletPayments: await outletPaymentRows(tx, d),
     receipts: await receiptRows(tx, d, entityId),
+    wht: await whtRows(tx, d, entityId),
+    creditNotes: await creditNoteRows(tx, d, entityId),
     depositsHeld: figures.depositsHeld,
     depositsBefore: await depositsBefore(tx, d),
     ...names,

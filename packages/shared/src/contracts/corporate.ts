@@ -6,7 +6,14 @@
 // CITY_LEDGER_READERS. No input carries an organizationId; the server works out every figure.
 import { oc } from '@orpc/contract'
 import { z } from 'zod'
-import { ageingSchema, invoiceStatusSchema } from '../city-ledger.ts'
+import {
+  ageingSchema,
+  allocationRowSchema,
+  creditNoteReasonSchema,
+  creditNoteStatusSchema,
+  invoiceStatusSchema,
+  whtCertificateSchema,
+} from '../city-ledger.ts'
 import { rcNumberSchema, tinSchema } from '../company-ids.ts'
 import {
   accountFieldsSchema,
@@ -23,6 +30,7 @@ import {
 import { calendarDateSchema } from '../dates.ts'
 import { emailField, phoneField } from '../guests.ts'
 import { idSchema } from '../ids.ts'
+import { amountSchema } from '../money.ts'
 import { pageQuerySchema, pageSchema } from '../pagination.ts'
 import { mealPlanSchema } from '../rates.ts'
 import { issuedInvoiceSchema } from './folios.ts'
@@ -38,6 +46,7 @@ export const CORPORATE_ERROR_CODES = [
   'ACCOUNT_HAS_BALANCE',
   'ACCOUNT_HAS_OPEN_FOLIOS',
   'ACCOUNT_HAS_BOOKINGS',
+  'ACCOUNT_BILLS_AGENTS', // data: { agents }: travel agents billing to it, to unlink first
   'PLAN_NOT_CORPORATE',
   'PLAN_ALREADY_LINKED',
   'PLAN_NOT_LINKED',
@@ -58,6 +67,17 @@ export const CORPORATE_ERROR_CODES = [
   'STATEMENT_PERIOD', // data: { field }
   'INVOICE_NOT_FOUND',
   'INVOICE_NOT_PRINTABLE', // an opening balance: no PDF
+  // Stage 5 brick 3.
+  'ALLOCATION_OVER', // data: { left, label }
+  'ALLOCATION_REASON_REQUIRED',
+  'WHT_NOT_FOUND',
+  'WHT_CERTIFICATE_SET',
+  'WHT_NOT_ALLOWED', // WHT without the receipt's money on the invoice, over the guard, on a credit note
+  'CREDIT_NOTE_ON_INVOICE', // reverse check-out refused: the invoice has a credit note
+  'CREDIT_NOTE_NOT_FOUND',
+  'CREDIT_NOTE_NOT_ALLOWED', // a voided invoice or an opening balance
+  'CREDIT_NOTE_OVER_LIMIT', // data: { limit }
+  'CREDIT_NOTE_NOT_PENDING',
   'IDEMPOTENCY_CONFLICT',
   'PROPERTY_NOT_FOUND',
   'PROPERTY_ARCHIVED',
@@ -203,6 +223,33 @@ export const getAccountSchema = z.object({
   entityId: idSchema.optional(),
 })
 
+export const whtViewSchema = z.object({
+  id: idSchema,
+  amount,
+  certificateNumber: z.string().nullable(),
+  canAddCertificate: z.boolean(),
+})
+export type WhtView = z.infer<typeof whtViewSchema>
+
+export const creditNoteRowSchema = z.object({
+  id: idSchema,
+  // "KHL-CN-000001" once approved.
+  number: z.string().nullable(),
+  status: creditNoteStatusSchema,
+  amount,
+  reason: z.string(),
+  draftedByName: z.string(),
+  approverName: z.string().nullable(),
+  at: at,
+  canWithdraw: z.boolean(),
+  canPrint: z.boolean(),
+  // Approved: what it doesn't cover on its invoice, Unallocated until allocated elsewhere.
+  unallocated: amount,
+  // Allocate / Change allocation: approved, city_ledger.receive at every hotel of the company.
+  canAllocate: z.boolean(),
+})
+export type CreditNoteRow = z.infer<typeof creditNoteRowSchema>
+
 export const invoiceRowSchema = z.object({
   id: idSchema,
   kind: z.enum(['stay', 'opening']),
@@ -221,6 +268,13 @@ export const invoiceRowSchema = z.object({
   lpoNumber: z.string().nullable(),
   stayId: idSchema.nullable(),
   canPrint: z.boolean(),
+  // Stage 5 brick 3: WHT the company deducted (certificate null = Awaited) and credit notes.
+  wht: z.array(whtViewSchema),
+  creditNotes: z.array(creditNoteRowSchema),
+  // New credit note: a stay invoice not voided, with something left to credit, for a reader with
+  // city_ledger.credit_note at its hotel. Up to `creditable` (amount − approved and pending notes).
+  canCreditNote: z.boolean(),
+  creditable: amount,
 })
 export type InvoiceRow = z.infer<typeof invoiceRowSchema>
 
@@ -234,8 +288,12 @@ export const receiptRowSchema = z.object({
   entityName: z.string(),
   byName: z.string(),
   at,
-  // Oldest first, as worked out now: "Opening balance 12 Oct 2026 · ₦540,000.00".
+  // Stored allocations: "Opening balance 12 Oct 2026 · ₦1,720,000.00"; WHT recorded with it.
   appliedTo: z.array(z.object({ number: z.string(), amount })),
+  wht: z.array(z.object({ number: z.string(), amount, certificateNumber: z.string().nullable() })),
+  unallocated: amount,
+  // Allocate (money left) or Change allocation: city_ledger.receive on an active receipt.
+  canAllocate: z.boolean(),
   reversed: z.object({ at, byName: z.string(), reason: z.string() }).nullable(),
   // Seconds of Undo left (8 after Receive, the receiver only).
   undoSeconds: z.number().int(),
@@ -308,6 +366,24 @@ export const accountSuggestionSchema = z.object({
 })
 export type AccountSuggestion = z.infer<typeof accountSuggestionSchema>
 
+export const openInvoiceSchema = z.object({
+  id: idSchema,
+  // "KHL-000120", "Opening balance 12 Oct 2026".
+  label: z.string(),
+  issueDate: calendarDateSchema,
+  dueDate: calendarDateSchema,
+  hotelName: z.string().nullable(),
+  amount,
+  // Open before this receipt (with this receipt's own allocation and WHT added back, when changing).
+  open: amount,
+  // Suggested oldest first on top of `current`, from what the receipt has unallocated.
+  suggested: amount,
+  // This receipt's current allocation and WHT on it (Change allocation), else zero and none.
+  current: amount,
+  currentWht: z.object({ amount, certificateNumber: z.string().nullable() }).nullable(),
+})
+export type OpenInvoice = z.infer<typeof openInvoiceSchema>
+
 export const receivePreviewSchema = z.object({
   line: z.object({
     id: idSchema,
@@ -321,9 +397,9 @@ export const receivePreviewSchema = z.object({
   accountName: z.string(),
   owes: amount,
   after: amount,
-  applied: z.array(z.object({ label: z.string(), amount, open: amount })),
-  // More than owed: stays as credit on the account.
-  credit: amount,
+  // The account's open invoices with this company, oldest first, each with the amount suggested
+  // (oldest first); Kunle edits them in the Allocate panel.
+  invoices: z.array(openInvoiceSchema),
 })
 export type ReceivePreview = z.infer<typeof receivePreviewSchema>
 
@@ -336,6 +412,7 @@ export const receiptViewSchema = z.object({
   amount,
   balanceAfter: amount,
   applied: z.array(z.object({ label: z.string(), amount })),
+  unallocated: amount,
   undoSeconds: z.number().int(),
 })
 export type ReceiptView = z.infer<typeof receiptViewSchema>
@@ -360,8 +437,96 @@ export const receiveSchema = z.object({
   accountId: idSchema,
   // The hotel it was received at (the selected hotel, or one of the company's).
   propertyId: idSchema,
+  // The Allocate panel (Stage 5 brick 3): money per named invoice and any WHT deducted. Left out,
+  // the receipt is allocated oldest first; what isn't allocated stays Unallocated.
+  allocations: z.array(allocationRowSchema).max(200).optional(),
 })
 export type ReceiveInput = z.input<typeof receiveSchema>
+
+// Which money the Allocate panel places: a receipt, or an approved credit note's remainder.
+export const allocationSourceSchema = z
+  .object({ receiptId: idSchema.optional(), creditNoteId: idSchema.optional() })
+  .refine((v) => Boolean(v.receiptId) !== Boolean(v.creditNoteId), {
+    message: 'Pick a receipt or a credit note',
+  })
+
+// Allocate a source's money left, or Change allocation (replaces it, with a reason).
+export const allocateSchema = z
+  .object({
+    ...key,
+    receiptId: idSchema.optional(),
+    creditNoteId: idSchema.optional(),
+    allocations: z.array(allocationRowSchema).max(200),
+    reason: z.string().trim().min(3, 'Say why the allocation changes').max(200).optional(),
+  })
+  .refine((v) => Boolean(v.receiptId) !== Boolean(v.creditNoteId), {
+    message: 'Pick a receipt or a credit note',
+  })
+export type AllocateInput = z.input<typeof allocateSchema>
+
+// The Allocate panel for an existing receipt or approved credit note.
+export const allocationPanelSchema = z.object({
+  source: z.enum(['receipt', 'credit_note']),
+  receiptId: idSchema.nullable(),
+  creditNoteId: idSchema.nullable(),
+  amount,
+  receivedOn: calendarDateSchema,
+  from: z.string(),
+  entityName: z.string(),
+  accountName: z.string(),
+  unallocated: amount,
+  // The source has allocations or WHT now: saving replaces them, with a reason. For a credit note
+  // `receivedOn` is its approval date and `from` its number.
+  changing: z.boolean(),
+  invoices: z.array(openInvoiceSchema),
+})
+export type AllocationPanel = z.infer<typeof allocationPanelSchema>
+
+export const addCertificateSchema = z.object({
+  ...key,
+  whtId: idSchema,
+  certificateNumber: whtCertificateSchema.pipe(
+    z.string('Enter the certificate number').min(1, 'Enter the certificate number'),
+  ),
+})
+export type AddCertificateInput = z.input<typeof addCertificateSchema>
+
+// --- Credit notes (Stage 5 brick 3) -------------------------------------------------------------
+
+export const creditNotePreviewInputSchema = z.object({
+  invoiceId: idSchema,
+  amount: amountSchema.optional(),
+})
+export const creditNotePreviewSchema = z.object({
+  invoiceId: idSchema,
+  invoiceNumber: z.string(),
+  invoiceAmount: amount,
+  accountName: z.string(),
+  hotelName: z.string(),
+  // Invoice amount − credit notes approved or waiting on it.
+  limit: amount,
+  amount,
+  // Net per charge code, then each tax; positive amounts the note credits.
+  lines: z.array(z.object({ description: z.string(), amount, tax: z.boolean() })),
+})
+export type CreditNotePreview = z.infer<typeof creditNotePreviewSchema>
+
+export const draftCreditNoteSchema = z.object({
+  ...key,
+  invoiceId: idSchema,
+  amount: amountSchema,
+  reason: creditNoteReasonSchema,
+  approverMemberId: idSchema,
+})
+export type DraftCreditNoteInput = z.input<typeof draftCreditNoteSchema>
+
+export const creditNoteApproversSchema = z.object({
+  approvers: z.array(
+    z.object({ memberId: idSchema, name: z.string(), role: z.string(), limit: amount.nullable() }),
+  ),
+  withoutPin: z.array(z.string()),
+})
+export type CreditNoteApprovers = z.infer<typeof creditNoteApproversSchema>
 
 export const settleFolioSchema = z.object({
   ...key,
@@ -422,9 +587,22 @@ export const corporateContract = {
       .output(z.object({ ok: z.boolean() })),
     // A cancelled or no-show stay's company folio (check-out settles inside checkOut.checkOut).
     settleFolio: oc.input(settleFolioSchema).output(issuedInvoiceSchema),
+    // Stage 5 brick 3.
+    allocation: oc.input(allocationSourceSchema).output(allocationPanelSchema),
+    allocate: oc.input(allocateSchema).output(z.object({ ok: z.boolean() })),
+    addCertificate: oc.input(addCertificateSchema).output(z.object({ ok: z.boolean() })),
+    creditNotePreview: oc.input(creditNotePreviewInputSchema).output(creditNotePreviewSchema),
+    creditNoteApprovers: oc
+      .input(z.object({ invoiceId: idSchema }))
+      .output(creditNoteApproversSchema),
+    draftCreditNote: oc.input(draftCreditNoteSchema).output(creditNoteRowSchema),
+    withdrawCreditNote: oc
+      .input(z.object({ creditNoteId: idSchema }))
+      .output(z.object({ ok: z.boolean() })),
   },
   documents: {
     invoiceLink: oc.input(z.object({ invoiceId: idSchema })).output(link),
+    creditNoteLink: oc.input(z.object({ creditNoteId: idSchema })).output(link),
     statementLink: oc.input(statementInputSchema).output(link.extend({ lines: z.number().int() })),
   },
 }

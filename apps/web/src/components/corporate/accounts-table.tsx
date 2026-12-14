@@ -128,6 +128,11 @@ function Row({
         <>
           <td className={cn(TD, 'num text-right whitespace-nowrap max-md:font-semibold')}>
             <span className="block">{balanceWords(f.balance)}</span>
+            {dec(f.ageing.credit).greaterThan(0) ? (
+              <span className="block text-sm font-normal text-text-3">
+                Unallocated {naira(f.ageing.credit)}
+              </span>
+            ) : null}
             {showCompanies && f.companies.length ? (
               <span className="block truncate text-sm font-normal text-text-3 md:max-w-52">
                 {f.companies.join(' · ')}

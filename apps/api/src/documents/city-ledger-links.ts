@@ -6,6 +6,7 @@
 import { ORPCError } from '@orpc/server'
 import {
   CITY_LEDGER_READERS,
+  creditNoteDataSchema,
   FOLIO_READERS,
   type InvoiceData,
   invoiceDataSchema,
@@ -14,12 +15,13 @@ import {
 import { and, eq, sql } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
-import { cityLedgerInvoices } from '../db/schema/city-ledger.ts'
+import { cityLedgerInvoices, creditNotes } from '../db/schema/city-ledger.ts'
 import { corporateAccounts } from '../db/schema/corporate.ts'
 import { auditEvents } from '../db/schema/governance.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import type { Reader } from '../folios/context.ts'
 import { type Access, can, requireFeature } from '../tenancy/access.ts'
+import { renderCreditNote } from './credit-note.ts'
 import {
   invoiceNotFound,
   invoiceReadOnly,
@@ -30,7 +32,9 @@ import {
 } from './errors.ts'
 import { renderInvoice } from './invoice.ts'
 import {
+  creditNoteLinkFor,
   invoiceLinkFor,
+  readCreditNoteToken,
   readInvoiceToken,
   readStatementToken,
   statementLinkFor,
@@ -132,6 +136,83 @@ export async function invoiceLink(
     url: invoiceLinkFor(secret, {
       organizationId: access.organizationId,
       invoiceId: invoice.id,
+      copy,
+    }),
+    copy,
+  }
+}
+
+// --- Credit note (Stage 5 brick 3) ----------------------------------------------------------------
+
+// An approved credit note, readable as its invoice: CITY_LEDGER_READERS or FOLIO_READERS at its hotel.
+export async function creditNoteLink(
+  deps: Deps,
+  access: Access,
+  input: { creditNoteId: string },
+): Promise<{ url: string; copy: number }> {
+  requireFeature(access, 'front_desk')
+  if (!reads(access, CITY_LEDGER_READERS) && !reads(access, FOLIO_READERS)) {
+    throw invoiceReadOnly()
+  }
+  const [note] = await deps.db
+    .select({
+      id: creditNotes.id,
+      numberText: creditNotes.numberText,
+      status: creditNotes.status,
+      propertyId: creditNotes.propertyId,
+      accountId: creditNotes.accountId,
+    })
+    .from(creditNotes)
+    .where(
+      and(
+        eq(creditNotes.id, input.creditNoteId),
+        eq(creditNotes.organizationId, access.organizationId),
+      ),
+    )
+  if (note?.status !== 'approved' || !inAccess(access, note.propertyId)) {
+    throw invoiceNotFound()
+  }
+  const secret = deps.cardSecret
+  if (!secret) throw printingOff()
+  const businessDate = await businessDateOf(deps.db, note.propertyId)
+  const copy = await deps.db.transaction(async (tx) => {
+    // Held while counting, so two prints at once get copies 1 and 2.
+    await tx
+      .select({ id: creditNotes.id })
+      .from(creditNotes)
+      .where(eq(creditNotes.id, note.id))
+      .for('no key update')
+    const [printed] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(auditEvents)
+      .where(
+        and(
+          eq(auditEvents.organizationId, access.organizationId),
+          eq(auditEvents.action, 'credit_note.printed'),
+          eq(auditEvents.entityId, note.id),
+        ),
+      )
+    const next = (printed?.n ?? 0) + 1
+    await recordAudit(tx, access, {
+      action: 'credit_note.printed',
+      entityType: 'credit_note',
+      entityId: note.id,
+      propertyId: note.propertyId,
+      businessDate,
+      after: {
+        creditNoteId: note.id,
+        number: note.numberText,
+        accountId: note.accountId,
+        copy: next,
+        print: next === 1 ? 'original' : 'reprint',
+      },
+    })
+    return next
+  })
+  return {
+    url: creditNoteLinkFor(secret, {
+      organizationId: access.organizationId,
+      creditNoteId: note.id,
       copy,
     }),
     copy,
@@ -276,4 +357,28 @@ export async function statementResponse(
   })
   if (!data) return expired('statement')
   return pdf(await renderStatement(data), `statement-${data.account.number}.pdf`)
+}
+
+// GET /api/files/credit-note?t=…: the frozen snapshot with this print's copy.
+export async function creditNoteResponse(
+  db: Reader,
+  secret: string | undefined,
+  token: string | undefined,
+): Promise<Response> {
+  const claims = secret && token ? readCreditNoteToken(secret, token) : null
+  if (!claims) return expired('credit note')
+  const [row] = await db
+    .select({ number: creditNotes.numberText, snapshot: creditNotes.snapshot })
+    .from(creditNotes)
+    .where(
+      and(
+        eq(creditNotes.id, claims.creditNoteId),
+        eq(creditNotes.organizationId, claims.organizationId),
+      ),
+    )
+  if (!row?.snapshot) return expired('credit note')
+  const bytes = await renderCreditNote(creditNoteDataSchema.parse(row.snapshot), {
+    copy: claims.copy,
+  })
+  return pdf(bytes, `credit-note-${row.number}.pdf`)
 }

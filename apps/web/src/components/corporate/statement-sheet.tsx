@@ -149,9 +149,9 @@ export function StatementSheet({ account, entityId, onClose }: Props) {
           />
         </div>
         <p className="text-sm text-text-3">
-          Opening balance, invoices and payments in date order, the closing balance and ageing as of
-          the To date, with how to pay and the reference {account.number}. Payments are applied to
-          the oldest invoice first.
+          Opening balance, invoices, payments with the invoices they paid, WHT and credit notes in
+          date order, the closing balance and ageing (with Unallocated) as of the To date, with how
+          to pay and the reference {account.number}.
         </p>
       </div>
     </Sheet>

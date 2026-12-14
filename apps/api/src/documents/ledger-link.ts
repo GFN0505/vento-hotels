@@ -24,10 +24,19 @@ export type StatementClaims = {
   expiresAt: number
 }
 
-type Purpose = 'invoice' | 'statement'
+// Stage 5 brick 3: a credit note's print, as an invoice's.
+export type CreditNoteClaims = {
+  organizationId: string
+  creditNoteId: string
+  copy: number
+  expiresAt: number
+}
+
+type Purpose = 'invoice' | 'statement' | 'credit_note'
 const PATHS: Record<Purpose, string> = {
   invoice: '/api/files/invoice',
   statement: '/api/files/statement',
+  credit_note: '/api/files/credit-note',
 }
 
 const sign = (purpose: Purpose, secret: string, body: string) =>
@@ -76,3 +85,12 @@ export const statementLinkFor = (
 
 export const readStatementToken = (secret: string, token: string, now = Date.now()) =>
   read<StatementClaims>('statement', secret, token, now)
+
+export const creditNoteLinkFor = (
+  secret: string,
+  claims: Omit<CreditNoteClaims, 'expiresAt'>,
+  now = Date.now(),
+): string => link('credit_note', secret, claims, now)
+
+export const readCreditNoteToken = (secret: string, token: string, now = Date.now()) =>
+  read<CreditNoteClaims>('credit_note', secret, token, now)

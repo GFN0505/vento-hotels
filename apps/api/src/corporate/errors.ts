@@ -93,6 +93,13 @@ export const accountHasBookings = (name: string, count: number) =>
     `${name} has ${count === 1 ? 'a booking' : `${count} bookings`} still to come. Archive it after ${count === 1 ? 'it ends' : 'they end'} or book ${count === 1 ? 'it' : 'them'} without the account.`,
     { count },
   )
+export const accountBillsAgents = (name: string, agents: readonly string[]) =>
+  make(
+    'CONFLICT',
+    'ACCOUNT_BILLS_AGENTS',
+    `${agents.join(', ')} ${agents.length === 1 ? 'bills' : 'bill'} to ${name}. Unlink ${agents.length === 1 ? 'it' : 'them'} on the travel agent first, then archive.`,
+    { agents },
+  )
 
 export const planNotCorporate = () =>
   make('BAD_REQUEST', 'PLAN_NOT_CORPORATE', 'Only corporate-only plans can be linked.', {

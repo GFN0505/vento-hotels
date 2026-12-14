@@ -203,6 +203,51 @@ export async function receiptRows(db: Reader, d: Day, entityId: string): Promise
   return found.map((r) => ({ bankAccountId: String(r.bank_account_id), amount: amt(r.amount) }))
 }
 
+// WHT the company deducted, recorded at the hotel that day (with the receipt it came with), less
+// any released that day (the receipt undone or reversed, its allocation changed, the invoice voided).
+export async function whtRows(db: Reader, d: Day, entityId: string): Promise<string> {
+  const [found] = await rows<Row>(
+    db,
+    sql`select
+        coalesce(sum(amount) filter (where business_date = ${d.businessDate}::date), 0)
+        - coalesce(sum(amount) filter (where release_business_date = ${d.businessDate}::date), 0) as amount
+      from city_ledger_wht
+      where organization_id = ${d.organizationId}::uuid and property_id = ${d.propertyId}::uuid
+        and entity_id = ${entityId}::uuid
+        and (business_date = ${d.businessDate}::date or release_business_date = ${d.businessDate}::date)`,
+  )
+  return amt(found?.amount)
+}
+
+// A credit note approved that day against an invoice of this hotel: its number and the lines it
+// reverses (stored when drafted, frozen with it).
+export type CreditNoteDayRow = {
+  number: string
+  lines: (
+    | { kind: 'charge'; code: string; department: string | null; amount: string }
+    | { kind: 'tax'; taxId: string; name: string; amount: string }
+  )[]
+}
+
+export async function creditNoteRows(
+  db: Reader,
+  d: Day,
+  entityId: string,
+): Promise<CreditNoteDayRow[]> {
+  const found = await rows<Row>(
+    db,
+    sql`select number_text, lines from credit_notes
+      where organization_id = ${d.organizationId}::uuid and property_id = ${d.propertyId}::uuid
+        and entity_id = ${entityId}::uuid and status = 'approved'
+        and business_date = ${d.businessDate}::date
+      order by number`,
+  )
+  return found.map((r) => ({
+    number: String(r.number_text),
+    lines: (r.lines as CreditNoteDayRow['lines']) ?? [],
+  }))
+}
+
 // Deposits held before this close: the previous close's figure; on the first close, the deposits
 // brought forward from the old system before this date (already in the opening balances' Guest
 // deposits).
