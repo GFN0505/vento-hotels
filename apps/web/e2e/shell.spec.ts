@@ -9,7 +9,7 @@ async function openMenu(page: Page) {
   return page.getByRole('navigation', { name: 'Main' }).filter({ visible: true })
 }
 
-test('owners see every module, and a module page says what it will do', async ({
+test('owners see every module but the staff screens, and a module page says what it will do', async ({
   page,
 }, testInfo) => {
   await signUpOwnerWithGroup(page, `shell-${testInfo.project.name}`)
@@ -18,13 +18,14 @@ test('owners see every module, and a module page says what it will do', async ({
     'Reservations',
     'Tape chart',
     'Rates & channels',
-    'Restaurant & bar',
     'Finance',
     'Leakage',
     'Settings',
   ]) {
     await expect(nav.getByRole('link', { name: label })).toBeVisible()
   }
+  // Staff screens stay out of the owner's own menu (spec: stage-5-finance-home).
+  await expect(nav.getByRole('link', { name: 'Restaurant & bar' })).toHaveCount(0)
   await nav.getByRole('link', { name: 'Stores' }).click()
   await expect(page.getByRole('heading', { name: 'Stores' })).toBeVisible()
   await expect(page.getByText('Coming soon')).toBeVisible()

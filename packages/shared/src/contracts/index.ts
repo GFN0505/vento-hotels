@@ -13,6 +13,7 @@ import { dataImportContract } from './data-import.ts'
 import { devicesContract } from './devices.ts'
 import { exceptionsContract } from './exceptions.ts'
 import { financeContract } from './finance.ts'
+import { financeOverviewContract } from './finance-overview.ts'
 import { enterMarketRateSchema, foliosContract } from './folios.ts'
 import { frontDeskContract } from './front-desk.ts'
 import { governanceContract } from './governance.ts'
@@ -100,6 +101,7 @@ export const contract = {
   ...assistantContract,
   ...ledgerContract,
   ...payablesContract,
+  ...financeOverviewContract,
   fxRates: { ...financeContract.fxRates, enterMarket: foliosMarket },
 }
 export type Contract = typeof contract
@@ -112,6 +114,7 @@ export * from './corporate.ts'
 export * from './devices.ts'
 export * from './exceptions.ts'
 export * from './finance.ts'
+export * from './finance-overview.ts'
 export * from './folios.ts'
 export * from './front-desk.ts'
 export * from './governance.ts'

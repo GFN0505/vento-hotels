@@ -66,6 +66,9 @@ export type ModuleEntry = {
   needs?: readonly Permission[]
   // Where the link goes for someone without `unless` (e.g. a power-log-only role's Maintenance).
   landing?: { to: ModulePath; unless: Permission }
+  // A staff "doing" screen (an attendant's rooms, the POS) left out of the owner's own menu (spec:
+  // stage-5-finance-home, "Owner's menu"); she still opens it by address or Preview as role.
+  staffWork?: true
   // Release-plan stage that builds it (docs/PRODUCT.md), shown until it ships.
   stage: number
   // One line on what it's for, shown on the page until it ships.
@@ -285,6 +288,7 @@ export const MODULES: readonly NavGroup[] = [
         roles: ['housekeeping_supervisor', 'room_attendant'],
         // Stage 2 brick 3: Start, Done and Do not disturb on your own rooms.
         needs: ['housekeeping.clean'],
+        staffWork: true,
         stage: 2,
         about:
           'Your rooms for the shift in order, with the checklist, Start and Done, even offline.',
@@ -298,6 +302,7 @@ export const MODULES: readonly NavGroup[] = [
         roles: ['general_manager', 'housekeeping_supervisor'],
         // Stage 2 brick 4: pass a cleaned room or send it back with notes.
         needs: ['housekeeping.inspect'],
+        staffWork: true,
         stage: 2,
         about: 'Rooms your attendants finished, to pass or send back with notes, even offline.',
       },
@@ -310,6 +315,7 @@ export const MODULES: readonly NavGroup[] = [
         roles: ['housekeeping_supervisor', 'room_attendant'],
         // Stage 2 brick 8: Occupied or Vacant for each room at the hotel's check times.
         needs: ['room_check.do'],
+        staffWork: true,
         stage: 2,
         about:
           'Walk your floor at the check times and mark each room occupied or vacant, even offline.',
@@ -323,6 +329,7 @@ export const MODULES: readonly NavGroup[] = [
         roles: ['general_manager', 'housekeeping_supervisor', 'room_attendant', 'front_desk'],
         // Stage 2 brick 11: log found items (anyone who reports faults) and manage them.
         needs: ['lost_found.log', 'lost_found.manage'],
+        staffWork: true,
         stage: 2,
         about: 'Found items with their photo, room and storage place, until returned or disposed.',
       },
@@ -350,6 +357,7 @@ export const MODULES: readonly NavGroup[] = [
         // Setting up the menu (Stage 3 brick 1), or taking orders (brick 2): POS_MENU_READERS in
         // @vento/shared, written out so the menu loads without it.
         needs: ['pos.setup', 'pos.order', 'pos.post_to_room', 'pos.void_before_send'],
+        staffWork: true,
         stage: 3,
         about: 'Orders, kitchen tickets, bills to rooms, voids and comps, even offline.',
       },
@@ -370,15 +378,17 @@ export const MODULES: readonly NavGroup[] = [
     entries: [
       {
         to: '/finance',
-        tagline: 'Ledgers, city ledger and tax',
+        tagline: "Money in, money out and what's owed",
         label: 'Finance',
         icon: Landmark,
         feature: 'finance',
         roles: ['general_manager', 'finance', 'storekeeper'],
         // Stage 5 brick 1: the ledger, for whoever may read it; brick 6: bills, suppliers and
-        // petty cash for whoever enters, approves or pays them.
+        // petty cash for whoever enters, approves or pays them; the finance home: the overview for
+        // whoever reads the P&L (a GM without the books).
         needs: [
           'ledger.view',
+          'pnl.view',
           'supplier.manage',
           'bill.enter',
           'bill.approve',
@@ -386,7 +396,8 @@ export const MODULES: readonly NavGroup[] = [
           'petty_cash.spend',
         ],
         stage: 5,
-        about: 'The books per company, supplier bills, petty cash, reconciliation and taxes.',
+        about:
+          "Money in, money out, cash and what's owed at a glance, with supplier bills, petty cash and the books behind it.",
       },
       {
         to: '/hr',
@@ -460,6 +471,8 @@ export function visibleGroups(
     ...group,
     entries: group.entries
       .filter((entry) => has(entry.feature) && roleSees(role, entry, can))
+      // The owner's menu leaves out staff screens; group admins keep everything.
+      .filter((entry) => !(role === 'owner' && entry.staffWork))
       .map((entry) =>
         entry.landing && can && !can(entry.landing.unless)
           ? { ...entry, to: entry.landing.to }

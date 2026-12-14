@@ -50,7 +50,7 @@ test.describe('desktop', () => {
     const domain = seedDemoGroup(`ledger-${testInfo.project.name}`, PASSWORD)
     await signedIn(page, 'kunle', domain)
 
-    await page.goto('/finance')
+    await page.goto('/finance/accounting')
     await expect(page.getByRole('heading', { name: 'General ledger', level: 1 })).toBeVisible()
     await expect(page.getByText(/security contract/).first()).toBeVisible()
 
@@ -112,14 +112,14 @@ test.describe('the ledger posts itself', () => {
     test.setTimeout(240_000)
     const domain = seedDemoGroup(`ledger-posts-${testInfo.project.name}`, PASSWORD)
     await signedIn(page, 'kunle', domain)
-    await page.goto('/finance')
+    await page.goto('/finance/accounting')
     await expect(page.getByRole('heading', { name: 'General ledger', level: 1 })).toBeVisible()
     await expect(page.getByText(/in suspense · map 1 charge code$/)).toBeVisible()
     await page.getByRole('button', { name: 'Map', exact: true }).click()
     await expect(page.getByLabel(/^Account for Laundry/)).toBeVisible()
     await expect(page.getByRole('button', { name: 'Show every item' })).toBeVisible()
 
-    await page.goto('/finance?source=night_audit')
+    await page.goto('/finance/accounting?source=night_audit')
     await page
       .getByRole('button', { name: /^JE-KHL-/ })
       .first()
@@ -148,7 +148,7 @@ test.describe('phone', () => {
     test.setTimeout(180_000)
     const domain = seedDemoGroup(`ledger-${testInfo.project.name}`, PASSWORD)
     await signedIn(page, 'kunle', domain)
-    await page.goto('/finance')
+    await page.goto('/finance/accounting')
     await expect(page.getByRole('heading', { name: 'General ledger', level: 1 })).toBeVisible()
     // The waiting accrual opens first, its lines below the list.
     await expect(page.getByText(/security contract/).first()).toBeVisible()
