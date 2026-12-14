@@ -1,7 +1,8 @@
 // Receive to city ledger (spec: "Receive to city ledger"): from a bank line (Cash › Matching, R),
 // pick or accept the suggested account; from an account (Receive payment), pick one of the unmatched
-// naira lines it could be, suggested first. The server's preview says what it owes, what it will owe
-// after and which invoices the money pays, oldest first. Receive ₦… with Undo for 8 seconds.
+// naira lines it could be, suggested first. The server's preview says what it owes and what it will
+// owe after; the Allocate panel (Stage 5 brick 3) names the invoices the money pays, prefilled oldest
+// first, with any WHT deducted. Receive ₦… with Undo for 8 seconds.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   type AccountDetail,
@@ -10,7 +11,7 @@ import {
   type ReceivableLine,
   type StatementLineView,
 } from '@vento/shared'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useProperty } from '@/components/shell/property-context'
 import { Button } from '@/components/ui/button'
@@ -20,7 +21,8 @@ import { cn } from '@/lib/cn'
 import { problemMessage } from '@/lib/errors'
 import { useOnline } from '@/offline/connection'
 import { AccountPicker, type Picked } from './account-picker'
-import { appliedLine, creditNote, naira, owesLine, SUGGESTION_REASONS } from './format'
+import { AllocatePanel, type AllocationDrafts, draftsFrom, rowsFrom } from './allocate-panel'
+import { naira, owesLine, SUGGESTION_REASONS } from './format'
 
 export const RECEIVE_OFFLINE = 'Receiving needs a connection.'
 
@@ -67,6 +69,11 @@ export function ReceiveSheet({ from, propertyId, onClose }: Props) {
     retry: false,
   })
   const p = preview.data
+  const [drafts, setDrafts] = useState<AllocationDrafts>({})
+  // A new preview (another line or account) starts again from its oldest-first suggestion.
+  useEffect(() => setDrafts(p ? draftsFrom(p.invoices) : {}), [p])
+  const out = p ? rowsFrom(p.invoices, drafts) : undefined
+  const problem = out && 'problem' in out ? out.problem : undefined
   // The hotel it is received at: the one in view, or one of the line's company's hotels.
   const hotelId =
     propertyId ??
@@ -78,6 +85,7 @@ export function ReceiveSheet({ from, propertyId, onClose }: Props) {
         lineId: chosenLine?.id ?? '',
         accountId: account?.id ?? '',
         propertyId: hotelId ?? '',
+        allocations: out && 'rows' in out ? out.rows : [],
       }),
     onSuccess: (receipt) => {
       key.current = newId()
@@ -104,7 +112,7 @@ export function ReceiveSheet({ from, propertyId, onClose }: Props) {
     },
   })
   const amount = chosenLine?.amount
-  const ready = Boolean(p && hotelId) && online && !preview.isFetching
+  const ready = Boolean(p && hotelId) && online && !preview.isFetching && !problem
   return (
     <Sheet
       open
@@ -158,7 +166,7 @@ export function ReceiveSheet({ from, propertyId, onClose }: Props) {
             }))}
           />
         )}
-        <section aria-live="polite" aria-label="What it pays" className="flex flex-col gap-3">
+        <section aria-label="What it pays" className="flex flex-col gap-3">
           {!chosenLine || !account ? null : preview.isPending ? (
             <span
               role="status"
@@ -174,22 +182,17 @@ export function ReceiveSheet({ from, propertyId, onClose }: Props) {
               <p className="num rounded-sm bg-surface-2 px-3 py-2.5 font-medium ring-1 ring-border">
                 {owesLine(p)}
               </p>
-              {p.applied.length ? (
-                <div className="flex flex-col gap-1.5">
-                  <h3 className="text-[11px] leading-4 font-semibold tracking-[0.05em] text-text-3 uppercase">
-                    Applied oldest first
-                  </h3>
-                  <ul className="num flex flex-col divide-y divide-border rounded-sm ring-1 ring-border">
-                    {p.applied.map((a) => (
-                      <li key={a.label} className="px-3 py-2 text-sm">
-                        {appliedLine(a)}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-              {creditNote(p) ? (
-                <p className="rounded-sm bg-bl-bg px-3 py-2 text-sm text-bl">{creditNote(p)}</p>
+              <AllocatePanel
+                receipt={p.line.amount}
+                invoices={p.invoices}
+                drafts={drafts}
+                onChange={setDrafts}
+                disabled={receive.isPending}
+              />
+              {problem ? (
+                <p role="alert" className="text-sm text-ro">
+                  {problem}
+                </p>
               ) : null}
             </>
           ) : null}

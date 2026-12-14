@@ -1,7 +1,8 @@
 // New travel agent / Edit Skyline Travel & Tours (spec: stage-4-travel-agents, "Travel agent
 // record"; pattern: the corporate account sheet): name, contact person, phone, email, IATA number,
-// Commission % (for your records) and notes. A name already used offers "Open Skyline Travel &
-// Tours". Archive asks first. Closing with changes asks too.
+// Commission % (for your records) and notes, and Bills to corporate account (Stage 5 brick 3: the
+// agent's bookings bill to that account). A name already used offers "Open Skyline Travel & Tours".
+// Archive asks first. Closing with changes asks too.
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import {
@@ -13,7 +14,9 @@ import {
 } from '@vento/shared'
 import { type FormEvent, useId, useState } from 'react'
 import { toast } from 'sonner'
+import { AccountPicker, type Picked } from '@/components/corporate/account-picker'
 import { useGuardedClose } from '@/components/corporate/use-guarded-close'
+import { useProperty } from '@/components/shell/property-context'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { EmailField } from '@/components/ui/email-field'
@@ -80,14 +83,21 @@ function stored(field: keyof Form, value: string): string | null {
   return typed
 }
 
-function createInput(form: Form): CreateAgentInput {
+function createInput(form: Form, billsTo: Picked | undefined): CreateAgentInput {
   const input: CreateAgentInput = { name: form.name.trim() }
+  if (billsTo) input.billsToAccountId = billsTo.id
   for (const field of OPTIONAL) if (form[field].trim()) input[field] = form[field].trim()
   return input
 }
 
-function updateInput(agent: AgentDetail, form: Form): UpdateAgentInput {
+function updateInput(
+  agent: AgentDetail,
+  form: Form,
+  billsTo: Picked | undefined,
+): UpdateAgentInput {
   const input: UpdateAgentInput = { agentId: agent.id, version: agent.version }
+  if ((billsTo?.id ?? null) !== (agent.billsTo?.id ?? null))
+    input.billsToAccountId = billsTo?.id ?? null
   if (form.name.trim() !== agent.name) input.name = form.name.trim()
   for (const field of OPTIONAL) {
     if (stored(field, form[field]) !== (agent[field] ?? null))
@@ -104,9 +114,13 @@ export function AgentSheet({ agent, onClose }: { agent?: AgentDetail; onClose: (
   const client = useQueryClient()
   const navigate = useNavigate()
   const [form, setForm] = useState(() => formOf(agent))
+  const { current } = useProperty()
+  const [billsTo, setBillsTo] = useState<Picked | undefined>(agent?.billsTo ?? undefined)
   const [problems, setProblems] = useState<Problems>({})
   const [taken, setTaken] = useState<Taken>()
-  const dirty = JSON.stringify(form) !== JSON.stringify(formOf(agent))
+  const dirty =
+    JSON.stringify(form) !== JSON.stringify(formOf(agent)) ||
+    (billsTo?.id ?? null) !== (agent?.billsTo?.id ?? null)
   const guard = useGuardedClose(
     dirty,
     onClose,
@@ -117,8 +131,8 @@ export function AgentSheet({ agent, onClose }: { agent?: AgentDetail; onClose: (
   const save = useMutation({
     mutationFn: () =>
       agent
-        ? api.travelAgents.update(updateInput(agent, form))
-        : api.travelAgents.create(createInput(form)),
+        ? api.travelAgents.update(updateInput(agent, form, billsTo))
+        : api.travelAgents.create(createInput(form, billsTo)),
     onSuccess: (saved) => {
       void client.invalidateQueries({ queryKey: orpc.travelAgents.key() })
       toast.success(agent ? 'Changes saved' : `${saved.name} added`)
@@ -296,6 +310,14 @@ export function AgentSheet({ agent, onClose }: { agent?: AgentDetail; onClose: (
             {problems.notes ?? 'e.g. how they send rooming lists'}
           </p>
         </div>
+        <AccountPicker
+          label="Bills to corporate account"
+          hint="Optional. Its bookings bill to this account, within its credit limit. Empty: the guest pays."
+          propertyId={current?.id ?? ''}
+          value={billsTo}
+          onChange={setBillsTo}
+          disabled={!online}
+        />
       </form>
       {agent && !agent.archived ? <ArchiveAgent agent={agent} onDone={onClose} /> : null}
     </Sheet>

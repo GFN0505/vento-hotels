@@ -1,8 +1,9 @@
 // Payments received (spec: "Account page"): Received, From (the bank account masked, the narration),
-// Amount, Received by, Applied to (oldest first, as worked out now), with Reverse receipt. Reversed
-// receipts stay, muted, with who reversed them and why.
+// Amount, Received by, Applied to (the stored allocation, with any WHT and what is Unallocated), with
+// Allocate / Change allocation (Stage 5 brick 3) and Reverse receipt. Reversed receipts stay, muted,
+// with who reversed them and why.
 import { useQuery } from '@tanstack/react-query'
-import { formatRateDate, type ReceiptRow } from '@vento/shared'
+import { dec, formatRateDate, type ReceiptRow } from '@vento/shared'
 import { Banknote } from 'lucide-react'
 import { useState } from 'react'
 import { TD, TH } from '@/components/settings/table-styles'
@@ -12,7 +13,8 @@ import { Pagination } from '@/components/ui/pagination'
 import { ScrollRegion } from '@/components/ui/scroll-region'
 import { orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
-import { naira, shortName } from './format'
+import { AllocateSheet } from './allocate-sheet'
+import { naira, shortName, whtWords } from './format'
 import { ReverseReceipt } from './reverse-receipt'
 import { NEEDS_CONNECTION } from './search'
 import { ListSkeleton, LoadProblem } from './states'
@@ -32,6 +34,7 @@ type Props = {
 export function ReceiptsTable(props: Props) {
   const { accountId, propertyId, entityId, page, online, accountName } = props
   const [reversing, setReversing] = useState<ReceiptRow>()
+  const [allocating, setAllocating] = useState<ReceiptRow>()
   const list = useQuery({
     ...orpc.corporate.receipts.queryOptions({
       input: { accountId, propertyId, entityId, page, pageSize: PAGE_SIZE },
@@ -120,27 +123,38 @@ export function ReceiptsTable(props: Props) {
                           <span className="text-text-2">
                             Reversed by {reversed.byName} · {reversed.reason}
                           </span>
-                        ) : receipt.appliedTo.length ? (
-                          receipt.appliedTo
-                            .map((applied) => `${applied.number} · ${naira(applied.amount)}`)
-                            .join(', ')
                         ) : (
-                          <span className="text-text-3">Credit on the account</span>
+                          <AppliedTo receipt={receipt} />
                         )}
                       </td>
                       <td className={cn(TD, 'pr-5 text-right max-md:ml-auto')}>
-                        {receipt.canReverse && !reversed ? (
-                          <Button
-                            size="sm"
-                            variant="danger"
-                            className="max-lg:h-11"
-                            disabled={!online}
-                            title={online ? undefined : NEEDS_CONNECTION}
-                            onClick={() => setReversing(receipt)}
-                          >
-                            Reverse receipt
-                          </Button>
-                        ) : null}
+                        <span className="flex justify-end gap-1">
+                          {receipt.canAllocate && !reversed ? (
+                            <Button
+                              size="sm"
+                              className="max-lg:h-11"
+                              disabled={!online}
+                              title={online ? undefined : NEEDS_CONNECTION}
+                              onClick={() => setAllocating(receipt)}
+                            >
+                              {receipt.appliedTo.length || receipt.wht.length
+                                ? 'Change allocation'
+                                : 'Allocate'}
+                            </Button>
+                          ) : null}
+                          {receipt.canReverse && !reversed ? (
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              className="max-lg:h-11"
+                              disabled={!online}
+                              title={online ? undefined : NEEDS_CONNECTION}
+                              onClick={() => setReversing(receipt)}
+                            >
+                              Reverse receipt
+                            </Button>
+                          ) : null}
+                        </span>
                       </td>
                     </tr>
                   )
@@ -158,6 +172,9 @@ export function ReceiptsTable(props: Props) {
           </div>
         </>
       )}
+      {allocating ? (
+        <AllocateSheet receiptId={allocating.id} onClose={() => setAllocating(undefined)} />
+      ) : null}
       {reversing ? (
         <ReverseReceipt
           receiptId={reversing.id}
@@ -167,5 +184,23 @@ export function ReceiptsTable(props: Props) {
         />
       ) : null}
     </Card>
+  )
+}
+
+// "KHL-000120 · ₦540,000.00, WHT ₦75,000.00 · Awaited on KHL-000131", then "₦… unallocated".
+function AppliedTo({ receipt }: { receipt: ReceiptRow }) {
+  const parts = receipt.appliedTo.map((applied) => `${applied.number} · ${naira(applied.amount)}`)
+  const wht = receipt.wht.map((w) => `${whtWords(w)} on ${w.number}`)
+  const unallocated = dec(receipt.unallocated).greaterThan(0)
+  if (!parts.length && !wht.length) {
+    return <span className="text-text-3">{naira(receipt.unallocated)} unallocated</span>
+  }
+  return (
+    <>
+      {[...parts, ...wht].join(', ')}
+      {unallocated ? (
+        <span className="block text-am">{naira(receipt.unallocated)} unallocated</span>
+      ) : null}
+    </>
   )
 }

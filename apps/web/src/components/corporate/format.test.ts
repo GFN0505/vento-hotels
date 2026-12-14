@@ -2,10 +2,11 @@ import { creditStatus, creditUsedPercent } from '@vento/shared'
 import { describe, expect, it } from 'vitest'
 import {
   ageingShares,
-  appliedLine,
+  allocatedLine,
   balanceWords,
   CREDIT_TONES,
-  creditNote,
+  cleanAmount,
+  creditNoteWords,
   factsLine,
   invoiceBadge,
   leftWords,
@@ -14,6 +15,7 @@ import {
   periodWords,
   statementDefaults,
   usedOf,
+  whtWords,
 } from './format'
 
 describe('the credit meter', () => {
@@ -91,25 +93,53 @@ describe('the receive sheet', () => {
     accountName: 'Acme Energy Ltd',
     owes: '4420000.00',
     after: '3880000.00',
-    credit: '0.00',
-    applied: [{ label: 'Opening balance 12 Oct 2026', amount: '540000.00', open: '1720000.00' }],
   }
 
-  it('says what the account owes, after this, and what it pays oldest first', () => {
+  it('says what the account owes, and after this', () => {
     expect(owesLine(preview)).toBe(
       'Acme Energy Ltd owes Kora Hospitality Ltd ₦4,420,000.00 · after this ₦3,880,000.00',
     )
-    expect(appliedLine(preview.applied[0] ?? { label: '', amount: '0', open: '0' })).toBe(
-      'Opening balance 12 Oct 2026 · ₦540,000.00 of ₦1,720,000.00 open',
-    )
-    expect(creditNote(preview)).toBeNull()
-  })
-
-  it('keeps money beyond what is owed as credit on the account', () => {
-    const over = { ...preview, owes: '340000.00', after: '-200000.00', credit: '200000.00' }
-    expect(owesLine(over)).toBe(
+    expect(owesLine({ ...preview, owes: '340000.00', after: '-200000.00' })).toBe(
       'Acme Energy Ltd owes Kora Hospitality Ltd ₦340,000.00 · after this Credit ₦200,000.00',
     )
-    expect(creditNote(over)).toBe('₦200,000.00 more than owed stays as credit on the account.')
+  })
+})
+
+describe('the Allocate panel', () => {
+  it('takes typed amounts with commas, refusing what is not money', () => {
+    expect(cleanAmount('1,720,000')).toBe('1720000')
+    expect(cleanAmount(' ₦540,000.50 ')).toBe('540000.50')
+    expect(cleanAmount('')).toBe('')
+    expect(cleanAmount('12.345')).toBeNull()
+    expect(cleanAmount('-5')).toBeNull()
+  })
+
+  it('totals Allocated and Unallocated exactly, or says what is over the receipt', () => {
+    expect(allocatedLine('2260000.00', ['1,720,000', '540000.00'])).toBe(
+      'Allocated ₦2,260,000.00 · Unallocated ₦0.00',
+    )
+    expect(allocatedLine('1000.00', ['0.10', '0.20', ''])).toBe(
+      'Allocated ₦0.30 · Unallocated ₦999.70',
+    )
+    expect(allocatedLine('1000.00', ['1000.01'])).toBe(
+      'Allocated ₦1,000.01 · ₦0.01 more than the receipt',
+    )
+  })
+
+  it('names WHT and credit notes as the spec writes them', () => {
+    expect(whtWords({ amount: '75000.00', certificateNumber: null })).toBe(
+      'WHT ₦75,000.00 · Awaited',
+    )
+    expect(
+      creditNoteWords(
+        {
+          number: 'KHL-CN-000001',
+          status: 'approved',
+          reason: 'Rate correction',
+          amount: '73500.00',
+        },
+        'KHL-000120',
+      ),
+    ).toBe('Credit note KHL-CN-000001 · against KHL-000120 · Rate correction')
   })
 })
