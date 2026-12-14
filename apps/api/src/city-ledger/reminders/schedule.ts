@@ -7,8 +7,14 @@
 // queues one `city-ledger.send-message` per new row. A company with no active hotel sends nothing.
 
 import { ORPCError } from '@orpc/server'
-import { dec, messageSubject, reminderStepOn, statementPeriodOn } from '@vento/shared'
-import { and, eq, isNotNull, isNull, lt } from 'drizzle-orm'
+import {
+  dec,
+  messageSubject,
+  REMINDER_RULES,
+  reminderStepOn,
+  statementPeriodOn,
+} from '@vento/shared'
+import { and, eq, gte, inArray, isNotNull, isNull, lt } from 'drizzle-orm'
 import type { Database } from '../../db/client.ts'
 import { cityLedgerMessages } from '../../db/schema/city-ledger.ts'
 import { corporateAccounts } from '../../db/schema/corporate.ts'
@@ -53,32 +59,48 @@ export function remindersDue(
   return due
 }
 
+// The accounts whose automatic statement for this period and company is already in the log, in one
+// query for the whole company.
+async function statementsAlreadyQueued(
+  db: Database,
+  entityId: string,
+  accountIds: readonly string[],
+  periodFrom: string,
+): Promise<Set<string>> {
+  const rows = await db
+    .select({ accountId: cityLedgerMessages.accountId })
+    .from(cityLedgerMessages)
+    .where(
+      and(
+        inArray(cityLedgerMessages.accountId, [...accountIds]),
+        eq(cityLedgerMessages.entityId, entityId),
+        eq(cityLedgerMessages.kind, 'statement'),
+        eq(cityLedgerMessages.periodFrom, periodFrom),
+        isNull(cityLedgerMessages.sentByMemberId),
+      ),
+    )
+  return new Set(rows.map((r) => r.accountId))
+}
+
 async function statementRow(
   db: Database,
   company: StatementCompany,
   account: Account,
   period: { from: string; to: string },
 ): Promise<NewRow | null> {
-  const [already] = await db
-    .select({ id: cityLedgerMessages.id })
-    .from(cityLedgerMessages)
-    .where(
-      and(
-        eq(cityLedgerMessages.accountId, account.id),
-        eq(cityLedgerMessages.entityId, company.id),
-        eq(cityLedgerMessages.kind, 'statement'),
-        eq(cityLedgerMessages.periodFrom, period.from),
-        isNull(cityLedgerMessages.sentByMemberId),
-      ),
-    )
-  if (already) return null
   const data = await statementData(
     db,
     { organizationId: account.organizationId, userName: 'Vento' },
     { accountId: account.id, entityId: company.id, ...period },
   ).catch((error: unknown) => {
     // Too long to email (over 500 lines): left for finance to print.
-    if (error instanceof ORPCError) return null
+    if (error instanceof ORPCError) {
+      logger.warn(
+        { organizationId: account.organizationId, entityId: company.id, accountId: account.id },
+        'Statement not queued: too long to email',
+      )
+      return null
+    }
     throw error
   })
   if (!data || (data.lines.length === 0 && data.closingBalance === '0.00')) return null
@@ -127,11 +149,19 @@ async function queueCompany(
     { entityIds: [entityId] },
   )
   const period = statementPeriodOn(today)
+  const already = period
+    ? await statementsAlreadyQueued(
+        db,
+        entityId,
+        accounts.map((a) => a.id),
+        period.from,
+      )
+    : new Set<string>()
   const rows: NewRow[] = []
   for (const account of accounts) {
     const ledger = ledgers.get(account.id)?.get(entityId)
     if (!ledger || !account.billingEmail) continue
-    if (period) {
+    if (period && !already.has(account.id)) {
       const row = await statementRow(db, company, account, period)
       if (row) rows.push(row)
     }
@@ -187,12 +217,26 @@ export async function queueDueLetters(
 }
 
 // Rows still queued from an earlier run whose send job was lost (the worker died between the
-// insert and the queueing): the job queues them again.
+// insert and the queueing): the job queues them again. A row older than the catch-up window
+// (3 days) is failed instead: a letter that late would be out of date.
+export const NOT_SENT_IN_TIME = 'Not sent in time'
+
 export async function stillQueued(db: Database, before: Date): Promise<string[]> {
+  const tooOld = new Date(before.getTime() - REMINDER_RULES.catchUpDays * 86_400_000)
+  await db
+    .update(cityLedgerMessages)
+    .set({ status: 'failed', reason: NOT_SENT_IN_TIME, failedAt: before })
+    .where(and(eq(cityLedgerMessages.status, 'queued'), lt(cityLedgerMessages.createdAt, tooOld)))
   const rows = await db
     .select({ id: cityLedgerMessages.id })
     .from(cityLedgerMessages)
-    .where(and(eq(cityLedgerMessages.status, 'queued'), lt(cityLedgerMessages.createdAt, before)))
+    .where(
+      and(
+        eq(cityLedgerMessages.status, 'queued'),
+        lt(cityLedgerMessages.createdAt, before),
+        gte(cityLedgerMessages.createdAt, tooOld),
+      ),
+    )
     .limit(500)
   return rows.map((r) => r.id)
 }

@@ -6,7 +6,7 @@
 // Resend fails the row at once; a 5xx or network error is thrown for pg-boss to retry, and the last
 // try fails the row. Recipients and texts are never logged.
 import { ORPCError } from '@orpc/server'
-import { invoiceDataSchema, type StatementData } from '@vento/shared'
+import { dec, invoiceDataSchema, type StatementData } from '@vento/shared'
 import { and, eq, sql } from 'drizzle-orm'
 import { recordSystemAudit } from '../../audit/record.ts'
 import type { Database } from '../../db/client.ts'
@@ -42,6 +42,8 @@ export type Letter = {
 }
 
 export const UNREACHABLE = "Couldn't reach the email service. Send again later."
+// The invoice was paid, credited or voided between queueing and sending.
+export const NO_LONGER_OPEN = 'No longer open'
 
 class NotSendable extends Error {}
 
@@ -118,6 +120,9 @@ async function reminderLetter(deps: SenderDeps, row: Row): Promise<Letter> {
   ])
   const number = invoiceNumberOf(invoice)
   const open = ledger?.allocation.open.get(invoice.id) ?? '0.00'
+  // Re-checked at send time: a reminder for an invoice paid off since it was queued never goes.
+  if (invoice.status !== 'issued' || !dec(open).greaterThan(0))
+    throw new NotSendable(NO_LONGER_OPEN)
   // An opening balance has no PDF (it was issued by the old system): the letter names it only.
   const attachments: EmailAttachment[] = invoice.snapshot
     ? [
@@ -125,7 +130,7 @@ async function reminderLetter(deps: SenderDeps, row: Row): Promise<Letter> {
           filename: `Invoice ${number}.pdf`,
           content: await renderInvoice(invoiceDataSchema.parse(invoice.snapshot), {
             copy: 1,
-            void: invoice.status === 'void',
+            void: false,
             emailed: true,
           }),
         },

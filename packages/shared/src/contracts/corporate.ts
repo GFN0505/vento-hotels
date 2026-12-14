@@ -92,6 +92,7 @@ export const CORPORATE_ERROR_CODES = [
   // Stage 5 brick 4.
   'NO_BILLING_EMAIL',
   'SENT_RECENTLY', // data: { at }
+  'STATEMENT_NOT_SENT',
   'COMPANY_NOT_FOUND',
   'PROPERTY_NOT_FOUND',
   'PROPERTY_ARCHIVED',

@@ -31,7 +31,11 @@ export function SendNowDialog({ account, entityId, onClose }: Props) {
       void client.invalidateQueries({ queryKey: orpc.cityLedger.messages.key() })
       onClose()
     },
-    onError: (error) => setProblem(problemMessage(error)),
+    onError: (error) => {
+      setProblem(problemMessage(error))
+      // A statement that failed to send still shows in the log, as Failed.
+      void client.invalidateQueries({ queryKey: orpc.cityLedger.messages.key() })
+    },
   })
   const blocked = !company
     ? null

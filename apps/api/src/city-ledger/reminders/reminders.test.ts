@@ -38,7 +38,7 @@ import {
   koraCityLedger,
   prepare,
 } from '../testing.ts'
-import { queueDueLetters } from './schedule.ts'
+import { queueDueLetters, stillQueued } from './schedule.ts'
 import { letterFor, sendCityLedgerMessage } from './send.ts'
 import { sendStatementNow } from './service.ts'
 
@@ -276,6 +276,43 @@ describe.skipIf(!url)('statements and reminders', { timeout: 180_000 }, () => {
       expect(event).toMatchObject({ actorName: 'Vento', actorMemberId: null })
     })
 
+    it('never sends a reminder for an invoice paid off after it was queued', async () => {
+      const acct = await account()
+      const invoiceId = await invoiceDue(acct, '2027-06-12', '300000')
+      await runOn('2027-06-12')
+      const [row] = await rowsOf(acct.id)
+      await receive(acct, invoiceId, '300,000.00')
+      const email = new Recording()
+      expect(await sendCityLedgerMessage({ db: t.db, email }, row?.id as string)).toBe('failed')
+      expect(email.sent).toHaveLength(0)
+      expect((await rowsOf(acct.id))[0]).toMatchObject({
+        status: 'failed',
+        reason: 'No longer open',
+      })
+    })
+
+    it('queues lost rows again, but fails those older than 3 days', async () => {
+      const acct = await account()
+      await invoiceDue(acct, '2027-06-14')
+      await runOn('2027-06-14')
+      const [row] = await rowsOf(acct.id)
+      const id = row?.id as string
+      const queuedAgo = (hours: number) =>
+        t.db
+          .update(cityLedgerMessages)
+          .set({ createdAt: new Date(Date.now() - hours * 3_600_000) })
+          .where(eq(cityLedgerMessages.id, id))
+      const halfHourAgo = new Date(Date.now() - 30 * 60_000)
+      await queuedAgo(2)
+      expect(await stillQueued(t.db, halfHourAgo)).toContain(id)
+      await queuedAgo(4 * 24)
+      expect(await stillQueued(t.db, halfHourAgo)).not.toContain(id)
+      expect((await rowsOf(acct.id))[0]).toMatchObject({
+        status: 'failed',
+        reason: 'Not sent in time',
+      })
+    })
+
     it('fails the row at once when Resend refuses it (4xx)', async () => {
       const acct = await account()
       await invoiceDue(acct, '2027-06-20')
@@ -405,15 +442,37 @@ describe.skipIf(!url)('statements and reminders', { timeout: 180_000 }, () => {
       expect(await rowsOf(acct.id)).toHaveLength(0)
     })
 
-    it('fails the row when Resend refuses it', async () => {
+    it('fails the row when Resend refuses it, says so, and lets finance try again at once', async () => {
       const acct = await account()
       const email = new Recording()
       email.fail = 'rejected'
-      await sendStatementNow({ db: t.db, email }, await financeAccess(), {
+      const input = { accountId: acct.id, entityId: k.hospitality.id }
+      await expect(
+        sendStatementNow({ db: t.db, email }, await financeAccess(), input),
+      ).rejects.toMatchObject({
+        message: "The statement wasn't sent. Invalid `to` field",
+        data: { code: 'STATEMENT_NOT_SENT' },
+      })
+      expect((await rowsOf(acct.id))[0]).toMatchObject({ status: 'failed' })
+      email.fail = 'none'
+      await sendStatementNow({ db: t.db, email }, await financeAccess(), input)
+      expect(email.sent).toHaveLength(1)
+    })
+
+    it('sends here when the job queue refuses, never leaving the row Queued', async () => {
+      const acct = await account()
+      const email = new Recording()
+      const queue = {
+        send: async () => {
+          throw new Error('pg-boss is down')
+        },
+      }
+      await sendStatementNow({ db: t.db, email, queue }, await financeAccess(), {
         accountId: acct.id,
         entityId: k.hospitality.id,
       })
-      expect((await rowsOf(acct.id))[0]).toMatchObject({ status: 'failed' })
+      expect(email.sent).toHaveLength(1)
+      expect((await rowsOf(acct.id))[0]).toMatchObject({ status: 'sent' })
     })
 
     it('needs every hotel of the company and the permission', async () => {

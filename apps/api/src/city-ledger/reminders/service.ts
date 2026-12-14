@@ -14,7 +14,7 @@ import {
   REMINDER_RULES,
   sendNowPeriod,
 } from '@vento/shared'
-import { and, count, desc, eq, gt, inArray, isNotNull, sql } from 'drizzle-orm'
+import { and, count, desc, eq, gt, inArray, isNotNull, ne, sql } from 'drizzle-orm'
 import { recordAudit } from '../../audit/record.ts'
 import { requireFigures, seesHotel, viewOf, visibleAccountIds } from '../../corporate/scope.ts'
 import type { Database } from '../../db/client.ts'
@@ -28,9 +28,9 @@ import type { EmailProvider } from '../../providers/email.ts'
 import { type Access, can, requireFeature, requirePermission } from '../../tenancy/access.ts'
 import { accountArchived, accountNotFound } from '../errors.ts'
 import { companyToday } from './facts.ts'
-import { sendCityLedgerMessage } from './send.ts'
+import { sendCityLedgerMessage, UNREACHABLE } from './send.ts'
 
-type Status = 'BAD_REQUEST' | 'FORBIDDEN' | 'CONFLICT' | 'NOT_FOUND'
+type Status = 'BAD_REQUEST' | 'FORBIDDEN' | 'CONFLICT' | 'NOT_FOUND' | 'SERVICE_UNAVAILABLE'
 const make = (status: Status, code: string, message: string, data: Record<string, unknown> = {}) =>
   new ORPCError(status, { message, data: { code, ...data } })
 
@@ -52,6 +52,9 @@ const sentRecently = (at: Date, timeZone: string) =>
     `Sent at ${clockAt(at, timeZone)}. Try again in a few minutes.`,
     { at: at.toISOString() },
   )
+
+const notSent = (reason: string) =>
+  make('SERVICE_UNAVAILABLE', 'STATEMENT_NOT_SENT', `The statement wasn't sent. ${reason}`)
 
 function requireRemind(access: Access): void {
   requireFeature(access, 'finance')
@@ -183,8 +186,9 @@ export type SendNowDeps = {
 
 // One company's statement from the 1st of the previous month to today, whatever the switches say.
 // Refused within 5 minutes of the last Send now for the same account and company (checked under
-// the account's row lock, so two clicks can't both pass). Sent by the job when jobs run, otherwise
-// here after the commit.
+// the account's row lock, so two clicks can't both pass; a failed one doesn't count). Sent by the
+// job when jobs run, otherwise (or when queueing fails) here after the commit; a row that couldn't
+// be sent is marked Failed and the member told, never left Queued behind a success.
 export async function sendStatementNow(
   deps: SendNowDeps,
   access: Access,
@@ -193,9 +197,12 @@ export async function sendStatementNow(
 ): Promise<{ id: string; to: string }> {
   requireRemind(access)
   const { db } = deps
-  const company = await statementCompany(db, access.organizationId, input.entityId).catch(() => {
-    throw companyNotFound()
-  })
+  const company = await statementCompany(db, access.organizationId, input.entityId).catch(
+    (error: unknown) => {
+      if (error instanceof ORPCError && error.code === 'NOT_FOUND') throw companyNotFound()
+      throw error
+    },
+  )
   if (company.hotels.length === 0) throw companyNotFound()
   if (!access.allProperties && !company.hotels.every((h) => seesHotel(access, h.id))) {
     throw companyAccess(company.name)
@@ -231,6 +238,8 @@ export async function sendStatementNow(
           eq(cityLedgerMessages.entityId, company.id),
           eq(cityLedgerMessages.kind, 'statement'),
           isNotNull(cityLedgerMessages.sentByMemberId),
+          // A Send now that failed can be tried again at once.
+          ne(cityLedgerMessages.status, 'failed'),
           gt(cityLedgerMessages.createdAt, since),
         ),
       )
@@ -272,11 +281,30 @@ export async function sendStatementNow(
     return { id: row.id, to: account.billingEmail }
   })
   if (deps.queue) {
-    await deps.queue
-      .send('city-ledger.send-message', { messageId: sent.id })
-      .catch((error: unknown) => reportError(error, 'city-ledger.send-message'))
-  } else {
-    await sendCityLedgerMessage(deps, sent.id, { final: true, now })
+    try {
+      await deps.queue.send('city-ledger.send-message', { messageId: sent.id })
+      return sent
+    } catch (error) {
+      // The row is committed: send it here rather than leave it waiting for the daily job.
+      reportError(error, 'city-ledger.send-message')
+    }
+  }
+  const status = await sendCityLedgerMessage(deps, sent.id, { final: true, now }).catch(
+    async (error: unknown) => {
+      reportError(error, 'city-ledger.send-message')
+      await db
+        .update(cityLedgerMessages)
+        .set({ status: 'failed', reason: UNREACHABLE, failedAt: now })
+        .where(and(eq(cityLedgerMessages.id, sent.id), eq(cityLedgerMessages.status, 'queued')))
+      return 'failed' as const
+    },
+  )
+  if (status === 'failed') {
+    const [row] = await db
+      .select({ reason: cityLedgerMessages.reason })
+      .from(cityLedgerMessages)
+      .where(eq(cityLedgerMessages.id, sent.id))
+    throw notSent(row?.reason ?? UNREACHABLE)
   }
   return sent
 }
