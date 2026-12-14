@@ -1,6 +1,6 @@
 # Statements and reminders
 
-- **Status:** approved (Stage 5 plan row 4, owner 13 Dec 2026)
+- **Status:** built (Stage 5 brick 4, 14 Dec 2026; approved in the Stage 5 plan row 4, owner 13 Dec 2026)
 - **Stage:** 5 (brick 4 of `stage-5-plan.md`)
 - **Module:** Finance (city ledger collections)
 - **Walkthroughs:** `docs/journeys/00-golden-thread.md` hop 10 (Acme's statement and reminders arrive before Kunle chases by phone); the city ledger journey that covers Send statements.
