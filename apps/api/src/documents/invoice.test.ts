@@ -13,6 +13,13 @@ describe('the printed invoice', () => {
     expect(invoiceText(invoiceFixture(), original)).toMatchSnapshot()
   })
 
+  it('marks the copy emailed with a reminder COPY, with no copy number (Stage 5 brick 4)', () => {
+    const text = invoiceText(invoiceFixture(), { copy: 1, void: false, emailed: true })
+    expect(text).toContain('COPY')
+    expect(text.some((line) => line.includes('REPRINT'))).toBe(false)
+    expect(text.at(-1)).not.toMatch(/Copy \d/)
+  })
+
   it('shows what the inclusive prices include, from the stored tax lines', () => {
     const text = invoiceText(invoiceFixture(), original)
     expect(text).toContain(

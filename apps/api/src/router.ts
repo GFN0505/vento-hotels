@@ -20,6 +20,7 @@ import * as channelSetup from './channels/settings.ts'
 import * as allocations from './city-ledger/allocations.ts'
 import * as creditNotes from './city-ledger/credit-notes.ts'
 import * as receipts from './city-ledger/receive.ts'
+import * as reminders from './city-ledger/reminders/service.ts'
 import { settleFolio } from './city-ledger/settle.ts'
 import * as accounts from './corporate/accounts.ts'
 import * as plans from './corporate/plans.ts'
@@ -1717,6 +1718,24 @@ export const router = base.router({
     ),
     withdrawCreditNote: inOrganization.cityLedger.withdrawCreditNote.handler(({ context, input }) =>
       creditNotes.withdrawCreditNote(context.db, context.access, input),
+    ),
+    // Stage 5 brick 4: statements and reminders. Send now emails through the raw provider (the
+    // PDF can't ride the email queue), by the send job when jobs run.
+    messages: inOrganization.cityLedger.messages.handler(({ context, input }) =>
+      reminders.listMessages(context.db, context.access, input),
+    ),
+    setAccountReminders: inOrganization.cityLedger.setAccountReminders.handler(
+      ({ context, input }) => reminders.setAccountReminders(context.db, context.access, input),
+    ),
+    setCompanyReminders: inOrganization.cityLedger.setCompanyReminders.handler(
+      ({ context, input }) => reminders.setCompanyReminders(context.db, context.access, input),
+    ),
+    sendStatement: inOrganization.cityLedger.sendStatement.handler(({ context, input }) =>
+      reminders.sendStatementNow(
+        { db: context.db, email: context.messages.email, queue: context.payments.queue },
+        context.access,
+        input,
+      ),
     ),
   },
   ruleSets: {

@@ -69,6 +69,9 @@ export const entitySchema = z.object({
       fixed: z.boolean(),
     })
     .nullable(),
+  // Stage 5 brick 4: Send reminders for the company's corporate accounts. Null when the caller
+  // can't see it; `canSwitch` with `city_ledger.remind` and every hotel of the company.
+  reminders: z.object({ on: z.boolean(), canSwitch: z.boolean() }).nullable(),
 })
 export type Entity = z.infer<typeof entitySchema>
 

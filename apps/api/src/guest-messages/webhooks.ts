@@ -10,6 +10,7 @@ import { and, eq, inArray } from 'drizzle-orm'
 import type { Context } from 'hono'
 import { z } from 'zod'
 import { askAssistant } from '../assistant/ask.ts'
+import { cityLedgerMessageKnown, moveCityLedgerStatus } from '../city-ledger/reminders/status.ts'
 import {
   guestMessageEarlyStatuses,
   guestMessageSettings,
@@ -166,7 +167,16 @@ export function svixValid(
 const resendSchema = z.object({
   type: z.string(),
   created_at: z.string().optional(),
-  data: z.object({ email_id: z.string() }).passthrough(),
+  data: z
+    .object({
+      email_id: z.string(),
+      // On email.bounced: Resend's words for why ("The recipient's mailbox does not exist").
+      bounce: z
+        .object({ message: z.string().max(500).optional() })
+        .passthrough()
+        .optional(),
+    })
+    .passthrough(),
 })
 
 const RESEND_STATUS: Record<string, Update['status'] | undefined> = {
@@ -196,11 +206,30 @@ export function resendWebhook(deps: MessageDeps) {
     }
     const parsed = resendSchema.safeParse(safeJson(raw))
     if (!parsed.success) return c.json({ ok: false }, 400)
-    const status = RESEND_STATUS[parsed.data.type]
+    const { type, data } = parsed.data
+    // Stage 5 brick 4: statements and reminders to corporate accounts, with Resend's reason; a
+    // complaint (marked as spam) fails them too.
+    const ledgerStatus = type === 'email.complained' ? 'failed' : RESEND_STATUS[type]
+    if (ledgerStatus && ledgerStatus !== 'read') {
+      const reason =
+        type === 'email.bounced'
+          ? `Email bounced${data.bounce?.message ? ` · ${data.bounce.message}` : ''}`
+          : type === 'email.complained'
+            ? 'Marked as spam by the recipient'
+            : 'Email not delivered'
+      const at = new Date()
+      if (
+        await moveCityLedgerStatus(deps.db, data.email_id, { status: ledgerStatus, reason, at })
+      ) {
+        return c.json({ ok: true })
+      }
+      if (await cityLedgerMessageKnown(deps.db, data.email_id)) return c.json({ ok: true })
+    }
+    const status = RESEND_STATUS[type]
     if (status) {
-      await applyStatus(deps, 'email', parsed.data.data.email_id, {
+      await applyStatus(deps, 'email', data.email_id, {
         status,
-        reason: parsed.data.type === 'email.bounced' ? 'Email bounced' : 'Email not delivered',
+        reason: type === 'email.bounced' ? 'Email bounced' : 'Email not delivered',
         at: new Date(),
       })
     }

@@ -16,6 +16,8 @@ import { hotelsToPull, pullHotel } from '../channels/ingest/pull.ts'
 import { purgeOldGuestDetails } from '../channels/ingest/store.ts'
 import { runPushJob } from '../channels/job.ts'
 import { hotelsToPush, purgeOldPushes } from '../channels/push.ts'
+import { queueDueLetters, stillQueued } from '../city-ledger/reminders/schedule.ts'
+import { sendCityLedgerMessage } from '../city-ledger/reminders/send.ts'
 import type { Database } from '../db/client.ts'
 import type { MessagingSettings } from '../guest-messages/context.ts'
 import { redactOld, scheduleDue } from '../guest-messages/schedule.ts'
@@ -91,6 +93,10 @@ export const JOB_DATA = {
     businessDate: z.iso.date(),
   }),
   'ledger.backfill': z.object({ organizationId: z.uuid(), entityId: z.uuid().optional() }),
+  // Stage 5 brick 4: statements and reminders. Daily at 08:00 Lagos the due letters are queued as
+  // log rows; each row is then one send job (the PDF rendered, emailed through Resend).
+  'city-ledger.reminders': z.object({}),
+  'city-ledger.send-message': z.object({ messageId: z.uuid() }),
 } as const
 
 export type JobName = keyof typeof JOB_DATA
@@ -221,6 +227,22 @@ const QUEUES: Record<JobName, Parameters<PgBoss['createQueue']>[1]> = {
     expireInSeconds: 30 * 60,
     deleteAfterSeconds: 7 * 24 * 60 * 60,
   },
+  // Idempotent: the rows' unique keys queue nothing twice. A failed run is retried in the hour.
+  'city-ledger.reminders': {
+    retryLimit: 3,
+    retryDelay: 300,
+    expireInSeconds: 30 * 60,
+    deleteAfterSeconds: 7 * 24 * 60 * 60,
+  },
+  // Retried 3 times with backoff on a 5xx or network error; the last try fails the row. Resend's
+  // idempotency key (the row's id) makes a retry after a crash send nothing twice.
+  'city-ledger.send-message': {
+    retryLimit: 3,
+    retryDelay: 60,
+    retryBackoff: true,
+    expireInSeconds: 5 * 60,
+    deleteAfterSeconds: 7 * 24 * 60 * 60,
+  },
 }
 
 const HEARTBEAT_EVERY = '* * * * *'
@@ -248,6 +270,9 @@ const CHANNELS_TICK_EVERY = '* * * * *'
 const CHANNELS_PURGE_AT = '0 4 * * *'
 // Stage 4 brick 6: 02:00 UTC is 03:00 in Lagos.
 const INBOX_RETENTION_AT = '0 2 * * *'
+// Stage 5 brick 4: 08:00 in the hotels' time zone (spec: Africa/Lagos).
+const CITY_LEDGER_REMINDERS_AT = '0 8 * * *'
+const CITY_LEDGER_REMINDERS_TZ = 'Africa/Lagos'
 
 export type Jobs = {
   queue: JobQueue
@@ -428,6 +453,31 @@ export async function startJobs(options: {
         logger.info({ posted: done.posted, blocked: done.blocked }, 'Ledger backfilled')
       }
     })
+    // Stage 5 brick 4: the raw provider (never the email queue: its jobs carry no attachments).
+    const letters = { db, email: options.email }
+    await boss.work('city-ledger.reminders', async () => {
+      const now = new Date()
+      const queued = await queueDueLetters(db, { now, allFeatures: options.allFeatures ?? false })
+      // Rows whose send job was lost (a worker died between the insert and the queueing).
+      const lost = await stillQueued(db, new Date(now.getTime() - 30 * 60_000))
+      for (const messageId of new Set([...queued, ...lost])) {
+        await queue.send('city-ledger.send-message', { messageId })
+      }
+      if (queued.length) logger.info({ queued: queued.length }, 'Statements and reminders queued')
+    })
+    await boss.schedule(
+      'city-ledger.reminders',
+      CITY_LEDGER_REMINDERS_AT,
+      {},
+      {
+        tz: CITY_LEDGER_REMINDERS_TZ,
+      },
+    )
+    await boss.work('city-ledger.send-message', { includeMetadata: true }, async ([job]) => {
+      if (!job) return
+      const { messageId } = JOB_DATA['city-ledger.send-message'].parse(job.data)
+      await sendCityLedgerMessage(letters, messageId, { final: job.retryCount >= job.retryLimit })
+    })
   }
   if (db && options.messages) {
     const deps = { db, messages: options.messages }
@@ -607,6 +657,10 @@ export class QueuedEmailProvider implements EmailProvider {
   }
 
   send(message: EmailMessage): Promise<void> {
+    // The job carries text only; a PDF goes through the city ledger's own send job (Stage 5 brick 4).
+    if (message.attachments?.length) {
+      return Promise.reject(new Error('Attachments are not sent through the email queue'))
+    }
     return this.queue.send('email.send', message)
   }
 }

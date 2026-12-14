@@ -46,6 +46,9 @@ export const entities = pgTable(
     pendingVatRegistered: boolean(),
     pendingVatFrom: calendarDate(),
     baseCurrency: char({ length: 3 }).notNull().default('NGN'),
+    // Stage 5 brick 4: Send reminders for its corporate accounts, off until finance turns it on.
+    // Not part of the company's form (no version bump): its own switch.
+    remindersOn: boolean().notNull().default(false),
     archivedAt: archivedAt(),
     // Bumped by every edit; a save names the version it started from (optimistic locking).
     version: integer().notNull().default(1),

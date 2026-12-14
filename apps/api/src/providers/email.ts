@@ -1,7 +1,10 @@
 // Every outside service sits behind an interface (decision 0011). Resend sends email on servers
 // (decision 0039, Stage 4 brick 3); locally emails print to the console or land in a folder, and
 // tests capture them. Guest messages name the hotel as sender and its email as reply-to, and read
-// back the provider's id so delivery webhooks can find the message.
+// back the provider's id so delivery webhooks can find the message. Stage 5 brick 4: a statement or
+// invoice PDF rides along as an attachment.
+export type EmailAttachment = { filename: string; content: Uint8Array }
+
 export type EmailMessage = {
   to: string
   subject: string
@@ -11,7 +14,12 @@ export type EmailMessage = {
   replyTo?: string
   // Resend drops a second send with the same key within 24 hours (a retried job).
   idempotencyKey?: string
+  attachments?: EmailAttachment[]
 }
+
+// "statement-CL-0001.pdf (48 KB)": what the console and file providers note instead of the bytes.
+export const attachmentNote = (attachments: readonly EmailAttachment[] | undefined) =>
+  (attachments ?? []).map((a) => `${a.filename} (${Math.ceil(a.content.byteLength / 1024)} KB)`)
 
 export type SentEmail = { id: string }
 
@@ -32,7 +40,9 @@ export class NoEmailProvider implements EmailProvider {
 
 export class ConsoleEmailProvider implements EmailProvider {
   async send(message: EmailMessage): Promise<void> {
-    console.log(`✉ To ${message.to}: ${message.subject}\n${message.text}\n`)
+    const attached = attachmentNote(message.attachments)
+    const files = attached.length ? `\n📎 ${attached.join(', ')}` : ''
+    console.log(`✉ To ${message.to}: ${message.subject}\n${message.text}${files}\n`)
   }
 }
 
@@ -52,7 +62,9 @@ export class FileEmailProvider implements EmailProvider {
     const safe = message.to.replace(/[^a-z0-9@.-]/gi, '_')
     const file = join(this.folder, `${Date.now()}-${safe}.json`)
     // Written under a temporary name, then renamed: a reader never sees a half-written email.
-    await writeFile(`${file}.tmp`, JSON.stringify(message, null, 2))
+    const { attachments, ...rest } = message
+    const noted = attachments ? { ...rest, attachments: attachmentNote(attachments) } : rest
+    await writeFile(`${file}.tmp`, JSON.stringify(noted, null, 2))
     await rename(`${file}.tmp`, file)
   }
 }
@@ -108,6 +120,14 @@ export class ResendEmailProvider implements EmailProvider {
         subject: message.subject,
         text: message.text,
         ...(message.replyTo ? { reply_to: message.replyTo } : {}),
+        ...(message.attachments?.length
+          ? {
+              attachments: message.attachments.map((a) => ({
+                filename: a.filename,
+                content: Buffer.from(a.content).toString('base64'),
+              })),
+            }
+          : {}),
       }),
       signal: AbortSignal.timeout(15_000),
     })

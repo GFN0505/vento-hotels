@@ -47,10 +47,12 @@ import {
   statusesOf,
 } from '../city-ledger/credit-notes.ts'
 import { invoiceLabel } from '../city-ledger/receive.ts'
+import { canRemind } from '../city-ledger/reminders/service.ts'
 import { corporateAccountPlans, corporateAccounts } from '../db/schema/corporate.ts'
 import { bankAccounts } from '../db/schema/finance.ts'
 import { statementLines } from '../db/schema/matching.ts'
 import { guests, stays } from '../db/schema/reservations.ts'
+import { entities } from '../db/schema/tenancy.ts'
 import type { Reader } from '../folios/context.ts'
 import { shortAccount } from '../matching/pool.ts'
 import { type Access, can } from '../tenancy/access.ts'
@@ -418,6 +420,17 @@ export async function accountDetail(
   const sum = totals(chosen)
   const manage = can(access, 'corporate.manage')
   const active = account.archivedAt === null
+  const companyIds = companies.map((c) => c.entityId)
+  const remindersOnFor = new Set(
+    companyIds.length
+      ? (
+          await db
+            .select({ id: entities.id })
+            .from(entities)
+            .where(and(inArray(entities.id, companyIds), eq(entities.remindersOn, true)))
+        ).map((row) => row.id)
+      : [],
+  )
   return {
     id: account.id,
     number: formatAccountNumber(account.number),
@@ -433,6 +446,7 @@ export async function accountDetail(
     paymentTermsDays: account.paymentTermsDays,
     version: account.version,
     archived: !active,
+    remindersOn: account.remindersOn,
     credit: creditView(account, exposure, figures, parts),
     hotel: view.hotel
       ? { id: view.hotel.id, name: view.hotel.name, businessDate: view.hotel.businessDate }
@@ -445,6 +459,7 @@ export async function accountDetail(
       ageing: c.ageing,
       canStatement: worksAtEveryHotelOf(access, view, c.entityId),
       asOf: asOfFor({ ...view, hotel: null }, c.entityId),
+      remindersOn: remindersOnFor.has(c.entityId),
     })),
     figures: figures
       ? {
@@ -461,6 +476,7 @@ export async function accountDetail(
       book: can(access, 'reservation.manage') && active,
       addRate: manage && active,
       seeFigures: figures,
+      remind: canRemind(access) && figures && active,
     },
   }
 }
