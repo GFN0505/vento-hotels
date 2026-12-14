@@ -1652,7 +1652,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
-    test('corporate accounts: the list with figures, an account with one company, its sheets, Add a rate, the statement and receive sheets, Allocate and New credit note, a company folio and invoice numbers have no accessibility problems', async ({
+    test('corporate accounts: the list with figures, an account with one company, its sheets, Statements and reminders with Send now, Add a rate, the statement and receive sheets, Allocate and New credit note, a company folio and invoice numbers have no accessibility problems', async ({
       page,
     }, testInfo) => {
       test.setTimeout(150_000)
@@ -1671,8 +1671,12 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByRole('heading', { name: 'Negotiated rates' }).waitFor()
       await page.getByRole('heading', { name: 'Invoices' }).waitFor()
       await page.getByText('KHL-000118').first().waitFor()
+      // Stage 5 brick 4: Statements and reminders with the seed's log (Delivered and Failed).
+      await page.getByRole('heading', { name: 'Statements and reminders' }).waitFor()
+      await page.getByText('Failed', { exact: true }).first().waitFor()
       await expectAccessible(page)
       for (const [button, dialog] of [
+        ['Send now', 'Send statement'],
         ['Edit', 'Edit Acme Energy Ltd'],
         ['Credit and terms', 'Credit and terms · Acme Energy Ltd'],
         ['Add a rate', 'Add a rate'],

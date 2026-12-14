@@ -22,6 +22,7 @@ import { InvoicesTable } from './invoices-table'
 import { NegotiatedRates } from './negotiated-rates'
 import { CORPORATE_READ } from './permissions'
 import { ReceiptsTable } from './receipts-table'
+import { RemindersCard } from './reminders-card'
 import type { AccountSearch, OnSearch } from './search'
 import { AccountSkeleton, LoadProblem } from './states'
 
@@ -39,6 +40,9 @@ const StatementSheet = lazy(() =>
 )
 const ReceiveSheet = lazy(() =>
   import('./receive-sheet').then((m) => ({ default: m.ReceiveSheet })),
+)
+const SendNowDialog = lazy(() =>
+  import('./send-now-dialog').then((m) => ({ default: m.SendNowDialog })),
 )
 const BookingSheet = lazy(() =>
   import('@/components/reservations/new/booking-sheet').then((m) => ({ default: m.BookingSheet })),
@@ -146,6 +150,15 @@ export function AccountPage({ accountId, search, onSearch }: Props) {
             online={online}
             onPage={(rpage) => onSearch({ rpage })}
           />
+          {me.has('finance') ? (
+            <RemindersCard
+              account={account}
+              page={search.mpage ?? 1}
+              online={online}
+              onPage={(mpage) => onSearch({ mpage })}
+              onSendNow={() => open('send')}
+            />
+          ) : null}
         </>
       ) : null}
     </div>
@@ -177,6 +190,9 @@ export function AccountPage({ accountId, search, onSearch }: Props) {
           ) : null}
           {search.sheet === 'statement' && account.can.seeFigures ? (
             <StatementSheet account={account} entityId={search.company} onClose={close} />
+          ) : null}
+          {search.sheet === 'send' && account.can.remind && account.billingEmail ? (
+            <SendNowDialog account={account} entityId={search.company} onClose={close} />
           ) : null}
           {search.sheet === 'receive' && account.can.receive ? (
             <ReceiveSheet from={{ account }} propertyId={propertyId} onClose={close} />
