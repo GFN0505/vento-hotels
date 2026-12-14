@@ -127,7 +127,8 @@ async function taxesFor(
     }
     let net = dec('0')
     let rounding = dec('0')
-    const named = new Map<string, ReturnType<typeof dec>>()
+    // By tax, keeping its name: the ledger posts each to the tax's account (Stage 5 brick 2).
+    const named = new Map<string, { name: string; amount: ReturnType<typeof dec> }>()
     for (const [category, total] of groups) {
       if (total.isZero()) continue
       const breakdown = taxLines({
@@ -140,12 +141,20 @@ async function taxesFor(
       net = net.plus(breakdown.net)
       rounding = rounding.plus(breakdown.rounding)
       for (const line of breakdown.lines) {
-        named.set(line.name, (named.get(line.name) ?? dec('0')).plus(line.amount))
+        const seen = named.get(line.taxId)
+        named.set(line.taxId, {
+          name: line.name,
+          amount: (seen?.amount ?? dec('0')).plus(line.amount),
+        })
       }
     }
     return {
       net: toAmount(net),
-      lines: [...named].map(([name, amount]) => ({ name, amount: toAmount(amount) })),
+      lines: [...named].map(([taxId, line]) => ({
+        taxId,
+        name: line.name,
+        amount: toAmount(line.amount),
+      })),
       rounding: toAmount(rounding),
     }
   } catch (error) {

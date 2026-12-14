@@ -402,7 +402,8 @@ export const posChecks = pgTable(
     // What the total includes, worked out when the bill is printed and cleared if the check changes.
     taxes: jsonb().$type<{
       net: string
-      lines: { name: string; amount: string }[]
+      // taxId since Stage 5 brick 2 (the ledger's account lookup); older bills carry the name only.
+      lines: { taxId?: string; name: string; amount: string }[]
       rounding: string
     }>(),
     paidAt: timestamptz(),

@@ -40,7 +40,8 @@ async function openingOf(
   const result = await db.execute<{ v: string }>(sql`
     select coalesce(sum(l.debit - l.credit), 0)::text as v
     from ledger_journal_lines l join ledger_journals j on j.id = l.journal_id and j.status = 'posted'
-    where l.account_id = ${account.id}::uuid and j.date < ${from}::date
+    where l.organization_id = ${account.organizationId}::uuid and l.account_id = ${account.id}::uuid
+      and j.date < ${from}::date
       ${profit ? sql`and j.date >= ${yearStart}::date` : sql``}
   `)
   let opening = dec(result.rows[0]?.v ?? '0')
@@ -49,7 +50,8 @@ async function openingOf(
       select coalesce(sum(l.debit - l.credit), 0)::text as v
       from ledger_journal_lines l join ledger_journals j on j.id = l.journal_id and j.status = 'posted'
       join ledger_accounts a on a.id = l.account_id and a.type in ('income', 'expense')
-      where l.entity_id = ${account.entityId}::uuid and j.date < ${yearStart}::date
+      where l.organization_id = ${account.organizationId}::uuid
+        and l.entity_id = ${account.entityId}::uuid and j.date < ${yearStart}::date
     `)
     opening = opening.plus(rolled.rows[0]?.v ?? '0')
   }
@@ -88,7 +90,8 @@ export async function accountDetail(
       from ledger_journal_lines l
       join ledger_journals j on j.id = l.journal_id and j.status = 'posted'
       left join properties p on p.id = l.property_id
-      where l.account_id = ${account.id}::uuid and j.date between ${from}::date and ${to}::date
+      where l.organization_id = ${access.organizationId}::uuid and l.account_id = ${account.id}::uuid
+        and j.date between ${from}::date and ${to}::date
       order by j.date, j.number, l.line_no
       limit ${MAX_REPORT_ROWS + 1}
     `)

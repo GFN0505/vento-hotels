@@ -203,8 +203,11 @@ const QUEUES: Record<JobName, Parameters<PgBoss['createQueue']>[1]> = {
     deleteAfterSeconds: 60 * 60,
   },
   // Retried 5 times from 30 seconds with backoff; idempotent per hotel and date (one journal). A
-  // date still not posted is caught up by the hotel's next night or a backfill.
+  // date still not posted is caught up by the hotel's next night or a backfill. `stately`: pg-boss
+  // dedupes a singleton key only under a policy (12.x: a standard queue ignores it), so a second
+  // queueing for a hotel and date while one waits or runs is dropped.
   'ledger.post-day': {
+    policy: 'stately',
     retryLimit: 5,
     retryDelay: 30,
     retryBackoff: true,

@@ -27,6 +27,7 @@ import {
   koraCityLedger,
   prepare,
 } from '../city-ledger/testing.ts'
+import { invoiceCounters } from '../db/schema/city-ledger.ts'
 import { folioPostings } from '../db/schema/folios.ts'
 import {
   ledgerJournalLines,
@@ -481,6 +482,71 @@ describe.skipIf(!url)('the ledger posts itself', { timeout: 180_000 }, () => {
         .where(eq(ledgerPeriods.entityId, k.phLtd.id))
       // A quiet hotel: nothing on its books that day, so no journal.
       expect((await postDay(t.db, day(D, k.ph.id))).status).toBe('nothing')
+    })
+
+    it('names a company with no invoice prefix once, for the owner’s report', async () => {
+      const [counter] = await t.db
+        .delete(invoiceCounters)
+        .where(eq(invoiceCounters.entityId, k.phLtd.id))
+        .returning()
+      try {
+        await closeDay(k.ph.id, D1)
+        expect((await postDay(t.db, day(D1, k.ph.id))).status).toBe('no_numbering')
+        expect((await postDay(t.db, day(D1, k.ph.id))).status).toBe('no_numbering')
+        const events = (await auditFor(t, k.orgId, 'journal.post_blocked', k.phLtd.id)).filter(
+          (e) => (e.after as { reason?: string }).reason === 'no_numbering',
+        )
+        expect(events).toHaveLength(1)
+        expect(events[0]?.after).toMatchObject({
+          exception: 'ledger_post_blocked',
+          hotelName: 'Kora Port Harcourt',
+          businessDate: D1,
+        })
+      } finally {
+        if (counter) await t.db.insert(invoiceCounters).values(counter)
+      }
+    })
+
+    it('never posts a day the opening balances already hold', async () => {
+      // Kora PH Ltd's opening balances as of D + 1: its closed D + 1 is in them.
+      const [opening] = await t.db
+        .insert(ledgerJournals)
+        .values({
+          organizationId: k.orgId,
+          entityId: k.phLtd.id,
+          date: D1,
+          source: 'opening',
+          memo: 'Opening balances',
+          totalDebit: '1000.00',
+          totalCredit: '1000.00',
+          draftedByName: 'Kunle Ade',
+          idempotencyKey: newId(),
+        })
+        .returning({ id: ledgerJournals.id })
+      const line = (number: string, debit: string, credit: string, lineNo: number) =>
+        accountIdOf(k.phLtd.id, number).then((accountId) => ({
+          organizationId: k.orgId,
+          entityId: k.phLtd.id,
+          journalId: opening?.id as string,
+          lineNo,
+          accountId,
+          debit,
+          credit,
+        }))
+      await t.db
+        .insert(ledgerJournalLines)
+        .values([
+          await line('1010', '1000.00', '0.00', 1),
+          await line('1110', '0.00', '1000.00', 2),
+        ])
+      await t.db
+        .update(ledgerJournals)
+        .set({ status: 'posted', number: 'JE-KPH-OPEN-TEST', postedAt: new Date(), version: 2 })
+        .where(eq(ledgerJournals.id, opening?.id as string))
+      expect((await postDay(t.db, day(D1, k.ph.id))).status).toBe('before_opening')
+      const scan = await backfillLedger(t.db, { organizationId: k.orgId, entityId: k.phLtd.id })
+      expect(scan.results).toHaveLength(0)
+      expect(await journalOf(D1, k.ph.id)).toHaveLength(0)
     })
   })
 

@@ -436,7 +436,9 @@ export function describe(type: ExceptionType, row: EventRow): Out {
         title: join(
           str(a.hotelName),
           str(a.dateLabel),
-          str(a.monthLabel) && `${a.monthLabel} is locked`,
+          a.reason === 'no_numbering'
+            ? `${str(a.companyName)} has no invoice prefix to number journals`
+            : str(a.monthLabel) && `${a.monthLabel} is locked`,
         ),
         by: null,
         approvedBy: null,

@@ -21,6 +21,8 @@ export type BackfillScope = {
   propertyId?: string | undefined
   // The last business date to post (the date just closed, for ledger.post-day).
   through?: string | undefined
+  // Only dates after this one (ledger.post-day's catch-up window; the backfill scans everything).
+  after?: string | undefined
 }
 
 type Waiting = {
@@ -30,7 +32,8 @@ type Waiting = {
   business_date: string
 }
 
-// Closed dates with no night audit journal in their company's ledger, oldest first.
+// Closed dates with no night audit journal in their company's ledger, after the company's opening
+// balances, oldest first.
 async function waiting(db: Database, scope: BackfillScope): Promise<Waiting[]> {
   const result = await db.execute<Waiting>(sql`
     select dc.entity_id, dc.entity_name, dc.property_id, dc.business_date::text as business_date
@@ -39,6 +42,12 @@ async function waiting(db: Database, scope: BackfillScope): Promise<Waiting[]> {
       ${scope.entityId ? sql`and dc.entity_id = ${scope.entityId}::uuid` : sql``}
       ${scope.propertyId ? sql`and dc.property_id = ${scope.propertyId}::uuid` : sql``}
       ${scope.through ? sql`and dc.business_date <= ${scope.through}::date` : sql``}
+      ${scope.after ? sql`and dc.business_date > ${scope.after}::date` : sql``}
+      -- Days the opening balances already hold are never posted.
+      and not exists (
+        select 1 from ledger_journals o
+        where o.entity_id = dc.entity_id and o.source = 'opening' and o.status = 'posted'
+          and o.date >= dc.business_date)
       and not exists (
         select 1 from ledger_journals j
         where j.entity_id = dc.entity_id and j.property_id = dc.property_id

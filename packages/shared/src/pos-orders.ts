@@ -87,7 +87,9 @@ export type PosCheckPayment = z.infer<typeof posCheckPaymentSchema>
 // checks only). Net + each line + rounding = the total.
 export const posCheckTaxesSchema = z.object({
   net: z.string(),
-  lines: z.array(z.object({ name: z.string(), amount: z.string() })),
+  // taxId from Stage 5 brick 2, so the ledger finds the tax's account even after a rename; older
+  // bills have only the name.
+  lines: z.array(z.object({ taxId: z.string().optional(), name: z.string(), amount: z.string() })),
   rounding: z.string(),
 })
 export type PosCheckTaxes = z.infer<typeof posCheckTaxesSchema>

@@ -31,7 +31,9 @@ type Decimal = ReturnType<typeof dec>
 
 // Something a company maps to an account (ledger/items.ts keys).
 export type Item = { kind: MappingKind; key: string; label: string }
-type Target = { item: Item } | { role: 'guest_ledger' }
+// `lost`: a POS bill's tax whose name matches no tax of the hotel any more (an older bill, the tax
+// renamed since). Nothing can be mapped for it, so it goes to Suspense with no item behind it.
+type Target = { item: Item } | { role: 'guest_ledger' } | { lost: string }
 type Entry = {
   target: Target
   department: LedgerDepartment | null
@@ -191,9 +193,11 @@ function outletEntries(input: DayInput): Entry[] {
       })
     }
     for (const tax of bill.taxes?.lines ?? []) {
-      const taxId = input.taxIdByName.get(tax.name)
+      // The snapshot's tax id (bills since Stage 5 brick 2), else the hotel's tax by that name.
+      const taxId = tax.taxId ?? input.taxIdByName.get(tax.name)
       out.push({
-        target: { item: taxItem(taxId ?? `name:${tax.name}`, tax.name) },
+        // A name no tax has any more can't be mapped: Suspense, named, outside the Map count.
+        target: taxId ? { item: taxItem(taxId, tax.name) } : { lost: tax.name },
         department: null,
         memo: `${tax.name} · outlet bills`,
         amount: dec(tax.amount).negated(),
@@ -259,15 +263,22 @@ export function toLines(entries: Entry[], resolver: Resolver, propertyId: string
   const merged = new Map<string, DayLine & { total: Decimal }>()
   for (const entry of entries) {
     const mapped =
-      'role' in entry.target ? resolver.guestLedger : resolver.accountFor(entry.target.item)
+      'role' in entry.target
+        ? resolver.guestLedger
+        : 'item' in entry.target
+          ? resolver.accountFor(entry.target.item)
+          : null
     const unmapped = mapped === null && 'item' in entry.target ? entry.target.item : null
-    const memo = unmapped
-      ? clip(
-          unmapped.label === entry.memo
-            ? `Not mapped: ${unmapped.label}`
-            : `Not mapped: ${unmapped.label} · ${entry.memo}`,
-        )
-      : clip(entry.memo)
+    const memo =
+      'lost' in entry.target
+        ? clip(`Tax not found: ${entry.memo}`)
+        : unmapped
+          ? clip(
+              unmapped.label === entry.memo
+                ? `Not mapped: ${unmapped.label}`
+                : `Not mapped: ${unmapped.label} · ${entry.memo}`,
+            )
+          : clip(entry.memo)
     const accountId = mapped ?? resolver.suspense
     const key = [accountId, entry.department, memo, unmapped?.kind, unmapped?.key].join('|')
     const found = merged.get(key)

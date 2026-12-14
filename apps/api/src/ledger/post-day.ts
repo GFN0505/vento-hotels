@@ -59,7 +59,7 @@ export type PostDayResult =
   | { status: 'posted'; journalId: string; number: string }
   | { status: 'already'; journalId: string }
   | { status: 'blocked'; month: string }
-  | { status: 'no_close' | 'finance_off' | 'nothing' | 'no_numbering' }
+  | { status: 'no_close' | 'finance_off' | 'nothing' | 'no_numbering' | 'before_opening' }
 
 export type PostOptions = {
   // VENTO_ALL_FEATURES (development and browser tests).
@@ -206,8 +206,19 @@ async function dayInput(
   }
 }
 
-// Once per company, hotel and date: the company's exception for the owner's report.
-async function recordBlocked(tx: Tx, company: Company, d: Day, hotelName: string, month: string) {
+// Why a closed date can't post: its month is locked, or the company has no invoice prefix to number
+// its journals with (Settings › Companies).
+export type BlockedReason = 'month_locked' | 'no_numbering'
+
+// Once per company, hotel, date and reason: the company's exception for the owner's report.
+async function recordBlocked(
+  tx: Tx,
+  company: Company,
+  d: Day,
+  hotelName: string,
+  reason: BlockedReason,
+) {
+  const month = monthOf(d.businessDate)
   const [seen] = await tx
     .select({ id: auditEvents.id })
     .from(auditEvents)
@@ -218,6 +229,7 @@ async function recordBlocked(tx: Tx, company: Company, d: Day, hotelName: string
         eq(auditEvents.entityId, company.id),
         sql`${auditEvents.after}->>'propertyId' = ${d.propertyId}`,
         sql`${auditEvents.after}->>'businessDate' = ${d.businessDate}`,
+        sql`${auditEvents.after}->>'reason' = ${reason}`,
       ),
     )
     .limit(1)
@@ -228,6 +240,7 @@ async function recordBlocked(tx: Tx, company: Company, d: Day, hotelName: string
     entityId: company.id,
     after: {
       exception: 'ledger_post_blocked',
+      reason,
       entityId: company.id,
       companyName: company.name,
       propertyId: d.propertyId,
@@ -238,6 +251,21 @@ async function recordBlocked(tx: Tx, company: Company, d: Day, hotelName: string
       monthLabel: monthLabel(month),
     },
   })
+}
+
+// The date of the company's posted opening balances (its last day on the old system), if any.
+export async function openingDate(db: Pick<Database, 'select'>, entityId: string) {
+  const [row] = await db
+    .select({ date: sql<string | null>`max(${ledgerJournals.date})::text` })
+    .from(ledgerJournals)
+    .where(
+      and(
+        eq(ledgerJournals.entityId, entityId),
+        eq(ledgerJournals.source, 'opening'),
+        eq(ledgerJournals.status, 'posted'),
+      ),
+    )
+  return row?.date ?? null
 }
 
 // Writes and posts the journal in the caller's transaction (the company's ledger lock held).
@@ -340,14 +368,21 @@ export async function postDay(
       await holdLedger(tx, company.id)
       const found = await existing(tx, company.id, d)
       if (found) return { status: 'already' as const, journalId: found.id }
+      // On or before the opening balances' date the old system's trial balance already holds the
+      // day: posting it would count its revenue and payments twice.
+      const opening = await openingDate(tx, company.id)
+      if (opening && d.businessDate <= opening) return { status: 'before_opening' as const }
       const month = monthOf(d.businessDate)
       const through = await lockedThrough(tx, company.id)
       if (through && month <= through) {
-        await recordBlocked(tx, company, d, hotelName, month)
+        await recordBlocked(tx, company, d, hotelName, 'month_locked')
         return { status: 'blocked' as const, month }
       }
       const prefix = company.prefix
-      if (!prefix) return { status: 'no_numbering' as const }
+      if (!prefix) {
+        await recordBlocked(tx, company, d, hotelName, 'no_numbering')
+        return { status: 'no_numbering' as const }
+      }
       const input = await dayInput(tx, d, company.id, hotelName, close.figures as DayCloseFigures)
       return writeJournal(tx, { ...company, prefix }, d, hotelName, input)
     })

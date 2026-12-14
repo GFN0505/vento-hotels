@@ -46,7 +46,11 @@ export type OutletBill = {
   // Gross per charge code (pos_food, pos_drinks), from the lines not voided.
   lines: { code: 'pos_food' | 'pos_drinks'; total: string }[]
   // The bill's frozen tax snapshot; null when taxes weren't set up when it was billed.
-  taxes: { net: string; lines: { name: string; amount: string }[]; rounding: string } | null
+  taxes: {
+    net: string
+    lines: { taxId?: string; name: string; amount: string }[]
+    rounding: string
+  } | null
 }
 
 // A move between folios of one hotel is the same money in the same ledger: its two halves (the
