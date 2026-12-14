@@ -1,31 +1,42 @@
-// The Allocate panel for a receipt already received (spec: "Allocation"): Allocate what is left,
-// Change allocation (with a reason), and Add certificate to WHT recorded Awaited (audited; it posts
-// nothing). The same people as receiving: city_ledger.receive at every hotel of the company.
+// The Allocate panel for money already on the account (spec: "Allocation"): a receipt, or an
+// approved credit note's remainder. Allocate what is left, Change allocation (with a reason), and Add
+// certificate to WHT recorded Awaited (audited; it posts nothing). The same people as receiving:
+// city_ledger.receive at every hotel of the company.
 import {
   type AddCertificateInput,
   type AllocateInput,
   type AllocationPanel,
   addCertificateSchema,
   allocateSchema,
+  allocationSourceSchema,
   formatAccountNumber,
 } from '@vento/shared'
 import { and, eq } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
-import { cityLedgerReceipts, cityLedgerWht } from '../db/schema/city-ledger.ts'
-import { hashOf, inMoneyTransaction, type MoneyDb, type Reader } from '../folios/context.ts'
+import { cityLedgerReceipts, cityLedgerWht, creditNotes } from '../db/schema/city-ledger.ts'
+import {
+  hashOf,
+  inMoneyTransaction,
+  type MoneyDb,
+  type Reader,
+  type Tx,
+} from '../folios/context.ts'
 import { idIn, loadLines, shortAccount } from '../matching/pool.ts'
 import { holdBookingHotel } from '../reservations/context.ts'
 import type { Access } from '../tenancy/access.ts'
 import {
+  type AllocationSource,
   appliedNow,
   auditAllocation,
   companyLedger,
   openInvoicesFor,
+  receiptSource,
   writeAllocation,
 } from './allocate.ts'
-import { invoiceLabel, receiptAllocation } from './balances.ts'
+import { creditNoteAllocation, invoiceLabel, receiptAllocation } from './balances.ts'
 import {
   accountArchived,
+  creditNoteNotFound,
   receiptNotFound,
   receiptReversed,
   whtCertificateSet,
@@ -40,31 +51,76 @@ import {
   requireReceive,
 } from './receive.ts'
 
+type Picked = { receiptId?: string | undefined; creditNoteId?: string | undefined }
+
+// An approved credit note of this group, as an allocation source.
+async function creditNoteSource(db: Reader | Tx, access: Access, id: string, lock = false) {
+  const query = db
+    .select()
+    .from(creditNotes)
+    .where(and(eq(creditNotes.id, id), eq(creditNotes.organizationId, access.organizationId)))
+  const [note] = lock ? await query.for('update') : await query
+  if (note?.status !== 'approved' || !note.businessDate) throw creditNoteNotFound()
+  const source: AllocationSource = {
+    kind: 'credit_note',
+    id: note.id,
+    amount: note.amount,
+    entityId: note.entityId,
+    accountId: note.accountId,
+    propertyId: note.propertyId,
+    datedFrom: note.businessDate,
+  }
+  return { note, source }
+}
+
+// The source the request names, read outside the transaction (company access is checked on it).
+async function sourceOf(db: Reader, access: Access, picked: Picked) {
+  if (picked.creditNoteId) {
+    const { note, source } = await creditNoteSource(db, access, picked.creditNoteId)
+    return { source, from: note.numberText ?? '', receivedOn: source.datedFrom, reversed: false }
+  }
+  const receipt = await receiptRow(db, access, picked.receiptId ?? '')
+  const [line] = await loadLines(db, access.organizationId, idIn('l.id', [receipt.statementLineId]))
+  return {
+    source: receiptSource(receipt),
+    from: line ? shortAccount(line.bankName, line.last4) : '',
+    receivedOn: receipt.receivedOn,
+    reversed: receipt.reversedAt !== null,
+  }
+}
+
+const leftOn = (ledger: Awaited<ReturnType<typeof companyLedger>>, source: AllocationSource) =>
+  source.kind === 'receipt'
+    ? receiptAllocation(ledger, source.id).unallocated
+    : creditNoteAllocation(ledger, source.id).unallocated
+
 export async function allocationPanel(
   db: Reader,
   access: Access,
-  input: { receiptId: string },
+  raw: Picked,
 ): Promise<AllocationPanel> {
   requireReceive(access)
-  const receipt = await receiptRow(db, access, input.receiptId)
-  const company = await companyOf(db, access.organizationId, receipt.entityId)
+  const picked = allocationSourceSchema.parse(raw)
+  const { source, from, receivedOn, reversed } = await sourceOf(db, access, picked)
+  if (reversed) throw receiptNotFound()
+  const company = await companyOf(db, access.organizationId, source.entityId)
   requireCompanyAccess(access, company)
-  if (receipt.reversedAt) throw receiptNotFound()
-  const account = await accountRow(db, access.organizationId, receipt.accountId)
-  const ledger = await companyLedger(db, access.organizationId, account.id, receipt.entityId)
-  const mine = receiptAllocation(ledger, receipt.id)
-  const own = appliedNow(ledger, receipt.id)
-  const [line] = await loadLines(db, access.organizationId, idIn('l.id', [receipt.statementLineId]))
+  const account = await accountRow(db, access.organizationId, source.accountId)
+  const ledger = await companyLedger(db, access.organizationId, account.id, source.entityId)
+  const unallocated = leftOn(ledger, source)
+  const own = appliedNow(ledger, source)
   return {
-    receiptId: receipt.id,
-    amount: receipt.amount,
-    receivedOn: receipt.receivedOn,
-    from: line ? shortAccount(line.bankName, line.last4) : '',
+    source: source.kind,
+    receiptId: source.kind === 'receipt' ? source.id : null,
+    creditNoteId: source.kind === 'credit_note' ? source.id : null,
+    amount: source.amount,
+    receivedOn,
+    from,
     entityName: company.name,
     accountName: account.name,
-    unallocated: mine.unallocated,
+    unallocated,
     changing: own.applied.length > 0 || own.wht.length > 0,
-    invoices: await openInvoicesFor(db, ledger, { id: receipt.id, amount: mine.unallocated }),
+    invoices: await openInvoicesFor(db, ledger, { ref: source, amount: unallocated }),
   }
 }
 
@@ -75,7 +131,7 @@ export async function allocate(
 ): Promise<{ ok: boolean }> {
   requireReceive(access)
   const input = allocateSchema.parse(raw)
-  const found = await receiptRow(db, access, input.receiptId)
+  const { source: found } = await sourceOf(db, access, input)
   const company = await companyOf(db, access.organizationId, found.entityId)
   requireCompanyAccess(access, company)
   const hotel = company.hotels.find((h) => h.id === found.propertyId)
@@ -84,23 +140,16 @@ export async function allocate(
     access,
     { key: input.idempotencyKey, kind: 'city_ledger_allocate', hash: hashOf(input) },
     async (tx) => {
+      // Lock order: hotel (step 2), account (2e), then the source row.
       const held = await holdBookingHotel(tx, access, hotel?.id ?? found.propertyId)
       const account = await lockAccount(tx, access.organizationId, found.accountId)
       if (account.archivedAt) throw accountArchived(account.name)
-      const [receipt] = await tx
-        .select()
-        .from(cityLedgerReceipts)
-        .where(eq(cityLedgerReceipts.id, found.id))
-        .for('update')
-      if (!receipt) throw receiptNotFound()
-      if (receipt.reversedAt) {
-        throw receiptReversed(receipt.reversedByName, receipt.reversedAt, held.timeZone)
-      }
-      const ledger = await companyLedger(tx, access.organizationId, account.id, receipt.entityId)
-      const before = appliedNow(ledger, receipt.id)
+      const source = await lockedSource(tx, access, found, held.timeZone)
+      const ledger = await companyLedger(tx, access.organizationId, account.id, source.entityId)
+      const before = appliedNow(ledger, source)
       const reason = input.reason?.trim() || null
       const change = await writeAllocation(tx, access, {
-        receipt,
+        source,
         ledger,
         rows: input.allocations,
         businessDate: held.businessDate,
@@ -109,7 +158,7 @@ export async function allocate(
         now: new Date(),
       })
       await auditAllocation(tx, access, {
-        receipt,
+        source,
         account,
         entityName: company.name,
         businessDate: held.businessDate,
@@ -121,6 +170,28 @@ export async function allocate(
     },
   )
   return { ok: true }
+}
+
+// The source again, under the lock: a receipt reversed or a credit note gone meanwhile is refused.
+async function lockedSource(
+  tx: Tx,
+  access: Access,
+  found: AllocationSource,
+  timeZone: string,
+): Promise<AllocationSource> {
+  if (found.kind === 'credit_note') {
+    return (await creditNoteSource(tx, access, found.id, true)).source
+  }
+  const [receipt] = await tx
+    .select()
+    .from(cityLedgerReceipts)
+    .where(eq(cityLedgerReceipts.id, found.id))
+    .for('update')
+  if (!receipt) throw receiptNotFound()
+  if (receipt.reversedAt) {
+    throw receiptReversed(receipt.reversedByName, receipt.reversedAt, timeZone)
+  }
+  return receiptSource(receipt)
 }
 
 // The certificate number for WHT recorded Awaited, once. Nothing posts: the WHT already did.

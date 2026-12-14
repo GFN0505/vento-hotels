@@ -34,6 +34,7 @@ import {
 import { and, asc, eq, inArray, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm'
 import {
   type CompanyLedger,
+  creditNoteAllocation,
   type LedgerInvoiceRow,
   loadLedgers,
   receiptAllocation,
@@ -591,6 +592,10 @@ export async function listInvoices(
               n,
               statuses.get(n.id) ?? 'pending',
               n.approvalId ? (approvers.get(n.approvalId) ?? null) : null,
+              {
+                unallocated: creditNoteAllocation(ledger, n.id).unallocated,
+                canAllocate: receive && worksAtEveryHotelOf(access, view, invoice.entityId),
+              },
             ),
           ),
         canCreditNote:
@@ -696,7 +701,10 @@ export async function listReceipts(
         appliedTo: applied,
         wht,
         unallocated: receiptAllocation(ledger, receipt.id).unallocated,
-        canAllocate: receive && receipt.reversedAt === null,
+        canAllocate:
+          receive &&
+          receipt.reversedAt === null &&
+          worksAtEveryHotelOf(access, view, receipt.entityId),
         reversed:
           receipt.reversedAt && receipt.releaseKind === 'reverse'
             ? {

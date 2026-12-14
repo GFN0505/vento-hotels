@@ -151,6 +151,31 @@ export const allocationReasonRequired = () =>
 export const whtNotFound = () => make('NOT_FOUND', 'WHT_NOT_FOUND', "We couldn't find that WHT")
 export const whtCertificateSet = (number: string) =>
   make('CONFLICT', 'WHT_CERTIFICATE_SET', `This WHT already has certificate ${number}.`)
+// WHT sits beside the receipt's own money on the invoice, at most the guard's share of it (a sanity
+// guard, not a statutory rate).
+export const whtWithoutAllocation = (label: string) =>
+  make(
+    'BAD_REQUEST',
+    'WHT_NOT_ALLOWED',
+    `Allocate this payment's money to ${label} to record WHT on it.`,
+  )
+export const whtOverGuard = (percent: string, label: string, most: string) =>
+  make(
+    'BAD_REQUEST',
+    'WHT_NOT_ALLOWED',
+    `WHT on ${label} can be at most ${percent}% of what it settles (${naira(most)}). Check the remittance advice.`,
+    { most },
+  )
+export const whtReceiptOnly = () =>
+  make('BAD_REQUEST', 'WHT_NOT_ALLOWED', 'WHT is recorded with a payment, not a credit note.')
+export const creditNoteHasNoMoneyLeft = () =>
+  make('CONFLICT', 'ALLOCATION_OVER', 'Nothing of this credit note is left to allocate.')
+export const reverseBlockedByCreditNote = (invoice: string, notes: string) =>
+  make(
+    'CONFLICT',
+    'CREDIT_NOTE_ON_INVOICE',
+    `${invoice} has a credit note (${notes}). Withdraw or settle it with finance before reversing this check-out.`,
+  )
 export const receiptNothingToAllocate = () =>
   make(
     'CONFLICT',

@@ -27,9 +27,11 @@ import { corporateAccountCounters, corporateAccounts } from '../db/schema/corpor
 import { folios } from '../db/schema/folios.ts'
 import { auditEvents } from '../db/schema/governance.ts'
 import { reservations, stays } from '../db/schema/reservations.ts'
+import { travelAgents } from '../db/schema/travel-agents.ts'
 import type { MoneyDb, Reader, Tx } from '../folios/context.ts'
 import { type Access, can, requireFeature } from '../tenancy/access.ts'
 import {
+  accountBillsAgents,
   accountChanged,
   accountHasBalance,
   accountHasBookings,
@@ -461,6 +463,23 @@ async function requireArchivable(tx: Tx, access: Access, row: Account): Promise<
       ),
     )
   if ((booked?.value ?? 0) > 0) throw accountHasBookings(row.name, booked?.value ?? 0)
+  // An agent's bookings bill here: archived, they'd be refused at booking with no clue why.
+  const agents = await tx
+    .select({ name: travelAgents.name })
+    .from(travelAgents)
+    .where(
+      and(
+        eq(travelAgents.organizationId, access.organizationId),
+        eq(travelAgents.billsToAccountId, row.id),
+        isNull(travelAgents.archivedAt),
+      ),
+    )
+    .orderBy(travelAgents.name)
+  if (agents.length)
+    throw accountBillsAgents(
+      row.name,
+      agents.map((a) => a.name),
+    )
 }
 
 export async function archiveAccount(

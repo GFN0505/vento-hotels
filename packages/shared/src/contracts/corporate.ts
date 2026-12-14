@@ -46,6 +46,7 @@ export const CORPORATE_ERROR_CODES = [
   'ACCOUNT_HAS_BALANCE',
   'ACCOUNT_HAS_OPEN_FOLIOS',
   'ACCOUNT_HAS_BOOKINGS',
+  'ACCOUNT_BILLS_AGENTS', // data: { agents }: travel agents billing to it, to unlink first
   'PLAN_NOT_CORPORATE',
   'PLAN_ALREADY_LINKED',
   'PLAN_NOT_LINKED',
@@ -71,6 +72,8 @@ export const CORPORATE_ERROR_CODES = [
   'ALLOCATION_REASON_REQUIRED',
   'WHT_NOT_FOUND',
   'WHT_CERTIFICATE_SET',
+  'WHT_NOT_ALLOWED', // WHT without the receipt's money on the invoice, over the guard, on a credit note
+  'CREDIT_NOTE_ON_INVOICE', // reverse check-out refused: the invoice has a credit note
   'CREDIT_NOTE_NOT_FOUND',
   'CREDIT_NOTE_NOT_ALLOWED', // a voided invoice or an opening balance
   'CREDIT_NOTE_OVER_LIMIT', // data: { limit }
@@ -240,6 +243,10 @@ export const creditNoteRowSchema = z.object({
   at: at,
   canWithdraw: z.boolean(),
   canPrint: z.boolean(),
+  // Approved: what it doesn't cover on its invoice, Unallocated until allocated elsewhere.
+  unallocated: amount,
+  // Allocate / Change allocation: approved, city_ledger.receive at every hotel of the company.
+  canAllocate: z.boolean(),
 })
 export type CreditNoteRow = z.infer<typeof creditNoteRowSchema>
 
@@ -436,25 +443,40 @@ export const receiveSchema = z.object({
 })
 export type ReceiveInput = z.input<typeof receiveSchema>
 
-// Allocate an existing receipt's money left, or Change allocation (replaces it, with a reason).
-export const allocateSchema = z.object({
-  ...key,
-  receiptId: idSchema,
-  allocations: z.array(allocationRowSchema).max(200),
-  reason: z.string().trim().min(3, 'Say why the allocation changes').max(200).optional(),
-})
+// Which money the Allocate panel places: a receipt, or an approved credit note's remainder.
+export const allocationSourceSchema = z
+  .object({ receiptId: idSchema.optional(), creditNoteId: idSchema.optional() })
+  .refine((v) => Boolean(v.receiptId) !== Boolean(v.creditNoteId), {
+    message: 'Pick a receipt or a credit note',
+  })
+
+// Allocate a source's money left, or Change allocation (replaces it, with a reason).
+export const allocateSchema = z
+  .object({
+    ...key,
+    receiptId: idSchema.optional(),
+    creditNoteId: idSchema.optional(),
+    allocations: z.array(allocationRowSchema).max(200),
+    reason: z.string().trim().min(3, 'Say why the allocation changes').max(200).optional(),
+  })
+  .refine((v) => Boolean(v.receiptId) !== Boolean(v.creditNoteId), {
+    message: 'Pick a receipt or a credit note',
+  })
 export type AllocateInput = z.input<typeof allocateSchema>
 
-// The Allocate panel for an existing receipt.
+// The Allocate panel for an existing receipt or approved credit note.
 export const allocationPanelSchema = z.object({
-  receiptId: idSchema,
+  source: z.enum(['receipt', 'credit_note']),
+  receiptId: idSchema.nullable(),
+  creditNoteId: idSchema.nullable(),
   amount,
   receivedOn: calendarDateSchema,
   from: z.string(),
   entityName: z.string(),
   accountName: z.string(),
   unallocated: amount,
-  // The receipt has allocations or WHT now: saving replaces them, with a reason.
+  // The source has allocations or WHT now: saving replaces them, with a reason. For a credit note
+  // `receivedOn` is its approval date and `from` its number.
   changing: z.boolean(),
   invoices: z.array(openInvoiceSchema),
 })
@@ -566,7 +588,7 @@ export const corporateContract = {
     // A cancelled or no-show stay's company folio (check-out settles inside checkOut.checkOut).
     settleFolio: oc.input(settleFolioSchema).output(issuedInvoiceSchema),
     // Stage 5 brick 3.
-    allocation: oc.input(z.object({ receiptId: idSchema })).output(allocationPanelSchema),
+    allocation: oc.input(allocationSourceSchema).output(allocationPanelSchema),
     allocate: oc.input(allocateSchema).output(z.object({ ok: z.boolean() })),
     addCertificate: oc.input(addCertificateSchema).output(z.object({ ok: z.boolean() })),
     creditNotePreview: oc.input(creditNotePreviewInputSchema).output(creditNotePreviewSchema),

@@ -75,7 +75,19 @@ export async function seedChartInTx(tx: Tx, organizationId: string, company: Com
 // migration's transaction.
 const WHT_MAPPED = 'ledger_mapping.wht_receivable_added'
 
+// Companies already seen mapped (or audited as done) by this process: once true it stays true (the
+// audit event is append-only), so the audit lookup runs once per company per process, not on every
+// ledger read.
+const whtDone = new Set<string>()
+
 async function whtMapped(db: Pick<Database, 'select'>, entityId: string): Promise<boolean> {
+  if (whtDone.has(entityId)) return true
+  const found = await whtMappedNow(db, entityId)
+  if (found) whtDone.add(entityId)
+  return found
+}
+
+async function whtMappedNow(db: Pick<Database, 'select'>, entityId: string): Promise<boolean> {
   const [mapped] = await db
     .select({ id: ledgerMappings.id })
     .from(ledgerMappings)

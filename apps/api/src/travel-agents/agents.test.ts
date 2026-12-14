@@ -391,6 +391,34 @@ describe.skipIf(!url)('travel agents', { timeout: 120_000 }, () => {
       )
     })
 
+    it('refuses to archive an account an agent bills to, naming the agent', async () => {
+      const agent = await newAgent()
+      const account = await newAccount(t, k.sales)
+      const linked = await rpc<AgentDetail>(t, k.sales.cookie, 'travelAgents/update', {
+        agentId: agent.id,
+        version: agent.version,
+        billsToAccountId: account.id,
+      })
+      expect(linked.status, JSON.stringify(linked.data)).toBe(200)
+      const archive = () =>
+        rpc(t, k.sales.cookie, 'corporate/archive', {
+          accountId: account.id,
+          reason: 'Agency closed its account',
+        })
+      const refused = await archive()
+      expect((refused.data as { data?: { code?: string } }).data?.code).toBe('ACCOUNT_BILLS_AGENTS')
+      expect((refused.data as { message?: string }).message).toBe(
+        `${agent.name} bills to ${account.name}. Unlink it on the travel agent first, then archive.`,
+      )
+      const unlinked = await rpc(t, k.sales.cookie, 'travelAgents/update', {
+        agentId: agent.id,
+        version: linked.data.version,
+        billsToAccountId: null,
+      })
+      expect(unlinked.status, JSON.stringify(unlinked.data)).toBe(200)
+      expect((await archive()).status).toBe(200)
+    })
+
     it('carries the agent and reference on reservation.modified', async () => {
       const { booked } = await book(k.frontDesk, viStay(), {
         travelAgentId: skyline.id,

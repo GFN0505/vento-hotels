@@ -384,16 +384,11 @@ export async function bookInTx(
       : input.source
   // Stage 5 brick 3 (plan ⚑ 7): an agent that pays through a corporate account bills its bookings
   // there (FOR SHARE, as a picked account): the stay's bill-to and guarantee follow that account,
-  // while the booking stays the agent's (no corporate account on the reservation).
-  const agentAccount =
-    agent && !corporate && agent.agent.billsToAccountId
-      ? await shareActiveAccount(
-          tx,
-          access,
-          agent.agent.billsToAccountId,
-          accountArchivedForBooking,
-        )
-      : null
+  // while the booking stays the agent's (no corporate account on the reservation). The contract
+  // refuses an account and an agent together (oneHolder), so there is no picked account here.
+  const agentAccount = agent?.agent.billsToAccountId
+    ? await shareActiveAccount(tx, access, agent.agent.billsToAccountId, accountArchivedForBooking)
+    : null
   const billing = corporate?.account ?? agentAccount
   // Guaranteed by the company: credit, and it pays for something. No deposit is asked then.
   const byCompany = billing !== null && isBillable(billing)

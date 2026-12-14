@@ -172,6 +172,17 @@ export function allocationTotals(
   }
 }
 
+// The most WHT one invoice row takes: this share of what the row settles (allocation + WHT). A
+// sanity guard against WHT used as a write-off, not a statutory rate: the amount is the company's
+// own deduction, typed from its remittance advice, never computed (docs/DOMAIN.md, "WHT deducted").
+export const WHT_GUARD_PERCENT = '10'
+
+// The WHT guard's ceiling on a row: WHT ÷ (allocation + WHT) at most WHT_GUARD_PERCENT.
+export function whtOverGuard(allocation: string, wht: string): boolean {
+  const settles = dec(allocation).plus(wht)
+  return dec(wht).greaterThan(settles.times(WHT_GUARD_PERCENT).dividedBy(100))
+}
+
 // --- Credit notes (Stage 5 brick 3) --------------------------------------------------------------
 
 // What a credit note reverses: the invoice's net per charge code (and department) and each tax,

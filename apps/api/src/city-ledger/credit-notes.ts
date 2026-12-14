@@ -42,8 +42,8 @@ import {
 import { corporateAccounts } from '../db/schema/corporate.ts'
 import { folioPostings, postingTaxLines } from '../db/schema/folios.ts'
 import { properties } from '../db/schema/tenancy.ts'
-import type { Reader, Tx } from '../folios/context.ts'
-import { noPermission } from '../folios/errors.ts'
+import { hashOf, type Reader, type Tx } from '../folios/context.ts'
+import { idempotencyConflict, noPermission } from '../folios/errors.ts'
 import { type Access, can, requireFeature } from '../tenancy/access.ts'
 import { companyLedger } from './allocate.ts'
 import type { LedgerCreditNoteRow } from './balances.ts'
@@ -106,6 +106,11 @@ export async function invoiceLines(
     .where(upTo)
     .groupBy(postingTaxLines.taxId)
     .orderBy(sql`min(${postingTaxLines.position})`)
+  // The divisor is the charges' gross, not the invoice amount. They differ when the guest paid part
+  // before the rest went to the city ledger (the invoice is the folio balance at settlement): then a
+  // credit note for the whole invoice reverses invoice ÷ gross of each line, the part the guest paid
+  // stays as revenue, and the lines still add up to the credit note exactly, so its journal
+  // balances. Dividing by the invoice amount would reverse more revenue than the note credits.
   const total = charges.reduce((sum, c) => sum.plus(c.gross), dec('0'))
   const lines: CreditNoteLine[] = [
     ...charges
@@ -226,6 +231,10 @@ export function creditNoteRow(
   note: LedgerCreditNoteRow,
   status: CreditNoteStatus,
   approverName: string | null,
+  money: { unallocated: string; canAllocate: boolean } = {
+    unallocated: '0.00',
+    canAllocate: false,
+  },
 ): CreditNoteRow {
   return {
     id: note.id,
@@ -241,6 +250,8 @@ export function creditNoteRow(
       note.draftedByMemberId === access.memberId &&
       can(access, 'city_ledger.credit_note'),
     canPrint: status === 'approved',
+    unallocated: status === 'approved' ? money.unallocated : '0.00',
+    canAllocate: status === 'approved' && money.canAllocate,
   }
 }
 
@@ -347,6 +358,19 @@ async function noteView(db: Reader, access: Access, id: string): Promise<CreditN
   )
 }
 
+const draftHash = (v: {
+  invoiceId: string
+  amount: string
+  reason: string
+  approverMemberId: string
+}) =>
+  hashOf({
+    invoiceId: v.invoiceId,
+    amount: v.amount,
+    reason: v.reason.trim(),
+    approverMemberId: v.approverMemberId,
+  })
+
 export async function draftCreditNote(
   db: Pick<Database, 'select' | 'transaction' | 'execute'>,
   access: Access,
@@ -355,17 +379,35 @@ export async function draftCreditNote(
 ): Promise<CreditNoteRow> {
   requireCreditNote(access)
   const input = draftCreditNoteSchema.parse(raw)
+  // A replay with the same key must be the same request: the note has no stored request hash, so
+  // the hash of what it was drafted from (invoice, amount, reason, approver) is compared instead.
   const replayed = async () => {
     const [done] = await db
-      .select({ id: creditNotes.id })
+      .select({
+        id: creditNotes.id,
+        invoiceId: creditNotes.invoiceId,
+        amount: creditNotes.amount,
+        reason: creditNotes.reason,
+        approverMemberId: approvals.approverMemberId,
+      })
       .from(creditNotes)
+      .leftJoin(approvals, eq(approvals.id, creditNotes.approvalId))
       .where(
         and(
           eq(creditNotes.organizationId, access.organizationId),
           eq(creditNotes.idempotencyKey, input.idempotencyKey),
         ),
       )
-    return done ? noteView(db, access, done.id) : null
+    if (!done) return null
+    const asked = draftHash({ ...input, amount: toAmount(input.amount) })
+    const saved = draftHash({
+      invoiceId: done.invoiceId,
+      amount: toAmount(done.amount),
+      reason: done.reason,
+      approverMemberId: done.approverMemberId ?? input.approverMemberId,
+    })
+    if (asked !== saved) throw idempotencyConflict()
+    return noteView(db, access, done.id)
   }
   const again = await replayed()
   if (again) return again
@@ -525,18 +567,16 @@ export { linesInWords as creditNoteLinesInWords }
 export type CreditNoteRowDb = typeof creditNotes.$inferSelect
 
 // Approve, decline and cancel lock the account (2e) and then the credit note, after the hotel (2).
-export async function lockCreditNoteForAnswer(tx: Tx, creditNoteId: string) {
-  const [peek] = await tx
-    .select({ accountId: creditNotes.accountId, organizationId: creditNotes.organizationId })
-    .from(creditNotes)
-    .where(eq(creditNotes.id, creditNoteId))
+export async function lockCreditNoteForAnswer(
+  tx: Tx,
+  organizationId: string,
+  creditNoteId: string,
+) {
+  const mine = and(eq(creditNotes.id, creditNoteId), eq(creditNotes.organizationId, organizationId))
+  const [peek] = await tx.select({ accountId: creditNotes.accountId }).from(creditNotes).where(mine)
   if (!peek) throw creditNoteNotFound()
-  await lockAccountRow(tx, peek.organizationId, peek.accountId)
-  const [note] = await tx
-    .select()
-    .from(creditNotes)
-    .where(eq(creditNotes.id, creditNoteId))
-    .for('update')
+  await lockAccountRow(tx, organizationId, peek.accountId)
+  const [note] = await tx.select().from(creditNotes).where(mine).for('update')
   if (!note) throw creditNoteNotFound()
   return note
 }
@@ -565,14 +605,21 @@ export async function applyCreditNoteApproval(
   const [note] = await tx
     .select()
     .from(creditNotes)
-    .where(eq(creditNotes.id, row.actionKey))
+    .where(
+      and(eq(creditNotes.id, row.actionKey), eq(creditNotes.organizationId, access.organizationId)),
+    )
     .for('update')
   if (note?.status !== 'pending' || note.approvalId !== row.id) throw creditNoteChanged()
   if (creditNoteBinding(note) !== row.bindingHash) throw creditNoteChanged()
   const [invoice] = await tx
     .select()
     .from(cityLedgerInvoices)
-    .where(eq(cityLedgerInvoices.id, note.invoiceId))
+    .where(
+      and(
+        eq(cityLedgerInvoices.id, note.invoiceId),
+        eq(cityLedgerInvoices.organizationId, access.organizationId),
+      ),
+    )
   if (invoice?.status !== 'issued') throw creditNoteNotAllowed('void')
   const ledger = await companyLedger(tx, access.organizationId, note.accountId, note.entityId)
   // Only approved notes count now: this one must still fit what is left of the invoice.

@@ -47,6 +47,7 @@ import {
   companyLedger,
   oldestFirst,
   openInvoicesFor,
+  receiptSource,
   releaseReceiptRows,
   writeAllocation,
 } from './allocate.ts'
@@ -322,7 +323,7 @@ export async function previewReceipt(
     accountName: account.name,
     owes: toAmount(balance),
     after: toAmount(dec(balance).minus(line.amount)),
-    invoices: await openInvoicesFor(db, ledger, { id: null, amount: line.amount }),
+    invoices: await openInvoicesFor(db, ledger, { ref: null, amount: line.amount }),
   }
 }
 
@@ -455,9 +456,9 @@ export async function receive(
       const ledger = await companyLedger(tx, access.organizationId, account.id, entityId)
       const rows =
         input.allocations ??
-        oldestFirst(await openInvoicesFor(tx, ledger, { id: null, amount: line.amount }))
+        oldestFirst(await openInvoicesFor(tx, ledger, { ref: null, amount: line.amount }))
       const change = await writeAllocation(tx, access, {
-        receipt,
+        source: receiptSource(receipt),
         ledger,
         rows,
         businessDate: held.businessDate,
@@ -493,7 +494,7 @@ export async function receive(
         },
       })
       await auditAllocation(tx, access, {
-        receipt,
+        source: receiptSource(receipt),
         account,
         entityName: company.name,
         businessDate: held.businessDate,
@@ -594,7 +595,7 @@ async function release(
       const reason = how.kind === 'reverse' ? how.reason.trim() : null
       const before = appliedNow(
         await companyLedger(tx, access.organizationId, receipt.accountId, receipt.entityId),
-        receipt.id,
+        { kind: 'receipt', id: receipt.id },
       )
       // Its allocations and WHT go with it (WHT reverses in the ledger on this business date).
       await releaseReceiptRows(

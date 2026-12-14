@@ -179,6 +179,22 @@ describe('credit notes and allocation', () => {
     expect(proportionalLines(lines, '10.00', '0.00')).toEqual([])
   })
 
+  it('credits a whole invoice short of its charges (paid in part first) in proportion, exactly', () => {
+    // Charges ₦230,000.00 gross; the guest paid ₦80,000.00 before the rest went to the city ledger,
+    // so the invoice is ₦150,000.00. Crediting all of it reverses 150/230 of each line: the lines
+    // add up to the invoice, and the part the guest paid stays as revenue.
+    const lines = [
+      { name: 'Room', amount: '172000.00' },
+      { name: 'VAT 7.5%', amount: '12900.00' },
+      { name: 'Consumption tax 5%', amount: '8600.00' },
+      { name: 'Service charge', amount: '36500.00' },
+    ]
+    const out = proportionalLines(lines, '150000.00', '230000.00')
+    const sum = out.reduce((acc, l) => acc.plus(l.amount), dec('0'))
+    expect(toAmount(sum)).toBe('150000.00')
+    expect(out.map((l) => l.amount)).toEqual(['112173.91', '8413.04', '5608.70', '23804.35'])
+  })
+
   it('totals an Allocate panel: allocated, unallocated and over', () => {
     expect(allocationTotals('2260000.00', [{ amount: '1720000' }, { amount: '540000' }])).toEqual({
       allocated: '2260000.00',

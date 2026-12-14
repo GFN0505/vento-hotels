@@ -1,5 +1,5 @@
 // Allocation (spec: docs/specs/stage-5-allocation-credit-notes.md, "Allocation" and "WHT"): which
-// invoices a receipt pays, stored when it is received and changed only by Change allocation, with a
+// invoices a receipt (or an approved credit note's remainder) pays, stored when it is received and changed only by Change allocation, with a
 // reason. The panel suggests oldest first; Kunle can change any row. Each row can carry WHT the
 // company deducted, with its certificate number or Awaited. Rows are append-only: a change releases
 // the old row (who, when, the business date, why) and writes a new one; amounts never change in
@@ -12,6 +12,7 @@ import {
   newId,
   type OpenInvoice,
   toAmount,
+  WHT_GUARD_PERCENT,
 } from '@vento/shared'
 import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
@@ -37,10 +38,38 @@ import {
   allocationReasonRequired,
   allocationUnknownInvoice,
   naira,
+  whtOverGuard,
+  whtReceiptOnly,
+  whtWithoutAllocation,
 } from './errors.ts'
 
 type Receipt = typeof cityLedgerReceipts.$inferSelect
 type Decimal = ReturnType<typeof dec>
+
+// Where allocated money comes from: a receipt, or an approved credit note's remainder (spec:
+// "An allocation is (source, invoice, amount) where the source is a receipt or an approved credit
+// note"). Only a receipt carries WHT: the company deducts it from what it pays.
+export type AllocationSource = {
+  kind: 'receipt' | 'credit_note'
+  id: string
+  amount: string
+  entityId: string
+  accountId: string
+  // The hotel it was received at (a receipt) or the invoice's hotel (a credit note).
+  propertyId: string
+  // The day the money exists from: the receipt's date, the credit note's approval date.
+  datedFrom: string
+}
+
+export const receiptSource = (receipt: Receipt): AllocationSource => ({
+  kind: 'receipt',
+  id: receipt.id,
+  amount: receipt.amount,
+  entityId: receipt.entityId,
+  accountId: receipt.accountId,
+  propertyId: receipt.propertyId,
+  datedFrom: receipt.receivedOn,
+})
 
 export async function companyLedger(
   db: Reader,
@@ -69,14 +98,17 @@ export async function companyLedger(
   )
 }
 
-// What this receipt has on each invoice now: its allocations and its WHT.
-function ownRows(ledger: CompanyLedger, receiptId: string | null) {
-  const allocations = receiptId
-    ? ledger.allocations.filter((a) => a.receiptId === receiptId && a.releasedAt === null)
-    : []
-  const wht = receiptId
-    ? ledger.wht.filter((w) => w.receiptId === receiptId && w.releasedAt === null)
-    : []
+// What this source has on each invoice now: its allocations and (a receipt's) WHT.
+type SourceRef = { kind: AllocationSource['kind']; id: string } | null
+function ownRows(ledger: CompanyLedger, source: SourceRef) {
+  if (!source) return { allocations: [], wht: [] }
+  const mine = (a: { receiptId: string | null; creditNoteId?: string | null }) =>
+    source.kind === 'receipt' ? a.receiptId === source.id : a.creditNoteId === source.id
+  const allocations = ledger.allocations.filter((a) => mine(a) && a.releasedAt === null)
+  const wht =
+    source.kind === 'receipt'
+      ? ledger.wht.filter((w) => w.receiptId === source.id && w.releasedAt === null)
+      : []
   return { allocations, wht }
 }
 
@@ -95,9 +127,9 @@ async function hotelNames(db: Reader, ids: readonly string[]) {
 export async function openInvoicesFor(
   db: Reader,
   ledger: CompanyLedger,
-  receipt: { id: string | null; amount: string },
+  source: { ref: SourceRef; amount: string },
 ): Promise<OpenInvoice[]> {
-  const own = ownRows(ledger, receipt.id)
+  const own = ownRows(ledger, source.ref)
   const issued = ledger.invoices
     .filter((i) => i.status === 'issued')
     .sort((a, b) =>
@@ -112,7 +144,7 @@ export async function openInvoicesFor(
   const names = await hotelNames(db, [
     ...new Set(issued.map((i) => i.propertyId).filter((id): id is string => Boolean(id))),
   ])
-  let left = dec(receipt.amount)
+  let left = dec(source.amount)
   const out: OpenInvoice[] = []
   for (const invoice of issued) {
     const mine = own.allocations.filter((a) => a.invoiceId === invoice.id)
@@ -166,10 +198,10 @@ export type AllocationChange = {
 }
 
 type WriteArgs = {
-  receipt: Receipt
+  source: AllocationSource
   ledger: CompanyLedger
   rows: readonly AllocationRow[]
-  // The receipt's hotel's business date: WHT posts on it, and releases are dated with it.
+  // The source's hotel's business date: WHT posts on it, and releases are dated with it.
   businessDate: string
   // At receive, allocations are dated as the read-time rule dated them (the later of the receipt's
   // and the invoice's dates); a later change is dated on the business date.
@@ -186,8 +218,8 @@ export async function writeAllocation(
   access: Access,
   args: WriteArgs,
 ): Promise<AllocationChange> {
-  const { receipt, ledger } = args
-  const own = ownRows(ledger, receipt.id)
+  const { source, ledger } = args
+  const own = ownRows(ledger, source)
   const issued = new Map(
     ledger.invoices.filter((i) => i.status === 'issued').map((i) => [i.id, i] as const),
   )
@@ -197,6 +229,7 @@ export async function writeAllocation(
     if (!invoice) throw allocationUnknownInvoice()
     const before = wanted.get(row.invoiceId)
     const whtAmount = dec(row.wht?.amount ?? '0')
+    if (whtAmount.greaterThan(0) && source.kind !== 'receipt') throw whtReceiptOnly()
     wanted.set(row.invoiceId, {
       amount: (before?.amount ?? dec('0')).plus(row.amount),
       wht: whtAmount.greaterThan(0) ? row.wht : (before?.wht ?? null),
@@ -216,10 +249,23 @@ export async function writeAllocation(
     if (asked.greaterThan(open)) {
       throw allocationOver(toAmount(open.greaterThan(0) ? open : '0'), invoiceLabel(invoice))
     }
+    // WHT only beside money from the same receipt on that invoice, and at most the guard's share.
+    const whtAmount = dec(want.wht?.amount ?? '0')
+    if (whtAmount.greaterThan(0)) {
+      if (!want.amount.greaterThan(0)) throw whtWithoutAllocation(invoiceLabel(invoice))
+      // WHT_GUARD_PERCENT (@vento/shared) is a sanity guard, not a statutory rate.
+      const most = asked.times(WHT_GUARD_PERCENT).dividedBy(100)
+      if (whtAmount.greaterThan(most)) {
+        throw whtOverGuard(WHT_GUARD_PERCENT, invoiceLabel(invoice), toAmount(most))
+      }
+    }
     total = total.plus(want.amount)
   }
-  if (total.greaterThan(receipt.amount)) {
-    throw allocationOver(toAmount(receipt.amount), 'this receipt')
+  if (total.greaterThan(source.amount)) {
+    throw allocationOver(
+      toAmount(source.amount),
+      source.kind === 'receipt' ? 'this receipt' : 'this credit note',
+    )
   }
   // The difference: rows that stay as they are, rows released, rows written.
   const release = {
@@ -301,9 +347,10 @@ export async function writeAllocation(
   }
   const base = {
     organizationId: access.organizationId,
-    entityId: receipt.entityId,
-    accountId: receipt.accountId,
-    receiptId: receipt.id,
+    entityId: source.entityId,
+    accountId: source.accountId,
+    receiptId: source.kind === 'receipt' ? source.id : null,
+    creditNoteId: source.kind === 'credit_note' ? source.id : null,
     byMemberId: access.memberId || null,
     byName: access.userName,
   }
@@ -311,13 +358,13 @@ export async function writeAllocation(
     await tx.insert(cityLedgerAllocations).values(
       write.allocations.map((row) => {
         const invoice = issued.get(row.invoiceId) as LedgerInvoiceRow
-        const dated = [receipt.receivedOn, invoice.issueDate].sort().at(-1) as string
+        const dated = [source.datedFrom, invoice.issueDate].sort().at(-1) as string
         return {
           ...base,
           id: newId(),
           invoiceId: row.invoiceId,
           amount: row.amount,
-          propertyId: receipt.propertyId,
+          propertyId: source.propertyId,
           // Never later than the business date: a release on the same day stays after it.
           businessDate: args.atReceive && dated <= args.businessDate ? dated : args.businessDate,
         }
@@ -328,6 +375,7 @@ export async function writeAllocation(
     await tx.insert(cityLedgerWht).values(
       write.wht.map((row) => ({
         ...base,
+        receiptId: source.id,
         byMemberId: access.memberId,
         id: newId(),
         invoiceId: row.invoiceId,
@@ -335,7 +383,7 @@ export async function writeAllocation(
         certificateNumber: row.certificateNumber,
         certificateAddedAt: row.certificateNumber ? args.now : null,
         certificateByName: row.certificateNumber ? access.userName : null,
-        propertyId: receipt.propertyId,
+        propertyId: source.propertyId,
         businessDate: args.businessDate,
       })),
     )
@@ -368,7 +416,7 @@ export async function writeAllocation(
   return {
     applied,
     wht: whtAfter,
-    unallocated: toAmount(dec(receipt.amount).minus(total)),
+    unallocated: toAmount(dec(source.amount).minus(total)),
     released,
     certificatesAdded: certificates.map((c) => ({
       label: label(c.invoiceId),
@@ -383,7 +431,7 @@ export async function auditAllocation(
   tx: Tx,
   access: Access,
   facts: {
-    receipt: Receipt
+    source: AllocationSource
     account: { id: string; name: string; number: number }
     entityName: string
     businessDate: string
@@ -392,21 +440,24 @@ export async function auditAllocation(
     change: AllocationChange
   },
 ) {
-  const { receipt, account, change } = facts
+  const { source, account, change } = facts
+  const entity =
+    source.kind === 'receipt'
+      ? { entityType: 'city_ledger_receipt', entityId: source.id }
+      : { entityType: 'credit_note', entityId: source.id }
   const common = {
-    receiptId: receipt.id,
+    ...(source.kind === 'receipt' ? { receiptId: source.id } : { creditNoteId: source.id }),
     accountId: account.id,
     accountName: account.name,
     accountNumber: formatAccountNumber(account.number),
-    entityId: receipt.entityId,
+    entityId: source.entityId,
     entityName: facts.entityName,
-    receiptAmount: receipt.amount,
+    sourceAmount: source.amount,
   }
   await recordAudit(tx, access, {
     action: 'city_ledger.allocated',
-    entityType: 'city_ledger_receipt',
-    entityId: receipt.id,
-    propertyId: receipt.propertyId,
+    ...entity,
+    propertyId: source.propertyId,
     businessDate: facts.businessDate,
     reason: facts.reason,
     before: facts.before,
@@ -415,7 +466,7 @@ export async function auditAllocation(
       applied: change.applied,
       wht: change.wht,
       unallocated: change.unallocated,
-      words: `Allocated ${naira(toAmount(dec(receipt.amount).minus(change.unallocated)))} · Unallocated ${naira(change.unallocated)}`,
+      words: `Allocated ${naira(toAmount(dec(source.amount).minus(change.unallocated)))} · Unallocated ${naira(change.unallocated)}`,
     },
   })
   const had = (facts.before?.wht ?? []) as { label: string; amount: string }[]
@@ -425,9 +476,8 @@ export async function auditAllocation(
   for (const wht of fresh) {
     await recordAudit(tx, access, {
       action: 'city_ledger.wht_recorded',
-      entityType: 'city_ledger_receipt',
-      entityId: receipt.id,
-      propertyId: receipt.propertyId,
+      ...entity,
+      propertyId: source.propertyId,
       businessDate: facts.businessDate,
       after: {
         ...common,
@@ -441,9 +491,8 @@ export async function auditAllocation(
   for (const cert of change.certificatesAdded) {
     await recordAudit(tx, access, {
       action: 'city_ledger.wht_certificate_added',
-      entityType: 'city_ledger_receipt',
-      entityId: receipt.id,
-      propertyId: receipt.propertyId,
+      ...entity,
+      propertyId: source.propertyId,
       businessDate: facts.businessDate,
       before: { certificateNumber: null },
       after: { ...common, invoice: cert.label, certificateNumber: cert.certificateNumber },
@@ -451,9 +500,9 @@ export async function auditAllocation(
   }
 }
 
-// What a receipt is on now, in words, for the audit's before.
-export function appliedNow(ledger: CompanyLedger, receiptId: string) {
-  const own = ownRows(ledger, receiptId)
+// What a source is on now, in words, for the audit's before.
+export function appliedNow(ledger: CompanyLedger, source: NonNullable<SourceRef>) {
+  const own = ownRows(ledger, source)
   const byId = new Map(ledger.invoices.map((i) => [i.id, i]))
   const label = (id: string) => {
     const invoice = byId.get(id)
@@ -524,11 +573,37 @@ export async function releaseInvoiceRows(
       and(eq(cityLedgerAllocations.invoiceId, invoiceId), isNull(cityLedgerAllocations.releasedAt)),
     )
     .returning({ amount: cityLedgerAllocations.amount })
-  const wht = await tx
-    .update(cityLedgerWht)
-    .set(set)
+  // WHT posted in its receipt's hotel's day (Dr WHT receivable) and comes back out in that hotel's
+  // day too: each row's release is dated with its own hotel's business date, which may differ from
+  // the invoice's hotel's. Those hotels are held FOR SHARE so their date can't roll meanwhile.
+  const whtRows = await tx
+    .select({ id: cityLedgerWht.id, propertyId: cityLedgerWht.propertyId })
+    .from(cityLedgerWht)
     .where(and(eq(cityLedgerWht.invoiceId, invoiceId), isNull(cityLedgerWht.releasedAt)))
-    .returning({ amount: cityLedgerWht.amount })
+    .for('update')
+  const hotelIds = [...new Set(whtRows.map((w) => w.propertyId))]
+  const dates = new Map<string, string>()
+  if (hotelIds.length) {
+    const hotels = await tx
+      .select({ id: properties.id, businessDate: properties.businessDate })
+      .from(properties)
+      .where(
+        and(eq(properties.organizationId, access.organizationId), inArray(properties.id, hotelIds)),
+      )
+      .orderBy(properties.id)
+      .for('share')
+    for (const h of hotels) dates.set(h.id, h.businessDate)
+  }
+  const wht: { amount: string }[] = []
+  for (const hotelId of hotelIds) {
+    const ids = whtRows.filter((w) => w.propertyId === hotelId).map((w) => w.id)
+    const rows = await tx
+      .update(cityLedgerWht)
+      .set({ ...set, releaseBusinessDate: dates.get(hotelId) ?? businessDate })
+      .where(and(inArray(cityLedgerWht.id, ids), isNull(cityLedgerWht.releasedAt)))
+      .returning({ amount: cityLedgerWht.amount })
+    wht.push(...rows)
+  }
   // A credit note still waiting on it can't be approved any more: withdrawn, its request cancelled.
   const waiting = await tx
     .update(creditNotes)

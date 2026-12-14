@@ -25,10 +25,12 @@ import {
 import { and, eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { auditFor, PINS } from '../approvals/testing.ts'
+import { approvals } from '../db/schema/approvals.ts'
 import {
   cityLedgerAllocations,
   cityLedgerInvoices,
   cityLedgerReceipts,
+  cityLedgerWht,
   creditNotes,
 } from '../db/schema/city-ledger.ts'
 import { setHotel } from '../finance/testing.ts'
@@ -36,9 +38,10 @@ import { creditNoteRows, whtRows } from '../ledger/day-rows.ts'
 import { importFile, statementCsv } from '../matching/testing.ts'
 import { rpc } from '../reservations/change/testing.ts'
 import { DAY } from '../reservations/testing.ts'
-import type { Person } from '../tenancy/testing.ts'
+import { limitTo, type Person } from '../tenancy/testing.ts'
 import { createTestApp, PASSWORD } from '../test/harness.ts'
 import { loadLedgers, orderOf } from './balances.ts'
+import { voidInvoice } from './invoices.ts'
 import { addOpeningBalanceInTx } from './opening.ts'
 import {
   type Account,
@@ -532,6 +535,375 @@ describe.skipIf(!url)('allocation, WHT and credit notes', { timeout: 180_000 }, 
         receiptId: receipt?.id,
       })
       expect([403, 404]).toContain(panel.status)
+    })
+  })
+
+  // --- Review follow-ups ---------------------------------------------------------------------------
+
+  // A guest at Ikeja billed to the account, checked out to the city ledger by the owner (Ikeja has
+  // no desk person in this group): a stay invoice at the other hotel of the company.
+  async function ikejaInvoice(account: Account, room: number) {
+    day = addDays(day, 4)
+    const g = await corporateGuest(t, k, account, { at: 'ikeja', arrival: day, nights: 2, room })
+    await setHotel(t, g.hotelId, { businessDate: addDays(day, 2) })
+    const prep = await prepare(t, k.owner, g.stay.id)
+    const done = await checkOutWith(t, k.owner, g.stay.id, { folioId: companyRow(prep.data)?.id })
+    if (done.out.status !== 200) throw new Error(`check-out failed: ${done.out.data.message}`)
+    const [invoice] = await t.db
+      .select()
+      .from(cityLedgerInvoices)
+      .where(and(eq(cityLedgerInvoices.accountId, account.id), eq(cityLedgerInvoices.kind, 'stay')))
+      .orderBy(sql`${cityLedgerInvoices.createdAt} desc`)
+      .limit(1)
+    if (!invoice) throw new Error('no invoice')
+    return { ...g, invoice }
+  }
+  const drafted = (who: Person, invoiceId: string, amount: string, approver: Person) =>
+    rpc<CreditNoteRow>(t, who.cookie, 'cityLedger/draftCreditNote', {
+      idempotencyKey: newId(),
+      invoiceId,
+      amount,
+      reason: 'Rate correction',
+      approverMemberId: approver.memberId,
+    })
+  const approvalIdOf = async (creditNoteId: string) => {
+    const [note] = await t.db.select().from(creditNotes).where(eq(creditNotes.id, creditNoteId))
+    return note?.approvalId as string
+  }
+  const answer = (who: Person, approvalId: string, pin: string) =>
+    rpc(t, who.cookie, 'approvals/approve', { id: approvalId, pin })
+  const noteOf = async (id: string) =>
+    (await t.db.select().from(creditNotes).where(eq(creditNotes.id, id)))[0]
+
+  describe('WHT guard and dating', () => {
+    it('records WHT only beside the receipt’s money on the invoice, at most 10% of the row', async () => {
+      const acct = await addAccount(t, k.orgId, { name: 'Guard Oil Ltd' })
+      const { invoice } = await stayInvoice(acct, 3)
+      const line = await bankLine('GUARD OIL', '270,000.00')
+      const alone = await receive(k.finance, line.id, acct.id, [
+        {
+          invoiceId: invoice.id,
+          amount: '0',
+          wht: { amount: '15000.00', certificateNumber: null },
+        },
+      ])
+      expect(alone.data.data?.code).toBe('WHT_NOT_ALLOWED')
+      expect(alone.data.message).toBe(
+        `Allocate this payment's money to ${invoice.numberText} to record WHT on it.`,
+      )
+      // ₦260,000.00 + ₦40,000.00: WHT is 13.3% of the row.
+      const over = await receive(k.finance, line.id, acct.id, [
+        {
+          invoiceId: invoice.id,
+          amount: '260000.00',
+          wht: { amount: '40000.00', certificateNumber: null },
+        },
+      ])
+      expect(over.data.data?.code).toBe('WHT_NOT_ALLOWED')
+      expect(over.data.message).toBe(
+        `WHT on ${invoice.numberText} can be at most 10% of what it settles (₦30,000.00). Check the remittance advice.`,
+      )
+      expect(await receipts(acct.id)).toHaveLength(0)
+      // Exactly 10%: taken.
+      const ok = await receive(k.finance, line.id, acct.id, [
+        {
+          invoiceId: invoice.id,
+          amount: '270000.00',
+          wht: { amount: '30000.00', certificateNumber: null },
+        },
+      ])
+      expect(ok.status).toBe(200)
+      expect(ok.data.balanceAfter).toBe('0.00')
+      // WHT is never an exception (spec: not in the catalogue).
+      const [recorded] = await auditFor(t, k.orgId, 'city_ledger.wht_recorded', ok.data.id)
+      expect(recorded?.after).not.toHaveProperty('exception')
+    })
+
+    it('dates a WHT release on a void with the receipt hotel’s business date, not the invoice hotel’s', async () => {
+      const acct = await addAccount(t, k.orgId, { name: 'Two Hotels Oil Ltd' })
+      const stay = await ikejaInvoice(acct, 0)
+      const ikejaDate = addDays(day, 2)
+      const viDate = addDays(day, 5)
+      await setHotel(t, k.vi.id, { businessDate: ikejaDate })
+      const line = await bankLine('TWO HOTELS OIL', '190,000.00')
+      const received = await receive(k.finance, line.id, acct.id, [
+        {
+          invoiceId: stay.invoice.id,
+          amount: '190000.00',
+          wht: { amount: '10000.00', certificateNumber: null },
+        },
+      ])
+      expect(received.status, JSON.stringify(received.data)).toBe(200)
+      // Victoria Island (the receipt's hotel) moves on; Ikeja is still on the check-out day.
+      await setHotel(t, k.vi.id, { businessDate: viDate })
+      await limitTo(t, k.owner, k.gm, [k.vi.id, k.ikeja.id])
+      try {
+        const reversed = await rpc(t, k.gm.cookie, 'checkOut/reverse', {
+          idempotencyKey: newId(),
+          stayId: stay.stay.id,
+          reason: 'Checked out by mistake',
+        })
+        expect(reversed.status, JSON.stringify(reversed.data)).toBe(200)
+      } finally {
+        await limitTo(t, k.owner, k.gm, [k.vi.id])
+      }
+      const [wht] = await t.db
+        .select()
+        .from(cityLedgerWht)
+        .where(eq(cityLedgerWht.receiptId, received.data.id))
+      expect(wht).toMatchObject({ propertyId: k.vi.id, businessDate: ikejaDate })
+      expect(wht?.releaseBusinessDate).toBe(viDate)
+      const [allocation] = await t.db
+        .select()
+        .from(cityLedgerAllocations)
+        .where(eq(cityLedgerAllocations.receiptId, received.data.id))
+      expect(allocation?.releaseBusinessDate).toBe(ikejaDate)
+      // Posted on Ikeja's date at VI, released on VI's later date: each day holds its own movement.
+      const at = (businessDate: string) => ({
+        organizationId: k.orgId,
+        propertyId: k.vi.id,
+        businessDate,
+      })
+      expect(await whtRows(t.db, at(ikejaDate), k.hospitality.id)).toBe('10000.00')
+      expect(await whtRows(t.db, at(viDate), k.hospitality.id)).toBe('-10000.00')
+      expect((await balanceOf(acct.id))?.credit).toBe('190000.00')
+      // The next VI guest arrives after VI's date.
+      day = addDays(day, 4)
+    })
+
+    it('keeps Allocate and Add certificate to people who work at every hotel of the company', async () => {
+      const acct = await addAccount(t, k.orgId, { name: 'One Hotel Only Ltd' })
+      const { invoice } = await stayInvoice(acct, 3)
+      const line = await bankLine('ONE HOTEL ONLY', '285,000.00')
+      const received = await receive(k.finance, line.id, acct.id, [
+        {
+          invoiceId: invoice.id,
+          amount: '285000.00',
+          wht: { amount: '15000.00', certificateNumber: null },
+        },
+      ])
+      expect(received.status).toBe(200)
+      const folake = k.viFinance
+      const panel = await rpc(t, folake.cookie, 'cityLedger/allocation', {
+        receiptId: received.data.id,
+      })
+      expect(panel.data.data?.code).toBe('COMPANY_ACCESS_REQUIRED')
+      const allocated = await allocate(folake, received.data.id, [
+        { invoiceId: invoice.id, amount: '200000.00' },
+      ])
+      expect(allocated.data.data?.code).toBe('COMPANY_ACCESS_REQUIRED')
+      const [row] = (await invoices(acct.id)).filter((r) => r.id === invoice.id)
+      const certificate = await rpc(t, folake.cookie, 'cityLedger/addCertificate', {
+        idempotencyKey: newId(),
+        whtId: row?.wht[0]?.id,
+        certificateNumber: 'FIRS/WHT/2026/0999',
+      })
+      expect(certificate.data.data?.code).toBe('COMPANY_ACCESS_REQUIRED')
+      // Her views don't offer what the server refuses.
+      const hers = await rpc<Page<ReceiptRow>>(t, folake.cookie, 'corporate/receipts', {
+        accountId: acct.id,
+        pageSize: 50,
+      })
+      if (hers.status === 200) {
+        expect(hers.data.items.every((r) => !r.canAllocate)).toBe(true)
+      }
+      const [still] = await t.db
+        .select()
+        .from(cityLedgerAllocations)
+        .where(
+          and(
+            eq(cityLedgerAllocations.receiptId, received.data.id),
+            sql`${cityLedgerAllocations.releasedAt} is null`,
+          ),
+        )
+      expect(still?.amount).toBe('285000.00')
+    })
+  })
+
+  describe('allocation races', () => {
+    it('lets only one of an Allocate and a Receive at once take what is open on an invoice', async () => {
+      const acct = await addAccount(t, k.orgId, { name: 'Race Energy Ltd' })
+      const { invoice } = await stayInvoice(acct, 4)
+      const first = await receive(
+        k.finance,
+        (await bankLine('RACE ONE', '300,000.00')).id,
+        acct.id,
+        [],
+      )
+      expect(first.status).toBe(200)
+      expect(first.data.unallocated).toBe('300000.00')
+      const second = await bankLine('RACE TWO', '200,000.00')
+      const [a, b] = await Promise.all([
+        allocate(k.finance, first.data.id, [{ invoiceId: invoice.id, amount: '200000.00' }]),
+        receive(k.finance, second.id, acct.id, [{ invoiceId: invoice.id, amount: '200000.00' }]),
+      ])
+      const statuses = [a.status, b.status].sort()
+      expect(statuses[0]).toBe(200)
+      expect(statuses[1]).not.toBe(200)
+      const loser = a.status === 200 ? b : a
+      expect(loser.data.data?.code).toBe('ALLOCATION_OVER')
+      const [row] = (await invoices(acct.id)).filter((r) => r.id === invoice.id)
+      expect(row?.open).toBe('100000.00')
+      const state = await balanceOf(acct.id)
+      // Never below zero, and the money stays traceable: what isn't on the invoice is Unallocated.
+      expect(dec(state?.open.get(invoice.id) ?? '0').greaterThanOrEqualTo(0)).toBe(true)
+    })
+  })
+
+  describe('credit notes, review cases', () => {
+    let acct: Account
+
+    beforeAll(async () => {
+      acct = await addAccount(t, k.orgId, { name: 'Notes Review Ltd' })
+      await opening(acct, '100000', addDays(DAY, -30), 'VI/2610/0777')
+    })
+
+    it('holds a pending note’s amount: the second over what is left is refused, then both approve', async () => {
+      const { invoice } = await stayInvoice(acct, 3)
+      const a = await drafted(k.gm, invoice.id, '200000.00', k.finance)
+      expect(a.status).toBe(200)
+      const tooMuch = await drafted(k.gm, invoice.id, '100000.01', k.owner)
+      expect(tooMuch.data.data?.code).toBe('CREDIT_NOTE_OVER_LIMIT')
+      const b = await drafted(k.gm, invoice.id, '100000.00', k.owner)
+      expect(b.status).toBe(200)
+      expect((await answer(k.finance, await approvalIdOf(a.data.id), KUNLE_PIN)).status).toBe(200)
+      expect((await answer(k.owner, await approvalIdOf(b.data.id), PINS.owner)).status).toBe(200)
+      const [row] = (await invoices(acct.id)).filter((r) => r.id === invoice.id)
+      expect(row).toMatchObject({ open: '0.00', creditable: '0.00' })
+      const nothing = await drafted(k.gm, invoice.id, '0.01', k.finance)
+      expect(nothing.data.data?.code).toBe('CREDIT_NOTE_OVER_LIMIT')
+    })
+
+    it('withdraws a waiting note when its invoice is voided, and the approval then fails', async () => {
+      const { invoice } = await stayInvoice(acct, 4)
+      const note = await drafted(k.gm, invoice.id, '50000.00', k.finance)
+      expect(note.status).toBe(200)
+      const approvalId = await approvalIdOf(note.data.id)
+      // A void from under the approver (reverse check-out refuses this; the void itself still copes).
+      const access = await accessOf(k.finance.memberId)
+      await t.db.transaction((tx) =>
+        voidInvoice(tx, access, invoice, { id: k.vi.id, businessDate: addDays(day, 2) }, 'Test'),
+      )
+      expect(await noteOf(note.data.id)).toMatchObject({
+        status: 'withdrawn',
+        closeReason: 'Invoice voided',
+        number: null,
+      })
+      const [approval] = await t.db.select().from(approvals).where(eq(approvals.id, approvalId))
+      expect(approval?.status).toBe('cancelled')
+      const late = await answer(k.finance, approvalId, KUNLE_PIN)
+      expect(late.data.data?.code).toBe('APPROVAL_NOT_PENDING')
+      const on = await t.db
+        .select()
+        .from(cityLedgerAllocations)
+        .where(eq(cityLedgerAllocations.creditNoteId, note.data.id))
+      expect(on).toHaveLength(0)
+    })
+
+    it('allocates an approved note’s remainder to another invoice, without WHT', async () => {
+      const { invoice } = await stayInvoice(acct, 3)
+      const line = await bankLine('NOTES REVIEW', '250,000.00')
+      const received = await receive(k.finance, line.id, acct.id, [
+        { invoiceId: invoice.id, amount: '250000.00' },
+      ])
+      expect(received.status).toBe(200)
+      const note = await drafted(k.gm, invoice.id, '100000.00', k.finance)
+      expect((await answer(k.finance, await approvalIdOf(note.data.id), KUNLE_PIN)).status).toBe(
+        200,
+      )
+      const [row] = (await invoices(acct.id)).filter((r) => r.id === invoice.id)
+      expect(row?.open).toBe('0.00')
+      expect(row?.creditNotes[0]).toMatchObject({ unallocated: '50000.00', canAllocate: true })
+      const panel = await rpc<{
+        source: string
+        unallocated: string
+        invoices: { id: string; open: string }[]
+      }>(t, k.finance.cookie, 'cityLedger/allocation', { creditNoteId: note.data.id })
+      expect(panel.data).toMatchObject({ source: 'credit_note', unallocated: '50000.00' })
+      const [openingRow] = (await invoices(acct.id)).filter((r) => r.kind === 'opening')
+      const openingId = openingRow?.id as string
+      const place = (rows: Row[]) =>
+        rpc<{ ok: boolean }>(t, k.finance.cookie, 'cityLedger/allocate', {
+          idempotencyKey: newId(),
+          creditNoteId: note.data.id,
+          allocations: rows,
+        })
+      const withWht = await place([
+        {
+          invoiceId: openingId,
+          amount: '45000.00',
+          wht: { amount: '5000.00', certificateNumber: null },
+        },
+      ])
+      expect(withWht.data.data?.code).toBe('WHT_NOT_ALLOWED')
+      // Its own invoice keeps the ₦50,000.00: asking for more than the note is refused.
+      const over = await place([
+        { invoiceId: invoice.id, amount: '50000.00' },
+        { invoiceId: openingId, amount: '50000.01' },
+      ])
+      expect(over.data.data?.code).toBe('ALLOCATION_OVER')
+      const placed = await place([
+        { invoiceId: invoice.id, amount: '50000.00' },
+        { invoiceId: openingId, amount: '50000.00' },
+      ])
+      expect(placed.status).toBe(200)
+      const rows = await invoices(acct.id)
+      expect(rows.find((r) => r.id === openingId)?.open).toBe('50000.00')
+      expect(rows.find((r) => r.id === invoice.id)?.creditNotes[0]?.unallocated).toBe('0.00')
+      const [event] = await auditFor(t, k.orgId, 'city_ledger.allocated', note.data.id)
+      expect(event?.after).toMatchObject({ creditNoteId: note.data.id, unallocated: '0.00' })
+      // Folake works at Victoria Island only: the panel is refused for a credit note too.
+      const hers = await rpc(t, k.viFinance.cookie, 'cityLedger/allocation', {
+        creditNoteId: note.data.id,
+      })
+      expect(hers.data.data?.code).toBe('COMPANY_ACCESS_REQUIRED')
+    })
+
+    it('refuses a reverse check-out while the invoice has a credit note, naming it', async () => {
+      const { invoice, stay } = await stayInvoice(acct, 5)
+      const note = await drafted(k.gm, invoice.id, '10000.00', k.finance)
+      const reverse = () =>
+        rpc(t, k.gm.cookie, 'checkOut/reverse', {
+          idempotencyKey: newId(),
+          stayId: stay.id,
+          reason: 'Checked out by mistake',
+        })
+      const refused = await reverse()
+      expect(refused.data.data?.code).toBe('CREDIT_NOTE_ON_INVOICE')
+      expect(refused.data.message).toBe(
+        `${invoice.numberText} has a credit note (waiting for approval). Withdraw or settle it with finance before reversing this check-out.`,
+      )
+      const withdrawn = await rpc(t, k.gm.cookie, 'cityLedger/withdrawCreditNote', {
+        creditNoteId: note.data.id,
+      })
+      expect(withdrawn.status).toBe(200)
+      const reversed = await reverse()
+      expect(reversed.status, JSON.stringify(reversed.data)).toBe(200)
+    })
+  })
+
+  describe('credit notes across hotels', () => {
+    const FOLAKE_PIN = '5917'
+
+    it('refuses a draft at a hotel outside access, and an approval once access is gone', async () => {
+      const acct = await addAccount(t, k.orgId, { name: 'Ikeja Notes Ltd' })
+      const { invoice } = await ikejaInvoice(acct, 1)
+      // Tunde works at Victoria Island only: the Ikeja invoice is "not found" to him.
+      const tunde = await drafted(k.gm, invoice.id, '1000.00', k.finance)
+      expect(tunde.data.data?.code).toBe('CREDIT_NOTE_NOT_FOUND')
+      await limitTo(t, k.owner, k.viFinance, [k.vi.id, k.ikeja.id])
+      const pin = await t.rpc(k.viFinance.cookie, 'pins/set', {
+        pin: FOLAKE_PIN,
+        password: PASSWORD,
+      })
+      expect(pin.status).toBe(200)
+      const note = await drafted(k.finance, invoice.id, '1000.00', k.viFinance)
+      expect(note.status, JSON.stringify(note.data)).toBe(200)
+      // Folake loses Ikeja before she answers: her yes is refused and the note still waits.
+      await limitTo(t, k.owner, k.viFinance, [k.vi.id])
+      const yes = await answer(k.viFinance, await approvalIdOf(note.data.id), FOLAKE_PIN)
+      expect(yes.status).toBe(404)
+      expect(await noteOf(note.data.id)).toMatchObject({ status: 'pending', number: null })
     })
   })
 

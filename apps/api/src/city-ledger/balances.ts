@@ -224,6 +224,15 @@ export function receiptAllocation(ledger: CompanyLedger, receiptId: string) {
   return { applied, unallocated: toAmount(unallocated) }
 }
 
+// An approved credit note's money not on an invoice (Unallocated until allocated elsewhere).
+export function creditNoteAllocation(ledger: CompanyLedger, creditNoteId: string) {
+  const note = ledger.creditNotes.find((n) => n.id === creditNoteId)
+  const applied = ledger.allocation.byCreditNote.get(creditNoteId) ?? []
+  const unallocated =
+    note && note.status === 'approved' ? dec(note.amount).minus(sum(applied)) : dec('0')
+  return { applied, unallocated: toAmount(unallocated) }
+}
+
 const invoiceColumns = {
   id: cityLedgerInvoices.id,
   entityId: cityLedgerInvoices.entityId,

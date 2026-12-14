@@ -786,7 +786,7 @@ export async function requestApproval(
       // A journal is locked before any approval row: the order approve and decline take.
       if (evaluated.kind === 'manual_journal') await lockJournalRow(tx, evaluated.actionKey)
       if (evaluated.kind === 'credit_note') {
-        await lockCreditNoteForAnswer(tx, evaluated.actionKey)
+        await lockCreditNoteForAnswer(tx, access.organizationId, evaluated.actionKey)
       }
       await cancelOthers(tx, access, evaluated.actionKey, businessDate)
       await tx.insert(approvals).values({
@@ -973,7 +973,7 @@ const featureOf = (kind: ApprovalKind) =>
 // then its account (2e) and the credit note, before the approval row.
 async function holdCreditNote(tx: Tx, access: Access, peek: Row) {
   const hotel = await holdBookingHotel(tx, access, peek.propertyId)
-  await lockCreditNoteForAnswer(tx, peek.actionKey)
+  await lockCreditNoteForAnswer(tx, access.organizationId, peek.actionKey)
   return hotel
 }
 
@@ -1201,7 +1201,8 @@ export async function declineRequest(
   const now = new Date()
   await db.transaction(async (tx) => {
     if (peek.kind === 'manual_journal') await lockJournalRow(tx, peek.actionKey)
-    if (peek.kind === 'credit_note') await lockCreditNoteForAnswer(tx, peek.actionKey)
+    if (peek.kind === 'credit_note')
+      await lockCreditNoteForAnswer(tx, access.organizationId, peek.actionKey)
     const row = await lockRow(tx, access, input.id)
     requireAnswerable(row, access, now)
     const comment = input.comment.trim()
@@ -1255,7 +1256,8 @@ export async function cancelRequest(
   const peek = await loadRow(db, access, input.id)
   await db.transaction(async (tx) => {
     if (peek.kind === 'manual_journal') await lockJournalRow(tx, peek.actionKey)
-    if (peek.kind === 'credit_note') await lockCreditNoteForAnswer(tx, peek.actionKey)
+    if (peek.kind === 'credit_note')
+      await lockCreditNoteForAnswer(tx, access.organizationId, peek.actionKey)
     const row = await lockRow(tx, access, input.id)
     if (row.requesterMemberId !== access.memberId) throw approvalNotFound()
     const status = statusOf(row, now)
