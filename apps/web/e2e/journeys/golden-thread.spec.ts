@@ -164,6 +164,7 @@ test.describe
     let desk: Page
     let deskRpc: Rpc
     // Kunle (finance, group): Acme's figures. Tunde (GM): the room list.
+    let finance: Page
     let financeRpc: Rpc
     let gmRpc: Rpc
     let D = ''
@@ -181,7 +182,8 @@ test.describe
       domain = seedDemoGroup('golden', PASSWORD)
       desk = await signedIn(browser, 'chiamaka', domain)
       deskRpc = rpcAs(desk)
-      financeRpc = rpcAs(await signedIn(browser, 'kunle', domain))
+      finance = await signedIn(browser, 'kunle', domain)
+      financeRpc = rpcAs(finance)
       gmRpc = rpcAs(await signedIn(browser, 'tunde', domain))
     })
 
@@ -539,7 +541,93 @@ test.describe
     // Stage 5: city ledger (Acme) Dr ₦540,000.00, guest ledger Cr ₦540,000.00 on D+3.
     test.fixme('9 · the check-out posts Acme’s ₦540,000.00 to the city ledger in the journal', () => {})
 
-    test.fixme('10 · invoice ages; ₦2,260,000.00 transfer received oldest first, allocated', () => {}) // receipt stage 1 (brick 12, city-ledger.spec.ts), allocation stage 5
+    test('10 · ₦2,260,000.00 transfer allocated to the 12 Oct balance and Mr Mensah’s invoice', async () => {
+      const invoicesNow = async () =>
+        (await financeRpc<{ items: InvoiceRow[] }>('corporate/invoices', { accountId: acmeId }))
+          .items
+      const before = await invoicesNow()
+      const mensah = before.find((i) => i.stayId === stayId)
+      const october = before.find((i) => i.number === 'VI/2610/0214')
+      expect(mensah?.open).toBe('540000.00')
+      // What's left of the 12 Oct balance after the seed's ₦2,000,000.00 of D−2.
+      expect(october?.open).toBe('1720000.00')
+      const owed = (await financeRpc<AccountDetail>('corporate/get', { accountId: acmeId })).figures
+        ?.balance
+
+      // The next Zenith statement, imported as Kunle does in Cash › Matching.
+      const narration = `ACME ENERGY LTD PYT VI/2610/0214 ${mensah?.number}`
+      const sources = await financeRpc<{ accounts: { id: string; short: string }[] }>(
+        'imports/statement/sources',
+        { propertyId },
+      )
+      const zenith = sources.accounts.find((a) => a.short === 'Zenith Bank ••••4471')
+      const day = `${D.slice(8, 10)}/${D.slice(5, 7)}/${D.slice(0, 4)}`
+      const csv = [
+        'Date,Narration,Reference,Withdrawals,Lodgements,Balance',
+        `${day},${narration},,,"2,260,000.00",`,
+      ].join('\n')
+      const content = Buffer.from(csv, 'utf8').toString('base64')
+      const created = await financeRpc<{ id: string; status: string }>('imports/statement/create', {
+        propertyId,
+        kind: 'bank_statement',
+        bankAccountId: zenith?.id,
+        fileName: 'zenith-4471-15-dec.csv',
+        content,
+      })
+      if (created.status === 'uploaded') {
+        await financeRpc('imports/statement/mapping', {
+          jobId: created.id,
+          content,
+          mapping: {
+            kind: 'bank_statement',
+            date: 'Date',
+            dateFormat: 'DD/MM/YYYY',
+            narration: 'Narration',
+            amountMode: 'split',
+            amountIn: 'Lodgements',
+            amountOut: 'Withdrawals',
+            amount: null,
+            moneyInIs: 'positive',
+            reference: 'Reference',
+            balance: 'Balance',
+            valueDate: null,
+          },
+        })
+      }
+      await financeRpc('imports/apply', {
+        idempotencyKey: newId(),
+        jobId: created.id,
+        skipProblems: false,
+      })
+
+      // Receive to city ledger, allocated as the remittance advice names it.
+      await finance.goto('/cash/matching')
+      await finance.getByRole('heading', { name: 'Payment matching', level: 1 }).waitFor()
+      const pick = finance.getByRole('button', { name: /^Kora Victoria Island/ })
+      if (await pick.isVisible()) await pick.click()
+      const line = finance.getByRole('listitem').filter({ hasText: narration }).first()
+      await line.getByRole('button', { name: 'Receive to city ledger' }).click()
+      const sheet = finance.getByRole('dialog', { name: 'Receive ₦2,260,000.00 to city ledger' })
+      const panel = sheet.getByRole('group', { name: 'Allocate' })
+      const fields = panel.getByRole('textbox')
+      await expect(fields.first()).toHaveValue('1720000.00')
+      for (const field of await fields.all()) await field.fill('')
+      await fields.first().fill('1,720,000.00')
+      await panel
+        .getByRole('textbox', { name: new RegExp(`^${mensah?.number}`) })
+        .fill('540,000.00')
+      await expect(panel.getByText('Allocated ₦2,260,000.00 · Unallocated ₦0.00')).toBeVisible()
+      await sheet.getByRole('button', { name: 'Receive ₦2,260,000.00' }).click()
+      await expect(finance.getByText('₦2,260,000.00 received from Acme Energy Ltd')).toBeVisible()
+
+      // Both named invoices are paid; the balance dropped by exactly the transfer.
+      const after = await invoicesNow()
+      expect(after.find((i) => i.id === mensah?.id)).toMatchObject({ open: '0.00', status: 'paid' })
+      expect(after.find((i) => i.id === october?.id)).toMatchObject({ open: '0.00' })
+      const now = (await financeRpc<AccountDetail>('corporate/get', { accountId: acmeId })).figures
+        ?.balance
+      expect(Number(owed) - Number(now)).toBe(2_260_000)
+    })
     test.fixme('11 · ₦47,393.88 service charge in November’s pool and payroll run', () => {}) // stage 5
     test.fixme('12 · group home shows D: 71%, ADR ₦159,000, Acme in ageing', () => {}) // stage 6
   })

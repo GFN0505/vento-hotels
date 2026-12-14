@@ -263,9 +263,13 @@ test('receives the Acme transfer from Cash › Matching and reverses the receipt
       'Acme Energy Ltd owes Kora Hospitality Ltd ₦4,420,000.00 · after this ₦3,880,000.00',
     ),
   ).toBeVisible()
-  await expect(
-    sheet.getByText(/^Opening balance .+ · ₦540,000\.00 of ₦1,720,000\.00 open$/),
-  ).toBeVisible()
+  // Stage 5 brick 3: suggested oldest first, allocated instead to the invoice the line names.
+  const panel = sheet.getByRole('group', { name: 'Allocate' })
+  const oldest = panel.getByRole('textbox', { name: /^Opening balance .+₦1,720,000\.00 open$/ })
+  await expect(oldest).toHaveValue('540000.00')
+  await oldest.fill('')
+  await panel.getByRole('textbox', { name: /^KHL-000118/ }).fill('540,000.00')
+  await expect(panel.getByText('Allocated ₦540,000.00 · Unallocated ₦0.00')).toBeVisible()
   await sheet.getByRole('button', { name: 'Receive ₦540,000.00' }).click()
   await expect(page.getByText('₦540,000.00 received from Acme Energy Ltd')).toBeVisible()
 
@@ -375,4 +379,59 @@ test('offline, the account page stays readable and every change waits with its r
   await expect(page.getByText('Acme Energy Ltd').first()).toBeVisible()
   await context.setOffline(false)
   await expect(page.getByRole('button', { name: 'Edit', exact: true }).first()).toBeEnabled()
+})
+
+// Stage 5 brick 3: Tunde drafts a credit note on an Acme invoice and sends it to Kunle; Kunle
+// approves Tunde's seeded ₦73,500.00 note with his PIN, and it is numbered with its PDF on the row.
+test('Tunde drafts a credit note for Kunle; Kunle approves one and it is numbered', async ({
+  page,
+  browser,
+}, testInfo) => {
+  test.setTimeout(150_000)
+  const domain = seedDemoGroup(`cl-credit-note-${testInfo.project.name}`, PASSWORD)
+  await signedIn(page, 'tunde', domain)
+  await page.goto('/corporate')
+  await page
+    .getByRole('link', { name: /^Acme Energy Ltd/ })
+    .first()
+    .click()
+  await page.getByRole('heading', { name: 'Acme Energy Ltd', level: 1 }).waitFor()
+  // The seed's note waits on KHL-000118.
+  await expect(
+    page.getByText(/^Credit note ₦73,500\.00 · against KHL-000118 · Rate correction/).first(),
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'New credit note on KHL-000118' }).click()
+  const sheet = page.getByRole('dialog', { name: 'New credit note · KHL-000118' })
+  await sheet.getByLabel('Amount, all-in').fill('10,000.00')
+  await sheet.getByLabel('Reason').fill('Late check-out charged in error')
+  await expect(sheet.getByText('−₦10,000.00').last()).toBeVisible()
+  await sheet.getByLabel('Approver').selectOption({ label: 'Kunle Ade · Finance' })
+  await sheet.getByRole('button', { name: 'Submit for approval' }).click()
+  await expect(page.getByText('Credit note ₦10,000.00 sent to Kunle Ade')).toBeVisible()
+
+  const kunle = await (await browser.newContext()).newPage()
+  await signedIn(kunle, 'kunle', domain)
+  await kunle.goto('/approvals')
+  const row = /Credit note ₦73,500\.00 · KHL-000118/
+  await kunle.getByRole('button', { name: row }).click()
+  const card = kunle.getByRole('article', { name: row })
+  await card.getByRole('button', { name: 'Decline' }).waitFor()
+  const withPin = card.getByRole('button', { name: 'Approve with PIN' })
+  if (await withPin.isVisible()) {
+    await withPin.click()
+    const pin = kunle.getByRole('dialog', { name: /^Approve / })
+    await digits(pin, '2671')
+    await pin.getByRole('button', { name: 'Approve credit note' }).click()
+  } else {
+    await digits(card, '2671')
+    await card.getByRole('button', { name: 'Approve credit note' }).click()
+  }
+  await expect(kunle.getByText('Approved ₦73,500.00', { exact: false }).first()).toBeVisible()
+
+  await page.reload()
+  const approved = page
+    .getByText(/^Credit note KHL-CN-000001 · against KHL-000118 · Rate correction/)
+    .first()
+  await expect(approved).toBeVisible()
+  await kunle.context().close()
 })
