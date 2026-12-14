@@ -69,8 +69,8 @@ export function AgeingCard({
         </dl>
         <p className={cn('text-sm', past ? 'text-ro' : 'text-text-3')}>
           {past ? `${naira(ageing.pastTerms)} past terms` : 'Nothing past terms'}
-          {dec(ageing.credit).greaterThan(0) ? ` · Credit ${naira(ageing.credit)}` : ''} · as of{' '}
-          {formatRateDate(asOf)}
+          {dec(ageing.credit).greaterThan(0) ? ` · Unallocated ${naira(ageing.credit)}` : ''} · as
+          of {formatRateDate(asOf)}
         </p>
       </div>
     </Card>

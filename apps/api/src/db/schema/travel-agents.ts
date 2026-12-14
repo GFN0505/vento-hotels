@@ -17,6 +17,7 @@ import {
 } from 'drizzle-orm/pg-core'
 import { archivedAt, id, timestamps } from '../columns.ts'
 import { organizations } from './auth.ts'
+import { corporateAccounts } from './corporate.ts'
 import { ratePlans } from './rates.ts'
 import { properties } from './tenancy.ts'
 
@@ -41,6 +42,9 @@ export const travelAgents = pgTable(
     iataNumber: text(),
     commissionPercent: commissionPercent(),
     notes: text(),
+    // Stage 5 brick 3 (plan ⚑ 7): the corporate account the agency pays through. A booking for the
+    // agent bills its stays to it, so credit limits, settlement and invoices work as for a company.
+    billsToAccountId: uuid(),
     archivedAt: archivedAt(),
     version: integer().notNull().default(1),
     ...timestamps,
@@ -57,6 +61,12 @@ export const travelAgents = pgTable(
       sql`${t.commissionPercent} is null or ${t.commissionPercent} between 0 and 30`,
     ),
     check('travel_agents_iata', sql`${t.iataNumber} is null or ${t.iataNumber} ~ '^[0-9]{7,8}$'`),
+    foreignKey({
+      name: 'travel_agents_bills_to_fk',
+      columns: [t.organizationId, t.billsToAccountId],
+      foreignColumns: [corporateAccounts.organizationId, corporateAccounts.id],
+    }).onDelete('restrict'),
+    index().on(t.billsToAccountId).where(sql`${t.billsToAccountId} is not null`),
     check('travel_agents_notes', sql`${t.notes} is null or char_length(${t.notes}) <= 500`),
   ],
 )

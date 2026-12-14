@@ -28,7 +28,7 @@ exports[`the printed statement > prints the company owed, the account, every age
   "61–90 days ₦500,000.00",
   "90+ days ₦220,000.00",
   "Total ₦2,160,000.00",
-  "₦1,720,000.00 is past the 30-day terms. Payments are applied to the oldest invoice first.",
+  "₦1,720,000.00 is past the 30-day terms.",
   "Pay by transfer",
   "Kora Hospitality Ltd",
   "Zenith Bank",

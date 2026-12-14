@@ -128,14 +128,7 @@ export const shortName = (name: string) => name.split(' ')[0] ?? name
 
 // --- Receive to city ledger ------------------------------------------------------------------------
 
-type Preview = {
-  entityName: string
-  accountName: string
-  owes: string
-  after: string
-  credit: string
-  applied: readonly { label: string; amount: string; open: string }[]
-}
+type Preview = { entityName: string; accountName: string; owes: string; after: string }
 
 // "Acme Energy Ltd owes Kora Hospitality Ltd ₦4,420,000.00 · after this ₦3,880,000.00"
 export function owesLine(preview: Preview): string {
@@ -146,15 +139,41 @@ export function owesLine(preview: Preview): string {
   return `${preview.accountName} owes ${preview.entityName} ${naira(preview.owes)} · after this ${afterWords}`
 }
 
-// "Opening balance 12 Oct 2026 · ₦540,000.00 of ₦1,720,000.00 open"
-export const appliedLine = (applied: { label: string; amount: string; open: string }) =>
-  `${applied.label} · ${naira(applied.amount)} of ${naira(applied.open)} open`
+// --- Allocate (Stage 5 brick 3) ---------------------------------------------------------------------
 
-// "₦200,000.00 more than owed stays as credit on the account.", or null.
-export function creditNote(preview: Pick<Preview, 'credit'>): string | null {
-  return dec(preview.credit).greaterThan(0)
-    ? `${naira(preview.credit)} more than owed stays as credit on the account.`
-    : null
+// A typed amount as the server takes it ("1,720,000" → "1720000"), "" when blank, null when it
+// isn't money at all.
+export function cleanAmount(typed: string): string | null {
+  const value = typed.replaceAll(',', '').replace('₦', '').trim()
+  if (value === '') return ''
+  return /^\d{1,12}(\.\d{1,2})?$/.test(value) ? value : null
+}
+
+// "Allocated ₦2,260,000.00 · Unallocated ₦0.00", or what is over the receipt (or credit note).
+export function allocatedLine(
+  receipt: string,
+  amounts: readonly string[],
+  noun: 'receipt' | 'credit note' = 'receipt',
+): string {
+  const allocated = amounts.reduce((sum, a) => sum.plus(cleanAmount(a) || '0'), dec('0'))
+  const left = dec(receipt).minus(allocated)
+  if (left.isNegative()) {
+    return `Allocated ${naira(toAmount(allocated))} · ${naira(toAmount(left.abs()))} more than the ${noun}`
+  }
+  return `Allocated ${naira(toAmount(allocated))} · Unallocated ${naira(toAmount(left))}`
+}
+
+// "WHT ₦75,000.00 · Awaited", "WHT ₦75,000.00 · FIRS/WHT/2026/0457"
+export const whtWords = (wht: { amount: string; certificateNumber: string | null }) =>
+  `WHT ${naira(wht.amount)} · ${wht.certificateNumber ?? 'Awaited'}`
+
+// "Credit note KHL-CN-000001 · against KHL-000120 · Rate correction"; waiting ones say so.
+export function creditNoteWords(
+  note: { number: string | null; status: string; reason: string; amount: string },
+  invoiceNumber: string,
+): string {
+  const name = note.number ? `Credit note ${note.number}` : `Credit note ${naira(note.amount)}`
+  return `${name} · against ${invoiceNumber} · ${note.reason}`
 }
 
 // Why the line looks like this account's: "account number", "invoice number", "name".

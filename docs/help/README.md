@@ -74,6 +74,7 @@ docs/help/
 | [Set up a corporate account](finance/set-up-a-corporate-account.md) | `going-live.md` step 6, `owner-morning.md` step 6 | written |
 | [Receive a company payment](finance/receive-a-company-payment.md) | `00-golden-thread.md` hop 10 | written |
 | [Print a statement](finance/print-a-statement.md) | `owner-morning.md` step 6 | written |
+| [Allocate payments, WHT and credit notes](finance/allocate-payments-wht-and-credit-notes.md) | `00-golden-thread.md` hop 10 | written |
 | [Run the night audit](front-desk/run-the-night-audit.md) | `night-audit.md` steps 2–14, `going-live.md` step 13 | written |
 | [Close a shift for someone else](finance/close-a-shift-for-someone-else.md) | `night-audit.md` step 7 | written |
 | [Night audit journals, Suspense and the P&L](finance/night-audit-journals-and-suspense.md) | `night-audit.md` step 14, `00-golden-thread.md` hop 8 | written |

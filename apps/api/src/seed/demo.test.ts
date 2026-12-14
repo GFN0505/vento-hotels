@@ -1174,9 +1174,10 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     expect(byName('Halden Oil Services')).toMatchObject({
       credit: { status: 'over', limit: '10000000.00' },
       figures: {
-        balance: '13450000.00',
+        // Stage 5 brick 3: its ₦1,425,000.00 transfer and ₦75,000.00 WHT on PH/2611/0251.
+        balance: '11950000.00',
         ageing: {
-          d0_30: '4200000.00',
+          d0_30: '2700000.00',
           d31_60: '3850000.00',
           d61_90: '1900000.00',
           d90: '3500000.00',
@@ -2028,5 +2029,53 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
         approver: 'Adaeze Okafor',
       },
     ])
+  })
+  it("short-pays Halden by WHT, leaves Tunde's credit note for Kunle and bills Skyline through its account (stage-5-allocation-credit-notes.md)", async () => {
+    const orgId = await orgIdOf()
+    const wht = await t.db.execute<{
+      legacy: string
+      amount: string
+      certificate: string | null
+    }>(sql`
+      select i.legacy_number as legacy, w.amount::text as amount, w.certificate_number as certificate
+      from city_ledger_wht w join city_ledger_invoices i on i.id = w.invoice_id
+      where w.organization_id = ${orgId} and w.released_at is null`)
+    expect(wht.rows).toEqual([{ legacy: 'PH/2611/0251', amount: '75000.00', certificate: null }])
+    // Every active receipt is allocated in full: Acme's ₦2,000,000.00 to its oldest opening balance.
+    const receipts = await t.db.execute<{ amount: string; allocated: string }>(sql`
+      select r.amount::text as amount,
+        coalesce((select sum(a.amount) from city_ledger_allocations a
+          where a.receipt_id = r.id and a.released_at is null), 0)::text as allocated
+      from city_ledger_receipts r
+      where r.organization_id = ${orgId} and r.reversed_at is null order by r.amount`)
+    expect(receipts.rows).toEqual([
+      { amount: '1425000.00', allocated: '1425000.00' },
+      { amount: '2000000.00', allocated: '2000000.00' },
+    ])
+    const notes = await t.db.execute<{
+      status: string
+      amount: string
+      number: string | null
+      drafted: string
+      kind: string
+    }>(sql`
+      select c.status, c.amount::text as amount, c.number_text as number, c.drafted_by_name as drafted,
+        q.kind
+      from credit_notes c join approvals q on q.id = c.approval_id
+      where c.organization_id = ${orgId}`)
+    expect(notes.rows).toEqual([
+      {
+        status: 'pending',
+        amount: '73500.00',
+        number: null,
+        drafted: 'Tunde Bello',
+        kind: 'credit_note',
+      },
+    ])
+    const skyline = await t.db.execute<{ account: string | null }>(sql`
+      select a.name as account from travel_agents t
+      left join corporate_accounts a on a.id = t.bills_to_account_id
+      where t.organization_id = ${orgId} and t.name = 'Skyline Travel & Tours'`)
+    expect(skyline.rows).toEqual([{ account: 'Skyline Travel & Tours Ltd' }])
   })
 })

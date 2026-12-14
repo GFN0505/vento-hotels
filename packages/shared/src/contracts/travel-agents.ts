@@ -28,6 +28,8 @@ export const TRAVEL_AGENT_ERROR_CODES = [
   'AGENT_REFERENCE_TAKEN', // data: { reservationId, number }
   'PLAN_NOT_CORPORATE',
   'PLAN_NOT_LINKED',
+  // Stage 5 brick 3: Bills to corporate account names an archived or unknown account.
+  'BILLS_TO_ACCOUNT_ARCHIVED',
   'FEATURE_OFF',
 ] as const
 export type TravelAgentErrorCode = (typeof TRAVEL_AGENT_ERROR_CODES)[number]
@@ -92,6 +94,8 @@ export const agentDetailSchema = z.object({
   version: z.number().int(),
   // At the hotels the reader works at.
   linkedPlans: z.array(linkedPlanSchema),
+  // Stage 5 brick 3 (plan ⚑ 7): the corporate account the agency pays through, or none.
+  billsTo: z.object({ id: idSchema, number: z.string(), name: z.string() }).nullable(),
   can: z.object({ edit: z.boolean(), book: z.boolean() }),
 })
 export type AgentDetail = z.infer<typeof agentDetailSchema>
@@ -139,6 +143,7 @@ export const updateAgentSchema = z.object({
   iataNumber: iataNumberSchema.nullable().optional(),
   commissionPercent: commissionPercentSchema.nullable().optional(),
   notes: agentNotesSchema.nullable().optional(),
+  billsToAccountId: idSchema.nullable().optional(),
 })
 export type UpdateAgentInput = z.input<typeof updateAgentSchema>
 

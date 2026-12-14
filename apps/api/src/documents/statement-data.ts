@@ -1,9 +1,10 @@
 // A statement of account's data (spec: "Statement"), built when it is printed, never stored: one
 // corporate account with one company for a period. Opening balance = what was owed before From;
 // then invoices (stay invoices and opening balances), voids (a line reversing the invoice, on the
-// date it was voided) and active receipts in date order with a running balance; the closing
-// balance and the ageing as of To (oldest first, as everywhere). Released receipts (undone or
-// reversed) are left out, as from every balance. Access is the caller's: this only scopes by group.
+// date it was voided), active receipts, approved credit notes and WHT deducted (Stage 5 brick 3) in
+// date order with a running balance; the closing balance and the ageing as of To, from the stored
+// allocations as they stood then. Undone receipts are left out, as from every balance. Access is
+// the caller's: this only scopes by group.
 import {
   ageingBuckets,
   calendarDateIn,
@@ -18,11 +19,13 @@ import {
 import { and, eq, inArray, isNull } from 'drizzle-orm'
 import {
   ageingOf,
-  allocate,
   type CompanyLedger,
+  type LedgerCreditNoteRow,
   type LedgerInvoiceRow,
+  type LedgerWhtRow,
   loadLedgers,
   orderOf,
+  stateOf,
 } from '../city-ledger/balances.ts'
 import { accountNotFound } from '../city-ledger/errors.ts'
 import { cityLedgerInvoices } from '../db/schema/city-ledger.ts'
@@ -36,10 +39,11 @@ import type { Reader } from '../folios/context.ts'
 import { shortAccount } from '../matching/pool.ts'
 import type { Access } from '../tenancy/access.ts'
 import { companyNotFound, statementPeriod, statementTooLong } from './errors.ts'
-import { dateTime, nights } from './print-format.ts'
+import { dateTime, naira, nights } from './print-format.ts'
 
 type Who = Pick<Access, 'organizationId' | 'userName'>
-type Ledger = Pick<CompanyLedger, 'invoices' | 'receipts'>
+type Ledger = Pick<CompanyLedger, 'invoices' | 'receipts'> &
+  Partial<Pick<CompanyLedger, 'wht' | 'creditNotes'>>
 type Receipt = CompanyLedger['receipts'][number]
 
 export type StatementCompany = {
@@ -92,6 +96,9 @@ export type Entry =
   | { kind: 'void'; date: string; order: string; invoice: LedgerInvoiceRow }
   | { kind: 'receipt'; date: string; order: string; receipt: Receipt }
   | { kind: 'receipt_reversed'; date: string; order: string; receipt: Receipt }
+  | { kind: 'credit_note'; date: string; order: string; note: LedgerCreditNoteRow }
+  | { kind: 'wht'; date: string; order: string; wht: LedgerWhtRow }
+  | { kind: 'wht_released'; date: string; order: string; wht: LedgerWhtRow }
 
 // Receipts that ever counted: an Undo within 8 seconds never did; a reversal did until its date, so
 // a statement already sent never changes: the receipt stays on its date and the reversal is its own
@@ -140,28 +147,34 @@ export function entriesOf(
       entries.push({ kind: 'receipt_reversed', date: reversed, order: `3:${order}`, receipt })
     }
   }
+  // Approved credit notes, on the business date they were approved.
+  for (const note of ledger.creditNotes ?? []) {
+    if (note.status !== 'approved' || !note.businessDate) continue
+    if (note.businessDate < from) opening = opening.minus(note.amount)
+    else if (within(note.businessDate)) {
+      entries.push({ kind: 'credit_note', date: note.businessDate, order: `4:${note.id}`, note })
+    }
+  }
+  // WHT on the business date it was recorded; a release on a later date is its own line (one
+  // released the same day never showed). WHT of an undone receipt never happened.
+  const undone = new Set(ledger.receipts.filter((r) => r.releaseKind === 'undo').map((r) => r.id))
+  for (const wht of ledger.wht ?? []) {
+    if (undone.has(wht.receiptId) || wht.releaseBusinessDate === wht.businessDate) continue
+    const order = `${wht.createdAt.toISOString()}:${wht.id}`
+    if (wht.businessDate < from) opening = opening.minus(wht.amount)
+    else if (within(wht.businessDate)) {
+      entries.push({ kind: 'wht', date: wht.businessDate, order: `5:${order}`, wht })
+    }
+    const released = wht.releaseBusinessDate
+    if (released && released < from) opening = opening.plus(wht.amount)
+    else if (released && within(released)) {
+      entries.push({ kind: 'wht_released', date: released, order: `6:${order}`, wht })
+    }
+  }
   entries.sort((a, b) =>
     a.date === b.date ? a.order.localeCompare(b.order) : a.date < b.date ? -1 : 1,
   )
   return { opening: toAmount(opening), entries }
-}
-
-// The ledger as it stood at the end of `to`: an invoice voided later still counts, a receipt
-// reversed later still pays, so the statement's ageing always adds up to its closing balance.
-export function asOf(
-  ledger: Ledger & { invoices: (LedgerInvoiceRow & { voidBusinessDate?: string | null })[] },
-  to: string,
-): CompanyLedger {
-  const invoices = ledger.invoices.map((invoice) => {
-    const voided = invoice.status === 'void' ? voidDate(invoice) : null
-    return voided && voided > to ? { ...invoice, status: 'issued' as const } : invoice
-  })
-  const receipts = counted(ledger).map((receipt) => {
-    const reversed = reversedOn(receipt)
-    return reversed && reversed > to ? { ...receipt, reversedAt: null } : receipt
-  })
-  const entityId = ledger.invoices[0]?.entityId ?? ledger.receipts[0]?.entityId ?? ''
-  return { entityId, invoices, receipts, allocation: allocate(invoices, receipts) }
 }
 
 // "K. Ajibola"
@@ -288,11 +301,14 @@ export async function statementData(
   const invoices = ledger?.invoices ?? []
   const voids = await voidDates(db, invoices)
   const withVoids = invoices.map((i) => ({ ...i, voidBusinessDate: voids.get(i.id) ?? null }))
-  const { opening, entries } = entriesOf(
-    { invoices: withVoids, receipts: ledger?.receipts ?? [] },
-    input.from,
-    input.to,
-  )
+  const full = {
+    invoices: withVoids,
+    receipts: ledger?.receipts ?? [],
+    allocations: ledger?.allocations ?? [],
+    wht: (ledger?.wht ?? []).filter((w) => w.businessDate <= input.to),
+    creditNotes: ledger?.creditNotes ?? [],
+  }
+  const { opening, entries } = entriesOf(full, input.from, input.to)
   // Counted before anything else is read: a long period is refused cheaply.
   if (entries.length > STATEMENT_MAX_LINES) throw statementTooLong(entries.length)
   const shown = entries.flatMap((e) =>
@@ -322,7 +338,44 @@ export async function statementData(
   const referenceOf = (invoice: LedgerInvoiceRow) =>
     invoice.kind === 'opening' ? (invoice.legacyNumber ?? invoice.numberText) : invoice.numberText
   let running = dec(opening)
+  const invoiceById = new Map(invoices.map((i) => [i.id, i]))
+  // What each receipt paid, as allocated at the end of To.
+  const paidBy = stateOf(full, input.to).byReceipt
+  const paidWords = (receiptId: string) =>
+    (paidBy.get(receiptId) ?? [])
+      .map((a) => `${against(a.invoiceId)} ${naira(a.amount)}`)
+      .join(', ')
+  const against = (invoiceId: string) => {
+    const invoice = invoiceById.get(invoiceId)
+    return invoice ? referenceOf(invoice) : ''
+  }
   const lines = entries.map((entry) => {
+    if (entry.kind === 'credit_note') {
+      running = running.minus(entry.note.amount)
+      return {
+        date: entry.date,
+        reference: entry.note.numberText ?? '',
+        detail: `Credit note · against ${against(entry.note.invoiceId)} · ${entry.note.reason}`,
+        charges: null,
+        payments: toAmount(entry.note.amount),
+        balance: toAmount(running),
+      }
+    }
+    if (entry.kind === 'wht' || entry.kind === 'wht_released') {
+      const released = entry.kind === 'wht_released'
+      running = released ? running.plus(entry.wht.amount) : running.minus(entry.wht.amount)
+      const certificate = entry.wht.certificateNumber
+        ? `certificate ${entry.wht.certificateNumber}`
+        : 'certificate awaited'
+      return {
+        date: entry.date,
+        reference: against(entry.wht.invoiceId),
+        detail: released ? 'WHT deducted · released' : `WHT deducted · ${certificate}`,
+        charges: null,
+        payments: toAmount(released ? dec(entry.wht.amount).neg() : entry.wht.amount),
+        balance: toAmount(running),
+      }
+    }
     if (entry.kind === 'receipt_reversed') {
       running = running.plus(entry.receipt.amount)
       const bank = sources.banks.get(entry.receipt.bankAccountId) ?? 'Bank account'
@@ -341,7 +394,9 @@ export async function statementData(
       return {
         date: entry.date,
         reference: sources.refs.get(entry.receipt.statementLineId) ?? 'Transfer',
-        detail: `Transfer received · ${bank}`,
+        detail: [`Transfer received · ${bank}`, paidWords(entry.receipt.id)]
+          .filter(Boolean)
+          .join(' · '),
         charges: null,
         payments: toAmount(entry.receipt.amount),
         balance: toAmount(running),
@@ -358,9 +413,7 @@ export async function statementData(
       balance: toAmount(running),
     }
   })
-  const ageing = ledger
-    ? ageingOf(asOf({ invoices: withVoids, receipts: ledger.receipts }, input.to), input.to)
-    : ageingBuckets([], input.to)
+  const ageing = ledger ? ageingOf({ ...ledger, ...full }, input.to) : ageingBuckets([], input.to)
   const onStatement = new Set(shown.flatMap((i) => (i.propertyId ? [i.propertyId] : [])))
   const payHotels = company.hotels.filter((h) => onStatement.has(h.id))
   const timeZone = company.hotels[0]?.timeZone ?? 'Africa/Lagos'

@@ -2,7 +2,7 @@
 // its business date, clears its draft and writes one approval.expired system event each. Idempotent
 // (only open rows move), and reads never depend on its timing: they compare the time themselves.
 // Night audit (brick 13) runs the same before rolling a hotel's date.
-import { and, asc, eq, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, lte, ne, notInArray, or, sql } from 'drizzle-orm'
 import { recordSystemAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { approvals } from '../db/schema/approvals.ts'
@@ -15,9 +15,10 @@ export async function expireApprovals(db: Database, now = new Date()): Promise<n
       isNull(approvals.usedAt),
       or(
         lte(approvals.expiresAt, now),
-        // A journal's approval waits its own days, not the hotel's business date (stage 5 brick 1).
+        // A journal's or credit note's approval waits its own days, not the hotel's business date
+        // (stage 5 bricks 1 and 3).
         and(
-          ne(approvals.kind, 'manual_journal'),
+          notInArray(approvals.kind, ['manual_journal', 'credit_note']),
           sql`exists (select 1 from ${properties} where ${properties.id} = ${approvals.propertyId} and ${ne(properties.businessDate, approvals.businessDate)})`,
         ),
       ),

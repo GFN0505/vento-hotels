@@ -7,6 +7,7 @@ import {
   type AgentList,
   type AgentSearchItem,
   agentBookingsInputSchema,
+  formatAccountNumber,
   type ListAgentsInput,
   listAgentsSchema,
   pageOffset,
@@ -26,6 +27,7 @@ import {
   type SQL,
   sql,
 } from 'drizzle-orm'
+import { corporateAccounts } from '../db/schema/corporate.ts'
 import { ratePlans } from '../db/schema/rates.ts'
 import { guests, reservations, stays } from '../db/schema/reservations.ts'
 import { properties } from '../db/schema/tenancy.ts'
@@ -189,6 +191,16 @@ export async function agentDetail(
     )
     .orderBy(asc(properties.name), asc(ratePlans.sortOrder), asc(ratePlans.name))
   const archived = row.archivedAt !== null
+  const [billsTo] = row.billsToAccountId
+    ? await db
+        .select({
+          id: corporateAccounts.id,
+          number: corporateAccounts.number,
+          name: corporateAccounts.name,
+        })
+        .from(corporateAccounts)
+        .where(eq(corporateAccounts.id, row.billsToAccountId))
+    : []
   return {
     id: row.id,
     name: row.name,
@@ -204,6 +216,9 @@ export async function agentDetail(
       ...plan,
       planArchived: planArchivedAt !== null,
     })),
+    billsTo: billsTo
+      ? { id: billsTo.id, number: formatAccountNumber(billsTo.number), name: billsTo.name }
+      : null,
     can: {
       edit: can(access, 'corporate.manage') && !archived,
       book: can(access, 'reservation.manage') && !archived,

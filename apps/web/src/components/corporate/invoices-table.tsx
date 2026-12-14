@@ -1,10 +1,13 @@
 // Invoices (spec: "Account page"): Number, Issued, Due, Guest and stay (or "Opening balance ·
 // VI/2610/0214"), Hotel, Amount, Open, Status, with Print invoice (one audited print each press) and
-// Open folio. Paged on the server, 20 a page; follows the company control.
+// Open folio. Paged on the server, 20 a page; follows the company control. Stage 5 brick 3: each
+// invoice lists its WHT ("WHT ₦… · Awaited", Add certificate) and credit notes (PDF, Withdraw), and
+// New credit note opens the credit note sheet.
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { formatRateDate, type InvoiceRow } from '@vento/shared'
-import { FileText, Printer, SquareArrowOutUpRight } from 'lucide-react'
+import { FilePlus2, FileText, Printer, SquareArrowOutUpRight } from 'lucide-react'
+import { useState } from 'react'
 import { TD, TH } from '@/components/settings/table-styles'
 import { useProperty } from '@/components/shell/property-context'
 import { Button } from '@/components/ui/button'
@@ -14,7 +17,9 @@ import { ScrollRegion } from '@/components/ui/scroll-region'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
+import { CreditNoteSheet } from './credit-note-sheet'
 import { invoiceBadge, naira } from './format'
+import { InvoiceExtras } from './invoice-extras'
 import { PRINT_OFFLINE, usePrintInvoice } from './print'
 import { ListSkeleton, LoadProblem } from './states'
 
@@ -41,6 +46,7 @@ export function InvoicesTable(props: Props) {
   })
   const { print, printing } = usePrintInvoice()
   const hotelOf = (name: string | null) => properties.find((p) => p.name === name)?.id
+  const [crediting, setCrediting] = useState<InvoiceRow>()
   return (
     <Card className="overflow-hidden">
       <div className="flex items-baseline justify-between gap-2 border-b border-border px-5 py-3">
@@ -106,6 +112,7 @@ export function InvoicesTable(props: Props) {
                     printing={printing === invoice.id}
                     hotelId={hotelOf(invoice.hotelName)}
                     onPrint={() => print(invoice.id)}
+                    onCreditNote={() => setCrediting(invoice)}
                   />
                 ))}
               </tbody>
@@ -121,6 +128,13 @@ export function InvoicesTable(props: Props) {
           </div>
         </>
       )}
+      {crediting ? (
+        <CreditNoteSheet
+          invoice={crediting}
+          accountName={props.accountName}
+          onClose={() => setCrediting(undefined)}
+        />
+      ) : null}
     </Card>
   )
 }
@@ -131,12 +145,14 @@ function InvoiceLine({
   printing,
   hotelId,
   onPrint,
+  onCreditNote,
 }: {
   invoice: InvoiceRow
   online: boolean
   printing: boolean
   hotelId: string | undefined
   onPrint: () => void
+  onCreditNote: () => void
 }) {
   const badge = invoiceBadge(invoice)
   const voided = invoice.status === 'void'
@@ -159,6 +175,7 @@ function InvoiceLine({
         {invoice.lpoNumber ? (
           <span className="num block text-sm text-text-3">LPO {invoice.lpoNumber}</span>
         ) : null}
+        <InvoiceExtras invoice={invoice} online={online} />
       </td>
       <td className={cn(TD, 'text-text-2 max-2xl:hidden')}>{invoice.hotelName ?? '—'}</td>
       <td className={cn(TD, 'num text-right whitespace-nowrap')}>{naira(invoice.amount)}</td>
@@ -184,6 +201,20 @@ function InvoiceLine({
             >
               <Printer className="size-4" aria-hidden="true" />
               <span className="max-2xl:sr-only">Print invoice</span>
+            </Button>
+          ) : null}
+          {invoice.canCreditNote ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="max-lg:h-11"
+              disabled={!online}
+              title={online ? undefined : PRINT_OFFLINE}
+              aria-label={`New credit note on ${invoice.number}`}
+              onClick={onCreditNote}
+            >
+              <FilePlus2 className="size-4" aria-hidden="true" />
+              <span className="max-2xl:sr-only">New credit note</span>
             </Button>
           ) : null}
           {invoice.stayId ? (

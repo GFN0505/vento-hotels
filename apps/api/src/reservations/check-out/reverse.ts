@@ -6,9 +6,11 @@
 // order: the hotel (2), the reservation (2b), the folios (2d), the corporate account (2e), the room (3).
 import type { FolioStay } from '@vento/shared'
 import { newId, reservationStatusFrom } from '@vento/shared'
-import { and, eq, gte, isNull, ne, sql } from 'drizzle-orm'
+import { and, eq, gte, inArray, isNull, ne, sql } from 'drizzle-orm'
 import { recordAudit } from '../../audit/record.ts'
+import { reverseBlockedByCreditNote } from '../../city-ledger/errors.ts'
 import { activeInvoiceOf, voidInvoice } from '../../city-ledger/invoices.ts'
+import { creditNotes } from '../../db/schema/city-ledger.ts'
 import { corporateAccounts } from '../../db/schema/corporate.ts'
 import { folioPostings, folios, payments } from '../../db/schema/folios.ts'
 import { guests, reservationChanges, reservations, stays } from '../../db/schema/reservations.ts'
@@ -79,6 +81,29 @@ export async function reverseCheckOut(
           .from(corporateAccounts)
           .where(eq(corporateAccounts.id, invoice.accountId))
           .for('no key update')
+      }
+      // A credit note drafted or approved on the invoice is finance's word on that bill: reversing
+      // would void the invoice under it. Refused until it is withdrawn (pending) or settled with
+      // finance (approved), checked under the account's lock so a new draft can't slip in.
+      for (const invoice of invoices) {
+        const notes = await tx
+          .select({ status: creditNotes.status, numberText: creditNotes.numberText })
+          .from(creditNotes)
+          .where(
+            and(
+              eq(creditNotes.invoiceId, invoice.id),
+              eq(creditNotes.organizationId, access.organizationId),
+              inArray(creditNotes.status, ['pending', 'approved']),
+            ),
+          )
+        if (notes.length) {
+          const words = notes
+            .map((n) =>
+              n.status === 'approved' ? (n.numberText ?? 'approved') : 'waiting for approval',
+            )
+            .join(', ')
+          throw reverseBlockedByCreditNote(invoice.numberText, words)
+        }
       }
       // Step 3: the room. Someone else may have checked in to it since: refuse rather than put two
       // stays in one room.

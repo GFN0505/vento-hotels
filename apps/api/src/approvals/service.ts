@@ -46,6 +46,12 @@ import type { z } from 'zod'
 import { type AuditEvent, recordAudit } from '../audit/record.ts'
 import { needsApproval } from '../cash/context.ts'
 import { naira, withinLimit } from '../cash/errors.ts'
+import {
+  applyCreditNoteApproval,
+  closeCreditNote,
+  lockCreditNoteForAnswer,
+  markCreditNoteSent,
+} from '../city-ledger/credit-notes.ts'
 import type { Database } from '../db/client.ts'
 import { isUniqueViolation } from '../db/errors.ts'
 import { approvals } from '../db/schema/approvals.ts'
@@ -105,6 +111,7 @@ import {
 } from './kinds/change-kinds.ts'
 import { waiverBinding } from './kinds/change-rules.ts'
 import { CREDIT_LIMIT, creditLimitNeeded, evaluateCreditLimit } from './kinds/credit-limit.ts'
+import { CREDIT_NOTE, evaluateCreditNote } from './kinds/credit-note.ts'
 import {
   evaluateRefund,
   evaluateTransfer,
@@ -171,11 +178,16 @@ const mine = (access: Access) =>
     eq(approvals.approverMemberId, access.memberId),
   )
 
+// Kinds that wait their own days (JOURNAL_APPROVAL_DAYS) and are answered only from the inbox.
+const LONG_WAIT: readonly ApprovalKind[] = ['manual_journal', 'credit_note']
+const longWait = (kind: ApprovalKind) => LONG_WAIT.includes(kind)
+
 function statusOf(row: Row, now: Date) {
   return effectiveStatus(
     { status: row.status, expiresAt: row.expiresAt, usedAt: row.usedAt },
-    // A journal's approval isn't bound to a hotel's business date, only to its own expiry.
-    row.kind === 'manual_journal'
+    // A journal's or credit note's approval isn't bound to a hotel's business date, only to its
+    // own expiry.
+    longWait(row.kind)
       ? { asked: row.businessDate, now: row.businessDate }
       : { asked: row.businessDate, now: row.hotelBusinessDate },
     now,
@@ -267,6 +279,11 @@ async function evaluate(
     const e = await evaluateManualJournal(db, access, action.journal, context)
     return { ...e, valueKind: 'amount_ngn', draft: null }
   }
+  // Credit notes are city ledger work, behind front desk (checked in evaluateCreditNote).
+  if (action.kind === 'credit_note') {
+    const e = await evaluateCreditNote(db, access, action.creditNote, context)
+    return { ...e, valueKind: 'amount_ngn', draft: null }
+  }
   // POS kinds are behind restaurant_pos (checked in evaluatePos), not the reservations switch.
   if (action.kind === 'pos_void' || action.kind === 'pos_comp') {
     const e = await evaluatePos(db, access, action.kind, action.pos, context)
@@ -352,28 +369,32 @@ const whatOf = (kind: ApprovalKind, value: string) =>
     ? 'this waiver'
     : kind === 'manual_journal'
       ? `a ${naira(value)} journal`
-      : kind === 'cash_variance'
-        ? `a ${naira(value)} difference`
-        : kind === 'refund'
-          ? `a ${naira(value)} refund`
-          : kind === 'posting_void'
-            ? `this ${naira(value)} void`
-            : kind === 'transfer_confirmation'
-              ? `this ${naira(value)} transfer`
-              : kind === 'credit_limit'
-                ? `a settlement ${naira(value)} over the credit limit`
-                : kind === 'pay_later'
-                  ? `Pay later ${naira(value)}`
-                  : kind === 'pos_void'
-                    ? `this ${naira(value)} void after send`
-                    : kind === 'pos_comp'
-                      ? `this ${naira(value)} comp`
-                      : `${formatPercent(value)}%`
+      : kind === 'credit_note'
+        ? `a ${naira(value)} credit note`
+        : kind === 'cash_variance'
+          ? `a ${naira(value)} difference`
+          : kind === 'refund'
+            ? `a ${naira(value)} refund`
+            : kind === 'posting_void'
+              ? `this ${naira(value)} void`
+              : kind === 'transfer_confirmation'
+                ? `this ${naira(value)} transfer`
+                : kind === 'credit_limit'
+                  ? `a settlement ${naira(value)} over the credit limit`
+                  : kind === 'pay_later'
+                    ? `Pay later ${naira(value)}`
+                    : kind === 'pos_void'
+                      ? `this ${naira(value)} void after send`
+                      : kind === 'pos_comp'
+                        ? `this ${naira(value)} comp`
+                        : `${formatPercent(value)}%`
 
 // Asking only makes sense over the requester's own limit, or without the permission.
 function requireNeeded(access: Access, evaluated: Evaluated) {
   // Every manual journal needs a second person (plan ⚑ 3), whatever the drafter may do.
   if (evaluated.kind === 'manual_journal') return
+  // Every credit note too (plan ⚑ 9).
+  if (evaluated.kind === 'credit_note') return
   if (evaluated.kind === 'pos_void' || evaluated.kind === 'pos_comp') {
     if (!posApprovalNeeded(access)) throw notNeeded(evaluated.value)
     return
@@ -427,7 +448,7 @@ async function requireApprover(
 ): Promise<Candidate> {
   if (approverMemberId === access.memberId) throw selfApproval(evaluated.kind)
   if (evaluated.excluded && approverMemberId === evaluated.excluded) {
-    throw evaluated.kind === 'manual_journal' ? selfApproval(evaluated.kind) : selfConfirm()
+    throw longWait(evaluated.kind) ? selfApproval(evaluated.kind) : selfConfirm()
   }
   const where = { organizationId: access.organizationId, propertyId: evaluated.hotel.id }
   const found = await candidate(db, where, evaluated.permission, evaluated.value, approverMemberId)
@@ -596,10 +617,36 @@ export async function listApprovers(
         limit: c.limit,
       })),
     withoutPin: found.withoutPin,
-    canApproveHere:
-      evaluated.kind !== 'manual_journal' && device?.propertyId === evaluated.hotel.id,
+    canApproveHere: !longWait(evaluated.kind) && device?.propertyId === evaluated.hotel.id,
     subject: evaluated.subject,
     value: evaluated.value,
+  }
+}
+
+// Before a credit note is drafted: who can approve one at the invoice's hotel (finance, group admins
+// and the owner, never the drafter). The same list the inbox request is checked against.
+export async function creditNoteApproverList(
+  db: Reader,
+  access: Access,
+  propertyId: string,
+  value: string,
+): Promise<{ approvers: Approvers['approvers']; withoutPin: string[] }> {
+  const found = await approversFor(
+    db,
+    { organizationId: access.organizationId, propertyId },
+    CREDIT_NOTE.permission,
+    value,
+    access.memberId,
+    'credit',
+  )
+  return {
+    approvers: found.approvers.map((c) => ({
+      memberId: c.memberId,
+      name: c.name,
+      role: c.roleLabel,
+      limit: c.limit,
+    })),
+    withoutPin: found.withoutPin,
   }
 }
 
@@ -617,7 +664,7 @@ export async function approveHere(
   if (replayed) return replayed
   const now = new Date()
   const evaluated = await evaluate(db, access, input, now, device?.name ?? null)
-  if (evaluated.kind === 'manual_journal') throw journalInboxOnly()
+  if (longWait(evaluated.kind)) throw journalInboxOnly()
   if (!device || device.propertyId !== evaluated.hotel.id) throw pinHereNeedsDevice()
   if (wrongTriesLeft(access.memberId) <= 0) throw tooManyWrongPins()
   requireNeeded(access, evaluated)
@@ -738,6 +785,9 @@ export async function requestApproval(
     await db.transaction(async (tx) => {
       // A journal is locked before any approval row: the order approve and decline take.
       if (evaluated.kind === 'manual_journal') await lockJournalRow(tx, evaluated.actionKey)
+      if (evaluated.kind === 'credit_note') {
+        await lockCreditNoteForAnswer(tx, access.organizationId, evaluated.actionKey)
+      }
       await cancelOthers(tx, access, evaluated.actionKey, businessDate)
       await tx.insert(approvals).values({
         id,
@@ -789,6 +839,7 @@ export async function requestApproval(
       if (evaluated.kind === 'manual_journal') {
         await markPending(tx, access, evaluated.actionKey, id, approver.name)
       }
+      if (evaluated.kind === 'credit_note') await markCreditNoteSent(tx, evaluated.actionKey, id)
     })
   } catch (error) {
     if (isUniqueViolation(error)) {
@@ -833,7 +884,10 @@ const openNow = (now: Date) =>
   and(
     eq(approvals.status, 'pending'),
     gt(approvals.expiresAt, now),
-    or(eq(approvals.kind, 'manual_journal'), eq(approvals.businessDate, properties.businessDate)),
+    or(
+      inArray(approvals.kind, [...LONG_WAIT]),
+      eq(approvals.businessDate, properties.businessDate),
+    ),
   ) as SQL
 
 // The hotel picked in the top bar: in the member's scope; an archived hotel stays readable.
@@ -915,6 +969,14 @@ export async function countWaiting(
 const featureOf = (kind: ApprovalKind) =>
   kind === 'manual_journal' ? 'finance' : STAY_DISCOUNT.feature
 
+// A credit note's hotel FOR SHARE (lock step 2: its business date can't roll while it is stamped),
+// then its account (2e) and the credit note, before the approval row.
+async function holdCreditNote(tx: Tx, access: Access, peek: Row) {
+  const hotel = await holdBookingHotel(tx, access, peek.propertyId)
+  await lockCreditNoteForAnswer(tx, access.organizationId, peek.actionKey)
+  return hotel
+}
+
 function requireAnswerable(row: Row, access: Access, now: Date) {
   if (row.approverMemberId !== access.memberId) {
     // The requester reading their own request can't answer it.
@@ -951,6 +1013,7 @@ export async function approveRequest(
   const outcome = await db.transaction(async (tx): Promise<{ ok: true } | Failure> => {
     // A journal posts on this yes: the journal first (the order Submit takes), then the approval.
     if (peek.kind === 'manual_journal') await lockJournalRow(tx, peek.actionKey)
+    const noteHotel = peek.kind === 'credit_note' ? await holdCreditNote(tx, access, peek) : null
     // The hotel FOR SHARE first (lock step 2: the business date can't roll and the hotel can't be
     // archived while the waiver is stamped), then the reservation (2b): the order cancel takes, and
     // night audit (hotel FOR UPDATE, then reservations) can't cross it.
@@ -1030,6 +1093,15 @@ export async function approveRequest(
       await applyInboxConfirmation(tx, access, row, transferStay, now)
     }
     if (row.kind === 'manual_journal') await applyJournalApproval(tx, access, row, now)
+    if (row.kind === 'credit_note' && noteHotel) {
+      await applyCreditNoteApproval(
+        tx,
+        access,
+        row,
+        { ...noteHotel, live: noteHotel.liveSince !== null },
+        now,
+      )
+    }
     return { ok: true }
   })
   if ('error' in outcome) throw outcome.error
@@ -1129,6 +1201,8 @@ export async function declineRequest(
   const now = new Date()
   await db.transaction(async (tx) => {
     if (peek.kind === 'manual_journal') await lockJournalRow(tx, peek.actionKey)
+    if (peek.kind === 'credit_note')
+      await lockCreditNoteForAnswer(tx, access.organizationId, peek.actionKey)
     const row = await lockRow(tx, access, input.id)
     requireAnswerable(row, access, now)
     const comment = input.comment.trim()
@@ -1163,6 +1237,10 @@ export async function declineRequest(
     })
     // A declined journal goes back to its drafter with the approver's words.
     if (row.kind === 'manual_journal') await backToDraft(tx, access, row.actionKey, { comment })
+    // A declined credit note is rejected, with the approver's words.
+    if (row.kind === 'credit_note') {
+      await closeCreditNote(tx, access, row.actionKey, { status: 'rejected', reason: comment }, now)
+    }
   })
   return toView(await loadRow(db, access, input.id), access)
 }
@@ -1178,6 +1256,8 @@ export async function cancelRequest(
   const peek = await loadRow(db, access, input.id)
   await db.transaction(async (tx) => {
     if (peek.kind === 'manual_journal') await lockJournalRow(tx, peek.actionKey)
+    if (peek.kind === 'credit_note')
+      await lockCreditNoteForAnswer(tx, access.organizationId, peek.actionKey)
     const row = await lockRow(tx, access, input.id)
     if (row.requesterMemberId !== access.memberId) throw approvalNotFound()
     const status = statusOf(row, now)
@@ -1199,6 +1279,9 @@ export async function cancelRequest(
     }
     await recordAudit(tx, access, event)
     if (row.kind === 'manual_journal') await backToDraft(tx, access, row.actionKey, null)
+    if (row.kind === 'credit_note') {
+      await closeCreditNote(tx, access, row.actionKey, { status: 'withdrawn', reason }, now)
+    }
   })
   return toView(await loadRow(db, access, input.id), access)
 }

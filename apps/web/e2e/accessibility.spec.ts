@@ -1652,7 +1652,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
-    test('corporate accounts: the list with figures, an account with one company, its sheets, Add a rate, the statement and receive sheets, a company folio and invoice numbers have no accessibility problems', async ({
+    test('corporate accounts: the list with figures, an account with one company, its sheets, Add a rate, the statement and receive sheets, Allocate and New credit note, a company folio and invoice numbers have no accessibility problems', async ({
       page,
     }, testInfo) => {
       test.setTimeout(150_000)
@@ -1662,7 +1662,7 @@ for (const theme of ['light', 'dark'] as const) {
       if (theme === 'dark') await switchToDarkMode(page)
       await page.goto('/corporate')
       await page.getByLabel('Hotel', { exact: true }).selectOption({ label: 'All hotels' })
-      await page.getByText('₦13,450,000.00 of ₦10,000,000.00').first().waitFor()
+      await page.getByText('₦11,950,000.00 of ₦10,000,000.00').first().waitFor()
       await expectAccessible(page)
       await page
         .getByRole('link', { name: /^Acme Energy Ltd/ })
@@ -1686,6 +1686,21 @@ for (const theme of ['light', 'dark'] as const) {
         await expectAccessible(page)
         await page.keyboard.press('Escape')
       }
+      // Stage 5 brick 3: the Allocate panel on the seed's receipt, and the credit note sheet.
+      await page.getByRole('button', { name: 'Change allocation' }).first().click()
+      await page
+        .getByRole('dialog', { name: /^Change allocation ₦/ })
+        .getByRole('group', { name: 'Allocate' })
+        .waitFor()
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: 'New credit note on KHL-000118' }).click()
+      await page
+        .getByRole('dialog', { name: 'New credit note · KHL-000118' })
+        .getByText('Total', { exact: true })
+        .waitFor()
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
       // Mr Okonkwo's company folio: the credit line and the city ledger payment with Print invoice.
       await page.getByRole('link', { name: 'Open folio' }).first().click()
       await page.getByRole('heading', { name: 'Chinedu Okonkwo', level: 1 }).waitFor()

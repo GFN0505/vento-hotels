@@ -34,10 +34,18 @@ import {
 import { and, asc, eq, inArray, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm'
 import {
   type CompanyLedger,
+  creditNoteAllocation,
   type LedgerInvoiceRow,
   loadLedgers,
+  receiptAllocation,
   sumAgeing,
 } from '../city-ledger/balances.ts'
+import {
+  approverNames,
+  creditableOn,
+  creditNoteRow,
+  statusesOf,
+} from '../city-ledger/credit-notes.ts'
 import { invoiceLabel } from '../city-ledger/receive.ts'
 import { corporateAccountPlans, corporateAccounts } from '../db/schema/corporate.ts'
 import { bankAccounts } from '../db/schema/finance.ts'
@@ -518,6 +526,22 @@ export async function listInvoices(
     : []
   const stayBy = new Map(stayRows.map((s) => [s.id, s]))
   const hotelName = new Map(view.group.map((h) => [h.id, h.name]))
+  // Stage 5 brick 3: the credit notes on these invoices, with their shown status and approver.
+  const sliceIds = new Set(slice.map((r) => r.invoice.id))
+  const notes = slice
+    .flatMap((r) => r.ledger.creditNotes)
+    .filter((n, i, all) => sliceIds.has(n.invoiceId) && all.findIndex((m) => m.id === n.id) === i)
+  const statuses = await statusesOf(db, notes)
+  const approvers = await approverNames(
+    db,
+    notes.map((n) => n.approvalId).filter((id): id is string => Boolean(id)),
+  )
+  const drafts = can(access, 'city_ledger.credit_note')
+  const receive = can(access, 'city_ledger.receive')
+  const creditable = new Map<string, string>()
+  for (const { invoice, ledger } of slice) {
+    creditable.set(invoice.id, await creditableOn(db, invoice, ledger.creditNotes, statuses))
+  }
   return {
     items: slice.map(({ invoice, ledger }) => {
       const voided = invoice.status === 'void'
@@ -550,6 +574,39 @@ export async function listInvoices(
         lpoNumber: invoice.lpoNumber,
         stayId: invoice.stayId,
         canPrint: invoice.kind === 'stay',
+        wht: (ledger.allocation.wht.get(invoice.id) ?? []).map((w) => ({
+          id: w.id,
+          amount: toAmount(w.amount),
+          certificateNumber: w.certificateNumber,
+          canAddCertificate:
+            receive &&
+            w.certificateNumber === null &&
+            worksAtEveryHotelOf(access, view, invoice.entityId),
+        })),
+        creditNotes: ledger.creditNotes
+          .filter((n) => n.invoiceId === invoice.id)
+          .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+          .map((n) =>
+            creditNoteRow(
+              access,
+              n,
+              statuses.get(n.id) ?? 'pending',
+              n.approvalId ? (approvers.get(n.approvalId) ?? null) : null,
+              {
+                unallocated: creditNoteAllocation(ledger, n.id).unallocated,
+                canAllocate: receive && worksAtEveryHotelOf(access, view, invoice.entityId),
+              },
+            ),
+          ),
+        canCreditNote:
+          drafts &&
+          invoice.kind === 'stay' &&
+          !voided &&
+          invoice.propertyId !== null &&
+          (access.allProperties || access.propertyIds.includes(invoice.propertyId)) &&
+          dec(creditable.get(invoice.id) ?? '0').greaterThan(0),
+        creditable:
+          voided || invoice.kind === 'opening' ? '0.00' : (creditable.get(invoice.id) ?? '0.00'),
       }
     }),
     page,
@@ -620,6 +677,18 @@ export async function listReceipts(
             return { number: invoice ? invoiceLabel(invoice) : '', amount: a.amount }
           })
       const age = (now - receipt.createdAt.getTime()) / 1000
+      const wht = receipt.reversedAt
+        ? []
+        : ledger.wht
+            .filter((w) => w.receiptId === receipt.id && w.releasedAt === null)
+            .map((w) => {
+              const invoice = byId.get(w.invoiceId)
+              return {
+                number: invoice ? invoiceLabel(invoice) : '',
+                amount: toAmount(w.amount),
+                certificateNumber: w.certificateNumber,
+              }
+            })
       return {
         id: receipt.id,
         receivedOn: receipt.receivedOn,
@@ -630,6 +699,12 @@ export async function listReceipts(
         byName: receipt.byName,
         at: receipt.createdAt.toISOString(),
         appliedTo: applied,
+        wht,
+        unallocated: receiptAllocation(ledger, receipt.id).unallocated,
+        canAllocate:
+          receive &&
+          receipt.reversedAt === null &&
+          worksAtEveryHotelOf(access, view, receipt.entityId),
         reversed:
           receipt.reversedAt && receipt.releaseKind === 'reverse'
             ? {

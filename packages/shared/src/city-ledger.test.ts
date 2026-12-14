@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import {
   ageingBuckets,
+  allocationTotals,
   amountInWords,
   applyOldestFirst,
   applyPayment,
   daysPastTerms,
+  formatCreditNoteNumber,
   formatInvoiceNumber,
   invoicePrefixSchema,
   invoiceStatus,
+  proportionalLines,
   suggestInvoicePrefix,
 } from './city-ledger.ts'
 import { addDays } from './dates.ts'
@@ -146,5 +149,62 @@ describe('amount in words', () => {
       'Nine hundred and ninety-nine billion, nine hundred and ninety-nine million, nine hundred and ninety-nine thousand, nine hundred and ninety-nine naira and ninety-nine kobo only',
     )
     expect(amountInWords('0.05')).toBe('Zero naira and five kobo only')
+  })
+})
+
+// Stage 5 brick 3.
+describe('credit notes and allocation', () => {
+  it('numbers credit notes per company with their own sequence', () => {
+    expect(formatCreditNoteNumber('KHL', 1)).toBe('KHL-CN-000001')
+    expect(formatCreditNoteNumber('KPH', 120)).toBe('KPH-CN-000120')
+  })
+
+  it('splits an amount over the lines in proportion, the remainder on the largest, adding up', () => {
+    const lines = [
+      { name: 'Room', amount: '279069.77' },
+      { name: 'Service charge', amount: '27906.98' },
+      { name: 'VAT', amount: '20930.23' },
+      { name: 'Consumption tax', amount: '13953.49' },
+    ]
+    const total = '341860.47'
+    for (const amount of ['73500.00', '0.01', '100000.00', total]) {
+      const out = proportionalLines(lines, amount, total)
+      const sum = out.reduce((acc, l) => acc.plus(l.amount), dec('0'))
+      expect(toAmount(sum)).toBe(amount)
+    }
+    const whole = proportionalLines(lines, total, total)
+    expect(whole.map((l) => l.amount)).toEqual(lines.map((l) => l.amount))
+    // A cent goes to the largest line, never lost.
+    expect(proportionalLines(lines, '0.01', total)).toEqual([{ name: 'Room', amount: '0.01' }])
+    expect(proportionalLines(lines, '10.00', '0.00')).toEqual([])
+  })
+
+  it('credits a whole invoice short of its charges (paid in part first) in proportion, exactly', () => {
+    // Charges ₦230,000.00 gross; the guest paid ₦80,000.00 before the rest went to the city ledger,
+    // so the invoice is ₦150,000.00. Crediting all of it reverses 150/230 of each line: the lines
+    // add up to the invoice, and the part the guest paid stays as revenue.
+    const lines = [
+      { name: 'Room', amount: '172000.00' },
+      { name: 'VAT 7.5%', amount: '12900.00' },
+      { name: 'Consumption tax 5%', amount: '8600.00' },
+      { name: 'Service charge', amount: '36500.00' },
+    ]
+    const out = proportionalLines(lines, '150000.00', '230000.00')
+    const sum = out.reduce((acc, l) => acc.plus(l.amount), dec('0'))
+    expect(toAmount(sum)).toBe('150000.00')
+    expect(out.map((l) => l.amount)).toEqual(['112173.91', '8413.04', '5608.70', '23804.35'])
+  })
+
+  it('totals an Allocate panel: allocated, unallocated and over', () => {
+    expect(allocationTotals('2260000.00', [{ amount: '1720000' }, { amount: '540000' }])).toEqual({
+      allocated: '2260000.00',
+      unallocated: '0.00',
+      over: false,
+    })
+    expect(allocationTotals('1000.00', [{ amount: '' }, { amount: '400' }])).toMatchObject({
+      unallocated: '600.00',
+      over: false,
+    })
+    expect(allocationTotals('1000.00', [{ amount: '1000.01' }]).over).toBe(true)
   })
 })

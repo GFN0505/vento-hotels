@@ -115,6 +115,29 @@ export const invoiceDataSchema = z.object({
 })
 export type InvoiceData = z.infer<typeof invoiceDataSchema>
 
+// A credit note (Stage 5 brick 3), frozen when approved like an invoice: the invoice it credits, the
+// lines reversed in proportion (net per charge code and each tax) and the reason. Rendered from the
+// snapshot only.
+export const creditNoteDataSchema = z.object({
+  number: z.string(),
+  issueDate: calendarDateSchema,
+  invoice: z.object({ number: z.string(), issueDate: calendarDateSchema, amount: z.string() }),
+  issuer: invoiceDataSchema.shape.issuer,
+  billTo: invoiceDataSchema.shape.billTo,
+  guestName: z.string(),
+  stayLabel: z.string(),
+  reason: z.string(),
+  // Net per charge code, then each tax: positive amounts credited.
+  lines: z.array(z.object({ description: z.string(), amount: z.string() })),
+  total: z.string(),
+  amountInWords: z.string(),
+  draftedBy: z.string(),
+  approvedBy: z.string(),
+  approvedAt: z.iso.datetime(),
+  timeZone: z.string(),
+})
+export type CreditNoteData = z.infer<typeof creditNoteDataSchema>
+
 // A statement of account, built when it is printed (not stored): per account per company for a
 // period, from the opening balance (before From) through invoices, voids and receipts.
 export const statementDataSchema = z.object({

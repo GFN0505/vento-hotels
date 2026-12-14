@@ -382,10 +382,18 @@ export async function bookInTx(
     agent && input.source !== 'walk_in' && input.source !== 'imported'
       ? 'travel_agent'
       : input.source
+  // Stage 5 brick 3 (plan ⚑ 7): an agent that pays through a corporate account bills its bookings
+  // there (FOR SHARE, as a picked account): the stay's bill-to and guarantee follow that account,
+  // while the booking stays the agent's (no corporate account on the reservation). The contract
+  // refuses an account and an agent together (oneHolder), so there is no picked account here.
+  const agentAccount = agent?.agent.billsToAccountId
+    ? await shareActiveAccount(tx, access, agent.agent.billsToAccountId, accountArchivedForBooking)
+    : null
+  const billing = corporate?.account ?? agentAccount
   // Guaranteed by the company: credit, and it pays for something. No deposit is asked then.
-  const byCompany = corporate !== null && isBillable(corporate.account)
-  const accountRouting = corporate ? routingFor(corporate.account.paysFor) : 'none'
-  const billToAccountId = corporate && accountRouting !== 'none' ? corporate.account.id : null
+  const byCompany = billing !== null && isBillable(billing)
+  const accountRouting = billing ? routingFor(billing.paysFor) : 'none'
+  const billToAccountId = billing && accountRouting !== 'none' ? billing.id : null
   const group = options.group ?? null
   // A group's master folio pays room nights at least; a corporate account may make it everything.
   const routing = group?.masterFolio && accountRouting === 'none' ? 'room_nights' : accountRouting
@@ -694,7 +702,7 @@ export async function bookInTx(
       stayId: first,
       letter: 'M',
       number: `${number}-M`,
-      payerName: billToAccountId && corporate ? corporate.account.name : group.name,
+      payerName: billToAccountId && billing ? billing.name : group.name,
       corporateAccountId: billToAccountId,
     })
   }
@@ -718,6 +726,16 @@ export async function bookInTx(
             corporateAccount: {
               number: formatAccountNumber(corporate.account.number),
               name: corporate.account.name,
+            },
+            routing,
+          }
+        : {}),
+      ...(agentAccount
+        ? {
+            billsToAccount: {
+              id: agentAccount.id,
+              number: formatAccountNumber(agentAccount.number),
+              name: agentAccount.name,
             },
             routing,
           }

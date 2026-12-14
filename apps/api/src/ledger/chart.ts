@@ -2,10 +2,11 @@
 // with finance on (and for a company added later), Vento copies its hotel chart in and maps every
 // item that exists then to the chart's account for it. Idempotent: under the company's ledger lock,
 // a company that has any account is left as it is. One system event records it.
-import { HOTEL_CHART } from '@vento/shared'
-import { and, count, eq } from 'drizzle-orm'
+import { DEFAULT_CONTROL_ACCOUNTS, HOTEL_CHART } from '@vento/shared'
+import { and, count, eq, isNull } from 'drizzle-orm'
 import { recordSystemAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
+import { auditEvents } from '../db/schema/governance.ts'
 import { ledgerAccounts, ledgerMappings } from '../db/schema/ledger.ts'
 import { type Company, holdLedger, type Tx } from './context.ts'
 import { mappingItems } from './items.ts'
@@ -67,14 +68,88 @@ export async function seedChartInTx(tx: Tx, organizationId: string, company: Com
   return true
 }
 
+// Stage 5 brick 3 added WHT receivable as a mapping item. A chart seeded before it gets the item
+// mapped to its 1240 WHT receivable once (one system event records it), so WHT doesn't land in
+// Suspense for companies that never touched the account; a mapping someone later changes stays.
+// Done here rather than in the migration because the enum value it needs is added in that same
+// migration's transaction.
+const WHT_MAPPED = 'ledger_mapping.wht_receivable_added'
+
+// Companies already seen mapped (or audited as done) by this process: once true it stays true (the
+// audit event is append-only), so the audit lookup runs once per company per process, not on every
+// ledger read.
+const whtDone = new Set<string>()
+
+async function whtMapped(db: Pick<Database, 'select'>, entityId: string): Promise<boolean> {
+  if (whtDone.has(entityId)) return true
+  const found = await whtMappedNow(db, entityId)
+  if (found) whtDone.add(entityId)
+  return found
+}
+
+async function whtMappedNow(db: Pick<Database, 'select'>, entityId: string): Promise<boolean> {
+  const [mapped] = await db
+    .select({ id: ledgerMappings.id })
+    .from(ledgerMappings)
+    .where(and(eq(ledgerMappings.entityId, entityId), eq(ledgerMappings.kind, 'wht_receivable')))
+    .limit(1)
+  if (mapped) return true
+  const [seen] = await db
+    .select({ id: auditEvents.id })
+    .from(auditEvents)
+    .where(and(eq(auditEvents.action, WHT_MAPPED), eq(auditEvents.entityId, entityId)))
+    .limit(1)
+  return Boolean(seen)
+}
+
+async function mapWhtInTx(tx: Tx, organizationId: string, company: Company) {
+  await holdLedger(tx, company.id)
+  if (await whtMapped(tx, company.id)) return
+  const [account] = await tx
+    .select({ id: ledgerAccounts.id })
+    .from(ledgerAccounts)
+    .where(
+      and(
+        eq(ledgerAccounts.entityId, company.id),
+        eq(ledgerAccounts.number, DEFAULT_CONTROL_ACCOUNTS.wht_receivable),
+        eq(ledgerAccounts.type, 'asset'),
+        isNull(ledgerAccounts.archivedAt),
+      ),
+    )
+  if (account) {
+    await tx.insert(ledgerMappings).values({
+      organizationId,
+      entityId: company.id,
+      kind: 'wht_receivable',
+      key: '',
+      propertyId: null,
+      accountId: account.id,
+    })
+  }
+  await recordSystemAudit(
+    tx,
+    organizationId,
+    {
+      action: WHT_MAPPED,
+      entityType: 'entity',
+      entityId: company.id,
+      after: { companyName: company.name, mapped: Boolean(account) },
+    },
+    'Vento',
+  )
+}
+
 // Before any ledger read or write: the chart exists. Reads stay cheap once it does.
 export async function ensureChart(
   db: Pick<Database, 'select' | 'transaction'>,
   organizationId: string,
   company: Company,
 ): Promise<void> {
-  if (await hasChart(db, company.id)) return
-  await db.transaction((tx) => seedChartInTx(tx, organizationId, company))
+  if (!(await hasChart(db, company.id))) {
+    await db.transaction((tx) => seedChartInTx(tx, organizationId, company))
+  }
+  if (await whtMapped(db, company.id)) return
+  await db.transaction((tx) => mapWhtInTx(tx, organizationId, company))
 }
 
 export async function accountByNumber(

@@ -114,7 +114,7 @@ describe.skipIf(!url)('receive to city ledger', { timeout: 120_000 }, () => {
       reason,
     })
 
-  it('receives an unmatched naira line to the account, applied oldest first', async () => {
+  it('receives an unmatched naira line to the account, allocated oldest first by default', async () => {
     const [line] = await bankLines([{ narration: 'TRF FROM HALDEN OIL', credit: '2,000,000.00' }])
     const preview = await rpc<ReceivePreview>(t, k.finance.cookie, 'cityLedger/preview', {
       lineId: line?.id,
@@ -124,10 +124,15 @@ describe.skipIf(!url)('receive to city ledger', { timeout: 120_000 }, () => {
       entityName: 'Kora Hospitality Ltd',
       owes: '3880000.00',
       after: '1880000.00',
-      credit: '0.00',
-      applied: [
-        { label: `Opening balance ${'12 Oct 2026'}`, amount: '1720000.00', open: '1720000.00' },
-        { label: 'Opening balance 2 Nov 2026', amount: '280000.00', open: '2160000.00' },
+      invoices: [
+        {
+          label: 'Opening balance 12 Oct 2026',
+          open: '1720000.00',
+          suggested: '1720000.00',
+          current: '0.00',
+          currentWht: null,
+        },
+        { label: 'Opening balance 2 Nov 2026', open: '2160000.00', suggested: '280000.00' },
       ],
     })
     const received = await receive(k.finance, line?.id as string)
@@ -137,6 +142,7 @@ describe.skipIf(!url)('receive to city ledger', { timeout: 120_000 }, () => {
       entityName: 'Kora Hospitality Ltd',
       amount: '2000000.00',
       balanceAfter: '1880000.00',
+      unallocated: '0.00',
       undoSeconds: 8,
     })
     const [row] = await t.db
