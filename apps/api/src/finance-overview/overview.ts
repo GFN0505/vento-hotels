@@ -157,11 +157,31 @@ async function profitAndLoss(
     posted,
     previousPosted: row?.posted_before ?? false,
     suspense: await suspenseIn(db, organizationId, scope, period),
+    openingLeftOut: await openingIn(db, organizationId, scope, period),
     missing: {
       wages: posted && !row?.wages,
       costOfSales: dec(row?.food_sales ?? '0').greaterThan(0) && !row?.food_costs,
     },
   }
+}
+
+// Opening balances on income or expense accounts in scope dated in the month: left out of the tiles,
+// but in the month of the P&L report the figures open, so the overview says so.
+async function openingIn(
+  db: Reader,
+  organizationId: string,
+  scope: PnlScope,
+  period: Period,
+): Promise<boolean> {
+  const result = await db.execute<{ found: boolean }>(sql`
+    select exists (
+      select 1 from ledger_journal_lines l
+      join ledger_journals j on j.id = l.journal_id and j.status = 'posted' and j.source = 'opening'
+      join ledger_accounts a on a.id = l.account_id and a.type in ('income', 'expense')
+      where ${inScope(organizationId, scope)}
+        and j.date between ${period.from}::date and ${monthLastDay(period.month)}::date
+    ) as found`)
+  return result.rows[0]?.found ?? false
 }
 
 // Income waiting in Suspense (a charge code with no account at night audit): the net credit of the
@@ -191,6 +211,13 @@ async function suspenseIn(
   return { amount: toAmount(amount), entityId: top.entity_id }
 }
 
+// The company -> business date pairs the bank figures run to.
+const upTo = (asOf: ReadonlyMap<string, string>) =>
+  sql.join(
+    [...asOf].map(([entity, date]) => sql`(${entity}::uuid, ${date}::date)`),
+    sql`, `,
+  )
+
 // Every posted line of the bank accounts' ledger accounts to the company's current business date:
 // a bank payment, charge or tax remittance posts on its own date, so the balance doesn't wait for
 // night audit (and agrees with the month's trial balance).
@@ -200,12 +227,8 @@ async function bankBalances(
   asOf: ReadonlyMap<string, string>,
 ): Promise<Map<string, string>> {
   if (asOf.size === 0) return new Map()
-  const pairs = sql.join(
-    [...asOf].map(([entity, date]) => sql`(${entity}::uuid, ${date}::date)`),
-    sql`, `,
-  )
   const result = await db.execute<{ entity_id: string; balance: string }>(sql`
-    with upto(entity_id, as_of) as (values ${pairs})
+    with upto(entity_id, as_of) as (values ${upTo(asOf)})
     select l.entity_id, coalesce(sum(l.debit - l.credit), 0)::text as balance
     from ledger_journal_lines l
     join upto u on u.entity_id = l.entity_id
@@ -221,23 +244,31 @@ async function bankBalances(
 }
 
 // How far each company's bank accounts are matched with their statements (brick 7's sign off): the
-// last day of the latest month signed for every active, mapped account; null if any has none.
+// last day of the latest month signed for every mapped account the balance can hold money in (an
+// active one, or an archived one whose ledger account still has a balance), the same accounts the
+// balance reads; null if any has no signed month.
 async function reconciledTo(
   db: Reader,
   organizationId: string,
-  entityIds: readonly string[],
+  asOf: ReadonlyMap<string, string>,
 ): Promise<Map<string, string | null>> {
-  if (entityIds.length === 0) return new Map()
+  if (asOf.size === 0) return new Map()
   const result = await db.execute<{ entity_id: string; month: string | null }>(sql`
+    with upto(entity_id, as_of) as (values ${upTo(asOf)})
     select entity_id, case when bool_or(month is null) then null else min(month) end as month
     from (
       select a.entity_id, (select max(r.month) from bank_reconciliations r
         where r.bank_account_id = a.id) as month
       from bank_accounts a
+      join upto u on u.entity_id = a.entity_id
       join ledger_mappings m on m.entity_id = a.entity_id and m.kind = 'bank_account'
         and m.key = a.id::text
-      where a.organization_id = ${organizationId}::uuid and a.entity_id = any(${ids(entityIds)})
-        and a.archived_at is null
+      where a.organization_id = ${organizationId}::uuid
+        and (a.archived_at is null or coalesce((
+          select sum(l.debit - l.credit) from ledger_journal_lines l
+          join ledger_journals j on j.id = l.journal_id and j.status = 'posted'
+          where l.entity_id = a.entity_id and l.account_id = m.account_id and j.date <= u.as_of
+        ), 0) <> 0)
     ) signed
     group by entity_id`)
   return new Map(result.rows.map((r) => [r.entity_id, r.month ? monthLastDay(r.month) : null]))
@@ -349,7 +380,8 @@ export async function financeOverview(
     access.features.includes('front_desk') &&
     canAny(access, CITY_LEDGER_READERS) &&
     canAny(access, CORPORATE_READERS)
-  const [pnl, banks, pettyNow, owedNow, oweNow] = await Promise.all([
+  const bankDates = new Map(whole.map((c) => [c.id, companyDates.get(c.id) ?? latest]))
+  const [pnl, banks, matched, pettyNow, owedNow, oweNow] = await Promise.all([
     canAny(access, ['ledger.view', 'pnl.view'])
       ? profitAndLoss(
           db,
@@ -364,24 +396,12 @@ export async function financeOverview(
           period,
         )
       : null,
-    ledger
-      ? bankBalances(
-          db,
-          access.organizationId,
-          new Map(whole.map((c) => [c.id, companyDates.get(c.id) ?? latest])),
-        )
-      : null,
+    ledger ? bankBalances(db, access.organizationId, bankDates) : null,
+    ledger ? reconciledTo(db, access.organizationId, bankDates) : null,
     petty ? pettyCash(db, access, input.propertyId) : null,
     owed ? owedInView(db, access, input.propertyId ?? undefined) : null,
     canAny(access, BILL_READERS) ? weOwe(db, access, input.propertyId) : null,
   ])
-  const matched = banks
-    ? await reconciledTo(
-        db,
-        access.organizationId,
-        whole.map((c) => c.id),
-      )
-    : null
   const bank = banks
     ? {
         companies: companies.map((c) => ({
@@ -389,13 +409,9 @@ export async function financeOverview(
           name: c.name,
           balance: c.wholeCompany ? (banks.get(c.id) ?? '0.00') : null,
           reconciledTo: c.wholeCompany ? (matched?.get(c.id) ?? null) : null,
+          asOf: c.wholeCompany ? (bankDates.get(c.id) ?? null) : null,
         })),
         total: toAmount([...banks.values()].reduce((sum, b) => sum.plus(b), dec('0'))),
-        asOf:
-          whole
-            .map((c) => companyDates.get(c.id) ?? latest)
-            .sort()
-            .at(-1) ?? latest,
       }
     : null
   return {

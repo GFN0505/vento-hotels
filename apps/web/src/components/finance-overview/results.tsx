@@ -24,8 +24,8 @@ import {
   type Change,
   changeLine,
   fullNaira,
-  missingLines,
   outShare,
+  profitNotes,
   type ReportLink,
   suspenseLine,
   wholeNaira,
@@ -87,7 +87,7 @@ export function ResultsCard({ pnl, period, link, accounting, canMap }: Props) {
 
 // What the figures are (earned, not cash) and what the books don't hold yet.
 function Notes({ pnl, canMap }: { pnl: Pnl; canMap: boolean }) {
-  const missing = missingLines(pnl)
+  const notes = profitNotes(pnl)
   return (
     <div className="flex flex-col gap-2 border-t border-border bg-surface-2/50 px-4 py-3 sm:px-5">
       <p className="text-sm text-text-2">
@@ -109,7 +109,7 @@ function Notes({ pnl, canMap }: { pnl: Pnl; canMap: boolean }) {
           ) : null}
         </p>
       ) : null}
-      {missing.map((line) => (
+      {notes.map((line) => (
         <p key={line} className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-text-2">
           <Minus className="size-4 flex-none" aria-hidden="true" />
           {line}

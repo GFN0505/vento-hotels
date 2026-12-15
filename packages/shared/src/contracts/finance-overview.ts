@@ -64,6 +64,9 @@ export const financeOverviewSchema = z.object({
       // of the period's Suspense lines in scope, if any. `entityId`: the company holding most of it,
       // for the link to its mapping.
       suspense: z.object({ amount: amountSchema, entityId: idSchema }).nullable(),
+      // Opening-balance journals on income or expense accounts dated in the month: left out of
+      // these figures but in the P&L report they open, so the overview says so.
+      openingLeftOut: z.boolean(),
       // Costs the data shows are missing, so profit isn't read as final: no wages posted in the
       // period; food and drink sales with no cost of food or drink against them.
       missing: z.object({ wages: z.boolean(), costOfSales: z.boolean() }),
@@ -82,15 +85,16 @@ export const financeOverviewSchema = z.object({
               entityId: idSchema,
               name: z.string(),
               balance: amountSchema.nullable(),
-              // The last day of the latest month every one of its mapped bank accounts is signed off
-              // (Finance › Bank); null when any has no signed month.
+              // The last day of the latest month every mapped bank account the balance reads (active,
+              // or archived with money in its ledger account) is signed off (Finance › Bank); null
+              // when any has no signed month.
               reconciledTo: calendarDateSchema.nullable(),
+              // The company's business date the balance runs to; null when not available.
+              asOf: calendarDateSchema.nullable(),
             }),
           ),
           // Of the companies available.
           total: amountSchema,
-          // The latest business date the balances run to.
-          asOf: calendarDateSchema,
         })
         .nullable(),
       // Now; `floats` = how many of the hotels have petty cash set up.

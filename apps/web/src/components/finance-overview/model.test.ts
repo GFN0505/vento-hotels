@@ -6,12 +6,12 @@ import {
   changeLine,
   comparedLine,
   matchedLine,
-  missingLines,
   outShare,
   owedLine,
   oweLine,
   periodLine,
   profitLink,
+  profitNotes,
   suspenseLine,
   wholeNaira,
 } from './model'
@@ -100,11 +100,15 @@ describe('finance overview words', () => {
       posted: true,
       previousPosted: true,
       suspense: null,
+      openingLeftOut: false,
     }
-    expect(missingLines({ ...pnl, missing: { wages: false, costOfSales: false } })).toEqual([])
-    expect(missingLines({ ...pnl, missing: { wages: true, costOfSales: true } })).toEqual([
+    expect(profitNotes({ ...pnl, missing: { wages: false, costOfSales: false } })).toEqual([])
+    expect(
+      profitNotes({ ...pnl, openingLeftOut: true, missing: { wages: true, costOfSales: true } }),
+    ).toEqual([
       'No wages in the books for this period yet, so profit is before wages.',
       'No cost of food and drink in the books for this period yet, so profit is before it.',
+      "Opening balances from go-live aren't counted here; the P&L includes them.",
     ])
   })
 
@@ -124,29 +128,43 @@ describe('finance overview words', () => {
     ).toBe('₦120k due this week · ₦80k overdue')
   })
 
-  it("names the company whose bank accounts are shown, or says they aren't available", () => {
-    const one = { entityId: KHL, name: 'Kora Hotels Ltd', balance: '100.00', reconciledTo: null }
-    const asOf = '2026-12-14'
-    expect(bankLine({ companies: [one], total: '100.00', asOf })).toBe(
-      "Kora Hotels Ltd's bank accounts",
+  it("names the company whose bank accounts are shown, to its business date, or says they aren't available", () => {
+    const one = {
+      entityId: KHL,
+      name: 'Kora Hotels Ltd',
+      balance: '100.00',
+      reconciledTo: null,
+      asOf: '2026-12-08',
+    }
+    expect(bankLine({ companies: [one], total: '100.00' })).toBe(
+      "Kora Hotels Ltd's bank accounts, to 8 Dec",
     )
-    expect(bankLine({ companies: [{ ...one, balance: null }], total: '0.00', asOf })).toBe(
+    const behind = { ...one, entityId: VI, asOf: '2026-12-07' }
+    expect(bankLine({ companies: [one, behind], total: '200.00' })).toBe(
+      "2 companies' bank accounts, each to its business date",
+    )
+    expect(bankLine({ companies: [{ ...one, balance: null, asOf: null }], total: '0.00' })).toBe(
       'Not available for your hotels',
     )
   })
 
   it('says how far the bank balance is matched with the statements', () => {
-    const one = { entityId: KHL, name: 'Kora Hotels Ltd', balance: '100.00', reconciledTo: null }
-    const asOf = '2026-12-14'
-    expect(matchedLine({ companies: [one], total: '100.00', asOf })).toBe(
+    const one = {
+      entityId: KHL,
+      name: 'Kora Hotels Ltd',
+      balance: '100.00',
+      reconciledTo: null,
+      asOf: '2026-12-14',
+    }
+    expect(matchedLine({ companies: [one], total: '100.00' })).toBe(
       'Not matched with the statement yet',
     )
     const matched = { ...one, reconciledTo: '2026-11-30' }
-    expect(matchedLine({ companies: [matched], total: '100.00', asOf })).toBe(
+    expect(matchedLine({ companies: [matched], total: '100.00' })).toBe(
       'Matched with the statement to 30 Nov',
     )
     const other = { ...one, entityId: VI }
-    expect(matchedLine({ companies: [matched, other], total: '200.00', asOf })).toBe(
+    expect(matchedLine({ companies: [matched, other], total: '200.00' })).toBe(
       'Some accounts not matched with the statement yet',
     )
   })
@@ -157,10 +175,15 @@ describe('finance overview words', () => {
       cash: {
         bank: {
           companies: [
-            { entityId: KHL, name: 'Kora Hotels Ltd', balance: '1.00', reconciledTo: null },
+            {
+              entityId: KHL,
+              name: 'Kora Hotels Ltd',
+              balance: '1.00',
+              reconciledTo: null,
+              asOf: '2026-12-01',
+            },
           ],
           total: '1.00',
-          asOf: '2026-12-01',
         },
         pettyCash: null,
       },

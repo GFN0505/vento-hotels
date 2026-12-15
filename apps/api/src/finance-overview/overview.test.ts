@@ -7,7 +7,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { addAccount } from '../city-ledger/testing.ts'
 import { bankReconciliations } from '../db/schema/bank.ts'
 import { cityLedgerInvoices } from '../db/schema/city-ledger.ts'
-import { ledgerJournalLines, ledgerJournals } from '../db/schema/ledger.ts'
+import { bankAccounts } from '../db/schema/finance.ts'
+import { ledgerJournalLines, ledgerJournals, ledgerMappings } from '../db/schema/ledger.ts'
 import { dayCloses, nightAuditRuns } from '../db/schema/night-audit.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import { today } from '../finance/context.ts'
@@ -203,6 +204,7 @@ describe.skipIf(!url)('finance overview', { timeout: 240_000 }, () => {
       posted: true,
       previousPosted: true,
       suspense: { amount: '84000.00', entityId: k.hospitality.id },
+      openingLeftOut: false,
       missing: { wages: true, costOfSales: true },
     })
     expect(vi.data.hotels.map((h) => h.id)).toEqual([k.vi.id])
@@ -216,10 +218,10 @@ describe.skipIf(!url)('finance overview', { timeout: 240_000 }, () => {
           name: 'Kora Hospitality Ltd',
           balance: '520999.00',
           reconciledTo: null,
+          asOf: '2026-11-25',
         },
       ],
       total: '520999.00',
-      asOf: '2026-11-25',
     })
     expect(vi.data.cash?.pettyCash).toEqual({ balance: '0.00', floats: 0 })
     expect(vi.data.owedToUs).toEqual({ total: '450000.00', overdue: '450000.00' })
@@ -264,14 +266,14 @@ describe.skipIf(!url)('finance overview', { timeout: 240_000 }, () => {
     expect(vi.data.cash?.bank?.total).toBe(tb.rows[0]?.balance)
   })
 
-  it('leaves opening balances out of sales and costs', async () => {
-    // A go-live trial balance carrying the year's room revenue to date, dated inside last month.
+  it('leaves opening balances out of sales and costs, and says the P&L has them', async () => {
+    // A go-live trial balance carrying the year's room revenue to date, dated in this month.
     const [opening] = await t.db
       .insert(ledgerJournals)
       .values({
         organizationId: k.orgId,
         entityId: k.phLtd.id,
-        date: '2026-10-20',
+        date: '2026-11-03',
         source: 'opening',
         memo: 'Opening balances',
         totalDebit: '1000000.00',
@@ -306,7 +308,13 @@ describe.skipIf(!url)('finance overview', { timeout: 240_000 }, () => {
       .set({ status: 'posted', number: 'JE-KPH-OPEN-TEST', postedAt: new Date(), version: 2 })
       .where(eq(ledgerJournals.id, opening?.id as string))
     const all = await overview(k.owner, null)
-    expect(all.data.profitAndLoss?.previous.moneyIn).toBe('340000.00')
+    expect(all.data.profitAndLoss).toMatchObject({
+      current: { moneyIn: '590000.00' },
+      openingLeftOut: true,
+    })
+    // Its lines have no hotel: not in a hotel's figures, nor in its P&L.
+    const vi = await overview(k.owner, k.vi.id)
+    expect(vi.data.profitAndLoss?.openingLeftOut).toBe(false)
   })
 
   it('says how far the bank statements are matched', async () => {
@@ -325,6 +333,33 @@ describe.skipIf(!url)('finance overview', { timeout: 240_000 }, () => {
     })
     const vi = await overview(k.owner, k.vi.id)
     expect(vi.data.cash?.bank?.companies[0]?.reconciledTo).toBe('2026-10-31')
+  })
+
+  it('counts an archived account the balance still holds money in as not matched', async () => {
+    const [old] = await t.db
+      .insert(bankAccounts)
+      .values({
+        organizationId: k.orgId,
+        entityId: k.hospitality.id,
+        bankName: 'GTBank',
+        accountNumber: '0098765432',
+        accountName: 'Kora Hospitality Ltd',
+        archivedAt: new Date(),
+      })
+      .returning({ id: bankAccounts.id })
+    await t.db.insert(ledgerMappings).values({
+      organizationId: k.orgId,
+      entityId: k.hospitality.id,
+      kind: 'bank_account',
+      key: old?.id as string,
+      accountId: k.accounts.byNumber('1110').id,
+    })
+    const vi = await overview(k.owner, k.vi.id)
+    // Its ledger account (1110) holds ₦520,999 and it has never been signed off.
+    expect(vi.data.cash?.bank?.companies[0]).toMatchObject({
+      balance: '520999.00',
+      reconciledTo: null,
+    })
   })
 
   it('keeps a GM to their hotel: no lines without a hotel, no bank balance', async () => {
@@ -352,10 +387,10 @@ describe.skipIf(!url)('finance overview', { timeout: 240_000 }, () => {
           name: 'Kora Hospitality Ltd',
           balance: null,
           reconciledTo: null,
+          asOf: null,
         },
       ],
       total: '0.00',
-      asOf: '2026-11-25',
     })
   })
 

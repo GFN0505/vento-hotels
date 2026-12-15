@@ -120,16 +120,15 @@ export function profitLink(data: FinanceOverview): ReportLink {
 // Cash in the bank opens the trial balance of the first company shown with a balance, for the month
 // the balance runs to (not the results' month, which is last month before the month's first close).
 export function bankLink(data: FinanceOverview): ReportLink | null {
-  const bank = data.cash?.bank
-  const company = bank?.companies.find((c) => c.balance !== null)
+  const company = data.cash?.bank?.companies.find((c) => c.balance !== null && c.asOf !== null)
   const hotel =
     company &&
     (data.hotels.find((h) => h.id === data.propertyId) ??
       data.hotels.find((h) => h.entityId === company.entityId))
-  if (!hotel || !bank) return null
+  if (!hotel || !company?.asOf) return null
   return {
     report: 'trial_balance',
-    search: { hotel: hotel.id, date: `${bank.asOf.slice(0, 7)}-01` },
+    search: { hotel: hotel.id, date: `${company.asOf.slice(0, 7)}-01` },
   }
 }
 
@@ -153,8 +152,9 @@ type Pnl = NonNullable<FinanceOverview['profitAndLoss']>
 export const suspenseLine = (suspense: NonNullable<Pnl['suspense']>) =>
   `${wholeNaira(suspense.amount)} of sales not counted yet: in Suspense`
 
-// Costs the books don't have for the period yet, so the profit isn't read as final.
-export function missingLines(pnl: Pnl): string[] {
+// What the figures leave out, so the profit isn't read as final: costs the books don't have for
+// the period yet, and opening balances the P&L report counts but the tiles don't.
+export function profitNotes(pnl: Pnl): string[] {
   const lines: string[] = []
   if (pnl.missing.wages)
     lines.push('No wages in the books for this period yet, so profit is before wages.')
@@ -162,17 +162,24 @@ export function missingLines(pnl: Pnl): string[] {
     lines.push(
       'No cost of food and drink in the books for this period yet, so profit is before it.',
     )
+  if (pnl.openingLeftOut)
+    lines.push("Opening balances from go-live aren't counted here; the P&L includes them.")
   return lines
 }
 
 // The line under Cash in the bank: whose accounts, or why there's nothing to show.
+// Each company's balance runs to its own business date: "to 8 Dec" when they share one, else each
+// "to its business date".
 export function bankLine(bank: Bank): string {
   const shown = bank.companies.filter((c) => c.balance !== null)
   if (shown.length === 0) return 'Not available for your hotels'
   const hidden = bank.companies.length - shown.length
+  const dates = [...new Set(shown.map((c) => c.asOf))]
+  const [date] = dates
+  const upTo = dates.length === 1 && date ? `, to ${dayMonth(date)}` : ', each to its business date'
   const names =
     shown.length === 1
-      ? `${shown[0]?.name}'s bank accounts`
-      : `${shown.length} companies' bank accounts`
+      ? `${shown[0]?.name}'s bank accounts${upTo}`
+      : `${shown.length} companies' bank accounts${upTo}`
   return hidden > 0 ? `${names} · ${hidden} not available for your hotels` : names
 }
