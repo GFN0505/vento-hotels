@@ -519,28 +519,31 @@ function ReceiptPick({
   problem: string | undefined
   onFile: (file: File | undefined) => void
 }) {
-  const id = useId()
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-sm font-medium text-text-2">
-        Receipt file (optional)
-      </label>
-      <input
-        id={id}
-        type="file"
-        accept="image/jpeg,image/png,application/pdf"
-        className="text-sm file:mr-3 file:h-11 file:rounded-sm file:border file:border-border-strong file:bg-surface file:px-3 file:text-text lg:file:h-8"
-        aria-describedby={problem ? `${id}-problem` : `${id}-hint`}
-        onChange={(event) => onFile(event.target.files?.[0])}
-      />
-      {problem ? (
-        <p id={`${id}-problem`} className="text-sm text-ro">
-          {problem}
-        </p>
+      <span className="text-sm font-medium text-text-2">Receipt file (optional)</span>
+      {file ? (
+        <div className="flex items-center gap-3">
+          <span className="min-w-0 break-words">{file.name}</span>
+          <Button size="sm" className="max-lg:h-11" onClick={() => onFile(undefined)}>
+            Remove file
+          </Button>
+        </div>
       ) : (
-        <p id={`${id}-hint`} className="text-sm text-text-3">
-          {file ? file.name : 'A photo or PDF, under 5 MB. Kept private.'}
-        </p>
+        <label className="inline-flex h-11 cursor-pointer items-center self-start rounded-sm border border-border-strong bg-surface px-3 font-medium hover:bg-surface-2 lg:h-9">
+          Add receipt
+          <input
+            type="file"
+            accept="image/jpeg,image/png,application/pdf"
+            className="sr-only"
+            onChange={(event) => onFile(event.target.files?.[0])}
+          />
+        </label>
+      )}
+      {problem ? (
+        <p className="text-sm text-ro">{problem}</p>
+      ) : (
+        <p className="text-sm text-text-3">A photo or PDF, under 5 MB. Kept private.</p>
       )}
     </div>
   )

@@ -106,7 +106,8 @@ export function ReturnCard({ card, online, canVerify, canRemit, onOpen }: Props)
       {card.payments.length ? (
         <Payments card={card} online={online} canRemit={canRemit} onOpen={onOpen} />
       ) : null}
-      <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-border px-5 py-3">
+      <div className="grow" />
+      <div className="flex flex-wrap items-center gap-2 border-t border-border px-5 py-3">
         {card.can.pay ? (
           <Button
             variant="primary"
