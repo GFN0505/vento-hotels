@@ -91,6 +91,7 @@ import { Route as AppFinanceBankIndexRouteImport } from './routes/_app/finance/b
 import { Route as AppFinanceBankAccountIdRouteImport } from './routes/_app/finance/bank/$accountId'
 import { Route as AppFinanceBillsIndexRouteImport } from './routes/_app/finance/bills/index'
 import { Route as AppFinanceBillsBillIdRouteImport } from './routes/_app/finance/bills/$billId'
+import { Route as AppFinanceTaxIndexRouteImport } from './routes/_app/finance/tax/index'
 import { Route as AppGuestsAgentsIndexRouteImport } from './routes/_app/guests/agents/index'
 import { Route as AppGuestsAgentsAgentIdRouteImport } from './routes/_app/guests/agents/$agentId'
 import { Route as AppGuestsMessagesIndexRouteImport } from './routes/_app/guests/messages/index'
@@ -509,6 +510,11 @@ const AppFinanceBillsBillIdRoute = AppFinanceBillsBillIdRouteImport.update({
   path: '/bills/$billId',
   getParentRoute: () => AppFinanceRoute,
 } as any)
+const AppFinanceTaxIndexRoute = AppFinanceTaxIndexRouteImport.update({
+  id: '/tax/',
+  path: '/tax/',
+  getParentRoute: () => AppFinanceRoute,
+} as any)
 const AppGuestsAgentsIndexRoute = AppGuestsAgentsIndexRouteImport.update({
   id: '/agents/',
   path: '/agents/',
@@ -632,6 +638,7 @@ export interface FileRoutesByFullPath {
   '/rates/plans/new': typeof AppRatesPlansNewRoute
   '/finance/bank/': typeof AppFinanceBankIndexRoute
   '/finance/bills/': typeof AppFinanceBillsIndexRoute
+  '/finance/tax/': typeof AppFinanceTaxIndexRoute
   '/guests/agents/': typeof AppGuestsAgentsIndexRoute
   '/guests/messages/': typeof AppGuestsMessagesIndexRoute
   '/rates/plans/': typeof AppRatesPlansIndexRoute
@@ -712,6 +719,7 @@ export interface FileRoutesByTo {
   '/rates/plans/new': typeof AppRatesPlansNewRoute
   '/finance/bank': typeof AppFinanceBankIndexRoute
   '/finance/bills': typeof AppFinanceBillsIndexRoute
+  '/finance/tax': typeof AppFinanceTaxIndexRoute
   '/guests/agents': typeof AppGuestsAgentsIndexRoute
   '/guests/messages': typeof AppGuestsMessagesIndexRoute
   '/rates/plans': typeof AppRatesPlansIndexRoute
@@ -804,6 +812,7 @@ export interface FileRoutesById {
   '/_app/rates/plans/new': typeof AppRatesPlansNewRoute
   '/_app/finance/bank/': typeof AppFinanceBankIndexRoute
   '/_app/finance/bills/': typeof AppFinanceBillsIndexRoute
+  '/_app/finance/tax/': typeof AppFinanceTaxIndexRoute
   '/_app/guests/agents/': typeof AppGuestsAgentsIndexRoute
   '/_app/guests/messages/': typeof AppGuestsMessagesIndexRoute
   '/_app/rates/plans/': typeof AppRatesPlansIndexRoute
@@ -896,6 +905,7 @@ export interface FileRouteTypes {
     | '/rates/plans/new'
     | '/finance/bank/'
     | '/finance/bills/'
+    | '/finance/tax/'
     | '/guests/agents/'
     | '/guests/messages/'
     | '/rates/plans/'
@@ -976,6 +986,7 @@ export interface FileRouteTypes {
     | '/rates/plans/new'
     | '/finance/bank'
     | '/finance/bills'
+    | '/finance/tax'
     | '/guests/agents'
     | '/guests/messages'
     | '/rates/plans'
@@ -1067,6 +1078,7 @@ export interface FileRouteTypes {
     | '/_app/rates/plans/new'
     | '/_app/finance/bank/'
     | '/_app/finance/bills/'
+    | '/_app/finance/tax/'
     | '/_app/guests/agents/'
     | '/_app/guests/messages/'
     | '/_app/rates/plans/'
@@ -1660,6 +1672,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppFinanceBillsBillIdRouteImport
       parentRoute: typeof AppFinanceRoute
     }
+    '/_app/finance/tax/': {
+      id: '/_app/finance/tax/'
+      path: '/tax'
+      fullPath: '/finance/tax/'
+      preLoaderRoute: typeof AppFinanceTaxIndexRouteImport
+      parentRoute: typeof AppFinanceRoute
+    }
     '/_app/guests/agents/': {
       id: '/_app/guests/agents/'
       path: '/agents'
@@ -1754,6 +1773,7 @@ interface AppFinanceRouteChildren {
   AppFinanceBillsBillIdRoute: typeof AppFinanceBillsBillIdRoute
   AppFinanceBankIndexRoute: typeof AppFinanceBankIndexRoute
   AppFinanceBillsIndexRoute: typeof AppFinanceBillsIndexRoute
+  AppFinanceTaxIndexRoute: typeof AppFinanceTaxIndexRoute
 }
 
 const AppFinanceRouteChildren: AppFinanceRouteChildren = {
@@ -1765,6 +1785,7 @@ const AppFinanceRouteChildren: AppFinanceRouteChildren = {
   AppFinanceBillsBillIdRoute: AppFinanceBillsBillIdRoute,
   AppFinanceBankIndexRoute: AppFinanceBankIndexRoute,
   AppFinanceBillsIndexRoute: AppFinanceBillsIndexRoute,
+  AppFinanceTaxIndexRoute: AppFinanceTaxIndexRoute,
 }
 
 const AppFinanceRouteWithChildren = AppFinanceRoute._addFileChildren(

@@ -128,11 +128,10 @@ export async function ledgerRows(
   hotels: readonly string[] | null = null,
 ): Promise<LedgerRow[]> {
   if (accountIds.length === 0) return []
-  const signed = side === 'liability' ? sql`l.credit - l.debit` : sql`l.debit - l.credit`
   const inHotels: SQL = hotels ? sql`and l.property_id in (${ids(hotels)})` : sql``
   const rows = await db.execute<Raw>(sql`
     select j.id as journal_id, j.number, j.date::text as date, j.source::text as source, j.memo,
-      l.property_id, h.name as hotel, sum(${signed})::text as amount,
+      l.property_id, h.name as hotel, sum(l.credit)::text as credits, sum(l.debit)::text as debits,
       r.id as rule_id, r.authority::text as authority, s.name as supplier, s.tin,
       bp.gross::text as gross, coalesce(bp.wht_rate, bo.wht_rate)::text as rate
     from ledger_journal_lines l
@@ -157,7 +156,11 @@ export async function ledgerRows(
     memo: String(r.memo),
     propertyId: r.property_id ?? null,
     hotelName: r.hotel ?? null,
-    amount: toAmount(r.amount ?? '0'),
+    // The formulas pinned in @vento/shared (tax-returns.test.ts).
+    amount:
+      side === 'liability'
+        ? liabilityFigure(r.credits ?? '0', r.debits ?? '0')
+        : assetFigure(r.debits ?? '0', r.credits ?? '0'),
     ruleId: r.rule_id ?? null,
     authority: (r.authority as LedgerRow['authority']) ?? null,
     supplier: r.supplier ?? null,
