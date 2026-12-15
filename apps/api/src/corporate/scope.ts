@@ -116,17 +116,30 @@ export function asOfFor(view: View, entityId: string): string {
 }
 
 // Every active hotel of the company is in view (All hotels, for a reader who works at all of them).
-export const wholeCompanyInView = (view: View, entityId: string) =>
+export const wholeCompanyInView = (
+  view: Pick<View, 'group' | 'hotelIds' | 'entityIds'>,
+  entityId: string,
+) =>
   view.entityIds.has(entityId) &&
-  hotelsOf(view, entityId).every((hotel) => view.hotelIds.has(hotel.id))
+  view.group
+    .filter((hotel) => hotel.entityId === entityId)
+    .every((hotel) => view.hotelIds.has(hotel.id))
 
+// The companies wholly in view: where an opening balance with no hotel may count.
+const wholeCompaniesInView = (view: Pick<View, 'group' | 'hotelIds' | 'entityIds'>) =>
+  [...view.entityIds].filter((entityId) => wholeCompanyInView(view, entityId))
+
+// An opening balance with no hotel is never one hotel's, even a one-hotel company's: with a hotel
+// selected it isn't shown, so the list's filter (read.ts atHotel) and the figures agree.
 export const invoiceVisible = (
   view: View,
   invoice: { kind: 'stay' | 'opening'; propertyId: string | null; entityId: string },
 ) =>
   invoice.propertyId !== null
     ? view.hotelIds.has(invoice.propertyId)
-    : invoice.kind === 'opening' && wholeCompanyInView(view, invoice.entityId)
+    : invoice.kind === 'opening' &&
+      view.hotel === null &&
+      wholeCompanyInView(view, invoice.entityId)
 
 const idList = (ids: Iterable<string>): SQL => {
   const list = [...ids]
@@ -138,11 +151,12 @@ const idList = (ids: Iterable<string>): SQL => {
     : sql`(null::uuid)`
 }
 
-// Used at the hotels in view: a rate, an invoice there (an opening balance with no hotel: of their
-// company), or a booking there.
-export function usedInView(view: Pick<View, 'hotelIds' | 'entityIds'>): SQL {
+// Used at the hotels in view: a rate, an invoice there (an opening balance with no hotel: of a
+// company wholly in view, as invoiceVisible counts it, so a limited member never sees an account
+// whose only use they can't see), or a booking there.
+export function usedInView(view: Pick<View, 'group' | 'hotelIds' | 'entityIds'>): SQL {
   const hotels = idList(view.hotelIds)
-  const companies = idList(view.entityIds)
+  const companies = idList(wholeCompaniesInView(view))
   return sql`(
     exists (select 1 from corporate_account_plans p where p.account_id = ${corporateAccounts.id} and p.property_id in ${hotels})
     or exists (select 1 from city_ledger_invoices i where i.account_id = ${corporateAccounts.id}

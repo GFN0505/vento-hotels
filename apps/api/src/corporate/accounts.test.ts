@@ -548,8 +548,10 @@ describe.skipIf(!url)('corporate accounts', { timeout: 120_000 }, () => {
       expect(await at(k.owner.cookie)).toBe('800000.00')
       expect(await at(k.owner.cookie, k.vi.id)).toBeNull()
       expect(await at(k.owner.cookie, k.ikeja.id)).toBeNull()
-      // Tunde works at Victoria Island only: not all of Kora Hospitality Ltd.
-      expect(await at(k.gm.cookie)).toBe('0.00')
+      // Tunde works at Victoria Island only, not all of Kora Hospitality Ltd: the account's only use
+      // is one he can't see, so he doesn't see the account at all.
+      expect(await at(k.gm.cookie)).toBeNull()
+      expect((await get(k.gm.cookie, old.id)).status).toBe(404)
       const invoices = await rpc<Page<InvoiceRow>>(t, k.owner.cookie, 'corporate/invoices', {
         accountId: old.id,
       })

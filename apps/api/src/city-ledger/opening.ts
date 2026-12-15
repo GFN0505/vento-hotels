@@ -11,9 +11,10 @@
 // city ledger control, which must equal the opening invoices not yet in the ledger. After them, the
 // trial balance didn't count it, so it posts its own journal (source `opening_invoice`) Dr city
 // ledger, Cr opening balance equity, dated the hotel's business date. Its void takes it out again.
-// Both run under the company's ledger lock, taken after the account row (lock order account →
-// ledger, as a bill's row → ledger in payables/opening.ts), so the trial balance's check and an
-// opening invoice never cross.
+// Both run under the company's ledger lock, taken FIRST, before the account or invoice row (lock
+// order ledger → row): an import adding several rows keeps the ledger lock from its first row, so
+// taking it after a row lock would let two imports touching two accounts in opposite order deadlock.
+// The trial balance takes the same lock before reading the opening invoices, so they never cross.
 
 import { ORPCError } from '@orpc/server'
 import { addDays, dec, newId, toAmount } from '@vento/shared'
@@ -146,6 +147,11 @@ export async function addOpeningBalanceInTx(
   if (!/^\d+(\.\d{1,2})?$/.test(input.amount) || dec(input.amount).lessThanOrEqualTo(0)) {
     throw invalid('Enter what is still owed, above ₦0.00.')
   }
+  // The ledger lock before any row lock (see the top), and before reading whether the opening
+  // balances are posted: a trial balance applied at the same moment either counts this invoice
+  // (added before it) or this one sees it and posts its own journal. An unknown company's id only
+  // names a lock nobody else takes; it is refused below.
+  await holdLedger(tx, input.entityId)
   const [account] = await tx
     .select()
     .from(corporateAccounts)
@@ -169,10 +175,6 @@ export async function addOpeningBalanceInTx(
   }
   const hotel = await openingHotel(tx, access, entity, input.propertyId)
   const company = await companyOf(tx, access.organizationId, entity.id)
-  // The ledger lock before reading whether the opening balances are posted: a trial balance applied
-  // at the same moment reads the opening invoices under it, so it either counts this one (posted
-  // after it commits) or this one sees it and posts its own journal.
-  await holdLedger(tx, company.id)
   const id = newId()
   const amount = toAmount(input.amount)
   const dueDate = addDays(input.issueDate, account.paymentTermsDays)
@@ -251,9 +253,10 @@ export async function takeOutOpeningInvoice(
   input: { date: string; reason: string },
 ): Promise<string | null> {
   const company = await companyOf(tx, access.organizationId, invoice.entityId)
-  // The ledger lock before reading whether the opening balances are posted (lock order invoice →
-  // ledger): a trial balance applied at the same moment reads the opening invoices under the same
-  // lock, so it either counts this one and the void then posts the correction, or sees it void.
+  // Already held by the caller before the invoice row (ledger → row); taken again (re-entrant) so
+  // this never runs without it. A trial balance applied at the same moment reads the opening
+  // invoices under it, so it either counts this one and the void then posts the correction, or sees
+  // it void.
   await holdLedger(tx, company.id)
   const legacy = invoice.legacyNumber ?? invoice.numberText
   let journalId: string | null = null

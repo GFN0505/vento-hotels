@@ -7,6 +7,7 @@
 // the opening invoices not yet in the ledger; one brought in after it posts once (Dr 1220, Cr 3030)
 // and its undo takes it out, under the company's ledger lock.
 import {
+  addDays,
   type BillDetail,
   type DataImportJob,
   newId,
@@ -14,13 +15,14 @@ import {
   type StoreDetail,
   toAmount,
 } from '@vento/shared'
-import { and, asc, eq, ne, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { addAccount } from '../../city-ledger/testing.ts'
 import { cityLedgerInvoices } from '../../db/schema/city-ledger.ts'
-import { ledgerAccounts, ledgerJournalLines } from '../../db/schema/ledger.ts'
+import { ledgerAccounts, ledgerJournalLines, ledgerJournals } from '../../db/schema/ledger.ts'
 import { bills } from '../../db/schema/payables.ts'
 import { switchFeature } from '../../features/switches.ts'
+import { setHotel } from '../../finance/testing.ts'
 import { companyById } from '../../ledger/context.ts'
 import {
   cityLedgerOutsideLedger,
@@ -31,6 +33,7 @@ import {
 } from '../../ledger/opening.ts'
 import { post } from '../../ledger/testing.ts'
 import { type Coded, type KoraPayables, koraPayables } from '../../payables/testing.ts'
+import { DAY } from '../../reservations/testing.ts'
 import { stockPositions } from '../../stores/ledger.ts'
 import { createTestApp } from '../../test/harness.ts'
 
@@ -676,5 +679,89 @@ describe.skipIf(!url)('opening balances against their subledgers', { timeout: 24
         }
       })
     }
+  })
+  // Review fixes: two imports touching two accounts in opposite order never deadlock (the ledger
+  // lock is taken before any account row), and an undo dates its void and journal by the
+  // invoice's own hotel, not the import's.
+  describe('opening invoice imports side by side, and undo at the invoice’s hotel', () => {
+    let r: KoraPayables
+    const bring = (propertyId: string, rows: string[][]) =>
+      t.rpc<Job>(r.finance.cookie, 'dataImport/create', {
+        propertyId,
+        kind: 'opening_balances',
+        fileName: 'opening.csv',
+        content: base64([
+          'Company,Hotel,Old invoice number,Invoice date,Amount outstanding',
+          ...rows.map((row) => [...row.slice(0, 3), '01/11/2026', row[3]].join(',')),
+        ]),
+      })
+    const applyJob = (job: Job) =>
+      t.rpc<Job>(r.finance.cookie, 'dataImport/apply', {
+        idempotencyKey: newId(),
+        jobId: job.id,
+        skipProblems: false,
+      })
+    beforeAll(async () => {
+      r = await koraPayables(t)
+    })
+
+    it('applies two imports of two accounts in opposite order at the same moment', async () => {
+      const a = (await addAccount(t, r.orgId)).name
+      const b = (await addAccount(t, r.orgId)).name
+      const vi = 'Kora Victoria Island'
+      const first = await bring(r.vi.id, [
+        [a, vi, 'SIDE/A/1', '100000'],
+        [b, vi, 'SIDE/B/1', '200000'],
+      ])
+      const second = await bring(r.vi.id, [
+        [b, vi, 'SIDE/B/2', '300000'],
+        [a, vi, 'SIDE/A/2', '400000'],
+      ])
+      const [one, two] = await Promise.all([applyJob(first.data), applyJob(second.data)])
+      expect(one.data).toMatchObject({ status: 'applied', counts: { applied: 2 } })
+      expect(two.data).toMatchObject({ status: 'applied', counts: { applied: 2 } })
+      for (const legacy of ['SIDE/A/1', 'SIDE/B/1', 'SIDE/B/2', 'SIDE/A/2']) {
+        expect((await invoiceOf(r.orgId, legacy))?.status).toBe('issued')
+      }
+    })
+
+    it('voids an invoice owed at another hotel of the company on that hotel’s business date', async () => {
+      const ikejaDay = addDays(DAY, 1)
+      await setHotel(t, r.ikeja.id, { businessDate: ikejaDay })
+      const tb = await t.rpc<Job>(r.finance.cookie, 'dataImport/create', {
+        propertyId: r.vi.id,
+        kind: 'ledger_opening_balances',
+        asOf: '2026-11-15',
+        fileName: 'tb.csv',
+        content: base64([
+          'Account number,Debit,Credit',
+          '1110,1000000,',
+          '1220,1000000,',
+          '3010,,2000000',
+        ]),
+      })
+      expect(tb.data.counts.problems).toBe(0)
+      expect((await applyJob(tb.data)).data.status).toBe('applied')
+      const account = (await addAccount(t, r.orgId)).name
+      const job = await bring(r.vi.id, [[account, 'Kora Ikeja GRA', 'IK/OWN/1', '50000']])
+      const applied = await applyJob(job.data)
+      expect(applied.data.status).toBe('applied')
+      const added = await invoiceOf(r.orgId, 'IK/OWN/1')
+      expect(added).toMatchObject({ propertyId: r.ikeja.id, businessDate: ikejaDay })
+      const undone = await t.rpc<Job>(r.finance.cookie, 'dataImport/undo', {
+        idempotencyKey: newId(),
+        jobId: applied.data.id,
+        reason: 'Wrong amount',
+      })
+      expect(undone.data.status).toBe('undone')
+      const voided = await invoiceOf(r.orgId, 'IK/OWN/1')
+      expect(voided).toMatchObject({ status: 'void', voidBusinessDate: ikejaDay })
+      const dates = await t.db
+        .select({ id: ledgerJournals.id, date: ledgerJournals.date })
+        .from(ledgerJournals)
+        .where(inArray(ledgerJournals.id, [voided?.journalId ?? '', voided?.voidJournalId ?? '']))
+      expect(dates.map((d) => d.date)).toEqual([ikejaDay, ikejaDay])
+      await setHotel(t, r.ikeja.id, { businessDate: DAY })
+    })
   })
 })
