@@ -4,21 +4,20 @@
 // their PIN, in approvals/service.ts) locks the run, posts its journal and writes its remittance
 // rows; their no sends it back to draft with the reason.
 //
-// Owner skips approval: an owner sending a run is approved at once, recorded as self-approved when
-// she prepared or last changed it (an exception on her daily report). This lives here until the
-// owner-skips-approval brick's shared helper lands; switching over means calling that helper from
-// `submitRun` in place of `ownerApproves` (As built).
+// Owner skips approval (decision 0041): an owner sending a run is approved at once. When she also
+// prepared or last changed it there was no second person, so it is recorded as self-approved with
+// the shared `recordSelfApproval` line on her daily report, like every other kind.
 import { createHash } from 'node:crypto'
-import {
-  newId,
-  type PayrollRunDetail,
-  selfApprovedWords,
-  submitPayrollRunSchema,
-} from '@vento/shared'
+import { monthLabel, newId, type PayrollRunDetail, submitPayrollRunSchema } from '@vento/shared'
 import { eq } from 'drizzle-orm'
 import type { z } from 'zod'
 import { approversFor, candidate } from '../approvals/eligibility.ts'
 import { coversCompany } from '../approvals/kinds/manual-journal.ts'
+import {
+  ownerSelfApproves,
+  recordSelfApproval,
+  selfApprovedMark,
+} from '../approvals/owner-self-approval.ts'
 import { recordAudit, recordSystemAudit } from '../audit/record.ts'
 import { payrollRuns } from '../db/schema/payroll.ts'
 import type { Company } from '../ledger/context.ts'
@@ -109,14 +108,20 @@ async function approveNow(
       selfApproved: how.selfApproved,
       journalNumber: journal?.number ?? null,
       remittances,
-      // The owner's own run is on her daily report (owner skips approval).
-      ...(how.selfApproved
-        ? {
-            exception: 'self_approved',
-            words: selfApprovedWords(run.month, company.name, run.net),
-          }
-        : {}),
+      ...(how.selfApproved ? selfApprovedMark : {}),
     },
+  })
+  if (!how.selfApproved) return
+  // "Payroll run · November 2026 · Kora Hospitality Ltd", in the company section (no hotel).
+  await recordSelfApproval(tx, access, {
+    kind: 'payroll_run',
+    kindLabel: 'Payroll run',
+    entityType: 'payroll_run',
+    entityId: run.id,
+    reference: monthLabel(run.month),
+    amount: run.net,
+    hotel: null,
+    company: { id: company.id, name: company.name },
   })
 }
 
@@ -159,7 +164,7 @@ export async function submitRun(
       after: { companyName: company.name, month: run.month, ...totalsOf(run) },
     })
     const sent = { ...run, status: 'reviewed' as const, version: run.version + 1 }
-    if (ownerApproves(access)) {
+    if (ownerSelfApproves(access) && can(access, RUN_PERMISSION)) {
       const mine =
         run.preparedByMemberId === access.memberId || run.changedByMemberId === access.memberId
       await approveNow(tx, access, sent, company, { approvalId: null, selfApproved: mine })
@@ -170,10 +175,6 @@ export async function submitRun(
   })
   return runView(db, access, input.runId)
 }
-
-// The owner's own action never waits for a second approver.
-export const ownerApproves = (access: Access) =>
-  access.role === 'owner' && can(access, RUN_PERMISSION)
 
 async function pickApprover(
   tx: Tx,

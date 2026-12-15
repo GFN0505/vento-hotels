@@ -53,9 +53,6 @@ export const prepareWords = (month: string) => `Prepare ${monthLabel(month, fals
 // "What changed since October"
 export const payrollChangedSinceWords = (previousMonth: string) =>
   `What changed since ${monthLabel(previousMonth, false)}`
-// "November payroll · Kora Hospitality Ltd · approved by you · net ₦4,812,300.00"
-export const selfApprovedWords = (month: string, company: string, net: string) =>
-  `${monthLabel(month, false)} payroll · ${company} · approved by you · net ${naira(net)}`
 export const paidOnWords = (date: string) => `Paid on ${formatRateDate(date, true)}`
 export const NEEDS_CONNECTION_PAYROLL = "You're offline. Payroll needs a connection."
 // Casual staff are paid with the service charge and casuals brick (15); said plainly on the run.

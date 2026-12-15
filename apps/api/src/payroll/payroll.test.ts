@@ -732,11 +732,11 @@ describe.skipIf(!url)('payroll runs', { timeout: 300_000 }, () => {
         after: null,
         upTo: new Date(),
       })
-      const mine = groups.find((g) => g.type === 'self_approved')
+      const mine = groups.find((g) => g.type === 'owner_self_approved')
       expect(mine?.items).toHaveLength(1)
-      expect(mine?.items[0]?.title).toMatch(
-        /^November payroll · Kora PH Ltd · approved by you · net ₦/,
-      )
+      expect(mine?.items[0]?.title).toBe('Payroll run · November 2026 · Kora PH Ltd')
+      expect(mine?.items[0]?.amount).toBe(sent.data.totals.net)
+      expect(mine?.items[0]?.approvedBy).toBeNull()
     })
   })
 

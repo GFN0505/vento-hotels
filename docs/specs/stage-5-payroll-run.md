@@ -58,7 +58,7 @@ Kora works its payroll out in a spreadsheet each month: PAYE by hand, pension an
 ### Permissions, limits and approvals
 - `payroll.prepare` (`hr`, `finance`): prepare, recalculate, one-off lines, discard, send for approval.
 - `payroll.approve` ("Approve payroll run": `finance`, owner): approve or send back, never a run they prepared or last changed. Approval kind `payroll_run` in the inbox.
-- **Owner skips approval:** when the owner sends a run they prepared, it is approved at once, recorded as self-approved by the owner in the audit event and listed on the owner's daily report. Use the owner-skips-approval brick's helper if it has merged; otherwise the merging second adopts it.
+- **Owner skips approval:** when the owner sends a run they prepared, it is approved at once, recorded as self-approved by the owner in the audit event and listed on the owner's daily report. It uses the owner-skips-approval brick's helper (decision 0041).
 - `payroll.pay` (`finance`): bank schedule, remittance schedules, mark as paid. Reading runs and payslips needs `employee.pay_view` too.
 - All need a personal sign-in (refused in a PIN session and on shared devices) and a connection.
 
@@ -66,7 +66,7 @@ Kora works its payroll out in a spreadsheet each month: PAYE by hand, pension an
 - `payroll_run.prepared`, `payroll_run.recalculated`, `payroll_run.line_added/removed` (label, amount, reason), `payroll_run.discarded`, `payroll_run.submitted`, `payroll_run.sent_back` (reason), `payroll_run.approved` (totals; `selfApproved` for the owner), `payroll_run.paid` (date, bank account last 4), `payroll_run.exported` (which file), `payslip.sent` / `payslip.printed`. Totals only; no per-person amounts or account numbers in audit events or logs.
 
 ### Leakage exceptions
-- No new kind. The review is the ghost-worker check; the owner's self-approved run is on her daily report ("November payroll · Kora Hospitality Ltd · approved by you · net ₦…").
+- No new kind. The review is the ghost-worker check; the owner's self-approved run is on her daily report (the shared self-approved line of decision 0041, "Payroll run · November 2026 · Kora Hospitality Ltd" with the net, in the company section).
 
 ### Offline behaviour
 - Needs a connection: "You're offline. Payroll needs a connection."
@@ -114,7 +114,6 @@ None.
 ## As built
 Built 15 Dec 2026 (migration 0085). Where the build differs from, or settles, the spec above:
 - **Where it lives:** **Payroll** is a button on the Employees page (`/employees/payroll`), with the run at `/employees/payroll/$runId` and a payslip at `/employees/payroll/$runId/payslips/$lineId`, all behind `FeatureGate` for `hr_payroll` and lazy-loaded. No new sidebar item: the Employees entry stays the module's door. Under All hotels, **Prepare** offers the one company with salaried staff; with several, pick a hotel first.
-- **Owner skips approval:** the shared helper of the owner-skips-approval brick was not on `main`, so payroll does it on its own (`ownerApproves` in `apps/api/src/payroll/approve.ts`): an owner's Send for approval approves at once, `payroll_run.approved` carries `selfApproved: true` and `exception: 'self_approved'` with the company's `entityId`, and the owner's daily report lists it under the company ("November payroll · Kora Hospitality Ltd · approved by you · net ₦…"). Switch to the shared helper when it merges.
 - **Who approves:** finance first, then the owner, who covers every hotel of the company, never the preparer nor the member who last changed the run (Recalculate, a one-off line). If nobody else can, "Someone else approves a run you prepared."
 - **Approval wait:** 30 days like a journal; an expired request returns the run to draft. Send back (decline) returns it to draft with the comment, shown on the run.
 - **PAYE details:** no rent relief is applied, because Vento holds no rent figure per employee yet (the rule is kept with the reliefs; needs confirmation). Year-to-date gross from before Vento is treated as all taxable, and year to date holds no NHF. Bands are scaled by months covered ÷ 12.

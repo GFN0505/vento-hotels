@@ -47,8 +47,8 @@
 
 7. **The owner's own run.**
    - *Does:* Adaeze prepares Kora PH Ltd's run herself and presses **Send for approval**.
-   - *Sees:* **Approved**, "Approved by you (owner)"; next morning, under Kora PH Ltd on her report, "November payroll · Kora PH Ltd · approved by you · net ₦…".
-   - *Record:* `payroll_run.approved` with `selfApproved: true` and `exception: 'self_approved'`.
+   - *Sees:* **Approved**, "Approved by you (owner)"; next morning, under Kora PH Ltd on her report, under **Self-approved by the owner**, "Payroll run · November 2026 · Kora PH Ltd" with the net pay.
+   - *Record:* `payroll_run.approved` with `selfApproved: true`, and `approval.self_approved` (`exception: 'owner_self_approved'`, kind `payroll_run`, the company's `entityId`, no hotel), the line every self-approved kind writes (decision 0041).
 
 ## Controls
 - **Ghost-worker check:** joiners, leavers, pay and bank changes since the last run are on the review before approval.
