@@ -4,7 +4,7 @@
 - **Who:** Musa Danladi (storekeeper, Kora Victoria Island), Tunde Bello (GM), Kunle Ade (finance).
 - **Goal:** fish ordered from Bariga Fresh Fish is approved before it is ordered, received at the back gate in one pass with a photo of the delivery note, moves stock and average cost at once, and the supplier's invoice is checked against what came in.
 - **Device:** Musa on his phone at the back gate; Tunde on his phone; Kunle on the finance office PC.
-- **Stage:** 5, brick 10 (`specs/stage-5-purchase-orders.md`). Requisitions, issues and transfers are brick 11.
+- **Stage:** 5, brick 10 (`specs/stage-5-purchase-orders.md`). Requisitions, issues and transfers are brick 11 ([requisition](requisition.md)).
 - **Screens:** Stores › Purchase orders, New order, the order, Receive, Approvals, Finance › Bills › Against a receipt.
 - **Demo seed:** PO-VI-0001 to Bariga Fresh Fish Ltd for the Kitchen store: 3 cartons of tilapia at ₦50,000.00 and 2 cartons of croaker at ₦55,000.00 (₦260,000.00), raised by Musa, approved by Tunde from his inbox, printed and marked sent. The croaker came in on GRN-VI-0001 (20 kg, ₦110,000.00, average cost ₦5,500.00 a kg; Dr 1310 Stock · food, Cr 2030 Goods received not invoiced). The tilapia is still to come and the receipt isn't billed yet.
 

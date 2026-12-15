@@ -27,5 +27,6 @@ The order reads **Part received** until every line is in, then **Received**. If 
 Finance enters the supplier's invoice with **Finance › Bills › Against a receipt**: pick the goods received note (GRN) and its lines come filled at what was received at the ordered price. Change any line to what the invoice says. The check is on the whole bill before VAT against the whole receipt, so a line billed higher and another lower can balance out. A bill above what was received reads "₦… above what was received at the ordered price", goes to someone else to approve even within your own limit, and shows on the owner's daily report. One bill per receipt.
 
 ## Related
+- [Ask the stores, issue stock and send it to another store](requisitions-and-transfers.md)
 - [Count a store](count-a-store.md)
 - [Enter and pay supplier bills, and keep petty cash](../finance/pay-suppliers-and-petty-cash.md)

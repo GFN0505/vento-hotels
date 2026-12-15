@@ -112,3 +112,16 @@ At Kora Victoria Island, **RQ-VI-0001**: Tunde asks the Kitchen store for 4 kg o
 
 ## Open questions
 None.
+
+## As built
+Built 15 Dec 2026 (migration 0083). Where the build differs from, or settles, the spec above:
+- **Approve** also needs a personal sign-in (`requisition.approve` joins the permissions a PIN session on a shared device never has), and the F&B manager rule is by role: someone whose role is `fnb_manager` is refused other departments with `NOT_YOUR_DEPARTMENT`, before the PIN is checked.
+- **Cancel** is open to the raiser while it is a draft or submitted, and to an approver (not the raiser, F&B manager for kitchen and bar only) while it is submitted or approved with nothing issued; after any issue it is `REQUISITION_NOT_CANCELLABLE`.
+- **Nothing more to come** with nothing typed closes a part-issued requisition; on a requisition with nothing issued yet it is refused (`ISSUE_EMPTY`). An issue of a line asks for no more than is still to issue (`ISSUE_TOO_MUCH`). A store item taken out of the store (an import undone) can't be issued; an archived item or store still can.
+- **Request date** and a transfer's **sent date** are the calendar date in the hotel's time zone; issues, movements and journals use the business date.
+- **Receive** refuses a hotel the member doesn't work at with "Someone at Kora Ikeja GRA receives this transfer." and cancel at the receiving hotel with "Someone at …, which sent it, cancels this transfer." (both `FORBIDDEN`). An item taken out of the receiving store is brought back when a transfer brings it in.
+- **Receiving average cost:** a line received as 0 leaves the item as it was; any revaluation of stock already below zero posts with the short journal (brick 10's rule).
+- **Cancel a transfer** posts the reversing journal (source `reversal`, reversing the Send journal) whenever there was a Send journal, even if `finance` has been switched off since.
+- **Stores and the ledger:** stock on the way is counted per company and stock account from transfers still `sent`, at their lines' sent value; the stores figure shown is what the stores hold, with "(₦… on the way)" beside it, and the difference is (stores + on the way) − ledger.
+- **Screens:** Requisitions and Transfers are pages under Stores (buttons on the Stores page), lazy-loaded; a member who only raises requisitions (housekeeping supervisor, maintenance) gets Stores in the menu and lands on Requisitions. The issue and receive screens keep what was typed in the tab's session storage. The transfer list's filter is **Show**: All transfers, To receive here, On the way, Received, Cancelled. Design departures are in `design/CHANGES.md`.
+- **Not built:** a print of the issue slip or the transfer note; a command-palette entry (the app has none yet); New transfer has no keyboard shortcut.
