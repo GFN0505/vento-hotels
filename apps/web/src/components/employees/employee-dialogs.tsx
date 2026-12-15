@@ -254,6 +254,9 @@ function PayDialog({ employee, onClose }: { employee: EmployeeDetail; onClose: (
     orpc.employees.options.queryOptions({ input: { employeeId: employee.id } }),
   )
   const [effectiveFrom, setFrom] = useState(today())
+  const [reason, setReason] = useState('')
+  // Pay from a past date changes what may already have been paid: the server asks why.
+  const backdated = effectiveFrom < today()
   const [engagement, setEngagement] = useState<Engagement>(employee.engagement)
   const [dailyRate, setDailyRate] = useState(employee.pay?.dailyRate ?? '')
   const [amounts, setAmounts] = useState<Record<string, string>>(() =>
@@ -271,6 +274,7 @@ function PayDialog({ employee, onClose }: { employee: EmployeeDetail; onClose: (
           componentId: c.id,
           amount: amounts[c.id] ?? '',
         })),
+        reason: backdated ? reason : undefined,
       }),
     'Pay changed',
     onClose,
@@ -293,6 +297,16 @@ function PayDialog({ employee, onClose }: { employee: EmployeeDetail; onClose: (
         onChange={(event) => setFrom(event.target.value || effectiveFrom)}
         className="max-lg:h-11"
       />
+      {backdated ? (
+        <Field
+          label="Reason"
+          value={reason}
+          maxLength={200}
+          hint="The date is in the past, so say why."
+          onChange={(event) => setReason(event.target.value)}
+          className="max-lg:h-11"
+        />
+      ) : null}
       <Segmented
         label="Engagement"
         value={engagement}
@@ -337,6 +351,7 @@ function YtdDialog({ employee, onClose }: { employee: EmployeeDetail; onClose: (
     () =>
       api.employees.setYtd({
         employeeId: employee.id,
+        version: employee.version,
         taxYear: year,
         gross: form.gross,
         paye: form.paye,

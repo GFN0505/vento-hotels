@@ -269,7 +269,7 @@ function Loaded({ employee, online, dialog, onDialog }: LoadedProps) {
         <Section
           title="Year to date"
           action={
-            can.manage && can.payView ? (
+            active && can.manage && can.payView ? (
               <Button
                 className="max-lg:h-11"
                 disabled={!online}
