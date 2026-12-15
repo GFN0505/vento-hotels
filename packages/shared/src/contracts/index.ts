@@ -39,6 +39,7 @@ import { powerLogContract } from './power-log.ts'
 import { purchaseOrdersContract } from './purchase-orders.ts'
 import { ratesContract } from './rates.ts'
 import { reportsContract } from './reports.ts'
+import { requisitionsContract } from './requisitions.ts'
 import { reservationsContract } from './reservations.ts'
 import { roomChecksContract } from './room-checks.ts'
 import { roomsContract } from './rooms.ts'
@@ -110,6 +111,7 @@ export const contract = {
   ...taxReturnsContract,
   ...storesContract,
   ...purchaseOrdersContract,
+  ...requisitionsContract,
   fxRates: { ...financeContract.fxRates, enterMarket: foliosMarket },
 }
 export type Contract = typeof contract
@@ -143,6 +145,7 @@ export * from './power-log.ts'
 export * from './purchase-orders.ts'
 export * from './rates.ts'
 export * from './reports.ts'
+export * from './requisitions.ts'
 export * from './reservations.ts'
 export * from './room-checks.ts'
 export * from './rooms.ts'

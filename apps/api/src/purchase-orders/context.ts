@@ -156,7 +156,7 @@ export async function takeNumber(
   tx: Tx,
   access: Access,
   propertyId: string,
-  kind: 'purchase_order' | 'goods_receipt',
+  kind: 'purchase_order' | 'goods_receipt' | 'requisition' | 'transfer',
 ): Promise<number> {
   const [row] = await tx
     .insert(procurementCounters)

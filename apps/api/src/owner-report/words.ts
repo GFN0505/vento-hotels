@@ -526,6 +526,23 @@ export function describe(type: ExceptionType, row: EventRow): Out {
         sign: over ? 'over' : null,
       }
     }
+    // "TR-VI-0001 · Main store → Kora Ikeja GRA · 2 short · received by Adaeze" (brick 11). The
+    // amount is the sent value less the received value.
+    case 'transfer_short': {
+      const short = str(a.shortValue)
+      return {
+        ...base,
+        title: join(
+          str(a.number),
+          str(a.route),
+          str(a.shortWords),
+          `received by ${str(a.receivedByName) ?? row.actorName ?? 'someone'}`,
+        ),
+        by: str(a.receivedByName) ?? row.actorName,
+        amount: short,
+        sign: short ? 'short' : null,
+      }
+    }
     default:
       return {
         ...base,

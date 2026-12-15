@@ -65,8 +65,15 @@ export const DEFAULT_STOCK_ACCOUNTS: Record<StockCategory, { stock: string; cost
   fuel: { stock: '1340', cost: '6430' },
 }
 
-// Brick 10 adds receipts (a goods received note's lines); brick 11 issues and transfers.
-export const STOCK_MOVEMENT_KINDS = ['opening', 'count', 'receipt'] as const
+// Brick 10 adds receipts (a goods received note's lines); brick 11 issues and transfers out and in.
+export const STOCK_MOVEMENT_KINDS = [
+  'opening',
+  'count',
+  'receipt',
+  'issue',
+  'transfer_out',
+  'transfer_in',
+] as const
 export type StockMovementKind = (typeof STOCK_MOVEMENT_KINDS)[number]
 
 export const STOCK_COUNT_STATUSES = ['pending_approval', 'posted', 'cancelled'] as const
@@ -297,8 +304,11 @@ export const storesLedgerLineSchema = z.object({
   companyName: z.string(),
   accountNumber: z.string(),
   accountName: z.string(),
+  // What the stores hold now, and what was sent between them and not yet received (brick 11).
   stores: z.string(),
+  onTheWay: z.string(),
   ledger: z.string(),
+  // stores + on the way − ledger.
   difference: z.string(),
 })
 export type StoresLedgerLine = z.infer<typeof storesLedgerLineSchema>

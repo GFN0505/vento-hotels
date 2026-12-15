@@ -44,6 +44,23 @@ describe('exception words', () => {
     expect(words('stock_variance', cancelled).title).toBe('Kitchen store count · cancelled')
   })
 
+  it('reads a transfer received short (brick 11)', () => {
+    const short = row('transfer.received', {
+      exception: 'transfer_short',
+      number: 'TR-VI-0001',
+      route: 'Main store → Kora Ikeja GRA',
+      shortWords: '2 short',
+      shortValue: '800.00',
+      receivedByName: 'Adaeze Okafor',
+    })
+    expect(words('transfer_short', short)).toMatchObject({
+      title: 'TR-VI-0001 · Main store → Kora Ikeja GRA · 2 short · received by Adaeze Okafor',
+      by: 'Adaeze Okafor',
+      amount: '800.00',
+      sign: 'short',
+    })
+  })
+
   it('reads a delivery over its order and a bill above what was received (brick 10)', () => {
     const over = row('goods.received', {
       exception: 'received_over_order',

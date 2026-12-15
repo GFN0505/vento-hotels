@@ -139,12 +139,16 @@ export async function postCountJournal(
 }
 
 // Per mapped stock account of the company: what every store of its active hotels holds (quantity ×
-// average cost) and the account's posted balance. Unmapped categories go to Suspense and aren't here.
+// average cost) plus what was sent between its stores and not yet received (brick 11: a transfer
+// on the way has left one store and not reached another, at its sent value), and the account's
+// posted balance. Unmapped categories go to Suspense and aren't here.
 export type StockPosition = {
   accountId: string
   number: string
   name: string
+  // In the stores and on the way.
   stores: string
+  onTheWay: string
   ledger: string
 }
 
@@ -183,6 +187,19 @@ export async function stockPositions(
     const before = byAccount.get(target.accountId) ?? dec('0')
     byAccount.set(target.accountId, before.plus(stockValue(row.onHand, row.averageCost)))
   }
+  const travelling = await db.execute<{ category: StockCategory; v: string }>(sql`
+    select l.category, sum(l.value)::text as v from stock_transfer_lines l
+    join stock_transfers t on t.id = l.transfer_id
+    where t.organization_id = ${organizationId}::uuid and t.entity_id = ${company.id}::uuid
+      and t.status = 'sent'
+    group by l.category
+  `)
+  const onTheWay = new Map<string, ReturnType<typeof dec>>()
+  for (const row of travelling.rows) {
+    const target = accounts[row.category].stock
+    if (!target.mapped) continue
+    onTheWay.set(target.accountId, (onTheWay.get(target.accountId) ?? dec('0')).plus(row.v))
+  }
   if (byAccount.size === 0) return []
   const balances = await db.execute<{ id: string; number: string; name: string; v: string }>(sql`
     select a.id, a.number, a.name, coalesce((
@@ -202,12 +219,13 @@ export async function stockPositions(
     accountId: row.id,
     number: row.number,
     name: row.name,
-    stores: toAmount(byAccount.get(row.id) ?? dec('0')),
+    stores: toAmount((byAccount.get(row.id) ?? dec('0')).plus(onTheWay.get(row.id) ?? 0)),
+    onTheWay: toAmount(onTheWay.get(row.id) ?? dec('0')),
     ledger: toAmount(row.v),
   }))
 }
 
-// "Stores ₦… · ledger ₦… · difference ₦…" per stock account of the hotel's company: every store of
+// "Stores ₦… (₦… on the way) · ledger ₦… · difference ₦…" per stock account of the hotel's company: every store of
 // every hotel of the company, valued at quantity × average cost, against the account's balance in
 // posted journals. Only for someone who reads that company's whole ledger.
 export async function storesAgainstLedger(
@@ -225,7 +243,8 @@ export async function storesAgainstLedger(
     companyName: company.name,
     accountNumber: p.number,
     accountName: p.name,
-    stores: p.stores,
+    stores: toAmount(dec(p.stores).minus(p.onTheWay)),
+    onTheWay: p.onTheWay,
     ledger: p.ledger,
     difference: toAmount(dec(p.stores).minus(p.ledger)),
   }))

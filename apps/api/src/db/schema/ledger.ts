@@ -96,6 +96,9 @@ export const journalSourceEnum = pgEnum('journal_source', [
   'opening_invoice',
   // Stage 5 brick 10: a goods received note.
   'goods_receipt',
+  // Stage 5 brick 11: an issue on a requisition; a transfer between hotels or its shortfall.
+  'stock_issue',
+  'stock_transfer',
 ])
 export const journalStatusEnum = pgEnum('journal_status', [
   'draft',
