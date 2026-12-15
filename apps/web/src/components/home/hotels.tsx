@@ -10,6 +10,7 @@ import type { ReactNode } from 'react'
 import { HotelMark } from '@/components/hotels/hotel-mark'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { cn } from '@/lib/cn'
+import { viaState } from '@/lib/via'
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
@@ -137,6 +138,7 @@ export function HotelsBoard({
                 <Link
                   to="/settings/hotels"
                   search={{ hotel: hotel.id }}
+                  state={viaState('/')}
                   aria-label={`${hotel.name} settings`}
                   title="Hotel settings"
                   className="col-start-2 row-start-1 grid size-11 flex-none place-items-center rounded-sm text-text-3 hover:bg-surface-2 hover:text-pri-ink @4xl:col-start-auto @4xl:row-start-auto @4xl:order-last"
@@ -210,6 +212,7 @@ function Count({
     <Link
       to={to.path}
       search={{ hotel: to.hotel.id }}
+      state={viaState('/')}
       className={cn(className, 'rounded-sm underline-offset-4 hover:text-pri-ink hover:underline')}
     >
       <Icon className="size-3.5 text-text-3" aria-hidden="true" />
@@ -319,6 +322,7 @@ function Fact({
           <Link
             to={to}
             search={hotel ? { hotel } : {}}
+            state={viaState('/')}
             className="underline-offset-4 hover:text-pri-ink hover:underline"
           >
             {value}

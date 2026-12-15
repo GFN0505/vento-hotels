@@ -58,6 +58,8 @@ The hex values here are for defining tokens in `styles.css` only. Port them from
 - Max content width `max-w-7xl` for forms and detail pages. Lists, the tape chart and the room board use the full width.
 - Forms: one column on mobile, two columns from `md`, using container queries inside dialogs.
 - POS and housekeeping use their own full-screen touch shells (no sidebar).
+- **Staying in the menu you came from (via):** a link that opens a screen in another menu passes `state={viaState('/finance')}` (`lib/via.ts`; `StatTile` takes `via`). The sidebar highlights that menu, the shell shows "← Finance" (`ViaBack`, history back when the menu's page is the previous entry), and pages with their own back link hide it (`useVia()`); a report opened from Finance shows `FinanceTabs`. Same-page navigations keep it with `state: true`. Within-menu links don't carry it.
+- **Reports in several tables:** figure columns share one width (`figureWidth` in `components/reports/format.ts`, a colgroup with fixed table layout as inline styles), so sections line up; one-table reports size themselves.
 
 ## Form fields
 Use `Field` (and `EmailField` for email) from `@/components/ui`; never a bare `<input>` in a form. They give every form the same behaviour:

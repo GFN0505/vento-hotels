@@ -91,3 +91,60 @@ test('the Accounting menu reaches the journals, and old ledger links still land 
   await expect(page).toHaveURL(/\/finance\/accounting\?tab=months$/)
   await expect(page.getByText('Locked', { exact: true }).first()).toBeVisible()
 })
+
+// A screen opened from Finance stays in Finance (docs/UX-STANDARD.md, "Navigation"): the menu keeps
+// Finance highlighted, the Finance tabs sit above the report, and the back link returns to Finance.
+// The P&L's sections share their figure columns, so Month sits at the same place in each.
+for (const phone of [false, true]) {
+  test.describe(phone ? 'phone' : 'desktop', () => {
+    test.skip(({ isMobile }) => isMobile !== phone, 'Each screen size has its own run.')
+
+    test('Profit and loss opened from Finance reads as a Finance page', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(180_000)
+      await owner(page, `finance-via-${testInfo.project.name}`)
+      await page.goto('/finance')
+      await page.getByRole('heading', { name: 'Finance', level: 1 }).waitFor()
+      await page
+        .getByLabel('Hotel', { exact: true })
+        .selectOption({ label: 'Kora Victoria Island' })
+      await page.getByRole('button', { name: 'Accounting' }).click()
+      await page.getByRole('menuitem', { name: 'Profit and loss' }).click()
+
+      await expect(page.getByRole('heading', { name: 'P&L', level: 1 })).toBeVisible()
+      const main = page.getByRole('main')
+      await expect(main.getByRole('navigation', { name: 'Finance' })).toBeVisible()
+      await expect(main.getByRole('button', { name: 'Accounting' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      )
+      await expect(main.getByRole('link', { name: 'Reports', exact: true })).toHaveCount(0)
+
+      const month = main.getByRole('columnheader', { name: 'Month', exact: true })
+      await expect(month.nth(1)).toBeVisible()
+      const first = await month.nth(0).boundingBox()
+      const second = await month.nth(1).boundingBox()
+      expect(first && second && Math.abs(first.x - second.x)).toBeLessThan(1)
+      expect(first && second && Math.abs(first.width - second.width)).toBeLessThan(1)
+
+      const nav = await openMenu(page)
+      await expect(nav.getByRole('link', { name: 'Finance' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      )
+      await expect(nav.getByRole('link', { name: 'Reports' })).not.toHaveAttribute(
+        'aria-current',
+        'page',
+      )
+      if (phone) await page.getByRole('button', { name: 'Close menu' }).click()
+
+      // A refresh keeps it; the back link returns to the overview.
+      await page.reload()
+      await expect(main.getByRole('navigation', { name: 'Finance' })).toBeVisible()
+      await main.getByRole('link', { name: 'Finance', exact: true }).click()
+      await expect(page).toHaveURL(/\/finance(\?|$)/)
+      await expect(page.getByRole('heading', { name: 'Finance', level: 1 })).toBeVisible()
+    })
+  })
+}

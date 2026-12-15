@@ -51,7 +51,9 @@ export function CashBand({ data, shown, allHotels }: Props) {
             )
           }
           context={bank ? bankLine(bank) : undefined}
-          {...(link && bankShown ? { to: `/reports/${link.report}`, search: link.search } : {})}
+          {...(link && bankShown
+            ? { to: `/reports/${link.report}`, search: link.search, via: '/finance' as const }
+            : {})}
         />
       ) : null}
       {shown.petty ? (
@@ -84,6 +86,7 @@ export function OwedBand({ data, shown }: Omit<Props, 'allHotels'>) {
           context={owed ? owedLine(owed) : undefined}
           to="/corporate"
           search={{ segment: 'owes' }}
+          via="/finance"
         />
       ) : null}
       {shown.owe ? (

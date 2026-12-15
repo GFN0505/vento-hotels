@@ -41,6 +41,8 @@ export function useHotelLink(): boolean {
         to: router.latestLocation.pathname,
         search: rest,
         replace: true,
+        // Same page: keep the menu it was opened from (lib/via.ts).
+        state: true,
       } as never)
     }
     function refuse() {

@@ -9,9 +9,11 @@ import { Link } from '@tanstack/react-router'
 import { addDays, REPORTS, type ReportKey, type ReportView } from '@vento/shared'
 import { ArrowLeft, Download, Printer, WifiOff } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { FinanceTabs } from '@/components/payables/finance-tabs'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
+import { useVia } from '@/components/shell/via-back'
 import { NoAccess } from '@/components/team/no-access'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -22,7 +24,7 @@ import { errorCode, problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
 import { offlineSince, useOnline } from '@/offline/connection'
 import { REPORT_ICONS } from './catalogue-page'
-import { cellText, coverLabel, downloadCsv, pnlSummary } from './format'
+import { cellText, coverLabel, downloadCsv, figureWidth, pnlSummary } from './format'
 import { LedgerAbout, LedgerFilters } from './ledger-filters'
 import { printReport } from './print'
 import { RegisterExport } from './register-export'
@@ -86,7 +88,12 @@ export function ReportPage({
   )
 }
 
+// Opened from Finance (its overview or Accounting menu), the report reads as a Finance page: the
+// Finance tabs above it, and the shell's "← Finance" (via-back.tsx) instead of "← Reports".
 function BackLink() {
+  const via = useVia()
+  if (via === '/finance') return <FinanceTabs />
+  if (via) return null
   return (
     <Link
       to="/reports"
@@ -246,6 +253,7 @@ function HotelReport({
 
 function ReportBody({ view, stale }: { view: ReportView; stale: boolean }) {
   const summary = pnlSummary(view)
+  const figures = figureWidth(view)
   return (
     <article
       aria-label={`${view.title}, ${coverLabel(view)}`}
@@ -279,7 +287,12 @@ function ReportBody({ view, stale }: { view: ReportView; stale: boolean }) {
       ) : null}
       <div className="flex flex-col divide-y divide-border">
         {view.tables.map((table, index) => (
-          <ReportTable key={table.title ?? index} table={table} label={view.title} />
+          <ReportTable
+            key={table.title ?? index}
+            table={table}
+            label={view.title}
+            figures={figures}
+          />
         ))}
       </div>
       <footer className="flex flex-col gap-1 border-t border-border bg-surface-2 px-4 py-3 text-sm text-text-2 lg:flex-row lg:items-start lg:justify-between lg:gap-6">

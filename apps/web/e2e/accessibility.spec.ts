@@ -2154,6 +2154,11 @@ for (const theme of ['light', 'dark'] as const) {
         .selectOption({ label: 'Kora Victoria Island' })
       await page.getByRole('link', { name: /^We owe ₦/ }).waitFor()
       await expectAccessible(page)
+      // The P&L opened from Finance: the Finance tabs and "← Finance" above it, columns aligned.
+      await page.getByRole('button', { name: 'Accounting' }).click()
+      await page.getByRole('menuitem', { name: 'Profit and loss' }).click()
+      await page.getByText('Kora Victoria Island only').first().waitFor()
+      await expectAccessible(page)
       await page.goto('/finance/accounting')
       await page.getByRole('heading', { name: 'General ledger', level: 1 }).waitFor()
       await expectAccessible(page)

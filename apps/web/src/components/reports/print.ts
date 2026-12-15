@@ -2,7 +2,7 @@
 // figures, ₦ with a true minus; landscape when a table is wide. The browser's own dialog gives
 // Print or Save as PDF. Built in a frame on this page, so nothing leaves the browser.
 import type { ReportView } from '@vento/shared'
-import { cellText, coverLabel, isNumeric } from './format'
+import { cellText, coverLabel, figureWidth, isNumeric } from './format'
 
 const esc = (value: string) =>
   value.replace(
@@ -18,8 +18,13 @@ export function reportHtml(view: ReportView, printedAt: string): string {
         `<div class="fig"><div class="lbl">${esc(f.label)}</div><div class="val">${esc(cellText(f.kind, f.value))}</div>${f.context ? `<div class="muted">${esc(f.context)}</div>` : ''}</div>`,
     )
     .join('')
+  // Several tables: the figure columns line up from one to the next, as on screen.
+  const width = figureWidth(view)
   const tables = view.tables
     .map((table) => {
+      const cols = width
+        ? `<colgroup>${table.columns.map((c) => (isNumeric(c.kind) ? `<col style="width:${width}">` : '<col>')).join('')}</colgroup>`
+        : ''
       const head = table.columns
         .map((c) => `<th class="${isNumeric(c.kind) ? 'n' : ''}">${esc(c.label)}</th>`)
         .join('')
@@ -33,7 +38,7 @@ export function reportHtml(view: ReportView, printedAt: string): string {
       const body = table.rows.length
         ? table.rows.map((r) => line(r.cells)).join('')
         : `<tr><td colspan="${table.columns.length}">${esc(table.empty)}</td></tr>`
-      return `<section>${table.title ? `<h2>${esc(table.title)}</h2>` : ''}<table><thead><tr>${head}</tr></thead><tbody>${body}${table.total ? line(table.total, true) : ''}</tbody></table></section>`
+      return `<section>${table.title ? `<h2>${esc(table.title)}</h2>` : ''}<table${width ? ' style="table-layout:fixed"' : ''}>${cols}<thead><tr>${head}</tr></thead><tbody>${body}${table.total ? line(table.total, true) : ''}</tbody></table></section>`
     })
     .join('')
   const notes = view.notes.map((n) => `<p class="muted">${esc(n)}</p>`).join('')

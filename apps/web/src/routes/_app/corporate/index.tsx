@@ -33,6 +33,8 @@ function AccountsRoute() {
         search: (prev) => ({ ...prev, ...patch }),
         replace: !options?.push,
         resetScroll: false,
+        // Same page: keep the menu it was opened from (lib/via.ts).
+        state: true,
       }),
     [navigate],
   )

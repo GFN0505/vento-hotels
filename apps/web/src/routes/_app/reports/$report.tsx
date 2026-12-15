@@ -40,6 +40,8 @@ function ReportScreen() {
         search: (prev) => ({ ...prev, ...patch }),
         replace: true,
         resetScroll: false,
+        // Same page: keep the menu it was opened from (lib/via.ts).
+        state: true,
       }),
     [navigate],
   )

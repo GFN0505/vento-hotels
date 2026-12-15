@@ -5,6 +5,7 @@ import { Link } from '@tanstack/react-router'
 import { ArrowUpRight, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/cn'
+import { type Via, viaState } from '@/lib/via'
 
 const TONES = {
   violet: 'bg-pri-soft text-pri-ink',
@@ -23,6 +24,8 @@ type StatTileProps = {
   to?: string
   // Search params for the linked page, e.g. the Front desk tab a figure opens.
   search?: Record<string, string> | undefined
+  // The menu the tile sits in, when it opens a page in another menu (lib/via.ts).
+  via?: Via | undefined
   // Extra content under the figure, e.g. a progress bar.
   children?: ReactNode
   className?: string
@@ -36,6 +39,7 @@ export function StatTile({
   tone = 'violet',
   to,
   search,
+  via,
   children,
   className,
 }: StatTileProps) {
@@ -77,7 +81,12 @@ export function StatTile({
     className,
   )
   return to ? (
-    <Link to={to} search={search ?? {}} className={classes}>
+    <Link
+      to={to}
+      search={search ?? {}}
+      {...(via ? { state: viaState(via) } : {})}
+      className={classes}
+    >
       {body}
     </Link>
   ) : (
