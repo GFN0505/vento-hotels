@@ -15,6 +15,8 @@ import {
   type LedgerOverview,
   type NightAuditState,
   newId,
+  type PurchaseOrderDetail,
+  type PurchaseOrderList,
   type ReservationDetail,
   type TapeChart,
   type WorkOrderBoard,
@@ -269,7 +271,32 @@ test.describe
     })
 
     test.fixme('5 · Calabash table 12 posts ₦27,000.00 to Folio A, not Folio B', () => {}) // stage 3
-    test.fixme('6 · recipe deducts stock; low tilapia leads to a received PO', () => {}) // stage 5
+    // Hop 6 as restated for the MVP (no recipes; requisitions and issues are brick 11): the demo's
+    // purchase order to Bariga Fresh Fish, approved by Tunde, sent and part received at the gate.
+    test('6 · PO-VI-0001 to Bariga Fresh Fish: approved by Tunde, sent, croaker received on GRN-VI-0001', async () => {
+      const list = await financeRpc<PurchaseOrderList>('purchaseOrders/list', { propertyId })
+      const row = list.items.find((o) => o.number === 'PO-VI-0001')
+      expect(row).toMatchObject({ supplierName: 'Bariga Fresh Fish Ltd', total: '260000.00' })
+      const order = await financeRpc<PurchaseOrderDetail>('purchaseOrders/get', {
+        orderId: row?.id,
+      })
+      expect(order).toMatchObject({
+        status: 'partially_received',
+        storeName: 'Kitchen store',
+        raisedByName: 'Musa Danladi',
+        approvedByName: 'Tunde Bello',
+      })
+      expect(order.sent).not.toBeNull()
+      expect(order.lines.map((l) => [l.name, l.received, l.toCome])).toEqual([
+        ['Tilapia (whole)', '0.000', '3.000'],
+        ['Croaker (whole)', '2.000', '0.000'],
+      ])
+      // Received at the ordered price: Dr food stock, Cr goods received not invoiced.
+      expect(order.receipts.map((r) => [r.number, r.value, r.bill])).toEqual([
+        ['GRN-VI-0001', '110000.00', null],
+      ])
+      expect(order.receipts[0]?.journalNumber).toBeTruthy()
+    })
     test('7 · minibar ₦7,500.00 all-in on Folio A, posted by Blessing from 502', async ({
       browser,
     }) => {

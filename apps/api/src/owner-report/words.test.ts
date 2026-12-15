@@ -44,6 +44,39 @@ describe('exception words', () => {
     expect(words('stock_variance', cancelled).title).toBe('Kitchen store count · cancelled')
   })
 
+  it('reads a delivery over its order and a bill above what was received (brick 10)', () => {
+    const over = row('goods.received', {
+      exception: 'received_over_order',
+      orderNumber: 'PO-VI-0001',
+      receivedByName: 'Musa Danladi',
+      overValue: '10000.00',
+      overLines: [{ item: 'Tilapia', overWords: '2 kg over order' }],
+    })
+    expect(words('received_over_order', over)).toMatchObject({
+      title: 'PO-VI-0001 · tilapia · 2 kg over order · received by Musa Danladi',
+      by: 'Musa Danladi',
+      amount: '10000.00',
+    })
+    const bill = row(
+      'bill.approved',
+      {
+        exception: 'bill_over_order',
+        supplierName: 'Bariga Fresh Fish',
+        supplierInvoiceNumber: 'BFF-2211',
+        overOrder: '12000.00',
+        enteredByName: 'Kunle Ade',
+        approverName: 'Adaeze Okafor',
+      },
+      { actorName: 'Adaeze Okafor' },
+    )
+    expect(words('bill_over_order', bill)).toMatchObject({
+      title: 'Bariga Fresh Fish · BFF-2211 · ₦12,000.00 above what was received',
+      by: 'Kunle Ade',
+      approvedBy: 'Adaeze Okafor',
+      amount: '12000.00',
+    })
+  })
+
   it('reads a POS void after send with who rang it, and no second person on one’s own (⚑ 6)', () => {
     const own = row(
       'pos_check.line_voided_after_send',

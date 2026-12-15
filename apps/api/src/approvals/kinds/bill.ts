@@ -4,7 +4,13 @@
 // Submit for approval, answered in the approver's inbox with their PIN; the yes posts the bill's
 // journal in the approver's transaction (payables/bills.ts). It waits JOURNAL_APPROVAL_DAYS like a
 // journal, not a desk's 30 minutes or the business date.
-import { type FolioApprovalSubject, type Permission, roleLabel, toAmount } from '@vento/shared'
+import {
+  aboveReceivedWords,
+  type FolioApprovalSubject,
+  type Permission,
+  roleLabel,
+  toAmount,
+} from '@vento/shared'
 import { eq } from 'drizzle-orm'
 import type { Database } from '../../db/client.ts'
 import { suppliers } from '../../db/schema/payables.ts'
@@ -19,6 +25,7 @@ import {
   requireEnter,
 } from '../../payables/bills.ts'
 import { billChanged, billNotFound } from '../../payables/errors.ts'
+import { billOverOrder } from '../../payables/receipt-bills.ts'
 import type { Access } from '../../tenancy/access.ts'
 import { journalExpiry } from './manual-journal.ts'
 
@@ -43,6 +50,9 @@ export type EvaluatedBill = {
   order: 'limit'
   excluded: string | null
   expiresAt: Date
+  // Above what its goods received note holds at the ordered price (brick 10): asked even within
+  // the enterer's own limit.
+  over: boolean
 }
 
 export async function evaluateBill(
@@ -70,6 +80,7 @@ export async function evaluateBill(
   const lines = await linesOf(db, bill.id)
   const total = toAmount(bill.total)
   const limit = approveLimitOf(access)
+  const over = await billOverOrder(db, bill)
   return {
     kind: 'bill',
     permission: BILL.permission,
@@ -92,7 +103,7 @@ export async function evaluateBill(
       what: lines[0]?.description ?? 'Supplier bill',
       detail: linesInWords(lines),
       correction: false,
-      reason: null,
+      reason: over ? aboveReceivedWords(over) : null,
       requesterName: access.userName,
       requesterRole: roleLabel(access.role).toLowerCase(),
       requesterLimit: limit,
@@ -103,5 +114,6 @@ export async function evaluateBill(
     order: 'limit',
     excluded: bill.enteredByMemberId,
     expiresAt: journalExpiry(context.now),
+    over: over !== null,
   }
 }

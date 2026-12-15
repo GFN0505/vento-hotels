@@ -8,7 +8,8 @@ export type BillsSearch = {
   overdue?: true | undefined
   q?: string | undefined
   page?: number | undefined
-  sheet?: 'new' | undefined
+  // New bill, or New bill › Against a receipt (Stage 5 brick 10).
+  sheet?: 'new' | 'receipt' | undefined
 }
 
 export type BillSearch = {
@@ -44,7 +45,7 @@ export function readBillsSearch(search: Record<string, unknown>): BillsSearch {
     overdue: search.overdue === true || search.overdue === 'true' ? true : undefined,
     q: textOf(search.q),
     page: pageOf(search.page),
-    sheet: search.sheet === 'new' ? 'new' : undefined,
+    sheet: search.sheet === 'new' || search.sheet === 'receipt' ? search.sheet : undefined,
   }
 }
 

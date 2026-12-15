@@ -16,6 +16,7 @@ import {
   payablesReasonSchema,
   payeeTypeSchema,
   paymentSourceSchema,
+  receiptBillFieldsSchema,
   receiptPhotoSchema,
   supplierFieldsSchema,
   whtCategorySchema,
@@ -50,6 +51,11 @@ export const PAYABLES_ERROR_CODES = [
   'PETTY_CASH_SHORT',
   'PETTY_CASH_SET_UP',
   'IDEMPOTENCY_CONFLICT',
+  // Stage 5 brick 10: bills against a goods received note.
+  'RECEIPT_NOT_FOUND',
+  'RECEIPT_BILLED',
+  'BILL_FROM_RECEIPT',
+  'OVER_ORDER_NEEDS_ANOTHER',
 ] as const
 export type PayablesErrorCode = (typeof PAYABLES_ERROR_CODES)[number]
 
@@ -197,6 +203,29 @@ export const billDetailSchema = billRowSchema.extend({
   journalNumber: z.string().nullable(),
   voidReason: z.string().nullable(),
   voidedByName: z.string().nullable(),
+  // The goods received note it is against (Stage 5 brick 10), with what was received at the ordered
+  // price, and how much the bill's total before VAT is above it (null when it isn't).
+  receipt: z
+    .object({
+      id: idSchema,
+      number: z.string(),
+      value: z.string(),
+      orderId: idSchema,
+      orderNumber: z.string(),
+      // Each receipt line with its received value and what this bill says for it.
+      lines: z.array(
+        z.object({
+          id: idSchema,
+          name: z.string(),
+          quantity: z.string(),
+          purchaseUnit: z.string(),
+          value: z.string(),
+          billed: z.string(),
+        }),
+      ),
+    })
+    .nullable(),
+  overOrder: z.string().nullable(),
   // The reader's own bill.approve limit (null = any; '0.00' without it).
   myLimit: z.string().nullable(),
   can: z.object({
@@ -218,6 +247,37 @@ export const updateBillSchema = billFieldsSchema.and(
 export type UpdateBillInput = z.input<typeof updateBillSchema>
 
 export const billIdSchema = z.object({ billId: idSchema })
+
+// Stage 5 brick 10: Bills › New bill › Against a receipt.
+export const createReceiptBillSchema = receiptBillFieldsSchema.and(
+  z.object({ goodsReceiptId: idSchema, idempotencyKey: z.uuidv7() }),
+)
+export type CreateReceiptBillInput = z.input<typeof createReceiptBillSchema>
+export const updateReceiptBillSchema = receiptBillFieldsSchema.and(
+  z.object({ billId: idSchema, version: z.number().int().min(1) }),
+)
+export type UpdateReceiptBillInput = z.input<typeof updateReceiptBillSchema>
+
+// The hotel's goods received notes not yet billed, with their lines at the ordered price.
+export const unbilledReceiptSchema = z.object({
+  id: idSchema,
+  number: z.string(),
+  orderNumber: z.string(),
+  supplierId: idSchema,
+  supplierName: z.string(),
+  businessDate: calendarDateSchema,
+  value: z.string(),
+  lines: z.array(
+    z.object({
+      id: idSchema,
+      name: z.string(),
+      quantity: z.string(),
+      purchaseUnit: z.string(),
+      value: z.string(),
+    }),
+  ),
+})
+export type UnbilledReceipt = z.infer<typeof unbilledReceiptSchema>
 
 export const submitBillSchema = z.object({
   billId: idSchema,
@@ -407,6 +467,11 @@ export const payablesContract = {
       .output(z.object({ approvers: z.array(approverSchema), withoutPin: z.array(z.string()) })),
     create: oc.input(createBillSchema).output(billDetailSchema),
     update: oc.input(updateBillSchema).output(billDetailSchema),
+    receipts: oc
+      .input(z.object({ propertyId: idSchema }))
+      .output(z.object({ items: z.array(unbilledReceiptSchema) })),
+    createFromReceipt: oc.input(createReceiptBillSchema).output(billDetailSchema),
+    updateFromReceipt: oc.input(updateReceiptBillSchema).output(billDetailSchema),
     discard: oc.input(billIdSchema).output(z.object({ ok: z.literal(true) })),
     approve: oc
       .input(z.object({ billId: idSchema, version: z.number().int().min(1) }))

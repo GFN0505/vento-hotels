@@ -8,6 +8,7 @@ import { type BillList, type BillRow, billDueWords } from '@vento/shared'
 import {
   CalendarClock,
   ChevronRight,
+  PackageCheck,
   Plus,
   ReceiptText,
   SearchX,
@@ -41,6 +42,9 @@ import type { BillsSearch, BillsView, OnSearch } from './search'
 import { SearchBox } from './search-box'
 
 const BillSheet = lazy(() => import('./bill-sheet').then((m) => ({ default: m.BillSheet })))
+const ReceiptBillSheet = lazy(() =>
+  import('./receipt-bill-sheet').then((m) => ({ default: m.ReceiptBillSheet })),
+)
 
 const PAGE_SIZE = 50
 const VIEWS: readonly { value: BillsView; label: string }[] = [
@@ -110,21 +114,35 @@ export function BillsPage({ search, onSearch }: Props) {
         description="Supplier bills, approved within each person's limit, and what's been paid."
         actions={
           canEnter ? (
-            <Button
-              variant="primary"
-              size="lg"
-              className="max-lg:h-11"
-              disabled={!online}
-              title={online ? undefined : 'Changes need a connection.'}
-              aria-keyshortcuts="N"
-              onClick={openNew}
-            >
-              <Plus className="size-4" aria-hidden="true" />
-              New bill
-              <kbd className="ml-1 hidden rounded-[4px] bg-white/20 px-1.5 text-xs lg:inline">
-                N
-              </kbd>
-            </Button>
+            <>
+              <Button
+                size="lg"
+                className="max-lg:h-11"
+                disabled={!online}
+                title={
+                  online ? 'Bill goods received on a purchase order' : 'Changes need a connection.'
+                }
+                onClick={() => onSearch({ sheet: 'receipt' }, { push: true })}
+              >
+                <PackageCheck className="size-4" aria-hidden="true" />
+                Against a receipt
+              </Button>
+              <Button
+                variant="primary"
+                size="lg"
+                className="max-lg:h-11"
+                disabled={!online}
+                title={online ? undefined : 'Changes need a connection.'}
+                aria-keyshortcuts="N"
+                onClick={openNew}
+              >
+                <Plus className="size-4" aria-hidden="true" />
+                New bill
+                <kbd className="ml-1 hidden rounded-[4px] bg-white/20 px-1.5 text-xs lg:inline">
+                  N
+                </kbd>
+              </Button>
+            </>
           ) : undefined
         }
       />
@@ -227,9 +245,13 @@ export function BillsPage({ search, onSearch }: Props) {
           onPage={(next) => onSearch({ page: next }, { push: true })}
         />
       ) : null}
-      {search.sheet === 'new' && canEnter ? (
+      {search.sheet && canEnter ? (
         <Suspense fallback={null}>
-          <BillSheet onClose={() => onSearch({ sheet: undefined })} />
+          {search.sheet === 'receipt' ? (
+            <ReceiptBillSheet onClose={() => onSearch({ sheet: undefined })} />
+          ) : (
+            <BillSheet onClose={() => onSearch({ sheet: undefined })} />
+          )}
         </Suspense>
       ) : null}
     </div>

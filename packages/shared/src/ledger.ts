@@ -122,6 +122,8 @@ export const HOTEL_CHART: readonly ChartAccount[] = [
   a('1590', 'Accumulated depreciation', 'asset'),
   a('2010', 'Trade payables', 'liability'),
   a('2020', 'Accrued expenses', 'liability'),
+  // Stage 5 brick 10: deliveries received against a purchase order whose supplier bill isn't in.
+  a('2030', 'Goods received not invoiced', 'liability'),
   a('2110', 'WHT payable', 'liability'),
   a('2120', 'PAYE payable', 'liability'),
   a('2130', 'Pension payable', 'liability'),
@@ -196,6 +198,8 @@ export const MAPPING_KINDS = [
   // Stage 5 brick 9: each stock category's stock account and cost account.
   'stock',
   'stock_cost',
+  // Stage 5 brick 10: goods received not invoiced, cleared by the bill against the receipt.
+  'grni',
 ] as const
 export type MappingKind = (typeof MAPPING_KINDS)[number]
 export const mappingKindSchema = z.enum(MAPPING_KINDS)
@@ -216,6 +220,7 @@ export const MAPPING_KIND_LABELS: Record<MappingKind, string> = {
   card_fees: 'Card fees',
   stock: 'Stock',
   stock_cost: 'Stock cost',
+  grni: 'Goods received not invoiced',
 }
 // What type a mapped account must be (a tax to a liability, a payment to an asset).
 export const MAPPING_ACCOUNT_TYPE: Record<MappingKind, AccountType> = {
@@ -235,6 +240,7 @@ export const MAPPING_ACCOUNT_TYPE: Record<MappingKind, AccountType> = {
   card_fees: 'expense',
   stock: 'asset',
   stock_cost: 'expense',
+  grni: 'liability',
 }
 
 // The payment methods mapped per hotel: what the desk and Paystack take.
@@ -290,6 +296,8 @@ export const DEFAULT_CONTROL_ACCOUNTS = {
   opening_equity: '3030',
   // Stage 5 brick 7: card fees post to Bank charges unless the company maps them elsewhere.
   card_fees: '6130',
+  // Stage 5 brick 10.
+  grni: '2030',
 } as const
 // The payables controls (Stage 5 brick 6), mapped once like WHT receivable.
 export const PAYABLES_CONTROLS = [
@@ -298,6 +306,8 @@ export const PAYABLES_CONTROLS = [
   'wht_payable',
   'cash_over_short',
   'opening_equity',
+  // Stage 5 brick 10: goods received not invoiced.
+  'grni',
 ] as const
 export type PayablesControl = (typeof PAYABLES_CONTROLS)[number]
 
@@ -325,6 +335,9 @@ export const JOURNAL_SOURCES = [
   // An opening city ledger invoice added after the company's ledger opening balances (Dr city
   // ledger, Cr opening balance equity): the trial balance didn't count it.
   'opening_invoice',
+  // Stage 5 brick 10: a goods received note (Dr the category's stock account, Cr goods received not
+  // invoiced), with any revaluation of stock already issued below zero.
+  'goods_receipt',
 ] as const
 export type JournalSource = (typeof JOURNAL_SOURCES)[number]
 export const journalSourceSchema = z.enum(JOURNAL_SOURCES)
@@ -341,6 +354,7 @@ export const JOURNAL_SOURCE_LABELS: Record<JournalSource, string> = {
   tax_remittance: 'Tax payment',
   stock_count: 'Stock count',
   opening_invoice: 'Opening invoice',
+  goods_receipt: 'Goods received',
 }
 
 // Rejected sends a journal back to draft (with the approver's comment); discarded is a draft's end.

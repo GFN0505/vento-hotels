@@ -62,6 +62,7 @@ import { seedOtaBookings } from './ota-bookings.ts'
 import { seedPaystack } from './paystack.ts'
 import { seedPos } from './pos.ts'
 import { seedPowerLog } from './power-log.ts'
+import { seedPurchaseOrders, writeReceiptPhotos } from './purchase-orders.ts'
 import { seedRates } from './rates.ts'
 import { accessFor, seedReservations } from './reservations.ts'
 import { seedRoomChecks } from './room-checks.ts'
@@ -889,6 +890,15 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       hotels: { abuja: hotelIds.abuja, ph: hotelIds.ph },
       owner: await groupAccess('adaeze'),
     })
+    // Purchase orders: PO-VI-0001 to Bariga Fresh Fish, approved by Tunde, sent and part received
+    // with GRN-VI-0001; the tilapia still to come (stage-5-purchase-orders.md).
+    const onOrders = await seedPurchaseOrders(tx, {
+      vi: hotelIds.vi,
+      musa: { ...(await accessFor(tx, booking, who('musa'))), propertyIds: [hotelIds.vi] },
+      musaPin: pinOf('musa'),
+      tunde: await accessFor(tx, booking, who('tunde')),
+      tundePin: pinOf('tunde'),
+    })
 
     return {
       status: 'seeded' as const,
@@ -936,15 +946,18 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onBank,
         ...onTax,
         ...onStores,
+        ...onOrders.lines,
       ],
       businessDate,
       files,
+      receiptPhotos: onOrders.photos,
       siteFiles: onSite.files,
       menuFiles,
     }
   })
   // After the group is saved: storage is outside the database, so it's never written mid-transaction.
   await writeIdPhotos(options.privateStorage, result.files)
+  await writeReceiptPhotos(options.privateStorage, result.receiptPhotos)
   await writeSitePhotos(options.storage, result.siteFiles)
   await writeMenuPhotos(options.storage, result.menuFiles)
   if (options.storage) {

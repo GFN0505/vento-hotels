@@ -30,7 +30,8 @@ All walkthroughs describe the same day, 25 Nov 2026, at Kora Victoria Island, so
 | [Supplier bills and petty cash](supplier-bills.md) | Finance, GM | Stage 5 | Stage 5 (purchase orders in brick 10) |
 | [Bank reconciliation](bank-reconciliation.md) | Finance, owner | Stage 5 | Stage 5 (payroll payments in brick 13) |
 | [Tax returns (Stage 5 close)](tax-returns.md) | Finance, owner | Stage 5 | Stage 5 (PAYE and payroll remittances in brick 13) |
-| [Stock count (Stage 5 brick 9)](stock-count.md) | Storekeeper, GM, finance | Stage 5 | Stage 5 (receiving brick 10; requisitions and transfers brick 11) |
+| [Stock count (Stage 5 brick 9)](stock-count.md) | Storekeeper, GM, finance | Stage 5 | Stage 5 (requisitions and transfers brick 11) |
+| [Receiving at the gate (Stage 5 brick 10)](receiving.md) | Storekeeper, GM, finance | Stage 5 | Stage 5 (requisitions and issues brick 11) |
 
 A journey's e2e test grows with the stages: steps that need a later stage are skipped (`test.fixme`) until that stage lands.
 

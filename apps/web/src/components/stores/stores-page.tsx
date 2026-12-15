@@ -10,7 +10,7 @@ import {
   type StoreSummary,
   type StoresLedgerLine,
 } from '@vento/shared'
-import { ChevronRight, Package, Plus, Scale, WifiOff } from 'lucide-react'
+import { ChevronRight, Package, Plus, Scale, Truck, WifiOff } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
 import { PickHotel } from '@/components/shell/pick-hotel'
@@ -34,6 +34,12 @@ const NewStoreDialog = lazy(() =>
 const LimitDialog = lazy(() => import('./store-dialogs').then((m) => ({ default: m.LimitDialog })))
 
 const READERS = ['stock.setup', 'stock.count', 'stock.approve_count', 'ledger.view'] as const
+const ORDER_READERS = [
+  'purchase_order.raise',
+  'purchase_order.approve',
+  'stock.receive',
+  'ledger.view',
+] as const
 
 export function StoresPage() {
   useScopedTitle('Stores')
@@ -74,6 +80,16 @@ export function StoresPage() {
         description={data ? data.hotelName : undefined}
         actions={
           <>
+            {ORDER_READERS.some((p) => me.can(p)) ? (
+              <Button
+                size="lg"
+                className="max-lg:h-11"
+                onClick={() => void navigate({ to: '/stores/orders' })}
+              >
+                <Truck className="size-4" aria-hidden="true" />
+                Purchase orders
+              </Button>
+            ) : null}
             <Button
               size="lg"
               className="max-lg:h-11"

@@ -169,6 +169,10 @@ export const folioSubjectSchema = z.object({
     // "Stock count", `folioLabel` "Counted 12 Dec 2026", `what` "₦62,000.00 short", `detail` the
     // lines that differ in words, `amount` the size of the difference.
     'stock_count',
+    // Stage 5 brick 10: `hotelName` is the order's hotel, `guestName` the supplier,
+    // `reservationNumber` the order's number, `folioLabel` "Kitchen store · expected 18 Dec 2026",
+    // `what` the first line, `detail` the lines in words, `amount` the order's total.
+    'purchase_order',
   ]),
   hotelName: z.string(),
   guestName: z.string(),
@@ -383,6 +387,7 @@ export const approvalActionSchema = z.discriminatedUnion('kind', [
   }),
   z.object({ kind: z.literal('bill'), bill: z.object({ billId: idSchema }) }),
   z.object({ kind: z.literal('stock_count'), count: z.object({ countId: idSchema }) }),
+  z.object({ kind: z.literal('purchase_order'), order: z.object({ orderId: idSchema }) }),
 ])
 export type ApprovalActionInput = z.input<typeof approvalActionSchema>
 

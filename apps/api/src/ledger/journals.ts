@@ -311,8 +311,9 @@ export async function requireJournalDate(
 }
 
 // The payables control accounts (Stage 5 brick 6): never in a manual journal, so AP in the ledger
-// can't drift from What we owe. Looked up from the mapping at draft, edit and post.
-const CONTROLLED = ['accounts_payable', 'input_vat', 'wht_payable'] as const
+// can't drift from What we owe. Looked up from the mapping at draft, edit and post. Goods received
+// not invoiced (brick 10) too: only receipts and the bills against them move it.
+const CONTROLLED = ['accounts_payable', 'input_vat', 'wht_payable', 'grni'] as const
 
 export async function refuseControlled(
   db: Pick<Database, 'select'>,

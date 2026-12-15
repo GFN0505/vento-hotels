@@ -54,6 +54,10 @@ export const EXCEPTION_TYPES = [
   'bank_debit_unexplained',
   // Stage 5 brick 9 (DOMAIN): a posted stock count short by more than the hotel's limit.
   'stock_variance',
+  // Stage 5 brick 10: a delivery received above what was still to come on its order, and a bill for
+  // ordered goods above what was received at the ordered price.
+  'received_over_order',
+  'bill_over_order',
 ] as const
 export type ExceptionType = (typeof EXCEPTION_TYPES)[number]
 
@@ -109,6 +113,8 @@ export const EXCEPTION_LABELS: Record<ExceptionType, { one: string; many: string
   petty_cash_variance: { one: 'Petty cash difference', many: 'Petty cash differences' },
   bank_debit_unexplained: { one: 'Money out not explained', many: 'Money out not explained' },
   stock_variance: { one: 'Stock variance', many: 'Stock variances' },
+  received_over_order: { one: 'Received over order', many: 'Received over order' },
+  bill_over_order: { one: 'Bill above what was received', many: 'Bills above what was received' },
 }
 
 export const exceptionLabel = (type: ExceptionType, count: number) =>

@@ -32,11 +32,20 @@ export type CreditNoteClaims = {
   expiresAt: number
 }
 
-type Purpose = 'invoice' | 'statement' | 'credit_note'
+// Stage 5 brick 10: a purchase order's print (built from the order as it is: its lines are fixed
+// once approved).
+export type PurchaseOrderClaims = {
+  organizationId: string
+  orderId: string
+  expiresAt: number
+}
+
+type Purpose = 'invoice' | 'statement' | 'credit_note' | 'purchase_order'
 const PATHS: Record<Purpose, string> = {
   invoice: '/api/files/invoice',
   statement: '/api/files/statement',
   credit_note: '/api/files/credit-note',
+  purchase_order: '/api/files/purchase-order',
 }
 
 const sign = (purpose: Purpose, secret: string, body: string) =>
@@ -94,3 +103,12 @@ export const creditNoteLinkFor = (
 
 export const readCreditNoteToken = (secret: string, token: string, now = Date.now()) =>
   read<CreditNoteClaims>('credit_note', secret, token, now)
+
+export const purchaseOrderLinkFor = (
+  secret: string,
+  claims: Omit<PurchaseOrderClaims, 'expiresAt'>,
+  now = Date.now(),
+): string => link('purchase_order', secret, claims, now)
+
+export const readPurchaseOrderToken = (secret: string, token: string, now = Date.now()) =>
+  read<PurchaseOrderClaims>('purchase_order', secret, token, now)

@@ -104,6 +104,11 @@ import { Route as AppRatesPlansPlanIdRouteImport } from './routes/_app/rates/pla
 import { Route as AppRatesPlansNewRouteImport } from './routes/_app/rates/plans/new'
 import { Route as AppStoresStoreIdIndexRouteImport } from './routes/_app/stores/$storeId/index'
 import { Route as AppStoresStoreIdCountRouteImport } from './routes/_app/stores/$storeId/count'
+import { Route as AppStoresOrdersIndexRouteImport } from './routes/_app/stores/orders/index'
+import { Route as AppStoresOrdersNewRouteImport } from './routes/_app/stores/orders/new'
+import { Route as AppStoresOrdersOrderIdIndexRouteImport } from './routes/_app/stores/orders/$orderId/index'
+import { Route as AppStoresOrdersOrderIdEditRouteImport } from './routes/_app/stores/orders/$orderId/edit'
+import { Route as AppStoresOrdersOrderIdReceiveRouteImport } from './routes/_app/stores/orders/$orderId/receive'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -581,6 +586,34 @@ const AppStoresStoreIdCountRoute = AppStoresStoreIdCountRouteImport.update({
   path: '/$storeId/count',
   getParentRoute: () => AppStoresRoute,
 } as any)
+const AppStoresOrdersIndexRoute = AppStoresOrdersIndexRouteImport.update({
+  id: '/orders/',
+  path: '/orders/',
+  getParentRoute: () => AppStoresRoute,
+} as any)
+const AppStoresOrdersNewRoute = AppStoresOrdersNewRouteImport.update({
+  id: '/orders/new',
+  path: '/orders/new',
+  getParentRoute: () => AppStoresRoute,
+} as any)
+const AppStoresOrdersOrderIdIndexRoute =
+  AppStoresOrdersOrderIdIndexRouteImport.update({
+    id: '/orders/$orderId/',
+    path: '/orders/$orderId/',
+    getParentRoute: () => AppStoresRoute,
+  } as any)
+const AppStoresOrdersOrderIdEditRoute =
+  AppStoresOrdersOrderIdEditRouteImport.update({
+    id: '/orders/$orderId/edit',
+    path: '/orders/$orderId/edit',
+    getParentRoute: () => AppStoresRoute,
+  } as any)
+const AppStoresOrdersOrderIdReceiveRoute =
+  AppStoresOrdersOrderIdReceiveRouteImport.update({
+    id: '/orders/$orderId/receive',
+    path: '/orders/$orderId/receive',
+    getParentRoute: () => AppStoresRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -670,6 +703,7 @@ export interface FileRoutesByFullPath {
   '/rates/plans/$planId': typeof AppRatesPlansPlanIdRoute
   '/rates/plans/new': typeof AppRatesPlansNewRoute
   '/stores/$storeId/count': typeof AppStoresStoreIdCountRoute
+  '/stores/orders/new': typeof AppStoresOrdersNewRoute
   '/finance/bank/': typeof AppFinanceBankIndexRoute
   '/finance/bills/': typeof AppFinanceBillsIndexRoute
   '/finance/tax/': typeof AppFinanceTaxIndexRoute
@@ -677,6 +711,10 @@ export interface FileRoutesByFullPath {
   '/guests/messages/': typeof AppGuestsMessagesIndexRoute
   '/rates/plans/': typeof AppRatesPlansIndexRoute
   '/stores/$storeId/': typeof AppStoresStoreIdIndexRoute
+  '/stores/orders/': typeof AppStoresOrdersIndexRoute
+  '/stores/orders/$orderId/edit': typeof AppStoresOrdersOrderIdEditRoute
+  '/stores/orders/$orderId/receive': typeof AppStoresOrdersOrderIdReceiveRoute
+  '/stores/orders/$orderId/': typeof AppStoresOrdersOrderIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/forgot-password': typeof ForgotPasswordRoute
@@ -755,6 +793,7 @@ export interface FileRoutesByTo {
   '/rates/plans/$planId': typeof AppRatesPlansPlanIdRoute
   '/rates/plans/new': typeof AppRatesPlansNewRoute
   '/stores/$storeId/count': typeof AppStoresStoreIdCountRoute
+  '/stores/orders/new': typeof AppStoresOrdersNewRoute
   '/finance/bank': typeof AppFinanceBankIndexRoute
   '/finance/bills': typeof AppFinanceBillsIndexRoute
   '/finance/tax': typeof AppFinanceTaxIndexRoute
@@ -762,6 +801,10 @@ export interface FileRoutesByTo {
   '/guests/messages': typeof AppGuestsMessagesIndexRoute
   '/rates/plans': typeof AppRatesPlansIndexRoute
   '/stores/$storeId': typeof AppStoresStoreIdIndexRoute
+  '/stores/orders': typeof AppStoresOrdersIndexRoute
+  '/stores/orders/$orderId/edit': typeof AppStoresOrdersOrderIdEditRoute
+  '/stores/orders/$orderId/receive': typeof AppStoresOrdersOrderIdReceiveRoute
+  '/stores/orders/$orderId': typeof AppStoresOrdersOrderIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -853,6 +896,7 @@ export interface FileRoutesById {
   '/_app/rates/plans/$planId': typeof AppRatesPlansPlanIdRoute
   '/_app/rates/plans/new': typeof AppRatesPlansNewRoute
   '/_app/stores/$storeId/count': typeof AppStoresStoreIdCountRoute
+  '/_app/stores/orders/new': typeof AppStoresOrdersNewRoute
   '/_app/finance/bank/': typeof AppFinanceBankIndexRoute
   '/_app/finance/bills/': typeof AppFinanceBillsIndexRoute
   '/_app/finance/tax/': typeof AppFinanceTaxIndexRoute
@@ -860,6 +904,10 @@ export interface FileRoutesById {
   '/_app/guests/messages/': typeof AppGuestsMessagesIndexRoute
   '/_app/rates/plans/': typeof AppRatesPlansIndexRoute
   '/_app/stores/$storeId/': typeof AppStoresStoreIdIndexRoute
+  '/_app/stores/orders/': typeof AppStoresOrdersIndexRoute
+  '/_app/stores/orders/$orderId/edit': typeof AppStoresOrdersOrderIdEditRoute
+  '/_app/stores/orders/$orderId/receive': typeof AppStoresOrdersOrderIdReceiveRoute
+  '/_app/stores/orders/$orderId/': typeof AppStoresOrdersOrderIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -951,6 +999,7 @@ export interface FileRouteTypes {
     | '/rates/plans/$planId'
     | '/rates/plans/new'
     | '/stores/$storeId/count'
+    | '/stores/orders/new'
     | '/finance/bank/'
     | '/finance/bills/'
     | '/finance/tax/'
@@ -958,6 +1007,10 @@ export interface FileRouteTypes {
     | '/guests/messages/'
     | '/rates/plans/'
     | '/stores/$storeId/'
+    | '/stores/orders/'
+    | '/stores/orders/$orderId/edit'
+    | '/stores/orders/$orderId/receive'
+    | '/stores/orders/$orderId/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/forgot-password'
@@ -1036,6 +1089,7 @@ export interface FileRouteTypes {
     | '/rates/plans/$planId'
     | '/rates/plans/new'
     | '/stores/$storeId/count'
+    | '/stores/orders/new'
     | '/finance/bank'
     | '/finance/bills'
     | '/finance/tax'
@@ -1043,6 +1097,10 @@ export interface FileRouteTypes {
     | '/guests/messages'
     | '/rates/plans'
     | '/stores/$storeId'
+    | '/stores/orders'
+    | '/stores/orders/$orderId/edit'
+    | '/stores/orders/$orderId/receive'
+    | '/stores/orders/$orderId'
   id:
     | '__root__'
     | '/_app'
@@ -1133,6 +1191,7 @@ export interface FileRouteTypes {
     | '/_app/rates/plans/$planId'
     | '/_app/rates/plans/new'
     | '/_app/stores/$storeId/count'
+    | '/_app/stores/orders/new'
     | '/_app/finance/bank/'
     | '/_app/finance/bills/'
     | '/_app/finance/tax/'
@@ -1140,6 +1199,10 @@ export interface FileRouteTypes {
     | '/_app/guests/messages/'
     | '/_app/rates/plans/'
     | '/_app/stores/$storeId/'
+    | '/_app/stores/orders/'
+    | '/_app/stores/orders/$orderId/edit'
+    | '/_app/stores/orders/$orderId/receive'
+    | '/_app/stores/orders/$orderId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1821,6 +1884,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppStoresStoreIdCountRouteImport
       parentRoute: typeof AppStoresRoute
     }
+    '/_app/stores/orders/': {
+      id: '/_app/stores/orders/'
+      path: '/orders'
+      fullPath: '/stores/orders/'
+      preLoaderRoute: typeof AppStoresOrdersIndexRouteImport
+      parentRoute: typeof AppStoresRoute
+    }
+    '/_app/stores/orders/new': {
+      id: '/_app/stores/orders/new'
+      path: '/orders/new'
+      fullPath: '/stores/orders/new'
+      preLoaderRoute: typeof AppStoresOrdersNewRouteImport
+      parentRoute: typeof AppStoresRoute
+    }
+    '/_app/stores/orders/$orderId/': {
+      id: '/_app/stores/orders/$orderId/'
+      path: '/orders/$orderId'
+      fullPath: '/stores/orders/$orderId/'
+      preLoaderRoute: typeof AppStoresOrdersOrderIdIndexRouteImport
+      parentRoute: typeof AppStoresRoute
+    }
+    '/_app/stores/orders/$orderId/edit': {
+      id: '/_app/stores/orders/$orderId/edit'
+      path: '/orders/$orderId/edit'
+      fullPath: '/stores/orders/$orderId/edit'
+      preLoaderRoute: typeof AppStoresOrdersOrderIdEditRouteImport
+      parentRoute: typeof AppStoresRoute
+    }
+    '/_app/stores/orders/$orderId/receive': {
+      id: '/_app/stores/orders/$orderId/receive'
+      path: '/orders/$orderId/receive'
+      fullPath: '/stores/orders/$orderId/receive'
+      preLoaderRoute: typeof AppStoresOrdersOrderIdReceiveRouteImport
+      parentRoute: typeof AppStoresRoute
+    }
   }
 }
 
@@ -2028,14 +2126,24 @@ interface AppStoresRouteChildren {
   AppStoresItemsRoute: typeof AppStoresItemsRoute
   AppStoresIndexRoute: typeof AppStoresIndexRoute
   AppStoresStoreIdCountRoute: typeof AppStoresStoreIdCountRoute
+  AppStoresOrdersNewRoute: typeof AppStoresOrdersNewRoute
   AppStoresStoreIdIndexRoute: typeof AppStoresStoreIdIndexRoute
+  AppStoresOrdersIndexRoute: typeof AppStoresOrdersIndexRoute
+  AppStoresOrdersOrderIdEditRoute: typeof AppStoresOrdersOrderIdEditRoute
+  AppStoresOrdersOrderIdReceiveRoute: typeof AppStoresOrdersOrderIdReceiveRoute
+  AppStoresOrdersOrderIdIndexRoute: typeof AppStoresOrdersOrderIdIndexRoute
 }
 
 const AppStoresRouteChildren: AppStoresRouteChildren = {
   AppStoresItemsRoute: AppStoresItemsRoute,
   AppStoresIndexRoute: AppStoresIndexRoute,
   AppStoresStoreIdCountRoute: AppStoresStoreIdCountRoute,
+  AppStoresOrdersNewRoute: AppStoresOrdersNewRoute,
   AppStoresStoreIdIndexRoute: AppStoresStoreIdIndexRoute,
+  AppStoresOrdersIndexRoute: AppStoresOrdersIndexRoute,
+  AppStoresOrdersOrderIdEditRoute: AppStoresOrdersOrderIdEditRoute,
+  AppStoresOrdersOrderIdReceiveRoute: AppStoresOrdersOrderIdReceiveRoute,
+  AppStoresOrdersOrderIdIndexRoute: AppStoresOrdersOrderIdIndexRoute,
 }
 
 const AppStoresRouteWithChildren = AppStoresRoute._addFileChildren(

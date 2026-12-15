@@ -251,6 +251,28 @@ export function billTotals(lines: readonly { amount: string }[], inputVat?: stri
   }
 }
 
+// A bill against a goods received note (Stage 5 brick 10): one line per receipt line, filled with
+// its received value and changed to what the supplier's invoice says.
+export const receiptBillFieldsSchema = z
+  .object({
+    supplierInvoiceNumber: z
+      .string()
+      .trim()
+      .min(1, "Enter the supplier's invoice number")
+      .max(INVOICE_NUMBER_MAX, 'Use 40 characters or fewer'),
+    billDate: calendarDateSchema,
+    dueDate: calendarDateSchema.optional(),
+    lines: z
+      .array(z.object({ receiptLineId: idSchema, amount: notNegativeAmount }))
+      .min(1, 'Add at least one line'),
+    inputVat: notNegativeAmount.optional(),
+  })
+  .refine((v) => !v.dueDate || v.dueDate >= v.billDate, {
+    path: ['dueDate'],
+    message: 'The due date is on or after the bill date',
+  })
+export type ReceiptBillFieldsInput = z.input<typeof receiptBillFieldsSchema>
+
 export const PAYMENT_SOURCES = ['bank', 'petty_cash'] as const
 export type PaymentSource = (typeof PAYMENT_SOURCES)[number]
 export const paymentSourceSchema = z.enum(PAYMENT_SOURCES)
