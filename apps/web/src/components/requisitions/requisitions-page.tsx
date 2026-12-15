@@ -170,7 +170,7 @@ export function RequisitionsPage({ search, onSearch }: Props) {
                 ) : undefined
               }
             >
-              No requisitions yet. A department raises one when it needs stock.
+              No requisitions yet. A department asks its store here.
             </EmptyState>
           )
         ) : (

@@ -77,7 +77,7 @@ export function ReceiveTransferPage({ transferId }: { transferId: string }) {
         found[line.id] = 'Up to what was sent. Count the store if more came.'
       }
     }
-    if (short && typed.reason.trim().length < 3) found.reason = 'Say what happened to the rest'
+    if (short && typed.reason.trim().length < 3) found.reason = 'Give a reason for the difference'
     setProblems(found)
     if (Object.keys(found).length > 0) return setProblem('Check the boxes marked in red.')
     setProblem(undefined)
@@ -127,7 +127,7 @@ export function ReceiveTransferPage({ transferId }: { transferId: string }) {
       {short ? (
         <Card className="p-5">
           <Field
-            label="What happened to the rest?"
+            label="Reason for the difference"
             value={typed.reason}
             maxLength={200}
             autoComplete="off"

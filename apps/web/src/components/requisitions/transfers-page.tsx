@@ -146,7 +146,7 @@ export function TransfersPage({ search, onSearch }: Props) {
                 ) : undefined
               }
             >
-              No transfers yet. Send stock to another store when one runs short.
+              Nothing sent between stores yet.
             </EmptyState>
           )
         ) : (
