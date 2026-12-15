@@ -44,6 +44,7 @@ import {
   requireCount,
   requireStoresRead,
   type StoreRow,
+  seesQuantities,
   type Tx,
 } from './context.ts'
 import {
@@ -591,6 +592,10 @@ export async function countView(db: Db, access: Access, countId: string): Promis
   const found = await findCount(db, access, countId)
   const store = await loadStore(db, access, found.count.storeId)
   const count = found.count
+  // The count is blind: someone who only counts reads their own results, never another's expected.
+  if (!seesQuantities(access) && count.submittedByMemberId !== access.memberId) {
+    throw countNotFound()
+  }
   const [journal] = count.journalId
     ? await db
         .select({ number: ledgerJournals.number })

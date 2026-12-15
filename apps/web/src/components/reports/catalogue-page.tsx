@@ -21,6 +21,7 @@ import {
   Coins,
   Landmark,
   type LucideIcon,
+  Package,
   Percent,
   PiggyBank,
   PlaneLanding,
@@ -57,6 +58,7 @@ export const REPORT_ICONS: Record<ReportKey, LucideIcon> = {
   payables: Truck,
   bank_reconciliation: Landmark,
   tax_return: Receipt,
+  stock_variance: Package,
 }
 
 const GROUP_TONES: Record<ReportGroup, string> = {

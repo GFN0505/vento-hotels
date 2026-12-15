@@ -2298,5 +2298,31 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByText('Output VAT').first().waitFor()
       await expectAccessible(page)
     })
+    test('Stores, a store, the count sheet and a count waiting for approval have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(`a11y-stores-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
+      await signIn(page, `musa@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/stores')
+      await page.getByRole('link', { name: /Kitchen store/ }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('link', { name: /Kitchen store/ }).click()
+      await page.getByText('Tilapia (whole)').first().waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: 'Count' }).click()
+      await page.getByLabel(/^Beef/).waitFor()
+      await expectAccessible(page)
+      await page.goto('/stores')
+      await page.getByRole('link', { name: /Bar store/ }).click()
+      await page
+        .getByRole('link', { name: /counted by Musa Danladi/ })
+        .first()
+        .click()
+      await page.getByText('Not counted').waitFor()
+      await expectAccessible(page)
+    })
   })
 }

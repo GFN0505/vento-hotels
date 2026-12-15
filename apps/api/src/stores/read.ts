@@ -177,7 +177,12 @@ export async function storeDetail(db: Db, access: Access, storeId: string): Prom
     })
     .from(stockCounts)
     .where(
-      and(eq(stockCounts.organizationId, access.organizationId), eq(stockCounts.storeId, store.id)),
+      and(
+        eq(stockCounts.organizationId, access.organizationId),
+        eq(stockCounts.storeId, store.id),
+        // Someone who only counts sees their own counts: another's shows what was expected.
+        shows ? undefined : eq(stockCounts.submittedByMemberId, access.memberId),
+      ),
     )
     .orderBy(desc(stockCounts.createdAt))
     .limit(20)
