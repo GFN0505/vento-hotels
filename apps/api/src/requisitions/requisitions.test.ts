@@ -23,7 +23,7 @@ import { ledgerAccounts, ledgerJournalLines, ledgerJournals } from '../db/schema
 import { stockIssues } from '../db/schema/requisitions.ts'
 import { stockMovements } from '../db/schema/stores.ts'
 import { switchFeature } from '../features/switches.ts'
-import { PINS } from '../ledger/testing.ts'
+import { DAY, PINS } from '../ledger/testing.ts'
 import { type Coded, type KoraPayables, koraPayables } from '../payables/testing.ts'
 import { limitTo, type Person, person } from '../tenancy/testing.ts'
 import { createTestApp, PASSWORD } from '../test/harness.ts'
@@ -270,6 +270,13 @@ describe.skipIf(!url)('requisitions and transfers', { timeout: 240_000 }, () => 
     it('is numbered on submit and approved by another with their PIN, never the raiser', async () => {
       const sent = await submit(k.gm, rq)
       expect(sent.data).toMatchObject({ status: 'submitted', number: 'RQ-VIC-0001' })
+      const [submitted] = await auditFor(t, k.orgId, 'requisition.submitted', rq.id)
+      expect(submitted).toMatchObject({
+        actorMemberId: k.gm.memberId,
+        actorName: 'Tunde Bello',
+        businessDate: DAY,
+        propertyId: k.vi.id,
+      })
       expect((await submit(k.gm, rq)).data.status).toBe('submitted')
       const own = await approve(k.gm, sent.data, PINS.tunde)
       expect(own.data.data?.code).toBe('APPROVER_IS_REQUESTER')
@@ -278,7 +285,11 @@ describe.skipIf(!url)('requisitions and transfers', { timeout: 240_000 }, () => 
       const yes = await approve(fnb, sent.data, FEMI)
       expect(yes.data).toMatchObject({ status: 'approved', approvedByName: 'Femi Adeyemi' })
       const [event] = await auditFor(t, k.orgId, 'requisition.approved', rq.id)
-      expect(event?.approverMemberId).toBe(fnb.memberId)
+      expect(event).toMatchObject({
+        approverMemberId: fnb.memberId,
+        actorMemberId: fnb.memberId,
+        businessDate: DAY,
+      })
       rq = yes.data
     })
 
@@ -295,6 +306,12 @@ describe.skipIf(!url)('requisitions and transfers', { timeout: 240_000 }, () => 
       expect(no.data).toMatchObject({
         status: 'draft',
         declined: { byName: 'Tunde Bello', comment: 'Use the linen store' },
+      })
+      const [declined] = await auditFor(t, k.orgId, 'requisition.declined', made.data.id)
+      expect(declined).toMatchObject({
+        actorMemberId: k.gm.memberId,
+        reason: 'Use the linen store',
+        businessDate: DAY,
       })
       const gone = await t.rpc<Req>(hk.cookie, 'requisitions/cancel', {
         requisitionId: made.data.id,
@@ -477,6 +494,13 @@ describe.skipIf(!url)('requisitions and transfers', { timeout: 240_000 }, () => 
       expect(again.data.id).toBe(sent.data.id)
       tr = sent.data
       expect(tr).toMatchObject({ number: 'TR-VIC-0002', betweenHotels: true, status: 'sent' })
+      const [sentEvent] = await auditFor(t, k.orgId, 'transfer.sent', tr.id)
+      expect(sentEvent).toMatchObject({
+        actorMemberId: k.storekeeper.memberId,
+        actorName: 'Musa Ibrahim',
+        businessDate: DAY,
+        propertyId: k.vi.id,
+      })
       expect((await onHand(viMain.id, 'Malt drink (can)'))?.onHand).toBe('432.000')
       const view = await t.rpc<Tr>(k.finance.cookie, 'transfers/get', { transferId: tr.id })
       expect(view.data.sentValue).toBe('175200.00')
@@ -584,18 +608,95 @@ describe.skipIf(!url)('requisitions and transfers', { timeout: 240_000 }, () => 
     })
   })
 
+  describe('two at once', () => {
+    it('receives a transfer once when two receive it together', async () => {
+      const sent = await send(k.storekeeper, viMain, ikejaMain, { 'Malt drink (can)': '6' })
+      const both = await Promise.all([
+        receive(bola, sent.data, { 'Malt drink (can)': '6' }),
+        receive(bola, sent.data, { 'Malt drink (can)': '6' }),
+      ])
+      expect(both.map((r) => r.status).sort()).toEqual([200, 409])
+      expect(both.find((r) => r.status === 409)?.data.data?.code).toBe('TRANSFER_NOT_RECEIVABLE')
+      const ins = await t.db
+        .select({ id: stockMovements.id })
+        .from(stockMovements)
+        .where(
+          and(
+            eq(stockMovements.organizationId, k.orgId),
+            eq(stockMovements.transferId, sent.data.id),
+            eq(stockMovements.kind, 'transfer_in'),
+          ),
+        )
+      expect(ins).toHaveLength(1)
+    })
+
+    it('lets exactly one of a receive and a cancel win, leaving the stock consistent', async () => {
+      const sent = await send(k.storekeeper, viMain, ikejaMain, { 'Malt drink (can)': '4' })
+      const [got, gone] = await Promise.all([
+        receive(bola, sent.data, { 'Malt drink (can)': '4' }),
+        t.rpc<Tr>(k.storekeeper.cookie, 'transfers/cancel', {
+          transferId: sent.data.id,
+          reason: 'Sent by mistake',
+        }),
+      ])
+      expect([got.status, gone.status].sort()).toEqual([200, 409])
+      const moves = await t.db
+        .select({ kind: stockMovements.kind, reversesId: stockMovements.reversesId })
+        .from(stockMovements)
+        .where(
+          and(
+            eq(stockMovements.organizationId, k.orgId),
+            eq(stockMovements.transferId, sent.data.id),
+          ),
+        )
+      const view = await t.rpc<Tr>(k.finance.cookie, 'transfers/get', { transferId: sent.data.id })
+      if (got.status === 200) {
+        expect(view.data.status).toBe('received')
+        expect(moves.filter((m) => m.kind === 'transfer_in')).toHaveLength(1)
+        expect(moves.filter((m) => m.reversesId !== null)).toHaveLength(0)
+      } else {
+        expect(view.data.status).toBe('cancelled')
+        expect(moves.filter((m) => m.kind === 'transfer_in')).toHaveLength(0)
+        expect(moves.filter((m) => m.reversesId !== null)).toHaveLength(1)
+      }
+    })
+
+    it('lets only one of two sends take the last of the stock', async () => {
+      await item('Sugar (bag)', 'food', 'bag')
+      viMain = await add(viMain, 'Sugar (bag)', ['3', '25000'])
+      const both = await Promise.all([
+        send(k.storekeeper, viMain, kitchen, { 'Sugar (bag)': '2' }),
+        send(k.storekeeper, viMain, kitchen, { 'Sugar (bag)': '2' }),
+      ])
+      expect(both.map((r) => r.status).sort()).toEqual([200, 409])
+      expect(both.find((r) => r.status === 409)?.data.data?.code).toBe('NOT_ENOUGH_STOCK')
+      expect((await onHand(viMain.id, 'Sugar (bag)'))?.onHand).toBe('1.000')
+    })
+  })
+
   describe('who sees what', () => {
+    let ikejaGm: Person
+    beforeAll(async () => {
+      await switchFeature(t.db, k.otherOrgId, {
+        feature: 'inventory',
+        to: 'on',
+        reason: 'Brick 11 tests',
+      })
+      ikejaGm = await person(t, k.orgId, 'Ifeoma Ikeja', 'general_manager')
+      await limitTo(t, k.owner, ikejaGm, [k.ikeja.id])
+    })
+
     it('keeps a one-hotel member to their hotel and another group out', async () => {
       const read = await t.rpc<Coded>(bola.cookie, 'requisitions/get', { requisitionId: rq.id })
       expect(read.status).toBe(404)
       const list = await t.rpc<Coded>(bola.cookie, 'requisitions/list', { propertyId: k.vi.id })
-      expect(list.status).not.toBe(200)
+      expect(list.status).toBe(404)
       const outsider = await t.rpc<Coded>(k.other.cookie, 'requisitions/get', {
         requisitionId: rq.id,
       })
-      expect(outsider.status).not.toBe(200)
+      expect(outsider.status).toBe(404)
       const theirs = await t.rpc<Coded>(k.other.cookie, 'transfers/get', { transferId: tr.id })
-      expect(theirs.status).not.toBe(200)
+      expect(theirs.status).toBe(404)
       const desk = await t.rpc<Coded>(k.frontDesk.cookie, 'requisitions/list', {
         propertyId: k.vi.id,
       })
@@ -603,6 +704,55 @@ describe.skipIf(!url)('requisitions and transfers', { timeout: 240_000 }, () => 
       // The sending storekeeper still sees the transfer, without values.
       const musa = await t.rpc<Tr>(k.storekeeper.cookie, 'transfers/get', { transferId: tr.id })
       expect(musa.data).toMatchObject({ sentValue: null, shortValue: null })
+    })
+
+    it('refuses changes by id from another group, and from another hotel of the group', async () => {
+      const waiting = await raise(k.gm, kitchen, 'kitchen', { 'Pepper (bag)': '1' })
+      const asked = (await submit(k.gm, waiting.data)).data
+      const toIssue = await approved(k.gm, kitchen, { 'Pepper (bag)': '1' })
+      const onTheWay = (await send(k.storekeeper, viMain, kitchen, { 'Malt drink (can)': '1' }))
+        .data
+      const tries = (who: Person, pin: string) => [
+        t.rpc<Coded>(who.cookie, 'requisitions/approve', { requisitionId: asked.id, pin }),
+        t.rpc<Coded>(who.cookie, 'requisitions/cancel', {
+          requisitionId: asked.id,
+          reason: 'Not ours',
+        }),
+        t.rpc<Coded>(who.cookie, 'requisitions/issue', {
+          requisitionId: toIssue.id,
+          lines: toIssue.lines.map((l) => ({ lineId: l.id, quantity: '1' })),
+          pin,
+          idempotencyKey: newId(),
+        }),
+        t.rpc<Coded>(who.cookie, 'transfers/send', {
+          fromStoreId: viMain.id,
+          toStoreId: kitchen.id,
+          lines: [{ storeItemId: line(viMain, 'Malt drink (can)').storeItemId, quantity: '1' }],
+          pin,
+          idempotencyKey: newId(),
+        }),
+        t.rpc<Coded>(who.cookie, 'transfers/receive', {
+          transferId: onTheWay.id,
+          lines: onTheWay.lines.map((l) => ({ lineId: l.id, quantity: l.sent })),
+          pin,
+          idempotencyKey: newId(),
+        }),
+      ]
+      const outsider = await Promise.all(tries(k.other, '1111'))
+      expect(outsider.map((r) => r.status)).toEqual([404, 404, 404, 404, 404])
+      // Ikeja's GM approves and cancels requisitions, but not Victoria Island's.
+      const gm = await Promise.all(tries(ikejaGm, '1111').slice(0, 2))
+      expect(gm.map((r) => r.status)).toEqual([404, 404])
+      // Ikeja's storekeeper issues, sends and receives, but not at Victoria Island.
+      const keeper = await Promise.all(tries(bola, BOLA).slice(2))
+      expect(keeper.map((r) => r.status)).toEqual([404, 404, 404])
+      // Nothing moved: the requisitions and the transfer are as they were.
+      const still = await t.rpc<Req>(k.gm.cookie, 'requisitions/get', { requisitionId: asked.id })
+      expect(still.data.status).toBe('submitted')
+      const open = await t.rpc<Tr>(k.storekeeper.cookie, 'transfers/get', {
+        transferId: onTheWay.id,
+      })
+      expect(open.data.status).toBe('sent')
     })
   })
 })

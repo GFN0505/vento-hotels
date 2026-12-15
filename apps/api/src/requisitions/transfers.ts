@@ -111,6 +111,20 @@ async function destination(db: Reader, access: Access, from: StoreRow, toStoreId
   return to
 }
 
+async function holdDestination(
+  tx: Reader,
+  access: Access,
+  to: { id: string; name: string },
+): Promise<void> {
+  const [row] = await tx
+    .select({ archivedAt: stores.archivedAt })
+    .from(stores)
+    .where(and(eq(stores.id, to.id), eq(stores.organizationId, access.organizationId)))
+    .for('share')
+  if (!row) throw storeNotFound()
+  if (row.archivedAt) throw storeArchived(to.name)
+}
+
 export async function sendTransfer(
   db: Db,
   access: Access,
@@ -134,7 +148,12 @@ export async function sendTransfer(
   const id = newId()
   try {
     await db.transaction(async (tx) => {
+      // Stores lock in id order, so two sends in opposite directions can't deadlock; the share
+      // lock keeps the destination from being archived until this transfer is in.
+      const toFirst = to.id < input.fromStoreId
+      if (toFirst) await holdDestination(tx, access, to)
       const from = await loadStore(tx, access, input.fromStoreId, { lock: true, active: true })
+      if (!toFirst) await holdDestination(tx, access, to)
       const held = await lockItems(
         tx,
         input.lines.map((l) => l.storeItemId),
@@ -403,7 +422,7 @@ export async function receiveTransfer(
           ? await postStockJournal(tx, access, {
               entityId: row.entityId,
               date: store.businessDate,
-              memo: `${row.number} · ${route} · short`,
+              memo: `${row.number} · ${route} · ${dec(shortValue).isZero() ? 'revalued' : 'short'}`,
               source: 'stock_transfer',
               idempotencyKey: input.idempotencyKey,
               lines: (accounts) => [
