@@ -68,8 +68,10 @@ describe.skipIf(!url)('the ledger', { timeout: 180_000 }, () => {
         .from(ledgerAccounts)
         .where(eq(ledgerAccounts.entityId, k.hospitality.id))
       // 69 accounts, plus 3030 Opening balance equity and 6160 Cash over and short (Stage 5 brick 6)
-      // and 2030 Goods received not invoiced (brick 10).
-      expect(made?.n).toBe(72)
+      // and 2030 Goods received not invoiced (brick 10), and the payroll run's 2150 NSITF payable,
+      // 2160 ITF payable, 2170 Net pay payable, 2180 Other payroll deductions and 6040 NSITF and
+      // ITF (brick 13).
+      expect(made?.n).toBe(77)
       const seeded = await auditFor(t, k.orgId, 'ledger_chart.seeded', k.hospitality.id)
       expect(seeded).toHaveLength(1)
     })

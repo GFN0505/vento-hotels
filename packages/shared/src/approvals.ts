@@ -37,6 +37,9 @@ export const APPROVAL_KINDS = [
   // Stage 5 brick 10: a purchase order above its raiser's purchase_order.approve limit, approved
   // from the inbox by someone at the hotel whose limit covers it, never the raiser.
   'purchase_order',
+  // Stage 5 brick 13: a company's monthly payroll run, approved from the inbox by finance or the
+  // owner who didn't prepare or last change it; the approval locks it and posts its journal.
+  'payroll_run',
 ] as const
 export type ApprovalKind = (typeof APPROVAL_KINDS)[number]
 export const approvalKindSchema = z.enum(APPROVAL_KINDS)
@@ -90,6 +93,7 @@ export const APPROVAL_KIND_LABELS: Record<ApprovalKind, string> = {
   bill: 'Bill',
   stock_count: 'Stock count',
   purchase_order: 'Purchase order',
+  payroll_run: 'Payroll',
 }
 
 export const APPROVAL_STATUS_LABELS: Record<ApprovalStatus, string> = {
@@ -145,6 +149,7 @@ export function approvalWhat(kind: ApprovalKind, value: string): string {
   if (kind === 'bill') return `${naira} bill`
   if (kind === 'stock_count') return `${naira} stock count difference`
   if (kind === 'purchase_order') return `${naira} purchase order`
+  if (kind === 'payroll_run') return `${naira} payroll`
   return `${formatPercent(value)}% discount`
 }
 

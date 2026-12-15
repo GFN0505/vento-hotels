@@ -25,9 +25,20 @@ import { amount, calendarDate, currency, id, timestamps } from '../columns.ts'
 import { organizations } from './auth.ts'
 import { bankAccounts } from './finance.ts'
 import { ledgerAccounts, ledgerJournals } from './ledger.ts'
+import { payrollRuns } from './payroll.ts'
 import { entities } from './tenancy.ts'
 
-export const taxReturnKindEnum = pgEnum('tax_return_kind', ['vat', 'consumption_tax', 'wht'])
+// Stage 5 brick 13: the payroll remittances, written by an approved run.
+export const taxReturnKindEnum = pgEnum('tax_return_kind', [
+  'vat',
+  'consumption_tax',
+  'wht',
+  'paye',
+  'pension',
+  'nhf',
+  'nsitf',
+  'itf',
+])
 
 const organizationId = () =>
   uuid()
@@ -127,11 +138,19 @@ export const taxReturns = pgTable(
     unfiledByMemberId: uuid(),
     unfiledByName: text(),
     unfileReason: text(),
+    // Stage 5 brick 13: the approved payroll run a payroll remittance comes from.
+    payrollRunId: uuid(),
     idempotencyKey: uuid().notNull(),
     ...timestamps,
   },
   (t) => [
     index().on(t.organizationId, t.entityId, t.month),
+    index().on(t.payrollRunId),
+    foreignKey({
+      name: 'tax_returns_payroll_run_fk',
+      columns: [t.entityId, t.payrollRunId],
+      foreignColumns: [payrollRuns.entityId, payrollRuns.id],
+    }).onDelete('restrict'),
     index().on(t.accountId),
     foreignKey({
       name: 'tax_returns_entity_fk',
@@ -149,7 +168,14 @@ export const taxReturns = pgTable(
       .on(t.entityId, t.kind, t.scope, t.month)
       .where(sql`${t.unfiledAt} is null`),
     check('tax_returns_month', sql`${t.month} ~ '^[0-9]{4}-[0-9]{2}$'`),
-    check('tax_returns_scope', sql`${t.scope} ~ '^(NRS|[A-Z]{2})$'`),
+    // Compared as text: the migration that adds the payroll kinds can't use them in the same
+    // transaction. A payroll remittance's scope is its state, PFA or authority.
+    check(
+      'tax_returns_scope',
+      sql`case when ${t.kind}::text in ('vat', 'consumption_tax', 'wht')
+        then ${t.scope} ~ '^(NRS|[A-Z]{2})$' and ${t.payrollRunId} is null
+        else ${t.scope} ~ '^[^:]{1,80}$' and ${t.payrollRunId} is not null end`,
+    ),
     check('tax_returns_scope_kind', sql`${t.kind}::text <> 'vat' or ${t.scope} = 'NRS'`),
     check('tax_returns_to_pay', sql`${t.toPay} >= 0`),
     check('tax_returns_naira', sql`${t.currency} = 'NGN'`),

@@ -394,7 +394,7 @@ export async function seedEmployees(
     lines: [
       `Employees: ${STAFF.length} at Kora Victoria Island under Kora Hospitality Ltd, with pay and tax to October; 3 casuals, 2 missing bank details (sign in as Yetunde, yetunde@kora.example)`,
       "Peter Eko's bank account changed by Yetunde: on Adaeze's owner's report under the company",
-      'Settings › Payroll: Basic, Housing, Transport and the statutory rules, all To verify (sign in as Kunle)',
+      'Settings › Payroll: Basic, Housing, Transport and the statutory rules (sign in as Kunle)',
     ],
   }
 }

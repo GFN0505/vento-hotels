@@ -427,16 +427,16 @@ export const MODULES: readonly NavGroup[] = [
       },
       {
         to: '/employees',
-        tagline: 'Staff, pay and bank details',
+        tagline: 'Staff, pay and payroll',
         label: 'Employees',
         icon: IdCard,
         feature: 'hr_payroll',
         roles: ['hr', 'finance'],
-        // Stage 5 brick 12: whoever keeps employees or reads their pay; payroll, rosters and leave
-        // arrive in later bricks of this module.
+        // Stage 5 brick 12: whoever keeps employees or reads their pay; brick 13: payroll runs
+        // (Payroll on the Employees page); rosters and leave arrive in later bricks.
         needs: ['employee.manage', 'employee.pay_view'],
         stage: 5,
-        about: 'Staff records with pay and bank details; payroll, rosters and leave to follow.',
+        about: 'Staff records with pay and bank details, and the monthly payroll with payslips.',
       },
       {
         to: '/analytics',

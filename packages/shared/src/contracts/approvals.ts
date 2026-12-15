@@ -173,6 +173,10 @@ export const folioSubjectSchema = z.object({
     // `reservationNumber` the order's number, `folioLabel` "Kitchen store · expected 18 Dec 2026",
     // `what` the first line, `detail` the lines in words, `amount` the order's total.
     'purchase_order',
+    // Stage 5 brick 13: `hotelName` is the company, `guestName` "November 2026 payroll",
+    // `reservationNumber` "25 staff", `folioLabel` "Dated 30 Nov 2026", `what` the run's id (for
+    // "Open the run"), `detail` the totals in words, `amount` the net pay.
+    'payroll_run',
   ]),
   hotelName: z.string(),
   guestName: z.string(),
@@ -388,6 +392,7 @@ export const approvalActionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('bill'), bill: z.object({ billId: idSchema }) }),
   z.object({ kind: z.literal('stock_count'), count: z.object({ countId: idSchema }) }),
   z.object({ kind: z.literal('purchase_order'), order: z.object({ orderId: idSchema }) }),
+  z.object({ kind: z.literal('payroll_run'), run: z.object({ runId: idSchema }) }),
 ])
 export type ApprovalActionInput = z.input<typeof approvalActionSchema>
 

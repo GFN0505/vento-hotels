@@ -133,7 +133,7 @@ export async function openRecords(
 ): Promise<RecordCandidate[]> {
   if (accountIds.length === 0) return []
   const rows = await db.execute<{
-    kind: 'bill_payment' | 'top_up' | 'tax_remittance'
+    kind: 'bill_payment' | 'top_up' | 'tax_remittance' | 'payroll_payment'
     id: string
     date: string
     words: string
@@ -166,7 +166,8 @@ export async function openRecords(
       select 'tax_remittance', r.id, r.paid_on::text,
         concat_ws(' · ', 'Tax payment',
           case t.kind when 'vat' then 'VAT' when 'consumption_tax' then 'Consumption tax ' || t.scope
-            else 'WHT ' || t.scope end,
+            when 'wht' then 'WHT ' || t.scope when 'paye' then 'PAYE ' || t.scope
+            when 'pension' then 'Pension ' || t.scope else upper(t.kind::text) end,
           to_char(to_date(t.month, 'YYYY-MM'), 'Mon YYYY')),
         e.name, r.amount::text, r.receipt_number,
         (select p.id from properties p where p.entity_id = r.entity_id and p.archived_at is null
@@ -177,6 +178,18 @@ export async function openRecords(
       where r.organization_id = ${organizationId}::uuid and r.reversed_at is null
         and ${inList('r.bank_account_id', accountIds)}
         and not exists (select 1 from bank_line_links k where k.tax_remittance_id = r.id
+          and k.released_at is null)
+      union all
+      select 'payroll_payment', r.id, r.paid_on::text,
+        concat_ws(' · ', 'Salaries', to_char(to_date(r.month, 'YYYY-MM'), 'Mon YYYY')),
+        e.name, r.paid_amount::text, null,
+        (select p.id from properties p where p.entity_id = r.entity_id and p.archived_at is null
+          order by p.id limit 1),
+        r.paid_bank_account_id
+      from payroll_runs r join entities e on e.id = r.entity_id
+      where r.organization_id = ${organizationId}::uuid and r.status = 'paid'
+        and r.paid_journal_id is not null and ${inList('r.paid_bank_account_id', accountIds)}
+        and not exists (select 1 from bank_line_links k where k.payroll_run_id = r.id
           and k.released_at is null)
     ) r where ${extra}`)
   return rows.rows.map((r) => ({
@@ -245,7 +258,7 @@ export function suggestFor(
 type LinkRow = {
   id: string
   statement_line_id: string
-  kind: 'bill_payment' | 'top_up' | 'bank_charge' | 'tax_remittance'
+  kind: 'bill_payment' | 'top_up' | 'bank_charge' | 'tax_remittance' | 'payroll_payment'
   words: string
   by_name: string
   created_at: Date | string
@@ -261,8 +274,11 @@ async function linksOf(db: Reader, lineIds: readonly string[]): Promise<Map<stri
         when 'top_up' then concat_ws(' · ', 'Petty cash top-up', h.name)
         when 'tax_remittance' then concat_ws(' · ', 'Tax payment',
           case t.kind when 'vat' then 'VAT' when 'consumption_tax' then 'Consumption tax ' || t.scope
-            else 'WHT ' || t.scope end,
+            when 'wht' then 'WHT ' || t.scope when 'paye' then 'PAYE ' || t.scope
+            when 'pension' then 'Pension ' || t.scope else upper(t.kind::text) end,
           to_char(to_date(t.month, 'YYYY-MM'), 'Mon YYYY'))
+        when 'payroll_payment' then concat_ws(' · ', 'Salaries', pe2.name,
+          to_char(to_date(pr.month, 'YYYY-MM'), 'Mon YYYY'))
         else concat_ws(' · ', 'Bank charge', la.number || ' ' || la.name, ph.name) end as words,
       j.number as journal_number
     from bank_line_links k
@@ -272,6 +288,8 @@ async function linksOf(db: Reader, lineIds: readonly string[]): Promise<Map<stri
     left join properties h on h.id = e.property_id
     left join tax_remittances tr on tr.id = k.tax_remittance_id
     left join tax_returns t on t.id = tr.return_id
+    left join payroll_runs pr on pr.id = k.payroll_run_id
+    left join entities pe2 on pe2.id = pr.entity_id
     left join ledger_accounts la on la.id = k.account_id
     left join properties ph on ph.id = k.property_id
     left join ledger_journals j on j.id = k.journal_id

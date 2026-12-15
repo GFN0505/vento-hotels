@@ -4,9 +4,13 @@
 // a company that has any account is left as it is. One system event records it.
 import {
   DEFAULT_CONTROL_ACCOUNTS,
+  DEFAULT_PAYROLL_COST_ACCOUNTS,
+  DEFAULT_PAYROLL_PAYABLE_ACCOUNTS,
   DEFAULT_STOCK_ACCOUNTS,
   HOTEL_CHART,
   PAYABLES_CONTROLS,
+  PAYROLL_COST_KEYS,
+  PAYROLL_PAYABLE_KEYS,
   STOCK_CATEGORIES,
 } from '@vento/shared'
 import { and, count, eq, isNull } from 'drizzle-orm'
@@ -382,6 +386,116 @@ export async function mapGrniInTx(tx: Tx, organizationId: string, company: Compa
   )
 }
 
+// Stage 5 brick 13 added the payroll run's accounts. A chart seeded before it gets, once, 2150 NSITF
+// payable, 2160 ITF payable, 2170 Net pay payable, 2180 Other payroll deductions and 6040 NSITF and
+// ITF where their numbers are free, and each payroll cost and payable mapped to its default account
+// where that account exists active with the right type and nothing maps the key yet. One system
+// event records it; a mapping someone later changes stays.
+const PAYROLL_MAPPED = 'ledger_mapping.payroll_added'
+const PAYROLL_NEW_ACCOUNTS = ['2150', '2160', '2170', '2180', '6040'] as const
+const payrollDone = new Set<string>()
+
+async function payrollMapped(db: Pick<Database, 'select'>, entityId: string): Promise<boolean> {
+  if (payrollDone.has(entityId)) return true
+  const [seen] = await db
+    .select({ id: auditEvents.id })
+    .from(auditEvents)
+    .where(and(eq(auditEvents.action, PAYROLL_MAPPED), eq(auditEvents.entityId, entityId)))
+    .limit(1)
+  if (seen) payrollDone.add(entityId)
+  return Boolean(seen)
+}
+
+export async function mapPayrollInTx(tx: Tx, organizationId: string, company: Company) {
+  await holdLedger(tx, company.id)
+  if (await payrollMapped(tx, company.id)) return
+  const existing = await tx
+    .select({
+      id: ledgerAccounts.id,
+      number: ledgerAccounts.number,
+      type: ledgerAccounts.type,
+      archivedAt: ledgerAccounts.archivedAt,
+    })
+    .from(ledgerAccounts)
+    .where(eq(ledgerAccounts.entityId, company.id))
+  const byNumber = new Map(existing.map((a) => [a.number, a]))
+  const added: string[] = []
+  for (const number of PAYROLL_NEW_ACCOUNTS) {
+    const seeded = HOTEL_CHART.find((a) => a.number === number)
+    if (!seeded || byNumber.has(number)) continue
+    const [made] = await tx
+      .insert(ledgerAccounts)
+      .values({
+        organizationId,
+        entityId: company.id,
+        number,
+        name: seeded.name,
+        type: seeded.type,
+        department: seeded.department ?? null,
+      })
+      .onConflictDoNothing()
+      .returning({
+        id: ledgerAccounts.id,
+        number: ledgerAccounts.number,
+        type: ledgerAccounts.type,
+      })
+    if (made) {
+      byNumber.set(number, { ...made, archivedAt: null })
+      added.push(number)
+    }
+  }
+  const mapped = await tx
+    .select({ kind: ledgerMappings.kind, key: ledgerMappings.key })
+    .from(ledgerMappings)
+    .where(eq(ledgerMappings.entityId, company.id))
+  const have = new Set(mapped.map((m) => `${m.kind}|${m.key}`))
+  const wanted = [
+    ...PAYROLL_COST_KEYS.map((key) => ({
+      kind: 'payroll_cost' as const,
+      key,
+      number: DEFAULT_PAYROLL_COST_ACCOUNTS[key],
+      type: 'expense',
+    })),
+    ...PAYROLL_PAYABLE_KEYS.map((key) => ({
+      kind: 'payroll_payable' as const,
+      key,
+      number: DEFAULT_PAYROLL_PAYABLE_ACCOUNTS[key],
+      type: 'liability',
+    })),
+  ]
+  const rows = wanted.flatMap((w) => {
+    const account = byNumber.get(w.number)
+    if (have.has(`${w.kind}|${w.key}`) || !account || account.archivedAt) return []
+    if (account.type !== w.type) return []
+    return [
+      {
+        organizationId,
+        entityId: company.id,
+        kind: w.kind,
+        key: w.key,
+        propertyId: null,
+        accountId: account.id,
+      },
+    ]
+  })
+  if (rows.length) await tx.insert(ledgerMappings).values(rows)
+  await recordSystemAudit(
+    tx,
+    organizationId,
+    {
+      action: PAYROLL_MAPPED,
+      entityType: 'entity',
+      entityId: company.id,
+      after: {
+        companyName: company.name,
+        accountsAdded: added,
+        mapped: rows.map((r) => `${r.kind}:${r.key}`),
+      },
+    },
+    'Vento',
+  )
+}
+
 // Before any ledger read or write: the chart exists. Reads stay cheap once it does.
 export async function ensureChart(
   db: Pick<Database, 'select' | 'transaction'>,
@@ -402,6 +516,9 @@ export async function ensureChart(
   }
   if (!(await grniMapped(db, company.id))) {
     await db.transaction((tx) => mapGrniInTx(tx, organizationId, company))
+  }
+  if (!(await payrollMapped(db, company.id))) {
+    await db.transaction((tx) => mapPayrollInTx(tx, organizationId, company))
   }
 }
 

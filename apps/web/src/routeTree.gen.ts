@@ -95,6 +95,7 @@ import { Route as AppSettingsPermissionsRouteImport } from './routes/_app/settin
 import { Route as AppSettingsTaxesRouteImport } from './routes/_app/settings/taxes'
 import { Route as AppStoresIndexRouteImport } from './routes/_app/stores/index'
 import { Route as AppStoresItemsRouteImport } from './routes/_app/stores/items'
+import { Route as AppEmployeesPayrollIndexRouteImport } from './routes/_app/employees/payroll/index'
 import { Route as AppFinanceBankIndexRouteImport } from './routes/_app/finance/bank/index'
 import { Route as AppFinanceBankAccountIdRouteImport } from './routes/_app/finance/bank/$accountId'
 import { Route as AppFinanceBillsIndexRouteImport } from './routes/_app/finance/bills/index'
@@ -115,6 +116,7 @@ import { Route as AppStoresRequisitionsIndexRouteImport } from './routes/_app/st
 import { Route as AppStoresRequisitionsNewRouteImport } from './routes/_app/stores/requisitions/new'
 import { Route as AppStoresTransfersIndexRouteImport } from './routes/_app/stores/transfers/index'
 import { Route as AppStoresTransfersNewRouteImport } from './routes/_app/stores/transfers/new'
+import { Route as AppEmployeesPayrollRunIdIndexRouteImport } from './routes/_app/employees/payroll/$runId/index'
 import { Route as AppStoresOrdersOrderIdIndexRouteImport } from './routes/_app/stores/orders/$orderId/index'
 import { Route as AppStoresOrdersOrderIdEditRouteImport } from './routes/_app/stores/orders/$orderId/edit'
 import { Route as AppStoresOrdersOrderIdReceiveRouteImport } from './routes/_app/stores/orders/$orderId/receive'
@@ -123,6 +125,7 @@ import { Route as AppStoresRequisitionsRequisitionIdEditRouteImport } from './ro
 import { Route as AppStoresRequisitionsRequisitionIdIssueRouteImport } from './routes/_app/stores/requisitions/$requisitionId/issue'
 import { Route as AppStoresTransfersTransferIdIndexRouteImport } from './routes/_app/stores/transfers/$transferId/index'
 import { Route as AppStoresTransfersTransferIdReceiveRouteImport } from './routes/_app/stores/transfers/$transferId/receive'
+import { Route as AppEmployeesPayrollRunIdPayslipsLineIdRouteImport } from './routes/_app/employees/payroll/$runId/payslips/$lineId'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -554,6 +557,12 @@ const AppStoresItemsRoute = AppStoresItemsRouteImport.update({
   path: '/items',
   getParentRoute: () => AppStoresRoute,
 } as any)
+const AppEmployeesPayrollIndexRoute =
+  AppEmployeesPayrollIndexRouteImport.update({
+    id: '/payroll/',
+    path: '/payroll/',
+    getParentRoute: () => AppEmployeesRoute,
+  } as any)
 const AppFinanceBankIndexRoute = AppFinanceBankIndexRouteImport.update({
   id: '/bank/',
   path: '/bank/',
@@ -657,6 +666,12 @@ const AppStoresTransfersNewRoute = AppStoresTransfersNewRouteImport.update({
   path: '/transfers/new',
   getParentRoute: () => AppStoresRoute,
 } as any)
+const AppEmployeesPayrollRunIdIndexRoute =
+  AppEmployeesPayrollRunIdIndexRouteImport.update({
+    id: '/payroll/$runId/',
+    path: '/payroll/$runId/',
+    getParentRoute: () => AppEmployeesRoute,
+  } as any)
 const AppStoresOrdersOrderIdIndexRoute =
   AppStoresOrdersOrderIdIndexRouteImport.update({
     id: '/orders/$orderId/',
@@ -704,6 +719,12 @@ const AppStoresTransfersTransferIdReceiveRoute =
     id: '/transfers/$transferId/receive',
     path: '/transfers/$transferId/receive',
     getParentRoute: () => AppStoresRoute,
+  } as any)
+const AppEmployeesPayrollRunIdPayslipsLineIdRoute =
+  AppEmployeesPayrollRunIdPayslipsLineIdRouteImport.update({
+    id: '/payroll/$runId/payslips/$lineId',
+    path: '/payroll/$runId/payslips/$lineId',
+    getParentRoute: () => AppEmployeesRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
@@ -802,6 +823,7 @@ export interface FileRoutesByFullPath {
   '/stores/orders/new': typeof AppStoresOrdersNewRoute
   '/stores/requisitions/new': typeof AppStoresRequisitionsNewRoute
   '/stores/transfers/new': typeof AppStoresTransfersNewRoute
+  '/employees/payroll/': typeof AppEmployeesPayrollIndexRoute
   '/finance/bank/': typeof AppFinanceBankIndexRoute
   '/finance/bills/': typeof AppFinanceBillsIndexRoute
   '/finance/tax/': typeof AppFinanceTaxIndexRoute
@@ -817,9 +839,11 @@ export interface FileRoutesByFullPath {
   '/stores/requisitions/$requisitionId/edit': typeof AppStoresRequisitionsRequisitionIdEditRoute
   '/stores/requisitions/$requisitionId/issue': typeof AppStoresRequisitionsRequisitionIdIssueRoute
   '/stores/transfers/$transferId/receive': typeof AppStoresTransfersTransferIdReceiveRoute
+  '/employees/payroll/$runId/': typeof AppEmployeesPayrollRunIdIndexRoute
   '/stores/orders/$orderId/': typeof AppStoresOrdersOrderIdIndexRoute
   '/stores/requisitions/$requisitionId/': typeof AppStoresRequisitionsRequisitionIdIndexRoute
   '/stores/transfers/$transferId/': typeof AppStoresTransfersTransferIdIndexRoute
+  '/employees/payroll/$runId/payslips/$lineId': typeof AppEmployeesPayrollRunIdPayslipsLineIdRoute
 }
 export interface FileRoutesByTo {
   '/forgot-password': typeof ForgotPasswordRoute
@@ -905,6 +929,7 @@ export interface FileRoutesByTo {
   '/stores/orders/new': typeof AppStoresOrdersNewRoute
   '/stores/requisitions/new': typeof AppStoresRequisitionsNewRoute
   '/stores/transfers/new': typeof AppStoresTransfersNewRoute
+  '/employees/payroll': typeof AppEmployeesPayrollIndexRoute
   '/finance/bank': typeof AppFinanceBankIndexRoute
   '/finance/bills': typeof AppFinanceBillsIndexRoute
   '/finance/tax': typeof AppFinanceTaxIndexRoute
@@ -920,9 +945,11 @@ export interface FileRoutesByTo {
   '/stores/requisitions/$requisitionId/edit': typeof AppStoresRequisitionsRequisitionIdEditRoute
   '/stores/requisitions/$requisitionId/issue': typeof AppStoresRequisitionsRequisitionIdIssueRoute
   '/stores/transfers/$transferId/receive': typeof AppStoresTransfersTransferIdReceiveRoute
+  '/employees/payroll/$runId': typeof AppEmployeesPayrollRunIdIndexRoute
   '/stores/orders/$orderId': typeof AppStoresOrdersOrderIdIndexRoute
   '/stores/requisitions/$requisitionId': typeof AppStoresRequisitionsRequisitionIdIndexRoute
   '/stores/transfers/$transferId': typeof AppStoresTransfersTransferIdIndexRoute
+  '/employees/payroll/$runId/payslips/$lineId': typeof AppEmployeesPayrollRunIdPayslipsLineIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -1022,6 +1049,7 @@ export interface FileRoutesById {
   '/_app/stores/orders/new': typeof AppStoresOrdersNewRoute
   '/_app/stores/requisitions/new': typeof AppStoresRequisitionsNewRoute
   '/_app/stores/transfers/new': typeof AppStoresTransfersNewRoute
+  '/_app/employees/payroll/': typeof AppEmployeesPayrollIndexRoute
   '/_app/finance/bank/': typeof AppFinanceBankIndexRoute
   '/_app/finance/bills/': typeof AppFinanceBillsIndexRoute
   '/_app/finance/tax/': typeof AppFinanceTaxIndexRoute
@@ -1037,9 +1065,11 @@ export interface FileRoutesById {
   '/_app/stores/requisitions/$requisitionId/edit': typeof AppStoresRequisitionsRequisitionIdEditRoute
   '/_app/stores/requisitions/$requisitionId/issue': typeof AppStoresRequisitionsRequisitionIdIssueRoute
   '/_app/stores/transfers/$transferId/receive': typeof AppStoresTransfersTransferIdReceiveRoute
+  '/_app/employees/payroll/$runId/': typeof AppEmployeesPayrollRunIdIndexRoute
   '/_app/stores/orders/$orderId/': typeof AppStoresOrdersOrderIdIndexRoute
   '/_app/stores/requisitions/$requisitionId/': typeof AppStoresRequisitionsRequisitionIdIndexRoute
   '/_app/stores/transfers/$transferId/': typeof AppStoresTransfersTransferIdIndexRoute
+  '/_app/employees/payroll/$runId/payslips/$lineId': typeof AppEmployeesPayrollRunIdPayslipsLineIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -1139,6 +1169,7 @@ export interface FileRouteTypes {
     | '/stores/orders/new'
     | '/stores/requisitions/new'
     | '/stores/transfers/new'
+    | '/employees/payroll/'
     | '/finance/bank/'
     | '/finance/bills/'
     | '/finance/tax/'
@@ -1154,9 +1185,11 @@ export interface FileRouteTypes {
     | '/stores/requisitions/$requisitionId/edit'
     | '/stores/requisitions/$requisitionId/issue'
     | '/stores/transfers/$transferId/receive'
+    | '/employees/payroll/$runId/'
     | '/stores/orders/$orderId/'
     | '/stores/requisitions/$requisitionId/'
     | '/stores/transfers/$transferId/'
+    | '/employees/payroll/$runId/payslips/$lineId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/forgot-password'
@@ -1242,6 +1275,7 @@ export interface FileRouteTypes {
     | '/stores/orders/new'
     | '/stores/requisitions/new'
     | '/stores/transfers/new'
+    | '/employees/payroll'
     | '/finance/bank'
     | '/finance/bills'
     | '/finance/tax'
@@ -1257,9 +1291,11 @@ export interface FileRouteTypes {
     | '/stores/requisitions/$requisitionId/edit'
     | '/stores/requisitions/$requisitionId/issue'
     | '/stores/transfers/$transferId/receive'
+    | '/employees/payroll/$runId'
     | '/stores/orders/$orderId'
     | '/stores/requisitions/$requisitionId'
     | '/stores/transfers/$transferId'
+    | '/employees/payroll/$runId/payslips/$lineId'
   id:
     | '__root__'
     | '/_app'
@@ -1358,6 +1394,7 @@ export interface FileRouteTypes {
     | '/_app/stores/orders/new'
     | '/_app/stores/requisitions/new'
     | '/_app/stores/transfers/new'
+    | '/_app/employees/payroll/'
     | '/_app/finance/bank/'
     | '/_app/finance/bills/'
     | '/_app/finance/tax/'
@@ -1373,9 +1410,11 @@ export interface FileRouteTypes {
     | '/_app/stores/requisitions/$requisitionId/edit'
     | '/_app/stores/requisitions/$requisitionId/issue'
     | '/_app/stores/transfers/$transferId/receive'
+    | '/_app/employees/payroll/$runId/'
     | '/_app/stores/orders/$orderId/'
     | '/_app/stores/requisitions/$requisitionId/'
     | '/_app/stores/transfers/$transferId/'
+    | '/_app/employees/payroll/$runId/payslips/$lineId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1994,6 +2033,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppStoresItemsRouteImport
       parentRoute: typeof AppStoresRoute
     }
+    '/_app/employees/payroll/': {
+      id: '/_app/employees/payroll/'
+      path: '/payroll'
+      fullPath: '/employees/payroll/'
+      preLoaderRoute: typeof AppEmployeesPayrollIndexRouteImport
+      parentRoute: typeof AppEmployeesRoute
+    }
     '/_app/finance/bank/': {
       id: '/_app/finance/bank/'
       path: '/bank'
@@ -2134,6 +2180,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppStoresTransfersNewRouteImport
       parentRoute: typeof AppStoresRoute
     }
+    '/_app/employees/payroll/$runId/': {
+      id: '/_app/employees/payroll/$runId/'
+      path: '/payroll/$runId'
+      fullPath: '/employees/payroll/$runId/'
+      preLoaderRoute: typeof AppEmployeesPayrollRunIdIndexRouteImport
+      parentRoute: typeof AppEmployeesRoute
+    }
     '/_app/stores/orders/$orderId/': {
       id: '/_app/stores/orders/$orderId/'
       path: '/orders/$orderId'
@@ -2190,6 +2243,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppStoresTransfersTransferIdReceiveRouteImport
       parentRoute: typeof AppStoresRoute
     }
+    '/_app/employees/payroll/$runId/payslips/$lineId': {
+      id: '/_app/employees/payroll/$runId/payslips/$lineId'
+      path: '/payroll/$runId/payslips/$lineId'
+      fullPath: '/employees/payroll/$runId/payslips/$lineId'
+      preLoaderRoute: typeof AppEmployeesPayrollRunIdPayslipsLineIdRouteImport
+      parentRoute: typeof AppEmployeesRoute
+    }
   }
 }
 
@@ -2230,12 +2290,19 @@ interface AppEmployeesRouteChildren {
   AppEmployeesEmployeeIdRoute: typeof AppEmployeesEmployeeIdRoute
   AppEmployeesNewRoute: typeof AppEmployeesNewRoute
   AppEmployeesIndexRoute: typeof AppEmployeesIndexRoute
+  AppEmployeesPayrollIndexRoute: typeof AppEmployeesPayrollIndexRoute
+  AppEmployeesPayrollRunIdIndexRoute: typeof AppEmployeesPayrollRunIdIndexRoute
+  AppEmployeesPayrollRunIdPayslipsLineIdRoute: typeof AppEmployeesPayrollRunIdPayslipsLineIdRoute
 }
 
 const AppEmployeesRouteChildren: AppEmployeesRouteChildren = {
   AppEmployeesEmployeeIdRoute: AppEmployeesEmployeeIdRoute,
   AppEmployeesNewRoute: AppEmployeesNewRoute,
   AppEmployeesIndexRoute: AppEmployeesIndexRoute,
+  AppEmployeesPayrollIndexRoute: AppEmployeesPayrollIndexRoute,
+  AppEmployeesPayrollRunIdIndexRoute: AppEmployeesPayrollRunIdIndexRoute,
+  AppEmployeesPayrollRunIdPayslipsLineIdRoute:
+    AppEmployeesPayrollRunIdPayslipsLineIdRoute,
 }
 
 const AppEmployeesRouteWithChildren = AppEmployeesRoute._addFileChildren(

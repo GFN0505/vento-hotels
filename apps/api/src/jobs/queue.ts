@@ -33,6 +33,7 @@ import { runNightAudit } from '../night-audit/job.ts'
 import { reportError } from '../observability/errors.ts'
 import { logger } from '../observability/log.ts'
 import { sendOwnerReport, unsentCloses } from '../owner-report/send.ts'
+import { sendPayslip } from '../payroll/send.ts'
 import { sweepRequests } from '../paystack/checks.ts'
 import type { PaymentSettings, PaystackDeps } from '../paystack/context.ts'
 import { processEvent, RetryLater } from '../paystack/events.ts'
@@ -97,6 +98,8 @@ export const JOB_DATA = {
   // log rows; each row is then one send job (the PDF rendered, emailed through Resend).
   'city-ledger.reminders': z.object({}),
   'city-ledger.send-message': z.object({ messageId: z.uuid() }),
+  // Stage 5 brick 13: one payslip email (a payslip_emails row).
+  'payroll.send-payslip': z.object({ emailId: z.uuid() }),
 } as const
 
 export type JobName = keyof typeof JOB_DATA
@@ -237,6 +240,14 @@ const QUEUES: Record<JobName, Parameters<PgBoss['createQueue']>[1]> = {
   // Retried 3 times with backoff on a 5xx or network error; the last try fails the row. Resend's
   // idempotency key (the row's id) makes a retry after a crash send nothing twice.
   'city-ledger.send-message': {
+    retryLimit: 3,
+    retryDelay: 60,
+    retryBackoff: true,
+    expireInSeconds: 5 * 60,
+    deleteAfterSeconds: 7 * 24 * 60 * 60,
+  },
+  // The same for payslips: the row's id is Resend's idempotency key.
+  'payroll.send-payslip': {
     retryLimit: 3,
     retryDelay: 60,
     retryBackoff: true,
@@ -477,6 +488,11 @@ export async function startJobs(options: {
       if (!job) return
       const { messageId } = JOB_DATA['city-ledger.send-message'].parse(job.data)
       await sendCityLedgerMessage(letters, messageId, { final: job.retryCount >= job.retryLimit })
+    })
+    await boss.work('payroll.send-payslip', { includeMetadata: true }, async ([job]) => {
+      if (!job) return
+      const { emailId } = JOB_DATA['payroll.send-payslip'].parse(job.data)
+      await sendPayslip(letters, emailId, { final: job.retryCount >= job.retryLimit })
     })
   }
   if (db && options.messages) {

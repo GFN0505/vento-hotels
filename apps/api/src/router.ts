@@ -166,6 +166,11 @@ import { confirmTransfer } from './payments/confirm.ts'
 import { paymentOptions } from './payments/options.ts'
 import { refund } from './payments/refund.ts'
 import { takePayment } from './payments/take.ts'
+import * as payrollApprove from './payroll/approve.ts'
+import * as payrollFiles from './payroll/files.ts'
+import * as payrollPay from './payroll/pay.ts'
+import * as payrollPrepare from './payroll/prepare.ts'
+import * as payrollView from './payroll/view.ts'
 import { checkNow } from './paystack/checks.ts'
 import * as paystack from './paystack/connection.ts'
 import type { PaymentSettings } from './paystack/context.ts'
@@ -1977,6 +1982,65 @@ export const router = base.router({
     ),
     updateComponent: inOrganization.payroll.updateComponent.handler(({ context, input }) =>
       payrollSetup.updatePayComponent(context.db, context.access, input),
+    ),
+  },
+  payrollRuns: {
+    list: inOrganization.payrollRuns.list.handler(({ context, input }) =>
+      payrollView.listRuns(context.db, context.access, input),
+    ),
+    get: inOrganization.payrollRuns.get.handler(({ context, input }) =>
+      payrollView.runView(context.db, context.access, input.runId),
+    ),
+    prepare: inOrganization.payrollRuns.prepare.handler(({ context, input }) =>
+      payrollPrepare.prepareRun(context.db, context.access, input),
+    ),
+    recalculate: inOrganization.payrollRuns.recalculate.handler(({ context, input }) =>
+      payrollPrepare.recalculateRun(context.db, context.access, input),
+    ),
+    addLine: inOrganization.payrollRuns.addLine.handler(({ context, input }) =>
+      payrollPrepare.addLine(context.db, context.access, input),
+    ),
+    removeLine: inOrganization.payrollRuns.removeLine.handler(({ context, input }) =>
+      payrollPrepare.removeLine(context.db, context.access, input),
+    ),
+    discard: inOrganization.payrollRuns.discard.handler(({ context, input }) =>
+      payrollPrepare.discardRun(context.db, context.access, input),
+    ),
+    submit: inOrganization.payrollRuns.submit.handler(({ context, input }) =>
+      payrollApprove.submitRun(
+        context.db,
+        context.access,
+        input,
+        (tx, runId, approverMemberId, idempotencyKey) =>
+          approvals.requestApproval(
+            tx,
+            context.access,
+            { kind: 'payroll_run', run: { runId }, approverMemberId, idempotencyKey },
+            null,
+          ),
+      ),
+    ),
+    markPaid: inOrganization.payrollRuns.markPaid.handler(({ context, input }) =>
+      payrollPay.markPaid(
+        { db: context.db, email: context.messages.email, queue: context.payments.queue },
+        context.access,
+        input,
+      ),
+    ),
+    bankSchedule: inOrganization.payrollRuns.bankSchedule.handler(({ context, input }) =>
+      payrollFiles.bankSchedule(context.db, context.access, input),
+    ),
+    remittanceSchedules: inOrganization.payrollRuns.remittanceSchedules.handler(
+      ({ context, input }) => payrollFiles.remittanceSchedules(context.db, context.access, input),
+    ),
+    payslip: inOrganization.payrollRuns.payslip.handler(({ context, input }) =>
+      payrollFiles.payslip(context.db, context.access, input),
+    ),
+    payslipPdf: inOrganization.payrollRuns.payslipPdf.handler(({ context, input }) =>
+      payrollFiles.payslipPdf(context.db, context.access, input),
+    ),
+    printPayslips: inOrganization.payrollRuns.printPayslips.handler(({ context, input }) =>
+      payrollFiles.printPayslips(context.db, context.access, input),
     ),
   },
   tax: {

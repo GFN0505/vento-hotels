@@ -1,7 +1,7 @@
 // One return's card (spec: "User flow", "Main path"): the figures (each opens its lines), the
 // due date and state, notes (before go-live, nothing posted, VAT credit, the ledger differs, changed
 // since filed), what stops Mark filed, the payments, and the actions the person may take.
-import type { TaxFigures, TaxReturnCard } from '@vento/shared'
+import { isPayrollKind, type TaxFigures, type TaxReturnCard } from '@vento/shared'
 import { FileCheck2, Paperclip, Undo2, Wallet } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -75,6 +75,9 @@ export function ReturnCard({ card, online, canVerify, canRemit, onOpen }: Props)
             />
             <Figure label="VAT to pay" value={figures.toPay} strong />
           </>
+        ) : isPayrollKind(card.kind) ? (
+          // Stage 5 brick 13: a payroll remittance carries its approved run's figure; no tax lines.
+          <Figure label="From payroll" value={figures.toPay} strong />
         ) : (
           <>
             <Figure

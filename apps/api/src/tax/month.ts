@@ -8,6 +8,7 @@ import {
   changedSinceWords,
   dec,
   fileAfterWords,
+  isPayrollKind,
   ledgerDiffersWords,
   manyAccountsWords,
   monthLastDay,
@@ -176,6 +177,10 @@ export async function cardOf(
   stored: ReturnRow | null,
   payments: TaxPayment[],
 ): Promise<Card> {
+  if (isPayrollKind(kind)) {
+    if (!stored) throw returnNotFound()
+    return payrollCard(db, access, company, accounts, stored, payments)
+  }
   const live = await liveFigures(
     db,
     access.organizationId,
@@ -304,6 +309,87 @@ export async function cardOf(
   }
 }
 
+// A payroll remittance's card (Stage 5 brick 13): its amount is the approved run's, fixed; it is paid
+// here like any return, never filed or unfiled here, and has no ledger figures of its own.
+async function payrollCard(
+  db: Reader,
+  access: Access,
+  company: TaxCompany,
+  accounts: Accounts,
+  stored: ReturnRow,
+  payments: TaxPayment[],
+): Promise<Card> {
+  const figures = taxFiguresSchema.parse(stored.figures)
+  const toPay = toAmount(stored.to_pay)
+  const active = payments.filter((p) => !p.reversed)
+  const paid = toAmount(active.reduce((t, p) => t.plus(p.amount), dec('0')))
+  const left = toAmount(dec(toPay).minus(paid).greaterThan(0) ? dec(toPay).minus(paid) : dec('0'))
+  const due = await dueFor(db, access.organizationId, stored.kind, stored.scope, stored.month)
+  const status = statusOf({
+    filed: true,
+    toPay,
+    paid,
+    dueDate: due?.date ?? null,
+    today: company.latestDate,
+  })
+  const last = active.at(-1)
+  const remit = can(access, 'tax.remit')
+  return {
+    key: returnKey(stored.kind, stored.scope),
+    kind: stored.kind,
+    scope: stored.scope,
+    label: returnLabel(stored.kind, stored.scope),
+    authority: payrollAuthority(stored.kind, stored.scope),
+    account: accounts.labels.get(stored.account_id) ?? null,
+    status,
+    statusWords: statusWords({
+      status,
+      toPay,
+      paid,
+      lastPaid: last ? { date: last.paidOn, receipt: last.receiptNumber } : null,
+    }),
+    due,
+    live: figures,
+    filed: {
+      returnId: stored.id,
+      figures,
+      filedOn: stored.filed_on,
+      byName: stored.filed_by_name,
+      reference: stored.reference,
+    },
+    notes: ['From payroll'],
+    paid,
+    left,
+    payments,
+    blockers: [],
+    whtToVerify: [],
+    preGoLiveCap: null,
+    can: { file: false, unfile: false, pay: remit && dec(left).greaterThan(0) },
+    live$: {
+      figures,
+      accountId: stored.account_id,
+      accountLabel: accounts.labels.get(stored.account_id) ?? null,
+      notMapped: null,
+      manyAccounts: null,
+      noHotel: '0.00',
+      rows: [],
+      inputRows: [],
+    },
+  }
+}
+
+// Who a payroll remittance is paid to.
+const payrollAuthority = (kind: TaxReturnKind, scope: string) =>
+  kind === 'paye'
+    ? `${scope} State IRS`
+    : kind === 'pension'
+      ? scope
+      : kind === 'nhf'
+        ? 'FMBN'
+        : kind === 'nsitf'
+          ? 'NSITF'
+          : 'ITF'
+
 // Which returns the month shows, in order: VAT, consumption tax by state, WHT (NRS first).
 async function returnKeys(
   db: Reader,
@@ -341,6 +427,15 @@ async function returnKeys(
     .filter((s) => s !== NRS)
     .sort()
   for (const scope of wht) add('wht', scope)
+  // Stage 5 brick 13: the month's payroll remittances, written by its approved run.
+  const order = ['paye', 'pension', 'nhf', 'nsitf', 'itf']
+  for (const s of stored
+    .filter((r) => isPayrollKind(r.kind))
+    .sort(
+      (a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || a.scope.localeCompare(b.scope),
+    )) {
+    add(s.kind, s.scope)
+  }
   return keys
 }
 

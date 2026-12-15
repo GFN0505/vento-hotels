@@ -128,6 +128,11 @@ export const HOTEL_CHART: readonly ChartAccount[] = [
   a('2120', 'PAYE payable', 'liability'),
   a('2130', 'Pension payable', 'liability'),
   a('2140', 'NHF payable', 'liability'),
+  // Stage 5 brick 13: the payroll run's other payables.
+  a('2150', 'NSITF payable', 'liability'),
+  a('2160', 'ITF payable', 'liability'),
+  a('2170', 'Net pay payable', 'liability'),
+  a('2180', 'Other payroll deductions', 'liability'),
   a('2210', 'Guest deposits', 'liability', undefined, 'deposits_control'),
   a('2310', 'Service charge payable', 'liability'),
   a('2320', 'VAT output', 'liability'),
@@ -158,6 +163,8 @@ export const HOTEL_CHART: readonly ChartAccount[] = [
   a('6010', 'Salaries and wages', 'expense', 'admin'),
   a('6020', 'Employer pension', 'expense', 'admin'),
   a('6030', 'Staff welfare and training', 'expense', 'admin'),
+  // Stage 5 brick 13: the employer's NSITF and ITF on the payroll.
+  a('6040', 'NSITF and ITF', 'expense', 'admin'),
   a('6110', 'Administration and general', 'expense', 'admin'),
   a('6120', 'Professional fees', 'expense', 'admin'),
   a('6130', 'Bank charges', 'expense', 'admin'),
@@ -200,6 +207,10 @@ export const MAPPING_KINDS = [
   'stock_cost',
   // Stage 5 brick 10: goods received not invoiced, cleared by the bill against the receipt.
   'grni',
+  // Stage 5 brick 13: the payroll run's costs (salaries, employer pension, NSITF, ITF) and payables
+  // (PAYE, pension, NHF, NSITF, ITF, other deductions, net pay).
+  'payroll_cost',
+  'payroll_payable',
 ] as const
 export type MappingKind = (typeof MAPPING_KINDS)[number]
 export const mappingKindSchema = z.enum(MAPPING_KINDS)
@@ -221,6 +232,8 @@ export const MAPPING_KIND_LABELS: Record<MappingKind, string> = {
   stock: 'Stock',
   stock_cost: 'Stock cost',
   grni: 'Goods received not invoiced',
+  payroll_cost: 'Payroll costs',
+  payroll_payable: 'Payroll payables',
 }
 // What type a mapped account must be (a tax to a liability, a payment to an asset).
 export const MAPPING_ACCOUNT_TYPE: Record<MappingKind, AccountType> = {
@@ -241,6 +254,8 @@ export const MAPPING_ACCOUNT_TYPE: Record<MappingKind, AccountType> = {
   stock: 'asset',
   stock_cost: 'expense',
   grni: 'liability',
+  payroll_cost: 'expense',
+  payroll_payable: 'liability',
 }
 
 // The payment methods mapped per hotel: what the desk and Paystack take.
@@ -283,6 +298,50 @@ export const DEFAULT_PAYMENT_ACCOUNTS: Record<MappedPaymentMethod, string> = {
   paystack: '1150',
 }
 export const DEFAULT_BANK_ACCOUNT = '1110'
+
+// Stage 5 brick 13: what a payroll run posts to, by key, until the company maps it elsewhere.
+export const PAYROLL_COST_KEYS = ['salaries', 'pension_employer', 'nsitf', 'itf'] as const
+export type PayrollCostKey = (typeof PAYROLL_COST_KEYS)[number]
+export const PAYROLL_PAYABLE_KEYS = [
+  'paye',
+  'pension',
+  'nhf',
+  'nsitf',
+  'itf',
+  'other_deductions',
+  'net_pay',
+] as const
+export type PayrollPayableKey = (typeof PAYROLL_PAYABLE_KEYS)[number]
+export const PAYROLL_COST_LABELS: Record<PayrollCostKey, string> = {
+  salaries: 'Salaries and wages',
+  pension_employer: 'Employer pension',
+  nsitf: 'NSITF',
+  itf: 'ITF',
+}
+export const PAYROLL_PAYABLE_LABELS: Record<PayrollPayableKey, string> = {
+  paye: 'PAYE payable',
+  pension: 'Pension payable',
+  nhf: 'NHF payable',
+  nsitf: 'NSITF payable',
+  itf: 'ITF payable',
+  other_deductions: 'Other payroll deductions',
+  net_pay: 'Net pay payable',
+}
+export const DEFAULT_PAYROLL_COST_ACCOUNTS: Record<PayrollCostKey, string> = {
+  salaries: '6010',
+  pension_employer: '6020',
+  nsitf: '6040',
+  itf: '6040',
+}
+export const DEFAULT_PAYROLL_PAYABLE_ACCOUNTS: Record<PayrollPayableKey, string> = {
+  paye: '2120',
+  pension: '2130',
+  nhf: '2140',
+  nsitf: '2150',
+  itf: '2160',
+  other_deductions: '2180',
+  net_pay: '2170',
+}
 export const DEFAULT_TERMINAL_ACCOUNT = '1140'
 export const DEFAULT_CONTROL_ACCOUNTS = {
   city_ledger: '1220',
@@ -343,6 +402,10 @@ export const JOURNAL_SOURCES = [
   // the receiving hotel against the sending one) or its shortfall on Receive.
   'stock_issue',
   'stock_transfer',
+  // Stage 5 brick 13: an approved payroll run (Dr salaries and employer costs by hotel and
+  // department, Cr each payable and net pay), and its payment (Dr net pay payable, Cr the bank).
+  'payroll',
+  'payroll_payment',
 ] as const
 export type JournalSource = (typeof JOURNAL_SOURCES)[number]
 export const journalSourceSchema = z.enum(JOURNAL_SOURCES)
@@ -362,6 +425,8 @@ export const JOURNAL_SOURCE_LABELS: Record<JournalSource, string> = {
   goods_receipt: 'Goods received',
   stock_issue: 'Stock issued',
   stock_transfer: 'Stock transfer',
+  payroll: 'Payroll',
+  payroll_payment: 'Payroll payment',
 }
 
 // Rejected sends a journal back to draft (with the approver's comment); discarded is a draft's end.

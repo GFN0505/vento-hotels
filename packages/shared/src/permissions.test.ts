@@ -240,4 +240,11 @@ describe('PERMISSION_GROUPS', () => {
     expect(defaultRule('hr', 'data.import').allowed).toBe(true)
     expect(defaultRule('general_manager', 'employee.pay_view').allowed).toBe(false)
   })
+  it('lets HR and finance prepare runs, finance and the owner approve, finance pay (brick 13)', () => {
+    const who = (permission: Parameters<typeof defaultRule>[1]) =>
+      MEMBER_ROLES.filter((role) => defaultRule(role, permission).allowed).sort()
+    expect(who('payroll.prepare')).toEqual(['finance', 'group_admin', 'hr', 'owner'])
+    expect(who('payroll.approve')).toEqual(['finance', 'group_admin', 'owner'])
+    expect(who('payroll.pay')).toEqual(['finance', 'group_admin', 'owner'])
+  })
 })

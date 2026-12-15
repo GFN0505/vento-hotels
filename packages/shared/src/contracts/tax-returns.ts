@@ -38,6 +38,8 @@ export const TAX_ERROR_CODES = [
   'TAX_PAYMENT_MATCHED',
   'TAX_PAYMENT_REVERSED',
   'TAX_RETURN_NOT_FOUND',
+  // Stage 5 brick 13: a payroll remittance is the approved run's; it is never unfiled.
+  'TAX_FROM_PAYROLL',
   'TAX_PAYMENT_NOT_FOUND',
   'TAX_RULE_NOT_FOUND',
   'TAX_RECEIPT_FILE',

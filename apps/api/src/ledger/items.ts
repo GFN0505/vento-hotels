@@ -12,6 +12,8 @@ import {
   DEFAULT_CHARGE_ACCOUNTS,
   DEFAULT_CONTROL_ACCOUNTS,
   DEFAULT_PAYMENT_ACCOUNTS,
+  DEFAULT_PAYROLL_COST_ACCOUNTS,
+  DEFAULT_PAYROLL_PAYABLE_ACCOUNTS,
   DEFAULT_STOCK_ACCOUNTS,
   DEFAULT_TAX_ACCOUNTS,
   DEFAULT_TERMINAL_ACCOUNT,
@@ -21,6 +23,10 @@ import {
   type MappingKind,
   maskAccountNumber,
   PAYABLES_CONTROLS,
+  PAYROLL_COST_KEYS,
+  PAYROLL_COST_LABELS,
+  PAYROLL_PAYABLE_KEYS,
+  PAYROLL_PAYABLE_LABELS,
   STOCK_CATEGORIES,
   STOCK_CATEGORY_LABELS,
   stateCodeOf,
@@ -214,6 +220,23 @@ export async function mappingItems(
         defaultNumber: DEFAULT_STOCK_ACCOUNTS[category].cost,
       },
     ]),
+    // Stage 5 brick 13: what a payroll run posts to.
+    ...PAYROLL_COST_KEYS.map((key) => ({
+      kind: 'payroll_cost' as const,
+      key,
+      label: PAYROLL_COST_LABELS[key],
+      hotelId: null,
+      hotelName: null,
+      defaultNumber: DEFAULT_PAYROLL_COST_ACCOUNTS[key],
+    })),
+    ...PAYROLL_PAYABLE_KEYS.map((key) => ({
+      kind: 'payroll_payable' as const,
+      key,
+      label: PAYROLL_PAYABLE_LABELS[key],
+      hotelId: null,
+      hotelName: null,
+      defaultNumber: DEFAULT_PAYROLL_PAYABLE_ACCOUNTS[key],
+    })),
   )
   return items
 }
