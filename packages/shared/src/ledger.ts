@@ -311,6 +311,8 @@ export const JOURNAL_SOURCES = [
   // settlement moving its money from the clearing account into the bank (with the card fee).
   'bank_charge',
   'card_settlement',
+  // Stage 5 brick 8: a tax remittance recorded on a filed return (Dr the tax payable, Cr the bank).
+  'tax_remittance',
 ] as const
 export type JournalSource = (typeof JOURNAL_SOURCES)[number]
 export const journalSourceSchema = z.enum(JOURNAL_SOURCES)
@@ -324,6 +326,7 @@ export const JOURNAL_SOURCE_LABELS: Record<JournalSource, string> = {
   petty_cash: 'Petty cash',
   bank_charge: 'Bank charge',
   card_settlement: 'Card settlement',
+  tax_remittance: 'Tax payment',
 }
 
 // Rejected sends a journal back to draft (with the approver's comment); discarded is a draft's end.

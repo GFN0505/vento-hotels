@@ -81,6 +81,8 @@ const NOT_ON_SHARED_DEVICES: Permission[] = [
   'petty_cash.spend',
   // Bank reconciliation (Stage 5 brick 7).
   'bank.reconcile',
+  // Tax returns and remittances (Stage 5 brick 8).
+  'tax.remit',
 ]
 
 export async function effectiveRules(

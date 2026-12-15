@@ -47,6 +47,7 @@ export async function ensureWhtRules(
         effectiveFrom: t.effectiveFrom,
         effectiveTo: t.effectiveTo,
         source: t.source,
+        authority: t.authority,
       })),
     )
     .onConflictDoNothing()

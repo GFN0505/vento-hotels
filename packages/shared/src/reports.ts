@@ -32,6 +32,8 @@ export const REPORT_KEYS = [
   'payables',
   // Stage 5 brick 7: one bank account's reconciliation for a month, signed or as it stands.
   'bank_reconciliation',
+  // Stage 5 brick 8: one company's tax return for a month, as filed or live.
+  'tax_return',
 ] as const
 export type ReportKey = (typeof REPORT_KEYS)[number]
 
@@ -167,6 +169,15 @@ export const REPORTS: Record<ReportKey, ReportDefinition> = {
     group: 'money',
     dating: 'month',
     readers: ['bank.reconcile'],
+    feature: 'finance',
+  },
+  tax_return: {
+    label: 'Tax return',
+    about:
+      "A company's VAT, consumption tax or WHT return for a month, with its lines and payments",
+    group: 'money',
+    dating: 'month',
+    readers: ['tax.remit', 'ledger.view'],
     feature: 'finance',
   },
   shifts: {

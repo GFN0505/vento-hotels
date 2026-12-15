@@ -174,6 +174,9 @@ export const PERMISSIONS = {
   // Stage 5 brick 7: each company bank account's money out, bank charges and the monthly
   // reconciliation and its sign off. Personal sign-in; access to every hotel of the company.
   'bank.reconcile': { label: 'Reconcile bank accounts and post bank charges' },
+  // Stage 5 brick 8: file each company's tax returns and record their payments. Personal sign-in;
+  // access to every hotel of the company.
+  'tax.remit': { label: 'File tax returns and record tax payments' },
   'fx.enter': { label: 'Enter FX rates' },
   'payroll.approve': { label: 'Approve payroll run' },
   'leakage.view': { label: "View owner's daily report and leakage alerts" },
@@ -291,6 +294,7 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
       'bill.pay',
       'petty_cash.spend',
       'bank.reconcile',
+      'tax.remit',
       'fx.enter',
       'payroll.approve',
       'leakage.view',
@@ -531,6 +535,8 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'petty_cash.spend': yes,
     // Stage 5 brick 7.
     'bank.reconcile': yes,
+    // Stage 5 brick 8.
+    'tax.remit': yes,
   },
   cashier: {
     'pos.order': yes,

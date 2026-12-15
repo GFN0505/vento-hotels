@@ -83,6 +83,8 @@ export const journalSourceEnum = pgEnum('journal_source', [
   // Stage 5 brick 7: a bank charge from a statement line; a card or Paystack settlement.
   'bank_charge',
   'card_settlement',
+  // Stage 5 brick 8: a tax remittance on a filed return.
+  'tax_remittance',
 ])
 export const journalStatusEnum = pgEnum('journal_status', [
   'draft',

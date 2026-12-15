@@ -161,6 +161,11 @@ apps/
                              (figures.ts), the page and Sign off (reconcile.ts), Money out reads and
                              suggestions (money-out.ts), match, bank charge and undo (link.ts), card
                              fee settlement journals (settlement.ts), unexplained debits (aged.ts)
+      tax/                   tax returns and remittances (Stage 5 brick 8): access and companies (context.ts),
+                             figures from posted ledger lines and the tax-lines check (figures.ts), dated due
+                             days and To verify checks (rules.ts), the month's cards (month.ts), Mark filed
+                             and Unfile (file.ts), Record and Reverse payment and receipt links (pay.ts), the
+                             PIN check (pin.ts); remittances are money-out candidates in bank/
       exceptions/            quick turns and the follow-up on exceptions (Stage 2 brick 9): the group's
                              quick-turn hours (settings.ts), the short-stay facts on stay.checked_out and
                              the re-made check after a clean (quick-turn.ts), the hotel's GM (gm.ts),
@@ -356,6 +361,9 @@ apps/
                              components/finance/matching-card.tsx
       components/bank/       Finance › Bank (Stage 5 brick 7): the accounts, a month's reconciliation,
                              Type closing balance and Sign off; Money out is matching/money-out-list.tsx
+      components/tax/        Finance › Tax (Stage 5 brick 8): the month's return cards, WHT suffered, and the
+                             lazy dialogs (Mark filed and Record payment with the PIN, Unfile, Reverse payment,
+                             a figure's lines, Verify a due day)
       components/tape-chart/ the tape chart grid, bar card, room menu, extend popover, phone day list (brick 7);
                              components/rooms/ room-move-dialog.tsx and out-of-order-dialog.tsx
       components/housekeeping/ the room status board at /housekeeping (Stage 2 brick 1): board-model.ts

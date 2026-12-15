@@ -231,6 +231,10 @@ import * as roomWrites from './rooms/room-writes.ts'
 import { setRoomStatus } from './rooms/status/set-status.ts'
 import type { HealthCheck } from './system/health.ts'
 import { getTapeChart } from './tape-chart/get.ts'
+import * as taxFile from './tax/file.ts'
+import * as taxMonth from './tax/month.ts'
+import * as taxPay from './tax/pay.ts'
+import * as taxRules from './tax/rules.ts'
 import * as invitations from './team/invitations.ts'
 import * as team from './team/members.ts'
 import { loadAccess } from './tenancy/access.ts'
@@ -1729,6 +1733,44 @@ export const router = base.router({
         bankLinks.undoDebit(context.db, context.access, input),
       ),
     },
+  },
+  tax: {
+    month: inOrganization.tax.month.handler(({ context, input }) =>
+      taxMonth.getTaxMonth(context.db, context.access, input),
+    ),
+    lines: inOrganization.tax.lines.handler(({ context, input }) =>
+      taxMonth.getTaxLines(context.db, context.access, input),
+    ),
+    file: inOrganization.tax.file.handler(({ context, input }) =>
+      taxFile.fileReturn(context.db, context.access, input),
+    ),
+    unfile: inOrganization.tax.unfile.handler(({ context, input }) =>
+      taxFile.unfileReturn(context.db, context.access, input),
+    ),
+    pay: inOrganization.tax.pay.handler(({ context, input }) =>
+      taxPay.recordPayment(
+        { db: context.db, privateStorage: context.privateStorage },
+        context.access,
+        input,
+      ),
+    ),
+    reverse: inOrganization.tax.reverse.handler(({ context, input }) =>
+      taxPay.reversePayment(context.db, context.access, input),
+    ),
+    verifyDue: inOrganization.tax.verifyDue.handler(({ context, input }) =>
+      taxRules.verifyDueRule(context.db, context.access, input),
+    ),
+    verifyWht: inOrganization.tax.verifyWht.handler(({ context, input }) =>
+      taxRules.verifyWhtRule(context.db, context.access, input),
+    ),
+    receipt: inOrganization.tax.receipt.handler(({ context, input }) => {
+      context.resHeaders?.set('cache-control', 'no-store')
+      return taxPay.receiptLink(
+        { db: context.db, privateStorage: context.privateStorage },
+        context.access,
+        input.paymentId,
+      )
+    }),
   },
   bills: {
     list: inOrganization.bills.list.handler(({ context, input }) =>

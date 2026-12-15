@@ -56,6 +56,7 @@ export const REPORT_ICONS: Record<ReportKey, LucideIcon> = {
   account_detail: ScrollText,
   payables: Truck,
   bank_reconciliation: Landmark,
+  tax_return: Receipt,
 }
 
 const GROUP_TONES: Record<ReportGroup, string> = {

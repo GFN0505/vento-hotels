@@ -41,6 +41,7 @@ import type {
   ShiftRow,
   StatementLineView,
   TapeChart,
+  TaxMonthView,
   TaxSetup,
   WorkOrderBoard,
 } from '@vento/shared'
@@ -2097,5 +2098,36 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       { kind: 'statement', status: 'delivered', reason: null },
       { kind: 'past_7', status: 'failed', reason: ACME_BOUNCE },
     ])
+  })
+
+  it("files November's VAT before go-live, paid and matched, and keeps December's VAT to its tax lines (stage-5-tax-returns.md)", async () => {
+    const orgId = await orgIdOf()
+    await switchFeature(t.db, orgId, { feature: 'finance', to: 'on', reason: 'Seed test' })
+    const cookie = await signInAs(`kunle@${options.emailDomain}`)
+    const december = await t.rpc<TaxMonthView>(cookie, 'tax/month', {})
+    expect(december.status).toBe(200)
+    expect(december.data.company.name).toBe('Kora Hospitality Ltd')
+    const vat = december.data.returns.find((r) => r.key === 'vat:NRS')
+    expect(vat?.status).toBe('open')
+    // Output VAT lines less input VAT: the ledger agrees with the tax lines stored at posting.
+    const live = vat?.live
+    expect(Number(live?.output)).toBeGreaterThan(0)
+    expect(live?.check).toEqual({ output: live?.output, input: live?.input, net: live?.net })
+    expect(live?.net).toBe(toAmount(dec(live?.output ?? '0').minus(live?.input ?? '0')))
+    expect(december.data.returns.find((r) => r.key === 'consumption_tax:LA')?.status).toBe('open')
+    // The month before the ledger opens (relative to the demo's business date).
+    const filedMonth = await t.db.execute<{ month: string }>(sql`
+      select month from tax_returns where organization_id = ${orgId} and unfiled_at is null`)
+    expect(filedMonth.rows).toHaveLength(1)
+    const november = await t.rpc<TaxMonthView>(cookie, 'tax/month', {
+      month: filedMonth.rows[0]?.month,
+    })
+    const paid = november.data.returns.find((r) => r.key === 'vat:NRS')
+    expect(paid).toMatchObject({
+      status: 'paid',
+      paid: '3280000.00',
+      filed: { byName: 'Kunle Ade', figures: { toPay: '3280000.00', preGoLive: true } },
+    })
+    expect(paid?.payments[0]).toMatchObject({ matched: true, receiptNumber: 'NRS-VAT-2026-118842' })
   })
 })

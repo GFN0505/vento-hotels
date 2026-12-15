@@ -8,10 +8,11 @@ import { idSchema } from './ids.ts'
 import { addMonths, monthLabel, monthLastDay } from './ledger.ts'
 import { dec, formatMoney, toAmount } from './money.ts'
 
-// What a debit line can be tied to. Payroll payments join when Stage 5 brick 13 builds them.
-export const BANK_LINK_KINDS = ['bill_payment', 'top_up', 'bank_charge'] as const
+// What a debit line can be tied to. Payroll payments join when Stage 5 brick 13 builds them; tax
+// remittances joined with brick 8.
+export const BANK_LINK_KINDS = ['bill_payment', 'top_up', 'bank_charge', 'tax_remittance'] as const
 export type BankLinkKind = (typeof BANK_LINK_KINDS)[number]
-export const BANK_RECORD_KINDS = ['bill_payment', 'top_up'] as const
+export const BANK_RECORD_KINDS = ['bill_payment', 'top_up', 'tax_remittance'] as const
 export type BankRecordKind = (typeof BANK_RECORD_KINDS)[number]
 
 export const BANK_REASON_MIN = 5
@@ -22,6 +23,7 @@ export const RECONCILIATION_ITEM_KINDS = [
   'receipt',
   'bill_payment',
   'top_up',
+  'tax_remittance',
 ] as const
 export type ReconciliationItemKind = (typeof RECONCILIATION_ITEM_KINDS)[number]
 

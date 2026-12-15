@@ -35,6 +35,9 @@ export const reportInputSchema = z.object({
   accountId: idSchema.optional(),
   // Bank reconciliation (Stage 5 brick 7): the company bank account; omitted for the first one.
   bankAccountId: idSchema.optional(),
+  // Tax return (Stage 5 brick 8): which return of the hotel's company ("vat:NRS"); omitted for the
+  // first one.
+  taxReturn: z.string().max(40).optional(),
 })
 export type ReportInput = z.infer<typeof reportInputSchema>
 
@@ -102,6 +105,14 @@ export const reportViewSchema = z.object({
   canCompanyWide: z.boolean(),
   // Account detail: the account shown.
   account: z.object({ id: idSchema, label: z.string() }).nullable(),
+  // Tax return: the return shown and the company's others that month.
+  taxReturn: z
+    .object({
+      key: z.string(),
+      options: z.array(z.object({ key: z.string(), label: z.string() })),
+    })
+    .nullable()
+    .optional(),
   figures: z.array(reportFigureSchema),
   tables: z.array(reportTableSchema),
   // Lines under the tables ("Revenue excludes service charge and taxes").

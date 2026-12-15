@@ -8,6 +8,8 @@ import { ReportRoute } from '@/components/reports/report-route'
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+// A tax return's key: "vat:NRS", "consumption_tax:LA" (Stage 5 brick 8).
+const TAX_KEY = /^(vat|consumption_tax|wht):(NRS|[A-Z]{2})$/
 const dateOf = (value: unknown) =>
   typeof value === 'string' && DATE.test(value) ? value : undefined
 
@@ -21,6 +23,7 @@ function readSearch(search: Record<string, unknown>): ReportSearch {
     all: search.all === true || search.all === 'true' ? true : undefined,
     account:
       typeof search.account === 'string' && UUID.test(search.account) ? search.account : undefined,
+    tax: typeof search.tax === 'string' && TAX_KEY.test(search.tax) ? search.tax : undefined,
   }
 }
 

@@ -37,7 +37,8 @@ export function readLedgerSearch(search: Record<string, unknown>): LedgerSearch 
       search.source === 'manual' ||
       search.source === 'opening' ||
       search.source === 'reversal' ||
-      search.source === 'night_audit'
+      search.source === 'night_audit' ||
+      search.source === 'tax_remittance'
         ? search.source
         : undefined,
     page: Number.isInteger(page) && page > 1 ? page : undefined,

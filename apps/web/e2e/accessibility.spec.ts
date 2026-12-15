@@ -2276,5 +2276,27 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByText('Statement closing balance').first().waitFor()
       await expectAccessible(page)
     })
+    test('the Tax tab, a return’s lines and the Tax return report have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(`a11y-tax-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
+      await signIn(page, `kunle@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page
+        .getByLabel('Hotel', { exact: true })
+        .selectOption({ label: 'Kora Victoria Island' })
+      await page.goto('/finance/tax')
+      await page.getByRole('heading', { name: 'VAT', exact: true }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: /^Output VAT .*: open the lines$/ }).click()
+      await page.getByRole('dialog').getByText(/·/).first().waitFor()
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
+      await page.goto('/reports/tax_return')
+      await page.getByText('Output VAT').first().waitFor()
+      await expectAccessible(page)
+    })
   })
 }
