@@ -35,9 +35,13 @@ import { errorCode, problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
 import { billBadge, longDate, naira, overLimitLine, shortDate } from './format'
+import { ReceiptCard } from './receipt-card'
 import type { BillSearch, OnSearch } from './search'
 
 const BillSheet = lazy(() => import('./bill-sheet').then((m) => ({ default: m.BillSheet })))
+const ReceiptBillSheet = lazy(() =>
+  import('./receipt-bill-sheet').then((m) => ({ default: m.ReceiptBillSheet })),
+)
 const PaymentSheet = lazy(() =>
   import('./payment-sheet').then((m) => ({ default: m.PaymentSheet })),
 )
@@ -249,6 +253,7 @@ function BillView({
         actions={actions}
       />
       <Notices bill={bill} />
+      {bill.receipt ? <ReceiptCard bill={bill} /> : null}
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Card className="overflow-hidden">
           <h2 className="border-b border-border px-5 py-3 font-semibold">Lines</h2>
@@ -313,7 +318,11 @@ function BillView({
       <Payments bill={bill} onReverse={setReversing} />
       {search.sheet === 'edit' && bill.can.edit ? (
         <Suspense fallback={null}>
-          <BillSheet bill={bill} onClose={() => onSearch({ sheet: undefined })} />
+          {bill.receipt ? (
+            <ReceiptBillSheet bill={bill} onClose={() => onSearch({ sheet: undefined })} />
+          ) : (
+            <BillSheet bill={bill} onClose={() => onSearch({ sheet: undefined })} />
+          )}
         </Suspense>
       ) : null}
       {search.sheet === 'pay' && bill.can.pay ? (

@@ -14,7 +14,15 @@ import {
   STORE_KIND_LABELS,
   type StoreLine,
 } from '@vento/shared'
-import { ChevronLeft, ClipboardList, Package, Plus, TriangleAlert, WifiOff } from 'lucide-react'
+import {
+  ChevronLeft,
+  ClipboardList,
+  Package,
+  Plus,
+  TriangleAlert,
+  Truck,
+  WifiOff,
+} from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -26,6 +34,7 @@ import { StatTile } from '@/components/ui/stat-tile'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { orpc } from '@/lib/api'
 import { errorCode } from '@/lib/errors'
+import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
 import { countBadge, naira, shortDate, signedNaira } from './format'
 
@@ -44,6 +53,7 @@ type Open = { kind: 'add' } | { kind: 'levels' | 'opening'; line: StoreLine }
 export function StorePage({ storeId }: { storeId: string }) {
   const online = useOnline()
   const navigate = useNavigate()
+  const me = useMe()
   const [open, setOpen] = useState<Open>()
   const store = useQuery(orpc.stores.get.queryOptions({ input: { storeId } }))
   const data = store.data
@@ -156,6 +166,7 @@ export function StorePage({ storeId }: { storeId: string }) {
                 key={line.storeItemId}
                 line={line}
                 canSetUp={data.canSetUp && !data.archived && online}
+                orderFrom={me.can('purchase_order.raise') && !data.archived ? data.id : undefined}
                 onLevels={() => setOpen({ kind: 'levels', line })}
                 onOpening={() => setOpen({ kind: 'opening', line })}
               />
@@ -208,11 +219,14 @@ function BackLink() {
 function LineRow({
   line,
   canSetUp,
+  orderFrom,
   onLevels,
   onOpening,
 }: {
   line: StoreLine
   canSetUp: boolean
+  // The store to order into, for whoever raises purchase orders.
+  orderFrom: string | undefined
   onLevels: () => void
   onOpening: () => void
 }) {
@@ -231,8 +245,18 @@ function LineRow({
         <span className="block font-medium">{line.name}</span>
         <span className="block text-sm text-text-2">{detail}</span>
         {line.below ? (
-          <span className="mt-1 flex flex-wrap gap-2">
+          <span className="mt-1 flex flex-wrap items-center gap-2">
             <StatusBadge tone="amber">Below reorder level</StatusBadge>
+            {orderFrom && !line.archived ? (
+              <Link
+                to="/stores/orders/new"
+                search={{ storeId: orderFrom, itemId: line.storeItemId }}
+                className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-pri-ink hover:underline lg:min-h-0"
+              >
+                <Truck className="size-3.5" aria-hidden="true" />
+                {`Order ${line.name.toLowerCase().replace(/ \(.*\)$/, '')}`}
+              </Link>
+            ) : null}
           </span>
         ) : null}
       </span>
