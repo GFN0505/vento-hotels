@@ -26,6 +26,12 @@ export const REMIT_ONLY =
 export const noPermission = (message = READ_ONLY) => new ORPCError('FORBIDDEN', { message })
 export const personalSignIn = () =>
   make('FORBIDDEN', 'PIN_SESSION_NOT_ALLOWED', 'Tax returns need your own sign-in, not a PIN.')
+export const fromPayroll = () =>
+  make(
+    'CONFLICT',
+    'TAX_FROM_PAYROLL',
+    'This comes from an approved payroll run and never changes. Put corrections in next month’s run.',
+  )
 export const companyNotFound = () =>
   make('NOT_FOUND', 'COMPANY_NOT_FOUND', "We couldn't find that company")
 export const companyAccess = (company: string) =>

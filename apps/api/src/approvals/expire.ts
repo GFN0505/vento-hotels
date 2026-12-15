@@ -7,9 +7,11 @@ import { and, asc, eq, inArray, isNull, lte, ne, notInArray, or, sql } from 'dri
 import { recordSystemAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { approvals } from '../db/schema/approvals.ts'
+import { payrollRuns } from '../db/schema/payroll.ts'
 import { purchaseOrders } from '../db/schema/purchase-orders.ts'
 import { stockCounts } from '../db/schema/stores.ts'
 import { properties } from '../db/schema/tenancy.ts'
+import { expireRun } from '../payroll/approve.ts'
 import { expireOrder } from '../purchase-orders/orders.ts'
 import { expireCount } from '../stores/count.ts'
 
@@ -29,6 +31,7 @@ export async function expireApprovals(db: Database, now = new Date()): Promise<n
             'bill',
             'stock_count',
             'purchase_order',
+            'payroll_run',
           ]),
           sql`exists (select 1 from ${properties} where ${properties.id} = ${approvals.propertyId} and ${ne(properties.businessDate, approvals.businessDate)})`,
         ),
@@ -53,6 +56,15 @@ export async function expireApprovals(db: Database, now = new Date()): Promise<n
       .orderBy(asc(purchaseOrders.id))
       .for('update', { of: purchaseOrders, skipLocked: true })
     const heldOrders = new Map(orders.map((o) => [o.approvalId, o.id]))
+    // Payroll runs too (brick 13): an expired request makes the run a draft again.
+    const runs = await tx
+      .select({ id: payrollRuns.id, approvalId: payrollRuns.approvalId })
+      .from(payrollRuns)
+      .innerJoin(approvals, eq(approvals.id, payrollRuns.approvalId))
+      .where(and(due, eq(approvals.kind, 'payroll_run')))
+      .orderBy(asc(payrollRuns.id))
+      .for('update', { of: payrollRuns, skipLocked: true })
+    const heldRuns = new Map(runs.map((r) => [r.approvalId, r.id]))
     // In id order, skipping rows a booking holds: the job never waits on a booking (it gets them
     // next minute if still unused), and never locks in an order a booking could cross.
     const ids = (
@@ -65,6 +77,7 @@ export async function expireApprovals(db: Database, now = new Date()): Promise<n
     )
       .filter((row) => row.kind !== 'stock_count' || heldCounts.has(row.id))
       .filter((row) => row.kind !== 'purchase_order' || heldOrders.has(row.id))
+      .filter((row) => row.kind !== 'payroll_run' || heldRuns.has(row.id))
       .map((row) => row.id)
     if (ids.length === 0) return 0
     const expired = await tx
@@ -88,6 +101,8 @@ export async function expireApprovals(db: Database, now = new Date()): Promise<n
       if (countId) await expireCount(tx, row.organizationId, countId)
       const orderId = heldOrders.get(row.id)
       if (orderId) await expireOrder(tx, row.organizationId, orderId)
+      const runId = heldRuns.get(row.id)
+      if (runId) await expireRun(tx, row.organizationId, runId)
       await recordSystemAudit(
         tx,
         row.organizationId,

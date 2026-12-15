@@ -18,6 +18,7 @@ import {
   numberingMissing,
 } from '../ledger/errors.ts'
 import { type CleanLine, nextNumber, requireJournalDate } from '../ledger/journals.ts'
+import { requireOpenDate } from '../ledger/periods.ts'
 import type { Access } from '../tenancy/access.ts'
 import type { Tx } from './context.ts'
 
@@ -30,6 +31,9 @@ export type DocumentJournal = {
   reversesId?: string | null
   reason?: string | null
   importJobId?: string | null
+  // A payroll run's journal is dated its month's last day and is often approved before that day
+  // comes (plan ⚑ 3): only its month must be open, not the date reached.
+  ahead?: boolean
 }
 
 export type Posted = { id: string; number: string }
@@ -45,7 +49,8 @@ export async function postDocument(
   doc: DocumentJournal,
 ): Promise<Posted> {
   await holdLedger(tx, company.id)
-  await requireJournalDate(tx, company, doc.date)
+  if (doc.ahead) await requireOpenDate(tx, company.id, doc.date)
+  else await requireJournalDate(tx, company, doc.date)
   const lines = live(doc.lines)
   const totals = journalTotals(lines)
   if (!totals.balanced || lines.length < 2) throw journalUnbalanced(totals.difference)

@@ -10,9 +10,26 @@ import { stateShortName } from './locale.ts'
 import { dec, formatMoney, toAmount } from './money.ts'
 import { formatRateDate } from './rates.ts'
 
-export const TAX_RETURN_KINDS = ['vat', 'consumption_tax', 'wht'] as const
+// Stage 5 brick 13 adds the payroll remittances (PAYE per state, pension per PFA, NHF, NSITF, ITF):
+// written by an approved payroll run with its figures, never filed or unfiled from the Tax page,
+// paid there like a return.
+export const TAX_RETURN_KINDS = [
+  'vat',
+  'consumption_tax',
+  'wht',
+  'paye',
+  'pension',
+  'nhf',
+  'nsitf',
+  'itf',
+] as const
 export type TaxReturnKind = (typeof TAX_RETURN_KINDS)[number]
 export const taxReturnKindSchema = z.enum(TAX_RETURN_KINDS)
+export const PAYROLL_TAX_KINDS = ['paye', 'pension', 'nhf', 'nsitf', 'itf'] as const
+export const isPayrollKind = (kind: TaxReturnKind) =>
+  (PAYROLL_TAX_KINDS as readonly string[]).includes(kind)
+// A payroll remittance's scope: the state of PAYE, the PFA of pension, else who it is paid to.
+const payrollScopeSchema = z.string().regex(/^[^:]{1,80}$/)
 
 // Who a WHT rule's deductions are paid to (data on the rule, To verify): NRS, or the state IRS of
 // the paying hotel's state.
@@ -59,6 +76,11 @@ export const TAX_RETURN_LABELS: Record<TaxReturnKind, string> = {
   vat: 'VAT',
   consumption_tax: 'Consumption tax',
   wht: 'WHT deducted',
+  paye: 'PAYE',
+  pension: 'Pension',
+  nhf: 'NHF',
+  nsitf: 'NSITF',
+  itf: 'ITF',
 }
 
 // "NRS", "Lagos State IRS", "FCT IRS".
@@ -69,6 +91,9 @@ export const authorityLabel = (scope: string) =>
 export function returnLabel(kind: TaxReturnKind, scope: string): string {
   if (kind === 'vat') return 'VAT'
   if (kind === 'consumption_tax') return `Consumption tax · ${stateShortName(scope)}`
+  if (kind === 'paye') return `PAYE · ${stateShortName(scope)}`
+  if (kind === 'pension') return `Pension · ${scope}`
+  if (kind === 'nhf' || kind === 'nsitf' || kind === 'itf') return TAX_RETURN_LABELS[kind]
   return `WHT deducted · ${authorityLabel(scope)}`
 }
 
@@ -77,7 +102,10 @@ export function parseReturnKey(key: string): { kind: TaxReturnKind; scope: strin
   const [kind, scope] = key.split(':')
   if (!kind || !scope) return null
   if (!(TAX_RETURN_KINDS as readonly string[]).includes(kind)) return null
-  if (!taxScopeSchema.safeParse(scope).success) return null
+  const scopeOk = isPayrollKind(kind as TaxReturnKind)
+    ? payrollScopeSchema.safeParse(scope).success
+    : taxScopeSchema.safeParse(scope).success
+  if (!scopeOk) return null
   return { kind: kind as TaxReturnKind, scope }
 }
 export const returnKeySchema = z

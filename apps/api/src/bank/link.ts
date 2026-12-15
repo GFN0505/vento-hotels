@@ -64,7 +64,7 @@ async function lockLine(tx: Tx, line: DebitLine) {
 async function lockRecord(
   tx: Tx,
   organizationId: string,
-  kind: 'bill_payment' | 'top_up' | 'tax_remittance',
+  kind: 'bill_payment' | 'top_up' | 'tax_remittance' | 'payroll_payment',
   id: string,
 ) {
   const table =
@@ -72,7 +72,9 @@ async function lockRecord(
       ? sql`bill_payments`
       : kind === 'top_up'
         ? sql`petty_cash_entries`
-        : sql`tax_remittances`
+        : kind === 'tax_remittance'
+          ? sql`tax_remittances`
+          : sql`payroll_runs`
   const locked = await tx.execute<{ id: string }>(
     sql`select id from ${table} where id = ${id}::uuid and organization_id = ${organizationId}::uuid for update`,
   )
@@ -86,7 +88,9 @@ async function lockRecord(
           ? eq(bankLineLinks.billPaymentId, id)
           : kind === 'top_up'
             ? eq(bankLineLinks.pettyCashEntryId, id)
-            : eq(bankLineLinks.taxRemittanceId, id),
+            : kind === 'tax_remittance'
+              ? eq(bankLineLinks.taxRemittanceId, id)
+              : eq(bankLineLinks.payrollRunId, id),
         sql`${bankLineLinks.releasedAt} is null`,
       ),
     )
@@ -139,6 +143,7 @@ export async function matchDebit(db: MoneyDb, access: Access, raw: MatchDebitInp
           billPaymentId: input.kind === 'bill_payment' ? record.id : null,
           pettyCashEntryId: input.kind === 'top_up' ? record.id : null,
           taxRemittanceId: input.kind === 'tax_remittance' ? record.id : null,
+          payrollRunId: input.kind === 'payroll_payment' ? record.id : null,
           how: input.how,
           outOfWindowReason: days > (window?.dateWindowDays ?? 2) ? reason : null,
           byMemberId: access.memberId,

@@ -91,7 +91,7 @@ function deskTransfers(
 
 type RecordRow = {
   id: string
-  kind: 'bill_payment' | 'top_up' | 'tax_remittance'
+  kind: 'bill_payment' | 'top_up' | 'tax_remittance' | 'payroll_payment'
   amount: string
   date: string
   words: string
@@ -137,7 +137,8 @@ function moneyOutRecords(
       select r.id, 'tax_remittance', r.amount::text, r.paid_on::text,
         concat_ws(' · ', 'Tax payment',
           case t.kind when 'vat' then 'VAT' when 'consumption_tax' then 'Consumption tax ' || t.scope
-            else 'WHT ' || t.scope end,
+            when 'wht' then 'WHT ' || t.scope when 'paye' then 'PAYE ' || t.scope
+            when 'pension' then 'Pension ' || t.scope else upper(t.kind::text) end,
           to_char(to_date(t.month, 'YYYY-MM'), 'Mon YYYY'), 'receipt ' || r.receipt_number),
         r.return_id, null
       from tax_remittances r join tax_returns t on t.id = r.return_id
@@ -145,6 +146,15 @@ function moneyOutRecords(
         and r.paid_on > ${from}::date and r.paid_on <= ${to}::date
         and not exists (select 1 from bank_line_links k join statement_lines sl on sl.id = k.statement_line_id
           where k.tax_remittance_id = r.id and k.released_at is null and sl.line_date <= ${to}::date)
+      union all
+      select r.id, 'payroll_payment', r.paid_amount::text, r.paid_on::text,
+        concat_ws(' · ', 'Salaries', to_char(to_date(r.month, 'YYYY-MM'), 'Mon YYYY')), r.id, null
+      from payroll_runs r
+      where r.paid_bank_account_id = ${account.id}::uuid and r.status = 'paid'
+        and r.paid_journal_id is not null
+        and r.paid_on > ${from}::date and r.paid_on <= ${to}::date
+        and not exists (select 1 from bank_line_links k join statement_lines sl on sl.id = k.statement_line_id
+          where k.payroll_run_id = r.id and k.released_at is null and sl.line_date <= ${to}::date)
       order by 4, 1`,
   )
 }
@@ -183,8 +193,9 @@ function statementLines(db: Reader, account: BankAccount, from: string, to: stri
             left join bill_payments bp on bp.id = k.bill_payment_id
             left join petty_cash_entries pe on pe.id = k.petty_cash_entry_id
             left join tax_remittances tr on tr.id = k.tax_remittance_id
+            left join payroll_runs pr on pr.id = k.payroll_run_id
             left join ledger_journals j on j.id = coalesce(k.journal_id, bp.journal_id, pe.journal_id,
-              tr.journal_id)
+              tr.journal_id, pr.paid_journal_id)
             where k.statement_line_id = l.id and k.released_at is null),
           (select max(j.date)::text from statement_line_set_asides s
             join ledger_journals j on j.id = s.journal_id

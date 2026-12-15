@@ -207,6 +207,10 @@ export const PERMISSIONS = {
   'employee.pay_view': { label: "See employees' pay, bank and tax details" },
   'payroll.setup': { label: 'Set up pay components and statutory pay rules' },
   'payroll.approve': { label: 'Approve payroll run' },
+  // Stage 5 brick 13: prepare a company's monthly run (never approved by its preparer, the owner
+  // apart); export the bank and remittance schedules and mark it paid.
+  'payroll.prepare': { label: 'Prepare payroll runs' },
+  'payroll.pay': { label: 'Export payroll bank and remittance schedules, and mark runs paid' },
   'leakage.view': { label: "View owner's daily report and leakage alerts" },
   // Stage 2 brick 9: notes on any exception (one may ask the hotel's GM), Mark reviewed, Reopen.
   'exception.review': { label: 'Add notes to exceptions and mark them reviewed' },
@@ -338,6 +342,8 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
       'employee.pay_view',
       'payroll.setup',
       'payroll.approve',
+      'payroll.prepare',
+      'payroll.pay',
       'leakage.view',
       'exception.review',
     ],
@@ -440,6 +446,13 @@ export const TRANSFER_READERS: readonly Permission[] = [
 // Reading Employees (Stage 5 brick 12): whoever manages employees or sees their pay. Pay, bank and
 // statutory numbers only with `employee.pay_view`.
 export const EMPLOYEE_READERS: readonly Permission[] = ['employee.manage', 'employee.pay_view']
+// Reading payroll runs and payslips (Stage 5 brick 13): any payroll permission, and always
+// `employee.pay_view` too (checked separately).
+export const PAYROLL_READERS: readonly Permission[] = [
+  'payroll.prepare',
+  'payroll.approve',
+  'payroll.pay',
+]
 export const permissionSchema = z.enum(PERMISSION_KEYS as [Permission, ...Permission[]])
 
 export function limitKindOf(permission: Permission): LimitKind | undefined {
@@ -613,6 +626,9 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     // Stage 5 brick 12: reads pay and bank details; keeps the statutory pay rules.
     'employee.pay_view': yes,
     'payroll.setup': yes,
+    // Stage 5 brick 13: prepares runs too, exports the schedules and marks runs paid.
+    'payroll.prepare': yes,
+    'payroll.pay': yes,
     'leakage.view': yes,
     'exception.review': yes,
     // Stage 5 brick 1.
@@ -742,6 +758,8 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'data.import': yes,
     'employee.manage': yes,
     'employee.pay_view': yes,
+    // Stage 5 brick 13: prepares the month's runs and sends them for approval.
+    'payroll.prepare': yes,
   },
   viewer: {},
 }

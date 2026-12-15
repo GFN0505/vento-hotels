@@ -41,6 +41,8 @@ export const approvalKindEnum = pgEnum('approval_kind', [
   'stock_count',
   // Stage 5 brick 10: a purchase order above its raiser's limit.
   'purchase_order',
+  // Stage 5 brick 13: a company's payroll run, approved by finance or the owner who didn't prepare it.
+  'payroll_run',
 ])
 export const approvalStatusEnum = pgEnum('approval_status', [
   'pending',

@@ -9,6 +9,7 @@ import {
   dec,
   type FileReturnInput,
   fileReturnSchema,
+  isPayrollKind,
   monthLastDay,
   parseReturnKey,
   type TaxFigures,
@@ -29,6 +30,7 @@ import {
   aboveCap,
   alreadyFiled,
   amountRequired,
+  fromPayroll,
   hasPayments,
   manyAccounts,
   monthNotOver,
@@ -44,6 +46,8 @@ export async function fileReturn(db: MoneyDb, access: Access, raw: FileReturnInp
   const input = fileReturnSchema.parse(raw)
   const parsed = parseReturnKey(input.key)
   if (!parsed) throw returnNotFound()
+  // Payroll remittances are written by the approved run (Stage 5 brick 13), never filed here.
+  if (isPayrollKind(parsed.kind)) throw fromPayroll()
   const [replay] = await db
     .select()
     .from(taxReturns)
@@ -152,6 +156,7 @@ export async function unfileReturn(db: MoneyDb, access: Access, raw: UnfileRetur
     )
   if (!peek) throw returnNotFound()
   const company = await loadTaxCompany(db, access, peek.entityId)
+  if (isPayrollKind(peek.kind)) throw fromPayroll()
   const hotel = company.hotels[0]
   if (!hotel) throw returnNotFound()
   return inMoneyTransaction(

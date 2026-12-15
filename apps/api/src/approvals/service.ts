@@ -72,6 +72,12 @@ import {
 } from '../payables/bills.ts'
 import { applyConfirmation, findTransfer } from '../payments/confirm.ts'
 import {
+  applyRunApproval,
+  lockRunForAnswer,
+  markRunSent,
+  runBackToDraft,
+} from '../payroll/approve.ts'
+import {
   applyOrderApproval,
   lockOrderForAnswer,
   markOrderSent,
@@ -149,6 +155,7 @@ import {
   lockJournalRow,
 } from './kinds/manual-journal.ts'
 import { evaluatePayLater, payLaterNeeded } from './kinds/pay-later.ts'
+import { evaluatePayrollRun, PAYROLL_RUN } from './kinds/payroll-run.ts'
 import { evaluatePos, posApprovalNeeded } from './kinds/pos-kinds.ts'
 import { evaluatePurchaseOrder, PURCHASE_ORDER } from './kinds/purchase-order.ts'
 import { evaluateStayDiscount, STAY_DISCOUNT } from './kinds/stay-discount.ts'
@@ -211,6 +218,7 @@ const LONG_WAIT: readonly ApprovalKind[] = [
   'bill',
   'stock_count',
   'purchase_order',
+  'payroll_run',
 ]
 const longWait = (kind: ApprovalKind) => LONG_WAIT.includes(kind)
 
@@ -335,6 +343,11 @@ async function evaluate(
     const e = await evaluatePurchaseOrder(db, access, action.order, context)
     return { ...e, valueKind: PURCHASE_ORDER.valueKind, draft: null }
   }
+  // Payroll runs are behind hr_payroll (checked in evaluatePayrollRun).
+  if (action.kind === 'payroll_run') {
+    const e = await evaluatePayrollRun(db, access, action.run, context)
+    return { ...e, valueKind: PAYROLL_RUN.valueKind, draft: null }
+  }
   // Stock counts are behind inventory (checked in evaluateStockCount).
   if (action.kind === 'stock_count') {
     const e = await evaluateStockCount(db, access, action.count, context)
@@ -438,23 +451,25 @@ const whatOf = (kind: ApprovalKind, value: string) =>
             ? `a ${naira(value)} stock count difference`
             : kind === 'purchase_order'
               ? `a ${naira(value)} purchase order`
-              : kind === 'cash_variance'
-                ? `a ${naira(value)} difference`
-                : kind === 'refund'
-                  ? `a ${naira(value)} refund`
-                  : kind === 'posting_void'
-                    ? `this ${naira(value)} void`
-                    : kind === 'transfer_confirmation'
-                      ? `this ${naira(value)} transfer`
-                      : kind === 'credit_limit'
-                        ? `a settlement ${naira(value)} over the credit limit`
-                        : kind === 'pay_later'
-                          ? `Pay later ${naira(value)}`
-                          : kind === 'pos_void'
-                            ? `this ${naira(value)} void after send`
-                            : kind === 'pos_comp'
-                              ? `this ${naira(value)} comp`
-                              : `${formatPercent(value)}%`
+              : kind === 'payroll_run'
+                ? `a ${naira(value)} payroll`
+                : kind === 'cash_variance'
+                  ? `a ${naira(value)} difference`
+                  : kind === 'refund'
+                    ? `a ${naira(value)} refund`
+                    : kind === 'posting_void'
+                      ? `this ${naira(value)} void`
+                      : kind === 'transfer_confirmation'
+                        ? `this ${naira(value)} transfer`
+                        : kind === 'credit_limit'
+                          ? `a settlement ${naira(value)} over the credit limit`
+                          : kind === 'pay_later'
+                            ? `Pay later ${naira(value)}`
+                            : kind === 'pos_void'
+                              ? `this ${naira(value)} void after send`
+                              : kind === 'pos_comp'
+                                ? `this ${naira(value)} comp`
+                                : `${formatPercent(value)}%`
 
 // Asking only makes sense over the requester's own limit, or without the permission.
 function requireNeeded(access: Access, evaluated: Evaluated) {
@@ -480,6 +495,8 @@ function requireNeeded(access: Access, evaluated: Evaluated) {
     if (!overLimit(evaluated.value, evaluated.requesterLimit)) throw notNeeded(evaluated.value)
     return
   }
+  // Every payroll run needs a second person, unless the owner sends it (approved at once there).
+  if (evaluated.kind === 'payroll_run') return
   // A count waits for approval only above the hotel's count limit, decided by Submit count.
   if (evaluated.kind === 'stock_count') return
   if (evaluated.kind === 'pos_void' || evaluated.kind === 'pos_comp') {
@@ -911,6 +928,7 @@ export async function requestApproval(
       if (evaluated.kind === 'purchase_order') {
         await lockOrderForAnswer(tx, access.organizationId, evaluated.actionKey)
       }
+      if (evaluated.kind === 'payroll_run') await lockRunForAnswer(tx, access, evaluated.actionKey)
       await cancelOthers(tx, access, evaluated.actionKey, businessDate)
       await tx.insert(approvals).values({
         id,
@@ -973,6 +991,13 @@ export async function requestApproval(
       }
       if (evaluated.kind === 'purchase_order') {
         await markOrderSent(tx, evaluated.actionKey, {
+          id,
+          approverMemberId: approver.memberId,
+          approverName: approver.name,
+        })
+      }
+      if (evaluated.kind === 'payroll_run') {
+        await markRunSent(tx, evaluated.actionKey, {
           id,
           approverMemberId: approver.memberId,
           approverName: approver.name,
@@ -1109,7 +1134,9 @@ const featureOf = (kind: ApprovalKind) =>
     ? 'finance'
     : kind === 'stock_count' || kind === 'purchase_order'
       ? 'inventory'
-      : STAY_DISCOUNT.feature
+      : kind === 'payroll_run'
+        ? 'hr_payroll'
+        : STAY_DISCOUNT.feature
 
 // A credit note's hotel FOR SHARE (lock step 2: its business date can't roll while it is stamped),
 // then its account (2e) and the credit note, before the approval row.
@@ -1168,6 +1195,8 @@ export async function approveRequest(
     if (peek.kind === 'purchase_order') {
       await lockOrderForAnswer(tx, access.organizationId, peek.actionKey)
     }
+    // A run is approved, posted and its remittances written on this yes: the run, then the approval.
+    if (peek.kind === 'payroll_run') await lockRunForAnswer(tx, access, peek.actionKey)
     // The hotel FOR SHARE first (lock step 2: the business date can't roll and the hotel can't be
     // archived while the waiver is stamped), then the reservation (2b): the order cancel takes, and
     // night audit (hotel FOR UPDATE, then reservations) can't cross it.
@@ -1250,6 +1279,7 @@ export async function approveRequest(
     if (row.kind === 'bill') await applyBillApproval(tx, access, row)
     if (row.kind === 'stock_count') await applyCountApproval(tx, access, row)
     if (row.kind === 'purchase_order') await applyOrderApproval(tx, access, row)
+    if (row.kind === 'payroll_run') await applyRunApproval(tx, access, row)
     if (row.kind === 'credit_note' && noteHotel) {
       await applyCreditNoteApproval(
         tx,
@@ -1365,6 +1395,7 @@ export async function declineRequest(
     if (peek.kind === 'purchase_order') {
       await lockOrderForAnswer(tx, access.organizationId, peek.actionKey)
     }
+    if (peek.kind === 'payroll_run') await lockRunForAnswer(tx, access, peek.actionKey)
     const row = await lockRow(tx, access, input.id)
     requireAnswerable(row, access, now)
     const comment = input.comment.trim()
@@ -1411,6 +1442,8 @@ export async function declineRequest(
     if (row.kind === 'purchase_order') {
       await orderBackToDraft(tx, access, row.actionKey, { comment })
     }
+    // Send back: the run is a draft again, with the approver's words.
+    if (row.kind === 'payroll_run') await runBackToDraft(tx, access, row.actionKey, { comment })
   })
   return toView(await loadRow(db, access, input.id), access)
 }
@@ -1434,6 +1467,7 @@ export async function cancelRequest(
     if (peek.kind === 'purchase_order') {
       await lockOrderForAnswer(tx, access.organizationId, peek.actionKey)
     }
+    if (peek.kind === 'payroll_run') await lockRunForAnswer(tx, access, peek.actionKey)
     const row = await lockRow(tx, access, input.id)
     if (row.requesterMemberId !== access.memberId) throw approvalNotFound()
     const status = statusOf(row, now)
@@ -1460,6 +1494,7 @@ export async function cancelRequest(
     }
     if (row.kind === 'bill') await billBackToDraft(tx, access, row.actionKey, null)
     if (row.kind === 'purchase_order') await orderBackToDraft(tx, access, row.actionKey, null)
+    if (row.kind === 'payroll_run') await runBackToDraft(tx, access, row.actionKey, null)
   })
   return toView(await loadRow(db, access, input.id), access)
 }

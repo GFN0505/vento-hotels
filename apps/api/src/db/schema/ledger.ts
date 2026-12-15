@@ -74,6 +74,9 @@ export const ledgerMappingKindEnum = pgEnum('ledger_mapping_kind', [
   'stock_cost',
   // Stage 5 brick 10: goods received not invoiced.
   'grni',
+  // Stage 5 brick 13: payroll costs and payables.
+  'payroll_cost',
+  'payroll_payable',
 ])
 // Stage 5 brick 2: `night_audit`, one per company, hotel and closed business date.
 export const journalSourceEnum = pgEnum('journal_source', [
@@ -99,6 +102,9 @@ export const journalSourceEnum = pgEnum('journal_source', [
   // Stage 5 brick 11: an issue on a requisition; a transfer between hotels or its shortfall.
   'stock_issue',
   'stock_transfer',
+  // Stage 5 brick 13: an approved payroll run, and its payment from the bank.
+  'payroll',
+  'payroll_payment',
 ])
 export const journalStatusEnum = pgEnum('journal_status', [
   'draft',
