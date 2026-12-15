@@ -99,3 +99,17 @@ Kora's staff list is a spreadsheet per hotel, bank details travel by WhatsApp, a
 
 ## Open questions
 None.
+
+## As built
+Built 15 Dec 2026 (migration 0084). Where the build differs from, or settles, the spec above:
+- **Switch:** `hr_payroll` stays `released: false` like every earlier brick's module; the pages sit behind `FeatureGate` and the API behind `requireFeature('hr_payroll')`, so the Vento team switches it on per group (decision 0021; on locally with `VENTO_ALL_FEATURES`).
+- **Menu:** the sidebar's **HR & payroll** entry is now **Employees** at `/employees`, shown to anyone with `employee.manage` or `employee.pay_view` (the GM no longer sees it by role). The HR role's Home tiles point to it until payroll and rosters arrive.
+- **Departments** are DOMAIN's (the ledger's) departments: Rooms, Food, Beverage, Events, Laundry, Spa, Admin, Sales & marketing, Maintenance and the rest, so payroll posts salaries by department without a mapping.
+- **Statutory numbers are pay details:** tax ID, PFA, pension and NHF numbers travel only to `employee.pay_view` and change only with it ("On file" otherwise). Adding an employee with any pay, bank or statutory field needs `employee.pay_view` too.
+- **Bank and pay** are stored as text like suppliers' and masked in the API, audit events and logs (bank and last 4 digits; pay changes name the components and date, never the amounts). `employee_pay` rows are never updated by the service; an import's undo deletes them with the employee.
+- **Changing an employee** needs access to every one of their hotels (`ALL_HOTELS_NEEDED`, 403); another hotel's or another group's employee is "not found" (404) for reads and changes alike. A member of another group named in Signs in as reads "We couldn't find that member in your group." A leaver's record is read-only (`EMPLOYEE_NOT_ACTIVE`), so a bank change, and its exception, happens only on an active employee.
+- **Pay components and pay rules** are written for a group the first time any employee or payroll screen needs them (Basic, Housing, Transport and `PAYROLL_RULE_DEFAULTS`, all To verify, audited as by Vento). Mark as checked records the source it was checked against. Version In force is the latest effective on or before today.
+- **Import:** company empty is the import hotel's company; hotels empty is the import hotel; several hotels are separated by `;`. A casual row with Basic, Housing or Transport is a row error. Undo removes an employee whose version hasn't changed and who hasn't been linked to a member since (and their hotels, pay and year to date), and keeps anyone changed. The employees kind needs `employee.pay_view` as well as `employee.manage` (`alsoNeeds` on the kind); `hr` has `data.import`, and **Settings › Data import** is open with HR & payroll on even when the front desk is off.
+- **Seed:** the 25 employees are written through the import's own writes (`insertEmployee`, `writeYtd`) rather than an import job; their year-to-date PAYE is worked out from the 2026 bands for plausible figures only. Peter's bank change is dated during the day the latest day close ended, so it is on Adaeze's latest report.
+- **Screens:** Employees, Add employee and the employee are lazy-loaded pages; the profile also has **Edit details** (personal details and hotels) and **Signs in as**. Design departures are in `design/CHANGES.md`.
+- **Not built:** a command-palette entry; documents and photos; leave, probation and rosters (later bricks).

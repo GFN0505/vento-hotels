@@ -33,6 +33,7 @@ All walkthroughs describe the same day, 25 Nov 2026, at Kora Victoria Island, so
 | [Stock count (Stage 5 brick 9)](stock-count.md) | Storekeeper, GM, finance | Stage 5 | Stage 5 |
 | [Receiving at the gate (Stage 5 brick 10)](receiving.md) | Storekeeper, GM, finance | Stage 5 | Stage 5 |
 | [Requisitions, issues and transfers (Stage 5 brick 11)](requisition.md) | GM, F&B manager, storekeeper, owner, finance | Stage 5 | Stage 5 |
+| [Employees (Stage 5 brick 12)](employees.md) | HR, finance, owner | Stage 5 | Stage 5 (payroll in brick 13) |
 
 A journey's e2e test grows with the stages: steps that need a later stage are skipped (`test.fixme`) until that stage lands.
 
@@ -93,6 +94,7 @@ All walkthroughs use the demo seed, so names and numbers match across documents,
   - Halima Yusuf (restaurant cashier)
   - Femi Adeyemi (F&B manager)
   - Kunle Ade (finance, group)
+  - Yetunde Ogunleye (HR, group; keeps the employee records: 25 at Kora Victoria Island, Stage 5 brick 12)
   - Sade Bakare (revenue manager, Kora Victoria Island and Kora Ikeja GRA)
   - Ifeoma Nnadi (front desk, Kora Ikeja GRA, on FD-IKJ-01)
 - **Signing in to the demo:** after `pnpm db:seed`, each person signs in as `firstname@kora.example` (e.g. `adaeze@kora.example`) with `DEMO_PASSWORD` from `.env.example`; the seed prints everyone's role and staff PIN. It also adds shared devices FD-VI-01, POS-VI-03 (Calabash tablet), POS-VI-04 (Calabash cashier station), POS-VI-05 (Pool bar tablet) and HK-VI-07 at Kora Victoria Island and FD-IKJ-01 at Kora Ikeja GRA (none at Kora Abuja or Kora Port Harcourt), a pending invite for a Kora Abuja GM (`ngozi@kora.example`), and front desk's rate-override limit raised to 12% with a reason. Approvals (brick 5): Chiamaka's 15% at Kora Victoria Island approved by Tunde's PIN on FD-VI-01 and used, Ibrahim's 18% declined by Tunde ("Max 12% this week"), Chiamaka's 14% expired, and Sade's 30% at Kora Ikeja GRA approved by Adaeze in the inbox; all closed, so nothing is waiting after seeding. Changes (brick 6): at Kora Victoria Island a booking extended by a night, Kola Bankole's booking moved a day by Sade, a free cancellation, a late non-refundable cancellation to charge, a late cancellation Tunde waived, one Ibrahim asked Tunde to waive in his inbox (approved), a no-show from yesterday to charge, and three to try today (Kelechi Obi arriving tomorrow after free cancellation ended, and two arrivals today: Grace Eboh and Abubakar Sule, whose Abuja flight was cancelled); at Kora Ikeja GRA a late cancellation Sade waived. The seed prints today's three reservation numbers.

@@ -123,7 +123,7 @@ Covered by round 4 of the design prompt (screens 24–29).
 ## 8. HR & payroll
 | Screen | Status | Stage | Notes |
 |---|---|---|---|
-| HR and payroll | designed #16 | 5 | |
+| HR and payroll | designed #16 · **employees built (Stage 5 brick 12)** | 5 | **Employees** (sidebar, `hr_payroll` switch, `/employees`): everyone on the payroll for the hotel switch (name, staff number, job and department, hotels, started, status; Missing bank details and Archived badges), search, Department, Company and Show filters, **Missing bank details** with its count, **Headcount by hotel** underneath; Import and **Add employee** (N). **Add employee** (`/employees/new`, one page: who they are, where they work, Pay as Salaried with an amount per pay component or Casual with a daily rate, bank, pension and tax, Signs in as). The employee (`/employees/$id`): header with the staff number, status and Edit details, Change bank account (with a reason), Mark as left, Archive; Details with Signs in as; Pay (Hidden without pay rights) with Change pay; Bank, pension and tax (bank and last 4 digits, On file); Year to date; Pay changes. **Settings › Payroll**: pay components (Add, Edit) and the statutory pay rules by kind, each version In force, To verify or Checked, **Mark as checked** and **Add a new version**. Payroll runs, rosters and leave are later bricks |
 | Employee profile | pattern | 5 | |
 | Clock in / out on shared device | designed #44 | 5 | Same PIN pad as #22 |
 | Leave request and approval | pattern | 5 | |
