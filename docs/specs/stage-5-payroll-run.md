@@ -110,3 +110,20 @@ Kora works its payroll out in a spreadsheet each month: PAYE by hand, pension an
 
 ## Open questions
 None.
+
+## As built
+Built 15 Dec 2026 (migration 0085). Where the build differs from, or settles, the spec above:
+- **Where it lives:** **Payroll** is a button on the Employees page (`/employees/payroll`), with the run at `/employees/payroll/$runId` and a payslip at `/employees/payroll/$runId/payslips/$lineId`, all behind `FeatureGate` for `hr_payroll` and lazy-loaded. No new sidebar item: the Employees entry stays the module's door. Under All hotels, **Prepare** offers the one company with salaried staff; with several, pick a hotel first.
+- **Owner skips approval:** the shared helper of the owner-skips-approval brick was not on `main`, so payroll does it on its own (`ownerApproves` in `apps/api/src/payroll/approve.ts`): an owner's Send for approval approves at once, `payroll_run.approved` carries `selfApproved: true` and `exception: 'self_approved'` with the company's `entityId`, and the owner's daily report lists it under the company ("November payroll · Kora Hospitality Ltd · approved by you · net ₦…"). Switch to the shared helper when it merges.
+- **Who approves:** finance first, then the owner, who covers every hotel of the company, never the preparer nor the member who last changed the run (Recalculate, a one-off line). If nobody else can, "Someone else approves a run you prepared."
+- **Approval wait:** 30 days like a journal; an expired request returns the run to draft. Send back (decline) returns it to draft with the comment, shown on the run.
+- **PAYE details:** no rent relief is applied, because Vento holds no rent figure per employee yet (the rule is kept with the reliefs; needs confirmation). Year-to-date gross from before Vento is treated as all taxable, and year to date holds no NHF. Bands are scaled by months covered ÷ 12.
+- **ITF** is charged by headcount only (the rule's minimum employees); turnover isn't known to payroll.
+- **Journal:** dated the month's last day before that day has come (posted ahead of the business date, the month must be open). Unmapped payroll accounts fall to Suspense like brick 2. Five accounts were added to the default chart (2150 NSITF payable, 2160 ITF payable, 2170 Net pay payable, 2180 Other payroll deductions payable, 6040 NSITF and ITF) and the payroll mapping kinds `payroll_cost` and `payroll_payable`.
+- **Missing bank details:** their net stays in 2170 Net pay payable after Mark as paid, until paid by hand and journalled.
+- **Remittance rows** on Finance › Tax are written only with the `finance` switch on. They carry the run's figures, can be paid there, never filed or unfiled ("From payroll"). Their due dates aren't seeded (no rule checked yet).
+- **Mark as paid:** the paid date can't be after today as well as not before approval; the month must be open.
+- **Print payslips:** the people without an email; when everyone was emailed it prints everyone.
+- **Casual staff** aren't on the run; the run says "Casual staff aren't on this run. They are paid separately for now." (brick 15 pays them).
+- **Demo seed:** the month before go-live is locked by the ledger seed and already in the opening balances, so a paid November run can't be posted without counting it twice. The seed marks the pay rules in force checked by Kunle ("Demo only: marked checked for the walkthrough, not checked against the law") and leaves the current month to prepare; the November run of the walkthrough is done by hand in the demo (`payroll-run-once.ts` does the same on a seeded database, idempotently).
+- **Statutory values** are only those seeded by brick 12 as dated pay rules, every one To verify until finance checks it; payroll reads nothing from code.

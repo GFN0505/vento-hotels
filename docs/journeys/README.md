@@ -33,7 +33,8 @@ All walkthroughs describe the same day, 25 Nov 2026, at Kora Victoria Island, so
 | [Stock count (Stage 5 brick 9)](stock-count.md) | Storekeeper, GM, finance | Stage 5 | Stage 5 |
 | [Receiving at the gate (Stage 5 brick 10)](receiving.md) | Storekeeper, GM, finance | Stage 5 | Stage 5 |
 | [Requisitions, issues and transfers (Stage 5 brick 11)](requisition.md) | GM, F&B manager, storekeeper, owner, finance | Stage 5 | Stage 5 |
-| [Employees (Stage 5 brick 12)](employees.md) | HR, finance, owner | Stage 5 | Stage 5 (payroll in brick 13) |
+| [Employees (Stage 5 brick 12)](employees.md) | HR, finance, owner | Stage 5 | Stage 5 |
+| [Payroll run (Stage 5 brick 13)](payroll-run.md) | HR, finance, owner | Stage 5 | Stage 5 (service charge share in brick 15) |
 
 A journey's e2e test grows with the stages: steps that need a later stage are skipped (`test.fixme`) until that stage lands.
 

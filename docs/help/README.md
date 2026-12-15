@@ -83,6 +83,7 @@ docs/help/
 | [Order from suppliers and receive deliveries](inventory/order-and-receive.md) | `receiving.md`, `00-golden-thread.md` hop 6 | written |
 | [Ask the stores, issue stock and send it to another store](inventory/requisitions-and-transfers.md) | `requisition.md`, `00-golden-thread.md` hop 6 | written |
 | [Keep your employees, their pay and bank details](hr-and-payroll/employees.md) | `employees.md` | written |
+| [Run payroll and send payslips](hr-and-payroll/payroll.md) | `payroll.md` | written |
 | [Run the night audit](front-desk/run-the-night-audit.md) | `night-audit.md` steps 2–14, `going-live.md` step 13 | written |
 | [Close a shift for someone else](finance/close-a-shift-for-someone-else.md) | `night-audit.md` step 7 | written |
 | [Night audit journals, Suspense and the P&L](finance/night-audit-journals-and-suspense.md) | `night-audit.md` step 14, `00-golden-thread.md` hop 8 | written |
