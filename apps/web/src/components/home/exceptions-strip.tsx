@@ -7,6 +7,7 @@ import { Link } from '@tanstack/react-router'
 import { ArrowUpRight, RotateCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { orpc } from '@/lib/api'
+import { viaState } from '@/lib/via'
 import { stripBasisOf, totalOf } from './figures-model'
 
 export function ExceptionsStrip() {
@@ -26,6 +27,7 @@ export function ExceptionsStrip() {
         </div>
         <Link
           to="/leakage"
+          state={viaState('/')}
           className="inline-flex h-11 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-pri-ink hover:bg-pri-soft lg:h-9"
         >
           Open Leakage

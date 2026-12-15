@@ -2,14 +2,23 @@
 // office, Revenue, Operations and Back office, and Settings at the foot. Each person sees the
 // modules switched on for their group (decision 0021) that their role uses (lib/navigation.ts).
 import { useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
+import { createLink, useRouterState } from '@tanstack/react-router'
 import { Settings } from 'lucide-react'
-import { type ComponentType, useCallback, useEffect, useRef, useState } from 'react'
+import {
+  type AnchorHTMLAttributes,
+  type ComponentType,
+  type Ref,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
 import { Logo } from '@/components/logo'
 import { useOptionalProperty } from '@/components/shell/property-context'
 import { orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { HOME_ENTRY, type NavGroup } from '@/lib/navigation'
+import { activeModule } from '@/lib/via'
 
 type SidebarProps = {
   groupName: string
@@ -25,29 +34,48 @@ const itemClass = cn(
   'data-[status=active]:bg-brand/22 data-[status=active]:text-white',
 )
 
+// The router marks a link active by its address alone; the menu decides for itself, since a page
+// opened from another menu keeps that menu highlighted (lib/via.ts).
+function MenuAnchor({
+  current,
+  ref,
+  'data-status': _status,
+  'aria-current': _current,
+  ...props
+}: AnchorHTMLAttributes<HTMLAnchorElement> & {
+  current?: boolean
+  ref?: Ref<HTMLAnchorElement>
+  'data-status'?: string
+}) {
+  return (
+    <a
+      ref={ref}
+      {...props}
+      data-status={current ? 'active' : undefined}
+      aria-current={current ? 'page' : undefined}
+    />
+  )
+}
+const MenuLink = createLink(MenuAnchor)
+
 function Item({
   to,
   label,
   icon: Icon,
-  exact,
+  current,
   badge,
   onNavigate,
 }: {
   to: string
   label: string
   icon: ComponentType<{ className?: string }>
-  exact?: boolean
+  current: boolean
   // Unread guest chats beside Guest inbox; nothing at zero.
   badge?: number | undefined
   onNavigate: (() => void) | undefined
 }) {
   return (
-    <Link
-      to={to}
-      onClick={onNavigate}
-      activeOptions={{ exact: exact ?? false }}
-      className={itemClass}
-    >
+    <MenuLink to={to} onClick={onNavigate} current={current} className={itemClass}>
       <Icon className="size-[18px] flex-none" aria-hidden="true" />
       <span className="truncate">{label}</span>
       {badge ? (
@@ -56,7 +84,7 @@ function Item({
           <span className="sr-only"> unread</span>
         </span>
       ) : null}
-    </Link>
+    </MenuLink>
   )
 }
 
@@ -75,6 +103,13 @@ function useInboxUnread(shown: boolean): number | undefined {
 
 export function Sidebar({ groupName, groups, showSettings, onNavigate }: SidebarProps) {
   const unread = useInboxUnread(groups.some((g) => g.entries.some((e) => e.to === '/inbox')))
+  const paths = [
+    ...groups.flatMap((g) => g.entries.map((e) => e.to)),
+    ...(showSettings ? ['/settings'] : []),
+  ]
+  const active = useRouterState({
+    select: (state) => activeModule(state.location.pathname, state.location.state.via, paths),
+  })
   // The fade at the bottom shows only while there's more menu to scroll to.
   const scroller = useRef<HTMLDivElement>(null)
   const [moreBelow, setMoreBelow] = useState(false)
@@ -108,7 +143,7 @@ export function Sidebar({ groupName, groups, showSettings, onNavigate }: Sidebar
           onScroll={update}
           className="flex min-h-0 grow flex-col gap-0.5 overflow-y-auto pb-2"
         >
-          <Item {...HOME_ENTRY} exact onNavigate={onNavigate} />
+          <Item {...HOME_ENTRY} current={active === '/'} onNavigate={onNavigate} />
           {groups.map((group) => (
             <div key={group.label ?? 'main'} className="flex flex-col gap-0.5">
               {group.label ? (
@@ -120,6 +155,7 @@ export function Sidebar({ groupName, groups, showSettings, onNavigate }: Sidebar
                 <Item
                   key={entry.to}
                   {...entry}
+                  current={active === entry.to}
                   badge={entry.to === '/inbox' ? unread : undefined}
                   onNavigate={onNavigate}
                 />
@@ -136,7 +172,13 @@ export function Sidebar({ groupName, groups, showSettings, onNavigate }: Sidebar
       </div>
       {showSettings ? (
         <div className="mt-2 border-t border-side-2 pt-2">
-          <Item to="/settings" label="Settings" icon={Settings} onNavigate={onNavigate} />
+          <Item
+            to="/settings"
+            label="Settings"
+            icon={Settings}
+            current={active === '/settings'}
+            onNavigate={onNavigate}
+          />
         </div>
       ) : null}
     </nav>

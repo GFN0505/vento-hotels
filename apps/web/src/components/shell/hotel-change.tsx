@@ -37,6 +37,7 @@ export function HotelChange() {
         search: next,
         replace: true,
         resetScroll: false,
+        state: true,
       } as never)
     }
     // Group-wide pages are the same at every hotel: nothing to say, and focus stays put.

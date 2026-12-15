@@ -195,6 +195,7 @@ function FigureCard({ tile, wide }: { tile: Tile; wide: boolean }) {
       tone={tile.tone}
       to={tile.to}
       search={tile.search}
+      via="/"
       className={cn(wide && 'max-lg:col-span-2')}
     >
       {tile.progress ? <Progress {...tile.progress} /> : null}

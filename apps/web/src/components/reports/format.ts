@@ -48,6 +48,28 @@ export function coverLabel(view: Pick<ReportView, 'date' | 'from' | 'to'>): stri
   return 'As of now'
 }
 
+// --- Columns that line up across tables ------------------------------------------------------
+
+// A report in several tables (the P&L's Rooms, Food, Beverage… sections): every figure column gets
+// one width, wide enough for the longest figure or heading in any of them, so Month and Year to
+// date sit at the same place in every section. The first text column takes the rest. One table
+// sizes itself (null).
+export function figureWidth(view: Pick<ReportView, 'tables'>): string | null {
+  if (view.tables.length < 2) return null
+  let chars = 0
+  for (const table of view.tables) {
+    for (const c of table.columns) {
+      if (!isNumeric(c.kind)) continue
+      const cells = [...table.rows.map((r) => r.cells), ...(table.total ? [table.total] : [])]
+      for (const text of [c.label, ...cells.map((cells) => cellText(c.kind, cells[c.key]))]) {
+        chars = Math.max(chars, text.length)
+      }
+    }
+  }
+  // A digit is 1ch in tabular figures; one more for the ₦ and headings, and the cell's padding.
+  return chars ? `calc(${chars + 1}ch + 1.75rem)` : null
+}
+
 // --- P&L in one sentence -----------------------------------------------------------------------
 
 // The P&L's opening line for an owner who isn't an accountant, built only from the Totals table the

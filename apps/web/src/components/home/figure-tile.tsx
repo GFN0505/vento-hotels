@@ -5,6 +5,7 @@
 import { Link } from '@tanstack/react-router'
 import { ArrowUpRight } from 'lucide-react'
 import { findModule } from '@/lib/navigation'
+import { viaState } from '@/lib/via'
 import type { Figure } from './role-focus'
 
 export function FigureTile({ figure, index }: { figure: Figure; index: number }) {
@@ -14,6 +15,7 @@ export function FigureTile({ figure, index }: { figure: Figure; index: number })
     <Link
       to="/$section"
       params={{ section: figure.from.slice(1) }}
+      state={viaState('/')}
       className="group relative flex min-w-0 flex-col gap-2.5 overflow-hidden rounded-lg border border-border bg-surface p-4 shadow-card transition duration-150 hover:-translate-y-px hover:border-pri-line hover:shadow-[var(--shadow-lg)] motion-safe:animate-[tile-in_320ms_ease-out_both] sm:min-h-[140px] sm:gap-3 sm:p-5"
       style={{ animationDelay: `${index * 50}ms` }}
     >

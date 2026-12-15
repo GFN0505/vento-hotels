@@ -11,6 +11,7 @@ import { PropertyProvider } from '@/components/shell/property-context'
 import { useTitleOnNavigate } from '@/components/shell/route-title'
 import { Sidebar } from '@/components/shell/sidebar'
 import { TopBar } from '@/components/shell/top-bar'
+import { ViaBack } from '@/components/shell/via-back'
 import { orpc } from '@/lib/api'
 import { useIdleLock } from '@/lib/device-session'
 import { useMe } from '@/lib/me'
@@ -171,7 +172,10 @@ function Page() {
           <span className="h-48 animate-pulse rounded-lg bg-surface-2" />
         </div>
       ) : (
-        <Outlet />
+        <>
+          <ViaBack />
+          <Outlet />
+        </>
       )}
     </>
   )

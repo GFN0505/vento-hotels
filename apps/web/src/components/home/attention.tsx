@@ -13,6 +13,7 @@ import {
   Users,
 } from 'lucide-react'
 import { cn } from '@/lib/cn'
+import { viaState } from '@/lib/via'
 
 export type AttentionItem = {
   key: string
@@ -212,6 +213,7 @@ export function NeedsAttention({
                           key={hotel.id}
                           to={hotel.to}
                           search={{ hotel: hotel.id }}
+                          state={viaState('/')}
                           className="inline-flex h-11 items-center rounded-sm border border-border-strong bg-surface px-3 text-sm font-medium transition-colors hover:bg-surface-2 lg:h-8"
                         >
                           {hotel.name}
@@ -223,6 +225,7 @@ export function NeedsAttention({
                 {item.action ? (
                   <Link
                     to={item.action.to}
+                    state={viaState('/')}
                     search={
                       item.action.search ?? (item.action.hotel ? { hotel: item.action.hotel } : {})
                     }

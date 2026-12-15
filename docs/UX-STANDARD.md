@@ -17,6 +17,8 @@ A screen is done when every line below is true, or the exception is written in t
 - [ ] Every screen sets its tab title (`usePageTitle`), and has one `h1`.
 - [ ] Words come from `docs/DOMAIN.md`, follow `ux-writing`, and never show codes, ids or technical errors.
 - [ ] Nothing on the screen that doesn't help someone decide or act.
+- [ ] You stay in the menu you came from. A link that opens a screen in another menu (a Finance figure opening the P&L or Corporate accounts, a Home tile opening Front desk) carries `via` (`viaState` in `lib/via.ts`): the sidebar keeps that menu highlighted, the page shows "← Finance" (or "← Home") instead of its own back link, and a report opened from Finance shows the Finance tabs. Links within a menu don't carry it; same-page changes (filters, dates, `?hotel=` tidying) keep it with `state: true`.
+- [ ] Reports in several tables line up: every figure column has one width across the tables (`figureWidth`), so Month sits at the same place in each section.
 
 ## 3. Every state is designed
 - [ ] Loading (skeleton matching the final layout, no layout shift), empty (one helpful action), filtered-empty, error (what happened and what to do, with retry), offline (cached data, "saved on this device", sync count) and success.

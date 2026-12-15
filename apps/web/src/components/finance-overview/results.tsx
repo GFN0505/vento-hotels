@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/cn'
+import { viaState } from '@/lib/via'
 import { type Change, changeLine, fullNaira, outShare, type ReportLink, wholeNaira } from './model'
 
 type Pnl = NonNullable<FinanceOverview['profitAndLoss']>
@@ -127,6 +128,7 @@ function Figure({
       to="/reports/$report"
       params={{ report: link.report }}
       search={link.search as never}
+      state={viaState('/finance')}
       className={cn(classes, 'group transition-colors hover:bg-surface-2')}
     >
       {body}

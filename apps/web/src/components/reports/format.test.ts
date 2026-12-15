@@ -1,6 +1,6 @@
 import type { ReportView } from '@vento/shared'
 import { describe, expect, it } from 'vitest'
-import { cellText, coverLabel, pnlSummary, reportCsv, reportFileName } from './format'
+import { cellText, coverLabel, figureWidth, pnlSummary, reportCsv, reportFileName } from './format'
 
 const view = {
   report: 'revenue',
@@ -129,5 +129,35 @@ describe('P&L summary', () => {
   })
   it('says nothing for other reports', () => {
     expect(pnlSummary(view)).toBeNull()
+  })
+})
+
+describe('figure columns across tables', () => {
+  it('gives one table no fixed width', () => {
+    expect(figureWidth({ tables: [view.tables[0] as ReportView['tables'][number]] })).toBeNull()
+  })
+
+  it('sizes every figure column to the longest figure or heading in any table', () => {
+    const section = (title: string, month: string) => ({
+      title,
+      columns: [
+        { key: 'account', label: 'Account', kind: 'text' as const },
+        { key: 'month', label: 'Month', kind: 'signed' as const },
+        { key: 'ytd', label: 'Year to date', kind: 'signed' as const },
+      ],
+      rows: [
+        {
+          cells: { account: 'Room revenue', month, ytd: '10.00' },
+          tone: null,
+          reservationId: null,
+        },
+      ],
+      total: null,
+      empty: 'Nothing',
+    })
+    // ₦12,345,678.90 is 14 characters, longer than "Year to date".
+    expect(
+      figureWidth({ tables: [section('Rooms', '12345678.90'), section('Food', '5.00')] }),
+    ).toBe('calc(15ch + 1.75rem)')
   })
 })

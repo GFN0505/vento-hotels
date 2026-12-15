@@ -15,6 +15,7 @@ import {
   useState,
 } from 'react'
 import { cn } from '@/lib/cn'
+import { viaState } from '@/lib/via'
 import type { AccountingItem } from './finance-tabs'
 
 const WIDTH = 224
@@ -26,7 +27,12 @@ export function AccountingMenu({ items }: { items: readonly AccountingItem[] }) 
   const menu = useRef<HTMLDivElement>(null)
   const focusOn = useRef<'first' | 'last'>('first')
   const menuId = useId()
-  const active = useLocation({ select: (l) => l.pathname.startsWith('/finance/accounting') })
+  // The tabs show on a report only when it was opened from Finance (report-page.tsx), and every
+  // report reached from here is one of the books, so Accounting is the tab it sits under.
+  const active = useLocation({
+    select: (l) =>
+      l.pathname.startsWith('/finance/accounting') || l.pathname.startsWith('/reports/'),
+  })
 
   // Under the button, kept inside the screen; followed on scroll and resize.
   const place = useCallback(() => {
@@ -132,6 +138,8 @@ export function AccountingMenu({ items }: { items: readonly AccountingItem[] }) 
                 to={item.to}
                 params={item.params as never}
                 search={item.search as never}
+                // A report opens from here as a Finance page (lib/via.ts).
+                {...(item.group === 'reports' ? { state: viaState('/finance') } : {})}
                 role="menuitem"
                 tabIndex={-1}
                 onClick={() => setOpen(false)}

@@ -32,8 +32,12 @@ Figures show in whole naira. A screen reader reads the exact amount, kobo includ
 - **Owed to us** → **Corporate accounts**, showing those that owe.
 - **We owe** → **Finance › Bills**, on the overdue bills.
 
+You stay in Finance while you look: the menu keeps **Finance** highlighted, a report shows Finance's tabs above it, and **← Finance** at the top takes you back to the overview as you left it. The same goes for the tiles and links on **Home**: **← Home** takes you back. Open the same address in a new tab and the page shows under its own menu.
+
 ## Find the books
 Finance's tabs are **Overview**, **Bills**, **Suppliers**, **Petty cash** and **Accounting**. **Accounting** opens a menu: **Journals**, **Chart of accounts**, **Account mapping**, **Months**, **Trial balance** and **Profit and loss**. Old links to the ledger still work and open **Accounting**.
+
+In the P&L, every section (Rooms, Food, Beverage, Undistributed expenses, Totals) has its **Month** and **Year to date** columns at the same place, so the figures read straight down. On a phone, slide a section sideways to see **Year to date**.
 
 ## Who can do this
 - The overview: the owner and finance (**View a company's ledger and trial balance**), and GMs for their own hotels (**View the P&L of your hotels**). Each figure also needs its own permission: **Owed to us** needs the city ledger, **We owe** needs bills, **Petty cash** needs petty cash. A figure you can't see isn't shown.
