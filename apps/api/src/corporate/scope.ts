@@ -2,8 +2,11 @@
 // master data; what a reader sees follows the hotel switch:
 // - hotels in view: the selected hotel, or every active hotel in the reader's access;
 // - companies in view: those owning a hotel in view;
-// - an invoice row is visible when it is a stay invoice at a hotel in view, or an opening balance of
-//   a company in view (opening balances have no hotel, so any of the company's hotels is enough);
+// - an invoice row is visible when its hotel is in view: a stay invoice's, or the hotel an opening
+//   balance is owed at (owner, 15 Dec 2026), so each hotel's figures add up to All hotels. An opening
+//   balance brought in before then with no hotel (a company with several hotels; migration 0081 gave
+//   the rest theirs) is the company's: visible only when every hotel of the company is in view, like
+//   a credit, and never at one hotel;
 // - a limited member sees the accounts used at their hotels (a rate, an invoice or a booking there)
 //   and the accounts not used anywhere yet (a new account), never one used only elsewhere.
 // The credit meter is always the group-wide exposure (the limit is), whoever reads it.
@@ -112,13 +115,18 @@ export function asOfFor(view: View, entityId: string): string {
   return view.hotel?.businessDate ?? dates.at(-1) ?? view.group[0]?.businessDate ?? ''
 }
 
+// Every active hotel of the company is in view (All hotels, for a reader who works at all of them).
+export const wholeCompanyInView = (view: View, entityId: string) =>
+  view.entityIds.has(entityId) &&
+  hotelsOf(view, entityId).every((hotel) => view.hotelIds.has(hotel.id))
+
 export const invoiceVisible = (
   view: View,
   invoice: { kind: 'stay' | 'opening'; propertyId: string | null; entityId: string },
 ) =>
-  invoice.kind === 'stay'
-    ? invoice.propertyId !== null && view.hotelIds.has(invoice.propertyId)
-    : view.entityIds.has(invoice.entityId)
+  invoice.propertyId !== null
+    ? view.hotelIds.has(invoice.propertyId)
+    : invoice.kind === 'opening' && wholeCompanyInView(view, invoice.entityId)
 
 const idList = (ids: Iterable<string>): SQL => {
   const list = [...ids]
@@ -130,15 +138,15 @@ const idList = (ids: Iterable<string>): SQL => {
     : sql`(null::uuid)`
 }
 
-// Used at the hotels in view: a rate, a stay invoice, an opening balance of their company, or a
-// booking there.
+// Used at the hotels in view: a rate, an invoice there (an opening balance with no hotel: of their
+// company), or a booking there.
 export function usedInView(view: Pick<View, 'hotelIds' | 'entityIds'>): SQL {
   const hotels = idList(view.hotelIds)
   const companies = idList(view.entityIds)
   return sql`(
     exists (select 1 from corporate_account_plans p where p.account_id = ${corporateAccounts.id} and p.property_id in ${hotels})
     or exists (select 1 from city_ledger_invoices i where i.account_id = ${corporateAccounts.id}
-      and ((i.kind = 'stay' and i.property_id in ${hotels}) or (i.kind = 'opening' and i.entity_id in ${companies})))
+      and (i.property_id in ${hotels} or (i.property_id is null and i.kind = 'opening' and i.entity_id in ${companies})))
     or exists (select 1 from reservations r where r.corporate_account_id = ${corporateAccounts.id} and r.property_id in ${hotels})
   )`
 }

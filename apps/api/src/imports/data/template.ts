@@ -41,7 +41,9 @@ export async function dataImportTemplate(
       ? own.roomType
       : column.key === 'ratePlan' && own.ratePlan
         ? own.ratePlan
-        : column.example,
+        : column.key === 'hotel'
+          ? hotel.name
+          : column.example,
   )
   const headers = columns.map((column) => column.header)
   const name = `${DATA_IMPORT_KIND_INFO[input.kind].fileName}-template`

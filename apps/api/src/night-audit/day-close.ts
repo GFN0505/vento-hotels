@@ -71,14 +71,17 @@ async function roomFigures(db: Reader, s: Scope, D: string) {
 
 // Guest folios: every posting's gross (charges +, payments −). City ledger: invoices issued less
 // voided, less receipts kept, less credit notes approved and WHT deducted (Stage 5 brick 3: a credit
-// note at its invoice's hotel, WHT at its receipt's, as the day journal posts them). Each "through" a date, or "on" it. An imported opening invoice has no
-// hotel (it is the company's), so it counts at the hotel it was imported at: the first close brings
-// it forward (going-live step 13, decision 0036).
+// note at its invoice's hotel, WHT at its receipt's, as the day journal posts them). Each "through" a date, or "on" it. An imported opening invoice counts
+// at its own hotel, from the business date it was imported on: the first close brings forward those
+// imported before go-live (going-live step 13, decision 0036), and a later one is that day's
+// movement. One brought in before opening invoices named a hotel (15 Dec 2026) and still without
+// one counts at the hotel it was imported at, as it always has; the demo's seeded ones (no import)
+// were never in a day close and stay out, so no closed day changes.
 const folioTotal = (s: Scope, cmp: ReturnType<typeof sql>) =>
   sql`select coalesce(sum(gross), 0) as v from folio_postings where property_id = ${s.propertyId}::uuid and ${cmp}`
 
 const atHotel = (s: Scope) =>
-  sql`(property_id = ${s.propertyId}::uuid or (property_id is null and import_job_id in (select id from import_jobs where property_id = ${s.propertyId}::uuid)))`
+  sql`((property_id = ${s.propertyId}::uuid and (kind = 'stay' or import_job_id is not null)) or (property_id is null and import_job_id in (select id from import_jobs where property_id = ${s.propertyId}::uuid)))`
 
 function ledgerTotal(s: Scope, on: (col: string) => ReturnType<typeof sql>) {
   return sql`select
@@ -207,8 +210,8 @@ export async function buildFigures(
   const [ledger] = await rows<Row>(
     db,
     sql`select
-      (select coalesce(sum(amount), 0) from city_ledger_invoices where property_id = ${s.propertyId}::uuid and business_date = ${D}::date) as invoiced,
-      (select count(*) from city_ledger_invoices where property_id = ${s.propertyId}::uuid and business_date = ${D}::date) as invoices,
+      (select coalesce(sum(amount), 0) from city_ledger_invoices where property_id = ${s.propertyId}::uuid and kind = 'stay' and business_date = ${D}::date) as invoiced,
+      (select count(*) from city_ledger_invoices where property_id = ${s.propertyId}::uuid and kind = 'stay' and business_date = ${D}::date) as invoices,
       (select coalesce(sum(amount), 0) from city_ledger_receipts where property_id = ${s.propertyId}::uuid and business_date = ${D}::date) as received`,
   )
   // Credit on the folios of stays not yet arrived: deposits held at the close.

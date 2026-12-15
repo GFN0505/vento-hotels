@@ -33,7 +33,7 @@ Under the figures, the overview says when the books are missing something, so th
 
 Figures show in whole naira. A screen reader reads the exact amount, kobo included.
 
-**Why one hotel's figures can add up to more than All hotels.** A company's opening balances owed by a corporate account have no hotel, so **Owed to us** shows them at each of the company's hotels, as **Corporate accounts** does, and once in All hotels. **Owed to us** and **We owe** are what's open now, including payments received today; the books catch up at tonight's night audit.
+**Each hotel's Owed to us adds up to All hotels.** Every opening balance a company owes names the hotel it's owed at, so it counts there and nowhere else. One brought in before that, at a company with several hotels and never given a hotel, counts only in All hotels, for someone who works at all of that company's hotels; Corporate accounts shows it as "No hotel (company)". A company's money not yet on an invoice (a credit) is also counted only in All hotels. **Owed to us** and **We owe** are what's open now, including payments received today; the books catch up at tonight's night audit.
 
 ## Open the page behind a figure
 - **Sales**, **Costs** or **Profit** → the **P&L** for the month: the hotel's, or with All hotels the company's total when you can see all its hotels. The P&L covers the whole month, so an entry finance dated after the last night audit shows there before it shows on the overview.

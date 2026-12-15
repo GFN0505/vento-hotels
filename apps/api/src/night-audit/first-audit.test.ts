@@ -94,8 +94,20 @@ describe.skipIf(!url)('the first night audit before go-live', { timeout: 180_000
     }
     const acme = await addAccount(t, k.orgId, { name: 'Acme Opening Ltd', number: 900 })
     await importFile(k.finance, 'opening_balances', [
-      { company: acme.name, invoice: 'VI/2610/0214', date: '2026-10-12', amount: '3720000' },
-      { company: acme.name, invoice: 'VI/2611/0362', date: '2026-11-02', amount: '2160000' },
+      {
+        company: acme.name,
+        hotel: 'Kora Victoria Island',
+        invoice: 'VI/2610/0214',
+        date: '2026-10-12',
+        amount: '3720000',
+      },
+      {
+        company: acme.name,
+        hotel: 'Kora Victoria Island',
+        invoice: 'VI/2611/0362',
+        date: '2026-11-02',
+        amount: '2160000',
+      },
     ])
     await importFile(k.gm, 'reservations', [
       {

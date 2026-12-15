@@ -168,24 +168,37 @@ describe.skipIf(!url)('finance overview', { timeout: 240_000 }, () => {
       const approved = await approveBill(t, k.owner, bill)
       if (approved.status !== 200) throw new Error(`approve failed: ${approved.data.message}`)
     }
-    // An opening balance of Kora Hospitality Ltd, due 1 Oct: owed at both its hotels, overdue.
+    // Opening balances of Kora Hospitality Ltd, due 1 Oct, overdue: one owed at Victoria Island, and
+    // one brought in before opening balances named a hotel (none: the company's, All hotels only).
     const acme = await addAccount(t, k.orgId, { paymentTermsDays: 30 })
-    await t.db.insert(cityLedgerInvoices).values({
+    const opening = {
       organizationId: k.orgId,
       entityId: hosp,
-      propertyId: null,
       accountId: acme.id,
-      kind: 'opening',
-      numberText: 'VI/2609/0001',
-      legacyNumber: 'VI/2609/0001',
+      kind: 'opening' as const,
       issueDate: '2026-09-01',
       dueDate: '2026-10-01',
       termsDays: 30,
-      amount: '450000.00',
       byMemberId: k.owner.memberId,
       byName: 'Adaeze Okafor',
       businessDate: '2026-09-01',
-    })
+    }
+    await t.db.insert(cityLedgerInvoices).values([
+      {
+        ...opening,
+        propertyId: k.vi.id,
+        numberText: 'VI/2609/0001',
+        legacyNumber: 'VI/2609/0001',
+        amount: '450000.00',
+      },
+      {
+        ...opening,
+        propertyId: null,
+        numberText: 'KH/2609/0002',
+        legacyNumber: 'KH/2609/0002',
+        amount: '120000.00',
+      },
+    ])
   })
 
   it('adds up one hotel: its own lines, against the same days of last month', async () => {
@@ -244,6 +257,16 @@ describe.skipIf(!url)('finance overview', { timeout: 240_000 }, () => {
     // Kora PH Ltd has no bank account mapped.
     expect(all.data.cash?.bank?.total).toBe('520999.00')
     expect(all.data.weOwe).toMatchObject({ total: '40000.00', overdue: '10000.00' })
+  })
+
+  it("adds each hotel's Owed to us up to All hotels, an opening balance with no hotel only there", async () => {
+    const [all, vi, ikeja, ph] = await Promise.all(
+      [null, k.vi.id, k.ikeja.id, k.ph.id].map((id) => overview(k.owner, id)),
+    )
+    expect(all?.data.owedToUs).toEqual({ total: '570000.00', overdue: '570000.00' })
+    expect(vi?.data.owedToUs?.total).toBe('450000.00')
+    expect(ikeja?.data.owedToUs?.total).toBe('0.00')
+    expect(ph?.data.owedToUs?.total).toBe('0.00')
   })
 
   it('shows last month in full for a hotel that has not closed a day this month', async () => {

@@ -2247,4 +2247,31 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
         and p.name = 'Kora Victoria Island'`)
     expect(closes.rows[0]?.posted).toBe(1)
   })
+  it("names a hotel on every opening invoice, so each hotel's Owed to us adds up to All hotels", async () => {
+    const orgId = await orgIdOf()
+    const openings = await t.db.execute<{ legacy: string; hotel: string | null }>(sql`
+      select i.legacy_number as legacy, p.name as hotel from city_ledger_invoices i
+      left join properties p on p.id = i.property_id
+      where i.organization_id = ${orgId} and i.kind = 'opening' order by 1`)
+    expect(openings.rows).toEqual([
+      { legacy: 'PH/2608/0117', hotel: 'Kora Port Harcourt' },
+      { legacy: 'PH/2609/0164', hotel: 'Kora Port Harcourt' },
+      { legacy: 'PH/2610/0208', hotel: 'Kora Port Harcourt' },
+      { legacy: 'PH/2611/0251', hotel: 'Kora Port Harcourt' },
+      { legacy: 'VI/2610/0214', hotel: 'Kora Victoria Island' },
+      { legacy: 'VI/2611/0362', hotel: 'Kora Victoria Island' },
+    ])
+    const cookie = await signInAs(`adaeze@${options.emailDomain}`)
+    const hotels = await t.rpc<{ items: Property[] }>(cookie, 'properties/list', {})
+    const owed = async (propertyId: string | null) =>
+      (
+        await t.rpc<{ owedToUs: { total: string } | null }>(cookie, 'finance/overview', {
+          propertyId,
+        })
+      ).data.owedToUs?.total ?? '0.00'
+    const each = await Promise.all(hotels.data.items.map((h) => owed(h.id)))
+    const all = await owed(null)
+    expect(dec(all).greaterThan(0)).toBe(true)
+    expect(toAmount(each.reduce((sum, v) => sum.plus(v), dec('0')))).toBe(all)
+  })
 })

@@ -120,7 +120,13 @@ export async function link(t: TestApp, who: Person, accountId: string, ratePlanI
 export async function opening(
   t: TestApp,
   k: KoraCorporate,
-  input: { entityId: string; accountId: string; amount: string; issueDate: string },
+  input: {
+    entityId: string
+    propertyId: string
+    accountId: string
+    amount: string
+    issueDate: string
+  },
 ) {
   const access = await loadAccess(
     t.db,

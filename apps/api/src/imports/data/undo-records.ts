@@ -7,6 +7,7 @@ import { dec, guestName, maskReference, newId, toAmount } from '@vento/shared'
 import { and, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm'
 import { type AuditEvent, recordAudit, recordAuditMany } from '../../audit/record.ts'
 import { voidInvoice } from '../../city-ledger/invoices.ts'
+import { takeOutOpeningInvoice } from '../../city-ledger/opening.ts'
 import { isForeignKeyViolation } from '../../db/errors.ts'
 import { cityLedgerInvoices, cityLedgerReceipts } from '../../db/schema/city-ledger.ts'
 import { corporateAccounts } from '../../db/schema/corporate.ts'
@@ -385,13 +386,20 @@ async function cancelReservation(c: UndoContext, id: string) {
   return reservation.number
 }
 
+// Voided, then taken out of the ledger (city-ledger/opening.ts): its own journal reversed, or the
+// correction of what the trial balance held, under the company's ledger lock (invoice → ledger).
 async function voidOpening(c: UndoContext, id: string) {
   const [invoice] = await c.tx
     .select()
     .from(cityLedgerInvoices)
     .where(eq(cityLedgerInvoices.id, id))
+    .for('update')
   if (invoice?.status !== 'issued') return
   await voidInvoice(c.tx, c.access, invoice, c.hotel, why(c), { by: 'an import undo' })
+  await takeOutOpeningInvoice(c.tx, c.access, invoice, {
+    date: c.hotel.businessDate,
+    reason: why(c),
+  })
 }
 
 // Removes a row's records; returns why one was kept after all (a foreign key found meanwhile).

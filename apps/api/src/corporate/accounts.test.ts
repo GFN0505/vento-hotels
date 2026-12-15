@@ -7,6 +7,7 @@ import {
   type AccountDetail,
   type AccountList,
   addDays,
+  dec,
   type InvoiceRow,
   newId,
   type Page,
@@ -22,6 +23,7 @@ import {
   pinSession,
   prepare,
 } from '../city-ledger/testing.ts'
+import { cityLedgerInvoices } from '../db/schema/city-ledger.ts'
 import { corporateAccounts } from '../db/schema/corporate.ts'
 import { switchFeature } from '../features/switches.ts'
 import { setHotel } from '../finance/testing.ts'
@@ -293,6 +295,7 @@ describe.skipIf(!url)('corporate accounts', { timeout: 120_000 }, () => {
       const account = await newAccount(t, k.sales)
       await opening(t, k, {
         entityId: k.hospitality.id,
+        propertyId: k.vi.id,
         accountId: account.id,
         amount: '4420000',
         issueDate: addDays(DAY, -20),
@@ -399,6 +402,7 @@ describe.skipIf(!url)('corporate accounts', { timeout: 120_000 }, () => {
       await link(t, k.gm, acme.id, k.acmePlan.id)
       await opening(t, k, {
         entityId: k.hospitality.id,
+        propertyId: k.vi.id,
         accountId: acme.id,
         amount: '3720000',
         issueDate: addDays(DAY, -44),
@@ -429,6 +433,7 @@ describe.skipIf(!url)('corporate accounts', { timeout: 120_000 }, () => {
       )
       await opening(t, k, {
         entityId: k.phLtd.id,
+        propertyId: k.ph.id,
         accountId: halden.id,
         amount: '13450000',
         issueDate: addDays(DAY, -40),
@@ -490,6 +495,65 @@ describe.skipIf(!url)('corporate accounts', { timeout: 120_000 }, () => {
       expect(over.data.items.map((i) => i.id)).toContain(halden.id)
       const owes = await list(k.owner.cookie, { segment: 'owes', propertyId: k.vi.id })
       expect(owes.data.items.map((i) => i.id)).not.toContain(halden.id)
+    })
+
+    // Owner, 15 Dec 2026: every opening invoice names a hotel, so the hotels add up to All hotels.
+    it("adds each hotel's Owes up to All hotels: an opening balance shows only at its own hotel", async () => {
+      const balanceAt = async (propertyId?: string) => {
+        const page = await list(k.owner.cookie, {
+          q: acme.name,
+          ...(propertyId ? { propertyId } : {}),
+        })
+        return page.data.items.find((i) => i.id === acme.id)?.figures?.balance ?? '0.00'
+      }
+      const [all, vi, ikeja, ph] = await Promise.all([
+        balanceAt(),
+        balanceAt(k.vi.id),
+        balanceAt(k.ikeja.id),
+        balanceAt(k.ph.id),
+      ])
+      expect(vi).toBe('3720000.00')
+      expect(ph).toBe('0.00')
+      expect(dec(vi).plus(ikeja).plus(ph).toFixed(2)).toBe(all)
+      const atIkeja = await rpc<Page<InvoiceRow>>(t, k.owner.cookie, 'corporate/invoices', {
+        accountId: acme.id,
+        propertyId: k.ikeja.id,
+      })
+      expect(atIkeja.data.items.map((i) => i.kind)).toEqual(['stay'])
+    })
+
+    it('counts an opening balance brought in with no hotel only where all its company is in view', async () => {
+      const old = await withCredit(t, k, await newAccount(t, k.finance, { tin: tinOf() }))
+      // As one imported before opening balances named a hotel, at a company with two hotels.
+      await t.db.insert(cityLedgerInvoices).values({
+        organizationId: k.orgId,
+        entityId: k.hospitality.id,
+        propertyId: null,
+        accountId: old.id,
+        kind: 'opening',
+        numberText: 'KH/2609/0007',
+        legacyNumber: 'KH/2609/0007',
+        issueDate: addDays(DAY, -60),
+        dueDate: addDays(DAY, -30),
+        termsDays: 30,
+        amount: '800000.00',
+        byMemberId: k.owner.memberId,
+        byName: 'Adaeze Okafor',
+        businessDate: addDays(DAY, -60),
+      })
+      const at = async (cookie: string, propertyId?: string) =>
+        (
+          await list(cookie, { q: old.name, ...(propertyId ? { propertyId } : {}) })
+        ).data.items.find((i) => i.id === old.id)?.figures?.balance ?? null
+      expect(await at(k.owner.cookie)).toBe('800000.00')
+      expect(await at(k.owner.cookie, k.vi.id)).toBeNull()
+      expect(await at(k.owner.cookie, k.ikeja.id)).toBeNull()
+      // Tunde works at Victoria Island only: not all of Kora Hospitality Ltd.
+      expect(await at(k.gm.cookie)).toBe('0.00')
+      const invoices = await rpc<Page<InvoiceRow>>(t, k.owner.cookie, 'corporate/invoices', {
+        accountId: old.id,
+      })
+      expect(invoices.data.items[0]).toMatchObject({ kind: 'opening', hotelName: null })
     })
   })
 })

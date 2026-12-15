@@ -6,7 +6,7 @@ Bring your rooms, guests, companies, future bookings with their deposits, and wh
 1. **Rooms**, once your room types are set up (Rates & channels › Rooms).
 2. **Guests** and **Companies**.
 3. **Future reservations**, once your rate plans are set up.
-4. **Opening balances**: what each company still owes on your old system's invoices.
+4. **Opening balances**: what each company still owes on your old system's invoices, each with the **Hotel** it's owed at. Use the hotel's name as in Vento; it must be one of the company's hotels that you work at. Import from any hotel of that company. A row without a hotel, or with a hotel of another company, is a problem on its row ("Enter the hotel it's owed at", "Kora Abuja belongs to Kora Hotels Abuja Ltd, not Kora Hospitality Ltd. Import it from Kora Abuja."). Each hotel's **Owed to us** then adds up to All hotels.
 5. **Suppliers** with their open bills, at each hotel: what each hotel still owes on the old system.
 6. **Ledger opening balances** (finance): the old system's trial balance for each company.
 7. **Stock items** with their opening stock, whenever each hotel's stores are ready (before or after step 6).
@@ -16,7 +16,7 @@ Room types and rate plans aren't imported: set them up on their own pages first,
 ## Opening balances and the trial balance
 The trial balance from your old system already holds what companies owe you, what you owe suppliers and the stock on your shelves. The company invoices, open bills and opening stock you import are the detail behind those figures, so they don't go into the ledger a second time. That's why the order matters:
 - **Before the trial balance**, bring in every hotel's open bills and the company opening balances. The trial balance is then checked against them: its city ledger control must equal the companies' opening balances, its accounts payable must equal the open bills ("Accounts payable is ₦7,000,000.00 but the company's open bills in Vento come to ₦7,450,000.00: ₦450,000.00 apart."), and each stock account must hold at least the opening stock already in the stores. If they differ, fix whichever is wrong and import again.
-- **An open bill you find after the trial balance** is posted to the ledger on its own, against opening balance equity, because the trial balance didn't count it. Voiding an opening bill takes it back out the same way.
+- **An open bill or a company's opening balance you find after the trial balance** is posted to the ledger on its own, against opening balance equity, because the trial balance didn't count it. Voiding an opening bill, or undoing the import of an opening balance, takes it back out the same way.
 - **Opening stock after the trial balance** fills in the stock account up to what the trial balance holds for it, and no further: "The stores would hold ₦… on 1310 Food stock, more than the ledger's ₦… from the opening balances." Check the quantity and cost; if the stock is really there, ask finance about the opening balances.
 
 When everything is in, Bills and What we owe agree with accounts payable, Corporate accounts agree with the city ledger control, and Stores agrees with each stock account.

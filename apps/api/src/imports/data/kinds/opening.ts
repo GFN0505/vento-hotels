@@ -1,12 +1,18 @@
 // City ledger opening balances (spec: "Kinds"): what each company still owes on the old system's
-// invoices, for the company that owns the hotel. Applied through cityLedger.addOpeningBalance's
-// transaction body (kind `opening`, the old number and date kept, so ageing starts there), with the
-// job id. A company that already has that old invoice number is "already in Vento".
+// invoices, for the company that owns the hotel, each at the hotel of that company it is owed at
+// (owner, 15 Dec 2026: required, so each hotel's Owed to us adds up to All hotels; a hotel of the
+// company within the importer's access). Applied through cityLedger.addOpeningBalance's transaction
+// body (kind `opening`, the old number and date kept, so ageing starts there), with the job id; one
+// applied after the company's ledger opening balances posts its own journal (city-ledger/opening.ts).
+// A company that already has that old invoice number is "already in Vento".
 import { dec, formatAccountNumber, formatMoney, toAmount } from '@vento/shared'
-import { and, eq, ne } from 'drizzle-orm'
+import { and, eq, isNull, ne } from 'drizzle-orm'
 import { addOpeningBalanceInTx } from '../../../city-ledger/opening.ts'
 import { cityLedgerInvoices } from '../../../db/schema/city-ledger.ts'
+import { entities, properties } from '../../../db/schema/tenancy.ts'
 import { dateLabel } from '../../../finance/context.ts'
+import type { Reader } from '../../../folios/context.ts'
+import type { Access } from '../../../tenancy/access.ts'
 import { dateCell, headerOf, moneyCell, type Problem } from '../cells.ts'
 import { accountsOf, findAccount } from './companies.ts'
 import { checked, type Kind, plural } from './types.ts'
@@ -15,6 +21,8 @@ export type OpeningRow = {
   accountId: string
   accountName: string
   accountNumber: string
+  propertyId: string
+  hotelName: string
   invoice: string
   date: string
   amount: string
@@ -22,9 +30,47 @@ export type OpeningRow = {
 
 const h = (key: string) => headerOf('opening_balances', key)
 
+type GroupHotel = { id: string; name: string; entityId: string; entityName: string }
+
+// The group's active hotels in the importer's access, with their companies.
+async function hotelsOf(db: Reader, access: Access): Promise<GroupHotel[]> {
+  const rows = await db
+    .select({
+      id: properties.id,
+      name: properties.name,
+      entityId: properties.entityId,
+      entityName: entities.name,
+    })
+    .from(properties)
+    .innerJoin(entities, eq(entities.id, properties.entityId))
+    .where(and(eq(properties.organizationId, access.organizationId), isNull(properties.archivedAt)))
+  return rows.filter((row) => access.allProperties || access.propertyIds.includes(row.id))
+}
+
+// The row's hotel by its name, of the importing hotel's company; or what is wrong, in plain words.
+function hotelCell(
+  hotels: GroupHotel[],
+  cell: string,
+  importing: { entityId: string; name: string },
+): { hotel: GroupHotel } | { message: string } {
+  const name = cell.trim()
+  if (!name) return { message: "Enter the hotel it's owed at" }
+  const hotel = hotels.find((x) => x.name.toLowerCase() === name.toLowerCase())
+  if (!hotel) return { message: `No hotel called ${name} among the hotels you work at` }
+  if (hotel.entityId !== importing.entityId) {
+    const company =
+      hotels.find((x) => x.entityId === importing.entityId)?.entityName ?? 'this company'
+    return {
+      message: `${hotel.name} belongs to ${hotel.entityName}, not ${company}. Import it from ${hotel.name}.`,
+    }
+  }
+  return { hotel }
+}
+
 export const openingKind: Kind<OpeningRow> = {
   async check({ db, access, hotel }, rows) {
     const accounts = await accountsOf(db, access)
+    const hotels = await hotelsOf(db, access)
     const existing = await db
       .select({ accountId: cityLedgerInvoices.accountId, legacy: cityLedgerInvoices.legacyNumber })
       .from(cityLedgerInvoices)
@@ -52,6 +98,8 @@ export const openingKind: Kind<OpeningRow> = {
           message: `${account.name} is archived. Restore it first.`,
         })
       }
+      const owedAt = hotelCell(hotels, c.hotel ?? '', hotel)
+      if ('message' in owedAt) errors.push({ field: h('hotel'), message: owedAt.message })
       const invoice = (c.invoice ?? '').trim()
       if (!invoice || invoice.length > 40) {
         errors.push({
@@ -75,12 +123,14 @@ export const openingKind: Kind<OpeningRow> = {
       const twin = key ? seen.get(key) : undefined
       if (twin) errors.push({ field: h('invoice'), message: `Same invoice as row ${twin}` })
       if (key && !twin) seen.set(key, row.rowNumber)
-      if (errors.length || !account || !date || !amount.ok || !amount.value)
+      if (errors.length || !account || !date || !amount.ok || !amount.value || !('hotel' in owedAt))
         return checked(row, errors, null)
       const normalized: OpeningRow = {
         accountId: account.id,
         accountName: account.name,
         accountNumber: formatAccountNumber(account.number),
+        propertyId: owedAt.hotel.id,
+        hotelName: owedAt.hotel.name,
         invoice,
         date,
         amount: amount.value,
@@ -97,6 +147,7 @@ export const openingKind: Kind<OpeningRow> = {
   async apply({ tx, access, hotel, jobId }, row) {
     const made = await addOpeningBalanceInTx(tx, access, {
       entityId: hotel.entityId,
+      propertyId: row.propertyId,
       accountId: row.accountId,
       legacyNumber: row.invoice,
       issueDate: row.date,
@@ -106,9 +157,10 @@ export const openingKind: Kind<OpeningRow> = {
     return { created: [{ kind: 'opening_invoice', id: made.id }] }
   },
 
-  previewHeaders: ['Company', 'Old invoice', 'Date', 'Outstanding'],
+  previewHeaders: ['Company', 'Hotel', 'Old invoice', 'Date', 'Outstanding'],
   previewCells: (row) => [
     `${row.accountName} · ${row.accountNumber}`,
+    row.hotelName,
     row.invoice,
     dateLabel(row.date),
     formatMoney({ amount: row.amount, currency: 'NGN' }),

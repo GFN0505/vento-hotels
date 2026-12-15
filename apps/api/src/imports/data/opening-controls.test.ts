@@ -3,21 +3,32 @@
 // which post nothing of their own, in either order; a bill brought in after it posts once, against
 // opening balance equity, and voiding one it holds posts the correction; each stock account carries
 // at least the opening stock already in the stores, and opening stock after it fills in up to the
-// ledger and no more.
+// ledger and no more. The same for the city ledger: the trial balance's city ledger control equals
+// the opening invoices not yet in the ledger; one brought in after it posts once (Dr 1220, Cr 3030)
+// and its undo takes it out, under the company's ledger lock.
 import {
   type BillDetail,
   type DataImportJob,
   newId,
   type StockItem,
   type StoreDetail,
+  toAmount,
 } from '@vento/shared'
-import { asc, eq } from 'drizzle-orm'
+import { and, asc, eq, ne, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { addAccount } from '../../city-ledger/testing.ts'
+import { cityLedgerInvoices } from '../../db/schema/city-ledger.ts'
 import { ledgerAccounts, ledgerJournalLines } from '../../db/schema/ledger.ts'
 import { bills } from '../../db/schema/payables.ts'
 import { switchFeature } from '../../features/switches.ts'
 import { companyById } from '../../ledger/context.ts'
-import { openingJournalOf, payablesAccountOf, payablesOutsideLedger } from '../../ledger/opening.ts'
+import {
+  cityLedgerOutsideLedger,
+  ledgerBalance,
+  openingJournalOf,
+  payablesAccountOf,
+  payablesOutsideLedger,
+} from '../../ledger/opening.ts'
 import { post } from '../../ledger/testing.ts'
 import { type Coded, type KoraPayables, koraPayables } from '../../payables/testing.ts'
 import { stockPositions } from '../../stores/ledger.ts'
@@ -387,6 +398,281 @@ describe.skipIf(!url)('opening balances against their subledgers', { timeout: 24
         } else {
           // The void came first: the trial balance was refused and nothing is in 2010.
           expect(ap).toMatchObject({ owed: '300000.00', inLedger: '0.00' })
+        }
+      })
+    }
+  })
+  // An opening invoice of a group by its old number (other files use the same numbers).
+  const invoiceOf = async (organizationId: string, legacy: string) =>
+    (
+      await t.db
+        .select()
+        .from(cityLedgerInvoices)
+        .where(
+          and(
+            eq(cityLedgerInvoices.organizationId, organizationId),
+            eq(cityLedgerInvoices.legacyNumber, legacy),
+          ),
+        )
+    )[0]
+
+  // City ledger opening invoices against the trial balance's city ledger control (owner, 15 Dec
+  // 2026), each group fresh so the payables tests above keep their own trial balances.
+  describe('city ledger opening invoices and the trial balance', () => {
+    let c: KoraPayables
+    let acmeName = ''
+    let haldenName = ''
+    beforeAll(async () => {
+      c = await koraPayables(t)
+      acmeName = (await addAccount(t, c.orgId)).name
+      haldenName = (await addAccount(t, c.orgId)).name
+    })
+
+    // Opening invoices from a hotel: [company, hotel, old number, amount], dated 1 Nov 2026.
+    const openingInvoices = (who: { cookie: string }, propertyId: string, rows: string[][]) =>
+      t.rpc<Job>(who.cookie, 'dataImport/create', {
+        propertyId,
+        kind: 'opening_balances',
+        fileName: 'opening.csv',
+        content: base64([
+          'Company,Hotel,Old invoice number,Invoice date,Amount outstanding',
+          ...rows.map(([company, hotel, invoice, amount]) =>
+            [company, hotel, invoice, '01/11/2026', amount].join(','),
+          ),
+        ]),
+      })
+    const applyAs = async (who: { cookie: string }, job: Job) =>
+      (
+        await t.rpc<Job>(who.cookie, 'dataImport/apply', {
+          idempotencyKey: newId(),
+          jobId: job.id,
+          skipProblems: false,
+        })
+      ).data
+    const tbAt = (propertyId: string, rows: string[][]) =>
+      t.rpc<Job>(c.finance.cookie, 'dataImport/create', {
+        propertyId,
+        kind: 'ledger_opening_balances',
+        asOf: '2026-11-15',
+        fileName: 'tb.csv',
+        content: base64(['Account number,Debit,Credit', ...rows.map((r) => r.join(','))]),
+      })
+    const invoiceNamed = (legacy: string) => invoiceOf(c.orgId, legacy)
+    // 1220 against the opening invoices still owed: equal once the trial balance is posted.
+    async function cityLedgerAgrees(entityId: string) {
+      const [account] = await t.db
+        .select({ id: ledgerAccounts.id })
+        .from(ledgerAccounts)
+        .where(and(eq(ledgerAccounts.entityId, entityId), eq(ledgerAccounts.number, '1220')))
+      const [owed] = await t.db
+        .select({ v: sql<string>`coalesce(sum(${cityLedgerInvoices.amount}), 0)::text` })
+        .from(cityLedgerInvoices)
+        .where(
+          and(eq(cityLedgerInvoices.entityId, entityId), ne(cityLedgerInvoices.status, 'void')),
+        )
+      return {
+        ledger: await ledgerBalance(t.db, account?.id ?? ''),
+        owed: toAmount(owed?.v ?? '0'),
+      }
+    }
+
+    it('brings opening invoices in at their hotels with no journal before the trial balance', async () => {
+      const job = await openingInvoices(c.finance, c.vi.id, [
+        [acmeName, 'Kora Victoria Island', 'VI/2610/0214', '300000'],
+        [acmeName, 'Kora Ikeja GRA', 'IK/2610/0031', '200000'],
+      ])
+      expect(job.data.counts.problems).toBe(0)
+      expect((await applyAs(c.finance, job.data)).status).toBe('applied')
+      expect(await invoiceNamed('VI/2610/0214')).toMatchObject({
+        propertyId: c.vi.id,
+        journalId: null,
+      })
+      expect(await invoiceNamed('IK/2610/0031')).toMatchObject({
+        propertyId: c.ikeja.id,
+        journalId: null,
+      })
+      expect((await cityLedgerOutsideLedger(t.db, c.hospitality.id)).outside).toBe('500000.00')
+    })
+
+    it('refuses a trial balance whose city ledger control differs from them', async () => {
+      const short = await tbAt(c.vi.id, [
+        ['1110', '1000000', ''],
+        ['1220', '400000', ''],
+        ['3010', '', '1400000'],
+      ])
+      expect(short.data.problems[0]?.message).toMatch(
+        /^City ledger control is ₦400,000\.00 but the company's city ledger opening balances are ₦500,000\.00: ₦100,000\.00 apart\./,
+      )
+    })
+
+    it('posts the trial balance carrying exactly them: 1220 agrees with what is owed', async () => {
+      const job = await tbAt(c.vi.id, [
+        ['1110', '1000000', ''],
+        ['1220', '500000', ''],
+        ['3010', '', '1500000'],
+      ])
+      expect(job.data.counts.problems).toBe(0)
+      expect((await applyAs(c.finance, job.data)).status).toBe('applied')
+      expect(await cityLedgerAgrees(c.hospitality.id)).toEqual({
+        ledger: '500000.00',
+        owed: '500000.00',
+      })
+    })
+
+    it('posts an opening invoice brought in after it once, and its undo takes it out', async () => {
+      const late = await openingInvoices(c.owner, c.vi.id, [
+        [acmeName, 'Kora Ikeja GRA', 'IK/2611/0044', '70000'],
+      ])
+      const applied = await applyAs(c.owner, late.data)
+      expect(applied.status).toBe('applied')
+      const invoice = await invoiceNamed('IK/2611/0044')
+      expect(await linesOf(invoice?.journalId)).toEqual([
+        ['1220', '70000.00', '0.00'],
+        ['3030', '0.00', '70000.00'],
+      ])
+      expect(await cityLedgerAgrees(c.hospitality.id)).toEqual({
+        ledger: '570000.00',
+        owed: '570000.00',
+      })
+      const undone = await t.rpc<Job>(c.owner.cookie, 'dataImport/undo', {
+        idempotencyKey: newId(),
+        jobId: applied.id,
+        reason: 'Paid on the old system',
+      })
+      expect(undone.data.status).toBe('undone')
+      const voided = await invoiceNamed('IK/2611/0044')
+      expect(voided?.status).toBe('void')
+      expect(await linesOf(voided?.voidJournalId)).toEqual([
+        ['1220', '0.00', '70000.00'],
+        ['3030', '70000.00', '0.00'],
+      ])
+      expect(await cityLedgerAgrees(c.hospitality.id)).toEqual({
+        ledger: '500000.00',
+        owed: '500000.00',
+      })
+    })
+
+    it('undoing invoices the trial balance holds posts their correction', async () => {
+      const [first] = await t.db
+        .select({ job: cityLedgerInvoices.importJobId })
+        .from(cityLedgerInvoices)
+        .where(
+          and(
+            eq(cityLedgerInvoices.organizationId, c.orgId),
+            eq(cityLedgerInvoices.legacyNumber, 'VI/2610/0214'),
+          ),
+        )
+      const undone = await t.rpc<Job>(c.finance.cookie, 'dataImport/undo', {
+        idempotencyKey: newId(),
+        jobId: first?.job,
+        reason: 'Wrong company ledger',
+      })
+      expect(undone.data.status).toBe('undone')
+      const voided = await invoiceNamed('VI/2610/0214')
+      expect(await linesOf(voided?.voidJournalId)).toEqual([
+        ['3030', '300000.00', '0.00'],
+        ['1220', '0.00', '300000.00'],
+      ])
+      expect(await cityLedgerAgrees(c.hospitality.id)).toEqual({ ledger: '0.00', owed: '0.00' })
+    })
+
+    it('refuses a city ledger control with no opening invoices behind it, then posts later ones', async () => {
+      const refused = await tbAt(c.ph.id, [
+        ['1110', '1000000', ''],
+        ['1220', '250000', ''],
+        ['3010', '', '1250000'],
+      ])
+      expect(refused.data.problems[0]?.message).toMatch(
+        /^City ledger control is ₦250,000\.00 but the company's city ledger opening balances are ₦0\.00/,
+      )
+      const job = await tbAt(c.ph.id, [
+        ['1110', '1000000', ''],
+        ['3010', '', '1000000'],
+      ])
+      expect((await applyAs(c.finance, job.data)).status).toBe('applied')
+      const late = await openingInvoices(c.finance, c.ph.id, [
+        [haldenName, 'Kora Port Harcourt', 'PH/2610/0208', '250000'],
+      ])
+      expect((await applyAs(c.finance, late.data)).status).toBe('applied')
+      expect(await linesOf((await invoiceNamed('PH/2610/0208'))?.journalId)).toEqual([
+        ['1220', '250000.00', '0.00'],
+        ['3030', '0.00', '250000.00'],
+      ])
+      expect(await cityLedgerAgrees(c.phLtd.id)).toEqual({
+        ledger: '250000.00',
+        owed: '250000.00',
+      })
+    })
+  })
+
+  // An undo and the trial balance at the same moment: both take the company's ledger lock before
+  // reading the opening invoices, so either the trial balance counts the invoice and the undo posts
+  // the correction, or the trial balance sees it void and is refused as changed since the preview.
+  describe('an opening invoice undo racing the trial balance (a fresh group)', () => {
+    for (const at of ['vi', 'ph'] as const) {
+      it(`keeps 1220 equal to the opening invoices at ${at === 'vi' ? 'Kora Hospitality Ltd' : 'Kora PH Ltd'}`, async () => {
+        const r = await koraPayables(t)
+        const hotel = at === 'vi' ? r.vi : r.ph
+        const hotelName = at === 'vi' ? 'Kora Victoria Island' : 'Kora Port Harcourt'
+        const entityId = at === 'vi' ? r.hospitality.id : r.phLtd.id
+        const account = await addAccount(t, r.orgId)
+        const bring = async (invoice: string, amount: string) => {
+          const job = await t.rpc<Job>(r.finance.cookie, 'dataImport/create', {
+            propertyId: hotel.id,
+            kind: 'opening_balances',
+            fileName: 'opening.csv',
+            content: base64([
+              'Company,Hotel,Old invoice number,Invoice date,Amount outstanding',
+              `${account.name},${hotelName},${invoice},01/11/2026,${amount}`,
+            ]),
+          })
+          const applied = await t.rpc<Job>(r.finance.cookie, 'dataImport/apply', {
+            idempotencyKey: newId(),
+            jobId: job.data.id,
+            skipProblems: false,
+          })
+          expect(applied.data.status).toBe('applied')
+          return applied.data.id
+        }
+        await bring(`RACE/${at}/1`, '300000')
+        const second = await bring(`RACE/${at}/2`, '200000')
+        const tb = await t.rpc<Job>(r.finance.cookie, 'dataImport/create', {
+          propertyId: hotel.id,
+          kind: 'ledger_opening_balances',
+          asOf: '2026-11-15',
+          fileName: 'tb.csv',
+          content: base64([
+            'Account number,Debit,Credit',
+            '1110,1000000,',
+            '1220,500000,',
+            '3010,,1500000',
+          ]),
+        })
+        expect(tb.data.counts.problems).toBe(0)
+        await Promise.all([
+          t.rpc(r.finance.cookie, 'dataImport/undo', {
+            idempotencyKey: newId(),
+            jobId: second,
+            reason: 'Paid before go-live',
+          }),
+          t.rpc(r.finance.cookie, 'dataImport/apply', {
+            idempotencyKey: newId(),
+            jobId: tb.data.id,
+            skipProblems: false,
+          }),
+        ])
+        expect((await invoiceOf(r.orgId, `RACE/${at}/2`))?.status).toBe('void')
+        const [ledger] = await t.db
+          .select({ id: ledgerAccounts.id })
+          .from(ledgerAccounts)
+          .where(and(eq(ledgerAccounts.entityId, entityId), eq(ledgerAccounts.number, '1220')))
+        const balance = await ledgerBalance(t.db, ledger?.id ?? '')
+        if (await openingJournalOf(t.db, entityId)) {
+          // The trial balance counted the invoice; its undo posted the correction.
+          expect(balance).toBe('300000.00')
+        } else {
+          // The undo came first: the trial balance was refused and nothing is in 1220.
+          expect(balance).toBe('0.00')
         }
       })
     }

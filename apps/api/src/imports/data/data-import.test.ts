@@ -24,7 +24,7 @@ import { rooms } from '../../db/schema/rooms.ts'
 import { setHotel } from '../../finance/testing.ts'
 import { bookStay, rpc } from '../../reservations/change/testing.ts'
 import { DAY, koraBooking } from '../../reservations/testing.ts'
-import type { Person } from '../../tenancy/testing.ts'
+import { limitTo, type Person, person } from '../../tenancy/testing.ts'
 import { createTestApp } from '../../test/harness.ts'
 import { toCsv } from '../csv.ts'
 import { readXlsx } from '../xlsx.ts'
@@ -252,15 +252,23 @@ describe.skipIf(!url)('data import', { timeout: 180_000 }, () => {
 
   it('brings opening balances in by their old dates, once, and voids them on undo', async () => {
     const acme = await addAccount(t, k.orgId, { name: 'Acme Opening Ltd', number: 900 })
+    const vi = 'Kora Victoria Island'
     const rows = [
-      { company: acme.name, invoice: 'VI/2610/0214', date: '12/10/2026', amount: '3,720,000.00' },
+      {
+        company: acme.name,
+        hotel: vi,
+        invoice: 'VI/2610/0214',
+        date: '12/10/2026',
+        amount: '3,720,000.00',
+      },
       {
         company: `CL-${String(acme.number).padStart(4, '0')}`,
+        hotel: 'kora ikeja gra',
         invoice: 'VI/2611/0362',
         date: '2026-11-02',
         amount: '2160000',
       },
-      { company: acme.name, invoice: 'VI/2611/0400', date: '31/11/2026', amount: '100' },
+      { company: acme.name, hotel: vi, invoice: 'VI/2611/0400', date: '31/11/2026', amount: '100' },
     ]
     // Opening balances need the right to set credit: not the GM.
     expect((await upload(k.gm, 'opening_balances', file('opening_balances', rows))).status).toBe(
@@ -277,13 +285,16 @@ describe.skipIf(!url)('data import', { timeout: 180_000 }, () => {
         date: cityLedgerInvoices.issueDate,
         legacy: cityLedgerInvoices.legacyNumber,
         job: cityLedgerInvoices.importJobId,
+        hotel: cityLedgerInvoices.propertyId,
+        businessDate: cityLedgerInvoices.businessDate,
       })
       .from(cityLedgerInvoices)
       .where(eq(cityLedgerInvoices.accountId, acme.id))
-    expect(invoices.map((i) => [i.legacy, i.date, i.job])).toEqual(
+    // Each at its hotel, from the business date it was brought in on.
+    expect(invoices.map((i) => [i.legacy, i.date, i.job, i.hotel, i.businessDate])).toEqual(
       expect.arrayContaining([
-        ['VI/2610/0214', '2026-10-12', done.data.id],
-        ['VI/2611/0362', '2026-11-02', done.data.id],
+        ['VI/2610/0214', '2026-10-12', done.data.id, k.vi.id, DAY],
+        ['VI/2611/0362', '2026-11-02', done.data.id, k.ikeja.id, DAY],
       ]),
     )
     const again = await upload(
@@ -304,6 +315,69 @@ describe.skipIf(!url)('data import', { timeout: 180_000 }, () => {
       .from(cityLedgerInvoices)
       .where(eq(cityLedgerInvoices.accountId, acme.id))
     expect(after.every((i) => i.status === 'void')).toBe(true)
+  })
+
+  it('needs a hotel of the importing hotel’s company on every opening balance, in plain words', async () => {
+    const acme = await addAccount(t, k.orgId, { name: 'Acme Hotel Check Ltd', number: 901 })
+    const row = (hotel: string, invoice: string) => ({
+      company: acme.name,
+      hotel,
+      invoice,
+      date: '2026-11-02',
+      amount: '50000',
+    })
+    const job = await upload(
+      k.finance,
+      'opening_balances',
+      file('opening_balances', [
+        row('', 'OLD/1'),
+        row('Kora Lekki', 'OLD/2'),
+        row('Kora Port Harcourt', 'OLD/3'),
+        row('Kora Victoria Island', 'OLD/4'),
+      ]),
+    )
+    expect(job.data.counts).toMatchObject({ rows: 4, ready: 1, problems: 3 })
+    expect(job.data.problems).toEqual([
+      expect.objectContaining({ row: 2, column: 'Hotel', message: "Enter the hotel it's owed at" }),
+      expect.objectContaining({
+        row: 3,
+        column: 'Hotel',
+        message: 'No hotel called Kora Lekki among the hotels you work at',
+      }),
+      expect.objectContaining({
+        row: 4,
+        column: 'Hotel',
+        message:
+          'Kora Port Harcourt belongs to Kora PH Ltd, not Kora Hospitality Ltd. Import it from Kora Port Harcourt.',
+      }),
+    ])
+    expect(job.data.preview[0]?.cells.slice(0, 2)).toEqual([
+      'Acme Hotel Check Ltd · CL-0901',
+      'Kora Victoria Island',
+    ])
+  })
+
+  it('refuses a hotel outside the importer’s access as unknown', async () => {
+    const acme = await addAccount(t, k.orgId, { name: 'Acme Access Ltd', number: 902 })
+    const viOnly = await person(t, k.orgId, 'Ngozi Viola', 'finance')
+    await limitTo(t, k.owner, viOnly, [k.vi.id])
+    const job = await upload(
+      viOnly,
+      'opening_balances',
+      file('opening_balances', [
+        {
+          company: acme.name,
+          hotel: 'Kora Ikeja GRA',
+          invoice: 'OLD/9',
+          date: '2026-11-02',
+          amount: '50000',
+        },
+      ]),
+    )
+    expect(job.data.problems[0]).toMatchObject({
+      column: 'Hotel',
+      message: 'No hotel called Kora Ikeja GRA among the hotels you work at',
+    })
   })
 
   describe('future reservations', () => {

@@ -156,6 +156,8 @@ function InvoiceLine({
 }) {
   const badge = invoiceBadge(invoice)
   const voided = invoice.status === 'void'
+  // An opening balance brought in before every one named a hotel: the company's, in All hotels only.
+  const hotelLabel = invoice.hotelName ?? (invoice.kind === 'opening' ? 'No hotel (company)' : null)
   return (
     <tr className="max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-3 max-md:gap-y-1 max-md:px-4 max-md:py-3 md:[&>td]:border-b md:[&>td]:border-border md:last:[&>td]:border-0">
       <td className={cn(TD, 'num pl-5 font-medium whitespace-nowrap', voided && 'line-through')}>
@@ -169,15 +171,15 @@ function InvoiceLine({
       </td>
       <td className={cn(TD, 'max-md:basis-full')}>
         <span className="block break-words">{invoice.detail}</span>
-        {invoice.hotelName ? (
-          <span className="block text-sm text-text-3 2xl:hidden">{invoice.hotelName}</span>
+        {hotelLabel ? (
+          <span className="block text-sm text-text-3 2xl:hidden">{hotelLabel}</span>
         ) : null}
         {invoice.lpoNumber ? (
           <span className="num block text-sm text-text-3">LPO {invoice.lpoNumber}</span>
         ) : null}
         <InvoiceExtras invoice={invoice} online={online} />
       </td>
-      <td className={cn(TD, 'text-text-2 max-2xl:hidden')}>{invoice.hotelName ?? '—'}</td>
+      <td className={cn(TD, 'text-text-2 max-2xl:hidden')}>{hotelLabel ?? '—'}</td>
       <td className={cn(TD, 'num text-right whitespace-nowrap')}>{naira(invoice.amount)}</td>
       <td className={cn(TD, 'num text-right font-medium whitespace-nowrap')}>
         <span className="text-sm font-normal text-text-3 md:hidden">Open </span>

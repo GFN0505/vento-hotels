@@ -114,6 +114,7 @@ describe.skipIf(!url)('printing invoices and statements', { timeout: 180_000 }, 
       await t.db.transaction((tx) =>
         addOpeningBalanceInTx(tx, access, {
           entityId: k.hospitality.id,
+          propertyId: k.vi.id,
           accountId: acme.id,
           legacyNumber: 'VI/2610/0214',
           issueDate: addDays(DAY, -44),

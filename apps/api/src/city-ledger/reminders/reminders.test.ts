@@ -89,6 +89,7 @@ describe.skipIf(!url)('statements and reminders', { timeout: 180_000 }, () => {
     await t.db.transaction((tx) =>
       addOpeningBalanceInTx(tx, access, {
         entityId: k.hospitality.id,
+        propertyId: k.vi.id,
         accountId: acct.id,
         legacyNumber: `VI/OLD/${++serial}`,
         issueDate: addDays(due, -30),

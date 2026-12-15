@@ -180,6 +180,13 @@ export const DATA_IMPORT_COLUMNS: Record<DataImportKind, readonly DataImportColu
   ],
   opening_balances: [
     col('company', 'Company', true, 'CL-0001', 'Account number or exact name.'),
+    col(
+      'hotel',
+      'Hotel',
+      true,
+      'Kora Victoria Island',
+      "The hotel it's owed at, by its name in Vento: one of this company's hotels.",
+    ),
     col('invoice', 'Old invoice number', true, 'VI/2610/0214', 'As printed on the old invoice.'),
     col('date', 'Invoice date', true, '12/10/2026', 'The old invoice date: ageing starts here.'),
     col('amount', 'Amount outstanding', true, '3,720,000.00', 'Still owed, not the invoice total.'),
