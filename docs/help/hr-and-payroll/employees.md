@@ -15,7 +15,7 @@
 On their profile, **Change bank account**, type the new bank, account number and name, and say why. The change shows on the owner's report the next morning, with your name and the reason.
 
 ## Change pay
-**Change pay**, the date it starts and the new amounts. Pay before that date is kept, so payroll uses the right amounts for each month. **Year to date** is this year's pay, PAYE and pension from before Vento.
+**Change pay**, the date it starts and the new amounts. The date can't be before they started, and a date in the past asks for a reason. Pay before that date is kept, so payroll uses the right amounts for each month. **Year to date** is this year's pay, PAYE and pension from before Vento.
 
 ## When someone leaves
 **Mark as left** with their last day and a reason. They stay in history and reports; after their final pay you can **Archive** them, so they leave the list.
