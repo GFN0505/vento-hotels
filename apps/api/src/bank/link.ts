@@ -1,5 +1,5 @@
 // Money out writes (spec: "Matching money out", "Bank charge"): Accept or Match to… ties a debit to
-// one bill payment or petty cash top-up from the same account with the same amount (outside the
+// one bill payment, petty cash top-up or tax remittance (Stage 5 brick 8) from the same account with the same amount (outside the
 // matching window with a reason); Bank charge posts the debit as an expense (Dr the account picked,
 // by hotel; Cr the bank's ledger account), dated the line's date. Undo releases a match or reverses
 // a charge (a reversing journal dated the line's date), both with a reason, never in a signed month.
@@ -60,14 +60,19 @@ async function lockLine(tx: Tx, line: DebitLine) {
   if (taken || row.status !== 'unmatched') throw lineTaken(taken?.byName ?? 'someone')
 }
 
-// The bill payment or top-up row, locked, still open.
+// The bill payment, top-up or tax remittance row, locked, still open.
 async function lockRecord(
   tx: Tx,
   organizationId: string,
-  kind: 'bill_payment' | 'top_up',
+  kind: 'bill_payment' | 'top_up' | 'tax_remittance',
   id: string,
 ) {
-  const table = kind === 'bill_payment' ? sql`bill_payments` : sql`petty_cash_entries`
+  const table =
+    kind === 'bill_payment'
+      ? sql`bill_payments`
+      : kind === 'top_up'
+        ? sql`petty_cash_entries`
+        : sql`tax_remittances`
   const locked = await tx.execute<{ id: string }>(
     sql`select id from ${table} where id = ${id}::uuid and organization_id = ${organizationId}::uuid for update`,
   )
@@ -79,7 +84,9 @@ async function lockRecord(
       and(
         kind === 'bill_payment'
           ? eq(bankLineLinks.billPaymentId, id)
-          : eq(bankLineLinks.pettyCashEntryId, id),
+          : kind === 'top_up'
+            ? eq(bankLineLinks.pettyCashEntryId, id)
+            : eq(bankLineLinks.taxRemittanceId, id),
         sql`${bankLineLinks.releasedAt} is null`,
       ),
     )
@@ -131,6 +138,7 @@ export async function matchDebit(db: MoneyDb, access: Access, raw: MatchDebitInp
           kind: input.kind,
           billPaymentId: input.kind === 'bill_payment' ? record.id : null,
           pettyCashEntryId: input.kind === 'top_up' ? record.id : null,
+          taxRemittanceId: input.kind === 'tax_remittance' ? record.id : null,
           how: input.how,
           outOfWindowReason: days > (window?.dateWindowDays ?? 2) ? reason : null,
           byMemberId: access.memberId,

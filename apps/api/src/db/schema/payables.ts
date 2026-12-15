@@ -37,6 +37,9 @@ export const whtCategoryEnum = pgEnum('wht_category', [
   'none',
 ])
 export const payeeTypeEnum = pgEnum('payee_type', ['company', 'individual'])
+// Who a rule's deductions are paid to (Stage 5 brick 8, data To verify): NRS, or the state IRS of the
+// paying hotel's state.
+export const whtAuthorityEnum = pgEnum('wht_authority', ['nrs', 'state_irs'])
 export const billStatusEnum = pgEnum('bill_status', [
   'draft',
   'pending_approval',
@@ -99,6 +102,7 @@ export const whtRuleTemplates = pgTable(
     effectiveFrom: calendarDate().notNull(),
     effectiveTo: calendarDate(),
     source: text().notNull(),
+    authority: whtAuthorityEnum().notNull().default('nrs'),
     ...timestamps,
   },
   (t) => [
@@ -126,6 +130,7 @@ export const whtRules = pgTable(
     effectiveFrom: calendarDate().notNull(),
     effectiveTo: calendarDate(),
     source: text().notNull(),
+    authority: whtAuthorityEnum().notNull().default('nrs'),
     verifiedOn: calendarDate(),
     verifiedByName: text(),
     verifiedSource: text(),

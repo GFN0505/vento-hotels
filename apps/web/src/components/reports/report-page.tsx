@@ -38,6 +38,8 @@ export type ReportSearch = {
   // The P&L for the whole company; account detail's account (Stage 5 brick 2).
   all?: boolean | undefined
   account?: string | undefined
+  // The tax return's key (Stage 5 brick 8).
+  tax?: string | undefined
 }
 export type OnReportSearch = (patch: Partial<ReportSearch>) => void
 
@@ -130,6 +132,7 @@ function HotelReport({
         companyWide: report === 'profit_and_loss' ? (search.all ?? false) : undefined,
         accountId: report === 'account_detail' ? search.account : undefined,
         bankAccountId: report === 'bank_reconciliation' ? search.account : undefined,
+        taxReturn: report === 'tax_return' ? search.tax : undefined,
       },
     }),
     placeholderData: keepPreviousData,

@@ -69,6 +69,7 @@ import { seedSitePayments } from './site-payments.ts'
 import { seedStatementsReminders } from './statements-reminders.ts'
 import { seedSuppliersBills } from './suppliers-bills.ts'
 import { seedTapeChart } from './tape-chart.ts'
+import { seedTaxReturns } from './tax-returns.ts'
 import { seedTravelAgents } from './travel-agents.ts'
 import { seedVoids } from './voids.ts'
 import { seedWhatsAppInbox } from './whatsapp-inbox.ts'
@@ -438,6 +439,11 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
     })
 
     // Reservations, booked through the booking service by the desk, revenue and the GM.
+    const pinOf = (email: string) => {
+      const found = PEOPLE.find((person) => person.email === email)
+      if (!found) throw new Error(`The demo needs ${email}`)
+      return found.pin
+    }
     const who = (email: string) => {
       const found = seeded.find((person) => person.email === `${email}@${domain}`)
       if (!found) throw new Error(`The demo needs ${email}`)
@@ -848,6 +854,17 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       kunle: await groupAccess('kunle'),
     })
 
+    // Tax returns: November VAT, before go-live, filed and paid from Zenith ••••4471 and matched;
+    // December open (stage-5-tax-returns.md).
+    const onTax = await seedTaxReturns(tx, {
+      organizationId,
+      vi: hotelIds.vi,
+      hospitalityId: companyIds.hospitality,
+      businessDate,
+      kunle: await groupAccess('kunle'),
+      kunlePin: pinOf('kunle'),
+    })
+
     return {
       status: 'seeded' as const,
       organizationId,
@@ -891,6 +908,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onReminders,
         ...onSuppliers,
         ...onBank,
+        ...onTax,
       ],
       businessDate,
       files,

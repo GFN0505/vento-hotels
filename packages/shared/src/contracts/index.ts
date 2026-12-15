@@ -43,6 +43,7 @@ import { roomChecksContract } from './room-checks.ts'
 import { roomsContract } from './rooms.ts'
 import { systemContract } from './system.ts'
 import { tapeChartContract } from './tape-chart.ts'
+import { taxReturnsContract } from './tax-returns.ts'
 import { teamContract } from './team.ts'
 import { tenancyContract } from './tenancy.ts'
 import { travelAgentsContract } from './travel-agents.ts'
@@ -104,6 +105,7 @@ export const contract = {
   ...payablesContract,
   ...financeOverviewContract,
   ...bankContract,
+  ...taxReturnsContract,
   fxRates: { ...financeContract.fxRates, enterMarket: foliosMarket },
 }
 export type Contract = typeof contract
@@ -141,6 +143,7 @@ export * from './room-checks.ts'
 export * from './rooms.ts'
 export * from './system.ts'
 export * from './tape-chart.ts'
+export * from './tax-returns.ts'
 export * from './team.ts'
 export * from './tenancy.ts'
 export * from './travel-agents.ts'

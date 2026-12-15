@@ -13,7 +13,9 @@ export function LedgerAbout({ report }: { report: ReportKey }) {
   return (
     <div className="-mt-2 flex flex-col gap-1">
       <p className="text-text-2">{REPORTS[report].about}.</p>
-      {report === 'profit_and_loss' || report === 'bank_reconciliation' ? null : (
+      {report === 'profit_and_loss' ||
+      report === 'bank_reconciliation' ||
+      report === 'tax_return' ? null : (
         <DebitCreditHint />
       )}
     </div>
@@ -53,6 +55,22 @@ export function LedgerFilters({
       ) : null}
       {report === 'bank_reconciliation' ? (
         <BankPick view={view} search={search} onSearch={onSearch} />
+      ) : null}
+      {report === 'tax_return' && view?.taxReturn ? (
+        <label className="flex min-w-0 flex-col gap-1 text-sm font-medium text-text-2">
+          Return
+          <select
+            className={`${FIELD} max-w-full sm:min-w-64`}
+            value={search.tax ?? view.taxReturn.key}
+            onChange={(event) => onSearch({ tax: event.target.value })}
+          >
+            {view.taxReturn.options.map((option) => (
+              <option key={option.key} value={option.key}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
       ) : null}
       {report === 'trial_balance' ? (
         <p className="pb-2 text-sm text-text-3 lg:pb-1.5">

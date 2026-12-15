@@ -174,6 +174,8 @@ export type Body = Pick<ReportView, 'figures' | 'tables' | 'notes' | 'source' | 
   companyWide?: boolean
   canCompanyWide?: boolean
   account?: ReportView['account']
+  // The tax return shown and the others of the company's month (Stage 5 brick 8).
+  taxReturn?: ReportView['taxReturn']
 }
 
 export function viewOf(
@@ -202,6 +204,7 @@ export function viewOf(
     companyWide: body.companyWide ?? false,
     canCompanyWide: body.canCompanyWide ?? false,
     account: body.account ?? null,
+    taxReturn: body.taxReturn ?? null,
     figures: body.figures,
     tables: body.tables,
     notes: body.notes,

@@ -23,9 +23,16 @@ import { bankAccounts } from './finance.ts'
 import { ledgerAccounts, ledgerJournals } from './ledger.ts'
 import { importJobs, statementLines } from './matching.ts'
 import { billPayments, pettyCashEntries } from './payables.ts'
+import { taxRemittances } from './tax-returns.ts'
 import { properties } from './tenancy.ts'
 
-export const bankLinkKindEnum = pgEnum('bank_link_kind', ['bill_payment', 'top_up', 'bank_charge'])
+export const bankLinkKindEnum = pgEnum('bank_link_kind', [
+  'bill_payment',
+  'top_up',
+  'bank_charge',
+  // Stage 5 brick 8.
+  'tax_remittance',
+])
 export const bankLinkHowEnum = pgEnum('bank_link_how', ['accepted', 'manual'])
 export const bankBalanceSourceEnum = pgEnum('bank_balance_source', ['import', 'typed'])
 
@@ -48,6 +55,8 @@ export const bankLineLinks = pgTable(
     kind: bankLinkKindEnum().notNull(),
     billPaymentId: uuid(),
     pettyCashEntryId: uuid(),
+    // A tax remittance (Stage 5 brick 8).
+    taxRemittanceId: uuid(),
     // A bank charge: the expense account, the hotel it's booked to and its journal.
     accountId: uuid(),
     propertyId: uuid(),
@@ -69,6 +78,7 @@ export const bankLineLinks = pgTable(
     index().on(t.statementLineId),
     index().on(t.billPaymentId),
     index().on(t.pettyCashEntryId),
+    index().on(t.taxRemittanceId),
     index().on(t.journalId),
     index().on(t.accountId),
     index().on(t.propertyId),
@@ -91,6 +101,11 @@ export const bankLineLinks = pgTable(
       name: 'bank_line_links_top_up_fk',
       columns: [t.pettyCashEntryId],
       foreignColumns: [pettyCashEntries.id],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'bank_line_links_tax_remittance_fk',
+      columns: [t.taxRemittanceId],
+      foreignColumns: [taxRemittances.id],
     }).onDelete('restrict'),
     foreignKey({
       name: 'bank_line_links_account_fk',
@@ -121,13 +136,19 @@ export const bankLineLinks = pgTable(
     uniqueIndex('bank_line_links_active_top_up')
       .on(t.pettyCashEntryId)
       .where(sql`${t.releasedAt} is null and ${t.pettyCashEntryId} is not null`),
+    uniqueIndex('bank_line_links_active_tax_remittance')
+      .on(t.taxRemittanceId)
+      .where(sql`${t.releasedAt} is null and ${t.taxRemittanceId} is not null`),
+    // Compared as text: the migration that adds 'tax_remittance' to the enum can't use the new
+    // value in the same transaction.
     check(
       'bank_line_links_kind',
-      sql`case ${t.kind}
-        when 'bill_payment' then ${t.billPaymentId} is not null and ${t.pettyCashEntryId} is null and ${t.journalId} is null and ${t.how} is not null
-        when 'top_up' then ${t.pettyCashEntryId} is not null and ${t.billPaymentId} is null and ${t.journalId} is null and ${t.how} is not null
+      sql`case ${t.kind}::text
+        when 'bill_payment' then ${t.billPaymentId} is not null and ${t.pettyCashEntryId} is null and ${t.taxRemittanceId} is null and ${t.journalId} is null and ${t.how} is not null
+        when 'top_up' then ${t.pettyCashEntryId} is not null and ${t.billPaymentId} is null and ${t.taxRemittanceId} is null and ${t.journalId} is null and ${t.how} is not null
+        when 'tax_remittance' then ${t.taxRemittanceId} is not null and ${t.billPaymentId} is null and ${t.pettyCashEntryId} is null and ${t.journalId} is null and ${t.how} is not null
         else ${t.journalId} is not null and ${t.accountId} is not null and ${t.propertyId} is not null
-          and ${t.billPaymentId} is null and ${t.pettyCashEntryId} is null and ${t.how} is null end`,
+          and ${t.billPaymentId} is null and ${t.pettyCashEntryId} is null and ${t.taxRemittanceId} is null and ${t.how} is null end`,
     ),
     check(
       'bank_line_links_release',

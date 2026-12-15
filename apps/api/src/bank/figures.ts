@@ -8,7 +8,7 @@
 //
 // Vento's bank movements are those that post to the account's ledger account: desk transfers taken
 // into it (in the ledger once their day is closed and posted), city ledger receipts on its lines,
-// bill payments and petty cash top-ups from it, bank charges and card settlements posted from its
+// bill payments, petty cash top-ups and tax remittances from it, bank charges and card settlements posted from its
 // lines. Anything before the company's opening balances is in the opening balance, not an item.
 // A line set aside as other income or not a hotel payment is explained but not in the ledger: it
 // shows in the difference until finance posts a journal for it.
@@ -91,12 +91,12 @@ function deskTransfers(
 
 type RecordRow = {
   id: string
-  kind: 'bill_payment' | 'top_up'
+  kind: 'bill_payment' | 'top_up' | 'tax_remittance'
   amount: string
   date: string
   words: string
   opens_id: string
-  property_id: string
+  property_id: string | null
 }
 
 // Bill payments (net) and petty cash top-ups from the account dated by month end, not reversed by
@@ -133,6 +133,18 @@ function moneyOutRecords(
         and e.date > ${from}::date and e.date <= ${to}::date
         and not exists (select 1 from bank_line_links k join statement_lines sl on sl.id = k.statement_line_id
           where k.petty_cash_entry_id = e.id and k.released_at is null and sl.line_date <= ${to}::date)
+      union all
+      select r.id, 'tax_remittance', r.amount::text, r.paid_on::text,
+        concat_ws(' · ', 'Tax payment',
+          case t.kind when 'vat' then 'VAT' when 'consumption_tax' then 'Consumption tax ' || t.scope
+            else 'WHT ' || t.scope end,
+          to_char(to_date(t.month, 'YYYY-MM'), 'Mon YYYY'), 'receipt ' || r.receipt_number),
+        r.return_id, null
+      from tax_remittances r join tax_returns t on t.id = r.return_id
+      where r.bank_account_id = ${account.id}::uuid and r.reversed_at is null
+        and r.paid_on > ${from}::date and r.paid_on <= ${to}::date
+        and not exists (select 1 from bank_line_links k join statement_lines sl on sl.id = k.statement_line_id
+          where k.tax_remittance_id = r.id and k.released_at is null and sl.line_date <= ${to}::date)
       order by 4, 1`,
   )
 }
@@ -170,7 +182,9 @@ function statementLines(db: Reader, account: BankAccount, from: string, to: stri
           (select max(j.date)::text from bank_line_links k
             left join bill_payments bp on bp.id = k.bill_payment_id
             left join petty_cash_entries pe on pe.id = k.petty_cash_entry_id
-            left join ledger_journals j on j.id = coalesce(k.journal_id, bp.journal_id, pe.journal_id)
+            left join tax_remittances tr on tr.id = k.tax_remittance_id
+            left join ledger_journals j on j.id = coalesce(k.journal_id, bp.journal_id, pe.journal_id,
+              tr.journal_id)
             where k.statement_line_id = l.id and k.released_at is null),
           (select max(j.date)::text from statement_line_set_asides s
             join ledger_journals j on j.id = s.journal_id
@@ -255,7 +269,9 @@ export async function computeFigures(
         opens:
           r.kind === 'bill_payment'
             ? { to: 'bill', id: r.opens_id, propertyId: r.property_id }
-            : { to: 'petty_cash', id: r.opens_id, propertyId: r.property_id },
+            : r.kind === 'top_up'
+              ? { to: 'petty_cash', id: r.opens_id, propertyId: r.property_id }
+              : null,
       }),
     ),
   ].sort((a, b) => a.date.localeCompare(b.date))
