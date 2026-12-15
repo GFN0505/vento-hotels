@@ -21,6 +21,8 @@ import { suppliers } from '../db/schema/payables.ts'
 import { applyDataImport } from '../imports/data/apply.ts'
 import { createDataImport } from '../imports/data/create.ts'
 import { openingBill } from '../imports/data/kinds/suppliers.ts'
+import { holdLedger } from '../ledger/context.ts'
+import { payablesAccountOf, payablesOutsideLedger } from '../ledger/opening.ts'
 import { createSupplierInTx } from '../payables/suppliers.ts'
 import type { Access } from '../tenancy/access.ts'
 import { OPENINGS } from './ledger.ts'
@@ -124,21 +126,46 @@ const CATEGORY: Record<string, SupplierFields['whtCategory']> = {
 
 // The once script: a database whose trial balances already hold these bills gets them as their
 // detail, with no journal (the trial balance posted them). A company with any opening bill is left
-// as it is. Returns the bills added.
+// as it is, and so is one where the bills wouldn't close the gap between its bills and 2010 exactly
+// (its data has moved on from the demo's): adding them there would only make another difference.
+// Returns the bills added and, per company skipped for that reason, why.
 export async function addOpeningBillsBehindLedger(
   tx: Tx,
   context: OpeningBillsContext & { entityOf: Record<Hotel, string> },
-): Promise<number> {
+): Promise<{ added: number; skipped: string[] }> {
   checkOpeningBills()
-  // Companies that already have opening bills are left as they are (the script ran, or a fresh seed).
   const had = new Set<string>()
+  const skipped: string[] = []
   for (const entityId of new Set(Object.values(context.entityOf))) {
     const [has] = (
       await tx.execute<{ id: string }>(
         sql`select id from bills where entity_id = ${entityId}::uuid and opening limit 1`,
       )
     ).rows
-    if (has) had.add(entityId)
+    if (has) {
+      had.add(entityId)
+      continue
+    }
+    // Under the company's ledger lock, as the trial balance's own check.
+    await holdLedger(tx, entityId)
+    const planned = (Object.keys(OPENING_BILLS) as Hotel[])
+      .filter((h) => context.entityOf[h] === entityId)
+      .flatMap((h) => OPENING_BILLS[h])
+      .reduce((sum, row) => sum.plus(row[5]), dec('0'))
+    const account = await payablesAccountOf(tx, entityId)
+    const { owed, inLedger, outside } = await payablesOutsideLedger(tx, entityId, account ?? '')
+    // After adding them, open bills (owed + planned) must equal what 2010 holds (inLedger).
+    if (!account || !dec(outside).plus(planned).isZero()) {
+      had.add(entityId)
+      const [entity] = (
+        await tx.execute<{ name: string }>(
+          sql`select name from entities where id = ${entityId}::uuid`,
+        )
+      ).rows
+      skipped.push(
+        `${entity?.name ?? entityId}: 2010 holds ${inLedger}, open bills ${owed}; the demo's ${toAmount(planned)} wouldn't make them agree`,
+      )
+    }
   }
   let added = 0
   for (const hotel of Object.keys(OPENING_BILLS) as Hotel[]) {
@@ -180,5 +207,5 @@ export async function addOpeningBillsBehindLedger(
       added += 1
     }
   }
-  return added
+  return { added, skipped }
 }

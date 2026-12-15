@@ -17,7 +17,8 @@ import { ledgerAccounts, ledgerJournalLines } from '../../db/schema/ledger.ts'
 import { bills } from '../../db/schema/payables.ts'
 import { switchFeature } from '../../features/switches.ts'
 import { companyById } from '../../ledger/context.ts'
-import { payablesAccountOf, payablesOutsideLedger } from '../../ledger/opening.ts'
+import { openingJournalOf, payablesAccountOf, payablesOutsideLedger } from '../../ledger/opening.ts'
+import { post } from '../../ledger/testing.ts'
 import { type Coded, type KoraPayables, koraPayables } from '../../payables/testing.ts'
 import { stockPositions } from '../../stores/ledger.ts'
 import { createTestApp } from '../../test/harness.ts'
@@ -306,5 +307,88 @@ describe.skipIf(!url)('opening balances against their subledgers', { timeout: 24
         ledger: '80000.00',
       })
     })
+  })
+
+  it('says a stock account was already over the ledger, rather than blaming a new opening', async () => {
+    // A journal takes ₦10,000.00 off Kora PH Ltd's 1310 (stores ₦80,000.00, ledger then ₦70,000.00).
+    await post(t, k, k.phLtd.id, '2026-11-20', 'Food stock written down', [
+      { account: '3010', debit: '10000' },
+      { account: '1310', credit: '10000' },
+    ])
+    const more = await openStock('ph', 'Rice (50kg bag)', '1', '1000')
+    expect(more.status).toBe(409)
+    expect(more.data.data?.code).toBe('OPENING_OVER_LEDGER')
+    expect(more.data.message).toMatch(
+      /^The stores already hold ₦80,000\.00 on 1310 .+, more than the ledger's ₦70,000\.00, before this opening stock\./,
+    )
+  })
+
+  // A void and the trial balance at the same moment (review): both take the company's ledger lock
+  // before reading the bills, so either the trial balance counts the bill and the void posts the
+  // correction, or the trial balance sees it void and is refused as changed since the preview.
+  describe('a void racing the trial balance (a second group)', () => {
+    let r: KoraPayables
+    beforeAll(async () => {
+      r = await koraPayables(t)
+    })
+
+    for (const at of ['vi', 'ph'] as const) {
+      it(`keeps accounts payable equal to the open bills at ${at === 'vi' ? 'Kora Hospitality Ltd' : 'Kora PH Ltd'}`, async () => {
+        const hotel = at === 'vi' ? r.vi.id : r.ph.id
+        const entityId = at === 'vi' ? r.hospitality.id : r.phLtd.id
+        const suffix = at.toUpperCase()
+        const brought = await t.rpc<Job>(r.owner.cookie, 'dataImport/create', {
+          propertyId: hotel,
+          kind: 'suppliers',
+          fileName: 'suppliers.csv',
+          content: base64([
+            'Name,WHT category,Open bill: invoice number,Bill date,Amount still to pay',
+            `Race Linen ${suffix} Ltd,Supply of goods,RL-${suffix}-1,01/11/2026,300000`,
+            `Race Produce ${suffix} Ltd,Supply of goods,RP-${suffix}-1,01/11/2026,200000`,
+          ]),
+        })
+        const applied = await t.rpc<Job>(r.owner.cookie, 'dataImport/apply', {
+          idempotencyKey: newId(),
+          jobId: brought.data.id,
+          skipProblems: false,
+        })
+        expect(applied.data.status).toBe('applied')
+        const tb = await t.rpc<Job>(r.finance.cookie, 'dataImport/create', {
+          propertyId: hotel,
+          kind: 'ledger_opening_balances',
+          asOf: '2026-11-15',
+          fileName: 'tb.csv',
+          content: base64([
+            'Account number,Debit,Credit',
+            '1110,2000000,',
+            '2010,,500000',
+            '3010,,1500000',
+          ]),
+        })
+        expect(tb.data.counts.problems).toBe(0)
+        const [bill] = await t.db
+          .select()
+          .from(bills)
+          .where(eq(bills.supplierInvoiceNumber, `RP-${suffix}-1`))
+        await Promise.all([
+          t.rpc(r.owner.cookie, 'bills/void', { billId: bill?.id, reason: 'Paid before go-live' }),
+          t.rpc(r.owner.cookie, 'dataImport/apply', {
+            idempotencyKey: newId(),
+            jobId: tb.data.id,
+            skipProblems: false,
+          }),
+        ])
+        expect((await billNamed(`RP-${suffix}-1`))?.status).toBe('void')
+        const account = await payablesAccountOf(t.db, entityId)
+        const ap = await payablesOutsideLedger(t.db, entityId, account ?? '')
+        if (await openingJournalOf(t.db, entityId)) {
+          // The trial balance counted the bill; its void posted the correction.
+          expect(ap).toMatchObject({ owed: '300000.00', inLedger: '300000.00', outside: '0.00' })
+        } else {
+          // The void came first: the trial balance was refused and nothing is in 2010.
+          expect(ap).toMatchObject({ owed: '300000.00', inLedger: '0.00' })
+        }
+      })
+    }
   })
 })

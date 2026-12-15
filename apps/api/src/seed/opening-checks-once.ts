@@ -133,13 +133,20 @@ async function main() {
       })
       return { bills, closed, posted: posted.posted, stores }
     })
-    if (!result.bills && !result.closed.length && !result.posted && !result.stores) {
+    if (
+      !result.bills.added &&
+      !result.bills.skipped.length &&
+      !result.closed.length &&
+      !result.posted &&
+      !result.stores
+    ) {
       console.log('✓ The opening checks are already in place. Nothing to change.')
       return
     }
     const names = new Map(rows.map((h) => [h.id, h.name]))
     console.log('✓ Opening checks brought in.\n')
-    console.log(`  · Opening bills added behind accounts payable: ${result.bills}`)
+    console.log(`  · Opening bills added behind accounts payable: ${result.bills.added}`)
+    for (const why of result.bills.skipped) console.log(`  · Opening bills skipped for ${why}`)
     for (const entry of result.closed) {
       const [id, date] = entry.split(' ')
       console.log(`  · Closed ${names.get(id ?? '') ?? id} ${date}`)

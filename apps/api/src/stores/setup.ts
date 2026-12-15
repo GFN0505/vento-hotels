@@ -48,6 +48,7 @@ import {
   openingOverLedger,
   openingReason,
   openingSet,
+  stockAlreadyOverLedger,
   storeChanged,
   storeNameTaken,
   storeNotFound,
@@ -507,7 +508,9 @@ export async function writeOpening(
   })
   await tx.update(storeItems).set({ averageCost: input.unitCost }).where(eq(storeItems.id, row.id))
   const added = earlier.reduce((sum, m) => sum.minus(m.value), dec(value))
-  if (added.greaterThan(0)) await requireWithinLedger(tx, access, store.entityId, row.itemId)
+  if (added.greaterThan(0)) {
+    await requireWithinLedger(tx, access, store.entityId, row.itemId, toAmount(added))
+  }
   const previous = earlier[0]
   await recordAudit(tx, access, {
     action: 'opening_stock.set',
@@ -532,7 +535,14 @@ export async function writeOpening(
   return { storeId: store.id, movementId }
 }
 
-async function requireWithinLedger(tx: Tx, access: Access, entityId: string, itemId: string) {
+// `added`: what this opening adds to the stores (new value less the opening it replaces).
+async function requireWithinLedger(
+  tx: Tx,
+  access: Access,
+  entityId: string,
+  itemId: string,
+  added: string,
+) {
   if (!(await openingJournalOf(tx, entityId))) return
   const company = await companyById(tx, access.organizationId, entityId)
   if (!company) return
@@ -545,9 +555,14 @@ async function requireWithinLedger(tx: Tx, access: Access, entityId: string, ite
   if (!target.mapped) return
   const positions = await stockPositions(tx, access.organizationId, company)
   const position = positions.find((p) => p.accountId === target.accountId)
-  if (position && dec(position.stores).greaterThan(position.ledger)) {
-    throw openingOverLedger(`${position.number} ${position.name}`, position.stores, position.ledger)
+  if (!position || !dec(position.stores).greaterThan(position.ledger)) return
+  const account = `${position.number} ${position.name}`
+  const before = toAmount(dec(position.stores).minus(added))
+  // Already over before this opening (a count or a change elsewhere): say so, not blame this one.
+  if (dec(before).greaterThan(position.ledger)) {
+    throw stockAlreadyOverLedger(account, before, position.ledger)
   }
+  throw openingOverLedger(account, position.stores, position.ledger)
 }
 
 export async function setOpening(

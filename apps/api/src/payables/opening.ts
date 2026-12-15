@@ -5,7 +5,7 @@
 // balance equity; before then there is nothing in the ledger to take out.
 import { newId } from '@vento/shared'
 import type { bills } from '../db/schema/payables.ts'
-import type { Company } from '../ledger/context.ts'
+import { type Company, holdLedger } from '../ledger/context.ts'
 import { openingJournalOf } from '../ledger/opening.ts'
 import type { Access } from '../tenancy/access.ts'
 import { controlAccount, type Tx } from './context.ts'
@@ -21,6 +21,11 @@ export async function takeOutOpeningBill(
   bill: Bill,
   input: { date: string; reason: string },
 ): Promise<string | null> {
+  // The ledger lock before reading whether the opening balances are posted (lock order bill →
+  // ledger, as postDocument): a trial balance applied at the same moment reads the bills under the
+  // same lock, so it either counts this bill and the void then posts the correction, or sees it
+  // void (committed with this lock) and doesn't count it.
+  await holdLedger(tx, company.id)
   if (bill.journalId) {
     const reversed = await reverseDocument(tx, access, company, {
       journalId: bill.journalId,
