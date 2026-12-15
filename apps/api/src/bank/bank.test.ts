@@ -12,7 +12,7 @@ import {
   type ReconciliationView,
   type ReportView,
 } from '@vento/shared'
-import { asc, eq } from 'drizzle-orm'
+import { and, asc, eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { auditFor } from '../approvals/testing.ts'
 import { ledgerAccounts, ledgerJournalLines, ledgerJournals } from '../db/schema/ledger.ts'
@@ -83,7 +83,7 @@ describe.skipIf(!url)('bank reconciliation', { timeout: 240_000 }, () => {
     const [journal] = await t.db
       .select()
       .from(ledgerJournals)
-      .where(eq(ledgerJournals.number, number))
+      .where(and(eq(ledgerJournals.organizationId, k.orgId), eq(ledgerJournals.number, number)))
     const rows = await t.db
       .select({
         number: ledgerAccounts.number,
@@ -165,7 +165,7 @@ describe.skipIf(!url)('bank reconciliation', { timeout: 240_000 }, () => {
     })
     const [entry] = (
       await t.db.execute<{ id: string }>(
-        `select id from petty_cash_entries where kind = 'top_up' and reference = 'ZEN/TRF/88190'`,
+        sql`select id from petty_cash_entries where kind = 'top_up' and reference = 'ZEN/TRF/88190' and organization_id = ${k.orgId}::uuid`,
       )
     ).rows
     topUp = { id: entry?.id ?? '' }
@@ -474,7 +474,7 @@ describe.skipIf(!url)('bank reconciliation', { timeout: 240_000 }, () => {
     expect(settled.applied.data.result).toMatchObject({ settlements: 1 })
     const [row] = (
       await t.db.execute<{ number: string }>(
-        `select j.number from ledger_journals j where j.source = 'card_settlement'`,
+        sql`select j.number from ledger_journals j where j.source = 'card_settlement' and j.organization_id = ${k.orgId}::uuid`,
       )
     ).rows
     const { journal, lines } = await linesOf(row?.number ?? '')

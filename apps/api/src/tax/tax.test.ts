@@ -14,7 +14,7 @@ import {
   type TaxReturnCard,
   type TaxSetup,
 } from '@vento/shared'
-import { asc, eq, sql } from 'drizzle-orm'
+import { and, asc, eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { auditFor } from '../approvals/testing.ts'
 import { ledgerAccounts, ledgerJournalLines, ledgerJournals } from '../db/schema/ledger.ts'
@@ -85,7 +85,7 @@ describe.skipIf(!url)('tax returns', { timeout: 240_000 }, () => {
     const [journal] = await t.db
       .select()
       .from(ledgerJournals)
-      .where(eq(ledgerJournals.number, number))
+      .where(and(eq(ledgerJournals.organizationId, k.orgId), eq(ledgerJournals.number, number)))
     const rows = await t.db
       .select({
         number: ledgerAccounts.number,

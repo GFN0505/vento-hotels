@@ -402,7 +402,12 @@ describe.skipIf(!url)('suppliers, bills and petty cash', { timeout: 240_000 }, (
       const [journal] = await t.db
         .select()
         .from(ledgerJournals)
-        .where(eq(ledgerJournals.number, first?.journalNumber ?? ''))
+        .where(
+          and(
+            eq(ledgerJournals.organizationId, k.orgId),
+            eq(ledgerJournals.number, first?.journalNumber ?? ''),
+          ),
+        )
       expect(journal?.source).toBe('bill_payment')
       expect(await linesOf(journal?.id)).toEqual([
         ['2010', '350000.00', '0.00'],
@@ -553,6 +558,7 @@ describe.skipIf(!url)('suppliers, bills and petty cash', { timeout: 240_000 }, (
         .from(ledgerJournals)
         .where(
           and(
+            eq(ledgerJournals.organizationId, k.orgId),
             eq(ledgerJournals.source, 'petty_cash'),
             eq(ledgerJournals.memo, 'Petty cash · Plumber for room 204'),
           ),
@@ -930,11 +936,23 @@ describe.skipIf(!url)('suppliers, bills and petty cash', { timeout: 240_000 }, (
       const [payment] = await t.db
         .select()
         .from(ledgerJournals)
-        .where(and(eq(ledgerJournals.source, 'bill_payment'), eq(ledgerJournals.status, 'posted')))
+        .where(
+          and(
+            eq(ledgerJournals.organizationId, k.orgId),
+            eq(ledgerJournals.source, 'bill_payment'),
+            eq(ledgerJournals.status, 'posted'),
+          ),
+        )
       const [petty] = await t.db
         .select()
         .from(ledgerJournals)
-        .where(and(eq(ledgerJournals.source, 'petty_cash'), eq(ledgerJournals.status, 'posted')))
+        .where(
+          and(
+            eq(ledgerJournals.organizationId, k.orgId),
+            eq(ledgerJournals.source, 'petty_cash'),
+            eq(ledgerJournals.status, 'posted'),
+          ),
+        )
       for (const journal of [payment, petty]) {
         expect((await reverseByHand(journal?.id)).data.data?.code).toBe('JOURNAL_NOT_POSTED')
       }
