@@ -53,6 +53,7 @@ import { Route as AppCashShiftsRouteImport } from './routes/_app/cash/shifts'
 import { Route as AppCorporateIndexRouteImport } from './routes/_app/corporate/index'
 import { Route as AppCorporateAccountIdRouteImport } from './routes/_app/corporate/$accountId'
 import { Route as AppFinanceIndexRouteImport } from './routes/_app/finance/index'
+import { Route as AppFinanceAccountingRouteImport } from './routes/_app/finance/accounting'
 import { Route as AppFinancePettyCashRouteImport } from './routes/_app/finance/petty-cash'
 import { Route as AppFinanceSuppliersRouteImport } from './routes/_app/finance/suppliers'
 import { Route as AppFolioStayIdRouteImport } from './routes/_app/folio.$stayId'
@@ -315,6 +316,11 @@ const AppCorporateAccountIdRoute = AppCorporateAccountIdRouteImport.update({
 const AppFinanceIndexRoute = AppFinanceIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppFinanceRoute,
+} as any)
+const AppFinanceAccountingRoute = AppFinanceAccountingRouteImport.update({
+  id: '/accounting',
+  path: '/accounting',
   getParentRoute: () => AppFinanceRoute,
 } as any)
 const AppFinancePettyCashRoute = AppFinancePettyCashRouteImport.update({
@@ -581,6 +587,7 @@ export interface FileRoutesByFullPath {
   '/cash/matching': typeof AppCashMatchingRoute
   '/cash/shifts': typeof AppCashShiftsRoute
   '/corporate/$accountId': typeof AppCorporateAccountIdRoute
+  '/finance/accounting': typeof AppFinanceAccountingRoute
   '/finance/petty-cash': typeof AppFinancePettyCashRoute
   '/finance/suppliers': typeof AppFinanceSuppliersRoute
   '/folio/$stayId': typeof AppFolioStayIdRoute
@@ -661,6 +668,7 @@ export interface FileRoutesByTo {
   '/cash/matching': typeof AppCashMatchingRoute
   '/cash/shifts': typeof AppCashShiftsRoute
   '/corporate/$accountId': typeof AppCorporateAccountIdRoute
+  '/finance/accounting': typeof AppFinanceAccountingRoute
   '/finance/petty-cash': typeof AppFinancePettyCashRoute
   '/finance/suppliers': typeof AppFinanceSuppliersRoute
   '/folio/$stayId': typeof AppFolioStayIdRoute
@@ -751,6 +759,7 @@ export interface FileRoutesById {
   '/_app/cash/matching': typeof AppCashMatchingRoute
   '/_app/cash/shifts': typeof AppCashShiftsRoute
   '/_app/corporate/$accountId': typeof AppCorporateAccountIdRoute
+  '/_app/finance/accounting': typeof AppFinanceAccountingRoute
   '/_app/finance/petty-cash': typeof AppFinancePettyCashRoute
   '/_app/finance/suppliers': typeof AppFinanceSuppliersRoute
   '/_app/folio/$stayId': typeof AppFolioStayIdRoute
@@ -842,6 +851,7 @@ export interface FileRouteTypes {
     | '/cash/matching'
     | '/cash/shifts'
     | '/corporate/$accountId'
+    | '/finance/accounting'
     | '/finance/petty-cash'
     | '/finance/suppliers'
     | '/folio/$stayId'
@@ -922,6 +932,7 @@ export interface FileRouteTypes {
     | '/cash/matching'
     | '/cash/shifts'
     | '/corporate/$accountId'
+    | '/finance/accounting'
     | '/finance/petty-cash'
     | '/finance/suppliers'
     | '/folio/$stayId'
@@ -1011,6 +1022,7 @@ export interface FileRouteTypes {
     | '/_app/cash/matching'
     | '/_app/cash/shifts'
     | '/_app/corporate/$accountId'
+    | '/_app/finance/accounting'
     | '/_app/finance/petty-cash'
     | '/_app/finance/suppliers'
     | '/_app/folio/$stayId'
@@ -1382,6 +1394,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppFinanceIndexRouteImport
       parentRoute: typeof AppFinanceRoute
     }
+    '/_app/finance/accounting': {
+      id: '/_app/finance/accounting'
+      path: '/accounting'
+      fullPath: '/finance/accounting'
+      preLoaderRoute: typeof AppFinanceAccountingRouteImport
+      parentRoute: typeof AppFinanceRoute
+    }
     '/_app/finance/petty-cash': {
       id: '/_app/finance/petty-cash'
       path: '/petty-cash'
@@ -1727,6 +1746,7 @@ const AppCorporateRouteWithChildren = AppCorporateRoute._addFileChildren(
 )
 
 interface AppFinanceRouteChildren {
+  AppFinanceAccountingRoute: typeof AppFinanceAccountingRoute
   AppFinancePettyCashRoute: typeof AppFinancePettyCashRoute
   AppFinanceSuppliersRoute: typeof AppFinanceSuppliersRoute
   AppFinanceIndexRoute: typeof AppFinanceIndexRoute
@@ -1737,6 +1757,7 @@ interface AppFinanceRouteChildren {
 }
 
 const AppFinanceRouteChildren: AppFinanceRouteChildren = {
+  AppFinanceAccountingRoute: AppFinanceAccountingRoute,
   AppFinancePettyCashRoute: AppFinancePettyCashRoute,
   AppFinanceSuppliersRoute: AppFinanceSuppliersRoute,
   AppFinanceIndexRoute: AppFinanceIndexRoute,

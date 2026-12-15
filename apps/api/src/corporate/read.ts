@@ -287,6 +287,41 @@ export async function listAccounts(
   }
 }
 
+// What the accounts owing in view add up to (the Finance overview's Owed to us): the list's Owes
+// segment, summed, without paging. The caller checks the reader may see figures.
+export async function owedInView(
+  db: Reader,
+  access: Access,
+  propertyId: string | undefined,
+): Promise<{ total: string; overdue: string }> {
+  const view = await viewOf(db, access, propertyId)
+  const hotel = view.hotel ? atHotel(view) : null
+  const candidates = await db
+    .select({ id: corporateAccounts.id })
+    .from(corporateAccounts)
+    .where(
+      and(
+        eq(corporateAccounts.organizationId, access.organizationId),
+        isNull(corporateAccounts.archivedAt),
+        hotel ? hotel.where : visibleAccounts(access, view),
+      ),
+    )
+  const ledgers = await loadLedgers(
+    db,
+    access.organizationId,
+    candidates.map((c) => c.id),
+    { entityIds: [...view.entityIds] },
+  )
+  const owing = candidates
+    .map((c) => figuresOf(view, ledgers.get(c.id)))
+    .filter((mine) => mine.some((f) => dec(f.balance).greaterThan(0)))
+    .map((mine) => totals(mine))
+  return {
+    total: toAmount(owing.reduce((sum, o) => sum.plus(o.balance), dec('0'))),
+    overdue: toAmount(owing.reduce((sum, o) => sum.plus(o.ageing.pastTerms), dec('0'))),
+  }
+}
+
 // --- Search (New reservation) ------------------------------------------------------------------------
 
 export async function searchAccounts(

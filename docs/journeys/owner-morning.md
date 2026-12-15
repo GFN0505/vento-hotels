@@ -5,7 +5,7 @@
 - **Goal:** in under 2 minutes, know how her four hotels did yesterday, look at anything unusual, ask about it, and check whether Acme Energy is paying.
 - **Device:** her own phone (mid-range Android, mobile data), WhatsApp, then the Vento web app signed in with password + 2FA (session remembered on this personal device).
 - **Stage:** 1 (owner's daily report; corporate accounts with balances, ageing and statements in brick 12, the City ledger ageing report in brick 15). The bar void needs stage 3, group home stage 6 (see Open questions).
-- **Screens:** 20 owner's daily report and Leakage, 28 audit trail drawer, 45 receivables (city ledger), 15 city ledger ageing, 1 group executive home, 29 notifications.
+- **Screens:** 20 owner's daily report and Leakage, 28 audit trail drawer, 45 receivables (city ledger), 15 city ledger ageing, 1 group executive home, 29 notifications, Finance overview (Stage 5, no design of its own; tiles from ExecHome).
 
 **Setting:** Thursday 26 Nov 2026, 07:00. Night audit closed business date 25 Nov at Kora Victoria Island at 01:01 (`night-audit.md`) and at Kora Abuja at 01:12. Everything in the report happened in `front-desk-morning.md`, `room-attendant-shift.md`, `waiter-dinner-service.md` and `night-audit.md`.
 
@@ -71,6 +71,12 @@
    - *Then:* taps the Kora Abuja row to see that hotel's day (its Home as its GM sees it: arrivals and departures with progress, occupancy tonight, the last night audit, approvals waiting on her and exceptions yesterday, and from Stage 2 brick 13 open room discrepancies and urgent work orders, each opening its screen), and **All hotels** in the banner to come back. The top-bar hotel switch offers the same: **All hotels** first, then each hotel.
    - *And:* every page now shows Kora Abuja until she chooses All hotels: Members lists its people with her and Kunle marked Whole group, and Devices says it has none yet. Each page names its scope above its title ("Kora Abuja", "All hotels", or "Whole group" on Permissions and limits).
    - *Behind the scenes:* group figures read from the closed business dates of each property, so a property still before its audit shows its last closed date with a label.
+
+7b. **07:05 The money (Stage 5, finance home).**
+   - *Does:* taps **Finance** in the menu, with All hotels still chosen.
+   - *Sees:* the Finance overview: "December so far, to 13 Dec · Compared with 1–13 Nov" (the period follows the business date; before a month's first night audit it reads "November in full · Compared with October"). **This month**: **Money in**, **Money out** and **Profit** side by side, each in whole naira with its change in words ("₦1.2M more than this time last month") and a bar under them, "Money out was 72% of money in". A month in the red reads **Loss** with the amount in rose. Then **Cash**: **Cash in the bank** ("Kora Hospitality Ltd's bank accounts") and **Petty cash** ("Held at 4 hotels"); and **Owed**: **Owed to us** ("₦1.7M overdue") and **We owe** ("₦120k due this week · ₦80k overdue").
+   - *Then:* taps **Owed to us** → Corporate accounts on **Owes**; back, taps **We owe** → Finance › Bills on **Overdue**; taps **Profit** → the P&L for the month (the company's, as every one of its hotels is in view; with one hotel chosen, that hotel's).
+   - *Behind the scenes:* one read-only call, `finance.overview`, for the hotels she may see: money in and out from the posted ledger's income and expense accounts (so VAT, consumption tax and service charge aren't in them), bank balances from the ledger as of the last closed day, petty cash, open city ledger and open supplier bills now. Her menu no longer lists the staff screens (My rooms, Inspections, Room checks, Lost and found, Restaurant & bar); she still opens them through Preview as role. Kunle reaches the books through **Accounting ▾ → Journals**.
 
 8. **Done.**
    - *Sees:* total time from opening WhatsApp: 1 minute 50 seconds.

@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Dialog } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/field'
+import { ScrollRegion } from '@/components/ui/scroll-region'
 import { SelectField } from '@/components/ui/select-field'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { api, orpc } from '@/lib/api'
@@ -73,7 +74,7 @@ export function JournalDetailCard({ journalId, company, canPost, onEdit, onOpen 
       {journal.reason ? (
         <p className="mx-4 mt-3 text-sm text-text-2">Reason: {journal.reason}</p>
       ) : null}
-      <div className="overflow-x-auto">
+      <ScrollRegion label="Journal lines" className="overflow-x-auto">
         <table className="w-full border-separate border-spacing-0 text-left">
           <thead>
             <tr>
@@ -138,7 +139,7 @@ export function JournalDetailCard({ journalId, company, canPost, onEdit, onOpen 
             </tr>
           </tfoot>
         </table>
-      </div>
+      </ScrollRegion>
       <DebitCreditHint className="px-4 py-3" />
       <Links journal={journal} onOpen={onOpen} />
       {canPost && (journal.can.edit || journal.can.reverse) ? (

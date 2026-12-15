@@ -20,14 +20,35 @@ describe('navigation', () => {
     )
   })
 
-  it('shows owners every module, grouped as in the design', () => {
-    expect(labels('owner')).toHaveLength(ALL_MODULES.length)
-    expect(visibleGroups('owner', allOn).map((g) => g.label)).toEqual([
+  it('shows group admins every module, grouped as in the design', () => {
+    expect(labels('group_admin')).toHaveLength(ALL_MODULES.length)
+    expect(visibleGroups('group_admin', allOn).map((g) => g.label)).toEqual([
       'Front office',
       'Revenue',
       'Operations',
       'Back office',
     ])
+  })
+
+  it("leaves the staff screens out of the owner's menu, and keeps the Guest inbox", () => {
+    const owner = labels('owner')
+    for (const staff of ['My rooms', 'Inspections', 'Room checks', 'Lost and found']) {
+      expect(owner).not.toContain(staff)
+    }
+    expect(owner).not.toContain('Restaurant & bar')
+    expect(owner).toContain('Guest inbox')
+    expect(owner).toContain('Finance')
+    expect(owner).toHaveLength(ALL_MODULES.length - 5)
+  })
+
+  it('still shows the staff screens to the owner previewing a role that uses them', () => {
+    expect(labels('waiter')).toEqual(['Restaurant & bar'])
+    expect(labels('housekeeping_supervisor')).toContain('Inspections')
+  })
+
+  it('shows Finance to a GM who reads the P&L but not the books', () => {
+    expect(labels('general_manager', allOn, (p) => p === 'pnl.view')).toContain('Finance')
+    expect(labels('general_manager', allOn, () => false)).not.toContain('Finance')
   })
 
   it('shows each role only the modules it uses', () => {
@@ -71,7 +92,9 @@ describe('navigation', () => {
   })
 
   it('hides modules that are switched off for the group', () => {
-    expect(labels('owner', (feature) => feature === 'restaurant_pos')).toEqual(['Restaurant & bar'])
+    expect(labels('group_admin', (feature) => feature === 'restaurant_pos')).toEqual([
+      'Restaurant & bar',
+    ])
     expect(visibleGroups('owner', () => false)).toEqual([])
   })
 

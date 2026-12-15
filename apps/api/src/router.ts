@@ -48,6 +48,7 @@ import * as paymentMethods from './finance/payment-methods.ts'
 import * as terminals from './finance/pos-terminals.ts'
 import * as taxWrites from './finance/tax-writes.ts'
 import * as taxes from './finance/taxes.ts'
+import { financeOverview } from './finance-overview/overview.ts'
 import * as posting from './folios/post.ts'
 import { printFolio } from './folios/print.ts'
 import { folioSummaryById, folioSummaryOf, getFolio, watchFolio } from './folios/read.ts'
@@ -1781,6 +1782,11 @@ export const router = base.router({
     ),
     reversePayment: inOrganization.bills.reversePayment.handler(({ context, input }) =>
       payments.reversePayment(context.db, context.access, input),
+    ),
+  },
+  finance: {
+    overview: inOrganization.finance.overview.handler(({ context, input }) =>
+      financeOverview(context.db, context.access, input),
     ),
   },
   pettyCash: {

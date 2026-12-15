@@ -2107,7 +2107,7 @@ for (const theme of ['light', 'dark'] as const) {
       await signIn(page, `kunle@${domain}`, 'Demo-pass-42!')
       await page.getByRole('heading', { name: /^Good/ }).waitFor()
       if (theme === 'dark') await switchToDarkMode(page)
-      await page.goto('/finance')
+      await page.goto('/finance/accounting')
       await page.getByRole('heading', { name: 'General ledger', level: 1 }).waitFor()
       await page
         .getByText(/security contract/)
@@ -2118,14 +2118,44 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByRole('dialog', { name: 'New journal' }).getByLabel('Memo').waitFor()
       await expectAccessible(page)
       await page.keyboard.press('Escape')
-      await page.goto('/finance?tab=accounts')
+      await page.goto('/finance/accounting?tab=accounts')
       await page.getByText('Accumulated depreciation').waitFor()
       await expectAccessible(page)
-      await page.goto('/finance?tab=mapping')
-      await page.getByText(/^Every item posts to an account\.|not mapped/).waitFor()
+      await page.goto('/finance/accounting?tab=mapping')
+      await page
+        .getByText(/^Every item posts to an account\.|not mapped/)
+        .first()
+        .waitFor()
       await expectAccessible(page)
-      await page.goto('/finance?tab=months')
+      await page.goto('/finance/accounting?tab=months')
       await page.getByText('Locked', { exact: true }).first().waitFor()
+      await expectAccessible(page)
+    })
+    test('finance overview and its Accounting menu have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(
+        `a11y-finance-home-${theme}-${testInfo.project.name}`,
+        'Demo-pass-42!',
+      )
+      await signIn(page, `adaeze@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/finance')
+      await page.getByRole('link', { name: /^We owe ₦/ }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: 'Accounting' }).click()
+      await page.getByRole('menuitem', { name: 'Journals' }).waitFor()
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
+      await page
+        .getByLabel('Hotel', { exact: true })
+        .selectOption({ label: 'Kora Victoria Island' })
+      await page.getByRole('link', { name: /^We owe ₦/ }).waitFor()
+      await expectAccessible(page)
+      await page.goto('/finance/accounting')
+      await page.getByRole('heading', { name: 'General ledger', level: 1 }).waitFor()
       await expectAccessible(page)
     })
     test('ledger posts: the Suspense banner, a night audit journal, the P&L and account detail have no accessibility problems', async ({
@@ -2139,7 +2169,7 @@ for (const theme of ['light', 'dark'] as const) {
       await signIn(page, `kunle@${domain}`, 'Demo-pass-42!')
       await page.getByRole('heading', { name: /^Good/ }).waitFor()
       if (theme === 'dark') await switchToDarkMode(page)
-      await page.goto('/finance?source=night_audit')
+      await page.goto('/finance/accounting?source=night_audit')
       await page.getByText(/in suspense · map/).waitFor()
       await page
         .getByRole('button', { name: /^JE-KHL-/ })
@@ -2150,7 +2180,7 @@ for (const theme of ['light', 'dark'] as const) {
         .first()
         .waitFor()
       await expectAccessible(page)
-      await page.goto('/finance?tab=mapping&unmapped=true')
+      await page.goto('/finance/accounting?tab=mapping&unmapped=true')
       await page.getByRole('button', { name: 'Show every item' }).waitFor()
       await expectAccessible(page)
       await signIn(page, `tunde@${domain}`, 'Demo-pass-42!')

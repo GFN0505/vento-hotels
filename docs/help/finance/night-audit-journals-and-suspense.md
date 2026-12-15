@@ -3,7 +3,7 @@
 Once **Finance** is on for your group, every hotel's closed day goes into its company's ledger by itself. Nobody types it.
 
 ## The Ledger in plain words
-**Finance › Ledger** is the company's books. Each tab says what it is, on one line under the tabs:
+**Finance › Accounting** (the Accounting menu on Finance's tabs) is the company's books. Each tab says what it is, on one line under the tabs:
 - **Journals:** the company's books. Each hotel's day is written here automatically after night audit; finance adds the rest as manual journals.
 - **Chart of accounts:** the list of headings money is recorded under, like Cash, Room revenue or VAT owed. Each group says what it means: Assets (what the company owns or is owed), Liabilities (what it owes others), Equity (the owners' stake and past profits), Income (money earned) and Costs and expenses (what it costs to run the hotels).
 - **Mapping:** tells Vento which heading each charge, tax and payment goes to. Anything not mapped waits in Suspense.
@@ -12,7 +12,7 @@ Once **Finance** is on for your group, every hotel's closed day goes into its co
 An open journal, and the New journal sheet, have **What do debit and credit mean?**: every entry has two sides that add up to the same amount. For cash and bank, a debit is money in and a credit is money out. Income, and what the company owes (like VAT), go up with a credit; costs go up with a debit.
 
 ## What night audit posts
-A few minutes after night audit closes a business date, Vento posts one journal for that hotel and date in the company that owned the hotel that day. Find them in **Finance › Ledger › Journals** under **Night audit**. Open one to see its lines and "Created by night audit".
+A few minutes after night audit closes a business date, Vento posts one journal for that hotel and date in the company that owned the hotel that day. Find them in **Finance › Accounting › Journals** under **Night audit**. Open one to see its lines and "Created by night audit".
 
 - **Revenue** by charge code, at the price before taxes, in its department (Rooms, Food, Beverage…).
 - **Taxes and service charge** to their payable accounts, from the tax lines stored on each posting.
