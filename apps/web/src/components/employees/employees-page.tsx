@@ -73,7 +73,7 @@ export function EmployeesPage({ search, onSearch }: Props) {
         pageSize: PAGE_SIZE,
       },
     }),
-    enabled: canRead && online,
+    enabled: canRead,
     placeholderData: keepPreviousData,
   })
   const companies = useQuery({
