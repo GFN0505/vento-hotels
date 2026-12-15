@@ -20,6 +20,16 @@ describe('navigation', () => {
     )
   })
 
+  it('sends a head of department who only raises requisitions to Requisitions (brick 11)', () => {
+    const stores = (can: (permission: string) => boolean) =>
+      visibleGroups('housekeeping_supervisor', allOn, can)
+        .flatMap((group) => group.entries)
+        .find((entry) => entry.label === 'Stores')?.to
+    expect(stores((p) => p === 'requisition.raise')).toBe('/stores/requisitions')
+    expect(stores((p) => p === 'requisition.raise' || p === 'stock.count')).toBe('/stores')
+    expect(stores(() => false)).toBeUndefined()
+  })
+
   it('shows group admins every module, grouped as in the design', () => {
     expect(labels('group_admin')).toHaveLength(ALL_MODULES.length)
     expect(visibleGroups('group_admin', allOn).map((g) => g.label)).toEqual([

@@ -48,6 +48,7 @@ export type ModulePath =
   | '/maintenance/power'
   | '/restaurant'
   | '/stores'
+  | '/stores/requisitions'
   | '/finance'
   | '/hr'
   | '/analytics'
@@ -64,8 +65,9 @@ export type ModuleEntry = {
   roles: readonly MemberRole[]
   // Once built: visible to anyone whose role has ANY of these permissions (instead of `roles`).
   needs?: readonly Permission[]
-  // Where the link goes for someone without `unless` (e.g. a power-log-only role's Maintenance).
-  landing?: { to: ModulePath; unless: Permission }
+  // Where the link goes for someone without `unless` (any of them, given a list), e.g. a
+  // power-log-only role's Maintenance, or a head of department who only raises requisitions.
+  landing?: { to: ModulePath; unless: Permission | readonly Permission[] }
   // A staff "doing" screen (an attendant's rooms, the POS) left out of the owner's own menu (spec:
   // stage-5-finance-home, "Owner's menu"); she still opens it by address or Preview as role.
   staffWork?: true
@@ -373,9 +375,25 @@ export const MODULES: readonly NavGroup[] = [
           'fnb_manager',
           'finance',
           'housekeeping_supervisor',
+          'maintenance',
         ],
-        // Stage 5 brick 9: whoever sets up, counts or approves counts, and finance (STORE_READERS).
-        needs: ['stock.setup', 'stock.count', 'stock.approve_count', 'ledger.view'],
+        // Stage 5 brick 9: whoever sets up, counts or approves counts, and finance (STORE_READERS);
+        // brick 11: whoever raises, approves or issues requisitions, or sends stock.
+        needs: [
+          'stock.setup',
+          'stock.count',
+          'stock.approve_count',
+          'ledger.view',
+          'requisition.raise',
+          'requisition.approve',
+          'stock.issue',
+          'stock.transfer',
+        ],
+        // A head of department who only raises requisitions opens them, not the stores.
+        landing: {
+          to: '/stores/requisitions',
+          unless: ['stock.setup', 'stock.count', 'stock.approve_count', 'ledger.view'],
+        },
         stage: 5,
         about: 'Stock, requisitions, purchase orders, receiving and counts.',
       },
@@ -455,6 +473,9 @@ type Can = (permission: Permission) => boolean
 
 // Whether this role uses the entry. Owners and group admins see every module. Built modules go by
 // permission (`can` answers for the role shown, previews included), the rest by role.
+const lands = (unless: Permission | readonly Permission[], can: Can): boolean =>
+  typeof unless === 'string' ? can(unless) : unless.some(can)
+
 export function roleSees(role: MemberRole, entry: ModuleEntry, can?: Can): boolean {
   if (role === 'owner' || role === 'group_admin') return true
   if (entry.needs && can) return entry.needs.some(can)
@@ -482,7 +503,7 @@ export function visibleGroups(
       // The owner's menu leaves out staff screens; group admins keep everything.
       .filter((entry) => !(role === 'owner' && entry.staffWork))
       .map((entry) =>
-        entry.landing && can && !can(entry.landing.unless)
+        entry.landing && can && !lands(entry.landing.unless, can)
           ? { ...entry, to: entry.landing.to }
           : entry,
       ),

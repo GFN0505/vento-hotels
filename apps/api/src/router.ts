@@ -200,6 +200,10 @@ import * as planWrites from './rates/plan-writes.ts'
 import * as rateDates from './rates/rate-dates.ts'
 import { exportRegister } from './reports/register.ts'
 import { getReport } from './reports/service.ts'
+import * as rqIssue from './requisitions/issue.ts'
+import * as rqRequisitions from './requisitions/requisitions.ts'
+import * as rqTransfers from './requisitions/transfers.ts'
+import * as rqView from './requisitions/view.ts'
 import { assignRoom } from './reservations/assign/assign.ts'
 import { roomOptions } from './reservations/assign/options.ts'
 import { availability } from './reservations/availability.ts'
@@ -1865,6 +1869,59 @@ export const router = base.router({
         input.receiptId,
       )
     }),
+  },
+  // Stage 5 brick 11: requisitions, issues and transfers.
+  requisitions: {
+    list: inOrganization.requisitions.list.handler(({ context, input }) =>
+      rqView.listRequisitions(context.db, context.access, input),
+    ),
+    get: inOrganization.requisitions.get.handler(({ context, input }) =>
+      rqView.requisitionView(context.db, context.access, input.requisitionId),
+    ),
+    options: inOrganization.requisitions.options.handler(({ context, input }) =>
+      rqView.requisitionOptions(context.db, context.access, input.propertyId),
+    ),
+    create: inOrganization.requisitions.create.handler(({ context, input }) =>
+      rqRequisitions.createRequisition(context.db, context.access, input),
+    ),
+    update: inOrganization.requisitions.update.handler(({ context, input }) =>
+      rqRequisitions.updateRequisition(context.db, context.access, input),
+    ),
+    submit: inOrganization.requisitions.submit.handler(({ context, input }) =>
+      rqRequisitions.submitRequisition(context.db, context.access, input),
+    ),
+    approve: inOrganization.requisitions.approve.handler(({ context, input }) =>
+      rqRequisitions.approveRequisition(context.db, context.access, input),
+    ),
+    decline: inOrganization.requisitions.decline.handler(({ context, input }) =>
+      rqRequisitions.declineRequisition(context.db, context.access, input),
+    ),
+    cancel: inOrganization.requisitions.cancel.handler(({ context, input }) =>
+      rqRequisitions.cancelRequisition(context.db, context.access, input),
+    ),
+    issue: inOrganization.requisitions.issue.handler(({ context, input }) =>
+      rqIssue.issueStock(context.db, context.access, input),
+    ),
+  },
+  transfers: {
+    list: inOrganization.transfers.list.handler(({ context, input }) =>
+      rqView.listTransfers(context.db, context.access, input),
+    ),
+    get: inOrganization.transfers.get.handler(({ context, input }) =>
+      rqView.transferView(context.db, context.access, input.transferId),
+    ),
+    options: inOrganization.transfers.options.handler(({ context, input }) =>
+      rqView.transferOptions(context.db, context.access, input.propertyId),
+    ),
+    send: inOrganization.transfers.send.handler(({ context, input }) =>
+      rqTransfers.sendTransfer(context.db, context.access, input),
+    ),
+    receive: inOrganization.transfers.receive.handler(({ context, input }) =>
+      rqTransfers.receiveTransfer(context.db, context.access, input),
+    ),
+    cancel: inOrganization.transfers.cancel.handler(({ context, input }) =>
+      rqTransfers.cancelTransfer(context.db, context.access, input),
+    ),
   },
   tax: {
     month: inOrganization.tax.month.handler(({ context, input }) =>

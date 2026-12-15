@@ -2359,5 +2359,32 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(kunle)
       await kunle.context().close()
     })
+    test('Requisitions, a requisition, Transfers, a transfer and New transfer have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(
+        `a11y-requisitions-${theme}-${testInfo.project.name}`,
+        'Demo-pass-42!',
+      )
+      await signIn(page, `musa@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/stores/requisitions')
+      await page.getByRole('link', { name: /RQ-VI-0001/ }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('link', { name: /RQ-VI-0001/ }).click()
+      await page.getByText('Approved by Femi Adeyemi').waitFor()
+      await expectAccessible(page)
+      await page.goto('/stores/transfers')
+      await page.getByRole('link', { name: /TR-VI-0001/ }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('link', { name: /TR-VI-0001/ }).click()
+      await page.getByText('Two cans crushed in the bus', { exact: false }).waitFor()
+      await expectAccessible(page)
+      await page.goto('/stores/transfers/new')
+      await page.getByRole('heading', { name: 'New transfer' }).waitFor()
+      await expectAccessible(page)
+    })
   })
 }

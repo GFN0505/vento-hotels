@@ -192,6 +192,13 @@ export const PERMISSIONS = {
   'purchase_order.raise': { label: 'Raise, send and close purchase orders' },
   'purchase_order.approve': { label: 'Approve purchase orders', limit: 'amount_ngn' },
   'stock.receive': { label: 'Receive deliveries into a store' },
+  // Stage 5 brick 11: a department asks a store (raise), someone else approves (never the raiser; the
+  // F&B manager for kitchen and bar only), and the storekeeper issues (never the raiser); stock sent
+  // between stores and hotels of one company, and received.
+  'requisition.raise': { label: 'Raise requisitions' },
+  'requisition.approve': { label: 'Approve requisitions' },
+  'stock.issue': { label: 'Issue stock on requisitions' },
+  'stock.transfer': { label: 'Send and receive stock transfers' },
   'fx.enter': { label: 'Enter FX rates' },
   'payroll.approve': { label: 'Approve payroll run' },
   'leakage.view': { label: "View owner's daily report and leakage alerts" },
@@ -316,6 +323,10 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
       'purchase_order.raise',
       'purchase_order.approve',
       'stock.receive',
+      'requisition.raise',
+      'requisition.approve',
+      'stock.issue',
+      'stock.transfer',
       'fx.enter',
       'payroll.approve',
       'leakage.view',
@@ -399,6 +410,22 @@ export const PURCHASE_ORDER_READERS: readonly Permission[] = [
   'purchase_order.raise',
   'purchase_order.approve',
   'stock.receive',
+  'ledger.view',
+]
+// Reading a hotel's requisitions (Stage 5 brick 11): whoever raises, approves or issues them, and
+// those who read stock values. Values show only with STOCK_VALUE_READERS.
+export const REQUISITION_READERS: readonly Permission[] = [
+  'requisition.raise',
+  'requisition.approve',
+  'stock.issue',
+  'stock.approve_count',
+  'ledger.view',
+]
+// Reading transfers from or to a hotel: whoever sends or receives stock, and those who read values.
+export const TRANSFER_READERS: readonly Permission[] = [
+  'stock.transfer',
+  'stock.receive',
+  'stock.approve_count',
   'ledger.view',
 ]
 export const permissionSchema = z.enum(PERMISSION_KEYS as [Permission, ...Permission[]])
@@ -504,6 +531,11 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'purchase_order.raise': yes,
     'purchase_order.approve': upTo('500000'),
     'stock.receive': yes,
+    // Stage 5 brick 11.
+    'requisition.raise': yes,
+    'requisition.approve': yes,
+    'stock.issue': yes,
+    'stock.transfer': yes,
   },
   revenue_manager: {
     'reservation.manage': yes,
@@ -630,6 +662,11 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     // Stage 5 brick 10.
     'purchase_order.raise': yes,
     'stock.receive': yes,
+    // Stage 5 brick 11: approves kitchen and bar requisitions only.
+    'requisition.raise': yes,
+    'requisition.approve': yes,
+    'stock.issue': yes,
+    'stock.transfer': yes,
   },
   // Their own modules' permissions arrive with those modules.
   // Corporate accounts and their rates (brick 12); their own module's other rows arrive in Stage 4.
@@ -648,6 +685,8 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'lost_found.manage': yes,
     // Stage 5 brick 9: counts the housekeeping store.
     'stock.count': yes,
+    // Stage 5 brick 11: asks the store for what housekeeping needs.
+    'requisition.raise': yes,
   },
   room_attendant: {
     'room.status': yes,
@@ -664,6 +703,8 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'work_order.manage': yes,
     'power_log.manage': yes,
     'power_log.view': yes,
+    // Stage 5 brick 11: asks the store for what maintenance needs.
+    'requisition.raise': yes,
   },
   storekeeper: {
     'work_order.report': yes,
@@ -677,6 +718,9 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     // Stage 5 brick 10: raises purchase orders (approved by a GM or above) and receives deliveries.
     'purchase_order.raise': yes,
     'stock.receive': yes,
+    // Stage 5 brick 11: issues approved requisitions and sends and receives transfers.
+    'stock.issue': yes,
+    'stock.transfer': yes,
   },
   hr: {},
   viewer: {},

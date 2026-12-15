@@ -89,6 +89,8 @@ const NOT_ON_SHARED_DEVICES: Permission[] = [
   // Purchase orders (Stage 5 brick 10); receiving at the gate stays allowed on a shared device.
   'purchase_order.raise',
   'purchase_order.approve',
+  // Approving requisitions (Stage 5 brick 11); raising, issuing and transfers stay allowed there.
+  'requisition.approve',
 ]
 
 export async function effectiveRules(

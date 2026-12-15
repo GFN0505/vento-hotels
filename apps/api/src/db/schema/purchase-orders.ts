@@ -52,7 +52,8 @@ const ofHotel = (name: string, t: { organizationId: AnyPgColumn; propertyId: Any
     foreignColumns: [properties.organizationId, properties.id],
   }).onDelete('restrict')
 
-// The next order and GRN number per hotel ("PO-VI-0001", "GRN-VI-0001").
+// The next order and GRN number per hotel ("PO-VI-0001", "GRN-VI-0001"); requisitions and transfers
+// too (brick 11: "RQ-VI-0001", "TR-VI-0001").
 export const procurementCounters = pgTable(
   'procurement_counters',
   {
@@ -67,7 +68,10 @@ export const procurementCounters = pgTable(
     unique('procurement_counters_unique').on(t.propertyId, t.kind),
     index().on(t.organizationId),
     ofHotel('procurement_counters_property_fk', t),
-    check('procurement_counters_kind', sql`${t.kind} in ('purchase_order', 'goods_receipt')`),
+    check(
+      'procurement_counters_kind',
+      sql`${t.kind} in ('purchase_order', 'goods_receipt', 'requisition', 'transfer')`,
+    ),
   ],
 )
 

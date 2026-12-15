@@ -64,6 +64,7 @@ import { seedPos } from './pos.ts'
 import { seedPowerLog } from './power-log.ts'
 import { seedPurchaseOrders, writeReceiptPhotos } from './purchase-orders.ts'
 import { seedRates } from './rates.ts'
+import { seedRequisitions } from './requisitions.ts'
 import { accessFor, seedReservations } from './reservations.ts'
 import { seedRoomChecks } from './room-checks.ts'
 import { seedRooms } from './rooms.ts'
@@ -899,6 +900,19 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       tunde: await accessFor(tx, booking, who('tunde')),
       tundePin: pinOf('tunde'),
     })
+    // Requisitions and transfers: RQ-VI-0001 (Tunde, Femi, Musa) and TR-VI-0001 to Ikeja's new Main
+    // store, received short by Adaeze (stage-5-requisitions.md).
+    const onRequisitions = await seedRequisitions(tx, {
+      vi: hotelIds.vi,
+      ikeja: hotelIds.ikeja,
+      tunde: await accessFor(tx, booking, who('tunde')),
+      femi: await accessFor(tx, booking, who('femi')),
+      femiPin: pinOf('femi'),
+      musa: { ...(await accessFor(tx, booking, who('musa'))), propertyIds: [hotelIds.vi] },
+      musaPin: pinOf('musa'),
+      adaeze: await groupAccess('adaeze'),
+      adaezePin: pinOf('adaeze'),
+    })
 
     return {
       status: 'seeded' as const,
@@ -947,6 +961,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onTax,
         ...onStores,
         ...onOrders.lines,
+        ...onRequisitions.lines,
       ],
       businessDate,
       files,

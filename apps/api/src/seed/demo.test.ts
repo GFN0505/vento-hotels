@@ -35,6 +35,8 @@ import type {
   PurchaseOrderList,
   RateCalendar,
   RatePlanView,
+  RequisitionDetail,
+  RequisitionList,
   ReservationRow,
   RoomOptions,
   RoomTypeView,
@@ -47,6 +49,8 @@ import type {
   TapeChart,
   TaxMonthView,
   TaxSetup,
+  TransferDetail,
+  TransferList,
   WorkOrderBoard,
 } from '@vento/shared'
 import { addDays, calendarDateIn, dec, formatRateDate, newId, toAmount } from '@vento/shared'
@@ -2157,9 +2161,11 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     const ledger = overview.data.ledger ?? []
     expect(ledger.map((l) => l.accountNumber)).toEqual(['1310', '1320', '1330', '1340'])
     expect(ledger.every((l) => l.difference === '0.00')).toBe(true)
-    expect(ledger.find((l) => l.accountNumber === '1320')?.stores).toBe('3100000.00')
-    // Opening food stock, the kitchen count's ₦13,100.00 short, and GRN-VI-0001's croaker (brick 10).
-    expect(ledger.find((l) => l.accountNumber === '1310')?.stores).toBe('2496900.00')
+    // Opening drinks less TR-VI-0001's two crushed cans of malt (brick 11).
+    expect(ledger.find((l) => l.accountNumber === '1320')?.stores).toBe('3099200.00')
+    // Opening food stock, the kitchen count's ₦13,100.00 short, GRN-VI-0001's croaker (brick 10)
+    // and RQ-VI-0001's 4 kg of tilapia issued to the kitchen (brick 11).
+    expect(ledger.find((l) => l.accountNumber === '1310')?.stores).toBe('2477700.00')
     const musa = await signInAs(`musa@${options.emailDomain}`)
     const kitchenId = overview.data.stores.find((s) => s.name === 'Kitchen store')?.id
     const kitchen = await t.rpc<StoreDetail>(musa, 'stores/get', { storeId: kitchenId })
@@ -2169,7 +2175,7 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     expect(kitchen.data.lines[0]?.name).toBe('Tilapia (whole)')
     expect(kitchen.data.counts[0]).toMatchObject({ status: 'posted', total: null })
     const seen = await t.rpc<StoreDetail>(kunle, 'stores/get', { storeId: kitchenId })
-    expect(seen.data.lines.find((l) => l.name === 'Tilapia (whole)')?.onHand).toBe('12.000')
+    expect(seen.data.lines.find((l) => l.name === 'Tilapia (whole)')?.onHand).toBe('8.000')
     expect(seen.data.counts[0]).toMatchObject({ status: 'posted', total: '-13100.00' })
     const bar = overview.data.stores.find((s) => s.name === 'Bar store')
     expect(bar?.waiting).toBe(true)
@@ -2222,6 +2228,62 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       { number: '1310', debit: '110000.00', credit: '0.00' },
       { number: '2030', debit: '0.00', credit: '110000.00' },
     ])
+  })
+
+  it('gives RQ-VI-0001 raised, approved and issued by three people, and TR-VI-0001 received short at Ikeja (stage-5-requisitions.md)', async () => {
+    const orgId = await orgIdOf()
+    await switchFeature(t.db, orgId, { feature: 'finance', to: 'on', reason: 'Seed test' })
+    await switchFeature(t.db, orgId, { feature: 'inventory', to: 'on', reason: 'Seed test' })
+    const hotels = await t.db.execute<{ id: string; name: string }>(sql`
+      select id, name from properties where organization_id = ${orgId}`)
+    const hotelId = (name: string) => hotels.rows.find((h) => h.name === name)?.id
+    const kunle = await signInAs(`kunle@${options.emailDomain}`)
+    const list = await t.rpc<RequisitionList>(kunle, 'requisitions/list', {
+      propertyId: hotelId('Kora Victoria Island'),
+    })
+    expect(list.data.items).toHaveLength(1)
+    const rq = await t.rpc<RequisitionDetail>(kunle, 'requisitions/get', {
+      requisitionId: list.data.items[0]?.id,
+    })
+    expect(rq.data).toMatchObject({
+      number: 'RQ-VI-0001',
+      status: 'issued',
+      department: 'kitchen',
+      storeName: 'Kitchen store',
+      raisedByName: 'Tunde Bello',
+      approvedByName: 'Femi Adeyemi',
+    })
+    expect(rq.data.issues[0]).toMatchObject({ issuedByName: 'Musa Danladi', value: '19200.00' })
+    const issued = await t.db.execute<{ number: string; debit: string; credit: string }>(sql`
+      select a.number, l.debit::text, l.credit::text from ledger_journal_lines l
+      join ledger_journals j on j.id = l.journal_id
+      join ledger_accounts a on a.id = l.account_id
+      where j.organization_id = ${orgId} and j.source = 'stock_issue' order by l.line_no`)
+    expect(issued.rows).toEqual([
+      { number: '5110', debit: '19200.00', credit: '0.00' },
+      { number: '1310', debit: '0.00', credit: '19200.00' },
+    ])
+    const transfers = await t.rpc<TransferList>(kunle, 'transfers/list', {
+      propertyId: hotelId('Kora Ikeja GRA'),
+    })
+    expect(transfers.data.items).toHaveLength(1)
+    const tr = await t.rpc<TransferDetail>(kunle, 'transfers/get', {
+      transferId: transfers.data.items[0]?.id,
+    })
+    expect(tr.data).toMatchObject({
+      number: 'TR-VI-0001',
+      status: 'received',
+      betweenHotels: true,
+      to: { hotelName: 'Kora Ikeja GRA', storeName: 'Main store' },
+      received: { byName: 'Adaeze Okafor', reason: 'Two cans crushed in the bus' },
+      shortQuantity: '2.000',
+      shortValue: '800.00',
+    })
+    const short = await t.db.execute<{ property: string; exception: string }>(sql`
+      select p.name as property, a.after->>'exception' as exception from audit_events a
+      join properties p on p.id = a.property_id
+      where a.organization_id = ${orgId} and a.action = 'transfer.received'`)
+    expect(short.rows).toEqual([{ property: 'Kora Ikeja GRA', exception: 'transfer_short' }])
   })
 
   it('agrees every subledger with its control account, apart from the open business date (stage-5-finance-home.md, accounting check)', async () => {

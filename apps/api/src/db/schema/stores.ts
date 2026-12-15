@@ -40,8 +40,15 @@ export const stockCategoryEnum = pgEnum('stock_category', [
   'engineering',
   'fuel',
 ])
-// Brick 10 adds receipts; brick 11 issues and transfers.
-export const stockMovementKindEnum = pgEnum('stock_movement_kind', ['opening', 'count', 'receipt'])
+// Brick 10 adds receipts; brick 11 issues and transfers out and in.
+export const stockMovementKindEnum = pgEnum('stock_movement_kind', [
+  'opening',
+  'count',
+  'receipt',
+  'issue',
+  'transfer_out',
+  'transfer_in',
+])
 export const stockCountStatusEnum = pgEnum('stock_count_status', [
   'pending_approval',
   'posted',
@@ -296,6 +303,10 @@ export const stockMovements = pgTable(
     // hand-written in migration 0082, not here: purchase-orders.ts imports this file, and a cycle
     // would load its stock category enum before it exists.
     goodsReceiptId: uuid(),
+    // An issue on a requisition, or a transfer sent, cancelled or received (brick 11). Their keys
+    // (organization_id, …) are hand-written in migration 0083, for the same reason.
+    stockIssueId: uuid(),
+    transferId: uuid(),
     // A reversal (an import undone): the movement it reverses.
     reversesId: uuid().references((): AnyPgColumn => stockMovements.id, { onDelete: 'restrict' }),
     importJobId: uuid(),
@@ -311,6 +322,8 @@ export const stockMovements = pgTable(
     index().on(t.storeId),
     index().on(t.countId),
     index().on(t.goodsReceiptId),
+    index().on(t.stockIssueId),
+    index().on(t.transferId),
     index().on(t.importJobId),
     uniqueIndex('stock_movements_reversed_once')
       .on(t.reversesId)
@@ -333,6 +346,15 @@ export const stockMovements = pgTable(
       'stock_movements_receipt',
       // As text: the value is added to the enum in the same migration (0082).
       sql`(${t.kind}::text = 'receipt') = (${t.goodsReceiptId} is not null)`,
+    ),
+    check(
+      'stock_movements_issue',
+      // As text: the values are added to the enum in the same migration (0083).
+      sql`(${t.kind}::text = 'issue') = (${t.stockIssueId} is not null)`,
+    ),
+    check(
+      'stock_movements_transfer',
+      sql`(${t.kind}::text in ('transfer_out', 'transfer_in')) = (${t.transferId} is not null)`,
     ),
     check('stock_movements_cost', sql`${t.unitCost} >= 0`),
   ],

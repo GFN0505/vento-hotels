@@ -338,6 +338,11 @@ export const JOURNAL_SOURCES = [
   // Stage 5 brick 10: a goods received note (Dr the category's stock account, Cr goods received not
   // invoiced), with any revaluation of stock already issued below zero.
   'goods_receipt',
+  // Stage 5 brick 11: an issue on a requisition (Dr the category's cost account by the requesting
+  // department, Cr its stock account), and a transfer between hotels on Send (the stock account by
+  // the receiving hotel against the sending one) or its shortfall on Receive.
+  'stock_issue',
+  'stock_transfer',
 ] as const
 export type JournalSource = (typeof JOURNAL_SOURCES)[number]
 export const journalSourceSchema = z.enum(JOURNAL_SOURCES)
@@ -355,6 +360,8 @@ export const JOURNAL_SOURCE_LABELS: Record<JournalSource, string> = {
   stock_count: 'Stock count',
   opening_invoice: 'Opening invoice',
   goods_receipt: 'Goods received',
+  stock_issue: 'Stock issued',
+  stock_transfer: 'Stock transfer',
 }
 
 // Rejected sends a journal back to draft (with the approver's comment); discarded is a draft's end.
