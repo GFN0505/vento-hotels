@@ -125,7 +125,14 @@ export async function applyConfirmation(
   const [hotel] = await tx
     .select({ name: properties.name, liveSince: properties.liveSince })
     .from(properties)
-    .where(eq(properties.id, context.payment.propertyId))
+    .where(
+      and(
+        eq(properties.id, context.payment.propertyId),
+        eq(properties.organizationId, actor.organizationId),
+      ),
+    )
+  // The payment was found in this organization under the stay lock, so its hotel is too.
+  if (!hotel) throw paymentNotFound()
   await recordSelfApproval(tx, actor, {
     kind: 'transfer_confirmation',
     kindLabel: 'Transfer confirmed',
@@ -135,9 +142,9 @@ export async function applyConfirmation(
     amount: context.payment.amountNgn,
     hotel: {
       id: context.payment.propertyId,
-      name: hotel?.name ?? '',
+      name: hotel.name,
       businessDate: context.businessDate,
-      live: (hotel?.liveSince ?? null) !== null,
+      live: hotel.liveSince !== null,
     },
   })
 }

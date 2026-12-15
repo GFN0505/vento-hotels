@@ -519,9 +519,11 @@ export function describe(type: ExceptionType, row: EventRow): Out {
           str(a.supplierName),
           str(a.supplierInvoiceNumber),
           over && `${naira(over)} above what was received`,
+          // Decision 0041: the owner's own says so here rather than on a second line.
+          a.selfApproved === true && str(a.approval),
         ),
         by: str(a.enteredByName) ?? row.actorName,
-        approvedBy: str(a.approverName) ?? row.approverName,
+        approvedBy: a.selfApproved === true ? null : (str(a.approverName) ?? row.approverName),
         amount: over,
         sign: over ? 'over' : null,
       }

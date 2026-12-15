@@ -23,11 +23,7 @@ import {
   updateBillSchema,
 } from '@vento/shared'
 import { and, asc, eq, inArray } from 'drizzle-orm'
-import {
-  ownerSelfApproves,
-  recordSelfApproval,
-  selfApprovedMark,
-} from '../approvals/owner-self-approval.ts'
+import { ownerSelfApproves, selfApprovedMark } from '../approvals/owner-self-approval.ts'
 import { recordAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { isUniqueViolation, violatedConstraint } from '../db/errors.ts'
@@ -571,20 +567,11 @@ async function postApproval(
         : {}),
       // Above what was received at the ordered price: on the owner's report (brick 10).
       ...(overOrder ? { exception: 'bill_over_order', liveProperty: hotel.live, overOrder } : {}),
+      // Decision 0041: the owner's own is self-approved; this line already says who approved it,
+      // so it gets no separate "Self-approved by the owner" line.
       ...(overOrder && approver.selfApproved ? selfApprovedMark : {}),
     },
   })
-  if (overOrder && approver.selfApproved) {
-    await recordSelfApproval(tx, access, {
-      kind: 'bill',
-      kindLabel: 'Bill above what was received',
-      entityType: 'bill',
-      entityId: bill.id,
-      reference: `${supplier.name} ${bill.supplierInvoiceNumber}`,
-      amount: dec(bill.total).toFixed(2),
-      hotel: { id: hotel.id, name: hotel.name, businessDate: hotel.businessDate, live: hotel.live },
-    })
-  }
   if (receipt) await closeOrderIfBilled(tx, access, receipt.orderId)
   return saved
 }

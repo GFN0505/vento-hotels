@@ -114,7 +114,7 @@ The audit events carry `exception` and `liveProperty`; brick 16 builds the repor
 Adaeze's own back-office actions never wait for anyone: a manual journal or reversal she presses **Post** on posts at once ("Journal JE-KHL-26-11-0004 posted"), a credit note she issues is numbered at once ("Credit note KHL-CN-000002 issued"), her bill above what was received, her own stock count above the limit, her requisition and a transfer she took herself complete the same way. Each one is on the next report under **Self-approved by the owner**, with the kind, reference, hotel and amount:
 - "Credit note · KHL-CN-000002 · Kora Victoria Island · ₦73,500.00 · Adaeze Okafor · Reason: Rate correction", on the hotel's report for the business date it happened.
 - "Manual journal · JE-KHL-26-11-0004 · Kora Hospitality Ltd · ₦80,000.00 · Adaeze Okafor", in the company section.
-No line on a day she self-approved nothing. A group admin, GM or finance still needs a second person.
+Her bill above what was received isn't repeated here: its "Bills above what was received" line ends "· self-approved by the owner". No line on a day she self-approved nothing. A group admin, GM or finance still needs a second person.
 
 ## What can go wrong
 - **Report not sent:** if night audit hasn't finished at a property by the send time, she gets "Kora Victoria Island: night audit for 25 Nov not closed yet. Report will follow when it is." She never gets a report with half the numbers.

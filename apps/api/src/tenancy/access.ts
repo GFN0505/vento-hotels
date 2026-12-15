@@ -102,6 +102,10 @@ export async function effectiveRules(
   organizationId: string,
   role: MemberRole,
 ): Promise<Record<Permission, PermissionRule>> {
+  // The owner always has every permission with no limit (setPermission refuses the owner role).
+  // Ignoring any stray override keeps that true, so the owner is never over a limit and never
+  // needs an approver (decision 0041: requireNeeded refuses the owner's requests outright).
+  if (role === 'owner') return { ...DEFAULT_MATRIX.owner } as Record<Permission, PermissionRule>
   const overrides = await db
     .select({
       permission: permissionOverrides.permission,

@@ -16,6 +16,7 @@ import { auditFor } from '../approvals/testing.ts'
 import { approvals } from '../db/schema/approvals.ts'
 import { switchFeature } from '../features/switches.ts'
 import { DAY } from '../ledger/testing.ts'
+import { type EventRow, describe as words } from '../owner-report/words.ts'
 import { type Coded, type KoraPayables, koraPayables, supplier } from '../payables/testing.ts'
 import { type Person, person } from '../tenancy/testing.ts'
 import { createTestApp, PASSWORD } from '../test/harness.ts'
@@ -142,16 +143,27 @@ describe.skipIf(!url)('the owner skips approval: orders and bills', { timeout: 2
       selfApproved: true,
       approval: 'self-approved by the owner',
     })
-    // Pressed again: refused as already approved, nothing posted or listed twice.
+    // Pressed again: refused as already approved, nothing posted or listed twice. The bill's own
+    // "above what was received" line says who approved it, so it gets no second line.
     expect((await t.rpc<Bill>(k.owner.cookie, 'bills/approve', body)).status).not.toBe(200)
-    const listed = await auditFor(t, k.orgId, 'approval.self_approved', bill.data.id)
-    expect(listed).toHaveLength(1)
-    expect(listed[0]).toMatchObject({ propertyId: k.vi.id, businessDate: DAY })
-    expect(listed[0]?.after).toMatchObject({
-      kind: 'bill',
-      reference: 'Bariga Fresh Fish Ltd BFF-3001',
-      hotelName: 'Kora Victoria Island',
-      amount: '62000.00',
+    expect(await auditFor(t, k.orgId, 'bill.approved', bill.data.id)).toHaveLength(1)
+    expect(await auditFor(t, k.orgId, 'approval.self_approved', bill.data.id)).toHaveLength(0)
+    const line: EventRow = {
+      id: event?.id ?? '',
+      action: 'bill.approved',
+      actorName: 'Adaeze Okafor',
+      reason: null,
+      after: (event?.after ?? {}) as Record<string, unknown>,
+      createdAt: new Date(),
+      approverName: null,
+      reservationId: null,
+      drawerName: null,
+    }
+    expect(words('bill_over_order', line)).toMatchObject({
+      title:
+        'Bariga Fresh Fish Ltd · BFF-3001 · ₦12,000.00 above what was received · self-approved by the owner',
+      by: 'Adaeze Okafor',
+      approvedBy: null,
     })
   })
 

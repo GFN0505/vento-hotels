@@ -260,6 +260,8 @@ export async function submitCount(
       const sizes = countSizes(lines.flatMap((l) => ('value' in l ? [l.value] : [])))
       const total = sizes.net
       const waits = dec(sizes.size).greaterThan(limit)
+      // Decision 0041: the owner's own count above the limit posts at once, self-approved.
+      const selfApproved = waits && ownerSelfApproves(access)
       await tx.insert(stockCounts).values({
         id,
         organizationId: access.organizationId,
@@ -301,11 +303,9 @@ export async function submitCount(
             difference: l.difference,
             value: l.value,
           })),
-          waits,
+          waits: waits && !selfApproved,
         },
       })
-      // Decision 0041: the owner's own count above the limit posts at once, self-approved.
-      const selfApproved = waits && ownerSelfApproves(access)
       if (!waits || selfApproved) {
         const [row] = await tx.select().from(stockCounts).where(eq(stockCounts.id, id))
         if (!row) throw countNotFound()
