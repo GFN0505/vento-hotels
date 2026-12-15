@@ -1,7 +1,7 @@
 // Finance's tabs (Stage 5 brick 6; spec: stage-5-finance-home, "Tabs"): Overview for the owner,
 // the GM and finance; Bills, Suppliers and Petty cash for the people who enter, approve or pay what
 // the hotels owe; and Accounting, a menu of the books (Journals, Chart of accounts, Account mapping,
-// Months, Trial balance, Profit and loss), each item only with its permission. Links, not ARIA
+// Months, Trial balance, Profit and loss), each item only with its permission; Bank (brick 7) for whoever reconciles the bank accounts. Links, not ARIA
 // tabs: each is its own page with its own address, like Cash's tabs.
 import { Link } from '@tanstack/react-router'
 import { cn } from '@/lib/cn'
@@ -73,6 +73,7 @@ export function useFinanceTabs() {
     ...(me.can('petty_cash.spend') || me.can('bill.pay')
       ? [{ to: '/finance/petty-cash' as const, label: 'Petty cash' }]
       : []),
+    ...(me.can('bank.reconcile') ? [{ to: '/finance/bank' as const, label: 'Bank' }] : []),
   ]
 }
 

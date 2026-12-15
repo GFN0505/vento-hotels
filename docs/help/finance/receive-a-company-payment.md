@@ -5,7 +5,7 @@ When a company pays its invoices by transfer, receive the money to its corporate
 Every receipt comes from a bank line, so every naira that lowers a company's balance has the bank's own record behind it. Import the statement first: see [Import a bank statement](import-a-bank-statement.md).
 
 ## Receive it
-1. **Cash › Matching** › **Bank lines**. A company's transfer often says "Suggested: City ledger · Acme Energy Ltd" with why (its account number, an invoice number, or its name in the narration). Vento never receives a line by itself.
+1. **Cash › Matching** › **Money in**. A company's transfer often says "Suggested: City ledger · Acme Energy Ltd" with why (its account number, an invoice number, or its name in the narration). Vento never receives a line by itself.
 2. Click **Receive to city ledger** on the line (or press **R**). The sheet shows the line ("Receive ₦540,000.00 to city ledger · Zenith ••••4471 · 24 Nov · ACME ENERGY LTD PYT KHL-000118") and the suggested account. Confirm it, or pick another **Corporate account**.
 3. Check the preview: "Acme Energy Ltd owes Kora Hospitality Ltd ₦4,420,000.00 · after this ₦3,880,000.00", and **Allocate**: each open invoice with what is open and the amount this payment puts on it, filled in oldest first. Change the amounts to the invoices the company's remittance names; tick **WHT deducted** on a row the company paid short by withholding tax. The line under it says "Allocated ₦… · Unallocated ₦…".
 4. **Receive ₦540,000.00**. The toast says "₦540,000.00 received from Acme Energy Ltd · Undo", and the line moves to **Matched** as "City ledger · Acme Energy Ltd · CL-0001 · received by Kunle Ade".
@@ -17,7 +17,7 @@ The Allocate panel starts oldest first, and you can change it to match the remit
 
 ## A mistake
 - **Undo** in the toast works for 8 seconds, for you.
-- After that, **Reverse receipt** from the Matched line or the account's **Payments received**, with a reason. The line goes back to Bank lines and the company owes that much again. It's in the owner's daily report the next morning.
+- After that, **Reverse receipt** from the Matched line or the account's **Payments received**, with a reason. The line goes back to Money in and the company owes that much again. It's in the owner's daily report the next morning.
 
 ## Good to know
 - One bank line is one receipt; it isn't split between companies. A remittance paid in several transfers is several receipts.

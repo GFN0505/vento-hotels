@@ -1,8 +1,14 @@
 // `ownerReport.get`: one hotel's report for one business date (spec: "User flow"). The hotel must be
 // within the reader's access (archived hotels stay readable); the date defaults to the last closed
 // one. An open or never-closed date answers with its state and no figures, never an estimate.
-import type { DayCloseFigures, OwnerReport, OwnerReportInput } from '@vento/shared'
+import {
+  type DayCloseFigures,
+  exceptionLabel,
+  type OwnerReport,
+  type OwnerReportInput,
+} from '@vento/shared'
 import { and, desc, eq, lt, lte } from 'drizzle-orm'
+import { agedDebits } from '../bank/aged.ts'
 import type { Database } from '../db/client.ts'
 import { dayCloses } from '../db/schema/night-audit.ts'
 import { followUpSummaries } from '../exceptions/summaries.ts'
@@ -148,5 +154,26 @@ export async function companySection(
     after: previous?.closedAt ?? null,
     upTo: close.closedAt,
   })
+  // Stage 5 brick 7: money out of the company's bank accounts nobody explained.
+  const debits = await agedDebits(db, access.organizationId, company, date)
+  if (debits.length) {
+    groups.push({
+      type: 'bank_debit_unexplained',
+      label: exceptionLabel('bank_debit_unexplained', debits.length),
+      items: debits.map((item) => ({
+        id: item.id,
+        title: item.words,
+        by: null,
+        approvedBy: null,
+        reason: null,
+        amount: item.amount,
+        currency: 'NGN',
+        sign: null,
+        at: null,
+        reservationId: null,
+        opens: 'money_out',
+      })),
+    })
+  }
   return { id: company.id, name: company.name, groups }
 }

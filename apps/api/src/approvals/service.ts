@@ -501,7 +501,7 @@ async function requireApprover(
   return found
 }
 
-async function lockPin(tx: Tx, organizationId: string, memberId: string) {
+export async function lockPin(tx: Tx, organizationId: string, memberId: string) {
   const [row] = await tx
     .select({
       pinId: memberPins.id,
@@ -521,7 +521,7 @@ async function lockPin(tx: Tx, organizationId: string, memberId: string) {
   return row
 }
 
-function pinFailure(
+export function pinFailure(
   check: Exclude<PinCheck, { ok: true }>,
   name: string,
   tz: string,

@@ -1,5 +1,5 @@
 // Payment matching (design #34 Cash › matching; spec "The queue"): a hotel page. The tiles, then
-// the segments: Bank lines (bank and terminal lines not tied to a desk payment yet, oldest first,
+// the segments: Money in (bank and terminal lines not tied to a desk payment yet, oldest first,
 // each with its best suggestion), Desk payments, Matched, Set aside and Imports. Readable with
 // `payment.match` or `leakage.view`; importing and matching need a connection.
 import { useQuery } from '@tanstack/react-query'
@@ -148,6 +148,7 @@ function HotelMatching({
             q: undefined,
             from: undefined,
             to: undefined,
+            done: undefined,
           })
         }
       />

@@ -56,7 +56,7 @@ export async function hotelPool(
   const lines = await loadLines(
     db,
     access.organizationId,
-    sql`l.status = 'unmatched' and ((l.kind = 'bank' and ${idIn('l.bank_account_id', accounts)})
+    sql`l.status = 'unmatched' and l.direction = 'in' and ((l.kind = 'bank' and ${idIn('l.bank_account_id', accounts)})
         or (l.kind = 'terminal' and l.property_id = ${hotel.id}::uuid))`,
   )
   const payments = await loadPayments(

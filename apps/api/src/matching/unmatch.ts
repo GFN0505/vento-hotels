@@ -3,9 +3,11 @@
 // transfer nobody confirmed by hand is Not confirmed again, so the check-out gate returns (it reads
 // the match state). A guest already checked out stays checked out; the payment ages again. Lock
 // order as matching: the reservation, the payment, then the lines.
+
 import { MATCH_UNDO_SECONDS } from '@vento/shared'
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
+import { requireLinesOpen } from '../bank/months.ts'
 import { payments } from '../db/schema/folios.ts'
 import { paymentMatches, paymentMatchLines, statementLines } from '../db/schema/matching.ts'
 import { hashOf, inMoneyTransaction, type MoneyDb, type Tx } from '../folios/context.ts'
@@ -65,6 +67,8 @@ export async function releaseMatch(tx: Tx, access: Access, matchId: string, rele
       .where(inArray(statementLines.id, lineIds))
       .orderBy(asc(statementLines.id))
       .for('update')
+    // Stage 5 brick 7: a line in a signed month of its bank account stays matched.
+    await requireLinesOpen(tx, lineIds)
   }
   const now = new Date()
   await tx

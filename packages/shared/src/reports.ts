@@ -30,6 +30,8 @@ export const REPORT_KEYS = [
   'account_detail',
   // Stage 5 brick 6: AP ageing, "What we owe", per hotel as of a date.
   'payables',
+  // Stage 5 brick 7: one bank account's reconciliation for a month, signed or as it stands.
+  'bank_reconciliation',
 ] as const
 export type ReportKey = (typeof REPORT_KEYS)[number]
 
@@ -156,6 +158,15 @@ export const REPORTS: Record<ReportKey, ReportDefinition> = {
     group: 'money',
     dating: 'day',
     readers: BILL_READERS,
+    feature: 'finance',
+  },
+  bank_reconciliation: {
+    label: 'Bank reconciliation',
+    about:
+      "A bank account's statement and ledger side by side for a month, and every item between them",
+    group: 'money',
+    dating: 'month',
+    readers: ['bank.reconcile'],
     feature: 'finance',
   },
   shifts: {

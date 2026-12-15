@@ -1087,10 +1087,12 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       mapping: ZENITH_XLSX_MAPPING,
       content,
     })
+    // Finance is off here, so the SMS alert charge is skipped as a debit, not money out.
     expect(previewed.data.counts).toEqual({
       rows: 9,
       credits: 6,
       debits: 1,
+      moneyOut: 0,
       declined: 0,
       duplicates: 1,
       problems: 1,
@@ -1105,6 +1107,7 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     })
     expect(applied.data.result).toEqual({
       imported: 6,
+      moneyOut: 0,
       matched: 1,
       settlements: 2,
       paystack: 0,

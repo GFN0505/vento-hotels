@@ -94,6 +94,14 @@ export const paymentNotFound = () =>
 export const paymentReversed = () =>
   make('CONFLICT', 'PAYMENT_REVERSED', 'This payment was reversed already.')
 
+// Stage 5 brick 7: the bank line it is matched to says the money left; unmatch that first.
+export const paymentOnStatement = () =>
+  make(
+    'CONFLICT',
+    'PAYMENT_ON_STATEMENT',
+    'This payment is matched to a bank line. Unmatch it in Matching › Money out first.',
+  )
+
 export const accountNotMapped = (kind: MappingKind) =>
   make(
     'PRECONDITION_FAILED',

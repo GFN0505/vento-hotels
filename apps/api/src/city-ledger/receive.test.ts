@@ -260,6 +260,31 @@ describe.skipIf(!url)('receive to city ledger', { timeout: 120_000 }, () => {
     expect((await receive(k.finance, two?.id as string)).status).toBe(200)
   })
 
+  it('refuses to reverse a receipt whose line is in a signed bank month', async () => {
+    const [line] = await bankLines([
+      { narration: 'HALDEN OCTOBER', credit: '7,000.00', date: '2026-10-05' },
+    ])
+    const received = await receive(k.finance, line?.id as string)
+    expect(received.status).toBe(200)
+    // October signed off on Zenith (Stage 5 brick 7), written as sign off stores it; this group
+    // has no chart yet, so its bank's ledger account is added first.
+    await t.db.execute(sql`
+      insert into ledger_accounts (id, organization_id, entity_id, number, name, type)
+      select ${newId()}::uuid, ${k.orgId}::uuid, b.entity_id, '1110', 'Bank', 'asset'
+      from bank_accounts b where b.id = ${k.zenith.id}::uuid`)
+    await t.db.execute(sql`
+      insert into bank_reconciliations (id, organization_id, entity_id, bank_account_id, month,
+        ledger_account_id, closing_balance, ledger_balance, figures, signed_by_member_id,
+        signed_by_name, idempotency_key)
+      select ${newId()}::uuid, ${k.orgId}::uuid, b.entity_id, b.id, '2026-10', a.id, 0, 0,
+        '{}'::jsonb, ${k.finance.memberId}::uuid, 'Kunle Ade', ${newId()}::uuid
+      from bank_accounts b join ledger_accounts a on a.entity_id = b.entity_id
+      where b.id = ${k.zenith.id}::uuid and a.number = '1110'`)
+    const refused = await reverse(k.finance, received.data.id)
+    expect(refused.data.data?.code).toBe('BANK_MONTH_SIGNED')
+    expect(await auditFor(t, k.orgId, 'city_ledger.receipt_reversed', received.data.id)).toEqual([])
+  })
+
   it('suggests the account on Bank lines from its number, an invoice number or its name, never by itself', async () => {
     const named = await addAccount(t, k.orgId, { name: 'Brightwater Capital Ltd' })
     const numbered = await addAccount(t, k.orgId)

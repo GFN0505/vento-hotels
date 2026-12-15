@@ -64,6 +64,8 @@ export const importRowStatusEnum = pgEnum('import_row_status', [
   'conflict',
 ])
 export const statementLineKindEnum = pgEnum('statement_line_kind', ['bank', 'terminal'])
+// Stage 5 brick 7: money out of the bank is imported too (debits). Terminal lines are always `in`.
+export const statementLineDirectionEnum = pgEnum('statement_line_direction', ['in', 'out'])
 export const statementLineStatusEnum = pgEnum('statement_line_status', [
   'unmatched',
   'matched',
@@ -212,6 +214,8 @@ export const statementLines = pgTable(
     propertyId: uuid(),
     importJobId: uuid().notNull(),
     rowNumber: integer().notNull(),
+    // Stage 5 brick 7: a credit (`in`) or a debit (`out`); the amount is positive either way.
+    direction: statementLineDirectionEnum().notNull().default('in'),
     lineDate: calendarDate().notNull(),
     lineTime: time(),
     valueDate: calendarDate(),
@@ -233,6 +237,7 @@ export const statementLines = pgTable(
     index().on(t.organizationId, t.posTerminalId, t.lineDate),
     index().on(t.organizationId, t.propertyId, t.status),
     index().on(t.importJobId),
+    index().on(t.organizationId, t.bankAccountId, t.lineDate),
     unique('statement_lines_organization_id_id_unique').on(t.organizationId, t.id),
     uniqueIndex('statement_lines_fingerprint_unique')
       .on(t.organizationId, t.fingerprint)
@@ -262,6 +267,7 @@ export const statementLines = pgTable(
         or (${t.kind} = 'terminal' and ${t.posTerminalId} is not null and ${t.propertyId} is not null and ${t.rrn} is not null)`,
     ),
     check('statement_lines_amount', sql`${t.amount} > 0`),
+    check('statement_lines_direction', sql`${t.kind} = 'bank' or ${t.direction} = 'in'`),
     check('statement_lines_currency', sql`${t.currency} in ('NGN','USD','GBP','EUR')`),
   ],
 )
@@ -358,11 +364,16 @@ export const statementLineSetAsides = pgTable(
     releasedByMemberId: uuid(),
     releasedByName: text(),
     releaseReason: text(),
+    // Stage 5 brick 7: a terminal or Paystack settlement's journal (card_settlement: Dr bank, Dr
+    // card fees, Cr clearing), and its reversal when the line is brought back. Null with finance off.
+    journalId: uuid(),
+    releaseJournalId: uuid(),
     ...timestamps,
   },
   (t) => [
     index().on(t.organizationId, t.propertyId),
     index().on(t.importJobId),
+    index().on(t.journalId),
     inProperty('statement_line_set_asides_property_fk', t),
     foreignKey({
       name: 'statement_line_set_asides_line_fk',

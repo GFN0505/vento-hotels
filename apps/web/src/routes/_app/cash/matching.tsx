@@ -15,6 +15,10 @@ function readSearch(search: Record<string, unknown>): MatchingSearch {
     from: day(search.from),
     to: day(search.to),
     segment,
+    done:
+      segment === 'money_out' && (search.done === true || search.done === 'true')
+        ? true
+        : undefined,
     page: Number.isInteger(page) && page > 1 ? page : undefined,
     q,
   }

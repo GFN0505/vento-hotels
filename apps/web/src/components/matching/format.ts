@@ -38,6 +38,7 @@ export function previewSummary(job: Pick<ImportJobView, 'kind' | 'counts'>): str
   return [
     plural(c.rows, 'row'),
     `${c.credits} ${c.credits === 1 ? credits.replace(/s$/, '') : credits} to import`,
+    c.moneyOut ? `${c.moneyOut} money out` : null,
     c.debits ? `${plural(c.debits, 'debit')} skipped` : null,
     c.declined ? `${c.declined} declined or reversed skipped` : null,
     c.duplicates ? `${plural(c.duplicates, 'line')} already imported` : null,
@@ -57,6 +58,7 @@ export function resultSummary(result: NonNullable<ImportJobView['result']>): str
       ? `${plural(result.suggestedLines, 'line')} suggested for ${plural(result.suggestedPayments, 'payment')}`
       : null,
     `${result.left} left to match`,
+    result.moneyOut ? `${result.moneyOut} money out to explain` : null,
   ]
     .filter(Boolean)
     .join(' · ')

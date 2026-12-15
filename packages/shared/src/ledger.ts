@@ -191,6 +191,8 @@ export const MAPPING_KINDS = [
   'wht_payable',
   'cash_over_short',
   'opening_equity',
+  // Stage 5 brick 7: the fees inside card terminal and Paystack settlements.
+  'card_fees',
 ] as const
 export type MappingKind = (typeof MAPPING_KINDS)[number]
 export const mappingKindSchema = z.enum(MAPPING_KINDS)
@@ -208,6 +210,7 @@ export const MAPPING_KIND_LABELS: Record<MappingKind, string> = {
   wht_payable: 'WHT payable',
   cash_over_short: 'Cash over and short',
   opening_equity: 'Opening balance equity',
+  card_fees: 'Card fees',
 }
 // What type a mapped account must be (a tax to a liability, a payment to an asset).
 export const MAPPING_ACCOUNT_TYPE: Record<MappingKind, AccountType> = {
@@ -224,6 +227,7 @@ export const MAPPING_ACCOUNT_TYPE: Record<MappingKind, AccountType> = {
   wht_payable: 'liability',
   cash_over_short: 'expense',
   opening_equity: 'equity',
+  card_fees: 'expense',
 }
 
 // The payment methods mapped per hotel: what the desk and Paystack take.
@@ -277,6 +281,8 @@ export const DEFAULT_CONTROL_ACCOUNTS = {
   wht_payable: '2110',
   cash_over_short: '6160',
   opening_equity: '3030',
+  // Stage 5 brick 7: card fees post to Bank charges unless the company maps them elsewhere.
+  card_fees: '6130',
 } as const
 // The payables controls (Stage 5 brick 6), mapped once like WHT receivable.
 export const PAYABLES_CONTROLS = [
@@ -301,6 +307,10 @@ export const JOURNAL_SOURCES = [
   'bill',
   'bill_payment',
   'petty_cash',
+  // Stage 5 brick 7: a bank charge posted from a statement line, and a card terminal or Paystack
+  // settlement moving its money from the clearing account into the bank (with the card fee).
+  'bank_charge',
+  'card_settlement',
 ] as const
 export type JournalSource = (typeof JOURNAL_SOURCES)[number]
 export const journalSourceSchema = z.enum(JOURNAL_SOURCES)
@@ -312,6 +322,8 @@ export const JOURNAL_SOURCE_LABELS: Record<JournalSource, string> = {
   bill: 'Supplier bill',
   bill_payment: 'Bill payment',
   petty_cash: 'Petty cash',
+  bank_charge: 'Bank charge',
+  card_settlement: 'Card settlement',
 }
 
 // Rejected sends a journal back to draft (with the approver's comment); discarded is a draft's end.

@@ -7,6 +7,7 @@ import { accountDetail } from '../ledger/account-detail.ts'
 import { profitAndLoss } from '../ledger/pnl.ts'
 import { trialBalance } from '../ledger/trial-balance.ts'
 import type { Access } from '../tenancy/access.ts'
+import { bankReconciliation } from './bank-reconciliation.ts'
 import { flash, revenue, taxSummary } from './closes.ts'
 import { type Body, datesOf, reportHotel, viewOf } from './context.ts'
 import { discounts, noShows } from './control.ts'
@@ -60,6 +61,14 @@ export async function getReport(db: Db, access: Access, raw: ReportInput): Promi
         )
       case 'account_detail':
         return accountDetail(db, access, hotel, (dates.from as string).slice(0, 7), input.accountId)
+      case 'bank_reconciliation':
+        return bankReconciliation(
+          db,
+          access,
+          hotel,
+          (dates.from as string).slice(0, 7),
+          input.bankAccountId,
+        )
     }
   })()
   return viewOf(input.report, hotel, dates, body, { foreignOnly })
