@@ -62,6 +62,9 @@ export const EXCEPTION_TYPES = [
   'transfer_short',
   // Stage 5 brick 12: a bank account changed on an active employee; company-only (plan ⚑ 3).
   'employee_bank_changed',
+  // Decision 0041: each action the owner completed with no second person (kind, reference, hotel,
+  // amount). A journal's is company-only, in the company section.
+  'owner_self_approved',
 ] as const
 export type ExceptionType = (typeof EXCEPTION_TYPES)[number]
 
@@ -124,6 +127,7 @@ export const EXCEPTION_LABELS: Record<ExceptionType, { one: string; many: string
     one: 'Employee bank account changed',
     many: 'Employee bank accounts changed',
   },
+  owner_self_approved: { one: 'Self-approved by the owner', many: 'Self-approved by the owner' },
 }
 
 export const exceptionLabel = (type: ExceptionType, count: number) =>

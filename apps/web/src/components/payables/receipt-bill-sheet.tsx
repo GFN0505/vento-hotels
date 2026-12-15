@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/button'
 import { Sheet } from '@/components/ui/sheet'
 import { api, orpc } from '@/lib/api'
 import { problemMessage } from '@/lib/errors'
+import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
 import { amountOf, naira, withinLimit } from './format'
 import { ReceiptBillFields, type ReceiptForm } from './receipt-bill-fields'
@@ -75,8 +76,10 @@ export function ReceiptBillSheet({ bill, onClose }: { bill?: BillDetail; onClose
   )
   const above = receipt ? dec(totals.subtotal).minus(receipt.value) : dec('0')
   const limit = options.data?.myLimit ?? '0.00'
-  // Above what was received, someone else approves it, even within the enterer's own limit.
-  const canApprove = withinLimit(limit, totals.total) && !above.greaterThan(0)
+  // Above what was received, someone else approves it, even within the enterer's own limit; the
+  // owner approves their own (decision 0041).
+  const owner = useMe().role === 'owner'
+  const canApprove = withinLimit(limit, totals.total) && (owner || !above.greaterThan(0))
   const approvers = useQuery({
     ...orpc.bills.approvers.queryOptions({ input: { propertyId, total: totals.total } }),
     enabled: !canApprove && Boolean(receipt) && totals.total !== '0.00',

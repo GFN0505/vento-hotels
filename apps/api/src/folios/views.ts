@@ -22,6 +22,7 @@ import {
   toAmount,
 } from '@vento/shared'
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { ownerSelfApproves } from '../approvals/owner-self-approval.ts'
 import { exposureOf } from '../corporate/exposure.ts'
 import { cashierShifts } from '../db/schema/cash.ts'
 import { cityLedgerInvoices } from '../db/schema/city-ledger.ts'
@@ -359,7 +360,8 @@ export async function postingViews(
           can(ctx.access, 'folio.post'),
         confirm: transferOpen
           ? can(ctx.access, 'payment.confirm_transfer') &&
-            paymentRow?.byMemberId !== ctx.access.memberId
+            // The owner confirms their own, self-approved (decision 0041).
+            (paymentRow?.byMemberId !== ctx.access.memberId || ownerSelfApproves(ctx.access))
             ? 'confirm'
             : 'ask'
           : null,

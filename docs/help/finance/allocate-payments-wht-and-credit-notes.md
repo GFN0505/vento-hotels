@@ -28,7 +28,7 @@ WHT goes into the ledger on the business date of the hotel where the payment was
 1. On the company's **Invoices**, open the invoice and click **New credit note**.
 2. Type the **Amount, all-in** (up to the limit shown), or use **Whole invoice**. Add the **Reason** and pick the **Approver** (finance or the owner, never yourself).
 3. Check the lines: the room, each tax and the total, all taken from the invoice in proportion.
-4. **Submit for approval**. It waits in the approver's inbox for up to 30 days.
+4. **Submit for approval**. It waits in the approver's inbox for up to 30 days. As the owner there's no approver to pick: **Issue credit note** numbers it at once, self-approved by the owner, and it's listed on the next owner's report.
 
 Once approved, it gets its number (KHL-CN-000001), its **PDF** opens from the invoice row, and it lowers what the company owes. If it's for more than is still open on the invoice, the rest is **Unallocated**: use **Allocate** on the credit note's row to put it on another invoice. What it gave its own invoice always stays there: "This credit note keeps ₦50,000.00 on KHL-000118, the invoice it corrects. Only what is above that can move." Every approved credit note is in the owner's daily report.
 
@@ -36,7 +36,7 @@ While a credit note is waiting, you can **Withdraw** it. It then keeps no number
 
 ## Who can do it
 - Allocate, Change allocation, WHT and Add certificate: GMs, finance and the owner who work at every hotel of the company: "Receipts cover every Kora Hospitality Ltd hotel. Only someone who works at all of them can receive one. Ask finance."
-- Drafting a credit note: GMs and finance at the invoice's hotel. Approving one: finance or the owner, with their PIN, never the person who drafted it.
+- Drafting a credit note: GMs and finance at the invoice's hotel. Approving one: finance or the owner, with their PIN, never the person who drafted it (the owner's own is approved as it's drafted).
 
 ## Good to know
 - A check-out can't be reversed while its invoice has a credit note: "KHL-000118 has a credit note (waiting for approval). Withdraw or settle it with finance before reversing this check-out."

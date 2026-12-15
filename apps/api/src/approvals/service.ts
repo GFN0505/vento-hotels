@@ -113,6 +113,7 @@ import {
   needsPin,
   notNeeded,
   notPending,
+  ownerNeedsNoApproval,
   pinHereNeedsDevice,
   pinLocked,
   pinNeedsReset,
@@ -152,6 +153,7 @@ import { evaluatePos, posApprovalNeeded } from './kinds/pos-kinds.ts'
 import { evaluatePurchaseOrder, PURCHASE_ORDER } from './kinds/purchase-order.ts'
 import { evaluateStayDiscount, STAY_DISCOUNT } from './kinds/stay-discount.ts'
 import { evaluateStockCount, STOCK_COUNT } from './kinds/stock-count.ts'
+import { ownerSelfApproves } from './owner-self-approval.ts'
 import { countWrongTry, wrongTriesLeft } from './wrong-tries.ts'
 
 type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
@@ -456,6 +458,10 @@ const whatOf = (kind: ApprovalKind, value: string) =>
 
 // Asking only makes sense over the requester's own limit, or without the permission.
 function requireNeeded(access: Access, evaluated: Evaluated) {
+  // Decision 0041: the owner never asks; each kind completes the owner's action at once. Safe for
+  // every kind because effectiveRules gives the owner every permission with no limit whatever the
+  // overrides, so no limit check can leave the owner blocked with nobody to ask.
+  if (ownerSelfApproves(access)) throw ownerNeedsNoApproval()
   // Every manual journal needs a second person (plan ⚑ 3), whatever the drafter may do.
   if (evaluated.kind === 'manual_journal') return
   // Every credit note too (plan ⚑ 9).

@@ -198,6 +198,8 @@ export const receiptNothingToAllocate = () =>
 
 export const CREDIT_NOTE_ONLY =
   'Only a GM, finance or the owner can draft a credit note. Ask your GM.'
+export const creditNoteApproverRequired = () =>
+  make('BAD_REQUEST', 'APPROVER_REQUIRED', 'Pick who approves it.', { field: 'approverMemberId' })
 export const creditNoteNotFound = () =>
   make('NOT_FOUND', 'CREDIT_NOTE_NOT_FOUND', "We couldn't find that credit note")
 export const creditNoteNotAllowed = (why: 'void' | 'opening') =>

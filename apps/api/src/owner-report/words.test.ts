@@ -18,6 +18,30 @@ const row = (action: string, after: Record<string, unknown>, extra: Partial<Even
   }) satisfies EventRow
 
 describe('exception words', () => {
+  it("reads an owner's self-approval by its kind, reference and hotel (decision 0041)", () => {
+    const self = row(
+      'approval.self_approved',
+      {
+        exception: 'owner_self_approved',
+        selfApproved: true,
+        kind: 'credit_note',
+        kindLabel: 'Credit note',
+        reference: 'KHL-CN-000002',
+        hotelName: 'Kora Victoria Island',
+        amount: '73500.00',
+      },
+      { actorName: 'Adaeze Okafor', reason: 'Rate correction', approverName: 'Adaeze Okafor' },
+    )
+    expect(typeOf(self)).toBe('owner_self_approved')
+    expect(words('owner_self_approved', self)).toMatchObject({
+      title: 'Credit note · KHL-CN-000002 · Kora Victoria Island',
+      by: 'Adaeze Okafor',
+      approvedBy: null,
+      reason: 'Rate correction',
+      amount: '73500.00',
+    })
+  })
+
   it('reads a stock variance by its shortages, and a cancelled count as cancelled', () => {
     const posted = row('stock_count.posted', {
       exception: 'stock_variance',

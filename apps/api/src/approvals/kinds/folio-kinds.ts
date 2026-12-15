@@ -29,6 +29,7 @@ import { findTransfer } from '../../payments/confirm.ts'
 import { findFolio, refundedToday, refundLimit } from '../../payments/refund.ts'
 import { readBookingHotel } from '../../reservations/context.ts'
 import { type Access, can } from '../../tenancy/access.ts'
+import { ownerSelfApproves } from '../owner-self-approval.ts'
 
 type Reader = Pick<Database, 'select' | 'execute'>
 type Context = { now: Date; deviceName: string | null }
@@ -219,7 +220,10 @@ export function folioApprovalNeeded(access: Access, evaluated: EvaluatedFolio): 
     return limit !== null && dec(evaluated.value).greaterThan(limit)
   }
   if (evaluated.kind === 'transfer_confirmation') {
-    return !can(access, 'payment.confirm_transfer') || evaluated.excluded === access.memberId
+    return (
+      !can(access, 'payment.confirm_transfer') ||
+      (evaluated.excluded === access.memberId && !ownerSelfApproves(access))
+    )
   }
   return !can(access, evaluated.permission)
 }

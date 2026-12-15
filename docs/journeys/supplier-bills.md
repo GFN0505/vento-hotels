@@ -3,6 +3,7 @@
 ## Who, goal, device, stage
 - **Who:** Kunle Ade (finance, every hotel, bill limit ₦5,000,000.00), Tunde Bello (GM at Victoria Island and Ikeja, bill limit ₦500,000.00), Adaeze Okafor (owner).
 - **Goal:** every supplier invoice entered once, approved by someone within their limit (never the person who entered it), paid at the bank with the right WHT, and the hotel's petty cash counted honestly; the owner sees what is owed and any bank change or cash difference.
+- **The owner (decision 0041):** a bill Adaeze enters above what was received is approved by her at once, self-approved by the owner; its line on the next owner's report ends "· self-approved by the owner"; everyone else's still goes to someone else.
 - **Device:** Kunle on the finance office PC, Tunde on his laptop and phone.
 - **Stage:** 5, brick 6 (`specs/stage-5-suppliers-bills.md`). Purchase orders and receiving come with brick 10; matching the payments to the bank's debits is in `bank-reconciliation.md` (brick 7).
 - **Screens:** Finance › Suppliers, Bills, a bill, Petty cash (built as plain pages under Finance from #45's pattern; Finance's tabs are Overview, Bills, Suppliers, Petty cash and the Accounting menu since the finance home brick), the approvals inbox, Reports › What we owe. Adaeze sees the totals on Finance › Overview (**We owe**, `owner-morning.md` step 7b).

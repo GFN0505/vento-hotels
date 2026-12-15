@@ -30,6 +30,11 @@ import {
   toAmount,
 } from '@vento/shared'
 import { and, eq, inArray, sql } from 'drizzle-orm'
+import {
+  ownerSelfApproves,
+  recordSelfApproval,
+  selfApprovedMark,
+} from '../approvals/owner-self-approval.ts'
 import { recordAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { approvals } from '../db/schema/approvals.ts'
@@ -44,12 +49,14 @@ import { folioPostings, postingTaxLines } from '../db/schema/folios.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import { hashOf, type Reader, type Tx } from '../folios/context.ts'
 import { idempotencyConflict, noPermission } from '../folios/errors.ts'
+import { holdBookingHotel } from '../reservations/context.ts'
 import { type Access, can, requireFeature } from '../tenancy/access.ts'
 import { companyLedger } from './allocate.ts'
 import type { LedgerCreditNoteRow } from './balances.ts'
 import {
   accountNotFound,
   CREDIT_NOTE_ONLY,
+  creditNoteApproverRequired,
   creditNoteChanged,
   creditNoteNotAllowed,
   creditNoteNotFound,
@@ -362,7 +369,7 @@ const draftHash = (v: {
   invoiceId: string
   amount: string
   reason: string
-  approverMemberId: string
+  approverMemberId?: string | null | undefined
 }) =>
   hashOf({
     invoiceId: v.invoiceId,
@@ -411,10 +418,15 @@ export async function draftCreditNote(
   }
   const again = await replayed()
   if (again) return again
+  // Decision 0041: the owner's credit note is approved at once; anyone else picks an approver.
+  const owner = ownerSelfApproves(access)
+  if (!owner && !input.approverMemberId) throw creditNoteApproverRequired()
   const invoice = await invoiceRow(db, access, input.invoiceId)
   const { lines, total } = await invoiceLines(db, invoice)
   const id = newId()
   await db.transaction(async (tx) => {
+    // The owner's note is approved here: the hotel FOR SHARE first (lock step 2), as the yes takes.
+    const held = owner ? await holdBookingHotel(tx, access, invoice.propertyId as string) : null
     await lockAccountRow(tx, access.organizationId, invoice.accountId)
     // Under the account's lock: the invoice is still issued and the amount within what is left.
     const [now] = await tx
@@ -467,8 +479,34 @@ export async function draftCreditNote(
         limit,
       },
     })
+    if (held) {
+      const hotel = { ...held, live: held.liveSince !== null }
+      const approved = await applyCreditNoteApproval(
+        tx,
+        access,
+        { id: null, actionKey: id, bindingHash: null },
+        hotel,
+        new Date(),
+      )
+      await recordSelfApproval(tx, access, {
+        kind: 'credit_note',
+        kindLabel: 'Credit note',
+        entityType: 'credit_note',
+        entityId: id,
+        reference: approved.number,
+        amount: toAmount(input.amount),
+        hotel: {
+          id: hotel.id,
+          name: hotel.name,
+          businessDate: hotel.businessDate,
+          live: hotel.live,
+        },
+        reason: input.reason,
+      })
+      return
+    }
     // Sent in the same transaction: a refused request leaves no credit note behind.
-    await requestApproval(tx, id, input.approverMemberId, input.idempotencyKey)
+    await requestApproval(tx, id, input.approverMemberId ?? '', input.idempotencyKey)
   })
   return noteView(db, access, id)
 }
@@ -598,7 +636,8 @@ function stayLabel(data: InvoiceData): string {
 export async function applyCreditNoteApproval(
   tx: Tx,
   access: Access,
-  row: { id: string; actionKey: string; bindingHash: string },
+  // `id: null`: the owner's own note, self-approved with no request (decision 0041).
+  row: { id: string | null; actionKey: string; bindingHash: string | null },
   hotel: { id: string; businessDate: string; timeZone: string; live: boolean },
   now: Date,
 ): Promise<{ number: string }> {
@@ -610,7 +649,7 @@ export async function applyCreditNoteApproval(
     )
     .for('update')
   if (note?.status !== 'pending' || note.approvalId !== row.id) throw creditNoteChanged()
-  if (creditNoteBinding(note) !== row.bindingHash) throw creditNoteChanged()
+  if (row.id !== null && creditNoteBinding(note) !== row.bindingHash) throw creditNoteChanged()
   const [invoice] = await tx
     .select()
     .from(cityLedgerInvoices)
@@ -697,16 +736,18 @@ export async function applyCreditNoteApproval(
     .select({ name: corporateAccounts.name, number: corporateAccounts.number })
     .from(corporateAccounts)
     .where(eq(corporateAccounts.id, note.accountId))
-  await tx
-    .update(approvals)
-    .set({
-      usedAt: now,
-      usedEntityType: 'credit_note',
-      usedEntityId: note.id,
-      usedReference: numberText,
-      updatedAt: now,
-    })
-    .where(eq(approvals.id, row.id))
+  if (row.id !== null) {
+    await tx
+      .update(approvals)
+      .set({
+        usedAt: now,
+        usedEntityType: 'credit_note',
+        usedEntityId: note.id,
+        usedReference: numberText,
+        updatedAt: now,
+      })
+      .where(eq(approvals.id, row.id))
+  }
   await recordAudit(tx, access, {
     action: 'city_ledger.credit_note_approved',
     entityType: 'credit_note',
@@ -714,7 +755,7 @@ export async function applyCreditNoteApproval(
     propertyId: note.propertyId,
     businessDate: hotel.businessDate,
     reason: note.reason,
-    approverMemberId: access.memberId,
+    approverMemberId: row.id !== null ? access.memberId : null,
     before: { status: 'pending' },
     after: {
       exception: 'credit_note',
@@ -734,6 +775,7 @@ export async function applyCreditNoteApproval(
       approverName: access.userName,
       approvalId: row.id,
       contentHash,
+      ...(row.id === null ? selfApprovedMark : {}),
     },
   })
   return { number: numberText }

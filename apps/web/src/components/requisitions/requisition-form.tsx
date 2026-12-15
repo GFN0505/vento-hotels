@@ -117,6 +117,7 @@ export function RequisitionForm({ propertyId, requisition }: Props) {
       void client.invalidateQueries({ queryKey: orpc.requisitions.key() })
       if (error) toast.error(`Saved as a draft. ${error}`)
       else if (saved.status === 'submitted') toast.success(`${saved.number} sent for approval`)
+      else if (saved.status === 'approved') toast.success(`${saved.number} approved`)
       else toast.success('Draft saved')
       setDone(true)
       void navigate({

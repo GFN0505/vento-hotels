@@ -21,6 +21,7 @@ import {
   type UpdateJournalInput,
 } from '@vento/shared'
 import { and, asc, count, desc, eq, inArray, ne, sql } from 'drizzle-orm'
+import { selfApprovedMark } from '../approvals/owner-self-approval.ts'
 import { recordAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { isUniqueViolation } from '../db/errors.ts'
@@ -674,7 +675,13 @@ export async function nextNumber(tx: Tx, organizationId: string, entityId: strin
   return Number(n)
 }
 
-export type PostedBy = { memberId: string | null; name: string; approvalId: string | null }
+export type PostedBy = {
+  memberId: string | null
+  name: string
+  approvalId: string | null
+  // The owner posting their own journal with no second person (decision 0041).
+  selfApproved?: boolean
+}
 
 // Posts a journal (draft or waiting): the date and balance checked again under the company's lock,
 // numbered, stamped. Its lines are fixed from here (triggers). Returns the posted row.
@@ -743,7 +750,7 @@ export async function postJournal(
       totalDebit: totals.debit,
       totalCredit: totals.credit,
       approvedByMemberId: postedBy.memberId,
-      approvedByName: postedBy.approvalId ? postedBy.name : null,
+      approvedByName: postedBy.approvalId || postedBy.selfApproved ? postedBy.name : null,
       approvalId: postedBy.approvalId ?? current.approvalId,
       version: current.version + 1,
       updatedAt: now,
@@ -769,8 +776,9 @@ export async function postJournal(
       source: posted.source,
       amount: totals.debit,
       draftedByName: posted.draftedByName,
-      approverName: postedBy.approvalId ? postedBy.name : null,
+      approverName: postedBy.approvalId || postedBy.selfApproved ? postedBy.name : null,
       reversesId: posted.reversesId,
+      ...(postedBy.selfApproved ? selfApprovedMark : {}),
     },
   })
   if (posted.reversesId) {

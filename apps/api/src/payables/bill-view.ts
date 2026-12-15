@@ -18,6 +18,7 @@ import {
   toPage,
 } from '@vento/shared'
 import { and, asc, count, desc, eq, ilike, inArray, isNull, or, sql } from 'drizzle-orm'
+import { ownerSelfApproves } from '../approvals/owner-self-approval.ts'
 import type { Database } from '../db/client.ts'
 import { approvals } from '../db/schema/approvals.ts'
 import { bankAccounts } from '../db/schema/finance.ts'
@@ -256,7 +257,8 @@ export async function billView(db: Database, access: Access, bill: BillRow): Pro
   const receipt = await receiptOfBill(db, bill)
   const overOrder = receipt ? overOrderOf(bill.subtotal, receipt.value) : null
   // Above what was received: another bill approver, never the enterer (bill_over_order).
-  const enteredByMe = bill.enteredByMemberId === access.memberId
+  // The owner approves their own (decision 0041).
+  const enteredByMe = bill.enteredByMemberId === access.memberId && !ownerSelfApproves(access)
   const mayApprove = can(access, 'bill.approve') && withinLimit(access, bill.total)
   return {
     id: bill.id,

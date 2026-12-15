@@ -537,7 +537,8 @@ export const draftCreditNoteSchema = z.object({
   invoiceId: idSchema,
   amount: amountSchema,
   reason: creditNoteReasonSchema,
-  approverMemberId: idSchema,
+  // Not sent by the owner, whose credit note is approved at once (decision 0041).
+  approverMemberId: idSchema.optional(),
 })
 export type DraftCreditNoteInput = z.input<typeof draftCreditNoteSchema>
 

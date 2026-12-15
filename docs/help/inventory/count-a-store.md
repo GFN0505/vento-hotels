@@ -11,7 +11,7 @@ The count is blind: you never see what Vento expects, before or after you submit
 
 ## Within the limit, or waiting for approval
 - When the count's size is no more than the hotel's **count approval limit** (₦50,000.00 unless the owner changed it), the count posts at once: the quantities change and the difference goes to the ledger (a shortage to the category's cost account, an overage back to stock). The size is the shortages or the net, whichever is larger, so overages on some items can't hide a shortage on others.
-- Above it, the count reads **Waiting for approval** and goes to the GM's (or finance's) approvals inbox. Nothing moves until they approve with their PIN. You can never approve your own count.
+- Above it, the count reads **Waiting for approval** and goes to the GM's (or finance's) approvals inbox. Nothing moves until they approve with their PIN. You can never approve your own count, unless you're the owner: the owner's count posts at once, self-approved by the owner, and is listed on the next owner's report.
 - While a count waits, the store can't be counted again. Only the approver (or anyone else who approves counts) can **Cancel count**, with a reason; the person who counted can't. A request nobody answers in 30 days expires and the count is cancelled.
 
 A shortage above the limit, or a cancelled count with a shortage, shows on the owner's daily report as a **Stock variance**.

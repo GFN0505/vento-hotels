@@ -3,6 +3,7 @@
 ## Who, goal, device, stage
 - **Who:** Musa Danladi (storekeeper, Kora Victoria Island), Tunde Bello (GM), Kunle Ade (finance).
 - **Goal:** the kitchen store is counted blind in one pass on a phone, a difference above the hotel's limit is approved by someone other than the counter, and the ledger gets the difference without a journal by hand.
+- **The owner (decision 0041):** a count Adaeze submits above the limit posts at once, self-approved by the owner, and is listed on the next owner's report; anyone else's waits for another person as below.
 - **Device:** Musa on his phone in the store; Tunde on his phone or laptop; Kunle on the finance office PC.
 - **Stage:** 5, brick 9 (`specs/stage-5-stores.md`). Receiving and purchase orders (brick 10) and requisitions, issues and transfers (brick 11) come next.
 - **Screens:** Stores, a store, Count, Items, Approvals, Reports › Stock & variance.

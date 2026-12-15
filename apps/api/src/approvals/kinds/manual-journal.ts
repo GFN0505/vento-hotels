@@ -40,6 +40,7 @@ import {
   shownStatus,
 } from '../../ledger/journals.ts'
 import type { Access } from '../../tenancy/access.ts'
+import { recordSelfApproval } from '../owner-self-approval.ts'
 
 type Reader = Pick<Database, 'select' | 'execute'>
 type Context = { now: Date; deviceName: string | null }
@@ -285,4 +286,66 @@ export async function applyJournalApproval(
       updatedAt: now,
     })
     .where(eq(approvals.id, row.id))
+}
+
+// Decision 0041: the owner's own journal (or reversal) posts at once, self-approved, with the same
+// checks a request makes. One still waiting from before is posted too, its request cancelled, so
+// nothing is left in anyone's inbox. A journal already posted answers as it is (a retry).
+export async function postOwnJournal(
+  db: Pick<Database, 'select' | 'execute' | 'transaction'>,
+  access: Access,
+  journalId: string,
+): Promise<void> {
+  const peek = await loadJournal(db, access, journalId)
+  if (peek.journal.status === 'posted') return
+  await evaluateManualJournal(db, access, { journalId }, { now: new Date(), deviceName: null })
+  const company = peek.company
+  if (!worksAtEvery(access, company)) throw companyAccessRequired(company.name)
+  await db.transaction(async (tx) => {
+    await lockJournalRow(tx, journalId)
+    const [current] = await tx
+      .select({ status: ledgerJournals.status, approvalId: ledgerJournals.approvalId })
+      .from(ledgerJournals)
+      .where(eq(ledgerJournals.id, journalId))
+    if (current?.status === 'pending_approval' && current.approvalId) {
+      const cancelled = await tx
+        .update(approvals)
+        .set({
+          status: 'cancelled',
+          reason: 'Posted by the owner',
+          draft: null,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(approvals.id, current.approvalId), eq(approvals.status, 'pending')))
+        .returning({ id: approvals.id, propertyId: approvals.propertyId })
+      for (const row of cancelled) {
+        await recordAudit(tx, access, {
+          action: 'approval.cancelled',
+          entityType: 'approval',
+          entityId: row.id,
+          propertyId: row.propertyId,
+          reason: 'Posted by the owner',
+          before: { status: 'pending' },
+          after: { status: 'cancelled' },
+        })
+      }
+    }
+    const posted = await postJournal(tx, access, journalId, company, {
+      memberId: access.memberId,
+      name: access.userName,
+      approvalId: null,
+      selfApproved: true,
+    })
+    await recordSelfApproval(tx, access, {
+      kind: 'manual_journal',
+      kindLabel: posted.source === 'reversal' ? 'Journal reversal' : 'Manual journal',
+      entityType: 'ledger_journal',
+      entityId: posted.id,
+      reference: posted.number,
+      amount: posted.totalDebit,
+      hotel: null,
+      company: { id: company.id, name: company.name },
+      reason: posted.reason,
+    })
+  })
 }

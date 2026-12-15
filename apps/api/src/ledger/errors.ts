@@ -146,6 +146,7 @@ export const selfApproval = () =>
     'SELF_APPROVAL',
     "You can't approve your own journal. Ask finance or the owner.",
   )
+export const approverRequired = () => make('BAD_REQUEST', 'APPROVER_REQUIRED', 'Pick who approves.')
 export const approverNotEligible = (name: string, company: string) =>
   make(
     'FORBIDDEN',

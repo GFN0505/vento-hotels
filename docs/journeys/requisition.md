@@ -3,6 +3,7 @@
 ## Who, goal, device, stage
 - **Who:** Tunde Bello (GM, Kora Victoria Island), Femi Adeyemi (F&B manager), Musa Danladi (storekeeper), Adaeze Okafor (owner, at Kora Ikeja GRA), Kunle Ade (finance).
 - **Goal:** nothing leaves a store without three people (one asks, one approves, one issues), food cost comes from what the kitchen is given, and stock sent to another hotel arrives in full or the shortfall is explained to the owner.
+- **The owner (decision 0041):** a requisition Adaeze raises is approved when she presses Submit, self-approved by the owner, and listed on the next owner's report; the store still issues it.
 - **Device:** Tunde and Femi on their phones; Musa on his phone at the store; Adaeze on her phone at Ikeja; Kunle on the finance office PC.
 - **Stage:** 5, brick 11 (`specs/stage-5-requisitions.md`).
 - **Screens:** Stores › Requisitions, New requisition, the requisition, Issue; Stores › Transfers, New transfer, the transfer, Receive; Stores (Stores and the ledger).

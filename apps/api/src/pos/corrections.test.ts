@@ -234,6 +234,33 @@ describe.skipIf(!url)('voids after send and comps', () => {
     expect(used?.usedEntityId).toBe(lineId)
   })
 
+  it('lets the owner void after send at once, and never asks for an approval', async () => {
+    await t.rpc(k.owner.cookie, 'pins/set', { pin: '8391', password: PASSWORD })
+    const ownerTablet = await signIn(k.owner, '8391')
+    const { checkId, lineId } = await sentChapman('11', ownerTablet)
+    const target = { checkId, lineId, reason: 'changed_mind' }
+    const asked = await approveHere('pos_void', target, femi.memberId, FEMI_PIN, ownerTablet)
+    expect(asked.data.data?.code).toBe('APPROVAL_NOT_NEEDED')
+    const voided = await rpc<PosCheck>(t, ownerTablet, 'pos/check/voidSent', {
+      ...command(),
+      ...target,
+    })
+    expect(voided.status).toBe(200)
+    const [event] = await auditFor(t, k.orgId, 'pos_check.line_voided_after_send', checkId)
+    expect(event?.approverMemberId).toBeNull()
+    expect(event?.after).toMatchObject({ selfApproved: true, rungBy: 'Adaeze Okafor' })
+    const asks = await t.db
+      .select({ id: approvals.id })
+      .from(approvals)
+      .where(
+        and(
+          eq(approvals.organizationId, k.orgId),
+          eq(approvals.requesterMemberId, k.owner.memberId),
+        ),
+      )
+    expect(asks).toHaveLength(0)
+  })
+
   it('lets the F&B manager void after send on his own permission, with no second person', async () => {
     const { checkId, lineId } = await sentChapman('5', femiTablet)
     const voided = await rpc<PosCheck>(t, femiTablet, 'pos/check/voidSent', {

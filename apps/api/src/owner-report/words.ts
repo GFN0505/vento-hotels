@@ -519,9 +519,11 @@ export function describe(type: ExceptionType, row: EventRow): Out {
           str(a.supplierName),
           str(a.supplierInvoiceNumber),
           over && `${naira(over)} above what was received`,
+          // Decision 0041: the owner's own says so here rather than on a second line.
+          a.selfApproved === true && str(a.approval),
         ),
         by: str(a.enteredByName) ?? row.actorName,
-        approvedBy: str(a.approverName) ?? row.approverName,
+        approvedBy: a.selfApproved === true ? null : (str(a.approverName) ?? row.approverName),
         amount: over,
         sign: over ? 'over' : null,
       }
@@ -551,6 +553,15 @@ export function describe(type: ExceptionType, row: EventRow): Out {
           str(a.employeeName),
           str(a.bankName) && str(a.last4) && `bank account changed to ${a.bankName} ••••${a.last4}`,
         ),
+      }
+    // Decision 0041: "Manual journal · JE-KHL-26-11-0003 · Kora Hospitality Ltd", by the owner, with
+    // no approver: the group's label says it was self-approved.
+    case 'owner_self_approved':
+      return {
+        ...base,
+        title: join(str(a.kindLabel), str(a.reference), str(a.hotelName)),
+        approvedBy: null,
+        amount: str(a.amount),
       }
     default:
       return {
