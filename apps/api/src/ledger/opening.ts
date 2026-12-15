@@ -1,7 +1,11 @@
 // Opening balances and the subledgers behind them (DOMAIN "Opening balance"): the company's one
-// opening journal, and what the payables and stock subledgers hold that the ledger doesn't yet.
-// The opening trial balance carries the old system's control accounts; the open bills and opening
-// stock brought in at go-live are the detail behind them, so they never post a second time:
+// opening journal, and what the city ledger, payables and stock subledgers hold that the ledger
+// doesn't yet. The opening trial balance carries the old system's control accounts; the opening
+// invoices, open bills and opening stock brought in at go-live are the detail behind them, so they
+// never post a second time:
+// - city ledger: the trial balance's city ledger control must equal the opening invoices not yet in
+//   the ledger. After it is posted, an opening invoice posts its own journal against opening balance
+//   equity (city-ledger/opening.ts), and its void takes it out again.
 // - accounts payable: the trial balance's AP must equal the open bills not yet in the ledger (in a
 //   fresh company, the opening bills of the suppliers import). After it is posted, an opening bill
 //   posts its own journal against opening balance equity, so nothing is counted twice either way.
@@ -86,5 +90,33 @@ export async function payablesOutsideLedger(
     )
   const owed = toAmount(row?.owed ?? '0')
   const inLedger = toAmount(dec(await ledgerBalance(db, accountId)).negated())
+  return { owed, inLedger, outside: toAmount(dec(owed).minus(inLedger)) }
+}
+
+// What the company's opening city ledger invoices say it is owed (not void), less what their own
+// journals hold on the city ledger control (one added after the trial balance, a void's correction
+// or reversal). Before any trial balance, that's every opening invoice; after an undone one, it
+// still leaves out what those journals keep in the ledger.
+export async function cityLedgerOutsideLedger(
+  db: Pick<Database, 'execute'>,
+  entityId: string,
+): Promise<{ owed: string; inLedger: string; outside: string }> {
+  const result = await db.execute<{ owed: string; in_ledger: string }>(sql`
+    select
+      (select coalesce(sum(i.amount), 0) from city_ledger_invoices i
+        where i.entity_id = ${entityId}::uuid and i.kind = 'opening' and i.status <> 'void')::text as owed,
+      (select coalesce(sum(l.debit - l.credit), 0)
+        from ledger_journal_lines l
+        join ledger_journals j on j.id = l.journal_id and j.status = 'posted'
+        join ledger_accounts a on a.id = l.account_id and a.role = 'city_ledger_control'
+        where j.entity_id = ${entityId}::uuid and j.id in (
+          select i.journal_id from city_ledger_invoices i
+            where i.entity_id = ${entityId}::uuid and i.journal_id is not null
+          union all
+          select i.void_journal_id from city_ledger_invoices i
+            where i.entity_id = ${entityId}::uuid and i.void_journal_id is not null))::text as in_ledger
+  `)
+  const owed = toAmount(result.rows[0]?.owed ?? '0')
+  const inLedger = toAmount(result.rows[0]?.in_ledger ?? '0')
   return { owed, inLedger, outside: toAmount(dec(owed).minus(inLedger)) }
 }

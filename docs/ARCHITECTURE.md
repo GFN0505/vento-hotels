@@ -151,8 +151,10 @@ apps/
                              imports and the problems download (read.ts), templates (template.ts), and
                              one file per kind under kinds/ (check, apply, preview cells, summary);
                              the ledger opening balances are checked against the subledgers behind
-                             them (open bills, opening stock) through ledger/opening.ts, and an
-                             opening bill brought in before them has no journal (migration 0080)
+                             them (opening invoices, open bills, opening stock) through
+                             ledger/opening.ts; an opening bill or invoice brought in before them has
+                             no journal (migrations 0080, 0081), one after them posts its own
+                             (city-ledger/opening.ts for invoices, each at its hotel)
       matching/              payment matching (brick 11): the two statement kinds and fingerprints
                              (statements.ts), the queue's rows (pool.ts, hotel-pool.ts), the pure rules
                              (rules.ts), suggestions (suggest.ts), the automatic matcher (run.ts), match

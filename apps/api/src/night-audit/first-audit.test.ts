@@ -11,10 +11,11 @@ import {
   newId,
   type TaxSetup,
 } from '@vento/shared'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { auditFor } from '../approvals/testing.ts'
 import { addAccount } from '../city-ledger/testing.ts'
+import { cityLedgerInvoices } from '../db/schema/city-ledger.ts'
 import { auditEvents } from '../db/schema/governance.ts'
 import { dayCloses } from '../db/schema/night-audit.ts'
 import { properties } from '../db/schema/tenancy.ts'
@@ -36,6 +37,7 @@ describe.skipIf(!url)('the first night audit before go-live', { timeout: 180_000
   const GO_LIVE = DAY
   const IMPORT_DAY = '2026-11-23'
   let k: K
+  let acmeName = ''
 
   const file = (kind: DataImportKind, rows: Record<string, string>[]) =>
     toCsv([
@@ -93,9 +95,22 @@ describe.skipIf(!url)('the first night audit before go-live', { timeout: 180_000
       if (verified.status !== 200) throw new Error('verify failed')
     }
     const acme = await addAccount(t, k.orgId, { name: 'Acme Opening Ltd', number: 900 })
+    acmeName = acme.name
     await importFile(k.finance, 'opening_balances', [
-      { company: acme.name, invoice: 'VI/2610/0214', date: '2026-10-12', amount: '3720000' },
-      { company: acme.name, invoice: 'VI/2611/0362', date: '2026-11-02', amount: '2160000' },
+      {
+        company: acme.name,
+        hotel: 'Kora Victoria Island',
+        invoice: 'VI/2610/0214',
+        date: '2026-10-12',
+        amount: '3720000',
+      },
+      {
+        company: acme.name,
+        hotel: 'Kora Victoria Island',
+        invoice: 'VI/2611/0362',
+        date: '2026-11-02',
+        amount: '2160000',
+      },
     ])
     await importFile(k.gm, 'reservations', [
       {
@@ -121,19 +136,41 @@ describe.skipIf(!url)('the first night audit before go-live', { timeout: 180_000
     expect(await hotel()).toMatchObject({ businessDate: GO_LIVE, liveSince: null })
   })
 
+  it('dates an opening invoice imported on the go-live day with that business date', async () => {
+    await importFile(k.finance, 'opening_balances', [
+      {
+        company: acmeName,
+        hotel: 'Kora Victoria Island',
+        invoice: 'VI/2611/0470',
+        date: '2026-11-20',
+        amount: '120000',
+      },
+    ])
+    const [row] = await t.db
+      .select({ businessDate: cityLedgerInvoices.businessDate })
+      .from(cityLedgerInvoices)
+      .where(
+        and(
+          eq(cityLedgerInvoices.organizationId, k.orgId),
+          eq(cityLedgerInvoices.legacyNumber, 'VI/2611/0470'),
+        ),
+      )
+    expect(row?.businessDate).toBe(GO_LIVE)
+  })
+
   it('closes the go-live day, makes the hotel live from it and moves the date one day on', async () => {
     const run = await audit(GO_LIVE)
     expect(run.data, JSON.stringify(run.data)).toMatchObject({ status: 'completed' })
     expect(await hotel()).toMatchObject({ businessDate: '2026-11-26', liveSince: GO_LIVE })
   })
 
-  it('brings the imported city ledger invoices forward in the first day close, balanced', async () => {
+  it('brings the imported city ledger invoices forward in the first day close, balanced; one imported on the go-live day is its movement', async () => {
     const { row, view } = await closeFor(GO_LIVE)
     expect(row.firstClose).toBe(true)
     expect(balance(view, 'city_ledger')).toMatchObject({
       broughtForward: '5880000.00',
-      movement: '0.00',
-      carriedForward: '5880000.00',
+      movement: '120000.00',
+      carriedForward: '6000000.00',
     })
     expect(view.figures.balanced).toBe(true)
   })
@@ -167,7 +204,7 @@ describe.skipIf(!url)('the first night audit before go-live', { timeout: 180_000
     expect(run.data.status).toBe('completed')
     const { row, view } = await closeFor('2026-11-26')
     expect(row.firstClose).toBe(false)
-    expect(balance(view, 'city_ledger')?.broughtForward).toBe('5880000.00')
+    expect(balance(view, 'city_ledger')?.broughtForward).toBe('6000000.00')
     expect(balance(view, 'guest_folios')?.broughtForward).toBe('-150000.00')
     expect(await hotel()).toMatchObject({ liveSince: GO_LIVE, businessDate: '2026-11-27' })
   })

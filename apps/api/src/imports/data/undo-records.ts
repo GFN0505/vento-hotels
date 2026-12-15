@@ -7,13 +7,16 @@ import { dec, guestName, maskReference, newId, toAmount } from '@vento/shared'
 import { and, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm'
 import { type AuditEvent, recordAudit, recordAuditMany } from '../../audit/record.ts'
 import { voidInvoice } from '../../city-ledger/invoices.ts'
+import { takeOutOpeningInvoice } from '../../city-ledger/opening.ts'
 import { isForeignKeyViolation } from '../../db/errors.ts'
 import { cityLedgerInvoices, cityLedgerReceipts } from '../../db/schema/city-ledger.ts'
 import { corporateAccounts } from '../../db/schema/corporate.ts'
 import { folioPostings, folios, payments } from '../../db/schema/folios.ts'
 import { guests, reservationChanges, reservations, stays } from '../../db/schema/reservations.ts'
 import { rooms } from '../../db/schema/rooms.ts'
+import { properties } from '../../db/schema/tenancy.ts'
 import { writeReversal } from '../../folios/write.ts'
+import { holdLedger } from '../../ledger/context.ts'
 import type { MatchingHotel } from '../../matching/context.ts'
 import { nightKeysOf, releaseCounts } from '../../reservations/change/rules.ts'
 import { addBooked, lockInventory } from '../../reservations/locks.ts'
@@ -385,13 +388,38 @@ async function cancelReservation(c: UndoContext, id: string) {
   return reservation.number
 }
 
+// Voided, then taken out of the ledger (city-ledger/opening.ts): its own journal reversed, or the
+// correction of what the trial balance held, under the company's ledger lock, taken before the
+// invoice row (ledger → row, as adding one). Dated by the invoice's own hotel (it may be another
+// hotel of the company than the import's), or the import's hotel for one with no hotel.
 async function voidOpening(c: UndoContext, id: string) {
+  const [found] = await c.tx
+    .select({ entityId: cityLedgerInvoices.entityId })
+    .from(cityLedgerInvoices)
+    .where(eq(cityLedgerInvoices.id, id))
+  if (!found) return
+  await holdLedger(c.tx, found.entityId)
   const [invoice] = await c.tx
     .select()
     .from(cityLedgerInvoices)
     .where(eq(cityLedgerInvoices.id, id))
+    .for('update')
   if (invoice?.status !== 'issued') return
-  await voidInvoice(c.tx, c.access, invoice, c.hotel, why(c), { by: 'an import undo' })
+  const [own] = invoice.propertyId
+    ? await c.tx
+        .select({ id: properties.id, businessDate: properties.businessDate })
+        .from(properties)
+        .where(eq(properties.id, invoice.propertyId))
+    : []
+  const hotel = own ?? { id: c.hotel.id, businessDate: c.hotel.businessDate }
+  await voidInvoice(c.tx, c.access, invoice, hotel, why(c), {
+    by: 'an import undo',
+    heldHotels: new Set([hotel.id]),
+  })
+  await takeOutOpeningInvoice(c.tx, c.access, invoice, {
+    date: hotel.businessDate,
+    reason: why(c),
+  })
 }
 
 // Removes a row's records; returns why one was kept after all (a foreign key found meanwhile).

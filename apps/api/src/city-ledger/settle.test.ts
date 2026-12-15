@@ -313,6 +313,7 @@ describe.skipIf(!url)('settle to city ledger', { timeout: 120_000 }, () => {
         const access = await accessOf(k.finance.memberId)
         await addOpeningBalanceInTx(tx, access, {
           entityId: k.hospitality.id,
+          propertyId: k.vi.id,
           accountId: acme.id,
           legacyNumber: 'VI/2610/0214',
           issueDate: addDays(DAY, -44),
@@ -320,6 +321,7 @@ describe.skipIf(!url)('settle to city ledger', { timeout: 120_000 }, () => {
         })
         await addOpeningBalanceInTx(tx, access, {
           entityId: k.phLtd.id,
+          propertyId: k.ph.id,
           accountId: acme.id,
           legacyNumber: 'PH/2610/0011',
           issueDate: addDays(DAY, -20),
@@ -516,6 +518,7 @@ describe.skipIf(!url)('settle to city ledger', { timeout: 120_000 }, () => {
       await t.db.transaction(async (tx) =>
         addOpeningBalanceInTx(tx, await accessOf(k.finance.memberId), {
           entityId: k.hospitality.id,
+          propertyId: k.vi.id,
           accountId: acme.id,
           legacyNumber: 'VI/2611/0001',
           issueDate: addDays(DAY, -3),
@@ -749,6 +752,7 @@ describe.skipIf(!url)('settle to city ledger', { timeout: 120_000 }, () => {
       const acme = await addAccount(t, k.orgId)
       const input = {
         entityId: k.hospitality.id,
+        propertyId: k.vi.id,
         accountId: acme.id,
         legacyNumber: 'VI/2611/0999',
         issueDate: addDays(DAY, -10),

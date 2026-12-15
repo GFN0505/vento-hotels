@@ -88,7 +88,7 @@ export async function seedEarlierCloses(
       select distinct a.business_date::text as d from (
         select business_date from folio_postings where property_id = ${hotel.id}::uuid
         union select business_date from payments where property_id = ${hotel.id}::uuid
-        union select business_date from city_ledger_invoices where property_id = ${hotel.id}::uuid
+        union select business_date from city_ledger_invoices where property_id = ${hotel.id}::uuid and kind = 'stay'
       ) a
       join properties p on p.id = ${hotel.id}::uuid
       where a.business_date < ${context.before}::date

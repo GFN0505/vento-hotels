@@ -2,7 +2,7 @@
 // that owns the hotel, as at an as-of date: rows of account number, debit, credit. Refused unless it
 // balances, every account exists and is active, the company has no other opening journal, the
 // as-of month is open, and the control accounts agree with what Vento already holds (the city ledger
-// control with the company's city ledger opening balances; the deposits control with deposits
+// control with the company's city ledger opening invoices not yet in the ledger; the deposits control with deposits
 // brought forward at its hotels by the as-of date; accounts payable with the open bills not yet in
 // the ledger, which the suppliers import brought in without a journal; each stock account with at
 // least the opening stock already in the stores; ledger/opening.ts). A file-level problem is named on row 1, and
@@ -24,7 +24,6 @@ import {
 } from '@vento/shared'
 import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm'
 import { recordAudit } from '../../../audit/record.ts'
-import { cityLedgerInvoices } from '../../../db/schema/city-ledger.ts'
 import { ledgerAccounts, ledgerJournalLines, ledgerJournals } from '../../../db/schema/ledger.ts'
 import { importRows } from '../../../db/schema/matching.ts'
 import type { Reader } from '../../../folios/context.ts'
@@ -33,6 +32,7 @@ import { type Company, companyById, holdLedger, worksAtEvery } from '../../../le
 import { companyAccessRequired, companyNotFound } from '../../../ledger/errors.ts'
 import { postJournal, writeLines } from '../../../ledger/journals.ts'
 import {
+  cityLedgerOutsideLedger,
   openingJournalOf,
   payablesAccountOf,
   payablesOutsideLedger,
@@ -67,18 +67,10 @@ async function companyOfHotel(db: Pick<Reader, 'select'>, access: Access, entity
 
 export { openingJournalOf }
 
-// What Vento holds for the controls: the city ledger openings, and deposits brought forward.
+// What Vento holds for the controls: the city ledger openings not yet in the ledger, and deposits
+// brought forward.
 async function controlsOf(db: Pick<Reader, 'select' | 'execute'>, company: Company, asOf: string) {
-  const [city] = await db
-    .select({ total: sql<string>`coalesce(sum(${cityLedgerInvoices.amount}), 0)::text` })
-    .from(cityLedgerInvoices)
-    .where(
-      and(
-        eq(cityLedgerInvoices.entityId, company.id),
-        eq(cityLedgerInvoices.kind, 'opening'),
-        ne(cityLedgerInvoices.status, 'void'),
-      ),
-    )
+  const city = await cityLedgerOutsideLedger(db, company.id)
   const hotelIds = company.hotels.map((h) => h.id)
   const deposits = hotelIds.length
     ? await db.execute<{ total: string }>(sql`
@@ -91,7 +83,7 @@ async function controlsOf(db: Pick<Reader, 'select' | 'execute'>, company: Compa
       `)
     : { rows: [{ total: '0' }] }
   return {
-    cityLedger: toAmount(city?.total ?? '0'),
+    cityLedger: city.outside,
     deposits: toAmount(deposits.rows[0]?.total ?? '0'),
   }
 }

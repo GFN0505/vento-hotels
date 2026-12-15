@@ -55,11 +55,12 @@ export async function loadBillHotel(
 }
 
 // The company's account for a control (accounts payable, input VAT, WHT payable, cash over and
-// short, opening balance equity): mapped and active, else refused in the spec's words.
+// short, opening balance equity; the city ledger for an opening invoice after the trial balance):
+// mapped and active, else refused in the spec's words.
 export async function controlAccount(
   db: Pick<Database, 'select'>,
   entityId: string,
-  kind: PayablesControl,
+  kind: PayablesControl | 'city_ledger',
 ): Promise<string> {
   return mappedAccount(db, entityId, kind, '', () => accountNotMapped(kind))
 }

@@ -181,14 +181,15 @@ function searchOf(q: string | undefined): SQL | undefined {
   return or(...checks)
 }
 
-// With a hotel selected: a rate there, or an invoice visible there (open ones are kept below).
+// With a hotel selected: a rate there, or an invoice there (open ones are kept below); an opening
+// balance with no hotel is never one hotel's.
 function atHotel(view: View): { where: SQL; hasRate: SQL } {
   const hotelId = view.hotel?.id ?? ''
   const hasRate = sql<boolean>`exists (select 1 from corporate_account_plans p where p.account_id = ${corporateAccounts.id} and p.property_id = ${hotelId}::uuid)`
   return {
     hasRate,
     where: sql`(${hasRate} or exists (select 1 from city_ledger_invoices i where i.account_id = ${corporateAccounts.id} and i.status = 'issued'
-      and ((i.kind = 'stay' and i.property_id = ${hotelId}::uuid) or (i.kind = 'opening' and i.entity_id = ${view.hotel?.entityId ?? hotelId}::uuid))))`,
+      and i.property_id = ${hotelId}::uuid))`,
   }
 }
 

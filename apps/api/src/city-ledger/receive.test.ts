@@ -69,6 +69,7 @@ describe.skipIf(!url)('receive to city ledger', { timeout: 120_000 }, () => {
     await t.db.transaction((tx) =>
       addOpeningBalanceInTx(tx, access, {
         entityId: k.hospitality.id,
+        propertyId: k.vi.id,
         accountId: account.id,
         legacyNumber: legacy,
         issueDate: date,

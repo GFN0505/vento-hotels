@@ -32,6 +32,7 @@ import { members, organizations } from './auth.ts'
 import { corporateAccounts } from './corporate.ts'
 import { bankAccounts } from './finance.ts'
 import { folios, payments } from './folios.ts'
+import { ledgerJournals } from './ledger.ts'
 import { statementLines } from './matching.ts'
 import { devices, entities, properties } from './tenancy.ts'
 
@@ -100,7 +101,9 @@ export const cityLedgerInvoices = pgTable(
     id: id(),
     organizationId: organizationId(),
     entityId: uuid().notNull(),
-    // Null for an opening balance (it belongs to the company only).
+    // The hotel: a stay invoice's, or the hotel an opening balance is owed at (required since
+    // 15 Dec 2026; null only on an opening balance brought in before then at a company with several
+    // hotels, which counts only where every hotel of the company is in view). Set once.
     propertyId: uuid(),
     accountId: uuid().notNull(),
     kind: invoiceKindEnum().notNull(),
@@ -139,12 +142,20 @@ export const cityLedgerInvoices = pgTable(
     businessDate: calendarDate().notNull(),
     // Brick 17's import job, so its undo can find what it added.
     importJobId: uuid(),
+    // An opening balance added after the company's ledger opening balances: its own journal
+    // (Dr city ledger, Cr opening balance equity), since the trial balance didn't count it.
+    journalId: uuid(),
+    // A voided opening balance's journal taking it out of the ledger (its journal reversed, or the
+    // correction of what the trial balance held); null when nothing was in the ledger.
+    voidJournalId: uuid(),
     ...timestamps,
   },
   (t) => [
     index().on(t.organizationId, t.accountId, t.entityId),
     index().on(t.organizationId, t.propertyId, t.issueDate),
     index().on(t.stayId),
+    index().on(t.journalId).where(sql`${t.journalId} is not null`),
+    index().on(t.voidJournalId).where(sql`${t.voidJournalId} is not null`),
     unique('city_ledger_invoices_organization_id_id_unique').on(t.organizationId, t.id),
     inEntity('city_ledger_invoices_entity_fk', t),
     ofAccount('city_ledger_invoices_account_fk', t),
@@ -164,6 +175,20 @@ export const cityLedgerInvoices = pgTable(
       columns: [t.propertyId, t.paymentId],
       foreignColumns: [payments.propertyId, payments.id],
     }).onDelete('restrict'),
+    foreignKey({
+      name: 'city_ledger_invoices_journal_fk',
+      columns: [t.entityId, t.journalId],
+      foreignColumns: [ledgerJournals.entityId, ledgerJournals.id],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'city_ledger_invoices_void_journal_fk',
+      columns: [t.entityId, t.voidJournalId],
+      foreignColumns: [ledgerJournals.entityId, ledgerJournals.id],
+    }).onDelete('restrict'),
+    check(
+      'city_ledger_invoices_journal',
+      sql`(${t.journalId} is null and ${t.voidJournalId} is null) or ${t.kind} = 'opening'`,
+    ),
     uniqueIndex('city_ledger_invoices_number_unique')
       .on(t.entityId, t.number)
       .where(sql`${t.kind} = 'stay'`),

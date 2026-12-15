@@ -90,6 +90,8 @@ export const journalSourceEnum = pgEnum('journal_source', [
   'tax_remittance',
   // Stage 5 brick 9: a stock count's difference.
   'stock_count',
+  // An opening city ledger invoice added after the company's ledger opening balances.
+  'opening_invoice',
 ])
 export const journalStatusEnum = pgEnum('journal_status', [
   'draft',

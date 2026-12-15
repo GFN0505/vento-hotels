@@ -322,6 +322,9 @@ export const JOURNAL_SOURCES = [
   'tax_remittance',
   // Stage 5 brick 9: a stock count's difference (shortage Dr cost, Cr stock; overage the reverse).
   'stock_count',
+  // An opening city ledger invoice added after the company's ledger opening balances (Dr city
+  // ledger, Cr opening balance equity): the trial balance didn't count it.
+  'opening_invoice',
 ] as const
 export type JournalSource = (typeof JOURNAL_SOURCES)[number]
 export const journalSourceSchema = z.enum(JOURNAL_SOURCES)
@@ -337,6 +340,7 @@ export const JOURNAL_SOURCE_LABELS: Record<JournalSource, string> = {
   card_settlement: 'Card settlement',
   tax_remittance: 'Tax payment',
   stock_count: 'Stock count',
+  opening_invoice: 'Opening invoice',
 }
 
 // Rejected sends a journal back to draft (with the approver's comment); discarded is a draft's end.
