@@ -2,13 +2,17 @@ import type { FinanceOverview } from '@vento/shared'
 import { describe, expect, it } from 'vitest'
 import {
   bankLine,
+  bankLink,
   changeLine,
   comparedLine,
+  matchedLine,
+  missingLines,
   outShare,
   owedLine,
   oweLine,
   periodLine,
   profitLink,
+  suspenseLine,
   wholeNaira,
 } from './model'
 
@@ -76,7 +80,35 @@ describe('finance overview words', () => {
     expect(changeLine('10.00', '0.00', IN_FULL).words).toBe('₦10 more than October')
   })
 
-  it('works out how much of the money in went out', () => {
+  it('makes no comparison when the books hold nothing for last month', () => {
+    expect(changeLine('9873061.16', '0.00', SO_FAR, false)).toEqual({
+      direction: 'none',
+      words: 'Nothing in the books for 1–13 Nov to compare',
+    })
+    expect(changeLine('10.00', '0.00', IN_FULL, false).words).toBe(
+      'Nothing in the books for October to compare',
+    )
+  })
+
+  it('says how much of sales sits in Suspense, and which costs are missing', () => {
+    expect(suspenseLine({ amount: '7441.86', entityId: KHL })).toBe(
+      '₦7,442 of sales not counted yet: in Suspense',
+    )
+    const pnl = {
+      current: { moneyIn: '1.00', moneyOut: '0.00', profit: '1.00' },
+      previous: { moneyIn: '0.00', moneyOut: '0.00', profit: '0.00' },
+      posted: true,
+      previousPosted: true,
+      suspense: null,
+    }
+    expect(missingLines({ ...pnl, missing: { wages: false, costOfSales: false } })).toEqual([])
+    expect(missingLines({ ...pnl, missing: { wages: true, costOfSales: true } })).toEqual([
+      'No wages in the books for this period yet, so profit is before wages.',
+      'No cost of food and drink in the books for this period yet, so profit is before it.',
+    ])
+  })
+
+  it('works out how much of sales went on costs', () => {
     expect(outShare('1000000.00', '720000.00')).toBe(72)
     expect(outShare('1000000.00', '1180000.00')).toBe(118)
     expect(outShare('0.00', '50000.00')).toBeNull()
@@ -93,11 +125,50 @@ describe('finance overview words', () => {
   })
 
   it("names the company whose bank accounts are shown, or says they aren't available", () => {
-    const one = { entityId: KHL, name: 'Kora Hotels Ltd', balance: '100.00' }
-    expect(bankLine({ companies: [one], total: '100.00' })).toBe("Kora Hotels Ltd's bank accounts")
-    expect(bankLine({ companies: [{ ...one, balance: null }], total: '0.00' })).toBe(
+    const one = { entityId: KHL, name: 'Kora Hotels Ltd', balance: '100.00', reconciledTo: null }
+    const asOf = '2026-12-14'
+    expect(bankLine({ companies: [one], total: '100.00', asOf })).toBe(
+      "Kora Hotels Ltd's bank accounts",
+    )
+    expect(bankLine({ companies: [{ ...one, balance: null }], total: '0.00', asOf })).toBe(
       'Not available for your hotels',
     )
+  })
+
+  it('says how far the bank balance is matched with the statements', () => {
+    const one = { entityId: KHL, name: 'Kora Hotels Ltd', balance: '100.00', reconciledTo: null }
+    const asOf = '2026-12-14'
+    expect(matchedLine({ companies: [one], total: '100.00', asOf })).toBe(
+      'Not matched with the statement yet',
+    )
+    const matched = { ...one, reconciledTo: '2026-11-30' }
+    expect(matchedLine({ companies: [matched], total: '100.00', asOf })).toBe(
+      'Matched with the statement to 30 Nov',
+    )
+    const other = { ...one, entityId: VI }
+    expect(matchedLine({ companies: [matched, other], total: '200.00', asOf })).toBe(
+      'Some accounts not matched with the statement yet',
+    )
+  })
+
+  it('opens the trial balance for the month the bank balance runs to', () => {
+    const data = overview({
+      period: IN_FULL,
+      cash: {
+        bank: {
+          companies: [
+            { entityId: KHL, name: 'Kora Hotels Ltd', balance: '1.00', reconciledTo: null },
+          ],
+          total: '1.00',
+          asOf: '2026-12-01',
+        },
+        pettyCash: null,
+      },
+    })
+    expect(bankLink(data)).toEqual({
+      report: 'trial_balance',
+      search: { hotel: VI, date: '2026-12-01' },
+    })
   })
 
   it("opens one hotel's P&L, or the company's when every hotel of it is in view", () => {

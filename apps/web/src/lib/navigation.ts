@@ -378,7 +378,7 @@ export const MODULES: readonly NavGroup[] = [
     entries: [
       {
         to: '/finance',
-        tagline: "Money in, money out and what's owed",
+        tagline: "Sales, costs, cash and what's owed",
         label: 'Finance',
         icon: Landmark,
         feature: 'finance',
@@ -397,7 +397,7 @@ export const MODULES: readonly NavGroup[] = [
         ],
         stage: 5,
         about:
-          "Money in, money out, cash and what's owed at a glance, with supplier bills, petty cash and the books behind it.",
+          "Sales, costs, cash and what's owed at a glance, with supplier bills, petty cash and the books behind it.",
       },
       {
         to: '/hr',

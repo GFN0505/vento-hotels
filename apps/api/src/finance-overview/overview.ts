@@ -1,10 +1,13 @@
 // finance.overview (spec: docs/specs/stage-5-finance-home.md): the money at a glance for one hotel
 // or every hotel the member may see. Read only, a handful of aggregate queries:
-// - Money in / out / profit: posted ledger lines on income and expense accounts tagged with the
-//   hotels, as the P&L report reads them (ledger/pnl.ts); lines with no hotel only for All hotels and
-//   only for a company all of whose hotels are in access (the report's company total rule).
+// - Sales / costs / profit (moneyIn, moneyOut: earned and incurred, not cash): posted ledger lines
+//   on income and expense accounts tagged with the hotels, as the P&L report reads them
+//   (ledger/pnl.ts) but without opening balances; lines with no hotel only for All hotels and only
+//   for a company all of whose hotels are in access (the report's company total rule). Beside them:
+//   income held in Suspense, and wages or cost of sales the period has none of.
 // - Cash in the bank: the ledger balance of the accounts the company's bank accounts are mapped to,
-//   as of the period's end, only for companies wholly in access; petty cash: the floats' entries now.
+//   to the company's current business date, only for companies wholly in access, with how far the
+//   statements are signed off; petty cash: the floats' entries now.
 // - Owed to us: the corporate accounts list's Owes segment, summed (corporate/read.ts).
 // - We owe: approved and part-paid bills less payments, with the Bills page's due this week and
 //   overdue (payables/bill-view.ts).
@@ -24,6 +27,7 @@ import {
   PETTY_CASH_READERS,
   type Permission,
   toAmount,
+  WAGE_ACCOUNT_NUMBERS,
 } from '@vento/shared'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
@@ -92,64 +96,151 @@ type PnlRow = {
   in_before: string
   out_before: string
   posted: boolean
+  posted_before: boolean
+  wages: boolean
+  food_sales: string
+  food_costs: boolean
 }
+
+type PnlScope = { entityIds: string[]; hotelIds: string[]; wholeEntities: string[] }
+
+// The lines a scope counts: the hotels' own, and for All hotels every line of a whole company
+// (those with no hotel too, the P&L report's company total).
+const inScope = (organizationId: string, scope: PnlScope) => sql`
+  l.organization_id = ${organizationId}::uuid
+  and l.entity_id = any(${ids(scope.entityIds)})
+  and (l.property_id = any(${ids(scope.hotelIds)}) or l.entity_id = any(${ids(scope.wholeEntities)}))`
+
+// Food and drink: the line's USALI department, else its account's (as the P&L report groups them).
+const FOOD_AND_DRINK = sql`coalesce(l.department, a.department) in ('food', 'beverage')`
 
 async function profitAndLoss(
   db: Reader,
   organizationId: string,
-  scope: { entityIds: string[]; hotelIds: string[]; wholeEntities: string[] },
+  scope: PnlScope,
   period: Period,
 ): Promise<NonNullable<FinanceOverview['profitAndLoss']>> {
   const now = sql`j.date between ${period.from}::date and ${period.to}::date`
   const before = sql`j.date between ${period.previous.from}::date and ${period.previous.to}::date`
+  const wages = sql`a.number in (${sql.join(
+    WAGE_ACCOUNT_NUMBERS.map((n) => sql`${n}`),
+    sql`, `,
+  )})`
+  // Opening balances are left out: a go-live trial balance can carry the year's income and
+  // expenses to date, which aren't this month's trading.
   const result = await db.execute<PnlRow>(sql`
     select
       coalesce(sum(l.credit - l.debit) filter (where a.type = 'income' and ${now}), 0)::text as in_now,
       coalesce(sum(l.debit - l.credit) filter (where a.type = 'expense' and ${now}), 0)::text as out_now,
       coalesce(sum(l.credit - l.debit) filter (where a.type = 'income' and ${before}), 0)::text as in_before,
       coalesce(sum(l.debit - l.credit) filter (where a.type = 'expense' and ${before}), 0)::text as out_before,
-      count(*) filter (where ${now}) > 0 as posted
+      count(*) filter (where ${now}) > 0 as posted,
+      count(*) filter (where ${before}) > 0 as posted_before,
+      count(*) filter (where a.type = 'expense' and ${wages} and ${now}) > 0 as wages,
+      coalesce(sum(l.credit - l.debit) filter (where a.type = 'income' and ${FOOD_AND_DRINK} and ${now}), 0)::text as food_sales,
+      count(*) filter (where a.type = 'expense' and ${FOOD_AND_DRINK} and ${now}) > 0 as food_costs
     from ledger_journal_lines l
-    join ledger_journals j on j.id = l.journal_id and j.status = 'posted'
+    join ledger_journals j on j.id = l.journal_id and j.status = 'posted' and j.source <> 'opening'
     join ledger_accounts a on a.id = l.account_id and a.type in ('income', 'expense')
-    where l.organization_id = ${organizationId}::uuid
-      and l.entity_id = any(${ids(scope.entityIds)})
-      and j.date between ${period.previous.from}::date and ${period.to}::date
-      and (l.property_id = any(${ids(scope.hotelIds)})
-        or l.entity_id = any(${ids(scope.wholeEntities)}))`)
+    where ${inScope(organizationId, scope)}
+      and j.date between ${period.previous.from}::date and ${period.to}::date`)
   const row = result.rows[0]
   const figures = (moneyIn = '0', moneyOut = '0') => ({
     moneyIn: toAmount(moneyIn),
     moneyOut: toAmount(moneyOut),
     profit: toAmount(dec(moneyIn).minus(moneyOut)),
   })
+  const posted = row?.posted ?? false
   return {
     current: figures(row?.in_now, row?.out_now),
     previous: figures(row?.in_before, row?.out_before),
-    posted: row?.posted ?? false,
+    posted,
+    previousPosted: row?.posted_before ?? false,
+    suspense: await suspenseIn(db, organizationId, scope, period),
+    missing: {
+      wages: posted && !row?.wages,
+      costOfSales: dec(row?.food_sales ?? '0').greaterThan(0) && !row?.food_costs,
+    },
   }
 }
 
+// Income waiting in Suspense (a charge code with no account at night audit): the net credit of the
+// period's Suspense lines in scope. Lines Suspense holds for an unmapped payment method, tax or
+// terminal are left out (they aren't sales); a manual journal moving money out of Suspense counts
+// against it.
+async function suspenseIn(
+  db: Reader,
+  organizationId: string,
+  scope: PnlScope,
+  period: Period,
+): Promise<NonNullable<FinanceOverview['profitAndLoss']>['suspense']> {
+  const result = await db.execute<{ entity_id: string; amount: string }>(sql`
+    select l.entity_id, sum(l.credit - l.debit)::text as amount
+    from ledger_journal_lines l
+    join ledger_journals j on j.id = l.journal_id and j.status = 'posted'
+    join ledger_accounts a on a.id = l.account_id and a.role = 'suspense'
+    where ${inScope(organizationId, scope)}
+      and j.date between ${period.from}::date and ${period.to}::date
+      and (l.unmapped_kind is null or l.unmapped_kind = 'charge_code')
+    group by l.entity_id
+    having sum(l.credit - l.debit) > 0
+    order by 2 desc, 1`)
+  const [top] = result.rows
+  if (!top) return null
+  const amount = result.rows.reduce((sum, r) => sum.plus(r.amount), dec('0'))
+  return { amount: toAmount(amount), entityId: top.entity_id }
+}
+
+// Every posted line of the bank accounts' ledger accounts to the company's current business date:
+// a bank payment, charge or tax remittance posts on its own date, so the balance doesn't wait for
+// night audit (and agrees with the month's trial balance).
 async function bankBalances(
   db: Reader,
   organizationId: string,
-  entityIds: readonly string[],
-  asOf: string,
+  asOf: ReadonlyMap<string, string>,
 ): Promise<Map<string, string>> {
-  if (entityIds.length === 0) return new Map()
+  if (asOf.size === 0) return new Map()
+  const pairs = sql.join(
+    [...asOf].map(([entity, date]) => sql`(${entity}::uuid, ${date}::date)`),
+    sql`, `,
+  )
   const result = await db.execute<{ entity_id: string; balance: string }>(sql`
+    with upto(entity_id, as_of) as (values ${pairs})
     select l.entity_id, coalesce(sum(l.debit - l.credit), 0)::text as balance
     from ledger_journal_lines l
+    join upto u on u.entity_id = l.entity_id
     join ledger_journals j on j.id = l.journal_id and j.status = 'posted'
     where l.organization_id = ${organizationId}::uuid
-      and l.entity_id = any(${ids(entityIds)})
-      and j.date <= ${asOf}::date
+      and j.date <= u.as_of
       and l.account_id in (
         select m.account_id from ledger_mappings m
         where m.organization_id = ${organizationId}::uuid and m.kind = 'bank_account'
-          and m.entity_id = any(${ids(entityIds)}))
+          and m.entity_id = l.entity_id)
     group by l.entity_id`)
   return new Map(result.rows.map((r) => [r.entity_id, toAmount(r.balance)]))
+}
+
+// How far each company's bank accounts are matched with their statements (brick 7's sign off): the
+// last day of the latest month signed for every active, mapped account; null if any has none.
+async function reconciledTo(
+  db: Reader,
+  organizationId: string,
+  entityIds: readonly string[],
+): Promise<Map<string, string | null>> {
+  if (entityIds.length === 0) return new Map()
+  const result = await db.execute<{ entity_id: string; month: string | null }>(sql`
+    select entity_id, case when bool_or(month is null) then null else min(month) end as month
+    from (
+      select a.entity_id, (select max(r.month) from bank_reconciliations r
+        where r.bank_account_id = a.id) as month
+      from bank_accounts a
+      join ledger_mappings m on m.entity_id = a.entity_id and m.kind = 'bank_account'
+        and m.key = a.id::text
+      where a.organization_id = ${organizationId}::uuid and a.entity_id = any(${ids(entityIds)})
+        and a.archived_at is null
+    ) signed
+    group by entity_id`)
+  return new Map(result.rows.map((r) => [r.entity_id, r.month ? monthLastDay(r.month) : null]))
 }
 
 // Petty cash and bills are scoped as their own pages scope them (the member's properties, or the
@@ -211,6 +302,8 @@ async function weOwe(
 type InView = {
   hotels: GroupHotel[]
   companies: { id: string; name: string; wholeCompany: boolean }[]
+  // Each company's current business date: the latest of its active hotels'.
+  companyDates: Map<string, string>
 }
 
 async function inView(db: Reader, access: Access, propertyId: string | null): Promise<InView> {
@@ -227,7 +320,12 @@ async function inView(db: Reader, access: Access, propertyId: string | null): Pr
       wholeCompany: group.filter((h) => h.entityId === id).every((h) => sees(h.id)),
     }),
   )
-  return { hotels, companies }
+  const companyDates = new Map<string, string>()
+  for (const h of group) {
+    const seen = companyDates.get(h.entityId)
+    if (!seen || h.businessDate > seen) companyDates.set(h.entityId, h.businessDate)
+  }
+  return { hotels, companies, companyDates }
 }
 
 export async function financeOverview(
@@ -240,7 +338,7 @@ export async function financeOverview(
   if (access.deviceId) throw personalSignIn()
   if (!canAny(access, FINANCE_OVERVIEW_READERS)) throw noLedgerPermission(OVERVIEW_ONLY)
   const input = financeOverviewInputSchema.parse(raw)
-  const { hotels, companies } = await inView(db, access, input.propertyId)
+  const { hotels, companies, companyDates } = await inView(db, access, input.propertyId)
   const hotelIds = hotels.map((h) => h.id)
   const latest = hotels.map((h) => h.businessDate).sort()[hotels.length - 1] as string
   const period = periodOf(latest, await lastClosed(db, access.organizationId, hotelIds))
@@ -270,22 +368,34 @@ export async function financeOverview(
       ? bankBalances(
           db,
           access.organizationId,
-          whole.map((c) => c.id),
-          period.to,
+          new Map(whole.map((c) => [c.id, companyDates.get(c.id) ?? latest])),
         )
       : null,
     petty ? pettyCash(db, access, input.propertyId) : null,
     owed ? owedInView(db, access, input.propertyId ?? undefined) : null,
     canAny(access, BILL_READERS) ? weOwe(db, access, input.propertyId) : null,
   ])
+  const matched = banks
+    ? await reconciledTo(
+        db,
+        access.organizationId,
+        whole.map((c) => c.id),
+      )
+    : null
   const bank = banks
     ? {
         companies: companies.map((c) => ({
           entityId: c.id,
           name: c.name,
           balance: c.wholeCompany ? (banks.get(c.id) ?? '0.00') : null,
+          reconciledTo: c.wholeCompany ? (matched?.get(c.id) ?? null) : null,
         })),
         total: toAmount([...banks.values()].reduce((sum, b) => sum.plus(b), dec('0'))),
+        asOf:
+          whole
+            .map((c) => companyDates.get(c.id) ?? latest)
+            .sort()
+            .at(-1) ?? latest,
       }
     : null
   return {

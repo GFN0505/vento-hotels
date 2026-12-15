@@ -1,13 +1,16 @@
-// The overview's first band (spec: stage-5-finance-home, "Money in / Money out / Profit"): one card
-// with the month's three figures side by side, each with its change in words, and a bar showing how
-// much of the money in went out. Each figure opens the P&L behind it. A loss reads "Loss" in words
-// and its amount in the danger token, never colour alone.
+// The overview's first band (spec: stage-5-finance-home, "Sales / Costs / Profit"): one card with
+// the month's three figures side by side, each with its change in words, and a bar showing how much
+// of sales went on costs. Sales and costs are earned and incurred (accrual), so a line under them
+// says so, then what the books don't hold yet: sales waiting in Suspense, and wages or cost of
+// sales with nothing posted. Each figure opens the P&L behind it. A loss reads "Loss" in words and
+// its amount in the danger token, never colour alone.
 import { Link } from '@tanstack/react-router'
 import type { FinanceOverview } from '@vento/shared'
 import {
   ArrowDownLeft,
   ArrowUpRight,
   BookOpen,
+  CircleAlert,
   Equal,
   type LucideIcon,
   Minus,
@@ -17,7 +20,16 @@ import {
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 import { viaState } from '@/lib/via'
-import { type Change, changeLine, fullNaira, outShare, type ReportLink, wholeNaira } from './model'
+import {
+  type Change,
+  changeLine,
+  fullNaira,
+  missingLines,
+  outShare,
+  type ReportLink,
+  suspenseLine,
+  wholeNaira,
+} from './model'
 
 type Pnl = NonNullable<FinanceOverview['profitAndLoss']>
 
@@ -27,32 +39,34 @@ type Props = {
   link: ReportLink | null
   // Finance can open Accounting from the empty state.
   accounting: boolean
+  // Those who may map charge codes (ledger.setup) get a link from the Suspense line.
+  canMap: boolean
 }
 
-export function ResultsCard({ pnl, period, link, accounting }: Props) {
+export function ResultsCard({ pnl, period, link, accounting, canMap }: Props) {
   if (pnl && !pnl.posted) return <NothingPosted accounting={accounting} />
   const ready = pnl && period
   const loss = ready ? pnl.current.profit.startsWith('-') : false
   const share = ready ? outShare(pnl.current.moneyIn, pnl.current.moneyOut) : null
+  const change = (now: string, before: string) =>
+    ready ? changeLine(now, before, period, pnl.previousPosted) : undefined
   return (
     <div className="overflow-hidden rounded-lg border border-border bg-surface shadow-card motion-safe:animate-[tile-in_320ms_ease-out_both]">
       <div className="grid gap-px bg-border sm:grid-cols-3">
         <Figure
           icon={ArrowDownLeft}
           tone="bg-em-bg text-em"
-          label="Money in"
+          label="Sales"
           amount={ready ? pnl.current.moneyIn : undefined}
-          change={ready ? changeLine(pnl.current.moneyIn, pnl.previous.moneyIn, period) : undefined}
+          change={ready ? change(pnl.current.moneyIn, pnl.previous.moneyIn) : undefined}
           link={link}
         />
         <Figure
           icon={ArrowUpRight}
           tone="bg-am-bg text-am"
-          label="Money out"
+          label="Costs"
           amount={ready ? pnl.current.moneyOut : undefined}
-          change={
-            ready ? changeLine(pnl.current.moneyOut, pnl.previous.moneyOut, period) : undefined
-          }
+          change={ready ? change(pnl.current.moneyOut, pnl.previous.moneyOut) : undefined}
           link={link}
         />
         <Figure
@@ -60,12 +74,47 @@ export function ResultsCard({ pnl, period, link, accounting }: Props) {
           tone={loss ? 'bg-ro-bg text-ro' : 'bg-pri-soft text-pri-ink'}
           label={loss ? 'Loss' : 'Profit'}
           amount={ready ? pnl.current.profit : undefined}
-          change={ready ? changeLine(pnl.current.profit, pnl.previous.profit, period) : undefined}
+          change={ready ? change(pnl.current.profit, pnl.previous.profit) : undefined}
           link={link}
           danger={loss}
         />
       </div>
       {share !== null ? <OutBar share={share} /> : null}
+      {pnl ? <Notes pnl={pnl} canMap={canMap} /> : null}
+    </div>
+  )
+}
+
+// What the figures are (earned, not cash) and what the books don't hold yet.
+function Notes({ pnl, canMap }: { pnl: Pnl; canMap: boolean }) {
+  const missing = missingLines(pnl)
+  return (
+    <div className="flex flex-col gap-2 border-t border-border bg-surface-2/50 px-4 py-3 sm:px-5">
+      <p className="text-sm text-text-2">
+        Sales and costs are what was earned and incurred, paid or not, before VAT, consumption tax
+        and service charge.
+      </p>
+      {pnl.suspense ? (
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-am">
+          <CircleAlert className="size-4 flex-none" aria-hidden="true" />
+          <span className="num font-medium">{suspenseLine(pnl.suspense)}</span>
+          {canMap ? (
+            <Link
+              to="/finance/accounting"
+              search={{ company: pnl.suspense.entityId, tab: 'mapping', unmapped: true }}
+              className="inline-flex w-fit items-center gap-1.5 font-medium text-pri-ink hover:underline max-lg:min-h-11"
+            >
+              Map charge codes
+            </Link>
+          ) : null}
+        </p>
+      ) : null}
+      {missing.map((line) => (
+        <p key={line} className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-text-2">
+          <Minus className="size-4 flex-none" aria-hidden="true" />
+          {line}
+        </p>
+      ))}
     </div>
   )
 }
@@ -140,6 +189,7 @@ const CHANGE_ICONS: Record<Change['direction'], LucideIcon> = {
   up: TrendingUp,
   down: TrendingDown,
   same: Equal,
+  none: Minus,
 }
 
 function ChangeLine({ change }: { change: Change }) {
@@ -152,10 +202,10 @@ function ChangeLine({ change }: { change: Change }) {
   )
 }
 
-// "Money out was 72% of money in": the rest is what the hotel kept.
+// "Costs were 72% of sales": the rest is what the hotel kept.
 function OutBar({ share }: { share: number }) {
   const over = share > 100
-  const words = `Money out was ${share}% of money in`
+  const words = `Costs were ${share}% of sales`
   return (
     <div className="flex flex-col gap-2 border-t border-border bg-surface-2/50 px-4 py-3 sm:flex-row sm:items-center sm:gap-4 sm:px-5">
       <div
@@ -184,7 +234,7 @@ function NothingPosted({ accounting }: { accounting: boolean }) {
       <div className="flex min-w-0 flex-col gap-1">
         <p className="font-semibold">Nothing in the books for this month yet</p>
         <p className="text-text-2">
-          Money in, money out and profit show here once night audit has posted a day.
+          Sales, costs and profit show here once night audit has posted a day.
         </p>
         {accounting ? (
           <Link

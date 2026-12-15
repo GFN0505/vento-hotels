@@ -25,12 +25,18 @@ const rangeSchema = z.object({
   to: calendarDateSchema,
 })
 
+// Earned and incurred (accrual), not cash received or paid. Shown as Sales and Costs.
 const profitFiguresSchema = z.object({
   moneyIn: amountSchema,
   moneyOut: amountSchema,
   // Negative for a loss.
   profit: amountSchema,
 })
+
+// The standard chart's wage accounts (HOTEL_CHART: Salaries and wages, Employer pension). Until
+// payroll posts, wages reach the books only by a manual journal; with none in the period the
+// overview says profit is before wages.
+export const WAGE_ACCOUNT_NUMBERS: readonly string[] = ['6010', '6020']
 
 export const financeOverviewSchema = z.object({
   propertyId: idSchema.nullable(),
@@ -52,19 +58,39 @@ export const financeOverviewSchema = z.object({
       previous: profitFiguresSchema,
       // Any posted income or expense line in the period ("Nothing in the books…" when false).
       posted: z.boolean(),
+      // Any in the comparison period: with none, there is nothing to compare against (go-live).
+      previousPosted: z.boolean(),
+      // Income held in Suspense in the period (unmapped charge codes), not in Sales: the net credit
+      // of the period's Suspense lines in scope, if any. `entityId`: the company holding most of it,
+      // for the link to its mapping.
+      suspense: z.object({ amount: amountSchema, entityId: idSchema }).nullable(),
+      // Costs the data shows are missing, so profit isn't read as final: no wages posted in the
+      // period; food and drink sales with no cost of food or drink against them.
+      missing: z.object({ wages: z.boolean(), costOfSales: z.boolean() }),
     })
     .nullable(),
   cash: z
     .object({
-      // Ledger balance of the bank accounts as of the period's end, per company. `balance` null:
-      // not available, because the company has a hotel outside the member's access.
+      // Ledger balance of the bank accounts per company, every posted journal to the company's
+      // current business date (bank payments, charges and remittances post on their own date, not
+      // at night audit). `balance` null: not available, because the company has a hotel outside
+      // the member's access.
       bank: z
         .object({
           companies: z.array(
-            z.object({ entityId: idSchema, name: z.string(), balance: amountSchema.nullable() }),
+            z.object({
+              entityId: idSchema,
+              name: z.string(),
+              balance: amountSchema.nullable(),
+              // The last day of the latest month every one of its mapped bank accounts is signed off
+              // (Finance › Bank); null when any has no signed month.
+              reconciledTo: calendarDateSchema.nullable(),
+            }),
           ),
           // Of the companies available.
           total: amountSchema,
+          // The latest business date the balances run to.
+          asOf: calendarDateSchema,
         })
         .nullable(),
       // Now; `floats` = how many of the hotels have petty cash set up.
