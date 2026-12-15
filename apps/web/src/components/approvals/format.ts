@@ -177,7 +177,9 @@ export const rowTitle = (view: Pick<ApprovalView, 'subject'>) =>
                   ? stockCountRow(view.subject)
                   : view.subject.folioAction === 'purchase_order'
                     ? orderRow(view.subject)
-                    : `${FOLIO_WORDS[view.subject.folioAction]} ${naira(view.subject.amount)} · ${view.subject.reservationNumber}`
+                    : view.subject.folioAction === 'payroll_run'
+                      ? payrollRow(view.subject)
+                      : `${FOLIO_WORDS[view.subject.folioAction]} ${naira(view.subject.amount)} · ${view.subject.reservationNumber}`
       : isWaiverSubject(view.subject)
         ? `Waive ${naira(view.subject.penalty.amount)} · ${view.subject.reservationNumber}`
         : `Discount ${view.subject.percent}% · ${view.subject.guestName}`
@@ -204,7 +206,16 @@ export const FOLIO_WORDS: Record<FolioApprovalSubject['folioAction'], string> = 
   bill: 'Bill',
   stock_count: 'Stock count',
   purchase_order: 'Purchase order',
+  payroll_run: 'Payroll',
 }
+
+// Stage 5 brick 13: "November 2026 payroll ₦4,218,450.00 net · 25 staff · Kora Hospitality Ltd"
+export const payrollRow = (subject: FolioApprovalSubject) =>
+  [
+    `${subject.guestName} ${naira(subject.amount)} net`,
+    subject.reservationNumber,
+    subject.hotelName,
+  ].join(' · ')
 
 // Stage 5 brick 10: "Purchase order ₦260,000.00 · PO-VI-0001 · Bariga Fresh Fish Ltd · Musa Danladi"
 export const orderRow = (subject: FolioApprovalSubject) =>
@@ -283,6 +294,10 @@ export function folioTitle(subject: FolioApprovalSubject): string {
     // "Approve Bar store's count, ₦85,600.00 short?"
     return `Approve ${subject.guestName}'s count, ${subject.what}?`
   }
+  if (subject.folioAction === 'payroll_run') {
+    // "Approve November 2026 payroll, ₦4,218,450.00 net to 25 staff?"
+    return `Approve ${subject.guestName}, ${naira(subject.amount)} net to ${subject.reservationNumber}?`
+  }
   if (subject.folioAction === 'purchase_order') {
     // "Approve PO-VI-0001, ₦260,000.00 to Bariga Fresh Fish Ltd?"
     return `Approve ${subject.reservationNumber}, ${naira(subject.amount)} to ${subject.guestName}?`
@@ -315,6 +330,10 @@ export function folioMeta(subject: FolioApprovalSubject, askedAt: Date, timeZone
   if (subject.folioAction === 'stock_count') {
     // "Kora Victoria Island · Counted 15 Dec 2026 · Counted by Musa · Asked at 09:12."
     return `${subject.hotelName} · ${subject.folioLabel} · Counted by ${first} · Asked at ${clockAt(askedAt, timeZone)}.`
+  }
+  if (subject.folioAction === 'payroll_run') {
+    // "Kora Hospitality Ltd · Dated 30 Nov 2026 · Prepared by Yetunde · Asked at 09:12."
+    return `${subject.hotelName} · ${subject.folioLabel} · Prepared by ${first} · Asked at ${clockAt(askedAt, timeZone)}.`
   }
   if (subject.folioAction === 'purchase_order') {
     // "Kora Victoria Island · Kitchen store · Raised by Musa · Asked at 09:12."
@@ -372,6 +391,13 @@ export function folioFigures(subject: FolioApprovalSubject) {
       store,
       { label: 'Differences', value: subject.detail },
       { label: 'Difference to approve', value: subject.what, strong: true },
+    ]
+  }
+  if (subject.folioAction === 'payroll_run') {
+    return [
+      { label: 'Run', value: `${subject.guestName} · ${subject.reservationNumber}` },
+      { label: 'Totals', value: subject.detail ?? '' },
+      { label: 'Net to staff', value: naira(subject.amount), strong: true },
     ]
   }
   if (subject.folioAction === 'purchase_order') {
@@ -432,19 +458,21 @@ export const folioApproveLabel = (subject: FolioApprovalSubject) =>
         ? 'Approve bill'
         : subject.folioAction === 'purchase_order'
           ? 'Approve order'
-          : subject.folioAction === 'stock_count'
-            ? 'Approve count'
-            : subject.folioAction === 'credit_limit'
-              ? 'Approve settlement'
-              : subject.folioAction === 'pay_later'
-                ? 'Approve Pay later'
-                : subject.folioAction === 'refund'
-                  ? `Approve and refund ${naira(subject.amount)}`
-                  : subject.folioAction === 'posting_void'
-                    ? subject.correction
-                      ? 'Approve correction'
-                      : 'Approve void'
-                    : 'Confirm transfer received'
+          : subject.folioAction === 'payroll_run'
+            ? 'Approve payroll'
+            : subject.folioAction === 'stock_count'
+              ? 'Approve count'
+              : subject.folioAction === 'credit_limit'
+                ? 'Approve settlement'
+                : subject.folioAction === 'pay_later'
+                  ? 'Approve Pay later'
+                  : subject.folioAction === 'refund'
+                    ? `Approve and refund ${naira(subject.amount)}`
+                    : subject.folioAction === 'posting_void'
+                      ? subject.correction
+                        ? 'Approve correction'
+                        : 'Approve void'
+                      : 'Confirm transfer received'
 
 export const nobodyFolioLine = (subject: FolioApprovalSubject) =>
   `Nobody at ${subject.hotelName} can approve this right now. Ask finance or the owner.`

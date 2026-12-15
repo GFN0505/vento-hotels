@@ -60,6 +60,7 @@ import { seedLastNight } from './night-audit.ts'
 import { seedOpenBill } from './open-bill.ts'
 import { seedOpeningBills } from './opening-bills.ts'
 import { seedOtaBookings } from './ota-bookings.ts'
+import { seedPayrollRun } from './payroll-run.ts'
 import { seedPaystack } from './paystack.ts'
 import { seedPos } from './pos.ts'
 import { seedPowerLog } from './power-log.ts'
@@ -927,6 +928,9 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       ),
       taxYear: Number(businessDate.slice(0, 4)),
     })
+    // Payroll: the pay rules in force marked checked by Kunle; this month left to prepare
+    // (stage-5-payroll-run.md).
+    const onPayroll = await seedPayrollRun(tx, { kunle: await groupAccess('kunle'), businessDate })
 
     return {
       status: 'seeded' as const,
@@ -977,6 +981,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onOrders.lines,
         ...onRequisitions.lines,
         ...onEmployees.lines,
+        ...onPayroll,
       ],
       businessDate,
       files,

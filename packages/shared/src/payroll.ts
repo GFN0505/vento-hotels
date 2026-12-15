@@ -58,7 +58,8 @@ export const selfApprovedWords = (month: string, company: string, net: string) =
   `${monthLabel(month, false)} payroll · ${company} · approved by you · net ${naira(net)}`
 export const paidOnWords = (date: string) => `Paid on ${formatRateDate(date, true)}`
 export const NEEDS_CONNECTION_PAYROLL = "You're offline. Payroll needs a connection."
-export const CASUALS_LATER = 'Casual staff are paid with brick 15'
+// Casual staff are paid with the service charge and casuals brick (15); said plainly on the run.
+export const CASUALS_LATER = "Casual staff aren't on this run. They are paid separately for now."
 
 // "Pension 8%", "NHF 2.5% of basic", "PAYE · bands from 1 Jan 2026"
 export function deductionLabel(line: {

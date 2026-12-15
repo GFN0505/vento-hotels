@@ -25,7 +25,7 @@ import { shortAccount } from '../matching/pool.ts'
 import { reportError } from '../observability/errors.ts'
 import { companyBank } from '../payables/context.ts'
 import type { Access } from '../tenancy/access.ts'
-import { type Db, lockRun, requirePay } from './context.ts'
+import { lockRun, requirePay } from './context.ts'
 import {
   bankNotFound,
   nothingToPay,

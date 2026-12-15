@@ -28,6 +28,8 @@ import type {
   NightAuditState,
   OpenDiscrepancies,
   Page,
+  PayrollRunDetail,
+  PayrollRunList,
   PosMenu,
   PowerLog,
   Property,
@@ -53,7 +55,15 @@ import type {
   TransferList,
   WorkOrderBoard,
 } from '@vento/shared'
-import { addDays, calendarDateIn, dec, formatRateDate, newId, toAmount } from '@vento/shared'
+import {
+  addDays,
+  calendarDateIn,
+  dec,
+  formatRateDate,
+  monthLabel,
+  newId,
+  toAmount,
+} from '@vento/shared'
 import { eq, sql } from 'drizzle-orm'
 import { afterAll, describe, expect, it } from 'vitest'
 import { contentHashOf } from '../city-ledger/invoices.ts'
@@ -2284,6 +2294,34 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       join properties p on p.id = a.property_id
       where a.organization_id = ${orgId} and a.action = 'transfer.received'`)
     expect(short.rows).toEqual([{ property: 'Kora Ikeja GRA', exception: 'transfer_short' }])
+  })
+
+  it("marks the pay rules in force checked by Kunle and leaves this month's payroll to prepare (stage-5-payroll-run.md)", async () => {
+    const orgId = await orgIdOf()
+    await switchFeature(t.db, orgId, { feature: 'hr_payroll', to: 'on', reason: 'Seed test' })
+    const cookie = await signInAs(`yetunde@${options.emailDomain}`)
+    const list = await t.rpc<PayrollRunList>(cookie, 'payrollRuns/list', {})
+    expect(list.status).toBe(200)
+    expect(list.data.total).toBe(0)
+    const next = list.data.next
+    expect(next?.companyName).toBe('Kora Hospitality Ltd')
+    expect(next?.words).toBe(`Prepare ${monthLabel(next?.month ?? '', false)}`)
+    const run = await t.rpc<PayrollRunDetail>(cookie, 'payrollRuns/prepare', {
+      entityId: next?.entityId,
+      month: next?.month,
+      idempotencyKey: newId(),
+    })
+    expect(run.status).toBe(200)
+    // 25 employees less the 3 casuals; every rule in force checked, so it can be approved.
+    expect(run.data.totals.headcount).toBe(22)
+    expect(run.data.toVerify).toEqual([])
+    expect(run.data.held.count).toBe(2)
+    const discarded = await t.rpc<PayrollRunDetail>(cookie, 'payrollRuns/discard', {
+      runId: run.data.id,
+      version: run.data.version,
+      reason: 'Seed test: leave the month to prepare',
+    })
+    expect(discarded.data.status).toBe('discarded')
   })
 
   it('agrees every subledger with its control account, apart from the open business date (stage-5-finance-home.md, accounting check)', async () => {

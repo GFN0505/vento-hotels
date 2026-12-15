@@ -77,6 +77,7 @@ export function daysEmployed(
   month: { first: string; last: string },
   employee: { startDate: string; leftOn: string | null },
 ): number {
+  // biome-ignore lint/complexity/useMathMinMax: these are ISO date strings, not numbers.
   const from = employee.startDate > month.first ? employee.startDate : month.first
   const to = employee.leftOn && employee.leftOn < month.last ? employee.leftOn : month.last
   if (to < from) return 0

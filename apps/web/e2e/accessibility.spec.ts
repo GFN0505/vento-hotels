@@ -2410,5 +2410,31 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByRole('heading', { name: 'PAYE bands' }).waitFor()
       await expectAccessible(page)
     })
+    test('Payroll, a run and a payslip have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(
+        `a11y-payroll-${theme}-${testInfo.project.name}`,
+        'Demo-pass-42!',
+      )
+      await signIn(page, `yetunde@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/employees/payroll')
+      await page
+        .getByLabel('Hotel', { exact: true })
+        .selectOption({ label: 'Kora Victoria Island' })
+      await page.getByText('Kora Hospitality Ltd', { exact: true }).waitFor()
+      const prepare = page.getByRole('button', { name: /^Prepare / })
+      await prepare.waitFor()
+      await expectAccessible(page)
+      await prepare.click()
+      await page.getByRole('heading', { name: 'Totals · 22 staff' }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('link', { name: /Peter Eko/ }).click()
+      await page.getByRole('heading', { name: 'Payslip · Peter Eko', level: 1 }).waitFor()
+      await expectAccessible(page)
+    })
   })
 }

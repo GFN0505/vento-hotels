@@ -9,8 +9,9 @@ import {
   type EmployeeRow,
   LEDGER_DEPARTMENT_LABELS,
   LEDGER_DEPARTMENTS,
+  PAYROLL_READERS,
 } from '@vento/shared'
-import { ChevronRight, IdCard, Plus, SearchX, Upload, WifiOff } from 'lucide-react'
+import { ChevronRight, IdCard, Plus, SearchX, Upload, Wallet, WifiOff } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { typing } from '@/components/corporate/permissions'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
@@ -83,6 +84,7 @@ export function EmployeesPage({ search, onSearch }: Props) {
   })
   const canManage = list.data?.can.manage ?? me.can('employee.manage')
   const canImport = canManage && me.can('employee.pay_view') && me.can('data.import')
+  const canPayroll = me.can('employee.pay_view') && PAYROLL_READERS.some((p) => me.can(p))
 
   // Searching as they type, a moment after they stop.
   useEffect(() => {
@@ -123,8 +125,18 @@ export function EmployeesPage({ search, onSearch }: Props) {
         title="Employees"
         description="Everyone on the payroll, with or without a Vento sign-in."
         actions={
-          canManage ? (
+          canManage || canPayroll ? (
             <div className="flex flex-wrap gap-2 max-sm:w-full">
+              {canPayroll ? (
+                <Button
+                  size="lg"
+                  className="max-lg:h-11"
+                  onClick={() => void navigate({ to: '/employees/payroll' })}
+                >
+                  <Wallet className="size-4" aria-hidden="true" />
+                  Payroll
+                </Button>
+              ) : null}
               {canImport ? (
                 <Button
                   size="lg"
@@ -136,21 +148,23 @@ export function EmployeesPage({ search, onSearch }: Props) {
                   Import
                 </Button>
               ) : null}
-              <Button
-                variant="primary"
-                size="lg"
-                className="max-lg:h-11"
-                disabled={!online}
-                title={online ? undefined : NEEDS_CONNECTION}
-                aria-keyshortcuts="N"
-                onClick={openNew}
-              >
-                <Plus className="size-4" aria-hidden="true" />
-                Add employee
-                <kbd className="ml-1 hidden rounded-[4px] bg-white/20 px-1.5 text-xs lg:inline">
-                  N
-                </kbd>
-              </Button>
+              {canManage ? (
+                <Button
+                  variant="primary"
+                  size="lg"
+                  className="max-lg:h-11"
+                  disabled={!online}
+                  title={online ? undefined : NEEDS_CONNECTION}
+                  aria-keyshortcuts="N"
+                  onClick={openNew}
+                >
+                  <Plus className="size-4" aria-hidden="true" />
+                  Add employee
+                  <kbd className="ml-1 hidden rounded-[4px] bg-white/20 px-1.5 text-xs lg:inline">
+                    N
+                  </kbd>
+                </Button>
+              ) : null}
             </div>
           ) : undefined
         }

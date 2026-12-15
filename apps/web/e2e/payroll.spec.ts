@@ -1,0 +1,99 @@
+// Payroll runs (spec: docs/specs/stage-5-payroll-run.md, "Tests"), on the demo group, desktop and
+// phone. Yetunde (HR) opens Employees › Payroll, prepares this month for Kora Hospitality Ltd in one
+// click, reads the review and sends it for approval; Kunle (finance) approves it in Approvals with
+// his PIN, opens the run, downloads the bank schedule and marks it paid; a payslip opens. Each
+// screen is checked for accessibility problems on the way.
+import { expect, type Locator, type Page, test } from '@playwright/test'
+import { expectAccessible, seedDemoGroup, signIn } from './support'
+
+const PASSWORD = 'Demo-pass-42!'
+
+async function signedIn(page: Page, who: string, domain: string) {
+  await page.context().clearCookies()
+  await signIn(page, `${who}@${domain}`, PASSWORD)
+  await page.getByRole('heading', { name: /^Good/ }).waitFor()
+}
+
+async function digits(scope: Locator, pin: string) {
+  for (const digit of pin) await scope.getByRole('button', { name: digit, exact: true }).click()
+}
+
+for (const phone of [false, true]) {
+  test.describe(phone ? 'phone' : 'desktop', () => {
+    test.skip(({ isMobile }) => isMobile !== phone, 'Each screen size has its own run.')
+
+    test('Yetunde prepares and sends a run; Kunle approves it and marks it paid', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(240_000)
+      const domain = seedDemoGroup(`payroll-${testInfo.project.name}`, PASSWORD)
+
+      await signedIn(page, 'yetunde', domain)
+      await page.goto('/employees')
+      await page.getByRole('button', { name: 'Payroll' }).click()
+      await expect(page.getByRole('heading', { name: 'Payroll', level: 1 })).toBeVisible()
+      await page
+        .getByLabel('Hotel', { exact: true })
+        .selectOption({ label: 'Kora Victoria Island' })
+      await expect(page.getByText('Kora Hospitality Ltd', { exact: true })).toBeVisible()
+      const prepare = page.getByRole('button', { name: /^Prepare / })
+      await prepare.waitFor()
+      await expectAccessible(page)
+      await prepare.click()
+
+      await expect(page.getByRole('heading', { name: /^Payroll · /, level: 1 })).toBeVisible()
+      await expect(page.getByText('Draft', { exact: true })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Totals · 22 staff' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Before the first run' })).toBeVisible()
+      await expect(page.getByText(/2 people have no bank details/)).toBeVisible()
+      await expect(page.getByRole('link', { name: /Peter Eko/ })).toBeVisible()
+      await expectAccessible(page)
+      const runUrl = page.url()
+      await page.getByRole('button', { name: 'Send for approval' }).click()
+      await expect(page.getByText('Sent for approval')).toBeVisible()
+      await expect(page.getByText('With Kunle Ade', { exact: false })).toBeVisible()
+
+      await signedIn(page, 'kunle', domain)
+      await page.goto('/approvals')
+      const row = /payroll ₦[\d,.]+ net · 22 staff · Kora Hospitality Ltd/
+      await page.getByRole('button', { name: row }).click()
+      const card = page.getByRole('article', { name: row })
+      await card.getByRole('button', { name: 'Decline' }).waitFor()
+      await expectAccessible(page)
+      const withPin = card.getByRole('button', { name: 'Approve with PIN' })
+      if (await withPin.isVisible()) {
+        await withPin.click()
+        const pin = page.getByRole('dialog', { name: /^Approve / })
+        await digits(pin, '2671')
+        await pin.getByRole('button', { name: 'Approve payroll' }).click()
+      } else {
+        await digits(card, '2671')
+        await card.getByRole('button', { name: 'Approve payroll' }).click()
+      }
+      await expect(page.getByText(/^Approved ₦[\d,.]+ for .* payroll$/)).toBeVisible()
+
+      await page.goto(runUrl)
+      await expect(page.getByText('Approved', { exact: true })).toBeVisible()
+      await expect(page.getByText(/Approved by Kunle Ade/)).toBeVisible()
+      const download = page.waitForEvent('download')
+      await page.getByRole('button', { name: 'Download bank schedule' }).click()
+      expect((await download).suggestedFilename()).toMatch(/\.xlsx$/)
+
+      await page.getByRole('button', { name: 'Mark as paid' }).click()
+      const paid = page.getByRole('dialog', { name: 'Mark as paid' })
+      await expect(paid.getByLabel('From')).toBeVisible()
+      await expectAccessible(page)
+      await paid.getByRole('button', { name: 'Mark as paid' }).click()
+      await expect(page.getByText(/marked as paid/)).toBeVisible()
+      await expect(page.getByText('Paid', { exact: true })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Print payslips' })).toBeVisible()
+
+      await page.getByRole('link', { name: /Peter Eko/ }).click()
+      await expect(
+        page.getByRole('heading', { name: 'Payslip · Peter Eko', level: 1 }),
+      ).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Deductions' })).toBeVisible()
+      await expectAccessible(page)
+    })
+  })
+}

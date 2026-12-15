@@ -418,7 +418,9 @@ describe.skipIf(!url)('payroll runs', { timeout: 300_000 }, () => {
       const approvalId = await approvalOf(run.id)
       const blocked = await approveAs(k.finance, approvalId, PINS.kunle)
       expect(blocked.status).toBe(409)
-      expect(blocked.data.message).toMatch(/^Check the pay rules first: PAYE bands for Ogun are To verify\./)
+      expect(blocked.data.message).toMatch(
+        /^Check the pay rules first: PAYE bands for Ogun are To verify\./,
+      )
       expect(blocked.data.message).toContain('PAYE bands are To verify.')
       await verifyAll()
       const [a, b] = await Promise.all([

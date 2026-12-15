@@ -21,7 +21,7 @@ import {
   prorationWords,
   toAmount,
 } from '@vento/shared'
-import { and, asc, count, desc, eq, inArray, lt, ne, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, inArray, isNull, lt, ne, sql } from 'drizzle-orm'
 import { approvals } from '../db/schema/approvals.ts'
 import { employees } from '../db/schema/employees.ts'
 import { ledgerJournals } from '../db/schema/ledger.ts'
@@ -133,17 +133,55 @@ export async function listRuns(
     pageSize: input.pageSize,
     total: total?.n ?? 0,
     companies: companies.map((c) => ({ id: c.id, name: c.name })),
-    next: canPrepare && shown.length === 1 && shown[0] ? await nextFor(db, shown[0]) : null,
+    next: canPrepare ? await nextOf(db, access, shown) : null,
     can: { prepare: canPrepare },
   }
 }
 
 // The month after the company's latest run, never after this month.
-async function nextFor(db: Reader, company: Company): Promise<PayrollRunList['next']> {
+// The one company to prepare next: the hotel switch's, or under All hotels the only company with
+// salaried staff (several such companies: pick a hotel first).
+async function nextOf(
+  db: Reader,
+  access: Access,
+  shown: Company[],
+): Promise<PayrollRunList['next']> {
+  if (shown.length === 1 && shown[0]) return nextFor(db, access, shown[0])
+  if (shown.length === 0) return null
+  const staffed = await db
+    .select({ entityId: employees.entityId })
+    .from(employees)
+    .where(
+      and(
+        eq(employees.organizationId, access.organizationId),
+        inArray(
+          employees.entityId,
+          shown.map((c) => c.id),
+        ),
+        eq(employees.engagement, 'salaried'),
+        isNull(employees.archivedAt),
+      ),
+    )
+    .groupBy(employees.entityId)
+  const only = staffed.length === 1 ? shown.find((c) => c.id === staffed[0]?.entityId) : undefined
+  return only ? nextFor(db, access, only) : null
+}
+
+async function nextFor(
+  db: Reader,
+  access: Access,
+  company: Company,
+): Promise<PayrollRunList['next']> {
   const [latest] = await db
     .select({ month: payrollRuns.month })
     .from(payrollRuns)
-    .where(and(eq(payrollRuns.entityId, company.id), ne(payrollRuns.status, 'discarded')))
+    .where(
+      and(
+        eq(payrollRuns.organizationId, access.organizationId),
+        eq(payrollRuns.entityId, company.id),
+        ne(payrollRuns.status, 'discarded'),
+      ),
+    )
     .orderBy(desc(payrollRuns.month))
     .limit(1)
   const now = currentMonth()
