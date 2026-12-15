@@ -2386,5 +2386,29 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByRole('heading', { name: 'New transfer' }).waitFor()
       await expectAccessible(page)
     })
+    test('Employees, an employee, Add employee and Settings › Payroll have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(
+        `a11y-employees-${theme}-${testInfo.project.name}`,
+        'Demo-pass-42!',
+      )
+      await signIn(page, `adaeze@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/employees')
+      await page.getByRole('link', { name: /Peter Eko/ }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('link', { name: /Peter Eko/ }).click()
+      await page.getByRole('heading', { name: 'Peter Eko', level: 1 }).waitFor()
+      await expectAccessible(page)
+      await page.goto('/employees/new')
+      await page.getByRole('heading', { name: 'Add employee', level: 1 }).waitFor()
+      await expectAccessible(page)
+      await page.goto('/settings/payroll')
+      await page.getByRole('heading', { name: 'PAYE bands' }).waitFor()
+      await expectAccessible(page)
+    })
   })
 }

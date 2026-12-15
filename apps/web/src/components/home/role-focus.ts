@@ -239,12 +239,12 @@ const FOCUS: Record<MemberRole, RoleFocus> = {
     job: 'People',
     today: (hotel) => `People at ${hotel}`,
     figures: [
-      { label: 'Staff on duty', icon: UserCheck, from: '/hr' },
-      { label: 'Leave requests', icon: CalendarOff, from: '/hr' },
-      { label: 'Next payroll', icon: Wallet, from: '/hr' },
-      { label: 'Contracts ending', icon: FileText, from: '/hr' },
+      { label: 'Staff on duty', icon: UserCheck, from: '/employees' },
+      { label: 'Leave requests', icon: CalendarOff, from: '/employees' },
+      { label: 'Next payroll', icon: Wallet, from: '/employees' },
+      { label: 'Contracts ending', icon: FileText, from: '/employees' },
     ],
-    actions: [{ label: 'HR & payroll', icon: Users, to: '/hr' }],
+    actions: [{ label: 'Employees', icon: Users, to: '/employees' }],
   },
 }
 

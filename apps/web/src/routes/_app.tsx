@@ -73,7 +73,10 @@ function Shell() {
     // personal sign-in: assigning works with a PIN, setting credits doesn't.
     (organization.has('housekeeping') &&
       organization.can('housekeeping.assign') &&
-      !organization.data?.device)
+      !organization.data?.device) ||
+    // HR imports employees; finance keeps the pay rules (Stage 5 brick 12).
+    (organization.has('hr_payroll') &&
+      (organization.can('data.import') || organization.can('payroll.setup')))
   const groups = organization.role
     ? visibleGroups(organization.role, organization.has, organization.can)
     : []
