@@ -169,6 +169,9 @@ export async function billOverOrder(db: Reader, bill: BillRow): Promise<string |
 
 // Per receipt line: Dr GRNI its received value; the difference (billed − received) Dr the
 // category's cost account, or Cr when billed less. Lines the bill leaves at ₦0 still clear GRNI.
+// A receipt taken while finance was off has no journal, so nothing sits on GRNI for it: its bill
+// debits the category's stock account with the received value instead (putting the stock on the
+// books now), with the same difference line.
 export async function receiptPostingLines(
   tx: Tx,
   bill: BillRow,
@@ -193,7 +196,7 @@ export async function receiptPostingLines(
     const department = STOCK_CATEGORY_DEPARTMENTS[category]
     const amount = billed.find((b) => b.receiptLineId === r.id)?.amount ?? '0'
     lines.push({
-      accountId: grni,
+      accountId: receipt.journalId ? grni : accounts[category].stock.accountId,
       propertyId,
       department,
       debit: toAmount(r.value),
@@ -304,9 +307,12 @@ async function writeReceiptLines(
   access: Access,
   bill: { id: string; entityId: string },
   clean: Clean,
-  receiptNumber: string,
+  receipt: ReceiptRow,
 ) {
+  const receiptNumber = receipt.number
   const grni = await controlAccount(tx, bill.entityId, 'grni')
+  // No receipt journal (finance was off): the lines sit on stock, as receiptPostingLines posts them.
+  const accounts = receipt.journalId ? null : await stockAccounts(tx, bill.entityId)
   const rows = clean.receiptLines.flatMap((r) => {
     const amount = clean.amounts.get(r.id) ?? '0.00'
     if (!dec(amount).greaterThan(0)) return []
@@ -315,7 +321,7 @@ async function writeReceiptLines(
         organizationId: access.organizationId,
         entityId: bill.entityId,
         billId: bill.id,
-        accountId: grni,
+        accountId: accounts ? accounts[r.category as StockCategory].stock.accountId : grni,
         department: STOCK_CATEGORY_DEPARTMENTS[r.category as StockCategory],
         description: `${r.itemName} · ${receiptNumber}`,
         amount,
@@ -420,7 +426,7 @@ export async function createReceiptBill(db: Database, access: Access, raw: Creat
         })
         .returning()
       if (!made) throw billChanged()
-      await writeReceiptLines(tx, access, made, clean, receipt.number)
+      await writeReceiptLines(tx, access, made, clean, receipt)
       await recordAudit(tx, access, {
         action: 'bill.created',
         entityType: 'bill',
@@ -495,7 +501,7 @@ export async function updateReceiptBill(db: Database, access: Access, raw: Updat
       .where(and(eq(bills.id, draft.id), isNull(bills.voidedAt)))
       .returning()
     if (!saved) throw billChanged()
-    await writeReceiptLines(tx, access, saved, clean, receipt.number)
+    await writeReceiptLines(tx, access, saved, clean, receipt)
     await recordAudit(tx, access, {
       action: 'bill.updated',
       entityType: 'bill',

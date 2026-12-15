@@ -236,8 +236,8 @@ export const bills = pgTable(
     // no journal when the company's opening trial balance holds it.
     opening: boolean().notNull().default(false),
     importJobId: uuid(),
-    // Stage 5 brick 10: the goods received note it bills (purchase-orders.ts; no key there, as that
-    // schema already refers to suppliers here).
+    // Stage 5 brick 10: the goods received note it bills. Its key (organization_id, goods_receipt_id)
+    // is hand-written in migration 0082, not here: purchase-orders.ts already imports this file.
     goodsReceiptId: uuid(),
     idempotencyKey: uuid().notNull(),
     version: integer().notNull().default(1),
@@ -307,7 +307,8 @@ export const billLines = pgTable(
     description: text().notNull(),
     amount: amount().notNull(),
     currency: currency(),
-    // Stage 5 brick 10: the goods received note line it bills, on a bill against a receipt.
+    // Stage 5 brick 10: the goods received note line it bills, on a bill against a receipt. Its key
+    // (organization_id, goods_receipt_line_id) is hand-written in migration 0082, as bills'.
     goodsReceiptLineId: uuid(),
     ...timestamps,
   },

@@ -31337,6 +31337,21 @@
           ],
           "onDelete": "restrict",
           "onUpdate": "no action"
+        },
+        "goods_receipt_lines_store_item_fk": {
+          "name": "goods_receipt_lines_store_item_fk",
+          "tableFrom": "goods_receipt_lines",
+          "tableTo": "store_items",
+          "columnsFrom": [
+            "organization_id",
+            "store_item_id"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -31642,6 +31657,36 @@
             "journal_id"
           ],
           "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "goods_receipts_store_fk": {
+          "name": "goods_receipts_store_fk",
+          "tableFrom": "goods_receipts",
+          "tableTo": "stores",
+          "columnsFrom": [
+            "property_id",
+            "store_id"
+          ],
+          "columnsTo": [
+            "property_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "goods_receipts_supplier_fk": {
+          "name": "goods_receipts_supplier_fk",
+          "tableFrom": "goods_receipts",
+          "tableTo": "suppliers",
+          "columnsFrom": [
+            "organization_id",
+            "supplier_id"
+          ],
+          "columnsTo": [
+            "organization_id",
             "id"
           ],
           "onDelete": "restrict",

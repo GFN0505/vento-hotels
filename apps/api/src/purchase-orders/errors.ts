@@ -99,6 +99,13 @@ export const noOrderApprover = (hotel: string, total: string) =>
 
 export const receiveEmpty = () =>
   make('BAD_REQUEST', 'RECEIVE_EMPTY', 'Enter what arrived on at least one line.')
+// A quantity so small its issue units round to nothing (0.0001 cartons of 6): no stock moves.
+export const receiveTooSmall = (item: string) =>
+  make(
+    'BAD_REQUEST',
+    'RECEIVE_TOO_SMALL',
+    `The ${item.toLowerCase()} received is too small to count. Check the quantity.`,
+  )
 export const overReasonRequired = (item: string) =>
   make(
     'BAD_REQUEST',

@@ -82,15 +82,19 @@ export const purchaseOrders = pgTable(
     // Given on submit.
     number: text(),
     status: purchaseOrderStatusEnum().notNull().default('draft'),
-    // The calendar date it was raised (Lagos), and the date the supplier is expected.
+    // The calendar date it was raised (Lagos), and the date the supplier is expected: document dates
+    // printed on the order, not the business date (receipts and bills carry that).
     orderDate: calendarDate().notNull(),
     expectedDate: calendarDate(),
     note: text(),
     total: amount().notNull(),
     currency: currency(),
+    // Member ids carry no keys and names are snapshots (decision 0018: a member can leave the group
+    // while the orders they raised or approved stay). `members` has no (organization_id, id) key.
     raisedByMemberId: uuid().notNull(),
     raisedByName: text().notNull(),
-    // The request it waits for, or was approved by (approvals table; no key, as decision 0018).
+    // The request it waits for, or was approved by. No key, as bills.approval_id: `approvals` has no
+    // (organization_id, id) key to point a composite key at (decision 0018).
     approvalId: uuid(),
     approverMemberId: uuid(),
     approverName: text(),
@@ -215,6 +219,7 @@ export const goodsReceipts = pgTable(
     photoKey: text().notNull(),
     photoContentType: text().notNull(),
     overReason: text(),
+    // No key, as raised_by_member_id on the order (decision 0018).
     receivedByMemberId: uuid().notNull(),
     receivedByName: text().notNull(),
     deviceId: uuid(),
@@ -234,6 +239,16 @@ export const goodsReceipts = pgTable(
       name: 'goods_receipts_order_fk',
       columns: [t.organizationId, t.orderId],
       foreignColumns: [purchaseOrders.organizationId, purchaseOrders.id],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'goods_receipts_store_fk',
+      columns: [t.propertyId, t.storeId],
+      foreignColumns: [stores.propertyId, stores.id],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'goods_receipts_supplier_fk',
+      columns: [t.organizationId, t.supplierId],
+      foreignColumns: [suppliers.organizationId, suppliers.id],
     }).onDelete('restrict'),
     foreignKey({
       name: 'goods_receipts_entity_fk',
@@ -294,6 +309,11 @@ export const goodsReceiptLines = pgTable(
       name: 'goods_receipt_lines_order_line_fk',
       columns: [t.organizationId, t.orderLineId],
       foreignColumns: [purchaseOrderLines.organizationId, purchaseOrderLines.id],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'goods_receipt_lines_store_item_fk',
+      columns: [t.organizationId, t.storeItemId],
+      foreignColumns: [storeItems.organizationId, storeItems.id],
     }).onDelete('restrict'),
     check('goods_receipt_lines_quantity', sql`${t.quantity} > 0 and ${t.issueQuantity} > 0`),
     check('goods_receipt_lines_value', sql`${t.price} >= 0 and ${t.value} >= 0`),

@@ -1,7 +1,7 @@
 // Sending an order (spec: "Send"): an approved order is emailed as its A4 PDF to the supplier's
 // email, or printed and marked as sent; either moves it to `sent` and can be repeated (resend,
 // reprint) without changing it. The PDF opens behind a 5-minute signed link, like an invoice's.
-import { dec, quantityText, toAmount } from '@vento/shared'
+import { dec, type PurchaseOrderStatus, quantityText, toAmount } from '@vento/shared'
 import { and, eq } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
@@ -34,6 +34,10 @@ import { orderView } from './view.ts'
 
 const SENDABLE = ['approved', 'sent', 'partially_received'] as const
 const sendable = (status: string) => (SENDABLE as readonly string[]).includes(status)
+// Only an approved order is a purchase order a supplier may see: a numbered draft (declined,
+// withdrawn, expired) or a cancelled one never prints.
+const PRINTABLE = ['approved', 'sent', 'partially_received', 'received', 'closed'] as const
+const printable = (status: string) => (PRINTABLE as readonly string[]).includes(status)
 
 export type SendDeps = {
   db: Pick<Database, 'select' | 'execute' | 'transaction'>
@@ -63,7 +67,7 @@ export async function orderPdfData(
     .innerJoin(stores, eq(stores.id, purchaseOrders.storeId))
     .innerJoin(suppliers, eq(suppliers.id, purchaseOrders.supplierId))
     .where(and(eq(purchaseOrders.id, orderId), eq(purchaseOrders.organizationId, organizationId)))
-  if (!row?.order.number) return null
+  if (!row?.order.number || !printable(row.order.status)) return null
   const lines = await orderLines(db, orderId)
   const address = [row.addressLine1, row.area, row.state].filter(Boolean).join(', ')
   return {
@@ -89,7 +93,7 @@ export async function orderPdfData(
     total: toAmount(row.order.total),
     note: row.order.note,
     raisedBy: row.order.raisedByName,
-    approvedBy: row.order.approverName ?? row.order.raisedByName,
+    approvedBy: row.order.approvedAt ? row.order.approverName : null,
   }
 }
 
@@ -104,6 +108,40 @@ function emailText(data: PurchaseOrderData): string {
   ].join('\n')
 }
 
+async function emailOrder(
+  tx: Reader,
+  email: EmailProvider,
+  access: Access,
+  order: { id: string; status: PurchaseOrderStatus; supplierId: string },
+): Promise<string> {
+  const data = await orderPdfData(tx, access.organizationId, order.id)
+  if (!data) throw orderNotSendable(order.status)
+  const [supplier] = await tx
+    .select()
+    .from(suppliers)
+    .where(
+      and(eq(suppliers.id, order.supplierId), eq(suppliers.organizationId, access.organizationId)),
+    )
+  if (supplier?.archivedAt) throw supplierArchived(supplier.name)
+  if (!supplier?.email) throw supplierNoEmail(data.supplier.name)
+  try {
+    await email.send({
+      to: supplier.email,
+      subject: `Purchase order ${data.number} from ${data.hotel.name}`,
+      text: emailText(data),
+      fromName: data.hotel.name,
+      attachments: [{ filename: `${data.number}.pdf`, content: await renderPurchaseOrder(data) }],
+    })
+  } catch (error) {
+    logger.warn(
+      { organizationId: access.organizationId, orderId: order.id, err: error },
+      'Purchase order email not sent',
+    )
+    throw emailFailed()
+  }
+  return supplier.email
+}
+
 export async function sendOrder(
   deps: SendDeps,
   access: Access,
@@ -113,39 +151,16 @@ export async function sendOrder(
   const current = await findOrder(deps.db, access, input.orderId)
   if (!sendable(current.status)) throw orderNotSendable(current.status)
   let to: string | null = null
-  if (input.method === 'email') {
-    const data = await orderPdfData(deps.db, access.organizationId, current.id)
-    if (!data) throw orderNotSendable(current.status)
-    const [supplier] = await deps.db
-      .select()
-      .from(suppliers)
-      .where(eq(suppliers.id, current.supplierId))
-    if (supplier?.archivedAt) throw supplierArchived(supplier.name)
-    if (!supplier?.email) throw supplierNoEmail(data.supplier.name)
-    to = supplier.email
-    try {
-      await deps.email.send({
-        to,
-        subject: `Purchase order ${data.number} from ${data.hotel.name}`,
-        text: emailText(data),
-        fromName: data.hotel.name,
-        attachments: [{ filename: `${data.number}.pdf`, content: await renderPurchaseOrder(data) }],
-      })
-    } catch (error) {
-      logger.warn(
-        { organizationId: access.organizationId, orderId: current.id, err: error },
-        'Purchase order email not sent',
-      )
-      throw emailFailed()
-    }
-  }
   await deps.db.transaction(async (tx) => {
     const hotel = await loadOrderHotel(tx, access, current.propertyId, {
       hold: true,
       archivedToo: true,
     })
+    // The order stays locked while the email goes, so a cancel can't slip in between the check
+    // and the send; a failed email rolls the whole send back.
     const order = await lockOrder(tx, access.organizationId, input.orderId)
     if (!sendable(order.status)) throw orderNotSendable(order.status)
+    if (input.method === 'email') to = await emailOrder(tx, deps.email, access, order)
     const now = new Date()
     await tx
       .update(purchaseOrders)
@@ -176,7 +191,7 @@ export async function sendOrder(
   return orderView(deps.db, access, input.orderId)
 }
 
-// The order's A4 PDF behind a 5-minute signed link (any numbered order that isn't cancelled).
+// The order's A4 PDF behind a 5-minute signed link (approved onwards; the file route re-checks).
 export async function printLink(
   db: Reader,
   access: Access,
@@ -185,9 +200,7 @@ export async function printLink(
 ): Promise<{ url: string }> {
   requireRead(access)
   const order = await findOrder(db, access, orderId)
-  if (!order.number || order.status === 'cancelled' || order.status === 'pending_approval') {
-    throw orderNotSendable(order.status)
-  }
+  if (!order.number || !printable(order.status)) throw orderNotSendable(order.status)
   if (!secret) throw orderNotFound()
   return { url: purchaseOrderLinkFor(secret, { organizationId: access.organizationId, orderId }) }
 }

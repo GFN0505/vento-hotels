@@ -292,8 +292,9 @@ export const stockMovements = pgTable(
     currency: currency(),
     businessDate: calendarDate().notNull(),
     countId: uuid(),
-    // A receipt's goods received note (brick 10; purchase-orders.ts, no key there to keep the
-    // schema files free of a cycle: the receipt writes both in one transaction).
+    // A receipt's goods received note (brick 10). Its key (organization_id, goods_receipt_id) is
+    // hand-written in migration 0082, not here: purchase-orders.ts imports this file, and a cycle
+    // would load its stock category enum before it exists.
     goodsReceiptId: uuid(),
     // A reversal (an import undone): the movement it reverses.
     reversesId: uuid().references((): AnyPgColumn => stockMovements.id, { onDelete: 'restrict' }),

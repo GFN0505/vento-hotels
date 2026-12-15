@@ -4,7 +4,9 @@
 // received_over_order; average cost for Q₀ > 0, Q₀ = 0 and Q₀ < 0 with its revaluation; the receipt
 // journal; two receipts at once; close; a bill against a GRN posts Dr GRNI and the difference,
 // bill_over_order needs another approver, one bill per GRN, a billed received order closes itself;
-// GRNI is a control account; property scoping and another group.
+// a receipt without a journal bills to stock; GRNI is a control account; print and send refused
+// before approval or once cancelled; a receive replay and a key reused by another person; property
+// scoping and another group.
 import {
   type ApprovalView,
   type BillDetail,
@@ -403,6 +405,32 @@ describe.skipIf(!url)('purchase orders and receiving', { timeout: 240_000 }, () 
       expect(refused.data.data?.code).toBe('SUPPLIER_NO_EMAIL')
       await t.rpc(k.gm.cookie, 'purchaseOrders/cancel', { orderId: made.data.id, reason: 'Test' })
     })
+
+    it('never prints a numbered draft or emails a cancelled order', async () => {
+      const made = await raise(k.storekeeper, { 'Pepper (bag)': ['30', '9000'] })
+      await submit(k.storekeeper, made.data)
+      await t.rpc(k.gm.cookie, 'approvals/decline', {
+        id: await approvalOf(made.data.id),
+        comment: 'Too many bags',
+      })
+      const declined = (await get(k.storekeeper, made.data.id)).data
+      expect(declined).toMatchObject({ status: 'draft', number: expect.any(String) })
+      const print = await t.rpc<Coded>(k.storekeeper.cookie, 'purchaseOrders/printLink', {
+        orderId: made.data.id,
+      })
+      expect(print.data.data?.code).toBe('ORDER_NOT_SENDABLE')
+      await t.rpc(k.storekeeper.cookie, 'purchaseOrders/cancel', {
+        orderId: made.data.id,
+        reason: 'Not needed',
+      })
+      const before = t.email.sent.length
+      const mail = await t.rpc<Coded>(k.storekeeper.cookie, 'purchaseOrders/send', {
+        orderId: made.data.id,
+        method: 'email',
+      })
+      expect(mail.data.data?.code).toBe('ORDER_NOT_SENDABLE')
+      expect(t.email.sent.length).toBe(before)
+    })
   })
 
   describe('receiving', () => {
@@ -551,6 +579,40 @@ describe.skipIf(!url)('purchase orders and receiving', { timeout: 240_000 }, () 
       })
     })
 
+    it('a replay returns the same receipt; another person’s key is refused', async () => {
+      const order = await approvedOrder({ 'Pepper (bag)': ['2', '9000'] })
+      const key = newId()
+      const first = await receive(order, { 'Pepper (bag)': '1' }, { idempotencyKey: key })
+      const again = await receive(order, { 'Pepper (bag)': '1' }, { idempotencyKey: key })
+      expect(first.status).toBe(200)
+      expect(again.data.receipts).toHaveLength(1)
+      expect(again.data.receipts[0]?.id).toBe(first.data.receipts[0]?.id)
+      const theirs = await t.rpc<Coded>(k.gm.cookie, 'purchaseOrders/receive', {
+        orderId: order.id,
+        lines: [{ orderLineId: orderLine(order, 'Pepper (bag)').id, quantity: '1' }],
+        photo: PHOTO,
+        pin: PINS.tunde,
+        idempotencyKey: key,
+      })
+      expect(theirs.data.data?.code).toBe('IDEMPOTENCY_CONFLICT')
+    })
+
+    it('refuses a quantity whose issue units round to nothing', async () => {
+      await item('Saffron (tin)', 'food', 'tin', '0.1')
+      await add('Saffron (tin)')
+      const order = await approvedOrder({ 'Saffron (tin)': ['1', '90000'] })
+      const tiny = await receive(order, { 'Saffron (tin)': '0.001' })
+      expect(tiny.status).toBe(400)
+      expect(tiny.data.data?.code).toBe('RECEIVE_TOO_SMALL')
+      expect(tiny.data.message).toBe(
+        'The saffron (tin) received is too small to count. Check the quantity.',
+      )
+      await t.rpc(k.storekeeper.cookie, 'purchaseOrders/cancel', {
+        orderId: order.id,
+        reason: 'Test',
+      })
+    })
+
     it('closes a part-received order with a reason; it can’t be cancelled or received again', async () => {
       const order = await approvedOrder({ 'Croaker (whole)': ['4', '55000'] })
       const got = await receive(order, { 'Croaker (whole)': '1' })
@@ -669,6 +731,29 @@ describe.skipIf(!url)('purchase orders and receiving', { timeout: 240_000 }, () 
       expect(closed.receipts.every((r) => r.bill !== null)).toBe(true)
     })
 
+    it('a receipt taken while finance was off is billed to stock, not GRNI', async () => {
+      const order = await approvedOrder({ 'Croaker (whole)': ['1', '55000'] })
+      await switchFeature(t.db, k.orgId, { feature: 'finance', to: 'off', reason: 'GRNI test' })
+      const got = await receive(order, { 'Croaker (whole)': '1' })
+      await switchFeature(t.db, k.orgId, { feature: 'finance', to: 'on', reason: 'GRNI test' })
+      expect(got.status).toBe(200)
+      expect(got.data.receipts[0]?.journalNumber).toBeNull()
+      const receipt = (await receiptsAt()).find((r) => r.id === got.data.receipts[0]?.id)
+      if (!receipt) throw new Error('receipt not listed')
+      const bill = await billFor(receipt, 'BFF-NOGL-1', ['54000'])
+      expect(bill.data.lines[0]?.accountLabel).toMatch(/^1310 /)
+      const approved = await t.rpc<BillDetail>(k.finance.cookie, 'bills/approve', {
+        billId: bill.data.id,
+        version: bill.data.version,
+      })
+      expect(approved.data.status).toBe('approved')
+      expect(await journalLines(approved.data.journalNumber)).toEqual([
+        ['1310', '55000.00', '0.00', 'food'],
+        ['5110', '0.00', '1000.00', 'food'],
+        ['2010', '0.00', '54000.00', null],
+      ])
+    })
+
     it('keeps goods received not invoiced out of manual journals', async () => {
       const made = await draft(t, k.finance, k.hospitality.id, DAY, 'Clear GRNI', [
         { account: '2030', debit: '1000' },
@@ -683,6 +768,10 @@ describe.skipIf(!url)('purchase orders and receiving', { timeout: 240_000 }, () 
       const ikeja = await person(t, k.orgId, 'Ngozi Eze', 'storekeeper')
       await limitTo(t, k.owner, ikeja, [k.ikeja.id])
       expect((await get(ikeja, po.id)).status).toBe(404)
+      const photo = await t.rpc<Coded>(ikeja.cookie, 'purchaseOrders/receiptPhoto', {
+        receiptId: po.receipts[0]?.id,
+      })
+      expect(photo.status).toBe(404)
       const list = await t.rpc<PurchaseOrderList & Coded>(ikeja.cookie, 'purchaseOrders/list', {
         propertyId: k.vi.id,
       })

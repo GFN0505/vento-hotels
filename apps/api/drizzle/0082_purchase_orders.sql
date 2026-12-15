@@ -152,8 +152,11 @@ ALTER TABLE "goods_receipt_lines" ADD CONSTRAINT "goods_receipt_lines_order_line
 ALTER TABLE "goods_receipts" ADD CONSTRAINT "goods_receipts_organization_id_organizations_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organizations"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "goods_receipts" ADD CONSTRAINT "goods_receipts_property_fk" FOREIGN KEY ("organization_id","property_id") REFERENCES "public"."properties"("organization_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "goods_receipts" ADD CONSTRAINT "goods_receipts_order_fk" FOREIGN KEY ("organization_id","order_id") REFERENCES "public"."purchase_orders"("organization_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "goods_receipts" ADD CONSTRAINT "goods_receipts_store_fk" FOREIGN KEY ("property_id","store_id") REFERENCES "public"."stores"("property_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "goods_receipts" ADD CONSTRAINT "goods_receipts_supplier_fk" FOREIGN KEY ("organization_id","supplier_id") REFERENCES "public"."suppliers"("organization_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "goods_receipts" ADD CONSTRAINT "goods_receipts_entity_fk" FOREIGN KEY ("organization_id","entity_id") REFERENCES "public"."entities"("organization_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "goods_receipts" ADD CONSTRAINT "goods_receipts_journal_fk" FOREIGN KEY ("journal_id") REFERENCES "public"."ledger_journals"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "goods_receipt_lines" ADD CONSTRAINT "goods_receipt_lines_store_item_fk" FOREIGN KEY ("organization_id","store_item_id") REFERENCES "public"."store_items"("organization_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "procurement_counters" ADD CONSTRAINT "procurement_counters_organization_id_organizations_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organizations"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "procurement_counters" ADD CONSTRAINT "procurement_counters_property_fk" FOREIGN KEY ("organization_id","property_id") REFERENCES "public"."properties"("organization_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "purchase_order_lines" ADD CONSTRAINT "purchase_order_lines_organization_id_organizations_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organizations"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
@@ -186,4 +189,9 @@ ALTER TABLE "stock_movements" ADD CONSTRAINT "stock_movements_receipt" CHECK (("
 CREATE TRIGGER goods_receipts_append_only BEFORE UPDATE OR DELETE ON "goods_receipts"
   FOR EACH ROW EXECUTE FUNCTION vento_forbid_update_delete();--> statement-breakpoint
 CREATE TRIGGER goods_receipt_lines_append_only BEFORE UPDATE OR DELETE ON "goods_receipt_lines"
-  FOR EACH ROW EXECUTE FUNCTION vento_forbid_update_delete();
+  FOR EACH ROW EXECUTE FUNCTION vento_forbid_update_delete();;--> statement-breakpoint
+-- Hand-written, not in the schema files (which would import each other): the receipt a bill, a bill
+-- line and a receipt movement point at, within the organization.
+ALTER TABLE "bills" ADD CONSTRAINT "bills_goods_receipt_fk" FOREIGN KEY ("organization_id","goods_receipt_id") REFERENCES "public"."goods_receipts"("organization_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "bill_lines" ADD CONSTRAINT "bill_lines_goods_receipt_line_fk" FOREIGN KEY ("organization_id","goods_receipt_line_id") REFERENCES "public"."goods_receipt_lines"("organization_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "stock_movements" ADD CONSTRAINT "stock_movements_goods_receipt_fk" FOREIGN KEY ("organization_id","goods_receipt_id") REFERENCES "public"."goods_receipts"("organization_id","id") ON DELETE restrict ON UPDATE no action;

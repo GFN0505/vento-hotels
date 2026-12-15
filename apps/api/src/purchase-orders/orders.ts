@@ -275,6 +275,7 @@ export async function updateOrder(
   await db.transaction(async (tx) => {
     const hotel = await loadOrderHotel(tx, access, current.propertyId, { hold: true })
     const draft = await lockDraft(tx, access, input.orderId, input.version)
+    const was = await orderLines(tx, draft.id)
     await tx.delete(purchaseOrderLines).where(eq(purchaseOrderLines.orderId, draft.id))
     await tx
       .update(purchaseOrders)
@@ -295,7 +296,21 @@ export async function updateOrder(
       entityId: draft.id,
       propertyId: hotel.id,
       businessDate: hotel.businessDate,
-      before: { total: dec(draft.total).toFixed(2), supplierId: draft.supplierId },
+      // The whole draft as it was, so the trail shows what each change replaced.
+      before: {
+        storeId: draft.storeId,
+        supplierId: draft.supplierId,
+        expectedDate: draft.expectedDate,
+        note: draft.note,
+        total: dec(draft.total).toFixed(2),
+        lines: was.map((l) => ({
+          item: l.itemName,
+          quantity: l.quantity,
+          unit: l.purchaseUnit,
+          price: l.price,
+          value: l.value,
+        })),
+      },
       after: audited(clean, total),
     })
   })

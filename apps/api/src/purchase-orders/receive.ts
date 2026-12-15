@@ -48,6 +48,7 @@ import {
   photoRequired,
   receiptNotFound,
   receiveEmpty,
+  receiveTooSmall,
 } from './errors.ts'
 import { postReceiptJournal } from './ledger.ts'
 import { orderView } from './view.ts'
@@ -107,6 +108,16 @@ export async function receiveGoods(deps: ReceiveDeps, access: Access, raw: Recei
   if (!RECEIVABLE_STATUSES.includes(current.status)) throw orderNotReceivable(current.status)
   const typed = input.lines.filter((l) => dec(l.quantity).greaterThan(0))
   if (typed.length === 0) throw receiveEmpty()
+  // Before the PIN and photo: a line whose issue quantity rounds to 0.000 moves no stock and has no
+  // average cost (the lines are fixed once the order is approved, so the check holds in the write).
+  const fixed = await orderLines(db, current.id)
+  for (const t of typed) {
+    const line = fixed.find((l) => l.id === t.orderLineId)
+    if (!line) throw itemNotInStore()
+    if (!dec(issueQuantity(t.quantity, line.perPurchase)).greaterThan(0)) {
+      throw receiveTooSmall(line.itemName)
+    }
+  }
   if (!input.photo) throw photoRequired()
   const photo = checkPhoto(Buffer.from(input.photo.data, 'base64'))
   if (!deps.privateStorage) throw storageOff()
@@ -151,6 +162,7 @@ export async function receiveGoods(deps: ReceiveDeps, access: Access, raw: Recei
         if (!item || item.removedAt || item.archivedAt) throw itemNotInStore(a.line.itemName)
         const value = lineValue(a.quantity, a.line.price)
         const issued = issueQuantity(a.quantity, a.line.perPurchase)
+        if (!dec(issued).greaterThan(0)) throw receiveTooSmall(a.line.itemName)
         const onHand = dec(item.onHand).toFixed(3)
         const average = dec(item.averageCost).toFixed(4)
         const after = averageAfter({ onHand, average, quantity: issued, value })

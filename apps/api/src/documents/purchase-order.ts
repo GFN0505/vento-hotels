@@ -24,7 +24,8 @@ export type PurchaseOrderData = {
   total: string
   note: string | null
   raisedBy: string
-  approvedBy: string
+  // Null unless the order was approved (never the raiser in its place).
+  approvedBy: string | null
 }
 
 type Block = { label: string; lines: string[] }
@@ -76,7 +77,9 @@ export function purchaseOrderLayout(data: PurchaseOrderData): PurchaseOrderLayou
     total: { label: 'Total', value: naira(data.total) },
     note: data.note ? { label: 'Note', lines: [data.note] } : null,
     terms: `Please quote ${data.number} on your delivery note and invoice. We pay for what is received at these prices.`,
-    footer: `Raised by ${data.raisedBy} · Approved by ${data.approvedBy}`,
+    footer: data.approvedBy
+      ? `Raised by ${data.raisedBy} · Approved by ${data.approvedBy}`
+      : `Raised by ${data.raisedBy}`,
   }
 }
 
