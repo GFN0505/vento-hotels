@@ -55,6 +55,13 @@ export async function loadTaxCompany(
 }
 
 // The companies whose every hotel is within the member's access, by name.
+// Where a company's tax events happen for the audit log and the owner's report: its first hotel and
+// its latest business date (as Bank's money-out events).
+export const auditPlace = (company: Company) => ({
+  propertyId: company.hotels[0]?.id ?? null,
+  businessDate: company.latestDate,
+})
+
 export async function readableCompanies(
   db: Pick<Database, 'select'>,
   access: Access,

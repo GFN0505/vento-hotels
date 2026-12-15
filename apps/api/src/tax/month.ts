@@ -9,8 +9,10 @@ import {
   dec,
   fileAfterWords,
   ledgerDiffersWords,
+  manyAccountsWords,
   monthLastDay,
   NRS,
+  noHotelWords,
   nothingPostedIn,
   parseReturnKey,
   returnKey,
@@ -213,12 +215,16 @@ export async function cardOf(
       notes.push(ledgerDiffersWords(toAmount(netGap.isZero() ? outputGap : netGap)))
     }
   }
+  if (!dec(live.noHotel).isZero()) notes.push(noHotelWords(live.noHotel))
   if (filedFigures && !filedFigures.preGoLive && !dec(filedFigures.net).equals(f.net)) {
     notes.push(changedSinceWords(toAmount(dec(f.net).minus(filedFigures.net))))
   }
   const blockers: string[] = []
+  const whtToVerify: { ruleId: string; words: string }[] = []
   if (!stored) {
     if (live.notMapped) blockers.push(live.notMapped)
+    if (live.manyAccounts)
+      blockers.push(manyAccountsWords(returnLabel(kind, scope), live.manyAccounts))
     if (company.latestDate <= monthLastDay(month)) {
       blockers.push(fileAfterWords(month))
     }
@@ -241,7 +247,8 @@ export async function cardOf(
         )
       } else {
         const rules = [...new Set(live.rows.flatMap((r) => (r.ruleId ? [r.ruleId] : [])))]
-        blockers.push(...(await unverifiedWhtRules(db, rules)))
+        whtToVerify.push(...(await unverifiedWhtRules(db, rules)))
+        blockers.push(...whtToVerify.map((r) => r.words))
       }
     }
   }
@@ -283,6 +290,7 @@ export async function cardOf(
     left,
     payments,
     blockers,
+    whtToVerify,
     preGoLiveCap:
       preGoLive && live.accountId && !stored
         ? await preGoLiveCap(db, company.id, live.accountId)

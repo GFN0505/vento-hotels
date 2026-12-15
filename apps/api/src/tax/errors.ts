@@ -1,7 +1,16 @@
 // Tax return errors in the spec's words ("Empty, error and edge cases"), each with a `data.code`
 // from TAX_ERROR_CODES so the web app can react.
 import { ORPCError } from '@orpc/server'
-import { fileAfterWords, formatMoney, moreThanLeftWords, type TaxErrorCode } from '@vento/shared'
+import {
+  fileAfterWords,
+  formatMoney,
+  formatRateDate,
+  manyAccountsWords,
+  monthFirstDay,
+  monthLabel,
+  moreThanLeftWords,
+  type TaxErrorCode,
+} from '@vento/shared'
 
 type Status = 'BAD_REQUEST' | 'FORBIDDEN' | 'CONFLICT' | 'NOT_FOUND' | 'PRECONDITION_FAILED'
 const make = (status: Status, code: TaxErrorCode, message: string, data = {}) =>
@@ -59,6 +68,15 @@ export const nothingToPay = () =>
   make('CONFLICT', 'TAX_NOTHING_TO_PAY', 'This return has nothing to pay.')
 export const moreThanLeft = (left: string) =>
   make('BAD_REQUEST', 'TAX_MORE_THAN_LEFT', moreThanLeftWords(left), { field: 'amount', left })
+export const paidBeforeMonth = (month: string) =>
+  make(
+    'BAD_REQUEST',
+    'TAX_PAID_BEFORE_MONTH',
+    `A payment for ${monthLabel(month)} can't be dated before ${formatRateDate(monthFirstDay(month), true)}.`,
+    { field: 'paidOn' },
+  )
+export const manyAccounts = (label: string, accounts: string) =>
+  make('PRECONDITION_FAILED', 'TAX_MANY_ACCOUNTS', manyAccountsWords(label, accounts))
 export const NO_BANK_WORDS = 'Add a bank account in Settings › Companies first.'
 export const noBank = () =>
   make('CONFLICT', 'TAX_NO_BANK', NO_BANK_WORDS, { field: 'bankAccountId' })

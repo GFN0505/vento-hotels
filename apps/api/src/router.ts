@@ -1760,6 +1760,9 @@ export const router = base.router({
     verifyDue: inOrganization.tax.verifyDue.handler(({ context, input }) =>
       taxRules.verifyDueRule(context.db, context.access, input),
     ),
+    verifyWht: inOrganization.tax.verifyWht.handler(({ context, input }) =>
+      taxRules.verifyWhtRule(context.db, context.access, input),
+    ),
     receipt: inOrganization.tax.receipt.handler(({ context, input }) => {
       context.resHeaders?.set('cache-control', 'no-store')
       return taxPay.receiptLink(

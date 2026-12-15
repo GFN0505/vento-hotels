@@ -6,10 +6,13 @@
 // Cr the bank's ledger account. Idempotent by key. Reversing needs a reason, the payment not matched
 // to a bank line and its month open: a reversing journal dated the date paid; the return goes back
 // to filed.
+
+import { createHash } from 'node:crypto'
 import {
   dec,
   formatMoney,
   ID_DOCUMENT_MAX_BYTES,
+  monthFirstDay,
   newId,
   type RecordTaxPaymentInput,
   type ReverseTaxPaymentInput,
@@ -30,12 +33,13 @@ import type { StorageProvider } from '../providers/storage.ts'
 import { inspectImage } from '../storage/image.ts'
 import { isPdf, stripJpegMetadata } from '../storage/jpeg-strip.ts'
 import type { Access } from '../tenancy/access.ts'
-import { loadTaxCompany, requireTaxRead, requireTaxRemit, type Tx } from './context.ts'
+import { auditPlace, loadTaxCompany, requireTaxRead, requireTaxRemit, type Tx } from './context.ts'
 import {
   moreThanLeft,
   noBank,
   notFiled,
   nothingToPay,
+  paidBeforeMonth,
   paymentMatched,
   paymentNotFound,
   paymentReversed,
@@ -108,26 +112,40 @@ export async function recordPayment(deps: Deps, access: Access, raw: RecordTaxPa
   await checkPin(deps.db, access, company, input.pin)
   const file = input.receipt ? checkReceiptFile(Buffer.from(input.receipt.data, 'base64')) : null
   if (file && !deps.privateStorage) throw storageOff()
-  // Ids only in the key; stored before the transaction, deleted if it fails.
-  const receiptKey = file
-    ? `tax-receipts/${access.organizationId}/${company.id}/${input.idempotencyKey}.${EXTENSIONS[file.type]}`
-    : null
-  if (file && receiptKey) await deps.privateStorage?.put(receiptKey, file.bytes, file.type)
+  // The file's fingerprint is part of the request: the same key with another file is a conflict.
+  const fileHash = file ? createHash('sha256').update(file.bytes).digest('hex') : null
   const { pin: _pin, receipt: _receipt, ...hashed } = input
+  const hash = hashOf({ ...hashed, fileHash })
+  // A replay (or a conflicting reuse) of a recorded payment's key uploads nothing: the money
+  // transaction answers it from what was stored.
+  const [already] = await deps.db
+    .select({ id: taxRemittances.id })
+    .from(taxRemittances)
+    .where(
+      and(
+        eq(taxRemittances.organizationId, access.organizationId),
+        eq(taxRemittances.idempotencyKey, input.idempotencyKey),
+      ),
+    )
+  // A fresh object key per attempt (ids only), stored on the row inside the transaction, so no
+  // attempt can overwrite another's file; removed again if this attempt's row isn't the one kept.
+  const receiptKey =
+    file && !already
+      ? `tax-receipts/${access.organizationId}/${company.id}/${newId()}.${EXTENSIONS[file.type]}`
+      : null
+  if (file && receiptKey) await deps.privateStorage?.put(receiptKey, file.bytes, file.type)
+  let result: { journalNumber: string }
   try {
-    return await inMoneyTransaction(
+    result = await inMoneyTransaction(
       deps.db,
       access,
-      {
-        key: input.idempotencyKey,
-        kind: 'tax_payment',
-        hash: hashOf({ ...hashed, file: receiptKey !== null }),
-      },
+      { key: input.idempotencyKey, kind: 'tax_payment', hash },
       async (tx) => {
         await holdLedger(tx, company.id)
         const row = await lockReturn(tx, access.organizationId, peek.id)
         if (!row || row.unfiledAt) throw notFiled()
         if (dec(row.toPay).isZero()) throw nothingToPay()
+        if (input.paidOn < monthFirstDay(row.month)) throw paidBeforeMonth(row.month)
         const left = toAmount(dec(row.toPay).minus(await paidOn(tx, row.id)))
         const amount = toAmount(input.amount)
         if (dec(amount).greaterThan(left)) throw moreThanLeft(left)
@@ -180,6 +198,7 @@ export async function recordPayment(deps: Deps, access: Access, raw: RecordTaxPa
           action: 'tax_remittance.recorded',
           entityType: 'tax_return',
           entityId: row.id,
+          ...auditPlace(company),
           after: {
             remittanceId: made?.id ?? null,
             companyName: company.name,
@@ -198,20 +217,25 @@ export async function recordPayment(deps: Deps, access: Access, raw: RecordTaxPa
       },
     )
   } catch (error) {
-    if (receiptKey && deps.privateStorage) {
-      const [kept] = await deps.db
-        .select({ id: taxRemittances.id })
-        .from(taxRemittances)
-        .where(
-          and(
-            eq(taxRemittances.organizationId, access.organizationId),
-            eq(taxRemittances.idempotencyKey, input.idempotencyKey),
-          ),
-        )
-      if (!kept) await deps.privateStorage.delete(receiptKey).catch(() => undefined)
-    }
+    if (receiptKey) await deps.privateStorage?.delete(receiptKey).catch(() => undefined)
     throw error
   }
+  // Two attempts racing on one key: the one whose row was kept owns its file; drop the other.
+  if (receiptKey) {
+    const [kept] = await deps.db
+      .select({ receiptKey: taxRemittances.receiptKey })
+      .from(taxRemittances)
+      .where(
+        and(
+          eq(taxRemittances.organizationId, access.organizationId),
+          eq(taxRemittances.idempotencyKey, input.idempotencyKey),
+        ),
+      )
+    if (kept?.receiptKey !== receiptKey) {
+      await deps.privateStorage?.delete(receiptKey).catch(() => undefined)
+    }
+  }
+  return result
 }
 
 export async function reversePayment(db: Database, access: Access, raw: ReverseTaxPaymentInput) {
@@ -268,6 +292,7 @@ export async function reversePayment(db: Database, access: Access, raw: ReverseT
         action: 'tax_remittance.reversed',
         entityType: 'tax_return',
         entityId: row.returnId,
+        ...auditPlace(company),
         reason,
         before: { remittanceId: row.id, amount: row.amount, paidOn: row.paidOn },
         after: {

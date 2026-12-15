@@ -16,6 +16,7 @@ import {
   taxMonthViewSchema,
   unfileReturnSchema,
   verifyDueRuleSchema,
+  verifyWhtRuleSchema,
 } from '../tax-returns.ts'
 
 export const TAX_ERROR_CODES = [
@@ -29,6 +30,9 @@ export const TAX_ERROR_CODES = [
   'TAX_AMOUNT_ABOVE_CAP',
   'TAX_NOTHING_TO_PAY',
   'TAX_MORE_THAN_LEFT',
+  'TAX_PAID_BEFORE_MONTH',
+  'TAX_MANY_ACCOUNTS',
+  'SOURCE_REQUIRED',
   'TAX_NO_BANK',
   'JOURNAL_DATE_LATE',
   'TAX_PAYMENT_MATCHED',
@@ -63,6 +67,7 @@ export const taxReturnsContract = {
     pay: oc.input(recordTaxPaymentSchema).output(z.object({ journalNumber: z.string() })),
     reverse: oc.input(reverseTaxPaymentSchema).output(ok),
     verifyDue: oc.input(verifyDueRuleSchema).output(ok),
+    verifyWht: oc.input(verifyWhtRuleSchema).output(ok),
     // A short link to a payment's receipt file (private bucket).
     receipt: oc
       .input(z.object({ paymentId: idSchema }))

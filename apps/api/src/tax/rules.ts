@@ -16,13 +16,16 @@ import {
   type TaxReturnKind,
   taxDueWords,
   type VerifyDueRuleInput,
+  type VerifyWhtRuleInput,
   verifyDueRuleSchema,
+  verifyWhtRuleSchema,
   WHT_CATEGORY_LABELS,
   type WhtCategory,
 } from '@vento/shared'
 import { and, eq, sql } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
+import { whtRules } from '../db/schema/payables.ts'
 import { taxDueRules, taxDueRuleTemplates } from '../db/schema/tax-returns.ts'
 import { type Access, can, requireFeature } from '../tenancy/access.ts'
 import type { Reader } from './context.ts'
@@ -77,6 +80,15 @@ export async function dueFor(
   }
 }
 
+// Vento's own words aren't a legal source: "Vento default …" or anything ending "to verify".
+const PLACEHOLDER_SOURCE = /^(vento default.*|.*\bto verify\.?)$/i
+
+const sourceRequired = () =>
+  new ORPCError('BAD_REQUEST', {
+    message: 'Name the act, law or notice and its section, not the Vento default.',
+    data: { code: 'SOURCE_REQUIRED', field: 'source' },
+  })
+
 // Verify a due-day rule the way tax rates are verified: who, today's date and the legal source. A
 // template is copied into the group's rules, verified.
 export async function verifyDueRule(
@@ -92,12 +104,7 @@ export async function verifyDueRule(
     })
   }
   const input = verifyDueRuleSchema.parse(raw)
-  if (/^vento default|to verify\.?$/i.test(input.source.trim())) {
-    throw new ORPCError('BAD_REQUEST', {
-      message: 'Name the act, law or notice and its section, not the Vento default.',
-      data: { code: 'SOURCE_REQUIRED', field: 'source' },
-    })
-  }
+  if (PLACEHOLDER_SOURCE.test(input.source.trim())) throw sourceRequired()
   const today = calendarDateIn('Africa/Lagos')
   return db.transaction(async (tx) => {
     const [own] = await tx
@@ -175,6 +182,57 @@ export async function verifyDueRule(
   })
 }
 
+// Verify one of the group's WHT rules (Stage 5 brick 8 review): who, today's date and the legal
+// source, as due days. Reached from a WHT card's "Verify the WHT rule…" line. The rate itself is
+// unchanged; a wrong rate is changed by a new dated rule, not here.
+export async function verifyWhtRule(
+  db: Database,
+  access: Access,
+  raw: VerifyWhtRuleInput,
+): Promise<{ ok: boolean }> {
+  requireFeature(access, 'finance')
+  if (access.deviceId) throw personalSignIn()
+  if (!can(access, 'finance.setup')) {
+    throw new ORPCError('FORBIDDEN', {
+      message: 'Only finance or the owner can verify WHT rules. Ask your finance team.',
+    })
+  }
+  const input = verifyWhtRuleSchema.parse(raw)
+  const source = input.source.trim()
+  if (PLACEHOLDER_SOURCE.test(source)) throw sourceRequired()
+  const today = calendarDateIn('Africa/Lagos')
+  return db.transaction(async (tx) => {
+    const [rule] = await tx
+      .select()
+      .from(whtRules)
+      .where(and(eq(whtRules.id, input.ruleId), eq(whtRules.organizationId, access.organizationId)))
+      .for('update')
+    if (!rule) throw ruleNotFound()
+    if (rule.verifiedOn) return { ok: true }
+    await tx
+      .update(whtRules)
+      .set({ verifiedOn: today, verifiedByName: access.userName, verifiedSource: source })
+      .where(eq(whtRules.id, rule.id))
+    await recordAudit(tx, access, {
+      action: 'wht_rule.verified',
+      entityType: 'wht_rule',
+      entityId: rule.id,
+      before: { source: rule.source, verifiedByName: null },
+      after: {
+        category: rule.category,
+        payeeType: rule.payeeType,
+        ratePercent: rule.ratePercent,
+        rateWithoutTin: rule.rateWithoutTin,
+        authority: rule.authority,
+        effectiveFrom: rule.effectiveFrom,
+        source,
+        verifiedOn: today,
+      },
+    })
+    return { ok: true }
+  })
+}
+
 // "VAT 7.5%": a rate version's words.
 const rateWords = (name: string, rate: string) => `${name} ${dec(rate).toString()}%`
 
@@ -222,16 +280,21 @@ export async function unverifiedRates(
 export async function unverifiedWhtRules(
   db: Reader,
   ruleIds: readonly string[],
-): Promise<string[]> {
+): Promise<{ ruleId: string; words: string }[]> {
   if (ruleIds.length === 0) return []
-  const rows = await db.execute<{ category: WhtCategory; payee_type: PayeeType; rate: string }>(sql`
-    select category, payee_type, rate_percent::text as rate from wht_rules
+  const rows = await db.execute<{
+    id: string
+    category: WhtCategory
+    payee_type: PayeeType
+    rate: string
+  }>(sql`
+    select id, category, payee_type, rate_percent::text as rate from wht_rules
     where verified_on is null and id in (${sql.join(
       ruleIds.map((id) => sql`${id}::uuid`),
       sql`, `,
     )}) order by category, payee_type`)
-  return rows.rows.map(
-    (r) =>
-      `Verify the WHT rule for ${WHT_CATEGORY_LABELS[r.category].toLowerCase()} (${PAYEE_TYPE_LABELS[r.payee_type].toLowerCase()}, ${dec(r.rate).toString()}%) first.`,
-  )
+  return rows.rows.map((r) => ({
+    ruleId: r.id,
+    words: `Verify the WHT rule for ${WHT_CATEGORY_LABELS[r.category].toLowerCase()} (${PAYEE_TYPE_LABELS[r.payee_type].toLowerCase()}, ${dec(r.rate).toString()}%) first.`,
+  }))
 }

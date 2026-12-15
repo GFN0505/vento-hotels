@@ -27,6 +27,7 @@ export type TaxDialog =
   | { kind: 'reverse'; card: TaxReturnCard; paymentId: string }
   | { kind: 'lines'; card: TaxReturnCard; side: 'output' | 'input' }
   | { kind: 'verify'; card: TaxReturnCard }
+  | { kind: 'verifyWht'; card: TaxReturnCard; ruleId: string; words: string }
 
 type Props = {
   company: string | undefined
@@ -184,7 +185,8 @@ function Suffered({ view }: { view: TaxMonthView }) {
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border px-5 py-3">
         <h2 className="font-semibold">WHT suffered</h2>
         <span className="text-sm text-text-2">
-          Deducted by customers · <span className="num">{naira(s.awaited)}</span> still awaited
+          Deducted by customers · <span className="num">{naira(s.awaited)}</span> awaiting credit
+          notes, all months
         </span>
       </div>
       {s.items.length === 0 ? (

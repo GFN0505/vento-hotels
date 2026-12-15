@@ -108,6 +108,14 @@ export const vatCreditWords = (credit: string) =>
 export const ledgerDiffersWords = (difference: string) =>
   `The ledger differs from the tax lines by ${naira(toAmount(dec(difference).abs()))} · check manual journals and Suspense`
 
+// A tax mapped to several accounts: a payment clears one, so filing waits.
+export const manyAccountsWords = (label: string, accounts: string) =>
+  `${label} is mapped to more than one account (${accounts}). Map it to one account in Accounting › Account mapping first.`
+
+// Consumption tax lines with no hotel belong to no state's return.
+export const noHotelWords = (amount: string) =>
+  `${naira(toAmount(dec(amount).abs()))} on the tax account has no hotel, so it is in no state's return · check manual journals`
+
 export const changedSinceWords = (difference: string) =>
   `Changed since filed by ${naira(toAmount(dec(difference).abs()))} · include it in next month or amend with your accountant`
 
@@ -238,6 +246,8 @@ export const taxReturnCardSchema = z.object({
   payments: z.array(taxPaymentSchema),
   // What stops Mark filed, in the spec's words; empty when it can be filed.
   blockers: z.array(z.string()),
+  // WHT rules the month's payments used that nobody has verified: Verify opens from the card.
+  whtToVerify: z.array(z.object({ ruleId: idSchema, words: z.string() })),
   // A month before go-live: what can be filed at most (the payable account's opening balance less
   // earlier pre-go-live returns).
   preGoLiveCap: z.string().nullable(),
@@ -369,3 +379,10 @@ export const verifyDueRuleSchema = z.object({
   source: z.string().trim().min(3, 'Name the act, law or notice, and the section').max(300),
 })
 export type VerifyDueRuleInput = z.input<typeof verifyDueRuleSchema>
+
+// Verify a WHT rule (category × payee type) the way due days are verified.
+export const verifyWhtRuleSchema = z.object({
+  ruleId: idSchema,
+  source: z.string().trim().min(3, 'Name the act, regulation or notice, and the section').max(300),
+})
+export type VerifyWhtRuleInput = z.input<typeof verifyWhtRuleSchema>

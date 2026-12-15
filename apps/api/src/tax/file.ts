@@ -24,12 +24,13 @@ import { hashOf, inMoneyTransaction, type MoneyDb } from '../folios/context.ts'
 import { idempotencyConflict } from '../folios/errors.ts'
 import { holdLedger } from '../ledger/context.ts'
 import type { Access } from '../tenancy/access.ts'
-import { loadTaxCompany, requireTaxRemit } from './context.ts'
+import { auditPlace, loadTaxCompany, requireTaxRemit } from './context.ts'
 import {
   aboveCap,
   alreadyFiled,
   amountRequired,
   hasPayments,
+  manyAccounts,
   monthNotOver,
   notMapped,
   returnNotFound,
@@ -73,6 +74,7 @@ export async function fileReturn(db: MoneyDb, access: Access, raw: FileReturnInp
       if (card.live$.notMapped || !card.live$.accountId) {
         throw notMapped(card.live$.notMapped ?? 'Map the tax to an account first.')
       }
+      if (card.live$.manyAccounts) throw manyAccounts(card.label, card.live$.manyAccounts)
       if (company.latestDate <= monthLastDay(input.month)) throw monthNotOver(input.month)
       const toVerify = card.blockers[0]
       if (toVerify) throw ruleToVerify(toVerify)
@@ -116,6 +118,7 @@ export async function fileReturn(db: MoneyDb, access: Access, raw: FileReturnInp
         action: 'tax_return.filed',
         entityType: 'tax_return',
         entityId: row?.id ?? null,
+        ...auditPlace(company),
         after: {
           companyName: company.name,
           return: card.label,
@@ -180,6 +183,7 @@ export async function unfileReturn(db: MoneyDb, access: Access, raw: UnfileRetur
         action: 'tax_return.unfiled',
         entityType: 'tax_return',
         entityId: row.id,
+        ...auditPlace(company),
         reason,
         before: { figures: row.figures, filedByName: row.filedByName, filedOn: row.filedOn },
         after: { companyName: company.name, kind: row.kind, scope: row.scope, month: row.month },

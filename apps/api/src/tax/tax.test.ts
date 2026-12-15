@@ -18,6 +18,7 @@ import { asc, eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { auditFor } from '../approvals/testing.ts'
 import { ledgerAccounts, ledgerJournalLines, ledgerJournals } from '../db/schema/ledger.ts'
+import { taxRemittances } from '../db/schema/tax-returns.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import { switchFeature } from '../features/switches.ts'
 import { PINS, post } from '../ledger/testing.ts'
@@ -35,6 +36,10 @@ import { createTestApp } from '../test/harness.ts'
 
 const url = process.env.TEST_DATABASE_URL
 const OCT = '2026-10'
+// A 1×1 PNG and a minimal PDF, as receipts.
+const PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+const PDF = Buffer.from('%PDF-1.4\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n').toString('base64')
 const csv = (rows: string[][]) =>
   Buffer.from(['Account number,Debit,Credit', ...rows.map((r) => r.join(','))].join('\n')).toString(
     'base64',
@@ -260,6 +265,10 @@ describe.skipIf(!url)('tax returns', { timeout: 240_000 }, () => {
       toPay: '50000.00',
     })
     expect((await card(OCT, 'consumption_tax:OG')).live).toMatchObject({ output: '30000.00' })
+    // The ₦10,000.00 posted to 2330 with no hotel is in no state's return, and says so.
+    expect((await card(OCT, 'consumption_tax:LA')).notes).toContain(
+      "₦10,000.00 on the tax account has no hotel, so it is in no state's return · check manual journals",
+    )
   })
 
   it('splits WHT deducted by authority: NRS for a company, the hotel’s state IRS for a person', async () => {
@@ -443,17 +452,22 @@ describe.skipIf(!url)('tax returns', { timeout: 240_000 }, () => {
     expect(await auditFor(t, k.orgId, 'tax_return.unfiled', returnId)).toHaveLength(1)
   })
 
-  it('refuses a payment dated in a locked month', async () => {
-    const lock = await rpc(k.finance, 'ledger/lockMonth', {
-      entityId: k.hospitality.id,
-      month: '2026-09',
-    })
-    expect(lock.status).toBe(200)
+  it('refuses a payment dated in a locked month, or before the return’s month', async () => {
+    for (const m of ['2026-09', OCT]) {
+      const lock = await rpc(k.finance, 'ledger/lockMonth', {
+        entityId: k.hospitality.id,
+        month: m,
+      })
+      expect(lock.status).toBe(200)
+    }
     expect((await file(OCT, 'consumption_tax:LA')).status).toBe(200)
     const returnId = (await card(OCT, 'consumption_tax:LA')).filed?.returnId ?? ''
-    expect((await pay(returnId, '1', { paidOn: '2026-09-30' })).data.data?.code).toBe(
+    expect((await pay(returnId, '1', { paidOn: '2026-10-31' })).data.data?.code).toBe(
       'MONTH_LOCKED',
     )
+    const early = await pay(returnId, '1', { paidOn: '2026-09-30' })
+    expect(early.data.data?.code).toBe('TAX_PAID_BEFORE_MONTH')
+    expect(early.data.message).toBe("A payment for October 2026 can't be dated before 1 Oct 2026.")
   })
 
   it('keeps a company to members with every hotel, and other groups out', async () => {
@@ -493,5 +507,115 @@ describe.skipIf(!url)('tax returns', { timeout: 240_000 }, () => {
       t.db.execute(sql`delete from tax_remittances where return_id = ${returnId}::uuid`),
     ).rejects.toThrow()
     await expect(t.db.execute(sql`delete from tax_due_rule_templates`)).rejects.toThrow()
+  })
+
+  it('stores a receipt once: a replay or a reused key never overwrites the file', async () => {
+    const returnId = (await card(OCT, 'consumption_tax:LA')).filed?.returnId ?? ''
+    const key = newId()
+    const receipt = { contentType: 'image/png', data: PNG }
+    const first = await pay(returnId, '1000', { idempotencyKey: key, receipt })
+    expect(first.status).toBe(200)
+    const receipts = () => [...t.privateStorage.files.keys()].filter((f) => f.startsWith('tax-'))
+    const [stored] = await t.db
+      .select()
+      .from(taxRemittances)
+      .where(eq(taxRemittances.idempotencyKey, key))
+    const before = receipts()
+    const original = Buffer.from(t.privateStorage.files.get(stored?.receiptKey ?? '') ?? [])
+    expect(stored?.receiptContentType).toBe('image/png')
+    expect(original.subarray(1, 4).toString()).toBe('PNG')
+    const again = await pay(returnId, '1000', { idempotencyKey: key, receipt })
+    expect(again.data.journalNumber).toBe(first.data.journalNumber)
+    const other = await pay(returnId, '1000', {
+      idempotencyKey: key,
+      receipt: { contentType: 'application/pdf', data: PDF },
+    })
+    expect(other.data.data?.code).toBe('IDEMPOTENCY_CONFLICT')
+    expect(receipts()).toEqual(before)
+    expect(Buffer.from(t.privateStorage.files.get(stored?.receiptKey ?? '') ?? [])).toEqual(
+      original,
+    )
+  })
+
+  it('audits filing and payments with the company’s hotel and latest business date', async () => {
+    const lagos = await card(OCT, 'consumption_tax:LA')
+    const hotels = [k.vi.id, k.ikeja.id]
+    for (const action of ['tax_return.filed', 'tax_remittance.recorded']) {
+      const events = await auditFor(t, k.orgId, action, lagos.filed?.returnId)
+      expect(events.length).toBeGreaterThan(0)
+      for (const event of events) {
+        expect(hotels).toContain(event.propertyId)
+        expect(event.businessDate).toBe('2026-11-25')
+      }
+    }
+  })
+
+  it('refuses filing a tax mapped to more than one account', async () => {
+    const levy = await rpc<TaxSetup>(k.finance, 'taxes/create', {
+      propertyId: k.ikeja.id,
+      kind: 'state_tax',
+      name: 'Ogun hotel levy',
+      ratePercent: '1',
+      categories: ['accommodation'],
+      startsOn: '2026-11-26',
+      source: 'Ogun State law, to verify',
+      reason: 'Second Ogun tax',
+    })
+    expect(levy.status).toBe(200)
+    await map('tax', levy.data.taxes.find((x) => x.name === 'Ogun hotel levy')?.id ?? '', '2020')
+    const words =
+      'Consumption tax · Ogun is mapped to more than one account (2020 Accrued expenses, 2330 Consumption tax payable). Map it to one account in Accounting › Account mapping first.'
+    expect((await card(OCT, 'consumption_tax:OG')).blockers).toContain(words)
+    const refused = await file(OCT, 'consumption_tax:OG')
+    expect(refused.data).toMatchObject({ message: words, data: { code: 'TAX_MANY_ACCOUNTS' } })
+  })
+
+  it('verifies a WHT rule from the card with a real source, then files WHT', async () => {
+    const nrs = await card(OCT, 'wht:NRS')
+    const rule = nrs.whtToVerify[0]
+    expect(rule?.words).toMatch(/^Verify the WHT rule for supply of goods/)
+    const verify = (who: { cookie: string }, source: string) =>
+      rpc(who, 'tax/verifyWht', { ruleId: rule?.ruleId, source })
+    expect((await verify(k.gm, 'WHT Regulations 2024, reg. 3')).status).toBe(403)
+    for (const placeholder of ['Vento default', 'WHT Regulations 2024 · To verify']) {
+      expect((await verify(k.finance, placeholder)).data.data?.code).toBe('SOURCE_REQUIRED')
+    }
+    expect((await verify(k.finance, 'Withholding Regulations 2024, First Schedule')).status).toBe(
+      200,
+    )
+    expect(await auditFor(t, k.orgId, 'wht_rule.verified', rule?.ruleId)).toHaveLength(1)
+    const after = await card(OCT, 'wht:NRS')
+    expect(after.whtToVerify).toEqual([])
+    expect(after.blockers).toEqual([])
+    expect((await file(OCT, 'wht:NRS')).status).toBe(200)
+  })
+
+  it('refuses filing and payments in a PIN session at a shared device', async () => {
+    const registered = await t.call('/rpc/devices/register', {
+      cookie: k.owner.cookie,
+      body: { json: { name: 'FD-VI-09', kind: 'front_desk', propertyId: k.vi.id } },
+    })
+    const deviceCookie =
+      registered.headers
+        .getSetCookie()
+        .find((c) => c.startsWith('vento_device='))
+        ?.split(';')[0] ?? ''
+    const signIn = await t.call('/api/auth/device/pin-sign-in', {
+      cookie: deviceCookie,
+      body: { memberId: k.finance.memberId, pin: PINS.kunle },
+    })
+    const session = signIn.headers
+      .getSetCookie()
+      .map((c) => c.split(';')[0])
+      .join('; ')
+    const atDesk = { cookie: `${session}; ${deviceCookie}` }
+    const filed = await rpc(atDesk, 'tax/file', {
+      idempotencyKey: newId(),
+      entityId: k.hospitality.id,
+      month: OCT,
+      key: 'consumption_tax:OG',
+      pin: PINS.kunle,
+    })
+    expect(filed.data.data?.code).toBe('PIN_SESSION_NOT_ALLOWED')
   })
 })

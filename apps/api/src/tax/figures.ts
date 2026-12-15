@@ -260,6 +260,11 @@ export type Live = {
   accountLabel: string | null
   // "Map VAT to an account in Accounting › Account mapping first."
   notMapped: string | null
+  // The tax maps to more than one account: a payment can clear only one, so filing waits. The
+  // accounts' labels, or null.
+  manyAccounts: string | null
+  // Consumption tax: lines on the state's accounts with no hotel, in no state's return.
+  noHotel: string
   rows: LedgerRow[]
   inputRows: LedgerRow[]
 }
@@ -284,6 +289,13 @@ export async function liveFigures(
   preGoLive: boolean,
 ): Promise<Live> {
   const label = (id: string | null) => (id ? (accounts.labels.get(id) ?? null) : null)
+  const many = (ids: readonly string[]) =>
+    ids.length > 1
+      ? ids
+          .map((id) => label(id) ?? id)
+          .sort()
+          .join(', ')
+      : null
   if (kind === 'vat') {
     const accountId = accounts.vat[0] ?? null
     const notMapped = !accountId
@@ -297,6 +309,8 @@ export async function liveFigures(
         accountId,
         accountLabel: label(accountId),
         notMapped: accountId ? null : notMapped,
+        manyAccounts: many(accounts.vat),
+        noHotel: '0.00',
         rows: [],
         inputRows: [],
       }
@@ -332,6 +346,8 @@ export async function liveFigures(
       accountId,
       accountLabel: label(accountId),
       notMapped,
+      manyAccounts: many(accounts.vat),
+      noHotel: '0.00',
       rows,
       inputRows,
     }
@@ -349,12 +365,17 @@ export async function liveFigures(
         accountId: accountId ?? null,
         accountLabel: label(accountId ?? null),
         notMapped,
+        manyAccounts: many(mapped),
+        noHotel: '0.00',
         rows: [],
         inputRows: [],
       }
     }
     const hotels = hotelsByState(company).get(scope) ?? []
-    const rows = await ledgerRows(db, company.id, mapped, month, 'liability', hotels)
+    const all = await ledgerRows(db, company.id, mapped, month, 'liability')
+    const inState = new Set(hotels)
+    const rows = all.filter((r) => r.propertyId !== null && inState.has(r.propertyId))
+    const noHotel = sum(all.filter((r) => r.propertyId === null))
     const output = sum(rows)
     const check = await taxLineSum(
       db,
@@ -376,6 +397,8 @@ export async function liveFigures(
       accountId: accountId ?? null,
       accountLabel: label(accountId ?? null),
       notMapped,
+      manyAccounts: many(mapped),
+      noHotel,
       rows,
       inputRows: [],
     }
@@ -390,6 +413,8 @@ export async function liveFigures(
       accountId,
       accountLabel: label(accountId),
       notMapped,
+      manyAccounts: null,
+      noHotel: '0.00',
       rows: [],
       inputRows: [],
     }
@@ -403,6 +428,8 @@ export async function liveFigures(
     accountId,
     accountLabel: label(accountId),
     notMapped,
+    manyAccounts: null,
+    noHotel: '0.00',
     rows,
     inputRows: [],
   }

@@ -146,6 +146,18 @@ export function ReturnCard({ card, online, canVerify, canRemit, onOpen }: Props)
             {card.blockers[0]}
           </p>
         ) : null}
+        {!card.filed && canVerify && card.whtToVerify[0] ? (
+          <Button
+            className="max-lg:h-11"
+            disabled={!online}
+            onClick={() => {
+              const rule = card.whtToVerify[0]
+              if (rule) onOpen({ kind: 'verifyWht', card, ruleId: rule.ruleId, words: rule.words })
+            }}
+          >
+            Verify WHT rule
+          </Button>
+        ) : null}
       </div>
     </Card>
   )

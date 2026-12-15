@@ -34,6 +34,8 @@ export function TaxDialogs({ view, dialog, onClose }: Props) {
       return <LinesDialog view={view} card={dialog.card} side={dialog.side} onClose={onClose} />
     case 'verify':
       return <VerifyDialog card={dialog.card} onClose={onClose} />
+    case 'verifyWht':
+      return <VerifyWhtDialog ruleId={dialog.ruleId} words={dialog.words} onClose={onClose} />
   }
 }
 
@@ -653,6 +655,77 @@ function VerifyDialog({ card, onClose }: { card: TaxReturnCard; onClose: () => v
           value={source}
           error={problem}
           hint="For example: Nigeria Tax Administration Act 2025, section …"
+          onChange={(event) => {
+            setSource(event.target.value)
+            setProblem(undefined)
+          }}
+        />
+      </form>
+    </Dialog>
+  )
+}
+
+// Verify a WHT rule the month's payments used (its rate is unchanged; a wrong rate is a new rule).
+function VerifyWhtDialog({
+  ruleId,
+  words,
+  onClose,
+}: {
+  ruleId: string
+  words: string
+  onClose: () => void
+}) {
+  const online = useOnline()
+  const refresh = useRefresh()
+  const formId = useId()
+  const verify = useMutation(orpc.tax.verifyWht.mutationOptions())
+  const [source, setSource] = useState('')
+  const [problem, setProblem] = useState<string>()
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    if (source.trim().length < 3) {
+      return setProblem('Name the act, regulation or notice, and the section.')
+    }
+    try {
+      await verify.mutateAsync({ ruleId, source: source.trim() })
+      toast.success('WHT rule verified')
+      refresh()
+      onClose()
+    } catch (error) {
+      setProblem(problemMessage(error))
+    }
+  }
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="Verify the WHT rule"
+      description={`${words.replace(/^Verify the WHT rule/, 'WHT rule').replace(/ first\.$/, '')}. Check the rate against the law before you verify.`}
+      footer={
+        <>
+          <Button onClick={onClose} disabled={verify.isPending}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            form={formId}
+            variant="primary"
+            disabled={!online}
+            loading={verify.isPending}
+          >
+            Verify
+          </Button>
+        </>
+      }
+    >
+      <form id={formId} onSubmit={submit} noValidate>
+        <Field
+          label="Source"
+          autoComplete="off"
+          maxLength={300}
+          value={source}
+          error={problem}
+          hint="For example: Deduction of Tax at Source (Withholding) Regulations 2024, …"
           onChange={(event) => {
             setSource(event.target.value)
             setProblem(undefined)
