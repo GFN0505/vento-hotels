@@ -17,12 +17,15 @@ export function periodLine(period: Period): string {
   return `${monthName(period.month)} so far, to ${dayMonth(period.to)}`
 }
 
-// "Compared with 1–13 Nov", or "Compared with October".
-export function comparedLine(period: Period): string {
+// "1–13 Nov", or "October".
+function previousName(period: Period): string {
   const { previous } = period
-  if (period.wholeMonth) return `Compared with ${monthName(previous.month)}`
-  return `Compared with ${Number(previous.from.slice(8))}–${dayMonth(previous.to)}`
+  if (period.wholeMonth) return monthName(previous.month)
+  return `${Number(previous.from.slice(8))}–${dayMonth(previous.to)}`
 }
+
+// "Compared with 1–13 Nov", or "Compared with October".
+export const comparedLine = (period: Period): string => `Compared with ${previousName(period)}`
 
 // "₦12,480,350" on a tile: whole naira, rounded half-up once; a true minus for a loss.
 export function wholeNaira(amount: string): string {
@@ -34,10 +37,22 @@ export function wholeNaira(amount: string): string {
 // The full amount, for the tile's accessible name: "₦12,480,350.25".
 export const fullNaira = (amount: string) => formatMoney({ amount, currency: 'NGN' })
 
-export type Change = { direction: 'up' | 'down' | 'same'; words: string }
+export type Change = { direction: 'up' | 'down' | 'same' | 'none'; words: string }
 
 // "₦1.2M more than this time last month", "₦300k less than October", "Same as this time last month".
-export function changeLine(current: string, previous: string, period: Period): Change {
+// With nothing in the books for the comparison (the month before go-live), no comparison at all:
+// "₦9.9M more" against an empty month would read as growth.
+export function changeLine(
+  current: string,
+  previous: string,
+  period: Period,
+  previousPosted = true,
+): Change {
+  if (!previousPosted)
+    return {
+      direction: 'none',
+      words: `Nothing in the books for ${previousName(period)} to compare`,
+    }
   const than = period.wholeMonth ? monthName(period.previous.month) : 'this time last month'
   const diff = dec(current).minus(previous)
   if (diff.isZero()) return { direction: 'same', words: `Same as ${than}` }
@@ -47,7 +62,7 @@ export function changeLine(current: string, previous: string, period: Period): C
     : { direction: 'down', words: `${amount} less than ${than}` }
 }
 
-// How much of the money in went out, for the bar under the results: null with nothing in.
+// How much of sales went on costs, for the bar under the results: null with no sales.
 export function outShare(moneyIn: string, moneyOut: string): number | null {
   const income = dec(moneyIn)
   if (!income.greaterThan(0)) return null
@@ -87,7 +102,7 @@ export type ReportLink = {
   search: { hotel?: string; date: string; all?: 'true' }
 }
 
-// Money in, out and Profit open the P&L for the month: this hotel's, or with All hotels the one
+// Sales, Costs and Profit open the P&L for the month: this hotel's, or with All hotels the one
 // company's total when every one of its hotels is in view. Several companies: the viewer asks for a
 // hotel. Links to one hotel's data carry ?hotel= (UX standard, section 8).
 export function profitLink(data: FinanceOverview): ReportLink {
@@ -102,25 +117,69 @@ export function profitLink(data: FinanceOverview): ReportLink {
   return { report: 'profit_and_loss', search: { date } }
 }
 
-// Cash in the bank opens the trial balance of the first company shown with a balance.
+// Cash in the bank opens the trial balance of the first company shown with a balance, for the month
+// the balance runs to (not the results' month, which is last month before the month's first close).
 export function bankLink(data: FinanceOverview): ReportLink | null {
-  const company = data.cash?.bank?.companies.find((c) => c.balance !== null)
+  const company = data.cash?.bank?.companies.find((c) => c.balance !== null && c.asOf !== null)
   const hotel =
     company &&
     (data.hotels.find((h) => h.id === data.propertyId) ??
       data.hotels.find((h) => h.entityId === company.entityId))
-  if (!hotel) return null
-  return { report: 'trial_balance', search: { hotel: hotel.id, date: `${data.period.month}-01` } }
+  if (!hotel || !company?.asOf) return null
+  return {
+    report: 'trial_balance',
+    search: { hotel: hotel.id, date: `${company.asOf.slice(0, 7)}-01` },
+  }
+}
+
+type Bank = NonNullable<NonNullable<FinanceOverview['cash']>['bank']>
+
+// Under the bank balance: how far brick 7's reconciliation has matched it with the statements.
+// "Matched with the statement to 30 Nov" (the earliest among the companies shown), or not yet.
+export function matchedLine(bank: Bank): string | null {
+  const shown = bank.companies.filter((c) => c.balance !== null)
+  if (shown.length === 0) return null
+  const dates = shown.map((c) => c.reconciledTo)
+  if (dates.every((d) => d === null)) return 'Not matched with the statement yet'
+  if (dates.some((d) => d === null)) return 'Some accounts not matched with the statement yet'
+  const earliest = (dates as string[]).sort()[0] as string
+  return `Matched with the statement to ${dayMonth(earliest)}`
+}
+
+type Pnl = NonNullable<FinanceOverview['profitAndLoss']>
+
+// "₦7,442 of sales not counted yet: in Suspense".
+export const suspenseLine = (suspense: NonNullable<Pnl['suspense']>) =>
+  `${wholeNaira(suspense.amount)} of sales not counted yet: in Suspense`
+
+// What the figures leave out, so the profit isn't read as final: costs the books don't have for
+// the period yet, and opening balances the P&L report counts but the tiles don't.
+export function profitNotes(pnl: Pnl): string[] {
+  const lines: string[] = []
+  if (pnl.missing.wages)
+    lines.push('No wages in the books for this period yet, so profit is before wages.')
+  if (pnl.missing.costOfSales)
+    lines.push(
+      'No cost of food and drink in the books for this period yet, so profit is before it.',
+    )
+  if (pnl.openingLeftOut)
+    lines.push("Opening balances from go-live aren't counted here; the P&L includes them.")
+  return lines
 }
 
 // The line under Cash in the bank: whose accounts, or why there's nothing to show.
-export function bankLine(bank: NonNullable<NonNullable<FinanceOverview['cash']>['bank']>): string {
+// Each company's balance runs to its own business date: "to 8 Dec" when they share one, else each
+// "to its business date".
+export function bankLine(bank: Bank): string {
   const shown = bank.companies.filter((c) => c.balance !== null)
   if (shown.length === 0) return 'Not available for your hotels'
   const hidden = bank.companies.length - shown.length
+  const dates = [...new Set(shown.map((c) => c.asOf))]
+  const [date] = dates
+  const upTo = dates.length === 1 && date ? `, to ${dayMonth(date)}` : ', each to its business date'
   const names =
     shown.length === 1
-      ? `${shown[0]?.name}'s bank accounts`
-      : `${shown.length} companies' bank accounts`
+      ? `${shown[0]?.name}'s bank accounts${upTo}`
+      : `${shown.length} companies' bank accounts${upTo}`
   return hidden > 0 ? `${names} · ${hidden} not available for your hotels` : names
 }

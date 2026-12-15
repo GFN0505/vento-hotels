@@ -43,7 +43,7 @@ for (const phone of [false, true]) {
         page.getByText(/(so far, to \d+ \w{3}| in full) · Compared with [\w–\s]+$/),
       ).toBeVisible()
       await expect(
-        page.getByText(/^Money in$|^Nothing in the books for this month yet$/).first(),
+        page.getByText(/^Sales$|^Nothing in the books for this month yet$/).first(),
       ).toBeVisible()
       await expect(page.getByRole('link', { name: /^Cash in the bank/ })).toBeVisible()
       await expect(page.getByRole('link', { name: /^Petty cash ₦/ })).toBeVisible()

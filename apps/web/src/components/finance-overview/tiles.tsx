@@ -6,7 +6,16 @@ import { dec } from '@vento/shared'
 import { HandCoins, Landmark, ReceiptText, Wallet } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { StatTile } from '@/components/ui/stat-tile'
-import { bankLine, bankLink, fullNaira, owedLine, oweLine, pettyLine, wholeNaira } from './model'
+import {
+  bankLine,
+  bankLink,
+  fullNaira,
+  matchedLine,
+  owedLine,
+  oweLine,
+  pettyLine,
+  wholeNaira,
+} from './model'
 
 export type Shown = { bank: boolean; petty: boolean; owed: boolean; owe: boolean }
 
@@ -30,12 +39,25 @@ function Band({ title, children }: { title: string; children: ReactNode }) {
 
 type Props = { data: FinanceOverview | undefined; shown: Shown; allHotels: boolean }
 
-export function CashBand({ data, shown, allHotels }: Props) {
+// Cash in the bank opens Finance › Bank (balances and reconciliation) for those who reconcile, else
+// the trial balance; under it, how far the statements are matched.
+export function CashBand({
+  data,
+  shown,
+  allHotels,
+  canReconcile,
+}: Props & { canReconcile: boolean }) {
   if (!shown.bank && !shown.petty) return null
   const bank = data?.cash?.bank
   const petty = data?.cash?.pettyCash
   const bankShown = bank?.companies.some((c) => c.balance !== null) ?? false
-  const link = data ? bankLink(data) : null
+  const report = data ? bankLink(data) : null
+  const link = canReconcile
+    ? { to: '/finance/bank' }
+    : report
+      ? { to: `/reports/${report.report}`, search: report.search, via: '/finance' as const }
+      : null
+  const matched = bank ? matchedLine(bank) : null
   return (
     <Band title="Cash">
       {shown.bank ? (
@@ -51,10 +73,12 @@ export function CashBand({ data, shown, allHotels }: Props) {
             )
           }
           context={bank ? bankLine(bank) : undefined}
-          {...(link && bankShown
-            ? { to: `/reports/${link.report}`, search: link.search, via: '/finance' as const }
-            : {})}
-        />
+          {...(link && bankShown ? link : {})}
+        >
+          {matched && bankShown ? (
+            <span className="text-[13px] text-text-2 sm:text-sm">{matched}</span>
+          ) : null}
+        </StatTile>
       ) : null}
       {shown.petty ? (
         <StatTile

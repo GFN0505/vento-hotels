@@ -1,6 +1,6 @@
 // Finance › Overview (spec: docs/specs/stage-5-finance-home.md): the money at a glance for the
 // selected hotel or All hotels, for owners and GMs who aren't accountants. This month so far against
-// the same days last month (Money in, Money out, Profit), then Cash and what's Owed, each opening
+// the same days last month (Sales, Costs, Profit), then Cash and what's Owed, each opening
 // the page behind it. Read only and online only: offline, the last loaded figures stay on screen.
 import { useQuery } from '@tanstack/react-query'
 import { Navigate } from '@tanstack/react-router'
@@ -86,11 +86,17 @@ function Overview() {
                 period={data?.period}
                 link={data && me.can('pnl.view') ? profitLink(data) : null}
                 accounting={me.can('ledger.view')}
+                canMap={me.can('ledger.setup')}
               />
             </section>
           ) : null}
           <div className="grid gap-6 lg:grid-cols-2">
-            <CashBand data={data} shown={shown} allHotels={scope?.kind === 'all'} />
+            <CashBand
+              data={data}
+              shown={shown}
+              allHotels={scope?.kind === 'all'}
+              canReconcile={me.can('bank.reconcile')}
+            />
             <OwedBand data={data} shown={shown} />
           </div>
         </div>

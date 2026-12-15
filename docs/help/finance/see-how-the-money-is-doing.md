@@ -1,6 +1,6 @@
 # See how the money is doing
 
-**Finance** opens on the overview: how much came in and went out this month, the cash you hold, who owes the hotel and whom the hotel owes. It's written for owners and general managers, with no accounting words. Every figure opens the page behind it.
+**Finance** opens on the overview: what the hotel sold and what it cost this month, the cash you hold, who owes the hotel and whom the hotel owes. It's written for owners and general managers, with no accounting words. Every figure opens the page behind it.
 
 ## Read the overview
 1. Pick a hotel in the top bar, or **All hotels** to add up every hotel you can see.
@@ -10,13 +10,21 @@
 With **All hotels**, the days run to the most recent night audit among your hotels. A hotel whose night audit is behind counts only the days it has closed, so for a day or two it may add less than the others.
 
 **This month**
-- **Money in**: revenue from rooms, food, drinks and everything else, without VAT, consumption tax or service charge (those belong to the government and the staff).
-- **Money out**: what the hotel spent: costs, wages, supplies, repairs.
-- **Profit**: money in less money out. When more went out than came in, it reads **Loss**, with the amount in red.
-- Under each: the change against the same days last month, in words ("₦1.2M more than this time last month"). The bar under them shows how much of the money in went out.
+- **Sales**: what the hotel earned from rooms, food, drinks and everything else, without VAT, consumption tax or service charge (those belong to the government and the staff).
+- **Costs**: what the hotel used up: supplies, repairs, diesel, bank charges, and wages once they're in the books.
+- **Profit**: sales less costs. When costs are more than sales, it reads **Loss**, with the amount in red.
+- Sales and costs count what was earned and incurred, **paid or not**. They aren't the cash that came in or went out: a company on account that hasn't paid yet is still in Sales, and a bill not yet paid is still in Costs. For cash, look at **Cash in the bank**.
+- Under each: the change against the same days last month, in words ("₦1.2M more than this time last month"). If the books hold nothing for those days (the month before you started on Vento), it says "Nothing in the books for 1–7 Nov to compare" instead. The bar under them shows how much of sales went on costs.
+- Opening balances brought in when you started on Vento aren't counted as this month's sales or costs. When the month has some, the overview says "Opening balances from go-live aren't counted here; the P&L includes them.", because the P&L the figures open does count them.
+
+**What isn't in the profit yet**
+Under the figures, the overview says when the books are missing something, so the profit isn't read as final:
+- "₦7,442 of sales not counted yet: in Suspense": sales of a charge code that has no account yet. Finance can tap **Map charge codes** to give it one; what's already in Suspense is moved with a journal.
+- "No wages in the books for this period yet": Vento doesn't run payroll yet, so wages are there only when finance posts them as a journal.
+- "No cost of food and drink in the books for this period yet": food and drink were sold, but no cost of food or drink is posted against them (stock used isn't in the books yet).
 
 **Cash**
-- **Cash in the bank**: the bank balances in the books of the hotel's company, up to the last closed day. A company has its own bank accounts, so one hotel shows its company's balance ("Kora Hospitality Ltd's bank accounts"). If you can't see every hotel of that company, it reads "Not available for your hotels".
+- **Cash in the bank**: the bank balances in the books of the hotel's company, every entry up to today's business date of that company (a supplier payment, bank charge or tax payment counts on its own date, without waiting for night audit): "Kora Hospitality Ltd's bank accounts, to 8 Dec". With several companies on different dates it says "each to its business date". Under it: "Matched with the statement to 30 Nov" once finance has signed off that month in **Finance › Bank** for every account in the balance (a closed account that still shows money in the books counts too), or "Not matched with the statement yet". A company has its own bank accounts, so one hotel shows its company's balance ("Kora Hospitality Ltd's bank accounts"). If you can't see every hotel of that company, it reads "Not available for your hotels".
 - **Petty cash**: what's in the hotel's cash tin now.
 
 **Owed**
@@ -25,9 +33,11 @@ With **All hotels**, the days run to the most recent night audit among your hote
 
 Figures show in whole naira. A screen reader reads the exact amount, kobo included.
 
+**Why one hotel's figures can add up to more than All hotels.** A company's opening balances owed by a corporate account have no hotel, so **Owed to us** shows them at each of the company's hotels, as **Corporate accounts** does, and once in All hotels. **Owed to us** and **We owe** are what's open now, including payments received today; the books catch up at tonight's night audit.
+
 ## Open the page behind a figure
-- **Money in**, **Money out** or **Profit** → the **P&L** for the month: the hotel's, or with All hotels the company's total when you can see all its hotels. The P&L covers the whole month, so an entry finance dated after the last night audit shows there before it shows on the overview.
-- **Cash in the bank** → the **Trial balance**.
+- **Sales**, **Costs** or **Profit** → the **P&L** for the month: the hotel's, or with All hotels the company's total when you can see all its hotels. The P&L covers the whole month, so an entry finance dated after the last night audit shows there before it shows on the overview.
+- **Cash in the bank** → **Finance › Bank** if you reconcile bank accounts, otherwise the **Trial balance** for the month the balance runs to.
 - **Petty cash** → **Finance › Petty cash**.
 - **Owed to us** → **Corporate accounts**, showing those that owe.
 - **We owe** → **Finance › Bills**, on the overdue bills.

@@ -20,7 +20,7 @@ Finance opens straight into the Ledger: journals, a chart of accounts, months. T
 - Nothing an accountant can do today is lost or more than one extra click away.
 
 ## User flow
-1. Adaeze opens **Finance** (Kora Victoria Island selected). The overview shows this month so far against last month to the same day: **Money in** (revenue), **Money out** (expenses), **Profit**; then **Cash** (in the bank, in petty cash), **Owed to us** (companies and guests on account, with overdue), **We owe** (supplier bills, with due this week and overdue). 1 click.
+1. Adaeze opens **Finance** (Kora Victoria Island selected). The overview shows this month so far against last month to the same day: **Sales** (revenue), **Costs** (expenses), **Profit**; then **Cash** (in the bank, in petty cash), **Owed to us** (companies and guests on account, with overdue), **We owe** (supplier bills, with due this week and overdue). 1 click.
 2. She taps **Owed to us** → Corporate accounts. Taps **We owe** → Bills (Overdue or Due this week filter). Taps **Profit** → the Profit and loss report for this hotel and month. 1 click each.
 3. She switches to **All hotels**: the same figures add up across the hotels she may see.
 4. Kunle (finance) opens Finance, picks **Accounting ▾ → Journals**: the Ledger page as today.
@@ -30,14 +30,18 @@ Finance opens straight into the Ledger: journals, a chart of accounts, months. T
 ### Main path
 - Given a person with `ledger.view` or `pnl.view`, when they open `/finance`, then they see the overview for the selected hotel, or for every hotel they may see when **All hotels** is selected.
 - The period is the month of the selected hotel's business date (for All hotels, the latest business date among them), from the 1st through the last closed business date, because the ledger posts after night audit. The header says "December so far, to 13 Dec". Last month is the same days of the previous month (1–13 Nov); each figure shows the change in words ("₦1.2m more than this time last month"). With All hotels the period ends at the latest closed date among them, so a hotel whose night audit is behind adds fewer days than the others (its figures run to its own last close). The Profit and loss report a tile opens covers the whole month, so journals dated after the last closed date (a manual journal, an accrual) show there before they count on the tiles.
-- **Money in / Money out / Profit:** from posted ledger lines (income and expense accounts) tagged with the hotel(s), for every company those hotels belong to. Lines with no hotel are counted only in All hotels. Profit = money in − money out. Amounts use the decimal helpers, ₦ with no kobo on the tiles (full amount in the tile's accessible name).
-- **Cash:** in the bank = ledger balance of the bank accounts (account role bank) as of the last closed date, for the hotels' companies (a bank account belongs to a company, so a single hotel shows its company's bank balance, labelled "Kora Hotels Ltd's bank accounts"); petty cash = the petty cash balance of the hotel(s) today.
+- **Sales / Costs / Profit** (API `moneyIn` / `moneyOut` / `profit`): from posted ledger lines (income and expense accounts) tagged with the hotel(s), for every company those hotels belong to, leaving out opening-balance journals (a go-live trial balance can carry the year's income and expenses to date). Lines with no hotel are counted only in All hotels. Profit = sales − costs. They are earned and incurred (accrual), not cash: a line under the card says "Sales and costs are what was earned and incurred, paid or not, before VAT, consumption tax and service charge." Amounts use the decimal helpers, ₦ with no kobo on the tiles (full amount in the tile's accessible name).
+- **Not counted yet:** income held in Suspense in the period (the net credit of the period's Suspense lines in scope, charge-code lines and manual journals only; unmapped payment methods, taxes and terminals aren't sales): "₦7,442 of sales not counted yet: in Suspense", with **Map charge codes** (Account mapping, the company holding most of it, unmapped only) for `ledger.setup`.
+- **Missing costs**, only when the data shows the gap: "No wages in the books for this period yet, so profit is before wages." when something is posted in the period but nothing on the standard chart's wage accounts (`WAGE_ACCOUNT_NUMBERS`: 6010 Salaries and wages, 6020 Employer pension; payroll isn't built); "No cost of food and drink in the books for this period yet, so profit is before it." when the period has food or beverage income (line or account department) and no food or beverage expense.
+- **Opening balances:** when the month has opening-balance journals on income or expense accounts in scope, a note reads "Opening balances from go-live aren't counted here; the P&L includes them." (the P&L report the figures open counts them in its month).
+- **Comparison with an empty period:** when nothing is posted in the comparison days (the month before go-live), each figure reads "Nothing in the books for 1–13 Nov to compare" instead of a change.
+- **Cash:** in the bank = ledger balance of the accounts the company's bank accounts are mapped to, every posted journal to the company's current business date (bank payments, bank charges and tax remittances post on their own date, not at night audit, so stopping at the last close left a payment made since in the balance), for the hotels' companies (a bank account belongs to a company, so a single hotel shows its company's bank balance, labelled "Kora Hotels Ltd's bank accounts"); each company's balance runs to its own business date, so the line reads "Kora Hospitality Ltd's bank accounts, to 8 Dec" (several companies on different dates: "each to its business date"); under it, "Matched with the statement to 30 Nov" (the last day of the latest month signed off in Finance › Bank for every mapped account the balance reads (active ones, and archived ones whose ledger account still has a balance), the earliest among the companies shown), "Some accounts not matched with the statement yet" or "Not matched with the statement yet"; petty cash = the petty cash balance of the hotel(s) today.
 - **Owed to us:** open city ledger balances of the hotel(s) now, total and overdue (past terms).
 - **We owe:** open supplier bills of the hotel(s) now (approved and part paid, less paid), total, due in the next 7 days and overdue.
-- Each tile links to the page behind it: Money in, Money out and Profit → the `profit_and_loss` report (hotel or company, this month); Cash in bank → Accounting journals filtered to bank (or the trial balance); Petty cash → Finance › Petty cash; Owed to us → Corporate accounts; We owe → Finance › Bills with the overdue filter.
+- Each tile links to the page behind it: Sales, Costs and Profit → the `profit_and_loss` report (hotel or company, this month); Cash in bank → Finance › Bank for `bank.reconcile`, else the trial balance for the month the balance runs to; Petty cash → Finance › Petty cash; Owed to us → Corporate accounts; We owe → Finance › Bills with the overdue filter.
 - **Tabs:** Overview, Bills, Suppliers, Petty cash, and **Accounting** as a menu button: Journals, Chart of accounts, Account mapping, Months (the Ledger page's tabs, now at `/finance/accounting`), Trial balance and Profit and loss (the report viewer). Each item shows only with its permission. Old `/finance?tab=…` links redirect to `/finance/accounting?tab=…`.
 - A person with neither `ledger.view` nor `pnl.view` (a storekeeper, someone limited to bills) lands on their first tab, as today.
-- **Owner's menu:** the owner no longer sees the staff "doing" screens My rooms, Inspections, Room checks, Lost and found and Restaurant & bar in the menu (group admins keep everything; the owner still reaches them through Preview as role). Guest inbox stays. Finance's tagline reads "Money in, money out and what's owed".
+- **Owner's menu:** the owner no longer sees the staff "doing" screens My rooms, Inspections, Room checks, Lost and found and Restaurant & bar in the menu (group admins keep everything; the owner still reaches them through Preview as role). Guest inbox stays. Finance's tagline reads "Sales, costs, cash and what's owed".
 
 ### Organization isolation
 - One read-only summary endpoint; every query filters by the organization from the auth context. A guessed property id from another organization returns not found.
@@ -84,14 +88,30 @@ Finance opens straight into the Ledger: journals, a chart of accounts, months. T
 
 ## UI copy
 - Page title: **Finance**. Header: "{Hotel} · December so far, to 13 Dec".
-- Tiles: **Money in**, **Money out**, **Profit** (or **Loss**), **Cash in the bank**, **Petty cash**, **Owed to us**, **We owe**.
+- Tiles: **Sales**, **Costs**, **Profit** (or **Loss**), **Cash in the bank**, **Petty cash**, **Owed to us**, **We owe**.
+- Bar: "Costs were 72% of sales". Hint: "Sales and costs are what was earned and incurred, paid or not, before VAT, consumption tax and service charge."
+- Notes: "₦7,442 of sales not counted yet: in Suspense" · **Map charge codes**; "No wages in the books for this period yet, so profit is before wages."; "No cost of food and drink in the books for this period yet, so profit is before it."; "Nothing in the books for 1–13 Nov to compare".
+- Bank: "Matched with the statement to 30 Nov" / "Not matched with the statement yet".
 - Comparisons: "₦1.2m more than this time last month", "₦300k less than this time last month", "Same as this time last month".
 - Under Owed to us: "₦450k overdue". Under We owe: "₦120k due this week · ₦80k overdue".
 - Tabs: **Overview**, **Bills**, **Suppliers**, **Petty cash**, **Accounting**.
 
 ## Out of scope
-- Taxes due (brick 8), bank reconciliation status (brick 7), charts and trends, budgets, year to date, exports.
+- Taxes due (brick 8), charts and trends, budgets, year to date, exports.
 - Any new accounting behaviour: the Ledger page, reports and their permissions stay as they are.
 
 ## Open questions
 None.
+
+## As built: accounting check (15 Dec 2026)
+An accountant's reconciliation of the overview against the books on the demo group (business date 8 Dec, last close 7 Dec), as the owner:
+
+| Figure | Agrees with | Notes |
+|---|---|---|
+| Sales / Costs / Profit, each hotel and All hotels | `profit_and_loss` for the hotel or company and the trial balance's income and expense accounts | Same posted lines. Differences that are by design: the tiles stop at the last close, the report covers the whole month; lines with no hotel only in All hotels (and the company P&L); opening-balance journals are left out of the tiles (they're in the report's month), and the overview says so ("Opening balances from go-live aren't counted here; the P&L includes them.") when the month has any. Draft and pending journals are in neither. Reversals net in both. |
+| Cash in the bank | Trial balance, the bank accounts' ledger account | Each company runs to its own business date (shown per company). The reconciliation date reads the same accounts as the balance, archived ones still holding money included. Fixed: it stopped at the last close, so the 8 Dec VAT payment of ₦3,280,000 was still in the balance (₦48,583,410 against the trial balance's ₦45,303,410). It now runs to the company's business date. The link opened the results' month's trial balance; it now opens the month the balance runs to. |
+| Petty cash | Finance › Petty cash and the petty cash account | Agrees. |
+| Owed to us | Corporate accounts › Owes, same function | Differs from the city ledger control by the receipts and WHT recorded on the open business date (posted at that night's audit) and by demo data written on dates never closed. A company's opening invoices (no hotel) show at each of its hotels, as on Corporate accounts, so hotel figures can add up to more than All hotels; accounts in credit aren't in Owes. |
+| We owe | Finance › Bills and What we owe (same open amount: total less gross payments, so WHT withheld counts as paid) | WHT withheld is owed to the tax authority, on the Tax tab, not here. Differs from the payables control where opening payables were posted in the opening trial balance without opening bills behind them. Due dates count from the Lagos calendar date, as the Bills page does. |
+
+Regression tests in `apps/api/src/finance-overview/overview.test.ts`: the bank tile equals the trial balance with a payment after the last close; opening balances stay out of sales, with the note; an archived account still holding money keeps the bank "not matched"; Suspense, missing wages and cost of sales, the empty comparison period and the bank reconciliation date.
