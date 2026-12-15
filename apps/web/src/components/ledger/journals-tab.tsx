@@ -31,6 +31,8 @@ const SOURCES: readonly (JournalSource | undefined)[] = [
   'tax_remittance',
   'stock_count',
   'goods_receipt',
+  'stock_issue',
+  'stock_transfer',
   'opening_invoice',
 ]
 

@@ -6,11 +6,23 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import {
   belowReorderWords,
+  onTheWayWords,
+  REQUISITION_READERS,
   STORE_KIND_LABELS,
   type StoreSummary,
   type StoresLedgerLine,
+  TRANSFER_READERS,
 } from '@vento/shared'
-import { ChevronRight, Package, Plus, Scale, Truck, WifiOff } from 'lucide-react'
+import {
+  ArrowLeftRight,
+  ChevronRight,
+  ClipboardList,
+  Package,
+  Plus,
+  Scale,
+  Truck,
+  WifiOff,
+} from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
 import { PickHotel } from '@/components/shell/pick-hotel'
@@ -80,6 +92,26 @@ export function StoresPage() {
         description={data ? data.hotelName : undefined}
         actions={
           <>
+            {REQUISITION_READERS.some((p) => me.can(p)) ? (
+              <Button
+                size="lg"
+                className="max-lg:h-11"
+                onClick={() => void navigate({ to: '/stores/requisitions' })}
+              >
+                <ClipboardList className="size-4" aria-hidden="true" />
+                Requisitions
+              </Button>
+            ) : null}
+            {TRANSFER_READERS.some((p) => me.can(p)) ? (
+              <Button
+                size="lg"
+                className="max-lg:h-11"
+                onClick={() => void navigate({ to: '/stores/transfers' })}
+              >
+                <ArrowLeftRight className="size-4" aria-hidden="true" />
+                Transfers
+              </Button>
+            ) : null}
             {ORDER_READERS.some((p) => me.can(p)) ? (
               <Button
                 size="lg"
@@ -232,7 +264,8 @@ function StoreRow({ store }: { store: StoreSummary }) {
   )
 }
 
-// Finance's check: what the stores hold at average cost against each stock account's balance.
+// Finance's check: what the stores hold at average cost, and what is on the way between them,
+// against each stock account's balance.
 function LedgerCard({ lines }: { lines: StoresLedgerLine[] }) {
   return (
     <Card className="overflow-hidden">
@@ -248,7 +281,7 @@ function LedgerCard({ lines }: { lines: StoresLedgerLine[] }) {
               <span className="min-w-0 grow">
                 <span className="block font-medium">{`${line.accountNumber} ${line.accountName}`}</span>
                 <span className="num block text-sm text-text-2">
-                  {`Stores ${naira(line.stores)} · ledger ${naira(line.ledger)}`}
+                  {onTheWayWords(line.stores, line.onTheWay, line.ledger)}
                 </span>
               </span>
               <span
