@@ -1,6 +1,6 @@
 # Tax returns and remittances
 
-- **Status:** approved (13 Dec 2026, Stage 5 plan row 8; the plan names no ⚑ for this row). Where the build differs, see "As built" at the end.
+- **Status:** built (15 Dec 2026; approved 13 Dec 2026, Stage 5 plan row 8; the plan names no ⚑ for this row). Where the build differs, see "As built" at the end.
 - **Stage:** 5 (brick 8 of `stage-5-plan.md`; brick 5, NRS e-invoicing, is shelved and nothing here depends on it)
 - **Module:** Finance (tax)
 - **Walkthroughs:** Kunle filing and paying VAT in the Stage 5 close walkthrough.
@@ -105,3 +105,23 @@ The demo's ledger opens on 3 Dec 2026 (go-live 4 Dec), so November has no Vento 
 ## Open questions
 1. Carry a VAT credit (input above output) into the next month's return automatically, or leave it to the accountant?
 2. Lagos consumption tax and WHT due days are seeded at the 21st To verify; the pilot's accountant confirms them.
+
+## As built (15 Dec 2026)
+Choices made where the spec was silent or couldn't be met as written:
+- **Due days differ from the spec's "21 for all".** Checked against current sources before seeding (all To verify, dated rules in `tax_due_rule_templates`, migration 0077): VAT the 21st (Nigeria Tax Administration Act 2025, per the KPMG and Banwo & Ighodalo summaries); WHT to NRS the 21st and WHT to a state IRS the 30th (Deduction of Tax at Source (Withholding) Regulations 2024, reg. 7, per the PwC and EY summaries); Lagos consumption tax the 20th (Hotel Occupancy and Restaurant Consumption Law, per Templars and LIRS statements). A day beyond the month's length falls on its last day. Each is verified per group with a source (`finance.setup`).
+- **WHT authority** is a new column on WHT rule templates and the group's rules (migration 0077 sets individuals to `state_irs`, companies to `nrs`, To verify). A state IRS return goes to the paying hotel's state, a stand-in for the payee's state of residence. A WHT payable line with no payment behind it (a manual journal) counts under NRS.
+- **WHT returns can't be filed yet**: filing checks the WHT rules the month's payments used are verified, and no screen verifies WHT rules yet. The card names the rule ("Verify the WHT rule for supply of goods (company, 2%) first."). A later brick adds Verify to the WHT rules.
+- **The tax-lines check** counts folio postings and credit notes on business dates whose night audit journal is posted (so a day not yet in the ledger doesn't show as a difference), plus POS bills paid at the outlet (they post to VAT too); input VAT from approved, part-paid and paid bills (not opening ones) and petty cash expenses.
+- **Which returns show:** VAT for a VAT-registered company or one with a filed VAT return; consumption tax for each state of the company's hotels with a state tax; WHT deducted for NRS always, and for any other authority with lines or a filed return.
+- **A state tax mapped to several accounts** is paid from the first by number; its figure sums them all.
+- **Filing date** is the company's latest business date (as Bank's sign off), not the wall clock.
+- **Payment reversal** is dated the payment's date paid, so it's refused if that month is locked; record a new payment instead.
+- **Overdue** also shows on a filed return with nothing paid after its due date.
+- **Receipt files** are JPEG, PNG or PDF up to 5 MB (JPEG metadata stripped), in the private bucket under ids only, opened by a 60-second link.
+- **Demo seed:** the demo's dates are relative to the day it's seeded, so "14 Dec" is the business date on the day; November VAT's receipt is NRS-VAT-2026-118842. The e2e test unmatches the seeded payment in Money out and reverses it before recording a new one (the spec's own rules forbid reversing a matched payment).
+- **Report:** Reports › Tax return is per hotel like every report (its company's returns), with a Return pick; the month is the report's month.
+
+Open questions (also in `DOMAIN.md`):
+1. Carry a VAT credit into the next month automatically, or leave it to the accountant?
+2. The due days above, and WHT to a state IRS going to the paying hotel's state, for the pilot's accountant to confirm.
+3. Verify WHT rules on a screen (needed before a month with WHT payments can be filed).
