@@ -15,6 +15,7 @@ import { ageing, deposits, shifts } from './money.ts'
 import { payables } from './payables.ts'
 import { registerBody } from './register.ts'
 import { stayReport } from './stays.ts'
+import { stockVariance } from './stock-variance.ts'
 import { taxReturnReport } from './tax-return.ts'
 
 type Db = Pick<Database, 'select' | 'execute' | 'transaction'>
@@ -70,6 +71,8 @@ export async function getReport(db: Db, access: Access, raw: ReportInput): Promi
           (dates.from as string).slice(0, 7),
           input.bankAccountId,
         )
+      case 'stock_variance':
+        return stockVariance(db, access, hotel, dates.from as string, dates.to as string)
       case 'tax_return':
         return taxReturnReport(
           db,

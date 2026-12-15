@@ -83,6 +83,9 @@ const NOT_ON_SHARED_DEVICES: Permission[] = [
   'bank.reconcile',
   // Tax returns and remittances (Stage 5 brick 8).
   'tax.remit',
+  // Stores setup and approving counts (Stage 5 brick 9); counting stays allowed on a shared device.
+  'stock.setup',
+  'stock.approve_count',
 ]
 
 export async function effectiveRules(

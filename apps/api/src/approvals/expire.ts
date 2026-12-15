@@ -16,9 +16,9 @@ export async function expireApprovals(db: Database, now = new Date()): Promise<n
       or(
         lte(approvals.expiresAt, now),
         // A journal's or credit note's approval waits its own days, not the hotel's business date
-        // (stage 5 bricks 1 and 3).
+        // (stage 5 bricks 1 and 3), and so do a bill's and a stock count's (bricks 6 and 9).
         and(
-          notInArray(approvals.kind, ['manual_journal', 'credit_note', 'bill']),
+          notInArray(approvals.kind, ['manual_journal', 'credit_note', 'bill', 'stock_count']),
           sql`exists (select 1 from ${properties} where ${properties.id} = ${approvals.propertyId} and ${ne(properties.businessDate, approvals.businessDate)})`,
         ),
       ),

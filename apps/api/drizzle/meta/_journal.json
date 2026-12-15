@@ -547,6 +547,13 @@
       "when": 1797325422597,
       "tag": "0077_tax_returns",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1797337001225,
+      "tag": "0078_stores",
+      "breakpoints": true
     }
   ]
 }

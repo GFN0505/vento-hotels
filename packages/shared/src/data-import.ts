@@ -17,6 +17,8 @@ export const DATA_IMPORT_KINDS = [
   'ledger_opening_balances',
   // Stage 5 brick 6: the group's suppliers, each row optionally with an open bill at the hotel.
   'suppliers',
+  // Stage 5 brick 9: items stocked in the hotel's stores, with their opening stock.
+  'stock_items',
 ] as const
 export type DataImportKind = (typeof DATA_IMPORT_KINDS)[number]
 export const dataImportKindSchema = z.enum(DATA_IMPORT_KINDS)
@@ -108,6 +110,15 @@ export const DATA_IMPORT_KIND_INFO: Record<DataImportKind, KindInfo> = {
     permission: 'supplier.manage',
     fileName: 'suppliers',
     feature: 'finance',
+  },
+  stock_items: {
+    label: 'Stock items',
+    one: 'item',
+    many: 'items',
+    hint: "items in the hotel's stores, with their opening stock",
+    permission: 'stock.setup',
+    fileName: 'stock-items',
+    feature: 'inventory',
   },
 }
 
@@ -207,6 +218,30 @@ export const DATA_IMPORT_COLUMNS: Record<DataImportKind, readonly DataImportColu
     col('billDate', 'Bill date', false, '28/11/2026', 'Needed with an open bill.'),
     col('dueDate', 'Due date', false, '28/12/2026', 'Empty is the bill date + 30 days.'),
     col('openAmount', 'Amount still to pay', false, '640,000.00', 'In naira, not the bill total.'),
+  ],
+  stock_items: [
+    col('store', 'Store', true, 'Kitchen store', 'The name of a store at the hotel.'),
+    col('item', 'Item', true, 'Tilapia (whole)', 'Added to the group if new; unique in the group.'),
+    col(
+      'category',
+      'Category',
+      true,
+      'Food',
+      'Food, Beverage, Guest supplies, Cleaning, Engineering or Fuel.',
+    ),
+    col('purchaseUnit', 'Purchase unit', true, 'carton', 'What you buy it in.'),
+    col('issueUnit', 'Issue unit', true, 'kg', 'What you count and issue it in.'),
+    col('perPurchase', 'Issue units per purchase unit', true, '10', 'Like 24 bottles in a carton.'),
+    col('par', 'Par', false, '40', 'In issue units. Empty is 0.'),
+    col('reorder', 'Reorder at', false, '12', 'In issue units, at or below par. Empty is 0.'),
+    col('quantity', 'Opening quantity', false, '25', 'In issue units, on the shelf at go-live.'),
+    col(
+      'unitCost',
+      'Unit cost',
+      false,
+      '4,800.00',
+      'Naira per issue unit; needed with a quantity.',
+    ),
   ],
 }
 

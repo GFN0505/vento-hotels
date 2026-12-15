@@ -40,6 +40,8 @@ import type {
   ShiftDetail,
   ShiftRow,
   StatementLineView,
+  StoreDetail,
+  StoresView,
   TapeChart,
   TaxMonthView,
   TaxSetup,
@@ -114,7 +116,7 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     const first = await seedDemo(t.db, options)
     expect(first.status).toBe('seeded')
     if (first.status !== 'seeded') return
-    expect(first.people).toHaveLength(14)
+    expect(first.people).toHaveLength(15)
     expect(first.people[0]).toMatchObject({ name: 'Adaeze Okafor', role: 'owner' })
 
     const again = await seedDemo(t.db, options)
@@ -134,7 +136,7 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     const team = await t.rpc<{ items: MemberView[]; total: number }>(cookie, 'members/list', {
       pageSize: 100,
     })
-    expect(team.data.total).toBe(14)
+    expect(team.data.total).toBe(15)
     expect(team.data.items.every((m) => m.hasPin)).toBe(true)
   })
 
@@ -223,17 +225,17 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
         ]),
       )
     }
-    // Two people see every hotel (owner and finance); eleven more work at Victoria Island, Sade also
+    // Two people see every hotel (owner and finance); twelve more work at Victoria Island, Sade also
     // at Ikeja GRA, and Ifeoma at Ikeja GRA only. Ngozi's invite is for Abuja.
     expect(await byName(await signInAs(`adaeze@${options.emailDomain}`))).toEqual({
-      'Kora Victoria Island': { people: 13, devices: 6, rooms: 120, ratesSet: true, invites: 0 },
+      'Kora Victoria Island': { people: 14, devices: 6, rooms: 120, ratesSet: true, invites: 0 },
       'Kora Ikeja GRA': { people: 4, devices: 1, rooms: 86, ratesSet: true, invites: 0 },
       'Kora Abuja': { people: 2, devices: 0, rooms: 104, ratesSet: true, invites: 1 },
       'Kora Port Harcourt': { people: 2, devices: 0, rooms: 72, ratesSet: true, invites: 0 },
     })
     const frontDesk = await signInAs(`chiamaka@${options.emailDomain}`)
     expect(await byName(frontDesk)).toEqual({
-      'Kora Victoria Island': { people: 13, devices: 6, rooms: 120, ratesSet: true, invites: null },
+      'Kora Victoria Island': { people: 14, devices: 6, rooms: 120, ratesSet: true, invites: null },
     })
     const home = await t.rpc<HomeSummary>(frontDesk, 'organization/home', {})
     expect(home.data.members).toBeNull()
@@ -265,7 +267,7 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     const hotels = await t.rpc<{ items: Property[] }>(cookie, 'properties/list', {})
     expect(hotels.data.items.map((h) => h.name)).toEqual(['Kora Ikeja GRA', 'Kora Victoria Island'])
     const home = await t.rpc<HomeSummary>(cookie, 'organization/home', {})
-    expect(home.data.byHotel.map((row) => row.people).sort((a, b) => a - b)).toEqual([4, 13])
+    expect(home.data.byHotel.map((row) => row.people).sort((a, b) => a - b)).toEqual([4, 14])
   })
 
   it('sets up Kora Victoria Island’s rooms exactly as the designs show', async () => {
@@ -2129,5 +2131,44 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       filed: { byName: 'Kunle Ade', figures: { toPay: '3280000.00', preGoLive: true } },
     })
     expect(paid?.payments[0]).toMatchObject({ matched: true, receiptNumber: 'NRS-VAT-2026-118842' })
+  })
+
+  it('gives Victoria Island stores that agree with the ledger, tilapia at its reorder level and a bar count waiting for Tunde (stage-5-stores.md)', async () => {
+    const orgId = await orgIdOf()
+    await switchFeature(t.db, orgId, { feature: 'finance', to: 'on', reason: 'Seed test' })
+    await switchFeature(t.db, orgId, { feature: 'inventory', to: 'on', reason: 'Seed test' })
+    const [vi] = (
+      await t.db.execute<{ id: string }>(sql`
+        select id from properties where organization_id = ${orgId} and name = 'Kora Victoria Island'`)
+    ).rows
+    const kunle = await signInAs(`kunle@${options.emailDomain}`)
+    const overview = await t.rpc<StoresView>(kunle, 'stores/overview', { propertyId: vi?.id })
+    expect(overview.status).toBe(200)
+    expect(overview.data.stores.map((s) => s.name)).toEqual([
+      'Bar store',
+      'Fuel store',
+      'Housekeeping store',
+      'Kitchen store',
+      'Main store',
+    ])
+    // The kitchen count moved stores and ledger alike: they still agree on every stock account.
+    const ledger = overview.data.ledger ?? []
+    expect(ledger.map((l) => l.accountNumber)).toEqual(['1310', '1320', '1330', '1340'])
+    expect(ledger.every((l) => l.difference === '0.00')).toBe(true)
+    expect(ledger.find((l) => l.accountNumber === '1320')?.stores).toBe('3100000.00')
+    expect(ledger.find((l) => l.accountNumber === '1310')?.stores).toBe('2386900.00')
+    const musa = await signInAs(`musa@${options.emailDomain}`)
+    const kitchenId = overview.data.stores.find((s) => s.name === 'Kitchen store')?.id
+    const kitchen = await t.rpc<StoreDetail>(musa, 'stores/get', { storeId: kitchenId })
+    const tilapia = kitchen.data.lines.find((l) => l.name === 'Tilapia (whole)')
+    expect(tilapia).toMatchObject({ onHand: '12.000', reorder: '12.000', below: true })
+    expect(kitchen.data.lines[0]?.name).toBe('Tilapia (whole)')
+    expect(kitchen.data.counts[0]).toMatchObject({ status: 'posted', total: '-13100.00' })
+    const bar = overview.data.stores.find((s) => s.name === 'Bar store')
+    expect(bar?.waiting).toBe(true)
+    const waiting = await t.db.execute<{ approver: string; total: string }>(sql`
+      select approver_name as approver, total::text from stock_counts
+      where organization_id = ${orgId} and status = 'pending_approval'`)
+    expect(waiting.rows).toEqual([{ approver: 'Tunde Bello', total: '-85600.00' }])
   })
 })

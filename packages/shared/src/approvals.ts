@@ -31,6 +31,9 @@ export const APPROVAL_KINDS = [
   // Stage 5 brick 6: a supplier bill over its enterer's bill.approve limit, approved from the inbox
   // by someone whose limit covers it, never the enterer; posted to the ledger by the approval.
   'bill',
+  // Stage 5 brick 9: a stock count whose difference is above the hotel's count approval limit,
+  // approved from the inbox by a GM or finance who didn't count it; posted by the approval.
+  'stock_count',
 ] as const
 export type ApprovalKind = (typeof APPROVAL_KINDS)[number]
 export const approvalKindSchema = z.enum(APPROVAL_KINDS)
@@ -82,6 +85,7 @@ export const APPROVAL_KIND_LABELS: Record<ApprovalKind, string> = {
   manual_journal: 'Journal',
   credit_note: 'Credit note',
   bill: 'Bill',
+  stock_count: 'Stock count',
 }
 
 export const APPROVAL_STATUS_LABELS: Record<ApprovalStatus, string> = {
@@ -135,6 +139,7 @@ export function approvalWhat(kind: ApprovalKind, value: string): string {
   if (kind === 'manual_journal') return `${naira} journal`
   if (kind === 'credit_note') return `${naira} credit note`
   if (kind === 'bill') return `${naira} bill`
+  if (kind === 'stock_count') return `${naira} stock count difference`
   return `${formatPercent(value)}% discount`
 }
 

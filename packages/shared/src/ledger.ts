@@ -193,6 +193,9 @@ export const MAPPING_KINDS = [
   'opening_equity',
   // Stage 5 brick 7: the fees inside card terminal and Paystack settlements.
   'card_fees',
+  // Stage 5 brick 9: each stock category's stock account and cost account.
+  'stock',
+  'stock_cost',
 ] as const
 export type MappingKind = (typeof MAPPING_KINDS)[number]
 export const mappingKindSchema = z.enum(MAPPING_KINDS)
@@ -211,6 +214,8 @@ export const MAPPING_KIND_LABELS: Record<MappingKind, string> = {
   cash_over_short: 'Cash over and short',
   opening_equity: 'Opening balance equity',
   card_fees: 'Card fees',
+  stock: 'Stock',
+  stock_cost: 'Stock cost',
 }
 // What type a mapped account must be (a tax to a liability, a payment to an asset).
 export const MAPPING_ACCOUNT_TYPE: Record<MappingKind, AccountType> = {
@@ -228,6 +233,8 @@ export const MAPPING_ACCOUNT_TYPE: Record<MappingKind, AccountType> = {
   cash_over_short: 'expense',
   opening_equity: 'equity',
   card_fees: 'expense',
+  stock: 'asset',
+  stock_cost: 'expense',
 }
 
 // The payment methods mapped per hotel: what the desk and Paystack take.
@@ -313,6 +320,8 @@ export const JOURNAL_SOURCES = [
   'card_settlement',
   // Stage 5 brick 8: a tax remittance recorded on a filed return (Dr the tax payable, Cr the bank).
   'tax_remittance',
+  // Stage 5 brick 9: a stock count's difference (shortage Dr cost, Cr stock; overage the reverse).
+  'stock_count',
 ] as const
 export type JournalSource = (typeof JOURNAL_SOURCES)[number]
 export const journalSourceSchema = z.enum(JOURNAL_SOURCES)
@@ -327,6 +336,7 @@ export const JOURNAL_SOURCE_LABELS: Record<JournalSource, string> = {
   bank_charge: 'Bank charge',
   card_settlement: 'Card settlement',
   tax_remittance: 'Tax payment',
+  stock_count: 'Stock count',
 }
 
 // Rejected sends a journal back to draft (with the approver's comment); discarded is a draft's end.

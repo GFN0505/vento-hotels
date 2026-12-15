@@ -177,6 +177,15 @@ export const PERMISSIONS = {
   // Stage 5 brick 8: file each company's tax returns and record their payments. Personal sign-in;
   // access to every hotel of the company.
   'tax.remit': { label: 'File tax returns and record tax payments' },
+  // Stage 5 brick 9: stores, the group's items, levels and opening stock (also the storekeeper);
+  // counting a store blind (a PIN session on a shared device too); and approving a count whose
+  // difference is above the hotel's count approval limit, never your own count.
+  'stock.setup': { label: 'Set up stores, items, levels and opening stock' },
+  'stock.count': { label: 'Count a store' },
+  'stock.approve_count': {
+    label: "Approve a stock count above the hotel's limit",
+    limit: 'amount_ngn',
+  },
   'fx.enter': { label: 'Enter FX rates' },
   'payroll.approve': { label: 'Approve payroll run' },
   'leakage.view': { label: "View owner's daily report and leakage alerts" },
@@ -295,6 +304,9 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
       'petty_cash.spend',
       'bank.reconcile',
       'tax.remit',
+      'stock.setup',
+      'stock.count',
+      'stock.approve_count',
       'fx.enter',
       'payroll.approve',
       'leakage.view',
@@ -360,6 +372,21 @@ export const SUPPLIER_READERS: readonly Permission[] = ['supplier.manage', 'bill
 export const BILL_READERS: readonly Permission[] = ['bill.enter', 'bill.approve', 'bill.pay']
 // Reading a hotel's petty cash: whoever spends it or tops it up.
 export const PETTY_CASH_READERS: readonly Permission[] = ['petty_cash.spend', 'bill.pay']
+// Reading a hotel's stores (Stage 5 brick 9): whoever sets them up, counts or approves counts, and
+// finance through the ledger. Quantities are hidden from someone who only counts.
+export const STORE_READERS: readonly Permission[] = [
+  'stock.setup',
+  'stock.count',
+  'stock.approve_count',
+  'ledger.view',
+]
+// Seeing stock quantities and values (the Stock & variance report): not someone who only counts,
+// since the count is blind.
+export const STOCK_VALUE_READERS: readonly Permission[] = [
+  'stock.setup',
+  'stock.approve_count',
+  'ledger.view',
+]
 export const permissionSchema = z.enum(PERMISSION_KEYS as [Permission, ...Permission[]])
 
 export function limitKindOf(permission: Permission): LimitKind | undefined {
@@ -456,6 +483,9 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'bill.enter': yes,
     'bill.approve': upTo('500000'),
     'petty_cash.spend': yes,
+    // Stage 5 brick 9.
+    'stock.setup': yes,
+    'stock.approve_count': yes,
   },
   revenue_manager: {
     'reservation.manage': yes,
@@ -537,6 +567,8 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'bank.reconcile': yes,
     // Stage 5 brick 8.
     'tax.remit': yes,
+    // Stage 5 brick 9: approves count differences above the hotel's limit.
+    'stock.approve_count': yes,
   },
   cashier: {
     'pos.order': yes,
@@ -571,6 +603,9 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'cashier_shift.variance': upTo('20000'),
     'work_order.report': yes,
     'lost_found.log': yes,
+    // Stage 5 brick 9.
+    'stock.setup': yes,
+    'stock.count': yes,
   },
   // Their own modules' permissions arrive with those modules.
   // Corporate accounts and their rates (brick 12); their own module's other rows arrive in Stage 4.
@@ -587,6 +622,8 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'room_check.do': yes,
     'minibar.post': yes,
     'lost_found.manage': yes,
+    // Stage 5 brick 9: counts the housekeeping store.
+    'stock.count': yes,
   },
   room_attendant: {
     'room.status': yes,
@@ -610,6 +647,9 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     // Stage 5 brick 6: keeps suppliers and enters bills, which always need a GM or above.
     'supplier.manage': yes,
     'bill.enter': yes,
+    // Stage 5 brick 9: keeps the stores and counts them.
+    'stock.setup': yes,
+    'stock.count': yes,
   },
   hr: {},
   viewer: {},

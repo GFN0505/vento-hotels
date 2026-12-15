@@ -476,6 +476,17 @@ export function describe(type: ExceptionType, row: EventRow): Out {
             : null,
       }
     }
+    // Stage 5 brick 9: "Kitchen store count · ₦62,000.00 short · approved by Tunde".
+    case 'stock_variance': {
+      const total = str(a.total)
+      return {
+        ...base,
+        title: str(a.title) ?? 'Stock count',
+        by: str(a.submittedByName) ?? row.actorName,
+        amount: total ? absolute(total) : null,
+        sign: total?.startsWith('-') ? 'short' : total ? 'over' : null,
+      }
+    }
     default:
       return {
         ...base,

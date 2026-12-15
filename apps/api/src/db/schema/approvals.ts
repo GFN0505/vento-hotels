@@ -37,6 +37,8 @@ export const approvalKindEnum = pgEnum('approval_kind', [
   'credit_note',
   // Stage 5 brick 6: a supplier bill over its enterer's limit.
   'bill',
+  // Stage 5 brick 9: a stock count above the hotel's count approval limit.
+  'stock_count',
 ])
 export const approvalStatusEnum = pgEnum('approval_status', [
   'pending',
