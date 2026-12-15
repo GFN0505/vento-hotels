@@ -229,6 +229,9 @@ import * as roomReads from './rooms/room-reads.ts'
 import * as roomTypes from './rooms/room-types.ts'
 import * as roomWrites from './rooms/room-writes.ts'
 import { setRoomStatus } from './rooms/status/set-status.ts'
+import * as storeCount from './stores/count.ts'
+import * as storesRead from './stores/read.ts'
+import * as storesSetup from './stores/setup.ts'
 import type { HealthCheck } from './system/health.ts'
 import { getTapeChart } from './tape-chart/get.ts'
 import * as taxFile from './tax/file.ts'
@@ -1733,6 +1736,70 @@ export const router = base.router({
         bankLinks.undoDebit(context.db, context.access, input),
       ),
     },
+  },
+  stores: {
+    overview: inOrganization.stores.overview.handler(({ context, input }) =>
+      storesRead.storesOverview(context.db, context.access, input.propertyId),
+    ),
+    get: inOrganization.stores.get.handler(({ context, input }) =>
+      storesRead.storeDetail(context.db, context.access, input.storeId),
+    ),
+    create: inOrganization.stores.create.handler(({ context, input }) =>
+      storesSetup.createStore(context.db, context.access, input),
+    ),
+    update: inOrganization.stores.update.handler(({ context, input }) =>
+      storesSetup.updateStore(context.db, context.access, input),
+    ),
+    archive: inOrganization.stores.archive.handler(({ context, input }) =>
+      storesSetup.archiveStore(context.db, context.access, input),
+    ),
+    items: inOrganization.stores.items.handler(({ context, input }) =>
+      storesRead.listItems(context.db, context.access, input),
+    ),
+    createItem: inOrganization.stores.createItem.handler(({ context, input }) =>
+      storesSetup.createItem(context.db, context.access, input),
+    ),
+    updateItem: inOrganization.stores.updateItem.handler(({ context, input }) =>
+      storesSetup.updateItem(context.db, context.access, input),
+    ),
+    archiveItem: inOrganization.stores.archiveItem.handler(({ context, input }) =>
+      storesSetup.archiveItem(context.db, context.access, input),
+    ),
+    addItem: inOrganization.stores.addItem.handler(({ context, input }) =>
+      storesSetup.addItem(context.db, context.access, input),
+    ),
+    setLevels: inOrganization.stores.setLevels.handler(({ context, input }) =>
+      storesSetup.setLevels(context.db, context.access, input),
+    ),
+    setOpening: inOrganization.stores.setOpening.handler(({ context, input }) =>
+      storesSetup.setOpening(context.db, context.access, input),
+    ),
+    countSheet: inOrganization.stores.countSheet.handler(({ context, input }) =>
+      storeCount.countSheet(context.db, context.access, input.storeId),
+    ),
+    submitCount: inOrganization.stores.submitCount.handler(({ context, input }) =>
+      storeCount.submitCount(
+        context.db,
+        context.access,
+        input,
+        (tx, countId, approverMemberId, idempotencyKey) =>
+          approvals.requestApproval(
+            tx,
+            context.access,
+            { kind: 'stock_count', count: { countId }, approverMemberId, idempotencyKey },
+            null,
+          ),
+      ),
+    ),
+    count: inOrganization.stores.count.handler(({ context, input }) =>
+      storeCount.countView(context.db, context.access, input.countId),
+    ),
+    cancelCount: inOrganization.stores.cancelCount.handler(({ context, input }) =>
+      storeCount.cancelCount(context.db, context.access, input),
+    ),
+    setCountLimit: inOrganization.stores.setCountLimit.handler(({ context, input }) =>
+      storesSetup.setCountLimit(context.db, context.access, input),
+    ),
   },
   tax: {
     month: inOrganization.tax.month.handler(({ context, input }) =>

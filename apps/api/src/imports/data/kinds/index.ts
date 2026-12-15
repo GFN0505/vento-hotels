@@ -5,6 +5,7 @@ import { ledgerOpeningKind } from './ledger-opening.ts'
 import { openingKind } from './opening.ts'
 import { reservationsKind } from './reservations.ts'
 import { roomsKind } from './rooms.ts'
+import { stockItemsKind } from './stock-items.ts'
 import { suppliersKind } from './suppliers.ts'
 import type { Kind } from './types.ts'
 
@@ -17,4 +18,5 @@ export const KINDS: Record<DataImportKind, Kind<never>> = {
   opening_balances: openingKind as Kind<never>,
   ledger_opening_balances: ledgerOpeningKind as Kind<never>,
   suppliers: suppliersKind as Kind<never>,
+  stock_items: stockItemsKind as Kind<never>,
 }

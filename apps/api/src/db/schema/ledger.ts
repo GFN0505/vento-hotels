@@ -69,6 +69,9 @@ export const ledgerMappingKindEnum = pgEnum('ledger_mapping_kind', [
   'opening_equity',
   // Stage 5 brick 7: the fees inside card terminal and Paystack settlements.
   'card_fees',
+  // Stage 5 brick 9: each stock category's stock and cost accounts.
+  'stock',
+  'stock_cost',
 ])
 // Stage 5 brick 2: `night_audit`, one per company, hotel and closed business date.
 export const journalSourceEnum = pgEnum('journal_source', [
@@ -85,6 +88,8 @@ export const journalSourceEnum = pgEnum('journal_source', [
   'card_settlement',
   // Stage 5 brick 8: a tax remittance on a filed return.
   'tax_remittance',
+  // Stage 5 brick 9: a stock count's difference.
+  'stock_count',
 ])
 export const journalStatusEnum = pgEnum('journal_status', [
   'draft',

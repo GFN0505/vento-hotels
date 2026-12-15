@@ -29,6 +29,7 @@ const SOURCES: readonly (JournalSource | undefined)[] = [
   'bill_payment',
   'petty_cash',
   'tax_remittance',
+  'stock_count',
 ]
 
 type Props = {

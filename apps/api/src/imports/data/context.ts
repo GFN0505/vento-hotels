@@ -20,6 +20,7 @@ const KIND_ONLY: Record<DataImportKind, string> = {
   ledger_opening_balances:
     'Importing ledger opening balances needs the right to set up the ledger.',
   suppliers: 'Importing suppliers needs the right to keep suppliers.',
+  stock_items: 'Importing stock items needs the right to set up stores.',
 }
 
 export function canImport(access: Access, kind: DataImportKind): boolean {

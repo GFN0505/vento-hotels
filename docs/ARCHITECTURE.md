@@ -166,6 +166,15 @@ apps/
                              days and To verify checks (rules.ts), the month's cards (month.ts), Mark filed
                              and Unfile (file.ts), Record and Reverse payment and receipt links (pay.ts), the
                              PIN check (pin.ts); remittances are money-out candidates in bank/
+      stores/                stores, items and stock counts (Stage 5 brick 9, migrations 0078-0079): access, on hand
+                             and the store lock (context.ts), stores, items, levels, opening stock and the
+                             count limit (setup.ts), the pages' reads (read.ts), the blind sheet, submit,
+                             post, cancel and the stock_count approval hooks (count.ts), count journals and
+                             Stores against the ledger (ledger.ts); lock order: hotel FOR SHARE, store FOR
+                             UPDATE, count, approval, store items by id; movements and count lines are
+                             append-only (vento_forbid_update_delete); quantities and values only for
+                             STOCK_VALUE_READERS (seesQuantities); approvals/expire.ts cancels a count
+                             whose request expired, locking the count before the approval
       exceptions/            quick turns and the follow-up on exceptions (Stage 2 brick 9): the group's
                              quick-turn hours (settings.ts), the short-stay facts on stay.checked_out and
                              the re-made check after a clean (quick-turn.ts), the hotel's GM (gm.ts),
@@ -364,6 +373,9 @@ apps/
       components/tax/        Finance › Tax (Stage 5 brick 8): the month's return cards, WHT suffered, and the
                              lazy dialogs (Mark filed and Record payment with the PIN, Unfile, Reverse payment,
                              a figure's lines, Verify a due day)
+      components/stores/     Stores (Stage 5 brick 9): the hotel's stores and Stores against the ledger, a
+                             store's items, the blind count sheet and its result, the group's Items, and the
+                             lazy dialogs (Add store, count limit, item, Add item, Levels, Opening stock)
       components/tape-chart/ the tape chart grid, bar card, room menu, extend popover, phone day list (brick 7);
                              components/rooms/ room-move-dialog.tsx and out-of-order-dialog.tsx
       components/housekeeping/ the room status board at /housekeeping (Stage 2 brick 1): board-model.ts

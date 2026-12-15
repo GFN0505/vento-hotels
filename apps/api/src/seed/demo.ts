@@ -67,6 +67,7 @@ import { seedRoomChecks } from './room-checks.ts'
 import { seedRooms } from './rooms.ts'
 import { seedSitePayments } from './site-payments.ts'
 import { seedStatementsReminders } from './statements-reminders.ts'
+import { seedStores } from './stores.ts'
 import { seedSuppliersBills } from './suppliers-bills.ts'
 import { seedTapeChart } from './tape-chart.ts'
 import { seedTaxReturns } from './tax-returns.ts'
@@ -173,6 +174,8 @@ const PEOPLE: {
   { name: 'Halima Yusuf', email: 'halima', role: 'cashier', hotels: ['vi'], pin: '9264' },
   { name: 'Femi Adeyemi', email: 'femi', role: 'fnb_manager', hotels: ['vi'], pin: '7430' },
   { name: 'Kunle Ade', email: 'kunle', role: 'finance', hotels: 'all', pin: '2671' },
+  // The storekeeper at Kora Victoria Island (Stage 5 brick 9): sets up and counts the stores.
+  { name: 'Musa Danladi', email: 'musa', role: 'storekeeper', hotels: ['vi'], pin: '3164' },
   // The member with 2 of 4 hotels: a hotel switch without All hotels.
   {
     name: 'Sade Bakare',
@@ -865,6 +868,14 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       kunlePin: pinOf('kunle'),
     })
 
+    // Stores: Victoria Island's five stores agreeing with the ledger, a kitchen count posted and a
+    // bar count waiting for Tunde (stage-5-stores.md).
+    const onStores = await seedStores(tx, {
+      vi: hotelIds.vi,
+      musa: { ...(await accessFor(tx, booking, who('musa'))), propertyIds: [hotelIds.vi] },
+      musaPin: pinOf('musa'),
+    })
+
     return {
       status: 'seeded' as const,
       organizationId,
@@ -909,6 +920,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onSuppliers,
         ...onBank,
         ...onTax,
+        ...onStores,
       ],
       businessDate,
       files,

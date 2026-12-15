@@ -2,7 +2,13 @@
 // with finance on (and for a company added later), Vento copies its hotel chart in and maps every
 // item that exists then to the chart's account for it. Idempotent: under the company's ledger lock,
 // a company that has any account is left as it is. One system event records it.
-import { DEFAULT_CONTROL_ACCOUNTS, HOTEL_CHART, PAYABLES_CONTROLS } from '@vento/shared'
+import {
+  DEFAULT_CONTROL_ACCOUNTS,
+  DEFAULT_STOCK_ACCOUNTS,
+  HOTEL_CHART,
+  PAYABLES_CONTROLS,
+  STOCK_CATEGORIES,
+} from '@vento/shared'
 import { and, count, eq, isNull } from 'drizzle-orm'
 import { recordSystemAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
@@ -229,6 +235,75 @@ export async function mapPayablesInTx(tx: Tx, organizationId: string, company: C
   )
 }
 
+// Stage 5 brick 9 added each stock category's stock and cost accounts as mapping items. A chart
+// seeded before it gets, once, each one mapped to its default account where that account exists
+// active with the right type and nothing maps the item yet. One system event records it; a mapping
+// someone later changes stays.
+const STOCK_MAPPED = 'ledger_mapping.stock_added'
+const stockDone = new Set<string>()
+
+async function stockMapped(db: Pick<Database, 'select'>, entityId: string): Promise<boolean> {
+  if (stockDone.has(entityId)) return true
+  const [seen] = await db
+    .select({ id: auditEvents.id })
+    .from(auditEvents)
+    .where(and(eq(auditEvents.action, STOCK_MAPPED), eq(auditEvents.entityId, entityId)))
+    .limit(1)
+  if (seen) stockDone.add(entityId)
+  return Boolean(seen)
+}
+
+export async function mapStockInTx(tx: Tx, organizationId: string, company: Company) {
+  await holdLedger(tx, company.id)
+  if (await stockMapped(tx, company.id)) return
+  const existing = await tx
+    .select({
+      id: ledgerAccounts.id,
+      number: ledgerAccounts.number,
+      type: ledgerAccounts.type,
+      archivedAt: ledgerAccounts.archivedAt,
+    })
+    .from(ledgerAccounts)
+    .where(eq(ledgerAccounts.entityId, company.id))
+  const byNumber = new Map(existing.map((a) => [a.number, a]))
+  const mapped = await tx
+    .select({ kind: ledgerMappings.kind, key: ledgerMappings.key })
+    .from(ledgerMappings)
+    .where(eq(ledgerMappings.entityId, company.id))
+  const have = new Set(mapped.map((m) => `${m.kind}|${m.key}`))
+  const rows = STOCK_CATEGORIES.flatMap((category) =>
+    (['stock', 'stock_cost'] as const).flatMap((kind) => {
+      const number = DEFAULT_STOCK_ACCOUNTS[category][kind === 'stock' ? 'stock' : 'cost']
+      const account = byNumber.get(number)
+      const type = kind === 'stock' ? 'asset' : 'expense'
+      if (have.has(`${kind}|${category}`) || !account || account.archivedAt) return []
+      if (account.type !== type) return []
+      return [
+        {
+          organizationId,
+          entityId: company.id,
+          kind,
+          key: category,
+          propertyId: null,
+          accountId: account.id,
+        },
+      ]
+    }),
+  )
+  if (rows.length) await tx.insert(ledgerMappings).values(rows)
+  await recordSystemAudit(
+    tx,
+    organizationId,
+    {
+      action: STOCK_MAPPED,
+      entityType: 'entity',
+      entityId: company.id,
+      after: { companyName: company.name, mapped: rows.map((r) => `${r.kind}:${r.key}`) },
+    },
+    'Vento',
+  )
+}
+
 // Before any ledger read or write: the chart exists. Reads stay cheap once it does.
 export async function ensureChart(
   db: Pick<Database, 'select' | 'transaction'>,
@@ -243,6 +318,9 @@ export async function ensureChart(
   }
   if (!(await payablesMapped(db, company.id))) {
     await db.transaction((tx) => mapPayablesInTx(tx, organizationId, company))
+  }
+  if (!(await stockMapped(db, company.id))) {
+    await db.transaction((tx) => mapStockInTx(tx, organizationId, company))
   }
 }
 

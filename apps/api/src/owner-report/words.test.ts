@@ -18,6 +18,32 @@ const row = (action: string, after: Record<string, unknown>, extra: Partial<Even
   }) satisfies EventRow
 
 describe('exception words', () => {
+  it('reads a stock variance by its shortages, and a cancelled count as cancelled', () => {
+    const posted = row('stock_count.posted', {
+      exception: 'stock_variance',
+      title: 'Bar store count',
+      total: '4000.00',
+      short: '126000.00',
+      over: '130000.00',
+      submittedByName: 'Musa Danladi',
+    })
+    expect(words('stock_variance', posted)).toMatchObject({
+      title: 'Bar store count',
+      by: 'Musa Danladi',
+      amount: '126000.00',
+      sign: 'short',
+    })
+    const cancelled = row('stock_count.cancelled', {
+      exception: 'stock_variance',
+      status: 'cancelled',
+      title: 'Kitchen store count',
+      total: '-62400.00',
+      short: '62400.00',
+      submittedByName: 'Musa Danladi',
+    })
+    expect(words('stock_variance', cancelled).title).toBe('Kitchen store count · cancelled')
+  })
+
   it('reads a POS void after send with who rang it, and no second person on one’s own (⚑ 6)', () => {
     const own = row(
       'pos_check.line_voided_after_send',

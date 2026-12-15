@@ -98,8 +98,8 @@ Covered by round 4 of the design prompt (screens 24–29).
 ## 6. Inventory & procurement
 | Screen | Status | Stage | Notes |
 |---|---|---|---|
-| Inventory screens | designed #14 | 5 | |
-| Items and suppliers | pattern | 5 | |
+| Inventory screens | designed #14 · **stores, items and counts built (Stage 5 brick 9)** | 5 | **Stores** (sidebar, `inventory` switch): the chosen hotel's stores with value, items below reorder level and a waiting count, the count approval limit (owner changes it), Stores against the ledger for finance; a store's items (on hand, par, reorder at, average cost, value; Add item, Levels, Opening stock) and its counts; **Count**: the blind sheet by category with the counter's PIN, then the result (expected, counted, difference, value, not counted, Cancel count); **Items**: the group's list (New item, Edit, Archive). Requisitions, issues and transfers are brick 11 |
+| Items and suppliers | pattern · **items built (Stage 5 brick 9)** | 5 | Suppliers are under Finance (brick 6) |
 | Receiving on a phone | designed #44 | 5 | At the back gate: scan, count, photo of the delivery note |
 | Recipe editor | partial #14 | 5 | |
 

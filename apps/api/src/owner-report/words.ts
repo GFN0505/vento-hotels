@@ -476,6 +476,20 @@ export function describe(type: ExceptionType, row: EventRow): Out {
             : null,
       }
     }
+    // Stage 5 brick 9: "Kitchen store count · ₦62,000.00 short · approved by Tunde", or a waiting
+    // count that was cancelled ("Kitchen store count · cancelled"). The amount is the shortages,
+    // which overages on the same count don't net away.
+    case 'stock_variance': {
+      const total = str(a.total)
+      const short = str(a.short)
+      return {
+        ...base,
+        title: join(str(a.title) ?? 'Stock count', a.status === 'cancelled' && 'cancelled'),
+        by: str(a.submittedByName) ?? row.actorName,
+        amount: short ?? (total ? absolute(total) : null),
+        sign: short ? 'short' : total?.startsWith('-') ? 'short' : total ? 'over' : null,
+      }
+    }
     default:
       return {
         ...base,

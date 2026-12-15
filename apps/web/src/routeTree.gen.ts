@@ -41,6 +41,7 @@ import { Route as AppReservationsRouteImport } from './routes/_app/reservations'
 import { Route as AppRestaurantRouteImport } from './routes/_app/restaurant'
 import { Route as AppRoomChecksRouteImport } from './routes/_app/room-checks'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
+import { Route as AppStoresRouteImport } from './routes/_app/stores'
 import { Route as AppSyncRouteImport } from './routes/_app/sync'
 import { Route as AppTapeChartRouteImport } from './routes/_app/tape-chart'
 import { Route as AppWalkInRouteImport } from './routes/_app/walk-in'
@@ -87,6 +88,8 @@ import { Route as AppSettingsMembersRouteImport } from './routes/_app/settings/m
 import { Route as AppSettingsPaymentsRouteImport } from './routes/_app/settings/payments'
 import { Route as AppSettingsPermissionsRouteImport } from './routes/_app/settings/permissions'
 import { Route as AppSettingsTaxesRouteImport } from './routes/_app/settings/taxes'
+import { Route as AppStoresIndexRouteImport } from './routes/_app/stores/index'
+import { Route as AppStoresItemsRouteImport } from './routes/_app/stores/items'
 import { Route as AppFinanceBankIndexRouteImport } from './routes/_app/finance/bank/index'
 import { Route as AppFinanceBankAccountIdRouteImport } from './routes/_app/finance/bank/$accountId'
 import { Route as AppFinanceBillsIndexRouteImport } from './routes/_app/finance/bills/index'
@@ -99,6 +102,8 @@ import { Route as AppGuestsMessagesTemplatesRouteImport } from './routes/_app/gu
 import { Route as AppRatesPlansIndexRouteImport } from './routes/_app/rates/plans/index'
 import { Route as AppRatesPlansPlanIdRouteImport } from './routes/_app/rates/plans/$planId'
 import { Route as AppRatesPlansNewRouteImport } from './routes/_app/rates/plans/new'
+import { Route as AppStoresStoreIdIndexRouteImport } from './routes/_app/stores/$storeId/index'
+import { Route as AppStoresStoreIdCountRouteImport } from './routes/_app/stores/$storeId/count'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -257,6 +262,11 @@ const AppRoomChecksRoute = AppRoomChecksRouteImport.update({
 const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppStoresRoute = AppStoresRouteImport.update({
+  id: '/stores',
+  path: '/stores',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSyncRoute = AppSyncRouteImport.update({
@@ -490,6 +500,16 @@ const AppSettingsTaxesRoute = AppSettingsTaxesRouteImport.update({
   path: '/taxes',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const AppStoresIndexRoute = AppStoresIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppStoresRoute,
+} as any)
+const AppStoresItemsRoute = AppStoresItemsRouteImport.update({
+  id: '/items',
+  path: '/items',
+  getParentRoute: () => AppStoresRoute,
+} as any)
 const AppFinanceBankIndexRoute = AppFinanceBankIndexRouteImport.update({
   id: '/bank/',
   path: '/bank/',
@@ -551,6 +571,16 @@ const AppRatesPlansNewRoute = AppRatesPlansNewRouteImport.update({
   path: '/plans/new',
   getParentRoute: () => AppRatesRoute,
 } as any)
+const AppStoresStoreIdIndexRoute = AppStoresStoreIdIndexRouteImport.update({
+  id: '/$storeId/',
+  path: '/$storeId/',
+  getParentRoute: () => AppStoresRoute,
+} as any)
+const AppStoresStoreIdCountRoute = AppStoresStoreIdCountRouteImport.update({
+  id: '/$storeId/count',
+  path: '/$storeId/count',
+  getParentRoute: () => AppStoresRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -584,6 +614,7 @@ export interface FileRoutesByFullPath {
   '/restaurant': typeof AppRestaurantRouteWithChildren
   '/room-checks': typeof AppRoomChecksRoute
   '/settings': typeof AppSettingsRouteWithChildren
+  '/stores': typeof AppStoresRouteWithChildren
   '/sync': typeof AppSyncRoute
   '/tape-chart': typeof AppTapeChartRoute
   '/walk-in': typeof AppWalkInRoute
@@ -620,6 +651,7 @@ export interface FileRoutesByFullPath {
   '/settings/payments': typeof AppSettingsPaymentsRoute
   '/settings/permissions': typeof AppSettingsPermissionsRoute
   '/settings/taxes': typeof AppSettingsTaxesRoute
+  '/stores/items': typeof AppStoresItemsRoute
   '/cash/': typeof AppCashIndexRoute
   '/corporate/': typeof AppCorporateIndexRoute
   '/finance/': typeof AppFinanceIndexRoute
@@ -630,18 +662,21 @@ export interface FileRoutesByFullPath {
   '/reservations/': typeof AppReservationsIndexRoute
   '/restaurant/': typeof AppRestaurantIndexRoute
   '/settings/': typeof AppSettingsIndexRoute
+  '/stores/': typeof AppStoresIndexRoute
   '/finance/bank/$accountId': typeof AppFinanceBankAccountIdRoute
   '/finance/bills/$billId': typeof AppFinanceBillsBillIdRoute
   '/guests/agents/$agentId': typeof AppGuestsAgentsAgentIdRoute
   '/guests/messages/templates': typeof AppGuestsMessagesTemplatesRoute
   '/rates/plans/$planId': typeof AppRatesPlansPlanIdRoute
   '/rates/plans/new': typeof AppRatesPlansNewRoute
+  '/stores/$storeId/count': typeof AppStoresStoreIdCountRoute
   '/finance/bank/': typeof AppFinanceBankIndexRoute
   '/finance/bills/': typeof AppFinanceBillsIndexRoute
   '/finance/tax/': typeof AppFinanceTaxIndexRoute
   '/guests/agents/': typeof AppGuestsAgentsIndexRoute
   '/guests/messages/': typeof AppGuestsMessagesIndexRoute
   '/rates/plans/': typeof AppRatesPlansIndexRoute
+  '/stores/$storeId/': typeof AppStoresStoreIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/forgot-password': typeof ForgotPasswordRoute
@@ -701,6 +736,7 @@ export interface FileRoutesByTo {
   '/settings/payments': typeof AppSettingsPaymentsRoute
   '/settings/permissions': typeof AppSettingsPermissionsRoute
   '/settings/taxes': typeof AppSettingsTaxesRoute
+  '/stores/items': typeof AppStoresItemsRoute
   '/cash': typeof AppCashIndexRoute
   '/corporate': typeof AppCorporateIndexRoute
   '/finance': typeof AppFinanceIndexRoute
@@ -711,18 +747,21 @@ export interface FileRoutesByTo {
   '/reservations': typeof AppReservationsIndexRoute
   '/restaurant': typeof AppRestaurantIndexRoute
   '/settings': typeof AppSettingsIndexRoute
+  '/stores': typeof AppStoresIndexRoute
   '/finance/bank/$accountId': typeof AppFinanceBankAccountIdRoute
   '/finance/bills/$billId': typeof AppFinanceBillsBillIdRoute
   '/guests/agents/$agentId': typeof AppGuestsAgentsAgentIdRoute
   '/guests/messages/templates': typeof AppGuestsMessagesTemplatesRoute
   '/rates/plans/$planId': typeof AppRatesPlansPlanIdRoute
   '/rates/plans/new': typeof AppRatesPlansNewRoute
+  '/stores/$storeId/count': typeof AppStoresStoreIdCountRoute
   '/finance/bank': typeof AppFinanceBankIndexRoute
   '/finance/bills': typeof AppFinanceBillsIndexRoute
   '/finance/tax': typeof AppFinanceTaxIndexRoute
   '/guests/agents': typeof AppGuestsAgentsIndexRoute
   '/guests/messages': typeof AppGuestsMessagesIndexRoute
   '/rates/plans': typeof AppRatesPlansIndexRoute
+  '/stores/$storeId': typeof AppStoresStoreIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -757,6 +796,7 @@ export interface FileRoutesById {
   '/_app/restaurant': typeof AppRestaurantRouteWithChildren
   '/_app/room-checks': typeof AppRoomChecksRoute
   '/_app/settings': typeof AppSettingsRouteWithChildren
+  '/_app/stores': typeof AppStoresRouteWithChildren
   '/_app/sync': typeof AppSyncRoute
   '/_app/tape-chart': typeof AppTapeChartRoute
   '/_app/walk-in': typeof AppWalkInRoute
@@ -794,6 +834,7 @@ export interface FileRoutesById {
   '/_app/settings/payments': typeof AppSettingsPaymentsRoute
   '/_app/settings/permissions': typeof AppSettingsPermissionsRoute
   '/_app/settings/taxes': typeof AppSettingsTaxesRoute
+  '/_app/stores/items': typeof AppStoresItemsRoute
   '/_app/cash/': typeof AppCashIndexRoute
   '/_app/corporate/': typeof AppCorporateIndexRoute
   '/_app/finance/': typeof AppFinanceIndexRoute
@@ -804,18 +845,21 @@ export interface FileRoutesById {
   '/_app/reservations/': typeof AppReservationsIndexRoute
   '/_app/restaurant/': typeof AppRestaurantIndexRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
+  '/_app/stores/': typeof AppStoresIndexRoute
   '/_app/finance/bank/$accountId': typeof AppFinanceBankAccountIdRoute
   '/_app/finance/bills/$billId': typeof AppFinanceBillsBillIdRoute
   '/_app/guests/agents/$agentId': typeof AppGuestsAgentsAgentIdRoute
   '/_app/guests/messages/templates': typeof AppGuestsMessagesTemplatesRoute
   '/_app/rates/plans/$planId': typeof AppRatesPlansPlanIdRoute
   '/_app/rates/plans/new': typeof AppRatesPlansNewRoute
+  '/_app/stores/$storeId/count': typeof AppStoresStoreIdCountRoute
   '/_app/finance/bank/': typeof AppFinanceBankIndexRoute
   '/_app/finance/bills/': typeof AppFinanceBillsIndexRoute
   '/_app/finance/tax/': typeof AppFinanceTaxIndexRoute
   '/_app/guests/agents/': typeof AppGuestsAgentsIndexRoute
   '/_app/guests/messages/': typeof AppGuestsMessagesIndexRoute
   '/_app/rates/plans/': typeof AppRatesPlansIndexRoute
+  '/_app/stores/$storeId/': typeof AppStoresStoreIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -851,6 +895,7 @@ export interface FileRouteTypes {
     | '/restaurant'
     | '/room-checks'
     | '/settings'
+    | '/stores'
     | '/sync'
     | '/tape-chart'
     | '/walk-in'
@@ -887,6 +932,7 @@ export interface FileRouteTypes {
     | '/settings/payments'
     | '/settings/permissions'
     | '/settings/taxes'
+    | '/stores/items'
     | '/cash/'
     | '/corporate/'
     | '/finance/'
@@ -897,18 +943,21 @@ export interface FileRouteTypes {
     | '/reservations/'
     | '/restaurant/'
     | '/settings/'
+    | '/stores/'
     | '/finance/bank/$accountId'
     | '/finance/bills/$billId'
     | '/guests/agents/$agentId'
     | '/guests/messages/templates'
     | '/rates/plans/$planId'
     | '/rates/plans/new'
+    | '/stores/$storeId/count'
     | '/finance/bank/'
     | '/finance/bills/'
     | '/finance/tax/'
     | '/guests/agents/'
     | '/guests/messages/'
     | '/rates/plans/'
+    | '/stores/$storeId/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/forgot-password'
@@ -968,6 +1017,7 @@ export interface FileRouteTypes {
     | '/settings/payments'
     | '/settings/permissions'
     | '/settings/taxes'
+    | '/stores/items'
     | '/cash'
     | '/corporate'
     | '/finance'
@@ -978,18 +1028,21 @@ export interface FileRouteTypes {
     | '/reservations'
     | '/restaurant'
     | '/settings'
+    | '/stores'
     | '/finance/bank/$accountId'
     | '/finance/bills/$billId'
     | '/guests/agents/$agentId'
     | '/guests/messages/templates'
     | '/rates/plans/$planId'
     | '/rates/plans/new'
+    | '/stores/$storeId/count'
     | '/finance/bank'
     | '/finance/bills'
     | '/finance/tax'
     | '/guests/agents'
     | '/guests/messages'
     | '/rates/plans'
+    | '/stores/$storeId'
   id:
     | '__root__'
     | '/_app'
@@ -1023,6 +1076,7 @@ export interface FileRouteTypes {
     | '/_app/restaurant'
     | '/_app/room-checks'
     | '/_app/settings'
+    | '/_app/stores'
     | '/_app/sync'
     | '/_app/tape-chart'
     | '/_app/walk-in'
@@ -1060,6 +1114,7 @@ export interface FileRouteTypes {
     | '/_app/settings/payments'
     | '/_app/settings/permissions'
     | '/_app/settings/taxes'
+    | '/_app/stores/items'
     | '/_app/cash/'
     | '/_app/corporate/'
     | '/_app/finance/'
@@ -1070,18 +1125,21 @@ export interface FileRouteTypes {
     | '/_app/reservations/'
     | '/_app/restaurant/'
     | '/_app/settings/'
+    | '/_app/stores/'
     | '/_app/finance/bank/$accountId'
     | '/_app/finance/bills/$billId'
     | '/_app/guests/agents/$agentId'
     | '/_app/guests/messages/templates'
     | '/_app/rates/plans/$planId'
     | '/_app/rates/plans/new'
+    | '/_app/stores/$storeId/count'
     | '/_app/finance/bank/'
     | '/_app/finance/bills/'
     | '/_app/finance/tax/'
     | '/_app/guests/agents/'
     | '/_app/guests/messages/'
     | '/_app/rates/plans/'
+    | '/_app/stores/$storeId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1320,6 +1378,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/stores': {
+      id: '/_app/stores'
+      path: '/stores'
+      fullPath: '/stores'
+      preLoaderRoute: typeof AppStoresRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/sync': {
@@ -1644,6 +1709,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsTaxesRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/_app/stores/': {
+      id: '/_app/stores/'
+      path: '/'
+      fullPath: '/stores/'
+      preLoaderRoute: typeof AppStoresIndexRouteImport
+      parentRoute: typeof AppStoresRoute
+    }
+    '/_app/stores/items': {
+      id: '/_app/stores/items'
+      path: '/items'
+      fullPath: '/stores/items'
+      preLoaderRoute: typeof AppStoresItemsRouteImport
+      parentRoute: typeof AppStoresRoute
+    }
     '/_app/finance/bank/': {
       id: '/_app/finance/bank/'
       path: '/bank'
@@ -1727,6 +1806,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/rates/plans/new'
       preLoaderRoute: typeof AppRatesPlansNewRouteImport
       parentRoute: typeof AppRatesRoute
+    }
+    '/_app/stores/$storeId/': {
+      id: '/_app/stores/$storeId/'
+      path: '/$storeId'
+      fullPath: '/stores/$storeId/'
+      preLoaderRoute: typeof AppStoresStoreIdIndexRouteImport
+      parentRoute: typeof AppStoresRoute
+    }
+    '/_app/stores/$storeId/count': {
+      id: '/_app/stores/$storeId/count'
+      path: '/$storeId/count'
+      fullPath: '/stores/$storeId/count'
+      preLoaderRoute: typeof AppStoresStoreIdCountRouteImport
+      parentRoute: typeof AppStoresRoute
     }
   }
 }
@@ -1931,6 +2024,24 @@ const AppSettingsRouteWithChildren = AppSettingsRoute._addFileChildren(
   AppSettingsRouteChildren,
 )
 
+interface AppStoresRouteChildren {
+  AppStoresItemsRoute: typeof AppStoresItemsRoute
+  AppStoresIndexRoute: typeof AppStoresIndexRoute
+  AppStoresStoreIdCountRoute: typeof AppStoresStoreIdCountRoute
+  AppStoresStoreIdIndexRoute: typeof AppStoresStoreIdIndexRoute
+}
+
+const AppStoresRouteChildren: AppStoresRouteChildren = {
+  AppStoresItemsRoute: AppStoresItemsRoute,
+  AppStoresIndexRoute: AppStoresIndexRoute,
+  AppStoresStoreIdCountRoute: AppStoresStoreIdCountRoute,
+  AppStoresStoreIdIndexRoute: AppStoresStoreIdIndexRoute,
+}
+
+const AppStoresRouteWithChildren = AppStoresRoute._addFileChildren(
+  AppStoresRouteChildren,
+)
+
 interface AppRouteChildren {
   AppSectionRoute: typeof AppSectionRoute
   AppApprovalsRoute: typeof AppApprovalsRoute
@@ -1955,6 +2066,7 @@ interface AppRouteChildren {
   AppRestaurantRoute: typeof AppRestaurantRouteWithChildren
   AppRoomChecksRoute: typeof AppRoomChecksRoute
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
+  AppStoresRoute: typeof AppStoresRouteWithChildren
   AppSyncRoute: typeof AppSyncRoute
   AppTapeChartRoute: typeof AppTapeChartRoute
   AppWalkInRoute: typeof AppWalkInRoute
@@ -1988,6 +2100,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppRestaurantRoute: AppRestaurantRouteWithChildren,
   AppRoomChecksRoute: AppRoomChecksRoute,
   AppSettingsRoute: AppSettingsRouteWithChildren,
+  AppStoresRoute: AppStoresRouteWithChildren,
   AppSyncRoute: AppSyncRoute,
   AppTapeChartRoute: AppTapeChartRoute,
   AppWalkInRoute: AppWalkInRoute,

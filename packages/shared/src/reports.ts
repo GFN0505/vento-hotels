@@ -8,6 +8,7 @@ import {
   FOLIO_READERS,
   type Permission,
   RESERVATION_READERS,
+  STOCK_VALUE_READERS,
 } from './permissions.ts'
 
 export const REPORT_KEYS = [
@@ -34,6 +35,8 @@ export const REPORT_KEYS = [
   'bank_reconciliation',
   // Stage 5 brick 8: one company's tax return for a month, as filed or live.
   'tax_return',
+  // Stage 5 brick 9: each store's stock and value now, and the counts of a period.
+  'stock_variance',
 ] as const
 export type ReportKey = (typeof REPORT_KEYS)[number]
 
@@ -179,6 +182,14 @@ export const REPORTS: Record<ReportKey, ReportDefinition> = {
     dating: 'month',
     readers: ['tax.remit', 'ledger.view'],
     feature: 'finance',
+  },
+  stock_variance: {
+    label: 'Stock & variance',
+    about: "Each store's items with quantity, average cost and value, and the period's counts",
+    group: 'control',
+    dating: 'period',
+    readers: STOCK_VALUE_READERS,
+    feature: 'inventory',
   },
   shifts: {
     label: 'Cashier shifts',

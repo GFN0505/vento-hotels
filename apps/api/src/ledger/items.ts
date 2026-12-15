@@ -2,7 +2,8 @@
 // its hotels' states and its hotels' service charges; each payment method at each of its hotels; its
 // bank accounts; its hotels' POS terminals; the city ledger, guest deposits and WHT receivable (Stage 5
 // brick 3: WHT companies deduct from city ledger invoices); accounts payable, input VAT, WHT payable,
-// cash over and short and opening balance equity (Stage 5 brick 6: bills and petty cash). Read live, so a new
+// cash over and short and opening balance equity (Stage 5 brick 6: bills and petty cash); each stock
+// category's stock and cost accounts (Stage 5 brick 9). Read live, so a new
 // bank account or terminal appears at once (unmapped until someone maps it).
 import {
   CHARGE_CODES,
@@ -11,6 +12,7 @@ import {
   DEFAULT_CHARGE_ACCOUNTS,
   DEFAULT_CONTROL_ACCOUNTS,
   DEFAULT_PAYMENT_ACCOUNTS,
+  DEFAULT_STOCK_ACCOUNTS,
   DEFAULT_TAX_ACCOUNTS,
   DEFAULT_TERMINAL_ACCOUNT,
   MAPPED_PAYMENT_METHOD_LABELS,
@@ -19,6 +21,8 @@ import {
   type MappingKind,
   maskAccountNumber,
   PAYABLES_CONTROLS,
+  STOCK_CATEGORIES,
+  STOCK_CATEGORY_LABELS,
   stateCodeOf,
 } from '@vento/shared'
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
@@ -191,6 +195,25 @@ export async function mappingItems(
       hotelName: null,
       defaultNumber: DEFAULT_CONTROL_ACCOUNTS.card_fees,
     },
+    // Stage 5 brick 9: each stock category's stock account and cost account.
+    ...STOCK_CATEGORIES.flatMap((category) => [
+      {
+        kind: 'stock' as const,
+        key: category,
+        label: `Stock · ${STOCK_CATEGORY_LABELS[category].toLowerCase()}`,
+        hotelId: null,
+        hotelName: null,
+        defaultNumber: DEFAULT_STOCK_ACCOUNTS[category].stock,
+      },
+      {
+        kind: 'stock_cost' as const,
+        key: category,
+        label: `Stock cost · ${STOCK_CATEGORY_LABELS[category].toLowerCase()}`,
+        hotelId: null,
+        hotelName: null,
+        defaultNumber: DEFAULT_STOCK_ACCOUNTS[category].cost,
+      },
+    ]),
   )
   return items
 }

@@ -367,7 +367,15 @@ export const MODULES: readonly NavGroup[] = [
         label: 'Stores',
         icon: Package,
         feature: 'inventory',
-        roles: ['general_manager', 'storekeeper', 'fnb_manager', 'finance'],
+        roles: [
+          'general_manager',
+          'storekeeper',
+          'fnb_manager',
+          'finance',
+          'housekeeping_supervisor',
+        ],
+        // Stage 5 brick 9: whoever sets up, counts or approves counts, and finance (STORE_READERS).
+        needs: ['stock.setup', 'stock.count', 'stock.approve_count', 'ledger.view'],
         stage: 5,
         about: 'Stock, requisitions, purchase orders, receiving and counts.',
       },
