@@ -22,6 +22,8 @@ test('Yetunde adds a cleaner and changes her bank account; a GM without pay righ
   await signedIn(page, 'yetunde', domain)
   await page.goto('/employees')
   await expect(page.getByRole('heading', { name: 'Employees', level: 1 })).toBeVisible()
+  // Yetunde isn't group-wide, so the top bar starts on the first hotel: the staff are at Victoria Island.
+  await page.getByLabel('Hotel', { exact: true }).selectOption({ label: 'Kora Victoria Island' })
   await page.getByRole('link', { name: /Peter Eko/ }).waitFor()
   await expectAccessible(page)
 
