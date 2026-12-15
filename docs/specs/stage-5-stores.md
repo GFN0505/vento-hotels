@@ -95,7 +95,7 @@ Kora's stores are an exercise book and an Excel sheet. Nobody knows what the kit
 - Accessibility lines for Stores, a store and the count screen, light and dark.
 
 ## Demo seed
-Kora Victoria Island gets stores main, kitchen, bar, housekeeping and fuel with about 30 items (tilapia near its reorder level). Its food and beverage opening stock equals Kora Hospitality Ltd's stock accounts in the opening balances (₦2,400,000.00 and ₦3,100,000.00), so the Stores page agrees with the ledger; housekeeping and fuel items start at zero. One kitchen count is posted within the limit and one bar count waits for the GM's approval. A one-off `apps/api/src/seed/stores-once.ts` does the same on an already-seeded database, idempotently.
+Kora Victoria Island gets stores main, kitchen, bar, housekeeping and fuel with about 30 items (tilapia near its reorder level). Its food and beverage opening stock equals Kora Hospitality Ltd's stock accounts in the opening balances (₦2,400,000.00 and ₦3,100,000.00), so the Stores page agrees with the ledger; housekeeping and fuel items start at zero. One kitchen count is posted within the limit and one bar count waits for the GM's approval. A one-off `apps/api/src/seed/stores-once.ts` does the same on an already-seeded database, idempotently. Added by the opening checks (15 Dec 2026, `stage-5-finance-home.md`): Kora Abuja and Kora Port Harcourt each get a main store set up by Adaeze whose food and beverage opening stock equals their companies' 1310 and 1320 (₦1,150,000.00 and ₦1,400,000.00; ₦1,300,000.00 and ₦1,700,000.00), and opening stock written after the company's ledger opening balances can't take a stock account's stores past the ledger.
 
 ## Open questions
 None.

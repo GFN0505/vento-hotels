@@ -510,8 +510,7 @@ describe.skipIf(!url)('the ledger', { timeout: 180_000 }, () => {
       const job = await create([
         ['1110', '25000000', ''],
         ['1510', '40000000', ''],
-        ['2010', '', '5000000'],
-        ['3010', '', '60000000'],
+        ['3010', '', '65000000'],
       ])
       expect(job.data.counts.problems).toBe(0)
       const applied = await t.rpc<DataImportJob>(k.finance.cookie, 'dataImport/apply', {

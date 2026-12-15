@@ -7,8 +7,19 @@ Bring your rooms, guests, companies, future bookings with their deposits, and wh
 2. **Guests** and **Companies**.
 3. **Future reservations**, once your rate plans are set up.
 4. **Opening balances**: what each company still owes on your old system's invoices.
+5. **Suppliers** with their open bills, at each hotel: what each hotel still owes on the old system.
+6. **Ledger opening balances** (finance): the old system's trial balance for each company.
+7. **Stock items** with their opening stock, whenever each hotel's stores are ready (before or after step 6).
 
 Room types and rate plans aren't imported: set them up on their own pages first, so the codes in your files (DLK, BAR) exist.
+
+## Opening balances and the trial balance
+The trial balance from your old system already holds what companies owe you, what you owe suppliers and the stock on your shelves. The company invoices, open bills and opening stock you import are the detail behind those figures, so they don't go into the ledger a second time. That's why the order matters:
+- **Before the trial balance**, bring in every hotel's open bills and the company opening balances. The trial balance is then checked against them: its city ledger control must equal the companies' opening balances, its accounts payable must equal the open bills ("Accounts payable is ₦7,000,000.00 but the company's open bills in Vento come to ₦7,450,000.00: ₦450,000.00 apart."), and each stock account must hold at least the opening stock already in the stores. If they differ, fix whichever is wrong and import again.
+- **An open bill you find after the trial balance** is posted to the ledger on its own, against opening balance equity, because the trial balance didn't count it. Voiding an opening bill takes it back out the same way.
+- **Opening stock after the trial balance** fills in the stock account up to what the trial balance holds for it, and no further: "The stores would hold ₦… on 1310 Food stock, more than the ledger's ₦… from the opening balances." Check the quantity and cost; if the stock is really there, ask finance about the opening balances.
+
+When everything is in, Bills and What we owe agree with accounts payable, Corporate accounts agree with the city ledger control, and Stores agrees with each stock account.
 
 ## Import a file
 1. Go to **Settings** › **Data import**. If you see all your hotels, pick the one you're importing into: everything goes into that hotel.
@@ -26,6 +37,7 @@ Dates are day first (25/12/2026) or 2026-12-25. Money is in naira, like 150000 o
 - **Companies:** the same name or TIN.
 - **Future reservations:** the same booking reference from your old system. Import the same file again after fixing one row and only that row is added.
 - **Opening balances:** the same old invoice number for that company.
+- **Open bills:** the same invoice number for that supplier.
 
 ## Future reservations and deposits
 Each booking is priced by its rate plan, as at the desk. If your old system agreed a lower price, put it in **Rate per night**: it's kept as a discount within your limit, with the reason "Rate from the old system". A night that's already full is a problem in the preview ("Junior Suite is full on 4 Dec 2026 (8 of 8)"): Vento never overbooks or moves a guest to another room type. Rooms are assigned later on the tape chart.
@@ -42,3 +54,5 @@ Imports need a connection. Offline, the page says so and your file waits until y
 - [Set up your rooms](set-up-rooms.md)
 - [Set up your rates](set-up-rates.md)
 - [Set up a corporate account](../finance/set-up-a-corporate-account.md)
+- [Pay suppliers and keep petty cash](../finance/pay-suppliers-and-petty-cash.md)
+- [Count a store](../inventory/count-a-store.md)

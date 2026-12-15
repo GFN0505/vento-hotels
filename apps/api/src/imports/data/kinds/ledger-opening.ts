@@ -3,7 +3,9 @@
 // balances, every account exists and is active, the company has no other opening journal, the
 // as-of month is open, and the control accounts agree with what Vento already holds (the city ledger
 // control with the company's city ledger opening balances; the deposits control with deposits
-// brought forward at its hotels by the as-of date). A file-level problem is named on row 1, and
+// brought forward at its hotels by the as-of date; accounts payable with the open bills not yet in
+// the ledger, which the suppliers import brought in without a journal; each stock account with at
+// least the opening stock already in the stores; ledger/opening.ts). A file-level problem is named on row 1, and
 // skipping problems isn't offered for this kind (apply.ts), so nothing posts half a balance.
 //
 // Applying posts ONE journal of source `opening` (no approval: the preview and undo are the
@@ -30,7 +32,13 @@ import { seedChartInTx } from '../../../ledger/chart.ts'
 import { type Company, companyById, holdLedger, worksAtEvery } from '../../../ledger/context.ts'
 import { companyAccessRequired, companyNotFound } from '../../../ledger/errors.ts'
 import { postJournal, writeLines } from '../../../ledger/journals.ts'
+import {
+  openingJournalOf,
+  payablesAccountOf,
+  payablesOutsideLedger,
+} from '../../../ledger/opening.ts'
 import { lockedThrough } from '../../../ledger/periods.ts'
+import { stockPositions } from '../../../stores/ledger.ts'
 import type { Access } from '../../../tenancy/access.ts'
 import { headerOf, moneyCell, type Problem } from '../cells.ts'
 import { type Checked, checked, type Kind, plural, type Tx } from './types.ts'
@@ -57,21 +65,7 @@ async function companyOfHotel(db: Pick<Reader, 'select'>, access: Access, entity
   return company
 }
 
-export async function openingJournalOf(db: Pick<Reader, 'select'>, entityId: string) {
-  const [row] = await db
-    .select({ id: ledgerJournals.id, number: ledgerJournals.number })
-    .from(ledgerJournals)
-    .where(
-      and(
-        eq(ledgerJournals.entityId, entityId),
-        eq(ledgerJournals.source, 'opening'),
-        eq(ledgerJournals.status, 'posted'),
-        // Undone openings carry a posted reversal; they no longer count.
-        sql`not exists (select 1 from ledger_journals r where r.reverses_id = "ledger_journals"."id" and r.status = 'posted')`,
-      ),
-    )
-  return row
-}
+export { openingJournalOf }
 
 // What Vento holds for the controls: the city ledger openings, and deposits brought forward.
 async function controlsOf(db: Pick<Reader, 'select' | 'execute'>, company: Company, asOf: string) {
@@ -105,6 +99,7 @@ async function controlsOf(db: Pick<Reader, 'select' | 'execute'>, company: Compa
 // The file-level checks, as one message for row 1 (or null when the file is fine).
 async function fileProblem(
   db: Pick<Reader, 'select' | 'execute'>,
+  organizationId: string,
   company: Company,
   asOf: string,
   rows: LedgerOpeningRow[],
@@ -140,6 +135,48 @@ async function fileProblem(
   const deposits = toAmount(dec(net('deposits_control')).negated())
   if (!dec(deposits).equals(held.deposits)) {
     return `Guest deposits control is ${naira(deposits)} but deposits held on ${ledgerDateLabel(asOf)} are ${naira(held.deposits)}: ${naira(toAmount(dec(deposits).minus(held.deposits).abs()))} apart.`
+  }
+  return (
+    (await payablesProblem(db, company, rows)) ??
+    (await stockProblem(db, organizationId, company, rows))
+  )
+}
+
+const netOn = (rows: LedgerOpeningRow[], accountId: string) =>
+  rows
+    .filter((r) => r.accountId === accountId)
+    .reduce((sum, r) => sum.plus(r.debit).minus(r.credit), dec('0'))
+
+// Accounts payable (a credit) must be exactly the open bills the ledger doesn't hold yet: the opening
+// bills then never post a second time, and a trial balance loaded first can't carry AP with no
+// bills behind it.
+async function payablesProblem(
+  db: Pick<Reader, 'select' | 'execute'>,
+  company: Company,
+  rows: LedgerOpeningRow[],
+): Promise<string | null> {
+  const accountId = await payablesAccountOf(db, company.id)
+  if (!accountId) return null
+  const payable = toAmount(netOn(rows, accountId).negated())
+  const { outside } = await payablesOutsideLedger(db, company.id, accountId)
+  if (dec(payable).equals(outside)) return null
+  return `Accounts payable is ${naira(payable)} but the company's open bills in Vento come to ${naira(outside)}: ${naira(toAmount(dec(payable).minus(outside).abs()))} apart. Bring each hotel's open bills in with the suppliers import first; the trial balance's accounts payable must equal them.`
+}
+
+// Each stock account must carry at least the opening stock its stores already hold (more is fine:
+// stores at the company's other hotels can fill it in later, never past it).
+async function stockProblem(
+  db: Pick<Reader, 'select' | 'execute'>,
+  organizationId: string,
+  company: Company,
+  rows: LedgerOpeningRow[],
+): Promise<string | null> {
+  for (const position of await stockPositions(db, organizationId, company)) {
+    const needed = dec(position.stores).minus(position.ledger)
+    if (!needed.greaterThan(0)) continue
+    const carried = netOn(rows, position.accountId)
+    if (carried.greaterThanOrEqualTo(needed)) continue
+    return `${position.number} ${position.name} is ${naira(toAmount(carried))} but the stores already hold ${naira(toAmount(needed))} of opening stock. The trial balance must carry at least that.`
   }
   return null
 }
@@ -204,7 +241,7 @@ export const ledgerOpeningKind: Kind<LedgerOpeningRow> = {
     const problem =
       list.length < 2
         ? 'An opening balance needs at least two accounts.'
-        : await fileProblem(db, company, asOf, list, roles)
+        : await fileProblem(db, access.organizationId, company, asOf, list, roles)
     if (problem) {
       results[0] = {
         ...first,
@@ -286,7 +323,14 @@ async function postOpening(tx: Tx, access: Access, company: Company, jobId: stri
   const archived = rows.find((r) => accounts.find((a) => a.id === r.accountId)?.archivedAt)
   const problem = archived
     ? `${archived.number} ${archived.name} was archived since the preview.`
-    : await fileProblem(tx, company, asOf, rows, new Map(accounts.map((a) => [a.id, a.role])))
+    : await fileProblem(
+        tx,
+        access.organizationId,
+        company,
+        asOf,
+        rows,
+        new Map(accounts.map((a) => [a.id, a.role])),
+      )
   if (problem) {
     throw new ORPCError('CONFLICT', {
       message: `${problem} Things changed since the preview: upload the file again.`,

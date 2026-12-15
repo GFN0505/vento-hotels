@@ -138,38 +138,40 @@ export async function postCountJournal(
   })
 }
 
-// "Stores ₦… · ledger ₦… · difference ₦…" per stock account of the hotel's company: every store of
-// every hotel of the company, valued at quantity × average cost, against the account's balance in
-// posted journals. Only for someone who reads that company's whole ledger.
-export async function storesAgainstLedger(
-  db: Pick<Database, 'select' | 'execute' | 'transaction'>,
-  access: Access,
-  entityId: string,
-): Promise<StoresLedgerLine[] | null> {
-  if (!access.features.includes('finance')) return null
-  if (!access.rules['ledger.view'].allowed || access.deviceId) return null
-  const company: Company | null = await companyById(db, access.organizationId, entityId)
-  if (!company || !worksAtEvery(access, company)) return null
-  await ensureChart(db, access.organizationId, company)
+// Per mapped stock account of the company: what every store of its active hotels holds (quantity ×
+// average cost) and the account's posted balance. Unmapped categories go to Suspense and aren't here.
+export type StockPosition = {
+  accountId: string
+  number: string
+  name: string
+  stores: string
+  ledger: string
+}
+
+export async function stockPositions(
+  db: Pick<Database, 'select' | 'execute'>,
+  organizationId: string,
+  company: Pick<Company, 'id' | 'hotels'>,
+): Promise<StockPosition[]> {
   const accounts = await stockAccounts(db, company.id)
-  const held = await db
-    .select({
-      category: stockItems.category,
-      onHand: onHandOf,
-      averageCost: storeItems.averageCost,
-    })
-    .from(storeItems)
-    .innerJoin(stockItems, eq(stockItems.id, storeItems.itemId))
-    .innerJoin(stores, eq(stores.id, storeItems.storeId))
-    .where(
-      and(
-        eq(storeItems.organizationId, access.organizationId),
-        inArray(
-          storeItems.propertyId,
-          company.hotels.map((h) => h.id),
-        ),
-      ),
-    )
+  const hotelIds = company.hotels.map((h) => h.id)
+  const held = hotelIds.length
+    ? await db
+        .select({
+          category: stockItems.category,
+          onHand: onHandOf,
+          averageCost: storeItems.averageCost,
+        })
+        .from(storeItems)
+        .innerJoin(stockItems, eq(stockItems.id, storeItems.itemId))
+        .innerJoin(stores, eq(stores.id, storeItems.storeId))
+        .where(
+          and(
+            eq(storeItems.organizationId, organizationId),
+            inArray(storeItems.propertyId, hotelIds),
+          ),
+        )
+    : []
   const byAccount = new Map<string, ReturnType<typeof dec>>()
   for (const category of STOCK_CATEGORIES) {
     const target = accounts[category].stock
@@ -196,16 +198,35 @@ export async function storesAgainstLedger(
       )})
     order by a.number
   `)
-  return balances.rows.map((row) => {
-    const stores = toAmount(byAccount.get(row.id) ?? dec('0'))
-    const ledger = toAmount(row.v)
-    return {
-      companyName: company.name,
-      accountNumber: row.number,
-      accountName: row.name,
-      stores,
-      ledger,
-      difference: toAmount(dec(stores).minus(ledger)),
-    }
-  })
+  return balances.rows.map((row) => ({
+    accountId: row.id,
+    number: row.number,
+    name: row.name,
+    stores: toAmount(byAccount.get(row.id) ?? dec('0')),
+    ledger: toAmount(row.v),
+  }))
+}
+
+// "Stores ₦… · ledger ₦… · difference ₦…" per stock account of the hotel's company: every store of
+// every hotel of the company, valued at quantity × average cost, against the account's balance in
+// posted journals. Only for someone who reads that company's whole ledger.
+export async function storesAgainstLedger(
+  db: Pick<Database, 'select' | 'execute' | 'transaction'>,
+  access: Access,
+  entityId: string,
+): Promise<StoresLedgerLine[] | null> {
+  if (!access.features.includes('finance')) return null
+  if (!access.rules['ledger.view'].allowed || access.deviceId) return null
+  const company: Company | null = await companyById(db, access.organizationId, entityId)
+  if (!company || !worksAtEvery(access, company)) return null
+  await ensureChart(db, access.organizationId, company)
+  const positions = await stockPositions(db, access.organizationId, company)
+  return positions.map((p) => ({
+    companyName: company.name,
+    accountNumber: p.number,
+    accountName: p.name,
+    stores: p.stores,
+    ledger: p.ledger,
+    difference: toAmount(dec(p.stores).minus(p.ledger)),
+  }))
 }

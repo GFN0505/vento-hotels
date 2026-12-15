@@ -232,7 +232,8 @@ export const bills = pgTable(
     voidedByName: text(),
     voidReason: text(),
     voidJournalId: uuid(),
-    // Brought in by the suppliers import as an opening balance (approved, never paid in Vento before).
+    // Brought in by the suppliers import as an opening balance (approved, never paid in Vento before);
+    // no journal when the company's opening trial balance holds it.
     opening: boolean().notNull().default(false),
     importJobId: uuid(),
     idempotencyKey: uuid().notNull(),
@@ -274,9 +275,11 @@ export const bills = pgTable(
       sql`${t.subtotal} > 0 and ${t.inputVat} >= 0 and ${t.total} = ${t.subtotal} + ${t.inputVat}`,
     ),
     check('bills_invoice_number', sql`char_length(${t.supplierInvoiceNumber}) between 1 and 40`),
+    // An opening bill brought in before the company's trial balance has no journal of its own: the
+    // trial balance's accounts payable holds it (ledger/opening.ts).
     check(
       'bills_posted',
-      sql`${t.status} not in ('approved', 'part_paid', 'paid') or ${t.journalId} is not null`,
+      sql`${t.status} not in ('approved', 'part_paid', 'paid') or ${t.journalId} is not null or ${t.opening}`,
     ),
     check('bills_void', sql`(${t.status} = 'void') = (${t.voidedAt} is not null)`),
   ],

@@ -57,7 +57,8 @@ import {
   supplierArchived,
   supplierNotFound,
 } from './errors.ts'
-import { postDocument, reverseDocument } from './post.ts'
+import { takeOutOpeningBill } from './opening.ts'
+import { postDocument } from './post.ts'
 
 export type BillRow = typeof bills.$inferSelect
 type LineRow = typeof billLines.$inferSelect
@@ -710,7 +711,8 @@ export async function billBackToDraft(
 
 // A draft or waiting bill is voided by whoever enters bills; an approved one undoes an approval, so
 // it needs bill.approve with a limit covering it, and reverses the bill's journal on the hotel's
-// business date. A bill with any payment standing is refused: reverse the payment first.
+// business date (an opening bill the trial balance holds posts its correction: payables/opening.ts).
+// A bill with any payment standing is refused: reverse the payment first.
 export async function voidBill(
   db: Database,
   access: Access,
@@ -733,14 +735,10 @@ export async function voidBill(
       }
       const paid = await paidOn(tx, bill.id)
       if (!paid.isZero()) throw billHasPayments()
-      if (!bill.journalId) throw billNotFound()
-      const reversed = await reverseDocument(tx, access, company, {
-        journalId: bill.journalId,
+      voidJournalId = await takeOutOpeningBill(tx, access, company, bill, {
         date: hotel.businessDate,
         reason: input.reason,
-        idempotencyKey: newId(),
       })
-      voidJournalId = reversed.id
     }
     if (bill.status === 'pending_approval' && bill.approvalId) {
       // The open request is withdrawn with the bill.

@@ -1,10 +1,13 @@
 // Suppliers (spec: stage-5-suppliers-bills "Import"): the group's suppliers, each row optionally with
 // a bill still to pay at the import's hotel. A supplier already in Vento (same name) is "already in
 // Vento" unless the row brings an open bill, which then goes on that supplier. An open bill comes in
-// approved as an opening balance for the hotel's company: one line to opening balance equity, and a
-// journal (source `bill`, the import's id) Dr opening balance equity, Cr accounts payable, dated the
-// hotel's business date. Undo (undo-records.ts) voids the bill and reverses its journal unless it
-// has been paid since, and archives a supplier the row added that nothing else uses.
+// approved as an opening balance for the hotel's company, with one line to opening balance equity.
+// Before the company's ledger opening balances are loaded it posts nothing: it is the detail behind
+// the trial balance's accounts payable, which must equal it (ledger/opening.ts). After them, the
+// trial balance didn't count it, so it posts a journal (source `bill`, the import's id) Dr opening
+// balance equity, Cr accounts payable, dated the hotel's business date. Undo (undo-records.ts) voids
+// the bill unless it has been paid since (payables/opening.ts takes it out of the ledger), and
+// archives a supplier the row added that nothing else uses.
 
 import { ORPCError } from '@orpc/server'
 import {
@@ -26,10 +29,12 @@ import { recordAudit } from '../../../audit/record.ts'
 import { billLines, billPayments, bills, suppliers } from '../../../db/schema/payables.ts'
 import type { Reader } from '../../../folios/context.ts'
 import { mapPayablesInTx, seedChartInTx } from '../../../ledger/chart.ts'
-import { companyById } from '../../../ledger/context.ts'
+import { companyById, holdLedger } from '../../../ledger/context.ts'
 import { companyNotFound } from '../../../ledger/errors.ts'
+import { openingJournalOf } from '../../../ledger/opening.ts'
 import { controlAccount } from '../../../payables/context.ts'
-import { postDocument, reverseDocument } from '../../../payables/post.ts'
+import { takeOutOpeningBill } from '../../../payables/opening.ts'
+import { postDocument } from '../../../payables/post.ts'
 import { createSupplierInTx } from '../../../payables/suppliers.ts'
 import { type Access, can } from '../../../tenancy/access.ts'
 import { dateCell, headerOf, moneyCell, type Problem } from '../cells.ts'
@@ -241,18 +246,24 @@ export const suppliersKind: Kind<SupplierImportRow> = {
   },
 }
 
-async function openingBill(
+// An open bill as an opening balance (the import, and the demo's once script, which passes
+// `inOpeningBalances` because its trial balance already holds the bills; never from a procedure).
+export async function openingBill(
   tx: Tx,
   access: Access,
   hotel: { id: string; entityId: string; businessDate: string },
-  jobId: string,
+  jobId: string | null,
   supplier: { id: string; name: string },
   bill: OpenBill,
+  options: { inOpeningBalances?: true } = {},
 ): Promise<string> {
   const company = await companyById(tx, access.organizationId, hotel.entityId)
   if (!company) throw companyNotFound()
   await seedChartInTx(tx, access.organizationId, company)
   await mapPayablesInTx(tx, access.organizationId, company)
+  // Under the company's ledger lock, so the trial balance's check and this bill never cross.
+  await holdLedger(tx, company.id)
+  const loaded = options.inOpeningBalances ? null : await openingJournalOf(tx, company.id)
   const payable = await controlAccount(tx, company.id, 'accounts_payable')
   const equity = await controlAccount(tx, company.id, 'opening_equity')
   const amount = dec(bill.amount).toFixed(2)
@@ -286,31 +297,33 @@ async function openingBill(
     description: 'Opening balance',
     amount,
   })
-  const posted = await postDocument(tx, access, company, {
-    date: hotel.businessDate,
-    source: 'bill',
-    memo: `Opening balance · bill ${bill.invoice} · ${supplier.name}`,
-    idempotencyKey: newId(),
-    importJobId: jobId,
-    lines: [
-      {
-        accountId: equity,
-        propertyId: hotel.id,
-        department: null,
-        debit: amount,
-        credit: '0.00',
-        memo: 'Opening balance',
-      },
-      {
-        accountId: payable,
-        propertyId: hotel.id,
-        department: null,
-        debit: '0.00',
-        credit: amount,
-        memo: supplier.name,
-      },
-    ],
-  })
+  const posted = loaded
+    ? await postDocument(tx, access, company, {
+        date: hotel.businessDate,
+        source: 'bill',
+        memo: `Opening balance · bill ${bill.invoice} · ${supplier.name}`,
+        idempotencyKey: newId(),
+        importJobId: jobId,
+        lines: [
+          {
+            accountId: equity,
+            propertyId: hotel.id,
+            department: null,
+            debit: amount,
+            credit: '0.00',
+            memo: 'Opening balance',
+          },
+          {
+            accountId: payable,
+            propertyId: hotel.id,
+            department: null,
+            debit: '0.00',
+            credit: amount,
+            memo: supplier.name,
+          },
+        ],
+      })
+    : null
   const now = new Date()
   await tx
     .update(bills)
@@ -319,7 +332,7 @@ async function openingBill(
       approvedByMemberId: access.memberId,
       approvedByName: access.userName,
       approvedAt: now,
-      journalId: posted.id,
+      journalId: posted?.id ?? null,
       version: made.version + 1,
       updatedAt: now,
     })
@@ -338,7 +351,9 @@ async function openingBill(
       billDate: bill.billDate,
       dueDate: bill.dueDate,
       total: amount,
-      journalNumber: posted.number,
+      // Null: the detail behind the trial balance's accounts payable, posted with it.
+      journalNumber: posted?.number ?? null,
+      inOpeningBalances: posted === null,
     },
   })
   return made.id
@@ -381,14 +396,12 @@ export async function removeSupplierRow(
 
 async function voidOpeningBill(c: UndoAt, billId: string, reason: string) {
   const [bill] = await c.tx.select().from(bills).where(eq(bills.id, billId)).for('update')
-  if (bill?.status !== 'approved' || !bill.journalId) return
+  if (bill?.status !== 'approved') return
   const company = await companyById(c.tx, c.access.organizationId, bill.entityId)
   if (!company) return
-  const reversed = await reverseDocument(c.tx, c.access, company, {
-    journalId: bill.journalId,
+  const voidJournalId = await takeOutOpeningBill(c.tx, c.access, company, bill, {
     date: c.hotel.businessDate,
     reason,
-    idempotencyKey: newId(),
   })
   const now = new Date()
   await c.tx
@@ -398,7 +411,7 @@ async function voidOpeningBill(c: UndoAt, billId: string, reason: string) {
       voidedAt: now,
       voidedByName: c.access.userName,
       voidReason: reason,
-      voidJournalId: reversed.id,
+      voidJournalId,
       version: bill.version + 1,
       updatedAt: now,
     })
@@ -411,7 +424,12 @@ async function voidOpeningBill(c: UndoAt, billId: string, reason: string) {
     businessDate: c.hotel.businessDate,
     reason,
     before: { status: 'approved' },
-    after: { status: 'void', supplierInvoiceNumber: bill.supplierInvoiceNumber, total: bill.total },
+    after: {
+      status: 'void',
+      supplierInvoiceNumber: bill.supplierInvoiceNumber,
+      total: bill.total,
+      voidJournalId,
+    },
   })
 }
 

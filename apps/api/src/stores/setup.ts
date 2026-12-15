@@ -32,6 +32,8 @@ import {
   stores,
 } from '../db/schema/stores.ts'
 import { loadHotel } from '../finance/context.ts'
+import { companyById, holdLedger } from '../ledger/context.ts'
+import { openingJournalOf } from '../ledger/opening.ts'
 import { type Access, can, requireFeature } from '../tenancy/access.ts'
 import { countLimitOf, loadStore, onHandOf, requireSetup, type Tx } from './context.ts'
 import {
@@ -43,12 +45,14 @@ import {
   itemNotFound,
   LIMIT_ONLY,
   noPermission,
+  openingOverLedger,
   openingReason,
   openingSet,
   storeChanged,
   storeNameTaken,
   storeNotFound,
 } from './errors.ts'
+import { stockAccounts, stockPositions } from './ledger.ts'
 import { itemView, storeDetail } from './read.ts'
 
 type Db = Pick<Database, 'select' | 'execute' | 'transaction'>
@@ -427,7 +431,9 @@ export async function setLevels(
 // stock has moved it. Typed again before then, the earlier opening is reversed and the new one
 // written, so movements stay append-only. Average cost becomes the unit cost. Once the hotel is
 // live it changes stock the books already hold: typed, it needs a reason, and either way it is a
-// setup_changed exception on the owner's report.
+// setup_changed exception on the owner's report. It never posts a journal: the company's opening
+// trial balance holds it, so once that is loaded, opening stock can't take a stock account's
+// stores past the ledger (ledger/opening.ts).
 export async function writeOpening(
   tx: Tx,
   access: Access,
@@ -445,6 +451,8 @@ export async function writeOpening(
 ): Promise<{ storeId: string; movementId: string }> {
   const { store, row } = await lockStoreItem(tx, access, input.storeItemId)
   if (row.archivedAt) throw itemArchived(row.name)
+  // After the store item, as a count does: the opening trial balance's check reads the stores.
+  await holdLedger(tx, store.entityId)
   const live = store.liveSince !== null && !input.atGoLive
   if (live && !input.importJobId && !input.reason) throw openingReason()
   const [other] = await tx
@@ -498,6 +506,8 @@ export async function writeOpening(
     idempotencyKey: input.idempotencyKey,
   })
   await tx.update(storeItems).set({ averageCost: input.unitCost }).where(eq(storeItems.id, row.id))
+  const added = earlier.reduce((sum, m) => sum.minus(m.value), dec(value))
+  if (added.greaterThan(0)) await requireWithinLedger(tx, access, store.entityId, row.itemId)
   const previous = earlier[0]
   await recordAudit(tx, access, {
     action: 'opening_stock.set',
@@ -520,6 +530,24 @@ export async function writeOpening(
     },
   })
   return { storeId: store.id, movementId }
+}
+
+async function requireWithinLedger(tx: Tx, access: Access, entityId: string, itemId: string) {
+  if (!(await openingJournalOf(tx, entityId))) return
+  const company = await companyById(tx, access.organizationId, entityId)
+  if (!company) return
+  const [item] = await tx
+    .select({ category: stockItems.category })
+    .from(stockItems)
+    .where(eq(stockItems.id, itemId))
+  if (!item) return
+  const target = (await stockAccounts(tx, entityId))[item.category].stock
+  if (!target.mapped) return
+  const positions = await stockPositions(tx, access.organizationId, company)
+  const position = positions.find((p) => p.accountId === target.accountId)
+  if (position && dec(position.stores).greaterThan(position.ledger)) {
+    throw openingOverLedger(`${position.number} ${position.name}`, position.stores, position.ledger)
+  }
 }
 
 export async function setOpening(
