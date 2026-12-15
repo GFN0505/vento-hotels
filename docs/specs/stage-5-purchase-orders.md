@@ -111,3 +111,16 @@ One purchase order to Bariga Fresh Fish Ltd at Kora Victoria Island for the Kitc
 
 ## Open questions
 None.
+
+## As built
+Built 15 Dec 2026 (migration 0082). Where the build differs from, or settles, the spec above:
+- **Status `pending_approval`** ("Waiting for approval") sits between `draft` and `approved` while a submitted order waits; DOMAIN lists it with `cancelled`.
+- **The approver is picked by Vento**, not by the raiser: the first person at the hotel whose `purchase_order.approve` limit covers the total, GM, then finance, then group admin, then owner (`NO_ORDER_APPROVER` when nobody can). A ₦0.00 order from someone without the permission still goes to an approver.
+- **Only the raiser** edits or submits a draft; Edit and Submit aren't offered to anyone else.
+- **Expiry:** a request nobody answers in 30 days returns the order to draft (system audit `purchase_order.changed`, reason "Approval expired"), with the other approval kinds' expiry job.
+- **Order date** is the calendar date it was raised in the hotel's time zone (not the business date); receipts, movements and journals use the business date.
+- **Send** is allowed from approved, sent and part received (a resend or reprint). The email goes at send time, not through a job; the audit records `emailed: true`, never the address.
+- **Bill against a receipt:** its lines sit on 2030 with the category's department, described "item · GRN"; a line billed at ₦0.00 isn't shown on the bill but still clears its part of 2030 when approved. The bill's company is the hotel's company at the time it is entered. Closing an order when every receipt is billed is recorded as by "Vento".
+- **Q₀ < 0** is tested with a raw negative movement until brick 11's issues exist.
+- **Screens:** the receive screen keeps what was typed and the photo in the tab's session storage (a photo too large to keep is left out). The receive screen has an **All n** button per line to fill what is still to come, and a line already received in full still has a box (anything typed there is over order and needs the reason). **Order …** on a store item links to New order with `?storeId=&itemId=` where `itemId` is the store item. **Against a receipt** has a Hotel picker when the person works at more than one hotel. Design departures are in `design/CHANGES.md`.
+- **Not built:** a command-palette entry (the app has no command palette yet); New order has the N shortcut like Bills.

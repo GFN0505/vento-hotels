@@ -80,6 +80,7 @@ docs/help/
 | [Reconcile a bank account](finance/reconcile-a-bank-account.md) | `bank-reconciliation.md` | written |
 | [File and pay tax returns](finance/file-and-pay-tax-returns.md) | `tax-returns.md` | written |
 | [Count a store](inventory/count-a-store.md) | `stock-count.md` | written |
+| [Order from suppliers and receive deliveries](inventory/order-and-receive.md) | `receiving.md`, `00-golden-thread.md` hop 6 | written |
 | [Run the night audit](front-desk/run-the-night-audit.md) | `night-audit.md` steps 2–14, `going-live.md` step 13 | written |
 | [Close a shift for someone else](finance/close-a-shift-for-someone-else.md) | `night-audit.md` step 7 | written |
 | [Night audit journals, Suspense and the P&L](finance/night-audit-journals-and-suspense.md) | `night-audit.md` step 14, `00-golden-thread.md` hop 8 | written |
