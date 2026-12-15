@@ -45,6 +45,22 @@ export const alreadyInStore = (item: string, store: string) =>
   make('CONFLICT', 'ALREADY_IN_STORE', `${item} is already in ${store}.`)
 export const openingSet = () =>
   make('CONFLICT', 'OPENING_SET', 'Opening stock is set. Count the store to correct it.')
+// Opening stock fills in what the company's opening balances hold on the stock account, never more
+// (ledger/opening.ts): more would be stock the ledger never had.
+export const openingOverLedger = (account: string, stores: string, ledger: string) =>
+  make(
+    'CONFLICT',
+    'OPENING_OVER_LEDGER',
+    `The stores would hold ${naira(stores)} on ${account}, more than the ledger's ${naira(ledger)} from the opening balances. Check the quantity and cost; if the stock is really there, ask finance about the opening balances.`,
+  )
+// The account's stores were already past the ledger before this opening stock: adding more can't be
+// right until finance has looked at why.
+export const stockAlreadyOverLedger = (account: string, stores: string, ledger: string) =>
+  make(
+    'CONFLICT',
+    'OPENING_OVER_LEDGER',
+    `The stores already hold ${naira(stores)} on ${account}, more than the ledger's ${naira(ledger)}, before this opening stock. Ask finance to look at ${account} before adding more.`,
+  )
 
 export const countNotFound = () =>
   make('NOT_FOUND', 'COUNT_NOT_FOUND', "We couldn't find that count")

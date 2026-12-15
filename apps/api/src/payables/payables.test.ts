@@ -672,11 +672,9 @@ describe.skipIf(!url)('suppliers, bills and petty cash', { timeout: 240_000 }, (
       const opening = await t.db.select().from(bills).where(eq(bills.importJobId, job.data.id))
       expect(opening).toHaveLength(2)
       expect(opening.every((b) => b.status === 'approved' && b.opening)).toBe(true)
-      const lekki = opening.find((b) => b.supplierInvoiceNumber === 'LL-77')
-      expect(await linesOf(lekki?.journalId)).toEqual([
-        ['3030', '250000.00', '0.00'],
-        ['2010', '0.00', '250000.00'],
-      ])
+      // No opening trial balance yet: the bills are its accounts payable, posted with it
+      // (apps/api/src/imports/data/opening-controls.test.ts covers both orders).
+      expect(opening.every((b) => b.journalId === null)).toBe(true)
       const undone = await t.rpc<DataImportJob & Coded>(k.owner.cookie, 'dataImport/undo', {
         idempotencyKey: newId(),
         jobId: job.data.id,
@@ -684,7 +682,7 @@ describe.skipIf(!url)('suppliers, bills and petty cash', { timeout: 240_000 }, (
       })
       expect(undone.data.status).toBe('undone')
       const after = await t.db.select().from(bills).where(eq(bills.importJobId, job.data.id))
-      expect(after.every((b) => b.status === 'void' && b.voidJournalId)).toBe(true)
+      expect(after.every((b) => b.status === 'void' && b.voidJournalId === null)).toBe(true)
       const lekkiNow = await t.rpc<{ items: Supplier[] }>(k.finance.cookie, 'suppliers/list', {
         segment: 'archived',
         q: 'Lekki',

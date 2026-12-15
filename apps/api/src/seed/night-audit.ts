@@ -9,8 +9,10 @@
 // Each close sends its "Night audit finished" alert (Stage 2 brick 6) at its close time: Tunde has
 // Victoria Island's, Adaeze every hotel's, unread.
 import { addDays, instantAt, newId } from '@vento/shared'
+import { and, eq, sql } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
 import { nightAuditRuns } from '../db/schema/night-audit.ts'
+import { notifications } from '../db/schema/notifications.ts'
 import { postPass } from '../night-audit/post.ts'
 import { rollInTx, stayoversDirty } from '../night-audit/roll.ts'
 import type { Access } from '../tenancy/access.ts'
@@ -28,6 +30,11 @@ export type LastNightContext = {
 
 export async function seedLastNight(tx: Tx, context: LastNightContext): Promise<string[]> {
   const D1 = addDays(context.businessDate, -1)
+  await seedEarlierCloses(tx, {
+    organizationId: context.organizationId,
+    before: D1,
+    hotels: context.hotels,
+  })
   for (const hotel of context.hotels) {
     const startedAt = instantAt(context.businessDate, hotel.at, 'Africa/Lagos')
     const [run] = await tx
@@ -58,4 +65,69 @@ export async function seedLastNight(tx: Tx, context: LastNightContext): Promise<
     'Notifications: Tunde and Adaeze have last night’s "Night audit finished" in the bell (Adaeze one per hotel); See all opens Notifications',
     'Night audit: last night is closed at every hotel (Kora Victoria Island by Ibrahim Musa at 01:12); sign in as Ibrahim and open Night audit to run tonight’s at Kora Victoria Island (fix its checks first), or as Adaeze at Kora Abuja, a clean night',
   ]
+}
+
+// Earlier days (spec: stage-5-finance-home.md, "As built: accounting check"): every business date
+// since go-live and before `before` that carries activity at a hotel (folio postings, payments, a
+// stay invoice) but has no day close is closed, oldest first, through the same pass and roll at its
+// closer's time the next morning, so the ledger backfill posts it (Mr Okonkwo's check-out on D−6 at
+// Kora Victoria Island, with Acme's KHL-000118). Its "Night audit finished" alert was read that
+// morning. Dates with no activity stay as they are: they have nothing to post. Returns the dates
+// closed, as "{hotel id} {date}". The once script runs it on a database seeded before it.
+export async function seedEarlierCloses(
+  tx: Tx,
+  context: {
+    organizationId: string
+    before: string
+    hotels: { id: string; closer: Access; at: string }[]
+  },
+): Promise<string[]> {
+  const closed: string[] = []
+  for (const hotel of context.hotels) {
+    const dates = await tx.execute<{ d: string }>(sql`
+      select distinct a.business_date::text as d from (
+        select business_date from folio_postings where property_id = ${hotel.id}::uuid
+        union select business_date from payments where property_id = ${hotel.id}::uuid
+        union select business_date from city_ledger_invoices where property_id = ${hotel.id}::uuid
+      ) a
+      join properties p on p.id = ${hotel.id}::uuid
+      where a.business_date < ${context.before}::date
+        and p.live_since is not null and a.business_date >= p.live_since
+        and not exists (select 1 from day_closes c
+          where c.property_id = ${hotel.id}::uuid and c.business_date = a.business_date)
+      order by 1
+    `)
+    for (const { d } of dates.rows) {
+      const startedAt = instantAt(addDays(d, 1), hotel.at, 'Africa/Lagos')
+      const [run] = await tx
+        .insert(nightAuditRuns)
+        .values({
+          organizationId: context.organizationId,
+          propertyId: hotel.id,
+          businessDate: d,
+          startedByMemberId: hotel.closer.memberId,
+          startedByUserId: hotel.closer.userId,
+          startedByName: hotel.closer.userName,
+          startedAt,
+          idempotencyKey: newId(),
+        })
+        .returning()
+      if (!run) throw new Error('run not written')
+      await postPass(tx, hotel.closer, run, { past: true })
+      const closedAt = new Date(startedAt.getTime() + 2 * 60_000)
+      await rollInTx(tx, hotel.closer, run.id, hotel.id, { rollDate: false, now: closedAt })
+      await tx
+        .update(notifications)
+        .set({ readAt: closedAt })
+        .where(
+          and(
+            eq(notifications.organizationId, context.organizationId),
+            eq(notifications.kind, 'night_audit_finished'),
+            eq(notifications.eventKey, run.id),
+          ),
+        )
+      closed.push(`${hotel.id} ${d}`)
+    }
+  }
+  return closed
 }

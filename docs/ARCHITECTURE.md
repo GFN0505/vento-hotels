@@ -149,7 +149,10 @@ apps/
                              access (context.ts), upload and checks (create.ts), batched apply with a
                              savepoint per row (apply.ts), undo (undo.ts, undo-records.ts), Recent
                              imports and the problems download (read.ts), templates (template.ts), and
-                             one file per kind under kinds/ (check, apply, preview cells, summary)
+                             one file per kind under kinds/ (check, apply, preview cells, summary);
+                             the ledger opening balances are checked against the subledgers behind
+                             them (open bills, opening stock) through ledger/opening.ts, and an
+                             opening bill brought in before them has no journal (migration 0080)
       matching/              payment matching (brick 11): the two statement kinds and fingerprints
                              (statements.ts), the queue's rows (pool.ts, hotel-pool.ts), the pure rules
                              (rules.ts), suggestions (suggest.ts), the automatic matcher (run.ts), match

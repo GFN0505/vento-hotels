@@ -28,8 +28,9 @@ test("the owner reads, opens and clears alerts; the GM has his; the desk has onl
   await expect(page.getByRole('heading', { name: 'Notifications', level: 1 })).toBeVisible()
   await expect(page.getByText('Adaeze Okafor · Owner · All hotels')).toBeVisible()
   const alerts = page.getByRole('region', { name: 'Alerts' })
-  // One close per hotel, newest first, each naming its hotel.
-  await expect(alerts.getByText('Night audit finished')).toHaveCount(4)
+  // One close per hotel, newest first, each naming its hotel; and Victoria Island's D−6 close
+  // (Mr Okonkwo's check-out), read that morning.
+  await expect(alerts.getByText('Night audit finished')).toHaveCount(5)
   await expect(alerts.getByText(/^Business date \d+ \w{3} · Kora Victoria Island$/)).toBeVisible()
   // And this morning's room check difference in 406 (or last night's, seeded before 10:00).
   await expect(bell(page)).toHaveAccessibleName(/5 unread alerts$/)
@@ -80,7 +81,7 @@ test("the owner reads, opens and clears alerts; the GM has his; the desk has onl
   // The bell's panel shows the newest; the page has last night's close too.
   await gm.goto('/notifications')
   await expect(
-    gm.getByRole('region', { name: 'Alerts' }).getByText('Night audit finished'),
+    gm.getByRole('region', { name: 'Alerts' }).getByText('Night audit finished').first(),
   ).toBeVisible()
 
   // Chiamaka (front desk) isn't sent night audit alerts: only the booking site's three bookings and

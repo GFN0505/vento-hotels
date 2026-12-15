@@ -2175,4 +2175,76 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       where organization_id = ${orgId} and status = 'pending_approval'`)
     expect(waiting.rows).toEqual([{ approver: 'Tunde Bello', total: '-85600.00' }])
   })
+
+  it('agrees every subledger with its control account, apart from the open business date (stage-5-finance-home.md, accounting check)', async () => {
+    const orgId = await orgIdOf()
+    // [company, control, ledger, subledger, recorded on the open business date]
+    const rows = await t.db.execute<{
+      company: string
+      control: string
+      ledger: string
+      sub: string
+      open: string
+    }>(sql`
+      with bal as (
+        select a.entity_id, a.number, coalesce(sum(l.debit - l.credit), 0) v
+        from ledger_accounts a
+        join ledger_journal_lines l on l.account_id = a.id
+        join ledger_journals j on j.id = l.journal_id and j.status = 'posted'
+        where a.organization_id = ${orgId}
+        group by 1, 2
+      ),
+      ent as (select id, name from entities where organization_id = ${orgId})
+      select e.name as company, 'city ledger' as control,
+        coalesce((select sum(v) from bal where entity_id = e.id and number = '1220'), 0)::text as ledger,
+        (coalesce((select sum(amount) from city_ledger_invoices where entity_id = e.id and status = 'issued'), 0)
+          - coalesce((select sum(amount) from city_ledger_receipts where entity_id = e.id and reversed_at is null), 0)
+          - coalesce((select sum(amount) from credit_notes where entity_id = e.id and status = 'approved'), 0)
+          - coalesce((select sum(amount) from city_ledger_wht where entity_id = e.id and released_at is null), 0))::text as sub,
+        (coalesce((select sum(i.amount) from city_ledger_invoices i join properties p on p.id = i.property_id
+            where i.entity_id = e.id and i.status = 'issued' and i.business_date >= p.business_date), 0)
+          + coalesce((select sum(-r.amount) from city_ledger_receipts r join properties p on p.id = r.property_id
+            where r.entity_id = e.id and r.reversed_at is null and r.business_date >= p.business_date), 0)
+          + coalesce((select sum(-w.amount) from city_ledger_wht w join properties p on p.id = w.property_id
+            where w.entity_id = e.id and w.released_at is null and w.business_date >= p.business_date), 0))::text as open
+      from ent e
+      union all
+      select e.name, 'payables',
+        coalesce((select -sum(v) from bal where entity_id = e.id and number = '2010'), 0)::text,
+        coalesce((select sum(b.total - coalesce((select sum(case when bp.reverses_id is null then bp.gross else -bp.gross end)
+          from bill_payments bp where bp.bill_id = b.id), 0)) from bills b
+          where b.entity_id = e.id and b.status in ('approved', 'part_paid', 'paid')), 0)::text, '0'
+      from ent e
+      union all
+      select e.name, 'stock',
+        coalesce((select sum(v) from bal where entity_id = e.id and number in ('1310', '1320')), 0)::text,
+        coalesce((select sum(round(coalesce((select sum(m.quantity) from stock_movements m
+          where m.store_item_id = si.id), 0) * si.average_cost, 2)) from store_items si
+          join properties p on p.id = si.property_id where p.entity_id = e.id), 0)::text, '0'
+      from ent e
+      order by 1, 2`)
+    expect(rows.rows).toHaveLength(9)
+    for (const row of rows.rows) {
+      expect(
+        dec(row.sub).minus(row.ledger).minus(row.open).toFixed(2),
+        `${row.company} ${row.control}`,
+      ).toBe('0.00')
+    }
+    // Something on every control, so the check isn't trivially true.
+    expect(rows.rows.filter((r) => r.control === 'payables').map((r) => r.sub)).toEqual([
+      '7630000.00',
+      '3900000.00',
+      '4600000.00',
+    ])
+    expect(
+      rows.rows.filter((r) => r.control === 'stock').every((r) => dec(r.sub).greaterThan(0)),
+    ).toBe(true)
+    // Mr Okonkwo's check-out on D−6 was closed and posted with KHL-000118.
+    const D6 = addDays(calendarDateIn('Africa/Lagos'), -6)
+    const closes = await t.db.execute<{ posted: number }>(sql`
+      select count(*)::int as posted from ledger_journals j join properties p on p.id = j.property_id
+      where j.organization_id = ${orgId} and j.source = 'night_audit' and j.date = ${D6}::date
+        and p.name = 'Kora Victoria Island'`)
+    expect(closes.rows[0]?.posted).toBe(1)
+  })
 })

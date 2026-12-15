@@ -4,9 +4,14 @@
 // opening balances on 1310 and 1320 (₦2,400,000.00 and ₦3,100,000.00), so Stores agrees with the
 // ledger; housekeeping and fuel start at zero. Then a kitchen count within the limit, posted (tilapia
 // ends at its reorder level), and a bar count above it, waiting for Tunde. Ikeja GRA has no stores.
+// Kora Abuja and Kora Port Harcourt each have a main store set up by Adaeze, whose food and beverage
+// opening stock is their company's 1310 and 1320 opening balances, so every company's Stores agrees
+// with its ledger (spec: stage-5-finance-home.md, "As built: accounting check").
 import { dec, newId, type StockCategory, type StoreKind, stockValue, toAmount } from '@vento/shared'
+import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { requestApproval } from '../approvals/service.ts'
 import type { Database } from '../db/client.ts'
+import { stockItems, stores } from '../db/schema/stores.ts'
 import { submitCount } from '../stores/count.ts'
 import { storeDetail } from '../stores/read.ts'
 import { addItem, createItem, createStore, writeOpening } from '../stores/setup.ts'
@@ -185,4 +190,114 @@ export async function seedStores(tx: Tx, context: StoresSeedContext): Promise<st
     'Stores (Musa, storekeeper): Victoria Island’s five stores; the kitchen store has tilapia at its reorder level, and its count is posted (₦13,100.00 short, within the limit)',
     `Approvals (Tunde): Musa’s bar store count, ₦85,600.00 short, waits for approval; Stores agrees with the ledger on 1310 and 1320 (Kunle)`,
   ]
+}
+
+// Kora Abuja's and Kora Port Harcourt's main stores: [item, opening quantity, unit cost]. The items
+// are the group's, made with Victoria Island's stores; levels as Victoria Island's.
+type Held = readonly [string, string, string]
+export const HOTEL_STORES: Record<'abuja' | 'ph', readonly Held[]> = {
+  abuja: [
+    ['Rice (50kg bag)', '10', '78000'],
+    ['Vegetable oil (25L)', '4', '55000'],
+    ['Semovita (10kg)', '8', '12000'],
+    ['Eggs', '12', '4500'],
+    ['Star lager (bottle)', '480', '650'],
+    ['Heineken (bottle)', '360', '800'],
+    ['Hennessy VS (bottle)', '12', '42000'],
+    ['Malt drink (can)', '480', '400'],
+    ['Bottled water (75cl)', '250', '200'],
+    ['Jameson (bottle)', '3', '18000'],
+  ],
+  ph: [
+    ['Rice (50kg bag)', '12', '78000'],
+    ['Vegetable oil (25L)', '4', '55000'],
+    ['Semovita (10kg)', '6', '12000'],
+    ['Eggs', '16', '4500'],
+    ['Star lager (bottle)', '600', '650'],
+    ['Heineken (bottle)', '480', '800'],
+    ['Guinness stout (bottle)', '240', '750'],
+    ['Hennessy VS (bottle)', '12', '42000'],
+    ['Malt drink (can)', '480', '400'],
+    ['Bottled water (75cl)', '250', '200'],
+  ],
+}
+
+const rowOf = (name: string) => {
+  const row = STORES.flatMap((store) => store.items).find((r) => r[0] === name)
+  if (!row) throw new Error(`The demo has no ${name}`)
+  return row
+}
+
+// The opening values per hotel and category, for the check below and the demo test.
+export function hotelOpeningValue(hotel: 'abuja' | 'ph', category: StockCategory): string {
+  const values = HOTEL_STORES[hotel]
+    .filter(([name]) => rowOf(name)[1] === category)
+    .map(([, qty, cost]) => stockValue(qty, cost))
+  return toAmount(values.reduce((sum, v) => sum.plus(v), dec('0')))
+}
+
+const EXPECTED = {
+  abuja: { food: '1150000.00', beverage: '1400000.00' },
+  ph: { food: '1300000.00', beverage: '1700000.00' },
+} as const
+
+// After Victoria Island's stores (its items) and the trial balances. A hotel with a store already is
+// left as it is (the once script on a database that has them). Returns the stores made.
+export async function seedHotelStores(
+  tx: Tx,
+  context: { hotels: Record<'abuja' | 'ph', string>; owner: Access },
+): Promise<number> {
+  let made = 0
+  for (const hotel of ['abuja', 'ph'] as const) {
+    for (const category of ['food', 'beverage'] as const) {
+      if (hotelOpeningValue(hotel, category) !== EXPECTED[hotel][category]) {
+        throw new Error(`The demo's ${hotel} stores must add up to its stock opening balances`)
+      }
+    }
+    const propertyId = context.hotels[hotel]
+    const [has] = await tx
+      .select({ id: stores.id })
+      .from(stores)
+      .where(eq(stores.propertyId, propertyId))
+      .limit(1)
+    if (has) continue
+    const store = await createStore(db(tx), context.owner, {
+      propertyId,
+      name: 'Main store',
+      kind: 'main',
+    })
+    made += 1
+    const names = HOTEL_STORES[hotel].map(([name]) => name)
+    const items = await tx
+      .select({ id: stockItems.id, name: stockItems.name })
+      .from(stockItems)
+      .where(
+        and(
+          eq(stockItems.organizationId, context.owner.organizationId),
+          inArray(stockItems.name, names),
+          isNull(stockItems.archivedAt),
+        ),
+      )
+    for (const [name, qty, cost] of HOTEL_STORES[hotel]) {
+      const item = items.find((i) => i.name === name)
+      if (!item) throw new Error(`The demo needs the item ${name}`)
+      const row = rowOf(name)
+      const added = await addItem(db(tx), context.owner, {
+        storeId: store.id,
+        itemId: item.id,
+        par: Number(row[5]).toFixed(3),
+        reorder: Number(row[6]).toFixed(3),
+      })
+      const line = added.lines.find((l) => l.itemId === item.id)
+      if (!line) throw new Error(`The demo couldn't stock ${name}`)
+      await writeOpening(tx, context.owner, {
+        storeItemId: line.storeItemId,
+        quantity: Number(qty).toFixed(3),
+        unitCost: Number(cost).toFixed(4),
+        idempotencyKey: newId(),
+        atGoLive: true,
+      })
+    }
+  }
+  return made
 }

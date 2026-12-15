@@ -57,6 +57,7 @@ import { seedMenuPhotos, writeMenuPhotos } from './menu-photos.ts'
 import { seedMinibar } from './minibar.ts'
 import { seedLastNight } from './night-audit.ts'
 import { seedOpenBill } from './open-bill.ts'
+import { seedOpeningBills } from './opening-bills.ts'
 import { seedOtaBookings } from './ota-bookings.ts'
 import { seedPaystack } from './paystack.ts'
 import { seedPos } from './pos.ts'
@@ -67,7 +68,7 @@ import { seedRoomChecks } from './room-checks.ts'
 import { seedRooms } from './rooms.ts'
 import { seedSitePayments } from './site-payments.ts'
 import { seedStatementsReminders } from './statements-reminders.ts'
-import { seedStores } from './stores.ts'
+import { seedHotelStores, seedStores } from './stores.ts'
 import { seedSuppliersBills } from './suppliers-bills.ts'
 import { seedTapeChart } from './tape-chart.ts'
 import { seedTaxReturns } from './tax-returns.ts'
@@ -804,6 +805,14 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       chiamaka: await accessFor(tx, booking, who('chiamaka')),
     })
 
+    // Open bills from the old systems, brought in at every hotel before the ledgers: the opening
+    // trial balances' accounts payable is exactly them (stage-5-finance-home.md, accounting check).
+    const onOpeningBills = await seedOpeningBills(tx, {
+      businessDate,
+      hotels: hotelIds,
+      owner: await groupAccess('adaeze'),
+    })
+
     // Ledgers: the three companies' charts, opening balances as of go-live, the month before locked,
     // and Kunle's accrual waiting for Adaeze (stage-5-chart-of-accounts.md).
     const onLedger = await seedLedger(tx, {
@@ -875,6 +884,11 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       musa: { ...(await accessFor(tx, booking, who('musa'))), propertyIds: [hotelIds.vi] },
       musaPin: pinOf('musa'),
     })
+    // Kora Abuja's and Kora Port Harcourt's main stores, holding their companies' opening stock.
+    await seedHotelStores(tx, {
+      hotels: { abuja: hotelIds.abuja, ph: hotelIds.ph },
+      owner: await groupAccess('adaeze'),
+    })
 
     return {
       status: 'seeded' as const,
@@ -914,6 +928,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onInstagram,
         ...onProfiles,
         ...onAgents,
+        ...onOpeningBills,
         ...onLedger,
         ...onAllocation,
         ...onReminders,
