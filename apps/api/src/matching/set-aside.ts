@@ -13,6 +13,8 @@ import {
 } from '@vento/shared'
 import { and, eq, sql } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
+import { requireLinesOpen } from '../bank/months.ts'
+import { postSettlement, reverseSettlement } from '../bank/settlement.ts'
 import { statementLineSetAsides, statementLines } from '../db/schema/matching.ts'
 import {
   hashOf,
@@ -134,6 +136,22 @@ export async function setAsideInTx(tx: Tx, access: Access, args: SetAsideArgs): 
     .returning({ id: statementLineSetAsides.id })
   if (!row) throw new Error('set aside not written')
   await tx.update(statementLines).set({ status: 'set_aside' }).where(eq(statementLines.id, line.id))
+  // Stage 5 brick 7: a settlement moves the money from clearing to the bank in the ledger.
+  const journalId =
+    args.category === 'terminal_settlement' || args.category === 'paystack_settlement'
+      ? await postSettlement(tx, access, line, {
+          category: args.category,
+          posTerminalId: settlement?.posTerminalId ?? null,
+          date: settlement?.date ?? null,
+          propertyId: args.settlement?.propertyId ?? args.hotelId,
+        })
+      : null
+  if (journalId) {
+    await tx
+      .update(statementLineSetAsides)
+      .set({ journalId })
+      .where(eq(statementLineSetAsides.id, row.id))
+  }
   await recordAudit(tx, access, {
     action: 'statement_line.set_aside',
     entityType: 'statement_line',
@@ -188,7 +206,7 @@ export async function setAsideLine(
     async (tx) => {
       const hotel = await holdBookingHotel(tx, access, input.propertyId)
       const line = await lockLine(tx, access, input.lineId)
-      if (!visibleAt(line, hotel.id, uses)) throw lineNotFound()
+      if (!visibleAt(line, hotel.id, uses) || line.direction !== 'in') throw lineNotFound()
       if (line.status === 'matched' || line.status === 'set_aside') throw lineTaken(null, null)
       if (line.status !== 'unmatched') throw notALine()
       let settlement: TerminalDay | null = null
@@ -234,7 +252,7 @@ export async function setAsideLine(
   return view
 }
 
-// Releases a set aside (the caller holds its line); the line goes back to Bank lines.
+// Releases a set aside (the caller holds its line); the line goes back to Money in.
 export async function releaseSetAside(
   tx: Tx,
   access: Access,
@@ -258,6 +276,9 @@ export async function releaseSetAside(
     .where(eq(statementLineSetAsides.id, setAsideId))
     .for('update')
   if (!fresh || fresh.releasedAt) throw notALine()
+  // Stage 5 brick 7: a signed month's lines stay; a settlement's journal is reversed.
+  await requireLinesOpen(tx, [line.id])
+  const releaseJournalId = await reverseSettlement(tx, access, fresh, line.date, release.reason)
   await tx
     .update(statementLineSetAsides)
     .set({
@@ -265,6 +286,7 @@ export async function releaseSetAside(
       releasedByMemberId: access.memberId,
       releasedByName: access.userName,
       releaseReason: release.reason,
+      releaseJournalId,
     })
     .where(eq(statementLineSetAsides.id, setAsideId))
   if (line.status === 'set_aside') {
@@ -338,7 +360,7 @@ export async function settlementOptions(
   requireMatchRead(access)
   const hotel = await loadHotel(db, access, input.propertyId)
   const [line] = await loadLines(db, access.organizationId, sql`l.id = ${input.lineId}::uuid`)
-  if (line?.kind !== 'bank' || !line.bankAccountId) return { items: [] }
+  if (line?.kind !== 'bank' || !line.bankAccountId || line.direction !== 'in') return { items: [] }
   if (!visibleAt(line, hotel.id, await accountUses(db, access.organizationId))) return { items: [] }
   const days = await terminalDays(db, access.organizationId, [line.bankAccountId])
   const paystack = new Set(

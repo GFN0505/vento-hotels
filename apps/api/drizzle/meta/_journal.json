@@ -533,6 +533,13 @@
       "when": 1797277996300,
       "tag": "0075_suppliers_bills",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1797287793972,
+      "tag": "0076_bank_reconciliation",
+      "breakpoints": true
     }
   ]
 }

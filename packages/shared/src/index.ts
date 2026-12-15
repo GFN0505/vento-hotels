@@ -1,6 +1,7 @@
 export * from './approvals.ts'
 export * from './assistant.ts'
 export * from './assistant-check.ts'
+export * from './bank.ts'
 export * from './booking-site.ts'
 export * from './cash.ts'
 export * from './changes.ts'

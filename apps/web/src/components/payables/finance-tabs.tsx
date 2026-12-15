@@ -1,5 +1,6 @@
 // Finance's tabs (Stage 5 brick 6): Ledger for whoever reads the books, Bills, Suppliers and Petty
-// cash for the people who enter, approve or pay what the hotels owe. Links, not ARIA tabs: each is
+// cash for the people who enter, approve or pay what the hotels owe; Bank (brick 7) for whoever
+// reconciles the bank accounts. Links, not ARIA tabs: each is
 // its own page with its own address, like Cash's tabs.
 import { Link } from '@tanstack/react-router'
 import { cn } from '@/lib/cn'
@@ -17,6 +18,7 @@ export function useFinanceTabs() {
     ...(me.can('petty_cash.spend') || me.can('bill.pay')
       ? [{ to: '/finance/petty-cash' as const, label: 'Petty cash' }]
       : []),
+    ...(me.can('bank.reconcile') ? [{ to: '/finance/bank' as const, label: 'Bank' }] : []),
   ]
 }
 

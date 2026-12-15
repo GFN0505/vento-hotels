@@ -1,4 +1,4 @@
-// The queue's reads (spec: "The queue"): the tiles, Bank lines, Desk payments, Matched, the Find
+// The queue's reads (spec: "The queue"): the tiles, Money in, Desk payments, Matched, the Find
 // sheets' candidates. Every read takes the hotel and checks access; lists come back in the shared
 // `{ items, page, pageSize, total }` shape, 50 a page.
 import {

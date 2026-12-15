@@ -13,7 +13,9 @@ export function LedgerAbout({ report }: { report: ReportKey }) {
   return (
     <div className="-mt-2 flex flex-col gap-1">
       <p className="text-text-2">{REPORTS[report].about}.</p>
-      {report === 'profit_and_loss' ? null : <DebitCreditHint />}
+      {report === 'profit_and_loss' || report === 'bank_reconciliation' ? null : (
+        <DebitCreditHint />
+      )}
     </div>
   )
 }
@@ -48,6 +50,9 @@ export function LedgerFilters({
       {report === 'profit_and_loss' ? <Scope view={view} onSearch={onSearch} /> : null}
       {report === 'account_detail' ? (
         <AccountPick view={view} search={search} onSearch={onSearch} />
+      ) : null}
+      {report === 'bank_reconciliation' ? (
+        <BankPick view={view} search={search} onSearch={onSearch} />
       ) : null}
       {report === 'trial_balance' ? (
         <p className="pb-2 text-sm text-text-3 lg:pb-1.5">
@@ -110,6 +115,41 @@ function AccountPick({
         {items.map((account) => (
           <option key={account.id} value={account.id}>
             {account.number} {account.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
+// Bank reconciliation (Stage 5 brick 7): which bank account of the hotel's company.
+function BankPick({
+  view,
+  search,
+  onSearch,
+}: {
+  view: ReportView | undefined
+  search: ReportSearch
+  onSearch: OnReportSearch
+}) {
+  const accounts = useQuery(orpc.bank.accounts.queryOptions({ input: {} }))
+  const items = (accounts.data?.items ?? []).filter((a) => a.companyId === view?.hotel.entityId)
+  const value = search.account ?? view?.account?.id ?? ''
+  return (
+    <label className="flex min-w-0 flex-col gap-1 text-sm font-medium text-text-2">
+      Bank account
+      <select
+        className={`${FIELD} max-w-full sm:min-w-64`}
+        value={value}
+        disabled={items.length === 0}
+        onChange={(event) => onSearch({ account: event.target.value })}
+      >
+        {items.length === 0 && view?.account ? (
+          <option value={view.account.id}>{view.account.label}</option>
+        ) : null}
+        {items.map((account) => (
+          <option key={account.id} value={account.id}>
+            {account.label}
           </option>
         ))}
       </select>

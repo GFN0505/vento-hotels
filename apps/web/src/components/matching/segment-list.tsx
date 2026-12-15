@@ -7,6 +7,7 @@ import { ImportsList } from './imports-list'
 import { LinesList } from './lines-list'
 import { MatchedList } from './matched-list'
 import type { Opened } from './matching-page'
+import { MoneyOutList } from './money-out-list'
 import { PaymentsList } from './payments-list'
 import type { MatchingSearch, Segment } from './search'
 import { SetAsideList } from './set-aside-list'
@@ -21,7 +22,11 @@ export type ListProps = {
 
 export function SegmentList(props: ListProps & { segment: Segment }) {
   const { segment, search, onSearch } = props
-  const searchable = segment === 'lines' || segment === 'payments' || segment === 'matched'
+  const searchable =
+    segment === 'lines' ||
+    segment === 'money_out' ||
+    segment === 'payments' ||
+    segment === 'matched'
   return (
     <section aria-label="Matching" className="flex flex-col gap-3">
       {searchable ? (
@@ -32,6 +37,7 @@ export function SegmentList(props: ListProps & { segment: Segment }) {
         />
       ) : null}
       {segment === 'lines' ? <LinesList {...props} /> : null}
+      {segment === 'money_out' ? <MoneyOutList {...props} /> : null}
       {segment === 'payments' ? <PaymentsList {...props} /> : null}
       {segment === 'matched' ? <MatchedList {...props} /> : null}
       {segment === 'set_aside' ? <SetAsideList {...props} /> : null}

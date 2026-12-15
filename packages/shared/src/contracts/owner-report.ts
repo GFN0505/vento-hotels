@@ -52,8 +52,8 @@ export const exceptionItemSchema = z.object({
   at: z.string().nullable(),
   reservationId: idSchema.nullable(),
   // Unmatched payments and match lines open Cash › Matching; a re-made room (quick turn) opens the
-  // housekeeping board.
-  opens: z.enum(['reservation', 'matching', 'room']).nullable(),
+  // housekeeping board; unexplained money out (Stage 5 brick 7) opens Matching › Money out.
+  opens: z.enum(['reservation', 'matching', 'money_out', 'room']).nullable(),
 })
 export type ExceptionItem = z.infer<typeof exceptionItemSchema>
 

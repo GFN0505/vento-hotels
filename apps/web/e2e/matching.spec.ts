@@ -130,7 +130,7 @@ test('sets a line aside and back, unmatches with a reason, keeps the self rule, 
   await expect(page.getByText('Unmatched · both back in the queue')).toBeVisible()
 
   // Tunde took her transfer: he can't be the one to match it.
-  await page.getByRole('button', { name: 'Bank lines', exact: true }).click()
+  await page.getByRole('button', { name: 'Money in', exact: true }).click()
   const line = page.getByRole('listitem').filter({ hasText: 'OKAFOR NGOZI C' }).first()
   await line.getByRole('button', { name: 'Find a payment' }).click()
   const find = page.getByRole('dialog', { name: /^Match bank line · ₦150,000.00/ })

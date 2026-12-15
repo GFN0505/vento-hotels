@@ -85,7 +85,7 @@ export function SetAsideList({ propertyId, search, onSearch }: ListProps) {
       {bringing ? (
         <ReasonAction
           title={`Bring back ${money(bringing.line.amount, bringing.line.currency)}?`}
-          description="The line goes back to Bank lines to be matched."
+          description="The line goes back to Money in to be matched."
           label="Reason for bringing it back"
           confirmLabel="Bring back"
           done="Line brought back"

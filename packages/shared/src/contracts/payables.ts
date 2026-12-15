@@ -23,6 +23,7 @@ import {
 
 // `data.code` on errors from these procedures.
 export const PAYABLES_ERROR_CODES = [
+  'PAYMENT_ON_STATEMENT',
   'FEATURE_OFF',
   'PERSONAL_SIGN_IN',
   'SUPPLIER_NOT_FOUND',

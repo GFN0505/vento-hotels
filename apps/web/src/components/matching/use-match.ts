@@ -14,6 +14,8 @@ export function useRefreshMatching() {
       client.invalidateQueries({ queryKey: orpc.imports.key() }),
       client.invalidateQueries({ queryKey: orpc.folios.key() }),
       client.invalidateQueries({ queryKey: orpc.deposits.key() }),
+      // Stage 5 brick 7: money out and the bank reconciliation move with it.
+      client.invalidateQueries({ queryKey: orpc.bank.key() }),
     ])
 }
 

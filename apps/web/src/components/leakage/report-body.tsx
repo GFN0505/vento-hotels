@@ -347,11 +347,13 @@ function ItemRow({
       </Link>
     )
   }
-  if (item.opens === 'matching') {
+  if (item.opens === 'matching' || item.opens === 'money_out') {
     return (
       <Link
         to="/cash/matching"
-        search={{ hotel: hotelId }}
+        search={
+          item.opens === 'money_out' ? { hotel: hotelId, segment: 'money_out' } : { hotel: hotelId }
+        }
         className={cn(row, 'group hover:bg-surface-2 focus-visible:bg-surface-2')}
       >
         {body}

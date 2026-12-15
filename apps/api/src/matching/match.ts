@@ -157,6 +157,11 @@ async function lockAndCheck(tx: Tx, access: Access, args: MatchArgs): Promise<Ch
   }
   const lines = await loadLines(tx, access.organizationId, idIn('l.id', ids))
   for (const line of lines) {
+    // Money out (Stage 5 brick 7) is matched in Money out, never to a desk payment.
+    if (line.direction !== 'in') {
+      if (args.auto) return null
+      throw lineNotFound()
+    }
     if (line.status !== 'unmatched') {
       if (args.auto) return null
       if (line.status === 'undone') throw notALine()

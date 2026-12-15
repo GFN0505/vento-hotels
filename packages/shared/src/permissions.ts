@@ -171,6 +171,9 @@ export const PERMISSIONS = {
   'bill.approve': { label: 'Approve supplier bills', limit: 'amount_ngn' },
   'bill.pay': { label: 'Record bill payments and top up petty cash' },
   'petty_cash.spend': { label: 'Spend and count petty cash' },
+  // Stage 5 brick 7: each company bank account's money out, bank charges and the monthly
+  // reconciliation and its sign off. Personal sign-in; access to every hotel of the company.
+  'bank.reconcile': { label: 'Reconcile bank accounts and post bank charges' },
   'fx.enter': { label: 'Enter FX rates' },
   'payroll.approve': { label: 'Approve payroll run' },
   'leakage.view': { label: "View owner's daily report and leakage alerts" },
@@ -287,6 +290,7 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
       'bill.approve',
       'bill.pay',
       'petty_cash.spend',
+      'bank.reconcile',
       'fx.enter',
       'payroll.approve',
       'leakage.view',
@@ -525,6 +529,8 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'bill.approve': upTo('5000000'),
     'bill.pay': yes,
     'petty_cash.spend': yes,
+    // Stage 5 brick 7.
+    'bank.reconcile': yes,
   },
   cashier: {
     'pos.order': yes,

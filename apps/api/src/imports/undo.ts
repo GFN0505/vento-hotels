@@ -5,6 +5,7 @@
 import { clockAt, IMPORT_UNDO_HOURS, type ImportJobView } from '@vento/shared'
 import { eq, sql } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
+import { monthSigned } from '../bank/errors.ts'
 import type { Database } from '../db/client.ts'
 import { importJobs, importRows, statementLines } from '../db/schema/matching.ts'
 import { holdStay } from '../folios/context.ts'
@@ -80,6 +81,29 @@ async function receiptHolds(tx: Tx, jobId: string): Promise<string[]> {
   )
 }
 
+// Stage 5 brick 7: a debit matched to a bill payment or top-up, or posted as a bank charge, is a
+// person's action; and a line in a signed month is locked.
+async function debitHolds(tx: Tx, jobId: string): Promise<{ held: string[]; signed: boolean }> {
+  const rows = await tx
+    .execute<{ by_name: string; kind: string }>(sql`
+      select k.by_name, k.kind::text from bank_line_links k
+      join statement_lines l on l.id = k.statement_line_id
+      where l.import_job_id = ${jobId}::uuid and k.released_at is null`)
+    .then((r) => r.rows)
+  const signed = await tx.execute<{ signed: boolean }>(sql`
+    select exists (select 1 from statement_lines l join bank_reconciliations r
+      on r.bank_account_id = l.bank_account_id and r.month = to_char(l.line_date, 'YYYY-MM')
+      where l.import_job_id = ${jobId}::uuid) as signed`)
+  return {
+    held: rows.map((row) =>
+      row.kind === 'bank_charge'
+        ? `a line was posted as a bank charge by ${row.by_name}.`
+        : `a line of money out was matched by ${row.by_name}.`,
+    ),
+    signed: signed.rows[0]?.signed ?? false,
+  }
+}
+
 // The import's lines, in the matching lock order: the reservations of the payments matched to
 // them, then the lines in id order FOR UPDATE. A match racing the undo either committed before
 // (and is seen below, so it blocks or is released) or waits and then finds the line undone.
@@ -127,12 +151,14 @@ export async function undoImport(
     const held = await holds(tx, locked.id)
     const matched = blockers(held)
     const received = await receiptHolds(tx, locked.id)
-    const refused = [...matched, ...received]
+    const debits = await debitHolds(tx, locked.id)
+    if (debits.signed) throw monthSigned()
+    const refused = [...matched, ...received, ...debits.held]
     if (refused.length) {
       const words = [...new Set(refused)].join(' ')
       // Say what to do for each kind of hold: unmatch a desk payment, reverse a company receipt.
       const todo = [
-        matched.length ? 'Unmatch it first.' : null,
+        matched.length || debits.held.length ? 'Unmatch it first.' : null,
         received.length ? 'Reverse the receipt first.' : null,
       ]
         .filter(Boolean)

@@ -32,6 +32,7 @@ import { makeOfflineKey } from '../devices/offline-key.ts'
 import type { StorageProvider } from '../providers/storage.ts'
 import { seedAllocationCreditNotes } from './allocation-credit-notes.ts'
 import { seedApprovals } from './approvals.ts'
+import { seedBankReconciliation } from './bank-reconciliation.ts'
 import { seedBookingAssistant } from './booking-assistant.ts'
 import { seedBookingSite, writeSitePhotos } from './booking-site.ts'
 import { seedCash } from './cash.ts'
@@ -837,6 +838,16 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       tunde: await accessFor(tx, booking, who('tunde')),
     })
 
+    // Bank reconciliation: Zenith ••••4471's money out matched and posted, the month in progress
+    // (stage-5-bank-reconciliation.md).
+    const onBank = await seedBankReconciliation(tx, {
+      organizationId,
+      vi: hotelIds.vi,
+      hospitalityId: companyIds.hospitality,
+      businessDate,
+      kunle: await groupAccess('kunle'),
+    })
+
     return {
       status: 'seeded' as const,
       organizationId,
@@ -879,6 +890,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onAllocation,
         ...onReminders,
         ...onSuppliers,
+        ...onBank,
       ],
       businessDate,
       files,

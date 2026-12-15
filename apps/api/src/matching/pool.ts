@@ -7,6 +7,8 @@ import type { Reader } from '../folios/context.ts'
 export type PoolLine = {
   id: string
   kind: 'bank' | 'terminal'
+  // Stage 5 brick 7: debits are `out`; everything brick 11 matches is `in`.
+  direction: 'in' | 'out'
   bankAccountId: string | null
   posTerminalId: string | null
   propertyId: string | null
@@ -68,6 +70,7 @@ export type PoolPayment = {
 type LineRow = {
   id: string
   kind: 'bank' | 'terminal'
+  direction: 'in' | 'out'
   bank_account_id: string | null
   pos_terminal_id: string | null
   property_id: string | null
@@ -102,7 +105,7 @@ export const idIn = (column: string, ids: readonly string[]) =>
     : sql`false`
 
 export const lineSelect = sql`
-  select l.id, l.kind, l.bank_account_id, l.pos_terminal_id, l.property_id, l.line_date::text,
+  select l.id, l.kind, l.direction, l.bank_account_id, l.pos_terminal_id, l.property_id, l.line_date::text,
     l.line_time::text, l.currency, l.amount::text, l.fee::text, l.settled_amount::text, l.narration,
     l.reference, l.rrn, l.status, l.import_job_id, l.row_number, j.created_by_member_id as imported_by,
     j.created_by_name as imported_by_name, a.bank_name, a.account_number, t.provider,
@@ -116,6 +119,7 @@ export function toLine(row: LineRow): PoolLine {
   return {
     id: row.id,
     kind: row.kind,
+    direction: row.direction,
     bankAccountId: row.bank_account_id,
     posTerminalId: row.pos_terminal_id,
     propertyId: row.property_id,
