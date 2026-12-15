@@ -99,3 +99,18 @@ Kora Victoria Island gets stores main, kitchen, bar, housekeeping and fuel with 
 
 ## Open questions
 None.
+
+## As built (15 Dec 2026)
+Choices made where the spec was silent or couldn't be met as written:
+- **Migration 0078** (`stores`, `store_items`, `stock_items`, `stock_movements`, `stock_counts`, `stock_count_lines`, `stock_settings`): movements and count lines carry `vento_forbid_update_delete()`; `store_items.removed_at` lets an import's Undo take an item off a store without deleting history.
+- **`stock.approve_count`** is a new permission (GM and finance by default, an `amount_ngn` limit with no cap seeded, configurable per group), so approving a count is a matrix row like `bill.approve` and the approver's own limit is re-checked at the yes. It and `stock.setup` are refused on shared devices; `stock.count` is allowed in a PIN session.
+- **The count approval limit** is a row per hotel in `stock_settings` (₦50,000.00 when there's none), changed on the Stores page by whoever has `permissions.manage` (the owner and group admin), with a reason (`stock_settings.changed`, a `setup_changed` exception after go-live).
+- **Submit needs the counter's PIN**, like a cashier's blind count, also in a personal session.
+- **The approver is picked by Vento**, not by the counter: the first person at the hotel with `stock.approve_count` covering the total, GMs before finance (`NO_COUNT_APPROVER` when there's none). The request waits 30 days.
+- **One count waits per store at a time** ("Bar store has a count waiting for approval. It needs an answer, or cancelling, before the next count."). If any item in the store moved while it waited, the approval is refused (`COUNT_STOCK_MOVED`), since its expected quantities are no longer true; "… has moved since this count. Cancel it and count the store again."
+- **The journal posts only when the `finance` switch is on** too; with Inventory alone the quantities move and no journal is written.
+- **Someone who only counts** (`stock.count` without setup, approval or `ledger.view`) sees items and quantities on a store but no values, only their own counts, and can't read the Stock & variance report.
+- **The `stock_items` import** needs the store to exist already (rows naming an unknown store are row errors); Undo removes the item from the store if it has no other movement.
+- **The storekeeper in the demo is Musa Danladi** (Victoria Island only, PIN 3164): Halima is already the cashier.
+- **Add item** lists the group's first 100 items; enough for the MVP, a search comes when a group has more.
+- **Stores are a sidebar module** with an **Items** page under it, not a tab.

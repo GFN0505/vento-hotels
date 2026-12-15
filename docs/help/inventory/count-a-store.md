@@ -1,0 +1,31 @@
+# Count a store
+
+**Stores** shows the hotel's stores (main, kitchen, bar, housekeeping, engineering, fuel), what each holds and what it's worth, with items at or below their reorder level on top. Counting needs **Count a store** (the storekeeper, the F&B manager and housekeeping supervisors have it), your PIN and a connection. It works on a shared device too.
+
+## Count
+1. Open **Stores**, the store, then **Count**.
+2. Every item in the store has an empty box in the unit you count it in (kg, bottle, crate). Type what is on the shelf. Leave an item empty to skip it: it isn't counted as zero.
+3. **Submit count** and enter your PIN.
+
+The count is blind: you never see what Vento expects until you have submitted. Then the result shows, for each item you counted, what was expected, what you counted, the difference and its value at average cost, and the total.
+
+## Within the limit, or waiting for approval
+- When the total is no more than the hotel's **count approval limit** (₦50,000.00 unless the owner changed it), the count posts at once: the quantities change and the difference goes to the ledger (a shortage to the category's cost account, an overage back to stock).
+- Above it, the count reads **Waiting for approval** and goes to the GM's (or finance's) approvals inbox. Nothing moves until they approve with their PIN. You can never approve your own count.
+- While a count waits, the store can't be counted again. To start over, open the count and **Cancel count** with a reason.
+
+A shortage above the limit shows on the owner's daily report as a **Stock variance**.
+
+## Set up a store
+Whoever sets up stores (the storekeeper, the F&B manager and the GM) can:
+- **Add store** on the Stores page.
+- **Items** (the group's list, shared by every hotel): **New item** with its category, the unit you buy it in, the unit you count it in and how many are in one.
+- On a store, **Add item** with its **Par** (what the store should hold) and **Reorder at** (at or below this it's flagged). **Levels** changes them; changing a level never moves stock.
+- **Opening stock**: what's on the shelf at go-live and its cost per unit, before the item is counted. It's already in the ledger's opening balances, so no journal is posted. Once an item has been counted: "Opening stock is set. Count the store to correct it." You can also bring items and opening stock in from Excel with **Settings › Data import › Stock items**.
+
+## Stores and the ledger
+Finance sees, for the hotel's company, each stock account's value in the stores (quantity × average cost) against its balance in the ledger. A difference is corrected with a count or a journal. **Reports › Stock & variance** shows each store's items and value and the period's counts.
+
+## Related
+- [Get a discount approved by a manager](../reservations/get-a-discount-approved.md) (how approvals reach a manager)
+- [See how the money is doing](../finance/see-how-the-money-is-doing.md)
