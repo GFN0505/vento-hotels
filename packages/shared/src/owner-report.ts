@@ -60,6 +60,8 @@ export const EXCEPTION_TYPES = [
   'bill_over_order',
   // Stage 5 brick 11: a transfer received with less than was sent on any line.
   'transfer_short',
+  // Stage 5 brick 12: a bank account changed on an active employee; company-only (plan ⚑ 3).
+  'employee_bank_changed',
 ] as const
 export type ExceptionType = (typeof EXCEPTION_TYPES)[number]
 
@@ -118,6 +120,10 @@ export const EXCEPTION_LABELS: Record<ExceptionType, { one: string; many: string
   received_over_order: { one: 'Received over order', many: 'Received over order' },
   bill_over_order: { one: 'Bill above what was received', many: 'Bills above what was received' },
   transfer_short: { one: 'Transfer short', many: 'Transfers short' },
+  employee_bank_changed: {
+    one: 'Employee bank account changed',
+    many: 'Employee bank accounts changed',
+  },
 }
 
 export const exceptionLabel = (type: ExceptionType, count: number) =>

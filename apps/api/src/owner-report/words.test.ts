@@ -44,6 +44,24 @@ describe('exception words', () => {
     expect(words('stock_variance', cancelled).title).toBe('Kitchen store count · cancelled')
   })
 
+  it('reads an employee bank change with the last 4 digits only (brick 12)', () => {
+    const changed = row(
+      'employee.bank_changed',
+      {
+        exception: 'employee_bank_changed',
+        employeeName: 'Peter Eko',
+        bankName: 'GTBank',
+        last4: '2210',
+      },
+      { actorName: 'Yetunde Ogunleye', reason: 'New salary account' },
+    )
+    const read = words('employee_bank_changed', changed)
+    expect(read).toMatchObject({
+      title: 'Peter Eko · bank account changed to GTBank ••••2210',
+      by: 'Yetunde Ogunleye',
+    })
+  })
+
   it('reads a transfer received short (brick 11)', () => {
     const short = row('transfer.received', {
       exception: 'transfer_short',

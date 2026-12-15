@@ -231,4 +231,13 @@ describe('PERMISSION_GROUPS', () => {
     ])
     expect(POS_MENU_READERS).toContain('pos.order')
   })
+  it('lets HR keep employees, HR and finance see pay, and finance set up payroll (brick 12)', () => {
+    const who = (permission: Parameters<typeof defaultRule>[1]) =>
+      MEMBER_ROLES.filter((role) => defaultRule(role, permission).allowed).sort()
+    expect(who('employee.manage')).toEqual(['group_admin', 'hr', 'owner'])
+    expect(who('employee.pay_view')).toEqual(['finance', 'group_admin', 'hr', 'owner'])
+    expect(who('payroll.setup')).toEqual(['finance', 'group_admin', 'owner'])
+    expect(defaultRule('hr', 'data.import').allowed).toBe(true)
+    expect(defaultRule('general_manager', 'employee.pay_view').allowed).toBe(false)
+  })
 })

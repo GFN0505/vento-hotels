@@ -28,7 +28,9 @@ export function DataImportPage() {
     (kind) =>
       me.has(DATA_IMPORT_KIND_INFO[kind].feature) &&
       me.can('data.import') &&
-      me.can(DATA_IMPORT_KIND_INFO[kind].permission),
+      me.can(DATA_IMPORT_KIND_INFO[kind].permission) &&
+      (DATA_IMPORT_KIND_INFO[kind].alsoNeeds === undefined ||
+        me.can(DATA_IMPORT_KIND_INFO[kind].alsoNeeds)),
   )
   if (kinds.length === 0) {
     return (

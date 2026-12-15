@@ -22,6 +22,7 @@ import { Route as AppSectionRouteImport } from './routes/_app/$section'
 import { Route as AppApprovalsRouteImport } from './routes/_app/approvals'
 import { Route as AppCashRouteImport } from './routes/_app/cash'
 import { Route as AppCorporateRouteImport } from './routes/_app/corporate'
+import { Route as AppEmployeesRouteImport } from './routes/_app/employees'
 import { Route as AppFinanceRouteImport } from './routes/_app/finance'
 import { Route as AppFrontDeskRouteImport } from './routes/_app/front-desk'
 import { Route as AppGuestsRouteImport } from './routes/_app/guests'
@@ -53,6 +54,9 @@ import { Route as AppCashMatchingRouteImport } from './routes/_app/cash/matching
 import { Route as AppCashShiftsRouteImport } from './routes/_app/cash/shifts'
 import { Route as AppCorporateIndexRouteImport } from './routes/_app/corporate/index'
 import { Route as AppCorporateAccountIdRouteImport } from './routes/_app/corporate/$accountId'
+import { Route as AppEmployeesIndexRouteImport } from './routes/_app/employees/index'
+import { Route as AppEmployeesEmployeeIdRouteImport } from './routes/_app/employees/$employeeId'
+import { Route as AppEmployeesNewRouteImport } from './routes/_app/employees/new'
 import { Route as AppFinanceIndexRouteImport } from './routes/_app/finance/index'
 import { Route as AppFinanceAccountingRouteImport } from './routes/_app/finance/accounting'
 import { Route as AppFinancePettyCashRouteImport } from './routes/_app/finance/petty-cash'
@@ -86,6 +90,7 @@ import { Route as AppSettingsHousekeepingRouteImport } from './routes/_app/setti
 import { Route as AppSettingsImportRouteImport } from './routes/_app/settings/import'
 import { Route as AppSettingsMembersRouteImport } from './routes/_app/settings/members'
 import { Route as AppSettingsPaymentsRouteImport } from './routes/_app/settings/payments'
+import { Route as AppSettingsPayrollRouteImport } from './routes/_app/settings/payroll'
 import { Route as AppSettingsPermissionsRouteImport } from './routes/_app/settings/permissions'
 import { Route as AppSettingsTaxesRouteImport } from './routes/_app/settings/taxes'
 import { Route as AppStoresIndexRouteImport } from './routes/_app/stores/index'
@@ -181,6 +186,11 @@ const AppCashRoute = AppCashRouteImport.update({
 const AppCorporateRoute = AppCorporateRouteImport.update({
   id: '/corporate',
   path: '/corporate',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppEmployeesRoute = AppEmployeesRouteImport.update({
+  id: '/employees',
+  path: '/employees',
   getParentRoute: () => AppRoute,
 } as any)
 const AppFinanceRoute = AppFinanceRouteImport.update({
@@ -337,6 +347,21 @@ const AppCorporateAccountIdRoute = AppCorporateAccountIdRouteImport.update({
   id: '/$accountId',
   path: '/$accountId',
   getParentRoute: () => AppCorporateRoute,
+} as any)
+const AppEmployeesIndexRoute = AppEmployeesIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppEmployeesRoute,
+} as any)
+const AppEmployeesEmployeeIdRoute = AppEmployeesEmployeeIdRouteImport.update({
+  id: '/$employeeId',
+  path: '/$employeeId',
+  getParentRoute: () => AppEmployeesRoute,
+} as any)
+const AppEmployeesNewRoute = AppEmployeesNewRouteImport.update({
+  id: '/new',
+  path: '/new',
+  getParentRoute: () => AppEmployeesRoute,
 } as any)
 const AppFinanceIndexRoute = AppFinanceIndexRouteImport.update({
   id: '/',
@@ -502,6 +527,11 @@ const AppSettingsMembersRoute = AppSettingsMembersRouteImport.update({
 const AppSettingsPaymentsRoute = AppSettingsPaymentsRouteImport.update({
   id: '/payments',
   path: '/payments',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsPayrollRoute = AppSettingsPayrollRouteImport.update({
+  id: '/payroll',
+  path: '/payroll',
   getParentRoute: () => AppSettingsRoute,
 } as any)
 const AppSettingsPermissionsRoute = AppSettingsPermissionsRouteImport.update({
@@ -689,6 +719,7 @@ export interface FileRoutesByFullPath {
   '/approvals': typeof AppApprovalsRoute
   '/cash': typeof AppCashRouteWithChildren
   '/corporate': typeof AppCorporateRouteWithChildren
+  '/employees': typeof AppEmployeesRouteWithChildren
   '/finance': typeof AppFinanceRouteWithChildren
   '/front-desk': typeof AppFrontDeskRoute
   '/guests': typeof AppGuestsRouteWithChildren
@@ -718,6 +749,8 @@ export interface FileRoutesByFullPath {
   '/cash/matching': typeof AppCashMatchingRoute
   '/cash/shifts': typeof AppCashShiftsRoute
   '/corporate/$accountId': typeof AppCorporateAccountIdRoute
+  '/employees/$employeeId': typeof AppEmployeesEmployeeIdRoute
+  '/employees/new': typeof AppEmployeesNewRoute
   '/finance/accounting': typeof AppFinanceAccountingRoute
   '/finance/petty-cash': typeof AppFinancePettyCashRoute
   '/finance/suppliers': typeof AppFinanceSuppliersRoute
@@ -743,11 +776,13 @@ export interface FileRoutesByFullPath {
   '/settings/import': typeof AppSettingsImportRoute
   '/settings/members': typeof AppSettingsMembersRoute
   '/settings/payments': typeof AppSettingsPaymentsRoute
+  '/settings/payroll': typeof AppSettingsPayrollRoute
   '/settings/permissions': typeof AppSettingsPermissionsRoute
   '/settings/taxes': typeof AppSettingsTaxesRoute
   '/stores/items': typeof AppStoresItemsRoute
   '/cash/': typeof AppCashIndexRoute
   '/corporate/': typeof AppCorporateIndexRoute
+  '/employees/': typeof AppEmployeesIndexRoute
   '/finance/': typeof AppFinanceIndexRoute
   '/guests/': typeof AppGuestsIndexRoute
   '/maintenance/': typeof AppMaintenanceIndexRoute
@@ -818,6 +853,8 @@ export interface FileRoutesByTo {
   '/cash/matching': typeof AppCashMatchingRoute
   '/cash/shifts': typeof AppCashShiftsRoute
   '/corporate/$accountId': typeof AppCorporateAccountIdRoute
+  '/employees/$employeeId': typeof AppEmployeesEmployeeIdRoute
+  '/employees/new': typeof AppEmployeesNewRoute
   '/finance/accounting': typeof AppFinanceAccountingRoute
   '/finance/petty-cash': typeof AppFinancePettyCashRoute
   '/finance/suppliers': typeof AppFinanceSuppliersRoute
@@ -842,11 +879,13 @@ export interface FileRoutesByTo {
   '/settings/import': typeof AppSettingsImportRoute
   '/settings/members': typeof AppSettingsMembersRoute
   '/settings/payments': typeof AppSettingsPaymentsRoute
+  '/settings/payroll': typeof AppSettingsPayrollRoute
   '/settings/permissions': typeof AppSettingsPermissionsRoute
   '/settings/taxes': typeof AppSettingsTaxesRoute
   '/stores/items': typeof AppStoresItemsRoute
   '/cash': typeof AppCashIndexRoute
   '/corporate': typeof AppCorporateIndexRoute
+  '/employees': typeof AppEmployeesIndexRoute
   '/finance': typeof AppFinanceIndexRoute
   '/guests': typeof AppGuestsIndexRoute
   '/maintenance': typeof AppMaintenanceIndexRoute
@@ -899,6 +938,7 @@ export interface FileRoutesById {
   '/_app/approvals': typeof AppApprovalsRoute
   '/_app/cash': typeof AppCashRouteWithChildren
   '/_app/corporate': typeof AppCorporateRouteWithChildren
+  '/_app/employees': typeof AppEmployeesRouteWithChildren
   '/_app/finance': typeof AppFinanceRouteWithChildren
   '/_app/front-desk': typeof AppFrontDeskRoute
   '/_app/guests': typeof AppGuestsRouteWithChildren
@@ -929,6 +969,8 @@ export interface FileRoutesById {
   '/_app/cash/matching': typeof AppCashMatchingRoute
   '/_app/cash/shifts': typeof AppCashShiftsRoute
   '/_app/corporate/$accountId': typeof AppCorporateAccountIdRoute
+  '/_app/employees/$employeeId': typeof AppEmployeesEmployeeIdRoute
+  '/_app/employees/new': typeof AppEmployeesNewRoute
   '/_app/finance/accounting': typeof AppFinanceAccountingRoute
   '/_app/finance/petty-cash': typeof AppFinancePettyCashRoute
   '/_app/finance/suppliers': typeof AppFinanceSuppliersRoute
@@ -954,11 +996,13 @@ export interface FileRoutesById {
   '/_app/settings/import': typeof AppSettingsImportRoute
   '/_app/settings/members': typeof AppSettingsMembersRoute
   '/_app/settings/payments': typeof AppSettingsPaymentsRoute
+  '/_app/settings/payroll': typeof AppSettingsPayrollRoute
   '/_app/settings/permissions': typeof AppSettingsPermissionsRoute
   '/_app/settings/taxes': typeof AppSettingsTaxesRoute
   '/_app/stores/items': typeof AppStoresItemsRoute
   '/_app/cash/': typeof AppCashIndexRoute
   '/_app/corporate/': typeof AppCorporateIndexRoute
+  '/_app/employees/': typeof AppEmployeesIndexRoute
   '/_app/finance/': typeof AppFinanceIndexRoute
   '/_app/guests/': typeof AppGuestsIndexRoute
   '/_app/maintenance/': typeof AppMaintenanceIndexRoute
@@ -1012,6 +1056,7 @@ export interface FileRouteTypes {
     | '/approvals'
     | '/cash'
     | '/corporate'
+    | '/employees'
     | '/finance'
     | '/front-desk'
     | '/guests'
@@ -1041,6 +1086,8 @@ export interface FileRouteTypes {
     | '/cash/matching'
     | '/cash/shifts'
     | '/corporate/$accountId'
+    | '/employees/$employeeId'
+    | '/employees/new'
     | '/finance/accounting'
     | '/finance/petty-cash'
     | '/finance/suppliers'
@@ -1066,11 +1113,13 @@ export interface FileRouteTypes {
     | '/settings/import'
     | '/settings/members'
     | '/settings/payments'
+    | '/settings/payroll'
     | '/settings/permissions'
     | '/settings/taxes'
     | '/stores/items'
     | '/cash/'
     | '/corporate/'
+    | '/employees/'
     | '/finance/'
     | '/guests/'
     | '/maintenance/'
@@ -1141,6 +1190,8 @@ export interface FileRouteTypes {
     | '/cash/matching'
     | '/cash/shifts'
     | '/corporate/$accountId'
+    | '/employees/$employeeId'
+    | '/employees/new'
     | '/finance/accounting'
     | '/finance/petty-cash'
     | '/finance/suppliers'
@@ -1165,11 +1216,13 @@ export interface FileRouteTypes {
     | '/settings/import'
     | '/settings/members'
     | '/settings/payments'
+    | '/settings/payroll'
     | '/settings/permissions'
     | '/settings/taxes'
     | '/stores/items'
     | '/cash'
     | '/corporate'
+    | '/employees'
     | '/finance'
     | '/guests'
     | '/maintenance'
@@ -1221,6 +1274,7 @@ export interface FileRouteTypes {
     | '/_app/approvals'
     | '/_app/cash'
     | '/_app/corporate'
+    | '/_app/employees'
     | '/_app/finance'
     | '/_app/front-desk'
     | '/_app/guests'
@@ -1251,6 +1305,8 @@ export interface FileRouteTypes {
     | '/_app/cash/matching'
     | '/_app/cash/shifts'
     | '/_app/corporate/$accountId'
+    | '/_app/employees/$employeeId'
+    | '/_app/employees/new'
     | '/_app/finance/accounting'
     | '/_app/finance/petty-cash'
     | '/_app/finance/suppliers'
@@ -1276,11 +1332,13 @@ export interface FileRouteTypes {
     | '/_app/settings/import'
     | '/_app/settings/members'
     | '/_app/settings/payments'
+    | '/_app/settings/payroll'
     | '/_app/settings/permissions'
     | '/_app/settings/taxes'
     | '/_app/stores/items'
     | '/_app/cash/'
     | '/_app/corporate/'
+    | '/_app/employees/'
     | '/_app/finance/'
     | '/_app/guests/'
     | '/_app/maintenance/'
@@ -1423,6 +1481,13 @@ declare module '@tanstack/react-router' {
       path: '/corporate'
       fullPath: '/corporate'
       preLoaderRoute: typeof AppCorporateRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/employees': {
+      id: '/_app/employees'
+      path: '/employees'
+      fullPath: '/employees'
+      preLoaderRoute: typeof AppEmployeesRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/finance': {
@@ -1641,6 +1706,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/corporate/$accountId'
       preLoaderRoute: typeof AppCorporateAccountIdRouteImport
       parentRoute: typeof AppCorporateRoute
+    }
+    '/_app/employees/': {
+      id: '/_app/employees/'
+      path: '/'
+      fullPath: '/employees/'
+      preLoaderRoute: typeof AppEmployeesIndexRouteImport
+      parentRoute: typeof AppEmployeesRoute
+    }
+    '/_app/employees/$employeeId': {
+      id: '/_app/employees/$employeeId'
+      path: '/$employeeId'
+      fullPath: '/employees/$employeeId'
+      preLoaderRoute: typeof AppEmployeesEmployeeIdRouteImport
+      parentRoute: typeof AppEmployeesRoute
+    }
+    '/_app/employees/new': {
+      id: '/_app/employees/new'
+      path: '/new'
+      fullPath: '/employees/new'
+      preLoaderRoute: typeof AppEmployeesNewRouteImport
+      parentRoute: typeof AppEmployeesRoute
     }
     '/_app/finance/': {
       id: '/_app/finance/'
@@ -1871,6 +1957,13 @@ declare module '@tanstack/react-router' {
       path: '/payments'
       fullPath: '/settings/payments'
       preLoaderRoute: typeof AppSettingsPaymentsRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/payroll': {
+      id: '/_app/settings/payroll'
+      path: '/payroll'
+      fullPath: '/settings/payroll'
+      preLoaderRoute: typeof AppSettingsPayrollRouteImport
       parentRoute: typeof AppSettingsRoute
     }
     '/_app/settings/permissions': {
@@ -2133,6 +2226,22 @@ const AppCorporateRouteWithChildren = AppCorporateRoute._addFileChildren(
   AppCorporateRouteChildren,
 )
 
+interface AppEmployeesRouteChildren {
+  AppEmployeesEmployeeIdRoute: typeof AppEmployeesEmployeeIdRoute
+  AppEmployeesNewRoute: typeof AppEmployeesNewRoute
+  AppEmployeesIndexRoute: typeof AppEmployeesIndexRoute
+}
+
+const AppEmployeesRouteChildren: AppEmployeesRouteChildren = {
+  AppEmployeesEmployeeIdRoute: AppEmployeesEmployeeIdRoute,
+  AppEmployeesNewRoute: AppEmployeesNewRoute,
+  AppEmployeesIndexRoute: AppEmployeesIndexRoute,
+}
+
+const AppEmployeesRouteWithChildren = AppEmployeesRoute._addFileChildren(
+  AppEmployeesRouteChildren,
+)
+
 interface AppFinanceRouteChildren {
   AppFinanceAccountingRoute: typeof AppFinanceAccountingRoute
   AppFinancePettyCashRoute: typeof AppFinancePettyCashRoute
@@ -2277,6 +2386,7 @@ interface AppSettingsRouteChildren {
   AppSettingsImportRoute: typeof AppSettingsImportRoute
   AppSettingsMembersRoute: typeof AppSettingsMembersRoute
   AppSettingsPaymentsRoute: typeof AppSettingsPaymentsRoute
+  AppSettingsPayrollRoute: typeof AppSettingsPayrollRoute
   AppSettingsPermissionsRoute: typeof AppSettingsPermissionsRoute
   AppSettingsTaxesRoute: typeof AppSettingsTaxesRoute
   AppSettingsIndexRoute: typeof AppSettingsIndexRoute
@@ -2291,6 +2401,7 @@ const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsImportRoute: AppSettingsImportRoute,
   AppSettingsMembersRoute: AppSettingsMembersRoute,
   AppSettingsPaymentsRoute: AppSettingsPaymentsRoute,
+  AppSettingsPayrollRoute: AppSettingsPayrollRoute,
   AppSettingsPermissionsRoute: AppSettingsPermissionsRoute,
   AppSettingsTaxesRoute: AppSettingsTaxesRoute,
   AppSettingsIndexRoute: AppSettingsIndexRoute,
@@ -2356,6 +2467,7 @@ interface AppRouteChildren {
   AppApprovalsRoute: typeof AppApprovalsRoute
   AppCashRoute: typeof AppCashRouteWithChildren
   AppCorporateRoute: typeof AppCorporateRouteWithChildren
+  AppEmployeesRoute: typeof AppEmployeesRouteWithChildren
   AppFinanceRoute: typeof AppFinanceRouteWithChildren
   AppFrontDeskRoute: typeof AppFrontDeskRoute
   AppGuestsRoute: typeof AppGuestsRouteWithChildren
@@ -2390,6 +2502,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppApprovalsRoute: AppApprovalsRoute,
   AppCashRoute: AppCashRouteWithChildren,
   AppCorporateRoute: AppCorporateRouteWithChildren,
+  AppEmployeesRoute: AppEmployeesRouteWithChildren,
   AppFinanceRoute: AppFinanceRouteWithChildren,
   AppFrontDeskRoute: AppFrontDeskRoute,
   AppGuestsRoute: AppGuestsRouteWithChildren,

@@ -122,7 +122,7 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     const first = await seedDemo(t.db, options)
     expect(first.status).toBe('seeded')
     if (first.status !== 'seeded') return
-    expect(first.people).toHaveLength(15)
+    expect(first.people).toHaveLength(16)
     expect(first.people[0]).toMatchObject({ name: 'Adaeze Okafor', role: 'owner' })
 
     const again = await seedDemo(t.db, options)
@@ -142,7 +142,7 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     const team = await t.rpc<{ items: MemberView[]; total: number }>(cookie, 'members/list', {
       pageSize: 100,
     })
-    expect(team.data.total).toBe(15)
+    expect(team.data.total).toBe(16)
     expect(team.data.items.every((m) => m.hasPin)).toBe(true)
   })
 
@@ -231,17 +231,17 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
         ]),
       )
     }
-    // Two people see every hotel (owner and finance); twelve more work at Victoria Island, Sade also
-    // at Ikeja GRA, and Ifeoma at Ikeja GRA only. Ngozi's invite is for Abuja.
+    // Three people see every hotel (owner, finance and HR); twelve more work at Victoria Island, Sade
+    // also at Ikeja GRA, and Ifeoma at Ikeja GRA only. Ngozi's invite is for Abuja.
     expect(await byName(await signInAs(`adaeze@${options.emailDomain}`))).toEqual({
-      'Kora Victoria Island': { people: 14, devices: 6, rooms: 120, ratesSet: true, invites: 0 },
-      'Kora Ikeja GRA': { people: 4, devices: 1, rooms: 86, ratesSet: true, invites: 0 },
-      'Kora Abuja': { people: 2, devices: 0, rooms: 104, ratesSet: true, invites: 1 },
-      'Kora Port Harcourt': { people: 2, devices: 0, rooms: 72, ratesSet: true, invites: 0 },
+      'Kora Victoria Island': { people: 15, devices: 6, rooms: 120, ratesSet: true, invites: 0 },
+      'Kora Ikeja GRA': { people: 5, devices: 1, rooms: 86, ratesSet: true, invites: 0 },
+      'Kora Abuja': { people: 3, devices: 0, rooms: 104, ratesSet: true, invites: 1 },
+      'Kora Port Harcourt': { people: 3, devices: 0, rooms: 72, ratesSet: true, invites: 0 },
     })
     const frontDesk = await signInAs(`chiamaka@${options.emailDomain}`)
     expect(await byName(frontDesk)).toEqual({
-      'Kora Victoria Island': { people: 14, devices: 6, rooms: 120, ratesSet: true, invites: null },
+      'Kora Victoria Island': { people: 15, devices: 6, rooms: 120, ratesSet: true, invites: null },
     })
     const home = await t.rpc<HomeSummary>(frontDesk, 'organization/home', {})
     expect(home.data.members).toBeNull()
@@ -273,7 +273,7 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     const hotels = await t.rpc<{ items: Property[] }>(cookie, 'properties/list', {})
     expect(hotels.data.items.map((h) => h.name)).toEqual(['Kora Ikeja GRA', 'Kora Victoria Island'])
     const home = await t.rpc<HomeSummary>(cookie, 'organization/home', {})
-    expect(home.data.byHotel.map((row) => row.people).sort((a, b) => a - b)).toEqual([4, 14])
+    expect(home.data.byHotel.map((row) => row.people).sort((a, b) => a - b)).toEqual([5, 15])
   })
 
   it('sets up Kora Victoria Island’s rooms exactly as the designs show', async () => {

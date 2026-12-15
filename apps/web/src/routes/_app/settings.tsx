@@ -40,8 +40,10 @@ const SECTIONS = [
     to: '/settings/import',
     label: 'Data import',
     needs: ['data.import'],
-    feature: 'front_desk',
+    // Front desk's kinds, or HR's employees (Stage 5 brick 12).
+    features: ['front_desk', 'hr_payroll'],
   },
+  { to: '/settings/payroll', label: 'Payroll', needs: ['payroll.setup'], feature: 'hr_payroll' },
   {
     to: '/settings/housekeeping',
     label: 'Housekeeping',
@@ -63,6 +65,7 @@ function SettingsLayout() {
     (section) =>
       section.needs.some((p) => me.can(p)) &&
       (!('feature' in section) || me.has(section.feature)) &&
+      (!('features' in section) || section.features.some((f) => me.has(f))) &&
       // Sections whose permission works with a PIN still need a personal sign-in here.
       (!('personal' in section) || !me.data?.device),
   )

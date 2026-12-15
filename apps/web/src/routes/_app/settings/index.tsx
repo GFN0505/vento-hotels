@@ -26,5 +26,9 @@ function SettingsIndex() {
   ) {
     return <Navigate to="/settings/housekeeping" replace />
   }
+  if (me.has('hr_payroll')) {
+    if (me.can('payroll.setup')) return <Navigate to="/settings/payroll" replace />
+    if (me.can('data.import')) return <Navigate to="/settings/import" replace />
+  }
   return <Navigate to="/settings/members" replace />
 }

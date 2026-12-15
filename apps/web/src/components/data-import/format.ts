@@ -4,6 +4,7 @@ import {
   BedDouble,
   Building,
   CalendarRange,
+  IdCard,
   Landmark,
   type LucideIcon,
   Package,
@@ -21,6 +22,7 @@ export const KIND_ICONS: Record<DataImportKind, LucideIcon> = {
   ledger_opening_balances: Landmark,
   suppliers: Truck,
   stock_items: Package,
+  employees: IdCard,
 }
 
 export function saveFile(file: { fileName: string; contentType: string; base64: string }) {

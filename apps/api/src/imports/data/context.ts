@@ -21,10 +21,17 @@ const KIND_ONLY: Record<DataImportKind, string> = {
     'Importing ledger opening balances needs the right to set up the ledger.',
   suppliers: 'Importing suppliers needs the right to keep suppliers.',
   stock_items: 'Importing stock items needs the right to set up stores.',
+  employees: 'Importing employees needs the rights to manage employees and see their pay.',
+}
+
+// A kind may need a second right: employees bring pay and bank details (`employee.pay_view`).
+function hasKindRights(access: Access, kind: DataImportKind): boolean {
+  const info = DATA_IMPORT_KIND_INFO[kind]
+  return can(access, info.permission) && (!info.alsoNeeds || can(access, info.alsoNeeds))
 }
 
 export function canImport(access: Access, kind: DataImportKind): boolean {
-  return can(access, 'data.import') && can(access, DATA_IMPORT_KIND_INFO[kind].permission)
+  return can(access, 'data.import') && hasKindRights(access, kind)
 }
 
 export function requireDataImport(access: Access, kind: DataImportKind): void {
@@ -33,7 +40,7 @@ export function requireDataImport(access: Access, kind: DataImportKind): void {
   if (!can(access, 'data.import')) {
     throw importForbidden('Only a GM, finance or the owner can import data. Ask your GM.')
   }
-  if (!can(access, DATA_IMPORT_KIND_INFO[kind].permission)) throw importForbidden(KIND_ONLY[kind])
+  if (!hasKindRights(access, kind)) throw importForbidden(KIND_ONLY[kind])
   if (access.deviceId) throw personalSignIn()
 }
 

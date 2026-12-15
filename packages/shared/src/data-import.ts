@@ -19,6 +19,8 @@ export const DATA_IMPORT_KINDS = [
   'suppliers',
   // Stage 5 brick 9: items stocked in the hotel's stores, with their opening stock.
   'stock_items',
+  // Stage 5 brick 12: a company's employees with this year's pay and tax so far.
+  'employees',
 ] as const
 export type DataImportKind = (typeof DATA_IMPORT_KINDS)[number]
 export const dataImportKindSchema = z.enum(DATA_IMPORT_KINDS)
@@ -39,6 +41,8 @@ type KindInfo = {
   hint: string
   // Besides data.import (a credit limit in a companies file also needs corporate.credit).
   permission: Permission
+  // Needed as well to import this kind (employees: their pay and bank details).
+  alsoNeeds?: Permission
   fileName: string
   // The module it belongs to (decision 0021).
   feature: Feature
@@ -119,6 +123,16 @@ export const DATA_IMPORT_KIND_INFO: Record<DataImportKind, KindInfo> = {
     permission: 'stock.setup',
     fileName: 'stock-items',
     feature: 'inventory',
+  },
+  employees: {
+    label: 'Employees',
+    one: 'employee',
+    many: 'employees',
+    hint: 'staff with their pay, bank details and pay and tax so far this year',
+    permission: 'employee.manage',
+    alsoNeeds: 'employee.pay_view',
+    fileName: 'employees',
+    feature: 'hr_payroll',
   },
 }
 
@@ -249,6 +263,46 @@ export const DATA_IMPORT_COLUMNS: Record<DataImportKind, readonly DataImportColu
       '4,800.00',
       'Naira per issue unit; needed with a quantity.',
     ),
+  ],
+  employees: [
+    col('staffNumber', 'Staff number', true, 'KHG-0026', 'Unique in the group.'),
+    col('fullName', 'Full name', true, 'Peter Eko', ''),
+    col('phone', 'Phone', true, '0803 555 0142', 'Nigerian numbers as dialled, others with +.'),
+    col('email', 'Email', false, '', 'For payslips.'),
+    col('company', 'Company', false, 'Kora Hospitality Ltd', "Empty is the hotel's company."),
+    col(
+      'hotels',
+      'Hotels',
+      false,
+      'Kora Victoria Island',
+      'Hotels of the company, separated by ;. Empty is the hotel you import into.',
+    ),
+    col(
+      'department',
+      'Department',
+      true,
+      'Rooms',
+      'Rooms, Food, Beverage, Events, Laundry, Spa, Other operated, Administration, Sales and marketing, Maintenance or Utilities.',
+    ),
+    col('jobTitle', 'Job', true, 'Room attendant', ''),
+    col('startDate', 'Start date', true, '10/10/2025', 'Day first: 10/10/2025, or 2025-10-10.'),
+    col('engagement', 'Engagement', true, 'Salaried', 'Salaried or Casual.'),
+    col('dailyRate', 'Daily rate', false, '', 'Casual staff only, in naira.'),
+    col('state', 'State of residence', false, 'Lagos', 'For PAYE.'),
+    col('taxId', 'Tax ID', false, '', ''),
+    col('pfa', 'PFA', false, 'Stanbic IBTC Pension Managers', ''),
+    col('pensionNumber', 'Pension number', false, 'PEN100012345678', 'The RSA PIN.'),
+    col('nhfNumber', 'NHF number', false, '', ''),
+    col('bankName', 'Bank', false, 'GTBank', 'Bank, account number and name together.'),
+    col('accountNumber', 'Account number', false, '0123456789', '10 digits (NUBAN).'),
+    col('accountName', 'Account name', false, 'Peter Eko', ''),
+    col('basic', 'Basic', false, '95,000.00', 'Monthly, in naira. Salaried staff.'),
+    col('housing', 'Housing', false, '40,000.00', 'Monthly.'),
+    col('transport', 'Transport', false, '20,000.00', 'Monthly.'),
+    col('ytdGross', 'YTD gross', false, '1,550,000.00', 'Pay this year before today, in naira.'),
+    col('ytdPaye', 'YTD PAYE', false, '96,000.00', 'PAYE deducted this year.'),
+    col('ytdPension', 'YTD pension', false, '124,000.00', 'Employee pension deducted this year.'),
+    col('ytdMonths', 'YTD months', false, '10', 'Months of this year the figures cover, 0 to 12.'),
   ],
 }
 

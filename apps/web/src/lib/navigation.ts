@@ -50,7 +50,7 @@ export type ModulePath =
   | '/stores'
   | '/stores/requisitions'
   | '/finance'
-  | '/hr'
+  | '/employees'
   | '/analytics'
   | '/leakage'
 
@@ -426,14 +426,17 @@ export const MODULES: readonly NavGroup[] = [
           "Sales, costs, cash and what's owed at a glance, with supplier bills, petty cash and the books behind it.",
       },
       {
-        to: '/hr',
-        tagline: 'Staff, rosters and payroll',
-        label: 'HR & payroll',
+        to: '/employees',
+        tagline: 'Staff, pay and bank details',
+        label: 'Employees',
         icon: IdCard,
         feature: 'hr_payroll',
-        roles: ['general_manager', 'hr', 'finance'],
+        roles: ['hr', 'finance'],
+        // Stage 5 brick 12: whoever keeps employees or reads their pay; payroll, rosters and leave
+        // arrive in later bricks of this module.
+        needs: ['employee.manage', 'employee.pay_view'],
         stage: 5,
-        about: 'Staff records, rosters, attendance, leave and payroll.',
+        about: 'Staff records with pay and bank details; payroll, rosters and leave to follow.',
       },
       {
         to: '/analytics',

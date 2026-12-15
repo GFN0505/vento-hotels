@@ -9,7 +9,7 @@ Every fact about 25 Nov 2026 comes from the other walkthroughs, which are linked
 
 ## Who, goal, device, stage
 - **The record:** Mr Daniel Mensah (Ghanaian, Acme Energy Ltd), Executive King, room 502, 25–28 Nov 2026 · 3 nights, Acme Energy rate ₦180,000.00 per night room only, incl. taxes and service charge, room nights routed to Acme Energy Ltd (corporate account CL-0001).
-- **Who touches it:** Acme's travel desk, Tunde Bello (GM), Chiamaka Eze (front desk), Emeka Nwosu, Halima Yusuf and Femi Adeyemi (Calabash), Blessing Udo and Grace Akpan (housekeeping), maintenance, Ibrahim Musa (night audit), Kunle Ade (finance, group), an HR member, Mrs Adaeze Okafor (owner).
+- **Who touches it:** Acme's travel desk, Tunde Bello (GM), Chiamaka Eze (front desk), Emeka Nwosu, Halima Yusuf and Femi Adeyemi (Calabash), Blessing Udo and Grace Akpan (housekeeping), maintenance, Ibrahim Musa (night audit), Kunle Ade (finance, group), Yetunde Ogunleye (HR, group), Mrs Adaeze Okafor (owner).
 - **Goal:** every naira and every room night from this stay can be traced from booking to folio to ledger to city ledger to bank to payroll to the owner's dashboard, with no hop re-keying data from another module.
 - **Stage:** first works in stage 1 (book, check in, night audit, settle to Acme, owner's daily report); complete at stage 6 (group analytics). See *Stage* below.
 - **Screens:** numbers from `docs/design/claude-design-prompt.md`, given at each hop.
@@ -125,7 +125,7 @@ Each hop lists the module, who acts, the screens, the record created or changed,
 
 ### 11. Service charge reaches the staff through payroll (Mon 30 Nov)
 - **Module:** 8 HR & Payroll, with 7 Finance.
-- **Who:** an HR member prepares the November payroll run for Kora Hospitality Ltd; Kunle approves it.
+- **Who:** Yetunde Ogunleye (HR) prepares the November payroll run for Kora Hospitality Ltd from its employees (brick 12: Chiamaka, Blessing, Emeka and Halima among the 25 at Kora Victoria Island, each linked to their member); Kunle approves it.
 - **Screens:** 16 payroll run review and payslip, 29 approvals inbox.
 - **Record:** the stay put **₦47,393.88** into Kora Victoria Island's service charge payable for November: 3 × ₦14,693.88 inside the all-in room nights, ₦2,700.00 on dinner, ₦612.24 inside the all-in minibar. The payroll run distributes the month's pool as a "service charge share" pay component to the eligible staff (Chiamaka, Blessing, Emeka, Halima and others; the basis is an open question), before PAYE, pension, NHF, NSITF and ITF. Ledger: service charge payable Dr, salaries payable and statutory payables Cr.
 - **Protected by:** *Permission limit:* only finance or the owner approves a payroll run, and not the member who prepared it. *Scoping:* the run belongs to one entity; staff at other entities aren't in it. *Audit event:* `payroll_run.approved` with totals. Statutory rates come from configuration with effective dates.
@@ -234,7 +234,7 @@ Key assertions:
 - **Guest app and the company folio:** may Mr Mensah see Folio B and Acme's negotiated rate in the guest app? Corporates often don't want guests to see the rate.
 - **Pre-arrival for corporate guests:** sent to the guest, the travel desk, or both? Whose phone and consent count?
 - **Low stock to purchase order:** *Answered (owner, 13 Dec 2026, Stage 5 plan ⚑ 10):* reaching the reorder level only flags the item; no automatic requisition or PO. POs are approved by the GM up to ₦500,000, finance up to ₦5,000,000, the owner any, never the raiser.
-- **Demo world gaps:** no storekeeper, fish supplier, HR member or maintenance member is named; recipe quantities and stock levels for tilapia aren't seeded yet.
+- **Demo world gaps:** no fish supplier is named (the storekeeper is Musa Danladi, maintenance Sani Bello and HR Yetunde Ogunleye, Stage 5 brick 12); recipe quantities and stock levels for tilapia aren't seeded yet.
 - **Business date for back office:** city ledger payments and payroll belong to the entity, not a property. Which business date (or calendar date) do the 15 Dec payment and the 30 Nov payroll run post on?
 - **Allocation and WHT:** *Answered for Stage 1 (owner, 29 Nov 2026):* oldest invoice first, worked out at read time; allocation per the remittance advice comes with credit notes and WHT in Stage 5. Still open: Do corporates like Acme deduct WHT from hotel invoices, and how is the shortfall recorded?
 - **Service charge distribution:** on charges billed or on money collected? If collected, the ₦44,081.64 inside Acme's room nights waits until Acme pays on 15 Dec and goes into December's pool. On what basis is it shared (equal, points, department), and is it taxable under PAYE?

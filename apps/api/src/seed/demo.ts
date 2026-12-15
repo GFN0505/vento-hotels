@@ -40,6 +40,7 @@ import { seedChanges } from './changes.ts'
 import { seedChannels } from './channels.ts'
 import { receiveAcmeTransfer, seedCityLedgerStays } from './city-ledger.ts'
 import { seedCorporate } from './corporate.ts'
+import { seedEmployees } from './employees.ts'
 import { seedFinance } from './finance.ts'
 import { type PendingFile, seedFrontDesk, writeIdPhotos } from './front-desk.ts'
 import { seedGroups } from './groups.ts'
@@ -189,6 +190,8 @@ const PEOPLE: {
   },
   // Front desk at Kora Ikeja GRA, on FD-IKJ-01 (brick 8), so check-in can be tried at a second hotel.
   { name: 'Ifeoma Nnadi', email: 'ifeoma', role: 'front_desk', hotels: ['ikeja'], pin: '4826' },
+  // The group's HR member (Stage 5 brick 12): keeps the employee records for every hotel.
+  { name: 'Yetunde Ogunleye', email: 'yetunde', role: 'hr', hotels: 'all', pin: '5814' },
 ]
 
 const DEVICES: { name: string; kind: DeviceKind; hotel: HotelKey }[] = [
@@ -913,6 +916,17 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       adaeze: await groupAccess('adaeze'),
       adaezePin: pinOf('adaeze'),
     })
+    // Employees: 25 at Victoria Island as at go-live, and Peter's bank change by Yetunde on Adaeze's
+    // report (stage-5-employees.md).
+    const onEmployees = await seedEmployees(tx, {
+      vi: hotelIds.vi,
+      entityId: companyIds.hospitality,
+      yetunde: await groupAccess('yetunde'),
+      members: Object.fromEntries(
+        seeded.map((person) => [person.email.split('@')[0] ?? '', person.memberId]),
+      ),
+      taxYear: Number(businessDate.slice(0, 4)),
+    })
 
     return {
       status: 'seeded' as const,
@@ -962,6 +976,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onStores,
         ...onOrders.lines,
         ...onRequisitions.lines,
+        ...onEmployees.lines,
       ],
       businessDate,
       files,
