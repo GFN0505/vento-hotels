@@ -156,6 +156,7 @@ import { billOptions, getBill, listBills } from './payables/bill-view.ts'
 import * as payBills from './payables/bills.ts'
 import * as payments from './payables/payments.ts'
 import * as pettyCash from './payables/petty-cash.ts'
+import * as receiptBills from './payables/receipt-bills.ts'
 import * as suppliers from './payables/suppliers.ts'
 import { confirmTransfer } from './payments/confirm.ts'
 import { paymentOptions } from './payments/options.ts'
@@ -187,6 +188,10 @@ import { savePowerLog } from './power-log/save.ts'
 import { archiveGenerator, saveGenerator, setPowerTarget } from './power-log/setup.ts'
 import type { EmailProvider } from './providers/email.ts'
 import type { StorageProvider } from './providers/storage.ts'
+import * as poOrders from './purchase-orders/orders.ts'
+import * as poReceive from './purchase-orders/receive.ts'
+import * as poSend from './purchase-orders/send.ts'
+import * as poView from './purchase-orders/view.ts'
 import { clientAddress, type RateLimiter } from './rate-limit.ts'
 import * as rateCalendar from './rates/calendar.ts'
 import * as firstRate from './rates/first-rate.ts'
@@ -1801,6 +1806,66 @@ export const router = base.router({
       storesSetup.setCountLimit(context.db, context.access, input),
     ),
   },
+  // Stage 5 brick 10: purchase orders and receiving.
+  purchaseOrders: {
+    list: inOrganization.purchaseOrders.list.handler(({ context, input }) =>
+      poView.listOrders(context.db, context.access, input),
+    ),
+    get: inOrganization.purchaseOrders.get.handler(({ context, input }) =>
+      poView.orderView(context.db, context.access, input.orderId),
+    ),
+    options: inOrganization.purchaseOrders.options.handler(({ context, input }) =>
+      poView.orderOptions(context.db, context.access, input.propertyId),
+    ),
+    create: inOrganization.purchaseOrders.create.handler(({ context, input }) =>
+      poOrders.createOrder(context.db, context.access, input),
+    ),
+    update: inOrganization.purchaseOrders.update.handler(({ context, input }) =>
+      poOrders.updateOrder(context.db, context.access, input),
+    ),
+    submit: inOrganization.purchaseOrders.submit.handler(({ context, input }) =>
+      poOrders.submitOrder(
+        context.db,
+        context.access,
+        input,
+        (tx, orderId, approverMemberId, idempotencyKey) =>
+          approvals.requestApproval(
+            tx,
+            context.access,
+            { kind: 'purchase_order', order: { orderId }, approverMemberId, idempotencyKey },
+            null,
+          ),
+      ),
+    ),
+    send: inOrganization.purchaseOrders.send.handler(({ context, input }) =>
+      poSend.sendOrder({ db: context.db, email: context.messages.email }, context.access, input),
+    ),
+    printLink: inOrganization.purchaseOrders.printLink.handler(({ context, input }) => {
+      context.resHeaders?.set('cache-control', 'no-store')
+      return poSend.printLink(context.db, context.access, context.cardSecret, input.orderId)
+    }),
+    cancel: inOrganization.purchaseOrders.cancel.handler(({ context, input }) =>
+      poOrders.cancelOrder(context.db, context.access, input),
+    ),
+    close: inOrganization.purchaseOrders.close.handler(({ context, input }) =>
+      poOrders.closeOrder(context.db, context.access, input),
+    ),
+    receive: inOrganization.purchaseOrders.receive.handler(({ context, input }) =>
+      poReceive.receiveGoods(
+        { db: context.db, privateStorage: context.privateStorage },
+        context.access,
+        input,
+      ),
+    ),
+    receiptPhoto: inOrganization.purchaseOrders.receiptPhoto.handler(({ context, input }) => {
+      context.resHeaders?.set('cache-control', 'no-store')
+      return poReceive.receiptPhotoLink(
+        { db: context.db, privateStorage: context.privateStorage },
+        context.access,
+        input.receiptId,
+      )
+    }),
+  },
   tax: {
     month: inOrganization.tax.month.handler(({ context, input }) =>
       taxMonth.getTaxMonth(context.db, context.access, input),
@@ -1859,6 +1924,16 @@ export const router = base.router({
     ),
     update: inOrganization.bills.update.handler(({ context, input }) =>
       payBills.updateBill(context.db, context.access, input),
+    ),
+    // Stage 5 brick 10: bills against a goods received note.
+    receipts: inOrganization.bills.receipts.handler(({ context, input }) =>
+      receiptBills.unbilledReceipts(context.db, context.access, input.propertyId),
+    ),
+    createFromReceipt: inOrganization.bills.createFromReceipt.handler(({ context, input }) =>
+      receiptBills.createReceiptBill(context.db, context.access, input),
+    ),
+    updateFromReceipt: inOrganization.bills.updateFromReceipt.handler(({ context, input }) =>
+      receiptBills.updateReceiptBill(context.db, context.access, input),
     ),
     discard: inOrganization.bills.discard.handler(({ context, input }) =>
       payBills.discardBill(context.db, context.access, input.billId),

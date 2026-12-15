@@ -490,6 +490,42 @@ export function describe(type: ExceptionType, row: EventRow): Out {
         sign: short ? 'short' : total?.startsWith('-') ? 'short' : total ? 'over' : null,
       }
     }
+    // "PO-VI-0001 · tilapia · 2 kg over order · received by Musa": the first line received over,
+    // and how many more. The amount is the value received above what was still to come.
+    case 'received_over_order': {
+      const lines = Array.isArray(a.overLines) ? a.overLines.map(obj) : []
+      const first = lines[0]
+      const more = lines.length > 1 ? `and ${lines.length - 1} more` : null
+      return {
+        ...base,
+        title: join(
+          str(a.orderNumber),
+          first && str(first.item)?.toLowerCase(),
+          first && str(first.overWords),
+          more,
+          `received by ${str(a.receivedByName) ?? row.actorName ?? 'someone'}`,
+        ),
+        by: str(a.receivedByName) ?? row.actorName,
+        amount: str(a.overValue),
+        sign: str(a.overValue) ? 'over' : null,
+      }
+    }
+    // "Bariga Fresh Fish · BFF-2211 · ₦12,000.00 above what was received"
+    case 'bill_over_order': {
+      const over = str(a.overOrder)
+      return {
+        ...base,
+        title: join(
+          str(a.supplierName),
+          str(a.supplierInvoiceNumber),
+          over && `${naira(over)} above what was received`,
+        ),
+        by: str(a.enteredByName) ?? row.actorName,
+        approvedBy: str(a.approverName) ?? row.approverName,
+        amount: over,
+        sign: over ? 'over' : null,
+      }
+    }
     default:
       return {
         ...base,

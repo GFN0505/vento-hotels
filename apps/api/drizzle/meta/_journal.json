@@ -575,6 +575,13 @@
       "when": 1797343241859,
       "tag": "0081_opening_invoice_hotel",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1797346079120,
+      "tag": "0082_purchase_orders",
+      "breakpoints": true
     }
   ]
 }

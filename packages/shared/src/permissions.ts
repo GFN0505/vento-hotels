@@ -186,6 +186,12 @@ export const PERMISSIONS = {
     label: "Approve a stock count above the hotel's limit",
     limit: 'amount_ngn',
   },
+  // Stage 5 brick 10: raising, submitting, sending, cancelling and closing purchase orders; approving
+  // one above the raiser's own limit (never their own; plan ⚑ 10); receiving deliveries at the gate
+  // (a PIN session on a shared device too).
+  'purchase_order.raise': { label: 'Raise, send and close purchase orders' },
+  'purchase_order.approve': { label: 'Approve purchase orders', limit: 'amount_ngn' },
+  'stock.receive': { label: 'Receive deliveries into a store' },
   'fx.enter': { label: 'Enter FX rates' },
   'payroll.approve': { label: 'Approve payroll run' },
   'leakage.view': { label: "View owner's daily report and leakage alerts" },
@@ -307,6 +313,9 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
       'stock.setup',
       'stock.count',
       'stock.approve_count',
+      'purchase_order.raise',
+      'purchase_order.approve',
+      'stock.receive',
       'fx.enter',
       'payroll.approve',
       'leakage.view',
@@ -384,6 +393,14 @@ export const STORE_READERS: readonly Permission[] = [
 // variance report): only those who approve counts or read the ledger. The storekeeper and F&B
 // manager count and set up stores, so the count stays blind to them too.
 export const STOCK_VALUE_READERS: readonly Permission[] = ['stock.approve_count', 'ledger.view']
+// Reading a hotel's purchase orders and receipts (Stage 5 brick 10): whoever raises, approves or
+// receives them, and finance through the ledger. Prices and receipt values show to all of them.
+export const PURCHASE_ORDER_READERS: readonly Permission[] = [
+  'purchase_order.raise',
+  'purchase_order.approve',
+  'stock.receive',
+  'ledger.view',
+]
 export const permissionSchema = z.enum(PERMISSION_KEYS as [Permission, ...Permission[]])
 
 export function limitKindOf(permission: Permission): LimitKind | undefined {
@@ -483,6 +500,10 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     // Stage 5 brick 9.
     'stock.setup': yes,
     'stock.approve_count': yes,
+    // Stage 5 brick 10 (plan ⚑ 10).
+    'purchase_order.raise': yes,
+    'purchase_order.approve': upTo('500000'),
+    'stock.receive': yes,
   },
   revenue_manager: {
     'reservation.manage': yes,
@@ -566,6 +587,9 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'tax.remit': yes,
     // Stage 5 brick 9: approves count differences above the hotel's limit.
     'stock.approve_count': yes,
+    // Stage 5 brick 10 (plan ⚑ 10).
+    'purchase_order.raise': yes,
+    'purchase_order.approve': upTo('5000000'),
   },
   cashier: {
     'pos.order': yes,
@@ -603,6 +627,9 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     // Stage 5 brick 9.
     'stock.setup': yes,
     'stock.count': yes,
+    // Stage 5 brick 10.
+    'purchase_order.raise': yes,
+    'stock.receive': yes,
   },
   // Their own modules' permissions arrive with those modules.
   // Corporate accounts and their rates (brick 12); their own module's other rows arrive in Stage 4.
@@ -647,6 +674,9 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     // Stage 5 brick 9: keeps the stores and counts them.
     'stock.setup': yes,
     'stock.count': yes,
+    // Stage 5 brick 10: raises purchase orders (approved by a GM or above) and receives deliveries.
+    'purchase_order.raise': yes,
+    'stock.receive': yes,
   },
   hr: {},
   viewer: {},

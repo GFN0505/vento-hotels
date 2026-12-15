@@ -40,8 +40,8 @@ export const stockCategoryEnum = pgEnum('stock_category', [
   'engineering',
   'fuel',
 ])
-// Bricks 10 and 11 add receipts, issues and transfers.
-export const stockMovementKindEnum = pgEnum('stock_movement_kind', ['opening', 'count'])
+// Brick 10 adds receipts; brick 11 issues and transfers.
+export const stockMovementKindEnum = pgEnum('stock_movement_kind', ['opening', 'count', 'receipt'])
 export const stockCountStatusEnum = pgEnum('stock_count_status', [
   'pending_approval',
   'posted',
@@ -292,6 +292,9 @@ export const stockMovements = pgTable(
     currency: currency(),
     businessDate: calendarDate().notNull(),
     countId: uuid(),
+    // A receipt's goods received note (brick 10; purchase-orders.ts, no key there to keep the
+    // schema files free of a cycle: the receipt writes both in one transaction).
+    goodsReceiptId: uuid(),
     // A reversal (an import undone): the movement it reverses.
     reversesId: uuid().references((): AnyPgColumn => stockMovements.id, { onDelete: 'restrict' }),
     importJobId: uuid(),
@@ -306,6 +309,7 @@ export const stockMovements = pgTable(
     index().on(t.storeItemId),
     index().on(t.storeId),
     index().on(t.countId),
+    index().on(t.goodsReceiptId),
     index().on(t.importJobId),
     uniqueIndex('stock_movements_reversed_once')
       .on(t.reversesId)
@@ -324,6 +328,11 @@ export const stockMovements = pgTable(
     }).onDelete('restrict'),
     check('stock_movements_naira', sql`${t.currency} = 'NGN'`),
     check('stock_movements_count', sql`(${t.kind} = 'count') = (${t.countId} is not null)`),
+    check(
+      'stock_movements_receipt',
+      // As text: the value is added to the enum in the same migration (0082).
+      sql`(${t.kind}::text = 'receipt') = (${t.goodsReceiptId} is not null)`,
+    ),
     check('stock_movements_cost', sql`${t.unitCost} >= 0`),
   ],
 )

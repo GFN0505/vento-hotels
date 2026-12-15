@@ -31,6 +31,8 @@ import type {
   PosMenu,
   PowerLog,
   Property,
+  PurchaseOrderDetail,
+  PurchaseOrderList,
   RateCalendar,
   RatePlanView,
   ReservationRow,
@@ -2156,7 +2158,8 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     expect(ledger.map((l) => l.accountNumber)).toEqual(['1310', '1320', '1330', '1340'])
     expect(ledger.every((l) => l.difference === '0.00')).toBe(true)
     expect(ledger.find((l) => l.accountNumber === '1320')?.stores).toBe('3100000.00')
-    expect(ledger.find((l) => l.accountNumber === '1310')?.stores).toBe('2386900.00')
+    // Opening food stock, the kitchen count's ₦13,100.00 short, and GRN-VI-0001's croaker (brick 10).
+    expect(ledger.find((l) => l.accountNumber === '1310')?.stores).toBe('2496900.00')
     const musa = await signInAs(`musa@${options.emailDomain}`)
     const kitchenId = overview.data.stores.find((s) => s.name === 'Kitchen store')?.id
     const kitchen = await t.rpc<StoreDetail>(musa, 'stores/get', { storeId: kitchenId })
@@ -2174,6 +2177,51 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       select approver_name as approver, total::text from stock_counts
       where organization_id = ${orgId} and status = 'pending_approval'`)
     expect(waiting.rows).toEqual([{ approver: 'Tunde Bello', total: '-85600.00' }])
+  })
+
+  it('gives PO-VI-0001 to Bariga Fresh Fish, approved by Tunde, sent and part received (stage-5-purchase-orders.md)', async () => {
+    const orgId = await orgIdOf()
+    await switchFeature(t.db, orgId, { feature: 'finance', to: 'on', reason: 'Seed test' })
+    await switchFeature(t.db, orgId, { feature: 'inventory', to: 'on', reason: 'Seed test' })
+    const [vi] = (
+      await t.db.execute<{ id: string }>(sql`
+        select id from properties where organization_id = ${orgId} and name = 'Kora Victoria Island'`)
+    ).rows
+    const musa = await signInAs(`musa@${options.emailDomain}`)
+    const list = await t.rpc<PurchaseOrderList>(musa, 'purchaseOrders/list', { propertyId: vi?.id })
+    expect(list.data.items).toHaveLength(1)
+    const order = await t.rpc<PurchaseOrderDetail>(musa, 'purchaseOrders/get', {
+      orderId: list.data.items[0]?.id,
+    })
+    expect(order.data).toMatchObject({
+      number: 'PO-VI-0001',
+      status: 'partially_received',
+      total: '260000.00',
+      raisedByName: 'Musa Danladi',
+      approvedByName: 'Tunde Bello',
+      sent: { method: 'print', byName: 'Tunde Bello' },
+      can: { receive: true },
+    })
+    expect(order.data.lines.map((l) => [l.name, l.received, l.toCome])).toEqual([
+      ['Tilapia (whole)', '0.000', '3.000'],
+      ['Croaker (whole)', '2.000', '0.000'],
+    ])
+    expect(order.data.receipts).toHaveLength(1)
+    expect(order.data.receipts[0]).toMatchObject({
+      number: 'GRN-VI-0001',
+      value: '110000.00',
+      receivedByName: 'Musa Danladi',
+      bill: null,
+    })
+    const journal = await t.db.execute<{ number: string; debit: string; credit: string }>(sql`
+      select a.number, l.debit::text, l.credit::text from ledger_journal_lines l
+      join ledger_journals j on j.id = l.journal_id
+      join ledger_accounts a on a.id = l.account_id
+      where j.organization_id = ${orgId} and j.source = 'goods_receipt' order by l.line_no`)
+    expect(journal.rows).toEqual([
+      { number: '1310', debit: '110000.00', credit: '0.00' },
+      { number: '2030', debit: '0.00', credit: '110000.00' },
+    ])
   })
 
   it('agrees every subledger with its control account, apart from the open business date (stage-5-finance-home.md, accounting check)', async () => {
@@ -2222,8 +2270,15 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
           where m.store_item_id = si.id), 0) * si.average_cost, 2)) from store_items si
           join properties p on p.id = si.property_id where p.entity_id = e.id), 0)::text, '0'
       from ent e
+      union all
+      select e.name, 'unbilled receipts',
+        coalesce((select -sum(v) from bal where entity_id = e.id and number = '2030'), 0)::text,
+        coalesce((select sum(g.value) from goods_receipts g where g.entity_id = e.id
+          and not exists (select 1 from bills b where b.goods_receipt_id = g.id
+            and b.status in ('approved', 'part_paid', 'paid'))), 0)::text, '0'
+      from ent e
       order by 1, 2`)
-    expect(rows.rows).toHaveLength(9)
+    expect(rows.rows).toHaveLength(12)
     for (const row of rows.rows) {
       expect(
         dec(row.sub).minus(row.ledger).minus(row.open).toFixed(2),

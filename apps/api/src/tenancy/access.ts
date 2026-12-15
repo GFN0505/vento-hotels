@@ -86,6 +86,9 @@ const NOT_ON_SHARED_DEVICES: Permission[] = [
   // Stores setup and approving counts (Stage 5 brick 9); counting stays allowed on a shared device.
   'stock.setup',
   'stock.approve_count',
+  // Purchase orders (Stage 5 brick 10); receiving at the gate stays allowed on a shared device.
+  'purchase_order.raise',
+  'purchase_order.approve',
 ]
 
 export async function effectiveRules(

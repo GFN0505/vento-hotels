@@ -24,6 +24,7 @@ import { paystackWebhook } from './integrations/paystack/webhook.ts'
 import { reportError } from './observability/errors.ts'
 import { requestLog } from './observability/request-log.ts'
 import { guestMenuPhotoResponse, guestMenuResponse } from './pos/guest-menu-http.ts'
+import { purchaseOrderResponse } from './purchase-orders/send.ts'
 import { type AppDeps, router } from './router.ts'
 
 export function createApp(deps: AppDeps) {
@@ -70,6 +71,10 @@ export function createApp(deps: AppDeps) {
   )
   app.get('/api/files/credit-note', (c) =>
     creditNoteResponse(deps.db, deps.cardSecret, c.req.query('t')),
+  )
+  // Stage 5 brick 10: a purchase order's A4, for Print and the supplier's copy.
+  app.get('/api/files/purchase-order', (c) =>
+    purchaseOrderResponse(deps.db, deps.cardSecret, c.req.query('t')),
   )
 
   // The menu on guests' phones (Stage 3 brick 2b): no session, the link's slug is the only key.

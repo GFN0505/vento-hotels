@@ -45,6 +45,7 @@ import {
   accountNotUsable,
   approvalRequired,
   billChanged,
+  billFromReceipt,
   billHasPayments,
   billMonthLocked,
   billNotDraft,
@@ -54,11 +55,13 @@ import {
   ENTER_ONLY,
   keyReused,
   noPermission,
+  overOrderNeedsAnother,
   supplierArchived,
   supplierNotFound,
 } from './errors.ts'
 import { takeOutOpeningBill } from './opening.ts'
 import { postDocument } from './post.ts'
+import { billOverOrder, closeOrderIfBilled, receiptPostingLines } from './receipt-bills.ts'
 
 export type BillRow = typeof bills.$inferSelect
 type LineRow = typeof billLines.$inferSelect
@@ -121,7 +124,7 @@ export async function shownStatus(db: Pick<Database, 'select'>, bill: BillRow) {
 }
 
 // A draft, made a draft again if its request lapsed.
-async function lockDraft(tx: Tx, access: Access, billId: string, version?: number) {
+export async function lockDraft(tx: Tx, access: Access, billId: string, version?: number) {
   const bill = await lockBill(tx, access.organizationId, billId)
   if (!(access.allProperties || access.propertyIds.includes(bill.propertyId))) throw billNotFound()
   if (version !== undefined && bill.version !== version) throw billChanged()
@@ -194,7 +197,7 @@ async function cleanBill(
   }
 }
 
-async function numberTaken(
+export async function numberTaken(
   db: Pick<Database, 'select'>,
   supplierId: string,
   supplierName: string,
@@ -323,6 +326,8 @@ export async function updateBill(db: Database, access: Access, raw: UpdateBillIn
   requireEnter(access)
   const input = updateBillSchema.parse(raw)
   const current = await findBill(db, access, input.billId)
+  // A bill against a goods received note changes from its receipt lines (receipt-bills.ts).
+  if (current.goodsReceiptId) throw billFromReceipt()
   // The draft may move to another hotel (of any company): its lines are checked against that
   // hotel's company.
   const where = await loadBillHotel(db, access, input.propertyId)
@@ -472,20 +477,28 @@ async function postApproval(
   const payable = await controlAccount(tx, company.id, 'accounts_payable')
   const vat = dec(bill.inputVat).isZero() ? null : await controlAccount(tx, company.id, 'input_vat')
   const memo = `Bill ${bill.supplierInvoiceNumber} · ${supplier.name}`
+  // Against a goods received note (brick 10): Dr GRNI at the received value, the difference to
+  // the category's cost account, instead of the bill's own lines.
+  const receipt = bill.goodsReceiptId
+    ? await receiptPostingLines(tx, bill, company.id, hotel.id)
+    : null
+  const overOrder = receipt ? await billOverOrder(tx, bill) : null
   const posted = await postDocument(tx, access, company, {
     date: bill.billDate,
     source: 'bill',
     memo,
     idempotencyKey: newId(),
     lines: [
-      ...lines.map((l) => ({
-        accountId: l.accountId,
-        propertyId: hotel.id,
-        department: l.department,
-        debit: dec(l.amount).toFixed(2),
-        credit: '0.00',
-        memo: l.description,
-      })),
+      ...(receipt
+        ? receipt.lines
+        : lines.map((l) => ({
+            accountId: l.accountId,
+            propertyId: hotel.id,
+            department: l.department,
+            debit: dec(l.amount).toFixed(2),
+            credit: '0.00',
+            memo: l.description,
+          }))),
       ...(vat
         ? [
             {
@@ -539,8 +552,17 @@ async function postApproval(
       approverName: approver.name,
       approvalId: approver.approvalId,
       journalNumber: posted.number,
+      ...(receipt
+        ? {
+            goodsReceiptNumber: receipt.receiptNumber,
+            receivedValue: dec(receipt.value).toFixed(2),
+          }
+        : {}),
+      // Above what was received at the ordered price: on the owner's report (brick 10).
+      ...(overOrder ? { exception: 'bill_over_order', liveProperty: hotel.live, overOrder } : {}),
     },
   })
+  if (receipt) await closeOrderIfBilled(tx, access, receipt.orderId)
   return saved
 }
 
@@ -555,6 +577,9 @@ export async function approveBill(
   if (!withinLimit(access, current.total)) {
     throw approvalRequired(approveLimitOf(access) ?? '0.00', dec(current.total).toFixed(2))
   }
+  // Above what was received: never approved by the person who entered it (bill_over_order).
+  const over = await billOverOrder(db, current)
+  if (over && current.enteredByMemberId === access.memberId) throw overOrderNeedsAnother(over)
   const where = await loadBillHotel(db, access, current.propertyId)
   await ensureChart(db, access.organizationId, where.company)
   const bill = await db.transaction(async (tx) => {
@@ -595,7 +620,8 @@ export async function submitBill(
       .where(eq(approvals.id, current.approvalId))
     if (asked?.key === input.idempotencyKey) return billView(db, access, current)
   }
-  if (withinLimit(access, current.total))
+  // A bill above what was received goes to another approver even within the enterer's limit.
+  if (withinLimit(access, current.total) && !(await billOverOrder(db, current)))
     throw noPermission('This bill is within your limit: approve it yourself.')
   const where = await loadBillHotel(db, access, current.propertyId)
   await ensureChart(db, access.organizationId, where.company)

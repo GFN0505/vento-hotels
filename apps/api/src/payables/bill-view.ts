@@ -44,6 +44,7 @@ import {
 import { loadBillHotel, requirePayables } from './context.ts'
 import { BILLS_ONLY } from './errors.ts'
 import { pettyBalance } from './petty-balance.ts'
+import { overOrderOf, receiptOfBill } from './receipt-bills.ts'
 import { openOf } from './sql.ts'
 import { ruleFor } from './wht.ts'
 
@@ -252,6 +253,11 @@ export async function billView(db: Database, access: Access, bill: BillRow): Pro
   const hotelOpen = about.hotelArchived === null
   const draft = status === 'draft'
   const limit = approveLimitOf(access)
+  const receipt = await receiptOfBill(db, bill)
+  const overOrder = receipt ? overOrderOf(bill.subtotal, receipt.value) : null
+  // Above what was received: another bill approver, never the enterer (bill_over_order).
+  const enteredByMe = bill.enteredByMemberId === access.memberId
+  const mayApprove = can(access, 'bill.approve') && withinLimit(access, bill.total)
   return {
     id: bill.id,
     supplierId: bill.supplierId,
@@ -304,11 +310,17 @@ export async function billView(db: Database, access: Access, bill: BillRow): Pro
     journalNumber: journalRow?.number ?? null,
     voidReason: bill.voidReason,
     voidedByName: bill.voidedByName,
+    receipt,
+    overOrder,
     myLimit: limit,
     can: {
       edit: draft && hotelOpen && can(access, 'bill.enter'),
-      approve: draft && hotelOpen && can(access, 'bill.approve') && withinLimit(access, bill.total),
-      submit: draft && hotelOpen && can(access, 'bill.enter') && !withinLimit(access, bill.total),
+      approve: draft && hotelOpen && mayApprove && !(overOrder && enteredByMe),
+      submit:
+        draft &&
+        hotelOpen &&
+        can(access, 'bill.enter') &&
+        (!withinLimit(access, bill.total) || (overOrder !== null && enteredByMe)),
       void:
         draft || status === 'pending_approval'
           ? can(access, 'bill.enter')

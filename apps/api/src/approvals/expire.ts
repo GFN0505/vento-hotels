@@ -7,8 +7,10 @@ import { and, asc, eq, inArray, isNull, lte, ne, notInArray, or, sql } from 'dri
 import { recordSystemAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { approvals } from '../db/schema/approvals.ts'
+import { purchaseOrders } from '../db/schema/purchase-orders.ts'
 import { stockCounts } from '../db/schema/stores.ts'
 import { properties } from '../db/schema/tenancy.ts'
+import { expireOrder } from '../purchase-orders/orders.ts'
 import { expireCount } from '../stores/count.ts'
 
 export async function expireApprovals(db: Database, now = new Date()): Promise<number> {
@@ -21,7 +23,13 @@ export async function expireApprovals(db: Database, now = new Date()): Promise<n
         // A journal's or credit note's approval waits its own days, not the hotel's business date
         // (stage 5 bricks 1 and 3), and so do a bill's and a stock count's (bricks 6 and 9).
         and(
-          notInArray(approvals.kind, ['manual_journal', 'credit_note', 'bill', 'stock_count']),
+          notInArray(approvals.kind, [
+            'manual_journal',
+            'credit_note',
+            'bill',
+            'stock_count',
+            'purchase_order',
+          ]),
           sql`exists (select 1 from ${properties} where ${properties.id} = ${approvals.propertyId} and ${ne(properties.businessDate, approvals.businessDate)})`,
         ),
       ),
@@ -36,6 +44,15 @@ export async function expireApprovals(db: Database, now = new Date()): Promise<n
       .orderBy(asc(stockCounts.id))
       .for('update', { of: stockCounts, skipLocked: true })
     const heldCounts = new Map(counts.map((c) => [c.approvalId, c.id]))
+    // Purchase orders the same way (brick 10): an expired request makes the order a draft again.
+    const orders = await tx
+      .select({ id: purchaseOrders.id, approvalId: purchaseOrders.approvalId })
+      .from(purchaseOrders)
+      .innerJoin(approvals, eq(approvals.id, purchaseOrders.approvalId))
+      .where(and(due, eq(approvals.kind, 'purchase_order')))
+      .orderBy(asc(purchaseOrders.id))
+      .for('update', { of: purchaseOrders, skipLocked: true })
+    const heldOrders = new Map(orders.map((o) => [o.approvalId, o.id]))
     // In id order, skipping rows a booking holds: the job never waits on a booking (it gets them
     // next minute if still unused), and never locks in an order a booking could cross.
     const ids = (
@@ -47,6 +64,7 @@ export async function expireApprovals(db: Database, now = new Date()): Promise<n
         .for('update', { skipLocked: true })
     )
       .filter((row) => row.kind !== 'stock_count' || heldCounts.has(row.id))
+      .filter((row) => row.kind !== 'purchase_order' || heldOrders.has(row.id))
       .map((row) => row.id)
     if (ids.length === 0) return 0
     const expired = await tx
@@ -68,6 +86,8 @@ export async function expireApprovals(db: Database, now = new Date()): Promise<n
     for (const row of expired) {
       const countId = heldCounts.get(row.id)
       if (countId) await expireCount(tx, row.organizationId, countId)
+      const orderId = heldOrders.get(row.id)
+      if (orderId) await expireOrder(tx, row.organizationId, orderId)
       await recordSystemAudit(
         tx,
         row.organizationId,

@@ -65,8 +65,8 @@ export const DEFAULT_STOCK_ACCOUNTS: Record<StockCategory, { stock: string; cost
   fuel: { stock: '1340', cost: '6430' },
 }
 
-// Bricks 10 and 11 add receipts, issues and transfers.
-export const STOCK_MOVEMENT_KINDS = ['opening', 'count'] as const
+// Brick 10 adds receipts (a goods received note's lines); brick 11 issues and transfers.
+export const STOCK_MOVEMENT_KINDS = ['opening', 'count', 'receipt'] as const
 export type StockMovementKind = (typeof STOCK_MOVEMENT_KINDS)[number]
 
 export const STOCK_COUNT_STATUSES = ['pending_approval', 'posted', 'cancelled'] as const

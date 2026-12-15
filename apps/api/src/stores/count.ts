@@ -126,8 +126,15 @@ async function hasWaiting(db: Pick<Database, 'select'>, storeId: string): Promis
 
 // --- PIN ----------------------------------------------------------------------------------------------
 
-// The counter's own PIN, in its own transaction so a wrong try counts though nothing is written.
-async function checkPin(db: Db, access: Access, store: StoreRow, pin: string): Promise<void> {
+// The counter's own PIN (or the receiver's, brick 10), in its own transaction so a wrong try counts
+// though nothing is written.
+export async function checkPin(
+  db: Db,
+  access: Access,
+  store: Pick<StoreRow, 'propertyId' | 'timeZone'>,
+  pin: string,
+  actorLabel = 'Stock count',
+): Promise<void> {
   const error = await db.transaction(async (tx) => {
     const row = await lockPin(tx, access.organizationId, access.memberId)
     if (!row) throw needsOwnPin()
@@ -138,7 +145,7 @@ async function checkPin(db: Db, access: Access, store: StoreRow, pin: string): P
       propertyId: store.propertyId,
       deviceId: access.deviceId,
       deviceName: null,
-      actorLabel: 'Stock count',
+      actorLabel,
       actor: access,
     })
     if (!('ok' in checked)) return pinFailure(checked, access.userName, store.timeZone, true)

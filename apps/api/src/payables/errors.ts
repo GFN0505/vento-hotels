@@ -152,3 +152,21 @@ export const receiptNotFound = () =>
 // Stage 5 brick 6 review: a bill whose month was locked while it waited, at the approver's yes.
 export const billMonthLocked = (month: string) =>
   make('CONFLICT', 'MONTH_LOCKED', 'Month is locked. Decline and re-date the bill.', { month })
+
+// Stage 5 brick 10: bills against a goods received note.
+export const goodsReceiptNotFound = () =>
+  make('NOT_FOUND', 'RECEIPT_NOT_FOUND', "We couldn't find that goods received note")
+export const receiptBilled = (number: string) =>
+  make('CONFLICT', 'RECEIPT_BILLED', `${number} already has a bill. One bill per receipt.`)
+export const billFromReceipt = () =>
+  make(
+    'CONFLICT',
+    'BILL_FROM_RECEIPT',
+    'This bill is against a goods received note: change it from its receipt lines.',
+  )
+export const overOrderNeedsAnother = (over: string) =>
+  make(
+    'FORBIDDEN',
+    'OVER_ORDER_NEEDS_ANOTHER',
+    `This bill is ${naira(over)} above what was received at the ordered price. Submit it: another bill approver approves it.`,
+  )

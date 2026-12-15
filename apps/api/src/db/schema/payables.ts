@@ -236,12 +236,19 @@ export const bills = pgTable(
     // no journal when the company's opening trial balance holds it.
     opening: boolean().notNull().default(false),
     importJobId: uuid(),
+    // Stage 5 brick 10: the goods received note it bills (purchase-orders.ts; no key there, as that
+    // schema already refers to suppliers here).
+    goodsReceiptId: uuid(),
     idempotencyKey: uuid().notNull(),
     version: integer().notNull().default(1),
     ...timestamps,
   },
   (t) => [
     index().on(t.organizationId, t.propertyId, t.status),
+    // One bill per goods received note, among bills that aren't void.
+    uniqueIndex('bills_one_per_receipt')
+      .on(t.goodsReceiptId)
+      .where(sql`${t.goodsReceiptId} is not null and ${t.status} <> 'void'`),
     index().on(t.organizationId, t.entityId),
     index().on(t.supplierId),
     index().on(t.approvalId),
@@ -300,6 +307,8 @@ export const billLines = pgTable(
     description: text().notNull(),
     amount: amount().notNull(),
     currency: currency(),
+    // Stage 5 brick 10: the goods received note line it bills, on a bill against a receipt.
+    goodsReceiptLineId: uuid(),
     ...timestamps,
   },
   (t) => [

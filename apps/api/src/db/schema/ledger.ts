@@ -72,6 +72,8 @@ export const ledgerMappingKindEnum = pgEnum('ledger_mapping_kind', [
   // Stage 5 brick 9: each stock category's stock and cost accounts.
   'stock',
   'stock_cost',
+  // Stage 5 brick 10: goods received not invoiced.
+  'grni',
 ])
 // Stage 5 brick 2: `night_audit`, one per company, hotel and closed business date.
 export const journalSourceEnum = pgEnum('journal_source', [
@@ -92,6 +94,8 @@ export const journalSourceEnum = pgEnum('journal_source', [
   'stock_count',
   // An opening city ledger invoice added after the company's ledger opening balances.
   'opening_invoice',
+  // Stage 5 brick 10: a goods received note.
+  'goods_receipt',
 ])
 export const journalStatusEnum = pgEnum('journal_status', [
   'draft',

@@ -304,6 +304,84 @@ export async function mapStockInTx(tx: Tx, organizationId: string, company: Comp
   )
 }
 
+// Stage 5 brick 10 added goods received not invoiced. A chart seeded before it gets, once, 2030 Goods
+// received not invoiced where the number is free, and the `grni` control mapped to it where nothing
+// maps it yet. One system event records it; a mapping someone later changes stays.
+const GRNI_MAPPED = 'ledger_mapping.grni_added'
+const grniDone = new Set<string>()
+
+async function grniMapped(db: Pick<Database, 'select'>, entityId: string): Promise<boolean> {
+  if (grniDone.has(entityId)) return true
+  const [seen] = await db
+    .select({ id: auditEvents.id })
+    .from(auditEvents)
+    .where(and(eq(auditEvents.action, GRNI_MAPPED), eq(auditEvents.entityId, entityId)))
+    .limit(1)
+  if (seen) grniDone.add(entityId)
+  return Boolean(seen)
+}
+
+export async function mapGrniInTx(tx: Tx, organizationId: string, company: Company) {
+  await holdLedger(tx, company.id)
+  if (await grniMapped(tx, company.id)) return
+  const number = DEFAULT_CONTROL_ACCOUNTS.grni
+  const seeded = HOTEL_CHART.find((a) => a.number === number)
+  let [account] = await tx
+    .select({
+      id: ledgerAccounts.id,
+      type: ledgerAccounts.type,
+      archivedAt: ledgerAccounts.archivedAt,
+    })
+    .from(ledgerAccounts)
+    .where(and(eq(ledgerAccounts.entityId, company.id), eq(ledgerAccounts.number, number)))
+  let added = false
+  if (!account && seeded) {
+    ;[account] = await tx
+      .insert(ledgerAccounts)
+      .values({
+        organizationId,
+        entityId: company.id,
+        number,
+        name: seeded.name,
+        type: seeded.type,
+        department: seeded.department ?? null,
+      })
+      .onConflictDoNothing()
+      .returning({
+        id: ledgerAccounts.id,
+        type: ledgerAccounts.type,
+        archivedAt: ledgerAccounts.archivedAt,
+      })
+    added = Boolean(account)
+  }
+  const [have] = await tx
+    .select({ id: ledgerMappings.id })
+    .from(ledgerMappings)
+    .where(and(eq(ledgerMappings.entityId, company.id), eq(ledgerMappings.kind, 'grni')))
+  const maps = !have && account && !account.archivedAt && account.type === seeded?.type
+  if (maps && account) {
+    await tx.insert(ledgerMappings).values({
+      organizationId,
+      entityId: company.id,
+      kind: 'grni',
+      key: '',
+      propertyId: null,
+      accountId: account.id,
+    })
+  }
+  await recordSystemAudit(
+    tx,
+    organizationId,
+    {
+      action: GRNI_MAPPED,
+      entityType: 'entity',
+      entityId: company.id,
+      after: { companyName: company.name, accountAdded: added, mapped: Boolean(maps) },
+    },
+    'Vento',
+  )
+}
+
 // Before any ledger read or write: the chart exists. Reads stay cheap once it does.
 export async function ensureChart(
   db: Pick<Database, 'select' | 'transaction'>,
@@ -321,6 +399,9 @@ export async function ensureChart(
   }
   if (!(await stockMapped(db, company.id))) {
     await db.transaction((tx) => mapStockInTx(tx, organizationId, company))
+  }
+  if (!(await grniMapped(db, company.id))) {
+    await db.transaction((tx) => mapGrniInTx(tx, organizationId, company))
   }
 }
 
