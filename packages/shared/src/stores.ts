@@ -110,6 +110,30 @@ const positiveQuantity = quantitySchema.refine((value) => dec(value).greaterThan
 export const stockValue = (quantity: string, unitCost: string): string =>
   toAmount(dec(quantity).times(unitCost))
 
+// A count's sizes from its line values: short (the shortages, as a positive amount), over, net, and
+// the size the limit is checked against: the shortage or the net, whichever is larger, so overages
+// can't hide a shortage under the limit.
+export function countSizes(values: readonly string[]): {
+  short: string
+  over: string
+  net: string
+  size: string
+} {
+  let short = dec('0')
+  let over = dec('0')
+  for (const value of values) {
+    if (dec(value).isNegative()) short = short.plus(dec(value).abs())
+    else over = over.plus(value)
+  }
+  const net = over.minus(short)
+  return {
+    short: toAmount(short),
+    over: toAmount(over),
+    net: toAmount(net),
+    size: toAmount(short.greaterThan(net.abs()) ? short : net.abs()),
+  }
+}
+
 // "12", "2.5", "0.125": a quantity without trailing zeros.
 export const quantityText = (quantity: string): string => dec(quantity).toString()
 
@@ -222,6 +246,8 @@ export const setOpeningStockSchema = z.object({
   storeItemId: idSchema,
   quantity: quantitySchema,
   unitCost: unitCostSchema,
+  // Needed once the hotel is live: opening stock then changes the books' stock (setup_changed).
+  reason: stockReasonSchema.optional(),
   idempotencyKey: z.uuidv7(),
 })
 export type SetOpeningStockInput = z.input<typeof setOpeningStockSchema>
@@ -233,7 +259,10 @@ export const submitStockCountSchema = z.object({
   lines: z
     .array(z.object({ storeItemId: idSchema, counted: quantitySchema }))
     .min(1, 'Count at least one item.')
-    .max(1000),
+    .max(1000)
+    .refine((lines) => new Set(lines.map((l) => l.storeItemId)).size === lines.length, {
+      message: 'Each item can be counted once.',
+    }),
   pin: enteredPin,
   idempotencyKey: z.uuidv7(),
 })
@@ -257,8 +286,8 @@ export const storeSummarySchema = z.object({
   kind: storeKindSchema,
   archived: z.boolean(),
   items: z.number().int(),
-  // Null for someone who only counts (the count is blind).
-  belowReorder: z.number().int().nullable(),
+  // Everyone sees how many are below reorder level; the value is null without STOCK_VALUE_READERS.
+  belowReorder: z.number().int(),
   value: z.string().nullable(),
   waiting: z.boolean(),
 })
@@ -308,7 +337,7 @@ export const storeLineSchema = z.object({
   issueUnit: z.string(),
   par: z.string(),
   reorder: z.string(),
-  // Null for someone who only counts.
+  // Null without STOCK_VALUE_READERS (the count is blind); `below` is for everyone, null if archived.
   onHand: z.string().nullable(),
   averageCost: z.string().nullable(),
   value: z.string().nullable(),
@@ -323,7 +352,8 @@ export const countSummarySchema = z.object({
   id: idSchema,
   status: z.enum(STOCK_COUNT_STATUSES),
   businessDate: z.string(),
-  total: z.string(),
+  // Null without STOCK_VALUE_READERS (the count is blind).
+  total: z.string().nullable(),
   counted: z.number().int(),
   submittedByName: z.string(),
   approverName: z.string().nullable(),
@@ -339,11 +369,13 @@ export const storeDetailSchema = z.object({
   archived: z.boolean(),
   version: z.number().int(),
   lines: z.array(storeLineSchema),
-  belowReorder: z.number().int().nullable(),
+  belowReorder: z.number().int(),
   value: z.string().nullable(),
   counts: z.array(countSummarySchema),
   canSetUp: z.boolean(),
   canCount: z.boolean(),
+  // The hotel is live: opening stock then needs a reason.
+  live: z.boolean(),
 })
 export type StoreDetail = z.infer<typeof storeDetailSchema>
 
@@ -365,14 +397,16 @@ export const countSheetSchema = z.object({
 })
 export type CountSheet = z.infer<typeof countSheetSchema>
 
+// Expected, difference, cost and value are null without STOCK_VALUE_READERS: the counter sees
+// what they typed, never what was expected.
 export const stockCountLineSchema = z.object({
   name: z.string(),
   issueUnit: z.string(),
-  expected: z.string(),
+  expected: z.string().nullable(),
   counted: z.string(),
-  difference: z.string(),
-  unitCost: z.string(),
-  value: z.string(),
+  difference: z.string().nullable(),
+  unitCost: z.string().nullable(),
+  value: z.string().nullable(),
 })
 export type StockCountLine = z.infer<typeof stockCountLineSchema>
 
@@ -384,7 +418,10 @@ export const countViewSchema = z.object({
   hotelName: z.string(),
   status: z.enum(STOCK_COUNT_STATUSES),
   businessDate: z.string(),
-  total: z.string(),
+  // Net, shortages and overages; null without STOCK_VALUE_READERS.
+  total: z.string().nullable(),
+  short: z.string().nullable(),
+  over: z.string().nullable(),
   limit: z.string(),
   submittedByName: z.string(),
   submittedAt: z.iso.datetime(),
@@ -395,7 +432,11 @@ export const countViewSchema = z.object({
   cancelReason: z.string().nullable(),
   cancelledByName: z.string().nullable(),
   lines: z.array(stockCountLineSchema),
-  notCounted: z.array(z.object({ name: z.string(), issueUnit: z.string() })),
+  // Items left out, with what they were worth at submit (null without STOCK_VALUE_READERS).
+  notCounted: z.array(
+    z.object({ name: z.string(), issueUnit: z.string(), value: z.string().nullable() }),
+  ),
+  notCountedValue: z.string().nullable(),
   canCancel: z.boolean(),
 })
 export type CountView = z.infer<typeof countViewSchema>

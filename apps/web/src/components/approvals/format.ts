@@ -341,9 +341,16 @@ export function folioFigures(subject: FolioApprovalSubject) {
     ]
   }
   if (subject.folioAction === 'stock_count') {
+    const store = {
+      label: 'Store',
+      value: `${subject.guestName} · ${subject.hotelName}`,
+      strong: false,
+    }
+    // The counter's own view of their request carries no figures (the count is blind).
+    if (subject.detail === null) return [store]
     return [
-      { label: 'Store', value: `${subject.guestName} · ${subject.hotelName}` },
-      { label: 'Differences', value: subject.detail ?? subject.what },
+      store,
+      { label: 'Differences', value: subject.detail },
       { label: 'Difference to approve', value: subject.what, strong: true },
     ]
   }

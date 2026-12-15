@@ -166,13 +166,15 @@ apps/
                              days and To verify checks (rules.ts), the month's cards (month.ts), Mark filed
                              and Unfile (file.ts), Record and Reverse payment and receipt links (pay.ts), the
                              PIN check (pin.ts); remittances are money-out candidates in bank/
-      stores/                stores, items and stock counts (Stage 5 brick 9, migration 0078): access, on hand
+      stores/                stores, items and stock counts (Stage 5 brick 9, migrations 0078-0079): access, on hand
                              and the store lock (context.ts), stores, items, levels, opening stock and the
                              count limit (setup.ts), the pages' reads (read.ts), the blind sheet, submit,
                              post, cancel and the stock_count approval hooks (count.ts), count journals and
                              Stores against the ledger (ledger.ts); lock order: hotel FOR SHARE, store FOR
                              UPDATE, count, approval, store items by id; movements and count lines are
-                             append-only (vento_forbid_update_delete)
+                             append-only (vento_forbid_update_delete); quantities and values only for
+                             STOCK_VALUE_READERS (seesQuantities); approvals/expire.ts cancels a count
+                             whose request expired, locking the count before the approval
       exceptions/            quick turns and the follow-up on exceptions (Stage 2 brick 9): the group's
                              quick-turn hours (settings.ts), the short-stay facts on stay.checked_out and
                              the re-made check after a clean (quick-turn.ts), the hotel's GM (gm.ts),

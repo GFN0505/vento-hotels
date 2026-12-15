@@ -1,7 +1,8 @@
 // Stock counts (spec: "Count", "Posting a count", "Exception"): blind, online, `stock.count`, with the
 // counter's PIN. On submit, expected = on hand at submit (under the store's lock), difference =
-// counted − expected, value = difference × average cost rounded per line, total = the sum. At or
-// below the hotel's count approval limit it posts at once; above it, it waits for one approver
+// counted − expected, value = difference × average cost rounded per line, total = the sum. Its size
+// is the shortages or the net, whichever is larger (countSizes), so overages can't hide a shortage.
+// At or below the hotel's count approval limit it posts at once; above it, it waits for one approver
 // (kind `stock_count`: a GM or finance at the hotel, never the counter), whose yes posts it. Lock
 // order everywhere: the hotel FOR SHARE, the store FOR UPDATE, the count, the approval, then the
 // store items in id order; so two counts never post against the same stock twice.
@@ -10,6 +11,7 @@ import {
   type CountSheet,
   type CountView,
   type cancelCountSchema,
+  countSizes,
   dec,
   formatStockQuantity,
   newId,
@@ -22,7 +24,7 @@ import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import type { z } from 'zod'
 import { approversFor } from '../approvals/eligibility.ts'
 import { lockPin, pinFailure } from '../approvals/service.ts'
-import { recordAudit } from '../audit/record.ts'
+import { recordAudit, recordSystemAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { isUniqueViolation } from '../db/errors.ts'
 import { approvals } from '../db/schema/approvals.ts'
@@ -33,7 +35,9 @@ import {
   stockItems,
   stockMovements,
   storeItems,
+  stores,
 } from '../db/schema/stores.ts'
+import { properties } from '../db/schema/tenancy.ts'
 import { pinBlocked, tryPin } from '../devices/pin-counter.ts'
 import { needsOwnPin } from '../tax/errors.ts'
 import { type Access, can } from '../tenancy/access.ts'
@@ -48,7 +52,7 @@ import {
   type Tx,
 } from './context.ts'
 import {
-  COUNT_ONLY,
+  CANCEL_ONLY,
   countNotFound,
   countNotWaiting,
   countStockMoved,
@@ -227,8 +231,10 @@ export async function submitCount(
           issueUnit: h.issueUnit,
           category: h.category,
         }
-        if (counted === undefined) return base
         const expected = dec(h.onHand).toFixed(3)
+        // Left out: what it held is kept, so the approver sees the value nobody counted.
+        if (counted === undefined)
+          return { ...base, expected, unitCost: dec(h.averageCost).toFixed(4) }
         const difference = dec(counted).minus(expected).toFixed(3)
         return {
           ...base,
@@ -239,10 +245,9 @@ export async function submitCount(
           value: stockValue(difference, h.averageCost),
         }
       })
-      const total = toAmount(
-        lines.reduce((sum, l) => ('value' in l ? sum.plus(l.value) : sum), dec('0')),
-      )
-      const waits = dec(total).abs().greaterThan(limit)
+      const sizes = countSizes(lines.flatMap((l) => ('value' in l ? [l.value] : [])))
+      const total = sizes.net
+      const waits = dec(sizes.size).greaterThan(limit)
       await tx.insert(stockCounts).values({
         id,
         organizationId: access.organizationId,
@@ -260,6 +265,7 @@ export async function submitCount(
       })
       await tx.insert(stockCountLines).values(lines)
       const counted = lines.filter((l) => 'value' in l)
+      const left = leftOutOf(lines)
       await recordAudit(tx, access, {
         action: 'stock_count.submitted',
         entityType: 'stock_count',
@@ -269,9 +275,13 @@ export async function submitCount(
         after: {
           storeName: store.name,
           total,
+          short: sizes.short,
+          over: sizes.over,
+          size: sizes.size,
           limit,
           counted: counted.length,
-          notCounted: lines.length - counted.length,
+          notCounted: left.count,
+          notCountedValue: left.value,
           lines: counted.map((l) => ({
             item: l.itemName,
             expected: l.expected,
@@ -292,7 +302,7 @@ export async function submitCount(
         tx,
         { organizationId: access.organizationId, propertyId: store.propertyId },
         STOCK_COUNT_PERMISSION,
-        toAmount(dec(total).abs()),
+        sizes.size,
         access.memberId,
         'credit',
       )
@@ -310,6 +320,22 @@ export async function submitCount(
   }
   return countView(db, access, id)
 }
+
+// Items left out of a count and what they held at submit, at average cost.
+function leftOutOf(
+  lines: { counted?: string | null; expected?: string | null; unitCost?: string | null }[],
+): { count: number; value: string } {
+  const left = lines.filter((l) => l.counted === undefined || l.counted === null)
+  const value = left.reduce(
+    (sum, l) => sum.plus(stockValue(l.expected ?? '0', l.unitCost ?? '0')),
+    dec('0'),
+  )
+  return { count: left.length, value: toAmount(value) }
+}
+
+// A count's sizes from its stored lines.
+const sizesOf = (lines: LineRow[]) =>
+  countSizes(lines.flatMap((l) => (l.counted !== null && l.value !== null ? [l.value] : [])))
 
 async function byKey(db: Pick<Database, 'select'>, access: Access, key: string) {
   const [row] = await db
@@ -338,7 +364,8 @@ async function postCount(
   count: CountRow,
   approver: Approver | null,
 ): Promise<void> {
-  const lines = (await linesOfCount(tx, count.id)).filter((l) => l.counted !== null)
+  const all = await linesOfCount(tx, count.id)
+  const lines = all.filter((l) => l.counted !== null)
   const held = await lockHeld(
     tx,
     store.id,
@@ -357,11 +384,13 @@ async function postCount(
     await tx.insert(stockMovements).values(
       moving.map((l) => {
         const h = held.find((x) => x.id === l.storeItemId)
+        // Locked above from these very lines: missing means the store item itself is gone.
+        if (!h) throw countStockMoved(l.itemName)
         return {
           organizationId: access.organizationId,
           propertyId: store.propertyId,
           storeId: store.id,
-          itemId: h?.itemId ?? '',
+          itemId: h.itemId,
           storeItemId: l.storeItemId,
           kind: 'count' as const,
           quantity: l.difference ?? '0',
@@ -369,9 +398,10 @@ async function postCount(
           value: l.value ?? '0.00',
           businessDate: date,
           countId: count.id,
-          byMemberId: access.memberId,
-          byName: access.userName,
-          deviceId: access.deviceId,
+          // The person who counted; an approver is kept on the count and its audit event.
+          byMemberId: count.submittedByMemberId,
+          byName: count.submittedByName,
+          deviceId: count.deviceId,
         }
       }),
     )
@@ -379,7 +409,8 @@ async function postCount(
   // The ledger is behind the finance switch: a group not using it keeps the movements only.
   const journal = access.features.includes('finance')
     ? await postCountJournal(tx, access, {
-        entityId: store.entityId,
+        // The company the count was submitted under, even if the hotel has moved since.
+        entityId: count.entityId,
         propertyId: store.propertyId,
         date,
         memo: `${countTitle(store.name)} · ${store.hotelName}`,
@@ -406,7 +437,8 @@ async function postCount(
     })
     .where(eq(stockCounts.id, count.id))
   const total = toAmount(count.total)
-  const short = dec(total).isNegative() && dec(total).abs().greaterThan(count.limitValue)
+  const sizes = sizesOf(all)
+  const left = leftOutOf(all)
   await recordAudit(tx, access, {
     action: 'stock_count.posted',
     entityType: 'stock_count',
@@ -419,14 +451,31 @@ async function postCount(
       title: countTitle(store.name),
       total,
       difference: total,
+      short: sizes.short,
+      over: sizes.over,
       limit: toAmount(count.limitValue),
+      notCounted: left.count,
+      notCountedValue: left.value,
       submittedByName: count.submittedByName,
       approverName: approver?.name ?? null,
       journalNumber: journal?.number ?? null,
       movements: moving.length,
-      ...(short ? { exception: 'stock_variance', liveProperty: store.liveSince !== null } : {}),
+      ...varianceOf(sizes, count.limitValue, store.liveSince !== null),
     },
   })
+}
+
+// A shortage on a count above the limit is a Stock variance on the owner's report. Every waiting
+// count was above it, so a cancelled one with any shortage is one too.
+function varianceOf(
+  sizes: { short: string; size: string },
+  limit: string,
+  live: boolean,
+  cancelled = false,
+): Record<string, unknown> {
+  const short = dec(sizes.short).greaterThan(0)
+  if (!short || (!cancelled && !dec(sizes.size).greaterThan(limit))) return {}
+  return { exception: 'stock_variance', liveProperty: live }
 }
 
 // --- Approval hooks (approvals/service.ts, kind stock_count) -----------------------------------------
@@ -517,8 +566,71 @@ async function closeCount(
     businessDate: store.businessDate,
     reason,
     before: { status: count.status },
-    after: { status: 'cancelled', storeName: store.name, total: toAmount(count.total) },
+    after: await cancelledAfter(tx, count, store.name, store.liveSince !== null),
   })
+}
+
+async function cancelledAfter(
+  tx: Tx,
+  count: CountRow,
+  storeName: string,
+  live: boolean,
+): Promise<Record<string, unknown>> {
+  const sizes = sizesOf(await linesOfCount(tx, count.id))
+  return {
+    status: 'cancelled',
+    storeName,
+    title: countTitle(storeName),
+    total: toAmount(count.total),
+    short: sizes.short,
+    over: sizes.over,
+    submittedByName: count.submittedByName,
+    ...varianceOf(sizes, count.limitValue, live, true),
+  }
+}
+
+// The approvals.expire job: a stock count whose request expired is cancelled in the same
+// transaction (the job holds the count FOR UPDATE), so the store can be counted again.
+export async function expireCount(tx: Tx, organizationId: string, countId: string): Promise<void> {
+  const [found] = await tx
+    .select({
+      count: stockCounts,
+      storeName: stores.name,
+      businessDate: properties.businessDate,
+      liveSince: properties.liveSince,
+    })
+    .from(stockCounts)
+    .innerJoin(stores, eq(stores.id, stockCounts.storeId))
+    .innerJoin(properties, eq(properties.id, stockCounts.propertyId))
+    .where(and(eq(stockCounts.id, countId), eq(stockCounts.organizationId, organizationId)))
+  if (found?.count.status !== 'pending_approval') return
+  const reason = 'Approval expired'
+  const now = new Date()
+  await tx
+    .update(stockCounts)
+    .set({
+      status: 'cancelled',
+      cancelledAt: now,
+      cancelledByName: 'Vento',
+      cancelReason: reason,
+      updatedAt: now,
+    })
+    .where(eq(stockCounts.id, countId))
+  await recordSystemAudit(
+    tx,
+    organizationId,
+    {
+      action: 'stock_count.cancelled',
+      entityType: 'stock_count',
+      entityId: countId,
+      propertyId: found.count.propertyId,
+      businessDate: found.businessDate,
+      reason,
+      before: { status: found.count.status },
+      after: await cancelledAfter(tx, found.count, found.storeName, found.liveSince !== null),
+    },
+    'Approvals',
+  )
 }
 
 // The approver said no, or the counter withdrew the request in the inbox: the count is cancelled
@@ -534,12 +646,15 @@ export async function countAnswered(
   await closeCount(tx, access, store, count, reason)
 }
 
+// Only someone who approves counts (never the counter): a counter who could cancel would see the
+// result and count again to match it.
 const canCancel = (access: Access, count: CountRow) =>
   count.status === 'pending_approval' &&
-  (count.submittedByMemberId === access.memberId || can(access, 'stock.setup'))
+  count.submittedByMemberId !== access.memberId &&
+  can(access, 'stock.approve_count')
 
-// Cancel a waiting count with a reason (the counter, or whoever sets up stores): its open approval
-// request is cancelled with it.
+// Cancel a waiting count with a reason (the approver, or anyone else with stock.approve_count): its
+// open approval request is cancelled with it.
 export async function cancelCount(
   db: Db,
   access: Access,
@@ -548,11 +663,11 @@ export async function cancelCount(
   requireStoresRead(access)
   const found = await findCount(db, access, input.countId)
   await loadStore(db, access, found.count.storeId)
-  if (!can(access, 'stock.count') && !can(access, 'stock.setup')) throw noPermission(COUNT_ONLY)
+  if (!can(access, 'stock.approve_count')) throw noPermission(CANCEL_ONLY)
   await db.transaction(async (tx) => {
     const { store, count } = await lockCountForAnswer(tx, access, input.countId)
     if (count.status !== 'pending_approval') throw countNotWaiting()
-    if (!canCancel(access, count)) throw noPermission(COUNT_ONLY)
+    if (!canCancel(access, count)) throw noPermission(CANCEL_ONLY)
     if (count.approvalId) {
       const [open] = await tx
         .update(approvals)
@@ -603,6 +718,12 @@ export async function countView(db: Db, access: Access, countId: string): Promis
         .where(eq(ledgerJournals.id, count.journalId))
     : []
   const counted = found.lines.filter((l) => l.counted !== null)
+  const left = found.lines.filter((l) => l.counted === null)
+  // Without STOCK_VALUE_READERS the counter reads what they typed and the outcome, never what was
+  // expected: else they could cancel and count again to match (and a waiting count would leak).
+  const shows = seesQuantities(access)
+  const sizes = sizesOf(found.lines)
+  const shown = (value: string) => (shows ? value : null)
   return {
     id: count.id,
     storeId: store.id,
@@ -611,7 +732,9 @@ export async function countView(db: Db, access: Access, countId: string): Promis
     hotelName: store.hotelName,
     status: count.status,
     businessDate: count.businessDate,
-    total: toAmount(count.total),
+    total: shown(toAmount(count.total)),
+    short: shown(sizes.short),
+    over: shown(sizes.over),
     limit: toAmount(count.limitValue),
     submittedByName: count.submittedByName,
     submittedAt: count.createdAt.toISOString(),
@@ -623,15 +746,22 @@ export async function countView(db: Db, access: Access, countId: string): Promis
     lines: counted.map((l) => ({
       name: l.itemName,
       issueUnit: l.issueUnit,
-      expected: dec(l.expected ?? '0').toFixed(3),
+      expected: shown(dec(l.expected ?? '0').toFixed(3)),
       counted: dec(l.counted ?? '0').toFixed(3),
-      difference: dec(l.difference ?? '0').toFixed(3),
-      unitCost: dec(l.unitCost ?? '0').toFixed(4),
-      value: toAmount(l.value ?? '0'),
+      difference: shown(dec(l.difference ?? '0').toFixed(3)),
+      unitCost: shown(dec(l.unitCost ?? '0').toFixed(4)),
+      value: shown(toAmount(l.value ?? '0')),
     })),
-    notCounted: found.lines
-      .filter((l) => l.counted === null)
-      .map((l) => ({ name: l.itemName, issueUnit: l.issueUnit })),
+    // Counts from before migration 0079 kept no expected for items left out: no value then.
+    notCounted: left.map((l) => ({
+      name: l.itemName,
+      issueUnit: l.issueUnit,
+      value:
+        shows && l.expected !== null && l.unitCost !== null
+          ? stockValue(l.expected, l.unitCost)
+          : null,
+    })),
+    notCountedValue: shown(leftOutOf(left).value),
     canCancel: canCancel(access, count),
   }
 }

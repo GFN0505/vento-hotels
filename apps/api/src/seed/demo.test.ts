@@ -2160,10 +2160,14 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     const musa = await signInAs(`musa@${options.emailDomain}`)
     const kitchenId = overview.data.stores.find((s) => s.name === 'Kitchen store')?.id
     const kitchen = await t.rpc<StoreDetail>(musa, 'stores/get', { storeId: kitchenId })
+    // Musa sees tilapia first and flagged, but no quantity (the count is blind); Kunle sees it.
     const tilapia = kitchen.data.lines.find((l) => l.name === 'Tilapia (whole)')
-    expect(tilapia).toMatchObject({ onHand: '12.000', reorder: '12.000', below: true })
+    expect(tilapia).toMatchObject({ onHand: null, reorder: '12.000', below: true })
     expect(kitchen.data.lines[0]?.name).toBe('Tilapia (whole)')
-    expect(kitchen.data.counts[0]).toMatchObject({ status: 'posted', total: '-13100.00' })
+    expect(kitchen.data.counts[0]).toMatchObject({ status: 'posted', total: null })
+    const seen = await t.rpc<StoreDetail>(kunle, 'stores/get', { storeId: kitchenId })
+    expect(seen.data.lines.find((l) => l.name === 'Tilapia (whole)')?.onHand).toBe('12.000')
+    expect(seen.data.counts[0]).toMatchObject({ status: 'posted', total: '-13100.00' })
     const bar = overview.data.stores.find((s) => s.name === 'Bar store')
     expect(bar?.waiting).toBe(true)
     const waiting = await t.db.execute<{ approver: string; total: string }>(sql`

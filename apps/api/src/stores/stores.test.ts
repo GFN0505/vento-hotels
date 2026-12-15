@@ -18,13 +18,14 @@ import {
 } from '@vento/shared'
 import { and, asc, eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { expireApprovals } from '../approvals/expire.ts'
 import { auditFor } from '../approvals/testing.ts'
 import { ledgerAccounts, ledgerJournalLines, ledgerJournals } from '../db/schema/ledger.ts'
 import { stockMovements } from '../db/schema/stores.ts'
 import { switchFeature } from '../features/switches.ts'
 import { PINS } from '../ledger/testing.ts'
 import { type Coded, type KoraPayables, koraPayables } from '../payables/testing.ts'
-import { limitTo, type Person, person } from '../tenancy/testing.ts'
+import { limitTo, type Person, person, setLive } from '../tenancy/testing.ts'
 import { createTestApp, PASSWORD } from '../test/harness.ts'
 
 const url = process.env.TEST_DATABASE_URL
@@ -61,6 +62,10 @@ describe.skipIf(!url)('stores, items and stock counts', { timeout: 240_000 }, ()
 
   const get = (who: Person, storeId: string) =>
     t.rpc<StoreDetail & Coded>(who.cookie, 'stores/get', { storeId })
+  // Quantities and values are only for STOCK_VALUE_READERS: the tests read them as the GM.
+  const seen = async (storeId: string) => (await get(k.gm, storeId)).data
+  const asGm = async (countId: string) =>
+    (await t.rpc<CountView>(k.gm.cookie, 'stores/count', { countId })).data
   const line = (store: StoreDetail, name: string) => {
     const found = store.lines.find((l) => l.name === name)
     if (!found) throw new Error(`no line ${name}`)
@@ -143,7 +148,7 @@ describe.skipIf(!url)('stores, items and stock counts', { timeout: 240_000 }, ()
 
   describe('setting up', () => {
     it('values a store at quantity × average cost and lists it for the hotel', async () => {
-      const tilapia = line(kitchen, 'Tilapia (whole)')
+      const tilapia = line(await seen(kitchen.id), 'Tilapia (whole)')
       expect(tilapia).toMatchObject({
         onHand: '25.000',
         averageCost: '4800.0000',
@@ -153,7 +158,7 @@ describe.skipIf(!url)('stores, items and stock counts', { timeout: 240_000 }, ()
         below: false,
         openingOpen: true,
       })
-      const overview = await t.rpc<StoresView>(k.storekeeper.cookie, 'stores/overview', {
+      const overview = await t.rpc<StoresView>(k.gm.cookie, 'stores/overview', {
         propertyId: k.vi.id,
       })
       expect(overview.status).toBe(200)
@@ -177,9 +182,11 @@ describe.skipIf(!url)('stores, items and stock counts', { timeout: 240_000 }, ()
         par: '20',
         reorder: '10',
       })
-      expect(line(set.data, 'Salt (sachet)')).toMatchObject({ below: true, onHand: '10.000' })
+      // The storekeeper sees the flag and the order, never the quantity.
+      expect(line(set.data, 'Salt (sachet)')).toMatchObject({ below: true, onHand: null })
       expect(set.data.lines[0]?.name).toBe('Salt (sachet)')
       expect(set.data.belowReorder).toBe(1)
+      expect(line(await seen(kitchen.id), 'Salt (sachet)').onHand).toBe('10.000')
       const bad = await t.rpc<Coded>(k.storekeeper.cookie, 'stores/setLevels', {
         storeItemId: salt.storeItemId,
         par: '5',
@@ -248,15 +255,54 @@ describe.skipIf(!url)('stores, items and stock counts', { timeout: 240_000 }, ()
       const overview = await t.rpc<StoresView>(counter.cookie, 'stores/overview', {
         propertyId: k.vi.id,
       })
-      expect(overview.data.stores.every((s) => s.value === null && s.belowReorder === null)).toBe(
-        true,
-      )
+      expect(overview.data.stores.every((s) => s.value === null)).toBe(true)
+      expect(overview.data.stores.find((s) => s.id === kitchen.id)?.belowReorder).toBe(1)
       expect(overview.data.ledger).toBeNull()
       const report = await t.rpc<Coded>(counter.cookie, 'reports/get', {
         report: 'stock_variance',
         propertyId: k.vi.id,
       })
       expect(report.status).toBe(403)
+    })
+
+    it('keeps the storekeeper blind too: no quantity, cost or value anywhere before submit', async () => {
+      const store = await get(k.storekeeper, kitchen.id)
+      expect(store.data.canSetUp).toBe(true)
+      expect(
+        store.data.lines.every(
+          (l) => l.onHand === null && l.averageCost === null && l.value === null,
+        ),
+      ).toBe(true)
+      expect(store.data.value).toBeNull()
+      expect(JSON.stringify(store.data)).not.toMatch(/4800\.0000|"25\.000"/)
+      const overview = await t.rpc<StoresView>(k.storekeeper.cookie, 'stores/overview', {
+        propertyId: k.vi.id,
+      })
+      expect(overview.data.stores.every((s) => s.value === null)).toBe(true)
+      const report = await t.rpc<Coded>(k.storekeeper.cookie, 'reports/get', {
+        report: 'stock_variance',
+        propertyId: k.vi.id,
+      })
+      expect(report.status).toBe(403)
+      const sheet = await t.rpc<CountSheet>(k.storekeeper.cookie, 'stores/countSheet', {
+        storeId: kitchen.id,
+      })
+      expect(JSON.stringify(sheet.data)).not.toMatch(/onHand|expected|averageCost|value/)
+    })
+
+    it('refuses the same item twice in one count', async () => {
+      const salt = line(kitchen, 'Salt (sachet)').storeItemId
+      const twice = await t.rpc<Coded>(k.storekeeper.cookie, 'stores/submitCount', {
+        storeId: kitchen.id,
+        lines: [
+          { storeItemId: salt, counted: '9' },
+          { storeItemId: salt, counted: '8' },
+        ],
+        pin: MUSA_PIN,
+        idempotencyKey: newId(),
+      })
+      expect(twice.status).toBe(400)
+      expect(JSON.stringify(twice.data)).toContain('Each item can be counted once.')
     })
 
     it('needs the counter PIN and at least one item', async () => {
@@ -278,8 +324,25 @@ describe.skipIf(!url)('stores, items and stock counts', { timeout: 240_000 }, ()
     it('rounds each line once, half-up, and lists items left out', async () => {
       const done = await count(counter, kitchen, { 'Salt (sachet)': '9' }, '6620')
       expect(done.status).toBe(200)
-      expect(done.data).toMatchObject({ status: 'posted', total: '-0.13', approverName: null })
+      // The counter reads what they typed and the outcome, not what was expected.
+      expect(done.data).toMatchObject({ status: 'posted', total: null, approverName: null })
       expect(done.data.lines).toEqual([
+        {
+          name: 'Salt (sachet)',
+          issueUnit: 'sachet',
+          expected: null,
+          counted: '9.000',
+          difference: null,
+          unitCost: null,
+          value: null,
+        },
+      ])
+      expect(done.data.notCounted).toEqual([
+        { name: 'Tilapia (whole)', issueUnit: 'kg', value: null },
+      ])
+      const full = await asGm(done.data.id)
+      expect(full).toMatchObject({ total: '-0.13', short: '0.13', over: '0.00' })
+      expect(full.lines).toEqual([
         {
           name: 'Salt (sachet)',
           issueUnit: 'sachet',
@@ -290,7 +353,13 @@ describe.skipIf(!url)('stores, items and stock counts', { timeout: 240_000 }, ()
           value: '-0.13',
         },
       ])
-      expect(done.data.notCounted).toEqual([{ name: 'Tilapia (whole)', issueUnit: 'kg' }])
+      // Left out, with what it held: 25 kg at ₦4,800.00.
+      expect(full.notCounted).toEqual([
+        { name: 'Tilapia (whole)', issueUnit: 'kg', value: '120000.00' },
+      ])
+      expect(full.notCountedValue).toBe('120000.00')
+      const [submitted] = await auditFor(t, k.orgId, 'stock_count.submitted', done.data.id)
+      expect(submitted?.after).toMatchObject({ notCounted: 1, notCountedValue: '120000.00' })
       expect(await journalLines(done.data.journalNumber)).toEqual([
         ['5110', '0.13', '0.00', 'food', k.vi.id],
         ['1310', '0.00', '0.13', 'food', k.vi.id],
@@ -299,18 +368,26 @@ describe.skipIf(!url)('stores, items and stock counts', { timeout: 240_000 }, ()
 
     it('posts a shortage within the limit at once: Dr cost, Cr stock', async () => {
       const done = await count(k.storekeeper, kitchen, { 'Tilapia (whole)': '23' })
-      expect(done.data).toMatchObject({ status: 'posted', total: '-9600.00' })
+      expect(done.data).toMatchObject({ status: 'posted', total: null })
+      expect((await asGm(done.data.id)).total).toBe('-9600.00')
       expect(done.data.journalNumber).not.toBeNull()
       expect(await journalLines(done.data.journalNumber)).toEqual([
         ['5110', '9600.00', '0.00', 'food', k.vi.id],
         ['1310', '0.00', '9600.00', 'food', k.vi.id],
       ])
-      const after = await get(k.storekeeper, kitchen.id)
-      expect(line(after.data, 'Tilapia (whole)')).toMatchObject({
+      expect(line(await seen(kitchen.id), 'Tilapia (whole)')).toMatchObject({
         onHand: '23.000',
         value: '110400.00',
         openingOpen: false,
       })
+      // The movement names the person who counted.
+      const [moved] = await t.db
+        .select({ byName: stockMovements.byName })
+        .from(stockMovements)
+        .where(
+          and(eq(stockMovements.organizationId, k.orgId), eq(stockMovements.countId, done.data.id)),
+        )
+      expect(moved?.byName).toBe('Musa Ibrahim')
       const [posted] = await auditFor(t, k.orgId, 'stock_count.posted', done.data.id)
       expect(posted?.after).not.toHaveProperty('exception')
       // Another person's count shows what was expected: not to someone who only counts.
@@ -319,7 +396,13 @@ describe.skipIf(!url)('stores, items and stock counts', { timeout: 240_000 }, ()
       const grace = await get(counter, kitchen.id)
       expect(grace.data.counts.map((c) => c.submittedByName)).toEqual(['Grace Effiong'])
       const [submitted] = await auditFor(t, k.orgId, 'stock_count.submitted', done.data.id)
-      expect(submitted?.after).toMatchObject({ total: '-9600.00', counted: 1, notCounted: 1 })
+      expect(submitted?.after).toMatchObject({
+        total: '-9600.00',
+        short: '9600.00',
+        over: '0.00',
+        counted: 1,
+        notCounted: 1,
+      })
     })
 
     it('refuses opening stock once the item has been counted', async () => {
@@ -334,7 +417,8 @@ describe.skipIf(!url)('stores, items and stock counts', { timeout: 240_000 }, ()
 
     it('posts an overage the other way, by category: Dr stock, Cr cost', async () => {
       const done = await count(k.storekeeper, bar, { 'Star lager (bottle)': '103' })
-      expect(done.data).toMatchObject({ status: 'posted', total: '1950.00' })
+      expect(done.data.status).toBe('posted')
+      expect((await asGm(done.data.id)).total).toBe('1950.00')
       const lines = await journalLines(done.data.journalNumber)
       expect(lines).toEqual([
         ['5120', '0.00', '1950.00', 'beverage', k.vi.id],
@@ -368,10 +452,9 @@ describe.skipIf(!url)('stores, items and stock counts', { timeout: 240_000 }, ()
         count(counter, bar, { 'Star lager (bottle)': '98' }, '6620'),
       ])
       expect([a.status, b.status]).toEqual([200, 200])
-      const totals = [a.data.total, b.data.total].sort()
+      const totals = [(await asGm(a.data.id)).total, (await asGm(b.data.id)).total].sort()
       expect(totals).toEqual(['-2600.00', '0.00'])
-      const after = await get(k.storekeeper, bar.id)
-      expect(line(after.data, 'Star lager (bottle)').onHand).toBe('98.000')
+      expect(line(await seen(bar.id), 'Star lager (bottle)').onHand).toBe('98.000')
     })
   })
 
@@ -382,14 +465,18 @@ describe.skipIf(!url)('stores, items and stock counts', { timeout: 240_000 }, ()
       const asked = await count(k.storekeeper, kitchen, { 'Tilapia (whole)': '10' })
       expect(asked.status).toBe(200)
       waiting = asked.data
+      // Waiting, the counter sees who it waits for, never the expected or the difference.
       expect(waiting).toMatchObject({
         status: 'pending_approval',
-        total: '-62400.00',
+        total: null,
         approverName: 'Tunde Bello',
         journalNumber: null,
+        canCancel: false,
       })
+      expect(waiting.lines[0]).toMatchObject({ expected: null, difference: null, value: null })
+      expect((await asGm(waiting.id)).total).toBe('-62400.00')
       const before = await get(k.storekeeper, kitchen.id)
-      expect(line(before.data, 'Tilapia (whole)').onHand).toBe('23.000')
+      expect(line(await seen(kitchen.id), 'Tilapia (whole)').onHand).toBe('23.000')
       const next = await count(k.storekeeper, kitchen, { 'Salt (sachet)': '9' })
       expect(next.data.data?.code).toBe('COUNT_WAITING')
       const overview = await t.rpc<StoresView>(k.storekeeper.cookie, 'stores/overview', {
@@ -408,6 +495,18 @@ describe.skipIf(!url)('stores, items and stock counts', { timeout: 240_000 }, ()
         pin: MUSA_PIN,
       })
       expect(own.status).not.toBe(200)
+      // The counter's own request in the inbox carries no figures, and can't be withdrawn.
+      const mine = await t.rpc<ApprovalView>(k.storekeeper.cookie, 'approvals/get', {
+        id: await approvalOf(waiting.id),
+      })
+      expect(mine.status).toBe(200)
+      expect(mine.data.value).toBe('0.00')
+      expect(JSON.stringify(mine.data.subject)).not.toMatch(/62,400|62400|Tilapia/)
+      const withdraw = await t.rpc<Coded>(k.storekeeper.cookie, 'approvals/cancel', {
+        id: await approvalOf(waiting.id),
+        reason: 'by_requester',
+      })
+      expect(withdraw.data.data?.code).toBe('COUNT_NO_WITHDRAW')
     })
 
     it('re-checks the approver limit when the GM answers', async () => {
@@ -447,21 +546,33 @@ describe.skipIf(!url)('stores, items and stock counts', { timeout: 240_000 }, ()
         ['5110', '62400.00', '0.00', 'food', k.vi.id],
         ['1310', '0.00', '62400.00', 'food', k.vi.id],
       ])
-      const after = await get(k.storekeeper, kitchen.id)
-      expect(line(after.data, 'Tilapia (whole)')).toMatchObject({ onHand: '10.000', below: true })
+      expect(line(await seen(kitchen.id), 'Tilapia (whole)')).toMatchObject({
+        onHand: '10.000',
+        below: true,
+      })
       const [posted] = await auditFor(t, k.orgId, 'stock_count.posted', waiting.id)
       expect(posted?.approverMemberId).toBe(k.gm.memberId)
+      // Approved by Tunde, counted by Musa: the movement names Musa.
+      const [moved] = await t.db
+        .select({ byName: stockMovements.byName })
+        .from(stockMovements)
+        .where(
+          and(eq(stockMovements.organizationId, k.orgId), eq(stockMovements.countId, waiting.id)),
+        )
+      expect(moved?.byName).toBe('Musa Ibrahim')
       expect(posted?.after).toMatchObject({
         exception: 'stock_variance',
         title: 'Kitchen store count',
         total: '-62400.00',
+        short: '62400.00',
         approverName: 'Tunde Bello',
       })
     })
 
     it('a declined count is cancelled with the words, and nothing moves', async () => {
       const asked = await count(k.storekeeper, bar, { 'Hennessy VS (bottle)': '18' })
-      expect(asked.data).toMatchObject({ status: 'pending_approval', total: '-84000.00' })
+      expect(asked.data.status).toBe('pending_approval')
+      expect((await asGm(asked.data.id)).total).toBe('-84000.00')
       const no = await t.rpc<ApprovalView>(k.gm.cookie, 'approvals/decline', {
         id: await approvalOf(asked.data.id),
         comment: 'Count the back shelf too',
@@ -474,16 +585,21 @@ describe.skipIf(!url)('stores, items and stock counts', { timeout: 240_000 }, ()
         status: 'cancelled',
         cancelReason: 'Count the back shelf too',
       })
-      const after = await get(k.storekeeper, bar.id)
-      expect(line(after.data, 'Hennessy VS (bottle)').onHand).toBe('20.000')
+      expect(line(await seen(bar.id), 'Hennessy VS (bottle)').onHand).toBe('20.000')
     })
 
-    it('the counter cancels a waiting count with a reason; its request goes too', async () => {
+    it('only the approver cancels a waiting count, never the counter; a cancelled shortage is a Stock variance', async () => {
       const asked = await count(k.storekeeper, bar, { 'Hennessy VS (bottle)': '17' })
       const approvalId = await approvalOf(asked.data.id)
-      const cancelled = await t.rpc<CountView>(k.storekeeper.cookie, 'stores/cancelCount', {
+      const refused = await t.rpc<Coded>(k.storekeeper.cookie, 'stores/cancelCount', {
         countId: asked.data.id,
         reason: 'Miscounted the top shelf',
+      })
+      expect(refused.status).toBe(403)
+      expect((await asGm(asked.data.id)).canCancel).toBe(true)
+      const cancelled = await t.rpc<CountView>(k.gm.cookie, 'stores/cancelCount', {
+        countId: asked.data.id,
+        reason: 'Count the back shelf first',
       })
       expect(cancelled.data).toMatchObject({ status: 'cancelled', canCancel: false })
       const late = await t.rpc<Coded>(k.gm.cookie, 'approvals/approve', {
@@ -491,7 +607,29 @@ describe.skipIf(!url)('stores, items and stock counts', { timeout: 240_000 }, ()
         pin: PINS.tunde,
       })
       expect(late.status).not.toBe(200)
-      expect(await auditFor(t, k.orgId, 'stock_count.cancelled', asked.data.id)).toHaveLength(1)
+      const [event] = await auditFor(t, k.orgId, 'stock_count.cancelled', asked.data.id)
+      expect(event?.after).toMatchObject({
+        exception: 'stock_variance',
+        status: 'cancelled',
+        short: '126000.00',
+      })
+    })
+
+    it('an expired request cancels its count, so the store can be counted again', async () => {
+      const asked = await count(k.storekeeper, bar, { 'Hennessy VS (bottle)': '17' })
+      expect(asked.data.status).toBe('pending_approval')
+      await t.db.execute(sql`
+        update approvals set expires_at = now() - interval '1 minute'
+        where organization_id = ${k.orgId}::uuid and id = ${await approvalOf(asked.data.id)}::uuid`)
+      await expireApprovals(t.db)
+      const done = await asGm(asked.data.id)
+      expect(done).toMatchObject({ status: 'cancelled', cancelReason: 'Approval expired' })
+      const [event] = await auditFor(t, k.orgId, 'stock_count.cancelled', asked.data.id)
+      expect(event?.after).toMatchObject({ exception: 'stock_variance' })
+      const sheet = await t.rpc<CountSheet>(k.storekeeper.cookie, 'stores/countSheet', {
+        storeId: bar.id,
+      })
+      expect(sheet.data.waiting).toBe(false)
     })
 
     it('only the owner changes the hotel limit, with a reason', async () => {
@@ -508,9 +646,36 @@ describe.skipIf(!url)('stores, items and stock counts', { timeout: 240_000 }, ()
       })
       expect(set.data.limit).toBe('100000.00')
       const within = await count(k.storekeeper, bar, { 'Hennessy VS (bottle)': '18' })
-      expect(within.data).toMatchObject({ status: 'posted', total: '-84000.00' })
+      expect(within.data.status).toBe('posted')
+      expect((await asGm(within.data.id)).total).toBe('-84000.00')
       const [posted] = await auditFor(t, k.orgId, 'stock_count.posted', within.data.id)
       expect(posted?.after).not.toHaveProperty('exception')
+    })
+
+    it('overages do not hide a shortage: the larger of the shortages and the net needs approval', async () => {
+      // Limit ₦100,000.00: Hennessy 3 short (₦126,000.00), Star lager 200 over (₦130,000.00).
+      const asked = await count(k.storekeeper, bar, {
+        'Hennessy VS (bottle)': '15',
+        'Star lager (bottle)': '298',
+      })
+      expect(asked.data.status).toBe('pending_approval')
+      expect(await asGm(asked.data.id)).toMatchObject({
+        total: '4000.00',
+        short: '126000.00',
+        over: '130000.00',
+      })
+      const [submitted] = await auditFor(t, k.orgId, 'stock_count.submitted', asked.data.id)
+      expect(submitted?.after).toMatchObject({
+        short: '126000.00',
+        over: '130000.00',
+        size: '126000.00',
+        waits: true,
+      })
+      const no = await t.rpc<ApprovalView>(k.gm.cookie, 'approvals/decline', {
+        id: await approvalOf(asked.data.id),
+        comment: 'Recount both',
+      })
+      expect(no.status).toBe(200)
     })
   })
 
@@ -570,8 +735,7 @@ describe.skipIf(!url)('stores, items and stock counts', { timeout: 240_000 }, ()
         skipProblems: true,
       })
       expect(applied.data.status).toBe('applied')
-      const after = await get(k.storekeeper, kitchen.id)
-      expect(line(after.data, 'Palm oil (litre)')).toMatchObject({
+      expect(line(await seen(kitchen.id), 'Palm oil (litre)')).toMatchObject({
         onHand: '30.000',
         value: '55500.00',
       })
@@ -581,12 +745,77 @@ describe.skipIf(!url)('stores, items and stock counts', { timeout: 240_000 }, ()
         reason: 'Wrong file',
       })
       expect(undone.data.status).toBe('undone')
-      const back = await get(k.storekeeper, kitchen.id)
-      expect(line(back.data, 'Palm oil (litre)')).toMatchObject({ archived: true, onHand: '0.000' })
+      expect(line(await seen(kitchen.id), 'Palm oil (litre)')).toMatchObject({
+        archived: true,
+        onHand: '0.000',
+      })
       const list = await t.rpc<{ items: StockItem[] }>(k.storekeeper.cookie, 'stores/items', {
         search: 'Palm oil',
       })
       expect(list.data.items[0]?.archived).toBe(true)
+    })
+  })
+
+  describe('after go-live', () => {
+    it('skips a row whose item was added to the store after the preview', async () => {
+      const csv = Buffer.from(
+        [
+          'Store,Item,Category,Purchase unit,Issue unit,Issue units per purchase unit,Par,Reorder at,Opening quantity,Unit cost',
+          'Kitchen store,Yam (tuber),Food,basket,tuber,20,60,15,,',
+        ].join('\n'),
+      ).toString('base64')
+      const job = await t.rpc<DataImportJob & Coded>(k.owner.cookie, 'dataImport/create', {
+        propertyId: k.vi.id,
+        kind: 'stock_items',
+        fileName: 'yams.csv',
+        content: csv,
+      })
+      expect(job.data.counts.ready).toBe(1)
+      await item('Yam (tuber)', 'food', 'tuber', '20')
+      await t.rpc(k.storekeeper.cookie, 'stores/addItem', {
+        storeId: kitchen.id,
+        itemId: items['Yam (tuber)']?.id,
+        par: '60',
+        reorder: '15',
+      })
+      const applied = await t.rpc<DataImportJob>(k.owner.cookie, 'dataImport/apply', {
+        idempotencyKey: newId(),
+        jobId: job.data.id,
+        skipProblems: false,
+      })
+      expect(applied.data.status).toBe('applied')
+      expect(applied.data.counts).toMatchObject({ applied: 0, conflicts: 0 })
+      expect(applied.data.duplicates[0]?.message).toBe(
+        'Already in Vento: Yam (tuber) in Kitchen store',
+      )
+      const lines = (await seen(kitchen.id)).lines.filter((l) => l.name === 'Yam (tuber)')
+      expect(lines).toHaveLength(1)
+    })
+
+    it('needs a reason to set opening stock once the hotel is live, and tells the owner', async () => {
+      await setLive(t, k.vi.id, '2026-11-01')
+      try {
+        const yam = line(await seen(kitchen.id), 'Yam (tuber)')
+        const opening = (reason?: string) =>
+          t.rpc<StoreDetail & Coded>(k.storekeeper.cookie, 'stores/setOpening', {
+            storeItemId: yam.storeItemId,
+            quantity: '40',
+            unitCost: '1500',
+            ...(reason ? { reason } : {}),
+            idempotencyKey: newId(),
+          })
+        const refused = await opening()
+        expect(refused.status).toBe(400)
+        expect(refused.data.data?.code).toBe('REASON_REQUIRED')
+        const done = await opening('Found a forgotten delivery')
+        expect(done.status).toBe(200)
+        expect(done.data.live).toBe(true)
+        const [event] = await auditFor(t, k.orgId, 'opening_stock.set', yam.storeItemId)
+        expect(event?.reason).toBe('Found a forgotten delivery')
+        expect(event?.after).toMatchObject({ exception: 'setup_changed', liveProperty: true })
+      } finally {
+        await setLive(t, k.vi.id, null)
+      }
     })
   })
 

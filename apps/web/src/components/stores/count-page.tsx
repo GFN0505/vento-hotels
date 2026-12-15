@@ -370,22 +370,26 @@ function CountResult({ storeId, countId }: { storeId: string; countId: string })
               <span className="min-w-0 grow">
                 <span className="block font-medium">{line.name}</span>
                 <span className="num block text-sm text-text-2">
-                  {`Expected ${formatStockQuantity(line.expected, line.issueUnit)} · counted ${formatStockQuantity(line.counted, line.issueUnit)} · ${formatUnitCost(line.unitCost)} each`}
+                  {line.expected !== null && line.unitCost !== null
+                    ? `Expected ${formatStockQuantity(line.expected, line.issueUnit)} · counted ${formatStockQuantity(line.counted, line.issueUnit)} · ${formatUnitCost(line.unitCost)} each`
+                    : `Counted ${formatStockQuantity(line.counted, line.issueUnit)}`}
                 </span>
               </span>
-              <span className="text-right">
-                <span className="num block font-medium whitespace-nowrap">
-                  {signedQuantity(line.difference, line.issueUnit)}
+              {line.difference !== null && line.value !== null ? (
+                <span className="text-right">
+                  <span className="num block font-medium whitespace-nowrap">
+                    {signedQuantity(line.difference, line.issueUnit)}
+                  </span>
+                  <span
+                    className={cn(
+                      'num block text-sm whitespace-nowrap',
+                      line.value.startsWith('-') ? 'text-ro' : 'text-text-2',
+                    )}
+                  >
+                    {signedNaira(line.value)}
+                  </span>
                 </span>
-                <span
-                  className={cn(
-                    'num block text-sm whitespace-nowrap',
-                    line.value.startsWith('-') ? 'text-ro' : 'text-text-2',
-                  )}
-                >
-                  {signedNaira(line.value)}
-                </span>
-              </span>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -394,7 +398,14 @@ function CountResult({ storeId, countId }: { storeId: string; countId: string })
         <Card className="overflow-hidden">
           <h2 className="border-b border-border px-5 py-3 font-semibold">Not counted</h2>
           <p className="px-5 py-3 text-sm text-text-2">
-            {view.notCounted.map((item) => item.name).join(' · ')}
+            {view.notCounted
+              .map((item) =>
+                item.value === null ? item.name : `${item.name} ${naira(item.value)}`,
+              )
+              .join(' · ')}
+            {view.notCountedValue !== null
+              ? ` · ${naira(view.notCountedValue)} on hand, not counted`
+              : ''}
           </p>
         </Card>
       ) : null}
@@ -431,10 +442,18 @@ function ResultSummary({ view }: { view: CountView }) {
           .join(' · ')
       : view.status === 'cancelled'
         ? `Cancelled by ${view.cancelledByName ?? ''}: ${view.cancelReason ?? ''}`
-        : `Over the hotel's ${naira(view.limit)} limit, so it needs approval. Nothing moves until then.`
+        : view.total === null
+          ? 'It needs approval. Nothing moves until then.'
+          : `Over the hotel's ${naira(view.limit)} limit, so it needs approval. Nothing moves until then.`
+  // Overages don't hide shortages: both are shown when a count has both.
+  const both =
+    view.short !== null && view.over !== null && view.short !== '0.00' && view.over !== '0.00'
+      ? `Short ${naira(view.short)} · over ${naira(view.over)}`
+      : null
   return (
     <div role="status" className={cn('rounded-lg px-4 py-3', tone)}>
       <p className="num font-semibold">{countHeadline(view)}</p>
+      {both ? <p className="num text-sm">{both}</p> : null}
       <p className="text-sm">{detail}</p>
     </div>
   )

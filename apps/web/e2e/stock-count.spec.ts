@@ -1,8 +1,9 @@
 // Stock counts (spec: docs/specs/stage-5-stores.md, "Tests"), on the demo group. Musa (storekeeper)
-// opens the Victoria Island kitchen store, sees tilapia below its reorder level on top, counts the
-// store blind (no expected quantity on the sheet), and submits with his PIN: beef is ₦60,000.00 short,
-// above the ₦50,000.00 limit, so it waits for Tunde. Tunde approves in his approvals inbox with his
-// PIN, and Musa sees it posted. Desktop and phone.
+// opens the Victoria Island kitchen store, sees tilapia below its reorder level on top (but no
+// quantity: the count is blind to him too), counts the store and submits with his PIN. He sees what
+// he typed and who it waits for, never the expected quantity: beef is ₦60,000.00 short, above the
+// ₦50,000.00 limit, so it waits for Tunde, who sees the difference and approves with his PIN. Musa
+// then sees it posted. Desktop and phone.
 import { expect, type Locator, type Page, test } from '@playwright/test'
 import { seedDemoGroup, signIn } from './support'
 
@@ -36,6 +37,7 @@ for (const phone of [false, true]) {
       const items = page.getByRole('list').filter({ hasText: 'Tilapia (whole)' })
       await expect(items.getByRole('listitem').first()).toContainText('Tilapia (whole)')
       await expect(items.getByRole('listitem').first()).toContainText('Below reorder level')
+      await expect(page.getByText(/on hand/)).toHaveCount(0)
 
       await page.getByRole('button', { name: 'Count' }).click()
       await expect(
@@ -50,9 +52,12 @@ for (const phone of [false, true]) {
       const submit = page.getByRole('dialog', { name: 'Submit count' })
       await digits(submit, '3164')
       await submit.getByRole('button', { name: 'Submit count' }).click()
-      await expect(page.getByText('₦60,000.00 short · waiting for Tunde Bello')).toBeVisible()
-      await expect(page.getByText('Expected 40 kg · counted 30 kg', { exact: false })).toBeVisible()
+      await expect(page.getByText('Waiting for Tunde Bello')).toBeVisible()
+      await expect(page.getByText('Counted 30 kg')).toBeVisible()
+      await expect(page.getByText(/Expected/)).toHaveCount(0)
+      await expect(page.getByText(/₦60,000\.00/)).toHaveCount(0)
       await expect(page.getByRole('heading', { name: 'Not counted' })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Cancel count' })).toHaveCount(0)
 
       const tunde = await (await browser.newContext()).newPage()
       await signedIn(tunde, 'tunde', domain)
@@ -75,7 +80,7 @@ for (const phone of [false, true]) {
       await tunde.context().close()
 
       await page.reload()
-      await expect(page.getByText('₦60,000.00 short · posted')).toBeVisible()
+      await expect(page.getByText('Count posted')).toBeVisible()
       await expect(page.getByText(/Approved by Tunde Bello · Journal JE-/)).toBeVisible()
     })
   })

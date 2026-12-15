@@ -1,6 +1,6 @@
 // Stock & variance (spec: "Report"): the hotel's stores now, each item with quantity on hand,
 // average cost and value; and the counts posted in the period with their differences. Built from
-// the movements and counts, never a summary table. Never for someone who only counts (readers).
+// the movements and counts, never a summary table. Only for STOCK_VALUE_READERS (GM, finance, owner).
 import {
   dec,
   formatRateDate,
@@ -64,7 +64,9 @@ export async function stockVariance(
   const counts = await rows<Counted>(
     db,
     sql`
-      select s.name as store, c.business_date::text, c.status, c.total::text, c.submitted_by_name,
+      select s.name as store,
+        coalesce(c.posted_business_date, c.business_date)::text as business_date,
+        c.status, c.total::text, c.submitted_by_name,
         c.approver_name,
         (select count(*)::int from stock_count_lines l where l.count_id = c.id and l.counted is not null)
           as counted,
@@ -76,8 +78,9 @@ export async function stockVariance(
       join stores s on s.id = c.store_id
       where c.organization_id = ${access.organizationId}::uuid
         and c.property_id = ${hotel.id}::uuid
-        and c.business_date between ${from}::date and ${to}::date
-      order by c.business_date desc, c.created_at desc
+        -- A count belongs to the date it posted, like its journal; one not posted to its submit date.
+        and coalesce(c.posted_business_date, c.business_date) between ${from}::date and ${to}::date
+      order by coalesce(c.posted_business_date, c.business_date) desc, c.created_at desc
     `,
   )
   const values = held.map((h) => stockValue(h.on_hand, h.average_cost))

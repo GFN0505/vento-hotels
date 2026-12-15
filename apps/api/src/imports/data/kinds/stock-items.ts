@@ -195,6 +195,21 @@ export const stockItemsKind: Kind<StockItemImportRow> = {
           sql`lower(${stockItems.name}) = lower(${row.item.name})`,
         ),
       )
+    // Added to the store since the preview (or the same file applied again): skipped, never the
+    // batch failed, and its levels and opening stock are left as they are.
+    if (found) {
+      const [held] = await tx
+        .select({ id: storeItems.id })
+        .from(storeItems)
+        .where(
+          and(
+            eq(storeItems.storeId, row.storeId),
+            eq(storeItems.itemId, found.id),
+            isNull(storeItems.removedAt),
+          ),
+        )
+      if (held) return { duplicate: `Already in Vento: ${found.name} in ${row.storeName}` }
+    }
     const item = found ?? (await insertItem(tx, access, row.item, { importJobId: jobId }))
     const added = await addToStore(tx, access, {
       storeId: row.storeId,

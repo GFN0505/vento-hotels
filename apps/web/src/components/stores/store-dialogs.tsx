@@ -8,6 +8,7 @@ import {
   newId,
   STOCK_CATEGORIES,
   STOCK_CATEGORY_LABELS,
+  STOCK_REASON_MIN,
   STORE_KIND_LABELS,
   STORE_KINDS,
   type StockCategory,
@@ -523,12 +524,24 @@ export function LevelsDialog({ line, onClose }: { line: StoreLine; onClose: () =
   )
 }
 
-export function OpeningDialog({ line, onClose }: { line: StoreLine; onClose: () => void }) {
+// A live hotel's opening stock changes stock the books already hold: it needs a reason.
+export function OpeningDialog({
+  line,
+  live,
+  onClose,
+}: {
+  line: StoreLine
+  live: boolean
+  onClose: () => void
+}) {
   const refresh = useRefresh()
   const key = useRef(newId())
   const [quantity, setQuantity] = useState('')
   const [cost, setCost] = useState('')
-  const [problems, setProblems] = useState<{ quantity?: string; cost?: string }>({})
+  const [reason, setReason] = useState('')
+  const [problems, setProblems] = useState<{ quantity?: string; cost?: string; reason?: string }>(
+    {},
+  )
   const q = quantityOf(quantity)
   const c = unitCostOf(cost)
   const save = useMutation({
@@ -537,6 +550,7 @@ export function OpeningDialog({ line, onClose }: { line: StoreLine; onClose: () 
         storeItemId: line.storeItemId,
         quantity: q ?? '',
         unitCost: c ?? '',
+        ...(live ? { reason: reason.trim() } : {}),
         idempotencyKey: key.current,
       }),
     onSuccess: () => {
@@ -559,6 +573,9 @@ export function OpeningDialog({ line, onClose }: { line: StoreLine; onClose: () 
         const found = {
           ...(q ? {} : { quantity: 'Enter a quantity, like 25' }),
           ...(c ? {} : { cost: 'Enter the cost per unit, like 4,800.00' }),
+          ...(live && reason.trim().length < STOCK_REASON_MIN
+            ? { reason: 'Say why in a few words' }
+            : {}),
         }
         setProblems(found)
         if (Object.keys(found).length === 0) save.mutate()
@@ -590,6 +607,17 @@ export function OpeningDialog({ line, onClose }: { line: StoreLine; onClose: () 
       </div>
       {q && c ? (
         <p className="num text-sm text-text-2">{`Value ${naira(stockValue(q, c))}`}</p>
+      ) : null}
+      {live ? (
+        <Field
+          label="Reason"
+          name="reason"
+          maxLength={200}
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+          hint="The hotel is live, so this shows on the owner's report."
+          error={problems.reason}
+        />
       ) : null}
     </FormDialog>
   )

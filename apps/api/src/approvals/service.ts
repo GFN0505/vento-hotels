@@ -16,6 +16,7 @@ import {
   type CancelReason,
   createReservationSchema,
   effectiveStatus,
+  type FolioApprovalSubject,
   firstNameOf,
   formatPercent,
   type listApprovalsSchema,
@@ -78,12 +79,14 @@ import {
 } from '../reservations/change/waive.ts'
 import { type BookingHotel, holdBookingHotel } from '../reservations/context.ts'
 import { discountLimitOf } from '../reservations/pricing.ts'
+import { seesQuantities } from '../stores/context.ts'
 import {
   applyCountApproval,
   countAnswered,
   lockCountForAnswer,
   markCountSent,
 } from '../stores/count.ts'
+import { countNoWithdraw } from '../stores/errors.ts'
 import {
   type Access,
   can,
@@ -208,16 +211,30 @@ function statusOf(row: Row, now: Date) {
   )
 }
 
+const blindCountSubject = (subject: FolioApprovalSubject): FolioApprovalSubject => ({
+  ...subject,
+  amount: '0.00',
+  what: 'sent for approval',
+  detail: null,
+})
+
 function toView(row: Row, access: Access, now = new Date()): ApprovalView {
   const status = statusOf(row, now)
+  // The count is blind: its counter (without STOCK_VALUE_READERS) sees the request, not the sizes.
+  const blind =
+    row.kind === 'stock_count' &&
+    row.requesterMemberId === access.memberId &&
+    !seesQuantities(access)
   return {
     id: row.id,
     kind: row.kind,
     propertyId: row.propertyId,
     status,
     method: row.method,
-    value: row.value,
-    subject: row.subject as ApprovalView['subject'],
+    value: blind ? '0.00' : row.value,
+    subject: blind
+      ? blindCountSubject(row.subject as FolioApprovalSubject)
+      : (row.subject as ApprovalView['subject']),
     requester: { memberId: row.requesterMemberId, name: row.requesterName },
     approver:
       row.approverMemberId && row.approverName
@@ -1350,12 +1367,13 @@ export async function cancelRequest(
 ): Promise<ApprovalView> {
   const now = new Date()
   const peek = await loadRow(db, access, input.id)
+  // A counter who could withdraw would count again until it matched: the approver answers it.
+  if (peek.kind === 'stock_count') throw countNoWithdraw()
   await db.transaction(async (tx) => {
     if (peek.kind === 'manual_journal') await lockJournalRow(tx, peek.actionKey)
     if (peek.kind === 'credit_note')
       await lockCreditNoteForAnswer(tx, access.organizationId, peek.actionKey)
     if (peek.kind === 'bill') await lockBillForAnswer(tx, access.organizationId, peek.actionKey)
-    if (peek.kind === 'stock_count') await lockCountForAnswer(tx, access, peek.actionKey)
     const row = await lockRow(tx, access, input.id)
     if (row.requesterMemberId !== access.memberId) throw approvalNotFound()
     const status = statusOf(row, now)
@@ -1381,7 +1399,6 @@ export async function cancelRequest(
       await closeCreditNote(tx, access, row.actionKey, { status: 'withdrawn', reason }, now)
     }
     if (row.kind === 'bill') await billBackToDraft(tx, access, row.actionKey, null)
-    if (row.kind === 'stock_count') await countAnswered(tx, access, row.actionKey, reason)
   })
   return toView(await loadRow(db, access, input.id), access)
 }

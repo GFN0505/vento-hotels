@@ -43,6 +43,7 @@ import {
   itemNotFound,
   LIMIT_ONLY,
   noPermission,
+  openingReason,
   openingSet,
   storeChanged,
   storeNameTaken,
@@ -424,7 +425,9 @@ export async function setLevels(
 
 // Opening stock in one store item (the store page or the import): refused once anything but opening
 // stock has moved it. Typed again before then, the earlier opening is reversed and the new one
-// written, so movements stay append-only. Average cost becomes the unit cost.
+// written, so movements stay append-only. Average cost becomes the unit cost. Once the hotel is
+// live it changes stock the books already hold: typed, it needs a reason, and either way it is a
+// setup_changed exception on the owner's report.
 export async function writeOpening(
   tx: Tx,
   access: Access,
@@ -434,10 +437,16 @@ export async function writeOpening(
     unitCost: string
     idempotencyKey: string
     importJobId?: string
+    reason?: string | undefined
+    // The demo seed only: its opening stock is the go-live stock its ledger opening balances hold,
+    // written after the demo hotel's go-live date. Never reachable from a procedure.
+    atGoLive?: true
   },
 ): Promise<{ storeId: string; movementId: string }> {
   const { store, row } = await lockStoreItem(tx, access, input.storeItemId)
   if (row.archivedAt) throw itemArchived(row.name)
+  const live = store.liveSince !== null && !input.atGoLive
+  if (live && !input.importJobId && !input.reason) throw openingReason()
   const [other] = await tx
     .select({ id: stockMovements.id })
     .from(stockMovements)
@@ -496,6 +505,7 @@ export async function writeOpening(
     entityId: row.id,
     propertyId: store.propertyId,
     businessDate: store.businessDate,
+    reason: input.reason ?? (live && input.importJobId ? 'Stock items import' : null),
     before: previous
       ? { quantity: dec(previous.quantity).toFixed(3), unitCost: previous.unitCost }
       : null,
@@ -506,6 +516,7 @@ export async function writeOpening(
       unitCost: input.unitCost,
       value,
       importJobId: input.importJobId ?? null,
+      ...(live ? { exception: 'setup_changed', liveProperty: true } : {}),
     },
   })
   return { storeId: store.id, movementId }
@@ -514,7 +525,13 @@ export async function writeOpening(
 export async function setOpening(
   db: Db,
   access: Access,
-  input: { storeItemId: string; quantity: string; unitCost: string; idempotencyKey: string },
+  input: {
+    storeItemId: string
+    quantity: string
+    unitCost: string
+    reason?: string | undefined
+    idempotencyKey: string
+  },
 ): Promise<StoreDetail> {
   requireSetup(access)
   // A double tap with the same key: the opening already written.

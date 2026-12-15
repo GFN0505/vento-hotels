@@ -373,20 +373,17 @@ export const BILL_READERS: readonly Permission[] = ['bill.enter', 'bill.approve'
 // Reading a hotel's petty cash: whoever spends it or tops it up.
 export const PETTY_CASH_READERS: readonly Permission[] = ['petty_cash.spend', 'bill.pay']
 // Reading a hotel's stores (Stage 5 brick 9): whoever sets them up, counts or approves counts, and
-// finance through the ledger. Quantities are hidden from someone who only counts.
+// finance through the ledger. Quantities and values only for STOCK_VALUE_READERS.
 export const STORE_READERS: readonly Permission[] = [
   'stock.setup',
   'stock.count',
   'stock.approve_count',
   'ledger.view',
 ]
-// Seeing stock quantities and values (the Stock & variance report): not someone who only counts,
-// since the count is blind.
-export const STOCK_VALUE_READERS: readonly Permission[] = [
-  'stock.setup',
-  'stock.approve_count',
-  'ledger.view',
-]
+// Seeing quantities on hand, average cost and values (store pages, count results, the Stock &
+// variance report): only those who approve counts or read the ledger. The storekeeper and F&B
+// manager count and set up stores, so the count stays blind to them too.
+export const STOCK_VALUE_READERS: readonly Permission[] = ['stock.approve_count', 'ledger.view']
 export const permissionSchema = z.enum(PERMISSION_KEYS as [Permission, ...Permission[]])
 
 export function limitKindOf(permission: Permission): LimitKind | undefined {

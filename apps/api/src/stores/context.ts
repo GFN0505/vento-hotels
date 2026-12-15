@@ -1,8 +1,15 @@
 // What every stores procedure does first (spec: "Permissions", "Property scoping"): the inventory
 // switch, the procedure's permission, then the store or hotel in the member's organization and
-// hotels (else "not found"). Items are group-wide. Quantities and values are shown only to people
-// who set up stores, approve counts or read the ledger: someone who only counts never sees them.
-import { DEFAULT_COUNT_LIMIT, type Permission, STORE_READERS, toAmount } from '@vento/shared'
+// hotels (else "not found"). Items are group-wide. Quantities on hand, average cost and values are
+// shown only to people who approve counts or read the ledger (GM, finance, owner): the storekeeper
+// and F&B manager set up and count, and the count must stay blind to them.
+import {
+  DEFAULT_COUNT_LIMIT,
+  type Permission,
+  STOCK_VALUE_READERS,
+  STORE_READERS,
+  toAmount,
+} from '@vento/shared'
 import { and, eq, sql } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
 import { stockMovements, stockSettings, storeItems, stores } from '../db/schema/stores.ts'
@@ -29,9 +36,9 @@ export const requireStoresRead = (access: Access) => needs(access, STORE_READERS
 export const requireSetup = (access: Access) => needs(access, ['stock.setup'], SETUP_ONLY)
 export const requireCount = (access: Access) => needs(access, ['stock.count'], COUNT_ONLY)
 
-// The count is blind: on hand, cost and value only for people who don't just count.
+// The count is blind: on hand, cost and value only for STOCK_VALUE_READERS.
 export const seesQuantities = (access: Access): boolean =>
-  can(access, 'stock.setup') || can(access, 'stock.approve_count') || can(access, 'ledger.view')
+  STOCK_VALUE_READERS.some((p) => can(access, p))
 
 // A store item's quantity on hand: the sum of its movements (spec: "Movements").
 export const onHandOf = sql<string>`coalesce((

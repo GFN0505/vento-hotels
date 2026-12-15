@@ -9,7 +9,7 @@ import { requestApproval } from '../approvals/service.ts'
 import type { Database } from '../db/client.ts'
 import { submitCount } from '../stores/count.ts'
 import { storeDetail } from '../stores/read.ts'
-import { addItem, createItem, createStore, setOpening } from '../stores/setup.ts'
+import { addItem, createItem, createStore, writeOpening } from '../stores/setup.ts'
 import type { Access } from '../tenancy/access.ts'
 
 type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
@@ -133,11 +133,12 @@ export async function seedStores(tx: Tx, context: StoresSeedContext): Promise<st
       if (qty === '0') continue
       const line = added.lines.find((l) => l.itemId === itemId)
       if (!line) throw new Error(`The demo couldn't stock ${name}`)
-      await setOpening(db(tx), musa, {
+      await writeOpening(tx, musa, {
         storeItemId: line.storeItemId,
         quantity: Number(qty).toFixed(3),
         unitCost: Number(cost).toFixed(4),
         idempotencyKey: newId(),
+        atGoLive: true,
       })
     }
   }

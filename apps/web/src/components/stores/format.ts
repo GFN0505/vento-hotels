@@ -50,11 +50,17 @@ export function unitCostOf(text: string): string | undefined {
 }
 
 // The count result's headline: "₦9,600.00 short · posted", "₦62,400.00 short · waiting for Tunde Bello".
+// Without quantity visibility the total is null: the counter reads the outcome only.
 export function countHeadline(view: {
   status: StockCountStatus
-  total: string
+  total: string | null
   approverName: string | null
 }): string {
+  if (view.total === null) {
+    if (view.status === 'posted') return 'Count posted'
+    if (view.status === 'cancelled') return 'Count cancelled'
+    return `Waiting for ${view.approverName ?? 'approval'}`
+  }
   const value = dec(view.total)
   const words = value.isZero()
     ? 'No difference'

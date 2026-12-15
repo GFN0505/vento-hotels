@@ -1,7 +1,8 @@
 // One store (spec: stage-5-stores.md, "User flow" 1): items below their reorder level on top
 // ("3 items below reorder level", tilapia first), each with on hand, par and reorder level, average
 // cost and value; Count; and the store's recent counts. Setting up adds items, levels and opening
-// stock. Someone who only counts sees names, units and levels, never a quantity or value.
+// stock. Without quantity visibility (GM, finance, owner have it; the storekeeper doesn't) a member
+// sees names, units, levels and the Below reorder level flag, never a quantity or value.
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import {
@@ -184,7 +185,7 @@ export function StorePage({ storeId }: { storeId: string }) {
           ) : open.kind === 'levels' ? (
             <LevelsDialog line={open.line} onClose={() => setOpen(undefined)} />
           ) : (
-            <OpeningDialog line={open.line} onClose={() => setOpen(undefined)} />
+            <OpeningDialog line={open.line} live={data.live} onClose={() => setOpen(undefined)} />
           )}
         </Suspense>
       ) : null}
@@ -287,7 +288,9 @@ function CountRow({ storeId, count }: { storeId: string; count: CountSummary }) 
           ) : null}
         </span>
         <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>
-        <span className="num font-medium whitespace-nowrap">{signedNaira(count.total)}</span>
+        {count.total !== null ? (
+          <span className="num font-medium whitespace-nowrap">{signedNaira(count.total)}</span>
+        ) : null}
       </Link>
     </li>
   )

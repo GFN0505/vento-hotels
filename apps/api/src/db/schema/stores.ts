@@ -230,7 +230,8 @@ export const stockCounts = pgTable(
   ],
 )
 
-// One line per item stocked in the store when it was counted; `counted` null = not counted.
+// One line per item stocked in the store when it was counted; `counted` null = not counted. Expected
+// and unit cost are kept for items left out too (migration 0079), so their value can be shown.
 export const stockCountLines = pgTable(
   'stock_count_lines',
   {
@@ -266,7 +267,7 @@ export const stockCountLines = pgTable(
     }).onDelete('restrict'),
     check(
       'stock_count_lines_counted',
-      sql`(${t.counted} is null) = (${t.expected} is null)
+      sql`(${t.counted} is null or ${t.expected} is not null)
         and (${t.counted} is null) = (${t.difference} is null)
         and (${t.counted} is null) = (${t.value} is null)
         and (${t.counted} is null or ${t.counted} >= 0)`,

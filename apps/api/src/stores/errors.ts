@@ -13,6 +13,9 @@ export const naira = (amount: string) => formatMoney({ amount, currency: 'NGN' }
 export const READ_ONLY = 'Only the storekeeper, the F&B manager, the GM and finance see stores.'
 export const SETUP_ONLY = 'Only the storekeeper, the F&B manager and the GM set up stores.'
 export const COUNT_ONLY = 'Only the storekeeper, the F&B manager and supervisors count stores.'
+export const CANCEL_ONLY =
+  'Only the GM or finance cancels a count waiting for approval, never the person who counted.'
+export const OPENING_REASON = 'Give a reason: the hotel is live, so this changes its stock.'
 export const LIMIT_ONLY = "Only the owner changes the hotel's count approval limit."
 
 export const noPermission = (message: string) => make('FORBIDDEN', 'FORBIDDEN', message)
@@ -52,6 +55,10 @@ export const countWaiting = (store: string) =>
     'COUNT_WAITING',
     `${store} has a count waiting for approval. It needs an answer, or cancelling, before the next count.`,
   )
+// The counter can't withdraw their own waiting count: the approver answers or cancels it.
+export const countNoWithdraw = () => make('FORBIDDEN', 'COUNT_NO_WITHDRAW', CANCEL_ONLY)
+export const openingReason = () =>
+  make('BAD_REQUEST', 'REASON_REQUIRED', OPENING_REASON, { field: 'reason' })
 export const countNotWaiting = () =>
   make('CONFLICT', 'COUNT_NOT_WAITING', 'This count is no longer waiting for approval.')
 export const countStockMoved = (item: string) =>

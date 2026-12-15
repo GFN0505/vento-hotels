@@ -1,7 +1,8 @@
 // Reading stores (spec: "User flow" 1, "Below reorder level"): a hotel's stores with their items,
 // value and how many are at or below their reorder level; one store's items with on hand, levels,
-// average cost and value (below reorder first) and its counts; the group's items. Someone who only
-// counts sees names, units and levels, never a quantity or a value (the count is blind).
+// average cost and value (below reorder first) and its counts; the group's items. Without
+// STOCK_VALUE_READERS (the storekeeper and F&B manager included) a member sees names, units, levels
+// and the Below reorder level flag, never a quantity on hand, a cost or a value (the count is blind).
 
 import type { listStockItemsSchema } from '@vento/shared'
 import {
@@ -125,7 +126,8 @@ export async function storesOverview(
         kind: store.kind,
         archived: store.archivedAt !== null,
         items: its.length,
-        belowReorder: shows ? its.filter((h) => isBelowReorder(h.onHand, h.reorder)).length : null,
+        // The flag is for everyone: the storekeeper reorders from it.
+        belowReorder: its.filter((h) => isBelowReorder(h.onHand, h.reorder)).length,
         value: shows ? sum(its.map((h) => stockValue(h.onHand, h.averageCost))) : null,
         waiting: store.waiting,
       }
@@ -156,13 +158,13 @@ export async function storeDetail(db: Db, access: Access, storeId: string): Prom
       onHand: shows ? dec(h.onHand).toFixed(3) : null,
       averageCost: shows ? dec(h.averageCost).toFixed(4) : null,
       value: shows ? stockValue(h.onHand, h.averageCost) : null,
-      below: shows && !h.archived ? below : null,
+      below: h.archived ? null : below,
       openingOpen: h.openingOpen,
       archived: h.archived,
     }
   })
   // Below reorder level on top (tilapia first), then by name; archived items last.
-  if (shows) lines.sort((a, b) => Number(!a.below) - Number(!b.below))
+  lines.sort((a, b) => Number(!a.below) - Number(!b.below))
   lines.sort((a, b) => Number(a.archived) - Number(b.archived))
   const counts = await db
     .select({
@@ -196,11 +198,12 @@ export async function storeDetail(db: Db, access: Access, storeId: string): Prom
     archived: store.archivedAt !== null,
     version: store.version,
     lines,
-    belowReorder: shows ? live.filter((l) => l.below).length : null,
+    belowReorder: live.filter((l) => l.below).length,
     value: shows ? sum(live.map((l) => l.value ?? '0')) : null,
-    counts: counts.map((c) => ({ ...c, total: toAmount(c.total) })),
+    counts: counts.map((c) => ({ ...c, total: shows ? toAmount(c.total) : null })),
     canSetUp: can(access, 'stock.setup'),
     canCount: can(access, 'stock.count'),
+    live: store.liveSince !== null,
   }
 }
 

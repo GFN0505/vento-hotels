@@ -267,7 +267,8 @@ export function ApprovalDetailCard({ view }: { view: ApprovalDetail }) {
             ) : null}
             {view.role === 'requester' ? (
               <div className="flex flex-wrap gap-2">
-                {view.status === 'pending' ? (
+                {/* A waiting stock count is answered or cancelled by the approver only. */}
+                {view.status === 'pending' && view.kind !== 'stock_count' ? (
                   <Button
                     className="max-lg:h-11"
                     disabled={!online}

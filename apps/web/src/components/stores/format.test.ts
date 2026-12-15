@@ -33,5 +33,12 @@ describe('stores words', () => {
     expect(countHeadline({ status: 'cancelled', total: '0.00', approverName: null })).toBe(
       'No difference · cancelled',
     )
+    // Without quantity visibility the counter reads the outcome only.
+    expect(
+      countHeadline({ status: 'pending_approval', total: null, approverName: 'Tunde Bello' }),
+    ).toBe('Waiting for Tunde Bello')
+    expect(countHeadline({ status: 'posted', total: null, approverName: null })).toBe(
+      'Count posted',
+    )
   })
 })
