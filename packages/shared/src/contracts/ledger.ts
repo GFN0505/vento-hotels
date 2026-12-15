@@ -57,6 +57,7 @@ export const LEDGER_ERROR_CODES = [
   'NUMBERING_MISSING',
   'SELF_APPROVAL',
   'APPROVER_NOT_ELIGIBLE',
+  'APPROVER_REQUIRED', // decision 0041: anyone but the owner picks who approves
 ] as const
 export type LedgerErrorCode = (typeof LEDGER_ERROR_CODES)[number]
 
@@ -249,7 +250,8 @@ export type UpdateJournalInput = z.input<typeof updateJournalSchema>
 
 export const submitJournalSchema = z.object({
   id: idSchema,
-  approverMemberId: idSchema,
+  // Not sent by the owner, whose journal posts at once (decision 0041).
+  approverMemberId: idSchema.optional(),
   idempotencyKey: z.uuidv7(),
 })
 export type SubmitJournalInput = z.input<typeof submitJournalSchema>
@@ -264,7 +266,7 @@ export const reverseJournalSchema = z.object({
   id: idSchema,
   date: calendarDateSchema,
   reason,
-  approverMemberId: idSchema,
+  approverMemberId: idSchema.optional(),
   idempotencyKey: z.uuidv7(),
 })
 export type ReverseJournalInput = z.input<typeof reverseJournalSchema>

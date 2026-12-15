@@ -11,7 +11,8 @@ import {
 } from '@vento/shared'
 import { and, asc, count, eq, isNull } from 'drizzle-orm'
 import { approversFor } from '../approvals/eligibility.ts'
-import { coversCompany } from '../approvals/kinds/manual-journal.ts'
+import { coversCompany, postOwnJournal } from '../approvals/kinds/manual-journal.ts'
+import { ownerSelfApproves } from '../approvals/owner-self-approval.ts'
 import { requestApproval } from '../approvals/service.ts'
 import type { Database } from '../db/client.ts'
 import { ledgerAccounts } from '../db/schema/ledger.ts'
@@ -19,7 +20,7 @@ import { entities } from '../db/schema/tenancy.ts'
 import { type Access, can } from '../tenancy/access.ts'
 import { ensureChart } from './chart.ts'
 import { companyById, loadCompany, requireLedger, worksAtEvery } from './context.ts'
-import { companyNotFound, POST_ONLY } from './errors.ts'
+import { approverRequired, companyNotFound, POST_ONLY } from './errors.ts'
 import { draftReversal, dropReversal, journalView, loadJournal, waitingCount } from './journals.ts'
 import { companyUnmapped } from './mappings.ts'
 import { lockedThrough } from './periods.ts'
@@ -106,17 +107,23 @@ export async function submitJournal(
 ): Promise<JournalDetail> {
   requireLedger(access, 'journal.post', POST_ONLY)
   const { journal } = await loadJournal(db, access, input.id)
-  await requestApproval(
-    db,
-    access,
-    {
-      kind: 'manual_journal',
-      journal: { journalId: journal.id },
-      approverMemberId: input.approverMemberId,
-      idempotencyKey: input.idempotencyKey,
-    },
-    null,
-  )
+  // Decision 0041: the owner's journal posts at once, self-approved.
+  if (ownerSelfApproves(access)) {
+    await postOwnJournal(db, access, journal.id)
+  } else {
+    if (!input.approverMemberId) throw approverRequired()
+    await requestApproval(
+      db,
+      access,
+      {
+        kind: 'manual_journal',
+        journal: { journalId: journal.id },
+        approverMemberId: input.approverMemberId,
+        idempotencyKey: input.idempotencyKey,
+      },
+      null,
+    )
+  }
   const again = await loadJournal(db, access, journal.id)
   return journalView(db, access, again.journal, again.company)
 }
@@ -126,22 +133,27 @@ export async function reverseJournal(
   access: Access,
   input: ReverseJournalInput,
 ): Promise<JournalDetail> {
+  const owner = ownerSelfApproves(access)
+  if (!owner && !input.approverMemberId) throw approverRequired()
   const { journal, company } = await draftReversal(db, access, input)
-  // A retry of a reversal already asked for answers with it.
+  // A retry of a reversal already asked for (or posted by the owner) answers with it.
   if (journal.status !== 'draft') return journalView(db, access, journal, company)
   try {
-    await requestApproval(
-      db,
-      access,
-      {
-        kind: 'manual_journal',
-        journal: { journalId: journal.id },
-        approverMemberId: input.approverMemberId,
-        // The draft holds the caller's key; the request gets its own.
-        idempotencyKey: newId(),
-      },
-      null,
-    )
+    // Decision 0041: the owner's reversal posts at once, self-approved.
+    if (owner) await postOwnJournal(db, access, journal.id)
+    else
+      await requestApproval(
+        db,
+        access,
+        {
+          kind: 'manual_journal',
+          journal: { journalId: journal.id },
+          approverMemberId: input.approverMemberId ?? '',
+          // The draft holds the caller's key; the request gets its own.
+          idempotencyKey: newId(),
+        },
+        null,
+      )
   } catch (error) {
     // Nobody was asked: the reversal draft goes, so the original can be reversed again.
     await dropReversal(db, access, journal.id)

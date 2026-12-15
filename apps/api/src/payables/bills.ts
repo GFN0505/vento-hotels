@@ -23,6 +23,11 @@ import {
   updateBillSchema,
 } from '@vento/shared'
 import { and, asc, eq, inArray } from 'drizzle-orm'
+import {
+  ownerSelfApproves,
+  recordSelfApproval,
+  selfApprovedMark,
+} from '../approvals/owner-self-approval.ts'
 import { recordAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { isUniqueViolation, violatedConstraint } from '../db/errors.ts'
@@ -466,7 +471,13 @@ async function postApproval(
   tx: Tx,
   access: Access,
   bill: BillRow,
-  approver: { memberId: string; name: string; approvalId: string | null },
+  approver: {
+    memberId: string
+    name: string
+    approvalId: string | null
+    // The owner approving their own bill above what was received (decision 0041).
+    selfApproved?: boolean
+  },
 ): Promise<BillRow> {
   if (bill.status === 'void') throw billNotDraft()
   const { hotel, company } = await loadBillHotel(tx, access, bill.propertyId, { hold: true })
@@ -560,8 +571,20 @@ async function postApproval(
         : {}),
       // Above what was received at the ordered price: on the owner's report (brick 10).
       ...(overOrder ? { exception: 'bill_over_order', liveProperty: hotel.live, overOrder } : {}),
+      ...(overOrder && approver.selfApproved ? selfApprovedMark : {}),
     },
   })
+  if (overOrder && approver.selfApproved) {
+    await recordSelfApproval(tx, access, {
+      kind: 'bill',
+      kindLabel: 'Bill above what was received',
+      entityType: 'bill',
+      entityId: bill.id,
+      reference: `${supplier.name} ${bill.supplierInvoiceNumber}`,
+      amount: dec(bill.total).toFixed(2),
+      hotel: { id: hotel.id, name: hotel.name, businessDate: hotel.businessDate, live: hotel.live },
+    })
+  }
   if (receipt) await closeOrderIfBilled(tx, access, receipt.orderId)
   return saved
 }
@@ -579,7 +602,10 @@ export async function approveBill(
   }
   // Above what was received: never approved by the person who entered it (bill_over_order).
   const over = await billOverOrder(db, current)
-  if (over && current.enteredByMemberId === access.memberId) throw overOrderNeedsAnother(over)
+  const own = over !== null && current.enteredByMemberId === access.memberId
+  // Decision 0041: the owner approves their own, self-approved.
+  const selfApproved = own && ownerSelfApproves(access)
+  if (over && own && !selfApproved) throw overOrderNeedsAnother(over)
   const where = await loadBillHotel(db, access, current.propertyId)
   await ensureChart(db, access.organizationId, where.company)
   const bill = await db.transaction(async (tx) => {
@@ -591,6 +617,7 @@ export async function approveBill(
       memberId: access.memberId,
       name: access.userName,
       approvalId: null,
+      selfApproved,
     })
   })
   return billView(db, access, bill)
@@ -621,7 +648,11 @@ export async function submitBill(
     if (asked?.key === input.idempotencyKey) return billView(db, access, current)
   }
   // A bill above what was received goes to another approver even within the enterer's limit.
-  if (withinLimit(access, current.total) && !(await billOverOrder(db, current)))
+  // The owner never asks (decision 0041): their bill above what was received is approved directly.
+  if (
+    withinLimit(access, current.total) &&
+    (ownerSelfApproves(access) || !(await billOverOrder(db, current)))
+  )
     throw noPermission('This bill is within your limit: approve it yourself.')
   const where = await loadBillHotel(db, access, current.propertyId)
   await ensureChart(db, access.organizationId, where.company)

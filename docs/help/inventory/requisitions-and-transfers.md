@@ -6,12 +6,12 @@
 1. **New requisition** (or press N).
 2. Pick the store you're asking and the department it's for, and add a note if it helps.
 3. For each item, the quantity in the unit it's issued in (kg, bags, cans).
-4. **Submit**. It reads **To approve** and waits for the GM, or the F&B manager for the kitchen and bar. **Save draft** keeps it to finish later.
+4. **Submit**. It reads **To approve** and waits for the GM, or the F&B manager for the kitchen and bar. The owner's own requisition is approved at once, self-approved by the owner. **Save draft** keeps it to finish later.
 
 A declined requisition comes back to you as a draft with the approver's comment. You can cancel your own (with a reason) until it is approved.
 
 ## Approve
-Open a requisition that reads **To approve**, then **Approve** and your PIN, or **Decline** with a comment. Nobody approves a requisition they raised. An approver can cancel an approved requisition (with a reason) until something is issued on it.
+Open a requisition that reads **To approve**, then **Approve** and your PIN, or **Decline** with a comment. Nobody approves a requisition they raised (the owner's own is approved on Submit). An approver can cancel an approved requisition (with a reason) until something is issued on it.
 
 ## Issue
 1. Open a requisition that reads **To issue** and tap **Issue**.

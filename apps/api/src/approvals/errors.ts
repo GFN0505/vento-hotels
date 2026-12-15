@@ -13,6 +13,14 @@ const make = (
 export const approvalNotFound = () =>
   new ORPCError('NOT_FOUND', { message: "We couldn't find that request" })
 
+// Decision 0041: the owner's own actions complete at once; there is nothing to ask.
+export const ownerNeedsNoApproval = () =>
+  make(
+    'BAD_REQUEST',
+    'APPROVAL_NOT_NEEDED',
+    "You're the owner: this needs no approval. Do it directly.",
+  )
+
 export const selfApproval = (kind?: string) =>
   make(
     'FORBIDDEN',

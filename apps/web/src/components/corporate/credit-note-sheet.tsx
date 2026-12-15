@@ -12,6 +12,7 @@ import { SelectField } from '@/components/ui/select-field'
 import { Sheet } from '@/components/ui/sheet'
 import { api, orpc } from '@/lib/api'
 import { problemMessage } from '@/lib/errors'
+import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
 import { cleanAmount, naira } from './format'
 
@@ -27,6 +28,8 @@ export function CreditNoteSheet({ invoice, accountName, onClose }: Props) {
   const [reason, setReason] = useState('')
   const [approver, setApprover] = useState('')
   const [tried, setTried] = useState(false)
+  // Decision 0041: the owner's credit note is approved at once, with no approver to pick.
+  const owner = useMe().role === 'owner'
   const amount = cleanAmount(typed)
   const preview = useQuery({
     ...orpc.cityLedger.creditNotePreview.queryOptions({
@@ -38,7 +41,7 @@ export function CreditNoteSheet({ invoice, accountName, onClose }: Props) {
   })
   const approvers = useQuery({
     ...orpc.cityLedger.creditNoteApprovers.queryOptions({ input: { invoiceId: invoice.id } }),
-    enabled: online,
+    enabled: online && !owner,
   })
   const draft = useMutation({
     mutationFn: () =>
@@ -47,20 +50,24 @@ export function CreditNoteSheet({ invoice, accountName, onClose }: Props) {
         invoiceId: invoice.id,
         amount: amount || invoice.creditable,
         reason: reason.trim(),
-        approverMemberId: approver,
+        ...(owner ? {} : { approverMemberId: approver }),
       }),
     onSuccess: (note) => {
       key.current = newId()
       for (const k of [orpc.corporate.key(), orpc.cityLedger.key(), orpc.approvals.key()])
         void client.invalidateQueries({ queryKey: k })
       const who = approvers.data?.approvers.find((a) => a.memberId === approver)?.name
-      toast.success(`Credit note ${naira(note.amount)} sent to ${who ?? 'the approver'}`)
+      toast.success(
+        note.status === 'approved'
+          ? `Credit note ${note.number ?? naira(note.amount)} issued`
+          : `Credit note ${naira(note.amount)} sent to ${who ?? 'the approver'}`,
+      )
       onClose()
     },
   })
   const amountProblem = amount === null ? 'Enter an amount like 73,500.00' : undefined
   const reasonProblem = reason.trim().length < 3 ? 'Say why the invoice is credited' : undefined
-  const approverProblem = approver ? undefined : 'Pick who approves it'
+  const approverProblem = approver || owner ? undefined : 'Pick who approves it'
   const p = preview.data
   function submit() {
     setTried(true)
@@ -88,7 +95,7 @@ export function CreditNoteSheet({ invoice, accountName, onClose }: Props) {
             loading={draft.isPending}
             onClick={submit}
           >
-            Submit for approval
+            {owner ? 'Issue credit note' : 'Submit for approval'}
           </Button>
         </>
       }
@@ -158,22 +165,24 @@ export function CreditNoteSheet({ invoice, accountName, onClose }: Props) {
             </ul>
           )}
         </section>
-        <SelectField
-          label="Approver"
-          placeholder={approvers.isPending ? 'Loading…' : 'Pick who approves it'}
-          value={approver}
-          error={tried ? approverProblem : undefined}
-          hint={
-            withoutPin.length
-              ? `${withoutPin.join(', ')} can't approve yet: no approval PIN set.`
-              : 'Finance or the owner approves in their approvals inbox.'
-          }
-          options={(approvers.data?.approvers ?? []).map((a) => ({
-            value: a.memberId,
-            label: `${a.name} · ${a.role}`,
-          }))}
-          onChange={(event) => setApprover(event.target.value)}
-        />
+        {owner ? null : (
+          <SelectField
+            label="Approver"
+            placeholder={approvers.isPending ? 'Loading…' : 'Pick who approves it'}
+            value={approver}
+            error={tried ? approverProblem : undefined}
+            hint={
+              withoutPin.length
+                ? `${withoutPin.join(', ')} can't approve yet: no approval PIN set.`
+                : 'Finance or the owner approves in their approvals inbox.'
+            }
+            options={(approvers.data?.approvers ?? []).map((a) => ({
+              value: a.memberId,
+              label: `${a.name} · ${a.role}`,
+            }))}
+            onChange={(event) => setApprover(event.target.value)}
+          />
+        )}
       </div>
     </Sheet>
   )

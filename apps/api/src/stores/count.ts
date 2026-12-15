@@ -23,6 +23,11 @@ import {
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import type { z } from 'zod'
 import { approversFor } from '../approvals/eligibility.ts'
+import {
+  ownerSelfApproves,
+  recordSelfApproval,
+  selfApprovedMark,
+} from '../approvals/owner-self-approval.ts'
 import { lockPin, pinFailure } from '../approvals/service.ts'
 import { recordAudit, recordSystemAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
@@ -299,10 +304,28 @@ export async function submitCount(
           waits,
         },
       })
-      if (!waits) {
+      // Decision 0041: the owner's own count above the limit posts at once, self-approved.
+      const selfApproved = waits && ownerSelfApproves(access)
+      if (!waits || selfApproved) {
         const [row] = await tx.select().from(stockCounts).where(eq(stockCounts.id, id))
         if (!row) throw countNotFound()
-        await postCount(tx, access, store, row, null)
+        await postCount(tx, access, store, row, null, selfApproved)
+        if (selfApproved) {
+          await recordSelfApproval(tx, access, {
+            kind: 'stock_count',
+            kindLabel: 'Stock count',
+            entityType: 'stock_count',
+            entityId: id,
+            reference: countTitle(store.name),
+            amount: sizes.size,
+            hotel: {
+              id: store.propertyId,
+              name: store.hotelName,
+              businessDate: store.businessDate,
+              live: store.liveSince !== null,
+            },
+          })
+        }
         return
       }
       const found = await approversFor(
@@ -370,6 +393,7 @@ async function postCount(
   store: StoreRow,
   count: CountRow,
   approver: Approver | null,
+  selfApproved = false,
 ): Promise<void> {
   const all = await linesOfCount(tx, count.id)
   const lines = all.filter((l) => l.counted !== null)
@@ -468,6 +492,7 @@ async function postCount(
       journalNumber: journal?.number ?? null,
       movements: moving.length,
       ...varianceOf(sizes, count.limitValue, store.liveSince !== null),
+      ...(selfApproved ? selfApprovedMark : {}),
     },
   })
 }

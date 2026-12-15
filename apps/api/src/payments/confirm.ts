@@ -6,6 +6,11 @@
 import { maskReference, type PaymentView } from '@vento/shared'
 import { and, eq, sql } from 'drizzle-orm'
 import {
+  ownerSelfApproves,
+  recordSelfApproval,
+  selfApprovedMark,
+} from '../approvals/owner-self-approval.ts'
+import {
   lockApprovals,
   markApprovalUsed,
   type UsedApproval,
@@ -13,6 +18,7 @@ import {
 } from '../approvals/use.ts'
 import { recordAudit } from '../audit/record.ts'
 import { folios, paymentConfirmations, payments } from '../db/schema/folios.ts'
+import { properties } from '../db/schema/tenancy.ts'
 import { transferBinding } from '../folios/bindings.ts'
 import {
   guestNameOf,
@@ -75,7 +81,10 @@ export async function applyConfirmation(
   const confirmer = approval
     ? { memberId: approval.approverMemberId, name: approval.approverName }
     : { memberId: actor.memberId, name: actor.userName }
-  if (context.payment.byMemberId === confirmer.memberId) throw selfConfirm()
+  const own = context.payment.byMemberId === confirmer.memberId
+  // Decision 0041: the owner confirms a transfer they took themselves, self-approved.
+  const selfApproved = own && approval === null && ownerSelfApproves(actor)
+  if (own && !selfApproved) throw selfConfirm()
   const inserted = await tx
     .insert(paymentConfirmations)
     .values({
@@ -109,6 +118,26 @@ export async function applyConfirmation(
       how,
       requestedBy,
       ...(approval ? { approvalId: approval.id, approverName: approval.approverName } : {}),
+      ...(selfApproved ? selfApprovedMark : {}),
+    },
+  })
+  if (!selfApproved) return
+  const [hotel] = await tx
+    .select({ name: properties.name, liveSince: properties.liveSince })
+    .from(properties)
+    .where(eq(properties.id, context.payment.propertyId))
+  await recordSelfApproval(tx, actor, {
+    kind: 'transfer_confirmation',
+    kindLabel: 'Transfer confirmed',
+    entityType: 'payment',
+    entityId: context.payment.id,
+    reference: context.reservationNumber,
+    amount: context.payment.amountNgn,
+    hotel: {
+      id: context.payment.propertyId,
+      name: hotel?.name ?? '',
+      businessDate: context.businessDate,
+      live: (hotel?.liveSince ?? null) !== null,
     },
   })
 }

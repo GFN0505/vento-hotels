@@ -77,7 +77,12 @@ function View({ r, search, onSearch }: { r: RequisitionDetail } & Omit<Props, 'r
     mutationFn: () => api.requisitions.submit({ requisitionId: r.id, version: r.version }),
     onSuccess: (saved) => {
       refresh()
-      toast.success(`${saved.number} sent for approval`)
+      // The owner's is approved at once (decision 0041).
+      toast.success(
+        saved.status === 'approved'
+          ? `${saved.number} approved`
+          : `${saved.number} sent for approval`,
+      )
     },
     onError: (error) => toast.error(problemMessage(error)),
   })

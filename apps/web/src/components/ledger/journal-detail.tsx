@@ -23,6 +23,7 @@ import { StatusBadge } from '@/components/ui/status-badge'
 import { api, orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { problemMessage } from '@/lib/errors'
+import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
 import { DebitCreditHint } from './debit-credit-hint'
 import { longDate, naira, STATUS_TONES, statusLabel } from './format'
@@ -40,6 +41,8 @@ export function JournalDetailCard({ journalId, company, canPost, onEdit, onOpen 
   const client = useQueryClient()
   const query = useQuery(orpc.ledger.journal.queryOptions({ input: { id: journalId } }))
   const [asking, setAsking] = useState<'submit' | 'reverse' | 'discard'>()
+  // Decision 0041: the owner's journal posts at once, with no approver to pick.
+  const owner = useMe().role === 'owner'
   const refresh = () => client.invalidateQueries({ queryKey: orpc.ledger.key() })
   const journal = query.data
   if (query.isPending) return <RowsSkeleton rows={4} label="Loading the journal" />
@@ -151,7 +154,7 @@ export function JournalDetailCard({ journalId, company, canPost, onEdit, onOpen 
               disabled={!online}
               onClick={() => setAsking('submit')}
             >
-              Submit for approval
+              {owner ? 'Post' : 'Submit for approval'}
             </Button>
           ) : null}
           {journal.can.edit ? (
@@ -180,6 +183,7 @@ export function JournalDetailCard({ journalId, company, canPost, onEdit, onOpen 
         <SubmitDialog
           journal={journal}
           company={company}
+          owner={owner}
           onClose={() => setAsking(undefined)}
           onDone={() => void refresh()}
         />
@@ -188,6 +192,7 @@ export function JournalDetailCard({ journalId, company, canPost, onEdit, onOpen 
         <ReverseDialog
           journal={journal}
           company={company}
+          owner={owner}
           onClose={() => setAsking(undefined)}
           onDone={(id) => {
             void refresh()
@@ -216,7 +221,12 @@ function whoLine(journal: JournalDetail): string {
     parts.push(`waiting for ${journal.approval.approverName}`)
   }
   if (journal.status === 'posted' && journal.approverName) {
-    parts.push(`approved by ${journal.approverName}`)
+    // Only the owner ever approves their own journal (decision 0041).
+    parts.push(
+      journal.approverName === journal.draftedByName
+        ? 'self-approved by the owner'
+        : `approved by ${journal.approverName}`,
+    )
   }
   return parts.join(' · ')
 }
@@ -281,11 +291,13 @@ function ApproverField({
 function SubmitDialog({
   journal,
   company,
+  owner,
   onClose,
   onDone,
 }: {
   journal: JournalDetail
   company: LedgerCompany
+  owner: boolean
   onClose: () => void
   onDone: () => void
 }) {
@@ -297,11 +309,15 @@ function SubmitDialog({
     mutationFn: () =>
       api.ledger.submitJournal({
         id: journal.id,
-        approverMemberId: approver,
+        ...(owner ? {} : { approverMemberId: approver }),
         idempotencyKey: key.current,
       }),
     onSuccess: (saved) => {
-      toast.success(`Sent to ${saved.approval?.approverName ?? 'the approver'}`)
+      toast.success(
+        saved.status === 'posted'
+          ? `Journal ${saved.number} posted`
+          : `Sent to ${saved.approval?.approverName ?? 'the approver'}`,
+      )
       onDone()
       onClose()
     },
@@ -312,33 +328,39 @@ function SubmitDialog({
   })
   const send = (event: FormEvent) => {
     event.preventDefault()
-    if (!approver) return setProblem('Pick who approves.')
+    if (!owner && !approver) return setProblem('Pick who approves.')
     submit.mutate()
   }
   return (
     <Dialog
       open
       onClose={onClose}
-      title="Submit for approval"
-      description={`${journal.memo} · ${naira(journal.totals.debit)}. It posts when they approve.`}
+      title={owner ? 'Post this journal?' : 'Submit for approval'}
+      description={
+        owner
+          ? `${journal.memo} · ${naira(journal.totals.debit)}. It posts now, self-approved by the owner.`
+          : `${journal.memo} · ${naira(journal.totals.debit)}. It posts when they approve.`
+      }
       footer={
         <>
           <Button onClick={onClose} disabled={submit.isPending}>
             Cancel
           </Button>
           <Button type="submit" form={formId} variant="primary" loading={submit.isPending}>
-            Submit for approval
+            {owner ? 'Post' : 'Submit for approval'}
           </Button>
         </>
       }
     >
       <form id={formId} onSubmit={send} noValidate className="flex flex-col gap-4">
-        <ApproverField
-          entityId={company.id}
-          journalId={journal.id}
-          value={approver}
-          onChange={setApprover}
-        />
+        {owner ? null : (
+          <ApproverField
+            entityId={company.id}
+            journalId={journal.id}
+            value={approver}
+            onChange={setApprover}
+          />
+        )}
         {problem ? (
           <p role="alert" className="rounded-sm bg-ro-bg px-3 py-2 text-sm text-ro">
             {problem}
@@ -352,11 +374,13 @@ function SubmitDialog({
 function ReverseDialog({
   journal,
   company,
+  owner,
   onClose,
   onDone,
 }: {
   journal: JournalDetail
   company: LedgerCompany
+  owner: boolean
   onClose: () => void
   onDone: (id: string) => void
 }) {
@@ -372,11 +396,15 @@ function ReverseDialog({
         id: journal.id,
         date,
         reason: reason.trim(),
-        approverMemberId: approver,
+        ...(owner ? {} : { approverMemberId: approver }),
         idempotencyKey: key.current,
       }),
     onSuccess: (saved) => {
-      toast.success(`Reversal sent to ${saved.approval?.approverName ?? 'the approver'}`)
+      toast.success(
+        saved.status === 'posted'
+          ? `Reversal ${saved.number} posted`
+          : `Reversal sent to ${saved.approval?.approverName ?? 'the approver'}`,
+      )
       onDone(saved.id)
       onClose()
     },
@@ -388,7 +416,7 @@ function ReverseDialog({
   const send = (event: FormEvent) => {
     event.preventDefault()
     if (reason.trim().length < 3) return setProblem('Say why it is reversed.')
-    if (!approver) return setProblem('Pick who approves.')
+    if (!owner && !approver) return setProblem('Pick who approves.')
     reverse.mutate()
   }
   return (
@@ -396,7 +424,11 @@ function ReverseDialog({
       open
       onClose={onClose}
       title={`Reverse ${journal.number ?? 'this journal'}?`}
-      description="A reversing journal swaps every line's sides. It posts when it is approved; the original stays as it was."
+      description={
+        owner
+          ? "A reversing journal swaps every line's sides. It posts now, self-approved by the owner; the original stays as it was."
+          : "A reversing journal swaps every line's sides. It posts when it is approved; the original stays as it was."
+      }
       footer={
         <>
           <Button onClick={onClose} disabled={reverse.isPending}>
@@ -426,7 +458,9 @@ function ReverseDialog({
           hint="Recorded with your name."
           className="h-11 lg:h-9"
         />
-        <ApproverField entityId={company.id} value={approver} onChange={setApprover} />
+        {owner ? null : (
+          <ApproverField entityId={company.id} value={approver} onChange={setApprover} />
+        )}
         {problem ? (
           <p role="alert" className="rounded-sm bg-ro-bg px-3 py-2 text-sm text-ro">
             {problem}

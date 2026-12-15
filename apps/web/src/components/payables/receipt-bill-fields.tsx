@@ -197,7 +197,8 @@ export function ReceiptBillFields(props: Props) {
       </dl>
       {props.above ? (
         <p className="rounded-sm bg-am-bg px-3 py-2 text-sm text-am" aria-live="polite">
-          {`${props.above}. Someone else approves it.`}
+          {/* No approval asked: the owner approves their own (decision 0041). */}
+          {approval ? `${props.above}. Someone else approves it.` : `${props.above}.`}
         </p>
       ) : null}
       {approval ? (

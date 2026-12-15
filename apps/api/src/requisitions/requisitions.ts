@@ -18,6 +18,11 @@ import {
   updateRequisitionSchema,
 } from '@vento/shared'
 import { and, eq } from 'drizzle-orm'
+import {
+  ownerSelfApproves,
+  recordSelfApproval,
+  selfApprovedMark,
+} from '../approvals/owner-self-approval.ts'
 import { recordAudit } from '../audit/record.ts'
 import { isUniqueViolation } from '../db/errors.ts'
 import { requisitionLines, requisitions } from '../db/schema/requisitions.ts'
@@ -240,7 +245,8 @@ export async function submitRequisition(
   if (
     current.version === input.version + 1 &&
     current.raisedByMemberId === access.memberId &&
-    current.status === 'submitted'
+    // The owner's goes straight to approved (decision 0041).
+    (current.status === 'submitted' || current.status === 'approved')
   ) {
     return requisitionView(db, access, current.id)
   }
@@ -254,15 +260,25 @@ export async function submitRequisition(
     const number =
       draft.number ??
       requisitionNumber(hotel.prefix, await takeNumber(tx, access, hotel.id, 'requisition'))
+    // Decision 0041: the owner's requisition is approved at once, self-approved.
+    const selfApproved = ownerSelfApproves(access) && can(access, 'requisition.approve')
+    const now = new Date()
     await tx
       .update(requisitions)
       .set({
         number,
-        status: 'submitted',
+        status: selfApproved ? 'approved' : 'submitted',
         declinedByName: null,
         declineComment: null,
+        ...(selfApproved
+          ? {
+              approvedByMemberId: access.memberId,
+              approvedByName: access.userName,
+              approvedAt: now,
+            }
+          : {}),
         version: draft.version + 1,
-        updatedAt: new Date(),
+        updatedAt: now,
       })
       .where(eq(requisitions.id, draft.id))
     await recordAudit(tx, access, {
@@ -273,6 +289,32 @@ export async function submitRequisition(
       businessDate: hotel.businessDate,
       before: { status: 'draft' },
       after: { status: 'submitted', number, department: draft.department, lines: lines.length },
+    })
+    if (!selfApproved) return
+    await recordAudit(tx, access, {
+      action: 'requisition.approved',
+      entityType: 'requisition',
+      entityId: draft.id,
+      propertyId: hotel.id,
+      businessDate: hotel.businessDate,
+      before: { status: 'submitted' },
+      after: {
+        status: 'approved',
+        number,
+        department: draft.department,
+        raisedByName: draft.raisedByName,
+        approverName: access.userName,
+        ...selfApprovedMark,
+      },
+    })
+    await recordSelfApproval(tx, access, {
+      kind: 'requisition',
+      kindLabel: 'Requisition',
+      entityType: 'requisition',
+      entityId: draft.id,
+      reference: number,
+      amount: null,
+      hotel: { id: hotel.id, name: hotel.name, businessDate: hotel.businessDate, live: hotel.live },
     })
   })
   return requisitionView(db, access, input.requisitionId)
