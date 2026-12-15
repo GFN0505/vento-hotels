@@ -272,12 +272,15 @@ export const changePaySchema = z
       .transform((v) => v.trim())
       .optional(),
     components: z.array(componentAmountSchema).max(30),
+    // Needed when the change takes effect before today (a back-dated pay change).
+    reason: z.string().trim().max(200, 'Use 200 characters or fewer').optional(),
   })
   .superRefine(checkPay)
 export type ChangePayInput = z.input<typeof changePaySchema>
 
 export const setYtdSchema = z.object({
   employeeId: idSchema,
+  version: z.number().int().min(1),
   taxYear: z.number().int().min(2020).max(2100),
   gross: ytdAmountSchema,
   paye: ytdAmountSchema,

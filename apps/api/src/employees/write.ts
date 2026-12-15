@@ -2,7 +2,7 @@
 // form's key), edit personal details and hotels, mark as left, archive and link a member, each in
 // one transaction with its audit event and the employee row locked first. Pay, bank and year to date
 // are in pay.ts. Audit events never carry a full account number, tax ID or pension number: only the
-// last 4 digits (maskTail).
+// last 4 digits (maskTail). Those numbers are sealed before they are written (sealed.ts).
 import {
   type CreateEmployeeInput,
   createEmployeeSchema,
@@ -11,7 +11,6 @@ import {
   type LedgerDepartment,
   linkMemberSchema,
   markLeftSchema,
-  maskTail,
   payAmountSchema,
   type UpdateEmployeeInput,
   updateEmployeeSchema,
@@ -27,6 +26,7 @@ import {
   checkPlacement,
   type Db,
   type EmployeeRow,
+  findEmployee,
   lockEmployee,
   requireManage,
   type Tx,
@@ -44,6 +44,7 @@ import {
   PAY_ONLY,
   staffNumberTaken,
 } from './errors.ts'
+import { maskedCipher, maskedPlain, open, seal, sealAccount, sealStatutory } from './sealed.ts'
 import { ensurePayrollSetup } from './setup.ts'
 import { detailOf } from './view.ts'
 
@@ -73,12 +74,8 @@ export type NewEmployee = {
   importJobId: string | null
 }
 
-const masked = (value: string | null) => (value ? maskTail(value) : null)
-
-export const bankOf = (row: { bankName: string | null; accountNumber: string | null }) =>
-  row.bankName && row.accountNumber
-    ? { bankName: row.bankName, last4: row.accountNumber.slice(-4) }
-    : null
+export const bankOf = (row: { bankName: string | null; accountLast4: string | null }) =>
+  row.bankName && row.accountLast4 ? { bankName: row.bankName, last4: row.accountLast4 } : null
 
 // The amounts typed per component: '' is not paid; anything else above ₦0.00 (else the field's
 // error, by its component).
@@ -180,12 +177,10 @@ export async function insertEmployee(tx: Tx, access: Access, e: NewEmployee): Pr
       engagement: e.engagement,
       dailyRate: e.dailyRate,
       stateOfResidence: e.stateOfResidence,
-      taxId: e.taxId,
+      ...sealStatutory(e),
       pfa: e.pfa,
-      pensionNumber: e.pensionNumber,
-      nhfNumber: e.nhfNumber,
       bankName: e.bankName,
-      accountNumber: e.accountNumber,
+      ...sealAccount(e.accountNumber),
       accountName: e.accountName,
       memberId: e.memberId,
       idempotencyKey: e.idempotencyKey,
@@ -227,8 +222,8 @@ export async function insertEmployee(tx: Tx, access: Access, e: NewEmployee): Pr
       startDate: row.startDate,
       engagement: row.engagement,
       bank: bankOf(row),
-      taxId: masked(row.taxId),
-      pensionNumber: masked(row.pensionNumber),
+      taxId: maskedPlain(e.taxId),
+      pensionNumber: maskedPlain(e.pensionNumber),
       components: e.components.length,
       memberName: member,
       importJobId: e.importJobId,
@@ -251,7 +246,7 @@ export async function createEmployee(
     Boolean(input.taxId || input.pensionNumber || input.nhfNumber || input.pfa)
   if (hasPay && !can(access, 'employee.pay_view')) throw noPermission(PAY_ONLY)
   const replay = await byKey(db, access, input.idempotencyKey)
-  if (replay) return detailOf(db, access, replay)
+  if (replay) return replay
   await ensurePayrollSetup(db, access.organizationId)
   const placed = await checkPlacement(db, access, input.entityId, input.propertyIds)
   const dailyRate = parseDailyRate(input.engagement, input.dailyRate)
@@ -289,20 +284,24 @@ export async function createEmployee(
     // The same form sent twice at once: the second answers with the first's employee.
     if (isUniqueViolation(error) && violatedConstraint(error) === 'employees_idempotency_unique') {
       const first = await byKey(db, access, input.idempotencyKey)
-      if (first) return detailOf(db, access, first)
+      if (first) return first
     }
     return translate(error, input.staffNumber, null)
   }
 }
 
-async function byKey(db: Pick<Db, 'select'>, access: Access, key: string) {
+// A form already sent: answered like Open employee, so a key never shows an employee at a hotel the
+// member can't see.
+async function byKey(db: Db, access: Access, key: string): Promise<EmployeeDetail | null> {
   const [row] = await db
-    .select()
+    .select({ id: employees.id })
     .from(employees)
     .where(
       and(eq(employees.organizationId, access.organizationId), eq(employees.idempotencyKey, key)),
     )
-  return row
+  if (!row) return null
+  const found = await findEmployee(db, access, row.id)
+  return detailOf(db, access, found.row)
 }
 
 const PERSONAL = [
@@ -316,6 +315,22 @@ const PERSONAL = [
   'stateOfResidence',
 ] as const
 const STATUTORY = ['taxId', 'pfa', 'pensionNumber', 'nhfNumber'] as const
+type Statutory = (typeof STATUTORY)[number]
+const SEALED = {
+  taxId: 'taxIdCipher',
+  pensionNumber: 'pensionNumberCipher',
+  nhfNumber: 'nhfNumberCipher',
+} as const
+
+// The whole number on file (opened) and how an audit event shows it.
+function statutoryOf(
+  row: EmployeeRow,
+  key: Statutory,
+): { plain: string | null; shown: string | null } {
+  if (key === 'pfa') return { plain: row.pfa, shown: row.pfa }
+  const cipher = row[SEALED[key]]
+  return { plain: open(cipher), shown: maskedCipher(cipher) }
+}
 
 export async function updateEmployee(
   db: Db,
@@ -335,6 +350,10 @@ export async function updateEmployee(
     )
     if (before.status !== 'active') throw notActive(before.fullName)
     const placed = await checkPlacement(tx, access, input.entityId, input.propertyIds)
+    // Only numbers that really changed are sealed again (a fresh cipher each time otherwise).
+    const changedStatutory = statutory.filter(
+      (key) => statutoryOf(before, key).plain !== (input[key] || null),
+    )
     const next = {
       fullName: input.fullName,
       phone: input.phone ?? before.phone,
@@ -344,7 +363,11 @@ export async function updateEmployee(
       jobTitle: input.jobTitle,
       startDate: input.startDate,
       stateOfResidence: input.stateOfResidence || null,
-      ...Object.fromEntries(statutory.map((key) => [key, input[key] || null])),
+      ...Object.fromEntries(
+        changedStatutory.map((key) =>
+          key === 'pfa' ? ['pfa', input.pfa || null] : [SEALED[key], seal(input[key] || null)],
+        ),
+      ),
     }
     const [saved] = await tx
       .update(employees)
@@ -364,10 +387,9 @@ export async function updateEmployee(
       )
     }
     const changedPersonal = PERSONAL.filter((key) => before[key] !== saved[key])
-    const changedStatutory = statutory.filter((key) => before[key] !== saved[key])
     const pick = (r: EmployeeRow) => ({
       ...Object.fromEntries(changedPersonal.map((key) => [key, r[key]])),
-      ...Object.fromEntries(changedStatutory.map((key) => [key, masked(r[key])])),
+      ...Object.fromEntries(changedStatutory.map((key) => [key, statutoryOf(r, key).shown])),
     })
     await recordAudit(tx, access, {
       action: 'employee.changed',

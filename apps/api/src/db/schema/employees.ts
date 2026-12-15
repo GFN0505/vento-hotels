@@ -22,7 +22,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core'
 import { amount, calendarDate, currency, id, timestamps } from '../columns.ts'
-import { organizations } from './auth.ts'
+import { members, organizations } from './auth.ts'
 import { ledgerDepartmentEnum } from './ledger.ts'
 import { importJobs } from './matching.ts'
 import { entities, properties } from './tenancy.ts'
@@ -68,16 +68,20 @@ export const employees = pgTable(
     dailyRate: amount(),
     currency: currency(),
     stateOfResidence: text(),
-    // Statutory numbers and bank details: shown only with employee.pay_view; masked in audit events.
-    taxId: text(),
+    // Statutory numbers and the account number are encrypted at rest like guest ID numbers
+    // (decision 0031, employees/sealed.ts): shown whole only with employee.pay_view, masked in
+    // audit events. The account's last 4 digits stay readable for the list and the masked bank.
+    taxIdCipher: text(),
     pfa: text(),
-    pensionNumber: text(),
-    nhfNumber: text(),
+    pensionNumberCipher: text(),
+    nhfNumberCipher: text(),
     bankName: text(),
-    accountNumber: text(),
+    accountNumberCipher: text(),
+    accountLast4: text(),
     accountName: text(),
-    // The member they sign in as, if any. Member ids carry no keys (decision 0018).
-    memberId: uuid(),
+    // The member they sign in as, if any. A member with a linked employee is unlinked before being
+    // removed from the group (team/members.ts).
+    memberId: uuid().references(() => members.id, { onDelete: 'restrict' }),
     status: employeeStatusEnum().notNull().default('active'),
     leftOn: calendarDate(),
     leftReason: text(),
@@ -105,14 +109,15 @@ export const employees = pgTable(
     }).onDelete('restrict'),
     check('employees_name', sql`char_length(${t.fullName}) between 2 and 120`),
     check(
-      'employees_account_number',
-      sql`${t.accountNumber} is null or ${t.accountNumber} ~ '^[0-9]{10}$'`,
+      'employees_account_last4',
+      sql`${t.accountLast4} is null or ${t.accountLast4} ~ '^[0-9]{4}$'`,
     ),
-    // Bank, account number and account name come together.
+    // Bank, account number (sealed, with its last 4) and account name come together.
     check(
       'employees_bank_complete',
-      sql`(${t.bankName} is null) = (${t.accountNumber} is null)
-        and (${t.accountNumber} is null) = (${t.accountName} is null)`,
+      sql`(${t.bankName} is null) = (${t.accountNumberCipher} is null)
+        and (${t.accountNumberCipher} is null) = (${t.accountLast4} is null)
+        and (${t.accountNumberCipher} is null) = (${t.accountName} is null)`,
     ),
     check(
       'employees_daily_rate',
@@ -242,7 +247,7 @@ export const payrollRules = pgTable(
     values: jsonb().$type<Record<string, unknown>>().notNull(),
     source: text().notNull(),
     addedByName: text().notNull(),
-    verifiedByMemberId: uuid(),
+    verifiedByMemberId: uuid().references(() => members.id, { onDelete: 'restrict' }),
     verifiedByName: text(),
     verifiedAt: timestamptz(),
     verifiedSource: text(),

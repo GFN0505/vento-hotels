@@ -50,6 +50,7 @@ import {
   seesPay,
   worksAt,
 } from './context.ts'
+import { open } from './sealed.ts'
 import { componentsOf, ensurePayrollSetup } from './setup.ts'
 
 const likeOf = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
@@ -283,13 +284,17 @@ async function payOf(db: Reader, row: EmployeeRow): Promise<EmployeePay> {
       setByName: y.setByName,
     })),
     bank:
-      row.bankName && row.accountNumber && row.accountName
-        ? { bankName: row.bankName, accountNumber: row.accountNumber, accountName: row.accountName }
+      row.bankName && row.accountNumberCipher && row.accountName
+        ? {
+            bankName: row.bankName,
+            accountNumber: open(row.accountNumberCipher) ?? '',
+            accountName: row.accountName,
+          }
         : null,
-    taxId: row.taxId,
+    taxId: open(row.taxIdCipher),
     pfa: row.pfa,
-    pensionNumber: row.pensionNumber,
-    nhfNumber: row.nhfNumber,
+    pensionNumber: open(row.pensionNumberCipher),
+    nhfNumber: open(row.nhfNumberCipher),
   }
 }
 
@@ -334,13 +339,11 @@ export async function detailOf(
     member: member ?? null,
     version: row.version,
     bankMasked:
-      row.bankName && row.accountNumber
-        ? { bankName: row.bankName, last4: row.accountNumber.slice(-4) }
-        : null,
+      row.bankName && row.accountLast4 ? { bankName: row.bankName, last4: row.accountLast4 } : null,
     onFile: {
-      taxId: row.taxId !== null,
-      pension: row.pensionNumber !== null,
-      nhf: row.nhfNumber !== null,
+      taxId: row.taxIdCipher !== null,
+      pension: row.pensionNumberCipher !== null,
+      nhf: row.nhfNumberCipher !== null,
     },
     pay,
     can: { manage: can(access, 'employee.manage'), payView: seesPay(access) },

@@ -1,5 +1,5 @@
 {
-  "id": "cd00a783-c4d9-41bd-b840-caaa22866e1e",
+  "id": "760b1f8a-12b1-4a57-825d-e116679f708d",
   "prevId": "f156f000-0fa4-4466-8c3d-6d653a97c7ff",
   "version": "7",
   "dialect": "postgresql",
@@ -9279,8 +9279,8 @@
           "primaryKey": false,
           "notNull": false
         },
-        "tax_id": {
-          "name": "tax_id",
+        "tax_id_cipher": {
+          "name": "tax_id_cipher",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -9291,14 +9291,14 @@
           "primaryKey": false,
           "notNull": false
         },
-        "pension_number": {
-          "name": "pension_number",
+        "pension_number_cipher": {
+          "name": "pension_number_cipher",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "nhf_number": {
-          "name": "nhf_number",
+        "nhf_number_cipher": {
+          "name": "nhf_number_cipher",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -9309,8 +9309,14 @@
           "primaryKey": false,
           "notNull": false
         },
-        "account_number": {
-          "name": "account_number",
+        "account_number_cipher": {
+          "name": "account_number_cipher",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "account_last4": {
+          "name": "account_last4",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -9503,6 +9509,19 @@
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
+        "employees_member_id_members_id_fk": {
+          "name": "employees_member_id_members_id_fk",
+          "tableFrom": "employees",
+          "tableTo": "members",
+          "columnsFrom": [
+            "member_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
         "employees_import_job_id_import_jobs_id_fk": {
           "name": "employees_import_job_id_import_jobs_id_fk",
           "tableFrom": "employees",
@@ -9557,13 +9576,13 @@
           "name": "employees_name",
           "value": "char_length(\"employees\".\"full_name\") between 2 and 120"
         },
-        "employees_account_number": {
-          "name": "employees_account_number",
-          "value": "\"employees\".\"account_number\" is null or \"employees\".\"account_number\" ~ '^[0-9]{10}$'"
+        "employees_account_last4": {
+          "name": "employees_account_last4",
+          "value": "\"employees\".\"account_last4\" is null or \"employees\".\"account_last4\" ~ '^[0-9]{4}$'"
         },
         "employees_bank_complete": {
           "name": "employees_bank_complete",
-          "value": "(\"employees\".\"bank_name\" is null) = (\"employees\".\"account_number\" is null)\n        and (\"employees\".\"account_number\" is null) = (\"employees\".\"account_name\" is null)"
+          "value": "(\"employees\".\"bank_name\" is null) = (\"employees\".\"account_number_cipher\" is null)\n        and (\"employees\".\"account_number_cipher\" is null) = (\"employees\".\"account_last4\" is null)\n        and (\"employees\".\"account_number_cipher\" is null) = (\"employees\".\"account_name\" is null)"
         },
         "employees_daily_rate": {
           "name": "employees_daily_rate",
@@ -9845,6 +9864,19 @@
           "tableTo": "organizations",
           "columnsFrom": [
             "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "payroll_rules_verified_by_member_id_members_id_fk": {
+          "name": "payroll_rules_verified_by_member_id_members_id_fk",
+          "tableFrom": "payroll_rules",
+          "tableTo": "members",
+          "columnsFrom": [
+            "verified_by_member_id"
           ],
           "columnsTo": [
             "id"

@@ -74,3 +74,20 @@ export const ruleVerified = () =>
   make('CONFLICT', 'RULE_VERIFIED', 'This version is already marked as checked.')
 export const badInput = (field: string, message: string) =>
   make('BAD_REQUEST', 'BAD_REQUEST', message, { field })
+export const payBeforeStart = () =>
+  make('BAD_REQUEST', 'PAY_BEFORE_START', "Pay can't change before the start date.", {
+    field: 'effectiveFrom',
+  })
+export const backdatedReason = () =>
+  make('BAD_REQUEST', 'REASON_NEEDED', 'Give a reason for changing pay from a past date.', {
+    field: 'reason',
+  })
+export const componentFixed = (name: string) =>
+  make(
+    'CONFLICT',
+    'COMPONENT_FIXED',
+    `${name} is one of the standard components: its name stays.`,
+    {
+      field: 'name',
+    },
+  )

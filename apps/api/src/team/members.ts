@@ -15,7 +15,9 @@ import {
 import { and, asc, count, eq, ilike, inArray, isNull, or, type SQL, sql } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
+import { isForeignKeyViolation } from '../db/errors.ts'
 import { members, sessions, users } from '../db/schema/auth.ts'
+import { employees } from '../db/schema/employees.ts'
 import { memberPins, memberProperties, properties } from '../db/schema/tenancy.ts'
 import { type Access, requireListableHotel, requirePermission } from '../tenancy/access.ts'
 import {
@@ -292,9 +294,38 @@ export async function removeMember(
     await requireCanManage(tx, access, target.role)
     if (target.role === 'owner') await keepAnOwner(tx, access, target.id)
     const hotelIds = await currentHotelIds(tx, target.id)
+    // An employee record stays: it just no longer signs in as them.
+    const unlinked = await tx
+      .update(employees)
+      .set({ memberId: null, version: sql`${employees.version} + 1`, updatedAt: new Date() })
+      .where(
+        and(eq(employees.organizationId, access.organizationId), eq(employees.memberId, target.id)),
+      )
+      .returning({ id: employees.id })
+    for (const e of unlinked) {
+      await recordAudit(tx, access, {
+        action: 'employee.member_linked',
+        entityType: 'employee',
+        entityId: e.id,
+        reason: 'Removed from the group',
+        before: { memberId: target.id, memberName: target.name },
+        after: { memberId: null, memberName: null },
+      })
+    }
     // Their hotel list goes with them (cascade). Their account stays: they may belong to other
     // groups, and their name stays on everything they did here.
-    await tx.delete(members).where(eq(members.id, target.id))
+    try {
+      await tx.delete(members).where(eq(members.id, target.id))
+    } catch (error) {
+      // Records that keep who did them (a verified pay rule, an approval) hold the member.
+      if (isForeignKeyViolation(error)) {
+        throw new ORPCError('CONFLICT', {
+          message: `${target.name} is named on records here, so they can't be removed. Change their role or hotels instead.`,
+          data: { code: 'HAS_HISTORY' },
+        })
+      }
+      throw error
+    }
     // Signed-in sessions pointing at this group stop working at once.
     await tx
       .update(sessions)

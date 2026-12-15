@@ -30,6 +30,7 @@ import { payComponents, payrollRules } from '../db/schema/employees.ts'
 import { type Access, can } from '../tenancy/access.ts'
 import { type Db, type Reader, requireSetup, type Tx } from './context.ts'
 import {
+  componentFixed,
   componentNameTaken,
   componentNotFound,
   employeeChanged,
@@ -315,6 +316,9 @@ export async function addPayComponent(
   }
 }
 
+const isStandard = (name: string): boolean =>
+  DEFAULT_PAY_COMPONENTS.some((c) => c.name.toLowerCase() === name.toLowerCase())
+
 export async function updatePayComponent(
   db: Db,
   access: Access,
@@ -336,6 +340,10 @@ export async function updatePayComponent(
         .for('update')
       if (!row) throw componentNotFound()
       if (row.version !== input.version) throw employeeChanged()
+      // The employees import fills Basic, Housing and Transport by name: those names stay.
+      if (isStandard(row.name) && row.name.toLowerCase() !== input.name.trim().toLowerCase()) {
+        throw componentFixed(row.name)
+      }
       const [saved] = await tx
         .update(payComponents)
         .set({

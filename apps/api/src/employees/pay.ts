@@ -7,8 +7,11 @@
 import {
   type ChangeBankInput,
   type ChangePayInput,
+  calendarDateIn,
   changeBankSchema,
   changePaySchema,
+  DEFAULT_TIME_ZONE,
+  EMPLOYEE_REASON_MIN,
   type EmployeeDetail,
   type SetYtdInput,
   setYtdSchema,
@@ -19,7 +22,15 @@ import { employeePay, employees, employeeYtd, payComponents } from '../db/schema
 import { entities } from '../db/schema/tenancy.ts'
 import type { Access } from '../tenancy/access.ts'
 import { type Db, type EmployeeRow, lockEmployee, requirePay, type Tx } from './context.ts'
-import { bankUnchanged, employeeNotFound, notActive } from './errors.ts'
+import {
+  backdatedReason,
+  bankUnchanged,
+  employeeChanged,
+  employeeNotFound,
+  notActive,
+  payBeforeStart,
+} from './errors.ts'
+import { open, sealAccount } from './sealed.ts'
 import { detailOf, payInForce } from './view.ts'
 import { bankOf, parseAmounts, parseDailyRate, requireComponents } from './write.ts'
 
@@ -32,7 +43,7 @@ export async function writeBankChange(
 ): Promise<EmployeeRow> {
   if (
     before.bankName?.toLowerCase() === input.bankName.toLowerCase() &&
-    before.accountNumber === input.accountNumber &&
+    open(before.accountNumberCipher) === input.accountNumber &&
     before.accountName === input.accountName
   ) {
     throw bankUnchanged()
@@ -41,7 +52,7 @@ export async function writeBankChange(
     .update(employees)
     .set({
       bankName: input.bankName,
-      accountNumber: input.accountNumber,
+      ...sealAccount(input.accountNumber),
       accountName: input.accountName,
       version: before.version + 1,
       updatedAt: options.at ?? new Date(),
@@ -98,12 +109,18 @@ export async function changePay(
 ): Promise<EmployeeDetail> {
   requirePay(access)
   const input = changePaySchema.parse(raw)
+  // Pay already paid out is changed only on purpose: a date before today needs a reason, kept on
+  // the audit event. Lagos calendar date: pay is by the calendar month, not a hotel's business date.
+  const reason = input.reason?.trim() ?? ''
+  const backdated = input.effectiveFrom < calendarDateIn(DEFAULT_TIME_ZONE)
+  if (backdated && reason.length < EMPLOYEE_REASON_MIN) throw backdatedReason()
   const dailyRate = parseDailyRate(input.engagement, input.dailyRate)
   // A casual is paid by the day: every component stops from the date.
   const wanted = input.engagement === 'salaried' ? parseAmounts(input.components) : []
   const row = await db.transaction(async (tx) => {
     const { row: before } = await lockEmployee(tx, access, input.employeeId, input.version)
     if (before.status !== 'active') throw notActive(before.fullName)
+    if (input.effectiveFrom < before.startDate) throw payBeforeStart()
     await requireComponents(
       tx,
       access.organizationId,
@@ -147,12 +164,14 @@ export async function changePay(
       action: 'employee.pay_changed',
       entityType: 'employee',
       entityId: before.id,
+      ...(reason ? { reason } : {}),
       before: { engagement: before.engagement },
       after: {
         engagement: saved.engagement,
         effectiveFrom: input.effectiveFrom,
         componentsChanged: names.map((n) => n.name).sort(),
         dailyRateChanged: before.dailyRate !== saved.dailyRate,
+        backdated,
       },
     })
     return saved
@@ -164,9 +183,17 @@ export async function setYtd(db: Db, access: Access, raw: SetYtdInput): Promise<
   requirePay(access)
   const input = setYtdSchema.parse(raw)
   const row = await db.transaction(async (tx) => {
-    const { row: before } = await lockEmployee(tx, access, input.employeeId)
+    const { row: before } = await lockEmployee(tx, access, input.employeeId, input.version)
+    if (before.status !== 'active') throw notActive(before.fullName)
     await writeYtd(tx, access, before, { ...input, importJobId: null })
-    return before
+    // The figures sit beside the employee: their version moves so a second screen's save is refused.
+    const [saved] = await tx
+      .update(employees)
+      .set({ version: before.version + 1, updatedAt: new Date() })
+      .where(eq(employees.id, before.id))
+      .returning()
+    if (!saved) throw employeeChanged()
+    return saved
   })
   return detailOf(db, access, row)
 }

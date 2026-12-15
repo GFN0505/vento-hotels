@@ -150,8 +150,13 @@ describe.skipIf(!url)('employees', { timeout: 240_000 }, () => {
         expect(seen.data.pay).toBeNull()
         expect(seen.data.bankMasked).toEqual({ bankName: 'GTBank', last4: '4471' })
         expect(seen.data.onFile).toEqual({ taxId: true, pension: true, nhf: false })
-        expect(JSON.stringify(seen.data)).not.toContain('0123454471')
-        expect(JSON.stringify(seen.data)).not.toContain('PEN100012345678')
+        const listed = await t.rpc<EmployeeList>(k.gm.cookie, 'employees/list', {})
+        expect(listed.data.items.some((r) => r.id === made.data.id)).toBe(true)
+        for (const shown of [JSON.stringify(seen.data), JSON.stringify(listed.data)]) {
+          expect(shown).not.toContain('0123454471')
+          expect(shown).not.toContain('21847390')
+          expect(shown).not.toContain('PEN100012345678')
+        }
         // Managing without pay rights: no pay or bank in a new employee, no bank change.
         expect((await add(k.gm)).status).toBe(403)
         const ok = await add(k.gm, {
@@ -242,7 +247,7 @@ describe.skipIf(!url)('employees', { timeout: 240_000 }, () => {
 
     it('changes pay from a date with new rows, history kept', async () => {
       const made = await add(hr)
-      const changed = await t.rpc<Emp>(hr.cookie, 'employees/changePay', {
+      const pay = {
         employeeId: made.data.id,
         version: made.data.version,
         effectiveFrom: '2026-12-01',
@@ -252,6 +257,20 @@ describe.skipIf(!url)('employees', { timeout: 240_000 }, () => {
           { componentId: comp('Housing'), amount: '40,000.00' },
           { componentId: comp('Transport'), amount: '20000' },
         ],
+      }
+      // Before the start date: refused. A past date: only with a reason.
+      const early = await t.rpc<Coded>(hr.cookie, 'employees/changePay', {
+        ...pay,
+        effectiveFrom: '2025-10-09',
+        reason: 'Back pay',
+      })
+      expect(early.data.data?.code).toBe('PAY_BEFORE_START')
+      const reasonless = await t.rpc<Coded>(hr.cookie, 'employees/changePay', pay)
+      expect(reasonless.status).toBe(400)
+      expect(reasonless.data.data?.code).toBe('REASON_NEEDED')
+      const changed = await t.rpc<Emp>(hr.cookie, 'employees/changePay', {
+        ...pay,
+        reason: 'Promotion agreed in November',
       })
       expect(changed.status).toBe(200)
       const rows = await t.db
@@ -268,12 +287,24 @@ describe.skipIf(!url)('employees', { timeout: 240_000 }, () => {
         '2026-12-01 20000.00',
       ])
       const [event] = await auditFor(t, k.orgId, 'employee.pay_changed', made.data.id)
-      expect(event?.after).toMatchObject({ componentsChanged: ['Basic', 'Transport'] })
+      expect(event?.after).toMatchObject({
+        componentsChanged: ['Basic', 'Transport'],
+        backdated: true,
+      })
+      expect(event?.reason).toBe('Promotion agreed in November')
+      // From a date to come: no reason needed.
+      const ahead = await t.rpc<Emp>(hr.cookie, 'employees/changePay', {
+        ...pay,
+        version: changed.data.version,
+        effectiveFrom: '2099-01-01',
+        components: [{ componentId: comp('Basic'), amount: '120,000' }],
+      })
+      expect(ahead.status).toBe(200)
       expect(JSON.stringify(event?.after)).not.toContain('105000')
       const zero = await t.rpc<Emp>(hr.cookie, 'employees/changePay', {
         employeeId: made.data.id,
-        version: changed.data.version,
-        effectiveFrom: '2026-12-01',
+        version: ahead.data.version,
+        effectiveFrom: '2099-01-01',
         engagement: 'salaried',
         components: [{ componentId: comp('Basic'), amount: '0.00' }],
       })
@@ -331,6 +362,16 @@ describe.skipIf(!url)('employees', { timeout: 240_000 }, () => {
       })
       expect(after.status).toBe(409)
       expect(await auditFor(t, k.orgId, 'employee.bank_changed', made.data.id)).toHaveLength(1)
+      const ytd = await t.rpc(hr.cookie, 'employees/setYtd', {
+        employeeId: made.data.id,
+        version: left.data.version,
+        taxYear: 2026,
+        gross: '1',
+        paye: '0',
+        pension: '0',
+        months: 1,
+      })
+      expect(ytd.status).toBe(409)
     })
 
     it('marks as left, then archives; refuses a date before the start', async () => {
@@ -394,6 +435,41 @@ describe.skipIf(!url)('employees', { timeout: 240_000 }, () => {
       expect(outsider.data.message).toBe("We couldn't find that member in your group.")
     })
 
+    it('runs two edits at once one after the other', async () => {
+      const made = await add(hr)
+      const edit = (jobTitle: string) =>
+        t.rpc<Emp>(hr.cookie, 'employees/update', {
+          employeeId: made.data.id,
+          version: made.data.version,
+          fullName: 'Grace Obi',
+          phone: '0803 555 0142',
+          entityId: k.hospitality.id,
+          propertyIds: [k.vi.id],
+          department: 'rooms',
+          jobTitle,
+          startDate: '2025-10-10',
+        })
+      const results = await Promise.all([edit('Supervisor'), edit('Head housekeeper')])
+      expect(results.map((r) => r.status).sort()).toEqual([200, 409])
+      expect(await auditFor(t, k.orgId, 'employee.changed', made.data.id)).toHaveLength(1)
+    })
+
+    it('unlinks the employee when their member is removed from the group', async () => {
+      const made = await add(hr)
+      const leaving = await person(t, k.orgId, 'Tobi Ade', 'front_desk')
+      const linked = await t.rpc<Emp>(hr.cookie, 'employees/linkMember', {
+        employeeId: made.data.id,
+        version: made.data.version,
+        memberId: leaving.memberId,
+      })
+      expect(linked.status).toBe(200)
+      const removed = await t.rpc(k.owner.cookie, 'members/remove', { memberId: leaving.memberId })
+      expect(removed.status).toBe(200)
+      const after = await get(hr, made.data.id)
+      expect(after.data.member).toBeNull()
+      expect(after.data.version).toBe(linked.data.version + 1)
+    })
+
     it('runs two bank changes at once one after the other', async () => {
       const made = await add(hr)
       const change = (accountNumber: string) =>
@@ -418,6 +494,16 @@ describe.skipIf(!url)('employees', { timeout: 240_000 }, () => {
       const bands = view.data.kinds.find((x) => x.kind === 'paye_bands')
       expect(bands?.versions[0]).toMatchObject({ effectiveFrom: '2026-01-01', verified: null })
       expect(view.data.components.map((c) => c.name)).toEqual(['Basic', 'Housing', 'Transport'])
+      // The import fills Basic, Housing and Transport by name: those names stay.
+      const basic = view.data.components.find((c) => c.name === 'Basic')
+      const renamed = await t.rpc<Coded>(k.finance.cookie, 'payroll/updateComponent', {
+        componentId: basic?.id,
+        version: basic?.version,
+        name: 'Base pay',
+        taxable: true,
+        pensionable: true,
+      })
+      expect(renamed.data.data?.code).toBe('COMPONENT_FIXED')
       // HR keeps employees, not the rules.
       expect((await t.rpc(hr.cookie, 'payroll/rules')).status).toBe(403)
       const added = await t.rpc<PayrollRule>(k.finance.cookie, 'payroll/addRule', {
@@ -553,6 +639,50 @@ describe.skipIf(!url)('employees', { timeout: 240_000 }, () => {
       expect(kept?.id).toBe(row?.id)
     })
 
+    it("names a taken staff number's employee only at the importer's hotels", async () => {
+      const ikejaOnly = await add(hr, { propertyIds: [k.ikeja.id], fullName: 'Ngozi Udeh' })
+      const viOnly = await add(hr, { fullName: 'Kemi Bassey' })
+      const job = await t.rpc<DataImportJob & Coded>(viHr.cookie, 'dataImport/create', {
+        propertyId: k.vi.id,
+        kind: 'employees',
+        fileName: 'employees.csv',
+        content: csv([
+          `${ikejaOnly.data.staffNumber},Someone,0803 555 0121,,,Rooms,Porter,10/10/2025,Salaried,,,,,"90,000",,,,,`,
+          `${viOnly.data.staffNumber},Someone,0803 555 0122,,,Rooms,Porter,10/10/2025,Salaried,,,,,"90,000",,,,,`,
+        ]),
+      })
+      expect(job.status).toBe(200)
+      const messages = JSON.stringify(job.data)
+      expect(messages).not.toContain('Ngozi Udeh')
+      expect(messages).toContain(`Staff number ${ikejaOnly.data.staffNumber} is taken.`)
+      expect(messages).toContain(`Already in Vento: ${viOnly.data.staffNumber} Kemi Bassey`)
+    })
+
+    it('makes a row whose hotel the importer lost since the preview a conflict', async () => {
+      const importer = await person(t, k.orgId, 'Ada Nnaji', 'hr')
+      await t.rpc(k.owner.cookie, 'members/setPropertyAccess', {
+        memberId: importer.memberId,
+        allProperties: true,
+      })
+      const job = await t.rpc<DataImportJob & Coded>(importer.cookie, 'dataImport/create', {
+        propertyId: k.vi.id,
+        kind: 'employees',
+        fileName: 'employees.csv',
+        content: csv([
+          'IMP-0201,Femi Ola,0803 555 0131,,Kora Ikeja GRA,Rooms,Porter,10/10/2025,Salaried,,,,,"90,000",,,,,',
+        ]),
+      })
+      expect(job.data.counts.problems).toBe(0)
+      await limitTo(t, k.owner, importer, [k.vi.id])
+      const applied = await t.rpc<DataImportJob>(importer.cookie, 'dataImport/apply', {
+        idempotencyKey: newId(),
+        jobId: job.data.id,
+        skipProblems: true,
+      })
+      expect(applied.data.counts).toMatchObject({ applied: 0, conflicts: 1 })
+      expect(applied.data.conflicts[0]?.message).toBe('Pick hotels of Kora Hospitality Ltd.')
+    })
+
     it('refuses the import to someone without pay rights', async () => {
       const job = await t.rpc(k.gm.cookie, 'dataImport/create', {
         propertyId: k.vi.id,
@@ -577,6 +707,29 @@ describe.skipIf(!url)('employees', { timeout: 240_000 }, () => {
       expect((await get(k.other, ikejaOnly.data.id)).status).toBe(404)
       const base = { employeeId: ikejaOnly.data.id, version: ikejaOnly.data.version }
       for (const [proc, input] of [
+        [
+          'employees/update',
+          {
+            ...base,
+            fullName: 'Not Ours',
+            phone: '0803 555 0142',
+            entityId: k.hospitality.id,
+            propertyIds: [k.ikeja.id],
+            department: 'rooms',
+            jobTitle: 'Porter',
+            startDate: '2025-10-10',
+          },
+        ],
+        [
+          'employees/changePay',
+          {
+            ...base,
+            effectiveFrom: '2099-01-01',
+            engagement: 'salaried',
+            components: [{ componentId: comp('Basic'), amount: '1,000' }],
+          },
+        ],
+        ['employees/archive', { ...base, reason: 'Not ours' }],
         ['employees/markLeft', { ...base, leftOn: '2026-11-30', reason: 'Not ours' }],
         [
           'employees/changeBank',

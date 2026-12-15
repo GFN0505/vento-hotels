@@ -58,12 +58,13 @@ CREATE TABLE "employees" (
 	"daily_rate" numeric(14, 2),
 	"currency" char(3) DEFAULT 'NGN' NOT NULL,
 	"state_of_residence" text,
-	"tax_id" text,
+	"tax_id_cipher" text,
 	"pfa" text,
-	"pension_number" text,
-	"nhf_number" text,
+	"pension_number_cipher" text,
+	"nhf_number_cipher" text,
 	"bank_name" text,
-	"account_number" text,
+	"account_number_cipher" text,
+	"account_last4" text,
 	"account_name" text,
 	"member_id" uuid,
 	"status" "employee_status" DEFAULT 'active' NOT NULL,
@@ -79,9 +80,10 @@ CREATE TABLE "employees" (
 	CONSTRAINT "employees_organization_id_id_unique" UNIQUE("organization_id","id"),
 	CONSTRAINT "employees_idempotency_unique" UNIQUE("organization_id","idempotency_key"),
 	CONSTRAINT "employees_name" CHECK (char_length("employees"."full_name") between 2 and 120),
-	CONSTRAINT "employees_account_number" CHECK ("employees"."account_number" is null or "employees"."account_number" ~ '^[0-9]{10}$'),
-	CONSTRAINT "employees_bank_complete" CHECK (("employees"."bank_name" is null) = ("employees"."account_number" is null)
-        and ("employees"."account_number" is null) = ("employees"."account_name" is null)),
+	CONSTRAINT "employees_account_last4" CHECK ("employees"."account_last4" is null or "employees"."account_last4" ~ '^[0-9]{4}$'),
+	CONSTRAINT "employees_bank_complete" CHECK (("employees"."bank_name" is null) = ("employees"."account_number_cipher" is null)
+        and ("employees"."account_number_cipher" is null) = ("employees"."account_last4" is null)
+        and ("employees"."account_number_cipher" is null) = ("employees"."account_name" is null)),
 	CONSTRAINT "employees_daily_rate" CHECK (("employees"."engagement" = 'casual') = ("employees"."daily_rate" is not null)
         and ("employees"."daily_rate" is null or "employees"."daily_rate" > 0)),
 	CONSTRAINT "employees_left" CHECK (("employees"."status" = 'left') = ("employees"."left_on" is not null and "employees"."left_reason" is not null)
@@ -133,10 +135,12 @@ ALTER TABLE "employee_ytd" ADD CONSTRAINT "employee_ytd_organization_id_organiza
 ALTER TABLE "employee_ytd" ADD CONSTRAINT "employee_ytd_import_job_id_import_jobs_id_fk" FOREIGN KEY ("import_job_id") REFERENCES "public"."import_jobs"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "employee_ytd" ADD CONSTRAINT "employee_ytd_employee_fk" FOREIGN KEY ("organization_id","employee_id") REFERENCES "public"."employees"("organization_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "employees" ADD CONSTRAINT "employees_organization_id_organizations_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organizations"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "employees" ADD CONSTRAINT "employees_member_id_members_id_fk" FOREIGN KEY ("member_id") REFERENCES "public"."members"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "employees" ADD CONSTRAINT "employees_import_job_id_import_jobs_id_fk" FOREIGN KEY ("import_job_id") REFERENCES "public"."import_jobs"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "employees" ADD CONSTRAINT "employees_entity_fk" FOREIGN KEY ("organization_id","entity_id") REFERENCES "public"."entities"("organization_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "pay_components" ADD CONSTRAINT "pay_components_organization_id_organizations_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organizations"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "payroll_rules" ADD CONSTRAINT "payroll_rules_organization_id_organizations_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organizations"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "payroll_rules" ADD CONSTRAINT "payroll_rules_verified_by_member_id_members_id_fk" FOREIGN KEY ("verified_by_member_id") REFERENCES "public"."members"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "employee_hotels_organization_id_property_id_index" ON "employee_hotels" USING btree ("organization_id","property_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "employee_hotels_unique" ON "employee_hotels" USING btree ("employee_id","property_id");--> statement-breakpoint
 CREATE INDEX "employee_pay_organization_id_employee_id_component_id_effective_from_index" ON "employee_pay" USING btree ("organization_id","employee_id","component_id","effective_from");--> statement-breakpoint

@@ -2,8 +2,10 @@
 // with their pay (Basic, Housing, Transport a month, or a daily rate for casuals), bank, pension and
 // tax details, and this year's pay and tax so far. The company is the import hotel's unless the row
 // names another of the group; its hotels must be that company's and within the importer's access
-// (empty is the import's hotel). A staff number already in the group is "already in Vento". Written
-// through the same insert as Add employee (employees/write.ts): the first load is no bank change.
+// (empty is the import's hotel), checked again when the row is written. A staff number already in
+// the group is "already in Vento", naming the employee only when they work at one of the importer's
+// hotels. Written through the same insert as Add employee (employees/write.ts): the first load is no
+// bank change, and its numbers are sealed there.
 // Undo (undo-records.ts) removes an employee nobody has changed since, with their pay and year to
 // date; one changed or linked since is kept.
 import {
@@ -21,7 +23,7 @@ import {
   updateEmployeeSchema,
   ytdAmountSchema,
 } from '@vento/shared'
-import { and, eq, gt, isNull, sql } from 'drizzle-orm'
+import { and, eq, gt, isNull, type SQL, sql } from 'drizzle-orm'
 import { recordAudit } from '../../../audit/record.ts'
 import {
   employeeHotels,
@@ -31,6 +33,7 @@ import {
   payComponents,
 } from '../../../db/schema/employees.ts'
 import { entities, properties } from '../../../db/schema/tenancy.ts'
+import { checkPlacement } from '../../../employees/context.ts'
 import { writeYtd } from '../../../employees/pay.ts'
 import { insertEmployee } from '../../../employees/write.ts'
 import type { Access } from '../../../tenancy/access.ts'
@@ -65,6 +68,26 @@ export type EmployeeImportRow = {
 }
 
 const h = (key: string) => headerOf('employees', key)
+
+// Whether an employee works at one of the member's hotels: only then does a taken staff number say
+// whose it is. Written with table names: Drizzle leaves columns in a single-table select unqualified,
+// which inside the subquery would read employee_hotels.id.
+function seenBy(access: Access): SQL<boolean> {
+  if (access.allProperties) return sql<boolean>`true`
+  if (access.propertyIds.length === 0) return sql<boolean>`false`
+  const ids = sql.join(
+    access.propertyIds.map((id) => sql`${id}::uuid`),
+    sql`, `,
+  )
+  return sql<boolean>`exists (select 1 from employee_hotels eh
+    where eh.employee_id = employees.id and eh.property_id in (${ids}))`
+}
+
+function takenMessage(staffNumber: string, existing: { fullName: string; seen: boolean }): string {
+  return existing.seen
+    ? `Already in Vento: ${staffNumber} ${existing.fullName}`
+    : `Staff number ${staffNumber} is taken.`
+}
 const naira = (amount: string) => formatMoney({ amount, currency: 'NGN' })
 const squash = (text: string) => text.toLowerCase().replace(/[^a-z]/g, '')
 const field = updateEmployeeSchema.shape
@@ -118,7 +141,11 @@ async function lookups(db: Pick<Tx, 'select'>, access: Access) {
         and(eq(properties.organizationId, access.organizationId), isNull(properties.archivedAt)),
       ),
     db
-      .select({ staffNumber: employees.staffNumber, fullName: employees.fullName })
+      .select({
+        staffNumber: employees.staffNumber,
+        fullName: employees.fullName,
+        seen: seenBy(access),
+      })
       .from(employees)
       .where(eq(employees.organizationId, access.organizationId)),
     db
@@ -130,7 +157,7 @@ async function lookups(db: Pick<Tx, 'select'>, access: Access) {
     company: new Map(companies.map((c) => [c.name.toLowerCase(), c])),
     companyById: new Map(companies.map((c) => [c.id, c])),
     hotel: new Map(hotels.map((p) => [p.name.toLowerCase(), p])),
-    taken: new Map(numbers.map((n) => [n.staffNumber.toUpperCase(), n.fullName])),
+    taken: new Map(numbers.map((n) => [n.staffNumber.toUpperCase(), n])),
     component: new Map(components.map((c) => [c.name.toLowerCase(), c])),
   }
 }
@@ -309,18 +336,13 @@ export const employeesKind: Kind<EmployeeImportRow> = {
         ytd,
       }
       const existing = look.taken.get(staff.data)
-      return checked(
-        row,
-        [],
-        normalized,
-        existing !== undefined ? `Already in Vento: ${staff.data} ${existing}` : undefined,
-      )
+      return checked(row, [], normalized, existing ? takenMessage(staff.data, existing) : undefined)
     })
   },
 
   async apply({ tx, access, jobId }, row) {
     const [found] = await tx
-      .select({ fullName: employees.fullName })
+      .select({ fullName: employees.fullName, seen: seenBy(access) })
       .from(employees)
       .where(
         and(
@@ -329,9 +351,14 @@ export const employeesKind: Kind<EmployeeImportRow> = {
         ),
       )
     // Added since the preview (or the same file applied again): skipped, never the batch failed.
-    if (found) return { duplicate: `Already in Vento: ${row.staffNumber} ${found.fullName}` }
+    if (found) return { duplicate: takenMessage(row.staffNumber, found) }
+    // The company or a hotel may have been archived, or the importer's hotels narrowed, since the
+    // preview: its error becomes the row's conflict (apply.ts), the rest of the batch goes on.
+    const placed = await checkPlacement(tx, access, row.entityId, row.hotelIds)
     const made = await insertEmployee(tx, access, {
       ...row,
+      entityId: placed.entity.id,
+      hotelIds: placed.hotelIds,
       memberId: null,
       components: row.components.map(({ componentId, amount }) => ({ componentId, amount })),
       idempotencyKey: null,
