@@ -15,9 +15,9 @@ describe('payroll words', () => {
   it('names the held pay, or nothing when everyone has a bank', () => {
     expect(heldWords({ count: 0, amount: '0.00' })).toBeNull()
     expect(heldWords({ count: 1, amount: '133333.33' })).toBe(
-      '1 person has no bank details: ₦133,333.33 held, not on the bank schedule.',
+      "1 person isn't on the bank schedule (missing bank details or nothing to pay): ₦133,333.33 held.",
     )
-    expect(heldWords({ count: 2, amount: '200000.00' })).toMatch(/^2 people have no bank details/)
+    expect(heldWords({ count: 2, amount: '200000.00' })).toMatch(/^2 people aren't on the bank/)
   })
 
   it('lists only the changes there are, under the previous month', () => {

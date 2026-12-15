@@ -91,7 +91,12 @@ export async function sendPayslip(
       return 'failed'
     }
     logger.warn(
-      { organizationId: row.organizationId, emailId: row.id, err: error },
+      {
+        organizationId: row.organizationId,
+        emailId: row.id,
+        // The message only: a provider error object can carry the recipient.
+        reason: error instanceof Error ? error.message : 'Unknown error',
+      },
       'Payslip not sent yet',
     )
     if (options.final) {

@@ -18,7 +18,7 @@
 
 2. **She prepares November in one click.**
    - *Does:* **Prepare November**.
-   - *Sees:* the draft: totals (gross, additions, PAYE, pension, NHF, other deductions, net, employer pension, NSITF and ITF) beside last month's; **Checks** ("2 people have no bank details: ₦… held, not on the bank schedule."; any pay rule To verify, linked to Settings › Payroll; "Casual staff aren't on this run."); **What changed since October** (Joined, Left, Pay changed with old and new gross, Bank changed, Missing bank details); one line per employee with gross, PAYE, pension, NHF and net, "20 of 30 days" for a joiner.
+   - *Sees:* the draft: totals (gross, additions, PAYE, pension, NHF, other deductions, net, employer pension, NSITF and ITF) beside last month's; **Checks** ("2 people aren't on the bank schedule (missing bank details or nothing to pay): ₦… held."; any pay rule To verify, linked to Settings › Payroll; "Casual staff aren't on this run."); **What changed since October** (Joined, Left, Pay changed with old and new gross, Bank changed, Missing bank details); one line per employee with gross, PAYE, pension, NHF and net, "20 of 30 days" for a joiner.
    - *Record:* a `payroll_runs` row (draft) and one `payroll_run_lines` row per person, each deduction naming its rule version, state and rate; audit `payroll_run.prepared` with totals only. Two clicks at once give one run.
    - *If wrong:* "November is already prepared." (opens it), "Kora Hospitality Ltd has no salaried employees for November.", "November is locked in the ledger.", "Net pay for Peter Eko would be below zero."
 
@@ -32,7 +32,7 @@
    - *Does:* the bell or **Approvals**, the row "November 2026 payroll ₦… net · 22 staff · Kora Hospitality Ltd", **Approve with PIN** (or **Decline** with a comment to send it back).
    - *Sees:* the run **Approved**, "Approved by Kunle Ade".
    - *Record:* in one transaction, the run locked, one journal dated 30 Nov (Dr salaries and wages by hotel and department, employer pension, NSITF and ITF; Cr PAYE, pension, NHF, NSITF, ITF, other deductions and net pay payable) and one remittance row each on Finance › Tax (PAYE Lagos, pension per PFA, NHF, NSITF, ITF); audit `payroll_run.approved` with totals.
-   - *If wrong:* "Check the pay rules first: PAYE bands for Lagos are To verify." (approval waits); "Someone else approves a run you prepared."; two approvals at once approve once.
+   - *If wrong:* "Check the pay rules first: PAYE bands for Lagos are To verify." (approval waits); "Approve October first." while an earlier month is open; "Recalculate first: an earlier run or year to date changed." or "…the pay rules changed." (send it back to be recalculated); "Someone else approves a run you prepared."; two approvals at once approve once.
 
 5. **He pays it at the bank.**
    - *Does:* **Download bank schedule** (Excel: employee, bank, account number, account name, net, "Salary Nov 2026"; people without bank details listed under it) and **Remittance schedules** (PAYE per state, pension per PFA with RSA PINs, NHF, NSITF, ITF). He uploads the schedule at Zenith; Vento never moves money. Then **Mark as paid**: the date and Zenith ••••4471.

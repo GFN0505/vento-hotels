@@ -85,3 +85,14 @@ export const paidInFuture = () =>
   make('BAD_REQUEST', 'PAID_BEFORE_APPROVAL', "The paid date can't be in the future.", {
     field: 'paidOn',
   })
+// Cumulative PAYE reads the company's earlier runs this tax year, so months are approved in order.
+export const earlierMonthOpen = (m: string) =>
+  make('CONFLICT', 'EARLIER_MONTH_OPEN', `Approve ${month(m)} first.`)
+export const laterMonthApproved = (m: string) =>
+  make(
+    'CONFLICT',
+    'LATER_MONTH_APPROVED',
+    `${month(m)} is already approved. Put corrections in the next run.`,
+  )
+export const recalculateFirst = (why: string) =>
+  make('CONFLICT', 'RECALCULATE_FIRST', `Recalculate first: ${why}`)

@@ -36,7 +36,11 @@ export async function inMonth(tx: Pick<Tx, 'select'>, run: RunRow): Promise<Empl
 
 // What this tax year already holds for the employee: year to date brought in (taken as taxable:
 // it has no split), plus their lines on the company's earlier approved runs.
-async function earlierOf(tx: Tx, run: RunRow, employeeId: string): Promise<Earlier> {
+export async function earlierOf(
+  tx: Pick<Tx, 'execute' | 'select'>,
+  run: RunRow,
+  employeeId: string,
+): Promise<Earlier> {
   const year = Number(run.month.slice(0, 4))
   const rows = await tx.execute<{
     gross: string

@@ -17,14 +17,22 @@ import {
 } from '@vento/shared'
 import { eq } from 'drizzle-orm'
 import type { z } from 'zod'
-import { approversFor } from '../approvals/eligibility.ts'
+import { approversFor, candidate } from '../approvals/eligibility.ts'
 import { coversCompany } from '../approvals/kinds/manual-journal.ts'
 import { recordAudit, recordSystemAudit } from '../audit/record.ts'
 import { payrollRuns } from '../db/schema/payroll.ts'
 import type { Company } from '../ledger/context.ts'
 import { type Access, can } from '../tenancy/access.ts'
-import { type Db, lockRun, type RunRow, requirePrepare, type Tx } from './context.ts'
+import {
+  type Db,
+  lockRun,
+  type RunRow,
+  requireApprove,
+  requirePrepare,
+  type Tx,
+} from './context.ts'
 import { noApprover, rulesToVerify, runChanged, runLocked, selfApproval } from './errors.ts'
+import { requireFresh, requireInOrder } from './fresh.ts'
 import { postRunJournal } from './ledger.ts'
 import { totalsOf } from './prepare.ts'
 import { writeRemittanceRows } from './remittances.ts'
@@ -64,6 +72,8 @@ async function approveNow(
   company: Company,
   how: { approvalId: string | null; selfApproved: boolean },
 ): Promise<void> {
+  await requireInOrder(tx, run)
+  await requireFresh(tx, run)
   await requireRulesChecked(tx, run)
   const now = new Date()
   const journal = await postRunJournal(tx, access, company, run, newId())
@@ -129,6 +139,8 @@ export async function submitRun(
     }
     if (run.version !== input.version) throw runChanged()
     if (run.status !== 'draft') throw runLocked(run.status)
+    await requireInOrder(tx, run)
+    await requireFresh(tx, run)
     const now = new Date()
     await tx
       .update(payrollRuns)
@@ -180,8 +192,11 @@ async function pickApprover(
     'credit',
   )
   const hotelIds = company.hotels.map((h) => h.id)
+  const where = { organizationId: access.organizationId, propertyId: first.id }
   for (const c of found.approvers) {
     if (c.memberId === run.preparedByMemberId || c.memberId === run.changedByMemberId) continue
+    // The approver reads every figure on the run: they need to see pay too.
+    if (!(await candidate(tx, where, 'employee.pay_view', '0.00', c.memberId))) continue
     if (await coversCompany(tx, access.organizationId, c.memberId, hotelIds)) return c.memberId
   }
   throw noApprover(company.name)
@@ -214,6 +229,8 @@ export async function applyRunApproval(
   access: Access,
   row: { id: string; actionKey: string; bindingHash: string },
 ): Promise<void> {
+  // The same as approving from the run: the switch, a personal sign-in, payroll.approve and pay.
+  requireApprove(access)
   const { run, company } = await lockRun(tx, access, row.actionKey)
   if (run.status !== 'reviewed' || run.approvalId !== row.id) throw runChanged()
   if (runBinding(run) !== row.bindingHash) throw runChanged()

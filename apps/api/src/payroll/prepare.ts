@@ -63,14 +63,21 @@ async function reread(tx: Pick<Tx, 'select'>, runId: string): Promise<RunRow> {
   return run
 }
 
-async function existing(db: Pick<Db, 'select'>, access: Access, key: string) {
+// A replay is the same company and month with the same key; another run's key is no replay.
+async function existing(
+  db: Pick<Db, 'select'>,
+  access: Access,
+  input: { entityId: string; month: string; idempotencyKey: string },
+) {
   const [run] = await db
     .select({ id: payrollRuns.id })
     .from(payrollRuns)
     .where(
       and(
         eq(payrollRuns.organizationId, access.organizationId),
-        eq(payrollRuns.idempotencyKey, key),
+        eq(payrollRuns.entityId, input.entityId),
+        eq(payrollRuns.month, input.month),
+        eq(payrollRuns.idempotencyKey, input.idempotencyKey),
       ),
     )
   return run?.id ?? null
@@ -84,7 +91,7 @@ export async function prepareRun(
   requirePrepare(access)
   const input = preparePayrollRunSchema.parse(raw)
   const company = await companyFor(db, access, input.entityId)
-  const replayed = await existing(db, access, input.idempotencyKey)
+  const replayed = await existing(db, access, input)
   if (replayed) return runView(db, access, replayed)
   if (input.month > currentMonth()) throw monthAhead(input.month)
   const through = await lockedThrough(db, company.id)
@@ -119,7 +126,7 @@ export async function prepareRun(
     })
   } catch (error) {
     if (!isUniqueViolation(error)) throw error
-    const again = await existing(db, access, input.idempotencyKey)
+    const again = await existing(db, access, input)
     if (again) return runView(db, access, again)
     const [taken] = await db
       .select({ id: payrollRuns.id })

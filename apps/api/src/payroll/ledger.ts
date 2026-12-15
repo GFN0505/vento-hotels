@@ -224,7 +224,7 @@ export async function postPaidJournal(
     key: string
   },
 ): Promise<Posted | null> {
-  if (!access.features.includes('finance')) return null
+  // The caller posts it only when the run's approval journal was posted (run.journalId).
   const accounts = await payrollAccounts(tx, company.id)
   return postDocument(tx, access, company, {
     date: paid.date,

@@ -120,16 +120,14 @@ export function Changes({ changes }: { changes: PayrollChanges }) {
 }
 
 export function Lines({ run }: { run: PayrollRunDetail }) {
+  // Payslips exist once the run is approved: a draft's figures may still change.
+  const slips = run.status === 'approved' || run.status === 'paid'
   return (
     <Section title="Employees">
       <ul className="divide-y divide-border">
         {run.lines.map((line) => (
           <li key={line.id}>
-            <Link
-              to="/employees/payroll/$runId/payslips/$lineId"
-              params={{ runId: run.id, lineId: line.id }}
-              className="group/row flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 hover:bg-surface-2/60"
-            >
+            <LineRow runId={run.id} lineId={slips ? line.id : null}>
               <span className="min-w-0 grow">
                 <span className="block truncate font-medium group-hover/row:text-pri-ink">
                   {line.fullName}
@@ -152,12 +150,38 @@ export function Lines({ run }: { run: PayrollRunDetail }) {
                 <StatusBadge tone="rose">Payslip not sent</StatusBadge>
               ) : null}
               <span className="num font-medium">{naira(line.net)}</span>
-              <ChevronRight className="size-4 flex-none text-text-3" aria-hidden="true" />
-            </Link>
+              {slips ? (
+                <ChevronRight className="size-4 flex-none text-text-3" aria-hidden="true" />
+              ) : null}
+            </LineRow>
           </li>
         ))}
       </ul>
     </Section>
+  )
+}
+
+const ROW = 'group/row flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3'
+
+// A line opens its payslip once there is one.
+function LineRow({
+  runId,
+  lineId,
+  children,
+}: {
+  runId: string
+  lineId: string | null
+  children: ReactNode
+}) {
+  if (!lineId) return <div className={ROW}>{children}</div>
+  return (
+    <Link
+      to="/employees/payroll/$runId/payslips/$lineId"
+      params={{ runId, lineId }}
+      className={`${ROW} hover:bg-surface-2/60`}
+    >
+      {children}
+    </Link>
   )
 }
 

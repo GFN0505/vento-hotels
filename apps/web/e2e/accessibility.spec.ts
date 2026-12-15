@@ -2418,7 +2418,8 @@ for (const theme of ['light', 'dark'] as const) {
         `a11y-payroll-${theme}-${testInfo.project.name}`,
         'Demo-pass-42!',
       )
-      await signIn(page, `yetunde@${domain}`, 'Demo-pass-42!')
+      // The owner: her own run is approved when she sends it, so its payslips open.
+      await signIn(page, `adaeze@${domain}`, 'Demo-pass-42!')
       await page.getByRole('heading', { name: /^Good/ }).waitFor()
       if (theme === 'dark') await switchToDarkMode(page)
       await page.goto('/employees/payroll')
@@ -2432,6 +2433,8 @@ for (const theme of ['light', 'dark'] as const) {
       await prepare.click()
       await page.getByRole('heading', { name: 'Totals · 22 staff' }).waitFor()
       await expectAccessible(page)
+      await page.getByRole('button', { name: 'Send for approval' }).click()
+      await page.getByText('Approved by you (owner)', { exact: false }).waitFor()
       await page.getByRole('link', { name: /Peter Eko/ }).click()
       await page.getByRole('heading', { name: 'Payslip · Peter Eko', level: 1 }).waitFor()
       await expectAccessible(page)

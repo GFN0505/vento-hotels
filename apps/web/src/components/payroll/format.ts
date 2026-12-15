@@ -49,11 +49,11 @@ export function changeGroups(changes: PayrollChanges) {
 export const changesTitle = (since: string | null) =>
   since ? `What changed since ${monthLabel(since, false)}` : 'Before the first run'
 
-// "1 person has no bank details: ₦133,333.33 held, not on the bank schedule."
+// "2 people aren't on the bank schedule (missing bank details or nothing to pay): ₦… held."
 export function heldWords(held: { count: number; amount: string }): string | null {
   if (held.count === 0) return null
-  const who = held.count === 1 ? '1 person has' : `${held.count} people have`
-  return `${who} no bank details: ${naira(held.amount)} held, not on the bank schedule.`
+  const who = held.count === 1 ? "1 person isn't" : `${held.count} people aren't`
+  return `${who} on the bank schedule (missing bank details or nothing to pay): ${naira(held.amount)} held.`
 }
 
 // The owner's own run reads "Approved by you (owner)" to her, "Self-approved by …" to others.

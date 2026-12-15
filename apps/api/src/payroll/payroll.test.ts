@@ -28,7 +28,7 @@ import { taxReturns } from '../db/schema/tax-returns.ts'
 import { switchFeature } from '../features/switches.ts'
 import { setHotel } from '../finance/testing.ts'
 import { readXlsx } from '../imports/xlsx.ts'
-import { PINS } from '../ledger/testing.ts'
+import { accountsOf, PINS } from '../ledger/testing.ts'
 import { companyExceptionsOf } from '../owner-report/exceptions.ts'
 import { type Coded, type KoraPayables, koraPayables } from '../payables/testing.ts'
 import { limitTo, type Person, person } from '../tenancy/testing.ts'
@@ -38,8 +38,19 @@ import { sendPayslip } from './send.ts'
 const url = process.env.TEST_DATABASE_URL
 const NOV = '2026-11'
 const OCT = '2026-10'
+const DEC = '2026-12'
 
 type Run = PayrollRunDetail & Coded
+
+// Audit events carry totals only: never a person's net or an account number.
+function totalsOnly(after: unknown, r: PayrollRunDetail) {
+  const text = JSON.stringify(after)
+  for (const l of r.lines) {
+    if (l.net !== r.totals.net) expect(text).not.toContain(`"${l.net}"`)
+    expect(text).not.toContain(l.fullName)
+  }
+  expect(text).not.toMatch(/\d{10}/)
+}
 type Approval = { id: string; approver: { name: string } | null }
 
 describe.skipIf(!url)('payroll runs', { timeout: 300_000 }, () => {
@@ -52,6 +63,7 @@ describe.skipIf(!url)('payroll runs', { timeout: 300_000 }, () => {
   let options: EmployeeOptions
   const staff: Record<string, EmployeeDetail> = {}
   let run: PayrollRunDetail
+  let phBankId = ''
   const today = calendarDateIn(DEFAULT_TIME_ZONE)
 
   const comp = (name: string) => {
@@ -321,6 +333,28 @@ describe.skipIf(!url)('payroll runs', { timeout: 300_000 }, () => {
         version: run.version,
       })
       expect(theirs.status).toBe(404)
+      for (const [path, input] of [
+        ['payrollRuns/submit', { runId: run.id, version: run.version, idempotencyKey: newId() }],
+        ['payrollRuns/bankSchedule', { runId: run.id }],
+        [
+          'payrollRuns/markPaid',
+          {
+            runId: run.id,
+            version: run.version,
+            paidOn: today,
+            bankAccountId: k.bankId,
+            idempotencyKey: newId(),
+          },
+        ],
+      ] as const) {
+        expect((await t.rpc<Coded>(k.other.cookie, path, input)).status).toBe(404)
+      }
+      // A draft has no payslips yet: its figures may still change.
+      const draftSlip = await t.rpc<Coded>(hr.cookie, 'payrollRuns/payslip', {
+        runId: run.id,
+        lineId: run.lines[0]?.id,
+      })
+      expect(draftSlip.data.data?.code).toBe('RUN_LOCKED')
       const pdf = await t.rpc<Coded>(k.other.cookie, 'payrollRuns/payslipPdf', {
         runId: run.id,
         lineId: run.lines[0]?.id,
@@ -415,6 +449,11 @@ describe.skipIf(!url)('payroll runs', { timeout: 300_000 }, () => {
         idempotencyKey: newId(),
       })
       expect(again.data.approval?.approverName).toBe('Kunle Ade')
+      for (const action of ['payroll_run.recalculated', 'payroll_run.submitted']) {
+        const events = await auditFor(t, k.orgId, action, run.id)
+        expect(events.length).toBeGreaterThan(0)
+        for (const e of events) totalsOnly(e.after, again.data)
+      }
       const approvalId = await approvalOf(run.id)
       const blocked = await approveAs(k.finance, approvalId, PINS.kunle)
       expect(blocked.status).toBe(409)
@@ -435,7 +474,7 @@ describe.skipIf(!url)('payroll runs', { timeout: 300_000 }, () => {
       expect(run.journalNumber).not.toBeNull()
       const approved = await auditFor(t, k.orgId, 'payroll_run.approved', run.id)
       expect(approved).toHaveLength(1)
-      expect(JSON.stringify(approved[0]?.after)).not.toContain('0123400001')
+      totalsOnly(approved[0]?.after, run)
     })
 
     it('locks an approved run, in the service and the database', async () => {
@@ -533,7 +572,7 @@ describe.skipIf(!url)('payroll runs', { timeout: 300_000 }, () => {
         'Halima Bello',
       ])
       expect(rows[1]?.[5]).toBe('Salary Nov 2026')
-      const held = rows.findIndex((r) => r[0] === 'Not on this schedule: missing bank details')
+      const held = rows.findIndex((r) => r[0] === 'Not on this schedule')
       expect(rows[held + 2]?.[0]).toBe('Peter Eko')
       expect(
         (await t.rpc<Coded>(hr.cookie, 'payrollRuns/bankSchedule', { runId: run.id })).status,
@@ -557,6 +596,49 @@ describe.skipIf(!url)('payroll runs', { timeout: 300_000 }, () => {
       })
       expect(early.status).toBe(400)
       expect(early.data.data?.code).toBe('PAID_BEFORE_APPROVAL')
+      const attempt = (who: Person, extra: Record<string, unknown>) =>
+        t.rpc<Coded>(who.cookie, 'payrollRuns/markPaid', {
+          runId: run.id,
+          version: run.version,
+          paidOn: today,
+          bankAccountId: k.bankId,
+          idempotencyKey: newId(),
+          ...extra,
+        })
+      expect((await attempt(hr, {})).status).toBe(403)
+      // Another company's account, and an archived one of this company, aren't for this run.
+      const phBank = await t.rpc<{ id: string } & Coded>(k.finance.cookie, 'bankAccounts/create', {
+        propertyId: k.ph.id,
+        bankName: 'Access Bank',
+        accountNumber: '1098765432',
+        accountName: 'Kora PH Ltd',
+        currency: 'NGN',
+        guestTransfer: false,
+        reason: 'PH operating account',
+      })
+      expect(phBank.status).toBe(200)
+      phBankId = phBank.data.id
+      expect((await attempt(k.finance, { bankAccountId: phBankId })).data.data?.code).toBe(
+        'BANK_NOT_FOUND',
+      )
+      const old = await t.rpc<{ id: string } & Coded>(k.finance.cookie, 'bankAccounts/create', {
+        propertyId: k.vi.id,
+        bankName: 'GTBank',
+        accountNumber: '1011112222',
+        accountName: 'Kora Hospitality Ltd',
+        currency: 'NGN',
+        guestTransfer: false,
+        reason: 'Old account',
+      })
+      const archived = await t.rpc<Coded>(k.finance.cookie, 'bankAccounts/archive', {
+        propertyId: k.vi.id,
+        id: old.data.id,
+        reason: 'Closed',
+      })
+      expect(archived.status).toBe(200)
+      expect((await attempt(k.finance, { bankAccountId: old.data.id })).data.data?.code).toBe(
+        'BANK_NOT_FOUND',
+      )
       const key = newId()
       const input = {
         runId: run.id,
@@ -570,6 +652,11 @@ describe.skipIf(!url)('payroll runs', { timeout: 300_000 }, () => {
       expect(paid.data.status).toBe('paid')
       const replay = await t.rpc<Run>(k.finance.cookie, 'payrollRuns/markPaid', input)
       expect(replay.status).toBe(200)
+      expect(replay.data.paid).toEqual(paid.data.paid)
+      // A second Mark as paid with another key is refused: the run moved on.
+      const twice = await attempt(k.finance, {})
+      expect(twice.status).toBe(409)
+      expect(await auditFor(t, k.orgId, 'payroll_run.paid', run.id)).toHaveLength(1)
       const withBank = paid.data.lines.filter((l) => l.bank)
       const expected = withBank.reduce((s, l) => s + Math.round(Number(l.net) * 100), 0) / 100
       expect(Number(paid.data.paid?.amount)).toBeCloseTo(expected, 2)
@@ -601,7 +688,9 @@ describe.skipIf(!url)('payroll runs', { timeout: 300_000 }, () => {
       expect(t.email.sent.length).toBe(before + 2)
       expect(await auditFor(t, k.orgId, 'payslip.sent', run.id)).toHaveLength(2)
       const [event] = await auditFor(t, k.orgId, 'payroll_run.paid', run.id)
-      expect(JSON.stringify(event?.after)).not.toContain('1012345678')
+      totalsOnly(event?.after, paid.data)
+      const [exported] = await auditFor(t, k.orgId, 'payroll_run.exported', run.id)
+      totalsOnly(exported?.after, paid.data)
     })
 
     it('draws a payslip with each deduction and its rate, and prints the others', async () => {
@@ -649,22 +738,186 @@ describe.skipIf(!url)('payroll runs', { timeout: 300_000 }, () => {
         /^November payroll · Kora PH Ltd · approved by you · net ₦/,
       )
     })
+  })
 
-    it('never lets the preparer approve: Kunle’s own run goes to the owner', async () => {
-      const kunle = await prepare(k.finance, k.hospitality.id, OCT)
+  describe('later months', () => {
+    let dec: PayrollRunDetail
+
+    it('races Send for approval and Discard once, and never lets the preparer approve', async () => {
+      const kunle = await prepare(k.finance, k.hospitality.id, DEC)
       expect(kunle.status).toBe(200)
-      const sent = await t.rpc<Run>(k.finance.cookie, 'payrollRuns/submit', {
-        runId: kunle.data.id,
-        version: kunle.data.version,
-        idempotencyKey: newId(),
-      })
-      expect(sent.data.approval?.approverName).toBe('Adaeze Okafor')
+      const [sent, gone] = await Promise.all([
+        t.rpc<Run>(k.finance.cookie, 'payrollRuns/submit', {
+          runId: kunle.data.id,
+          version: kunle.data.version,
+          idempotencyKey: newId(),
+        }),
+        t.rpc<Run>(k.finance.cookie, 'payrollRuns/discard', {
+          runId: kunle.data.id,
+          version: kunle.data.version,
+          reason: 'Racing the send',
+        }),
+      ])
+      expect([sent.status, gone.status].sort()).toEqual([200, 409])
+      let current = (await get(k.finance, kunle.data.id)).data
+      if (current.status === 'discarded') {
+        const again = await prepare(k.finance, k.hospitality.id, DEC)
+        current = (
+          await t.rpc<Run>(k.finance.cookie, 'payrollRuns/submit', {
+            runId: again.data.id,
+            version: again.data.version,
+            idempotencyKey: newId(),
+          })
+        ).data
+      }
+      expect(current.status).toBe('reviewed')
+      expect(current.approval?.approverName).toBe('Adaeze Okafor')
+      dec = current
       const count = await t.db.execute<{ n: number }>(
         sql`select count(*)::int as n from approvals where organization_id = ${k.orgId}::uuid
           and kind = 'payroll_run' and approver_member_id = ${k.finance.memberId}::uuid
-          and action_key = ${kunle.data.id}`,
+          and action_key = ${dec.id}`,
       )
       expect(count.rows[0]?.n).toBe(0)
+    })
+
+    it('approves months in order: never past an open earlier month or an approved later one', async () => {
+      const oct = await prepare(hr, k.hospitality.id, OCT)
+      expect(oct.status).toBe(200)
+      const blocked = await approveAs(k.owner, await approvalOf(dec.id), PINS.owner)
+      expect(blocked.status).toBe(409)
+      expect(blocked.data.message).toBe('Approve October first.')
+      const late = await t.rpc<Coded>(hr.cookie, 'payrollRuns/submit', {
+        runId: oct.data.id,
+        version: oct.data.version,
+        idempotencyKey: newId(),
+      })
+      expect(late.status).toBe(409)
+      expect(late.data.message).toBe(
+        'November is already approved. Put corrections in the next run.',
+      )
+      const gone = await t.rpc<Run>(hr.cookie, 'payrollRuns/discard', {
+        runId: oct.data.id,
+        version: oct.data.version,
+        reason: 'October was paid before Vento',
+      })
+      expect(gone.status).toBe(200)
+    })
+
+    it('asks to recalculate when earlier pay or the pay rules changed since the lines', async () => {
+      const graceId = (staff['0001'] as EmployeeDetail).id
+      const grace = (
+        await t.rpc<EmployeeDetail>(hr.cookie, 'employees/get', { employeeId: graceId })
+      ).data
+      const ytd = (paye: string, version: number) =>
+        t.rpc<EmployeeDetail & Coded>(hr.cookie, 'employees/setYtd', {
+          employeeId: graceId,
+          version,
+          taxYear: 2026,
+          gross: '2400000.00',
+          paye,
+          pension: '192000.00',
+          months: 10,
+        })
+      const changed = await ytd('230000.00', grace.version)
+      expect(changed.status).toBe(200)
+      const approvalId = await approvalOf(dec.id)
+      const stale = await approveAs(k.owner, approvalId, PINS.owner)
+      expect(stale.status).toBe(409)
+      expect(stale.data.message).toBe('Recalculate first: an earlier run or year to date changed.')
+      expect((await ytd('225575.00', changed.data.version)).status).toBe(200)
+      const rule = await t.rpc<Coded>(k.finance.cookie, 'payroll/addRule', {
+        kind: 'nsitf',
+        state: null,
+        effectiveFrom: '2026-12-01',
+        values: { employerPercent: '1' },
+        source: 'Test only: a new version',
+      })
+      expect(rule.status).toBe(200)
+      const rules = await approveAs(k.owner, approvalId, PINS.owner)
+      expect(rules.status).toBe(409)
+      expect(rules.data.message).toBe('Recalculate first: the pay rules changed.')
+      expect((await get(hr, dec.id)).data.status).toBe('reviewed')
+      await verifyAll()
+    })
+
+    it('posts the paid journal only when the approval journal was posted', async () => {
+      const accounts = await accountsOf(t, k.finance, k.phLtd.id)
+      const mapped = await t.rpc<Coded>(k.finance.cookie, 'ledger/setMapping', {
+        entityId: k.phLtd.id,
+        kind: 'bank_account',
+        key: phBankId,
+        accountId: accounts.byNumber('1110').id,
+      })
+      expect(mapped.status).toBe(200)
+      const list = await t.rpc<PayrollRunList>(k.owner.cookie, 'payrollRuns/list', {
+        propertyId: k.ph.id,
+      })
+      const nov = list.data.items.find((r) => r.month === NOV)
+      const novRun = (await get(k.owner, nov?.id ?? '')).data
+      expect(novRun.journalNumber).not.toBeNull()
+      // Finance off when paying, on when approved: the paid journal still follows.
+      await switchFeature(t.db, k.orgId, { feature: 'finance', to: 'off', reason: 'Test' })
+      const paidNov = await t.rpc<Run>(k.owner.cookie, 'payrollRuns/markPaid', {
+        runId: novRun.id,
+        version: novRun.version,
+        paidOn: today,
+        bankAccountId: phBankId,
+        idempotencyKey: newId(),
+      })
+      expect(paidNov.status).toBe(200)
+      expect(paidNov.data.paidJournalNumber).not.toBeNull()
+      // December approved with finance off (a new starter, and Ebi with nothing to pay)...
+      await hire('0007', {
+        staffNumber: 'KP-0002',
+        fullName: 'Tari Briggs',
+        entityId: k.phLtd.id,
+        propertyIds: [k.ph.id],
+        stateOfResidence: 'Rivers',
+        startDate: '2026-12-01',
+        components: pay('150000'),
+      })
+      const decRun = (await prepare(k.owner, k.phLtd.id, DEC)).data
+      const ebi = lineOf(decRun, 'KP-0001')
+      const zeroed = await t.rpc<Run>(k.owner.cookie, 'payrollRuns/addLine', {
+        runId: decRun.id,
+        version: decRun.version,
+        employeeId: ebi.employeeId,
+        kind: 'deduction',
+        label: 'Advance repaid',
+        amount: ebi.net,
+        reason: 'Repays the whole advance',
+        idempotencyKey: newId(),
+      })
+      expect(lineOf(zeroed.data, 'KP-0001').net).toBe('0.00')
+      const approved = await t.rpc<Run>(k.owner.cookie, 'payrollRuns/submit', {
+        runId: decRun.id,
+        version: zeroed.data.version,
+        idempotencyKey: newId(),
+      })
+      expect(approved.data.status).toBe('approved')
+      expect(approved.data.journalNumber).toBeNull()
+      expect(approved.data.held.count).toBe(1)
+      const file = await t.rpc<PayrollFile>(k.owner.cookie, 'payrollRuns/bankSchedule', {
+        runId: decRun.id,
+      })
+      const rows = readXlsx(Buffer.from(file.data.base64, 'base64'))
+      expect(rows[1]?.[0]).toBe('Tari Briggs')
+      const held = rows.findIndex((r) => r[0] === 'Not on this schedule')
+      expect(rows[held + 2]?.slice(0, 1)).toEqual(['Ebi Douglas'])
+      expect(rows[held + 2]?.[3]).toBe('Nothing to pay')
+      // ...and paid with finance back on: no paid journal, as there was none on approval.
+      await switchFeature(t.db, k.orgId, { feature: 'finance', to: 'on', reason: 'Test' })
+      const paidDec = await t.rpc<Run>(k.owner.cookie, 'payrollRuns/markPaid', {
+        runId: decRun.id,
+        version: approved.data.version,
+        paidOn: today,
+        bankAccountId: phBankId,
+        idempotencyKey: newId(),
+      })
+      expect(paidDec.status).toBe(200)
+      expect(paidDec.data.paidJournalNumber).toBeNull()
+      expect(paidDec.data.paid?.amount).toBe(lineOf(paidDec.data, 'KP-0002').net)
     })
   })
 })

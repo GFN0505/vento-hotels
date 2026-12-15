@@ -39,6 +39,7 @@ import { findRun, monthBounds, type Reader, type RunRow, requireRead } from './c
 import { companyNotFound } from './errors.ts'
 import { currentMonth } from './prepare.ts'
 import { ruleBook, toVerifyWords } from './rules.ts'
+import { slipStatus } from './slips.ts'
 import { rulesUsed } from './work.ts'
 
 type LineRow = typeof payrollRunLines.$inferSelect
@@ -369,7 +370,7 @@ export async function runView(
     .where(eq(payrollRunAdjustments.runId, run.id))
     .orderBy(asc(payrollRunAdjustments.createdAt))
   const slips = await db.select().from(payslipEmails).where(eq(payslipEmails.runId, run.id))
-  const slipOf = new Map(slips.map((s) => [s.lineId, s.status]))
+  const slipOf = new Map(slips.map((s) => [s.lineId, slipStatus(s)]))
   const journals = await db
     .select({ id: ledgerJournals.id, number: ledgerJournals.number })
     .from(ledgerJournals)
@@ -394,7 +395,8 @@ export async function runView(
   const toVerify = open
     ? toVerifyWords(await ruleBook(db, run.organizationId, run.periodEnd), await rulesUsed(db, run))
     : []
-  const held = lines.filter((l) => !bankWords(l))
+  // Left off the bank schedule: missing bank details, or nothing to pay.
+  const held = lines.filter((l) => !bankWords(l) || !dec(l.net).greaterThan(0))
   const banks = await companyBanks(db, access, company.id)
   const paidBank = banks.find((b) => b.id === run.paidBankAccountId)?.label ?? 'Bank account'
   const casuals = await db

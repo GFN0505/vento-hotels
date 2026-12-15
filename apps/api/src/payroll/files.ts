@@ -21,7 +21,7 @@ import { and, asc, eq, inArray } from 'drizzle-orm'
 import type { z } from 'zod'
 import { recordAudit } from '../audit/record.ts'
 import { employees } from '../db/schema/employees.ts'
-import { payrollRunLines } from '../db/schema/payroll.ts'
+import { payrollRunLines, payslipEmails } from '../db/schema/payroll.ts'
 import { renderPayslips } from '../documents/payslip.ts'
 import { open } from '../employees/sealed.ts'
 import { writeWorkbook } from '../imports/xlsx.ts'
@@ -30,6 +30,7 @@ import type { Access } from '../tenancy/access.ts'
 import { type Db, findRun, type Reader, type RunRow, requirePay, requireRead } from './context.ts'
 import { lineNotFound, runLocked } from './errors.ts'
 import { NO_PFA, NO_STATE } from './remittances.ts'
+import { slipStatus } from './slips.ts'
 
 type LineRow = typeof payrollRunLines.$inferSelect
 type EmployeeRow = typeof employees.$inferSelect
@@ -94,7 +95,9 @@ export async function bankSchedule(
   for (const l of lines) {
     const p = people.get(l.employeeId)
     const account = p ? open(p.accountNumberCipher) : null
-    if (p?.bankName && account && p.accountName) {
+    if (!dec(l.net).greaterThan(0)) {
+      held.push([l.fullName, l.staffNumber, num(l.net), 'Nothing to pay'])
+    } else if (p?.bankName && account && p.accountName) {
       paid.push([l.fullName, p.bankName, account, p.accountName, num(l.net), narration])
     } else {
       held.push([l.fullName, l.staffNumber, num(l.net), 'Missing bank details'])
@@ -108,12 +111,7 @@ export async function bankSchedule(
     ...paid,
     ['Total', '', '', '', { number: total }, ''],
     ...(held.length
-      ? [
-          [],
-          ['Not on this schedule: missing bank details'],
-          ['Employee', 'Staff number', 'Net amount', ''],
-          ...held,
-        ]
+      ? [[], ['Not on this schedule'], ['Employee', 'Staff number', 'Net amount', ''], ...held]
       : []),
   ]
   await exported(db, access, run, 'bank_schedule')
@@ -226,6 +224,11 @@ export async function remittanceSchedules(
   }
 }
 
+// Payslips are for approved or paid runs: a draft's figures may still change.
+function requirePayslips(run: RunRow): void {
+  if (run.status !== 'approved' && run.status !== 'paid') throw runLocked('draft')
+}
+
 // One payslip as the PDF draws it.
 export function payslipData(
   company: Company,
@@ -288,6 +291,7 @@ export async function payslip(
   requireRead(access)
   const input = payslipInputSchema.parse(raw)
   const { run, company } = await findRun(db, access, input.runId)
+  requirePayslips(run)
   const { line, person } = await oneLine(db, run, input.lineId)
   return payslipData(company, run, line, person)
 }
@@ -300,6 +304,7 @@ export async function payslipPdf(
   requireRead(access)
   const input = payslipInputSchema.parse(raw)
   const { run, company } = await findRun(db, access, input.runId)
+  requirePayslips(run)
   const { line, person } = await oneLine(db, run, input.lineId)
   const pdf = await renderPayslips([payslipData(company, run, line, person)])
   await db.transaction((tx) =>
@@ -325,11 +330,13 @@ export async function printPayslips(
 ): Promise<PayrollFile> {
   requireRead(access)
   const { run, company } = await findRun(db, access, runIdSchema.parse(raw).runId)
-  if (run.status !== 'approved' && run.status !== 'paid') throw runLocked('draft')
+  requirePayslips(run)
   const lines = await linesOf(db, run.id)
   const people = await peopleOf(db, lines)
-  // Everyone without an email; when everyone has one, everyone (a reprint).
-  const without = lines.filter((l) => !people.get(l.employeeId)?.email)
+  const slips = await db.select().from(payslipEmails).where(eq(payslipEmails.runId, run.id))
+  const notSent = new Set(slips.filter((s) => slipStatus(s) === 'failed').map((s) => s.lineId))
+  // Everyone without an email or whose email didn't go; when there are none, everyone (a reprint).
+  const without = lines.filter((l) => !people.get(l.employeeId)?.email || notSent.has(l.id))
   const unmailed = without.length ? without : lines
   const pdf = await renderPayslips(
     unmailed.map((l) => payslipData(company, run, l, people.get(l.employeeId))),

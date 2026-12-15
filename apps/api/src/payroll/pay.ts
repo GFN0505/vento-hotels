@@ -83,9 +83,12 @@ export async function markPaid(
           })
           .from(employees)
           .where(
-            inArray(
-              employees.id,
-              lines.map((l) => l.employeeId),
+            and(
+              eq(employees.organizationId, access.organizationId),
+              inArray(
+                employees.id,
+                lines.map((l) => l.employeeId),
+              ),
             ),
           )
       : []
@@ -93,14 +96,13 @@ export async function markPaid(
     // The people on the bank schedule: bank, account number and account name all on file.
     const onSchedule = lines.filter((l) => {
       const p = byId.get(l.employeeId)
-      return Boolean(p?.bankName && p.cipher && p.name)
+      return Boolean(p?.bankName && p.cipher && p.name) && dec(l.net).greaterThan(0)
     })
     const amount = toAmount(onSchedule.reduce((t, l) => t.plus(l.net), dec('0')))
     if (!dec(amount).greaterThan(0)) throw nothingToPay()
     const label = shortAccount(bank.bankName, bank.accountNumber.slice(-4))
-    const ledgerBank = access.features.includes('finance')
-      ? await companyBank(tx, access, company.id, bank.id)
-      : null
+    // The paid journal follows the approval's: posted only when the run's journal was.
+    const ledgerBank = run.journalId ? await companyBank(tx, access, company.id, bank.id) : null
     const journal = ledgerBank
       ? await postPaidJournal(tx, access, company, run, {
           date: input.paidOn,
