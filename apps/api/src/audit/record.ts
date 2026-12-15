@@ -21,6 +21,8 @@ export type AuditEvent = {
   businessDate?: string | null
   // For events not tied to a signed-in actor, e.g. a PIN lockout on a shared device.
   deviceId?: string | null
+  // When it happened, for the demo seed's history only (its owner's report window); else now().
+  at?: Date
 }
 
 // Who acted. Usually the request's `Access`; someone joining from an invite acts as their new member.
@@ -46,6 +48,7 @@ function auditRow(access: Actor, event: AuditEvent) {
     reason: event.reason ?? null,
     approverMemberId: event.approverMemberId ?? null,
     businessDate: event.businessDate ?? null,
+    ...(event.at ? { createdAt: event.at } : {}),
   }
 }
 

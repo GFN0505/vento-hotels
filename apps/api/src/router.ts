@@ -35,6 +35,10 @@ import * as devices from './devices/service.ts'
 import { BACKGROUND_PROCEDURES, guardDeviceSession } from './devices/session-guard.ts'
 import { creditNoteLink, invoiceLink, statementLink } from './documents/city-ledger-links.ts'
 import { printRegistrationCard } from './documents/service.ts'
+import * as employeePay from './employees/pay.ts'
+import * as payrollSetup from './employees/setup.ts'
+import * as employeeView from './employees/view.ts'
+import * as employeeWrite from './employees/write.ts'
 import {
   addExceptionNote,
   markExceptionReviewed,
@@ -1921,6 +1925,58 @@ export const router = base.router({
     ),
     cancel: inOrganization.transfers.cancel.handler(({ context, input }) =>
       rqTransfers.cancelTransfer(context.db, context.access, input),
+    ),
+  },
+  employees: {
+    list: inOrganization.employees.list.handler(({ context, input }) =>
+      employeeView.listEmployees(context.db, context.access, input),
+    ),
+    get: inOrganization.employees.get.handler(({ context, input }) =>
+      employeeView.employeeView(context.db, context.access, input.employeeId),
+    ),
+    options: inOrganization.employees.options.handler(({ context, input }) =>
+      employeeView.employeeOptions(context.db, context.access, input),
+    ),
+    create: inOrganization.employees.create.handler(({ context, input }) =>
+      employeeWrite.createEmployee(context.db, context.access, input),
+    ),
+    update: inOrganization.employees.update.handler(({ context, input }) =>
+      employeeWrite.updateEmployee(context.db, context.access, input),
+    ),
+    changeBank: inOrganization.employees.changeBank.handler(({ context, input }) =>
+      employeePay.changeBank(context.db, context.access, input),
+    ),
+    changePay: inOrganization.employees.changePay.handler(({ context, input }) =>
+      employeePay.changePay(context.db, context.access, input),
+    ),
+    setYtd: inOrganization.employees.setYtd.handler(({ context, input }) =>
+      employeePay.setYtd(context.db, context.access, input),
+    ),
+    markLeft: inOrganization.employees.markLeft.handler(({ context, input }) =>
+      employeeWrite.markLeft(context.db, context.access, input),
+    ),
+    archive: inOrganization.employees.archive.handler(({ context, input }) =>
+      employeeWrite.archiveEmployee(context.db, context.access, input),
+    ),
+    linkMember: inOrganization.employees.linkMember.handler(({ context, input }) =>
+      employeeWrite.linkMember(context.db, context.access, input),
+    ),
+  },
+  payroll: {
+    rules: inOrganization.payroll.rules.handler(({ context }) =>
+      payrollSetup.payrollRulesView(context.db, context.access),
+    ),
+    addRule: inOrganization.payroll.addRule.handler(({ context, input }) =>
+      payrollSetup.addPayrollRule(context.db, context.access, input),
+    ),
+    verifyRule: inOrganization.payroll.verifyRule.handler(({ context, input }) =>
+      payrollSetup.verifyPayrollRule(context.db, context.access, input),
+    ),
+    addComponent: inOrganization.payroll.addComponent.handler(({ context, input }) =>
+      payrollSetup.addPayComponent(context.db, context.access, input),
+    ),
+    updateComponent: inOrganization.payroll.updateComponent.handler(({ context, input }) =>
+      payrollSetup.updatePayComponent(context.db, context.access, input),
     ),
   },
   tax: {

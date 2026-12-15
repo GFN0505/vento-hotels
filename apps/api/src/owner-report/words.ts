@@ -543,6 +543,15 @@ export function describe(type: ExceptionType, row: EventRow): Out {
         sign: short ? 'short' : null,
       }
     }
+    // Stage 5 brick 12: "Peter Eko · bank account changed to GTBank ••••2210".
+    case 'employee_bank_changed':
+      return {
+        ...base,
+        title: join(
+          str(a.employeeName),
+          str(a.bankName) && str(a.last4) && `bank account changed to ${a.bankName} ••••${a.last4}`,
+        ),
+      }
     default:
       return {
         ...base,

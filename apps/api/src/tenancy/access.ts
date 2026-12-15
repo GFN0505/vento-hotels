@@ -91,6 +91,10 @@ const NOT_ON_SHARED_DEVICES: Permission[] = [
   'purchase_order.approve',
   // Approving requisitions (Stage 5 brick 11); raising, issuing and transfers stay allowed there.
   'requisition.approve',
+  // Employees, their pay and the statutory pay rules (Stage 5 brick 12).
+  'employee.manage',
+  'employee.pay_view',
+  'payroll.setup',
 ]
 
 export async function effectiveRules(

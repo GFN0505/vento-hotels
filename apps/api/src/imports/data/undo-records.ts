@@ -23,6 +23,7 @@ import { addBooked, lockInventory } from '../../reservations/locks.ts'
 import { settleOverbooked } from '../../reservations/overbooked.ts'
 import { hasHistory } from '../../rooms/history.ts'
 import type { Access } from '../../tenancy/access.ts'
+import { assessEmployeeRow, removeEmployeeRow } from './kinds/employees.ts'
 import { assessLedgerOpening, reverseLedgerOpening } from './kinds/ledger-opening.ts'
 import { assessStockRow, removeStockRow } from './kinds/stock-items.ts'
 import { assessSupplierRow, removeSupplierRow } from './kinds/suppliers.ts'
@@ -190,6 +191,8 @@ export async function assessRow(c: UndoContext, records: Created[]): Promise<Ass
       return assessSupplierRow(c, records)
     case 'store_item':
       return assessStockRow(c, records)
+    case 'employee':
+      return assessEmployeeRow(c, first)
     default:
       return { keep: null }
   }
@@ -456,6 +459,8 @@ export async function removeRow(c: UndoContext, records: Created[]): Promise<str
       return removeSupplierRow(c, records, why(c))
     case 'store_item':
       return removeStockRow(c, records, why(c))
+    case 'employee':
+      return removeEmployeeRow(c, first, why(c))
     default:
       return null
   }

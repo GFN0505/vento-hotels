@@ -200,6 +200,12 @@ export const PERMISSIONS = {
   'stock.issue': { label: 'Issue stock on requisitions' },
   'stock.transfer': { label: 'Send and receive stock transfers' },
   'fx.enter': { label: 'Enter FX rates' },
+  // Stage 5 brick 12: employees (members or not) with their pay, bank and statutory numbers; who
+  // sees pay and bank details; and the group's pay components and statutory pay rules. All need a
+  // personal sign-in.
+  'employee.manage': { label: 'Add, change, import and mark employees as left' },
+  'employee.pay_view': { label: "See employees' pay, bank and tax details" },
+  'payroll.setup': { label: 'Set up pay components and statutory pay rules' },
   'payroll.approve': { label: 'Approve payroll run' },
   'leakage.view': { label: "View owner's daily report and leakage alerts" },
   // Stage 2 brick 9: notes on any exception (one may ask the hotel's GM), Mark reviewed, Reopen.
@@ -328,6 +334,9 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
       'stock.issue',
       'stock.transfer',
       'fx.enter',
+      'employee.manage',
+      'employee.pay_view',
+      'payroll.setup',
       'payroll.approve',
       'leakage.view',
       'exception.review',
@@ -428,6 +437,9 @@ export const TRANSFER_READERS: readonly Permission[] = [
   'stock.approve_count',
   'ledger.view',
 ]
+// Reading Employees (Stage 5 brick 12): whoever manages employees or sees their pay. Pay, bank and
+// statutory numbers only with `employee.pay_view`.
+export const EMPLOYEE_READERS: readonly Permission[] = ['employee.manage', 'employee.pay_view']
 export const permissionSchema = z.enum(PERMISSION_KEYS as [Permission, ...Permission[]])
 
 export function limitKindOf(permission: Permission): LimitKind | undefined {
@@ -598,6 +610,9 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'cashier_shift.close_other': yes,
     'night_audit.run': yes,
     'payroll.approve': yes,
+    // Stage 5 brick 12: reads pay and bank details; keeps the statutory pay rules.
+    'employee.pay_view': yes,
+    'payroll.setup': yes,
     'leakage.view': yes,
     'exception.review': yes,
     // Stage 5 brick 1.
@@ -722,7 +737,12 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'stock.issue': yes,
     'stock.transfer': yes,
   },
-  hr: {},
+  // Stage 5 brick 12: keeps the employees, sees their pay, and imports the staff list at go-live.
+  hr: {
+    'data.import': yes,
+    'employee.manage': yes,
+    'employee.pay_view': yes,
+  },
   viewer: {},
 }
 

@@ -183,7 +183,7 @@ export async function companyExceptionsOf(
     from audit_events e
     where e.organization_id = ${organizationId}::uuid
       and e.property_id is null
-      and e.after->>'exception' in ('manual_journal', 'period_reopened', 'ledger_post_blocked')
+      and e.after->>'exception' in ('manual_journal', 'period_reopened', 'ledger_post_blocked', 'employee_bank_changed')
       and e.after->>'entityId' = ${entityId}
       and e.created_at <= ${window.upTo.toISOString()}::timestamptz
       ${window.after ? sql`and e.created_at > ${window.after.toISOString()}::timestamptz` : sql``}
