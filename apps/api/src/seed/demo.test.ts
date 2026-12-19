@@ -59,9 +59,11 @@ import {
   addDays,
   calendarDateIn,
   dec,
+  formatMoney,
   formatRateDate,
   monthLabel,
   newId,
+  nightOf,
   toAmount,
 } from '@vento/shared'
 import { eq, sql } from 'drizzle-orm'
@@ -69,6 +71,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { contentHashOf } from '../city-ledger/invoices.ts'
 import { organizations } from '../db/schema/auth.ts'
 import { switchFeature } from '../features/switches.ts'
+import { loadPricing, sourceFor } from '../rates/pricing-data.ts'
 import { createTestApp } from '../test/harness.ts'
 import { LIVE_DAYS_AGO, seedDemo } from './demo.ts'
 import { OPENINGS, securityMemo } from './ledger.ts'
@@ -103,6 +106,38 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
   const t = createTestApp(url ?? '')
   afterAll(() => t.close())
   const run = newId().slice(-8)
+
+  // What a stay's nights cost on a plan at Kora Victoria Island, priced as the seed's bookings are
+  // (loadPricing, sourceFor and nightOf, as the quote does): the demo's dates move with today, so a
+  // night may fall on the festive season's date prices or not.
+  async function nightsAt(
+    orgId: string,
+    planCode: string,
+    typeCode: string,
+    arrival: string,
+    nights: number,
+  ) {
+    const found = await t.db.execute<{ property_id: string; plan_id: string; type_id: string }>(sql`
+      select p.id as property_id, rp.id as plan_id, rt.id as type_id from properties p
+      join rate_plans rp on rp.property_id = p.id and rp.code = ${planCode}
+      join room_types rt on rt.property_id = p.id and rt.code = ${typeCode}
+      where p.organization_id = ${orgId} and p.name = 'Kora Victoria Island'`)
+    const ids = found.rows[0]
+    if (!ids) throw new Error(`no ${planCode} ${typeCode}`)
+    const last = addDays(arrival, nights - 1)
+    const pricing = await loadPricing(
+      t.db,
+      { organizationId: orgId, propertyId: ids.property_id },
+      { from: arrival, to: last },
+      { includeArchived: true },
+    )
+    const plan = pricing.byId.get(ids.plan_id)
+    const source = plan ? sourceFor(plan, ids.type_id, pricing) : null
+    if (!plan || !source) throw new Error(`${planCode} doesn't sell ${typeCode}`)
+    return Array.from({ length: nights }, (_, i) =>
+      nightOf(source, plan.adjustment, plan.minStay, addDays(arrival, i)),
+    ).reduce((sum, night) => sum.plus(night.price), dec('0'))
+  }
   const options = {
     password: PASSWORD,
     slug: `kora-demo-${run}`,
@@ -985,15 +1020,17 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
         - (select coalesce(sum(nights_posted), 0) from night_audit_runs where organization_id = ${orgId})
         as n`)
     expect(Number(nights.rows[0]?.n)).toBe(5)
-    // Room 304 out 2 h 50 min after check-in on D − 1: the owner's quick turn (owner-morning step 3).
+    // Room 304 out 2 h 50 min after check-in on D − 1: the owner's quick turn (owner-morning step 3),
+    // charged that night's Best available price for a Standard Queen.
+    const D = calendarDateIn('Africa/Lagos')
+    const night304 = await nightsAt(orgId, 'BAR', 'STQ', addDays(D, -1), 1)
     const quick = await t.db.execute<{ words: string; by: string }>(sql`
       select after->>'words' as words, actor_name as by from audit_events
       where organization_id = ${orgId} and action = 'stay.checked_out'
         and after->>'exception' = 'quick_turn'`)
     expect(quick.rows).toEqual([
       {
-        words:
-          'Room 304 checked out 2 h 50 min after check-in. Charged ₦120,000.00 (full night), taxes included. No refund.',
+        words: `Room 304 checked out 2 h 50 min after check-in. Charged ${formatMoney({ amount: toAmount(night304), currency: 'NGN' })} (full night), taxes included. No refund.`,
         by: 'Chiamaka Eze',
       },
     ])
@@ -1027,11 +1064,15 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     })
     const kalu = house.data.items.find((row) => row.guestName === 'Emeka Kalu')
     const kaluFolio = await t.rpc<FolioPage>(cookie, 'folios/get', { stayId: kalu?.stayId })
-    // ₦38,000.00 credit before last night's audit posted his nights (brick 13).
-    expect(kaluFolio.data.folios[0]?.balance).toBe('382000.00')
+    // ₦38,000.00 credit before the audits posted his nights D−2 and D−1 (Best available Executive
+    // King, at those nights' prices; brick 13).
+    const kaluNights = await nightsAt(orgId, 'BAR', 'EXK', addDays(D, -2), 2)
+    expect(kaluFolio.data.folios[0]?.balance).toBe(toAmount(kaluNights.minus('38000')))
     const held = await t.rpc<DepositsList>(cookie, 'deposits/list', { propertyId: vi })
+    // His ₦183,750.00 deposit less the first-night penalty (Best available Deluxe King on D+1).
+    const firstNight = await nightsAt(orgId, 'BAR', 'DLK', addDays(D, 1), 1)
     expect(held.data.items.find((row) => row.guestName === 'Kola Shittu')).toMatchObject({
-      held: '33750.00',
+      held: toAmount(dec('183750').minus(firstNight)),
       needsDecision: true,
     })
     // Brick 11: the statement Kunle imported matched her transfer by its reference.
@@ -1400,14 +1441,22 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     const settlements = await t.db.execute<{ net: string }>(
       sql`select net_total::text as net from provider_settlements where organization_id = ${orgId}`,
     )
-    // Mr Shittu's ₦150,000.00 and Mrs Lawal's ₦216,000.00 (brick 13b), the guest paying the fees,
+    // Mr Shittu's ₦150,000.00 and Mrs Lawal's full stay (brick 13b), the guest paying the fees,
     // and Ngozi Eze's site deposit as Paystack pays it out (what she paid less the fee on it).
     const site = await t.db.execute<{ net: string }>(sql`
       select (p.gross_paid - coalesce(p.provider_fee, 0))::text as net from payments p
       join payment_requests q on q.id = p.payment_request_id
       where p.organization_id = ${orgId} and q.kind::text = 'checkout'`)
+    // Mrs Lawal's full stay: Non-refundable Standard Queen, D → D+2, at that week's prices.
+    const lawal = await nightsAt(orgId, 'NRF', 'STQ', calendarDateIn('Africa/Lagos'), 2)
     expect(settlements.rows).toEqual([
-      { net: toAmount(dec('366000.00').plus(site.rows[0]?.net ?? '0')) },
+      {
+        net: toAmount(
+          dec('150000.00')
+            .plus(lawal)
+            .plus(site.rows[0]?.net ?? '0'),
+        ),
+      },
     ])
   })
 
@@ -1469,7 +1518,12 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     const row = (name: string) => arrivals.data.items.find((r) => r.guestName === name)
     // Mrs Adebayo: nothing paid; Mrs Okafor: her matched ₦150,000.00 deposit counts.
     expect(Number(row('Funmilayo Adebayo')?.cover?.notCovered)).toBeGreaterThan(0)
-    expect(row('Ngozi Okafor')?.cover).toEqual({ notCovered: '186000.00', companyName: null })
+    // Her stay is Bed & breakfast Deluxe King, D → D+2, at that week's prices.
+    const okafor = await nightsAt(await orgIdOf(), 'BB', 'DLK', calendarDateIn('Africa/Lagos'), 2)
+    expect(row('Ngozi Okafor')?.cover).toEqual({
+      notCovered: toAmount(okafor.minus('150000')),
+      companyName: null,
+    })
     expect(row('Daniel Mensah')?.cover).toEqual({
       notCovered: '0.00',
       companyName: expect.stringMatching(/^Acme Energy/),
@@ -1479,9 +1533,9 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       stayId: row('Ngozi Okafor')?.stayId,
     })
     expect(prepared.data.cover).toMatchObject({
-      total: '336000.00',
+      total: toAmount(okafor),
       received: '150000.00',
-      notCovered: '186000.00',
+      notCovered: toAmount(okafor.minus('150000')),
     })
     expect(prepared.data.cover?.payments[0]).toMatchObject({
       amount: '150000.00',
