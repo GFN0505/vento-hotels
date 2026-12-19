@@ -141,6 +141,9 @@ export function workOut(input: {
   components: readonly ComponentPay[]
   // Earned by the day or shared (daily pay, the service charge share): never prorated.
   extras?: readonly ComponentPay[]
+  // Engagement terms (brick 15): false for someone pension and NHF don't apply to, and then NSITF
+  // and ITF don't either. Their base is gross, the service charge share included.
+  statutory?: boolean
   adjustments: readonly Adjustment[]
   rules: PayRules
   earlier: Earlier
@@ -175,8 +178,9 @@ export function workOut(input: {
   const pension = percent(pensionable, p.employeePercent)
   const pensionEmployer = percent(pensionable, p.employerPercent)
   const nhf = percent(basic, rules.nhf.values.employeePercent)
-  const nsitf = percent(gross, rules.nsitf.values.employerPercent)
-  const itf = rules.itf ? percent(gross, rules.itf.values.employerPercent) : '0.00'
+  const levies = input.statutory ?? true
+  const nsitf = levies ? percent(gross, rules.nsitf.values.employerPercent) : '0.00'
+  const itf = levies && rules.itf ? percent(gross, rules.itf.values.employerPercent) : '0.00'
 
   const r = rules.reliefs.values
   const reliefs = (pensionAmount: string, nhfAmount: string) =>
@@ -202,9 +206,25 @@ export function workOut(input: {
     line('pension', rules.pension, p.employeePercent, pensionable, pension, false),
     line('nhf', rules.nhf, rules.nhf.values.employeePercent, basic, nhf, false),
     line('pension_employer', rules.pension, p.employerPercent, pensionable, pensionEmployer, true),
-    line('nsitf', rules.nsitf, rules.nsitf.values.employerPercent, gross, nsitf, true),
+    line(
+      'nsitf',
+      rules.nsitf,
+      rules.nsitf.values.employerPercent,
+      levies ? gross : '0.00',
+      nsitf,
+      true,
+    ),
     ...(rules.itf
-      ? [line('itf', rules.itf, rules.itf.values.employerPercent, gross, itf, true)]
+      ? [
+          line(
+            'itf',
+            rules.itf,
+            rules.itf.values.employerPercent,
+            levies ? gross : '0.00',
+            itf,
+            true,
+          ),
+        ]
       : []),
   ]
   return {

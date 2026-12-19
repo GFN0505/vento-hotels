@@ -74,14 +74,21 @@ export const approvedWords = (
 // "18 days worked · typed · 2 points · Service charge ₦14,218.16" (brick 15); null for a salaried
 // person who doesn't share service charge.
 export function shareLine(
-  line: Pick<PayrollLine, 'daysWorked' | 'daysFrom' | 'serviceChargePoints' | 'serviceChargeShare'>,
+  line: Pick<
+    PayrollLine,
+    'daysWorked' | 'daysFrom' | 'serviceChargePoints' | 'serviceChargeShare' | 'serviceChargeNoPool'
+  >,
 ): string | null {
   if (line.daysWorked === null || line.daysFrom === null) return null
   const points = line.serviceChargePoints
   return [
     daysWorkedWords(line.daysWorked, line.daysFrom),
     points ? `${dec(points).toString()} ${dec(points).equals(1) ? 'point' : 'points'}` : null,
-    points ? `Service charge ${naira(line.serviceChargeShare)}` : null,
+    points
+      ? line.serviceChargeNoPool
+        ? 'No pool'
+        : `Service charge ${naira(line.serviceChargeShare)}`
+      : null,
   ]
     .filter(Boolean)
     .join(' · ')

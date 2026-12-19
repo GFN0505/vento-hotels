@@ -311,6 +311,7 @@ export function lineView(
     daysFrom: l.daysFrom,
     serviceChargePoints: l.serviceChargePoints,
     serviceChargeShare: l.serviceChargeShare,
+    serviceChargeNoPool: l.serviceChargePoints !== null && l.serviceChargePropertyId === null,
     gross: l.gross,
     additions: l.additions,
     paye: l.paye,

@@ -13,10 +13,11 @@ import {
   type ServiceChargeSettings,
   type TaxSetup,
 } from '@vento/shared'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { auditFor } from '../approvals/testing.ts'
-import { payrollRunPools, payrollRuns } from '../db/schema/payroll.ts'
+import { payrollRules } from '../db/schema/employees.ts'
+import { payrollRunLines, payrollRunPools, payrollRuns } from '../db/schema/payroll.ts'
 import { switchFeature } from '../features/switches.ts'
 import { setHotel } from '../finance/testing.ts'
 import { accountsOf, PINS, post } from '../ledger/testing.ts'
@@ -100,6 +101,19 @@ describe.skipIf(!url)('service charge and casual staff', { timeout: 300_000 }, (
       { account: '2310', propertyId: hotel, [correction ? 'debit' : 'credit']: amount },
     ])
 
+  async function chargeServiceAt(hotelId: string) {
+    const { byNumber } = await accountsOf(t, k.finance, k.hospitality.id)
+    const setup = await t.rpc<TaxSetup>(k.finance.cookie, 'taxes/setUp', { propertyId: hotelId })
+    const tax = setup.data.taxes.find((x) => x.name === 'Service charge')
+    const mapped = await t.rpc<Coded>(k.finance.cookie, 'ledger/setMapping', {
+      entityId: k.hospitality.id,
+      kind: 'tax',
+      key: tax?.id,
+      accountId: byNumber('2310').id,
+    })
+    expect(mapped.status).toBe(200)
+  }
+
   beforeAll(async () => {
     k = await koraPayables(t)
     for (const org of [k.orgId, k.otherOrgId]) {
@@ -114,19 +128,8 @@ describe.skipIf(!url)('service charge and casual staff', { timeout: 300_000 }, (
     })
     viHr = await person(t, k.orgId, 'Bisi Lawal', 'hr')
     await limitTo(t, k.owner, viHr, [k.vi.id])
-    // Each hotel's service charge, mapped to 2310 Service charge payable.
-    const { byNumber } = await accountsOf(t, k.finance, k.hospitality.id)
-    for (const hotel of [k.vi, k.ikeja]) {
-      const setup = await t.rpc<TaxSetup>(k.finance.cookie, 'taxes/setUp', { propertyId: hotel.id })
-      const tax = setup.data.taxes.find((x) => x.name === 'Service charge')
-      const mapped = await t.rpc<Coded>(k.finance.cookie, 'ledger/setMapping', {
-        entityId: k.hospitality.id,
-        kind: 'tax',
-        key: tax?.id,
-        accountId: byNumber('2310').id,
-      })
-      expect(mapped.status).toBe(200)
-    }
+    // Victoria Island's service charge, mapped to 2310 Service charge payable (Ikeja's comes later).
+    await chargeServiceAt(k.vi.id)
     // The stay's service charge, then a correction made and undone: corrections count.
     await serviceCharge(k.vi.id, HOP_11)
     await serviceCharge(k.vi.id, '2000.00')
@@ -141,6 +144,8 @@ describe.skipIf(!url)('service charge and casual staff', { timeout: 300_000 }, (
       dailyRate: '6000',
     })
     await hire('4', { fullName: 'Tunde Bello', jobTitle: 'General manager', department: 'admin' })
+    // At Ikeja only, which has no service charge yet: no pool to share in.
+    const kemi = await hire('5', { fullName: 'Kemi Adebayo', propertyIds: [k.ikeja.id] })
     expect(mary.shareTerms).toEqual({
       serviceChargeEligible: false,
       serviceChargePoints: '1.0',
@@ -150,6 +155,7 @@ describe.skipIf(!url)('service charge and casual staff', { timeout: 300_000 }, (
       [chiamaka, '1'],
       [grace, '2'],
       [mary, '1'],
+      [kemi, '1'],
     ] as const) {
       const done = await shareTerms(hr, e, true, points)
       expect(done.status).toBe(200)
@@ -204,9 +210,20 @@ describe.skipIf(!url)('service charge and casual staff', { timeout: 300_000 }, (
       daysWorked: null,
       serviceChargeShare: '0.00',
     })
+    expect(lineOf(run, 'Kemi Adebayo')).toMatchObject({
+      serviceChargePoints: '1.0',
+      serviceChargeShare: '0.00',
+      serviceChargeNoPool: true,
+    })
     expect(lineOf(run, 'Chiamaka Eze').serviceChargeShare).toBe('15797.96')
     expect(lineOf(run, 'Grace Akpan').serviceChargeShare).toBe('31595.92')
     expect(run.totals.serviceChargeShare).toBe(HOP_11)
+    // The share's tax rule, added by Vento when payroll was first set up, is audited.
+    const [rule] = await t.db
+      .select({ id: payrollRules.id })
+      .from(payrollRules)
+      .where(and(eq(payrollRules.organizationId, k.orgId), eq(payrollRules.kind, 'service_charge')))
+    expect(await auditFor(t, k.orgId, 'payroll_rule.added', rule?.id)).toHaveLength(1)
   })
 
   it('pays a casual by the day once their days are typed, PAYE but no pension or NHF', async () => {
@@ -222,7 +239,16 @@ describe.skipIf(!url)('service charge and casual staff', { timeout: 300_000 }, (
       gross: '64739.39',
       pension: '0.00',
       nhf: '0.00',
+      // Pension and NHF don't apply to her, so NSITF and ITF don't either: no employer costs.
+      employerCosts: '0.00',
     })
+    // Someone they apply to pays NSITF and ITF on gross, the share included.
+    const [line] = await t.db
+      .select({ nsitf: payrollRunLines.nsitf, gross: payrollRunLines.gross })
+      .from(payrollRunLines)
+      .where(eq(payrollRunLines.id, lineOf(run, 'Chiamaka Eze').id))
+    expect(line?.gross).toBe('164218.16')
+    expect(line?.nsitf).toBe('1642.18')
     expect(mary.earnings.map((e) => e.name)).toEqual(['Daily pay', 'Service charge share'])
     expect(lineOf(run, 'Chiamaka Eze').serviceChargeShare).toBe('14218.16')
     expect(lineOf(run, 'Grace Akpan').serviceChargeShare).toBe('28436.33')
@@ -254,6 +280,7 @@ describe.skipIf(!url)('service charge and casual staff', { timeout: 300_000 }, (
       idempotencyKey: newId(),
     })
     expect(stale.data.data?.code).toBe('RECALCULATE_FIRST')
+    expect(stale.data.message).toContain('at Kora Victoria Island changed')
     run = await recalculate(run)
     expect(run.serviceCharge.pools[0]).toMatchObject({ retained: '2369.69', shared: '45024.19' })
     expect(run.totals.serviceChargeShare).toBe('45024.19')
@@ -270,6 +297,7 @@ describe.skipIf(!url)('service charge and casual staff', { timeout: 300_000 }, (
   })
 
   it('asks for Recalculate when service charge posts after the run was worked out', async () => {
+    await chargeServiceAt(k.ikeja.id)
     await serviceCharge(k.ikeja.id, '100.00')
     const stale = await t.rpc<Coded>(hr.cookie, 'payrollRuns/submit', {
       runId: run.id,
@@ -279,8 +307,46 @@ describe.skipIf(!url)('service charge and casual staff', { timeout: 300_000 }, (
     expect(stale.data.data?.code).toBe('RECALCULATE_FIRST')
     run = await recalculate(run)
     const ikeja = run.serviceCharge.pools.find((p) => p.hotelName === 'Kora Ikeja GRA')
-    expect(ikeja).toMatchObject({ collected: '100.00', shared: '0.00', sharers: 0 })
-    expect(ikeja?.words).toContain('stays in service charge payable')
+    // Kemi's first hotel with a pool is Ikeja now; Victoria Island's staff don't share in it.
+    expect(ikeja).toMatchObject({ collected: '100.00', shared: '100.00', sharers: 1 })
+    expect(lineOf(run, 'Kemi Adebayo')).toMatchObject({
+      serviceChargeShare: '100.00',
+      serviceChargeNoPool: false,
+    })
+    expect(run.totals.serviceChargeShare).toBe('47493.88')
+  })
+
+  it('doesn’t count service charge twice when Suspense is cleared into the payable', async () => {
+    // A finance clean-up: Dr Suspense, Cr service charge payable at Victoria Island.
+    await post(t, k, k.hospitality.id, '2026-11-26', 'Clear Suspense', [
+      { account: '2990', propertyId: k.vi.id, debit: '500.00' },
+      { account: '2310', propertyId: k.vi.id, credit: '500.00' },
+    ])
+    run = await recalculate(run)
+    const vi = run.serviceCharge.pools.find((p) => p.hotelName === 'Kora Victoria Island')
+    expect(vi?.collected).toBe(HOP_11)
+  })
+
+  it('refuses more days than the month has', async () => {
+    const feb = await t.rpc<Run>(hr.cookie, 'payrollRuns/prepare', {
+      entityId: k.hospitality.id,
+      month: '2026-02',
+      idempotencyKey: newId(),
+    })
+    expect(feb.status).toBe(200)
+    const tooMany = await setDays(hr, feb.data, 'Mary Okon', 29)
+    expect(tooMany.data.data?.code).toBe('DAYS_TOO_MANY')
+    expect(tooMany.data.message).toBe(
+      "February has 28 days, so Mary Okon can't have worked more than 28.",
+    )
+    const all = await setDays(hr, feb.data, 'Mary Okon', 28)
+    expect(all.status).toBe(200)
+    const gone = await t.rpc<Coded>(hr.cookie, 'payrollRuns/discard', {
+      runId: feb.data.id,
+      version: all.data.version,
+      reason: 'Test month',
+    })
+    expect(gone.status).toBe(200)
   })
 
   it('pays the share out of service charge payable when the run is approved', async () => {
@@ -310,12 +376,18 @@ describe.skipIf(!url)('service charge and casual staff', { timeout: 300_000 }, (
     })
     const lines = journal.data.lines
     const payable = lines.filter((l) => l.accountNumber === '2310')
-    expect(payable).toEqual([expect.objectContaining({ debit: HOP_11, propertyId: k.vi.id })])
+    expect(payable).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ debit: HOP_11, propertyId: k.vi.id }),
+        expect.objectContaining({ debit: '100.00', propertyId: k.ikeja.id }),
+      ]),
+    )
+    expect(payable).toHaveLength(2)
     const salaries = lines
       .filter((l) => l.accountNumber === '6010')
       .reduce((s, l) => s + Math.round(Number(l.debit) * 100), 0)
     const gross = Math.round(Number(run.totals.gross) * 100)
-    expect(salaries).toBe(gross - Math.round(Number(HOP_11) * 100))
+    expect(salaries).toBe(gross - Math.round(Number(run.totals.serviceChargeShare) * 100))
     const debit = lines.reduce((s, l) => s + Math.round(Number(l.debit) * 100), 0)
     const credit = lines.reduce((s, l) => s + Math.round(Number(l.credit) * 100), 0)
     expect(debit).toBe(credit)

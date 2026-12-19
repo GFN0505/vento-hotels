@@ -1,4 +1,6 @@
 CREATE TYPE "public"."payroll_days_from" AS ENUM('attendance', 'typed', 'assumed');--> statement-breakpoint
+-- The new enum value below must not be used inside this migration: Postgres only allows a value added
+-- by ALTER TYPE … ADD VALUE to be used once the transaction that added it has committed.
 ALTER TYPE "public"."payroll_rule_kind" ADD VALUE 'service_charge';--> statement-breakpoint
 CREATE TABLE "payroll_run_days" (
 	"id" uuid PRIMARY KEY DEFAULT uuidv7() NOT NULL,
@@ -73,8 +75,8 @@ ALTER TABLE "payroll_run_lines" ADD CONSTRAINT "payroll_run_lines_days_worked" C
 ALTER TABLE "payroll_run_lines" ADD CONSTRAINT "payroll_run_lines_casual" CHECK (("payroll_run_lines"."engagement" = 'casual') = ("payroll_run_lines"."daily_rate" is not null)
         and ("payroll_run_lines"."engagement" = 'salaried' or "payroll_run_lines"."days_worked" is not null));--> statement-breakpoint
 ALTER TABLE "payroll_run_lines" ADD CONSTRAINT "payroll_run_lines_share" CHECK ("payroll_run_lines"."service_charge_share" >= 0
-        and ("payroll_run_lines"."service_charge_points" is null) = ("payroll_run_lines"."service_charge_property_id" is null)
-        and ("payroll_run_lines"."service_charge_points" is not null or "payroll_run_lines"."service_charge_share" = 0)
+        and ("payroll_run_lines"."service_charge_points" is not null or "payroll_run_lines"."service_charge_property_id" is null)
+        and ("payroll_run_lines"."service_charge_property_id" is not null or "payroll_run_lines"."service_charge_share" = 0)
         and ("payroll_run_lines"."service_charge_points" is null or "payroll_run_lines"."days_worked" is not null));--> statement-breakpoint
 -- Casual staff's engagement terms: pension and NHF off unless HR turns them on (nigeria-compliance).
 UPDATE "employees" SET "pension_and_nhf" = false WHERE "engagement" = 'casual';

@@ -8,6 +8,7 @@ import {
   calendarDateIn,
   DEFAULT_TIME_ZONE,
   discardPayrollRunSchema,
+  monthLabel,
   type PayrollRunDetail,
   type PreparePayrollRunInput,
   preparePayrollRunSchema,
@@ -24,6 +25,7 @@ import { payrollRunAdjustments, payrollRunDays, payrollRuns } from '../db/schema
 import { ensurePayrollSetup } from '../employees/setup.ts'
 import { lockedThrough } from '../ledger/periods.ts'
 import type { Access } from '../tenancy/access.ts'
+import { daysIn } from './calc.ts'
 import {
   companyFor,
   type Db,
@@ -36,6 +38,7 @@ import {
 import {
   daysFromAttendance,
   daysNotNeeded,
+  daysTooMany,
   employeeNotOnRun,
   lineNotFound,
   monthAhead,
@@ -318,6 +321,10 @@ export async function setDays(
     if (!person || !(await employeeIdsOn(tx, run.id)).includes(person.id)) throw employeeNotOnRun()
     if (person.engagement !== 'casual' && !person.serviceChargeEligible) {
       throw daysNotNeeded(person.fullName)
+    }
+    const inMonthDays = daysIn(monthBounds(run.month))
+    if (input.days > inMonthDays) {
+      throw daysTooMany(person.fullName, monthLabel(run.month, false), inMonthDays)
     }
     const [was] = await tx
       .select({ days: payrollRunDays.days })

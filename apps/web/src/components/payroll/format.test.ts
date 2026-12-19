@@ -50,7 +50,7 @@ describe('payroll words', () => {
 
 describe('service charge words', () => {
   it('reads days worked, points and the share, or nothing for a salaried non-sharer', () => {
-    const base = { daysWorked: 18, serviceChargeShare: '14218.16' }
+    const base = { daysWorked: 18, serviceChargeShare: '14218.16', serviceChargeNoPool: false }
     expect(shareLine({ ...base, daysFrom: 'attendance', serviceChargePoints: '2.0' })).toBe(
       '18 days worked · from attendance · 2 points · Service charge ₦14,218.16',
     )
@@ -63,7 +63,17 @@ describe('service charge words', () => {
         daysFrom: null,
         serviceChargePoints: null,
         serviceChargeShare: '0.00',
+        serviceChargeNoPool: false,
       }),
     ).toBeNull()
+    expect(
+      shareLine({
+        ...base,
+        daysFrom: 'typed',
+        serviceChargePoints: '1.0',
+        serviceChargeShare: '0.00',
+        serviceChargeNoPool: true,
+      }),
+    ).toBe('18 days worked · typed · 1 point · No pool')
   })
 })

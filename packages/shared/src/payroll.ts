@@ -288,6 +288,8 @@ export const payrollLineSchema = z.object({
   daysFrom: z.enum(PAYROLL_DAYS_FROM).nullable(),
   serviceChargePoints: z.string().nullable(),
   serviceChargeShare: z.string(),
+  // Shares service charge, but none of their hotels in the company has a pool.
+  serviceChargeNoPool: z.boolean(),
   gross: z.string(),
   additions: z.string(),
   paye: z.string(),

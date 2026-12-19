@@ -95,10 +95,16 @@ export async function poolInputs(tx: Pick<Tx, 'execute'>, run: RunRow): Promise<
           and j.source not in ('payroll', 'payroll_payment')
           and coalesce(l.property_id, j.property_id) = p.id
           and (
-            l.account_id in (
+            (l.account_id in (
               select m.account_id from ledger_mappings m
               join taxes t on t.id::text = m.key and t.kind = 'service_charge' and t.property_id = p.id
               where m.entity_id = ${run.entityId}::uuid and m.kind = 'tax')
+              -- A journal that clears Suspense into the account moves service charge already
+              -- counted from its Suspense line below; counting it again would grow the pool.
+              and not (j.source <> 'night_audit' and exists (
+                select 1 from ledger_journal_lines c
+                join ledger_accounts a on a.id = c.account_id and a.role = 'suspense'
+                where c.journal_id = j.id)))
             or (l.unmapped_kind = 'tax' and l.unmapped_key in (
               select t.id::text from taxes t where t.kind = 'service_charge' and t.property_id = p.id))
           )

@@ -258,8 +258,8 @@ export const payrollRunLines = pgTable(
     check(
       'payroll_run_lines_share',
       sql`${t.serviceChargeShare} >= 0
-        and (${t.serviceChargePoints} is null) = (${t.serviceChargePropertyId} is null)
-        and (${t.serviceChargePoints} is not null or ${t.serviceChargeShare} = 0)
+        and (${t.serviceChargePoints} is not null or ${t.serviceChargePropertyId} is null)
+        and (${t.serviceChargePropertyId} is not null or ${t.serviceChargeShare} = 0)
         and (${t.serviceChargePoints} is null or ${t.daysWorked} is not null)`,
     ),
   ],

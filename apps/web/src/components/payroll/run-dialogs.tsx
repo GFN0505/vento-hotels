@@ -215,6 +215,10 @@ export function DaysDialog({ run, employeeId, onClose }: Props & { employeeId: s
   const saved = useRunSaved()
   const formId = useId()
   const line = run.lines.find((l) => l.employeeId === employeeId)
+  // The month's length: the API refuses more days than it has.
+  const monthDays = new Date(
+    Date.UTC(Number(run.month.slice(0, 4)), Number(run.month.slice(5, 7)), 0),
+  ).getUTCDate()
   const [days, setDays] = useState(String(line?.daysWorked ?? 0))
   const save = useMutation({
     mutationFn: () =>
@@ -264,6 +268,10 @@ export function DaysDialog({ run, employeeId, onClose }: Props & { employeeId: s
         <Field
           label="Days worked"
           inputMode="numeric"
+          type="number"
+          min={0}
+          max={monthDays}
+          hint={`0 to ${monthDays}`}
           value={days}
           onChange={(event) => setDays(event.target.value.replace(/\D/g, ''))}
           className="num max-lg:h-11"

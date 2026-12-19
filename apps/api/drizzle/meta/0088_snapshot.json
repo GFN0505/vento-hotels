@@ -27390,7 +27390,7 @@
         },
         "payroll_run_lines_share": {
           "name": "payroll_run_lines_share",
-          "value": "\"payroll_run_lines\".\"service_charge_share\" >= 0\n        and (\"payroll_run_lines\".\"service_charge_points\" is null) = (\"payroll_run_lines\".\"service_charge_property_id\" is null)\n        and (\"payroll_run_lines\".\"service_charge_points\" is not null or \"payroll_run_lines\".\"service_charge_share\" = 0)\n        and (\"payroll_run_lines\".\"service_charge_points\" is null or \"payroll_run_lines\".\"days_worked\" is not null)"
+          "value": "\"payroll_run_lines\".\"service_charge_share\" >= 0\n        and (\"payroll_run_lines\".\"service_charge_points\" is not null or \"payroll_run_lines\".\"service_charge_property_id\" is null)\n        and (\"payroll_run_lines\".\"service_charge_property_id\" is not null or \"payroll_run_lines\".\"service_charge_share\" = 0)\n        and (\"payroll_run_lines\".\"service_charge_points\" is null or \"payroll_run_lines\".\"days_worked\" is not null)"
         }
       },
       "isRLSEnabled": false

@@ -108,5 +108,11 @@ export const daysNotNeeded = (name: string) =>
     'DAYS_NOT_NEEDED',
     `${name} is salaried and doesn't share service charge, so their days aren't counted.`,
   )
+export const daysTooMany = (name: string, month: string, days: number) =>
+  make(
+    'BAD_REQUEST',
+    'DAYS_TOO_MANY',
+    `${month} has ${days} days, so ${name} can't have worked more than ${days}.`,
+  )
 export const hotelNotFound = () =>
   make('NOT_FOUND', 'HOTEL_NOT_FOUND', "We couldn't find that hotel.")

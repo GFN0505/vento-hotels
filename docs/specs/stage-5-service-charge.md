@@ -87,9 +87,13 @@ Kora charges guests 10% service charge and the staff expect it back. Today finan
 ## As built
 Built 20 Dec 2026 (migration 0088). Where the build differs from, or settles, the spec above:
 - **Rule kind:** the share's tax treatment is a dated pay rule (`service_charge`, "Taxed as pay (PAYE)", source the Nigeria Tax Act 2025, To verify); a run that shares anything uses it, so approval waits until it's checked like the other rules. Existing groups get it when payroll next runs.
-- **Share hotel:** someone at several hotels shares in their first hotel's pool only.
+- **Share hotel:** someone at several hotels shares in one pool: the first of their hotels, by name, that is in the run's company and has a service charge. A sharer with none shows **No pool** on their line and gets no share.
 - **Days worked:** with Rosters & attendance on, from attendance (days with a clock-in or a corrected one). Off: typed per line on a draft; until typed, a salaried sharer counts their days employed in the month and a casual 0 ("not typed").
-- **Pension and NHF** became a flag on the employee (`pensionAndNhf`, off for casuals, on for salaried), rather than following engagement alone; NSITF and ITF follow it too.
+- **Pension and NHF** became a flag on the employee (`pensionAndNhf`, off for casuals, on for salaried), rather than following engagement alone. NSITF and ITF follow it too: ₦0.00 when it's off. When it's on, their base is gross, the service charge share included.
+- **ITF headcount:** casuals count toward the ITF Act's employee threshold, since they're employees of the company; To verify with the accountant with the other rules.
+- **Days typed** can't exceed the month's days ("February has 28 days, so Mary Okon can't have worked more than 28.", `DAYS_TOO_MANY`).
+- **Recalculate first** names the hotel whose pool or days changed ("Recalculate first: the service charge or days worked at Kora Victoria Island changed.").
+- **Suspense:** service charge night audit left in Suspense (its tax not mapped yet) counts from its Suspense line; a journal that clears Suspense into the payable account isn't counted again.
 - **The pool needs the ledger:** without the Finance switch's journals a hotel's pool reads ₦0.00 collected and nothing is shared. Only hotels with a service charge configured have a pool.
 - **Kept back** stays in service charge payable; Vento doesn't move it.
 - **Demo seed** (`seed/service-charge.ts`, `service-charge-once.ts` for a database seeded before): Victoria Island's staff share except the GM, F&B manager and sales; Grace and Bola have 2 points; the casuals share too; the rule is marked checked by Kunle for the demo. November is the demo's current month, so the pool is what the seeded night audits posted; Mr Mensah's ₦47,393.88 joins it as the golden thread runs his stay through night audit (the hop 11 test reads the stay's own service charge lines and checks they're inside the pool, ₦44,693.88 until hop 5's dinner lands with POS).

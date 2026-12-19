@@ -113,7 +113,8 @@ export type SharePlan = {
   days: Awaited<ReturnType<typeof daysFor>>
   pools: PoolOutcome[]
   shares: Map<string, string>
-  // Each sharer's hotel: the first they work at.
+  // Each sharer's hotel: the first of theirs (by name) in the run's company with a pool; a sharer
+  // with none is left out ("No pool" on their line).
   shareHotel: Map<string, string>
 }
 
@@ -127,9 +128,12 @@ export async function planShares(
   const hotels = new Map<string, string[]>()
   for (const p of people) hotels.set(p.id, await hotelIdsOf(tx, p.id))
   const days = await daysFor(tx, run, people, attendance)
+  const inputs = await poolInputs(tx, run)
   const shareHotel = new Map<string, string>()
   const sharers = people.flatMap((p) => {
-    const hotel = hotels.get(p.id)?.[0]
+    const theirs = hotels.get(p.id) ?? []
+    // Pools come ordered by hotel name, so this is the first of their hotels that has one.
+    const hotel = inputs.find((pool) => theirs.includes(pool.propertyId))?.propertyId
     if (!p.serviceChargeEligible || !hotel) return []
     shareHotel.set(p.id, hotel)
     return [
@@ -141,7 +145,7 @@ export async function planShares(
       },
     ]
   })
-  const { pools, shares } = sharePools(await poolInputs(tx, run), sharers)
+  const { pools, shares } = sharePools(inputs, sharers)
   return { hotels, days, pools, shares, shareHotel }
 }
 
@@ -241,6 +245,7 @@ export async function workLines(
           : []
       }),
       extras,
+      statutory: terms,
       adjustments: adjustments
         .filter((a) => a.employeeId === person.id)
         .map((a): Adjustment => ({ kind: a.kind, amount: a.amount, taxable: a.taxable })),
@@ -270,7 +275,7 @@ export async function workLines(
       dailyRate: casual ? person.dailyRate : null,
       daysWorked: worked?.days ?? null,
       daysFrom: worked?.from ?? null,
-      serviceChargePoints: shareHotel ? person.serviceChargePoints : null,
+      serviceChargePoints: person.serviceChargeEligible ? person.serviceChargePoints : null,
       serviceChargePropertyId: shareHotel,
       serviceChargeShare: share,
       days,
