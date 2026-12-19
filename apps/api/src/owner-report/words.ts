@@ -554,6 +554,20 @@ export function describe(type: ExceptionType, row: EventRow): Out {
           str(a.bankName) && str(a.last4) && `bank account changed to ${a.bankName} ••••${a.last4}`,
         ),
       }
+    // Stage 5 brick 14: "Chioma Obi · 25 Nov · in 07:22 → 07:05, out — → 15:02".
+    case 'attendance_corrected': {
+      const change = (label: string, was: string | null, now: string | null) =>
+        was === now ? null : `${label} ${was ?? '—'} → ${now ?? '—'}`
+      return {
+        ...base,
+        title: join(
+          str(a.employeeName),
+          str(a.dateWords),
+          change('in', str(a.wasClockIn), str(a.clockIn)),
+          change('out', str(a.wasClockOut), str(a.clockOut)),
+        ),
+      }
+    }
     // Decision 0041: "Manual journal · JE-KHL-26-11-0003 · Kora Hospitality Ltd", by the owner, with
     // no approver: the group's label says it was self-approved.
     case 'owner_self_approved':

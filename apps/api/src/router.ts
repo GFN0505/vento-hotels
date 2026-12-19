@@ -247,6 +247,11 @@ import * as roomReads from './rooms/room-reads.ts'
 import * as roomTypes from './rooms/room-types.ts'
 import * as roomWrites from './rooms/room-writes.ts'
 import { setRoomStatus } from './rooms/status/set-status.ts'
+import * as rosterAttendance from './rosters/attendance.ts'
+import * as clockScreen from './rosters/clock.ts'
+import * as clockPins from './rosters/clock-pins.ts'
+import * as rosterWeeks from './rosters/rosters.ts'
+import * as rosterSettings from './rosters/settings.ts'
 import * as storeCount from './stores/count.ts'
 import * as storesRead from './stores/read.ts'
 import * as storesSetup from './stores/setup.ts'
@@ -824,6 +829,69 @@ export const router = base.router({
     setPrinting: base.kitchen.setPrinting.handler(({ context, input }) => {
       context.limiter.take(kitchenKey('kitchen-write', context.headers), 600, 600)
       return kitchen.setPrinting(context.db, context.headers, input, context.allFeatures ?? false)
+    }),
+  },
+  // Rosters and attendance (Stage 5 brick 14), behind Rosters & attendance.
+  rosters: {
+    settings: inOrganization.rosters.settings.handler(({ context, input }) =>
+      rosterSettings.getRosterSettings(context.db, context.access, input),
+    ),
+    saveSettings: inOrganization.rosters.saveSettings.handler(({ context, input }) =>
+      rosterSettings.saveRosterSettings(context.db, context.access, input),
+    ),
+    get: inOrganization.rosters.get.handler(({ context, input }) =>
+      rosterWeeks.getRoster(context.db, context.access, input),
+    ),
+    save: inOrganization.rosters.save.handler(({ context, input }) =>
+      rosterWeeks.saveRoster(context.db, context.access, input),
+    ),
+    publish: inOrganization.rosters.publish.handler(({ context, input }) =>
+      rosterWeeks.publishRoster(context.db, context.access, input),
+    ),
+    copyLastWeek: inOrganization.rosters.copyLastWeek.handler(({ context, input }) =>
+      rosterWeeks.copyLastWeek(context.db, context.access, input),
+    ),
+  },
+  attendance: {
+    day: inOrganization.attendance.day.handler(({ context, input }) =>
+      rosterAttendance.attendanceOf(context.db, context.access, input),
+    ),
+    correct: inOrganization.attendance.correct.handler(({ context, input }) =>
+      rosterAttendance.correctAttendance(context.db, context.access, input),
+    ),
+  },
+  clockPins: {
+    get: inOrganization.clockPins.get.handler(({ context, input }) =>
+      clockPins.getClockPin(context.db, context.access, input),
+    ),
+    set: inOrganization.clockPins.set.handler(({ context, input }) =>
+      clockPins.setClockPin(context.db, context.access, input),
+    ),
+  },
+  // The clock-in screen (Stage 5 brick 14, plan ⚑ 11): public like the kitchen display; the
+  // registered device cookie and the employee's clock-in PIN are the keys. Limited per device.
+  clock: {
+    screen: base.clock.screen.handler(({ context }) => {
+      context.limiter.take(kitchenKey('clock', context.headers), 600, 600)
+      return clockScreen.clockScreen(context.db, context.headers, context.allFeatures ?? false)
+    }),
+    checkPin: base.clock.checkPin.handler(({ context, input }) => {
+      context.limiter.take(kitchenKey('clock-pin', context.headers), 120, 600)
+      return clockScreen.checkClockPin(
+        context.db,
+        context.headers,
+        context.allFeatures ?? false,
+        input,
+      )
+    }),
+    punch: base.clock.punch.handler(({ context, input }) => {
+      context.limiter.take(kitchenKey('clock-write', context.headers), 600, 600)
+      return clockScreen.clockPunch(
+        context.db,
+        context.headers,
+        context.allFeatures ?? false,
+        input,
+      )
     }),
   },
   print: {
