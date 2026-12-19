@@ -2312,10 +2312,14 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       idempotencyKey: newId(),
     })
     expect(run.status).toBe(200)
-    // 25 employees less the 3 casuals; every rule in force checked, so it can be approved.
-    expect(run.data.totals.headcount).toBe(22)
+    // All 25, the 3 casuals included (brick 15); every rule in force checked, the service charge
+    // share's too, so it can be approved. Victoria Island's pool is shared by attendance days.
+    expect(run.data.totals.headcount).toBe(25)
     expect(run.data.toVerify).toEqual([])
-    expect(run.data.held.count).toBe(2)
+    expect(run.data.serviceCharge.daysFrom).toBe('attendance')
+    expect(run.data.serviceCharge.pools.map((p) => p.hotelName)).toContain('Kora Victoria Island')
+    // Joy and Danjuma (no bank details) and Kelechi Ibe, a casual with no clock-ins: nothing to pay.
+    expect(run.data.held.count).toBe(3)
     const discarded = await t.rpc<PayrollRunDetail>(cookie, 'payrollRuns/discard', {
       runId: run.data.id,
       version: run.data.version,
