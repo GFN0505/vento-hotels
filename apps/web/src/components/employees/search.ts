@@ -11,7 +11,15 @@ export type EmployeesSearch = {
   page?: number | undefined
 }
 
-export type EmployeeDialog = 'edit' | 'bank' | 'pay' | 'ytd' | 'left' | 'archive' | 'member'
+export type EmployeeDialog =
+  | 'edit'
+  | 'bank'
+  | 'pay'
+  | 'ytd'
+  | 'left'
+  | 'archive'
+  | 'member'
+  | 'share'
 export type EmployeeSearch = { dialog?: EmployeeDialog | undefined }
 
 const DEPARTMENTS = [
@@ -48,8 +56,8 @@ export function readEmployeesSearch(search: Record<string, unknown>): EmployeesS
 }
 
 export function readEmployeeSearch(search: Record<string, unknown>): EmployeeSearch {
-  const dialog = (['edit', 'bank', 'pay', 'ytd', 'left', 'archive', 'member'] as const).find(
-    (d) => d === search.dialog,
-  )
+  const dialog = (
+    ['edit', 'bank', 'pay', 'ytd', 'left', 'archive', 'member', 'share'] as const
+  ).find((d) => d === search.dialog)
   return dialog ? { dialog } : {}
 }

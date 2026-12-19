@@ -170,6 +170,7 @@ import * as payrollApprove from './payroll/approve.ts'
 import * as payrollFiles from './payroll/files.ts'
 import * as payrollPay from './payroll/pay.ts'
 import * as payrollPrepare from './payroll/prepare.ts'
+import * as payrollServiceCharge from './payroll/service-charge.ts'
 import * as payrollView from './payroll/view.ts'
 import { checkNow } from './paystack/checks.ts'
 import * as paystack from './paystack/connection.ts'
@@ -2025,6 +2026,9 @@ export const router = base.router({
     setYtd: inOrganization.employees.setYtd.handler(({ context, input }) =>
       employeePay.setYtd(context.db, context.access, input),
     ),
+    setShareTerms: inOrganization.employees.setShareTerms.handler(({ context, input }) =>
+      employeePay.setShareTerms(context.db, context.access, input),
+    ),
     markLeft: inOrganization.employees.markLeft.handler(({ context, input }) =>
       employeeWrite.markLeft(context.db, context.access, input),
     ),
@@ -2074,6 +2078,9 @@ export const router = base.router({
     discard: inOrganization.payrollRuns.discard.handler(({ context, input }) =>
       payrollPrepare.discardRun(context.db, context.access, input),
     ),
+    setDays: inOrganization.payrollRuns.setDays.handler(({ context, input }) =>
+      payrollPrepare.setDays(context.db, context.access, input),
+    ),
     submit: inOrganization.payrollRuns.submit.handler(({ context, input }) =>
       payrollApprove.submitRun(
         context.db,
@@ -2109,6 +2116,12 @@ export const router = base.router({
     ),
     printPayslips: inOrganization.payrollRuns.printPayslips.handler(({ context, input }) =>
       payrollFiles.printPayslips(context.db, context.access, input),
+    ),
+    serviceCharge: inOrganization.payrollRuns.serviceCharge.handler(({ context }) =>
+      payrollServiceCharge.serviceChargeSettingsView(context.db, context.access),
+    ),
+    setRetained: inOrganization.payrollRuns.setRetained.handler(({ context, input }) =>
+      payrollServiceCharge.setRetained(context.db, context.access, input),
     ),
   },
   tax: {

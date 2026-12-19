@@ -1,7 +1,8 @@
 // Settings › Payroll (spec: stage-5-employees.md, "User flow" 5): the group's pay components and the
 // statutory pay rules by kind, each version dated and To verify until finance marks it checked
 // (who, when and against what is kept). Add a new version keeps the old one; payroll (brick 13)
-// uses the version in force for the month.
+// uses the version in force for the month. Brick 15 adds each hotel's service charge kept back and
+// the rule for whether the share is taxed.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   calendarDateIn,
@@ -31,6 +32,7 @@ import { problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
 import { NEEDS_CONNECTION } from './format'
+import { ServiceChargeCard } from './service-charge-card'
 
 type Open =
   | { kind: 'verify'; rule: PayrollRule }
@@ -108,6 +110,7 @@ export function PayrollPage() {
           ))}
         </ul>
       </Card>
+      <ServiceChargeCard online={online} off={off} />
       {query.data.kinds.map(({ kind, versions }) => (
         <Card key={kind} className="overflow-hidden">
           <div className="flex min-h-11 flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3">
@@ -226,6 +229,7 @@ const FIELD_LABELS: Record<string, string> = {
   minEmployees: 'From this many staff',
   minTurnover: 'Or from this turnover (₦ a year)',
   pensionDeductible: 'Employee pension is deducted before tax',
+  taxable: 'The service charge share is taxed as pay (PAYE)',
   nhfDeductible: 'NHF is deducted before tax',
 }
 

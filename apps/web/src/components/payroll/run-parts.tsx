@@ -1,5 +1,6 @@
 // The run's sections (spec: stage-5-payroll-run.md, "User flow" 2): totals beside last month's, the
-// checks, what changed since the previous run, one line per employee and the one-off lines.
+// checks, each hotel's service charge pool (brick 15), what changed since the previous run, one line
+// per employee (with days worked and their share) and the one-off lines.
 import { useMutation } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import type { PayrollChanges, PayrollRunDetail, PayrollTotals } from '@vento/shared'
@@ -11,7 +12,7 @@ import { Card } from '@/components/ui/card'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { api } from '@/lib/api'
 import { problemMessage } from '@/lib/errors'
-import { changeGroups, changesTitle, deductionLine, heldWords, naira } from './format'
+import { changeGroups, changesTitle, deductionLine, heldWords, naira, shareLine } from './format'
 import { useRunSaved } from './use-run-saved'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -27,6 +28,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 const TOTAL_ROWS: readonly [string, Exclude<keyof PayrollTotals, 'headcount'>, boolean?][] = [
   ['Gross', 'gross'],
+  ['Service charge shared (in gross)', 'serviceChargeShare'],
   ['Additions', 'additions'],
   ['PAYE', 'paye'],
   ['Pension', 'pension'],
@@ -61,7 +63,7 @@ export function Totals({ run }: { run: PayrollRunDetail }) {
 
 export function Checks({ run }: { run: PayrollRunDetail }) {
   const held = heldWords(run.held)
-  if (!held && run.toVerify.length === 0 && !run.casualsNote) return null
+  if (!held && run.toVerify.length === 0) return null
   return (
     <Section title="Checks">
       <ul className="divide-y divide-border">
@@ -81,11 +83,6 @@ export function Checks({ run }: { run: PayrollRunDetail }) {
         {held ? (
           <li className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 px-5 py-2 text-am">
             {held}
-          </li>
-        ) : null}
-        {run.casualsNote ? (
-          <li className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 px-5 py-2 text-text-2">
-            {run.casualsNote}
           </li>
         ) : null}
       </ul>
@@ -119,9 +116,47 @@ export function Changes({ changes }: { changes: PayrollChanges }) {
   )
 }
 
-export function Lines({ run }: { run: PayrollRunDetail }) {
+// Each hotel's pool: what the ledger holds for the month, what was kept back and shared, and where
+// the days worked come from.
+export function ServiceCharge({ run }: { run: PayrollRunDetail }) {
+  const typed = run.serviceCharge.daysFrom === 'typed'
+  return (
+    <Section title="Service charge">
+      <ul className="divide-y divide-border">
+        {run.serviceCharge.pools.length === 0 ? (
+          <li className="px-5 py-3 text-sm text-text-2">
+            No service charge in the ledger for {run.monthLabel}.
+          </li>
+        ) : (
+          run.serviceCharge.pools.map((pool) => (
+            <li
+              key={pool.propertyId}
+              className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 px-5 py-2"
+            >
+              <span className="num grow">{pool.words}</span>
+            </li>
+          ))
+        )}
+        <li className="px-5 py-3 text-sm text-text-2">
+          {typed
+            ? 'Shared by points × days worked. Days are typed here: press Days worked on a line.'
+            : 'Shared by points × days worked. Days come from attendance; correct them there, then Recalculate.'}
+        </li>
+      </ul>
+    </Section>
+  )
+}
+
+export function Lines({
+  run,
+  onDays,
+}: {
+  run: PayrollRunDetail
+  onDays?: ((employeeId: string) => void) | undefined
+}) {
   // Payslips exist once the run is approved: a draft's figures may still change.
   const slips = run.status === 'approved' || run.status === 'paid'
+  const typing = run.status === 'draft' && run.can.change && run.serviceCharge.daysFrom === 'typed'
   return (
     <Section title="Employees">
       <ul className="divide-y divide-border">
@@ -144,7 +179,15 @@ export function Lines({ run }: { run: PayrollRunDetail }) {
                     .join(' · ')}
                 </span>
                 <span className="num block text-sm text-text-2">{deductionLine(line)}</span>
+                {shareLine(line) ? (
+                  <span className="num block text-sm text-text-2">{shareLine(line)}</span>
+                ) : null}
               </span>
+              {typing && onDays && line.daysWorked !== null ? (
+                <Button variant="ghost" onClick={() => onDays(line.employeeId)}>
+                  Days worked
+                </Button>
+              ) : null}
               {line.bank ? null : <StatusBadge tone="amber">Missing bank details</StatusBadge>}
               {line.payslip === 'failed' ? (
                 <StatusBadge tone="rose">Payslip not sent</StatusBadge>

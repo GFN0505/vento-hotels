@@ -12,6 +12,7 @@ import {
   index,
   integer,
   jsonb,
+  numeric,
   pgEnum,
   pgTable,
   text,
@@ -22,10 +23,10 @@ import {
 } from 'drizzle-orm/pg-core'
 import { amount, calendarDate, currency, id, timestamps } from '../columns.ts'
 import { organizations } from './auth.ts'
-import { employees } from './employees.ts'
+import { employeeEngagementEnum, employees } from './employees.ts'
 import { bankAccounts } from './finance.ts'
 import { ledgerDepartmentEnum, ledgerJournals } from './ledger.ts'
-import { entities } from './tenancy.ts'
+import { entities, properties } from './tenancy.ts'
 
 export const payrollRunStatusEnum = pgEnum('payroll_run_status', [
   'draft',
@@ -39,6 +40,9 @@ export const payrollAdjustmentKindEnum = pgEnum('payroll_adjustment_kind', [
   'deduction',
 ])
 export const payslipEmailStatusEnum = pgEnum('payslip_email_status', ['queued', 'sent', 'failed'])
+// Where a line's days worked came from (brick 15): attendance (Rosters & attendance on), typed into
+// the run, or assumed as the days employed (switch off, nothing typed).
+export const payrollDaysFromEnum = pgEnum('payroll_days_from', ['attendance', 'typed', 'assumed'])
 
 const organizationId = () =>
   uuid()
@@ -64,6 +68,13 @@ const ofEmployee = (name: string, t: { organizationId: AnyPgColumn; employeeId: 
     columns: [t.organizationId, t.employeeId],
     foreignColumns: [employees.organizationId, employees.id],
   }).onDelete('restrict')
+const ofHotel = (name: string, organization: AnyPgColumn, property: AnyPgColumn) =>
+  foreignKey({
+    name,
+    columns: [organization, property],
+    foreignColumns: [properties.organizationId, properties.id],
+  }).onDelete('restrict')
+const points = () => numeric({ precision: 4, scale: 1, mode: 'string' })
 
 // The run's totals: the sum of its lines, stored when they are worked out.
 const totals = {
@@ -78,6 +89,8 @@ const totals = {
   pensionEmployer: money(),
   nsitf: money(),
   itf: money(),
+  // Brick 15: the service charge shared on the run (inside gross).
+  serviceChargeShare: money(),
 }
 
 export const payrollRuns = pgTable(
@@ -190,6 +203,16 @@ export const payrollRunLines = pgTable(
     pfa: text(),
     bankName: text(),
     accountLast4: text(),
+    // Brick 15: casual staff are paid their daily rate × days worked.
+    engagement: employeeEngagementEnum().notNull().default('salaried'),
+    dailyRate: amount(),
+    // Days worked in the month (casuals and service charge sharers only), and where they came from.
+    daysWorked: integer(),
+    daysFrom: payrollDaysFromEnum(),
+    // The service charge share: points × days worked of their hotel's pool (null when not eligible).
+    serviceChargePoints: points(),
+    serviceChargePropertyId: uuid(),
+    serviceChargeShare: money(),
     days: integer().notNull(),
     daysInMonth: integer().notNull(),
     gross: money(),
@@ -219,8 +242,101 @@ export const payrollRunLines = pgTable(
     uniqueIndex('payroll_run_lines_unique').on(t.runId, t.employeeId),
     ofRun('payroll_run_lines_run_fk', t),
     ofEmployee('payroll_run_lines_employee_fk', t),
+    ofHotel('payroll_run_lines_share_hotel_fk', t.organizationId, t.serviceChargePropertyId),
     check('payroll_run_lines_net', sql`${t.net} >= 0`),
     check('payroll_run_lines_days', sql`${t.days} between 1 and ${t.daysInMonth}`),
+    check(
+      'payroll_run_lines_days_worked',
+      sql`(${t.daysWorked} is null) = (${t.daysFrom} is null)
+        and (${t.daysWorked} is null or ${t.daysWorked} between 0 and ${t.daysInMonth})`,
+    ),
+    check(
+      'payroll_run_lines_casual',
+      sql`(${t.engagement} = 'casual') = (${t.dailyRate} is not null)
+        and (${t.engagement} = 'salaried' or ${t.daysWorked} is not null)`,
+    ),
+    check(
+      'payroll_run_lines_share',
+      sql`${t.serviceChargeShare} >= 0
+        and (${t.serviceChargePoints} is null) = (${t.serviceChargePropertyId} is null)
+        and (${t.serviceChargePoints} is not null or ${t.serviceChargeShare} = 0)
+        and (${t.serviceChargePoints} is null or ${t.daysWorked} is not null)`,
+    ),
+  ],
+)
+
+// Days worked typed into a draft run for one person (brick 15), used when Rosters & attendance is
+// off for the group. Changed only while the run is a draft; each change is audited.
+export const payrollRunDays = pgTable(
+  'payroll_run_days',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    runId: uuid().notNull(),
+    employeeId: uuid().notNull(),
+    days: integer().notNull(),
+    setByMemberId: uuid().notNull(),
+    setByName: text().notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    index().on(t.organizationId, t.employeeId),
+    uniqueIndex('payroll_run_days_unique').on(t.runId, t.employeeId),
+    ofRun('payroll_run_days_run_fk', t),
+    ofEmployee('payroll_run_days_employee_fk', t),
+    check('payroll_run_days_days', sql`${t.days} between 0 and 31`),
+  ],
+)
+
+// Each hotel's service charge pool on a run (brick 15), as worked out with its lines: the service
+// charge payable posted to the ledger in the month (corrections included), the retained part, and
+// what was shared among the eligible staff (points × days worked) or left in the payable.
+export const payrollRunPools = pgTable(
+  'payroll_run_pools',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    runId: uuid().notNull(),
+    propertyId: uuid().notNull(),
+    collected: money(),
+    retainedPercent: numeric({ precision: 5, scale: 2, mode: 'string' }).notNull(),
+    retained: money(),
+    shared: money(),
+    // Points × days of everyone sharing it.
+    units: numeric({ precision: 10, scale: 1, mode: 'string' }).notNull(),
+    sharers: integer().notNull(),
+    currency: currency(),
+    ...timestamps,
+  },
+  (t) => [
+    index().on(t.organizationId, t.propertyId),
+    uniqueIndex('payroll_run_pools_unique').on(t.runId, t.propertyId),
+    ofRun('payroll_run_pools_run_fk', t),
+    ofHotel('payroll_run_pools_hotel_fk', t.organizationId, t.propertyId),
+    check(
+      'payroll_run_pools_figures',
+      sql`${t.retained} >= 0 and ${t.shared} >= 0 and ${t.retainedPercent} between 0 and 100`,
+    ),
+  ],
+)
+
+// A hotel's service charge setting (brick 15): the % kept back from the pool before sharing (for
+// breakages, say). No row: 0%.
+export const serviceChargeSettings = pgTable(
+  'service_charge_settings',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    propertyId: uuid().notNull(),
+    retainedPercent: numeric({ precision: 5, scale: 2, mode: 'string' }).notNull().default('0'),
+    version: integer().notNull().default(1),
+    ...timestamps,
+  },
+  (t) => [
+    index().on(t.organizationId),
+    uniqueIndex('service_charge_settings_hotel_unique').on(t.propertyId),
+    ofHotel('service_charge_settings_hotel_fk', t.organizationId, t.propertyId),
+    check('service_charge_settings_retained', sql`${t.retainedPercent} between 0 and 100`),
   ],
 )
 

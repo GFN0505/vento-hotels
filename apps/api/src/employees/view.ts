@@ -340,6 +340,11 @@ export async function detailOf(
     version: row.version,
     bankMasked:
       row.bankName && row.accountLast4 ? { bankName: row.bankName, last4: row.accountLast4 } : null,
+    shareTerms: {
+      serviceChargeEligible: row.serviceChargeEligible,
+      serviceChargePoints: row.serviceChargePoints,
+      pensionAndNhf: row.pensionAndNhf,
+    },
     onFile: {
       taxId: row.taxIdCipher !== null,
       pension: row.pensionNumberCipher !== null,

@@ -17,6 +17,9 @@ import {
   removePayrollLineSchema,
   runIdSchema,
   runVersionSchema,
+  serviceChargeSettingsSchema,
+  setPayrollDaysSchema,
+  setServiceChargeRetainedSchema,
   submitPayrollRunSchema,
 } from '../payroll.ts'
 
@@ -46,6 +49,9 @@ export const PAYROLL_ERROR_CODES = [
   'RECALCULATE_FIRST',
   'BANK_NOT_FOUND',
   'NOTHING_TO_PAY',
+  'DAYS_FROM_ATTENDANCE',
+  'DAYS_NOT_NEEDED',
+  'HOTEL_NOT_FOUND',
 ] as const
 export type PayrollErrorCode = (typeof PAYROLL_ERROR_CODES)[number]
 
@@ -58,6 +64,7 @@ export const payrollRunsContract = {
     addLine: oc.input(addPayrollLineSchema).output(payrollRunDetailSchema),
     removeLine: oc.input(removePayrollLineSchema).output(payrollRunDetailSchema),
     discard: oc.input(discardPayrollRunSchema).output(payrollRunDetailSchema),
+    setDays: oc.input(setPayrollDaysSchema).output(payrollRunDetailSchema),
     submit: oc.input(submitPayrollRunSchema).output(payrollRunDetailSchema),
     markPaid: oc.input(markPayrollPaidSchema).output(payrollRunDetailSchema),
     bankSchedule: oc.input(runIdSchema).output(payrollFileSchema),
@@ -65,5 +72,8 @@ export const payrollRunsContract = {
     payslip: oc.input(payslipInputSchema).output(payslipDataSchema),
     payslipPdf: oc.input(payslipInputSchema).output(payrollFileSchema),
     printPayslips: oc.input(runIdSchema).output(payrollFileSchema),
+    // Settings › Payroll: each hotel's retained % of its service charge pool.
+    serviceCharge: oc.output(serviceChargeSettingsSchema),
+    setRetained: oc.input(setServiceChargeRetainedSchema).output(serviceChargeSettingsSchema),
   },
 }

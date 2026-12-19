@@ -1,6 +1,8 @@
 // Words for payroll runs (spec: stage-5-payroll-run.md, "UI copy"). Pure, so they are tested
 // without a browser.
 import {
+  daysWorkedWords,
+  dec,
   formatMoney,
   formatRateDate,
   monthLabel,
@@ -68,3 +70,19 @@ export const approvedWords = (
         ? 'Approved by you (owner)'
         : `Self-approved by ${run.approvedByName} (owner)`
       : `Approved by ${run.approvedByName}`
+
+// "18 days worked · typed · 2 points · Service charge ₦14,218.16" (brick 15); null for a salaried
+// person who doesn't share service charge.
+export function shareLine(
+  line: Pick<PayrollLine, 'daysWorked' | 'daysFrom' | 'serviceChargePoints' | 'serviceChargeShare'>,
+): string | null {
+  if (line.daysWorked === null || line.daysFrom === null) return null
+  const points = line.serviceChargePoints
+  return [
+    daysWorkedWords(line.daysWorked, line.daysFrom),
+    points ? `${dec(points).toString()} ${dec(points).equals(1) ? 'point' : 'points'}` : null,
+    points ? `Service charge ${naira(line.serviceChargeShare)}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}

@@ -1,6 +1,6 @@
 // The run's dialogs (spec: stage-5-payroll-run.md, "User flow" 2 and 6): Add a one-off line
-// (person, addition or deduction, label, amount, reason), Discard draft (reason) and Mark as paid
-// (date and company bank account). Each sends the run's version, so a change made meanwhile is
+// (person, addition or deduction, label, amount, reason), Discard draft (reason), Mark as paid
+// (date and company bank account) and Days worked (brick 15, when attendance isn't used). Each sends the run's version, so a change made meanwhile is
 // never overwritten.
 import { useMutation } from '@tanstack/react-query'
 import {
@@ -206,6 +206,69 @@ export function PaidDialog({ run, onClose }: Props) {
             onChange={(event) => setBank(event.target.value)}
           />
         )}
+      </form>
+    </Dialog>
+  )
+}
+
+export function DaysDialog({ run, employeeId, onClose }: Props & { employeeId: string }) {
+  const saved = useRunSaved()
+  const formId = useId()
+  const line = run.lines.find((l) => l.employeeId === employeeId)
+  const [days, setDays] = useState(String(line?.daysWorked ?? 0))
+  const save = useMutation({
+    mutationFn: () =>
+      api.payrollRuns.setDays({
+        runId: run.id,
+        version: run.version,
+        employeeId,
+        days: Number(days),
+      }),
+    onSuccess: () => {
+      saved()
+      toast.success('Days saved')
+      onClose()
+    },
+  })
+  return (
+    <Dialog
+      open
+      onClose={() => (save.isPending ? undefined : onClose())}
+      title={`Days worked · ${line?.fullName ?? ''}`}
+      description={`In ${run.monthLabel}. Casual pay and everyone's service charge share are worked out again.`}
+      footer={
+        <>
+          <Button onClick={onClose} disabled={save.isPending}>
+            Cancel
+          </Button>
+          <Button type="submit" form={formId} variant="primary" loading={save.isPending}>
+            Save days
+          </Button>
+        </>
+      }
+    >
+      <form
+        id={formId}
+        noValidate
+        className="flex flex-col gap-4"
+        onSubmit={(event) => {
+          event.preventDefault()
+          save.mutate()
+        }}
+      >
+        {save.error ? (
+          <p role="alert" className="rounded-sm bg-ro-bg px-3 py-2 text-ro">
+            {problemMessage(save.error)}
+          </p>
+        ) : null}
+        <Field
+          label="Days worked"
+          inputMode="numeric"
+          value={days}
+          onChange={(event) => setDays(event.target.value.replace(/\D/g, ''))}
+          className="num max-lg:h-11"
+          data-autofocus
+        />
       </form>
     </Dialog>
   )

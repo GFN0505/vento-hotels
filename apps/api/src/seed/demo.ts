@@ -71,6 +71,7 @@ import { accessFor, seedReservations } from './reservations.ts'
 import { seedRoomChecks } from './room-checks.ts'
 import { seedRooms } from './rooms.ts'
 import { seedRosters } from './rosters.ts'
+import { seedServiceCharge } from './service-charge.ts'
 import { seedSitePayments } from './site-payments.ts'
 import { seedStatementsReminders } from './statements-reminders.ts'
 import { seedHotelStores, seedStores } from './stores.ts'
@@ -944,6 +945,13 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       deviceName: 'HR-VI-01',
       businessDate,
     })
+    // Service charge: who shares Victoria Island's pool, the share's tax rule checked by Kunle
+    // (stage-5-service-charge.md).
+    const onServiceCharge = await seedServiceCharge(tx, {
+      entityId: companyIds.hospitality,
+      kunle: await groupAccess('kunle'),
+      businessDate,
+    })
 
     return {
       status: 'seeded' as const,
@@ -996,6 +1004,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onEmployees.lines,
         ...onPayroll,
         ...onRosters,
+        ...onServiceCharge,
       ],
       businessDate,
       files,

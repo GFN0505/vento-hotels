@@ -13,6 +13,7 @@ import {
   index,
   integer,
   jsonb,
+  numeric,
   pgEnum,
   pgTable,
   text,
@@ -36,6 +37,8 @@ export const payrollRuleKindEnum = pgEnum('payroll_rule_kind', [
   'nhf',
   'nsitf',
   'itf',
+  // Stage 5 brick 15: whether the service charge share is taxed as pay.
+  'service_charge',
 ])
 
 const organizationId = () =>
@@ -67,6 +70,11 @@ export const employees = pgTable(
     // Casual staff only: naira a day.
     dailyRate: amount(),
     currency: currency(),
+    // Stage 5 brick 15: a share of their hotel's service charge pool, points × days worked; and
+    // whether pension and NHF apply to them (their engagement terms: off for casuals by default).
+    serviceChargeEligible: boolean().notNull().default(false),
+    serviceChargePoints: numeric({ precision: 4, scale: 1, mode: 'string' }).notNull().default('1'),
+    pensionAndNhf: boolean().notNull().default(true),
     stateOfResidence: text(),
     // Statutory numbers and the account number are encrypted at rest like guest ID numbers
     // (decision 0031, employees/sealed.ts): shown whole only with employee.pay_view, masked in
@@ -124,6 +132,7 @@ export const employees = pgTable(
       sql`(${t.engagement} = 'casual') = (${t.dailyRate} is not null)
         and (${t.dailyRate} is null or ${t.dailyRate} > 0)`,
     ),
+    check('employees_service_charge_points', sql`${t.serviceChargePoints} between 0.5 and 10`),
     check(
       'employees_left',
       sql`(${t.status} = 'left') = (${t.leftOn} is not null and ${t.leftReason} is not null)

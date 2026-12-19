@@ -129,6 +129,7 @@ Each hop lists the module, who acts, the screens, the record created or changed,
 - **Screens:** 16 payroll run review and payslip, 29 approvals inbox.
 - **Record:** the stay put **₦47,393.88** into Kora Victoria Island's service charge payable for November: 3 × ₦14,693.88 inside the all-in room nights, ₦2,700.00 on dinner, ₦612.24 inside the all-in minibar. The payroll run distributes the month's pool as a "service charge share" pay component to the eligible staff (Chiamaka, Blessing, Emeka, Halima and others; the basis is an open question), before PAYE, pension, NHF, NSITF and ITF. Ledger: service charge payable Dr, salaries payable and statutory payables Cr.
 - **Built (Stage 5 brick 13):** the run itself, without the service charge share. Yetunde opens **Employees › Payroll** with the hotel switch on Kora Victoria Island and presses **Prepare November**: the 22 salaried staff of Kora Hospitality Ltd (the three casuals are paid separately for now), each with gross, PAYE (cumulative, by state, from the dated pay rules), pension 8%, NHF 2.5% and net, employer pension, NSITF and ITF, and **What changed since October**. She sends it for approval; Kunle approves it in his inbox with his PIN. The approval posts one journal dated 30 Nov (Dr salaries and wages by hotel and department, employer pension, NSITF and ITF; Cr PAYE, pension, NHF, NSITF, ITF and net pay payable) and writes the remittance rows on Finance › Tax. He downloads the bank schedule (Excel), pays it at Zenith, **Mark as paid** (Dr net pay payable, Cr Zenith ••••4471, matched on Cash › Matching), and the payslips are emailed. The service charge share (the ₦47,393.88) comes with brick 15.
+- **Built (Stage 5 brick 15):** the run now shares each hotel's pool: the service charge payable posted to Kora Hospitality Ltd's ledger for Victoria Island in November (Mr Mensah's ₦47,393.88 among it, from the night audit journals), less 0% kept back, by points × days worked from attendance among the eligible staff (Chiamaka, Blessing, Emeka, Halima and others; Grace and Bola 2 points). Each share is a "Service charge share" line, taxed as pay; the three casuals are on the run at daily rate × days. The approval journal debits service charge payable for what was shared instead of salaries and wages.
 - **Protected by:** *Permission limit:* only finance or the owner approves a payroll run, and not the member who prepared or last changed it; the owner's own run is self-approved and on her report. *Scoping:* the run belongs to one entity and needs access to all its hotels; staff at other entities aren't in it. *Locks:* an approved or paid run never changes (service and database); approval waits while a pay rule it uses is To verify. *Audit event:* `payroll_run.approved` with totals only, never per-person amounts or account numbers. Statutory rates come from configuration with effective dates.
 
 ### 12. The owner sees it in the numbers (Thu 26 Nov onward)
@@ -173,7 +174,7 @@ Modules: 1 Reservations & Front Desk · 2 Booking Engine & Channel Manager · 3 
 | 8. Night audit and owner's daily report | Stage 1 | Ledger posting from stage 5: the chart of accounts, mapping, opening balances, manual journals, month locks and trial balance are built (Stage 5 brick 1); night audit posting to the ledger is brick 2 |
 | 9. Check-out, settle to Acme | Stage 1 | Brick 12: credit check, numbered invoice PDF, balance and statement in Stage 1; ledger posting Stage 5 |
 | 10. Invoice, ageing, transfer received | Stage 1, Stage 5 | Brick 12: receipt from the bank line, ageing and statement; Stage 5 brick 3: allocation to named invoices, WHT and credit notes |
-| 11. Service charge in payroll | Stage 5 | |
+| 11. Service charge in payroll | Stage 5 | Built (brick 15): the stay's service charge lines inside the pool; ₦44,693.88 until hop 5's dinner lands with POS |
 | 12. Group analytics | Stage 6 | Owner's daily report figures from stage 1 |
 
 ## Where the thread can break
@@ -213,7 +214,7 @@ test.describe.serial("golden thread: Mr Mensah's Acme stay", () => {
   test("8 · night audit posts one room charge per night to Folio B", ...);              // stage 1 (ledger lines fixme until stage 5)
   test("9 · check-out settles ₦540,000.00 to Acme within the credit limit; invoice issued", ...); // stage 1 (brick 12)
   test("10 · ₦2,260,000.00 transfer allocated to the 12 Oct balance and Mr Mensah's invoice", ...); // Stage 5 brick 3
-  test.fixme("11 · ₦47,393.88 service charge in November's pool and payroll run", ...); // stage 5
+  test("11 · Mr Mensah's service charge is in the month's pool and reaches the payroll run", ...); // Stage 5 brick 15
   test.fixme("12 · group home shows 25 Nov: 71%, ADR ₦159,000, Acme in ageing", ...);   // stage 6
 });
 ```

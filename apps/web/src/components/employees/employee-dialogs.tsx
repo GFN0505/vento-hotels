@@ -1,6 +1,7 @@
 // The profile's dialogs (spec: stage-5-employees.md, "User flow" 3): Edit details, Change bank
 // account (with a reason: it shows on the owner's report), Change pay from a date, Year to date,
-// Signs in as, Mark as left (date and reason) and Archive (reason). Each sends the employee's
+// Signs in as, Mark as left (date and reason), Archive (reason) and Service charge (brick 15: shares
+// or not, points, and whether pension and NHF apply). Each sends the employee's
 // version, so a change made meanwhile is never overwritten.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -55,6 +56,7 @@ export function EmployeeDialogs({ employee, dialog, onClose }: Props) {
   if (dialog === 'left') return <LeftDialog employee={employee} onClose={onClose} />
   if (dialog === 'archive') return <ArchiveDialog employee={employee} onClose={onClose} />
   if (dialog === 'edit') return <EditDialog employee={employee} onClose={onClose} />
+  if (dialog === 'share') return <ShareDialog employee={employee} onClose={onClose} />
   return null
 }
 
@@ -402,6 +404,56 @@ function YtdDialog({ employee, onClose }: { employee: EmployeeDetail; onClose: (
         onChange={set('months')}
         className="num max-lg:h-11"
       />
+    </FormDialog>
+  )
+}
+
+function ShareDialog({ employee, onClose }: { employee: EmployeeDetail; onClose: () => void }) {
+  const had = employee.shareTerms
+  const [eligible, setEligible] = useState(had.serviceChargeEligible)
+  const [points, setPoints] = useState(String(Number(had.serviceChargePoints)))
+  const [pensionAndNhf, setPension] = useState(had.pensionAndNhf)
+  const save = useSave(
+    () =>
+      api.employees.setShareTerms({
+        employeeId: employee.id,
+        version: employee.version,
+        serviceChargeEligible: eligible,
+        serviceChargePoints: points,
+        pensionAndNhf,
+      }),
+    'Service charge saved',
+    onClose,
+  )
+  return (
+    <FormDialog
+      title="Service charge and deductions"
+      description="The next payroll run shares each hotel's service charge by points × days worked."
+      confirmLabel="Save"
+      pending={save.isPending}
+      error={save.error ? problemMessage(save.error) : undefined}
+      onClose={onClose}
+      onSubmit={() => save.mutate(undefined)}
+    >
+      {/* biome-ignore lint/a11y/noLabelWithoutControl: the Checkbox is a real input inside it. */}
+      <label className="flex min-h-11 items-center gap-2.5">
+        <Checkbox checked={eligible} onChange={(event) => setEligible(event.target.checked)} />
+        Shares service charge
+      </label>
+      <Field
+        label="Points"
+        inputMode="decimal"
+        hint="1 for everyone gives equal shares; 0.5 to 10."
+        value={points}
+        disabled={!eligible}
+        onChange={(event) => setPoints(event.target.value)}
+        className="num max-lg:h-11"
+      />
+      {/* biome-ignore lint/a11y/noLabelWithoutControl: the Checkbox is a real input inside it. */}
+      <label className="flex min-h-11 items-center gap-2.5">
+        <Checkbox checked={pensionAndNhf} onChange={(event) => setPension(event.target.checked)} />
+        Pension and NHF apply
+      </label>
     </FormDialog>
   )
 }

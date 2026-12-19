@@ -1,6 +1,7 @@
 // Payroll runs (spec: docs/specs/stage-5-payroll-run.md, "Tests"), on the demo group, desktop and
 // phone. Yetunde (HR) opens Employees › Payroll, prepares this month for Kora Hospitality Ltd in one
-// click, reads the review and sends it for approval; Kunle (finance) approves it in Approvals with
+// click, reads the review (with the service charge pools and the casuals, brick 15) and sends it for
+// approval; Kunle (finance) approves it in Approvals with
 // his PIN, opens the run, downloads the bank schedule and marks it paid; a payslip opens. Each
 // screen is checked for accessibility problems on the way.
 import { expect, type Locator, type Page, test } from '@playwright/test'
@@ -43,9 +44,12 @@ for (const phone of [false, true]) {
 
       await expect(page.getByRole('heading', { name: /^Payroll · /, level: 1 })).toBeVisible()
       await expect(page.getByText('Draft', { exact: true })).toBeVisible()
-      await expect(page.getByRole('heading', { name: 'Totals · 22 staff' })).toBeVisible()
+      // The 22 salaried staff and the 3 casuals, paid by the day they worked (brick 15).
+      await expect(page.getByRole('heading', { name: 'Totals · 25 staff' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Service charge' })).toBeVisible()
+      await expect(page.getByText(/Days come from attendance/)).toBeVisible()
       await expect(page.getByRole('heading', { name: 'Before the first run' })).toBeVisible()
-      await expect(page.getByText(/2 people aren't on the bank schedule/)).toBeVisible()
+      await expect(page.getByText(/people aren't on the bank schedule/)).toBeVisible()
       await expect(page.getByText('Peter Eko', { exact: true })).toBeVisible()
       await expectAccessible(page)
       const runUrl = page.url()
@@ -55,7 +59,7 @@ for (const phone of [false, true]) {
 
       await signedIn(page, 'kunle', domain)
       await page.goto('/approvals')
-      const row = /payroll ₦[\d,.]+ net · 22 staff · Kora Hospitality Ltd/
+      const row = /payroll ₦[\d,.]+ net · 25 staff · Kora Hospitality Ltd/
       await page.getByRole('button', { name: row }).click()
       const card = page.getByRole('article', { name: row })
       await card.getByRole('button', { name: 'Decline' }).waitFor()

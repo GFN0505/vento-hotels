@@ -4,6 +4,8 @@
 // (both parts), NHF, NSITF, ITF, other deductions and net pay payable. On Mark as paid: Dr net pay
 // payable, Cr the bank, for the net on the bank schedule. An unmapped or archived account goes to
 // Suspense, as night audit does. Posted only while the finance switch is on, like requisitions.
+// Brick 15: the service charge shared is not a salary cost: it is paid out of each hotel's service
+// charge payable (Dr service charge payable, by hotel), and its PAYE and net are credited like pay.
 import {
   type Decimal,
   dec,
@@ -27,16 +29,18 @@ import { type Posted, postDocument } from '../payables/post.ts'
 import type { Access } from '../tenancy/access.ts'
 import { splitByHotel } from './calc.ts'
 import type { RunRow, Tx } from './context.ts'
+import { serviceChargeAccounts } from './service-charge.ts'
 
 type Target = { accountId: string; mapped: boolean }
 type Line = CleanLine & {
-  unmappedKind: 'payroll_cost' | 'payroll_payable' | null
+  unmappedKind: 'payroll_cost' | 'payroll_payable' | 'tax' | null
   unmappedKey: string | null
 }
 
 export type PayrollAccounts = {
   cost: Record<PayrollCostKey, Target>
   payable: Record<PayrollPayableKey, Target>
+  suspenseId: string
 }
 
 export async function payrollAccounts(
@@ -71,6 +75,7 @@ export async function payrollAccounts(
     payable: Object.fromEntries(
       PAYROLL_PAYABLE_KEYS.map((k) => [k, find('payroll_payable', k)]),
     ) as Record<PayrollPayableKey, Target>,
+    suspenseId: suspense.id,
   }
 }
 
@@ -127,9 +132,14 @@ export async function runJournalLines(
     const had = costs.get(k)
     costs.set(k, { key, hotel, dept, amount: (had?.amount ?? dec('0')).plus(amount) })
   }
+  const shared = new Map<string, Decimal>()
   for (const l of lines) {
+    if (l.serviceChargePropertyId && dec(l.serviceChargeShare).greaterThan(0)) {
+      const was = shared.get(l.serviceChargePropertyId) ?? dec('0')
+      shared.set(l.serviceChargePropertyId, was.plus(l.serviceChargeShare))
+    }
     const pay: [PayrollCostKey, string][] = [
-      ['salaries', toAmount(dec(l.gross).plus(l.additions))],
+      ['salaries', toAmount(dec(l.gross).plus(l.additions).minus(l.serviceChargeShare))],
       ['pension_employer', l.pensionEmployer],
       ['nsitf', l.nsitf],
       ['itf', l.itf],
@@ -142,10 +152,28 @@ export async function runJournalLines(
   const sum = (pick: (l: (typeof lines)[number]) => string) =>
     toAmount(lines.reduce((t, l) => t.plus(pick(l)), dec('0')))
   const p = accounts.payable
+  const pools = shared.size ? await serviceChargeAccounts(tx, run, accounts.suspenseId) : new Map()
+  const fromPools: Line[] = [...shared.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([hotel, amount]) => {
+      const target = pools.get(hotel)
+      const mapped = target?.mapped ?? false
+      return {
+        accountId: target?.accountId ?? accounts.suspenseId,
+        propertyId: hotel,
+        department: null,
+        debit: toAmount(amount),
+        credit: '0.00',
+        memo: mapped ? 'Service charge shared' : 'Not mapped: Taxes · Service charge',
+        unmappedKind: mapped || !target ? null : 'tax',
+        unmappedKey: mapped || !target ? null : target.taxId,
+      }
+    })
   return [
     ...[...costs.values()]
       .sort((a, b) => `${a.key}${a.hotel}${a.dept}`.localeCompare(`${b.key}${b.hotel}${b.dept}`))
       .map((c) => costLine(accounts.cost[c.key], c.key, c.hotel, c.dept, toAmount(c.amount))),
+    ...fromPools,
     payableLine(
       p.paye,
       'paye',

@@ -96,3 +96,17 @@ export const laterMonthApproved = (m: string) =>
   )
 export const recalculateFirst = (why: string) =>
   make('CONFLICT', 'RECALCULATE_FIRST', `Recalculate first: ${why}`)
+export const daysFromAttendance = () =>
+  make(
+    'CONFLICT',
+    'DAYS_FROM_ATTENDANCE',
+    'Days worked come from attendance here. Correct them on Attendance, then Recalculate.',
+  )
+export const daysNotNeeded = (name: string) =>
+  make(
+    'BAD_REQUEST',
+    'DAYS_NOT_NEEDED',
+    `${name} is salaried and doesn't share service charge, so their days aren't counted.`,
+  )
+export const hotelNotFound = () =>
+  make('NOT_FOUND', 'HOTEL_NOT_FOUND', "We couldn't find that hotel.")

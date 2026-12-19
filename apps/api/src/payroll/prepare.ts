@@ -13,12 +13,15 @@ import {
   preparePayrollRunSchema,
   removePayrollLineSchema,
   runVersionSchema,
+  type SetPayrollDaysInput,
+  setPayrollDaysSchema,
 } from '@vento/shared'
 import { and, eq } from 'drizzle-orm'
 import type { z } from 'zod'
 import { recordAudit } from '../audit/record.ts'
 import { isUniqueViolation } from '../db/errors.ts'
-import { payrollRunAdjustments, payrollRuns } from '../db/schema/payroll.ts'
+import { payrollRunAdjustments, payrollRunDays, payrollRuns } from '../db/schema/payroll.ts'
+import { ensurePayrollSetup } from '../employees/setup.ts'
 import { lockedThrough } from '../ledger/periods.ts'
 import type { Access } from '../tenancy/access.ts'
 import {
@@ -31,6 +34,8 @@ import {
   type Tx,
 } from './context.ts'
 import {
+  daysFromAttendance,
+  daysNotNeeded,
   employeeNotOnRun,
   lineNotFound,
   monthAhead,
@@ -38,8 +43,9 @@ import {
   runExists,
   runLocked,
 } from './errors.ts'
+import { usesAttendance } from './service-charge.ts'
 import { runView } from './view.ts'
-import { employeeIdsOn, workLines } from './work.ts'
+import { employeeIdsOn, inMonth, workLines } from './work.ts'
 
 export const totalsOf = (run: RunRow) => ({
   headcount: run.headcount,
@@ -53,6 +59,7 @@ export const totalsOf = (run: RunRow) => ({
   pensionEmployer: run.pensionEmployer,
   nsitf: run.nsitf,
   itf: run.itf,
+  serviceChargeShare: run.serviceChargeShare,
 })
 
 export const currentMonth = () => calendarDateIn(DEFAULT_TIME_ZONE).slice(0, 7)
@@ -91,6 +98,8 @@ export async function prepareRun(
   requirePrepare(access)
   const input = preparePayrollRunSchema.parse(raw)
   const company = await companyFor(db, access, input.entityId)
+  // A group from before brick 15 gets the service charge rule (To verify) the first time.
+  await ensurePayrollSetup(db, access.organizationId)
   const replayed = await existing(db, access, input)
   if (replayed) return runView(db, access, replayed)
   if (input.month > currentMonth()) throw monthAhead(input.month)
@@ -114,7 +123,7 @@ export async function prepareRun(
         })
         .returning()
       if (!made) throw new Error('Insert returned nothing')
-      await workLines(tx, made)
+      await workLines(tx, made, usesAttendance(access))
       const run = await reread(tx, made.id)
       await recordAudit(tx, access, {
         action: 'payroll_run.prepared',
@@ -170,9 +179,10 @@ export async function recalculateRun(
 ): Promise<PayrollRunDetail> {
   requirePrepare(access)
   const input = runVersionSchema.parse(raw)
+  await ensurePayrollSetup(db, access.organizationId)
   await db.transaction(async (tx) => {
     const { run, company } = await lockDraft(tx, access, input.runId, input.version)
-    await workLines(tx, run)
+    await workLines(tx, run, usesAttendance(access))
     const after = await changed(tx, access, run)
     await recordAudit(tx, access, {
       action: 'payroll_run.recalculated',
@@ -223,7 +233,7 @@ export async function addLine(
           idempotencyKey: input.idempotencyKey,
         })
         .returning({ id: payrollRunAdjustments.id })
-      await workLines(tx, run, input.employeeId)
+      await workLines(tx, run, usesAttendance(access), input.employeeId)
       const after = await changed(tx, access, run)
       // The one-off line's own amount and reason, never the person's pay.
       await recordAudit(tx, access, {
@@ -278,7 +288,7 @@ export async function removeLine(
       )
       .returning()
     if (!gone) throw lineNotFound()
-    await workLines(tx, run, gone.employeeId)
+    await workLines(tx, run, usesAttendance(access), gone.employeeId)
     const after = await changed(tx, access, run)
     await recordAudit(tx, access, {
       action: 'payroll_run.line_removed',
@@ -287,6 +297,66 @@ export async function removeLine(
       reason: gone.reason,
       before: { adjustmentId: gone.id, kind: gone.kind, label: gone.label, amount: gone.amount },
       after: { net: after.net },
+    })
+  })
+  return runView(db, access, input.runId)
+}
+
+// Days worked typed for one person (brick 15), when Rosters & attendance is off: every line is worked
+// out again, since one person's days move everyone's share of the pool.
+export async function setDays(
+  db: Db,
+  access: Access,
+  raw: SetPayrollDaysInput,
+): Promise<PayrollRunDetail> {
+  requirePrepare(access)
+  const input = setPayrollDaysSchema.parse(raw)
+  if (usesAttendance(access)) throw daysFromAttendance()
+  await db.transaction(async (tx) => {
+    const { run, company } = await lockDraft(tx, access, input.runId, input.version)
+    const person = (await inMonth(tx, run)).find((p) => p.id === input.employeeId)
+    if (!person || !(await employeeIdsOn(tx, run.id)).includes(person.id)) throw employeeNotOnRun()
+    if (person.engagement !== 'casual' && !person.serviceChargeEligible) {
+      throw daysNotNeeded(person.fullName)
+    }
+    const [was] = await tx
+      .select({ days: payrollRunDays.days })
+      .from(payrollRunDays)
+      .where(and(eq(payrollRunDays.runId, run.id), eq(payrollRunDays.employeeId, person.id)))
+    await tx
+      .insert(payrollRunDays)
+      .values({
+        organizationId: access.organizationId,
+        runId: run.id,
+        employeeId: person.id,
+        days: input.days,
+        setByMemberId: access.memberId,
+        setByName: access.userName,
+      })
+      .onConflictDoUpdate({
+        target: [payrollRunDays.runId, payrollRunDays.employeeId],
+        set: {
+          days: input.days,
+          setByMemberId: access.memberId,
+          setByName: access.userName,
+          updatedAt: new Date(),
+        },
+      })
+    await workLines(tx, run, false)
+    const after = await changed(tx, access, run)
+    // Days, never pay: the run's totals only.
+    await recordAudit(tx, access, {
+      action: 'payroll_run.days_set',
+      entityType: 'payroll_run',
+      entityId: run.id,
+      before: { employeeId: person.id, days: was?.days ?? null },
+      after: {
+        employeeId: person.id,
+        days: input.days,
+        companyName: company.name,
+        month: run.month,
+        ...totalsOf(after),
+      },
     })
   })
   return runView(db, access, input.runId)

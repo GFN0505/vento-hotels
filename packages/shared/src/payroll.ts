@@ -55,8 +55,42 @@ export const payrollChangedSinceWords = (previousMonth: string) =>
   `What changed since ${monthLabel(previousMonth, false)}`
 export const paidOnWords = (date: string) => `Paid on ${formatRateDate(date, true)}`
 export const NEEDS_CONNECTION_PAYROLL = "You're offline. Payroll needs a connection."
-// Casual staff are paid with the service charge and casuals brick (15); said plainly on the run.
-export const CASUALS_LATER = "Casual staff aren't on this run. They are paid separately for now."
+
+// --- Service charge and casual staff (brick 15) -----------------------------------------------------
+
+export const PAYROLL_DAYS_FROM = ['attendance', 'typed', 'assumed'] as const
+export type PayrollDaysFrom = (typeof PAYROLL_DAYS_FROM)[number]
+// The earning lines brick 15 adds to a line, by these names on the payslip.
+export const SERVICE_CHARGE_SHARE = 'Service charge share'
+export const DAILY_PAY = 'Daily pay'
+
+// "Daily pay · 12 days × ₦6,000.00"
+export const dailyPayWords = (days: number, rate: string) =>
+  `${DAILY_PAY} · ${days} ${days === 1 ? 'day' : 'days'} × ${naira(rate)}`
+// "18 days worked · from attendance"
+export function daysWorkedWords(days: number, from: PayrollDaysFrom): string {
+  const count = `${days} ${days === 1 ? 'day' : 'days'} worked`
+  if (from === 'attendance') return `${count} · from attendance`
+  if (from === 'typed') return `${count} · typed`
+  return `${count} · not typed`
+}
+// "Kora Victoria Island: ₦984,245.04 collected, 5% kept (₦49,212.25), ₦935,032.79 shared by 14"
+export function poolWords(pool: {
+  hotelName: string
+  collected: string
+  retainedPercent: string
+  retained: string
+  shared: string
+  sharers: number
+}): string {
+  const kept = dec(pool.retained).greaterThan(0)
+    ? `, ${dec(pool.retainedPercent).toString()}% kept (${naira(pool.retained)})`
+    : ''
+  if (pool.sharers === 0) {
+    return `${pool.hotelName}: ${naira(pool.collected)} collected${kept}. Nobody eligible worked, so it stays in service charge payable.`
+  }
+  return `${pool.hotelName}: ${naira(pool.collected)} collected${kept}, ${naira(pool.shared)} shared by ${pool.sharers}`
+}
 
 // "Pension 8%", "NHF 2.5% of basic", "PAYE · bands from 1 Jan 2026"
 export function deductionLabel(line: {
@@ -131,6 +165,36 @@ export const markPayrollPaidSchema = runVersionSchema.extend({
 })
 export type MarkPayrollPaidInput = z.input<typeof markPayrollPaidSchema>
 export const payslipInputSchema = runIdSchema.extend({ lineId: idSchema })
+// Days worked typed into a draft run, when Rosters & attendance is off.
+export const setPayrollDaysSchema = runVersionSchema.extend({
+  employeeId: idSchema,
+  days: z
+    .number('Enter the days worked')
+    .int('Enter whole days')
+    .min(0, 'Days are 0 or more')
+    .max(31, 'Days are 31 or fewer'),
+})
+export type SetPayrollDaysInput = z.input<typeof setPayrollDaysSchema>
+
+// A hotel's retained % of its service charge pool (Settings › Payroll).
+export const setServiceChargeRetainedSchema = z.object({
+  propertyId: idSchema,
+  retainedPercent: z
+    .string()
+    .trim()
+    .regex(/^\d{1,3}(\.\d{1,2})?$/, 'Enter a % like 5')
+    .refine((v) => dec(v).lte(100), 'Keep 100% or less')
+    .transform((v) => dec(v).toFixed(2)),
+  reason: reason,
+})
+export type SetServiceChargeRetainedInput = z.input<typeof setServiceChargeRetainedSchema>
+export const serviceChargeSettingsSchema = z.object({
+  hotels: z.array(
+    z.object({ propertyId: idSchema, hotelName: z.string(), retainedPercent: z.string() }),
+  ),
+  can: z.object({ setup: z.boolean() }),
+})
+export type ServiceChargeSettings = z.infer<typeof serviceChargeSettingsSchema>
 
 // --- Views ------------------------------------------------------------------------------------------
 
@@ -148,6 +212,8 @@ export const payrollTotalsSchema = z.object({
   itf: z.string(),
   // Employer pension, NSITF and ITF.
   employerCosts: z.string(),
+  // Inside gross: the service charge shared on the run.
+  serviceChargeShare: z.string(),
 })
 export type PayrollTotals = z.infer<typeof payrollTotalsSchema>
 
@@ -216,6 +282,12 @@ export const payrollLineSchema = z.object({
   department: ledgerDepartmentSchema,
   // "20 of 30 days" for a joiner or leaver; null for the whole month.
   proration: z.string().nullable(),
+  engagement: z.enum(['salaried', 'casual']),
+  // Casuals and service charge sharers: the days worked and where they came from.
+  daysWorked: z.number().int().nullable(),
+  daysFrom: z.enum(PAYROLL_DAYS_FROM).nullable(),
+  serviceChargePoints: z.string().nullable(),
+  serviceChargeShare: z.string(),
   gross: z.string(),
   additions: z.string(),
   paye: z.string(),
@@ -275,7 +347,22 @@ export const payrollRunDetailSchema = z.object({
   held: z.object({ count: z.number().int(), amount: z.string() }),
   // Statutory rules the run uses that nobody has checked: approval waits for them.
   toVerify: z.array(z.string()),
-  casualsNote: z.string().nullable(),
+  // Brick 15: each hotel's pool, and where days worked come from on this run.
+  serviceCharge: z.object({
+    daysFrom: z.enum(['attendance', 'typed']),
+    pools: z.array(
+      z.object({
+        propertyId: idSchema,
+        hotelName: z.string(),
+        collected: z.string(),
+        retainedPercent: z.string(),
+        retained: z.string(),
+        shared: z.string(),
+        sharers: z.number().int(),
+        words: z.string(),
+      }),
+    ),
+  }),
   // The company's naira bank accounts, for Mark as paid.
   banks: z.array(z.object({ id: idSchema, label: z.string() })),
   can: z.object({

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { approvedWords, changeGroups, changesTitle, deductionLine, heldWords } from './format'
+import {
+  approvedWords,
+  changeGroups,
+  changesTitle,
+  deductionLine,
+  heldWords,
+  shareLine,
+} from './format'
 
 describe('payroll words', () => {
   it('says who approved, the owner in her own words', () => {
@@ -38,5 +45,25 @@ describe('payroll words', () => {
     const line = { paye: '22557.50', pension: '19200.00', nhf: '3750.00', otherDeductions: '0.00' }
     expect(deductionLine(line)).toBe('PAYE ₦22,557.50 · Pension ₦19,200.00 · NHF ₦3,750.00')
     expect(deductionLine({ ...line, otherDeductions: '5000.00' })).toContain('Other ₦5,000.00')
+  })
+})
+
+describe('service charge words', () => {
+  it('reads days worked, points and the share, or nothing for a salaried non-sharer', () => {
+    const base = { daysWorked: 18, serviceChargeShare: '14218.16' }
+    expect(shareLine({ ...base, daysFrom: 'attendance', serviceChargePoints: '2.0' })).toBe(
+      '18 days worked · from attendance · 2 points · Service charge ₦14,218.16',
+    )
+    expect(
+      shareLine({ ...base, daysWorked: 1, daysFrom: 'typed', serviceChargePoints: null }),
+    ).toBe('1 day worked · typed')
+    expect(
+      shareLine({
+        daysWorked: null,
+        daysFrom: null,
+        serviceChargePoints: null,
+        serviceChargeShare: '0.00',
+      }),
+    ).toBeNull()
   })
 })

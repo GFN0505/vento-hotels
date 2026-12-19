@@ -33,7 +33,14 @@ export type PayRules = {
   itf: RuleRef<'itf'> | null
 }
 
-export type ComponentPay = { name: string; amount: string; taxable: boolean; pensionable: boolean }
+// `basic` marks NHF's base (the Basic component, or a casual's daily pay when NHF applies to them).
+export type ComponentPay = {
+  name: string
+  amount: string
+  taxable: boolean
+  pensionable: boolean
+  basic?: boolean
+}
 export type Adjustment = { kind: 'addition' | 'deduction'; amount: string; taxable: boolean }
 
 // Pay and tax already counted this tax year: brought in (year to date) and earlier approved runs.
@@ -132,6 +139,8 @@ export function workOut(input: {
   days: number
   daysInMonth: number
   components: readonly ComponentPay[]
+  // Earned by the day or shared (daily pay, the service charge share): never prorated.
+  extras?: readonly ComponentPay[]
   adjustments: readonly Adjustment[]
   rules: PayRules
   earlier: Earlier
@@ -141,7 +150,10 @@ export function workOut(input: {
     input.days === input.daysInMonth
       ? toAmount(amount)
       : toAmount(dec(amount).times(input.days).div(input.daysInMonth))
-  const earnings = input.components.map((c) => ({ ...c, amount: share(c.amount) }))
+  const earnings = [
+    ...input.components.map((c) => ({ ...c, amount: share(c.amount) })),
+    ...(input.extras ?? []).map((c) => ({ ...c, amount: toAmount(c.amount) })),
+  ]
   const gross = toAmount(sum(earnings.map((e) => e.amount)))
   const additionsList = input.adjustments.filter((a) => a.kind === 'addition')
   const additions = toAmount(sum(additionsList.map((a) => a.amount)))
@@ -155,7 +167,9 @@ export function workOut(input: {
     ]),
   )
   const pensionable = toAmount(sum(earnings.filter((e) => e.pensionable).map((e) => e.amount)))
-  const basic = toAmount(sum(earnings.filter((e) => e.name === 'Basic').map((e) => e.amount)))
+  const basic = toAmount(
+    sum(earnings.filter((e) => e.basic ?? e.name === 'Basic').map((e) => e.amount)),
+  )
 
   const p = rules.pension.values
   const pension = percent(pensionable, p.employeePercent)

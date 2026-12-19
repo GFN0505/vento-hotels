@@ -31,11 +31,12 @@ import {
   type Tx,
 } from './context.ts'
 import { noApprover, rulesToVerify, runChanged, runLocked, selfApproval } from './errors.ts'
-import { requireFresh, requireInOrder } from './fresh.ts'
+import { requireFresh, requireInOrder, requireSharesFresh } from './fresh.ts'
 import { postRunJournal } from './ledger.ts'
 import { totalsOf } from './prepare.ts'
 import { writeRemittanceRows } from './remittances.ts'
 import { ruleBook, toVerifyWords } from './rules.ts'
+import { usesAttendance } from './service-charge.ts'
 import { runView } from './view.ts'
 import { rulesUsed } from './work.ts'
 
@@ -73,6 +74,7 @@ async function approveNow(
 ): Promise<void> {
   await requireInOrder(tx, run)
   await requireFresh(tx, run)
+  await requireSharesFresh(tx, run, usesAttendance(access))
   await requireRulesChecked(tx, run)
   const now = new Date()
   const journal = await postRunJournal(tx, access, company, run, newId())
@@ -146,6 +148,7 @@ export async function submitRun(
     if (run.status !== 'draft') throw runLocked(run.status)
     await requireInOrder(tx, run)
     await requireFresh(tx, run)
+    await requireSharesFresh(tx, run, usesAttendance(access))
     const now = new Date()
     await tx
       .update(payrollRuns)

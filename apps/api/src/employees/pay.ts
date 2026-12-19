@@ -13,7 +13,9 @@ import {
   DEFAULT_TIME_ZONE,
   EMPLOYEE_REASON_MIN,
   type EmployeeDetail,
+  type SetShareTermsInput,
   type SetYtdInput,
+  setShareTermsSchema,
   setYtdSchema,
 } from '@vento/shared'
 import { and, eq, inArray } from 'drizzle-orm'
@@ -172,6 +174,49 @@ export async function changePay(
         componentsChanged: names.map((n) => n.name).sort(),
         dailyRateChanged: before.dailyRate !== saved.dailyRate,
         backdated,
+      },
+    })
+    return saved
+  })
+  return detailOf(db, access, row)
+}
+
+// Who shares the service charge and with how many points, and whether pension and NHF apply (brick
+// 15). Read by the next payroll run worked out; an approved run keeps what it was worked from.
+export async function setShareTerms(
+  db: Db,
+  access: Access,
+  raw: SetShareTermsInput,
+): Promise<EmployeeDetail> {
+  requirePay(access)
+  const input = setShareTermsSchema.parse(raw)
+  const row = await db.transaction(async (tx) => {
+    const { row: before } = await lockEmployee(tx, access, input.employeeId, input.version)
+    const [saved] = await tx
+      .update(employees)
+      .set({
+        serviceChargeEligible: input.serviceChargeEligible,
+        serviceChargePoints: input.serviceChargePoints,
+        pensionAndNhf: input.pensionAndNhf,
+        version: before.version + 1,
+        updatedAt: new Date(),
+      })
+      .where(eq(employees.id, before.id))
+      .returning()
+    if (!saved) throw employeeNotFound()
+    await recordAudit(tx, access, {
+      action: 'employee.share_terms_changed',
+      entityType: 'employee',
+      entityId: before.id,
+      before: {
+        serviceChargeEligible: before.serviceChargeEligible,
+        serviceChargePoints: before.serviceChargePoints,
+        pensionAndNhf: before.pensionAndNhf,
+      },
+      after: {
+        serviceChargeEligible: saved.serviceChargeEligible,
+        serviceChargePoints: saved.serviceChargePoints,
+        pensionAndNhf: saved.pensionAndNhf,
       },
     })
     return saved
