@@ -20,9 +20,11 @@ import {
   type RosterView,
   weekStartOf,
 } from '@vento/shared'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { auditFor } from '../approvals/testing.ts'
+import { payrollRuns } from '../db/schema/payroll.ts'
+import { clockEvents } from '../db/schema/rosters.ts'
 import { devices } from '../db/schema/tenancy.ts'
 import { hashSecret } from '../devices/service.ts'
 import { switchFeature } from '../features/switches.ts'
@@ -50,13 +52,18 @@ describe.skipIf(!url)('rosters and attendance', { timeout: 240_000 }, () => {
   const yesterday = addDays(today, -1)
   const week = weekStartOf(yesterday)
 
-  async function addEmployee(name: string, department: string, memberId: string | null = null) {
+  async function addEmployee(
+    name: string,
+    department: string,
+    memberId: string | null = null,
+    propertyId = k.vi.id,
+  ) {
     const made = await t.rpc<EmployeeDetail & Coded>(hr.cookie, 'employees/create', {
       staffNumber: `RT-${String(Object.keys(staff).length + 1).padStart(4, '0')}`,
       fullName: name,
       phone: '0803 555 0142',
       entityId: k.hospitality.id,
-      propertyIds: [k.vi.id],
+      propertyIds: [propertyId],
       department,
       jobTitle: 'Staff',
       startDate: '2025-01-06',
@@ -87,23 +94,69 @@ describe.skipIf(!url)('rosters and attendance', { timeout: 240_000 }, () => {
   }
 
   const screen = async (cookie = device) => (await t.rpc<ClockScreen>(cookie, 'clock/screen')).data
-  async function punch(name: string, pin: string, kind: 'in' | 'out', at: Date, key = newId()) {
-    const shown = (await screen()) as Ready
-    const who = shown.people.find((p) => p.id === id(name))
-    if (!who) throw new Error(`${name} not on the clock screen`)
-    const keyBytes = scryptSync(pin.normalize('NFKC'), who.offlineSalt, 32, {
-      N: 16384,
-      r: 16,
-      p: 1,
-      maxmem: 256 * 16384 * 16,
-    })
-    const input = { employeeId: who.id, kind, occurredAt: at.toISOString(), idempotencyKey: key }
-    const proof = createHmac('sha256', keyBytes).update(clockBinding(input)).digest('hex')
-    return t.rpc<{ at: string; timeReplaced: boolean } & Coded>(device, 'clock/punch', {
-      ...input,
-      proof,
+  // Online the PIN travels; offline, the device's proof of it for this clock time.
+  async function punch(
+    name: string,
+    pin: string,
+    kind: 'in' | 'out',
+    at: Date,
+    options: { key?: string; offline?: boolean; cookie?: string } = {},
+  ) {
+    const input = {
+      employeeId: id(name),
+      kind,
+      occurredAt: at.toISOString(),
+      idempotencyKey: options.key ?? newId(),
+      offline: Boolean(options.offline),
+    }
+    let extra: { pin: string } | { proof: string } = { pin }
+    if (options.offline) {
+      const shown = (await screen()) as Ready
+      const who = shown.people.find((p) => p.id === id(name))
+      if (!who) throw new Error(`${name} not on the clock screen`)
+      const keyBytes = scryptSync(pin.normalize('NFKC'), who.offlineSalt, 32, {
+        N: 16384,
+        r: 16,
+        p: 1,
+        maxmem: 256 * 16384 * 16,
+      })
+      extra = { proof: createHmac('sha256', keyBytes).update(clockBinding(input)).digest('hex') }
+    }
+    return t.rpc<{ at: string; timeReplaced: boolean } & Coded>(
+      options.cookie ?? device,
+      'clock/punch',
+      { ...input, ...extra },
+    )
+  }
+  const deviceId = async (cookie: string) => {
+    const [row] = await t.db
+      .select({ id: devices.id })
+      .from(devices)
+      .where(eq(devices.tokenHash, hashSecret(decodeURIComponent(cookie.split('=')[1] ?? ''))))
+    return row?.id ?? ''
+  }
+  // Yesterday's clock times, as a device sent them then (the API refuses times over 24 hours old).
+  async function clockedYesterday(
+    name: string,
+    kind: 'in' | 'out',
+    time: string,
+    sent: { offline?: boolean; afterMinutes?: number } = {},
+  ) {
+    const at = instantAt(yesterday, time, TZ)
+    await t.db.insert(clockEvents).values({
+      organizationId: k.orgId,
+      propertyId: k.vi.id,
+      employeeId: id(name),
+      kind,
+      at,
+      deviceAt: at,
+      deviceId: await deviceId(device),
+      idempotencyKey: newId(),
+      offline: Boolean(sent.offline),
+      createdAt: new Date(at.getTime() + (sent.afterMinutes ?? 0) * 60_000),
     })
   }
+  const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000)
 
   beforeAll(async () => {
     k = await koraFinance(t)
@@ -123,13 +176,14 @@ describe.skipIf(!url)('rosters and attendance', { timeout: 240_000 }, () => {
     await addEmployee('Peter Eko', 'rooms')
     await addEmployee('Tunde Bello', 'admin', k.gm.memberId)
     await addEmployee('Emeka Nwosu', 'food')
+    await addEmployee('Ngozi Ikeja', 'rooms', null, k.ikeja.id)
     device = await register('housekeeping')
     // A kitchen display needs stations to register; one is made from a POS tablet here.
     kds = await register('pos')
     await t.db
       .update(devices)
       .set({ kind: 'kitchen_display' })
-      .where(eq(devices.tokenHash, hashSecret(decodeURIComponent(kds.split('=')[1] ?? ''))))
+      .where(eq(devices.id, await deviceId(kds)))
   })
 
   it('stays off until Rosters & attendance is on, inside HR & payroll', async () => {
@@ -275,6 +329,7 @@ describe.skipIf(!url)('rosters and attendance', { timeout: 240_000 }, () => {
         ['Chioma Obi', '7391'],
         ['Peter Eko', '6052'],
         ['Tunde Bello', '9173'],
+        ['Ngozi Ikeja', '5308'],
       ] as const) {
         const set = await t.rpc<ClockPinStatus>(hr.cookie, 'clockPins/set', {
           employeeId: id(name),
@@ -335,23 +390,88 @@ describe.skipIf(!url)('rosters and attendance', { timeout: 240_000 }, () => {
       expect(ok.data.ok).toBe(true)
     })
 
-    it('records a punch once per key with the device time, and refuses a wrong proof', async () => {
-      const at = instantAt(yesterday, '06:54', TZ)
+    it('records an online punch once per key, checking the PIN under the lockout', async () => {
+      const at = minutesAgo(30)
       const key = newId()
       const [first, again] = await Promise.all([
-        punch('Grace Akpan', '4826', 'in', at, key),
-        punch('Grace Akpan', '4826', 'in', at, key),
+        punch('Tunde Bello', '9173', 'in', at, { key }),
+        punch('Tunde Bello', '9173', 'in', at, { key }),
       ])
       expect(first.status).toBe(200)
       expect(again.data.at).toBe(first.data.at)
       expect(new Date(first.data.at).getTime()).toBe(at.getTime())
-      const reused = await punch('Grace Akpan', '4826', 'out', at, key)
+      const reused = await punch('Tunde Bello', '9173', 'out', at, { key })
       expect(reused.data.data?.code).toBe('IDEMPOTENCY_CONFLICT')
-      const wrongPin = await punch('Chioma Obi', '1111', 'in', at)
-      expect(wrongPin.status).toBe(401)
-      // A device clock ahead of Vento's is replaced by Vento's.
-      const ahead = await punch('Peter Eko', '6052', 'in', new Date(Date.now() + 3 * 3_600_000))
+      const [event] = await auditFor(t, k.orgId, 'attendance.clocked_in', id('Tunde Bello'))
+      expect(event?.businessDate).toBeTruthy()
+      // A wrong PIN online counts a try.
+      const wrong = await punch('Chioma Obi', '1111', 'in', at)
+      expect(wrong.status).toBe(401)
+      expect(wrong.data.data?.code).toBe('WRONG_PIN')
+      expect((wrong.data.data as { triesLeft?: number } | undefined)?.triesLeft).toBe(4)
+    })
+
+    it('accepts an offline proof only for an unlocked PIN, marked offline', async () => {
+      const at = minutesAgo(20)
+      const ok = await punch('Tunde Bello', '9173', 'out', at, { offline: true })
+      expect(ok.status).toBe(200)
+      const [row] = await t.db
+        .select({ offline: clockEvents.offline })
+        .from(clockEvents)
+        .where(eq(clockEvents.deviceAt, at))
+      expect(row?.offline).toBe(true)
+      const wrongProof = await punch('Chioma Obi', '1111', 'in', at, { offline: true })
+      expect(wrongProof.data.data?.code).toBe('WRONG_PIN')
+      // Peter's PIN is locked (above): neither the PIN nor a proof made with it gets in.
+      const online = await punch('Peter Eko', '6052', 'in', at)
+      expect(online.data.data?.code).toBe('PIN_LOCKED')
+      const offline = await punch('Peter Eko', '6052', 'in', at, { offline: true })
+      expect(offline.data.data?.code).toBe('PIN_LOCKED')
+    })
+
+    it('replaces a time ahead of Vento and refuses one over 24 hours old', async () => {
+      const ahead = await punch('Tunde Bello', '9173', 'in', new Date(Date.now() + 3 * 3_600_000))
       expect(ahead.data.timeReplaced).toBe(true)
+      const old = await punch('Tunde Bello', '9173', 'in', minutesAgo(25 * 60), { offline: true })
+      expect(old.data.data?.code).toBe('CLOCK_TIME_TOO_OLD')
+    })
+
+    it("refuses another hotel's or a guessed employee, a removed device and a switched-off group", async () => {
+      const elsewhere = await punch('Ngozi Ikeja', '5308', 'in', minutesAgo(5))
+      expect(elsewhere.data.data?.code).toBe('EMPLOYEE_NOT_FOUND')
+      const guessed = await t.rpc<Coded>(device, 'clock/checkPin', {
+        employeeId: newId(),
+        pin: '5308',
+      })
+      expect(guessed.data.data?.code).toBe('EMPLOYEE_NOT_FOUND')
+      // The screen shows this hotel's staff only, and nothing of another group's.
+      const shown = JSON.stringify(await screen())
+      expect(shown).not.toContain('Ngozi')
+      expect(shown).not.toContain(k.otherOrgId)
+      const removed = await register('housekeeping')
+      await t.db
+        .update(devices)
+        .set({ revokedAt: new Date() })
+        .where(eq(devices.id, await deviceId(removed)))
+      const revoked = await punch('Grace Akpan', '4826', 'in', minutesAgo(5), { cookie: removed })
+      expect(revoked.data.data?.code).toBe('NOT_A_CLOCK_DEVICE')
+      await switchFeature(t.db, k.orgId, {
+        feature: 'rosters_attendance',
+        to: 'off',
+        reason: 'Roster tests',
+      })
+      const off = await punch('Grace Akpan', '4826', 'in', minutesAgo(5))
+      expect(off.data.data?.code).toBe('NOT_A_CLOCK_DEVICE')
+      await switchFeature(t.db, k.orgId, {
+        feature: 'rosters_attendance',
+        to: 'on',
+        reason: 'Roster tests',
+      })
+    })
+
+    it('never updates or deletes a clock time', async () => {
+      await expect(t.db.execute(sql`update clock_events set kind = 'out'`)).rejects.toThrow()
+      await expect(t.db.execute(sql`delete from clock_events`)).rejects.toThrow()
     })
   })
 
@@ -364,8 +484,9 @@ describe.skipIf(!url)('rosters and attendance', { timeout: 240_000 }, () => {
       })
 
     it('shows on time, late and absent against the published roster', async () => {
-      await punch('Chioma Obi', '7391', 'in', instantAt(yesterday, '07:22', TZ))
-      await punch('Grace Akpan', '4826', 'out', instantAt(yesterday, '15:03', TZ))
+      await clockedYesterday('Grace Akpan', 'in', '06:54')
+      await clockedYesterday('Chioma Obi', 'in', '07:22', { offline: true, afterMinutes: 40 })
+      await clockedYesterday('Grace Akpan', 'out', '15:03')
       const shown = await day(fnb)
       const row = (name: string) => shown.data.items.find((r) => r.fullName === name)
       expect(row('Grace Akpan')).toMatchObject({
@@ -373,7 +494,14 @@ describe.skipIf(!url)('rosters and attendance', { timeout: 240_000 }, () => {
         clockIn: '06:54',
         clockOut: '15:03',
       })
-      expect(row('Chioma Obi')).toMatchObject({ status: 'late', lateMinutes: 22, clockOut: null })
+      expect(row('Chioma Obi')).toMatchObject({
+        status: 'late',
+        lateMinutes: 22,
+        clockOut: null,
+        offline: true,
+        syncedLate: true,
+      })
+      expect(row('Grace Akpan')).toMatchObject({ offline: false, syncedLate: false })
       expect(row('Peter Eko')?.status).toBe('absent')
       expect(shown.data.summary).toMatchObject({ rostered: 3, late: 1, absent: 1 })
       expect((await day(fnb, 'late')).data.items.map((r) => r.fullName)).toEqual(['Chioma Obi'])
@@ -412,14 +540,46 @@ describe.skipIf(!url)('rosters and attendance', { timeout: 240_000 }, () => {
         wasClockIn: '07:22',
         clockIn: '07:05',
       })
+      // Corrections are append-only too.
+      await expect(
+        t.db.execute(sql`update attendance_corrections set reason = 'Changed later'`),
+      ).rejects.toThrow()
+      await expect(t.db.execute(sql`delete from attendance_corrections`)).rejects.toThrow()
+    })
+
+    it('refuses a correction in a month whose payroll is approved', async () => {
+      await t.db.insert(payrollRuns).values({
+        organizationId: k.orgId,
+        entityId: k.hospitality.id,
+        month: '2025-03',
+        periodEnd: '2025-03-31',
+        status: 'approved',
+        preparedByMemberId: hr.memberId,
+        preparedByName: 'Yetunde Ogunleye',
+        changedByMemberId: hr.memberId,
+        changedByName: 'Yetunde Ogunleye',
+        approverName: 'Kunle Ade',
+        approvedAt: new Date(),
+        idempotencyKey: newId(),
+      })
+      const closed = await t.rpc<Coded>(k.gm.cookie, 'attendance/correct', {
+        propertyId: k.vi.id,
+        employeeId: id('Grace Akpan'),
+        date: '2025-03-10',
+        clockIn: '07:00',
+        clockOut: '15:00',
+        reason: 'Forgot to clock in',
+      })
+      expect(closed.data.data?.code).toBe('PAYROLL_CLOSED')
+      expect(closed.data.message).toBe("March's payroll is approved; correct it in April's run.")
     })
 
     it('counts days worked per month for payroll', async () => {
       const month = yesterday.slice(0, 7)
       const worked = await daysWorked(t.db, k.orgId, month, [id('Grace Akpan'), id('Peter Eko')])
       expect(worked.get(id('Grace Akpan'))).toBe(1)
-      // Peter's only clock-in was moved to Vento's time, today (possibly next month).
-      expect(worked.get(id('Peter Eko'))).toBe(today.slice(0, 7) === month ? 1 : 0)
+      // Peter never got in: his PIN was locked.
+      expect(worked.get(id('Peter Eko')) ?? 0).toBe(0)
     })
   })
 })

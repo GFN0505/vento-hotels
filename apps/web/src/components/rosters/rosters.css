@@ -540,3 +540,14 @@ fieldset.rs-times {
 .rs-clock .rs-done > svg {
   color: var(--em);
 }
+.rs-att-status {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+@media (min-width: 900px) {
+  .rs-att-status {
+    justify-content: flex-start;
+  }
+}

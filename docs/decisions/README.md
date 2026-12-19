@@ -54,5 +54,6 @@ Things still undecided stay under *Open questions* in `docs/DOMAIN.md` until the
 | [0039](0039-stage-4-providers.md) | Stage 4 providers: Channex, Meta, Resend, Termii, Claude | accepted |
 | [0040](0040-stage-5-back-office-choices.md) | Stage 5 back office: ledger by job with Suspense, one e-invoicing provider, no money movement, commission as bills, agents through corporate accounts | accepted |
 | [0041](0041-owner-skips-approval.md) | The owner's own actions never wait for a second approver; self-approved on the record and listed on the owner's daily report | accepted |
+| [0042](0042-clock-in-pin-offline.md) | Clock-in PINs are checked by Vento online and by the device only offline; offline clock times are marked, refused while the PIN is locked, capped at 24 hours; the residual 4-digit risk | accepted |
 
 Template: [0000-template.md](0000-template.md)

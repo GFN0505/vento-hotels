@@ -1,9 +1,10 @@
 // The clock-in screen (design #44 Clock in with PIN; spec: stage-5-rosters.md): full screen at /clock
 // on a hotel's registered phone or tablet (a staff entrance), with no one signed in. Staff pick their
-// name, type their 4-digit clock-in PIN and press Clock in or Clock out. Online the PIN is checked by
-// Vento first (five wrong tries lock it for 15 minutes, as sign-in PINs); either way the device proves
-// the PIN for this one clock time (offline-pin.ts) and saves it in its own outbox (clock-queue.ts),
-// sent at once or when the connection is back, with the device's time.
+// name, type their 4-digit clock-in PIN and press Clock in or Clock out. Online the clock time goes
+// straight to Vento with the PIN, checked there under the lockout (five wrong tries lock it for 15
+// minutes, as sign-in PINs). With no connection the device checks the PIN itself, proves it for this
+// one clock time (offline-pin.ts) and keeps it in its own outbox (clock-queue.ts) until the
+// connection is back; Vento marks it Offline (decision 0042).
 import { useQuery } from '@tanstack/react-query'
 import {
   CLOCK_SAVED_OFFLINE,
@@ -283,22 +284,31 @@ function PinStep({
     setBusy(kind)
     setProblem(undefined)
     try {
+      const punch = {
+        employeeId: person.id,
+        kind,
+        occurredAt: new Date().toISOString(),
+        idempotencyKey: newId(),
+      }
+      const words = `${person.fullName.split(' ')[0]} clocked ${kind} at ${wallClock(new Date(punch.occurredAt), screen.timeZone)}`
       if (online) {
+        // Online the PIN goes to Vento, which checks it under the lockout. It is never kept here.
         try {
-          await api.clock.checkPin({ employeeId: person.id, pin })
+          await api.clock.punch({ ...punch, offline: false, pin })
+          onDone(words, false)
+          return
         } catch (error) {
-          // Lost the connection on the way: the device checks the PIN itself below.
+          // Lost the connection on the way: saved here as an offline clock time, same key.
           if (!isConnectionProblem(error as { status?: number })) {
             wrong(pinProblem(error))
             return
           }
         }
       }
-      const punch = {
-        employeeId: person.id,
-        kind,
-        occurredAt: new Date().toISOString(),
-        idempotencyKey: newId(),
+      // With no connection Vento won't take a PIN that was locked when this list was loaded.
+      if (person.locked) {
+        wrong('Your PIN is locked. Try again later, or ask HR.')
+        return
       }
       const checked = await checkPinOffline(
         { memberId: person.id, offlineSalt: person.offlineSalt, verifier: person.verifier },
@@ -313,9 +323,11 @@ function PinStep({
         )
         return
       }
-      await enqueuePunch({ input: { ...punch, proof: checked.proof }, name: person.fullName })
-      const words = `${person.fullName.split(' ')[0]} clocked ${kind} at ${wallClock(new Date(punch.occurredAt), screen.timeZone)}`
-      onDone(words, !online)
+      await enqueuePunch({
+        input: { ...punch, offline: true, proof: checked.proof },
+        name: person.fullName,
+      })
+      onDone(words, true)
     } finally {
       setBusy(undefined)
     }
@@ -389,7 +401,8 @@ function PinStep({
         </Button>
       </div>
       <p className="rs-faint rs-text-centre">
-        Works offline. Times are taken from this device and checked when it syncs.
+        Works offline. Times are taken from this device and checked when it syncs; Vento marks them
+        Offline.
       </p>
     </>
   )

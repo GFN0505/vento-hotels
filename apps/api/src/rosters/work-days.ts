@@ -6,6 +6,7 @@
 import {
   addDays,
   type CalendarDate,
+  CLOCK_LATE_SYNC_MINUTES,
   calendarDateIn,
   instantAt,
   pairPunches,
@@ -25,6 +26,9 @@ export type WorkDay = {
   clockIn: Date | null
   clockOut: Date | null
   corrected: { byName: string; reason: string; at: Date; memberId: string } | null
+  // The day's clock-in or out was made offline, or reached Vento late (Attendance flags them).
+  offline: boolean
+  syncedLate: boolean
 }
 
 const key = (employeeId: string, date: CalendarDate) => `${employeeId}|${date}`
@@ -84,7 +88,14 @@ export async function workDays(
   const start = instantAt(addDays(from, -1), '00:00', timeZone)
   const end = instantAt(addDays(to, 2), '00:00', timeZone)
   const punches = await db
-    .select({ employeeId: clockEvents.employeeId, kind: clockEvents.kind, at: clockEvents.at })
+    .select({
+      employeeId: clockEvents.employeeId,
+      kind: clockEvents.kind,
+      at: clockEvents.at,
+      offline: clockEvents.offline,
+      deviceAt: clockEvents.deviceAt,
+      createdAt: clockEvents.createdAt,
+    })
     .from(clockEvents)
     .where(
       and(
@@ -135,6 +146,8 @@ export async function workDays(
         clockIn: null,
         clockOut: null,
         corrected: null,
+        offline: false,
+        syncedLate: false,
       }
       days.set(date, found)
     }
@@ -144,6 +157,15 @@ export async function workDays(
     const [employeeId = '', date = ''] = k.split('|')
     if (date >= from && date <= to) day(employeeId, date)
   }
+  const flags = new Map<string, { offline: boolean; late: boolean }>()
+  for (const p of punches) {
+    flags.set(`${p.employeeId}|${p.at.getTime()}`, {
+      offline: p.offline,
+      late: p.createdAt.getTime() - p.deviceAt.getTime() > CLOCK_LATE_SYNC_MINUTES * 60_000,
+    })
+  }
+  const flagOf = (employeeId: string, at: Date | null) =>
+    at ? flags.get(`${employeeId}|${at.getTime()}`) : undefined
   const byPerson = new Map<string, { kind: 'in' | 'out'; at: Date }[]>()
   for (const p of punches) byPerson.set(p.employeeId, [...(byPerson.get(p.employeeId) ?? []), p])
   for (const [employeeId, list] of byPerson) {
@@ -158,6 +180,10 @@ export async function workDays(
       // none yet) closes it.
       if (!d.clockIn) d.clockIn = pair.in
       d.clockOut = pair.out
+      for (const f of [flagOf(employeeId, pair.in), flagOf(employeeId, pair.out)]) {
+        if (f?.offline) d.offline = true
+        if (f?.late) d.syncedLate = true
+      }
     }
   }
   for (const c of corrections) {

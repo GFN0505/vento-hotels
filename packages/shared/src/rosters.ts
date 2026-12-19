@@ -231,6 +231,10 @@ export const attendanceRowSchema = z.object({
   lateMinutes: z.number().int(),
   onDuty: z.boolean(),
   corrected: z.object({ byName: z.string(), reason: z.string(), at: z.string() }).nullable(),
+  // The day's clock-in or out was made with no connection (PIN checked on the device), or reached
+  // Vento over CLOCK_LATE_SYNC_MINUTES after it was made.
+  offline: z.boolean(),
+  syncedLate: z.boolean(),
   // HR or the GM, never on their own record.
   canCorrect: z.boolean(),
 })
@@ -432,15 +436,31 @@ export const checkClockPinSchema = z.object({
 })
 export type CheckClockPinInput = z.infer<typeof checkClockPinSchema>
 
-export const clockPunchSchema = z.object({
-  employeeId: idSchema,
-  kind: z.enum(CLOCK_KINDS),
-  // The device's time when the button was pressed.
-  occurredAt: z.iso.datetime({ offset: true }),
-  idempotencyKey: idSchema,
-  // HMAC-SHA256 of clockBinding(...) with the employee's offline key, made on the device.
-  proof: z.string().regex(/^[0-9a-f]{64}$/),
-})
+// Online the PIN itself travels and Vento checks it under the lockout; a clock time made with no
+// connection carries instead the device's proof of the PIN for that clock time (offline-pin.ts),
+// accepted only while the PIN isn't locked (decision 0042). The PIN is never stored on the device.
+export const clockPunchSchema = z
+  .object({
+    employeeId: idSchema,
+    kind: z.enum(CLOCK_KINDS),
+    // The device's time when the button was pressed.
+    occurredAt: z.iso.datetime({ offset: true }),
+    idempotencyKey: idSchema,
+    offline: z.boolean(),
+    pin: z
+      .string()
+      .regex(/^\d{4}$/, 'Use 4 digits')
+      .optional(),
+    // HMAC-SHA256 of clockBinding(...) with the employee's offline key, made on the device.
+    proof: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .optional(),
+  })
+  .refine((p) => (p.offline ? Boolean(p.proof) : Boolean(p.pin)), {
+    message: 'A clock time needs the PIN, or the proof made offline.',
+    path: ['pin'],
+  })
 export type ClockPunchInput = z.infer<typeof clockPunchSchema>
 
 export const clockPunchResultSchema = z.object({
@@ -461,6 +481,11 @@ export const clockBinding = (
 export function clockedWords(name: string, kind: ClockKind, at: Date, timeZone: string): string {
   return `${name} clocked ${kind} at ${wallClock(at, timeZone)}`
 }
+
+// A clock time older than this is refused (HR corrects the day); one ahead of Vento is replaced.
+export const CLOCK_MAX_AGE_HOURS = 24
+// Sent this long after it was made: "Synced late" on Attendance.
+export const CLOCK_LATE_SYNC_MINUTES = 10
 
 export const CLOCK_SAVED_OFFLINE = "Saved on this device · sends when it's back online"
 

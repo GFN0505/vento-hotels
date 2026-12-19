@@ -40,13 +40,13 @@
 6. **Mary clocks in at the staff entrance.**
    - *Does:* on HR-VI-01 at **/clock**, finds **Mary Okon** ("Rooms · rostered 07:00–15:00"), types her PIN, **Clock in · 06:48**.
    - *Sees:* "Mary clocked in at 06:48" and **Next person**.
-   - *Record:* `clock_events` (Vento's time and the device's), audit `attendance.clocked_in` by Mary on HR-VI-01. A second press of the same clock time never makes a second one.
+   - *Record:* the PIN checked by Vento under the lockout, then `clock_events` (Vento's time and the device's), audit `attendance.clocked_in` by Mary on HR-VI-01 with the business date. A second press of the same clock time never makes a second one.
    - *If wrong:* "Wrong PIN. 4 tries left."; after five, "Too many wrong PINs. Try again in 15 minutes, or ask HR."; after three lockouts, "Your PIN is locked. Ask HR to set a new one."; an unregistered browser: "This browser isn't a hotel device".
 
 7. **The network drops; Hauwa clocks in anyway.**
    - *Does:* same steps with no signal.
    - *Sees:* "Offline. Clock times save on this device and send when there's signal."; "Hauwa clocked in at 14:58 · Saved on this device · sends when it's back online"; later "Sending 1 clock time…".
-   - *Record:* when the signal is back, the same clock time with the device's time 14:58 (a device clock far ahead, or over 7 days old, is replaced by Vento's and marked).
+   - *Record:* when the signal is back, the same clock time with the device's time 14:58, marked offline (Attendance shows **Offline**, and **Synced late** if it arrived over 10 minutes later). A device clock far ahead is replaced by Vento's; a clock time over 24 hours old is refused and listed on the screen for HR. A PIN locked meanwhile isn't accepted.
 
 8. **Yetunde checks attendance.**
    - *Does:* **Attendance**, yesterday.

@@ -1,6 +1,7 @@
-// The clock-in screen's own outbox (spec: stage-5-rosters.md, "Offline"). Every clock-in and out is
-// saved on the device first and sent from here, online too, oldest first, with the device's time and
-// a fresh idempotency key, so a resend never makes a second one. It sits beside the app's outbox
+// The clock-in screen's own outbox (spec: stage-5-rosters.md, "Offline"). A clock-in or out made with
+// no connection is saved here with the device's time, its idempotency key and the device's proof of
+// the PIN (never the PIN), and sent oldest first when the connection is back, so a resend never makes
+// a second one. It sits beside the app's outbox
 // (offline/outbox.ts) rather than in it: that one sends a signed-in person's changes, and the clock
 // screen has no one signed in (the device sends for whoever typed their PIN, the PIN proven per
 // clock time). Same store, same reachability signal. A clock time Vento refuses stays listed on the
@@ -25,6 +26,17 @@ export type QueuedPunch = {
 }
 
 const KEY = 'clock-punches'
+const PERMANENT = new Set([
+  'WRONG_PIN',
+  'EMPLOYEE_NOT_FOUND',
+  'IDEMPOTENCY_CONFLICT',
+  'CLOCK_PIN_NOT_SET',
+  'CLOCK_TIME_TOO_OLD',
+])
+
+// The PIN was right on the device, so Vento refusing it means HR changed it before this was sent.
+const refusedWords = (code: string, error: unknown) =>
+  code === 'WRONG_PIN' ? 'the clock-in PIN was changed before it was sent.' : problemMessage(error)
 let items: QueuedPunch[] = []
 let loaded: Promise<void> | undefined
 let flushing = false
@@ -61,30 +73,32 @@ export async function enqueuePunch(punch: Omit<QueuedPunch, 'state'>) {
   void flushPunches()
 }
 
-// Sends the waiting clock times one at a time; stops at the first that can't reach Vento.
+// Sends the waiting clock times oldest first; stops at the first that can't reach Vento. One that
+// waits on something else (a locked PIN, a removed device) stays and the rest still go.
 export async function flushPunches() {
   if (flushing || !isOnline()) return
   flushing = true
   try {
     await load()
-    for (;;) {
-      const next = items.find((item) => item.state === 'waiting')
-      if (!next) break
+    for (const next of items.filter((item) => item.state === 'waiting')) {
       const key = next.input.idempotencyKey
       try {
         await api.clock.punch(next.input)
         markReachable()
         items = items.filter((item) => item.input.idempotencyKey !== key)
       } catch (error) {
-        if (isConnectionProblem(error as { status?: number })) {
-          markUnreachable()
+        const status = (error as { status?: number }).status
+        // No connection, or Vento asking to slow down: keep it waiting and try again later.
+        if (isConnectionProblem(error as { status?: number }) || status === 429) {
+          if (status !== 429) markUnreachable()
           break
         }
-        // The device was removed or the switch turned off: keep it waiting for when it's back.
-        if (errorCode(error) === 'NOT_A_CLOCK_DEVICE' || errorCode(error) === 'FEATURE_OFF') break
+        const code = errorCode(error)
+        // Only a clock time Vento will never take is refused; anything else waits.
+        if (!code || !PERMANENT.has(code)) continue
         items = items.map((item) =>
           item.input.idempotencyKey === key
-            ? { ...item, state: 'refused' as const, message: problemMessage(error) }
+            ? { ...item, state: 'refused' as const, message: refusedWords(code, error) }
             : item,
         )
       }

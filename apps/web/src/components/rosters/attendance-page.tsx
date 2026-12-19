@@ -278,6 +278,8 @@ function Row({ row, onCorrect }: { row: AttendanceRow; onCorrect: () => void }) 
       </span>
       <span className="rs-att-status">
         <StatusBadge tone={TONES[row.status]}>{attendanceWords(row)}</StatusBadge>
+        {row.offline ? <StatusBadge tone="slate">Offline</StatusBadge> : null}
+        {row.syncedLate ? <StatusBadge tone="amber">Synced late</StatusBadge> : null}
       </span>
       <span className="rs-att-actions">
         {row.canCorrect ? (

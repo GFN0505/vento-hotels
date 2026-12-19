@@ -20,11 +20,13 @@ On the employee's page, **Clock-in PIN › Set PIN**: 4 digits, not 1234, 0000 o
 ## Clock in and out (everyone)
 1. On a phone or tablet registered to the hotel (**Settings › Devices**), open **/clock**, for example at the staff entrance. A kitchen display can't be used.
 2. Find your name, type your clock-in PIN and press **Clock in** (or **Clock out**).
-3. With no signal it still works: "Saved on this device · sends when it's back online". The time is the device's; a time far ahead or over a week old is replaced by Vento's.
+3. With no signal it still works: "Saved on this device · sends when it's back online". The time is the device's (one far ahead is replaced by Vento's); a clock time that reaches Vento over 24 hours later is refused, and HR corrects the day. Clock times made offline show **Offline** on Attendance, and **Synced late** if they arrived over 10 minutes later. A locked PIN can't be used offline either.
+
+The clock-in screen shows the hotel's staff who have a clock-in PIN, with their department and today's shift, to anyone at a registered device of the hotel. Nothing else about them.
 
 ## Check and correct attendance (HR or the GM)
 1. **Attendance** shows today: **Rostered**, **Late** (after the grace), **Absent**, **On duty**, and filters for each. Pick another day with **Day**.
-2. Someone forgot to clock out? **Correct** beside them, fix the times and say why. You can't correct your own day. The correction shows on the owner's daily report as **Attendance corrected**; the clock times stay in the history.
+2. Someone forgot to clock out? **Correct** beside them, fix the times and say why. You can't correct your own day. The correction shows on the owner's daily report as **Attendance corrected**; the clock times stay in the history. Once a month's payroll is approved, its days can't be corrected: put the difference in the next month's run.
 
 Days worked each month come from here for the service charge share and casual staff.
 

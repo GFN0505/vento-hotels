@@ -3,13 +3,16 @@
 // person. Any registered device of the hotel but a kitchen display will do. The screen lists the
 // hotel's active employees who have a clock-in PIN, with today's shift and, for checking a PIN with
 // no connection, the salt and a hash of their offline key (as POS approvals do; never the PIN or the
-// key). Online, the PIN is checked here first with the sign-in PIN's lockout (5 wrong tries lock it
-// for 15 minutes, 3 lockouts need HR). Every clock-in or out then goes through the device's outbox,
-// online too, with the device's time and a proof of the PIN bound to that clock time; Vento uses the
-// device's time unless it is ahead of Vento's or over 7 days old (the room checks' limits), and a
-// resend of the same key returns the first answer.
+// key). Online, the clock time carries the PIN and Vento checks it with the sign-in PIN's lockout
+// (5 wrong tries lock it for 15 minutes, 3 lockouts need HR). With no connection the device checks
+// the PIN and sends later a proof bound to that clock time, accepted only while the PIN isn't locked
+// and marked offline (decision 0042). Vento uses the device's time unless it is ahead of Vento's
+// (then Vento's); one over 24 hours old is refused, and a resend of the same key returns the first
+// answer.
 import {
   type CheckClockPinInput,
+  CLOCK_LATE_SYNC_MINUTES,
+  CLOCK_MAX_AGE_HOURS,
   type ClockPunchInput,
   type ClockPunchResult,
   type ClockScreen,
@@ -34,11 +37,11 @@ import {
   pinBlocked,
 } from '../devices/pin-counter.ts'
 import { deviceBySecret, deviceSecretFrom } from '../devices/service.ts'
-import { comparedAt } from '../room-checks/submit.ts'
 import { loadFeatures } from '../tenancy/access.ts'
 import { type Reader, settingsOf, type Tx } from './context.ts'
 import {
   clockPinNotSet,
+  clockTimeTooOld,
   employeeNotFound,
   keyUsed,
   notAClockDevice,
@@ -56,9 +59,12 @@ type ClockDevice = {
   propertyId: string
   hotel: string
   timeZone: string
+  businessDate: string
 }
 
 const ON_SCREEN_HOURS = 20
+// The room checks' allowance for a device clock running a little fast.
+const AHEAD_MS = 5 * 60_000
 
 // The device behind this request's cookie, or why it can't be used to clock in.
 async function findClockDevice(
@@ -73,7 +79,7 @@ async function findClockDevice(
   const features = await loadFeatures(db, device.organizationId, allFeatures)
   if (!features.includes('rosters_attendance')) return { status: 'off' }
   const [hotel] = await db
-    .select({ timeZone: properties.timeZone })
+    .select({ timeZone: properties.timeZone, businessDate: properties.businessDate })
     .from(properties)
     .where(eq(properties.id, device.propertyId))
   return {
@@ -83,6 +89,7 @@ async function findClockDevice(
     propertyId: device.propertyId,
     hotel: device.propertyName,
     timeZone: hotel?.timeZone ?? 'Africa/Lagos',
+    businessDate: hotel?.businessDate ?? calendarDateIn(hotel?.timeZone ?? 'Africa/Lagos'),
   }
 }
 
@@ -230,6 +237,19 @@ export async function checkClockPin(
 ): Promise<{ ok: true }> {
   const input = checkClockPinSchema.parse(raw)
   const device = await requireClockDevice(db, headers, allFeatures)
+  await tryClockPin(db, device, input.employeeId, input.pin)
+  return { ok: true }
+}
+
+// One try of a clock-in PIN, in its own transaction that always commits, so a wrong try sticks even
+// though the caller then fails; the outcome is thrown afterwards.
+async function tryClockPin(
+  db: Pick<Database, 'transaction'>,
+  device: ClockDevice,
+  employeeId: string,
+  typed: string,
+): Promise<void> {
+  const input = { employeeId, pin: typed }
   const outcome = await db.transaction(async (tx) => {
     const found = await personAt(tx, device, input.employeeId)
     if (!found.pinId) return clockPinNotSet(found.fullName)
@@ -294,7 +314,6 @@ export async function checkClockPin(
       : pinLocked(lockedUntil.toISOString())
   })
   if (outcome) throw outcome
-  return { ok: true }
 }
 
 // The clock-in or out as first recorded under this key, if it was.
@@ -342,6 +361,11 @@ export async function clockPunch(
 ): Promise<ClockPunchResult> {
   const input = clockPunchSchema.parse(raw)
   const device = await requireClockDevice(db, headers, allFeatures)
+  // A resend of a clock time already recorded returns it, with no second PIN try.
+  const first = await replay(db, device, input)
+  if (first) return first
+  // Online: the PIN itself, counted under the lockout before anything is recorded.
+  if (!input.offline) await tryClockPin(db, device, input.employeeId, input.pin ?? '')
   return db.transaction(async (tx) => {
     // Two sends of one key wait for each other, so the second finds the first one's record.
     await tx.execute(
@@ -351,12 +375,26 @@ export async function clockPunch(
     if (replayed) return replayed
     const person = await personAt(tx, device, input.employeeId)
     if (!person.offlineKey) throw clockPinNotSet(person.fullName)
-    // The PIN was checked on the device (online here first): the proof shows it was right for this
-    // very clock time. A PIN changed since then no longer proves it.
-    if (!proofMatches(person.offlineKey, clockBinding(input), input.proof)) throw proofRefused()
+    if (input.offline) {
+      // Checked on the device with no connection: never while the PIN is locked or waits for HR,
+      // and only with a proof for this very clock time (a PIN changed since no longer proves it).
+      const blocked = pinBlocked({
+        lockCount: person.lockCount ?? 0,
+        lockedUntil: person.lockedUntil,
+      })
+      if (blocked?.code === 'PIN_NEEDS_RESET') throw pinNeedsReset()
+      if (blocked?.code === 'PIN_LOCKED') throw pinLocked(blocked.lockedUntil)
+      if (!proofMatches(person.offlineKey, clockBinding(input), input.proof ?? '')) {
+        throw proofRefused()
+      }
+    }
     const now = new Date()
     const deviceAt = new Date(input.occurredAt)
-    const at = comparedAt(deviceAt, now)
+    if (now.getTime() - deviceAt.getTime() > CLOCK_MAX_AGE_HOURS * 3_600_000) {
+      throw clockTimeTooOld()
+    }
+    // A device clock ahead of Vento's (beyond a few minutes' drift) doesn't move a clock time on.
+    const at = deviceAt.getTime() - now.getTime() > AHEAD_MS ? now : deviceAt
     const timeReplaced = at.getTime() !== deviceAt.getTime()
     await tx.insert(clockEvents).values({
       organizationId: device.organizationId,
@@ -366,6 +404,7 @@ export async function clockPunch(
       at,
       deviceAt,
       timeReplaced,
+      offline: input.offline,
       deviceId: device.id,
       idempotencyKey: input.idempotencyKey,
     })
@@ -383,13 +422,15 @@ export async function clockPunch(
       entityType: 'employee',
       entityId: person.id,
       propertyId: device.propertyId,
+      businessDate: device.businessDate,
       after: {
         employeeName: person.fullName,
         device: device.name,
         at: at.toISOString(),
         deviceAt: deviceAt.toISOString(),
         timeReplaced,
-        lateSync: now.getTime() - deviceAt.getTime() > 2 * 60_000,
+        offline: input.offline,
+        lateSync: now.getTime() - deviceAt.getTime() > CLOCK_LATE_SYNC_MINUTES * 60_000,
       },
     })
     return { employeeName: person.fullName, kind: input.kind, at: at.toISOString(), timeReplaced }

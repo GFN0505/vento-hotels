@@ -64,3 +64,12 @@ export const keyUsed = () =>
   make('CONFLICT', 'IDEMPOTENCY_CONFLICT', 'This clock-in was already sent.')
 export const proofRefused = () =>
   make('UNAUTHORIZED', 'WRONG_PIN', "This clock time's PIN didn't match. Clock in again.")
+export const clockTimeTooOld = () =>
+  make(
+    'BAD_REQUEST',
+    'CLOCK_TIME_TOO_OLD',
+    'This clock time is over 24 hours old. Ask HR to correct the day.',
+  )
+// The month's pay is settled: the difference goes into the next run instead.
+export const payrollClosed = (month: string, next: string) =>
+  make('CONFLICT', 'PAYROLL_CLOSED', `${month}'s payroll is approved; correct it in ${next}'s run.`)

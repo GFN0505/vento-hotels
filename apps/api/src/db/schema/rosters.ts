@@ -156,10 +156,12 @@ export const clockEvents = pgTable(
     propertyId: uuid().notNull(),
     employeeId: uuid().notNull(),
     kind: clockKindEnum().notNull(),
-    // The time attendance uses: the device's, unless it was ahead of Vento or over 7 days old.
+    // The time attendance uses: the device's, unless it was ahead of Vento (then Vento's).
     at: timestamptz().notNull(),
     deviceAt: timestamptz().notNull(),
     timeReplaced: boolean().notNull().default(false),
+    // Made with no connection: the PIN was checked on the device, not by Vento (decision 0042).
+    offline: boolean().notNull().default(false),
     deviceId: uuid()
       .notNull()
       .references(() => devices.id, { onDelete: 'restrict' }),

@@ -1,0 +1,1 @@
+ALTER TABLE "clock_events" ADD COLUMN "offline" boolean DEFAULT false NOT NULL;

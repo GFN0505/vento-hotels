@@ -43,6 +43,8 @@ export const ROSTER_ERROR_CODES = [
   'PIN_LOCKED',
   'PIN_NEEDS_RESET',
   'IDEMPOTENCY_CONFLICT',
+  'CLOCK_TIME_TOO_OLD',
+  'PAYROLL_CLOSED',
 ] as const
 export type RosterErrorCode = (typeof ROSTER_ERROR_CODES)[number]
 

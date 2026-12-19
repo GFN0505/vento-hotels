@@ -9,6 +9,7 @@ import {
   type AttendanceInput,
   type AttendanceRow,
   addDays,
+  addMonths,
   attendanceDay,
   attendanceInputSchema,
   type CorrectAttendanceInput,
@@ -16,12 +17,14 @@ import {
   correctAttendanceSchema,
   formatRateDate,
   instantAt,
+  monthLabel,
   shiftSpan,
   wallClock,
 } from '@vento/shared'
 import { and, eq, inArray } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
 import { employeeHotels, employees } from '../db/schema/employees.ts'
+import { payrollRuns } from '../db/schema/payroll.ts'
 import { attendanceCorrections } from '../db/schema/rosters.ts'
 import { holdBookingHotel } from '../reservations/context.ts'
 import { type Access, can } from '../tenancy/access.ts'
@@ -35,7 +38,7 @@ import {
   settingsOf,
   type Tx,
 } from './context.ts'
-import { employeeNotFound, ownAttendance } from './errors.ts'
+import { employeeNotFound, ownAttendance, payrollClosed } from './errors.ts'
 import { type WorkDay, workDays } from './work-days.ts'
 
 const STATUS_ORDER = { late: 0, absent: 1, due: 2, on_time: 3, not_rostered: 4 } as const
@@ -91,6 +94,8 @@ export async function attendanceOf(
             at: d.corrected.at.toISOString(),
           }
         : null,
+      offline: d.offline,
+      syncedLate: d.syncedLate,
       canCorrect: canCorrect && person.id !== own,
     })
   }
@@ -155,7 +160,7 @@ export async function writeCorrection(
   const hotel = await holdBookingHotel(tx, access, input.propertyId)
   if (input.date > calendarDateIn(hotel.timeZone)) throw notYet()
   const [person] = await tx
-    .select({ id: employees.id, fullName: employees.fullName })
+    .select({ id: employees.id, fullName: employees.fullName, entityId: employees.entityId })
     .from(employees)
     .innerJoin(
       employeeHotels,
@@ -167,6 +172,23 @@ export async function writeCorrection(
     .for('update', { of: employees })
   if (!person) throw employeeNotFound()
   if (person.id === (await ownEmployeeId(tx, access))) throw ownAttendance()
+  // A month already approved or paid can't change under payroll: the next run makes up for it.
+  const month = input.date.slice(0, 7)
+  const [settled] = await tx
+    .select({ id: payrollRuns.id })
+    .from(payrollRuns)
+    .where(
+      and(
+        eq(payrollRuns.organizationId, access.organizationId),
+        eq(payrollRuns.entityId, person.entityId),
+        eq(payrollRuns.month, month),
+        inArray(payrollRuns.status, ['approved', 'paid']),
+      ),
+    )
+    .limit(1)
+  if (settled) {
+    throw payrollClosed(monthLabel(month, false), monthLabel(addMonths(month, 1), false))
+  }
   const scope = { organizationId: access.organizationId, propertyId: hotel.id }
   const days = await workDays(tx, scope, hotel.timeZone, input.date, input.date)
   const before: WorkDay | undefined = days.get(person.id)?.get(input.date)
