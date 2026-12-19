@@ -1,5 +1,6 @@
 // A payroll run (design #16 PayrollRun; spec: stage-5-payroll-run.md, "User flow" 2 to 6): totals
-// beside last month's, the checks (held pay, rules To verify), what changed since the previous run,
+// beside last month's, the checks (held pay, rules To verify), the service charge pools (brick 15,
+// stage-5-service-charge.md), what changed since the previous run,
 // one line per employee, one-off lines, and the actions the status and the member's rights allow.
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
@@ -19,8 +20,8 @@ import { problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
 import { approvedWords, longDate, STATUS_TONES } from './format'
-import { AddLineDialog, DiscardDialog, PaidDialog } from './run-dialogs'
-import { Adjustments, Changes, Checks, Lines, Totals } from './run-parts'
+import { AddLineDialog, DaysDialog, DiscardDialog, PaidDialog } from './run-dialogs'
+import { Adjustments, Changes, Checks, Lines, ServiceCharge, Totals } from './run-parts'
 import { useRunSaved } from './use-run-saved'
 
 type Dialog = 'line' | 'discard' | 'paid'
@@ -31,6 +32,7 @@ export function RunPage({ runId }: { runId: string }) {
   const run = useQuery({ ...orpc.payrollRuns.get.queryOptions({ input: { runId } }) })
   useScopedTitle(run.data ? `Payroll · ${run.data.monthLabel}` : 'Payroll')
   const [dialog, setDialog] = useState<Dialog>()
+  const [daysFor, setDaysFor] = useState<string>()
 
   if (run.isPending) return <RowsSkeleton rows={8} label="Loading the run" />
   if (!run.data) {
@@ -64,14 +66,18 @@ export function RunPage({ runId }: { runId: string }) {
       ) : null}
       <Totals run={data} />
       <Checks run={data} />
+      <ServiceCharge run={data} />
       <Changes changes={data.changes} />
-      <Lines run={data} />
+      <Lines run={data} onDays={online ? setDaysFor : undefined} />
       <Adjustments run={data} online={online} />
       {dialog === 'line' ? <AddLineDialog run={data} onClose={() => setDialog(undefined)} /> : null}
       {dialog === 'discard' ? (
         <DiscardDialog run={data} onClose={() => setDialog(undefined)} />
       ) : null}
       {dialog === 'paid' ? <PaidDialog run={data} onClose={() => setDialog(undefined)} /> : null}
+      {daysFor ? (
+        <DaysDialog run={data} employeeId={daysFor} onClose={() => setDaysFor(undefined)} />
+      ) : null}
     </div>
   )
 }

@@ -3,7 +3,6 @@
 // the company's previous run, what changed since it (the ghost-worker check), one line per employee
 // with each deduction and the rule behind it, one-off lines, and what the member may do next.
 import {
-  CASUALS_LATER,
   dec,
   formatMoney,
   formatRateDate,
@@ -17,6 +16,7 @@ import {
   type PayrollRunDetail,
   type PayrollRunList,
   type PayrollTotals,
+  poolWords,
   prepareWords,
   prorationWords,
   toAmount,
@@ -28,6 +28,7 @@ import { ledgerJournals } from '../db/schema/ledger.ts'
 import {
   payrollRunAdjustments,
   payrollRunLines,
+  payrollRunPools,
   payrollRuns,
   payslipEmails,
 } from '../db/schema/payroll.ts'
@@ -39,6 +40,7 @@ import { findRun, monthBounds, type Reader, type RunRow, requireRead } from './c
 import { companyNotFound } from './errors.ts'
 import { currentMonth } from './prepare.ts'
 import { ruleBook, toVerifyWords } from './rules.ts'
+import { usesAttendance } from './service-charge.ts'
 import { slipStatus } from './slips.ts'
 import { rulesUsed } from './work.ts'
 
@@ -58,6 +60,7 @@ export function totalsView(run: Pick<RunRow, keyof PayrollTotals & keyof RunRow>
     nsitf: run.nsitf,
     itf: run.itf,
     employerCosts: toAmount(dec(run.pensionEmployer).plus(run.nsitf).plus(run.itf)),
+    serviceChargeShare: run.serviceChargeShare,
   }
 }
 
@@ -244,19 +247,30 @@ function changesOf(
     .map((l) => ({ employeeId: l.employeeId, name: l.fullName, words: 'Not on this run' }))
   const payChanged: PayrollChanges['payChanged'] = []
   const bankChanged: PayrollChanges['bankChanged'] = []
+  // Pay without the month's service charge share: that moves every month by design.
+  const salary = (l: LineRow) => dec(l.gross).minus(l.serviceChargeShare)
   for (const l of lines) {
     const was = before.get(l.employeeId)
     if (!was) continue
-    // Full-month gross on both sides, so a proration isn't read as a pay change.
-    if (
+    // Full-month gross on both sides, so a proration isn't read as a pay change. Casuals are paid
+    // by the day: their daily rate is what changes.
+    const casual = l.engagement === 'casual' || was.engagement === 'casual'
+    if (casual && l.dailyRate !== was.dailyRate) {
+      payChanged.push({
+        employeeId: l.employeeId,
+        name: l.fullName,
+        words: `Daily rate ${naira(was.dailyRate ?? '0')} → ${naira(l.dailyRate ?? '0')}`,
+      })
+    } else if (
+      !casual &&
       l.days === l.daysInMonth &&
       was.days === was.daysInMonth &&
-      !dec(was.gross).equals(l.gross)
+      !salary(was).equals(salary(l))
     ) {
       payChanged.push({
         employeeId: l.employeeId,
         name: l.fullName,
-        words: `Gross ${naira(was.gross)} → ${naira(l.gross)}`,
+        words: `Gross ${naira(toAmount(salary(was)))} → ${naira(toAmount(salary(l)))}`,
       })
     }
     const a = bankWords(was)
@@ -292,6 +306,12 @@ export function lineView(
     jobTitle: l.jobTitle,
     department: l.department,
     proration: prorationWords(l.days, l.daysInMonth),
+    engagement: l.engagement,
+    daysWorked: l.daysWorked,
+    daysFrom: l.daysFrom,
+    serviceChargePoints: l.serviceChargePoints,
+    serviceChargeShare: l.serviceChargeShare,
+    serviceChargeNoPool: l.serviceChargePoints !== null && l.serviceChargePropertyId === null,
     gross: l.gross,
     additions: l.additions,
     paye: l.paye,
@@ -399,16 +419,24 @@ export async function runView(
   const held = lines.filter((l) => !bankWords(l) || !dec(l.net).greaterThan(0))
   const banks = await companyBanks(db, access, company.id)
   const paidBank = banks.find((b) => b.id === run.paidBankAccountId)?.label ?? 'Bank account'
-  const casuals = await db
-    .select({ n: count() })
-    .from(employees)
-    .where(
-      and(
-        eq(employees.entityId, run.entityId),
-        eq(employees.engagement, 'casual'),
-        eq(employees.status, 'active'),
-      ),
-    )
+  const pools = await db
+    .select({
+      propertyId: payrollRunPools.propertyId,
+      hotelName: properties.name,
+      collected: payrollRunPools.collected,
+      retainedPercent: payrollRunPools.retainedPercent,
+      retained: payrollRunPools.retained,
+      shared: payrollRunPools.shared,
+      sharers: payrollRunPools.sharers,
+    })
+    .from(payrollRunPools)
+    .innerJoin(properties, eq(properties.id, payrollRunPools.propertyId))
+    .where(eq(payrollRunPools.runId, run.id))
+    .orderBy(asc(properties.name))
+  // The run says where its days came from; a locked run, from its lines.
+  const typed = lines.some((l) => l.daysFrom === 'typed' || l.daysFrom === 'assumed')
+  const attended = lines.some((l) => l.daysFrom === 'attendance')
+  const daysFrom = open ? usesAttendance(access) : attended || !typed
   const prepare = can(access, 'payroll.prepare')
   const pay = can(access, 'payroll.pay')
   return {
@@ -462,7 +490,10 @@ export async function runView(
     })),
     held: { count: held.length, amount: toAmount(held.reduce((t, l) => t.plus(l.net), dec('0'))) },
     toVerify,
-    casualsNote: (casuals[0]?.n ?? 0) > 0 ? CASUALS_LATER : null,
+    serviceCharge: {
+      daysFrom: daysFrom ? 'attendance' : 'typed',
+      pools: pools.map((p) => ({ ...p, words: poolWords(p) })),
+    },
     banks,
     can: {
       change: prepare && run.status === 'draft',

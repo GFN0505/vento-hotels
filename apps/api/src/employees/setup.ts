@@ -42,14 +42,19 @@ import {
 type ComponentRow = typeof payComponents.$inferSelect
 type RuleRow = typeof payrollRules.$inferSelect
 
-// Vento's defaults for a group that has none yet; a race with another request inserts nothing twice.
+// Vento's defaults for a group that has none yet, and a default for any rule kind added since the
+// group started (the service charge share, brick 15); a race with another request inserts nothing
+// twice.
 export async function ensurePayrollSetup(db: Db, organizationId: string): Promise<void> {
-  const found = await db.execute<{ components: boolean; rules: boolean }>(sql`
+  const found = await db.execute<{ components: boolean; kinds: string[] | null }>(sql`
     select
       exists (select 1 from pay_components where organization_id = ${organizationId}::uuid) as components,
-      exists (select 1 from payroll_rules where organization_id = ${organizationId}::uuid) as rules`)
+      (select array_agg(distinct kind::text) from payroll_rules
+        where organization_id = ${organizationId}::uuid) as kinds`)
   const any = found.rows[0]
-  if (any?.components && any.rules) return
+  const kinds = new Set(any?.kinds ?? [])
+  const missing = PAYROLL_RULE_DEFAULTS.filter((r) => !kinds.has(r.kind))
+  if (any?.components && missing.length === 0) return
   await db.transaction(async (tx) => {
     if (!any?.components) {
       const made = await tx
@@ -71,11 +76,11 @@ export async function ensurePayrollSetup(db: Db, organizationId: string): Promis
         )
       }
     }
-    if (!any?.rules) {
+    if (missing.length) {
       const made = await tx
         .insert(payrollRules)
         .values(
-          PAYROLL_RULE_DEFAULTS.map((r) => ({
+          missing.map((r) => ({
             organizationId,
             kind: r.kind,
             effectiveFrom: r.effectiveFrom,

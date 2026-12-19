@@ -32,7 +32,7 @@ Kora works its payroll out in a spreadsheet each month: PAYE by hand, pension an
 
 ### Main path
 - **Run:** one per company and month, `draft → reviewed → approved → paid`; a draft can be discarded. Its document date is the month's last day, in an open month (⚑ 3). A month after the current one can't be prepared.
-- **Who is in:** the company's salaried employees who were employed during the month (started on or before its last day; no leaving date, or one on or after its first day), at their pay components in force on the month's last day. A joiner or leaver in the month is paid for their calendar days in it. Casual staff come with brick 15 ("Casual staff are paid with brick 15" on the run).
+- **Who is in:** the company's salaried employees who were employed during the month (started on or before its last day; no leaving date, or one on or after its first day), at their pay components in force on the month's last day. A joiner or leaver in the month is paid for their calendar days in it. Casual staff come with brick 15 ("Casual staff are paid with brick 15" on the run). *Brick 15 (`stage-5-service-charge.md`) puts casuals and the service charge share on the run.*
 - **Deductions, per employee, each line naming its rule version and rate:**
   - **PAYE** by the employee's state of residence (rule for that state, else the all-states rule), Nigeria Tax Act 2025 bands and reliefs, on the cumulative method: taxable pay to date this tax year (year to date from brick 12 plus earlier runs plus this month) less reliefs, the bands scaled to the months covered, less PAYE already deducted; never below ₦0.00. Check the `nigeria-compliance` skill and current law.
   - **Pension:** employee 8% and employer 10% of pensionable pay (components flagged pensionable).

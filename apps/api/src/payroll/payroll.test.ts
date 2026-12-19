@@ -49,7 +49,10 @@ function totalsOnly(after: unknown, r: PayrollRunDetail) {
     if (l.net !== r.totals.net) expect(text).not.toContain(`"${l.net}"`)
     expect(text).not.toContain(l.fullName)
   }
-  expect(text).not.toMatch(/\d{10}/)
+  // Ids are UUIDs, whose hex can hold 10 digits in a row: only what's left can be an account number.
+  expect(
+    text.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, ''),
+  ).not.toMatch(/\d{10}/)
 }
 type Approval = { id: string; approver: { name: string } | null }
 

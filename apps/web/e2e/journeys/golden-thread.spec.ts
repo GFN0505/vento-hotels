@@ -15,6 +15,7 @@ import {
   type LedgerOverview,
   type NightAuditState,
   newId,
+  type PayrollRunDetail,
   type PurchaseOrderDetail,
   type PurchaseOrderList,
   type ReservationDetail,
@@ -655,6 +656,69 @@ test.describe
         ?.balance
       expect(Number(owed) - Number(now)).toBe(2_260_000)
     })
-    test.fixme('11 · ₦47,393.88 service charge in November’s pool and payroll run', () => {}) // stage 5
+    // Stage 5 brick 15: the stay's service charge is in the month's Victoria Island pool, which the
+    // payroll run shares among the eligible staff. ₦47,393.88 in the walkthrough; ₦44,693.88 here
+    // until hop 5's dinner (₦2,700.00) lands with its stage.
+    test('11 · Mr Mensah’s service charge is in the month’s pool and reaches the payroll run', async () => {
+      test.setTimeout(150_000)
+      const month = D.slice(0, 7)
+      let stay = 0
+      for (const letter of ['A', 'B']) {
+        const folio = await deskRpc<FolioPage>('folios/get', { stayId, letter })
+        for (const p of folio.postings.items) {
+          if (!p.businessDate.startsWith(month)) continue
+          for (const line of p.taxLines) {
+            if (line.kind === 'service_charge') stay += Math.round(Number(line.amount) * 100)
+          }
+        }
+      }
+      const nights = closed.filter((date) => date.startsWith(month)).length
+      // 3 × ₦14,693.88 inside the all-in nights (those in this month) and ₦612.24 in the minibar.
+      expect(stay).toBeGreaterThanOrEqual(nights * 1_469_388 + 61_224)
+
+      // Every closed date of the month is in the ledger before the pool is read.
+      const overview = await financeRpc<LedgerOverview>('ledger/overview', {})
+      const company = overview.companies.find((c) => c.name === 'Kora Hospitality Ltd')
+      const posted = async () =>
+        (
+          await financeRpc<{ items: JournalRow[] }>('ledger/journals', {
+            entityId: company?.id,
+            source: 'night_audit',
+            pageSize: 100,
+          })
+        ).items.filter(
+          (j) =>
+            closed.includes(j.date) &&
+            j.date.startsWith(month) &&
+            j.status === 'posted' &&
+            j.memo.startsWith('Kora Victoria Island · day close'),
+        ).length
+      await expect.poll(posted, { timeout: 90_000 }).toBe(nights)
+
+      const run = await financeRpc<PayrollRunDetail>('payrollRuns/prepare', {
+        entityId: company?.id,
+        month,
+        idempotencyKey: newId(),
+      })
+      const pool = run.serviceCharge.pools.find((p) => p.hotelName === 'Kora Victoria Island')
+      expect(Math.round(Number(pool?.collected) * 100)).toBeGreaterThanOrEqual(stay)
+      expect(pool?.sharers).toBeGreaterThan(0)
+      expect(Number(pool?.retained) + Number(pool?.shared)).toBeCloseTo(Number(pool?.collected), 2)
+      const shares = run.lines.reduce(
+        (t, l) => t + Math.round(Number(l.serviceChargeShare) * 100),
+        0,
+      )
+      const shared = run.serviceCharge.pools.reduce(
+        (t, p) => t + Math.round(Number(p.shared) * 100),
+        0,
+      )
+      expect(shares).toBe(shared)
+      expect(Math.round(Number(run.totals.serviceChargeShare) * 100)).toBe(shared)
+      // Shares go to eligible staff who worked: days worked from attendance.
+      expect(run.serviceCharge.daysFrom).toBe('attendance')
+      for (const line of run.lines.filter((l) => Number(l.serviceChargeShare) > 0)) {
+        expect(line.daysWorked).toBeGreaterThan(0)
+      }
+    })
     test.fixme('12 · group home shows D: 71%, ADR ₦159,000, Acme in ageing', () => {}) // stage 6
   })

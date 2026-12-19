@@ -4,10 +4,11 @@
 import { dec } from '@vento/shared'
 import { and, eq, gt, gte, inArray, lt, lte, min } from 'drizzle-orm'
 import { payrollRules } from '../db/schema/employees.ts'
-import { payrollRunLines, payrollRuns } from '../db/schema/payroll.ts'
+import { payrollRunLines, payrollRunPools, payrollRuns } from '../db/schema/payroll.ts'
+import { properties } from '../db/schema/tenancy.ts'
 import type { RunRow, Tx } from './context.ts'
 import { earlierMonthOpen, laterMonthApproved, recalculateFirst } from './errors.ts'
-import { earlierOf } from './work.ts'
+import { earlierOf, inMonth, planShares } from './work.ts'
 
 const sameYear = (run: RunRow) => [
   eq(payrollRuns.organizationId, run.organizationId),
@@ -81,5 +82,48 @@ export async function requireFresh(tx: Tx, run: RunRow): Promise<void> {
     ) {
       throw recalculateFirst('an earlier run or year to date changed.')
     }
+  }
+}
+
+// Brick 15: the days worked and each hotel's pool are still what the lines were worked from (a night
+// audit or a correction posted since, an attendance correction, a retained % changed, the switch
+// turned on or off).
+export async function requireSharesFresh(tx: Tx, run: RunRow, attendance: boolean): Promise<void> {
+  const lines = await tx.select().from(payrollRunLines).where(eq(payrollRunLines.runId, run.id))
+  const stored = await tx.select().from(payrollRunPools).where(eq(payrollRunPools.runId, run.id))
+  const plan = await planShares(tx, run, await inMonth(tx, run), attendance)
+  const names = new Map(
+    (
+      await tx
+        .select({ id: properties.id, name: properties.name })
+        .from(properties)
+        .where(eq(properties.organizationId, run.organizationId))
+    ).map((p) => [p.id, p.name]),
+  )
+  // Names the hotel, so HR knows where to look: its pool, or the days of someone working there.
+  const changedAt = (hotelId: string | null | undefined) =>
+    recalculateFirst(
+      `the service charge or days worked at ${names.get(hotelId ?? '') ?? 'a hotel'} changed.`,
+    )
+  for (const line of lines) {
+    const hotel =
+      plan.shareHotel.get(line.employeeId) ??
+      line.serviceChargePropertyId ??
+      plan.hotels.get(line.employeeId)?.[0]
+    const days = plan.days.get(line.employeeId)
+    if ((days?.days ?? null) !== line.daysWorked || (days?.from ?? null) !== line.daysFrom) {
+      throw changedAt(hotel)
+    }
+    if (!dec(plan.shares.get(line.employeeId) ?? '0').equals(line.serviceChargeShare)) {
+      throw changedAt(hotel)
+    }
+  }
+  for (const pool of plan.pools) {
+    const was = stored.find((p) => p.propertyId === pool.propertyId)
+    const same = was
+      ? dec(was.collected).equals(pool.collected) &&
+        dec(was.retainedPercent).equals(pool.retainedPercent)
+      : dec(pool.collected).isZero()
+    if (!same) throw changedAt(pool.propertyId)
   }
 }

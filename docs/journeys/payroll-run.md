@@ -18,7 +18,7 @@
 
 2. **She prepares November in one click.**
    - *Does:* **Prepare November**.
-   - *Sees:* the draft: totals (gross, additions, PAYE, pension, NHF, other deductions, net, employer pension, NSITF and ITF) beside last month's; **Checks** ("2 people aren't on the bank schedule (missing bank details or nothing to pay): ₦… held."; any pay rule To verify, linked to Settings › Payroll; "Casual staff aren't on this run."); **What changed since October** (Joined, Left, Pay changed with old and new gross, Bank changed, Missing bank details); one line per employee with gross, PAYE, pension, NHF and net, "20 of 30 days" for a joiner.
+   - *Sees:* the draft: totals (gross, additions, PAYE, pension, NHF, other deductions, net, employer pension, NSITF and ITF) beside last month's; **Checks** ("2 people aren't on the bank schedule (missing bank details or nothing to pay): ₦… held."; any pay rule To verify, linked to Settings › Payroll); **Service charge** (brick 15: each hotel's pool, "Kora Victoria Island: ₦… collected, ₦… shared by 19", days from attendance or typed); the three casuals at daily rate × days worked, with PAYE and no pension or NHF; **What changed since October** (Joined, Left, Pay changed with old and new gross, Bank changed, Missing bank details); one line per employee with gross, PAYE, pension, NHF and net, "20 of 30 days" for a joiner, and days worked and the service charge share ("18 days worked · from attendance · 2 points · Service charge ₦…"). Where Rosters & attendance is off she presses **Days worked** on a line and types them.
    - *Record:* a `payroll_runs` row (draft) and one `payroll_run_lines` row per person, each deduction naming its rule version, state and rate; audit `payroll_run.prepared` with totals only. Two clicks at once give one run.
    - *If wrong:* "November is already prepared." (opens it), "Kora Hospitality Ltd has no salaried employees for November.", "November is locked in the ledger.", "Net pay for Peter Eko would be below zero."
 
@@ -65,4 +65,4 @@
 - `apps/web/e2e/payroll.spec.ts`: Yetunde prepares and sends a run; Kunle approves it and marks it paid.
 
 ## Open questions
-- The service charge share and casual staff come with brick 15; rent relief needs a rent figure per employee.
+- Rent relief needs a rent figure per employee. Whether the service charge share is taxed as pay is To verify with the accountant (brick 15).

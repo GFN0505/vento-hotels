@@ -82,3 +82,11 @@ export function toVerifyWords(book: RuleBook, ruleIds: Iterable<string>): string
     .filter((r) => used.has(r.id) && !r.verifiedAt)
     .map((r) => `${where(r.kind, r.state)} ${r.kind === 'paye_bands' ? 'are' : 'is'} To verify.`)
 }
+
+// Whether the service charge share is taxed (brick 15): the all-states version in force. Needed only
+// when a run shares service charge.
+export function serviceChargeRule(book: RuleBook): RuleRef<'service_charge'> {
+  const found = pick(book, 'service_charge', null)
+  if (!found) throw ruleMissing(where('service_charge', null))
+  return found
+}

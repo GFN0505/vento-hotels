@@ -107,8 +107,17 @@ describe.skipIf(!url)('opening balances against their subledgers', { timeout: 24
     return rows.map((r) => [r.number, r.debit, r.credit])
   }
 
-  const billNamed = async (invoice: string) =>
-    (await t.db.select().from(bills).where(eq(bills.supplierInvoiceNumber, invoice)))[0]
+  // This group's bill only: the demo seed (seed/opening-bills.ts) brings in the same invoice numbers,
+  // and in a shared test database its bill could come back first.
+  const billNamed = async (invoice: string, organizationId = k.orgId) =>
+    (
+      await t.db
+        .select()
+        .from(bills)
+        .where(
+          and(eq(bills.organizationId, organizationId), eq(bills.supplierInvoiceNumber, invoice)),
+        )
+    )[0]
 
   // Opening stock of an item in a hotel's store, as the owner (stock.setup).
   async function openStock(hotel: string, name: string, quantity: string, unitCost: string) {
@@ -383,7 +392,12 @@ describe.skipIf(!url)('opening balances against their subledgers', { timeout: 24
         const [bill] = await t.db
           .select()
           .from(bills)
-          .where(eq(bills.supplierInvoiceNumber, `RP-${suffix}-1`))
+          .where(
+            and(
+              eq(bills.organizationId, r.orgId),
+              eq(bills.supplierInvoiceNumber, `RP-${suffix}-1`),
+            ),
+          )
         await Promise.all([
           t.rpc(r.owner.cookie, 'bills/void', { billId: bill?.id, reason: 'Paid before go-live' }),
           t.rpc(r.owner.cookie, 'dataImport/apply', {
@@ -392,7 +406,7 @@ describe.skipIf(!url)('opening balances against their subledgers', { timeout: 24
             skipProblems: false,
           }),
         ])
-        expect((await billNamed(`RP-${suffix}-1`))?.status).toBe('void')
+        expect((await billNamed(`RP-${suffix}-1`, r.orgId))?.status).toBe('void')
         const account = await payablesAccountOf(t.db, entityId)
         const ap = await payablesOutsideLedger(t.db, entityId, account ?? '')
         if (await openingJournalOf(t.db, entityId)) {

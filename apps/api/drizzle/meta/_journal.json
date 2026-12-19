@@ -617,6 +617,13 @@
       "when": 1797721224538,
       "tag": "0087_clock_offline",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1797722162725,
+      "tag": "0088_service_charge",
+      "breakpoints": true
     }
   ]
 }

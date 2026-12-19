@@ -5,7 +5,12 @@
 // dialog kept in the address.
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { departmentLabel, EMPLOYEE_READERS, type EmployeeDetail } from '@vento/shared'
+import {
+  departmentLabel,
+  EMPLOYEE_READERS,
+  type EmployeeDetail,
+  shareTermsWords,
+} from '@vento/shared'
 import {
   Archive,
   CalendarRange,
@@ -253,6 +258,35 @@ function Loaded({ employee, online, dialog, onDialog }: LoadedProps) {
           ) : (
             <Facts rows={[['Pay', 'Hidden']]} />
           )}
+        </Section>
+
+        <Section
+          title="Service charge"
+          action={
+            can.manage && can.payView && active ? (
+              <Button
+                className="max-lg:h-11"
+                disabled={!online}
+                title={off}
+                onClick={() => onDialog('share')}
+              >
+                Change
+              </Button>
+            ) : undefined
+          }
+        >
+          <Facts
+            rows={[
+              [
+                'Service charge',
+                shareTermsWords(
+                  employee.shareTerms.serviceChargeEligible,
+                  employee.shareTerms.serviceChargePoints,
+                ),
+              ],
+              ['Pension and NHF', employee.shareTerms.pensionAndNhf ? 'Apply' : "Don't apply"],
+            ]}
+          />
         </Section>
 
         <Section title="Bank, pension and tax">

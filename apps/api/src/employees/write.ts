@@ -176,6 +176,8 @@ export async function insertEmployee(tx: Tx, access: Access, e: NewEmployee): Pr
       startDate: e.startDate,
       engagement: e.engagement,
       dailyRate: e.dailyRate,
+      // Casuals' engagement terms: no pension or NHF unless HR turns them on (brick 15).
+      pensionAndNhf: e.engagement !== 'casual',
       stateOfResidence: e.stateOfResidence,
       ...sealStatutory(e),
       pfa: e.pfa,

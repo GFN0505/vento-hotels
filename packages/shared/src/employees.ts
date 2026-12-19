@@ -278,6 +278,30 @@ export const changePaySchema = z
   .superRefine(checkPay)
 export type ChangePayInput = z.input<typeof changePaySchema>
 
+// Service charge points: 0.5 to 10, in halves or tenths (1 for everyone gives equal shares).
+export const serviceChargePointsSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{1,2}(\.\d)?$/, 'Enter points like 1 or 1.5')
+  .refine((v) => dec(v).gte('0.5') && dec(v).lte(10), 'Points are 0.5 to 10')
+  .transform((v) => dec(v).toFixed(1))
+
+// Brick 15: who shares the service charge, with how many points, and whether pension and NHF apply.
+export const setShareTermsSchema = z.object({
+  employeeId: idSchema,
+  version: z.number().int().min(1),
+  serviceChargeEligible: z.boolean(),
+  serviceChargePoints: serviceChargePointsSchema,
+  pensionAndNhf: z.boolean(),
+})
+export type SetShareTermsInput = z.input<typeof setShareTermsSchema>
+
+// "Shares service charge · 2 points"
+export const shareTermsWords = (eligible: boolean, points: string) =>
+  eligible
+    ? `Shares service charge · ${dec(points).toString()} ${dec(points).equals(1) ? 'point' : 'points'}`
+    : "Doesn't share service charge"
+
 export const setYtdSchema = z.object({
   employeeId: idSchema,
   version: z.number().int().min(1),
@@ -420,6 +444,12 @@ export const employeeDetailSchema = z.object({
   // What everyone who reads employees sees: the bank's name and the last 4 digits, and whether the
   // statutory numbers are on file.
   bankMasked: z.object({ bankName: z.string(), last4: z.string() }).nullable(),
+  // Brick 15: service charge sharing and whether pension and NHF apply.
+  shareTerms: z.object({
+    serviceChargeEligible: z.boolean(),
+    serviceChargePoints: z.string(),
+    pensionAndNhf: z.boolean(),
+  }),
   onFile: z.object({ taxId: z.boolean(), pension: z.boolean(), nhf: z.boolean() }),
   pay: employeePaySchema.nullable(),
   can: z.object({ manage: z.boolean(), payView: z.boolean() }),
@@ -473,6 +503,7 @@ export const PAYROLL_RULE_KINDS = [
   'nhf',
   'nsitf',
   'itf',
+  'service_charge',
 ] as const
 export type PayrollRuleKind = (typeof PAYROLL_RULE_KINDS)[number]
 export const payrollRuleKindSchema = z.enum(PAYROLL_RULE_KINDS)
@@ -483,6 +514,7 @@ export const PAYROLL_RULE_LABELS: Record<PayrollRuleKind, string> = {
   nhf: 'NHF',
   nsitf: 'NSITF',
   itf: 'ITF',
+  service_charge: 'Service charge share',
 }
 
 const percentSchema = z
@@ -545,6 +577,9 @@ export const itfRuleSchema = z.object({
   minTurnover: plainAmount,
 })
 
+// Whether the service charge share (Stage 5 brick 15) is taxed as pay (PAYE).
+export const serviceChargeRuleSchema = z.object({ taxable: z.boolean() })
+
 export const PAYROLL_RULE_VALUES = {
   paye_bands: payeBandsSchema,
   paye_reliefs: payeReliefsSchema,
@@ -552,6 +587,7 @@ export const PAYROLL_RULE_VALUES = {
   nhf: nhfRuleSchema,
   nsitf: nsitfRuleSchema,
   itf: itfRuleSchema,
+  service_charge: serviceChargeRuleSchema,
 } as const satisfies Record<PayrollRuleKind, z.ZodType>
 export type PayrollRuleValues = {
   [K in PayrollRuleKind]: z.output<(typeof PAYROLL_RULE_VALUES)[K]>
@@ -648,6 +684,10 @@ export function payrollRuleWords(kind: PayrollRuleKind, raw: unknown): string[] 
         `Employer ${pct(v.employerPercent)} of annual payroll, with ${v.minEmployees} or more staff or ${naira(v.minTurnover)} turnover`,
       ]
     }
+    case 'service_charge': {
+      const v = parsed.data as PayrollRuleValues['service_charge']
+      return [v.taxable ? 'Taxed as pay (PAYE)' : 'Not taxed']
+    }
   }
 }
 
@@ -708,5 +748,12 @@ export const PAYROLL_RULE_DEFAULTS: readonly {
     effectiveFrom: '2011-01-01',
     values: { employerPercent: '1', minEmployees: 5, minTurnover: '50000000.00' },
     source: 'Industrial Training Fund (Amendment) Act 2011, s.6',
+  },
+  {
+    kind: 'service_charge',
+    effectiveFrom: '2026-01-01',
+    values: { taxable: true },
+    source:
+      'Nigeria Tax Act 2025: service charge shared to staff taxed as employment income (to verify)',
   },
 ]

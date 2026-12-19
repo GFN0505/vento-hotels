@@ -326,7 +326,13 @@ export async function seedFrontDesk(
   const bar = viPlans.get('BAR') ?? ''
   const bb = viPlans.get('BB') ?? ''
   // Rooms the walkthroughs and browser tests use: kept out of the bulk house.
-  const keep = ['302', '401', '408', '506', '501', '503', '502', '404', '402', '406', '514', '1104']
+  // 304 for the quick-turn walk-in on D−1 (folios.ts); 301, 303, 305, 403, 504 and 1102 for the
+  // statuses the tape chart seeds on D (a stayover there would turn the room dirty at night audit).
+  // The bulk house picks rooms by date, so without these it lands in them on some days.
+  const keep = [
+    ...['302', '401', '408', '506', '501', '503', '502', '404', '402', '406', '514', '1104'],
+    ...['304', '301', '303', '305', '403', '504', '1102'],
+  ]
 
   // --- Named in-house guests at Kora Victoria Island ---------------------------------------------
 
