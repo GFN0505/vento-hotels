@@ -6,10 +6,12 @@ import type { Feature, MemberRole, Permission } from '@vento/shared'
 import {
   BedDouble,
   CalendarDays,
+  CalendarRange,
   ChartColumn,
   ChartGantt,
   ChartNoAxesColumn,
   ClipboardCheck,
+  Clock,
   House,
   IdCard,
   Landmark,
@@ -51,6 +53,8 @@ export type ModulePath =
   | '/stores/requisitions'
   | '/finance'
   | '/employees'
+  | '/roster'
+  | '/attendance'
   | '/analytics'
   | '/leakage'
 
@@ -437,6 +441,30 @@ export const MODULES: readonly NavGroup[] = [
         needs: ['employee.manage', 'employee.pay_view'],
         stage: 5,
         about: 'Staff records with pay and bank details, and the monthly payroll with payslips.',
+      },
+      // Stage 5 brick 14, behind their own switch inside HR & payroll (rosters_attendance): whoever
+      // drafts rosters or keeps attendance.
+      {
+        to: '/roster',
+        tagline: 'Who works which shift this week',
+        label: 'Roster',
+        icon: CalendarRange,
+        feature: 'rosters_attendance',
+        roles: ['hr', 'general_manager', 'housekeeping_supervisor', 'fnb_manager'],
+        needs: ['roster.manage', 'attendance.correct'],
+        stage: 5,
+        about: "Each department's week of shifts, published to staff.",
+      },
+      {
+        to: '/attendance',
+        tagline: 'Who clocked in, late or missing',
+        label: 'Attendance',
+        icon: Clock,
+        feature: 'rosters_attendance',
+        roles: ['hr', 'general_manager', 'housekeeping_supervisor', 'fnb_manager'],
+        needs: ['roster.manage', 'attendance.correct'],
+        stage: 5,
+        about: 'Clock-ins against the published roster, with corrections by HR.',
       },
       {
         to: '/analytics',

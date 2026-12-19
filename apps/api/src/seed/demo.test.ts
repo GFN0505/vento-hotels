@@ -244,14 +244,14 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     // Three people see every hotel (owner, finance and HR); twelve more work at Victoria Island, Sade
     // also at Ikeja GRA, and Ifeoma at Ikeja GRA only. Ngozi's invite is for Abuja.
     expect(await byName(await signInAs(`adaeze@${options.emailDomain}`))).toEqual({
-      'Kora Victoria Island': { people: 15, devices: 6, rooms: 120, ratesSet: true, invites: 0 },
+      'Kora Victoria Island': { people: 15, devices: 7, rooms: 120, ratesSet: true, invites: 0 },
       'Kora Ikeja GRA': { people: 5, devices: 1, rooms: 86, ratesSet: true, invites: 0 },
       'Kora Abuja': { people: 3, devices: 0, rooms: 104, ratesSet: true, invites: 1 },
       'Kora Port Harcourt': { people: 3, devices: 0, rooms: 72, ratesSet: true, invites: 0 },
     })
     const frontDesk = await signInAs(`chiamaka@${options.emailDomain}`)
     expect(await byName(frontDesk)).toEqual({
-      'Kora Victoria Island': { people: 15, devices: 6, rooms: 120, ratesSet: true, invites: null },
+      'Kora Victoria Island': { people: 15, devices: 7, rooms: 120, ratesSet: true, invites: null },
     })
     const home = await t.rpc<HomeSummary>(frontDesk, 'organization/home', {})
     expect(home.data.members).toBeNull()

@@ -13,6 +13,8 @@
 @source not "../book.html";
 /* The kitchen display (Stage 3 brick 3) has its own stylesheet, loaded with its page. */
 @source not "./components/kitchen";
+/* Roster, Attendance and the clock-in screen (Stage 5 brick 14) too. */
+@source not "./components/rosters";
 
 @custom-variant dark (&:where(.dark, .dark *));
 

@@ -70,6 +70,7 @@ import { seedRequisitions } from './requisitions.ts'
 import { accessFor, seedReservations } from './reservations.ts'
 import { seedRoomChecks } from './room-checks.ts'
 import { seedRooms } from './rooms.ts'
+import { seedRosters } from './rosters.ts'
 import { seedSitePayments } from './site-payments.ts'
 import { seedStatementsReminders } from './statements-reminders.ts'
 import { seedHotelStores, seedStores } from './stores.ts'
@@ -204,6 +205,8 @@ const DEVICES: { name: string; kind: DeviceKind; hotel: HotelKey }[] = [
   // Stage 3 brick 3: the kitchen display at the pass for KITCHEN-1 and GRILL-1 (seed/kitchen.ts).
   { name: 'KDS-VI-01', kind: 'kitchen_display', hotel: 'vi' },
   { name: 'HK-VI-07', kind: 'housekeeping', hotel: 'vi' },
+  // Stage 5 brick 14: the phone at the staff entrance where staff clock in (seed/rosters.ts).
+  { name: 'HR-VI-01', kind: 'housekeeping', hotel: 'vi' },
   { name: 'FD-IKJ-01', kind: 'front_desk', hotel: 'ikeja' },
 ]
 
@@ -931,6 +934,16 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
     // Payroll: the pay rules in force marked checked by Kunle; this month left to prepare
     // (stage-5-payroll-run.md).
     const onPayroll = await seedPayrollRun(tx, { kunle: await groupAccess('kunle'), businessDate })
+    // Rosters and attendance: Rooms at Victoria Island rostered and published by Grace, clock-ins from
+    // HR-VI-01, one late and one corrected by Yetunde (stage-5-rosters.md).
+    const onRosters = await seedRosters(tx, {
+      vi: hotelIds.vi,
+      grace: { ...(await accessFor(tx, booking, who('grace'))), propertyIds: [hotelIds.vi] },
+      yetunde: await groupAccess('yetunde'),
+      deviceId: deviceIds.get('HR-VI-01') ?? '',
+      deviceName: 'HR-VI-01',
+      businessDate,
+    })
 
     return {
       status: 'seeded' as const,
@@ -982,6 +995,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onRequisitions.lines,
         ...onEmployees.lines,
         ...onPayroll,
+        ...onRosters,
       ],
       businessDate,
       files,

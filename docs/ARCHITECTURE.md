@@ -38,6 +38,12 @@ apps/
       governance/service.ts  audit log, permissions matrix list/set                  (brick 6)
       team/                  members list/update/remove, invitations, join from link   (brick 8)
       features/              feature switches per group, `pnpm features` command       (brick 9)
+      rosters/               rosters and attendance (Stage 5 brick 14, `rosters_attendance`): shift times
+                             (settings.ts), department weeks with publish and Copy last week (rosters.ts),
+                             clock-in PINs (clock-pins.ts), the sessionless clock-in screen and clock times
+                             (clock.ts), attendance and corrections (attendance.ts), days worked for
+                             payroll (work-days.ts); the web side is components/rosters/ with its own
+                             stylesheet and the clock screen's own outbox (clock-queue.ts)
       devices/               shared devices, staff PINs, PIN sign-in, PIN session rules (brick 10); the shared
                              wrong-try counter (pin-counter.ts) and background reads that don't count as
                              activity (session-guard.ts) (Stage 1 brick 5)

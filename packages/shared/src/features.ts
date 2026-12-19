@@ -21,6 +21,9 @@ export const FEATURES = {
   inventory: { label: 'Inventory & procurement', released: false },
   finance: { label: 'Finance', released: false },
   hr_payroll: { label: 'HR & payroll', released: false },
+  // Stage 5 brick 14 (owner, 15 Dec 2026): rosters, attendance and leave inside HR & payroll, off by
+  // default so a small hotel runs employees and payroll alone.
+  rosters_attendance: { label: 'Rosters & attendance', released: false, module: 'hr_payroll' },
   guest_app: { label: 'Guest app', released: false },
   analytics: { label: 'Executive analytics', released: false },
 } as const satisfies Record<string, FeatureDefinition>

@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
+import { Route as ClockRouteImport } from './routes/clock'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as GetStartedRouteImport } from './routes/get-started'
 import { Route as KitchenRouteImport } from './routes/kitchen'
@@ -20,6 +21,7 @@ import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppSectionRouteImport } from './routes/_app/$section'
 import { Route as AppApprovalsRouteImport } from './routes/_app/approvals'
+import { Route as AppAttendanceRouteImport } from './routes/_app/attendance'
 import { Route as AppCashRouteImport } from './routes/_app/cash'
 import { Route as AppCorporateRouteImport } from './routes/_app/corporate'
 import { Route as AppEmployeesRouteImport } from './routes/_app/employees'
@@ -41,6 +43,7 @@ import { Route as AppRatesRouteImport } from './routes/_app/rates'
 import { Route as AppReservationsRouteImport } from './routes/_app/reservations'
 import { Route as AppRestaurantRouteImport } from './routes/_app/restaurant'
 import { Route as AppRoomChecksRouteImport } from './routes/_app/room-checks'
+import { Route as AppRosterRouteImport } from './routes/_app/roster'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppStoresRouteImport } from './routes/_app/stores'
 import { Route as AppSyncRouteImport } from './routes/_app/sync'
@@ -131,6 +134,11 @@ const AppRoute = AppRouteImport.update({
   id: '/_app',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ClockRoute = ClockRouteImport.update({
+  id: '/clock',
+  path: '/clock',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
   id: '/forgot-password',
   path: '/forgot-password',
@@ -179,6 +187,11 @@ const AppSectionRoute = AppSectionRouteImport.update({
 const AppApprovalsRoute = AppApprovalsRouteImport.update({
   id: '/approvals',
   path: '/approvals',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAttendanceRoute = AppAttendanceRouteImport.update({
+  id: '/attendance',
+  path: '/attendance',
   getParentRoute: () => AppRoute,
 } as any)
 const AppCashRoute = AppCashRouteImport.update({
@@ -284,6 +297,11 @@ const AppRestaurantRoute = AppRestaurantRouteImport.update({
 const AppRoomChecksRoute = AppRoomChecksRouteImport.update({
   id: '/room-checks',
   path: '/room-checks',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppRosterRoute = AppRosterRouteImport.update({
+  id: '/roster',
+  path: '/roster',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSettingsRoute = AppSettingsRouteImport.update({
@@ -729,6 +747,7 @@ const AppEmployeesPayrollRunIdPayslipsLineIdRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
+  '/clock': typeof ClockRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/get-started': typeof GetStartedRoute
   '/kitchen': typeof KitchenRoute
@@ -738,6 +757,7 @@ export interface FileRoutesByFullPath {
   '/sign-in': typeof SignInRoute
   '/$section': typeof AppSectionRoute
   '/approvals': typeof AppApprovalsRoute
+  '/attendance': typeof AppAttendanceRoute
   '/cash': typeof AppCashRouteWithChildren
   '/corporate': typeof AppCorporateRouteWithChildren
   '/employees': typeof AppEmployeesRouteWithChildren
@@ -759,6 +779,7 @@ export interface FileRoutesByFullPath {
   '/reservations': typeof AppReservationsRouteWithChildren
   '/restaurant': typeof AppRestaurantRouteWithChildren
   '/room-checks': typeof AppRoomChecksRoute
+  '/roster': typeof AppRosterRoute
   '/settings': typeof AppSettingsRouteWithChildren
   '/stores': typeof AppStoresRouteWithChildren
   '/sync': typeof AppSyncRoute
@@ -846,6 +867,7 @@ export interface FileRoutesByFullPath {
   '/employees/payroll/$runId/payslips/$lineId': typeof AppEmployeesPayrollRunIdPayslipsLineIdRoute
 }
 export interface FileRoutesByTo {
+  '/clock': typeof ClockRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/get-started': typeof GetStartedRoute
   '/kitchen': typeof KitchenRoute
@@ -855,6 +877,7 @@ export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
   '/$section': typeof AppSectionRoute
   '/approvals': typeof AppApprovalsRoute
+  '/attendance': typeof AppAttendanceRoute
   '/front-desk': typeof AppFrontDeskRoute
   '/housekeeping': typeof AppHousekeepingRoute
   '/inbox': typeof AppInboxRoute
@@ -867,6 +890,7 @@ export interface FileRoutesByTo {
   '/pos': typeof AppPosRoute
   '/qr-cards': typeof AppQrCardsRoute
   '/room-checks': typeof AppRoomChecksRoute
+  '/roster': typeof AppRosterRoute
   '/sync': typeof AppSyncRoute
   '/tape-chart': typeof AppTapeChartRoute
   '/walk-in': typeof AppWalkInRoute
@@ -954,6 +978,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
+  '/clock': typeof ClockRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/get-started': typeof GetStartedRoute
   '/kitchen': typeof KitchenRoute
@@ -963,6 +988,7 @@ export interface FileRoutesById {
   '/sign-in': typeof SignInRoute
   '/_app/$section': typeof AppSectionRoute
   '/_app/approvals': typeof AppApprovalsRoute
+  '/_app/attendance': typeof AppAttendanceRoute
   '/_app/cash': typeof AppCashRouteWithChildren
   '/_app/corporate': typeof AppCorporateRouteWithChildren
   '/_app/employees': typeof AppEmployeesRouteWithChildren
@@ -984,6 +1010,7 @@ export interface FileRoutesById {
   '/_app/reservations': typeof AppReservationsRouteWithChildren
   '/_app/restaurant': typeof AppRestaurantRouteWithChildren
   '/_app/room-checks': typeof AppRoomChecksRoute
+  '/_app/roster': typeof AppRosterRoute
   '/_app/settings': typeof AppSettingsRouteWithChildren
   '/_app/stores': typeof AppStoresRouteWithChildren
   '/_app/sync': typeof AppSyncRoute
@@ -1075,6 +1102,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/clock'
     | '/forgot-password'
     | '/get-started'
     | '/kitchen'
@@ -1084,6 +1112,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/$section'
     | '/approvals'
+    | '/attendance'
     | '/cash'
     | '/corporate'
     | '/employees'
@@ -1105,6 +1134,7 @@ export interface FileRouteTypes {
     | '/reservations'
     | '/restaurant'
     | '/room-checks'
+    | '/roster'
     | '/settings'
     | '/stores'
     | '/sync'
@@ -1192,6 +1222,7 @@ export interface FileRouteTypes {
     | '/employees/payroll/$runId/payslips/$lineId'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/clock'
     | '/forgot-password'
     | '/get-started'
     | '/kitchen'
@@ -1201,6 +1232,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/$section'
     | '/approvals'
+    | '/attendance'
     | '/front-desk'
     | '/housekeeping'
     | '/inbox'
@@ -1213,6 +1245,7 @@ export interface FileRouteTypes {
     | '/pos'
     | '/qr-cards'
     | '/room-checks'
+    | '/roster'
     | '/sync'
     | '/tape-chart'
     | '/walk-in'
@@ -1299,6 +1332,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/_app'
+    | '/clock'
     | '/forgot-password'
     | '/get-started'
     | '/kitchen'
@@ -1308,6 +1342,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/_app/$section'
     | '/_app/approvals'
+    | '/_app/attendance'
     | '/_app/cash'
     | '/_app/corporate'
     | '/_app/employees'
@@ -1329,6 +1364,7 @@ export interface FileRouteTypes {
     | '/_app/reservations'
     | '/_app/restaurant'
     | '/_app/room-checks'
+    | '/_app/roster'
     | '/_app/settings'
     | '/_app/stores'
     | '/_app/sync'
@@ -1419,6 +1455,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
+  ClockRoute: typeof ClockRoute
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   GetStartedRoute: typeof GetStartedRoute
   KitchenRoute: typeof KitchenRoute
@@ -1436,6 +1473,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/clock': {
+      id: '/clock'
+      path: '/clock'
+      fullPath: '/clock'
+      preLoaderRoute: typeof ClockRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/forgot-password': {
@@ -1506,6 +1550,13 @@ declare module '@tanstack/react-router' {
       path: '/approvals'
       fullPath: '/approvals'
       preLoaderRoute: typeof AppApprovalsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/attendance': {
+      id: '/_app/attendance'
+      path: '/attendance'
+      fullPath: '/attendance'
+      preLoaderRoute: typeof AppAttendanceRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/cash': {
@@ -1653,6 +1704,13 @@ declare module '@tanstack/react-router' {
       path: '/room-checks'
       fullPath: '/room-checks'
       preLoaderRoute: typeof AppRoomChecksRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/roster': {
+      id: '/_app/roster'
+      path: '/roster'
+      fullPath: '/roster'
+      preLoaderRoute: typeof AppRosterRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/settings': {
@@ -2532,6 +2590,7 @@ const AppStoresRouteWithChildren = AppStoresRoute._addFileChildren(
 interface AppRouteChildren {
   AppSectionRoute: typeof AppSectionRoute
   AppApprovalsRoute: typeof AppApprovalsRoute
+  AppAttendanceRoute: typeof AppAttendanceRoute
   AppCashRoute: typeof AppCashRouteWithChildren
   AppCorporateRoute: typeof AppCorporateRouteWithChildren
   AppEmployeesRoute: typeof AppEmployeesRouteWithChildren
@@ -2553,6 +2612,7 @@ interface AppRouteChildren {
   AppReservationsRoute: typeof AppReservationsRouteWithChildren
   AppRestaurantRoute: typeof AppRestaurantRouteWithChildren
   AppRoomChecksRoute: typeof AppRoomChecksRoute
+  AppRosterRoute: typeof AppRosterRoute
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
   AppStoresRoute: typeof AppStoresRouteWithChildren
   AppSyncRoute: typeof AppSyncRoute
@@ -2567,6 +2627,7 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppSectionRoute: AppSectionRoute,
   AppApprovalsRoute: AppApprovalsRoute,
+  AppAttendanceRoute: AppAttendanceRoute,
   AppCashRoute: AppCashRouteWithChildren,
   AppCorporateRoute: AppCorporateRouteWithChildren,
   AppEmployeesRoute: AppEmployeesRouteWithChildren,
@@ -2588,6 +2649,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppReservationsRoute: AppReservationsRouteWithChildren,
   AppRestaurantRoute: AppRestaurantRouteWithChildren,
   AppRoomChecksRoute: AppRoomChecksRoute,
+  AppRosterRoute: AppRosterRoute,
   AppSettingsRoute: AppSettingsRouteWithChildren,
   AppStoresRoute: AppStoresRouteWithChildren,
   AppSyncRoute: AppSyncRoute,
@@ -2603,6 +2665,7 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
+  ClockRoute: ClockRoute,
   ForgotPasswordRoute: ForgotPasswordRoute,
   GetStartedRoute: GetStartedRoute,
   KitchenRoute: KitchenRoute,

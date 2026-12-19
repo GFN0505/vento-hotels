@@ -108,6 +108,6 @@ describe.skipIf(!url)('feature switches', () => {
       { id: otherOwner.userId, name: 'Other Owner' },
       { allFeatures: true },
     )
-    expect(access?.features).toHaveLength(10)
+    expect(access?.features).toHaveLength(11)
   })
 })
