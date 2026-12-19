@@ -17,6 +17,7 @@ import {
   Wallet,
 } from 'lucide-react'
 import type { ComponentType, ReactNode } from 'react'
+import { ClockPinCard } from '@/components/rosters/clock-pin-card'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
 import { NoAccess } from '@/components/team/no-access'
@@ -104,6 +105,9 @@ function Loaded({ employee, online, dialog, onDialog }: LoadedProps) {
   const off = online ? undefined : NEEDS_CONNECTION
   const pay = employee.pay
   const total = monthlyTotal(employee)
+  const me = useMe()
+  // Stage 5 brick 14: with Rosters & attendance on, HR sets the clock-in PIN here.
+  const showClockPin = me.has('rosters_attendance') && me.can('employee.manage') && active
   return (
     <div className="flex flex-col gap-5">
       <BackToEmployees />
@@ -323,6 +327,10 @@ function Loaded({ employee, online, dialog, onDialog }: LoadedProps) {
             ))}
           </ul>
         </Section>
+      ) : null}
+
+      {showClockPin ? (
+        <ClockPinCard employeeId={employee.id} name={employee.fullName} online={online} />
       ) : null}
 
       <EmployeeDialogs employee={employee} dialog={dialog} onClose={() => onDialog(undefined)} />

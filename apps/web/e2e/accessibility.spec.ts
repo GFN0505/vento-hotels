@@ -2410,6 +2410,60 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByRole('heading', { name: 'PAYE bands' }).waitFor()
       await expectAccessible(page)
     })
+    test('Roster, Shift times, Attendance, Correct and the clock-in screen have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(
+        `a11y-rosters-${theme}-${testInfo.project.name}`,
+        'Demo-pass-42!',
+      )
+      // Yetunde (HR): rosters, attendance and corrections at every hotel.
+      await signIn(page, `yetunde@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/roster')
+      await page
+        .getByLabel('Hotel', { exact: true })
+        .selectOption({ label: 'Kora Victoria Island' })
+      await page.getByRole('heading', { name: 'Roster · Rooms', level: 1 }).waitFor()
+      await page
+        .getByRole('combobox', { name: /^Grace Akpan, / })
+        .first()
+        .waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: 'Shift times' }).click()
+      await page.getByRole('dialog', { name: 'Shift times' }).waitFor()
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
+      await page.goto(`/attendance?date=${lagosDay(-1)}`)
+      await page.getByRole('heading', { name: 'Attendance', level: 1 }).waitFor()
+      const correct = page.getByRole('button', { name: /^Correct / }).first()
+      await correct.waitFor()
+      await expectAccessible(page)
+      await correct.click()
+      await page.getByRole('dialog', { name: /^Correct / }).waitFor()
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
+      // The clock-in screen on this browser, registered as a Victoria Island device.
+      await page.goto('/settings/devices')
+      await page.getByRole('button', { name: 'Register this device' }).click()
+      const register = page.getByRole('dialog', { name: 'Register this device' })
+      const hotel = register.getByLabel('Hotel')
+      if (await hotel.isVisible()) await hotel.selectOption({ label: 'Kora Victoria Island' })
+      await register.getByLabel('Name', { exact: true }).fill('HR-VI-09')
+      await Promise.all([
+        page.waitForResponse((r) => r.url().includes('/rpc/devices/register') && r.ok()),
+        register.getByRole('button', { name: 'Register' }).click(),
+      ])
+      await page.goto('/clock')
+      await page.getByRole('button', { name: /^Grace Akpan/ }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: /^Grace Akpan/ }).click()
+      await page.getByText('Your clock-in PIN').waitFor()
+      await expectAccessible(page)
+    })
+
     test('Payroll, a run and a payslip have no accessibility problems', async ({
       page,
     }, testInfo) => {
