@@ -134,6 +134,8 @@ export const auditPreviewSchema = z.object({
   toGuest: amount,
   toCompany: amount,
   companies: z.array(z.object({ accountName: z.string(), stays: z.number().int(), gross: amount })),
+  // Pricing failed (e.g. taxes not set up): the card says so instead of showing ₦0.00.
+  unpriced: z.boolean().optional(),
 })
 export type AuditPreview = z.infer<typeof auditPreviewSchema>
 

@@ -2,6 +2,7 @@
 // card, then the blind count. Counted (submitted, not closed, even after a reload or a locked PIN
 // session): step 2, ready to close. My shift at another hotel: where it is, and a way there.
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Navigate } from '@tanstack/react-router'
 import type { MyShift, ShiftView } from '@vento/shared'
 import { AlertTriangle, ArrowRight, CircleCheck } from 'lucide-react'
 import { useState } from 'react'
@@ -31,6 +32,8 @@ export function MyShiftPage() {
   const { scope } = useProperty()
   if (me.isPending || !scope) return <ShiftSkeleton />
   if (!me.can('cashier_shift.operate')) {
+    // Managers who read shifts (leakage.view) but don't run one land on Shifts instead.
+    if (me.can('leakage.view')) return <Navigate to="/cash/shifts" replace />
     return <NoAccess what="cashier shifts" ask={RUN_SHIFT_ONLY} />
   }
   if (scope.kind === 'all') {

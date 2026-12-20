@@ -107,12 +107,28 @@ function More({
 }) {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (!open) return
+    // A menu: focus its first item on open, arrows move between items, Esc closes back to More.
+    box.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
     const away = (event: Event) => {
       if (!box.current?.contains(event.target as Node)) setOpen(false)
     }
-    const esc = (event: KeyboardEvent) => event.key === 'Escape' && setOpen(false)
+    const esc = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpen(false)
+        trigger.current?.focus()
+        return
+      }
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+      const items = [...(box.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])]
+      if (items.length === 0) return
+      event.preventDefault()
+      const at = items.indexOf(document.activeElement as HTMLElement)
+      const step = event.key === 'ArrowDown' ? 1 : -1
+      items[(at + step + items.length) % items.length]?.focus()
+    }
     document.addEventListener('pointerdown', away)
     document.addEventListener('keydown', esc)
     return () => {
@@ -123,6 +139,7 @@ function More({
   return (
     <div ref={box} className="relative">
       <Button
+        ref={trigger}
         size="icon"
         aria-label={label}
         aria-expanded={open}

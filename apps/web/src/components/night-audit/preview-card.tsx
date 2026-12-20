@@ -26,7 +26,9 @@ export function PreviewCard({
         <span className="num text-sm text-text-3">{rooms}</span>
       </div>
       <div className="num flex flex-col gap-1.5 px-4 py-3">
-        {preview.stays === 0 ? (
+        {preview.unpriced ? (
+          <p className="text-text-2">Tonight can't be priced yet. The checks say why.</p>
+        ) : preview.stays === 0 ? (
           <p className="text-text-2">Nothing to post: no guests in house tonight.</p>
         ) : (
           <dl className="flex flex-col gap-1.5">

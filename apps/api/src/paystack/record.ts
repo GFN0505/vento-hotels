@@ -113,6 +113,29 @@ async function writePayment(
       : received.minus(providerFee)
   if (!applied.greaterThan(0)) {
     logger.warn({ requestId: request.id }, 'Paystack amount below its fee; not recorded')
+    // Money reached Paystack but nothing was posted: on the record for the owner and finance.
+    await recordSystemAudit(
+      tx,
+      request.organizationId,
+      {
+        action: 'payment.not_recorded',
+        entityType: 'folio',
+        entityId: folio.id,
+        propertyId: hotel.id,
+        businessDate: hotel.businessDate,
+        after: {
+          provider: 'paystack',
+          why: 'at_or_below_fee',
+          gross: toAmount(received),
+          actualFee: toAmount(providerFee),
+          requestId: request.id,
+          reference: maskReference(request.reference),
+          transactionId: verified.transactionId,
+          reservationNumber: money.loaded.reservation.number,
+        },
+      },
+      'Paystack',
+    )
     return 'mismatch'
   }
   const late = request.status === 'stopped' || request.status === 'expired'

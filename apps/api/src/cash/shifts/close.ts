@@ -59,9 +59,12 @@ export async function closeShift(
   return toShiftView(db, row, { timeZone: hotel.timeZone, limit: varianceLimit(access) })
 }
 
+// A replayed close is the same close: float, bag, and (when one was stored) its reason and approval.
 const sameClose = (row: ShiftRow, input: Input) =>
   toAmount(row.floatKept ?? '0') === toAmount(input.floatKept) &&
-  (row.dropBagNumber ?? null) === (input.bagNumber ?? null)
+  (row.dropBagNumber ?? null) === (input.bagNumber ?? null) &&
+  (row.closeReason === null || row.closeReason === (input.reason?.trim() || null)) &&
+  (row.closeApprovalId === null || row.closeApprovalId === (input.approvalId ?? null))
 
 async function closeInTx(tx: Tx, access: Access, input: Input, now: Date): Promise<ShiftRow> {
   // Lock order: the hotel FOR SHARE (its business date can't roll, nor the hotel be archived,

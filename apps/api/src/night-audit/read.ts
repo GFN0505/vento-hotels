@@ -89,7 +89,7 @@ export async function nightAuditState(
   // The preview prices with the taxes in force; without them there's nothing to price yet.
   const preview = posting
     ? emptyPreview()
-    : await previewOf(db, access, hotel).catch(() => emptyPreview())
+    : await previewOf(db, access, hotel).catch(() => ({ ...emptyPreview(), unpriced: true }))
   const write = !hotel.archived
   return {
     hotel: {

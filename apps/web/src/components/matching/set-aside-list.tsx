@@ -15,6 +15,7 @@ import { ListError, RowsSkeleton } from './list-states'
 import { NEEDS_CONNECTION } from './matching-offline'
 import { ReasonAction } from './reason-action'
 import type { ListProps } from './segment-list'
+import { useStepBack } from './use-step-back'
 
 export function SetAsideList({ propertyId, search, onSearch }: ListProps) {
   const online = useOnline()
@@ -24,6 +25,7 @@ export function SetAsideList({ propertyId, search, onSearch }: ListProps) {
       input: { propertyId, page: search.page ?? 1, pageSize: 50 },
     }),
   )
+  useStepBack(list.data, onSearch)
   if (list.isPending) return <RowsSkeleton label="Loading lines set aside" />
   if (!list.data) return <ListError retry={() => list.refetch()} retrying={list.isFetching} />
   const data = list.data

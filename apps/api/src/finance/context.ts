@@ -5,7 +5,13 @@ import { calendarDateIn, DEFAULT_TIME_ZONE, stateCodeOf, stateShortName } from '
 import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
 import { entities, properties } from '../db/schema/tenancy.ts'
-import { type Access, can, propertyScope, requireFeature } from '../tenancy/access.ts'
+import {
+  type Access,
+  can,
+  type PropertyScope,
+  propertyScope,
+  requireFeature,
+} from '../tenancy/access.ts'
 import { hotelArchived, hotelNotFound } from '../tenancy/errors.ts'
 import { noPermission } from './errors.ts'
 
@@ -100,7 +106,7 @@ function toHotel(row: HotelRow): Hotel {
 // so it can't be archived meanwhile.
 export async function loadHotel(
   db: Reader | Tx,
-  access: Access,
+  access: PropertyScope,
   propertyId: string,
   options: { hold?: boolean } = {},
 ): Promise<Hotel> {

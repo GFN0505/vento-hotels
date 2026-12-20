@@ -1,7 +1,7 @@
 // Reads the first sheet of an .xlsx as rows of text, and writes a simple one (the demo's statement).
 // Cells come from their stored text: a number stays the digits Excel saved (never read through a
 // float), formulas give their cached value, macros are never run (they aren't even read).
-import { IMPORT_MAX_ROWS } from '@vento/shared'
+import { dec, IMPORT_MAX_ROWS } from '@vento/shared'
 import { openZip, writeZip, type Zip, ZipError } from './zip.ts'
 
 // More columns than any statement has; cells beyond are ignored.
@@ -85,6 +85,14 @@ function parse(files: Zip): string[][] {
   return rows
 }
 
+// Excel stores numbers as binary floats, so ₦1,250.50 can arrive as "1250.4999999999999". A float
+// only holds 15 significant digits for sure: past that it's noise, rounded off here (as decimals).
+export function tidyNumber(text: string): string {
+  const digits = text.replace(/^-|\.|e.*$/gi, '').replace(/^0+/, '').length
+  if (digits < 16 || !/^-?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(text)) return text
+  return dec(text).toSignificantDigits(15).toFixed()
+}
+
 function cellsOf(row: string, strings: readonly string[]): string[] {
   const cells: string[] = []
   let next = 0
@@ -99,7 +107,7 @@ function cellsOf(row: string, strings: readonly string[]): string[] {
     let text = ''
     if (type === 's') text = strings[Number(value)] ?? ''
     else if (type === 'inlineStr') text = textOf(body)
-    else if (value !== undefined) text = decode(value)
+    else if (value !== undefined) text = type === 'n' ? tidyNumber(decode(value)) : decode(value)
     while (cells.length < col) cells.push('')
     cells[col] = text
     next = col + 1

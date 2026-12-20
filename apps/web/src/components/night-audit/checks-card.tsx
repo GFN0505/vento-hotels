@@ -33,7 +33,11 @@ export function ChecksCard({ state, online, fixes }: Props) {
         <h2 className="font-semibold">Checks before posting</h2>
         <span className="text-sm text-text-3">Fix links open each item in place</span>
       </div>
-      <ul className="divide-y divide-border" aria-live="polite">
+      {/* Announced only when what blocks changes (a row clearing), not on every refresh. */}
+      <p className="sr-only" aria-live="polite">
+        {blockingWords(state.checks)}
+      </p>
+      <ul className="divide-y divide-border">
         {state.checks.map((check) => (
           <CheckRow key={check.kind} check={check}>
             <CheckFix check={check} state={state} online={online} fixes={fixes} />
@@ -42,6 +46,12 @@ export function ChecksCard({ state, online, fixes }: Props) {
       </ul>
     </Card>
   )
+}
+
+function blockingWords(checks: readonly AuditCheck[]): string {
+  const blocks = checks.filter((check) => check.tone === 'block').length
+  if (blocks === 0) return 'Nothing blocks the audit.'
+  return blocks === 1 ? '1 check blocks the audit.' : `${blocks} checks block the audit.`
 }
 
 function CheckRow({ check, children }: { check: AuditCheck; children: ReactNode }) {

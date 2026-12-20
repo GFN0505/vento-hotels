@@ -55,7 +55,16 @@ export function DrawersCard({ setup, canWrite, onOpen, onAdd }: Props) {
       {list.isPending ? (
         <RowsSkeleton rows={2} label="Loading cash drawers" />
       ) : list.isError ? (
-        <p className="p-5 text-text-2">Couldn't load cash drawers. Nothing changed.</p>
+        <div role="alert" className="flex flex-wrap items-center gap-3 p-5">
+          <p className="grow text-text-2">Couldn't load cash drawers. Nothing changed.</p>
+          <Button
+            className="max-lg:h-11"
+            loading={list.isFetching}
+            onClick={() => void list.refetch()}
+          >
+            Try again
+          </Button>
+        </div>
       ) : list.data.items.length === 0 ? (
         <EmptyState icon={Inbox} className="m-4 border-dashed shadow-none">
           {show === 'archived' ? 'No archived drawers.' : 'No cash drawers yet.'}

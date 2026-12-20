@@ -30,8 +30,6 @@ const TITLES: Record<PaystackSheetMode, string> = {
   rate: 'Add fee rate',
 }
 
-const today = () => new Date().toISOString().slice(0, 10)
-
 export function PaystackSheet({ mode, card, propertyId, onSaved, onClose }: Props) {
   const connection = card.connection
   const [secretKey, setSecretKey] = useState('')
@@ -44,7 +42,7 @@ export function PaystackSheet({ mode, card, propertyId, onSaved, onClose }: Prop
     flat: '100.00',
     flatWaivedBelow: '2500.00',
     cap: '2000.00',
-    effectiveFrom: addDays(today(), 1),
+    effectiveFrom: addDays(card.businessDate, 1),
     source: '',
   })
   const [problem, setProblem] = useState<{ message: string; field?: string }>()

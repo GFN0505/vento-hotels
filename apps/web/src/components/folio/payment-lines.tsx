@@ -2,7 +2,7 @@
 // (design #31 DlgPayment): a method pill per line from the hotel's methods, the amount, and what the
 // method needs (tendered and change for cash, the rate and change in naira for foreign cash, the
 // session reference for a transfer, the terminal and RRN for POS). Up to three lines.
-import { newId, type PaymentLineInput, type PaymentOptions, toAmount } from '@vento/shared'
+import { dec, newId, type PaymentLineInput, type PaymentOptions, toAmount } from '@vento/shared'
 import { Plus, X } from 'lucide-react'
 import { useEffect } from 'react'
 import { feeLines } from '@/components/paystack/format'
@@ -91,9 +91,10 @@ export function toInput(lines: readonly Line[]): PaymentLineInput[] {
 // What's missing on a line, in the spec's words. A Paystack line needs only its amount.
 export function lineProblem(line: Line, paystack = false): string | undefined {
   const amount = clean(line.amount)
-  if (!/^\d{1,12}(\.\d{1,2})?$/.test(amount) || Number(amount) <= 0)
+  if (!/^\d{1,12}(\.\d{1,2})?$/.test(amount) || dec(amount).lessThanOrEqualTo(0))
     return 'Enter an amount above ₦0.00.'
-  if (paystack) return Number(amount) < 100 ? 'Enter at least ₦100.00 for Paystack.' : undefined
+  if (paystack)
+    return dec(amount).lessThan(100) ? 'Enter at least ₦100.00 for Paystack.' : undefined
   if (line.tender === 'pos_terminal') {
     if (!line.terminalId) return 'Pick a terminal.'
     if (!/^\d{12}$/.test(line.reference.replace(/\s/g, '')))
@@ -202,7 +203,7 @@ export function PaymentLines({
                 <Field
                   label="Tendered"
                   hint={
-                    f && Number(f.changeNgn) > 0
+                    f && dec(f.changeNgn).greaterThan(0)
                       ? `Change to give ${naira(f.changeNgn)}`
                       : 'Optional: what the guest handed over'
                   }
@@ -336,7 +337,9 @@ export function PaymentLines({
                     >
                       {rateLine(f.worthNgn, f.rate, line.market)}
                       {fx.cbn.ageDays > 1 ? ` · Rate is from ${fx.cbn.date}` : ''}
-                      {Number(f.changeNgn) > 0 ? ` · Change to give ${naira(f.changeNgn)}` : ''}
+                      {dec(f.changeNgn).greaterThan(0)
+                        ? ` · Change to give ${naira(f.changeNgn)}`
+                        : ''}
                     </p>
                   ) : null}
                 </div>

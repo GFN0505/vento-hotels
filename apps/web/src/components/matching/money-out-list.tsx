@@ -22,6 +22,7 @@ import { ChargeDialog, MatchDebitDialog } from './money-out-dialogs'
 import { ReasonAction } from './reason-action'
 import type { ListProps } from './segment-list'
 import { useRefreshMatching } from './use-match'
+import { useStepBack } from './use-step-back'
 
 type Opened =
   | { kind: 'match'; line: DebitLineView }
@@ -39,6 +40,7 @@ export function MoneyOutList({ propertyId, search, onSearch }: ListProps) {
       input: { propertyId, state, page: search.page ?? 1, pageSize: 50, search: search.q },
     }),
   )
+  useStepBack(list.data, onSearch)
   const accept = useMutation(orpc.bank.moneyOut.match.mutationOptions())
   const keys = useRef(new Map<string, string>())
   const keyFor = (id: string) => {

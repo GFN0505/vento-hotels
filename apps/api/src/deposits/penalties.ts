@@ -208,8 +208,9 @@ export async function postWaitingPenalties(db: Database): Promise<number> {
           userName: row.byName,
           deviceId: null,
         }
-        const access = { ...who, allProperties: true, propertyIds: [] } as unknown as Access
-        const hotel = await loadHotel(tx, access, row.penalty.propertyId)
+        // A system run: the group's every hotel, no member permissions needed.
+        const scope = { organizationId: row.organizationId, allProperties: true, propertyIds: [] }
+        const hotel = await loadHotel(tx, scope, row.penalty.propertyId)
         const made = await postPenalty(tx, who, hotel, row.penalty, row.number)
         for (const event of made.events) {
           await recordSystemAudit(
