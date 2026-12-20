@@ -4,7 +4,9 @@
 // Cost of food ₦19,200.00, Cr 1310 Food stock), so tilapia falls to 8 kg against a reorder level of
 // 12. Adaeze sets up a Main store at Kora Ikeja GRA (no opening stock), and TR-VI-0001 sends it 2
 // bags of rice and 48 cans of malt from Victoria Island's Main store; Adaeze receives 2 and 46 ("Two
-// cans crushed in the bus"), a transfer_short of ₦800.00.
+// cans crushed in the bus"), a transfer_short of ₦800.00. For the storekeeper's and F&B manager's
+// Homes (stage-5-role-homes-polish.md), two stay open: RQ-VI-0002, the Pool bar's malt, approved by
+// Femi and waiting for Musa to issue; RQ-VI-0003, the Kitchen's rice, waiting for Femi's approval.
 import { newId } from '@vento/shared'
 import { and, eq, isNull } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
@@ -110,9 +112,39 @@ export async function seedRequisitions(
     idempotencyKey: newId(),
   })
   if (received.status !== 'received') throw new Error('The demo transfer should be received')
+
+  const malt = await createRequisition(db(tx), tunde, {
+    propertyId: context.vi,
+    storeId: viMainId,
+    department: 'bar',
+    note: 'Pool bar, for the weekend.',
+    lines: [{ storeItemId: storeItem('Malt drink (can)'), quantity: '24' }],
+    idempotencyKey: newId(),
+  })
+  const maltSent = await submitRequisition(db(tx), tunde, {
+    requisitionId: malt.id,
+    version: malt.version,
+  })
+  const toIssue = await approveRequisition(db(tx), femi, {
+    requisitionId: maltSent.id,
+    pin: context.femiPin,
+  })
+  const rice = await createRequisition(db(tx), tunde, {
+    propertyId: context.vi,
+    storeId: viMainId,
+    department: 'kitchen',
+    note: 'Jollof for the staff canteen.',
+    lines: [{ storeItemId: storeItem('Rice (50kg bag)'), quantity: '1' }],
+    idempotencyKey: newId(),
+  })
+  const toApprove = await submitRequisition(db(tx), tunde, {
+    requisitionId: rice.id,
+    version: rice.version,
+  })
   return {
     lines: [
       `Requisitions (Tunde raised, Femi approved, Musa issued): ${issued.number}, 4 kg of tilapia from the Kitchen store; tilapia is now 8 kg, below its reorder level of 12`,
+      `Requisitions waiting: ${toIssue.number} (Pool bar's malt, approved, for Musa to issue) and ${toApprove.number} (Kitchen's rice, for Femi to approve)`,
       `Transfers (Adaeze): ${received.number} from Victoria Island's Main store to Kora Ikeja GRA, received 2 cans of malt short; the owner's report shows Transfer short ₦800.00`,
     ],
   }

@@ -2310,9 +2310,14 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     const list = await t.rpc<RequisitionList>(kunle, 'requisitions/list', {
       propertyId: hotelId('Kora Victoria Island'),
     })
-    expect(list.data.items).toHaveLength(1)
+    // RQ-VI-0002 and RQ-VI-0003 stay open for the storekeeper's Home (stage-5-role-homes-polish.md).
+    expect(list.data.items.map((r) => [r.number, r.status]).sort()).toEqual([
+      ['RQ-VI-0001', 'issued'],
+      ['RQ-VI-0002', 'approved'],
+      ['RQ-VI-0003', 'submitted'],
+    ])
     const rq = await t.rpc<RequisitionDetail>(kunle, 'requisitions/get', {
-      requisitionId: list.data.items[0]?.id,
+      requisitionId: list.data.items.find((r) => r.number === 'RQ-VI-0001')?.id,
     })
     expect(rq.data).toMatchObject({
       number: 'RQ-VI-0001',
