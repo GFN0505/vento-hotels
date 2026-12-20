@@ -1923,7 +1923,8 @@ for (const theme of ['light', 'dark'] as const) {
         ['yetunde', /^Staff on duty/],
         ['sade', /^Bookings made today/],
         ['chiamaka', /^Arrivals to come/],
-        ['tolani', /^Invites pending/],
+        // The last hotel chosen on this browser stays chosen: Setup health, or the GM's Home there.
+        ['tolani', /^(Invites pending|Night audit)/],
       ]
       for (const [who, figure] of homes) {
         await page.context().clearCookies()
