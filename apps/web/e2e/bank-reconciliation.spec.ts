@@ -48,7 +48,7 @@ for (const phone of [false, true]) {
       await page.goto('/finance/bank')
       await page.getByRole('link', { name: /Zenith Bank ••••4471/ }).click()
       await expect(
-        page.getByRole('heading', { name: 'Zenith Bank ••••4471', level: 1 }),
+        page.getByRole('heading', { name: 'Zenith ••••4471', level: 1 }),
       ).toBeVisible()
       await expect(page.getByText('Statement closing balance').first()).toBeVisible()
       await expect(page.getByText('Ledger balance').first()).toBeVisible()

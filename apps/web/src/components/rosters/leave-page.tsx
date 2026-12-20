@@ -264,7 +264,7 @@ function HotelLeave({
                       variant="ghost"
                       onClick={() => setDeciding({ kind: 'cancel', request: r })}
                       disabled={!online}
-                      aria-label={`Cancel ${r.fullName}'s leave`}
+                      aria-label={`Cancel leave for ${r.fullName}`}
                     >
                       Cancel leave
                     </Button>

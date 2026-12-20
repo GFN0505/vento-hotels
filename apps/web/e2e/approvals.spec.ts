@@ -137,14 +137,20 @@ test('a request to the manager’s inbox is approved from his browser and the de
 
   await signIn(manager, `tunde@${domain}`, PASSWORD)
   await manager.getByRole('heading', { name: /^Good/ }).waitFor()
+  // The demo already has approvals waiting for Tunde, so his count can be more than this one;
+  // the panel below shows this request arrived.
   const bell = manager.getByRole('button', {
-    name: /^Notifications, \S+ new: 1 approval waiting for you/,
+    name: /^Notifications, \S+ new: \d+ approvals? waiting for you/,
   })
   await expect(bell).toBeVisible({ timeout: 40_000 })
   await bell.click()
   const panel = manager.getByRole('region', { name: 'Notifications' })
   await expect(panel.getByText('15% discount waiting for you')).toBeVisible()
-  await panel.getByRole('link', { name: 'Review' }).click()
+  await panel
+    .getByRole('listitem')
+    .filter({ hasText: '15% discount waiting for you' })
+    .getByRole('link', { name: 'Review' })
+    .click()
   const card = manager.getByRole('article', { name: 'Discount 15% · Sarah Collins' })
   await expect(card.getByText('₦504,000.00 → ₦428,400.00')).toBeVisible()
   // Decline needs a comment.
