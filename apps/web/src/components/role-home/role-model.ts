@@ -7,22 +7,22 @@ import type { HomePart, HomeWork, MemberRole } from '@vento/shared'
 import { formatRateDate } from '@vento/shared'
 import { clock, plural } from '../home/figures-model'
 import { financeView, storesView } from './back-views'
-import { deskView, hotelLeadView } from './desk-views'
+import { deskView, groupLeadView, hotelLeadView } from './desk-views'
 import { type RoleView, view } from './model-kit'
 import { bookingsView, peopleView, setupView } from './people-views'
 import { cashierView, fnbView, waiterView } from './pos-views'
 
 export type { Hero, Need, RoleIcon, RoleTile, RoleView, Row, Tone } from './model-kit'
 
-// What each role's Home asks for. Front desk and those who run a hotel keep their day figures
-// (home.desk, home.hotel) and add these; floor roles with their own screens (housekeeping, the
-// attendant, maintenance) aren't here.
+// What each role's Home asks for at one hotel. Housekeeping, the attendant and maintenance have
+// their own Homes from their screens' reads and aren't here.
+const LEAD: HomePart[] = ['desk', 'hotel', 'pos', 'people', 'stores', 'setup']
 const PARTS: Partial<Record<MemberRole, HomePart[]>> = {
-  owner: ['desk', 'pos', 'people', 'stores'],
-  viewer: ['desk', 'pos', 'people', 'stores'],
-  group_admin: ['desk', 'pos', 'people', 'stores'],
-  general_manager: ['desk', 'pos', 'people', 'stores'],
-  front_desk: ['desk'],
+  owner: LEAD,
+  viewer: LEAD,
+  group_admin: LEAD,
+  general_manager: LEAD,
+  front_desk: ['desk', 'hotel', 'cashier'],
   revenue_manager: ['bookings'],
   sales: ['bookings'],
   fnb_manager: ['pos', 'stores'],
@@ -33,10 +33,12 @@ const PARTS: Partial<Record<MemberRole, HomePart[]>> = {
   hr: ['people'],
 }
 
-// All hotels: finance and HR add their hotels up; the group admin sees setup health beside the
-// owner's group view.
+// All hotels: the owner, viewer and group admin get what needs them across the group (night audits,
+// shifts with a difference, setup); finance, HR, revenue, stores and F&B add their hotels up.
 const GROUP_PARTS: Partial<Record<MemberRole, HomePart[]>> = {
-  group_admin: ['setup'],
+  owner: ['finance', 'setup'],
+  viewer: ['finance'],
+  group_admin: ['finance', 'setup'],
   finance: ['finance'],
   hr: ['people'],
   revenue_manager: ['bookings'],
@@ -59,7 +61,12 @@ export function workBasis(work: HomeWork): string {
   return `${plural(work.hotels.length, 'hotel')} · as of ${at}`
 }
 
-export function roleView(role: MemberRole, work: HomeWork, now: Date = new Date()): RoleView {
+export function roleView(
+  role: MemberRole,
+  work: HomeWork,
+  now: Date = new Date(),
+  group = false,
+): RoleView {
   switch (role) {
     case 'fnb_manager':
       return fnbView(work, now)
@@ -77,13 +84,19 @@ export function roleView(role: MemberRole, work: HomeWork, now: Date = new Date(
     case 'sales':
       return bookingsView(work)
     case 'front_desk':
-      return deskView(work)
+      return deskView(work, now)
+    case 'group_admin':
+      return group ? withSetup(groupLeadView(work, now), work) : hotelLeadView(work, now)
     case 'owner':
     case 'viewer':
-    case 'group_admin':
     case 'general_manager':
-      return work.setup ? setupView(work) : hotelLeadView(work)
+      return group ? groupLeadView(work, now) : hotelLeadView(work, now)
     default:
       return view({})
   }
+}
+
+// The group admin's All hotels: setup health as tiles beside what needs them.
+function withSetup(base: RoleView, work: HomeWork): RoleView {
+  return work.setup ? { ...base, tiles: setupView(work).tiles } : base
 }

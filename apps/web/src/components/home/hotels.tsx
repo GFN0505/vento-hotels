@@ -196,7 +196,11 @@ function Count({
       to={to.path}
       search={{ hotel: to.hotel.id }}
       state={viaState('/')}
-      className={cn(className, 'rounded-sm underline-offset-4 hover:text-pri-ink hover:underline')}
+      // A 44px tap target on phones; the line keeps its look.
+      className={cn(
+        className,
+        'min-h-11 rounded-sm underline-offset-4 hover:text-pri-ink hover:underline lg:min-h-0',
+      )}
     >
       <Icon className="size-3.5 text-text-3" aria-hidden="true" />
       {content}

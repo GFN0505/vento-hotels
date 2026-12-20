@@ -2,7 +2,7 @@
 import type { HomeWork } from '@vento/shared'
 import { clock, plural } from '../home/figures-model'
 import {
-  age,
+  ageSince,
   approvalsNeed,
   type Hero,
   minutesSince,
@@ -51,7 +51,10 @@ export function fnbView(work: HomeWork, now: Date): RoleView {
         icon: 'tickets',
         label: 'Tickets at the pass',
         value: String(pos.ticketsAtPass),
-        context: oldest === null ? 'Kitchen and bar are clear' : `Oldest ${age(oldest)}`,
+        context:
+          oldest === null || !pos.oldestTicketAt
+            ? 'Kitchen and bar are clear'
+            : `Oldest ${ageSince(pos.oldestTicketAt, now)}`,
         tone: oldest !== null && oldest >= SLOW_TICKET ? 'amber' : 'slate',
         to: '/pos',
       },
@@ -167,18 +170,22 @@ export function waiterView(work: HomeWork, now: Date): RoleView {
     needs: long.map((check) => ({
       key: `long-${check.id}`,
       tone: 'amber',
-      title: `${check.place} open ${age(minutesSince(check.openedAt, now))}`,
+      title: `${check.place} open ${ageSince(check.openedAt, now)}`,
       detail: 'Check on the table, or bring the bill.',
       to: '/pos',
       search: { check: check.id },
     })),
     list: mine.checks.length
       ? {
-          heading: 'Your tables',
+          heading: 'Open checks',
           rows: mine.checks.map((check) => ({
             key: check.id,
-            label: `${check.place} · #${check.number}`,
-            value: check.status === 'billed' ? 'Billed' : age(minutesSince(check.openedAt, now)),
+            // The check number only when one table has two checks.
+            label:
+              mine.checks.filter((other) => other.place === check.place).length > 1
+                ? `${check.place} · Check ${check.number}`
+                : check.place,
+            value: check.status === 'billed' ? 'Billed' : ageSince(check.openedAt, now),
             detail: `${plural(check.covers, 'cover')}${
               check.ticketsWaiting ? ` · ${check.ticketsWaiting} in the kitchen` : ''
             }`,
@@ -232,9 +239,10 @@ export function cashierView(work: HomeWork): RoleView {
             icon: 'shift',
             label: 'Your shift',
             value: 'Not open',
-            context: 'Open a shift to take payments.',
+            context: 'No shift open on this hotel yet.',
             tone: 'amber',
             to: '/cash',
+            action: { label: 'Open shift', to: '/cash' },
           }
   const tiles: RoleTile[] = []
   if (cashier.billsToSettle !== null) {
@@ -257,18 +265,20 @@ export function cashierView(work: HomeWork): RoleView {
     tone: 'slate',
     to: '/cash',
   })
-  const needs: Need[] =
-    shift.state === 'none'
+  const needs: Need[] = [
+    ...(shift.state === 'none'
       ? [
           {
             key: 'open-shift',
-            tone: 'amber',
+            tone: 'amber' as const,
             title: 'Open your shift',
-            detail: 'Count your float and open a drawer before you take payments.',
+            detail: 'Count your float to start taking payments.',
             to: '/cash',
           },
         ]
-      : []
+      : []),
+    ...approvalsNeed(work.approvals),
+  ]
   return view({
     hero,
     tiles,

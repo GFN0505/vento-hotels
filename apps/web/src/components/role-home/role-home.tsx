@@ -21,6 +21,7 @@ import {
   HandCoins,
   Landmark,
   LogIn,
+  LogOut,
   type LucideIcon,
   MailPlus,
   MonitorSmartphone,
@@ -28,6 +29,7 @@ import {
   Receipt,
   RotateCw,
   Scale,
+  ShieldAlert,
   ShieldCheck,
   ToggleLeft,
   Truck,
@@ -35,10 +37,11 @@ import {
   Users,
   Wallet,
 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { StatTile } from '@/components/ui/stat-tile'
 import { orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
+import type { HeroPart } from './model-kit'
 import {
   type Hero,
   type Need,
@@ -80,6 +83,8 @@ const ICONS: Record<RoleIcon, LucideIcon> = {
   devices: MonitorSmartphone,
   hotels: Building2,
   modules: ToggleLeft,
+  departures: LogOut,
+  exceptions: ShieldAlert,
 }
 
 // Floor roles work from a shared phone: one column, big targets, no charts.
@@ -101,8 +106,9 @@ export function RoleHome({ role, propertyId, heading }: Props) {
   })
   if (!parts) return null
   const work = query.data
-  const shaped = work ? roleView(role, work) : null
+  const shaped = work ? roleView(role, work, new Date(), propertyId === null) : null
   const floor = FLOOR.includes(role)
+  const basis = work ? workBasis(work) : null
   const headingId = `role-home-${role}`
   return (
     <section
@@ -116,7 +122,7 @@ export function RoleHome({ role, propertyId, heading }: Props) {
           <h2 id={headingId} className="rh-title">
             {heading}
           </h2>
-          {work ? <p className="rh-basis">{workBasis(work)}</p> : null}
+          {basis && !shaped?.hero ? <p className="rh-basis">{basis}</p> : null}
         </div>
       ) : null}
       {query.isError && !work ? (
@@ -128,7 +134,7 @@ export function RoleHome({ role, propertyId, heading }: Props) {
           </Button>
         </div>
       ) : shaped ? (
-        <Shaped view={shaped} />
+        <Shaped view={shaped} basis={basis ?? ''} floor={floor} />
       ) : (
         <div className="rh-top">
           <div className="rh-skeleton" aria-hidden="true" />
@@ -139,84 +145,172 @@ export function RoleHome({ role, propertyId, heading }: Props) {
   )
 }
 
-function Shaped({ view }: { view: RoleView }) {
-  const tiles =
-    view.tiles.length > 0 ? (
-      <div className="rh-tiles">
-        {view.tiles.map((tile, index) => (
-          <StatTile
-            key={tile.key}
-            icon={ICONS[tile.icon]}
-            label={tile.label}
-            value={tile.value}
-            context={tile.context}
-            tone={tile.tone}
-            to={tile.to}
-            search={tile.search}
-            via="/"
-            className={cn(
-              index === view.tiles.length - 1 && view.tiles.length % 2 === 1 && 'is-wide',
-            )}
-          />
-        ))}
-      </div>
-    ) : null
+function Tiles({ tiles }: { tiles: RoleView['tiles'] }) {
+  if (tiles.length === 0) return null
+  return (
+    <div className="rh-tiles">
+      {tiles.map((tile, index) => (
+        <StatTile
+          key={tile.key}
+          icon={ICONS[tile.icon]}
+          label={tile.label}
+          value={tile.value}
+          context={tile.context}
+          tone={tile.tone}
+          to={tile.to}
+          search={tile.search}
+          via="/"
+          className={cn(index === tiles.length - 1 && tiles.length % 2 === 1 && 'is-wide')}
+        />
+      ))}
+    </div>
+  )
+}
+
+// Hero, then what needs the person now beside at most four tiles, then one list. Floor roles: hero,
+// their list, then the figures in one row.
+function Shaped({ view, basis, floor }: { view: RoleView; basis: string; floor: boolean }) {
+  const list = view.list ? <ListCard heading={view.list.heading} rows={view.list.rows} /> : null
+  if (floor) {
+    return (
+      <>
+        {view.hero ? <HeroCard hero={view.hero} basis={basis} /> : null}
+        {list}
+        <PairRow tiles={view.tiles} />
+        <NeedsYou needs={view.needs} />
+      </>
+    )
+  }
+  // The hero across the top (design: GMHome's first row), then what needs the person beside the
+  // tiles; on a phone, Needs you now sits right under the hero.
+  if (view.hero) {
+    return (
+      <>
+        <HeroCard hero={view.hero} basis={basis} />
+        <div className={cn('rh-split', view.tiles.length === 0 && 'is-single')}>
+          <NeedsYou needs={view.needs} />
+          <Tiles tiles={view.tiles} />
+        </div>
+        {list}
+      </>
+    )
+  }
   return (
     <>
-      {view.hero ? (
-        <>
-          <div className="rh-top">
-            <HeroCard hero={view.hero} />
-            <NeedsYou needs={view.needs} />
-          </div>
-          {tiles}
-        </>
-      ) : (
+      {view.tiles.length > 0 ? (
         <div className="rh-top is-plain">
-          {tiles ?? <span />}
+          <Tiles tiles={view.tiles} />
           <NeedsYou needs={view.needs} />
         </div>
+      ) : (
+        <NeedsYou needs={view.needs} />
       )}
-      {view.list ? <ListCard heading={view.list.heading} rows={view.list.rows} /> : null}
+      {list}
     </>
   )
 }
 
-function HeroCard({ hero }: { hero: Hero }) {
+// A floor role's supporting figures side by side in one card, each half its own link.
+function PairRow({ tiles }: { tiles: RoleView['tiles'] }) {
+  if (tiles.length === 0) return null
+  return (
+    <div className="rh-card rh-pair">
+      {tiles.map((tile) => {
+        const Icon = ICONS[tile.icon]
+        return (
+          <Link key={tile.key} to={tile.to} search={tile.search ?? {}} className="rh-pair-item">
+            <span className="rh-pair-label">
+              <Icon className="size-4" aria-hidden="true" strokeWidth={1.9} />
+              {tile.label}
+            </span>
+            <span className="rh-pair-value num">{tile.value}</span>
+            <span className="rh-pair-context">{tile.context}</span>
+          </Link>
+        )
+      })}
+    </div>
+  )
+}
+
+function Bar({ progress }: { progress: NonNullable<Hero['progress']> }) {
+  const percent = progress.of > 0 ? Math.round((progress.done / progress.of) * 100) : 0
+  return (
+    <span
+      className="rh-bar"
+      role="progressbar"
+      aria-label={progress.label}
+      aria-valuemin={0}
+      aria-valuemax={progress.of}
+      aria-valuenow={progress.done}
+    >
+      <span style={{ width: `${percent}%` }} />
+    </span>
+  )
+}
+
+function HeroPartLink({ part }: { part: HeroPart }) {
+  return (
+    <Link to={part.to} search={part.search ?? {}} className="rh-part">
+      <span className="rh-label">{part.label}</span>
+      <span className="rh-value">{part.value}</span>
+      <span className="rh-context">{part.context}</span>
+      {part.progress ? <Bar progress={part.progress} /> : null}
+    </Link>
+  )
+}
+
+function HeroCard({ hero, basis }: { hero: Hero; basis: string }) {
   const Icon = ICONS[hero.icon]
   const tone = hero.tone === 'amber' || hero.tone === 'emerald' ? hero.tone : null
-  const percent = hero.progress
-    ? hero.progress.of > 0
-      ? Math.round((hero.progress.done / hero.progress.of) * 100)
-      : 0
-    : null
+  if (hero.parts) {
+    return (
+      <div className="rh-card rh-hero is-parts">
+        <div className="rh-parts">
+          {hero.parts.map((part) => (
+            <HeroPartLink key={part.key} part={part} />
+          ))}
+        </div>
+        <span className="rh-hero-basis">{basis}</span>
+      </div>
+    )
+  }
+  const body = (
+    <>
+      <span className="rh-hero-top">
+        <span className={cn('rh-icon', `is-${hero.tone}`)}>
+          <Icon aria-hidden="true" strokeWidth={1.9} />
+        </span>
+        <span className="rh-label">{hero.label}</span>
+        {hero.action ? null : <ArrowUpRight className="rh-arrow size-4" aria-hidden="true" />}
+      </span>
+      <span className="rh-value">{hero.value}</span>
+      <span className="rh-context">{hero.context}</span>
+      {hero.progress ? <Bar progress={hero.progress} /> : null}
+    </>
+  )
+  // With a button, the card isn't a link itself (no link inside a link).
+  if (hero.action) {
+    return (
+      <div className={cn('rh-card rh-hero', tone && `is-${tone}`)}>
+        {body}
+        <Link
+          to={hero.action.to}
+          className={cn(buttonVariants({ variant: 'primary', size: 'xl' }), 'rh-hero-action')}
+        >
+          {hero.action.label}
+        </Link>
+        <span className="rh-hero-basis">{basis}</span>
+      </div>
+    )
+  }
   return (
     <Link
       to={hero.to}
       search={hero.search ?? {}}
       className={cn('rh-card rh-hero', tone && `is-${tone}`)}
     >
-      <span className="rh-hero-top">
-        <span className={cn('rh-icon', `is-${hero.tone}`)}>
-          <Icon aria-hidden="true" strokeWidth={1.9} />
-        </span>
-        <span className="rh-label">{hero.label}</span>
-        <ArrowUpRight className="rh-arrow size-4" aria-hidden="true" />
-      </span>
-      <span className="rh-value">{hero.value}</span>
-      <span className="rh-context">{hero.context}</span>
-      {hero.progress && percent !== null ? (
-        <span
-          className="rh-bar"
-          role="progressbar"
-          aria-label={hero.progress.label}
-          aria-valuemin={0}
-          aria-valuemax={hero.progress.of}
-          aria-valuenow={hero.progress.done}
-        >
-          <span style={{ width: `${percent}%` }} />
-        </span>
-      ) : null}
+      {body}
+      <span className="rh-hero-basis">{basis}</span>
     </Link>
   )
 }
@@ -237,8 +331,7 @@ function NeedsYou({ needs }: { needs: Need[] }) {
             <CircleCheck className="size-5" aria-hidden="true" strokeWidth={1.9} />
           </span>
           <span className="rh-need-text">
-            <span className="rh-need-title">Nothing needs you</span>
-            <span className="rh-need-detail">We'll show it here the moment something does.</span>
+            <span className="rh-need-title">Nothing needs you right now</span>
           </span>
         </div>
       ) : (

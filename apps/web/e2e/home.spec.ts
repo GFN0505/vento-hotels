@@ -52,11 +52,18 @@ test('the owner sees the group, opens a hotel, and goes back to all hotels', asy
   await expect(page.getByRole('heading', { name: 'Exceptions yesterday' })).toBeVisible()
   await expect(page.getByText(/^All 4 hotels · business date \d+ \w+$/)).toBeVisible()
   await expect(page.getByRole('link', { name: 'Open Leakage' })).toBeVisible()
-  await expect(page.getByRole('button', { name: /^Open Kora/ })).toHaveCount(4)
+  // What needs her across the group, once; the hotels aren't listed a second time.
+  await expect(page.getByRole('heading', { name: 'Needs you now' })).toHaveCount(1)
+  await expect(page.getByText(/cashier shifts? with a difference$/)).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Open Kora/ })).toHaveCount(0)
+  await expect(page.getByText(/^(Your workspace|Opening soon)$/)).toHaveCount(0)
   await expect(page.getByLabel('Hotel', { exact: true })).toHaveValue('all')
   await expectAccessible(page)
 
-  await page.getByRole('button', { name: /^Open Kora Ikeja GRA/ }).click()
+  await page
+    .getByRole('region', { name: 'Each hotel today' })
+    .getByRole('button', { name: /^Kora Ikeja GRA/ })
+    .click()
   await expect(page.getByRole('heading', { name: 'Today at Kora Ikeja GRA' })).toBeVisible()
   await expect(page.getByText('Owner · Kora Ikeja GRA')).toBeVisible()
   await expect(page.getByRole('link', { name: /^In house \d+ rooms?/ })).toBeVisible()
@@ -79,10 +86,13 @@ test('front desk lands on their hotel, with no group view', async ({ page }) => 
   await expect(page.getByText('Front desk · Kora Victoria Island')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Today at Kora Victoria Island' })).toBeVisible()
   await expect(page.getByText(/^Business date \d+ \w+ \d{4} · as of \d\d:\d\d$/)).toBeVisible()
+  // The hero: arrivals still to come, with progress; then what needs them and four tiles.
   await expect(
-    page.getByRole('link', { name: /^Arrivals \d+ \d+ checked in · \d+ to come/ }),
+    page.getByRole('link', {
+      name: /^Arrivals to come \d+ \d+ of \d+ checked in · \d+ departures? due/,
+    }),
   ).toBeVisible()
-  await expect(page.getByRole('link', { name: /^In house \d+ rooms? \d+ guests?/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Needs you now' })).toHaveCount(1)
   await expect(
     page.getByRole('link', { name: /^Rooms left tonight \d+ of \d+ rooms to sell/ }),
   ).toBeVisible()
@@ -98,32 +108,37 @@ test('front desk lands on their hotel, with no group view', async ({ page }) => 
   await expectAccessible(page)
 
   // A figure opens the list behind it, on its tab.
-  await page.getByRole('link', { name: /^Departures \d+/ }).click()
+  await page.getByRole('link', { name: /^Departures with a balance \d+/ }).click()
   await expect(page).toHaveURL(/\/front-desk\?tab=departures$/)
   await expect(page.getByRole('tab', { name: /^Departures/, selected: true })).toBeVisible()
 })
 
-test("the GM sees the hotel's day, the last audit, approvals and exceptions", async ({ page }) => {
+test("the GM sees the hotel's day, what needs them, the last audit and exceptions", async ({
+  page,
+}) => {
   await signIn(page, `tunde@${domain}`, PASSWORD)
   await expect(page.getByRole('heading', { name: 'Today at Kora Victoria Island' })).toBeVisible()
-  await expect(page.getByRole('link', { name: /^In house \d+ rooms? \d+ guests?/ })).toBeVisible()
+  // The hero: arrivals, departures and in house (design: GMHome's first row).
+  await expect(
+    page.getByRole('link', { name: /^Arrivals \d+ \d+ checked in · \d+ to come/ }),
+  ).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Departures \d+ \d+ checked out/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: /^In house \d+ rooms? · \d+ guests?/ })).toBeVisible()
+  // One attention list: approvals, room 406's skipper and room 702's urgent work order (brick 13).
+  await expect(page.getByRole('heading', { name: 'Needs you now' })).toHaveCount(1)
+  await expect(page.getByRole('region', { name: 'Needs attention' })).toHaveCount(0)
+  await expect(page.getByText(/^\d+ approvals? waiting on you$/)).toBeVisible()
+  await expect(page.getByText('1 room discrepancy open')).toBeVisible()
+  await expect(page.getByText('1 urgent work order')).toBeVisible()
+  // At most four tiles after it.
   await expect(
     page.getByRole('link', { name: /^Night audit \d+ \w+ Closed 01:12 by Ibrahim Musa/ }),
   ).toBeVisible()
-  await expect(page.getByRole('link', { name: /^Approvals waiting \d+/ })).toBeVisible()
   await expect(
     page.getByRole('link', { name: /^Exceptions yesterday \d+ Business date / }),
   ).toBeVisible()
-  // Brick 13: room 406's skipper and room 702's urgent work order.
-  await expect(page.getByRole('link', { name: /^Discrepancies open 1 / })).toBeVisible()
-  await expect(page.getByRole('link', { name: /^Urgent work orders 1 / })).toBeVisible()
-  await expect(page.getByText('1 room discrepancy open')).toBeVisible()
-  // The GM's own work: rooms ready for the arrivals, the restaurant's open bills, what needs them.
-  await expect(
-    page.getByRole('link', { name: /^Rooms ready for arrivals \d+ of \d+/ }),
-  ).toBeVisible()
   await expect(page.getByRole('link', { name: /^Open bills \d+/ })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Needs you now' })).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Approvals waiting/ })).toHaveCount(0)
   await expectAccessible(page)
 
   await page.getByRole('link', { name: /^Exceptions yesterday/ }).click()
@@ -202,8 +217,8 @@ test('each role sees its own work on Home', async ({ page }) => {
   const checks: [string, RegExp, RegExp][] = [
     ['femi', /^Restaurant & bar at Kora Victoria Island$/, /^Open bills \d+/],
     ['musa', /^Stores at Kora Victoria Island$/, /^Requisitions to issue 1 /],
-    ['halima', /^Your shift$/, /^Your shift Not open/],
-    ['sade', /^Revenue at Kora /, /^Bookings made today \d+/],
+    ['halima', /^Your shift$/, /^Bills to settle \d+/],
+    ['sade', /^Bookings at Kora /, /^Bookings made today \d+/],
     ['yetunde', /^(Across your hotels|People at Kora )/, /^Staff on duty \d+ of \d+/],
   ]
   for (const [who, heading, hero] of checks) {

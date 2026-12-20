@@ -20,6 +20,7 @@ import {
   UserCheck,
   Users,
   UtensilsCrossed,
+  Wallet,
   Wrench,
 } from 'lucide-react'
 import type { ModulePath } from '@/lib/navigation'
@@ -76,7 +77,7 @@ const FOCUS: Record<MemberRole, RoleFocus> = {
   viewer: { ...HOTEL_LEAD, job: 'Viewer', actions: [] },
   revenue_manager: {
     job: 'Revenue',
-    today: (hotel) => `Revenue at ${hotel}`,
+    today: (hotel) => `Bookings at ${hotel}`,
     actions: [
       { label: 'Rates & channels', icon: Percent, to: '/rates' },
       NEW_RESERVATION,
@@ -105,7 +106,8 @@ const FOCUS: Record<MemberRole, RoleFocus> = {
   cashier: {
     job: 'Cashier',
     today: () => 'Your shift',
-    actions: [RESTAURANT],
+    // Payments start with a shift; the hero says so too.
+    actions: [{ label: 'Open shift', icon: Wallet, to: '/cash' }],
   },
   waiter: {
     job: 'Restaurant & bar',

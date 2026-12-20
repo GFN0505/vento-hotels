@@ -1,14 +1,13 @@
 // Home's real figures as tiles (spec: docs/specs/stage-1-home-figures.md), kept pure so the words
-// are unit-tested: front desk's day, the GM's hotel today, and the owner's group figures and
-// exceptions strip. Each
-// tile opens the screen its figure comes from.
+// are unit-tested: the owner's group figures and exceptions strip, and the floor Homes' tiles. The
+// front desk's and the GM's figures moved to their role Homes (components/role-home). Each tile
+// opens the screen its figure comes from.
 import {
   formatMoney,
   formatRateDate,
   type HomeDesk,
   type HomeExceptionType,
   type HomeGroup,
-  type HomeHotel,
 } from '@vento/shared'
 
 export type TileIcon =
@@ -118,74 +117,6 @@ function inHouseTile(day: Day): Tile {
   }
 }
 
-export function deskTiles(desk: HomeDesk): Tile[] {
-  const tiles: Tile[] = [
-    arrivals(desk),
-    departures(desk),
-    inHouseTile(desk),
-    {
-      key: 'roomsLeft',
-      label: 'Rooms left tonight',
-      value: String(desk.tonight.left),
-      context: `of ${plural(desk.tonight.sellable, 'room')} to sell`,
-      tone: 'slate',
-      to: '/tape-chart',
-    },
-  ]
-  if (desk.shift) tiles.push(shiftTile(desk.shift))
-  return tiles
-}
-
-function shiftTile(shift: NonNullable<HomeDesk['shift']>): Tile {
-  const base = { key: 'shift', label: 'Your shift', to: '/cash' } as const
-  if (shift.state === 'open') {
-    return {
-      ...base,
-      value: 'Open',
-      context: `Shift ${shift.number} · ${shift.drawerName}`,
-      tone: 'emerald',
-    }
-  }
-  if (shift.state === 'elsewhere') {
-    return {
-      ...base,
-      value: 'Open elsewhere',
-      context: `Shift ${shift.number} at ${shift.hotelName}`,
-      tone: 'amber',
-    }
-  }
-  return { ...base, value: 'Not open', context: 'Open one to take payments', tone: 'amber' }
-}
-
-export function hotelTiles(hotel: HomeHotel): Tile[] {
-  // Stage 5 role homes: in house as rooms and guests, not occupancy (room performance is Analytics').
-  const tiles: Tile[] = [arrivals(hotel), departures(hotel), inHouseTile(hotel)]
-  if (hotel.nightAudit) tiles.push(auditTile(hotel, hotel.nightAudit))
-  tiles.push({
-    key: 'approvals',
-    label: 'Approvals waiting',
-    value: String(hotel.approvals),
-    context: hotel.approvals === 0 ? 'Nothing waiting on you' : 'Waiting on you',
-    tone: hotel.approvals === 0 ? 'emerald' : 'amber',
-    to: '/approvals',
-  })
-  if (hotel.exceptions) {
-    const { date, count } = hotel.exceptions
-    tiles.push({
-      key: 'exceptions',
-      label: 'Exceptions yesterday',
-      value: date ? String(count) : '0',
-      context: date ? `Business date ${shortDate(date)}` : 'No day closed yet',
-      tone: count > 0 ? 'amber' : 'emerald',
-      to: '/leakage',
-      search: date ? { date } : undefined,
-    })
-  }
-  if (hotel.discrepanciesOpen !== null) tiles.push(discrepancyTile(hotel.discrepanciesOpen))
-  if (hotel.urgentWorkOrders !== null) tiles.push(urgentTile(hotel.urgentWorkOrders, null))
-  return tiles
-}
-
 // Brick 13 (spec: stage-2-housekeeping-homes.md): open sleepers and skippers, resolved on Leakage.
 export function discrepancyTile(open: number, rooms?: readonly string[]): Tile {
   return {
@@ -213,22 +144,6 @@ export function urgentTile(count: number, oldest: string | null): Tile {
       count === 0 ? 'None open' : oldest ? `Oldest open ${oldest}` : 'On the maintenance board',
     tone: count === 0 ? 'emerald' : 'amber',
     to: '/maintenance',
-  }
-}
-
-function auditTile(hotel: HomeHotel, audit: NonNullable<HomeHotel['nightAudit']>): Tile {
-  const base = { key: 'audit', label: 'Night audit', to: '/night-audit', tone: 'slate' } as const
-  if (audit.running) {
-    return { ...base, value: 'Running', context: `Closing ${shortDate(hotel.hotel.businessDate)}` }
-  }
-  if (!audit.lastClose) {
-    return { ...base, value: 'Not run yet', context: 'The first audit closes the day' }
-  }
-  const { businessDate, closedAt, closedByName } = audit.lastClose
-  return {
-    ...base,
-    value: shortDate(businessDate),
-    context: `Closed ${clock(closedAt, hotel.hotel.timeZone)} by ${closedByName}`,
   }
 }
 

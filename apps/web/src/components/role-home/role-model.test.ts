@@ -24,6 +24,7 @@ const base: HomeWork = {
   people: null,
   bookings: null,
   setup: null,
+  hotel: null,
 }
 
 const words = (list: { title: string }[]) => list.map((item) => item.title)
@@ -32,7 +33,16 @@ const money = /₦|revenue|ADR|RevPAR|expected/i
 describe("every role's Home", () => {
   it('asks for the parts each role shows, and nothing for roles with their own screens', () => {
     expect(partsFor('waiter', false)).toEqual(['myTables'])
-    expect(partsFor('general_manager', false)).toEqual(['desk', 'pos', 'people', 'stores'])
+    expect(partsFor('general_manager', false)).toEqual([
+      'desk',
+      'hotel',
+      'pos',
+      'people',
+      'stores',
+      'setup',
+    ])
+    expect(partsFor('front_desk', false)).toEqual(['desk', 'hotel', 'cashier'])
+    expect(partsFor('owner', true)).toEqual(['finance', 'setup'])
     expect(partsFor('finance', true)).toEqual(['finance'])
     expect(partsFor('room_attendant', false)).toBeNull()
     expect(partsFor('waiter', true)).toBeNull()
@@ -128,11 +138,12 @@ describe("every role's Home", () => {
       NOW,
     )
     expect(v.hero?.value).toBe('2')
+    expect(v.tiles.map((t) => t.label)).toEqual(['Sent, not ready yet', 'Waiting for the bill'])
     expect(words(v.needs)).toEqual(['Table 4 open 1 h 50 min'])
     expect(v.needs[0]?.search).toEqual({ check: 'c1' })
     expect(v.list?.rows.map((r) => [r.label, r.value])).toEqual([
-      ['Table 4 · #41', '1 h 50 min'],
-      ['Room 308 · #44', '20 min'],
+      ['Table 4', '1 h 50 min'],
+      ['Room 308', '20 min'],
     ])
   })
 
@@ -163,8 +174,14 @@ describe("every role's Home", () => {
       ...base,
       cashier: { shift: { state: 'none' }, billsToSettle: null, payments: [] },
     })
-    expect(none.hero?.value).toBe('Not open')
-    expect(words(none.needs)).toEqual(['Open your shift'])
+    expect(none.hero).toMatchObject({
+      value: 'Not open',
+      action: { label: 'Open shift', to: '/cash' },
+    })
+    expect(none.needs[0]).toMatchObject({
+      title: 'Open your shift',
+      detail: 'Count your float to start taking payments.',
+    })
   })
 
   it('leads the storekeeper with requisitions to issue, and says what is late or short', () => {
@@ -249,7 +266,7 @@ describe("every role's Home", () => {
     })
     expect(v.hero).toMatchObject({ value: '9 of 12', progress: { done: 9, of: 12 } })
     expect(v.tiles.map((t) => [t.label, t.value])).toEqual([
-      ['Payroll · November', '5 days'],
+      ['Payroll · November', '5 days to go'],
       ['Leave waiting', '3'],
       ['Staff', '25'],
     ])
@@ -283,52 +300,231 @@ describe("every role's Home", () => {
     expect(JSON.stringify(v)).not.toMatch(money)
   })
 
-  it('gives the front desk rooms ready against arrivals to come and what to chase', () => {
-    const v = roleView('front_desk', {
-      ...base,
-      desk: {
-        arrivalsToCome: 26,
-        roomsReady: 20,
-        unassigned: 2,
-        notReady: 4,
-        idToCapture: 1,
-        notCovered: 3,
-        departuresDue: 12,
-        departuresWithBalance: 2,
-        pastCheckOut: 0,
-        outOfOrder: 1,
+  const desk = {
+    arrivals: { total: 30, checkedIn: 4, toCome: 26 },
+    departures: { total: 18, checkedOut: 6, due: 12 },
+    inHouse: { rooms: 96, guests: 140 },
+    tonight: { sold: 110, sellable: 120, left: 10 },
+    roomsReady: 20,
+    unassigned: 2,
+    notReady: 4,
+    idToCapture: 1,
+    notCovered: 3,
+    departuresWithBalance: 2,
+    pastCheckOut: 0,
+    outOfOrder: 1,
+  }
+
+  it('leads the front desk with arrivals to come, then what to chase and four tiles', () => {
+    const v = roleView(
+      'front_desk',
+      {
+        ...base,
+        desk,
+        cashier: {
+          shift: { state: 'open', number: 3, drawerName: 'Desk 1', openedAt: base.asOf },
+          billsToSettle: null,
+          payments: [],
+        },
+        hotel: {
+          nightAudit: null,
+          exceptions: null,
+          discrepanciesOpen: null,
+          urgentWorkOrders: null,
+          overbooked: [{ reservationId: 'r1', number: 'KVI-1001' }],
+          blacklistedBookings: [],
+        },
       },
+      NOW,
+    )
+    expect(v.hero).toMatchObject({
+      label: 'Arrivals to come',
+      value: '26',
+      context: '4 of 30 checked in · 12 departures due',
+      progress: { done: 4, of: 30 },
     })
-    expect(v.hero).toBeNull()
     expect(v.tiles.map((t) => [t.label, t.value, t.context])).toEqual([
       ['Rooms ready for arrivals', '20 of 26', '6 still to get ready'],
       ['Departures with a balance', '2', 'of 12 still due out'],
+      ['Rooms left tonight', '10', 'of 120 rooms to sell'],
+      ['Your shift', 'Open', 'Shift 3 · Desk 1'],
     ])
     expect(words(v.needs)).toEqual([
       '2 arrivals without a room',
       '3 arrivals not paid for yet',
       '1 ID photo still to capture',
       '2 departures with a balance',
+      'A channel sold a room you no longer have',
+    ])
+  })
+
+  it("gives the GM the day's three figures, the hotel's watch list and at most four tiles", () => {
+    const v = roleView(
+      'general_manager',
+      {
+        ...base,
+        approvals: 2,
+        desk,
+        hotel: {
+          nightAudit: {
+            lastClose: {
+              businessDate: '2026-11-24',
+              closedAt: '2026-11-25T00:12:00.000Z',
+              closedByName: 'Ibrahim Musa',
+            },
+            running: false,
+          },
+          exceptions: { date: '2026-11-24', count: 3 },
+          discrepanciesOpen: 1,
+          urgentWorkOrders: 1,
+          overbooked: [],
+          blacklistedBookings: [],
+        },
+        pos: {
+          openBills: 7,
+          billed: 2,
+          covers: 64,
+          pastClosing: 0,
+          ticketsAtPass: 0,
+          oldestTicketAt: null,
+          unavailable: 0,
+          voids: 0,
+          comps: 0,
+          voidsBy: [],
+          outlets: [],
+        },
+        people: {
+          staff: 25,
+          missingDetails: null,
+          attendance: { rostered: 12, onDuty: 9, late: 1, absent: 2, onLeave: 1 },
+          leaveWaiting: null,
+          payroll: null,
+        },
+        setup: {
+          invitesPending: 1,
+          devicesQuiet: 0,
+          hotelsWithoutDevices: [],
+          hotelsNotLive: 0,
+          modulesOff: 0,
+          members: 9,
+        },
+      },
+      NOW,
+    )
+    expect(v.hero?.parts?.map((p) => [p.label, p.value, p.context])).toEqual([
+      ['Arrivals', '30', '4 checked in · 26 to come'],
+      ['Departures', '18', '6 checked out · 12 due'],
+      ['In house', '96', 'rooms · 140 guests'],
+    ])
+    expect(v.tiles.map((t) => [t.label, t.value])).toEqual([
+      ['Night audit', '24 Nov'],
+      ['Exceptions yesterday', '3'],
+      ['Open bills', '7'],
+      ['Staff on duty', '9 of 12'],
+    ])
+    expect(v.tiles[0]?.context).toBe('Closed 01:12 by Ibrahim Musa')
+    expect(words(v.needs)).toEqual([
+      '2 arrivals without a room',
+      '2 departures with a balance',
+      '1 room discrepancy open',
+      '1 urgent work order',
+      '2 approvals waiting on you',
+      '1 invite not accepted yet',
+    ])
+  })
+
+  it('tells those who run a hotel when the business date is behind the calendar', () => {
+    const v = roleView('general_manager', base, new Date('2026-11-27T09:00:00.000Z'))
+    expect(words(v.needs)).toEqual(['Business date is behind'])
+    expect(v.needs[0]?.to).toBe('/night-audit')
+  })
+
+  it("gives the owner on All hotels what needs her: approvals, audits that didn't run, shifts", () => {
+    const v = roleView(
+      'owner',
+      {
+        ...base,
+        approvals: 1,
+        hotels: [
+          ...base.hotels,
+          {
+            id: 'ikj',
+            name: 'Kora Ikeja GRA',
+            businessDate: '2026-11-23',
+            timeZone: 'Africa/Lagos',
+          },
+        ],
+        finance: {
+          audits: [
+            {
+              hotelId: 'vi',
+              name: 'Kora Victoria Island',
+              businessDate: '2026-11-25',
+              lastClosed: '2026-11-24',
+              closed: true,
+            },
+            {
+              hotelId: 'ikj',
+              name: 'Kora Ikeja GRA',
+              businessDate: '2026-11-23',
+              lastClosed: '2026-11-22',
+              closed: false,
+            },
+          ],
+          paymentsNotMatched: null,
+          oldestPaymentDays: null,
+          overFlag: 2,
+          unbalancedShifts: 2,
+          billsToApprove: null,
+          billsOverdue: null,
+          billsDueThisWeek: null,
+        },
+      },
+      NOW,
+      true,
+    )
+    expect(v.hero).toBeNull()
+    expect(v.tiles).toEqual([])
+    expect(words(v.needs)).toEqual([
+      '1 approval waiting on you',
+      "Night audit didn't run at Kora Ikeja GRA",
+      '2 cashier shifts with a difference',
     ])
   })
 
   it('drops tiles for parts the server left out, and is calm when nothing needs the person', () => {
-    const gm = roleView('general_manager', base)
+    const gm = roleView('general_manager', base, NOW)
     expect(gm).toEqual({ hero: null, tiles: [], needs: [], list: null })
     expect(roleView('storekeeper', base).tiles).toEqual([])
   })
 
   it('leads the group admin with setup health', () => {
-    const v = roleView('group_admin', {
-      ...base,
-      setup: { invitesPending: 2, devicesQuiet: 1, hotelsNotLive: 1, modulesOff: 3 },
-    })
+    const v = roleView(
+      'group_admin',
+      {
+        ...base,
+        setup: {
+          invitesPending: 2,
+          devicesQuiet: 1,
+          hotelsWithoutDevices: [{ id: 'ikj', name: 'Kora Ikeja GRA' }],
+          hotelsNotLive: 1,
+          modulesOff: 3,
+          members: 12,
+        },
+      },
+      NOW,
+      true,
+    )
     expect(v.tiles.map((t) => t.label)).toEqual([
       'Invites pending',
       'Devices quiet',
       'Hotels not live',
       'Modules off',
     ])
-    expect(words(v.needs)).toEqual(['2 invites not accepted', '1 device not seen for a day'])
+    expect(words(v.needs)).toEqual([
+      '2 invites not accepted yet',
+      '1 device not seen for a day',
+      'No shared devices',
+    ])
   })
 })

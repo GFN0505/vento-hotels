@@ -270,7 +270,7 @@ for (const theme of ['light', 'dark'] as const) {
         await page.getByLabel('Hotel', { exact: true }).selectOption({ label: hotel })
         await page.goto('/settings/members')
         await page
-          .getByRole('heading', { name: hotel === 'All hotels' ? 'People 16' : 'People 3' })
+          .getByRole('heading', { name: hotel === 'All hotels' ? 'People 17' : 'People 4' })
           .waitFor()
         await expectAccessible(page)
         await page.goto('/settings/devices')
@@ -1880,7 +1880,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
-    test("Home for the housekeeping supervisor, a room attendant, maintenance and the GM's discrepancy and urgent tiles have no accessibility problems", async ({
+    test("Home for the housekeeping supervisor, a room attendant, maintenance and the GM's day and Needs you now have no accessibility problems", async ({
       page,
     }, testInfo) => {
       test.setTimeout(150_000)
@@ -1892,7 +1892,7 @@ for (const theme of ['light', 'dark'] as const) {
         ['grace', /^Rooms for today's arrivals/],
         ['blessing', /^Open room /],
         ['sani', /^Urgent work orders/],
-        ['tunde', /^Discrepancies open/],
+        ['tunde', /^Exceptions yesterday/],
       ]
       for (const [who, figure] of homes) {
         await page.context().clearCookies()
@@ -1904,7 +1904,7 @@ for (const theme of ['light', 'dark'] as const) {
       }
     })
 
-    test("every role's Home (owner's group, F&B, waiter, cashier, stores, finance, HR, revenue, front desk) has no accessibility problems", async ({
+    test("every role's Home (owner's group, F&B, waiter, cashier, stores, finance, HR, revenue, front desk, group admin) has no accessibility problems", async ({
       page,
     }, testInfo) => {
       test.setTimeout(240_000)
@@ -1917,12 +1917,13 @@ for (const theme of ['light', 'dark'] as const) {
         ['adaeze', /^Rooms out of order/],
         ['femi', /^Open bills/],
         ['emeka', /^Your open tables/],
-        ['halima', /^Your shift/],
+        ['halima', /^Bills to settle/],
         ['musa', /^Requisitions to issue/],
         ['kunle', /^Night audit (\d+ of \d+|Closed|Not closed)/],
         ['yetunde', /^Staff on duty/],
         ['sade', /^Bookings made today/],
-        ['chiamaka', /^Rooms ready for arrivals/],
+        ['chiamaka', /^Arrivals to come/],
+        ['tolani', /^Invites pending/],
       ]
       for (const [who, figure] of homes) {
         await page.context().clearCookies()
@@ -2122,10 +2123,6 @@ for (const theme of ['light', 'dark'] as const) {
       await signIn(page, `tunde@${domain}`, 'Demo-pass-42!')
       await page.getByRole('heading', { name: /^Good/ }).waitFor()
       if (theme === 'dark') await switchToDarkMode(page)
-      await page
-        .getByRole('link', { name: /^Discrepancies open/ })
-        .first()
-        .waitFor()
       await page.getByText('A channel sold a room you no longer have').waitFor()
       await expectAccessible(page)
       await page.goto('/rates/channels?tab=incoming')

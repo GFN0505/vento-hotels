@@ -1,13 +1,13 @@
-import type { HomeDesk, HomeGroup, HomeHotel } from '@vento/shared'
+import type { HomeGroup } from '@vento/shared'
 import { describe, expect, it } from 'vitest'
 import {
   basisOf,
-  deskTiles,
+  discrepancyTile,
   groupBasisOf,
   groupTiles,
-  hotelTiles,
   stripBasisOf,
   totalOf,
+  urgentTile,
 } from './figures-model'
 
 const day = {
@@ -29,78 +29,16 @@ describe("Home's figures", () => {
     expect(basisOf(day)).toBe('Business date 25 Nov 2026 · as of 17:50')
   })
 
-  it('gives front desk the day as progress, rooms left tonight and their shift', () => {
-    const desk: HomeDesk = {
-      ...day,
-      shift: { state: 'open', number: 3, drawerName: 'Desk 1' },
-      overbooked: null,
-      blacklistedBookings: null,
-    }
-    const tiles = deskTiles(desk)
-    expect(tiles.map((t) => [t.label, t.value, t.context])).toEqual([
-      ['Arrivals', '38', '12 checked in · 26 to come'],
-      ['Departures', '31', '19 checked out · 12 due'],
-      ['In house', '89 rooms', '164 guests'],
-      ['Rooms left tonight', '16', 'of 117 rooms to sell'],
-      ['Your shift', 'Open', 'Shift 3 · Desk 1'],
-    ])
-    expect(tiles[0]).toMatchObject({ to: '/front-desk', search: { tab: 'arrivals' } })
-    expect(tiles[1]?.progress).toEqual({ done: 19, of: 31, label: 'Checked out' })
-    expect(deskTiles({ ...desk, shift: { state: 'none' } })[4]?.value).toBe('Not open')
-    expect(deskTiles({ ...desk, shift: null })).toHaveLength(4)
-  })
-
-  it('gives the GM in house (not occupancy), the last audit, approvals and exceptions, each opening its screen', () => {
-    const hotel: HomeHotel = {
-      ...day,
-      overbooked: null,
-      blacklistedBookings: null,
-      nightAudit: {
-        lastClose: {
-          businessDate: '2026-11-24',
-          closedAt: '2026-11-25T00:01:00.000Z',
-          closedByName: 'Ibrahim Musa',
-        },
-        running: false,
-      },
-      approvals: 2,
-      exceptions: { date: '2026-11-24', count: 5 },
-      discrepanciesOpen: null,
-      urgentWorkOrders: null,
-    }
-    const tiles = hotelTiles(hotel)
-    expect(tiles.map((t) => [t.label, t.value, t.context, t.to])).toEqual([
-      ['Arrivals', '38', '12 checked in · 26 to come', '/front-desk'],
-      ['Departures', '31', '19 checked out · 12 due', '/front-desk'],
-      ['In house', '89 rooms', '164 guests', '/front-desk'],
-      ['Night audit', '24 Nov', 'Closed 01:01 by Ibrahim Musa', '/night-audit'],
-      ['Approvals waiting', '2', 'Waiting on you', '/approvals'],
-      ['Exceptions yesterday', '5', 'Business date 24 Nov', '/leakage'],
-    ])
-    expect(tiles[5]?.search).toEqual({ date: '2026-11-24' })
-    // Before the first audit, and for people who don't read the audit or leakage.
-    const first = hotelTiles({
-      ...hotel,
-      nightAudit: { lastClose: null, running: false },
-      exceptions: { date: null, count: 0 },
-    })
-    expect(first[3]?.value).toBe('Not run yet')
-    expect(first[5]).toMatchObject({ context: 'No day closed yet', search: undefined })
-    expect(hotelTiles({ ...hotel, nightAudit: null, exceptions: null })).toHaveLength(4)
-  })
-
-  it('adds open discrepancies and urgent work orders for those who read them (brick 13)', () => {
-    const tiles = hotelTiles({
-      ...day,
-      nightAudit: null,
-      approvals: 0,
-      exceptions: null,
-      discrepanciesOpen: 1,
-      urgentWorkOrders: 0,
-      overbooked: null,
-      blacklistedBookings: null,
-    })
-    expect(tiles.slice(-2).map((t) => [t.label, t.value, t.context, t.tone, t.to])).toEqual([
+  it('words open discrepancies and urgent work orders (brick 13)', () => {
+    expect(
+      [discrepancyTile(1), urgentTile(0, null)].map((t) => [
+        t.label,
+        t.value,
+        t.context,
+        t.tone,
+        t.to,
+      ]),
+    ).toEqual([
       ['Discrepancies open', '1', 'Holds night audit until resolved', 'amber', '/leakage'],
       ['Urgent work orders', '0', 'None open', 'emerald', '/maintenance'],
     ])

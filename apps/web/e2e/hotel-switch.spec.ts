@@ -35,7 +35,7 @@ test('members follow the switch: everyone, then the people who work at Kora Abuj
   await signInAs(page, 'adaeze')
   await page.goto('/settings/members')
   await expect(eyebrow(page, 'All hotels')).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'People 16' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'People 17' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Invited 1' })).toBeVisible()
   await expect(page).toHaveTitle('Members and roles · All hotels · Vento Hotels')
 
@@ -46,12 +46,12 @@ test('members follow the switch: everyone, then the people who work at Kora Abuj
   await expect(page).toHaveTitle('Members and roles · Kora Abuja · Vento Hotels')
   await expect(eyebrow(page, 'Kora Abuja')).toBeVisible()
   await expect(
-    page.getByText('People who work at Kora Abuja, including 3 with access to the whole group.'),
+    page.getByText('People who work at Kora Abuja, including 4 with access to the whole group.'),
   ).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'People 3' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'People 4' })).toBeVisible()
   await expect(
     page.getByText('Whole group', { exact: true }).filter({ visible: true }),
-  ).toHaveCount(3)
+  ).toHaveCount(4)
   await expect(page.getByText(`ngozi@${domain}`)).toBeVisible()
   await expect(page.getByText('Nobody works only at Kora Abuja yet.')).toBeVisible()
   await expect(page.getByText('Invite its managers and staff. 1 invite pending.')).toBeVisible()
@@ -75,7 +75,7 @@ test('members follow the switch: everyone, then the people who work at Kora Abuj
   await expect(page.getByText(`ngozi@${domain}`)).toHaveCount(0)
   await expect(page.getByText('Tunde Bello')).toBeVisible()
   await page.getByRole('button', { name: 'All', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'People 15' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'People 16' })).toBeVisible()
 })
 
 test('devices follow the switch, and each row names its hotel under All hotels', async ({
@@ -174,7 +174,7 @@ test('a link that names a hotel opens on it, then leaves the address bar', async
   await expect(hotelSwitch(page).locator('option:checked')).toHaveText('Kora Abuja')
 
   await page.goto('/settings/members?hotel=all')
-  await expect(page.getByRole('heading', { name: 'People 16' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'People 17' })).toBeVisible()
   await expect(page).toHaveURL(/\/settings\/members$/)
 
   // An unknown hotel: one neutral message, and the page stays on what was chosen.
@@ -185,11 +185,11 @@ test('a link that names a hotel opens on it, then leaves the address bar', async
   await expect(page).toHaveURL(/\/settings\/devices$/)
   await expect(page.getByRole('heading', { name: 'Shared devices 8' })).toBeVisible()
 
-  // Home, All hotels: each hotel without devices is its own link, opening on that hotel.
+  // Home, All hotels: hotels without devices under Needs you now, opening on the first of them.
   await page.goto('/')
   await page
-    .getByRole('region', { name: 'Needs attention' })
-    .getByRole('link', { name: 'Kora Abuja' })
+    .getByRole('region', { name: 'Needs you now' })
+    .getByRole('link', { name: /no shared devices/i })
     .click()
   await expect(page.getByText('No shared devices at Kora Abuja yet')).toBeVisible()
   await expect(page).toHaveURL(/\/settings\/devices$/)
@@ -199,7 +199,7 @@ test('a link that names a hotel opens on it, then leaves the address bar', async
   await choose(page, 'Kora Ikeja GRA')
   await page.locator('dt:text-is("People") + dd').getByRole('link').click()
   await expect(page).toHaveURL(/\/settings\/members$/)
-  await expect(page.getByRole('heading', { name: 'People 5' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'People 6' })).toBeVisible()
 })
 
 test('Sade, on two of four hotels, switches between them and has no All hotels', async ({

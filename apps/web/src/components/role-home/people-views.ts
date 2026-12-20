@@ -67,7 +67,11 @@ export function peopleView(work: HomeWork): RoleView {
       key: `payroll-${run.entityName}`,
       icon: 'payroll',
       label: `Payroll · ${monthName(run.month)}`,
-      value: done ? 'Paid' : plural(run.daysLeft, 'day'),
+      value: done
+        ? 'Paid'
+        : run.daysLeft === 0
+          ? 'Due today'
+          : `${plural(run.daysLeft, 'day')} to go`,
       context: `${run.status ? PAYROLL_STATUS[run.status] : 'Not started'}${
         (people.payroll?.length ?? 0) > 1 ? ` · ${run.entityName}` : ''
       }`,
@@ -222,25 +226,6 @@ export function bookingsView(work: HomeWork): RoleView {
 export function setupView(work: HomeWork): RoleView {
   const setup = work.setup
   if (!setup) return view({})
-  const needs: Need[] = []
-  if (setup.invitesPending > 0) {
-    needs.push({
-      key: 'invites',
-      tone: 'blue',
-      title: `${plural(setup.invitesPending, 'invite')} not accepted`,
-      detail: 'Resend the link, or remove the invite.',
-      to: '/settings/members',
-    })
-  }
-  if (setup.devicesQuiet > 0) {
-    needs.push({
-      key: 'devices',
-      tone: 'amber',
-      title: `${plural(setup.devicesQuiet, 'device')} not seen for a day`,
-      detail: 'Check it is on and connected, or remove it.',
-      to: '/settings/devices',
-    })
-  }
   return view({
     tiles: [
       {
@@ -280,6 +265,5 @@ export function setupView(work: HomeWork): RoleView {
         to: '/settings',
       },
     ],
-    needs,
   })
 }
