@@ -226,15 +226,16 @@ export function idNumberProblem(type: IdType | undefined, value: string): string
 
 const BULLET = '•'
 
-// Masked for display: passports and visas keep their first two and last two characters
-// ("A0•••••12"); national numbers their last four ("••••••6612").
+// Masked for display: passports and ECOWAS IDs keep their first two and last two characters
+// ("A0•••••12"); national numbers and visas their last four ("••••••6612"). One width per kind,
+// whatever the number's length, so the mask never hints at how long the number is.
 export function maskIdNumber(type: IdType | 'visa', value: string): string {
   const number = normalizeIdNumber(value)
   if (type === 'passport' || type === 'ecowas_id') {
-    if (number.length <= 4) return BULLET.repeat(number.length)
-    return `${number.slice(0, 2)}${BULLET.repeat(Math.max(3, number.length - 4))}${number.slice(-2)}`
+    if (number.length <= 4) return BULLET.repeat(9)
+    return `${number.slice(0, 2)}${BULLET.repeat(5)}${number.slice(-2)}`
   }
-  if (number.length <= 4) return BULLET.repeat(number.length)
+  if (number.length <= 4) return BULLET.repeat(10)
   return `${BULLET.repeat(6)}${number.slice(-4)}`
 }
 

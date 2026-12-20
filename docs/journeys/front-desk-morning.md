@@ -111,7 +111,7 @@
 
 10. **11:35 Check in Mr Mensah.**
     - *Does:* 502 turned emerald (clean) at 11:10. She clicks "Check in" on his row, checks his Ghanaian passport and photographs it with the desk camera.
-    - *Sees:* the check-in sheet (#6): Verify ID (the photo's preview), Registration with the **foreign national section** (passport `G••••••12` once saved, Not required · ECOWAS citizen preset, occupation, arriving from Accra, next destination Accra), then Room 502 Clean · Chiamaka Eze · 11:10 and **Check in to 502**; the card prints. The aside's emerald "Stay covered · Covered by Acme Energy Ltd · room nights" (brick 13b): nothing more to ask.
+    - *Sees:* the check-in sheet (#6): Verify ID (the photo's preview), Registration with the **foreign national section** (passport `G1•••••12` once saved, Not required · ECOWAS citizen preset, occupation, arriving from Accra, next destination Accra), then Room 502 Clean · Chiamaka Eze · 11:10 and **Check in to 502**; the card prints. The aside's emerald "Stay covered · Covered by Acme Energy Ltd · room nights" (brick 13b): nothing more to ask.
     - *Behind the scenes:* passport number encrypted at rest (decision 0031); the passport photo in the private bucket behind 60-second links for GMs and owners. One guest profile for the group. Audit events `guest.id_document_captured`, `guest.registration_captured`, `stay.checked_in`, `registration_card.printed`.
 
 11. **Folios and key.**

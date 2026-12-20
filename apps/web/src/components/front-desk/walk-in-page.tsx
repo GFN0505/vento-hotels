@@ -167,14 +167,14 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
     return () => clearInterval(timer)
   }, [])
   const touched = Boolean(typeId || phone || form.lastName || photo.kind !== 'none')
-  // Changing hotel or leaving asks first (UX standard: the leave guard).
-  useLeaveGuard(
-    touched
-      ? (proceed) => {
-          if (window.confirm('Discard this walk-in?')) proceed()
-        }
-      : undefined,
-  )
+  // Changing hotel or leaving asks first (UX standard: the leave guard), in the page's own bar.
+  const [leaving, setLeaving] = useState<{ go: () => void }>()
+  const keepGoing = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (leaving) keepGoing.current?.focus()
+  }, [leaving])
+  const discard = (go: () => void) => (touched ? setLeaving({ go }) : go())
+  useLeaveGuard(touched ? (proceed) => setLeaving({ go: proceed }) : undefined)
 
   const party = { adults, children }
   const availability = useQuery({
@@ -500,8 +500,8 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
         void checkIn()
       }
       if (event.key === 'Escape' && !(event.target instanceof HTMLInputElement)) {
-        if (!touched || window.confirm('Discard this walk-in?'))
-          void navigate({ to: '/front-desk' })
+        if (leaving) setLeaving(undefined)
+        else discard(() => void navigate({ to: '/front-desk' }))
       }
     }
     window.addEventListener('keydown', onKey)
@@ -585,10 +585,7 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
             <Button
               variant="ghost"
               className="max-lg:h-11"
-              onClick={() => {
-                if (!touched || window.confirm('Discard this walk-in?'))
-                  void navigate({ to: '/front-desk' })
-              }}
+              onClick={() => discard(() => void navigate({ to: '/front-desk' }))}
             >
               Discard <kbd className="ml-1 text-xs text-text-3 max-lg:hidden">esc</kbd>
             </Button>
@@ -949,6 +946,23 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
       </Card>
 
       <Card className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-4 p-4 max-sm:bottom-[env(safe-area-inset-bottom)]">
+        {leaving ? (
+          <div className="flex w-full flex-wrap items-center gap-2" role="alert">
+            <p className="grow font-medium">Discard this walk-in? What you typed is lost.</p>
+            <Button ref={keepGoing} onClick={() => setLeaving(undefined)}>
+              Keep going
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                setLeaving(undefined)
+                leaving.go()
+              }}
+            >
+              Discard walk-in
+            </Button>
+          </div>
+        ) : null}
         <dl className="num flex flex-wrap gap-x-6 gap-y-2">
           {quote.data ? (
             <>

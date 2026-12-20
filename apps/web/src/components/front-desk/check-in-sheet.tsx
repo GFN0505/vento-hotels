@@ -297,13 +297,22 @@ export function CheckInSheet({
       }
       let idDocument: Parameters<typeof api.checkIn.checkIn>[0]['idDocument'] = { kind: 'none' }
       if (photo.kind === 'file') {
-        await api.registrations.uploadIdDocument({
-          documentId: documentId.current,
-          propertyId: target.propertyId,
-          contentType: photo.file.contentType,
-          source: 'camera',
-          data: photo.file.base64,
-        })
+        try {
+          await api.registrations.uploadIdDocument({
+            documentId: documentId.current,
+            propertyId: target.propertyId,
+            contentType: photo.file.contentType,
+            source: 'camera',
+            data: photo.file.base64,
+          })
+        } catch (error) {
+          // The check-in wasn't sent yet: say exactly that, not "may have saved".
+          if (!isConnectionProblem(error as { status?: number })) throw error
+          setFailure(
+            "The ID photo didn't upload, so nothing was saved. Try again when you're back online.",
+          )
+          return
+        }
         idDocument = { kind: 'uploaded', documentId: documentId.current }
       } else if (photo.kind === 'reuse') {
         idDocument = { kind: 'reuse', documentId: photo.documentId }

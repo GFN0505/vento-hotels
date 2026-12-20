@@ -626,6 +626,8 @@ export const penalties = pgTable(
     businessDate: calendarDate().notNull(),
     status: penaltyStatusEnum().notNull().default('to_charge'),
     waivedAt: timestamptz(),
+    // Who asked for the waiver. When an inbox approval applies it, these name the requester; the
+    // approver is in approver_* and is the audit event's actor.
     waivedByMemberId: uuid(),
     waivedByName: text(),
     waiverReason: text(),

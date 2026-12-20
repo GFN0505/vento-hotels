@@ -31,6 +31,8 @@ export function printList(list: FrontDeskList, tab: FrontDeskTab, byName: string
         `<tr><td>${esc(row.room?.number ?? '–')}</td><td>${esc(row.guestName)}${row.foreign ? ' <small>(Foreign)</small>' : ''}</td><td>${esc(row.number)}</td><td>${esc(stayWords(row))}</td><td>${esc(row.status === 'checked_in' ? 'In house' : 'To come')}</td></tr>`,
     )
     .join('')
+  // Hex colours on purpose: the print frame is a document of its own without the app's stylesheet,
+  // so tokens don't exist there, and paper is always black on white (printing skill), never dark.
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${TITLES[tab]} · ${esc(list.hotel.name)}</title>
 <style>@page{size:A4;margin:14mm}body{font:11pt/1.35 Inter,system-ui,sans-serif;color:#111}h1{font-size:15pt;margin:0}p{margin:2px 0 10px;color:#444}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:5px 6px;border-bottom:1px solid #bbb;vertical-align:top}th{font-size:9pt;text-transform:uppercase;letter-spacing:.04em;color:#333}footer{margin-top:10px;font-size:9pt;color:#555}</style></head>
 <body><h1>${TITLES[tab]} · ${esc(list.hotel.name)}</h1><p>Business date ${esc(formatRateDate(list.hotel.businessDate))} · ${list.total} ${list.total === 1 ? 'guest' : 'guests'}</p>
