@@ -371,10 +371,18 @@ describe.skipIf(!url)('cashier shifts', () => {
       })
     })
 
-    it('closes a balanced shift without a reason', async () => {
+    it('closes a balanced shift without a reason, and refuses a screen behind the shift', async () => {
+      const stale = await submit(t, k.gm, {
+        ...countOf(tundeShift, thousands(50)),
+        version: tundeShift.version + 1,
+      })
+      expect(stale.data.data?.code).toBe('SHIFT_CHANGED')
       const done = await submit(t, k.gm, countOf(tundeShift, thousands(50)))
       if (done.data.status !== 'counted') throw new Error(done.data.message)
       expect(done.data.totalDifference).toBe('0.00')
+      // The count moved the version on: a close sent from the screen before it is refused.
+      const behind = await close(t, k.gm, tundeShift, { floatKept: '50000' })
+      expect(behind.data.data?.code).toBe('SHIFT_CHANGED')
       const closed = await close(t, k.gm, done.data, { floatKept: '50000' })
       expect(closed.data.status).toBe('closed')
       const [event] = await events(tundeShift.id, 'cashier_shift.closed')

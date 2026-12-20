@@ -31,6 +31,7 @@ import {
   idempotencyConflict,
   overLimit,
   reasonRequired,
+  shiftChanged,
   shiftClosed,
   shiftNotCounted,
 } from '../errors.ts'
@@ -80,6 +81,8 @@ async function closeInTx(tx: Tx, access: Access, input: Input, now: Date): Promi
   if (row.status === 'closed' && row.closedAt)
     throw shiftClosed(row.number, row.closedAt, hotel.timeZone)
   if (row.status !== 'counted' || !row.cashCounted || !row.totalDifference) throw shiftNotCounted()
+  // Checked under the lock, after the clearer closed/not-counted answers above.
+  if (row.version !== input.version) throw shiftChanged()
   const total = row.totalDifference
   const reason = input.reason?.trim() || null
   const differs = !dec(total).isZero()

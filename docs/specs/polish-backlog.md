@@ -19,7 +19,6 @@ For the **security** agent's audit before the first pilot hotel (owner, 1 Dec 20
 - Paystack: sealed secrets aren't bound to their row; pass the connection id as AES-GCM additional data. Reason: needs a re-seal migration of stored secrets.
 - Paystack: money arriving on a `failed` request can't be recorded (trigger forbids failed → paid). Reason: trigger and state-machine change.
 - Paystack test gaps: previous-key webhook after the 7-day rollover through the job, refund of a Paystack payment on a checked-out stay, seal/open with `PROVIDER_SECRETS_PREVIOUS_KEYS`, a request from a PIN session. Reason: security-relevant tests.
-- Cashier shifts: `version` in the submit and close inputs is accepted but not checked (status transitions guard today); check it or drop it. Reason: changes the API contract for the desk.
 - Cashier shifts: `vento_cashier_shift_forward` leaves the hand-over fields, `terminal_ids`, business dates and idempotency keys unlocked, and count lines can be inserted after a shift leaves `open`. Reason: trigger migration.
 - Missing foreign keys: `cashier_shifts.member_id`, its approval ids and `handover_from_shift_id`; `penalties.approval_id` → `approvals`; `payment_references` → `payments` (and it has no `property_id`). Reason: migrations on live-shaped data, each needs a data check first.
 - No database check ties a posting's gross sign to its kind (migration 0025). Reason: constraint migration on the ledger.
@@ -53,14 +52,13 @@ Lean core first (owner's rule: no overbuilding before go-live). Each works today
 - Correct a registration while in house, and the sync queue's Apply details after it. Reason: new feature with its own guard and screen.
 - A check-in into another room type opens Room move then checks in, rather than one transaction. Reason: both steps are safe on their own.
 - Live webcam preview for the ID photo. Reason: the device camera picker works.
-- Phone bottom navigation bar (Walk-in sits in the header). Reason: app-wide shell change.
+- Phone bottom navigation bar. Reason: the shell's phone menu covers navigation today (Walk-in sits in the header); a bar is a change to the whole shell, not part of any Home.
 - Print list as a PDF. Reason: the browser print layout works.
 - Demo seed puts the due-out guest in the first Deluxe King the packing gives (e.g. 403), not 405. Reason: demo-only.
 - The saved `frontDesk.list` keeps every variant fetched; keep only today's and tomorrow's and say how old it is after a business date moved offline. Reason: offline cache rework.
 - A cash reason chip fills the 5-character minimum with one tap. Reason: chips are meant to be quick; revisit if owners see thin reasons.
 - Deposits held shows rows where the design shows a table. Reason: same information.
 - Automatic matches record the triggering cashier as the actor and re-run the whole account. Reason: system actor and narrower match are a design change.
-- ui-designer render pass of the matching screens in dark mode and at 375px (accessibility scans pass). Reason: do it with matching's next change.
 - Paystack countdown uses the device clock with no skew correction. Reason: minutes-level drift only.
 - `paystack.requests.check` has no per-run time budget (200 requests a run). Reason: fine at pilot volume.
 - Corporate exposure is read per account, invoices and receipts page in memory, and `cityLedger.lines` is capped at 200 outside the shared paginated shape. Reason: performance at scale; pilot groups have a handful of accounts.
