@@ -438,26 +438,30 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
     })
 
     it('queues pre-arrival from 10:00 two days before, and inside the window only while arrival is 12+ hours away', async () => {
-      const arrival = '2026-12-20'
+      // A month ahead, so it holds whatever today is. Lagos is UTC+1 all year.
+      const arrival = addDays(today, 30)
+      const at = (date: string, utcTime: string) => new Date(`${date}T${utcTime}Z`)
+      const twoBefore = addDays(arrival, -2)
+      const dayBefore = addDays(arrival, -1)
       const one = await bookGuest(arrival, { phone: freshPhone() })
-      await scheduleDue(t.db, new Date('2026-12-18T08:30:00Z'))
+      await scheduleDue(t.db, at(twoBefore, '08:30:00'))
       expect((await rowsOf(one.id)).filter((r) => r.kind === 'pre_arrival')).toHaveLength(0)
       // 10:30 in Lagos.
-      await scheduleDue(t.db, new Date('2026-12-18T09:30:00Z'))
+      await scheduleDue(t.db, at(twoBefore, '09:30:00'))
       expect((await rowsOf(one.id)).filter((r) => r.kind === 'pre_arrival')).toHaveLength(1)
       const late = await bookGuest(arrival, { phone: freshPhone() })
       // 03:00 on arrival day: check-in at 14:00 is 11 hours away.
-      await scheduleDue(t.db, new Date('2026-12-20T02:00:00Z'))
+      await scheduleDue(t.db, at(arrival, '02:00:00'))
       expect((await rowsOf(late.id)).filter((r) => r.kind === 'pre_arrival')).toHaveLength(0)
       // The evening before: 23 hours away.
-      await scheduleDue(t.db, new Date('2026-12-19T14:00:00Z'))
+      await scheduleDue(t.db, at(dayBefore, '14:00:00'))
       expect((await rowsOf(late.id)).filter((r) => r.kind === 'pre_arrival')).toHaveLength(1)
       // Checked in before it went: skipped.
       await t.db
         .update(reservations)
         .set({ status: 'checked_in' })
         .where(eq(reservations.id, late.id))
-      await sendDue(deps, new Date('2026-12-19T14:01:00Z'))
+      await sendDue(deps, at(dayBefore, '14:01:00'))
       const [pre] = (await rowsOf(late.id)).filter((r) => r.kind === 'pre_arrival')
       expect(pre).toMatchObject({ status: 'skipped', reason: 'Checked in already' })
     })
