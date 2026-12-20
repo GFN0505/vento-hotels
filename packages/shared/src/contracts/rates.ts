@@ -175,6 +175,10 @@ export const ratePlanHistorySchema = z.object({
       actorName: z.string().nullable(),
       createdAt: z.iso.datetime(),
       reason: z.string().nullable(),
+      // What changed, for the editor's own lines ("Weekday ₦150,000 → ₦160,000"); rate plan events
+      // carry prices and terms only, never guest data.
+      before: z.unknown().optional(),
+      after: z.unknown().optional(),
     }),
   ),
 })

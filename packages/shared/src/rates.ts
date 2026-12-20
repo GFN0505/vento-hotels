@@ -111,7 +111,7 @@ const wholePercent = z
     abort: true,
   })
   .refine((v) => dec(v).greaterThan(0) && dec(v).lessThanOrEqualTo(100), {
-    message: 'Use a percentage from 1% to 100%',
+    message: 'Use a percentage above 0%, up to 100%',
   })
   .transform((v) => dec(v).toFixed(2))
 
@@ -397,6 +397,19 @@ export function firstNonPositiveNight(
   to: CalendarDate,
 ): CalendarDate | null {
   return firstNightWhere(source, adjustment, from, to, (price) => price.greaterThan(0))
+}
+
+// The first night on which a derived price would be over the ₦100,000,000 a typed price may be
+// (a +100% plan on a ₦100M parent), or null.
+export function firstNightOverCap(
+  source: Pick<PriceSource, 'standard' | 'dates'>,
+  adjustment: RateAdjustment,
+  from: CalendarDate,
+  to: CalendarDate,
+): CalendarDate | null {
+  return firstNightWhere(source, adjustment, from, to, (price) =>
+    price.lessThanOrEqualTo(MAX_RATE_PRICE),
+  )
 }
 
 // The first night on which a meal plan's price would be below its meal allocation (the food part

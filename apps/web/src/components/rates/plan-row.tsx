@@ -84,7 +84,7 @@ export function PlanRow({ plan, order, actions, rowProps }: Props) {
         </span>
       </td>
       <td className={cn(cell, 'text-text-2')}>{MEAL_PLAN_LABELS[plan.mealPlan]}</td>
-      <td className={cn(cell, 'max-w-64 text-text-2 max-lg:hidden')}>
+      <td className={cn(cell, 'max-w-48 text-text-2 max-lg:hidden xl:max-w-64')}>
         {cancellationLabel(plan.cancellation)}
       </td>
       <td className="px-3 py-2 text-right align-top max-md:relative max-md:w-12 max-md:px-2 max-md:align-middle">

@@ -155,6 +155,7 @@ export function CalendarGrid(props: Props) {
                             row={row}
                             cell={cell}
                             past={meta?.past ?? false}
+                            today={cell.date === calendar.businessDate}
                             canEdit={canEdit}
                             tabStop={stop.row === r && stop.col === c}
                             selected={

@@ -818,8 +818,8 @@ function DepositCard({ data }: { data: ReservationDetail }) {
         </Line>
         {due ? (
           <Line label="Deposit due">
-            {naira(due)} by {dateLabel(instantDate(data.depositDue?.dueAt ?? '', tz), false)} ·{' '}
-            {naira(received)} received
+            {naira(due)} by {instantLabel(data.depositDue?.dueAt ?? '', tz)} · {naira(received)}{' '}
+            received
           </Line>
         ) : null}
         {dec(received).greaterThan(0) ? (

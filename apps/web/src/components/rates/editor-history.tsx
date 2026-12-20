@@ -1,11 +1,10 @@
 // The editor's Change history card (design #33): the last 3 changes to the plan, who made them and
 // when, with the reason where one was given. The audit log viewer (#28) isn't built yet, so there's
-// no link to it. Before and after come from the audit log, for people who may read it.
+// no link to it. Each change says what it changed, before and after.
 import { useQuery } from '@tanstack/react-query'
 import { History } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { orpc } from '@/lib/api'
-import { useMe } from '@/lib/me'
 import { describeChange } from './history-model'
 
 const when = (at: string) =>
@@ -24,19 +23,8 @@ type Item = {
 }
 
 export function EditorHistory({ planId }: { planId: string }) {
-  // With the audit log, each change says what it changed; otherwise just what kind of change.
-  const detailed = useMe().can('audit.view')
-  const audit = useQuery({
-    ...orpc.audit.list.queryOptions({
-      input: { entityType: 'rate_plan', entityId: planId, pageSize: 3 },
-    }),
-    enabled: detailed,
-  })
-  const plain = useQuery({
-    ...orpc.ratePlans.history.queryOptions({ input: { id: planId } }),
-    enabled: !detailed,
-  })
-  const history = detailed ? audit : plain
+  // Before and after come with the plan's history, so revenue managers see what changed too.
+  const history = useQuery(orpc.ratePlans.history.queryOptions({ input: { id: planId } }))
   const items: Item[] = history.data?.items ?? []
   return (
     <Card className="flex flex-col gap-3 p-5">

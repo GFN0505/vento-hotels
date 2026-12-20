@@ -54,6 +54,14 @@ export function formatFxRate(rate: string): string {
   return fraction ? `${grouped}.${fraction}` : grouped
 }
 
+// A rate in a sentence: naira, at least 2 decimals and every decimal it was typed with (up to 4),
+// so a rate of 1,620.4525 is never shown as an amount of ₦1,620.45. "₦1,620.00", "₦1,620.4525".
+export function nairaRate(rate: string): string {
+  const value = dec(rate)
+  const [whole = '0', fraction = ''] = value.toFixed(Math.max(2, value.decimalPlaces())).split('.')
+  return `₦${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${fraction}`
+}
+
 // The foreign equivalent of a naira amount, for display only ("≈ $113.43 at ₦1,620/$, CBN,
 // 25 Nov 2026"). Rounded half-up to the cent. Never stored on rates or charges.
 export function fxEquivalent(
@@ -91,10 +99,7 @@ export function fxCheckMessage(
   previous: { rate: string; date: string },
 ): string {
   const { ratio } = fxRateJump(previous.rate, next)
-  const shown = (value: string) => {
-    const [whole = '0', fraction = '00'] = toAmount(value).split('.')
-    return `₦${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${fraction}`
-  }
+  const shown = nairaRate
   const day = dateLabel(previous.date).replace(/ \d{4}$/, '')
   const whole = (value: Decimal) => value.toDecimalPlaces(0).toString()
   const how = ratio.greaterThanOrEqualTo(2)

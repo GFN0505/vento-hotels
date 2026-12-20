@@ -521,6 +521,8 @@ async function skipMessage(
           eq(auditEvents.organizationId, access.organizationId),
           eq(auditEvents.entityType, 'rate_plan'),
           eq(auditEvents.entityId, planId),
+          // The dates' last editor, not whoever last renamed the plan or changed its terms.
+          eq(auditEvents.action, 'rates.dates_changed'),
           gt(auditEvents.createdAt, since),
         ),
       )

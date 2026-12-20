@@ -63,7 +63,10 @@ export async function planViews(
   property: RatesProperty,
   rows: readonly PlanRow[],
 ): Promise<RatePlanView[]> {
-  if (rows.length === 0) return []
+  const [first] = rows
+  if (!first) return []
+  // Every row is one hotel's, so one group's; each query below names it as well as the plan ids.
+  const org = first.organizationId
   const ids = rows.map((row) => row.id)
   const parentIds = rows.flatMap((row) => (row.parentId ? [row.parentId] : []))
   const [types, parents, children, dated, used, linked, agents] = await Promise.all([
@@ -76,13 +79,19 @@ export async function planViews(
       })
       .from(ratePlanRoomTypes)
       .innerJoin(roomTypes, eq(roomTypes.id, ratePlanRoomTypes.roomTypeId))
-      .where(and(inArray(ratePlanRoomTypes.ratePlanId, ids), isNull(roomTypes.archivedAt)))
+      .where(
+        and(
+          eq(ratePlanRoomTypes.organizationId, org),
+          inArray(ratePlanRoomTypes.ratePlanId, ids),
+          isNull(roomTypes.archivedAt),
+        ),
+      )
       .orderBy(asc(roomTypes.sortOrder), asc(roomTypes.name)),
     parentIds.length
       ? db
           .select({ id: ratePlans.id, name: ratePlans.name, code: ratePlans.code })
           .from(ratePlans)
-          .where(inArray(ratePlans.id, parentIds))
+          .where(and(eq(ratePlans.organizationId, org), inArray(ratePlans.id, parentIds)))
       : Promise.resolve([]),
     db
       .select({
@@ -92,12 +101,18 @@ export async function planViews(
         archivedAt: ratePlans.archivedAt,
       })
       .from(ratePlans)
-      .where(inArray(ratePlans.parentId, ids))
+      .where(and(eq(ratePlans.organizationId, org), inArray(ratePlans.parentId, ids)))
       .orderBy(asc(ratePlans.sortOrder), asc(ratePlans.name)),
     db
       .select({ ratePlanId: rateDates.ratePlanId, value: count() })
       .from(rateDates)
-      .where(and(inArray(rateDates.ratePlanId, ids), gte(rateDates.date, property.businessDate)))
+      .where(
+        and(
+          eq(rateDates.organizationId, org),
+          inArray(rateDates.ratePlanId, ids),
+          gte(rateDates.date, property.businessDate),
+        ),
+      )
       .groupBy(rateDates.ratePlanId),
     plansWithHistory(
       db,
@@ -109,7 +124,11 @@ export async function planViews(
       .from(corporateAccountPlans)
       .innerJoin(corporateAccounts, eq(corporateAccounts.id, corporateAccountPlans.accountId))
       .where(
-        and(inArray(corporateAccountPlans.ratePlanId, ids), isNull(corporateAccounts.archivedAt)),
+        and(
+          eq(corporateAccountPlans.organizationId, org),
+          inArray(corporateAccountPlans.ratePlanId, ids),
+          isNull(corporateAccounts.archivedAt),
+        ),
       )
       .orderBy(asc(corporateAccounts.name)),
     // Stage 4 brick 10: the active travel agents they're linked to.
@@ -121,7 +140,13 @@ export async function planViews(
       })
       .from(travelAgentPlans)
       .innerJoin(travelAgents, eq(travelAgents.id, travelAgentPlans.agentId))
-      .where(and(inArray(travelAgentPlans.ratePlanId, ids), isNull(travelAgents.archivedAt)))
+      .where(
+        and(
+          eq(travelAgentPlans.organizationId, org),
+          inArray(travelAgentPlans.ratePlanId, ids),
+          isNull(travelAgents.archivedAt),
+        ),
+      )
       .orderBy(asc(travelAgents.name)),
   ])
   const parentBy = new Map(parents.map((p) => [p.id, p]))
@@ -306,6 +331,8 @@ export async function ratePlanHistory(db: Database, access: Access, id: string) 
       actorName: auditEvents.actorName,
       createdAt: auditEvents.createdAt,
       reason: auditEvents.reason,
+      before: auditEvents.before,
+      after: auditEvents.after,
     })
     .from(auditEvents)
     .where(

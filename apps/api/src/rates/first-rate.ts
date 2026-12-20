@@ -12,7 +12,7 @@ import { recordAuditMany } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { ratePlans } from '../db/schema/rates.ts'
 import type { Access } from '../tenancy/access.ts'
-import { holdRatesProperty, lockHotelRates, requireRatesEdit } from './context.ts'
+import { holdRatesProperty, lockHotelRatesInScope, requireRatesEdit } from './context.ts'
 import { noRoomTypes, plansArchived, plansExist } from './errors.ts'
 import { loadRoomTypes, tonightAfter, tonightBefore } from './guards.ts'
 import type { PlanTerms } from './plan-model.ts'
@@ -60,7 +60,7 @@ export async function createFirstRatePlans(
   return db.transaction(async (tx) => {
     // Two people pressing "Create Best available" at once: the second waits, then sees the first's
     // plans.
-    await lockHotelRates(tx, input.propertyId)
+    await lockHotelRatesInScope(tx, access, input.propertyId)
     const property = await holdRatesProperty(tx, access, input.propertyId)
     const scope = { organizationId: access.organizationId, propertyId: property.id }
     if ((await loadRoomTypes(tx, scope)).length === 0) throw noRoomTypes()
