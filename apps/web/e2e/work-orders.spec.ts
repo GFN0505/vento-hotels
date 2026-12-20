@@ -131,6 +131,10 @@ test.describe('phone', () => {
     const domain = seedDemoGroup(`work-orders-phone-${testInfo.project.name}`, PASSWORD)
     await signedIn(page, 'blessing', domain)
     await openMyRoom(page, '404')
+    // The Report a fault sheet loads on demand: wait until the app is kept on the phone before
+    // the connection drops, or the sheet's code can't be fetched.
+    await page.evaluate(() => navigator.serviceWorker.ready)
+    await page.waitForFunction(() => navigator.serviceWorker.controller !== null)
     await context.setOffline(true)
     await expect(page.getByText("You're offline.")).toBeVisible()
     await reportFault(page, 'Plumbing', 'No hot water', true)
