@@ -290,6 +290,8 @@ export const payrollLineSchema = z.object({
   serviceChargeShare: z.string(),
   // Shares service charge, but none of their hotels in the company has a pool.
   serviceChargeNoPool: z.boolean(),
+  // Brick 16: unpaid leave days taken off gross, and their pay; null when none.
+  unpaidLeave: z.object({ days: z.number().int(), amount: z.string() }).nullable(),
   gross: z.string(),
   additions: z.string(),
   paye: z.string(),

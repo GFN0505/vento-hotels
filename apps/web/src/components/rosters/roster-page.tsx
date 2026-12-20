@@ -9,6 +9,7 @@ import {
   calendarDateIn,
   dayLabel,
   formatRateDate,
+  LEAVE_TYPE_LABELS,
   LEDGER_DEPARTMENTS,
   type LedgerDepartment,
   ROSTER_READERS,
@@ -353,6 +354,10 @@ function WeekGrid({
     for (const cell of view.cells) map.set(`${cell.employeeId}|${cell.date}`, cell.shift)
     return map
   }, [view.cells])
+  const leave = useMemo(
+    () => new Map(view.leave.map((l) => [`${l.employeeId}|${l.date}`, l.type])),
+    [view.leave],
+  )
   const cover = rosterCoverOf(cells, view.dates)
   return (
     <div className="rs-grid-wrap">
@@ -393,6 +398,17 @@ function WeekGrid({
                 const key = `${person.id}|${date}`
                 const shift = at.get(key)
                 const changed = shift !== saved.get(key)
+                const away = leave.get(key)
+                if (away) {
+                  return (
+                    <td key={date}>
+                      <span className="rs-cell is-leave" title={LEAVE_TYPE_LABELS[away]}>
+                        On leave
+                        <span className="rs-visually-hidden"> ({LEAVE_TYPE_LABELS[away]})</span>
+                      </span>
+                    </td>
+                  )
+                }
                 return (
                   <td key={date}>
                     <select

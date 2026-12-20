@@ -5,7 +5,7 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { FeatureGate } from '@/components/feature-gate'
 import { AttendancePage, type AttendanceSearch } from '@/components/rosters/attendance-page'
 
-const SHOW = ['late', 'absent', 'on_duty', 'not_rostered'] as const
+const SHOW = ['late', 'absent', 'on_duty', 'not_rostered', 'on_leave'] as const
 
 // Hand-written rather than zod: route options load with the first page (bundle-budget.json).
 function readSearch(search: Record<string, unknown>): AttendanceSearch {

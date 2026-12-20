@@ -5,6 +5,7 @@
 // (`roster.changed_after_publish`). Copy last week fills an empty week from the one before.
 import {
   addDays,
+  dayLabel,
   type LedgerDepartment,
   type PublishRosterInput,
   publishRosterSchema,
@@ -22,6 +23,7 @@ import { recordAudit } from '../audit/record.ts'
 import { isUniqueViolation } from '../db/errors.ts'
 import { members, users } from '../db/schema/auth.ts'
 import { rosterShifts, rosters } from '../db/schema/rosters.ts'
+import { approvedLeave } from '../leave/days.ts'
 import { type BookingHotel, holdBookingHotel } from '../reservations/context.ts'
 import { type Access, can } from '../tenancy/access.ts'
 import {
@@ -37,6 +39,7 @@ import {
 } from './context.ts'
 import {
   nothingToCopy,
+  onLeave,
   rosterChanged,
   rosterEmployee,
   rosterNotEmpty,
@@ -46,6 +49,10 @@ import {
 type RosterRow = typeof rosters.$inferSelect
 
 const canEdit = (access: Access) => can(access, 'roster.manage') && !access.deviceId
+
+// Approved leave in the week (brick 16), by `${employeeId}|${date}`.
+const leaveOn = (db: Reader, organizationId: string, weekStart: string, ids: string[]) =>
+  approvedLeave(db, organizationId, weekStart, addDays(weekStart, 6), { employeeIds: ids })
 
 async function rosterRow(
   db: Pick<Reader, 'select'>,
@@ -102,6 +109,12 @@ async function view(
     cells.map((c) => c.employeeId),
   )
   const lastCells = last ? await cellsOf(db, scope.organizationId, last.id) : []
+  const leave = await leaveOn(
+    db,
+    scope.organizationId,
+    weekStart,
+    staff.map((s) => s.id),
+  )
   let publishedByName: string | null = null
   if (row?.publishedByMemberId) {
     const [who] = await db
@@ -129,6 +142,10 @@ async function view(
     shifts: settings.shifts,
     employees: staff,
     cells,
+    leave: [...leave].map(([key, day]) => {
+      const [employeeId = '', date = ''] = key.split('|')
+      return { employeeId, date, type: day.type }
+    }),
     lastWeekHasShifts: lastCells.length > 0,
     canEdit: canEdit(access),
   }
@@ -177,9 +194,13 @@ async function writeWeek(
   )
   const allowed = new Set(staff.map((s) => s.id))
   const names = new Map(staff.map((s) => [s.id, s.fullName]))
+  const leave = await leaveOn(tx, scope.organizationId, input.weekStart, [...allowed])
   const unique = new Map<string, RosterCell>()
   for (const cell of cells) {
     if (!dates.has(cell.date) || !allowed.has(cell.employeeId)) throw rosterEmployee()
+    if (leave.has(`${cell.employeeId}|${cell.date}`)) {
+      throw onLeave(names.get(cell.employeeId) ?? 'This person', dayLabel(cell.date))
+    }
     unique.set(cellKey(cell), cell)
   }
   const after = [...unique.values()]
@@ -294,8 +315,11 @@ export async function copyLastWeek(db: Db, access: Access, raw: RosterInput): Pr
     const lastCells = last ? await cellsOf(tx, scope.organizationId, last.id) : []
     // Only people still in the department here carry over.
     const staff = new Set((await departmentStaff(tx, scope, input.department)).map((s) => s.id))
+    // Nor onto a day of approved leave (brick 16).
+    const leave = await leaveOn(tx, scope.organizationId, input.weekStart, [...staff])
     const cells = lastCells
       .filter((c) => staff.has(c.employeeId))
+      .filter((c) => !leave.has(`${c.employeeId}|${addDays(c.date, 7)}`))
       .map((c) => ({ ...c, date: addDays(c.date, 7) }))
     if (!cells.length) throw nothingToCopy()
     await writeWeek(

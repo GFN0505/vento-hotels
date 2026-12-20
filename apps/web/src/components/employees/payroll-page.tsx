@@ -231,6 +231,11 @@ const FIELD_LABELS: Record<string, string> = {
   pensionDeductible: 'Employee pension is deducted before tax',
   taxable: 'The service charge share is taxed as pay (PAYE)',
   nhfDeductible: 'NHF is deducted before tax',
+  annualDays: 'Annual leave (days a year)',
+  sickDays: 'Sick leave (days a year)',
+  maternityDays: 'Maternity leave (days)',
+  paternityDays: 'Paternity leave (days)',
+  compassionateDays: 'Compassionate leave (days a year)',
 }
 
 function VersionDialog({

@@ -41,7 +41,14 @@ import {
 import { employeeNotFound, ownAttendance, payrollClosed } from './errors.ts'
 import { type WorkDay, workDays } from './work-days.ts'
 
-const STATUS_ORDER = { late: 0, absent: 1, due: 2, on_time: 3, not_rostered: 4 } as const
+const STATUS_ORDER = {
+  late: 0,
+  absent: 1,
+  due: 2,
+  on_time: 3,
+  not_rostered: 4,
+  on_leave: 5,
+} as const
 
 export async function attendanceOf(
   db: Reader,
@@ -76,7 +83,12 @@ export async function attendanceOf(
   for (const person of people) {
     const d = days.get(person.id)?.get(input.date)
     if (!d) continue
-    const status = attendanceDay({ ...d, graceMinutes: settings.graceMinutes, now })
+    const status = attendanceDay({
+      ...d,
+      graceMinutes: settings.graceMinutes,
+      now,
+      onLeave: d.leave !== null,
+    })
     rows.push({
       employeeId: person.id,
       fullName: person.fullName,
@@ -87,6 +99,7 @@ export async function attendanceOf(
       clockIn: time(d.clockIn),
       clockOut: time(d.clockOut),
       ...status,
+      leaveType: d.leave,
       corrected: d.corrected
         ? {
             byName: d.corrected.byName,
@@ -112,6 +125,7 @@ export async function attendanceOf(
     absent: rows.filter((r) => r.status === 'absent').length,
     onDuty: rows.filter((r) => r.onDuty).length,
     notRostered: rows.filter((r) => r.status === 'not_rostered').length,
+    onLeave: rows.filter((r) => r.status === 'on_leave').length,
   }
   const shown = rows.filter((r) =>
     input.show === 'on_duty' ? r.onDuty : input.show ? r.status === input.show : true,

@@ -44,6 +44,11 @@ apps/
                              (clock.ts), attendance and corrections (attendance.ts), days worked for
                              payroll (work-days.ts); the web side is components/rosters/ with its own
                              stylesheet and the clock screen's own outbox (clock-queue.ts)
+      leave/                 leave (Stage 5 brick 16, `rosters_attendance`): requests entered, approved,
+                             declined and cancelled (requests.ts), entitlements against the dated
+                             `leave_minimums` rule (entitlements.ts), balances (balances.ts) and approved
+                             days for the roster, attendance and days worked (days.ts); unpaid days reach
+                             payroll through payroll/unpaid-leave.ts; the web side is in components/rosters/
       devices/               shared devices, staff PINs, PIN sign-in, PIN session rules (brick 10); the shared
                              wrong-try counter (pin-counter.ts) and background reads that don't count as
                              activity (session-guard.ts) (Stage 1 brick 5)

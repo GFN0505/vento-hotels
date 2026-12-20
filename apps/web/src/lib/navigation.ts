@@ -5,6 +5,7 @@
 import type { Feature, MemberRole, Permission } from '@vento/shared'
 import {
   BedDouble,
+  CalendarCheck,
   CalendarDays,
   CalendarRange,
   ChartColumn,
@@ -55,6 +56,7 @@ export type ModulePath =
   | '/employees'
   | '/roster'
   | '/attendance'
+  | '/leave'
   | '/analytics'
   | '/leakage'
 
@@ -465,6 +467,18 @@ export const MODULES: readonly NavGroup[] = [
         needs: ['roster.manage', 'attendance.correct'],
         stage: 5,
         about: 'Clock-ins against the published roster, with corrections by HR.',
+      },
+      // Stage 5 brick 16, behind Rosters & attendance: whoever enters or approves leave.
+      {
+        to: '/leave',
+        tagline: 'Who is away, and leave to approve',
+        label: 'Leave',
+        icon: CalendarCheck,
+        feature: 'rosters_attendance',
+        roles: ['hr', 'general_manager', 'housekeeping_supervisor', 'fnb_manager'],
+        needs: ['leave.enter', 'leave.approve'],
+        stage: 5,
+        about: 'Leave entered for staff and approved by HR or the GM, with balances.',
       },
       {
         to: '/analytics',

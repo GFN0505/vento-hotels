@@ -2464,6 +2464,31 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
+    test('Leave, Enter leave and Leave entitlements have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(`a11y-leave-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
+      // Yetunde (HR): enters and approves leave at every hotel.
+      await signIn(page, `yetunde@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/leave')
+      await page
+        .getByLabel('Hotel', { exact: true })
+        .selectOption({ label: 'Kora Victoria Island' })
+      await page.getByRole('heading', { name: 'Leave', level: 1 }).waitFor()
+      await page.getByText('Chiamaka Eze').first().waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: 'Enter leave' }).click()
+      await page.getByRole('dialog', { name: 'Enter leave' }).waitFor()
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: 'Entitlements' }).click()
+      await page.getByRole('dialog', { name: 'Leave entitlements' }).waitFor()
+      await expectAccessible(page)
+    })
+
     test('Payroll, a run and a payslip have no accessibility problems', async ({
       page,
     }, testInfo) => {

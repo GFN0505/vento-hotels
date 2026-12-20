@@ -213,6 +213,10 @@ export const payrollRunLines = pgTable(
     serviceChargePoints: points(),
     serviceChargePropertyId: uuid(),
     serviceChargeShare: money(),
+    // Brick 16: a salaried person's unpaid leave days taken off this run's gross (dates of this
+    // month, and earlier ones no approved run took yet), and the pay taken off.
+    unpaidLeaveDates: jsonb().$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    unpaidLeave: money(),
     days: integer().notNull(),
     daysInMonth: integer().notNull(),
     gross: money(),
@@ -244,6 +248,7 @@ export const payrollRunLines = pgTable(
     ofEmployee('payroll_run_lines_employee_fk', t),
     ofHotel('payroll_run_lines_share_hotel_fk', t.organizationId, t.serviceChargePropertyId),
     check('payroll_run_lines_net', sql`${t.net} >= 0`),
+    check('payroll_run_lines_unpaid_leave', sql`${t.unpaidLeave} >= 0`),
     check('payroll_run_lines_days', sql`${t.days} between 1 and ${t.daysInMonth}`),
     check(
       'payroll_run_lines_days_worked',

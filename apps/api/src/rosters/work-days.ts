@@ -9,6 +9,7 @@ import {
   CLOCK_LATE_SYNC_MINUTES,
   calendarDateIn,
   instantAt,
+  type LeaveType,
   pairPunches,
   type ShiftKind,
   type ShiftTimes,
@@ -18,6 +19,7 @@ import {
 import { and, eq, gte, lt, lte, sql } from 'drizzle-orm'
 import { attendanceCorrections, clockEvents, rosterShifts, rosters } from '../db/schema/rosters.ts'
 import { properties } from '../db/schema/tenancy.ts'
+import { approvedLeave } from '../leave/days.ts'
 import { type Reader, type Scope, settingsOf } from './context.ts'
 
 export type Rostered = { shift: ShiftKind; start: Date; end: Date }
@@ -29,6 +31,8 @@ export type WorkDay = {
   // The day's clock-in or out was made offline, or reached Vento late (Attendance flags them).
   offline: boolean
   syncedLate: boolean
+  // Brick 16: approved leave that day (On leave on Attendance, never a day worked).
+  leave: LeaveType | null
 }
 
 const key = (employeeId: string, date: CalendarDate) => `${employeeId}|${date}`
@@ -131,6 +135,10 @@ export async function workDays(
       attendanceCorrections.date,
       sql`${attendanceCorrections.createdAt} desc, ${attendanceCorrections.id} desc`,
     )
+  // Approved leave of the hotel's staff (brick 16).
+  const leave = await approvedLeave(db, scope.organizationId, from, to, {
+    propertyId: scope.propertyId,
+  })
 
   const out = new Map<string, Map<CalendarDate, WorkDay>>()
   const day = (employeeId: string, date: CalendarDate): WorkDay => {
@@ -148,12 +156,13 @@ export async function workDays(
         corrected: null,
         offline: false,
         syncedLate: false,
+        leave: leave.get(key(employeeId, date))?.type ?? null,
       }
       days.set(date, found)
     }
     return found
   }
-  for (const [k] of shifts) {
+  for (const k of [...shifts.keys(), ...leave.keys()]) {
     const [employeeId = '', date = ''] = k.split('|')
     if (date >= from && date <= to) day(employeeId, date)
   }
@@ -196,7 +205,7 @@ export async function workDays(
 }
 
 // Days worked per employee in a month across the group's hotels (brick 15 reads it): the distinct
-// dates with a clock-in, after corrections. Only hotels with clock-ins or corrections that month
+// dates with a clock-in, after corrections, leaving out days of approved leave. Only hotels with clock-ins or corrections that month
 // are read.
 export async function daysWorked(
   db: Reader,
@@ -234,7 +243,8 @@ export async function daysWorked(
     for (const [employeeId, byDate] of days) {
       if (wanted && !wanted.has(employeeId)) continue
       for (const [date, d] of byDate) {
-        if (!d.clockIn) continue
+        // A day of approved leave is never a day worked (brick 16).
+        if (!d.clockIn || d.leave) continue
         const set = dates.get(employeeId) ?? new Set<string>()
         set.add(date)
         dates.set(employeeId, set)

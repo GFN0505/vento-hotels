@@ -36,6 +36,7 @@ All walkthroughs describe the same day, 25 Nov 2026, at Kora Victoria Island, so
 | [Employees (Stage 5 brick 12)](employees.md) | HR, finance, owner | Stage 5 | Stage 5 |
 | [Payroll run (Stage 5 brick 13)](payroll-run.md) | HR, finance, owner | Stage 5 | Stage 5 (service charge share in brick 15) |
 | [Rosters and attendance (Stage 5 brick 14)](rosters-and-attendance.md) | Head of department, HR, GM, staff, owner | Stage 5 | Stage 5 (days worked feed brick 15) |
+| [Leave (Stage 5 brick 16)](leave.md) | Head of department, HR, GM, owner | Stage 5 | Stage 5 |
 
 A journey's e2e test grows with the stages: steps that need a later stage are skipped (`test.fixme`) until that stage lands.
 

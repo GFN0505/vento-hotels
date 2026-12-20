@@ -247,8 +247,9 @@ function changesOf(
     .map((l) => ({ employeeId: l.employeeId, name: l.fullName, words: 'Not on this run' }))
   const payChanged: PayrollChanges['payChanged'] = []
   const bankChanged: PayrollChanges['bankChanged'] = []
-  // Pay without the month's service charge share: that moves every month by design.
-  const salary = (l: LineRow) => dec(l.gross).minus(l.serviceChargeShare)
+  // Pay without the month's service charge share (that moves every month by design) and before
+  // unpaid leave (a month's absence, not a pay change).
+  const salary = (l: LineRow) => dec(l.gross).minus(l.serviceChargeShare).plus(l.unpaidLeave)
   for (const l of lines) {
     const was = before.get(l.employeeId)
     if (!was) continue
@@ -312,6 +313,9 @@ export function lineView(
     serviceChargePoints: l.serviceChargePoints,
     serviceChargeShare: l.serviceChargeShare,
     serviceChargeNoPool: l.serviceChargePoints !== null && l.serviceChargePropertyId === null,
+    unpaidLeave: l.unpaidLeaveDates.length
+      ? { days: l.unpaidLeaveDates.length, amount: l.unpaidLeave }
+      : null,
     gross: l.gross,
     additions: l.additions,
     paye: l.paye,

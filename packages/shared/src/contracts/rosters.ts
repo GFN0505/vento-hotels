@@ -45,6 +45,8 @@ export const ROSTER_ERROR_CODES = [
   'IDEMPOTENCY_CONFLICT',
   'CLOCK_TIME_TOO_OLD',
   'PAYROLL_CLOSED',
+  // Brick 16: approved leave blocks rostering on its days.
+  'ON_LEAVE',
 ] as const
 export type RosterErrorCode = (typeof ROSTER_ERROR_CODES)[number]
 

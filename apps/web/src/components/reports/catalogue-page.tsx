@@ -17,6 +17,7 @@ import {
   Ban,
   BedDouble,
   BookUser,
+  CalendarCheck,
   ChartColumn,
   Coins,
   Landmark,
@@ -59,6 +60,7 @@ export const REPORT_ICONS: Record<ReportKey, LucideIcon> = {
   bank_reconciliation: Landmark,
   tax_return: Receipt,
   stock_variance: Package,
+  leave_balance: CalendarCheck,
 }
 
 const GROUP_TONES: Record<ReportGroup, string> = {

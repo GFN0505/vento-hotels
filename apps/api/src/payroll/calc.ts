@@ -14,6 +14,7 @@ import {
   type PayrollLineCode,
   type PayrollRuleValues,
   toAmount,
+  unpaidLeaveWords,
 } from '@vento/shared'
 
 export type RuleRef<K extends keyof PayrollRuleValues> = {
@@ -54,7 +55,10 @@ export type Earlier = {
 }
 
 export type Worked = {
+  // The components for the days employed, then the unpaid leave line (negative), then the extras.
   earnings: { name: string; amount: string }[]
+  // Brick 16: the unpaid leave days' pay taken off gross (0.00 when none).
+  unpaidLeave: string
   gross: string
   additions: string
   taxable: string
@@ -144,18 +148,34 @@ export function workOut(input: {
   // Engagement terms (brick 15): false for someone pension and NHF don't apply to, and then NSITF
   // and ITF don't either. Their base is gross, the service charge share included.
   statutory?: boolean
+  // Brick 16: days of unpaid leave, taken off the days paid (at most the days employed). Their pay
+  // comes off gross as a named line, before PAYE and pension.
+  unpaidDays?: number
   adjustments: readonly Adjustment[]
   rules: PayRules
   earlier: Earlier
 }): Worked {
   const { rules, earlier } = input
-  const share = (amount: string) =>
-    input.days === input.daysInMonth
+  const share = (amount: string, days: number) =>
+    days === input.daysInMonth
       ? toAmount(amount)
-      : toAmount(dec(amount).times(input.days).div(input.daysInMonth))
-  const earnings = [
-    ...input.components.map((c) => ({ ...c, amount: share(c.amount) })),
-    ...(input.extras ?? []).map((c) => ({ ...c, amount: toAmount(c.amount) })),
+      : toAmount(dec(amount).times(days).div(input.daysInMonth))
+  const unpaidDays = Math.min(input.days, Math.max(0, input.unpaidDays ?? 0))
+  const full = input.components.map((c) => ({ ...c, amount: share(c.amount, input.days) }))
+  const paid = input.components.map((c) => ({
+    ...c,
+    amount: share(c.amount, input.days - unpaidDays),
+  }))
+  const extras = (input.extras ?? []).map((c) => ({ ...c, amount: toAmount(c.amount) }))
+  // What the figures are worked from: the components for the days paid, and the extras.
+  const earnings = [...paid, ...extras]
+  const unpaidLeave = toAmount(sum(full.map((c) => c.amount)).minus(sum(paid.map((c) => c.amount))))
+  const shown = [
+    ...full.map((e) => ({ name: e.name, amount: e.amount })),
+    ...(dec(unpaidLeave).greaterThan(0)
+      ? [{ name: unpaidLeaveWords(unpaidDays), amount: toAmount(dec(unpaidLeave).negated()) }]
+      : []),
+    ...extras.map((e) => ({ name: e.name, amount: e.amount })),
   ]
   const gross = toAmount(sum(earnings.map((e) => e.amount)))
   const additionsList = input.adjustments.filter((a) => a.kind === 'addition')
@@ -228,7 +248,8 @@ export function workOut(input: {
       : []),
   ]
   return {
-    earnings: earnings.map((e) => ({ name: e.name, amount: e.amount })),
+    earnings: shown,
+    unpaidLeave,
     gross,
     additions,
     taxable,
