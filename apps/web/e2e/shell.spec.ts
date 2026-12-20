@@ -26,8 +26,9 @@ test('owners see every module but the staff screens, and a module page says what
   }
   // Staff screens stay out of the owner's own menu (spec: stage-5-finance-home).
   await expect(nav.getByRole('link', { name: 'Restaurant & bar' })).toHaveCount(0)
-  await nav.getByRole('link', { name: 'Stores' }).click()
-  await expect(page.getByRole('heading', { name: 'Stores' })).toBeVisible()
+  // Analytics ships in Stage 6; until then its page says what it will do.
+  await nav.getByRole('link', { name: 'Analytics' }).click()
+  await expect(page.getByRole('heading', { name: 'Analytics' })).toBeVisible()
   await expect(page.getByText('Coming soon')).toBeVisible()
   await expectAccessible(page)
 })

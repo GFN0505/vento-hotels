@@ -144,6 +144,12 @@ function numberingView(row: EntityRow, counter: Counter | undefined): Entity['in
 const seesNumbering = (access: Access) =>
   can(access, 'setup.manage') || CITY_LEDGER_READERS.some((key) => can(access, key))
 
+// Setup edits companies; finance reads them to switch statements and reminders (Stage 5 brick 4,
+// "Kunle opens Settings › Companies"). Editing still needs setup.manage (canEdit, updateEntity).
+function requireCompanyReader(access: Access) {
+  if (!can(access, 'city_ledger.remind')) requirePermission(access, 'setup.manage', SETUP_ONLY)
+}
+
 function toView(
   row: EntityRow,
   owned: readonly OwnedHotel[],
@@ -229,7 +235,7 @@ export async function listEntities(
   access: Access,
   query: PageQuery & { status: 'active' | 'archived'; propertyId?: string | undefined },
 ): Promise<Page<Entity>> {
-  requirePermission(access, 'setup.manage', SETUP_ONLY)
+  requireCompanyReader(access)
   // One hotel chosen: only the company that owns it, for everyone who may see the hotel.
   const owner = query.propertyId
     ? (await requireListableHotel(db, access, query.propertyId)).entityId
@@ -253,7 +259,7 @@ export async function listEntities(
 }
 
 export async function getEntity(db: Database, access: Access, id: string): Promise<Entity> {
-  requirePermission(access, 'setup.manage', SETUP_ONLY)
+  requireCompanyReader(access)
   return readEntity(db, access, id)
 }
 

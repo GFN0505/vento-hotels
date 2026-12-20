@@ -45,6 +45,9 @@ export function CompaniesPage({ search, onSearch }: Props) {
   useScopedTitle('Companies')
   const [restoring, setRestoring] = useState<Entity>()
   const page = search.page ?? 1
+  // Finance reads companies to switch reminders; only setup adds or edits them.
+  const setup = me.can('setup.manage')
+  const reads = setup || me.can('city_ledger.remind')
   const list = useQuery({
     ...orpc.entities.list.queryOptions({
       input: {
@@ -54,13 +57,13 @@ export function CompaniesPage({ search, onSearch }: Props) {
         propertyId: scopePropertyId(scope),
       },
     }),
-    enabled: me.can('setup.manage') && scope !== undefined,
+    enabled: reads && scope !== undefined,
     placeholderData: keepWithinHotel(scopePropertyId(scope)),
     refetchOnMount: 'always',
   })
 
   if (me.isPending) return <RowsSkeleton rows={3} label="Loading companies" />
-  if (!me.can('setup.manage')) return <NoAccess what="companies" />
+  if (!reads) return <NoAccess what="companies" />
 
   const group = me.data?.organization.name ?? ''
   const open = list.data?.items.find((company) => company.id === search.id)
@@ -81,19 +84,21 @@ export function CompaniesPage({ search, onSearch }: Props) {
         title="Companies"
         description={description}
         actions={
-          <span className="flex items-center gap-3">
-            {!online ? <span className="text-sm text-text-3">{NEEDS_CONNECTION}</span> : null}
-            <Button
-              variant="primary"
-              size="lg"
-              className="max-lg:h-11"
-              disabled={!online}
-              onClick={() => onSearch({ sheet: 'add', id: undefined }, { push: true })}
-            >
-              <Plus className="size-4" aria-hidden="true" />
-              Add a company
-            </Button>
-          </span>
+          setup ? (
+            <span className="flex items-center gap-3">
+              {!online ? <span className="text-sm text-text-3">{NEEDS_CONNECTION}</span> : null}
+              <Button
+                variant="primary"
+                size="lg"
+                className="max-lg:h-11"
+                disabled={!online}
+                onClick={() => onSearch({ sheet: 'add', id: undefined }, { push: true })}
+              >
+                <Plus className="size-4" aria-hidden="true" />
+                Add a company
+              </Button>
+            </span>
+          ) : undefined
         }
       />
       <Card className="overflow-hidden">
@@ -142,7 +147,7 @@ export function CompaniesPage({ search, onSearch }: Props) {
         />
       ) : null}
 
-      {search.sheet === 'add' ? (
+      {search.sheet === 'add' && setup ? (
         <CompanySheet onClose={() => onSearch({ sheet: undefined, id: undefined })} />
       ) : null}
       {search.sheet === 'edit' && open ? (

@@ -824,6 +824,11 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
         and arrival <= ${today} and departure > ${today}`)
     expect(tonight.occupied + tonight.arriving + tonight.unassigned).toBe(booked.rows[0]?.n)
 
+    // Ms Ebere Nnamdi stays in 308 whatever the date: room service and post to room name her there.
+    expect(house.data.items.find((row) => row.guestName === 'Ebere Nnamdi')?.room?.number).toBe(
+      '308',
+    )
+
     // Mr Kalu: 503 on the nights before the move, 501 from today.
     const kalu = house.data.items.find((row) => row.guestName === 'Emeka Kalu')
     expect(kalu?.room?.number).toBe('501')

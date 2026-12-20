@@ -15,7 +15,12 @@ const SECTIONS = [
     label: 'Hotels',
     needs: ['setup.manage', 'property.operating_times'],
   },
-  { to: '/settings/companies', label: 'Companies', needs: ['setup.manage'] },
+  // Finance switches each company's statements and reminders here (Stage 5 brick 4).
+  {
+    to: '/settings/companies',
+    label: 'Companies',
+    needs: ['setup.manage', 'city_ledger.remind'],
+  },
   { to: '/settings/members', label: 'Members and roles', needs: ['setup.manage'] },
   { to: '/settings/devices', label: 'Devices', needs: ['setup.manage'] },
   {

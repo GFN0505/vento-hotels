@@ -16,6 +16,7 @@ import { YesNo } from '@/components/ui/yes-no'
 import { api } from '@/lib/api'
 import { errorCode, problemMessage } from '@/lib/errors'
 import { focusFirstProblem } from '@/lib/forms'
+import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
 import { ArchiveCompany } from './company-archive'
 import * as F from './company-form-model'
@@ -41,6 +42,7 @@ const FIELD_FOR_CODE: Record<string, keyof F.CompanyForm> = {
 export function CompanySheet({ company: given, onClose, onCreated }: Props) {
   const formId = useId()
   const online = useOnline()
+  const me = useMe()
   const refresh = useSetupRefresh()
   const [company, setCompany] = useState(given)
   const [form, setForm] = useState(() => F.companyForm(given))
@@ -137,7 +139,9 @@ export function CompanySheet({ company: given, onClose, onCreated }: Props) {
       <form id={formId} onSubmit={submit} noValidate className="flex flex-col gap-5">
         {company && !company.canEdit ? (
           <p className="rounded-sm bg-surface-2 px-3 py-2 text-text-2">
-            {company.name} also owns hotels outside your access. Ask the owner.
+            {me.can('setup.manage')
+              ? `${company.name} also owns hotels outside your access. Ask the owner.`
+              : 'Only the owner or a group admin can change company details.'}
           </p>
         ) : null}
         {problems.form ? (

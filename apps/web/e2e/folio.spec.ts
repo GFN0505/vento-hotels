@@ -4,7 +4,7 @@
 // moved laundry and the voided minibar; with All hotels Deposits held asks for a hotel; Tunde forfeits
 // Mr Shittu's ₦33,750.00. Desktop and phone.
 import { expect, type Page, test } from '@playwright/test'
-import { asanteDue, seedDemoGroup, signIn } from './support'
+import { asanteDue, lagosDay, naira, seedDemoGroup, signIn, viNights } from './support'
 
 const PASSWORD = 'Demo-pass-42!'
 
@@ -105,12 +105,17 @@ test('Deposits held asks for a hotel with All hotels; a GM forfeits a cancelled 
   await expect(page.getByText('Ngozi Okafor')).toBeVisible()
   await page.getByRole('button', { name: /^Needs a decision/ }).click()
   await expect(page.getByText('Kola Shittu')).toBeVisible()
-  await expect(page.getByText('₦33,750.00').first()).toBeVisible()
+  // His ₦183,750.00 deposit less the first-night penalty: tomorrow's Best available Deluxe King
+  // (₦33,750.00 left outside the Festive season).
+  const held = naira(
+    18_375_000 - (await viNights(page, 'Best available', 'Deluxe King', lagosDay(1), 1)),
+  )
+  await expect(page.getByText(held).first()).toBeVisible()
   await page.getByRole('button', { name: 'Refund or forfeit' }).click()
-  await page.getByRole('button', { name: 'Forfeit ₦33,750.00' }).click()
-  const forfeit = page.getByRole('dialog', { name: /^Forfeit ₦33,750\.00 from Kola Shittu/ })
+  await page.getByRole('button', { name: `Forfeit ${held}` }).click()
+  const forfeit = page.getByRole('dialog', { name: `Forfeit ${held} from Kola Shittu` })
   await forfeit.getByRole('button', { name: 'Guest agreed' }).click()
-  await forfeit.getByRole('button', { name: 'Forfeit ₦33,750.00' }).click()
-  await expect(page.getByText('₦33,750.00 forfeited')).toBeVisible()
+  await forfeit.getByRole('button', { name: `Forfeit ${held}` }).click()
+  await expect(page.getByText(`${held} forfeited`)).toBeVisible()
   await expect(page.getByText('No deposits match these filters.')).toBeVisible()
 })

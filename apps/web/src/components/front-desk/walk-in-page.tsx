@@ -46,6 +46,7 @@ import {
 } from '@/components/folio/payment-lines'
 import { BlacklistBanner, useBlockedAt } from '@/components/guests/blacklist-banner'
 import { PaystackRequestPanel } from '@/components/paystack/request-panel'
+import { RESTRICTION_WORDS, restrictionLabel } from '@/components/reservations/new/booking-model'
 import { Message } from '@/components/rooms/message'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useLeaveGuard, useProperty } from '@/components/shell/property-context'
@@ -117,6 +118,9 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
   const [roomId, setRoomId] = useState<string>()
   const [pickingRoom, setPickingRoom] = useState(false)
   const [planId, setPlanId] = useState<string>()
+  // Booking through a restriction (e.g. the Festive season's 2-night minimum on a 1-night walk-in)
+  // needs a reason, as on the booking sheet.
+  const [restrictionReason, setRestrictionReason] = useState('')
   const [discount, setDiscount] = useState<{
     value: string
     reason: DiscountReason | ''
@@ -300,6 +304,11 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
     photoRequired && photo.kind === 'none' ? 'Take a photo of the ID, or upload a scan.' : undefined
   const nights = nightsBetween(arrival, departure)
   const overLimit = Boolean(quote.data?.discount && !quote.data.discount.within)
+  const broken = quote.data?.breaks[0]
+  const reasonProblem =
+    broken && restrictionReason.trim().length < 3
+      ? `Give a reason for booking through ${RESTRICTION_WORDS[broken.kind]}.`
+      : undefined
 
   const booking = (): CreateReservationInput | null => {
     if (!typeId || !plan || !quote.data || !roomId) return null
@@ -329,6 +338,7 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
           quoteHash: quote.data.quoteHash,
           roomId,
           ...(discountInput ? { discount: discountInput } : {}),
+          ...(broken ? { restrictionReason: restrictionReason.trim() } : {}),
           ...(approval?.status === 'approved' ? { approvalId: approval.id } : {}),
         },
       ],
@@ -344,6 +354,7 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
       return setFailure('Enter a phone number, so the hotel can reach the guest.')
     if (Object.keys(problems).length) return setFailure(Object.values(problems)[0])
     if (photoProblem) return setFailure(photoProblem)
+    if (reasonProblem) return setFailure(reasonProblem)
     if (overLimit && approval?.status !== 'approved') return setPrompt(true)
     if (takesPayment) {
       const found = Object.fromEntries(
@@ -735,6 +746,21 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
               ))}
             </fieldset>
           )}
+          {broken ? (
+            <div className="flex flex-col gap-2 rounded-sm border border-am-dot/40 bg-am-bg p-3">
+              <p className="text-sm text-am">{broken.message}</p>
+              <Field
+                label={restrictionLabel(broken.kind)}
+                value={restrictionReason}
+                maxLength={300}
+                required
+                hint="Required. Recorded with your name."
+                error={submitted ? reasonProblem : undefined}
+                onChange={(event) => setRestrictionReason(event.target.value)}
+                className="max-lg:h-11"
+              />
+            </div>
+          ) : null}
           {type ? (
             discount ? (
               <div className="flex flex-col gap-2 border-t border-border pt-3">

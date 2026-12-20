@@ -3,7 +3,14 @@
 // stay, Undo, read-only offline, rooms left per night; on the demo group, the owner picks a hotel and gives a reason for
 // lowering tonight's price, and the front desk reads rates without changing them. Desktop and phone.
 import { expect, type Page, test } from '@playwright/test'
-import { buildRooms, seedDemoGroup, signIn, signUpOwnerWithGroup } from './support'
+import {
+  buildRooms,
+  lagosDay,
+  seedDemoGroup,
+  signIn,
+  signUpOwnerWithGroup,
+  viNights,
+} from './support'
 
 // The hotel's business date: a new hotel starts on today's date in Lagos.
 const lagosToday = () =>
@@ -142,12 +149,14 @@ test.describe('on the demo group', () => {
     await page.goto('/rates/calendar')
     await expect(page.getByText('Rates are set per hotel. Pick a hotel.')).toBeVisible()
     await page.getByRole('button', { name: /Kora Victoria Island/ }).click()
-    // The first night is tonight (the business date).
-    await visible(page, /^Standard Queen, Best available, .*₦120,000/).click()
+    // The first night is tonight (the business date): ₦120,000, or ₦140,000 in the Festive season.
+    const kobo = await viNights(page, 'Best available', 'Standard Queen', lagosDay(0), 1)
+    const tonight = `₦${(kobo / 100).toLocaleString('en-US')}`
+    await visible(page, new RegExp(`^Standard Queen, Best available, .*${tonight}`)).click()
     await page.getByRole('textbox', { name: /^New price, Standard Queen/ }).fill('110000')
     await page.keyboard.press('Enter')
     const ask = page.getByRole('dialog', { name: "Lower tonight's price?" })
-    await expect(ask.getByText('₦120,000 →')).toBeVisible()
+    await expect(ask.getByText(`${tonight} →`)).toBeVisible()
     await ask.getByRole('button', { name: 'Change price' }).click()
     await expect(ask.getByText('Say why, in a few words')).toBeVisible()
     await ask.getByLabel("Reason for lowering tonight's price").fill('Slow night, match Eko Hotel')

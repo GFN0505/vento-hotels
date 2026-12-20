@@ -14,7 +14,8 @@ test('imports rooms with a problem skipped, then undoes the import', async ({ pa
   await page.getByRole('heading', { name: /^Good/ }).waitFor()
   await openImport(page)
   await expect(page.getByRole('radio', { name: /^Rooms/ })).toBeChecked()
-  await page.getByText('Nothing imported yet.', { exact: false }).waitFor()
+  // The seed's own go-live imports (opening balances, suppliers' open bills) are listed already.
+  await page.getByRole('list', { name: 'Recent imports' }).waitFor()
   await page.locator('input[type="file"]').setInputFiles(roomsFile(['A901', 'A902']))
 
   await expect(page.getByRole('heading', { name: 'Import rooms', level: 1 })).toBeVisible()

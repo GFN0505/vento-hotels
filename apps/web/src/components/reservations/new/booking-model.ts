@@ -369,7 +369,7 @@ export function stepFor(code: string | undefined): Draft['step'] {
   }
 }
 
-const RESTRICTION_WORDS = {
+export const RESTRICTION_WORDS = {
   closed: 'the closure',
   closed_to_arrival: 'the closed-to-arrival day',
   min_stay: 'the min stay',

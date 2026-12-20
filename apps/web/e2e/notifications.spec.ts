@@ -31,7 +31,7 @@ test("the owner reads, opens and clears alerts; the GM has his; the desk has onl
   // One close per hotel, newest first, each naming its hotel; and Victoria Island's D−6 close
   // (Mr Okonkwo's check-out), read that morning.
   await expect(alerts.getByText('Night audit finished')).toHaveCount(5)
-  await expect(alerts.getByText(/^Business date \d+ \w{3} · Kora Victoria Island$/)).toBeVisible()
+  await expect(alerts.getByText(/^Business date \d+ \w{3} · Kora Victoria Island$/)).toHaveCount(2)
   // And this morning's room check difference in 406 (or last night's, seeded before 10:00).
   await expect(bell(page)).toHaveAccessibleName(/5 unread alerts$/)
   // The table of who gets what (read only).

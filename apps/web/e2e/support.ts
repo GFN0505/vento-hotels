@@ -265,6 +265,49 @@ export async function asanteDue(page: Page): Promise<string> {
   return `₦${(due / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })}`
 }
 
+// What `nights` nights from `arrival` cost on a plan at Kora Victoria Island, in kobo, read from its
+// rate calendar as the signed-in person on `page`. The demo's dates move with today, so some nights
+// fall on the seeded Festive season's prices (apps/api/src/seed/rates.ts) and some don't; tests that
+// check a seeded stay's money work it out from here, as apps/api/src/seed/demo.test.ts does.
+export async function viNights(
+  page: Page,
+  plan: string,
+  roomType: string,
+  arrival: string,
+  nights: number,
+): Promise<number> {
+  const rpc = async <T>(path: string, input: unknown): Promise<T> => {
+    const response = await page.request.post(`/rpc/${path}`, { data: { json: input } })
+    expect(response.ok(), path).toBe(true)
+    return ((await response.json()) as { json: T }).json
+  }
+  const hotels = await rpc<{ items: { id: string; name: string }[] }>('properties/list', {})
+  const propertyId = hotels.items.find((h) => h.name === 'Kora Victoria Island')?.id
+  const calendar = await rpc<{
+    roomTypes: {
+      name: string
+      rows: { name: string; cells: { date: string; price: string }[] }[]
+    }[]
+  }>('rates/calendar', { propertyId, from: arrival, nights })
+  const cells = calendar.roomTypes
+    .find((t) => t.name === roomType)
+    ?.rows.find((r) => r.name === plan)?.cells
+  if (!cells || cells.length !== nights) throw new Error(`No ${plan} ${roomType} from ${arrival}`)
+  return cells.reduce((sum, cell) => sum + Math.round(Number(cell.price) * 100), 0)
+}
+
+// Kobo as the app shows money: "₦186,000.00".
+export const naira = (kobo: number) =>
+  `₦${(kobo / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+
+// Mrs Ngozi Okafor's arrival on the demo seed: Bed & breakfast Deluxe King tonight and tomorrow,
+// less her matched ₦150,000.00 deposit (brick 13b). "₦186,000.00" outside the Festive season.
+export async function okaforToCover(page: Page): Promise<string> {
+  return naira(
+    (await viNights(page, 'Bed & breakfast', 'Deluxe King', lagosDay(0), 2)) - 15_000_000,
+  )
+}
+
 // The booking site (Stage 4 brick 1): the seed's links for a test group
 // (apps/api/src/seed/booking-site.ts, demoSiteSlug).
 export function siteOf(domain: string, hotel: 'vi' | 'ikeja'): string {

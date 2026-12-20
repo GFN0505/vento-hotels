@@ -4,6 +4,7 @@
 // payment on the reservation, and Bayo Adeyemi's unpaid booking released. Phone: a guest tries
 // again before paying the 30% deposit; the pages fit with no sideways scroll.
 import { type Browser, expect, type Page, test } from '@playwright/test'
+import { SITE_PAYMENT_RULES } from '@vento/shared'
 import { lagosDay, roomsAt, seedDemoGroup, signIn, siteOf } from './support'
 
 const PASSWORD = 'Demo-pass-42!'
@@ -113,7 +114,10 @@ test.describe('phone', () => {
     await page.getByRole('button', { name: /^Confirm and pay ₦/ }).click()
     await expect(page.getByRole('group', { name: 'Demo Paystack' })).toBeVisible()
     await noSidewaysScroll(page)
-    // A new Paystack transaction: back on this page (Demo Paystack) once it's made.
+    // A new Paystack transaction: back on this page (Demo Paystack) once it's made. Try again opens
+    // at most one per booking every few seconds (sooner is "Paystack is opening your payment"), so
+    // the guest comes back to it after that gap, as one back from a failed payment would.
+    await page.waitForTimeout(SITE_PAYMENT_RULES.retryGapSeconds * 1000)
     await Promise.all([
       page.waitForResponse((response) => response.url().endsWith('/check')),
       page.getByRole('button', { name: 'Try again' }).click(),
