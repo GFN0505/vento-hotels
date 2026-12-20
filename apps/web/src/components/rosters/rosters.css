@@ -86,6 +86,9 @@
 /* The week grid: staff down the side, seven days across; scrolls sideways on a phone with the
    names kept in view. */
 .rs-grid-wrap {
+  /* The containing block of the grid's visually hidden labels, so they scroll and clip with the
+     grid instead of widening the page on a phone. */
+  position: relative;
   overflow-x: auto;
   border: 1px solid var(--border);
   border-radius: 12px;
