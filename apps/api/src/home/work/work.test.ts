@@ -1,13 +1,16 @@
 // home.work (spec: docs/specs/stage-5-role-homes-polish.md): every role's Home in one read. Each part
 // counts what the list behind it shows, only at hotels within access, never another group's, and is
 // null when the module is switched off or the person can't open that list.
-import type { FrontDeskList, HomePart, HomeWork } from '@vento/shared'
+import type { FrontDeskList, HomePart, HomeWork, PosCheck, PosMenu } from '@vento/shared'
 import { newId } from '@vento/shared'
+import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { switchFeature } from '../../features/switches.ts'
 import { inHouse, type KoraFolios, koraFolios, openShift } from '../../folios/testing.ts'
 import { bookStay, rpc } from '../../reservations/change/testing.ts'
 import { DAY } from '../../reservations/testing.ts'
+import { seedPos } from '../../seed/pos.ts'
+import { loadAccess } from '../../tenancy/access.ts'
 import { limitTo, type Person, person } from '../../tenancy/testing.ts'
 import { createTestApp } from '../../test/harness.ts'
 
@@ -21,6 +24,7 @@ describe.skipIf(!url)("Home's work for every role", () => {
   let waiter: Person
   let storekeeper: Person
   let hr: Person
+  let fnb: Person
   const work = (who: Person, parts: HomePart[], propertyId: string | null = k.vi.id) =>
     rpc<HomeWork>(t, who.cookie, 'home/work', { propertyId, parts })
 
@@ -37,6 +41,8 @@ describe.skipIf(!url)("Home's work for every role", () => {
     await limitTo(t, k.owner, storekeeper, [k.vi.id])
     hr = await person(t, k.orgId, 'Yetunde Ogunleye', 'hr')
     await limitTo(t, k.owner, hr, [k.vi.id, k.ikeja.id])
+    fnb = await person(t, k.orgId, 'Femi Adeyemi', 'fnb_manager')
+    await limitTo(t, k.owner, fnb, [k.vi.id])
     await inHouse(t, k, DAY, 0, 2)
     await bookStay(t, k.frontDesk.cookie, k.vi.id, {
       roomTypeId: k.types.dlk.id,
@@ -55,12 +61,21 @@ describe.skipIf(!url)("Home's work for every role", () => {
     })
     const c = list.data.counts
     expect(res.data.desk).toMatchObject({
-      arrivalsToCome: c.toCome,
+      arrivals: { toCome: c.toCome, checkedIn: c.checkedInToday },
+      departures: { due: c.departures, checkedOut: c.checkedOutToday },
+      inHouse: { rooms: c.inHouse, guests: c.inHouseGuests },
       unassigned: c.unassigned,
       notReady: c.notReady,
-      departuresDue: c.departures,
+      pastCheckOut: c.pastCheckOut,
       outOfOrder: list.data.tonight.outOfOrder,
     })
+    // Counted over every stay, never a page of the list.
+    const ready = list.data.items.filter(
+      (row) =>
+        row.status === 'confirmed' && (row.readiness === 'clean' || row.readiness === 'inspected'),
+    ).length
+    expect(res.data.desk?.roomsReady).toBe(ready)
+    expect(res.data.desk?.tonight.left).toBeLessThanOrEqual(res.data.desk?.tonight.sellable ?? 0)
     expect(res.data.hotels.map((h) => h.id)).toEqual([k.vi.id])
     // Parts not asked for stay null.
     expect(res.data.pos).toBeNull()
@@ -108,13 +123,22 @@ describe.skipIf(!url)("Home's work for every role", () => {
     expect(all.setup?.hotelsNotLive).toBeGreaterThanOrEqual(0)
     const people = await work(hr, ['people'], null)
     expect(people.data.hotels).toHaveLength(2)
-    expect(people.data.people?.staff).toBeGreaterThanOrEqual(0)
+    // Someone working at both hotels is one person, not two.
+    const vi = (await work(hr, ['people'], k.vi.id)).data.people?.staff ?? 0
+    const ikeja = (await work(hr, ['people'], k.ikeja.id)).data.people?.staff ?? 0
+    const both = await t.db.execute<{ n: number }>(sql`select count(distinct e.id)::int as n
+      from employees e join employee_hotels h on h.employee_id = e.id
+      where e.organization_id = ${k.orgId}::uuid and e.status = 'active' and e.archived_at is null
+        and h.property_id in (${k.vi.id}::uuid, ${k.ikeja.id}::uuid)`)
+    expect(people.data.people?.staff).toBe(both.rows[0]?.n)
+    expect(people.data.people?.staff).toBeLessThanOrEqual(vi + ikeja)
     const limited = (await work(ikejaGm, ['desk'], null)).data
     expect(limited.hotels.map((h) => h.id)).toEqual([k.ikeja.id])
     // A hotel outside the member's access reads as not found.
     expect((await work(ikejaGm, ['desk'])).status).toBe(404)
     // A waiter's checks and a cashier's shift are one hotel's: none for All hotels.
-    expect((await work(k.owner, ['myTables', 'cashier'], null)).data.myTables).toBeNull()
+    expect((await work(k.owner, ['myTables', 'cashier', 'hotel'], null)).data.myTables).toBeNull()
+    expect((await work(k.owner, ['hotel'], null)).data.hotel).toBeNull()
   })
 
   it("never reads another group's hotel", async () => {
@@ -129,13 +153,70 @@ describe.skipIf(!url)("Home's work for every role", () => {
     expect(own.data.hotels.map((h) => h.id)).not.toContain(k.vi.id)
   })
 
+  it('names who voided only for people who read leakage or approve voids, never a waiter', async () => {
+    const access = await loadAccess(
+      t.db,
+      k.orgId,
+      { id: fnb.userId, name: 'Femi Adeyemi' },
+      { allFeatures: true },
+    )
+    if (!access) throw new Error('no access')
+    await t.db.transaction((tx) =>
+      seedPos(tx, { organizationId: k.orgId, vi: k.vi.id, femi: access }),
+    )
+    const menu = (await rpc<PosMenu>(t, waiter.cookie, 'pos/menu', { propertyId: k.vi.id })).data
+    const outlet = menu.outlets.find((o) => o.name === 'Calabash restaurant')
+    const item = menu.items.find((row) => row.name === 'Chapman')
+    if (!outlet || !item) throw new Error('no Calabash or Chapman')
+    const command = () => ({
+      propertyId: k.vi.id,
+      idempotencyKey: newId(),
+      occurredAt: new Date().toISOString(),
+    })
+    const checkId = newId()
+    const opened = await rpc<PosCheck>(t, waiter.cookie, 'pos/check/open', {
+      ...command(),
+      id: checkId,
+      outletId: outlet.id,
+      tableId: outlet.tables[0]?.id,
+      covers: 2,
+    })
+    expect(opened.status).toBe(200)
+    const lineId = newId()
+    await rpc(t, waiter.cookie, 'pos/check/addLines', {
+      ...command(),
+      checkId,
+      lines: [{ id: lineId, itemId: item.id, seat: null, quantity: 1 }],
+    })
+    // A void on the line, as the voids report reads it.
+    await t.db.execute(sql`update pos_check_lines set voided_at = now(), status = 'voided', void_reason = 'Wrong item',
+      voided_by_member_id = ${waiter.memberId}::uuid where id = ${lineId}::uuid`)
+
+    const manager = (await work(fnb, ['pos'])).data.pos
+    expect(manager?.voids).toBe(1)
+    expect(manager?.voidsBy).toEqual([{ name: 'Emeka Nwosu', voids: 1, comps: 0 }])
+    const own = await work(waiter, ['pos'])
+    expect(own.status).toBe(200)
+    expect(own.data.pos).toMatchObject({ voids: 0, comps: 0, voidsBy: [] })
+    expect(JSON.stringify(own.data.pos)).not.toContain('Emeka')
+  })
+
   it('reads every part for the owner, who may open every list', async () => {
-    const parts: HomePart[] = ['desk', 'pos', 'stores', 'finance', 'people', 'bookings', 'setup']
+    const parts: HomePart[] = [
+      'desk',
+      'hotel',
+      'pos',
+      'stores',
+      'finance',
+      'people',
+      'bookings',
+      'setup',
+    ]
     const res = await work(k.owner, parts)
     expect(res.status).toBe(200)
     for (const part of parts) expect(res.data[part]).not.toBeNull()
-    expect(res.data.pos).toMatchObject({ openBills: 0, ticketsAtPass: 0, voidsBy: [] })
     expect(res.data.finance?.audits).toHaveLength(1)
+    expect(res.data.hotel?.nightAudit).not.toBeNull()
   })
 
   it('leaves out a module switched off for the group', async () => {

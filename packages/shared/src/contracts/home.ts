@@ -8,6 +8,13 @@ import { calendarDateSchema } from '../dates.ts'
 import { idSchema } from '../ids.ts'
 import { amountSchema } from '../money.ts'
 import { EXCEPTION_TYPES } from '../owner-report.ts'
+import {
+  blacklistedBookingsSchema,
+  daySchema,
+  exceptionsCountSchema,
+  nightAuditSchema,
+  overbookedSchema,
+} from './home-parts.ts'
 import { homeWorkInputSchema, homeWorkSchema } from './home-work.ts'
 
 const hotelSchema = z.object({
@@ -16,49 +23,6 @@ const hotelSchema = z.object({
   businessDate: calendarDateSchema,
   timeZone: z.string(),
 })
-
-// Arrivals and departures as progress through the business date.
-const daySchema = z.object({
-  arrivals: z.object({
-    total: z.number().int(),
-    checkedIn: z.number().int(),
-    toCome: z.number().int(),
-  }),
-  departures: z.object({
-    total: z.number().int(),
-    checkedOut: z.number().int(),
-    due: z.number().int(),
-  }),
-  inHouse: z.object({ rooms: z.number().int(), guests: z.number().int() }),
-  // Tonight as the room-type inventory counts it: rooms sold, rooms that can be sold (active, not
-  // out of order) and rooms left (never below 0; the overbooking allowance isn't counted).
-  tonight: z.object({
-    sold: z.number().int(),
-    sellable: z.number().int(),
-    left: z.number().int(),
-  }),
-})
-
-// Stage 4 brick 5: OTA bookings the hotel had no room for, still to relocate or walk (null without
-// reservation read).
-const overbookedSchema = z
-  .array(z.object({ reservationId: idSchema, number: z.string() }))
-  .nullable()
-
-// Stage 4 brick 9: site, OTA and chat bookings of a blacklisted guest, still to come (null without
-// reservation read).
-const blacklistedBookingsSchema = z
-  .array(
-    z.object({
-      reservationId: idSchema,
-      number: z.string(),
-      guestName: z.string(),
-      arrival: calendarDateSchema,
-      departure: calendarDateSchema,
-      reason: z.string(),
-    }),
-  )
-  .nullable()
 
 export const homeDeskSchema = daySchema.extend({
   hotel: hotelSchema,
@@ -96,29 +60,11 @@ export const homeHotelSchema = daySchema.extend({
   hotel: hotelSchema,
   asOf: z.iso.datetime(),
   // Null for people who can't read the night audit.
-  nightAudit: z
-    .object({
-      // The business date last closed and who closed it; null before the first audit.
-      lastClose: z
-        .object({
-          businessDate: calendarDateSchema,
-          closedAt: z.iso.datetime(),
-          closedByName: z.string(),
-        })
-        .nullable(),
-      // A run for the current business date is posting now.
-      running: z.boolean(),
-    })
-    .nullable(),
+  nightAudit: nightAuditSchema,
   // Approvals waiting on this person at the hotel.
   approvals: z.number().int(),
   // Null for people without View leakage. `date` is null before the first close.
-  exceptions: z
-    .object({
-      date: calendarDateSchema.nullable(),
-      count: z.number().int(),
-    })
-    .nullable(),
+  exceptions: exceptionsCountSchema,
   // Stage 2 brick 13: open room discrepancies (null without reading them on Leakage) and urgent work
   // orders not resolved (null without work_order.manage), both behind the housekeeping switch.
   discrepanciesOpen: z.number().int().nullable(),

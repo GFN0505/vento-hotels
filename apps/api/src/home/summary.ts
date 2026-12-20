@@ -69,7 +69,7 @@ async function dayOf(db: Db, access: Access, propertyId: string) {
 
 // Rooms sold, sellable and left on the business date, summed over the hotel's active room types:
 // the same count as Room & rate's "rooms left".
-async function tonightOf(db: Db, access: Access, propertyId: string, date: string) {
+export async function tonightOf(db: Db, access: Access, propertyId: string, date: string) {
   const scope = { organizationId: access.organizationId, propertyId }
   const types = await db
     .select({ id: roomTypes.id })
@@ -161,7 +161,7 @@ export async function homeHotel(
 
 // Incoming bookings flagged when taken for a blacklisted guest: listed while confirmed and the
 // guest is still blacklisted (lifting it, cancelling or checking in clears the line).
-async function blacklistedBookingsAt(
+export async function blacklistedBookingsAt(
   db: Db,
   scope: { organizationId: string; propertyId: string },
 ) {
@@ -195,7 +195,7 @@ async function blacklistedBookingsAt(
   }))
 }
 
-async function overbookedAt(db: Db, scope: { organizationId: string; propertyId: string }) {
+export async function overbookedAt(db: Db, scope: { organizationId: string; propertyId: string }) {
   return db
     .select({ reservationId: reservations.id, number: reservations.number })
     .from(reservations)
@@ -211,7 +211,7 @@ async function overbookedAt(db: Db, scope: { organizationId: string; propertyId:
     .limit(20)
 }
 
-async function auditOf(db: Db, propertyId: string, businessDate: string, now: Date) {
+export async function auditOf(db: Db, propertyId: string, businessDate: string, now: Date) {
   const [lastClose, run] = await Promise.all([
     lastCloseOf(db, propertyId),
     currentRun(db, propertyId, businessDate),
@@ -228,7 +228,7 @@ async function auditOf(db: Db, propertyId: string, businessDate: string, now: Da
   }
 }
 
-async function exceptionCount(db: Db, access: Access, hotel: BookingHotel) {
+export async function exceptionCount(db: Db, access: Access, hotel: BookingHotel) {
   const report = await buildOwnerReport(db, access, hotel, undefined)
   return { date: report.state === 'closed' ? report.date : null, count: report.exceptions }
 }

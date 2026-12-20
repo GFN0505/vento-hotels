@@ -1,7 +1,12 @@
-// The group admin's setup health: invites not accepted, shared devices quiet for a day, hotels not
-// live yet and modules switched off for the group. Only for people who run the setup.
+// Setup health for the people who run the setup: invites not accepted at the hotels in view (the
+// Invited list's rule: naming one of them, or for the whole group), shared devices quiet for a day,
+// live hotels with no shared device, hotels not live yet, modules switched off for the group, and
+// how many people are in the group (one: just the owner so far).
 import { FEATURE_KEYS, type HomeWork } from '@vento/shared'
-import { sql } from 'drizzle-orm'
+import { and, count, eq, inArray, isNull, or, sql } from 'drizzle-orm'
+import { invitations, members } from '../../db/schema/auth.ts'
+import { devices } from '../../db/schema/tenancy.ts'
+import { invitedTo, openInvite } from '../../team/rules.ts'
 import { type Access, can } from '../../tenancy/access.ts'
 import type { Db, WorkHotel } from './gate.ts'
 
@@ -16,24 +21,50 @@ export async function setupWork(
   now: Date,
 ): Promise<SetupWork | null> {
   if (!can(access, 'setup.manage')) return null
+  const org = access.organizationId
   const ids = hotels.map((hotel) => hotel.id)
-  if (ids.length === 0) {
-    return { invitesPending: 0, devicesQuiet: 0, hotelsNotLive: 0, modulesOff: 0 }
-  }
-  const quiet = new Date(now.getTime() - DAY_MS)
-  const result = await db.execute<{ invites: number; quiet: number }>(
-    sql`select
-          (select count(*)::int from invitations where organization_id = ${access.organizationId}::uuid
-            and status = 'pending') as invites,
-          (select count(*)::int from devices where organization_id = ${access.organizationId}::uuid
-            and property_id = any(${sql.param(ids)}::uuid[]) and revoked_at is null
-            and (last_seen_at is null or last_seen_at < ${quiet.toISOString()}::timestamptz)) as quiet`,
-  )
-  const row = result.rows[0]
+  const quietSince = new Date(now.getTime() - DAY_MS)
+  const [invites, people, live] = await Promise.all([
+    ids.length
+      ? db
+          .select({ n: count() })
+          .from(invitations)
+          .where(
+            and(
+              eq(invitations.organizationId, org),
+              openInvite(),
+              or(...ids.map((id) => invitedTo(id))),
+            ),
+          )
+      : [{ n: 0 }],
+    db.select({ n: count() }).from(members).where(eq(members.organizationId, org)),
+    ids.length
+      ? db
+          .select({
+            propertyId: devices.propertyId,
+            quiet: sql<number>`count(*) filter (where ${devices.lastSeenAt} is null
+              or ${devices.lastSeenAt} < ${quietSince.toISOString()}::timestamptz)::int`,
+          })
+          .from(devices)
+          .where(
+            and(
+              eq(devices.organizationId, org),
+              inArray(devices.propertyId, ids),
+              isNull(devices.revokedAt),
+            ),
+          )
+          .groupBy(devices.propertyId)
+      : [],
+  ])
+  const withDevices = new Set(live.map((row) => row.propertyId))
   return {
-    invitesPending: row?.invites ?? 0,
-    devicesQuiet: row?.quiet ?? 0,
+    invitesPending: invites[0]?.n ?? 0,
+    devicesQuiet: live.reduce((sum, row) => sum + row.quiet, 0),
+    hotelsWithoutDevices: hotels
+      .filter((hotel) => hotel.live && !withDevices.has(hotel.id))
+      .map((hotel) => ({ id: hotel.id, name: hotel.name })),
     hotelsNotLive: hotels.filter((hotel) => !hotel.live).length,
     modulesOff: FEATURE_KEYS.length - access.features.length,
+    members: people[0]?.n ?? 0,
   }
 }

@@ -7,9 +7,17 @@
 import { z } from 'zod'
 import { calendarDateSchema } from '../dates.ts'
 import { idSchema } from '../ids.ts'
+import {
+  blacklistedBookingsSchema,
+  daySchema,
+  exceptionsCountSchema,
+  nightAuditSchema,
+  overbookedSchema,
+} from './home-parts.ts'
 
 export const HOME_PARTS = [
   'desk',
+  'hotel',
   'pos',
   'myTables',
   'cashier',
@@ -30,9 +38,9 @@ export type HomeWorkInput = z.infer<typeof homeWorkInputSchema>
 const count = z.number().int().min(0)
 const at = z.iso.datetime()
 
-// Today's arrivals and departures as the front desk lists see them.
-export const homeDeskWorkSchema = z.object({
-  arrivalsToCome: count,
+// Today's arrivals and departures as the front desk lists see them (every stay, never a page), and
+// rooms left tonight as the room-type inventory counts them.
+export const homeDeskWorkSchema = daySchema.extend({
   // Arrivals to come whose room is clean or inspected.
   roomsReady: count,
   unassigned: count,
@@ -41,10 +49,21 @@ export const homeDeskWorkSchema = z.object({
   idToCapture: count,
   // Arrivals to come not covered yet (deposit or payment not received).
   notCovered: count,
-  departuresDue: count,
   departuresWithBalance: count,
   pastCheckOut: count,
   outOfOrder: count,
+})
+
+// What one hotel holds open for the people who run it: the last night audit, yesterday's
+// exceptions, room discrepancies, urgent work orders, and bookings to act on (an OTA sold a room the
+// hotel doesn't have; a blacklisted guest booked). Each null without the read behind it.
+export const homeHotelWatchSchema = z.object({
+  nightAudit: nightAuditSchema,
+  exceptions: exceptionsCountSchema,
+  discrepanciesOpen: count.nullable(),
+  urgentWorkOrders: count.nullable(),
+  overbooked: overbookedSchema,
+  blacklistedBookings: blacklistedBookingsSchema,
 })
 
 // Restaurant and bar today (the F&B manager's and GM's view).
@@ -59,6 +78,7 @@ export const homePosWorkSchema = z.object({
   oldestTicketAt: at.nullable(),
   // Menu items switched off (86'd).
   unavailable: count,
+  // Voids and comps today: only for people who read leakage or approve voids (0 and [] otherwise).
   voids: count,
   comps: count,
   // Who voided or comped today, most first (names are staff, never guests).
@@ -175,11 +195,16 @@ export const homeBookingsWorkSchema = z.object({
 })
 
 export const homeSetupWorkSchema = z.object({
+  // Invites not accepted yet, at the hotels in view (whole-group invites included).
   invitesPending: count,
   // Shared devices not seen for a day.
   devicesQuiet: count,
+  // Live hotels in view without a shared device.
+  hotelsWithoutDevices: z.array(z.object({ id: idSchema, name: z.string() })),
   hotelsNotLive: count,
   modulesOff: count,
+  // People in the group (1: just the owner so far).
+  members: count,
 })
 
 export const homeWorkSchema = z.object({
@@ -194,6 +219,7 @@ export const homeWorkSchema = z.object({
   ),
   approvals: count,
   desk: homeDeskWorkSchema.nullable(),
+  hotel: homeHotelWatchSchema.nullable(),
   pos: homePosWorkSchema.nullable(),
   myTables: homeMyTablesSchema.nullable(),
   cashier: homeCashierSchema.nullable(),

@@ -14,6 +14,31 @@ const OVER_MINUTES = 90
 export const readsPos = (access: Access) =>
   isOn(access, 'restaurant_pos') && canAny(access, POS_MENU_READERS)
 
+// Voids and comps name the staff who made them: only for people who read leakage or approve voids
+// after a ticket is sent (the F&B manager), never for everyone who reads the menu.
+export const seesCorrections = (access: Access) =>
+  can(access, 'leakage.view') || can(access, 'pos.void_after_send')
+
+type Correction = { name: string; voids: number; comps: number }
+
+async function correctionsAt(db: Db, access: Access, hotel: WorkHotel): Promise<Correction[]> {
+  if (!seesCorrections(access)) return []
+  return rowsOf<Correction>(
+    db,
+    sql`select coalesce(u.name, l.comped_by_name, 'Someone') as name,
+          count(*) filter (where l.voided_at is not null)::int as voids,
+          count(*) filter (where l.comped_at is not null)::int as comps
+        from pos_check_lines l
+        join pos_checks c on c.id = l.check_id
+        left join members m on m.id = coalesce(l.voided_by_member_id, l.comped_by_member_id)
+        left join users u on u.id = m.user_id
+        where l.organization_id = ${access.organizationId}::uuid and l.property_id = ${hotel.id}::uuid
+          and c.business_date = ${hotel.businessDate}::date
+          and (l.voided_at is not null or l.comped_at is not null)
+        group by 1 order by count(*) desc, 1`,
+  )
+}
+
 type OpenCheck = {
   id: string
   outlet_id: string
@@ -80,20 +105,7 @@ export async function posWork(
           where organization_id = ${org}::uuid and property_id = ${hotel.id}::uuid
             and archived_at is null and not available`,
     ),
-    rowsOf<{ name: string; voids: number; comps: number }>(
-      db,
-      sql`select coalesce(u.name, l.comped_by_name, 'Someone') as name,
-            count(*) filter (where l.voided_at is not null)::int as voids,
-            count(*) filter (where l.comped_at is not null)::int as comps
-          from pos_check_lines l
-          join pos_checks c on c.id = l.check_id
-          left join members m on m.id = coalesce(l.voided_by_member_id, l.comped_by_member_id)
-          left join users u on u.id = m.user_id
-          where l.organization_id = ${org}::uuid and l.property_id = ${hotel.id}::uuid
-            and c.business_date = ${hotel.businessDate}::date
-            and (l.voided_at is not null or l.comped_at is not null)
-          group by 1 order by count(*) desc, 1 limit 5`,
-    ),
+    correctionsAt(db, access, hotel),
   ])
   const openAt = (outletId: string) => open.filter((c) => c.outlet_id === outletId).length
   return {
@@ -106,7 +118,8 @@ export async function posWork(
     unavailable: unavailable[0]?.n ?? 0,
     voids: corrections.reduce((sum, c) => sum + c.voids, 0),
     comps: corrections.reduce((sum, c) => sum + c.comps, 0),
-    voidsBy: corrections,
+    // The five who did most; the totals count everyone.
+    voidsBy: corrections.slice(0, 5),
     outlets: today.map((o) => ({
       id: o.outlet_id,
       name: o.outlet,

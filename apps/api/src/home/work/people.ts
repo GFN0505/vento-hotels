@@ -19,7 +19,7 @@ import { canAny, type Db, isOn, orNull, type WorkHotel } from './gate.ts'
 type PeopleWork = NonNullable<HomeWork['people']>
 type Payroll = NonNullable<PeopleWork['payroll']>[number]
 
-async function staffAt(db: Db, access: Access, hotel: WorkHotel) {
+async function staffAt(db: Db, access: Access, hotelIds: readonly string[]) {
   const result = await db.execute<{ staff: number; missing: number }>(
     sql`select count(*)::int as staff,
           count(*) filter (where e.engagement = 'salaried' and (e.account_number_cipher is null
@@ -28,12 +28,12 @@ async function staffAt(db: Db, access: Access, hotel: WorkHotel) {
         where e.organization_id = ${access.organizationId}::uuid and e.status = 'active'
           and e.archived_at is null
           and exists (select 1 from employee_hotels h where h.employee_id = e.id
-            and h.property_id = ${hotel.id}::uuid)`,
+            and h.property_id = any(${sql.param([...hotelIds])}::uuid[]))`,
   )
   return result.rows[0] ?? { staff: 0, missing: 0 }
 }
 
-async function leaveWaitingAt(db: Db, access: Access, hotel: WorkHotel) {
+async function leaveWaitingAt(db: Db, access: Access, hotelIds: readonly string[]) {
   if (!isOn(access, 'rosters_attendance') || !canAny(access, LEAVE_READERS)) return null
   const departments = leaveDepartments(access)
   if (departments && departments.length === 0) return null
@@ -44,7 +44,7 @@ async function leaveWaitingAt(db: Db, access: Access, hotel: WorkHotel) {
     sql`select count(*)::int as n from leave_requests r join employees e on e.id = r.employee_id
         where r.organization_id = ${access.organizationId}::uuid and r.status = 'pending'
           and exists (select 1 from employee_hotels h where h.employee_id = e.id
-            and h.property_id = ${hotel.id}::uuid) ${only}`,
+            and h.property_id = any(${sql.param([...hotelIds])}::uuid[])) ${only}`,
   )
   return result.rows[0]?.n ?? 0
 }
@@ -78,13 +78,13 @@ export async function peopleWork(
 ): Promise<PeopleWork | null> {
   if (!isOn(access, 'hr_payroll') || !canAny(access, EMPLOYEE_READERS)) return null
   const [staff, attendance, leaveWaiting, payroll] = await Promise.all([
-    staffAt(db, access, hotel),
+    staffAt(db, access, [hotel.id]),
     isOn(access, 'rosters_attendance')
       ? orNull(() =>
           attendanceOf(db, access, { propertyId: hotel.id, date: hotel.businessDate, pageSize: 1 }),
         )
       : null,
-    leaveWaitingAt(db, access, hotel),
+    leaveWaitingAt(db, access, [hotel.id]),
     payrollAt(db, access, hotel),
   ])
   const sum = attendance?.summary
@@ -103,4 +103,15 @@ export async function peopleWork(
     leaveWaiting,
     payroll,
   }
+}
+
+// All hotels: someone who works at two of them is one person, so staff, missing details and leave
+// waiting are counted once across the hotels rather than added up hotel by hotel.
+export async function peopleAcross(db: Db, access: Access, hotels: readonly WorkHotel[]) {
+  const ids = hotels.map((hotel) => hotel.id)
+  const [staff, leaveWaiting] = await Promise.all([
+    staffAt(db, access, ids),
+    leaveWaitingAt(db, access, ids),
+  ])
+  return { staff: staff.staff, missingDetails: staff.missing, leaveWaiting }
 }
