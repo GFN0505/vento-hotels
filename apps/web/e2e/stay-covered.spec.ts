@@ -4,7 +4,7 @@
 // Mrs Okafor's part payment by POS (flow B) is in front-desk.spec.ts, on desktop and phone.
 import { fileURLToPath } from 'node:url'
 import { type Browser, expect, type Locator, type Page, test } from '@playwright/test'
-import { seedDemoGroup, signIn } from './support'
+import { okaforToCover, seedDemoGroup, signIn } from './support'
 
 const PASSWORD = 'Demo-pass-42!'
 const ID_CARD = fileURLToPath(new URL('./fixtures/id-card.png', import.meta.url))
@@ -29,8 +29,10 @@ async function tundeApproves(browser: Browser, domain: string, amount: RegExp) {
   await expect(bell).toBeVisible({ timeout: 40_000 })
   await bell.click()
   const panel = manager.getByRole('region', { name: 'Notifications' })
-  await expect(panel.getByText(amount)).toBeVisible()
-  await panel.getByRole('link', { name: 'Review' }).first().click()
+  // The seed leaves him a stock count to approve too: review this request, not the first.
+  const request = panel.getByRole('listitem').filter({ has: manager.getByText(amount) })
+  await expect(request).toBeVisible()
+  await request.getByRole('link', { name: 'Review' }).click()
   const card = manager.getByRole('article', { name: /^Pay later · ₦/ })
   await expect(card.getByText(/Pays at check-out/).first()).toBeVisible()
   const withPin = card.getByRole('button', { name: 'Approve with PIN' })
@@ -72,8 +74,8 @@ test.describe('desktop', () => {
     await signedIn(page, 'chiamaka', domain)
     await page.goto('/front-desk')
     await expect(page.getByRole('heading', { name: 'Front desk', level: 1 })).toBeVisible()
-    // Arrivals say how each stay is covered.
-    await expect(page.getByText('₦186,000.00 to cover')).toBeVisible()
+    // Arrivals say how each stay is covered: Mrs Okafor's deposit leaves the rest.
+    await expect(page.getByText(`${await okaforToCover(page)} to cover`)).toBeVisible()
     await page.getByRole('button', { name: 'Check in Funmilayo Adebayo' }).click()
     const sheet = page.getByRole('dialog', { name: 'Check in · Funmilayo Adebayo' })
     await sheet.getByTestId('id-upload').setInputFiles(ID_CARD)
@@ -125,6 +127,9 @@ test.describe('desktop', () => {
     await page.getByLabel('Amount', { exact: true }).first().fill('50000')
     await page.getByLabel('Amount', { exact: true }).first().blur()
     await expect(page.getByText(/^₦[\d,.]+ not covered yet$/)).toBeVisible()
+    // One night in the Festive season goes through its 2-night minimum, with a reason.
+    const minStay = page.getByLabel('Reason for booking through the min stay')
+    if (await minStay.isVisible()) await minStay.fill('Walk-in for one night')
     await page.getByRole('button', { name: 'Ask for Pay later' }).click()
     await askTunde(page)
     await expect(page.getByText('Waiting for Tunde…')).toBeVisible()

@@ -75,6 +75,32 @@ async function extended(rpc: Rpc, fields: Record<string, unknown>): Promise<bool
   }
 }
 
+// The seed's restaurant and bar orders still open tonight (Calabash's tables at the pass, the Pool
+// bar's tabs; Stage 3 brick 8) hold the audit. They aren't Mr Mensah's, so the GM clears them as a
+// manager would at closing: every line voided with a reason (pos.void_after_send is his own).
+async function clearOpenBills(gm: Rpc, propertyId: string) {
+  type Line = { id: string; status: 'new' | 'sent'; lineTotal: string }
+  type Check = { id: string; lines: Line[] }
+  const menu = await gm<{ outlets: { id: string }[] }>('pos/menu', { propertyId })
+  for (const outlet of menu.outlets) {
+    const floor = await gm<{ checks: Check[] }>('pos/floor', { propertyId, outletId: outlet.id })
+    for (const check of floor.checks) {
+      for (const line of check.lines.filter((l) => Number(l.lineTotal) > 0)) {
+        const command = {
+          propertyId,
+          idempotencyKey: newId(),
+          occurredAt: new Date().toISOString(),
+          checkId: check.id,
+          lineId: line.id,
+          reason: 'other',
+          note: 'Demo order closed for the audit',
+        }
+        await gm(line.status === 'sent' ? 'pos/check/voidSent' : 'pos/check/voidUnsent', command)
+      }
+    }
+  }
+}
+
 // Everything that would stop tonight's audit at the hotel, cleared the way the auditor does from the
 // checks: arrivals that didn't come marked no-show, departures still in a room extended one night.
 // The checks' own screens are proven in night-audit.spec.ts; here they only make room for the run.
@@ -87,6 +113,7 @@ async function clearTonight(rpc: Rpc, propertyId: string, gm: Rpc) {
       reason: "Guest's friend stayed; one night charged",
     })
   }
+  await clearOpenBills(gm, propertyId)
   const state = await rpc<NightAuditState>('nightAudit/state', { propertyId })
   const D = state.hotel.businessDate
   if (state.arrivals.length) {

@@ -8,6 +8,8 @@ import {
   expectAccessible,
   lagosDay,
   linkFromEmail,
+  okaforToCover,
+  outsideFestive,
   roomsAt,
   seedDemoGroup,
   seededStatement,
@@ -268,7 +270,7 @@ for (const theme of ['light', 'dark'] as const) {
         await page.getByLabel('Hotel', { exact: true }).selectOption({ label: hotel })
         await page.goto('/settings/members')
         await page
-          .getByRole('heading', { name: hotel === 'All hotels' ? 'People 14' : 'People 2' })
+          .getByRole('heading', { name: hotel === 'All hotels' ? 'People 16' : 'People 3' })
           .waitFor()
         await expectAccessible(page)
         await page.goto('/settings/devices')
@@ -377,17 +379,26 @@ for (const theme of ['light', 'dark'] as const) {
       await signIn(page, `tunde@${domain}`, 'Demo-pass-42!')
       await page.getByRole('heading', { name: /^Good/ }).waitFor()
       if (theme === 'dark') await switchToDarkMode(page)
+      // The seed leaves Tunde the Bar store's count to approve (Stage 5 brick 9).
       await page.getByRole('button', { name: /^Notifications, / }).click()
       await page
         .getByRole('region', { name: 'Notifications' })
-        .getByText("You're all caught up.")
+        .getByText(/^Stock count ₦[\d,.]+ waiting for you$/)
         .waitFor()
       await expectAccessible(page)
       await page.goto('/approvals')
-      await page.getByText(/^Nothing waiting for you\. Approvals your team asks you for/).waitFor()
+      await page
+        .getByRole('button', { name: /^Stock count · Kora Victoria Island/ })
+        .first()
+        .waitFor()
       await expectAccessible(page)
+      // Asked by you: the seed's supplier bill Tunde sent to Kunle (Stage 5 suppliers and bills).
       await page.goto('/approvals?view=asked')
-      await page.getByText(/^You haven't asked for any approvals today/).waitFor()
+      await page
+        .getByRole('list', { name: 'Asked by you' })
+        .getByRole('button', { name: /^Bill · Kora Victoria Island/ })
+        .first()
+        .waitFor()
       await expectAccessible(page)
       // Done: the seed's declined, expired and approved requests; desktop opens the first.
       await page.goto('/approvals?view=done')
@@ -900,7 +911,8 @@ for (const theme of ['light', 'dark'] as const) {
       await page.goto(site)
       await page.getByRole('heading', { name: 'Find a room' }).waitFor()
       await expectAccessible(page)
-      await page.goto(roomsAt(site, lagosDay(9), lagosDay(10)))
+      // One night: clear of the Festive season's 2-night minimum.
+      await page.goto(roomsAt(site, ...outsideFestive(lagosDay(9), 1)))
       await page.getByRole('heading', { name: 'Choose your room' }).waitFor()
       await expectAccessible(page)
       await page
@@ -1540,13 +1552,14 @@ for (const theme of ['light', 'dark'] as const) {
         .waitFor()
       await expectAccessible(page)
       await sheet.getByRole('button', { name: 'Close' }).click()
-      // Brick 13b: the Stay covered block not covered (Mrs Okafor, ₦186,000.00 to cover).
+      // Brick 13b: the Stay covered block not covered (Mrs Okafor, the rest after her deposit).
+      const due = await okaforToCover(page)
       await page.getByRole('button', { name: 'Check in Ngozi Okafor' }).click()
       const okafor = page.getByRole('dialog', { name: 'Check in · Ngozi Okafor' })
-      await okafor.getByText('₦186,000.00 not covered yet').waitFor()
+      await okafor.getByText(`${due} not covered yet`).waitFor()
       await expectAccessible(page)
       await okafor.getByRole('button', { name: 'Pay later and check in' }).click()
-      await page.getByRole('dialog', { name: 'Pay later ₦186,000.00?' }).waitFor()
+      await page.getByRole('dialog', { name: `Pay later ${due}?` }).waitFor()
       await expectAccessible(page)
       await page.keyboard.press('Escape')
       await okafor.getByRole('button', { name: 'Close' }).click()
@@ -2188,6 +2201,8 @@ for (const theme of ['light', 'dark'] as const) {
       await page.goto('/finance/accounting?tab=mapping&unmapped=true')
       await page.getByRole('button', { name: 'Show every item' }).waitFor()
       await expectAccessible(page)
+      // Tunde on this browser: Kunle's session ends first (sign-in sends a signed-in person home).
+      await page.context().clearCookies()
       await signIn(page, `tunde@${domain}`, 'Demo-pass-42!')
       await page.getByRole('heading', { name: /^Good/ }).waitFor()
       await page.goto('/reports/profit_and_loss')
@@ -2312,7 +2327,7 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByRole('link', { name: /Kitchen store/ }).click()
       await page.getByText('Tilapia (whole)').first().waitFor()
       await expectAccessible(page)
-      await page.getByRole('button', { name: 'Count' }).click()
+      await page.getByRole('button', { name: 'Count', exact: true }).click()
       await page.getByLabel(/^Beef/).waitFor()
       await expectAccessible(page)
       await page.goto('/stores')
@@ -2445,7 +2460,11 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByRole('dialog', { name: /^Correct / }).waitFor()
       await expectAccessible(page)
       await page.keyboard.press('Escape')
-      // The clock-in screen on this browser, registered as a Victoria Island device.
+      // The clock-in screen on this browser, registered as a Victoria Island device by the owner
+      // (registering devices is setup, not HR).
+      await page.context().clearCookies()
+      await signIn(page, `adaeze@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
       await page.goto('/settings/devices')
       await page.getByRole('button', { name: 'Register this device' }).click()
       const register = page.getByRole('dialog', { name: 'Register this device' })

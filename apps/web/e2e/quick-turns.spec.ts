@@ -4,7 +4,7 @@
 // "Asked Tunde"; Tunde's bell has the alert, which opens the panel; then she marks it reviewed.
 // Desktop and phone.
 import { expect, test } from '@playwright/test'
-import { seedDemoGroup, signIn } from './support'
+import { lagosDay, naira, seedDemoGroup, signIn, viNights } from './support'
 
 const PASSWORD = 'Demo-pass-42!'
 
@@ -22,8 +22,9 @@ test('the owner asks the GM about the quick turn, then marks it reviewed', async
   // The quick turn, in facts, for information.
   await expect(page.getByRole('heading', { level: 3, name: /^Quick turn/ })).toBeVisible()
   await expect(page.getByText('· revenue, not a reduction')).toBeVisible()
-  const line =
-    'Room 304 checked out 2 h 50 min after check-in. Charged ₦120,000.00 (full night), taxes included. No refund.'
+  // Charged last night's Best available Standard Queen price (₦120,000.00 outside the Festive season).
+  const night = naira(await viNights(page, 'Best available', 'Standard Queen', lagosDay(-1), 1))
+  const line = `Room 304 checked out 2 h 50 min after check-in. Charged ${night} (full night), taxes included. No refund.`
   await expect(page.getByText(line)).toBeVisible()
   await expect(
     page.getByRole('link', { name: new RegExp(`^${line.replace(/[.()]/g, '\\$&')}`) }),

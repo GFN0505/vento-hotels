@@ -4,7 +4,7 @@
 // from a fixture image, the walk-in, a GM revealing a passport number, and the phone cards.
 import { fileURLToPath } from 'node:url'
 import { expect, type Page, test } from '@playwright/test'
-import { seedDemoGroup, signIn } from './support'
+import { okaforToCover, seedDemoGroup, signIn } from './support'
 
 const PASSWORD = 'Demo-pass-42!'
 const ID_CARD = fileURLToPath(new URL('./fixtures/id-card.png', import.meta.url))
@@ -39,18 +39,20 @@ test.describe('desktop', () => {
     await expect(page.getByRole('heading', { name: /^Arrivals · \d+ to come/ })).toBeVisible()
 
     // Mrs Okafor: her October NIN and ID photo are reused, so the sheet opens at the Room step.
-    // Brick 13b: her matched deposit leaves ₦186,000.00 to cover, taken by POS first.
+    // Brick 13b: her matched deposit leaves the rest to cover (₦186,000.00 outside the Festive
+    // season), taken by POS first.
+    const due = await okaforToCover(page)
     await page.getByRole('button', { name: 'Check in Ngozi Okafor' }).click()
     const sheet = page.getByRole('dialog', { name: 'Check in · Ngozi Okafor' })
-    await expect(sheet.getByRole('button', { name: 'Take ₦186,000.00' })).toBeVisible()
+    await expect(sheet.getByRole('button', { name: `Take ${due}` })).toBeVisible()
     await sheet.getByRole('button', { name: 'Registration', exact: true }).click()
     await expect(sheet.getByText(/Same as last stay · ••••••6612/)).toBeVisible()
     await sheet.getByRole('button', { name: 'Room', exact: true }).click()
-    await sheet.getByRole('button', { name: 'Take ₦186,000.00' }).click()
+    await sheet.getByRole('button', { name: `Take ${due}` }).click()
     const take = page.getByRole('dialog', { name: 'Take payment · Folio A' })
     await take.getByRole('radio', { name: 'POS terminal' }).check()
     await take.getByLabel('RRN').fill('412038877401')
-    await take.getByRole('button', { name: 'Take ₦186,000.00 by POS' }).click()
+    await take.getByRole('button', { name: `Take ${due} by POS` }).click()
     await expect(sheet.getByText('Stay covered')).toBeVisible()
     await sheet.getByRole('button', { name: /^Check in to 404/ }).click()
     await expect(page.getByText('Ngozi Okafor checked in to 404')).toBeVisible()
@@ -230,14 +232,15 @@ test.describe('phone', () => {
     const domain = seedDemoGroup(`desk-phone-${testInfo.project.name}`, PASSWORD)
     await signedIn(page, 'chiamaka', domain)
     await frontDesk(page)
+    const due = await okaforToCover(page)
     await page.getByRole('button', { name: 'Check in Ngozi Okafor' }).click()
     const sheet = page.getByRole('dialog', { name: 'Check in · Ngozi Okafor' })
-    // Brick 13b: ₦186,000.00 to cover, by POS, then the check-in (4 taps).
-    await sheet.getByRole('button', { name: 'Take ₦186,000.00' }).click()
+    // Brick 13b: the rest to cover, by POS, then the check-in (4 taps).
+    await sheet.getByRole('button', { name: `Take ${due}` }).click()
     const take = page.getByRole('dialog', { name: 'Take payment · Folio A' })
     await take.getByRole('radio', { name: 'POS terminal' }).check()
     await take.getByLabel('RRN').fill('412038877403')
-    await take.getByRole('button', { name: 'Take ₦186,000.00 by POS' }).click()
+    await take.getByRole('button', { name: `Take ${due} by POS` }).click()
     await sheet.getByRole('button', { name: /^Check in to 404/ }).click()
     await expect(page.getByText('Ngozi Okafor checked in to 404')).toBeVisible()
     const width = await page.evaluate(() => document.documentElement.scrollWidth)

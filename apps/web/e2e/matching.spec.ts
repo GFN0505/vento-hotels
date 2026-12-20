@@ -46,11 +46,12 @@ test('imports the statement, matches Mr Asante and accepts the Lumière split', 
   await sheet.getByRole('button', { name: 'Continue' }).click()
   await expect(
     sheet.getByText(
-      '9 rows · 6 credits to import · 1 debit skipped · 1 line already imported · 1 row to fix',
+      // With Finance on, an NGN statement's debits come in as money out (bank reconciliation).
+      '9 rows · 6 credits to import · 1 money out · 1 line already imported · 1 row to fix',
     ),
   ).toBeVisible()
   await expect(sheet.getByText(/^Row 9: date 31\/11\/2026 isn't a real date/)).toBeVisible()
-  await sheet.getByRole('button', { name: 'Import 6 lines' }).click()
+  await sheet.getByRole('button', { name: 'Import 7 lines' }).click()
   await expect(
     sheet.getByText(
       '1 matched automatically · 2 terminal settlements set aside · 2 lines suggested for 1 payment · 1 left to match',

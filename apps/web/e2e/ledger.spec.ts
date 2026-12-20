@@ -92,7 +92,10 @@ test.describe('desktop', () => {
     await page.getByRole('button', { name: `Lock ${monthOnly(opening)}` }).click()
     const lock = page.getByRole('dialog', { name: /^Lock / })
     await lock.getByRole('button', { name: `Lock ${monthOnly(opening)}` }).click()
-    await expect(page.getByText(/ locked$/)).toBeVisible()
+    // The toast ("December 2026 locked"), not the company line that ends in "locked" too.
+    await expect(
+      page.getByText(`${monthOnly(opening)} ${opening.slice(0, 4)} locked`),
+    ).toBeVisible()
 
     await page.getByRole('link', { name: 'Trial balance' }).click()
     await expect(page.getByRole('heading', { name: /Trial balance/, level: 1 })).toBeVisible()

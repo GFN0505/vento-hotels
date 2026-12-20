@@ -54,6 +54,8 @@ for (const phone of [false, true]) {
       await expect(page.getByText('Paid', { exact: true }).first()).toBeVisible()
       await expect(page.getByText(/WHT ₦4,000\.00 \(2%, supply of goods\)/)).toBeVisible()
 
+      // Tunde on this browser: Kunle's session ends first (sign-in sends a signed-in person home).
+      await page.context().clearCookies()
       await signedIn(page, 'tunde', domain)
       await page.goto('/finance/petty-cash')
       await expect(page.getByRole('heading', { name: 'Petty cash', level: 1 })).toBeVisible()

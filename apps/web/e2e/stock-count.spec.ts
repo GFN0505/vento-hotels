@@ -39,7 +39,7 @@ for (const phone of [false, true]) {
       await expect(items.getByRole('listitem').first()).toContainText('Below reorder level')
       await expect(page.getByText(/on hand/)).toHaveCount(0)
 
-      await page.getByRole('button', { name: 'Count' }).click()
+      await page.getByRole('button', { name: 'Count', exact: true }).click()
       await expect(
         page.getByRole('heading', { name: 'Count Kitchen store', level: 1 }),
       ).toBeVisible()
@@ -47,7 +47,8 @@ for (const phone of [false, true]) {
       await expect(page.getByText('on hand')).toHaveCount(0)
       await expect(page.getByText('Expected')).toHaveCount(0)
       await page.getByLabel(/^Beef/).fill('30')
-      await page.getByLabel(/^Tilapia \(whole\)/).fill('12')
+      // Tilapia as on hand: 12 kg less the 4 kg RQ-VI-0001 issued to the kitchen (seed/requisitions.ts).
+      await page.getByLabel(/^Tilapia \(whole\)/).fill('8')
       await page.getByRole('button', { name: 'Submit count' }).click()
       const submit = page.getByRole('dialog', { name: 'Submit count' })
       await digits(submit, '3164')

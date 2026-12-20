@@ -61,7 +61,7 @@ test.describe('phone', () => {
     await expect(page.getByText('GRN-VI-0002 received. PO-VI-0001 is complete')).toBeVisible()
     await expect(page.getByRole('heading', { name: /^PO-VI-0001/, level: 1 })).toBeVisible()
     await expect(page.getByText('Received', { exact: true }).first()).toBeVisible()
-    await expect(page.getByText('GRN-VI-0002')).toBeVisible()
+    await expect(page.getByText('GRN-VI-0002', { exact: true })).toBeVisible()
 
     const orderId = page.url().split('/').pop() ?? ''
     const response = await page.request.post('/rpc/purchaseOrders/get', {
@@ -70,7 +70,7 @@ test.describe('phone', () => {
     const order = ((await response.json()) as { json: PurchaseOrderDetail }).json
     expect(order.status).toBe('received')
     expect(order.receipts.map((r) => [r.number, r.value, r.deliveryNote])).toEqual([
-      ['GRN-VI-0001', '110000.00', null],
+      ['GRN-VI-0001', '110000.00', 'BFF-DN-4471'],
       ['GRN-VI-0002', '150000.00', 'BFF-DN-4502'],
     ])
     // Nothing typed is left on the phone once it is received.

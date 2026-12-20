@@ -73,6 +73,8 @@ test('a shared device ignores a link to another hotel', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: 'Register this device' })
   await dialog.getByLabel('Hotel').selectOption({ label: 'Kora Victoria Island' })
   await dialog.getByLabel('Name').fill('FD-VI-09')
+  // A front desk PC: a POS tablet (the default) opens on its outlet, not Home.
+  await dialog.getByLabel("What it's for").selectOption({ label: 'Front desk PC' })
   await dialog.getByRole('button', { name: 'Register' }).click()
   await page
     .getByRole('dialog', { name: 'FD-VI-09 is registered' })

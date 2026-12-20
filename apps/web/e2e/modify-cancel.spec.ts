@@ -198,12 +198,14 @@ test('marks a no-show and the GM waives it from his inbox in another browser', a
   await expect(desk.getByText(/^Waiver asked of Tunde Bello · expires \d\d:\d\d$/)).toBeVisible()
 
   await signedIn(manager, 'tunde', domain)
-  const bell = manager.getByRole('button', { name: /^Notifications, 1 approval waiting for you/ })
+  // The seed leaves Tunde other approvals too: his bell counts them all.
+  const bell = manager.getByRole('button', { name: /^Notifications, .*approvals? waiting for you/ })
   await expect(bell).toBeVisible({ timeout: 40_000 })
   await bell.click()
   const panel = manager.getByRole('region', { name: 'Notifications' })
-  await expect(panel.getByText('Penalty waiver waiting for you')).toBeVisible()
-  await panel.getByRole('link', { name: 'Review' }).click()
+  const waiver = panel.getByRole('listitem').filter({ hasText: 'Penalty waiver waiting for you' })
+  await expect(waiver).toBeVisible()
+  await waiver.getByRole('link', { name: 'Review' }).click()
   const card = manager.getByRole('article', { name: /^Waive ₦.* · VI-\d{4}-\d{4}$/ })
   await expect(card.getByText('“Flight cancelled, guest called 21:30”')).toBeVisible()
   const approveWithPin = card.getByRole('button', { name: 'Approve with PIN' })
