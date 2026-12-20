@@ -12,7 +12,7 @@ import {
   type HomeExceptionType,
   type HomeGroup,
   type HomeHotel,
-  monthStart,
+  type HomeHotelDay,
   RESERVATION_READERS,
   toAmount,
 } from '@vento/shared'
@@ -28,11 +28,10 @@ import { canRead as canReadAudit } from '../night-audit/context.ts'
 import { isStale } from '../night-audit/job.ts'
 import { currentRun, lastCloseOf } from '../night-audit/read.ts'
 import { buildOwnerReport, requireOwnerReport } from '../owner-report/read.ts'
-import { adr, type Close, closesIn, occupancy, revpar, sumCloses } from '../reports/closes.ts'
 import { type BookingHotel, readBookingHotel } from '../reservations/context.ts'
 import { bookedFor, capacityOf, leftOn, roomsOn } from '../reservations/locks.ts'
 import { type Access, can, propertyScope } from '../tenancy/access.ts'
-import { openDiscrepancies, urgentWorkOrders } from './open-work.ts'
+import { openDiscrepancies, outOfOrderOn, urgentWorkOrders } from './open-work.ts'
 
 type Db = Pick<Database, 'select' | 'execute'>
 
@@ -234,11 +233,12 @@ async function exceptionCount(db: Db, access: Access, hotel: BookingHotel) {
   return { date: report.state === 'closed' ? report.date : null, count: report.exceptions }
 }
 
-// The owner's group view: every live hotel in the person's access, each on its own last closed day:
-// tonight's occupancy, the closed day's and month's rooms and revenue (the Manager's flash sums),
-// and the exceptions added up by type in the report's order.
+// The owner's group view (Stage 5 role homes): every live hotel in the person's access, each on its
+// business date: arrivals and departures with progress, in house, rooms out of order and the last
+// closed day; approvals waiting; and the exceptions added up by type in the report's order. No money
+// totals or room performance: those are Finance's and Analytics'.
 export async function homeGroup(
-  db: Db,
+  db: Database,
   access: Access,
   now: Date = new Date(),
 ): Promise<HomeGroup> {
@@ -257,17 +257,11 @@ export async function homeGroup(
   const closed = reports.filter((r) => r.state === 'closed')
   const dates = new Set(closed.map((r) => r.date))
   const types = sumByType(closed.flatMap((r) => r.groups))
-  const days = each.flatMap((h) => h.closes.filter((c) => c.businessDate === h.report.date))
-  const months = each.flatMap((h) => h.closes)
-  const froms = months.map((c) => monthStart(c.businessDate)).sort()
+  const { waiting } = await countWaiting(db, access, {})
   return {
     asOf: now.toISOString(),
-    tonight: {
-      sold: each.reduce((sum, h) => sum + h.tonight.sold, 0),
-      sellable: each.reduce((sum, h) => sum + h.tonight.sellable, 0),
-    },
-    lastDay: days.length > 0 ? closedOf(days) : null,
-    month: months.length > 0 ? { ...closedOf(months), from: froms[0] ?? '' } : null,
+    days: each.map((h) => h.day),
+    approvals: waiting,
     hotels: hotels.length,
     closed: closed.length,
     date: dates.size === 1 ? ([...dates][0] ?? null) : null,
@@ -276,31 +270,39 @@ export async function homeGroup(
   }
 }
 
-// One hotel for the group view: its owner's report on the last closed day (exceptions), that
-// month's closes up to it, and tonight.
-async function hotelForGroup(db: Db, access: Access, id: string) {
-  const hotel = await readBookingHotel(db, access, id)
-  const [report, tonight] = await Promise.all([
+// One hotel for the group view: its day as the front desk counts it, rooms out of order, its last
+// close, and its owner's report on the last closed day (exceptions).
+async function hotelForGroup(db: Database, access: Access, id: string) {
+  const counts = await frontDeskCounts(db, access, id)
+  const { hotel } = counts
+  const scope = { organizationId: access.organizationId, propertyId: hotel.id }
+  const [report, outOfOrder, lastClose] = await Promise.all([
     buildOwnerReport(db, access, hotel, undefined),
-    tonightOf(db, access, hotel.id, hotel.businessDate),
+    outOfOrderOn(db, scope, hotel.businessDate),
+    lastCloseOf(db, hotel.id),
   ])
-  const closes =
-    report.state === 'closed' && report.date
-      ? await closesIn(db, access.organizationId, hotel, monthStart(report.date), report.date)
-      : []
-  return { report, tonight, closes }
-}
-
-function closedOf(list: readonly Close[]) {
-  const sum = sumCloses(list)
-  return {
-    occupied: sum.occupied,
-    available: sum.available,
-    occupancyPercent: occupancy(sum),
-    adr: adr(sum),
-    revpar: revpar(sum),
-    revenue: toAmount(sum.revenue),
+  const day: HomeHotelDay = {
+    hotel: {
+      id: hotel.id,
+      name: hotel.name,
+      businessDate: hotel.businessDate,
+      timeZone: hotel.timeZone,
+    },
+    arrivals: {
+      total: counts.toCome + counts.checkedInToday,
+      checkedIn: counts.checkedInToday,
+      toCome: counts.toCome,
+    },
+    departures: {
+      total: counts.departures + counts.checkedOutToday,
+      checkedOut: counts.checkedOutToday,
+      due: counts.departures,
+    },
+    inHouse: { rooms: counts.inHouse, guests: counts.inHouseGuests },
+    outOfOrder,
+    lastClosed: lastClose?.businessDate ?? null,
   }
+  return { report, day }
 }
 
 // Naira amounts only (a foreign amount would need its rate): a cash shortage counts negative.

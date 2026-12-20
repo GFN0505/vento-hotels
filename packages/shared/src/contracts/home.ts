@@ -8,6 +8,7 @@ import { calendarDateSchema } from '../dates.ts'
 import { idSchema } from '../ids.ts'
 import { amountSchema } from '../money.ts'
 import { EXCEPTION_TYPES } from '../owner-report.ts'
+import { homeWorkInputSchema, homeWorkSchema } from './home-work.ts'
 
 const hotelSchema = z.object({
   id: idSchema,
@@ -127,24 +128,23 @@ export const homeHotelSchema = daySchema.extend({
 })
 export type HomeHotel = z.infer<typeof homeHotelSchema>
 
-// Rooms and money over a set of closed days, added up across hotels as the Manager's flash adds
-// them: occupancy and RevPAR over rooms available, ADR over rooms sold, revenue before taxes.
-const closedSchema = z.object({
-  occupied: z.number().int(),
-  available: z.number().int(),
-  occupancyPercent: z.string(),
-  adr: amountSchema,
-  revpar: amountSchema,
-  revenue: amountSchema,
-})
+// Stage 5 role homes: each hotel's day, not its money (Finance and Analytics keep ADR, RevPAR and
+// revenue). Arrivals and departures as progress, in house tonight, rooms out of order today and the
+// last closed business date.
+export const homeHotelDaySchema = daySchema
+  .pick({ arrivals: true, departures: true, inHouse: true })
+  .extend({
+    hotel: hotelSchema,
+    outOfOrder: z.number().int(),
+    lastClosed: calendarDateSchema.nullable(),
+  })
+export type HomeHotelDay = z.infer<typeof homeHotelDaySchema>
 
 export const homeGroupSchema = z.object({
   asOf: z.iso.datetime(),
-  // Tonight across the hotels, as the room-type inventory counts it.
-  tonight: z.object({ sold: z.number().int(), sellable: z.number().int() }),
-  // Each hotel's last closed day, and its month up to that day. Null before any hotel closes one.
-  lastDay: closedSchema.nullable(),
-  month: closedSchema.extend({ from: calendarDateSchema }).nullable(),
+  days: z.array(homeHotelDaySchema),
+  // Approvals waiting on this person across the hotels.
+  approvals: z.number().int(),
   // Hotels read (live ones in the person's access) and those that have closed a day.
   hotels: z.number().int(),
   closed: z.number().int(),
@@ -163,5 +163,6 @@ export const homeContract = {
     desk: oc.input(hotelInput).output(homeDeskSchema),
     hotel: oc.input(hotelInput).output(homeHotelSchema),
     group: oc.output(homeGroupSchema),
+    work: oc.input(homeWorkInputSchema).output(homeWorkSchema),
   },
 }
