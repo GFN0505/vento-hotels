@@ -327,11 +327,12 @@ export async function seedFrontDesk(
   const bb = viPlans.get('BB') ?? ''
   // Rooms the walkthroughs and browser tests use: kept out of the bulk house.
   // 304 for the quick-turn walk-in on D−1 (folios.ts); 301, 303, 305, 403, 504 and 1102 for the
-  // statuses the tape chart seeds on D (a stayover there would turn the room dirty at night audit).
+  // statuses the tape chart seeds on D (a stayover there would turn the room dirty at night audit);
+  // 308 for Ms Ebere Nnamdi, the room-service and post-to-room guest (pos.ts), pinned below.
   // The bulk house picks rooms by date, so without these it lands in them on some days.
   const keep = [
     ...['302', '401', '408', '506', '501', '503', '502', '404', '402', '406', '514', '1104'],
-    ...['304', '301', '303', '305', '403', '504', '1102'],
+    ...['304', '301', '303', '305', '403', '504', '1102', '308'],
   ]
 
   // --- Named in-house guests at Kora Victoria Island ---------------------------------------------
@@ -623,6 +624,8 @@ export async function seedFrontDesk(
     who: (i: number) => Access,
     phonePrefix: string,
     skip: string[],
+    // Guests the walkthroughs name by room, whatever the date: "First Last" → room number.
+    pinned: Record<string, string> = {},
   ) {
     const housed: House[] = []
     for (const [i, [title, first, last]] of people.entries()) {
@@ -630,7 +633,16 @@ export async function seedFrontDesk(
       const departure = addDays(D, i % 5 === 0 ? 0 : i % 3 === 0 ? 2 : 1)
       if (departure <= arrival) continue
       const code = CODES[i % CODES.length] ?? 'DLK'
-      const room = freeRoom(list, occ, code, arrival, departure, skip)
+      const pin = pinned[`${first} ${last}`]
+      const room = pin
+        ? freeRoom(
+            list.filter((r) => r.number === pin),
+            occ,
+            code,
+            arrival,
+            departure,
+          )
+        : freeRoom(list, occ, code, arrival, departure, skip)
       if (!room) continue
       const made = await book({
         propertyId,
@@ -674,6 +686,7 @@ export async function seedFrontDesk(
     (i) => (i % 4 === 3 ? ibrahim : chiamaka),
     '+23480566',
     keep,
+    { 'Ebere Nnamdi': '308' },
   )
 
   // --- Kora Ikeja GRA ------------------------------------------------------------------------------
