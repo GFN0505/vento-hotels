@@ -8,6 +8,7 @@ import { payrollRunLines, payrollRunPools, payrollRuns } from '../db/schema/payr
 import { properties } from '../db/schema/tenancy.ts'
 import type { RunRow, Tx } from './context.ts'
 import { earlierMonthOpen, laterMonthApproved, recalculateFirst } from './errors.ts'
+import { unpaidLeaveFor } from './unpaid-leave.ts'
 import { earlierOf, inMonth, planShares } from './work.ts'
 
 const sameYear = (run: RunRow) => [
@@ -87,11 +88,20 @@ export async function requireFresh(tx: Tx, run: RunRow): Promise<void> {
 
 // Brick 15: the days worked and each hotel's pool are still what the lines were worked from (a night
 // audit or a correction posted since, an attendance correction, a retained % changed, the switch
-// turned on or off).
+// turned on or off); brick 16: the unpaid leave taken off.
 export async function requireSharesFresh(tx: Tx, run: RunRow, attendance: boolean): Promise<void> {
   const lines = await tx.select().from(payrollRunLines).where(eq(payrollRunLines.runId, run.id))
   const stored = await tx.select().from(payrollRunPools).where(eq(payrollRunPools.runId, run.id))
-  const plan = await planShares(tx, run, await inMonth(tx, run), attendance)
+  const people = await inMonth(tx, run)
+  const plan = await planShares(tx, run, people, attendance)
+  // Brick 16: the unpaid leave the lines took off is still what is approved and not yet paid.
+  const unpaid = await unpaidLeaveFor(tx, run, people, attendance)
+  for (const line of lines) {
+    const want = (unpaid.get(line.employeeId) ?? []).slice(0, line.days)
+    if (want.join() !== line.unpaidLeaveDates.join()) {
+      throw recalculateFirst(`unpaid leave for ${line.fullName} changed.`)
+    }
+  }
   const names = new Map(
     (
       await tx

@@ -177,7 +177,10 @@ export async function payrollRulesView(db: Db, access: Access): Promise<PayrollR
   ])
   const live = inForceIds(rules, calendarDateIn(DEFAULT_TIME_ZONE))
   return {
-    kinds: PAYROLL_RULE_KINDS.map((kind) => ({
+    // Leave minimums belong to Leave, behind Rosters & attendance (brick 16).
+    kinds: PAYROLL_RULE_KINDS.filter(
+      (kind) => kind !== 'leave_minimums' || access.features.includes('rosters_attendance'),
+    ).map((kind) => ({
       kind,
       versions: rules.filter((r) => r.kind === kind).map((r) => ruleView(r, live.has(r.id))),
     })),

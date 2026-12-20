@@ -123,7 +123,7 @@ Built 18–19 Dec 2026 (migration 0086). Where the build differs from, or settle
 - **Clock times:** capped at 24 hours old (not the room checks' 7 days); offline ones marked (`clock_events.offline`, migration 0087).
 - **Corrections and payroll:** a correction on a day in a month whose payroll run for the employee's company is approved or paid is refused, pointing to the next month's run.
 - **Clock-in PINs** are set on the employee page (a card shown with the switch on and `employee.manage`), through their own procedures (`clockPins.get`, `clockPins.set`), separate from sign-in PINs.
-- **Attendance status** "Not in yet" (`due`) is added for rostered people still within the grace; "On leave" waits for brick 16.
+- **Attendance status** "Not in yet" (`due`) is added for rostered people still within the grace; "On leave" came with brick 16 (`stage-5-leave.md`).
 - **Days worked** for brick 15: `daysWorked(db, organizationId, 'YYYY-MM', employeeIds?)` in `apps/api/src/rosters/work-days.ts`, counting days with a clock-in or corrected clock-in.
 - **Not built from the boards:** suggested cover and Offer shift, swap and leave requests (Roster); Export for payroll and On leave (Attendance).
 - **Styles:** these screens have their own stylesheet (`components/rosters/rosters.css`, left out of Tailwind like the kitchen display's), so the first page's CSS is unchanged at its budget.

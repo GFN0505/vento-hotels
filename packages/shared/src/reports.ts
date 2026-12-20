@@ -6,6 +6,7 @@ import {
   BILL_READERS,
   CITY_LEDGER_READERS,
   FOLIO_READERS,
+  LEAVE_READERS,
   type Permission,
   RESERVATION_READERS,
   STOCK_VALUE_READERS,
@@ -37,6 +38,8 @@ export const REPORT_KEYS = [
   'tax_return',
   // Stage 5 brick 9: each store's stock and value now, and the counts of a period.
   'stock_variance',
+  // Stage 5 brick 16: each employee's leave this year at the hotel, behind Rosters & attendance.
+  'leave_balance',
 ] as const
 export type ReportKey = (typeof REPORT_KEYS)[number]
 
@@ -190,6 +193,14 @@ export const REPORTS: Record<ReportKey, ReportDefinition> = {
     dating: 'period',
     readers: STOCK_VALUE_READERS,
     feature: 'inventory',
+  },
+  leave_balance: {
+    label: 'Leave balances',
+    about: "Each employee's leave this year: entitled, taken, waiting and left, by type",
+    group: 'control',
+    dating: 'day',
+    readers: LEAVE_READERS,
+    feature: 'rosters_attendance',
   },
   shifts: {
     label: 'Cashier shifts',

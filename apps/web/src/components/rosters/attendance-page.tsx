@@ -12,6 +12,7 @@ import {
   attendanceWords,
   calendarDateIn,
   formatRateDate,
+  LEAVE_TYPE_LABELS,
   ROSTER_READERS,
   rosterDepartmentLabel,
 } from '@vento/shared'
@@ -52,6 +53,7 @@ const SHOW_OPTIONS: { value: AttendanceShow | 'all'; label: string }[] = [
   { value: 'absent', label: 'Absent' },
   { value: 'on_duty', label: 'On duty' },
   { value: 'not_rostered', label: 'Not rostered' },
+  { value: 'on_leave', label: 'On leave' },
 ]
 
 const TONES = {
@@ -60,6 +62,7 @@ const TONES = {
   absent: 'rose',
   not_rostered: 'blue',
   due: 'slate',
+  on_leave: 'blue',
 } as const
 
 type Props = { search: AttendanceSearch; onSearch: (next: AttendanceSearch) => void }
@@ -180,7 +183,7 @@ function HotelAttendance({
           tone="slate"
           label="Absent"
           value={summary?.absent}
-          context="not clocked in"
+          context={summary?.onLeave ? `${summary.onLeave} on leave` : 'not clocked in'}
         />
         <StatTile
           icon={UserCheck}
@@ -265,7 +268,7 @@ function Row({ row, onCorrect }: { row: AttendanceRow; onCorrect: () => void }) 
       <span className="rs-att-times">
         <span>
           <span className="rs-visually-hidden">Rostered </span>
-          {row.rostered ?? 'Not rostered'}
+          {row.rostered ?? (row.leaveType ? 'On leave' : 'Not rostered')}
         </span>
         <span>
           <span className="rs-visually-hidden">Clocked in </span>
@@ -277,7 +280,13 @@ function Row({ row, onCorrect }: { row: AttendanceRow; onCorrect: () => void }) 
         </span>
       </span>
       <span className="rs-att-status">
-        <StatusBadge tone={TONES[row.status]}>{attendanceWords(row)}</StatusBadge>
+        <StatusBadge tone={TONES[row.status]}>
+          {row.leaveType ? LEAVE_TYPE_LABELS[row.leaveType] : attendanceWords(row)}
+        </StatusBadge>
+        {row.leaveType && row.clockIn ? (
+          // Clocked in on a day of approved leave: HR cancels the leave or corrects the day.
+          <StatusBadge tone="amber">On leave · clocked in</StatusBadge>
+        ) : null}
         {row.offline ? <StatusBadge tone="slate">Offline</StatusBadge> : null}
         {row.syncedLate ? <StatusBadge tone="amber">Synced late</StatusBadge> : null}
       </span>

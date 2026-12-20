@@ -13,6 +13,7 @@ import {
   instantAt,
 } from './dates.ts'
 import { idSchema } from './ids.ts'
+import { leaveTypeSchema } from './leave.ts'
 import {
   LEDGER_DEPARTMENT_LABELS,
   type LedgerDepartment,
@@ -176,6 +177,10 @@ export const rosterViewSchema = z.object({
     }),
   ),
   cells: z.array(rosterCellSchema),
+  // Brick 16: approved leave on the week's days, shown as On leave and never rostered.
+  leave: z.array(
+    z.object({ employeeId: idSchema, date: calendarDateSchema, type: leaveTypeSchema }),
+  ),
   // Whether last week has a roster to copy from.
   lastWeekHasShifts: z.boolean(),
   canEdit: z.boolean(),
@@ -205,9 +210,17 @@ export function rosterCoverOf(cells: readonly RosterCell[], dates: readonly Cale
 
 // --- Attendance ---------------------------------------------------------------------------------
 
-export const ATTENDANCE_STATUSES = ['on_time', 'late', 'absent', 'not_rostered', 'due'] as const
+export const ATTENDANCE_STATUSES = [
+  'on_time',
+  'late',
+  'absent',
+  'not_rostered',
+  'due',
+  // Brick 16: approved leave that day, never Absent.
+  'on_leave',
+] as const
 export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number]
-export const ATTENDANCE_SHOW = ['late', 'absent', 'on_duty', 'not_rostered'] as const
+export const ATTENDANCE_SHOW = ['late', 'absent', 'on_duty', 'not_rostered', 'on_leave'] as const
 export type AttendanceShow = (typeof ATTENDANCE_SHOW)[number]
 
 export const attendanceInputSchema = pageQuerySchema.extend({
@@ -228,6 +241,8 @@ export const attendanceRowSchema = z.object({
   clockIn: z.string().nullable(),
   clockOut: z.string().nullable(),
   status: z.enum(ATTENDANCE_STATUSES),
+  // The approved leave's type when on leave.
+  leaveType: leaveTypeSchema.nullable(),
   lateMinutes: z.number().int(),
   onDuty: z.boolean(),
   corrected: z.object({ byName: z.string(), reason: z.string(), at: z.string() }).nullable(),
@@ -251,6 +266,7 @@ export const attendanceSchema = pageSchema(attendanceRowSchema).extend({
     absent: z.number().int(),
     onDuty: z.number().int(),
     notRostered: z.number().int(),
+    onLeave: z.number().int(),
   }),
   canCorrect: z.boolean(),
 })
@@ -294,19 +310,22 @@ export type AttendanceDay = {
 export const ON_DUTY_MAX_HOURS = 16
 
 // One person's day: on time within the grace, late after it, absent once the grace has passed with
-// no clock-in, due before then; clocked in without a shift is not rostered.
+// no clock-in, due before then; clocked in without a shift is not rostered; a day of approved leave
+// is on leave whatever else happened (brick 16).
 export function attendanceDay(args: {
   rostered: { start: Date; end: Date } | null
   clockIn: Date | null
   clockOut: Date | null
   graceMinutes: number
   now: Date
+  onLeave?: boolean
 }): AttendanceDay {
   const { rostered, clockIn, clockOut, graceMinutes, now } = args
   const onDuty =
     clockIn !== null &&
     clockOut === null &&
     now.getTime() - clockIn.getTime() < ON_DUTY_MAX_HOURS * 3_600_000
+  if (args.onLeave) return { status: 'on_leave', lateMinutes: 0, onDuty }
   if (!rostered) return { status: clockIn ? 'not_rostered' : 'absent', lateMinutes: 0, onDuty }
   const graceEnd = rostered.start.getTime() + graceMinutes * 60_000
   if (!clockIn) {
@@ -366,6 +385,7 @@ export const ATTENDANCE_LABELS: Record<AttendanceStatus, string> = {
   absent: 'Absent',
   not_rostered: 'Not rostered',
   due: 'Not in yet',
+  on_leave: 'On leave',
 }
 
 // "22 min late", "On time", "Absent".

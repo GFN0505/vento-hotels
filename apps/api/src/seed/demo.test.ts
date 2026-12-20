@@ -2350,6 +2350,18 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     expect(short.rows).toEqual([{ property: 'Kora Ikeja GRA', exception: 'transfer_short' }])
   })
 
+  it("has Chiamaka's annual leave and Tolu's unpaid day approved (stage-5-leave.md)", async () => {
+    const rows = await t.db.execute<{ name: string; type: string; status: string; days: number }>(
+      sql`select e.full_name as name, l.type, l.status, l.days from leave_requests l
+        join employees e on e.id = l.employee_id
+        where l.organization_id = ${await orgIdOf()} order by e.full_name`,
+    )
+    expect(rows.rows.map((r) => [r.name, r.type, r.status])).toEqual([
+      ['Chiamaka Eze', 'annual', 'approved'],
+      ['Tolu Bankole', 'unpaid', 'approved'],
+    ])
+  })
+
   it("marks the pay rules in force checked by Kunle and leaves this month's payroll to prepare (stage-5-payroll-run.md)", async () => {
     const orgId = await orgIdOf()
     await switchFeature(t.db, orgId, { feature: 'hr_payroll', to: 'on', reason: 'Seed test' })
@@ -2374,6 +2386,10 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     expect(run.data.serviceCharge.pools.map((p) => p.hotelName)).toContain('Kora Victoria Island')
     // Joy and Danjuma (no bank details) and Kelechi Ibe, a casual with no clock-ins: nothing to pay.
     expect(run.data.held.count).toBe(3)
+    // Brick 16: Tolu's approved unpaid day yesterday comes off his pay, by name.
+    const tolu = run.data.lines.find((l) => l.fullName === 'Tolu Bankole')
+    expect(tolu?.unpaidLeave?.days).toBe(1)
+    expect(tolu?.earnings.map((e) => e.name)).toContain('Unpaid leave · 1 day')
     const discarded = await t.rpc<PayrollRunDetail>(cookie, 'payrollRuns/discard', {
       runId: run.data.id,
       version: run.data.version,

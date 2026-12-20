@@ -3,7 +3,12 @@
 // per employee (with days worked and their share) and the one-off lines.
 import { useMutation } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import type { PayrollChanges, PayrollRunDetail, PayrollTotals } from '@vento/shared'
+import {
+  type PayrollChanges,
+  type PayrollRunDetail,
+  type PayrollTotals,
+  unpaidLeaveWords,
+} from '@vento/shared'
 import { ChevronRight, Trash2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { toast } from 'sonner'
@@ -174,6 +179,9 @@ export function Lines({
                     `Gross ${naira(line.gross)}`,
                     line.additions !== '0.00' ? `Additions ${naira(line.additions)}` : null,
                     line.proration,
+                    line.unpaidLeave
+                      ? `${unpaidLeaveWords(line.unpaidLeave.days)} −${naira(line.unpaidLeave.amount)}`
+                      : null,
                   ]
                     .filter(Boolean)
                     .join(' · ')}

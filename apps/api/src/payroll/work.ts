@@ -35,6 +35,7 @@ import { netBelowZero, noEmployees } from './errors.ts'
 import { ruleBook, rulesFor, serviceChargeRule } from './rules.ts'
 import { daysFor, poolInputs } from './service-charge.ts'
 import { type PoolOutcome, sharePools } from './share.ts'
+import { unpaidLeaveFor } from './unpaid-leave.ts'
 
 type EmployeeRow = typeof employees.$inferSelect
 
@@ -192,6 +193,7 @@ export async function workLines(
     .from(payrollRunAdjustments)
     .where(eq(payrollRunAdjustments.runId, run.id))
   const targets = onlyEmployeeId ? people.filter((p) => p.id === onlyEmployeeId) : people
+  const unpaid = await unpaidLeaveFor(tx, run, targets, attendance)
   if (onlyEmployeeId) {
     await tx
       .delete(payrollRunLines)
@@ -204,6 +206,8 @@ export async function workLines(
     const casual = person.engagement === 'casual'
     const pay = casual ? [] : await payInForce(tx, person.id, last)
     const days = daysEmployed({ first, last }, person)
+    // The earliest unpaid days first; any beyond the days employed wait for the next run.
+    const unpaidDates = (unpaid.get(person.id) ?? []).slice(0, days)
     const worked = plan.days.get(person.id) ?? null
     // Engagement terms: without pension and NHF, nothing they earn is pensionable or NHF's base.
     const terms = person.pensionAndNhf
@@ -246,6 +250,7 @@ export async function workLines(
       }),
       extras,
       statutory: terms,
+      unpaidDays: unpaidDates.length,
       adjustments: adjustments
         .filter((a) => a.employeeId === person.id)
         .map((a): Adjustment => ({ kind: a.kind, amount: a.amount, taxable: a.taxable })),
@@ -278,6 +283,8 @@ export async function workLines(
       serviceChargePoints: person.serviceChargeEligible ? person.serviceChargePoints : null,
       serviceChargePropertyId: shareHotel,
       serviceChargeShare: share,
+      unpaidLeaveDates: unpaidDates,
+      unpaidLeave: figures.unpaidLeave,
       days,
       daysInMonth: daysIn({ last }),
       gross: figures.gross,

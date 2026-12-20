@@ -49,6 +49,7 @@ import { seedGuestProfiles } from './guest-profiles.ts'
 import { seedHousekeeping } from './housekeeping.ts'
 import { seedInstagramInbox } from './instagram-inbox.ts'
 import { seedKitchen } from './kitchen.ts'
+import { seedLeave } from './leave.ts'
 import { seedLedger } from './ledger.ts'
 import { seedLogo } from './logo.ts'
 import { seedLostAndFound } from './lost-and-found.ts'
@@ -953,6 +954,16 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       businessDate,
     })
 
+    // Leave: Chiamaka's annual leave next week (Grace enters, Yetunde approves) and Tolu's unpaid day
+    // yesterday (Yetunde enters, Tunde approves) (stage-5-leave.md).
+    const onLeave = await seedLeave(tx, {
+      vi: hotelIds.vi,
+      grace: { ...(await accessFor(tx, booking, who('grace'))), propertyIds: [hotelIds.vi] },
+      yetunde: await groupAccess('yetunde'),
+      tunde: { ...(await accessFor(tx, booking, who('tunde'))), propertyIds: [hotelIds.vi] },
+      businessDate,
+    })
+
     return {
       status: 'seeded' as const,
       organizationId,
@@ -1005,6 +1016,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onPayroll,
         ...onRosters,
         ...onServiceCharge,
+        ...onLeave,
       ],
       businessDate,
       files,

@@ -303,6 +303,9 @@ export const DATA_IMPORT_COLUMNS: Record<DataImportKind, readonly DataImportColu
     col('ytdPaye', 'YTD PAYE', false, '96,000.00', 'PAYE deducted this year.'),
     col('ytdPension', 'YTD pension', false, '124,000.00', 'Employee pension deducted this year.'),
     col('ytdMonths', 'YTD months', false, '10', 'Months of this year the figures cover, 0 to 12.'),
+    // Stage 5 brick 16: leave already taken this year, for the opening balances.
+    col('annualLeaveTaken', 'Annual leave taken', false, '4', 'Days taken this year before today.'),
+    col('sickLeaveTaken', 'Sick leave taken', false, '0', 'Days taken this year before today.'),
   ],
 }
 

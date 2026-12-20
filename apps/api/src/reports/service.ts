@@ -11,6 +11,7 @@ import { bankReconciliation } from './bank-reconciliation.ts'
 import { flash, revenue, taxSummary } from './closes.ts'
 import { type Body, datesOf, reportHotel, viewOf } from './context.ts'
 import { discounts, noShows } from './control.ts'
+import { leaveBalance } from './leave-balance.ts'
 import { ageing, deposits, shifts } from './money.ts'
 import { payables } from './payables.ts'
 import { registerBody } from './register.ts'
@@ -73,6 +74,8 @@ export async function getReport(db: Db, access: Access, raw: ReportInput): Promi
         )
       case 'stock_variance':
         return stockVariance(db, access, hotel, dates.from as string, dates.to as string)
+      case 'leave_balance':
+        return leaveBalance(db, access, hotel, dates.date as string)
       case 'tax_return':
         return taxReturnReport(
           db,

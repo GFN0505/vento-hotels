@@ -73,3 +73,10 @@ export const clockTimeTooOld = () =>
 // The month's pay is settled: the difference goes into the next run instead.
 export const payrollClosed = (month: string, next: string) =>
   make('CONFLICT', 'PAYROLL_CLOSED', `${month}'s payroll is approved; correct it in ${next}'s run.`)
+// Brick 16: approved leave blocks rostering on its days.
+export const onLeave = (name: string, day: string) =>
+  make(
+    'BAD_REQUEST',
+    'ON_LEAVE',
+    `${name} is on leave on ${day}. Leave the day off, or cancel the leave first.`,
+  )

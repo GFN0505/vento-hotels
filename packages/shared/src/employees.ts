@@ -504,6 +504,8 @@ export const PAYROLL_RULE_KINDS = [
   'nsitf',
   'itf',
   'service_charge',
+  // Stage 5 brick 16: the Labour Act's minimum days of each paid leave type a year.
+  'leave_minimums',
 ] as const
 export type PayrollRuleKind = (typeof PAYROLL_RULE_KINDS)[number]
 export const payrollRuleKindSchema = z.enum(PAYROLL_RULE_KINDS)
@@ -515,6 +517,7 @@ export const PAYROLL_RULE_LABELS: Record<PayrollRuleKind, string> = {
   nsitf: 'NSITF',
   itf: 'ITF',
   service_charge: 'Service charge share',
+  leave_minimums: 'Leave minimums',
 }
 
 const percentSchema = z
@@ -580,6 +583,16 @@ export const itfRuleSchema = z.object({
 // Whether the service charge share (Stage 5 brick 15) is taxed as pay (PAYE).
 export const serviceChargeRuleSchema = z.object({ taxable: z.boolean() })
 
+// The least a company may give each paid leave type, in days a year (brick 16).
+const leaveDaysValue = z.number().int().min(0).max(365)
+export const leaveMinimumsRuleSchema = z.object({
+  annualDays: leaveDaysValue,
+  sickDays: leaveDaysValue,
+  maternityDays: leaveDaysValue,
+  paternityDays: leaveDaysValue,
+  compassionateDays: leaveDaysValue,
+})
+
 export const PAYROLL_RULE_VALUES = {
   paye_bands: payeBandsSchema,
   paye_reliefs: payeReliefsSchema,
@@ -588,6 +601,7 @@ export const PAYROLL_RULE_VALUES = {
   nsitf: nsitfRuleSchema,
   itf: itfRuleSchema,
   service_charge: serviceChargeRuleSchema,
+  leave_minimums: leaveMinimumsRuleSchema,
 } as const satisfies Record<PayrollRuleKind, z.ZodType>
 export type PayrollRuleValues = {
   [K in PayrollRuleKind]: z.output<(typeof PAYROLL_RULE_VALUES)[K]>
@@ -688,6 +702,13 @@ export function payrollRuleWords(kind: PayrollRuleKind, raw: unknown): string[] 
       const v = parsed.data as PayrollRuleValues['service_charge']
       return [v.taxable ? 'Taxed as pay (PAYE)' : 'Not taxed']
     }
+    case 'leave_minimums': {
+      const v = parsed.data as PayrollRuleValues['leave_minimums']
+      return [
+        `Annual ${v.annualDays} · sick ${v.sickDays} · maternity ${v.maternityDays} days a year`,
+        `Paternity ${v.paternityDays} · compassionate ${v.compassionateDays} days a year`,
+      ]
+    }
   }
 }
 
@@ -755,5 +776,20 @@ export const PAYROLL_RULE_DEFAULTS: readonly {
     values: { taxable: true },
     source:
       'Nigeria Tax Act 2025: service charge shared to staff taxed as employment income (to verify)',
+  },
+  {
+    // The Act counts annual and sick leave in working days and maternity as 12 weeks; Vento counts
+    // calendar days (to verify with the accountant or a labour lawyer).
+    kind: 'leave_minimums',
+    effectiveFrom: '2004-01-01',
+    values: {
+      annualDays: 6,
+      sickDays: 12,
+      maternityDays: 84,
+      paternityDays: 0,
+      compassionateDays: 0,
+    },
+    source:
+      'Labour Act Cap L1 LFN 2004, ss.16, 18, 54 (6 working days annual, 12 sick, 12 weeks maternity; none for paternity)',
   },
 ]

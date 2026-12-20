@@ -17,6 +17,7 @@ import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { auditFor } from '../approvals/testing.ts'
 import { employeePay, employees } from '../db/schema/employees.ts'
+import { leaveBroughtIn } from '../db/schema/leave.ts'
 import { switchFeature } from '../features/switches.ts'
 import { type KoraFinance, koraFinance } from '../finance/testing.ts'
 import type { Coded } from '../payables/testing.ts'
@@ -542,7 +543,7 @@ describe.skipIf(!url)('employees', { timeout: 240_000 }, () => {
 
   describe('import', () => {
     const header =
-      'Staff number,Full name,Phone,Company,Hotels,Department,Job,Start date,Engagement,Daily rate,Bank,Account number,Account name,Basic,Housing,YTD gross,YTD PAYE,YTD pension,YTD months'
+      'Staff number,Full name,Phone,Company,Hotels,Department,Job,Start date,Engagement,Daily rate,Bank,Account number,Account name,Basic,Housing,YTD gross,YTD PAYE,YTD pension,YTD months,Annual leave taken'
     const csv = (rows: string[]) => Buffer.from([header, ...rows].join('\n')).toString('base64')
 
     it('imports with year to date, skips a duplicate, replays and undoes', async () => {
@@ -552,10 +553,10 @@ describe.skipIf(!url)('employees', { timeout: 240_000 }, () => {
         kind: 'employees',
         fileName: 'employees.csv',
         content: csv([
-          'IMP-0001,Peter Eko,0803 555 0101,,,Rooms,Porter,10/10/2025,Salaried,,GTBank,0123456789,Peter Eko,"95,000.00","40,000.00","1,350,000.00","96,000.00","108,000.00",10',
-          'IMP-0002,Musa Bello,0803 555 0102,,,Food,Kitchen hand,01/11/2025,Casual,"7,500",,,,,,,,,',
-          `${existing.data.staffNumber},Grace Obi,0803 555 0103,,,Rooms,Room attendant,10/10/2025,Salaried,,,,,"95,000",,,,,`,
-          'IMP-0004,Bad Row,0803 555 0104,,Kora Port Harcourt,Rooms,Porter,10/10/2025,Salaried,,,,,,,,,,',
+          'IMP-0001,Peter Eko,0803 555 0101,,,Rooms,Porter,10/10/2025,Salaried,,GTBank,0123456789,Peter Eko,"95,000.00","40,000.00","1,350,000.00","96,000.00","108,000.00",10,4',
+          'IMP-0002,Musa Bello,0803 555 0102,,,Food,Kitchen hand,01/11/2025,Casual,"7,500",,,,,,,,,,',
+          `${existing.data.staffNumber},Grace Obi,0803 555 0103,,,Rooms,Room attendant,10/10/2025,Salaried,,,,,"95,000",,,,,,`,
+          'IMP-0004,Bad Row,0803 555 0104,,Kora Port Harcourt,Rooms,Porter,10/10/2025,Salaried,,,,,,,,,,,',
         ]),
       })
       expect(job.status).toBe(200)
@@ -588,6 +589,12 @@ describe.skipIf(!url)('employees', { timeout: 240_000 }, () => {
         months: 10,
       })
       expect(await auditFor(t, k.orgId, 'employee.bank_changed', peter?.id)).toHaveLength(0)
+      // Brick 16: the opening leave balance came in with him.
+      const brought = await t.db
+        .select()
+        .from(leaveBroughtIn)
+        .where(eq(leaveBroughtIn.employeeId, peter?.id ?? ''))
+      expect(brought).toMatchObject([{ type: 'annual', daysTaken: 4 }])
       const undone = await t.rpc<DataImportJob>(hr.cookie, 'dataImport/undo', {
         idempotencyKey: newId(),
         jobId: job.data.id,

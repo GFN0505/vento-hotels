@@ -21,7 +21,7 @@ On their profile, **Change bank account**, type the new bank, account number and
 **Mark as left** with their last day and a reason. They stay in history and reports; after their final pay you can **Archive** them, so they leave the list.
 
 ## Bring in your staff list
-**Import** (Settings › Data import, Employees) takes the filled template: one row per person, with their pay, bank, pension and tax details and this year's pay and tax so far. A staff number already in Vento is skipped. You can undo an import for 24 hours.
+**Import** (Settings › Data import, Employees) takes the filled template: one row per person, with their pay, bank, pension and tax details and this year's pay and tax so far, plus the annual and sick leave they've taken this year (with Rosters & attendance on, their opening leave balance). A staff number already in Vento is skipped. You can undo an import for 24 hours.
 
 ## Pay rules (finance)
 **Settings › Payroll** keeps the pay components and the statutory pay rules: PAYE bands and reliefs, pension, NHF, NSITF and ITF, each from a date. They read **To verify** until you check them against current law and **Mark as checked**, saying what you checked them against. When the law changes, **Add a new version** from its date; the old one stays for earlier months.

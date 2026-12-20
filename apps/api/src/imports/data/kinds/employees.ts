@@ -32,6 +32,7 @@ import {
   employeeYtd,
   payComponents,
 } from '../../../db/schema/employees.ts'
+import { leaveBroughtIn } from '../../../db/schema/leave.ts'
 import { entities, properties } from '../../../db/schema/tenancy.ts'
 import { checkPlacement } from '../../../employees/context.ts'
 import { writeYtd } from '../../../employees/pay.ts'
@@ -41,6 +42,8 @@ import { dateCell, headerOf, moneyCell, type Problem, wholeNumber } from '../cel
 import { checked, type Kind, plural, type Tx } from './types.ts'
 
 type Ytd = { gross: string; paye: string; pension: string; months: number; taxYear: number }
+// Brick 16: days of leave already taken this year, the opening balances.
+type LeaveTaken = { annual: number; sick: number; year: number }
 
 export type EmployeeImportRow = {
   staffNumber: string
@@ -65,6 +68,7 @@ export type EmployeeImportRow = {
   accountName: string | null
   components: { componentId: string; name: string; amount: string }[]
   ytd: Ytd | null
+  leaveTaken?: LeaveTaken | null
 }
 
 const h = (key: string) => headerOf('employees', key)
@@ -187,6 +191,33 @@ function ytdOf(c: Record<string, string>, errors: Problem[]): Ytd | null {
   }
 }
 
+function leaveTakenOf(
+  c: Record<string, string>,
+  casual: boolean,
+  errors: Problem[],
+  year: number,
+): LeaveTaken | null {
+  const keys = ['annualLeaveTaken', 'sickLeaveTaken'] as const
+  if (!keys.some((k) => c[k]?.trim())) return null
+  if (casual) {
+    errors.push({
+      field: h('annualLeaveTaken'),
+      message: 'Casual staff have no leave: leave it empty',
+    })
+    return null
+  }
+  const [annual, sick] = keys.map((k) => {
+    const days = wholeNumber(c[k] ?? '', 0, 0, 365)
+    if (!days.ok) errors.push({ field: h(k), message: 'Enter whole days, 0 to 365' })
+    return days.ok ? days.value : 0
+  })
+  return {
+    annual: annual ?? 0,
+    sick: sick ?? 0,
+    year,
+  }
+}
+
 export const employeesKind: Kind<EmployeeImportRow> = {
   async check({ db, access, hotel }, rows) {
     const look = await lookups(db, access)
@@ -292,6 +323,13 @@ export const employeesKind: Kind<EmployeeImportRow> = {
         errors.push({ field: h('accountNumber'), message: 'Account numbers are 10 digits.' })
       }
       const ytd = ytdOf(c, errors)
+      const leaveTaken = leaveTakenOf(
+        c,
+        engagement === 'casual',
+        errors,
+        // The import hotel's business year: leave taken "this year" as the hotel counts it.
+        Number(hotel.businessDate.slice(0, 4)),
+      )
       const key = staff.success ? staff.data : ''
       const twin = key ? seen.get(key) : undefined
       if (twin)
@@ -334,6 +372,7 @@ export const employeesKind: Kind<EmployeeImportRow> = {
         accountName: anyBank ? (c.accountName ?? null) : null,
         components,
         ytd,
+        leaveTaken,
       }
       const existing = look.taken.get(staff.data)
       return checked(row, [], normalized, existing ? takenMessage(staff.data, existing) : undefined)
@@ -365,6 +404,7 @@ export const employeesKind: Kind<EmployeeImportRow> = {
       importJobId: jobId,
     })
     if (row.ytd) await writeYtd(tx, access, made, { ...row.ytd, importJobId: jobId })
+    if (row.leaveTaken) await bringInLeave(tx, access, made, row.leaveTaken, jobId)
     return { created: [{ kind: 'employee', id: made.id, version: made.version }] }
   },
 
@@ -396,8 +436,46 @@ export const employeesKind: Kind<EmployeeImportRow> = {
         label: 'With year to date',
         value: plural(list.filter((r) => r.ytd).length, 'person', 'people'),
       },
+      {
+        label: 'With leave taken',
+        value: plural(list.filter((r) => r.leaveTaken).length, 'person', 'people'),
+      },
     ]
   },
+}
+
+// The opening leave balances: days taken this year before Vento, per type (brick 16).
+async function bringInLeave(
+  tx: Tx,
+  access: Access,
+  employee: { id: string; fullName: string },
+  taken: LeaveTaken,
+  jobId: string,
+): Promise<void> {
+  const rows = (['annual', 'sick'] as const)
+    .filter((type) => taken[type] > 0)
+    .map((type) => ({
+      organizationId: access.organizationId,
+      employeeId: employee.id,
+      year: taken.year,
+      type,
+      daysTaken: taken[type],
+      importJobId: jobId,
+    }))
+  if (rows.length === 0) return
+  await tx.insert(leaveBroughtIn).values(rows)
+  await recordAudit(tx, access, {
+    action: 'leave.brought_in',
+    entityType: 'employee',
+    entityId: employee.id,
+    after: {
+      employeeName: employee.fullName,
+      year: taken.year,
+      annual: taken.annual,
+      sick: taken.sick,
+      importJobId: jobId,
+    },
+  })
 }
 
 // --- Undo ---------------------------------------------------------------------------------------------
@@ -419,11 +497,26 @@ export async function assessEmployeeRow(
     .where(and(eq(employeeYtd.employeeId, row.id), gt(employeeYtd.updatedAt, c.appliedAt)))
     .limit(1)
   if (later) return { keep: `${row.fullName} was changed since` }
+  // History that points at them keeps the row (its foreign keys would refuse the delete anyway).
+  const history = await c.tx.execute<{ what: string }>(sql`
+    select 'has leave' as what where exists (select 1 from leave_requests where employee_id = ${row.id})
+    union all select 'is on a payroll run' where exists (
+      select 1 from payroll_run_lines where employee_id = ${row.id}
+      union all select 1 from payroll_run_adjustments where employee_id = ${row.id}
+      union all select 1 from payroll_run_days where employee_id = ${row.id})
+    union all select 'is on a roster or clocked in' where exists (
+      select 1 from roster_shifts where employee_id = ${row.id}
+      union all select 1 from clock_events where employee_id = ${row.id}
+      union all select 1 from attendance_corrections where employee_id = ${row.id}
+      union all select 1 from clock_pins where employee_id = ${row.id})
+    limit 1`)
+  const what = history.rows[0]?.what
+  if (what) return { keep: `${row.fullName} ${what}` }
   return { keep: null }
 }
 
-// Removed for good with their hotels, pay and year to date: nothing else points at an employee yet
-// (payroll runs arrive in brick 13; their foreign keys will keep the row).
+// Removed for good with their hotels, pay, year to date and leave brought in; anyone with leave,
+// payroll or roster history was kept by assessEmployeeRow.
 export async function removeEmployeeRow(
   c: UndoAt,
   record: { id: string },
@@ -432,6 +525,7 @@ export async function removeEmployeeRow(
   const [row] = await c.tx.select().from(employees).where(eq(employees.id, record.id))
   if (!row) return null
   await c.tx.delete(employeeYtd).where(eq(employeeYtd.employeeId, row.id))
+  await c.tx.delete(leaveBroughtIn).where(eq(leaveBroughtIn.employeeId, row.id))
   await c.tx.delete(employeePay).where(eq(employeePay.employeeId, row.id))
   await c.tx.delete(employeeHotels).where(eq(employeeHotels.employeeId, row.id))
   await c.tx.delete(employees).where(eq(employees.id, row.id))

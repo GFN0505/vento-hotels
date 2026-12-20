@@ -216,6 +216,11 @@ export const PERMISSIONS = {
   // hotel's shift times and grace.
   'roster.manage': { label: 'Draft and publish rosters' },
   'attendance.correct': { label: "Correct attendance and set the hotel's shift times" },
+  // Stage 5 brick 16 (behind Rosters & attendance): enter leave for an employee (staff never enter
+  // their own), and approve or decline it (never what they entered, never their own leave) and keep
+  // the company's leave entitlements.
+  'leave.enter': { label: 'Enter leave for employees' },
+  'leave.approve': { label: "Approve leave and set the company's leave entitlements" },
   'leakage.view': { label: "View owner's daily report and leakage alerts" },
   // Stage 2 brick 9: notes on any exception (one may ask the hotel's GM), Mark reviewed, Reopen.
   'exception.review': { label: 'Add notes to exceptions and mark them reviewed' },
@@ -351,6 +356,8 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
       'payroll.pay',
       'roster.manage',
       'attendance.correct',
+      'leave.enter',
+      'leave.approve',
       'leakage.view',
       'exception.review',
     ],
@@ -462,6 +469,8 @@ export const PAYROLL_READERS: readonly Permission[] = [
 ]
 // Reading rosters and attendance (Stage 5 brick 14): whoever rosters or corrects attendance.
 export const ROSTER_READERS: readonly Permission[] = ['roster.manage', 'attendance.correct']
+// Reading leave and balances (Stage 5 brick 16): whoever enters or approves it.
+export const LEAVE_READERS: readonly Permission[] = ['leave.enter', 'leave.approve']
 export const permissionSchema = z.enum(PERMISSION_KEYS as [Permission, ...Permission[]])
 
 export function limitKindOf(permission: Permission): LimitKind | undefined {
@@ -570,6 +579,9 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     // Stage 5 brick 14.
     'roster.manage': yes,
     'attendance.correct': yes,
+    // Stage 5 brick 16: enters and approves leave.
+    'leave.enter': yes,
+    'leave.approve': yes,
     'requisition.approve': yes,
     'stock.issue': yes,
     'stock.transfer': yes,
@@ -707,8 +719,9 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'stock.receive': yes,
     // Stage 5 brick 11: approves kitchen and bar requisitions only.
     'requisition.raise': yes,
-    // Stage 5 brick 14: rosters the kitchen, bar and service.
+    // Stage 5 brick 14: rosters the kitchen, bar and service; brick 16: enters their leave.
     'roster.manage': yes,
+    'leave.enter': yes,
     'requisition.approve': yes,
     'stock.issue': yes,
     'stock.transfer': yes,
@@ -732,8 +745,9 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'stock.count': yes,
     // Stage 5 brick 11: asks the store for what housekeeping needs.
     'requisition.raise': yes,
-    // Stage 5 brick 14: rosters housekeeping.
+    // Stage 5 brick 14: rosters housekeeping; brick 16: enters their leave.
     'roster.manage': yes,
+    'leave.enter': yes,
   },
   room_attendant: {
     'room.status': yes,
@@ -779,6 +793,9 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     // Stage 5 brick 14: rosters every department, corrects attendance and sets clock-in PINs.
     'roster.manage': yes,
     'attendance.correct': yes,
+    // Stage 5 brick 16: enters and approves leave.
+    'leave.enter': yes,
+    'leave.approve': yes,
   },
   viewer: {},
 }

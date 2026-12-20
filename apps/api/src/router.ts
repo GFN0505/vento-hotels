@@ -95,6 +95,9 @@ import * as inboxHandling from './inbox/handling.ts'
 import { listConversations, unreadCount } from './inbox/list.ts'
 import * as quickReplies from './inbox/quick-replies.ts'
 import * as inboxSend from './inbox/send.ts'
+import * as leaveBalances from './leave/balances.ts'
+import * as leaveEntitlements from './leave/entitlements.ts'
+import * as leaveRequests from './leave/requests.ts'
 import * as ledgerAccounts from './ledger/accounts.ts'
 import { queueBackfill } from './ledger/jobs.ts'
 import * as ledgerJournals from './ledger/journals.ts'
@@ -867,6 +870,36 @@ export const router = base.router({
     ),
     set: inOrganization.clockPins.set.handler(({ context, input }) =>
       clockPins.setClockPin(context.db, context.access, input),
+    ),
+  },
+  // Leave (Stage 5 brick 16), behind Rosters & attendance.
+  leave: {
+    list: inOrganization.leave.list.handler(({ context, input }) =>
+      leaveRequests.listLeave(context.db, context.access, input),
+    ),
+    staff: inOrganization.leave.staff.handler(({ context, input }) =>
+      leaveRequests.leaveStaff(context.db, context.access, input),
+    ),
+    enter: inOrganization.leave.enter.handler(({ context, input }) =>
+      leaveRequests.enterLeave(context.db, context.access, input),
+    ),
+    approve: inOrganization.leave.approve.handler(({ context, input }) =>
+      leaveRequests.approveLeave(context.db, context.access, input),
+    ),
+    decline: inOrganization.leave.decline.handler(({ context, input }) =>
+      leaveRequests.declineLeave(context.db, context.access, input),
+    ),
+    cancel: inOrganization.leave.cancel.handler(({ context, input }) =>
+      leaveRequests.cancelLeave(context.db, context.access, input),
+    ),
+    balances: inOrganization.leave.balances.handler(({ context, input }) =>
+      leaveBalances.getBalances(context.db, context.access, input),
+    ),
+    entitlements: inOrganization.leave.entitlements.handler(({ context, input }) =>
+      leaveEntitlements.getEntitlements(context.db, context.access, input),
+    ),
+    saveEntitlements: inOrganization.leave.saveEntitlements.handler(({ context, input }) =>
+      leaveEntitlements.saveEntitlements(context.db, context.access, input),
     ),
   },
   // The clock-in screen (Stage 5 brick 14, plan ⚑ 11): public like the kitchen display; the

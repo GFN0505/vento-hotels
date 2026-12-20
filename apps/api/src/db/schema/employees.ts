@@ -39,6 +39,8 @@ export const payrollRuleKindEnum = pgEnum('payroll_rule_kind', [
   'itf',
   // Stage 5 brick 15: whether the service charge share is taxed as pay.
   'service_charge',
+  // Stage 5 brick 16: the Labour Act's minimum days of each paid leave type.
+  'leave_minimums',
 ])
 
 const organizationId = () =>
