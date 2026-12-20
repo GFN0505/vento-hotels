@@ -338,7 +338,8 @@ describe.skipIf(!url)('bookings from channels', { timeout: 120_000 }, () => {
   })
 
   it('matches a guest on phone or email with both names (brick 9), never changing the profile', async () => {
-    const mail = `kunle.${Date.now()}@guest.example`
+    // Eight digits, not a 13-digit timestamp: card scrubbing blanks a Luhn-valid run of 13 or more.
+    const mail = `kunle.${freshDigits()}@guest.example`
     const phone = `+23480${freshDigits()}`
     const a = revision({ guest: { name: 'Kunle', surname: 'Adeyemi', mail, phone } })
     // Another email on the same phone, the names in other letters: the same profile.
