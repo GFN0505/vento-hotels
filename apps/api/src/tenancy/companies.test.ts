@@ -5,7 +5,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { LAGOS_ADDRESS } from '../test/addresses.ts'
 import { createTestApp } from '../test/harness.ts'
 import { applyScheduledVatChange } from './scheduled-entity.ts'
-import { type Kora, koraGroup, lastEvent, type Page, type Problem, setLive } from './testing.ts'
+import {
+  type Kora,
+  koraGroup,
+  lastEvent,
+  type Page,
+  type Problem,
+  person,
+  setLive,
+} from './testing.ts'
 
 const url = process.env.TEST_DATABASE_URL
 
@@ -105,6 +113,21 @@ describe.skipIf(!url)('companies', () => {
   it('keeps Companies from the GM', async () => {
     const result = await t.rpc<Problem>(kora.gm.cookie, 'entities/list', {})
     expect(result.status).toBe(403)
+  })
+
+  it('lets finance read companies, to switch their reminders, but not change them', async () => {
+    const finance = await person(t, kora.orgId, 'Kunle Ade', 'finance')
+    const list = await t.rpc<Page<Entity>>(finance.cookie, 'entities/list', {})
+    expect(list.status).toBe(200)
+    expect(list.data.items.find((e) => e.id === kora.company.id)).toMatchObject({ canEdit: false })
+    const one = await t.rpc<Entity>(finance.cookie, 'entities/get', { id: kora.company.id })
+    expect(one.status).toBe(200)
+    const changed = await update(
+      { id: kora.company.id, version: one.data.version, name: 'Kora Renamed Ltd' },
+      finance.cookie,
+    )
+    expect(changed.status).toBe(403)
+    expect((await create(next(), finance.cookie)).status).toBe(403)
   })
 
   it('answers NOT_FOUND for another group’s company', async () => {
