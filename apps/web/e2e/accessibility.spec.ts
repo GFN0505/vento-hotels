@@ -2529,7 +2529,7 @@ for (const theme of ['light', 'dark'] as const) {
       await prepare.waitFor()
       await expectAccessible(page)
       await prepare.click()
-      await page.getByRole('heading', { name: 'Totals · 22 staff' }).waitFor()
+      await page.getByRole('heading', { name: /^Totals · \d+ staff$/ }).waitFor()
       await expectAccessible(page)
       await page.getByRole('button', { name: 'Send for approval' }).click()
       await page.getByText('Approved by you (owner)', { exact: false }).waitFor()

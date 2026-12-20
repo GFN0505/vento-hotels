@@ -10,6 +10,8 @@ const PASSWORD = 'Demo-pass-42!'
 async function signedIn(page: Page, who: string, domain: string) {
   await signIn(page, `${who}@${domain}`, PASSWORD)
   await page.getByRole('heading', { name: /^Good/ }).waitFor()
+  // Tunde works at Victoria Island only, so he has no hotel picker.
+  if (who === 'tunde') return
   await page.getByLabel('Hotel', { exact: true }).selectOption({ label: 'Kora Victoria Island' })
 }
 
