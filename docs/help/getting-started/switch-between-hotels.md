@@ -22,9 +22,10 @@ On a phone the switch takes the width of the top bar, and the business date is i
 Links Vento gives you for one hotel (on Home, for example) open on that hotel. If a link is for a hotel you can't open, Vento says so and stays on the hotel you had.
 
 ## What your Home shows
-- **Figures for your job.** Front desk sees arrivals, departures and in-house guests; housekeeping sees dirty rooms and inspections; waiters see their tables. Each figure fills in when its module goes live; until then the tile says which module brings it.
-- **Your hotel:** its business date, check-in and check-out times, how many people work there and its shared devices.
-- **Needs attention:** anything worth fixing now, with one button to fix it.
+- **The figure for your job, large at the top.** Front desk sees arrivals still to come; the GM sees arrivals, departures and in-house guests; housekeeping sees rooms for today's arrivals; waiters see their open tables. Under it, the business date and when the figures were read.
+- **Needs you now:** anything worth fixing now, each opening the page to fix it. When nothing is waiting it says so in one line.
+- **A few supporting figures**, each opening its page.
+- **Your hotel:** its business date, check-in and check-out times, how many people work there and its shared devices (not on waiters', attendants' and maintenance Homes, which are kept short for a phone).
 
 ## Related
 - [Preview what each role sees](preview-what-each-role-sees.md)

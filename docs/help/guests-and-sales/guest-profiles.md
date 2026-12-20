@@ -26,7 +26,7 @@ From then on, anyone who books, walks in, checks in or opens a reservation for t
 ### Block blacklisted guests at a hotel
 In **Settings › Hotels**, open the hotel and set **Block blacklisted guests** to **Yes**. The desk then can't book, walk in or check in a blacklisted guest at that hotel: "Blacklisted guests can't be booked at <hotel>. Ask the GM to lift it." A check-in done offline is refused when it syncs and waits in the sync queue with that reason.
 
-Bookings from your website, OTAs and chats are never refused, because the guest has already been told yes. They show under **Needs attention** on Home: "Blacklisted guest booked · <name> · <dates> · <reason>".
+Bookings from your website, OTAs and chats are never refused, because the guest has already been told yes. They show under **Needs you now** on Home: "Blacklisted guest booked · <name> · <dates> · <reason>".
 
 ## Merge two profiles (GMs)
 1. In **Guests**, choose **Possible duplicates**. Two profiles show here when they share a phone or an email, or the same name and nationality.

@@ -28,8 +28,10 @@ apps/
                              home.group; reuses the front desk lists, the inventory readers, night
                              audit, approvals, the cashier's shift and the owner's report (Stage 1)
       home/work/             every role's own work on Home, home.work: one read with parts per role
-                             (desk, pos, myTables, cashier, stores, finance, people, bookings, setup), a
-                             part dropped when switched off or unreadable; All hotels merges per hotel
+                             (desk, hotel, pos, myTables, cashier, stores, finance, people, bookings,
+                             setup), a part dropped when switched off or unreadable; All hotels merges
+                             per hotel (people counted once across hotels), one concurrency cap for all;
+                             desk counts come from front-desk/home-counts.ts, not the paged lists
                              (Stage 5 role homes)
       tenancy/properties.ts  hotels: list, read, add, edit, scheduled company change (Stage 1); property-views.ts
                              reads a hotel with its company, logo link and room count in one query
@@ -351,7 +353,7 @@ apps/
       routes/                sign-in, get-started, setup, forgot/reset password, join, lock, _app (shell): Home, module pages, settings (bricks 7–12)
       components/ui/         Button, Field, Card, Dialog, PageHeader, StatTile, EmptyState…: design tokens only (bricks 7–13)
       components/shell/      sidebar, top bar, hotel switch, account menu, preview and offline banners (bricks 7–16)
-      components/home/       Home by role and hotel: banner, figures, hotels, attention, workspace (bricks 13, 15);
+      components/home/       Home by role and hotel: banner, figures, hotels, attention (floor Homes) (bricks 13, 15);
                              live-figures.tsx and exceptions-strip.tsx with figures-model.ts (Stage 1)
       components/role-home/  every role's Home from home.work, lazy with its own role-home.css (kept
                              out of Tailwind's scan for the first-page CSS budget); role-model.ts and
