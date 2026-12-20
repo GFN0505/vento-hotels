@@ -3,9 +3,6 @@
 // exceptions strip. Each
 // tile opens the screen its figure comes from.
 import {
-  compactNaira,
-  Decimal,
-  dec,
   formatMoney,
   formatRateDate,
   type HomeDesk,
@@ -19,14 +16,10 @@ export type TileIcon =
   | 'departures'
   | 'inHouse'
   | 'roomsLeft'
-  | 'occupancy'
   | 'shift'
   | 'audit'
   | 'approvals'
   | 'exceptions'
-  | 'adr'
-  | 'revpar'
-  | 'revenue'
   | 'arrivalRooms'
   | 'dirty'
   | 'inspections'
@@ -113,19 +106,23 @@ function departures(day: Day): Tile {
   }
 }
 
+function inHouseTile(day: Day): Tile {
+  return {
+    key: 'inHouse',
+    label: 'In house',
+    value: plural(day.inHouse.rooms, 'room'),
+    context: plural(day.inHouse.guests, 'guest'),
+    tone: 'emerald',
+    to: '/front-desk',
+    search: { tab: 'in_house' },
+  }
+}
+
 export function deskTiles(desk: HomeDesk): Tile[] {
   const tiles: Tile[] = [
     arrivals(desk),
     departures(desk),
-    {
-      key: 'inHouse',
-      label: 'In house',
-      value: plural(desk.inHouse.rooms, 'room'),
-      context: plural(desk.inHouse.guests, 'guest'),
-      tone: 'emerald',
-      to: '/front-desk',
-      search: { tab: 'in_house' },
-    },
+    inHouseTile(desk),
     {
       key: 'roomsLeft',
       label: 'Rooms left tonight',
@@ -160,31 +157,9 @@ function shiftTile(shift: NonNullable<HomeDesk['shift']>): Tile {
   return { ...base, value: 'Not open', context: 'Open one to take payments', tone: 'amber' }
 }
 
-// "84.2%": one decimal, as the owner's report shows occupancy.
-export function occupancyOf(sold: number, sellable: number): string {
-  if (sellable <= 0) return '0%'
-  return `${(Math.round((sold * 1000) / sellable) / 10).toFixed(1)}%`
-}
-
 export function hotelTiles(hotel: HomeHotel): Tile[] {
-  const { sold, sellable, left } = hotel.tonight
-  const tiles: Tile[] = [
-    arrivals(hotel),
-    departures(hotel),
-    {
-      key: 'occupancy',
-      label: 'Occupancy tonight',
-      value: occupancyOf(sold, sellable),
-      context:
-        sellable === 0
-          ? 'No rooms to sell tonight'
-          : `${sold} of ${plural(sellable, 'room')} · ${left} left`,
-      tone: 'violet',
-      to: '/tape-chart',
-      progress:
-        sellable > 0 ? { done: Math.min(sold, sellable), of: sellable, label: 'Sold' } : undefined,
-    },
-  ]
+  // Stage 5 role homes: in house as rooms and guests, not occupancy (room performance is Analytics').
+  const tiles: Tile[] = [arrivals(hotel), departures(hotel), inHouseTile(hotel)]
   if (hotel.nightAudit) tiles.push(auditTile(hotel, hotel.nightAudit))
   tiles.push({
     key: 'approvals',
@@ -276,68 +251,56 @@ export function totalOf(type: HomeExceptionType): string | null {
   return negative ? `−${amount}` : amount
 }
 
-// "₦140,132": whole naira for a tile, rounded half-up once (the full amount is on the report).
-export function wholeNaira(amount: string): string {
-  const whole = dec(amount).toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toFixed(0)
-  const negative = whole.startsWith('-')
-  const digits = (negative ? whole.slice(1) : whole).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
-  return `${negative ? '−' : ''}₦${digits}`
-}
-
-// "Last closed day 29 Nov · as of 21:25": the group's figures come from closed days, and tonight.
+// "Business date 25 Nov · as of 07:42" when every hotel shares the date, else "Each hotel's
+// business date".
 export function groupBasisOf(group: HomeGroup): string {
   const asOf = `as of ${clock(group.asOf, 'Africa/Lagos')}`
-  if (group.closed === 0) return `No day closed yet · ${asOf}`
-  if (group.date) return `Last closed day ${shortDate(group.date)} · ${asOf}`
-  return `Each hotel's last closed day · ${asOf}`
+  const dates = new Set(group.days.map((day) => day.hotel.businessDate))
+  const [only] = [...dates]
+  if (dates.size === 1 && only) return `Business date ${shortDate(only)} · ${asOf}`
+  return `Each hotel's business date · ${asOf}`
 }
 
-// The owner's group figures (design: ExecHome): occupancy tonight, then ADR, RevPAR and revenue
-// from closed days, each with its month to date. Before the first close they say so.
+// The owner's group today (Stage 5 role homes; design: ExecHome's tiles): arrivals and departures as
+// progress across the hotels, in house, rooms out of order and approvals waiting. Money and room
+// performance stay in Finance and Analytics.
 export function groupTiles(group: HomeGroup): Tile[] {
-  const { sold, sellable } = group.tonight
-  const { lastDay, month } = group
-  const notYet = { value: 'Not yet', context: 'From the first night audit' }
+  const sum = (pick: (day: HomeGroup['days'][number]) => number) =>
+    group.days.reduce((total, day) => total + pick(day), 0)
+  const day: Day = {
+    arrivals: {
+      total: sum((d) => d.arrivals.total),
+      checkedIn: sum((d) => d.arrivals.checkedIn),
+      toCome: sum((d) => d.arrivals.toCome),
+    },
+    departures: {
+      total: sum((d) => d.departures.total),
+      checkedOut: sum((d) => d.departures.checkedOut),
+      due: sum((d) => d.departures.due),
+    },
+    inHouse: { rooms: sum((d) => d.inHouse.rooms), guests: sum((d) => d.inHouse.guests) },
+    tonight: { sold: 0, sellable: 0, left: 0 },
+  }
+  const outOfOrder = sum((d) => d.outOfOrder)
   return [
+    arrivals(day),
+    departures(day),
+    inHouseTile(day),
     {
-      key: 'occupancy',
-      label: 'Occupancy tonight',
-      value: occupancyOf(sold, sellable),
-      context: `${sold} of ${plural(sellable, 'room')}${month ? ` · month ${month.occupancyPercent}%` : ''}`,
-      tone: 'violet',
-      to: '/tape-chart',
-      progress:
-        sellable > 0 ? { done: Math.min(sold, sellable), of: sellable, label: 'Sold' } : undefined,
+      key: 'outOfOrder',
+      label: 'Rooms out of order',
+      value: String(outOfOrder),
+      context: outOfOrder === 0 ? 'Every room can be sold' : 'Across the hotels today',
+      tone: outOfOrder > 0 ? 'amber' : 'slate',
+      to: '/maintenance',
     },
     {
-      key: 'adr',
-      label: 'ADR',
-      ...(lastDay && month
-        ? { value: wholeNaira(lastDay.adr), context: `Month ${wholeNaira(month.adr)}` }
-        : notYet),
-      tone: 'blue',
-      to: '/reports',
-    },
-    {
-      key: 'revpar',
-      label: 'RevPAR',
-      ...(lastDay && month
-        ? { value: wholeNaira(lastDay.revpar), context: `Month ${wholeNaira(month.revpar)}` }
-        : notYet),
-      tone: 'emerald',
-      to: '/reports',
-    },
-    {
-      key: 'revenue',
-      label: 'Revenue this month',
-      ...(lastDay && month
-        ? {
-            value: compactNaira(month.revenue),
-            context: `Last closed day ${compactNaira(lastDay.revenue)} · before taxes`,
-          }
-        : notYet),
-      tone: 'amber',
-      to: '/reports',
+      key: 'approvals',
+      label: 'Approvals waiting',
+      value: String(group.approvals),
+      context: group.approvals === 0 ? 'Nothing waiting on you' : 'Waiting on you',
+      tone: group.approvals === 0 ? 'emerald' : 'amber',
+      to: '/approvals',
     },
   ]
 }
