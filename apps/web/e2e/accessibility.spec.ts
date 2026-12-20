@@ -1904,6 +1904,36 @@ for (const theme of ['light', 'dark'] as const) {
       }
     })
 
+    test("every role's Home (owner's group, F&B, waiter, cashier, stores, finance, HR, revenue, front desk) has no accessibility problems", async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(240_000)
+      const domain = seedDemoGroup(
+        `a11y-role-homes-${theme}-${testInfo.project.name}`,
+        'Demo-pass-42!',
+      )
+      // Each Home's lead figure (spec: stage-5-role-homes-polish.md).
+      const homes: [string, RegExp][] = [
+        ['adaeze', /^Rooms out of order/],
+        ['femi', /^Open bills/],
+        ['emeka', /^Your open tables/],
+        ['halima', /^Your shift/],
+        ['musa', /^Requisitions to issue/],
+        ['kunle', /^Night audit (\d+ of \d+|Closed|Not closed)/],
+        ['yetunde', /^Staff on duty/],
+        ['sade', /^Bookings made today/],
+        ['chiamaka', /^Rooms ready for arrivals/],
+      ]
+      for (const [who, figure] of homes) {
+        await page.context().clearCookies()
+        await signIn(page, `${who}@${domain}`, 'Demo-pass-42!')
+        await page.getByRole('heading', { name: /^Good/ }).waitFor()
+        if (theme === 'dark') await switchToDarkMode(page)
+        await page.getByRole('link', { name: figure }).first().waitFor()
+        await expectAccessible(page)
+      }
+    })
+
     test('home, signed in, with the account menu open, has no accessibility problems', async ({
       page,
     }, testInfo) => {

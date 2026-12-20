@@ -1,8 +1,9 @@
 // Home by role and hotel, on the demo group (docs/journeys/README.md): the owner starts on the whole
 // group, with yesterday's exceptions first, and opens one hotel's day in a click; front desk and the
 // GM land on their own hotel with its real figures (spec: docs/specs/stage-1-home-figures.md), each
-// opening its screen; housekeeping sees its own tiles; group finance leads with money. Desktop and
-// phone.
+// opening its screen; housekeeping sees its own tiles; every other role sees its own work, and no
+// Home shows money totals or room performance (spec: docs/specs/stage-5-role-homes-polish.md).
+// Desktop and phone.
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
@@ -35,15 +36,19 @@ test('the owner sees the group, opens a hotel, and goes back to all hotels', asy
   await signIn(page, `adaeze@${domain}`, PASSWORD)
   await expect(page.getByRole('heading', { name: greeting })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Across the group' })).toBeVisible()
-  // Every hotel closed last night in the seed: the group's figures and the strip read those days.
+  // The group's day, summed, and each hotel's on its own card; no ADR, RevPAR or revenue.
   await expect(
-    page.getByRole('link', { name: /^Occupancy tonight \d+(\.\d)?% \d+ of \d+ rooms · month / }),
+    page.getByRole('link', { name: /^Arrivals \d+ \d+ checked in · \d+ to come/ }),
   ).toBeVisible()
-  await expect(page.getByRole('link', { name: /^ADR ₦[\d,]+ Month ₦[\d,]+/ })).toBeVisible()
-  await expect(page.getByRole('link', { name: /^RevPAR ₦[\d,]+ Month ₦[\d,]+/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: /^In house \d+ rooms? \d+ guests?/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Rooms out of order \d+/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Each hotel today' })).toBeVisible()
   await expect(
-    page.getByRole('link', { name: /^Revenue this month ₦[\d.,]+[kM]? Last closed day / }),
+    page
+      .getByRole('region', { name: 'Each hotel today' })
+      .getByRole('button', { name: /^Kora Victoria Island/ }),
   ).toBeVisible()
+  await expect(page.getByText(/^(ADR|RevPAR|Revenue this month)$/)).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Exceptions yesterday' })).toBeVisible()
   await expect(page.getByText(/^All 4 hotels · business date \d+ \w+$/)).toBeVisible()
   await expect(page.getByRole('link', { name: 'Open Leakage' })).toBeVisible()
@@ -54,7 +59,7 @@ test('the owner sees the group, opens a hotel, and goes back to all hotels', asy
   await page.getByRole('button', { name: /^Open Kora Ikeja GRA/ }).click()
   await expect(page.getByRole('heading', { name: 'Today at Kora Ikeja GRA' })).toBeVisible()
   await expect(page.getByText('Owner · Kora Ikeja GRA')).toBeVisible()
-  await expect(page.getByRole('link', { name: /^Occupancy tonight \d+(\.\d)?%/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: /^In house \d+ rooms?/ })).toBeVisible()
   await expect(
     page.getByRole('link', { name: /^Night audit \d+ \w+ Closed \d\d:\d\d by / }),
   ).toBeVisible()
@@ -101,9 +106,7 @@ test('front desk lands on their hotel, with no group view', async ({ page }) => 
 test("the GM sees the hotel's day, the last audit, approvals and exceptions", async ({ page }) => {
   await signIn(page, `tunde@${domain}`, PASSWORD)
   await expect(page.getByRole('heading', { name: 'Today at Kora Victoria Island' })).toBeVisible()
-  await expect(
-    page.getByRole('link', { name: /^Occupancy tonight \d+(\.\d)?% \d+ of \d+ rooms/ }),
-  ).toBeVisible()
+  await expect(page.getByRole('link', { name: /^In house \d+ rooms? \d+ guests?/ })).toBeVisible()
   await expect(
     page.getByRole('link', { name: /^Night audit \d+ \w+ Closed 01:12 by Ibrahim Musa/ }),
   ).toBeVisible()
@@ -115,6 +118,12 @@ test("the GM sees the hotel's day, the last audit, approvals and exceptions", as
   await expect(page.getByRole('link', { name: /^Discrepancies open 1 / })).toBeVisible()
   await expect(page.getByRole('link', { name: /^Urgent work orders 1 / })).toBeVisible()
   await expect(page.getByText('1 room discrepancy open')).toBeVisible()
+  // The GM's own work: rooms ready for the arrivals, the restaurant's open bills, what needs them.
+  await expect(
+    page.getByRole('link', { name: /^Rooms ready for arrivals \d+ of \d+/ }),
+  ).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Open bills \d+/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Needs you now' })).toBeVisible()
   await expectAccessible(page)
 
   await page.getByRole('link', { name: /^Exceptions yesterday/ }).click()
@@ -179,8 +188,29 @@ test('maintenance sees urgent work orders with how long open, and the diesel', a
   await expect(page).toHaveURL(/\/maintenance\/power$/)
 })
 
-test('group finance leads with money across the group', async ({ page }) => {
+test("group finance leads with each hotel's night audit, not money", async ({ page }) => {
   await signIn(page, `kunle@${domain}`, PASSWORD)
-  await expect(page.getByRole('heading', { name: 'Across the group' })).toBeVisible()
-  await expect(page.getByRole('link', { name: /City ledger outstanding/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Across your hotels' })).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Night audit \d+ of 4/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Payments not matched \d+/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Night audit by hotel' })).toBeVisible()
+  await expect(page.getByText(/₦/)).toHaveCount(0)
+  await expectAccessible(page)
+})
+
+test('each role sees its own work on Home', async ({ page }) => {
+  const checks: [string, RegExp, RegExp][] = [
+    ['femi', /^Restaurant & bar at Kora Victoria Island$/, /^Open bills \d+/],
+    ['musa', /^Stores at Kora Victoria Island$/, /^Requisitions to issue 1 /],
+    ['halima', /^Your shift$/, /^Your shift Not open/],
+    ['sade', /^Revenue at Kora /, /^Bookings made today \d+/],
+    ['yetunde', /^(Across your hotels|People at Kora )/, /^Staff on duty \d+ of \d+/],
+  ]
+  for (const [who, heading, hero] of checks) {
+    await page.context().clearCookies()
+    await signIn(page, `${who}@${domain}`, PASSWORD)
+    await expect(page.getByRole('heading', { name: heading })).toBeVisible()
+    await expect(page.getByRole('link', { name: hero })).toBeVisible()
+    await expect(page.getByText(/^(ADR|RevPAR|Expected in drawer)/)).toHaveCount(0)
+  }
 })

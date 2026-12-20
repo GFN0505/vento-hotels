@@ -75,3 +75,17 @@ The kitchen has no sign-in role: the kitchen display is its screen (Stage 3 bric
 
 ## Polish
 `docs/specs/polish-backlog.md` is cleared in this brick: each item is fixed, marked done, or moved out with a one-line reason (security items to the pre-pilot security audit, larger features to after go-live per the lean-core rule).
+
+## Built
+One read, `home.work` (parts per role; tiles a person can't open come back empty and drop), lazy-loaded with its own stylesheet; housekeeping, attendant and maintenance Homes unchanged. No Home shows ADR, RevPAR, revenue or occupancy trends; the owner's exceptions strip keeps its naira totals. Demo person in brackets (password `DEMO_PASSWORD`).
+- **Owner and viewer, All hotels** (`adaeze`): arrivals, departures, in house, rooms out of order and approvals summed across the group; "Each hotel today" cards (arrivals and departures progress, in house, out of order, last close; a click opens that hotel); exceptions strip. One hotel: the GM's Home. No viewer in the demo.
+- **Group admin, All hotels** (no demo person): the owner's view plus Setup health: invites pending, devices quiet for a day, hotels not live, modules off.
+- **GM** (`tunde`): arrivals, departures, in house, night audit, approvals, exceptions, discrepancies, urgent work orders; then rooms ready for arrivals, open bills, staff on duty, kitchen and bar requisitions; Needs you now: arrivals without a room, departures with a balance, bills past closing.
+- **Front desk** (`chiamaka`, `ibrahim`; `ifeoma` at Ikeja): the day as before (arrivals, departures, in house, rooms left, shift); then rooms ready for arrivals and departures with a balance; Needs you now: arrivals without a room or not paid for, ID photos to capture, balances, guests past check-out.
+- **Revenue manager and sales** (`sade`; no sales demo person): hero bookings made today (cancellations beside it); arrivals, in house tonight, rooms left; rooms left by type; Needs you now: failed rate pushes, OTA bookings waiting.
+- **F&B manager** (`femi`): hero open bills (covers, billed); tickets at the pass (oldest age, amber after 20 min), 86'd items, voids and comps today, kitchen and bar requisitions; by outlet; Needs you now: bills past closing, who voided or comped, approvals.
+- **Waiter** (`emeka`, phone): hero your open tables; sent not ready yet, waiting for the bill; your tables with how long open; Needs you now: a table open over 90 minutes.
+- **Cashier** (`halima`): hero your shift (open since, open elsewhere, or not open); bills to settle, payments taken by count and method, never the expected drawer total; Needs you now: open your shift.
+- **Storekeeper** (`musa`): hero requisitions to issue (RQ-VI-0002 in the demo; RQ-VI-0003 waits for Femi); deliveries due today, below reorder level, counts waiting; Needs you now: requisitions from earlier days, overdue or short deliveries.
+- **Finance** (`kunle`, All hotels or one): hero night audit closed x of n; payments not matched, shifts with a difference, bills to approve, approvals; night audit by hotel; Needs you now: an audit that didn't run, payments unmatched too long, overdue supplier bills.
+- **HR** (`yetunde`, All hotels or one): hero staff on duty against the roster (staff count when rosters are off); payroll countdown per company, leave waiting, staff; Needs you now: payroll near its date and not approved, missing bank or pension details, people absent.
