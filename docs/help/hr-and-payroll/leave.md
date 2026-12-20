@@ -18,6 +18,8 @@ Waiting leave is listed first. **Approve**, or **Decline** with a reason. When y
 ## Cancel leave
 Whoever entered it can withdraw leave that's still waiting. Approved leave is cancelled by HR or the GM, with a reason. Shifts that came off the roster don't come back by themselves.
 
+Heads of department see and enter leave for their own departments only; HR and the GM see everyone. If someone clocks in on a day of leave, Attendance shows **On leave · clocked in**: cancel the leave or correct the day.
+
 ## Unpaid leave and payroll
 Approved unpaid days come off the next payroll run as **Unpaid leave · N days** on the person's line: their monthly pay ÷ the days in the month, for each day. Approved after you prepared the run? Press **Recalculate**.
 

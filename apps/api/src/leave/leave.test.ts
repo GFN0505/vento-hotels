@@ -20,8 +20,12 @@ import {
   type ReportView,
   type RosterView,
 } from '@vento/shared'
+import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { auditFor } from '../approvals/testing.ts'
+import { employees } from '../db/schema/employees.ts'
+import { leaveBroughtIn } from '../db/schema/leave.ts'
+import { payrollRuns } from '../db/schema/payroll.ts'
 import { clockEvents } from '../db/schema/rosters.ts'
 import { devices } from '../db/schema/tenancy.ts'
 import { switchFeature } from '../features/switches.ts'
@@ -50,7 +54,12 @@ describe.skipIf(!url)('leave', { timeout: 240_000 }, () => {
   const staff: Record<string, EmployeeDetail> = {}
   const month = calendarDateIn(TZ).slice(0, 7)
 
-  async function hire(name: string, memberId: string | null = null, propertyId = k.vi.id) {
+  async function hire(
+    name: string,
+    memberId: string | null = null,
+    propertyId = k.vi.id,
+    department = 'rooms',
+  ) {
     const options = await t.rpc<{ components: { id: string; name: string }[] }>(
       hr.cookie,
       'employees/options',
@@ -63,7 +72,7 @@ describe.skipIf(!url)('leave', { timeout: 240_000 }, () => {
       phone: '0803 555 0142',
       entityId: k.hospitality.id,
       propertyIds: [propertyId],
-      department: 'rooms',
+      department,
       jobTitle: 'Room attendant',
       startDate: '2024-01-01',
       engagement: 'salaried',
@@ -111,6 +120,7 @@ describe.skipIf(!url)('leave', { timeout: 240_000 }, () => {
     await hire('Mary Okon')
     await hire('Tunde Bello', k.gm.memberId)
     await hire('Ngozi Ikeja', null, k.ikeja.id)
+    await hire('Emeka Nwosu', null, k.vi.id, 'food')
   })
 
   it('stays off until Rosters & attendance is on', async () => {
@@ -194,6 +204,70 @@ describe.skipIf(!url)('leave', { timeout: 240_000 }, () => {
       expect(audit[0]?.after).toMatchObject({ employeeName: 'Peter Eko', days: 3 })
     })
 
+    it('replays an entry with the same key, only to someone who reaches the person', async () => {
+      const key = newId()
+      const input = {
+        propertyId: k.vi.id,
+        employeeId: id('Mary Okon'),
+        type: 'sick',
+        firstDay: '2026-12-14',
+        lastDay: '2026-12-14',
+        note: '',
+        idempotencyKey: key,
+      }
+      const [one, two] = await Promise.all([
+        t.rpc<Leave>(hr.cookie, 'leave/enter', input),
+        t.rpc<Leave>(hr.cookie, 'leave/enter', input),
+      ])
+      expect(one.status).toBe(200)
+      expect(two.data, JSON.stringify(two.data)).toMatchObject({ id: one.data.id })
+      expect(await auditFor(t, k.orgId, 'leave.entered', one.data.id)).toHaveLength(1)
+      // An F&B manager at Ikeja replaying the key learns nothing about Victoria Island's leave.
+      const ikejaFnb = await person(t, k.orgId, 'Bayo Ikeja', 'fnb_manager')
+      await limitTo(t, k.owner, ikejaFnb, [k.ikeja.id])
+      const stranger = await t.rpc<Coded>(ikejaFnb.cookie, 'leave/enter', {
+        ...input,
+        propertyId: k.ikeja.id,
+      })
+      expect(stranger.status).toBe(404)
+      await t.rpc(hr.cookie, 'leave/cancel', {
+        requestId: one.data.id,
+        version: one.data.version,
+        reason: 'Entered to test',
+      })
+    })
+
+    it("keeps a head of department to their own departments' staff", async () => {
+      // Grace (housekeeping) neither enters nor sees leave for Emeka in the kitchen; HR does both.
+      const refused = await enter(supervisor, 'Emeka Nwosu', 'annual', '2026-12-07')
+      expect(refused.status).toBe(404)
+      const staffList = await t.rpc<{ items: { fullName: string }[] }>(
+        supervisor.cookie,
+        'leave/staff',
+        { propertyId: k.vi.id },
+      )
+      expect(staffList.data.items.map((p) => p.fullName)).not.toContain('Emeka Nwosu')
+      expect(staffList.data.items.map((p) => p.fullName)).toContain('Peter Eko')
+      const emeka = await enter(hr, 'Emeka Nwosu', 'annual', '2026-12-07')
+      expect(emeka.status).toBe(200)
+      const graceSees = await t.rpc<LeaveList>(supervisor.cookie, 'leave/list', {
+        propertyId: k.vi.id,
+      })
+      expect(graceSees.data.items.map((r) => r.fullName)).not.toContain('Emeka Nwosu')
+      const hrSees = await t.rpc<LeaveList>(hr.cookie, 'leave/list', { propertyId: k.vi.id })
+      expect(hrSees.data.items.map((r) => r.fullName)).toContain('Emeka Nwosu')
+      const balance = await t.rpc<Coded>(supervisor.cookie, 'leave/balances', {
+        employeeId: id('Emeka Nwosu'),
+        year: 2026,
+      })
+      expect(balance.status).toBe(404)
+      await t.rpc(hr.cookie, 'leave/cancel', {
+        requestId: emeka.data.id,
+        version: emeka.data.version,
+        reason: 'Entered to test',
+      })
+    })
+
     it('is approved by HR or the GM, never by who entered it, and comes off the roster', async () => {
       // Peter is rostered Monday to Friday of that week.
       const cells = [0, 1, 2, 3, 4].map((d) => ({
@@ -227,6 +301,13 @@ describe.skipIf(!url)('leave', { timeout: 240_000 }, () => {
       expect(stale.data.data?.code).toBe('LEAVE_CHANGED')
       const event = (await auditFor(t, k.orgId, 'leave.approved', annual.id))[0]
       expect(event?.after).toMatchObject({ shiftsRemoved: 3, enteredByName: 'Grace Akpan' })
+      const approvedAfter = event?.after as { removedShifts?: { date: string; shift: string }[] }
+      const removed = approvedAfter?.removedShifts ?? []
+      expect(removed.map((r) => [r.date, r.shift])).toEqual([
+        [TUE, 'morning'],
+        [addDays(TUE, 1), 'morning'],
+        [THU, 'morning'],
+      ])
 
       const after = await t.rpc<RosterView>(hr.cookie, 'rosters/get', {
         propertyId: k.vi.id,
@@ -322,24 +403,66 @@ describe.skipIf(!url)('leave', { timeout: 240_000 }, () => {
       expect(self.data).toMatchObject({ status: 'approved', selfApproved: true })
       const line = await auditFor(t, k.orgId, 'approval.self_approved', owner.data.id)
       expect(line[0]?.after).toMatchObject({ kind: 'leave', exception: 'owner_self_approved' })
+      // Declined or cancelled leave is never approved, the owner's included.
+      const again = await approve(k.owner, declined.data)
+      expect(again.data.data?.code).toBe('LEAVE_DECIDED')
+    })
+
+    it('rechecks the balance when approving', async () => {
+      // Peter has 3 days taken of 10; 4 more wait. The company then drops annual leave to 6.
+      const more = await enter(hr, 'Peter Eko', 'annual', '2026-12-08', '2026-12-11')
+      expect(more.status).toBe(200)
+      const days = { sick: 12, maternity: 84, paternity: 10, compassionate: 5 }
+      await t.rpc(k.gm.cookie, 'leave/saveEntitlements', {
+        propertyId: k.vi.id,
+        days: { ...days, annual: 6 },
+      })
+      const over = await approve(k.gm, more.data)
+      expect(over.data.data?.code).toBe('NOT_ENOUGH_LEFT')
+      await t.rpc(k.gm.cookie, 'leave/saveEntitlements', {
+        propertyId: k.vi.id,
+        days: { ...days, annual: 10 },
+      })
+      const cancelled = await t.rpc<Leave>(hr.cookie, 'leave/cancel', {
+        requestId: more.data.id,
+        version: more.data.version,
+        reason: 'Plans changed',
+      })
+      expect(cancelled.data.status).toBe('cancelled')
+      const late = await approve(k.owner, cancelled.data)
+      expect(late.data.data?.code).toBe('LEAVE_DECIDED')
     })
   })
 
-  it('takes unpaid days off the next payroll run, by name', async () => {
-    const first = `${month}-01`
-    const unpaid = await enter(hr, 'Mary Okon', 'unpaid', first)
+  it('takes unpaid days off the next payroll run, by name, and never twice', async () => {
+    const prev = addDays(`${month}-01`, -1).slice(0, 7)
+    const earlier = await enter(hr, 'Mary Okon', 'unpaid', `${prev}-03`)
+    expect((await approve(k.gm, earlier.data)).status).toBe(200)
+    const unpaid = await enter(hr, 'Mary Okon', 'unpaid', `${month}-01`)
     expect((await approve(k.gm, unpaid.data)).status).toBe(200)
-    const run = await t.rpc<Run>(hr.cookie, 'payrollRuns/prepare', {
-      entityId: k.hospitality.id,
-      month,
-      idempotencyKey: newId(),
-    })
+    const prepare = (m: string) =>
+      t.rpc<Run>(hr.cookie, 'payrollRuns/prepare', {
+        entityId: k.hospitality.id,
+        month: m,
+        idempotencyKey: newId(),
+      })
+    // Last month's run takes last month's day only, and is approved (set directly here).
+    const last = await prepare(prev)
+    expect(last.status).toBe(200)
+    expect(last.data.lines.find((l) => l.fullName === 'Mary Okon')?.unpaidLeave?.days).toBe(1)
+    await t.db
+      .update(payrollRuns)
+      .set({ status: 'approved', approvedAt: new Date(), approverName: 'Kunle Ade' })
+      .where(eq(payrollRuns.id, last.data.id))
+
+    const run = await prepare(month)
     expect(run.status).toBe(200)
     const line = run.data.lines.find((l) => l.fullName === 'Mary Okon')
     const inMonth = new Date(
       Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0),
     ).getUTCDate()
     const pay = (150000 * (inMonth - 1)) / inMonth
+    // Only this month's day: last month's was taken by last month's approved run.
     expect(line?.unpaidLeave).toEqual({
       days: 1,
       amount: (150000 - Number(pay.toFixed(2))).toFixed(2),
@@ -365,6 +488,77 @@ describe.skipIf(!url)('leave', { timeout: 240_000 }, () => {
       version: run.data.version,
     })
     expect(again.data.lines.find((l) => l.fullName === 'Mary Okon')?.unpaidLeave?.days).toBe(2)
+
+    // Last month's day is paid: its leave can't be cancelled any more.
+    const approved = (
+      await t.rpc<LeaveList>(hr.cookie, 'leave/list', { propertyId: k.vi.id, show: 'approved' })
+    ).data.items.find((r) => r.id === earlier.data.id)
+    const paid = await t.rpc<Coded>(k.gm.cookie, 'leave/cancel', {
+      requestId: earlier.data.id,
+      version: approved?.version,
+      reason: 'Came to work after all',
+    })
+    expect(paid.data.data?.code).toBe('LEAVE_PAID')
+  })
+
+  it('brings in leave taken with the employees import, and keeps them on undo once they have leave', async () => {
+    const header =
+      'Staff number,Full name,Phone,Company,Hotels,Department,Job,Start date,Engagement,Daily rate,Basic,Annual leave taken,Sick leave taken'
+    const content = Buffer.from(
+      [
+        header,
+        'LV-IMP-1,Halima Sule,0803 555 0111,,,Rooms,Housekeeper,10/10/2025,Salaried,,"90,000",4,1',
+      ].join('\n'),
+    ).toString('base64')
+    const job = await t.rpc<{ id: string } & Coded>(hr.cookie, 'dataImport/create', {
+      propertyId: k.vi.id,
+      kind: 'employees',
+      fileName: 'employees.csv',
+      content,
+    })
+    expect(job.status).toBe(200)
+    await t.rpc(hr.cookie, 'dataImport/apply', {
+      idempotencyKey: newId(),
+      jobId: job.data.id,
+      skipProblems: true,
+    })
+    const [halima] = await t.db
+      .select({ id: employees.id })
+      .from(employees)
+      .where(and(eq(employees.organizationId, k.orgId), eq(employees.staffNumber, 'LV-IMP-1')))
+    const hid = halima?.id ?? ''
+    const brought = await t.db
+      .select()
+      .from(leaveBroughtIn)
+      .where(eq(leaveBroughtIn.employeeId, hid))
+    expect(brought.map((b) => [b.type, b.daysTaken]).sort()).toEqual([
+      ['annual', 4],
+      ['sick', 1],
+    ])
+    const audit = await auditFor(t, k.orgId, 'leave.brought_in', hid)
+    expect(audit[0]?.after).toMatchObject({ employeeName: 'Halima Sule', annual: 4, sick: 1 })
+    const balances = await t.rpc<LeaveBalances>(hr.cookie, 'leave/balances', {
+      employeeId: hid,
+      year: brought[0]?.year,
+    })
+    expect(balances.data.balances.find((b) => b.type === 'annual')).toMatchObject({
+      broughtIn: 4,
+      left: 6,
+    })
+    staff['Halima Sule'] = { id: hid } as EmployeeDetail
+    const leave = await enter(hr, 'Halima Sule', 'sick', `${month}-15`)
+    expect(leave.status).toBe(200)
+    const undone = await t.rpc<{ status: string } & Coded>(hr.cookie, 'dataImport/undo', {
+      idempotencyKey: newId(),
+      jobId: job.data.id,
+      reason: 'Wrong file',
+    })
+    expect(undone.data.status).toBe('undone')
+    const [kept] = await t.db
+      .select({ id: employees.id })
+      .from(employees)
+      .where(eq(employees.id, hid))
+    expect(kept?.id).toBe(hid)
   })
 
   it('reads the Leave balances report', async () => {

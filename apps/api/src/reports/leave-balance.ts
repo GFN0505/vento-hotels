@@ -8,10 +8,11 @@ import {
   type LeaveBalance,
   PAID_LEAVE_TYPES,
 } from '@vento/shared'
-import { and, asc, eq, gte, isNull, lte, or } from 'drizzle-orm'
+import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm'
 import { employeeHotels, employees } from '../db/schema/employees.ts'
 import { leaveRequests } from '../db/schema/leave.ts'
 import { balancesOf } from '../leave/balances.ts'
+import { leaveDepartments } from '../leave/context.ts'
 import type { BookingHotel } from '../reservations/context.ts'
 import type { Access } from '../tenancy/access.ts'
 import { type Body, col, type Reader, row, table } from './context.ts'
@@ -25,6 +26,7 @@ export async function leaveBalance(
   date: string,
 ): Promise<Body> {
   const year = Number(date.slice(0, 4))
+  const departments = leaveDepartments(access)
   const people = await db
     .select({
       id: employees.id,
@@ -42,6 +44,12 @@ export async function leaveBalance(
         eq(employees.organizationId, access.organizationId),
         eq(employees.engagement, 'salaried'),
         isNull(employees.archivedAt),
+        // A head of department reads their own departments only.
+        departments
+          ? departments.length
+            ? inArray(employees.department, [...departments])
+            : sql`false`
+          : undefined,
         lte(employees.startDate, date),
         or(isNull(employees.leftOn), gte(employees.leftOn, date)),
       ),
@@ -92,7 +100,7 @@ export async function leaveBalance(
     figures: [
       {
         label: 'On leave',
-        value: String(new Set(away.map((a) => a.employeeId)).size),
+        value: String(new Set(away.map((a) => a.employeeId).filter((id) => balances.has(id))).size),
         kind: 'count',
         context: formatRateDate(date, false),
         tone: null,

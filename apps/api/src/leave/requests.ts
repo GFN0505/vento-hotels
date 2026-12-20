@@ -5,6 +5,7 @@
 // those days. Every write locks the request (or the employee, to enter) and is audited.
 import {
   type ApproveLeaveInput,
+  addDays,
   approveLeaveSchema,
   type DecideLeaveInput,
   decideLeaveSchema,
@@ -21,6 +22,7 @@ import {
   leaveSpanWords,
   leaveStaffInputSchema,
   monthLabel,
+  weekStartOf,
 } from '@vento/shared'
 import { and, asc, count, desc, eq, gte, inArray, isNull, lte, sql } from 'drizzle-orm'
 import type { z } from 'zod'
@@ -37,7 +39,7 @@ import { payrollRunLines, payrollRuns } from '../db/schema/payroll.ts'
 import { rosterShifts, rosters } from '../db/schema/rosters.ts'
 import { findEmployee } from '../employees/context.ts'
 import { type BookingHotel, holdBookingHotel, loadBookingHotel } from '../reservations/context.ts'
-import { ownEmployeeId } from '../rosters/context.ts'
+import { holdRosterWeek, ownEmployeeId } from '../rosters/context.ts'
 import type { Access } from '../tenancy/access.ts'
 import { balancesOf } from './balances.ts'
 import {
@@ -45,8 +47,10 @@ import {
   canEnter,
   type Db,
   employeeAt,
+  leaveDepartments,
   type Reader,
   requireApprove,
+  requireDepartment,
   requireEnter,
   requireRead,
   type Tx,
@@ -103,10 +107,21 @@ export async function listLeave(
   requireRead(access)
   const input = leaveListInputSchema.parse(raw)
   const hotel = await loadBookingHotel(db, access, input.propertyId)
+  const departments = leaveDepartments(access)
   const atHotel = and(
     eq(leaveRequests.organizationId, access.organizationId),
     sql`exists (select 1 from ${employeeHotels} eh where eh.employee_id = ${leaveRequests.employeeId}
       and eh.property_id = ${hotel.id})`,
+    // A head of department sees their own departments' leave only.
+    departments
+      ? inArray(
+          leaveRequests.employeeId,
+          db
+            .select({ id: employees.id })
+            .from(employees)
+            .where(and(eq(employees.organizationId, access.organizationId), inDepartments(access))),
+        )
+      : undefined,
   )
   const where = input.show ? and(atHotel, eq(leaveRequests.status, input.show)) : atHotel
   const [total] = await db.select({ n: count() }).from(leaveRequests).where(where)
@@ -171,10 +186,17 @@ export async function leaveStaff(
         eq(employees.status, 'active'),
         eq(employees.engagement, 'salaried'),
         isNull(employees.archivedAt),
+        inDepartments(access),
       ),
     )
     .orderBy(asc(employees.fullName))
   return { items }
+}
+
+function inDepartments(access: Access) {
+  const departments = leaveDepartments(access)
+  if (!departments) return undefined
+  return departments.length ? inArray(employees.department, [...departments]) : sql`false`
 }
 
 async function overlapping(
@@ -235,7 +257,22 @@ async function viewById(db: Reader, access: Access, id: string): Promise<LeaveRe
     .innerJoin(employees, eq(employees.id, leaveRequests.employeeId))
     .where(and(eq(leaveRequests.id, id), eq(leaveRequests.organizationId, access.organizationId)))
   if (!row) throw leaveNotFound()
+  // Within the member's hotels and departments, or "not found" (an idempotency key replayed by
+  // someone else never shows them another hotel's leave).
+  await withinReach(db, access, row.request.employeeId)
   return rowView(access, await ownEmployeeId(db, access), row.request, row)
+}
+
+async function withinReach(db: Reader, access: Access, employeeId: string) {
+  const { row } = await findEmployee(db, access, employeeId).catch(() => {
+    throw leaveNotFound()
+  })
+  try {
+    requireDepartment(access, row)
+  } catch {
+    throw leaveNotFound()
+  }
+  return row
 }
 
 async function replayOf(db: Reader, access: Access, key: string) {
@@ -265,6 +302,9 @@ export async function enterLeave(
     id = await db.transaction(async (tx) => {
       const hotel = await holdBookingHotel(tx, access, input.propertyId)
       const person = await employeeAt(tx, access, input.employeeId, hotel.id, true)
+      // A resend that waited on the employee's lock finds the first send's leave, not an overlap.
+      const sent = await replayOf(tx, access, input.idempotencyKey)
+      if (sent) return sent
       if (person.id === (await ownEmployeeId(tx, access))) throw ownLeave()
       if (person.engagement === 'casual') throw casualLeave(person.fullName)
       if (
@@ -344,6 +384,11 @@ async function lockRequest(tx: Tx, access: Access, input: ApproveLeaveInput) {
   const { row: person, hotelIds } = await findEmployee(tx, access, row.employeeId).catch(() => {
     throw leaveNotFound()
   })
+  try {
+    requireDepartment(access, person)
+  } catch {
+    throw leaveNotFound()
+  }
   if (row.version !== input.version) throw leaveChanged()
   const hotelId =
     hotelIds.find((id) => access.allProperties || access.propertyIds.includes(id)) ?? ''
@@ -362,9 +407,22 @@ const auditAfter = (row: RequestRow, person: { fullName: string }) => ({
   days: row.days,
 })
 
+// Monday of every week the leave touches, in order.
+function weeksOf(firstDay: string, lastDay: string): string[] {
+  const weeks: string[] = []
+  for (let week = weekStartOf(firstDay); week <= lastDay; week = addDays(week, 7)) weeks.push(week)
+  return weeks
+}
+
+type RemovedShift = { date: string; shift: string; rosterId: string }
+
 // The person's shifts on the leave's days come off every roster they're on, each roster moved on a
-// version (and counted as a change when published).
-async function offRosters(tx: Tx, row: RequestRow): Promise<number> {
+// version (and counted as a change when published). The weeks are held first, so a roster save
+// that read the leave before this approval finishes before it, or reads the approved leave.
+async function offRosters(tx: Tx, row: RequestRow): Promise<RemovedShift[]> {
+  for (const week of weeksOf(row.firstDay, row.lastDay)) {
+    await holdRosterWeek(tx, row.organizationId, week)
+  }
   const gone = await tx
     .delete(rosterShifts)
     .where(
@@ -375,7 +433,11 @@ async function offRosters(tx: Tx, row: RequestRow): Promise<number> {
         lte(rosterShifts.date, row.lastDay),
       ),
     )
-    .returning({ rosterId: rosterShifts.rosterId })
+    .returning({
+      rosterId: rosterShifts.rosterId,
+      date: rosterShifts.date,
+      shift: rosterShifts.shift,
+    })
   const ids = [...new Set(gone.map((g) => g.rosterId))]
   if (ids.length) {
     await tx
@@ -387,7 +449,9 @@ async function offRosters(tx: Tx, row: RequestRow): Promise<number> {
       })
       .where(and(eq(rosters.organizationId, row.organizationId), inArray(rosters.id, ids)))
   }
-  return gone.length
+  return gone
+    .map((g) => ({ date: g.date, shift: g.shift, rosterId: g.rosterId }))
+    .sort((a, b) => a.date.localeCompare(b.date))
 }
 
 export async function approveLeave(
@@ -403,6 +467,13 @@ export async function approveLeave(
     if (row.status !== 'pending') throw notPending(LEAVE_STATUS_LABELS[row.status])
     const selfApproved = row.enteredByMemberId === access.memberId
     if (selfApproved && !ownerSelfApproves(access)) throw ownEntry()
+    // Still employed on those days: a leaving date may have been set since it was entered.
+    if (
+      person.startDate > row.firstDay ||
+      (person.leftOn !== null && person.leftOn < row.lastDay)
+    ) {
+      throw notEmployed(person.fullName)
+    }
     await requireBalance(tx, access, person, row)
     await tx
       .update(leaveRequests)
@@ -416,7 +487,7 @@ export async function approveLeave(
         updatedAt: new Date(),
       })
       .where(eq(leaveRequests.id, row.id))
-    const shiftsRemoved = await offRosters(tx, row)
+    const removed = await offRosters(tx, row)
     await recordAudit(tx, access, {
       action: 'leave.approved',
       entityType: 'leave_request',
@@ -428,7 +499,8 @@ export async function approveLeave(
         status: 'approved',
         ...auditAfter(row, person),
         enteredByName: row.enteredByName,
-        shiftsRemoved,
+        shiftsRemoved: removed.length,
+        removedShifts: removed,
         ...(selfApproved ? selfApprovedMark : {}),
       },
     })

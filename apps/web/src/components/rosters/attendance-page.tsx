@@ -283,6 +283,10 @@ function Row({ row, onCorrect }: { row: AttendanceRow; onCorrect: () => void }) 
         <StatusBadge tone={TONES[row.status]}>
           {row.leaveType ? LEAVE_TYPE_LABELS[row.leaveType] : attendanceWords(row)}
         </StatusBadge>
+        {row.leaveType && row.clockIn ? (
+          // Clocked in on a day of approved leave: HR cancels the leave or corrects the day.
+          <StatusBadge tone="amber">On leave · clocked in</StatusBadge>
+        ) : null}
         {row.offline ? <StatusBadge tone="slate">Offline</StatusBadge> : null}
         {row.syncedLate ? <StatusBadge tone="amber">Synced late</StatusBadge> : null}
       </span>

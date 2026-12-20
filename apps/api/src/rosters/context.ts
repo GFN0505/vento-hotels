@@ -64,6 +64,26 @@ export async function settingsOf(
   return row ?? { shifts: DEFAULT_SHIFT_TIMES, graceMinutes: DEFAULT_GRACE_MINUTES }
 }
 
+// One group's roster week, held for the transaction: a roster write and a leave approval on the same
+// week queue behind each other, so a save that read the leave before the approval never lands a
+// shift on the leave's days (brick 16). Weeks are always taken in date order.
+export async function holdRosterWeek(
+  tx: Pick<Database, 'execute'>,
+  organizationId: string,
+  weekStart: string,
+): Promise<void> {
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${`roster-week:${organizationId}:${weekStart}`}, 0))`,
+  )
+}
+
+// The departments a head of department looks after, by role: what they enter leave for (brick 16).
+// Anyone else with the permission (HR, the GM, the owner) works across departments.
+export const HEAD_OF_DEPARTMENT: Partial<Record<string, readonly LedgerDepartment[]>> = {
+  housekeeping_supervisor: ['rooms', 'laundry'],
+  fnb_manager: ['food', 'beverage', 'events'],
+}
+
 // Who a department's roster lists: its active employees at the hotel, and anyone already on it.
 export async function departmentStaff(
   db: Pick<Database, 'select'>,

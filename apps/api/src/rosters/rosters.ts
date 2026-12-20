@@ -29,6 +29,7 @@ import { type Access, can } from '../tenancy/access.ts'
 import {
   type Db,
   departmentStaff,
+  holdRosterWeek,
   hotelFor,
   type Reader,
   requireRead,
@@ -171,6 +172,7 @@ async function writeWeek(
   action: 'saved' | 'copied',
 ): Promise<void> {
   const scope = { organizationId: access.organizationId, propertyId: hotel.id }
+  await holdRosterWeek(tx, scope.organizationId, input.weekStart)
   const [existing] = await tx
     .select()
     .from(rosters)

@@ -1,10 +1,11 @@
 // What every leave procedure does first (spec: "Permissions", "Property scoping"): the Rosters &
 // attendance switch (leave sits behind it, like rosters), a personal sign-in, the permission, then
 // the hotel or employee within the member's reach (else "not found").
-import { LEAVE_READERS, type Permission } from '@vento/shared'
+import { LEAVE_READERS, type LedgerDepartment, type Permission } from '@vento/shared'
 import { and, eq, isNull } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
 import { employeeHotels, employees } from '../db/schema/employees.ts'
+import { HEAD_OF_DEPARTMENT } from '../rosters/context.ts'
 import { type Access, can, requireFeature } from '../tenancy/access.ts'
 import {
   APPROVE_ONLY,
@@ -33,6 +34,19 @@ export const canEnter = (access: Access) => can(access, 'leave.enter') && !acces
 
 export type LeaveEmployee = typeof employees.$inferSelect
 
+// The departments whose leave the member sees and enters: every department (null) for whoever
+// approves leave (HR, the GM, the owner); a head of department's own departments otherwise, by role.
+export function leaveDepartments(access: Access): readonly LedgerDepartment[] | null {
+  if (can(access, 'leave.approve')) return null
+  return HEAD_OF_DEPARTMENT[access.role] ?? []
+}
+
+// "Not found" for an employee outside the member's departments.
+export function requireDepartment(access: Access, employee: { department: LedgerDepartment }) {
+  const departments = leaveDepartments(access)
+  if (departments && !departments.includes(employee.department)) throw employeeNotFound()
+}
+
 // An employee of the group working at the hotel (one of the member's), else "not found".
 export async function employeeAt(
   db: Pick<Database, 'select'>,
@@ -57,5 +71,6 @@ export async function employeeAt(
     )
   const [row] = lock ? await query.for('update', { of: employees }) : await query
   if (!row) throw employeeNotFound()
+  requireDepartment(access, row.employee)
   return row.employee
 }

@@ -195,6 +195,7 @@ function leaveTakenOf(
   c: Record<string, string>,
   casual: boolean,
   errors: Problem[],
+  year: number,
 ): LeaveTaken | null {
   const keys = ['annualLeaveTaken', 'sickLeaveTaken'] as const
   if (!keys.some((k) => c[k]?.trim())) return null
@@ -213,7 +214,7 @@ function leaveTakenOf(
   return {
     annual: annual ?? 0,
     sick: sick ?? 0,
-    year: Number(calendarDateIn(DEFAULT_TIME_ZONE).slice(0, 4)),
+    year,
   }
 }
 
@@ -322,7 +323,13 @@ export const employeesKind: Kind<EmployeeImportRow> = {
         errors.push({ field: h('accountNumber'), message: 'Account numbers are 10 digits.' })
       }
       const ytd = ytdOf(c, errors)
-      const leaveTaken = leaveTakenOf(c, engagement === 'casual', errors)
+      const leaveTaken = leaveTakenOf(
+        c,
+        engagement === 'casual',
+        errors,
+        // The import hotel's business year: leave taken "this year" as the hotel counts it.
+        Number(hotel.businessDate.slice(0, 4)),
+      )
       const key = staff.success ? staff.data : ''
       const twin = key ? seen.get(key) : undefined
       if (twin)
@@ -490,11 +497,26 @@ export async function assessEmployeeRow(
     .where(and(eq(employeeYtd.employeeId, row.id), gt(employeeYtd.updatedAt, c.appliedAt)))
     .limit(1)
   if (later) return { keep: `${row.fullName} was changed since` }
+  // History that points at them keeps the row (its foreign keys would refuse the delete anyway).
+  const history = await c.tx.execute<{ what: string }>(sql`
+    select 'has leave' as what where exists (select 1 from leave_requests where employee_id = ${row.id})
+    union all select 'is on a payroll run' where exists (
+      select 1 from payroll_run_lines where employee_id = ${row.id}
+      union all select 1 from payroll_run_adjustments where employee_id = ${row.id}
+      union all select 1 from payroll_run_days where employee_id = ${row.id})
+    union all select 'is on a roster or clocked in' where exists (
+      select 1 from roster_shifts where employee_id = ${row.id}
+      union all select 1 from clock_events where employee_id = ${row.id}
+      union all select 1 from attendance_corrections where employee_id = ${row.id}
+      union all select 1 from clock_pins where employee_id = ${row.id})
+    limit 1`)
+  const what = history.rows[0]?.what
+  if (what) return { keep: `${row.fullName} ${what}` }
   return { keep: null }
 }
 
-// Removed for good with their hotels, pay and year to date: nothing else points at an employee yet
-// (payroll runs arrive in brick 13; their foreign keys will keep the row).
+// Removed for good with their hotels, pay, year to date and leave brought in; anyone with leave,
+// payroll or roster history was kept by assessEmployeeRow.
 export async function removeEmployeeRow(
   c: UndoAt,
   record: { id: string },

@@ -205,8 +205,8 @@ export async function workDays(
 }
 
 // Days worked per employee in a month across the group's hotels (brick 15 reads it): the distinct
-// dates with a clock-in, after corrections, leaving out days of approved leave. Only hotels with clock-ins or corrections that month
-// are read.
+// dates with a clock-in, after corrections, leaving out days of approved leave (brick 16). Only
+// hotels with clock-ins or corrections that month are read.
 export async function daysWorked(
   db: Reader,
   organizationId: string,

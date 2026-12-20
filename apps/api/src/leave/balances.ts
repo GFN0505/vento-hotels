@@ -13,7 +13,7 @@ import type { Database } from '../db/client.ts'
 import { leaveBroughtIn, leaveRequests } from '../db/schema/leave.ts'
 import { findEmployee } from '../employees/context.ts'
 import type { Access } from '../tenancy/access.ts'
-import { type Reader, requireRead } from './context.ts'
+import { type Reader, requireDepartment, requireRead } from './context.ts'
 import { entitlementsOf } from './entitlements.ts'
 
 type Select = Pick<Database, 'select'>
@@ -93,6 +93,7 @@ export async function getBalances(
   requireRead(access)
   const input = leaveBalancesInputSchema.parse(raw)
   const { row } = await findEmployee(db, access, input.employeeId)
+  requireDepartment(access, row)
   const found = await balancesOf(
     db,
     access.organizationId,
