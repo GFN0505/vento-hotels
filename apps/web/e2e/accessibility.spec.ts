@@ -2172,6 +2172,32 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByText('Locked', { exact: true }).first().waitFor()
       await expectAccessible(page)
     })
+    test('analytics, for All hotels, one hotel and Year to date, has no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(
+        `a11y-analytics-${theme}-${testInfo.project.name}`,
+        'Demo-pass-42!',
+        { analyticsHistory: true },
+      )
+      await signIn(page, `adaeze@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/analytics')
+      await page.getByRole('heading', { name: 'Hotels', level: 2 }).waitFor()
+      await page.getByText(/^From tonight, /).waitFor()
+      await expectAccessible(page)
+      await page.goto('/analytics?period=year_to_date&chart=revpar')
+      await page.getByText(/^All hotels · \d{4} so far/).waitFor()
+      await expectAccessible(page)
+      await page
+        .getByRole('button', { name: /^Show Kora Victoria Island/ })
+        .filter({ visible: true })
+        .click()
+      await page.getByText(/^Kora Victoria Island · /).waitFor()
+      await expectAccessible(page)
+    })
     test('finance overview and its Accounting menu have no accessibility problems', async ({
       page,
     }, testInfo) => {

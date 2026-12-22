@@ -2,6 +2,7 @@
 // the typed oRPC client, so request and response types are defined once, here (non-negotiable 7).
 import { oc } from '@orpc/contract'
 import { z } from 'zod'
+import { analyticsContract } from './analytics.ts'
 import { approvalsContract } from './approvals.ts'
 import { assistantContract } from './assistant.ts'
 import { bankContract } from './bank.ts'
@@ -120,10 +121,12 @@ export const contract = {
   ...payrollRunsContract,
   ...rostersContract,
   ...leaveContract,
+  ...analyticsContract,
   fxRates: { ...financeContract.fxRates, enterMarket: foliosMarket },
 }
 export type Contract = typeof contract
 
+export * from './analytics.ts'
 export * from './approvals.ts'
 export * from './bank.ts'
 export * from './booking-site.ts'

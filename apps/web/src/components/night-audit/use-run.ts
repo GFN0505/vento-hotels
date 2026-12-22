@@ -30,7 +30,17 @@ export function useRun(state: NightAuditState | undefined, audit: Audit) {
   const landed = (run: NightAuditRun) => {
     setProblem(undefined)
     if (run.status === 'completed') audit.finished(run)
-    else audit.watch(run)
+    else {
+      audit.watch(run)
+      // Show the run at once: until the read below lands, the cached state still offers Run, and
+      // if the connection drops now that read never comes (the run goes on on the server).
+      if (state) {
+        client.setQueryData(
+          orpc.nightAudit.state.queryKey({ input: { propertyId: state.hotel.id } }),
+          (old: NightAuditState | undefined) => (old ? { ...old, run } : old),
+        )
+      }
+    }
     void refresh()
   }
   const failed = (error: unknown) => {

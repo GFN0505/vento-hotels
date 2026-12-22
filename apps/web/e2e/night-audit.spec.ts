@@ -154,8 +154,9 @@ test('asks for a hotel with All hotels, closes a clean night in 3 clicks, and re
   })
   await expect(page.getByText(/^Business date is now \d+ \w+ \d{4}$/).first()).toBeVisible()
   const closes = page.getByRole('region', { name: 'Earlier closes' })
-  // The header row, tonight's close and last night's.
-  await expect(closes.getByRole('row')).toHaveCount(3)
+  // Tonight's close first, then last night's (every night since go-live is closed).
+  await expect(closes.getByRole('row').nth(1)).toContainText(D)
+  await expect(closes.getByRole('row').nth(2)).toBeVisible()
 
   // The business date moved: the page now shows the next night, with last night's card.
   await page.reload()

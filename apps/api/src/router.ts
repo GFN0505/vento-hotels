@@ -2,6 +2,8 @@
 // organization (from the session, never from input), then which properties they may see.
 import { implement, ORPCError } from '@orpc/server'
 import { contract } from '@vento/shared'
+import { analyticsOnTheBooks } from './analytics/on-the-books.ts'
+import { analyticsOverview } from './analytics/overview.ts'
 import * as approvals from './approvals/service.ts'
 import { letAssistantAnswer } from './assistant/hand-back.ts'
 import { getAssistant, recentAnswers, saveAssistant } from './assistant/settings.ts'
@@ -2266,6 +2268,14 @@ export const router = base.router({
   finance: {
     overview: inOrganization.finance.overview.handler(({ context, input }) =>
       financeOverview(context.db, context.access, input),
+    ),
+  },
+  analytics: {
+    overview: inOrganization.analytics.overview.handler(({ context, input }) =>
+      analyticsOverview(context.db, context.access, input),
+    ),
+    onTheBooks: inOrganization.analytics.onTheBooks.handler(({ context, input }) =>
+      analyticsOnTheBooks(context.db, context.access, input),
     ),
   },
   pettyCash: {

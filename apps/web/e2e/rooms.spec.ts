@@ -148,6 +148,7 @@ test.describe('on the demo group', () => {
         DEMO_PASSWORD: PASSWORD,
         DEMO_SLUG: `kora-${run}`,
         DEMO_EMAIL_DOMAIN: domain,
+        DEMO_ANALYTICS_HISTORY: 'false', // the plain demo, without Analytics' history
       },
       stdio: 'pipe',
     })

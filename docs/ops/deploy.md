@@ -28,6 +28,10 @@ How the servers are set up and how a release reaches them (decision 0026). One C
 - **Production:** Actions › Deploy › Run workflow › `production`, optionally with the commit SHA that's been checked on staging. Same steps, after a reviewer approves.
 - **Roll back:** run the workflow again with the previous good SHA. Migrations only ever move forward, so a rollback across a migration needs a fix-forward instead; check `apps/api/drizzle` in the diff first.
 
+### After deploying migration 0090 (Analytics, Stage 6 brick 1)
+
+Once, on staging and then production, after the deploy that brings migration 0090: bring the day closes written before it to figures version 2 (room revenue and channels; on the books stays empty for them), one transaction per group, printing the count per group: `ssh deploy@<ip> 'cd /opt/vento && docker compose exec -T api node src/analytics/backfill-once.ts'`. It is safe to run twice (the second run finds nothing to do). Until it runs, Analytics shows those days without channels.
+
 ### Preflight before migrations 0010 and 0011 (hotels and companies)
 These migrations add unique indexes that existing data could break: hotel and company names that differ only in capitals, the same RC number twice, the same TIN written with and without its hyphen, and (0011) RC numbers that become the same once written as `RC 1184402`. Run this on staging and production **before** deploying them (`ssh deploy@<ip> 'cd /opt/vento && docker compose exec -T postgres psql -U vento vento'`, then paste). Every query must return no rows; fix any it finds by hand (rename, or clear the duplicate number) and run it again.
 

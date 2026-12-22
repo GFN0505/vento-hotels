@@ -38,6 +38,8 @@ async function main() {
       privateStorage,
       ...(process.env.DEMO_SLUG ? { slug: process.env.DEMO_SLUG } : {}),
       ...(process.env.DEMO_EMAIL_DOMAIN ? { emailDomain: process.env.DEMO_EMAIL_DOMAIN } : {}),
+      // Browser tests leave Analytics' history out unless they need it (DEMO_ANALYTICS_HISTORY=false).
+      analyticsHistory: process.env.DEMO_ANALYTICS_HISTORY !== 'false',
     })
     if (result.status === 'exists') {
       console.log(

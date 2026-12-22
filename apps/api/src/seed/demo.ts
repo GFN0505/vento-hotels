@@ -31,6 +31,7 @@ import {
 import { makeOfflineKey } from '../devices/offline-key.ts'
 import type { StorageProvider } from '../providers/storage.ts'
 import { seedAllocationCreditNotes } from './allocation-credit-notes.ts'
+import { seedAnalyticsHistory, seedForwardBookings } from './analytics.ts'
 import { seedApprovals } from './approvals.ts'
 import { seedBankReconciliation } from './bank-reconciliation.ts'
 import { seedBookingAssistant } from './booking-assistant.ts'
@@ -224,6 +225,10 @@ export type SeedOptions = {
   // Tests use their own slug and email domain so they never collide with a seeded dev database.
   slug?: string
   emailDomain?: string
+  // Analytics' history and bookings to come (stage-6-analytics.md, "Demo seed"): on for `pnpm
+  // db:seed`, so the owner's demo is rich; off for tests that don't need it, whose many seeds would
+  // each pay several seconds for it. Off, only dates with activity are closed, as before brick 1.
+  analyticsHistory?: boolean
 }
 
 export type SeedResult =
@@ -630,10 +635,39 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
 
     // Last night closed at every hotel (stage-1-night-audit.md), after everything dated D − 1.
     const adaeze = await groupAccess('adaeze')
+    // Analytics (stage-6-analytics.md): stays checked out since go-live at every hotel, before the
+    // closes read them; the bookings to come are added at the end.
+    const analytics = {
+      organizationId,
+      businessDate,
+      liveSince: addDays(businessDate, -LIVE_DAYS_AGO),
+      seedStartedAt,
+      owner: adaeze,
+      hotels: [
+        {
+          key: 'vi' as const,
+          id: hotelIds.vi,
+          desk: await accessFor(tx, booking, who('ibrahim')),
+          cashier: await accessFor(tx, booking, who('halima')),
+          drawer: 'Desk 2',
+        },
+        {
+          key: 'ikeja' as const,
+          id: hotelIds.ikeja,
+          desk: await accessFor(tx, booking, who('ifeoma')),
+          drawer: 'Desk 1',
+        },
+        { key: 'abuja' as const, id: hotelIds.abuja, desk: adaeze, drawer: 'Desk 1' },
+        { key: 'ph' as const, id: hotelIds.ph, desk: adaeze, drawer: 'Desk 1' },
+      ],
+    }
+    const withHistory = options.analyticsHistory ?? true
+    const onHistory = withHistory ? await seedAnalyticsHistory(tx, analytics) : []
     const lastNight = await seedLastNight(tx, {
       organizationId,
       businessDate,
       seedStartedAt,
+      everyDate: withHistory,
       hotels: [
         { id: hotelIds.vi, closer: await accessFor(tx, booking, who('ibrahim')), at: '01:10' },
         { id: hotelIds.ikeja, closer: adaeze, at: '00:48' },
@@ -966,6 +1000,8 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       businessDate,
     })
 
+    const onTheBooks = withHistory ? await seedForwardBookings(tx, analytics) : []
+
     return {
       status: 'seeded' as const,
       organizationId,
@@ -1019,6 +1055,8 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onRosters,
         ...onServiceCharge,
         ...onLeave,
+        ...onHistory,
+        ...onTheBooks,
       ],
       businessDate,
       files,

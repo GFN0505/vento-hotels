@@ -15,6 +15,8 @@
 @source not "./components/kitchen";
 /* Roster, Attendance and the clock-in screen (Stage 5 brick 14) too. */
 @source not "./components/rosters";
+/* Analytics (Stage 6 brick 1) too. */
+@source not "./components/analytics";
 /* Every role's Home (Stage 5 role homes) too. */
 @source not "./components/role-home";
 

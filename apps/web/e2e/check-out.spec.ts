@@ -23,6 +23,12 @@ test('checks out with the transfer confirmed by a manager and a split-free POS p
   const due = await asanteDue(page)
   await page.goto('/front-desk')
   await page.getByRole('tab', { name: /^Departures/ }).click()
+  // Guests who left this morning (with Analytics' history) are already counted.
+  await expect(page.getByRole('button', { name: 'Check out Kwame Asante' })).toBeVisible()
+  const counted = page.getByRole('button', { name: /^Checked out today · \d+/ })
+  const before = (await counted.count())
+    ? Number(((await counted.textContent()) ?? '').match(/· (\d+)/)?.[1] ?? 0)
+    : 0
   const started = Date.now()
   await page.getByRole('button', { name: 'Check out Kwame Asante' }).click()
   const sheet = page.getByRole('dialog', { name: /^Check out · Kwame Asante/ })
@@ -62,7 +68,9 @@ test('checks out with the transfer confirmed by a manager and a split-free POS p
   await sheet.getByRole('button', { name: /^Check out Room/ }).click()
   await expect(page.getByText(/^Kwame Asante checked out of /)).toBeVisible()
   expect(Date.now() - started).toBeLessThan(90_000)
-  await expect(page.getByRole('button', { name: /^Checked out today · 1/ })).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: new RegExp(`^Checked out today · ${before + 1}\\b`) }),
+  ).toBeVisible()
 })
 
 test('check-out waits for a connection', async ({ page, context }, testInfo) => {

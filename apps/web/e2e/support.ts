@@ -169,7 +169,13 @@ export function solidPng(size: number): Buffer {
 
 // Loads the demo group (docs/journeys/README.md) under its own name and email domain, so specs
 // can share the test database. Returns the domain people sign in with.
-export function seedDemoGroup(tag: string, password: string): string {
+// Analytics' history and bookings to come cost each seed several seconds, so specs leave them out
+// unless they need them (`analyticsHistory: true`); `pnpm db:seed` keeps them in.
+export function seedDemoGroup(
+  tag: string,
+  password: string,
+  options: { analyticsHistory?: boolean } = {},
+): string {
   const run = `${tag}-${Date.now().toString(36)}`
   const domain = `kora-${run}.example`
   execFileSync('node', [fileURLToPath(new URL('../../api/src/seed/cli.ts', import.meta.url))], {
@@ -181,6 +187,7 @@ export function seedDemoGroup(tag: string, password: string): string {
       DEMO_PASSWORD: password,
       DEMO_SLUG: `kora-${run}`,
       DEMO_EMAIL_DOMAIN: domain,
+      DEMO_ANALYTICS_HISTORY: options.analyticsHistory ? 'true' : 'false',
     },
     stdio: 'pipe',
   })

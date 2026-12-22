@@ -26,6 +26,8 @@ export type LastNightContext = {
   seedStartedAt: Date
   // Each hotel and who closed it.
   hotels: { id: string; closer: Access; at: string }[]
+  // Close every date since go-live, not only dates with activity (Analytics' history is seeded).
+  everyDate?: boolean
 }
 
 export async function seedLastNight(tx: Tx, context: LastNightContext): Promise<string[]> {
@@ -34,6 +36,7 @@ export async function seedLastNight(tx: Tx, context: LastNightContext): Promise<
     organizationId: context.organizationId,
     before: D1,
     hotels: context.hotels,
+    everyDate: context.everyDate ?? false,
   })
   for (const hotel of context.hotels) {
     const startedAt = instantAt(context.businessDate, hotel.at, 'Africa/Lagos')
@@ -67,24 +70,35 @@ export async function seedLastNight(tx: Tx, context: LastNightContext): Promise<
   ]
 }
 
-// Earlier days (spec: stage-5-finance-home.md, "As built: accounting check"): every business date
-// since go-live and before `before` that carries activity at a hotel (folio postings, payments, a
-// stay invoice) but has no day close is closed, oldest first, through the same pass and roll at its
-// closer's time the next morning, so the ledger backfill posts it (Mr Okonkwo's check-out on D−6 at
-// Kora Victoria Island, with Acme's KHL-000118). Its "Night audit finished" alert was read that
-// morning. Dates with no activity stay as they are: they have nothing to post. Returns the dates
-// closed, as "{hotel id} {date}". The once script runs it on a database seeded before it.
+// Earlier days (spec: stage-5-finance-home.md, "As built: accounting check"; stage-6-analytics.md,
+// "Demo seed"): every business date since go-live and before `before` with no day close (with
+// `everyDate`; otherwise only those carrying activity: folio postings, payments, a stay invoice) is closed,
+// oldest first, through the same pass and roll at its closer's time the next morning, so the ledger
+// backfill posts it (Mr Okonkwo's check-out on D−6 at Kora Victoria Island, with Acme's KHL-000118)
+// and Analytics has every night. Its "Night audit finished" alert was read that morning. Returns the
+// dates closed, as "{hotel id} {date}". The once script runs it on a database seeded before it.
 export async function seedEarlierCloses(
   tx: Tx,
   context: {
     organizationId: string
     before: string
     hotels: { id: string; closer: Access; at: string }[]
+    // Every date since go-live (the demo with Analytics' history), or only dates with activity.
+    everyDate?: boolean
   },
 ): Promise<string[]> {
   const closed: string[] = []
   for (const hotel of context.hotels) {
-    const dates = await tx.execute<{ d: string }>(sql`
+    const dates = await tx.execute<{ d: string }>(
+      context.everyDate
+        ? sql`
+      select d::date::text as d from properties p
+      cross join generate_series(p.live_since, ${context.before}::date - 1, interval '1 day') d
+      where p.id = ${hotel.id}::uuid and p.live_since is not null
+        and not exists (select 1 from day_closes c
+          where c.property_id = ${hotel.id}::uuid and c.business_date = d::date)
+      order by 1`
+        : sql`
       select distinct a.business_date::text as d from (
         select business_date from folio_postings where property_id = ${hotel.id}::uuid
         union select business_date from payments where property_id = ${hotel.id}::uuid
@@ -95,8 +109,8 @@ export async function seedEarlierCloses(
         and p.live_since is not null and a.business_date >= p.live_since
         and not exists (select 1 from day_closes c
           where c.property_id = ${hotel.id}::uuid and c.business_date = a.business_date)
-      order by 1
-    `)
+      order by 1`,
+    )
     for (const { d } of dates.rows) {
       const startedAt = instantAt(addDays(d, 1), hotel.at, 'Africa/Lagos')
       const [run] = await tx

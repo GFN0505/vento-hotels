@@ -20,6 +20,7 @@ import { Route as SetupRouteImport } from './routes/setup'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppSectionRouteImport } from './routes/_app/$section'
+import { Route as AppAnalyticsRouteImport } from './routes/_app/analytics'
 import { Route as AppApprovalsRouteImport } from './routes/_app/approvals'
 import { Route as AppAttendanceRouteImport } from './routes/_app/attendance'
 import { Route as AppCashRouteImport } from './routes/_app/cash'
@@ -183,6 +184,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
 const AppSectionRoute = AppSectionRouteImport.update({
   id: '/$section',
   path: '/$section',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAnalyticsRoute = AppAnalyticsRouteImport.update({
+  id: '/analytics',
+  path: '/analytics',
   getParentRoute: () => AppRoute,
 } as any)
 const AppApprovalsRoute = AppApprovalsRouteImport.update({
@@ -762,6 +768,7 @@ export interface FileRoutesByFullPath {
   '/setup': typeof SetupRoute
   '/sign-in': typeof SignInRoute
   '/$section': typeof AppSectionRoute
+  '/analytics': typeof AppAnalyticsRoute
   '/approvals': typeof AppApprovalsRoute
   '/attendance': typeof AppAttendanceRoute
   '/cash': typeof AppCashRouteWithChildren
@@ -883,6 +890,7 @@ export interface FileRoutesByTo {
   '/setup': typeof SetupRoute
   '/sign-in': typeof SignInRoute
   '/$section': typeof AppSectionRoute
+  '/analytics': typeof AppAnalyticsRoute
   '/approvals': typeof AppApprovalsRoute
   '/attendance': typeof AppAttendanceRoute
   '/front-desk': typeof AppFrontDeskRoute
@@ -995,6 +1003,7 @@ export interface FileRoutesById {
   '/setup': typeof SetupRoute
   '/sign-in': typeof SignInRoute
   '/_app/$section': typeof AppSectionRoute
+  '/_app/analytics': typeof AppAnalyticsRoute
   '/_app/approvals': typeof AppApprovalsRoute
   '/_app/attendance': typeof AppAttendanceRoute
   '/_app/cash': typeof AppCashRouteWithChildren
@@ -1120,6 +1129,7 @@ export interface FileRouteTypes {
     | '/setup'
     | '/sign-in'
     | '/$section'
+    | '/analytics'
     | '/approvals'
     | '/attendance'
     | '/cash'
@@ -1241,6 +1251,7 @@ export interface FileRouteTypes {
     | '/setup'
     | '/sign-in'
     | '/$section'
+    | '/analytics'
     | '/approvals'
     | '/attendance'
     | '/front-desk'
@@ -1352,6 +1363,7 @@ export interface FileRouteTypes {
     | '/setup'
     | '/sign-in'
     | '/_app/$section'
+    | '/_app/analytics'
     | '/_app/approvals'
     | '/_app/attendance'
     | '/_app/cash'
@@ -1555,6 +1567,13 @@ declare module '@tanstack/react-router' {
       path: '/$section'
       fullPath: '/$section'
       preLoaderRoute: typeof AppSectionRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/analytics': {
+      id: '/_app/analytics'
+      path: '/analytics'
+      fullPath: '/analytics'
+      preLoaderRoute: typeof AppAnalyticsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/approvals': {
@@ -2608,6 +2627,7 @@ const AppStoresRouteWithChildren = AppStoresRoute._addFileChildren(
 
 interface AppRouteChildren {
   AppSectionRoute: typeof AppSectionRoute
+  AppAnalyticsRoute: typeof AppAnalyticsRoute
   AppApprovalsRoute: typeof AppApprovalsRoute
   AppAttendanceRoute: typeof AppAttendanceRoute
   AppCashRoute: typeof AppCashRouteWithChildren
@@ -2646,6 +2666,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppSectionRoute: AppSectionRoute,
+  AppAnalyticsRoute: AppAnalyticsRoute,
   AppApprovalsRoute: AppApprovalsRoute,
   AppAttendanceRoute: AppAttendanceRoute,
   AppCashRoute: AppCashRouteWithChildren,

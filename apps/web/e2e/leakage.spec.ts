@@ -48,13 +48,18 @@ test("reads last night's report at Kora Victoria Island, with names and reasons"
   await expect(page).toHaveURL(/\/reservations\//)
   await page.goBack()
 
-  // The day before has no close (the seed closed last night only): it says so, and goes back.
+  // The day before: closed too when the demo has Analytics' history, otherwise it says there is no
+  // close and offers last night. Either way, back to last night.
   await page.getByRole('button', { name: 'Previous day' }).click()
-  await expect(
-    page.getByText(/^No day close for \d+ \w+ \d{4} at Kora Victoria Island\.$/),
-  ).toBeVisible()
-  await page.getByRole('button', { name: /^See \d+ \w+ \d{4}$/ }).click()
-  await expect(page.getByRole('heading', { name: /^\d+ exceptions$/ })).toBeVisible()
+  await expect(page).toHaveURL(/date=\d{4}-\d{2}-\d{2}/)
+  const noClose = page.getByText(/^No day close for \d+ \w+ \d{4} at Kora Victoria Island\.$/)
+  const back = page.getByRole('button', { name: /^See \d+ \w+ \d{4}$/ })
+  // Only one of these shows: Next day sits on both pages, so it can't tell them apart.
+  const report = page.getByRole('heading', { name: /^\d+ exceptions?$/ })
+  await expect(noClose.or(report)).toBeVisible()
+  if (await noClose.isVisible()) await back.click()
+  else await page.getByRole('button', { name: 'Next day' }).click()
+  await expect(page.getByText(/Kola Bankole · 15% off/)).toBeVisible()
 
   // Kora Abuja closed a quiet night.
   await page.goto('/leakage')

@@ -9,9 +9,13 @@
 // carried forward, or everything before D on the first close) + the day's movement must equal the
 // carried forward computed afresh from every row dated on or before D. Rows are dated and never
 // changed, so this only fails on a defect (a row dated into a closed day); the roll then refuses.
-import { type DayCloseFigures, dec, toAmount } from '@vento/shared'
+import { ORPCError } from '@orpc/server'
+import { addDays, type DayCloseFigures, type DayCloseFiguresV2, dec, toAmount } from '@vento/shared'
 import { and, desc, eq, lt, sql } from 'drizzle-orm'
+import { booksFrom, channelsOn, windowOf } from '../analytics/books.ts'
 import { dayCloses } from '../db/schema/night-audit.ts'
+import type { Hotel } from '../finance/context.ts'
+import type { Access } from '../tenancy/access.ts'
 import type { Reader } from './context.ts'
 
 type Scope = { organizationId: string; propertyId: string }
@@ -66,6 +70,7 @@ async function roomFigures(db: Reader, s: Scope, D: string) {
       : '0.0',
     adr: occupied ? toAmount(roomRevenue.div(occupied)) : '0.00',
     revpar: available ? toAmount(roomRevenue.div(available)) : '0.00',
+    roomRevenue: toAmount(roomRevenue),
   }
 }
 
@@ -134,11 +139,29 @@ async function balances(db: Reader, s: Scope, D: string) {
   return { list, off }
 }
 
+// The next 30 and 90 nights as booked at the close (Analytics' "same time last year", a year on).
+// An analytics figure never stops the audit: a hotel whose taxes aren't fully set up can't price its
+// books, so they're kept as unknown (null), which every reader already shows as "not kept".
+async function onTheBooks(
+  db: Reader,
+  books: { hotel: Hotel; access: Pick<Access, 'organizationId'> },
+  D: string,
+) {
+  try {
+    const nights = await booksFrom(db, books.access, books.hotel, addDays(D, 1), 90)
+    return { next30: windowOf(nights, 30), next90: windowOf(nights, 90) }
+  } catch (error) {
+    if (error instanceof ORPCError && error.data?.code === 'TAXES_NOT_SET_UP') return null
+    throw error
+  }
+}
+
 export async function buildFigures(
   db: Reader,
   s: Scope,
   D: string,
-): Promise<{ figures: DayCloseFigures; off: { label: string; difference: string } | null }> {
+  books: { hotel: Hotel; access: Pick<Access, 'organizationId'> },
+): Promise<{ figures: DayCloseFiguresV2; off: { label: string; difference: string } | null }> {
   const rooms = await roomFigures(db, s, D)
   // Room nights charged on D (by the audit, its catch-up, or a check-out), read from the charges
   // themselves rather than the run's counters.
@@ -230,9 +253,11 @@ export async function buildFigures(
     net: amt(r.net),
   }))
   const corrections = amt(corr?.v)
-  const figures: DayCloseFigures = {
-    schemaVersion: 1,
+  const figures: DayCloseFiguresV2 = {
+    schemaVersion: 2,
     rooms,
+    channels: await channelsOn(db, s.propertyId, D),
+    onTheBooks: await onTheBooks(db, books, D),
     posted,
     revenue: revenueRows,
     revenueNet: toAmount(revenueRows.reduce((sum, r) => sum.plus(r.net), dec(corrections))),

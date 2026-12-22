@@ -5,7 +5,7 @@
 - **Goal:** in under 2 minutes, know how her four hotels did yesterday, look at anything unusual, ask about it, and check whether Acme Energy is paying.
 - **Device:** her own phone (mid-range Android, mobile data), WhatsApp, then the Vento web app signed in with password + 2FA (session remembered on this personal device).
 - **Stage:** 1 (owner's daily report; corporate accounts with balances, ageing and statements in brick 12, the City ledger ageing report in brick 15). The bar void needs stage 3, group home stage 6 (see Open questions).
-- **Screens:** 20 owner's daily report and Leakage, 28 audit trail drawer, 45 receivables (city ledger), 15 city ledger ageing, 1 group executive home, 29 notifications, Finance overview (Stage 5, no design of its own; tiles from ExecHome).
+- **Screens:** 20 owner's daily report and Leakage, 28 audit trail drawer, 45 receivables (city ledger), 15 city ledger ageing, 1 group executive home, 29 notifications, Finance overview (Stage 5, no design of its own; tiles from ExecHome), Analytics (Stage 6 brick 1, no design of its own; tiles and rows from ExecHome).
 
 **Setting:** Thursday 26 Nov 2026, 07:00. Night audit closed business date 25 Nov at Kora Victoria Island at 01:01 (`night-audit.md`) and at Kora Abuja at 01:12. Everything in the report happened in `front-desk-morning.md`, `room-attendant-shift.md`, `waiter-dinner-service.md` and `night-audit.md`.
 
@@ -78,6 +78,12 @@
    - *Then:* taps **Owed to us** → Corporate accounts on **Owes**; back, taps **We owe** → Finance › Bills on **Overdue**; taps **Profit** → the P&L for the month (the company's, as every one of its hotels is in view; with one hotel chosen, that hotel's).
    - *Behind the scenes:* one read-only call, `finance.overview`, for the hotels she may see: sales and costs from the posted ledger's income and expense accounts (so VAT, consumption tax and service charge aren't in them; opening balances left out), income waiting in Suspense, wages and cost of sales the period has none of, bank balances from the ledger to today's business date with the last month signed off in Finance › Bank, petty cash, open city ledger and open supplier bills now. Her menu no longer lists the staff screens (My rooms, Inspections, Room checks, Lost and found, Restaurant & bar); she still opens them through Preview as role. Kunle reaches the books through **Accounting ▾ → Journals**.
 
+7c. **07:06 How the group is doing (Stage 6 brick 1, Analytics).**
+   - *Does:* taps **Analytics** in the menu, with All hotels still chosen.
+   - *Sees:* "All hotels · December so far, to 21 Dec · vs 1–21 Nov" and "Figures run to last night's audit." Five tiles, each with its change: **Occupancy** ("4.2 pts up on Nov"), **ADR**, **RevPAR**, **TRevPAR** and **Revenue** in short naira ("₦48.2m"), with "Before VAT, consumption tax and service charge." under Revenue. Then the trend chart (Occupancy or RevPAR, this period solid, the comparison dotted), **Hotels** (one row per hotel with the same five figures and changes, highest revenue first, total last; Victoria Island has the highest ADR, Port Harcourt the lowest), **Revenue by department**, **Revenue by channel** ("Room revenue by where the booking came from": Booking.com, Expedia, the booking site, walk-ins, corporate, WhatsApp, phone) and **On the books** ("From tonight, 21 Dec"): "Next 30 nights · … room nights · …% · ₦… · ADR ₦…" and the same for 90 nights, with a bar per night (Christmas and New Year strong, Kora Abuja's corporate group in January).
+   - *Then:* taps the **Kora Victoria Island** row: the hotel switch moves to it and the page shows that hotel alone, without Hotels. She picks **All hotels** again, then **Year to date**: it compares with **Last year** only (Previous period is hidden). With no figures from before go-live yet, each change reads "No figures for …" and the dotted line is absent; On the books says when same time last year starts ("Kept from 12 Dec 2026. Same time last year shows from 12 Dec 2027.").
+   - *Behind the scenes:* two read-only calls, `analytics.overview` and `analytics.onTheBooks`, with `analytics.view` and the `analytics` switch. Every figure comes from closed night audits only (day close figures version 2): each hotel-day's room revenue, occupied and available room nights are added up first, then divided once, so a hotel's figures equal its Manager's flash and All hotels is the sum of the hotels, never an average. A hotel whose audit is behind is named under the header ("Kora Abuja to 19 Dec"); a hotel not live yet is named too ("Kora Lekki isn't live yet."). On the books counts confirmed and in-house stays, live. Offline, the last figures stay with "You're offline. Figures as of 07:42." Past figures from the old system come with brick 1b.
+
 8. **Done.**
    - *Sees:* total time from opening WhatsApp: 1 minute 50 seconds.
    - *Behind the scenes:* later, Tunde answers the note: "ID checked, matches. Guest is a regular." He resolves it with that reason; the exception shows resolved with his name.
@@ -132,6 +138,7 @@ Her bill above what was received isn't repeated here: its "Bills above what was 
 | Leakage screen and exceptions | ✓ | Kora Victoria Island only | ✓ | – |
 | Add note / resolve exception | ✓ | ✓ (own property) | ✓ | – |
 | City ledger ageing | ✓ | Kora Victoria Island accounts | ✓ | – |
+| Analytics (Stage 6) | ✓ All hotels or one | Kora Victoria Island only, no Hotels | ✓ | – |
 
 Staff named in exceptions never get a notification that they were named; their manager does.
 
@@ -152,6 +159,7 @@ No journey spec of its own: each item names the feature specs that prove it (API
 - Asking Tunde records `exception.note_added` and the exception shows "Asked Tunde · …", then "Reviewed by Adaeze · …"; the front desk and other hotels are refused ; Tunde gets exactly one bell alert, the staff named on the exception and everyone else none, and it opens the panel (`apps/api/src/exceptions/quick-turns.test.ts`, `apps/web/e2e/quick-turns.spec.ts`).
 - POS void exception shows actor, approver, reason and the linked re-rung bill (Stage 3).
 - Acme ageing puts the 12 Oct opening balance invoice in 31–60 and the 25 Nov invoice in 0–30; totals equal the balance (`apps/api/src/city-ledger/invoices.test.ts`, `apps/api/src/seed/demo.test.ts`, `apps/web/e2e/city-ledger.spec.ts`).
+- Analytics: the owner reads All hotels, switches to Year to date against last year and taps a hotel row; a GM sees one hotel and no Hotels; a new group gets **Open night audit** (`apps/web/e2e/analytics.spec.ts`); figures are summed then divided once and equal the Manager's flash, All hotels adds up its hotels, on the books counts confirmed and in-house only, members keep to their hotels (`apps/api/src/analytics/analytics.test.ts`).
 - Mobile layout at 375px: no horizontal scroll on the report and Leakage screens (`apps/web/e2e/accessibility.spec.ts`, `apps/web/e2e/leakage.spec.ts`).
 
 ## Open questions
