@@ -2395,7 +2395,17 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     expect(run.data.serviceCharge.daysFrom).toBe('attendance')
     expect(run.data.serviceCharge.pools.map((p) => p.hotelName)).toContain('Kora Victoria Island')
     // Joy and Danjuma (no bank details) and Kelechi Ibe, a casual with no clock-ins: nothing to pay.
-    expect(run.data.held.count).toBe(3)
+    // Mary Okon and Hauwa Sani, the casuals on the roster, are paid only for days they clocked in
+    // this month, which depends on the weekday and hour the seed ran (Mary is off on Mondays and
+    // Tuesdays, Hauwa on Wednesdays and Thursdays), so either may be held too.
+    const clockedIn = await t.db.execute<{ name: string }>(sql`
+      select distinct e.full_name as name from clock_events c
+      join employees e on e.id = c.employee_id
+      where c.organization_id = ${orgId} and c.kind = 'in'
+        and to_char(c.at at time zone 'Africa/Lagos', 'YYYY-MM') = ${next?.month ?? ''}`)
+    const worked = new Set(clockedIn.rows.map((r) => r.name))
+    const idle = ['Mary Okon', 'Hauwa Sani'].filter((name) => !worked.has(name))
+    expect(run.data.held.count).toBe(3 + idle.length)
     // Brick 16: Tolu's approved unpaid day yesterday comes off his pay, by name.
     const tolu = run.data.lines.find((l) => l.fullName === 'Tolu Bankole')
     expect(tolu?.unpaidLeave?.days).toBe(1)
