@@ -171,7 +171,9 @@ describe.skipIf(!url)('guest inbox on Instagram', { timeout: 120_000 }, () => {
           'guestMessages/saveInstagram',
           {
             propertyId: k.ph.id,
-            instagramAccountId: `${VI_ACCOUNT.slice(0, -1)}9`,
+            // Its own prefix: swapping VI_ACCOUNT's last digit for a 9 was VI_ACCOUNT itself one run
+            // in ten, and the save then answered 409 instead of the refusal.
+            instagramAccountId: `1786${Date.now().toString().slice(-11)}`,
             instagramToken: 'IGAA-expired',
           },
         )
