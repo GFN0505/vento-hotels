@@ -94,13 +94,17 @@ export async function booksFrom(
     extra: string
     meal: string
     inclusive: boolean | null
+    n: number
   }>(
     db,
+    // Alike nights grouped: each price is taxed once, however many rooms sell at it.
     sql`select n.date::text as date, n.sold_price::text as sold, n.extra_adult::text as extra,
-        n.meal_allocation::text as meal, (st.terms->>'pricesIncludeTaxes')::boolean as inclusive
+        n.meal_allocation::text as meal, (st.terms->>'pricesIncludeTaxes')::boolean as inclusive,
+        count(*)::int as n
       from stay_nights n join stays st on st.id = n.stay_id
       where n.property_id = ${hotel.id}::uuid and st.status in ('confirmed', 'checked_in')
-        and n.date between ${from}::date and ${to}::date`,
+        and n.date between ${from}::date and ${to}::date
+      group by 1, 2, 3, 4, 5`,
   )
   const rules =
     booked.length > 0
@@ -125,9 +129,11 @@ export async function booksFrom(
       rules.get(b.date) ?? [],
       b.inclusive ?? true,
     )
-    slot.booked += 1
+    slot.booked += b.n
     // The room part only, as room revenue is posted (meals included are food).
-    slot.roomRevenue = slot.roomRevenue.plus(taxes.room.net).plus(taxes.room.rounding)
+    slot.roomRevenue = slot.roomRevenue.plus(
+      dec(taxes.room.net).plus(taxes.room.rounding).times(b.n),
+    )
   }
   return [...out.values()]
 }

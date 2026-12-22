@@ -48,13 +48,12 @@ test("reads last night's report at Kora Victoria Island, with names and reasons"
   await expect(page).toHaveURL(/\/reservations\//)
   await page.goBack()
 
-  // The day before has no close (the seed closed last night only): it says so, and goes back.
+  // The day before was closed too (every night since go-live): its report, then back.
   await page.getByRole('button', { name: 'Previous day' }).click()
-  await expect(
-    page.getByText(/^No day close for \d+ \w+ \d{4} at Kora Victoria Island\.$/),
-  ).toBeVisible()
-  await page.getByRole('button', { name: /^See \d+ \w+ \d{4}$/ }).click()
-  await expect(page.getByRole('heading', { name: /^\d+ exceptions$/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Next day' })).toBeEnabled()
+  await expect(page.getByText(/Kola Bankole · 15% off/)).toHaveCount(0)
+  await page.getByRole('button', { name: 'Next day' }).click()
+  await expect(page.getByText(/Kola Bankole · 15% off/)).toBeVisible()
 
   // Kora Abuja closed a quiet night.
   await page.goto('/leakage')

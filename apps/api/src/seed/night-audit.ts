@@ -67,13 +67,12 @@ export async function seedLastNight(tx: Tx, context: LastNightContext): Promise<
   ]
 }
 
-// Earlier days (spec: stage-5-finance-home.md, "As built: accounting check"): every business date
-// since go-live and before `before` that carries activity at a hotel (folio postings, payments, a
-// stay invoice) but has no day close is closed, oldest first, through the same pass and roll at its
-// closer's time the next morning, so the ledger backfill posts it (Mr Okonkwo's check-out on D−6 at
-// Kora Victoria Island, with Acme's KHL-000118). Its "Night audit finished" alert was read that
-// morning. Dates with no activity stay as they are: they have nothing to post. Returns the dates
-// closed, as "{hotel id} {date}". The once script runs it on a database seeded before it.
+// Earlier days (spec: stage-5-finance-home.md, "As built: accounting check"; stage-6-analytics.md,
+// "Demo seed"): every business date since go-live and before `before` with no day close is closed,
+// oldest first, through the same pass and roll at its closer's time the next morning, so the ledger
+// backfill posts it (Mr Okonkwo's check-out on D−6 at Kora Victoria Island, with Acme's KHL-000118)
+// and Analytics has every night. Its "Night audit finished" alert was read that morning. Returns the
+// dates closed, as "{hotel id} {date}". The once script runs it on a database seeded before it.
 export async function seedEarlierCloses(
   tx: Tx,
   context: {
@@ -85,16 +84,11 @@ export async function seedEarlierCloses(
   const closed: string[] = []
   for (const hotel of context.hotels) {
     const dates = await tx.execute<{ d: string }>(sql`
-      select distinct a.business_date::text as d from (
-        select business_date from folio_postings where property_id = ${hotel.id}::uuid
-        union select business_date from payments where property_id = ${hotel.id}::uuid
-        union select business_date from city_ledger_invoices where property_id = ${hotel.id}::uuid and kind = 'stay'
-      ) a
-      join properties p on p.id = ${hotel.id}::uuid
-      where a.business_date < ${context.before}::date
-        and p.live_since is not null and a.business_date >= p.live_since
+      select d::date::text as d from properties p
+      cross join generate_series(p.live_since, ${context.before}::date - 1, interval '1 day') d
+      where p.id = ${hotel.id}::uuid and p.live_since is not null
         and not exists (select 1 from day_closes c
-          where c.property_id = ${hotel.id}::uuid and c.business_date = a.business_date)
+          where c.property_id = ${hotel.id}::uuid and c.business_date = d::date)
       order by 1
     `)
     for (const { d } of dates.rows) {

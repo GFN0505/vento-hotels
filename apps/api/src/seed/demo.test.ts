@@ -3,6 +3,8 @@ import type {
   AccountDetail,
   AccountList,
   AgedItem,
+  AnalyticsOnTheBooks,
+  AnalyticsOverview,
   AuditEventView,
   Board,
   CheckInPrepare,
@@ -458,7 +460,8 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     expect((await list({ propertyId: vi })).data.total).toBeGreaterThanOrEqual(140)
     const ikeja = (await list({ propertyId: hotel('Kora Ikeja GRA') })).data.total
     expect(ikeja).toBeGreaterThanOrEqual(15)
-    expect((await list({ propertyId: hotel('Kora Abuja') })).data.total).toBe(0)
+    // Stage 6 brick 1: Abuja's stays since go-live and its bookings to come (seed/analytics.ts).
+    expect((await list({ propertyId: hotel('Kora Abuja') })).data.total).toBeGreaterThan(100)
     // Brick 14: the Ibekwe–Okoli wedding, one booking of 10 rooms with its master folio.
     const wedding = (await list({ propertyId: vi, q: 'ibekwe' })).data.items[0]
     expect(wedding).toMatchObject({ guestName: 'Ibekwe–Okoli wedding', roomTypeName: '10 rooms' })
@@ -945,8 +948,10 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     const open = await t.rpc<ShiftDetail>(tunde, 'cash/shifts/get', { id: mine.data.shift?.id })
     expect(JSON.stringify(open.data)).not.toMatch(blind)
     const list = await t.rpc<Page<ShiftRow>>(tunde, 'cash/shifts/list', { propertyId: vi })
+    // Halima's history shifts on Desk 2 (seed/analytics.ts) aside: the cash seed's own.
+    const own = list.data.items.filter((row) => row.memberName !== 'Halima Yusuf')
     expect(
-      list.data.items.map((row) => [
+      own.map((row) => [
         row.number,
         row.drawerName,
         row.memberName,
@@ -976,7 +981,7 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       ['cashier_shift.opened', 'handover', 'Tunde Bello'],
       ['cashier_shift.closed', 'close', 'Ibrahim Musa'],
     ])
-    const night = list.data.items[1]
+    const night = own[1]
     const detail = await t.rpc<ShiftDetail>(tunde, 'cash/shifts/get', { id: night?.id })
     expect(detail.data.shift).toMatchObject({
       status: 'closed',
@@ -1019,9 +1024,11 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
         having count(*) > 1`)
     expect(twice.rows).toEqual([])
     // Room nights posted at check-out: Mr Okeke's one, Mr Okonkwo's three (brick 12) and the Room
-    // 304 walk-in's one (brick 9); every other night was posted by last night's audit (brick 13).
+    // 304 walk-in's one (brick 9); every other night was posted by last night's audit (brick 13),
+    // apart from Analytics' history, written as posted on each night (seed/analytics.ts).
     const nights = await t.db.execute<{ n: number }>(sql`
-      select (select count(*) from room_night_charges where organization_id = ${orgId})
+      select (select count(*) from room_night_charges c join stays s on s.id = c.stay_id
+          where c.organization_id = ${orgId} and s.quote_hash <> 'seed:analytics')
         - (select coalesce(sum(nights_posted), 0) from night_audit_runs where organization_id = ${orgId})
         as n`)
     expect(Number(nights.rows[0]?.n)).toBe(5)
@@ -2517,5 +2524,44 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     const all = await owed(null)
     expect(dec(all).greaterThan(0)).toBe(true)
     expect(toAmount(each.reduce((sum, v) => sum.plus(v), dec('0')))).toBe(all)
+  })
+
+  it('closes every night since go-live at every hotel, with occupancy, rates and channels Analytics can show (stage-6-analytics.md)', async () => {
+    const orgId = await orgIdOf()
+    await switchFeature(t.db, orgId, { feature: 'analytics', to: 'on', reason: 'Seed test' })
+    const D = calendarDateIn('Africa/Lagos')
+    const closes = await t.db.execute<{ n: number; v2: number }>(sql`
+      select count(*)::int as n,
+        count(*) filter (where c.figures->>'schemaVersion' = '2')::int as v2
+      from day_closes c where c.organization_id = ${orgId}
+        and c.business_date >= ${addDays(D, -LIVE_DAYS_AGO)}::date`)
+    expect(closes.rows[0]).toEqual({ n: 4 * LIVE_DAYS_AGO, v2: 4 * LIVE_DAYS_AGO })
+    const cookie = await signInAs(`adaeze@${options.emailDomain}`)
+    const all = await t.rpc<AnalyticsOverview>(cookie, 'analytics/overview', {
+      propertyId: null,
+      period: 'last_30_days',
+      compare: 'previous_period',
+    })
+    expect(all.status).toBe(200)
+    const occupancy = Number(all.data.kpis.occupancy.value)
+    expect(occupancy).toBeGreaterThan(55)
+    expect(occupancy).toBeLessThan(85)
+    const hotels = all.data.hotels ?? []
+    expect(hotels).toHaveLength(4)
+    const adr = (name: string) => Number(hotels.find((h) => h.name === name)?.adr.value)
+    const rates = hotels.map((h) => Number(h.adr.value))
+    expect(adr('Kora Victoria Island')).toBe(Math.max(...rates))
+    expect(adr('Kora Port Harcourt')).toBe(Math.min(...rates))
+    expect(all.data.channels.map((c) => c.label)).toEqual(
+      expect.arrayContaining(['Booking.com', 'Expedia', 'Walk-in', 'WhatsApp', 'Phone']),
+    )
+    const departments = all.data.departments.map((d) => d.key)
+    expect(departments).toEqual(expect.arrayContaining(['rooms', 'food', 'laundry']))
+    const books = await t.rpc<AnalyticsOnTheBooks>(cookie, 'analytics/onTheBooks', {
+      propertyId: null,
+    })
+    const next30 = books.data.windows.find((w) => w.nights === 30)
+    expect(next30?.booked).toBeGreaterThan(500)
+    expect(books.data.nightly).toHaveLength(90)
   })
 })

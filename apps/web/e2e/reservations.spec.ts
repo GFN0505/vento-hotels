@@ -3,7 +3,7 @@
 // finds it again; two desks race for the last Junior Suite; offline, New reservation waits for a
 // connection; the owner sees every hotel's bookings with a Hotel column. Desktop and phone.
 import { expect, type Page, test } from '@playwright/test'
-import { outsideFestive, seedDemoGroup, signIn, weddingDay } from './support'
+import { choose, outsideFestive, seedDemoGroup, signIn, weddingDay } from './support'
 
 const PASSWORD = 'Demo-pass-42!'
 
@@ -192,10 +192,21 @@ test('the owner sees every hotel with a Hotel column, picks the hotel when booki
   await expect(sheet.getByRole('combobox', { name: 'Hotel' })).toHaveValue('')
   await sheet.getByRole('button', { name: 'Close' }).click()
   await expect(sheet).toBeHidden()
-  await page.getByLabel('Hotel', { exact: true }).selectOption({ label: 'Kora Abuja' })
+  // Every demo hotel has bookings now (Analytics' history): a hotel just added shows the empty list.
+  await page.goto('/settings/hotels')
+  await page.getByRole('button', { name: 'Add a hotel' }).click()
+  const add = page.getByRole('dialog', { name: 'Add a hotel' })
+  await add.getByLabel('Hotel name').fill('Kora Lekki')
+  await add.getByLabel('Street').fill('Plot 7 Admiralty Way')
+  await add.getByLabel('Area').fill('Lekki Phase 1')
+  await choose(add, 'State', 'Lagos')
+  await choose(add, 'LGA', 'Eti-Osa')
+  await add.getByRole('button', { name: 'Add hotel' }).click()
+  await expect(page.getByText('Kora Lekki added')).toBeVisible()
+  await page.goto('/reservations')
   await expect(
     page.getByText(
-      'No reservations at Kora Abuja yet. Bookings taken here, on the phone or at the desk, show in this list.',
+      'No reservations at Kora Lekki yet. Bookings taken here, on the phone or at the desk, show in this list.',
     ),
   ).toBeVisible()
 })

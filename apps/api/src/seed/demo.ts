@@ -31,6 +31,7 @@ import {
 import { makeOfflineKey } from '../devices/offline-key.ts'
 import type { StorageProvider } from '../providers/storage.ts'
 import { seedAllocationCreditNotes } from './allocation-credit-notes.ts'
+import { seedAnalyticsHistory, seedForwardBookings } from './analytics.ts'
 import { seedApprovals } from './approvals.ts'
 import { seedBankReconciliation } from './bank-reconciliation.ts'
 import { seedBookingAssistant } from './booking-assistant.ts'
@@ -628,6 +629,33 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
 
     // Last night closed at every hotel (stage-1-night-audit.md), after everything dated D − 1.
     const adaeze = await groupAccess('adaeze')
+    // Analytics (stage-6-analytics.md): stays checked out since go-live at every hotel, before the
+    // closes read them; the bookings to come are added at the end.
+    const analytics = {
+      organizationId,
+      businessDate,
+      liveSince: addDays(businessDate, -LIVE_DAYS_AGO),
+      seedStartedAt,
+      owner: adaeze,
+      hotels: [
+        {
+          key: 'vi' as const,
+          id: hotelIds.vi,
+          desk: await accessFor(tx, booking, who('ibrahim')),
+          cashier: await accessFor(tx, booking, who('halima')),
+          drawer: 'Desk 2',
+        },
+        {
+          key: 'ikeja' as const,
+          id: hotelIds.ikeja,
+          desk: await accessFor(tx, booking, who('ifeoma')),
+          drawer: 'Desk 1',
+        },
+        { key: 'abuja' as const, id: hotelIds.abuja, desk: adaeze, drawer: 'Desk 1' },
+        { key: 'ph' as const, id: hotelIds.ph, desk: adaeze, drawer: 'Desk 1' },
+      ],
+    }
+    const onHistory = await seedAnalyticsHistory(tx, analytics)
     const lastNight = await seedLastNight(tx, {
       organizationId,
       businessDate,
@@ -964,6 +992,8 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       businessDate,
     })
 
+    const onTheBooks = await seedForwardBookings(tx, analytics)
+
     return {
       status: 'seeded' as const,
       organizationId,
@@ -1017,6 +1047,8 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onRosters,
         ...onServiceCharge,
         ...onLeave,
+        ...onHistory,
+        ...onTheBooks,
       ],
       businessDate,
       files,
