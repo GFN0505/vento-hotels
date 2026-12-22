@@ -87,7 +87,7 @@ test.describe('desktop', () => {
     await expect(page.getByRole('link', { name: 'Daniel Mensah', exact: true })).toBeVisible()
     await page.getByRole('link', { name: 'Daniel Mensah', exact: true }).click()
     await expect(page.getByRole('heading', { name: /^Registration/ })).toBeVisible()
-    await expect(page.getByText('G1••••12')).toBeVisible()
+    await expect(page.getByText('G1•••••12')).toBeVisible()
   })
 
   test('checks in an arrival without a room, ready rooms first, with an ID photo from a scan', async ({

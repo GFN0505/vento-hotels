@@ -92,6 +92,13 @@ export const derivedNotPositive = (plan: string, roomType: string, date: string)
     data: { code: 'DERIVED_NOT_POSITIVE', plan, roomType, date },
   })
 
+// "Suite plus would be over ₦100,000,000 for Presidential on 12 Jan 2027. Use a smaller offset."
+export const derivedOverCap = (plan: string, roomType: string, date: string) =>
+  new ORPCError('BAD_REQUEST', {
+    message: `${plan} would be over ₦100,000,000 for ${roomType} on ${formatRateDate(date)}. Use a smaller offset.`,
+    data: { code: 'DERIVED_OVER_CAP', plan, roomType, date },
+  })
+
 // "Bed & breakfast costs ₦15,000 for Standard Queen on 12 Jan 2027, less than its ₦18,000 meal
 // allocation. Lower the allocation or raise the price."
 export const allocationAbovePrice = (

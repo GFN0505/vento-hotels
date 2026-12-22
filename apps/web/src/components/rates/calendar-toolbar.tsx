@@ -42,6 +42,8 @@ export function CalendarToolbar(props: Props) {
       <Button
         className="max-lg:h-11 max-md:px-2.5"
         disabled={from === businessDate}
+        // Already showing the business date: a quiet ghost, not a greyed outline, light and dark.
+        variant={from === businessDate ? 'ghost' : undefined}
         onClick={() => go(businessDate)}
       >
         Business date

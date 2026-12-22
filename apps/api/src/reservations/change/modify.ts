@@ -47,6 +47,7 @@ import {
   requireWithinLimit,
 } from '../../tenancy/access.ts'
 import { agentOnBooking } from '../../travel-agents/booking.ts'
+import { alternatives } from '../book.ts'
 import { atChannelPrices } from '../channel-prices.ts'
 import type { BookingHotel, Tx } from '../context.ts'
 import { changeRaisesInHouse, coverSnapshot, stayCover } from '../cover/cover.ts'
@@ -113,7 +114,9 @@ async function moveRooms(tx: Tx, scope: Scope, priced: PricedChange, channel = f
     if (!type) throw await roomTypeRemoved(tx, scope, roomTypeId)
     const night = leftOn(type, booked.get(key) ?? 0, date)
     if (night.bookable < count && !channel) {
-      throw soldOut({ id: roomTypeId, name: type.name }, date, night.left, [])
+      const stay = { roomTypeId, arrival: priced.from, departure: priced.input.departure }
+      const others = await alternatives(tx, scope, stay)
+      throw soldOut({ id: roomTypeId, name: type.name }, date, night.left, others)
     }
   }
   return net
@@ -203,8 +206,24 @@ async function writeNights(tx: Tx, scope: Scope, priced: PricedChange) {
       })),
     )
   }
-  // Kept nights change only when the party or the discount does.
+  // Kept nights change only when the party or the discount does: update just the ones that differ.
+  const stored = kept.length
+    ? await tx
+        .select({
+          date: stayNights.date,
+          soldPrice: stayNights.soldPrice,
+          extraAdult: stayNights.extraAdult,
+        })
+        .from(stayNights)
+        .where(
+          and(eq(stayNights.organizationId, scope.organizationId), eq(stayNights.stayId, stayId)),
+        )
+    : []
+  const before = new Map(stored.map((row) => [row.date, row]))
+  const same = (a: string, b: string | undefined) => b !== undefined && dec(a).equals(b)
   for (const night of kept) {
+    const old = before.get(night.date)
+    if (same(night.soldPrice, old?.soldPrice) && same(night.extraAdult, old?.extraAdult)) continue
     await tx
       .update(stayNights)
       .set({ soldPrice: night.soldPrice, extraAdult: night.extraAdult, updatedAt: new Date() })

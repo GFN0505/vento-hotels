@@ -8,7 +8,7 @@ import {
   type NgnNote,
   noteTotal,
 } from '@vento/shared'
-import { type ReactNode, useId } from 'react'
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { cn } from '@/lib/cn'
 import { type CountDraft, coinsProblem, draftTotal, noteProblem, rowTotal } from './count-model'
 import { naira } from './format'
@@ -47,6 +47,16 @@ export function NoteCount({
   const prefix = idPrefix ?? generated
   const headingId = `${prefix}-heading`
   const total = draft ? draftTotal(draft) : count ? countTotal(count) : '0.00'
+  // The total is announced once typing pauses, not on every keystroke (undefined on first render, so
+  // opening the step says nothing).
+  const [spoken, setSpoken] = useState<string>()
+  const opening = useRef<string | undefined>(total)
+  useEffect(() => {
+    if (total === opening.current) return
+    opening.current = undefined
+    const timer = setTimeout(() => setSpoken(total), 1000)
+    return () => clearTimeout(timer)
+  }, [total])
   const set = (key: keyof CountDraft, value: string) => {
     if (draft && onChange) onChange({ ...draft, [key]: value })
   }
@@ -168,13 +178,13 @@ export function NoteCount({
           ) : null}
         </li>
       </ul>
-      <div
-        className="num flex items-center justify-between border-t border-border bg-surface-2 px-4 py-2.5 font-semibold"
-        aria-live="polite"
-      >
+      <div className="num flex items-center justify-between border-t border-border bg-surface-2 px-4 py-2.5 font-semibold">
         <span>{totalLabel}</span>
         <span>{naira(total)}</span>
       </div>
+      <span className="sr-only" aria-live="polite">
+        {spoken === undefined ? '' : `${totalLabel} ${naira(spoken)}`}
+      </span>
       {footer}
     </section>
   )

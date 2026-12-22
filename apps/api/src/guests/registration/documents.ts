@@ -118,23 +118,42 @@ export async function uploadIdDocument(
   // Ids only: no name, number or date in the key.
   const key = `guest-ids/${access.organizationId}/${hotel.id}/${input.documentId}.${EXTENSIONS[checked.type] ?? 'bin'}`
   await storage.put(key, checked.bytes, checked.type)
-  const [row] = await deps.db
-    .insert(guestIdDocuments)
-    .values({
-      id: input.documentId,
-      organizationId: access.organizationId,
-      propertyId: hotel.id,
-      storageKey: key,
-      contentType: checked.type,
-      byteSize: checked.bytes.byteLength,
-      sha256,
-      source: input.source,
-      byMemberId: access.memberId,
-      byName: access.userName,
-      deviceId: access.deviceId,
-    })
-    .onConflictDoNothing()
-    .returning()
+  // The row and its own audit event together (the check-in's event names the document later).
+  const row = await deps.db.transaction(async (tx) => {
+    const [inserted] = await tx
+      .insert(guestIdDocuments)
+      .values({
+        id: input.documentId,
+        organizationId: access.organizationId,
+        propertyId: hotel.id,
+        storageKey: key,
+        contentType: checked.type,
+        byteSize: checked.bytes.byteLength,
+        sha256,
+        source: input.source,
+        byMemberId: access.memberId,
+        byName: access.userName,
+        deviceId: access.deviceId,
+      })
+      .onConflictDoNothing()
+      .returning()
+    if (inserted) {
+      await recordAudit(tx, access, {
+        action: 'guest.id_document_uploaded',
+        entityType: 'guest_id_document',
+        entityId: inserted.id,
+        propertyId: hotel.id,
+        businessDate: hotel.businessDate,
+        after: {
+          documentId: inserted.id,
+          contentType: inserted.contentType,
+          byteSize: inserted.byteSize,
+          source: inserted.source,
+        },
+      })
+    }
+    return inserted
+  })
   if (row) return view(row)
   const [again] = await deps.db
     .select()

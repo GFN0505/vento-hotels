@@ -4,7 +4,7 @@
 // ₦5,000.00…"); a line outside the date window needs a reason. Nobody matches a payment they took.
 import { useQuery } from '@tanstack/react-query'
 import type { Candidate, DeskPaymentView, StatementLineView } from '@vento/shared'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
@@ -41,6 +41,12 @@ export function MatchSheet({
   const online = useOnline()
   const me = useMe()
   const [q, setQ] = useState('')
+  // One request a moment after the last key, not one per keystroke.
+  const [search, setSearch] = useState('')
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(q.trim()), 250)
+    return () => clearTimeout(timer)
+  }, [q])
   const [picked, setPicked] = useState<string[]>([])
   const [reason, setReason] = useState('')
   const [problem, setProblem] = useState<string>()
@@ -51,7 +57,7 @@ export function MatchSheet({
       input: {
         propertyId,
         ...('line' in from ? { lineId: from.line.id } : { paymentId: from.payment.id }),
-        ...(q.trim() ? { search: q.trim() } : {}),
+        ...(search ? { search } : {}),
       },
     }),
   )

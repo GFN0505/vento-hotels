@@ -143,7 +143,7 @@ test('cancels and waives with the GM’s PIN at a registered front desk PC', asy
   await dialog.getByText('Waive the penalty').click()
   await dialog.getByLabel('Reason for waiving').fill('Regular guest, rebooking for January')
   await expect(
-    dialog.getByText(/^Waiving needs a manager\. Sade, Tunde or Adaeze can approve it\.$/),
+    dialog.getByText(/^Waiving needs a manager\. Sade, Tunde, Tolani or Adaeze can approve it\.$/),
   ).toBeVisible()
   await dialog.getByRole('button', { name: /^Ask to waive ₦/ }).click()
   const prompt = page.getByRole('dialog', { name: 'Needs a manager' })

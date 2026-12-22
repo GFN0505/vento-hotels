@@ -141,6 +141,7 @@ Kora Victoria Island, business date 25 Nov 2026. Kora Hospitality Ltd's Paystack
 `recordAudit` in the action's transaction; never the secret key.
 - `paystack.connected`, `.key_changed`, `.webhook_rotated`, `.settings_changed` (pays-into, fee payer, before/after), `.fee_rate_added`, `.disconnected` (reason): company, mode, Paystack business name, key ending; `exception: 'setup_changed'` and `liveProperty` when any hotel of the company is live.
 - `payment_request.created` (folio, kind, applied, guest fee, gross, fee rate version, expiry, shift), `.stopped`, `.expired` (system), `.failed` (provider error code, no payload).
+- `payment.not_recorded` (actor Paystack) when money arrives at or below Paystack's fee, so nothing could be posted: gross, actual fee, request id, masked reference, transaction id.
 - `payment.taken` with `provider: 'paystack'`, `confirmedBy: 'paystack'`, `actor: 'system'`, `requestedBy` (member), channel, applied, guest fee, gross, actual fee, `amountDiffered`, `late`, request id, masked provider reference.
 - `statement_line.set_aside` with category `paystack_settlement` and `how: 'auto'` (not an exception, as terminal settlements).
 - Webhook signature failures and `metadata_mismatch` are logged and counted for Sentry alerting, not audit events (no actor).

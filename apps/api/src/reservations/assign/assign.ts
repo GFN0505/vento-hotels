@@ -119,13 +119,25 @@ async function replayOf(db: Reader, access: Access, key: string, hash: string) {
   } satisfies AssignedRoom
 }
 
-async function numberOf(db: Reader, roomId: string | null): Promise<RoomRef> {
+async function numberOf(db: Reader, access: Access, roomId: string | null): Promise<RoomRef> {
   if (!roomId) return null
   const [row] = await db
     .select({ id: rooms.id, number: rooms.number })
     .from(rooms)
-    .where(eq(rooms.id, roomId))
+    .where(and(eq(rooms.organizationId, access.organizationId), eq(rooms.id, roomId)))
   return row ?? null
+}
+
+// The first night the room clashes with the stay, for "402 was just taken for 26 Nov." after the
+// exclusion constraint (not the room lock) caught it; '' when it's gone by now.
+async function firstClash(db: Reader, access: Access, stayId: string, roomId: string) {
+  const [stay] = await db
+    .select({ arrival: stays.arrival, departure: stays.departure })
+    .from(stays)
+    .where(and(eq(stays.organizationId, access.organizationId), eq(stays.id, stayId)))
+  if (!stay) return ''
+  const clash = await roomConflict(db, roomId, stay.arrival, stay.departure, { stay: stayId })
+  return clash?.date ?? ''
 }
 
 async function assignInTx(
@@ -325,8 +337,8 @@ export async function assignRoom(
     }
     // The exclusion constraint caught what the room lock should have: say it as a taken room.
     if (isExclusionViolation(error)) {
-      const room = await numberOf(db, parsed.roomId)
-      if (room) throw roomTaken(room, '')
+      const room = await numberOf(db, access, parsed.roomId)
+      if (room) throw roomTaken(room, await firstClash(db, access, parsed.stayId, room.id))
     }
     throw error
   }

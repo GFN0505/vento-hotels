@@ -132,13 +132,15 @@ export function StepGuest({ draft, problems, showErrors }: Props) {
           />
         </div>
         <p role="status" aria-live="polite" className="text-sm text-text-3">
-          {q.length < 3
+          {q.length === 0
             ? ''
-            : search.data === undefined
-              ? ''
-              : matches.length === 0
-                ? `No guest matches “${q}”. Add them below.`
-                : `${matches.length} ${matches.length === 1 ? 'guest' : 'guests'} found`}
+            : q.length < 3
+              ? 'Type at least 3 characters'
+              : search.data === undefined
+                ? ''
+                : matches.length === 0
+                  ? `No guest matches “${q}”. Add them below.`
+                  : `${matches.length} ${matches.length === 1 ? 'guest' : 'guests'} found`}
         </p>
         <div
           id={listId}

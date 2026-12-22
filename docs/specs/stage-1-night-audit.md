@@ -165,6 +165,7 @@ All with `recordAudit` in the action's transaction: actor (the starter for job-w
 - `night_audit.started`: run id, business date, the checks as they stood (counts), the preview (stays, nights, gross), the runner's own shift kept open (shift, drawer).
 - `folio.room_nights_posted`: one per stay per run: stay, reservation number, folio letter and whether it's a company folio (account id), nights (dates), gross, net, tax total, routing, `source: 'night_audit'`. No guest contact data.
 - `night_audit.interrupted` (step, progress, error code) and `night_audit.resumed` (by whom).
+- `folio.closed`, one per settled folio the roll closes (folio letter, stay, `by: night_audit`).
 - `night_audit.completed`: business date from D to D + 1, day close id, stays and nights posted, room revenue, folios closed (ids, count), approvals expired (count), rooms back in service, company changes applied, `firstAudit` and `liveSince` when it's the go-live.
 - `approval.expired` with `reason: 'business_date_closed'`; `room.status_changed` with `source: 'back_in_service'`; the hotels spec's scheduled-change event; brick 6's `reservation.no_show` and `penalty.recorded` with `source: 'night_audit'` for the bulk action.
 - `cashier_shift.count_submitted` and `cashier_shift.closed` (brick 9's) gain `closedFor: { memberId, name }` and `closeOtherReason` when closed for someone else, with `exception: 'shift_closed_for_other'` and `liveProperty`.

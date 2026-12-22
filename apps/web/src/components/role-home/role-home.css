@@ -1,0 +1,577 @@
+/* Every role's Home (Stage 5 role homes; designs GMHome and ExecHome): the hero figure, what needs
+   you now, the supporting tiles and one list. Its own stylesheet, loaded with its lazy chunk, so none
+   of it reaches the app's first page (apps/web/bundle-budget.json; styles.css leaves this folder out
+   of Tailwind). Design tokens only; dark mode comes with the tokens. Colour marks exceptions only. */
+.rh {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.rh-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+.rh-title {
+  margin: 0;
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.rh-basis {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.rh-top {
+  display: grid;
+  gap: 16px;
+  align-items: stretch;
+}
+@media (min-width: 1024px) {
+  .rh-top {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+}
+@media (min-width: 1280px) {
+  .rh-top.is-plain {
+    grid-template-columns: minmax(0, 1fr) 380px;
+    align-items: start;
+  }
+}
+@media (min-width: 1024px) and (max-width: 1279.98px) {
+  .rh-top.is-plain {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.rh-card {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+/* The hero: the one figure that answers the role's question, top left, large, with its progress. */
+.rh-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  color: inherit;
+  text-decoration: none;
+  transition:
+    transform 150ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+.rh-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 96px;
+  background: linear-gradient(180deg, var(--pri-soft), transparent);
+  opacity: 0.7;
+  pointer-events: none;
+}
+.rh-hero.is-amber::before {
+  background: linear-gradient(180deg, var(--am-bg), transparent);
+}
+.rh-hero.is-emerald::before {
+  background: linear-gradient(180deg, var(--em-bg), transparent);
+}
+.rh-hero:hover {
+  transform: translateY(-1px);
+  border-color: var(--pri-line);
+  box-shadow: var(--shadow-lg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rh-hero,
+  .rh-hero:hover {
+    transform: none;
+    transition: none;
+  }
+}
+@media (min-width: 640px) {
+  .rh-hero {
+    padding: 24px 28px;
+  }
+}
+.rh-hero-top {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.rh-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--pri-soft);
+  color: var(--pri-ink);
+}
+.rh-icon svg {
+  width: 18px;
+  height: 18px;
+}
+.rh-icon.is-amber {
+  background: var(--am-bg);
+  color: var(--am);
+}
+.rh-icon.is-emerald {
+  background: var(--em-bg);
+  color: var(--em);
+}
+.rh-icon.is-blue {
+  background: var(--bl-bg);
+  color: var(--bl);
+}
+.rh-icon.is-slate {
+  background: var(--sl-bg);
+  color: var(--sl);
+}
+.rh-label {
+  flex: 1 1 auto;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.rh-arrow {
+  color: var(--text-3);
+}
+.rh-hero:hover .rh-arrow {
+  color: var(--pri-ink);
+}
+.rh-value {
+  position: relative;
+  font-size: 40px;
+  line-height: 1;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+@media (min-width: 640px) {
+  .rh-value {
+    font-size: 52px;
+  }
+}
+.rh-context {
+  position: relative;
+  font-size: 14px;
+  color: var(--text-2);
+}
+.rh-bar {
+  position: relative;
+  display: block;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.rh-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--pri);
+}
+.rh-bar.is-thin {
+  height: 6px;
+}
+
+/* The hero's basis: "Business date 25 Nov 2026 · as of 07:42". */
+.rh-hero-basis {
+  position: relative;
+  margin-top: auto;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.rh-hero-action {
+  position: relative;
+  align-self: flex-start;
+}
+/* The GM's hero: arrivals, departures and in house side by side, each a link. */
+.rh-hero.is-parts:hover {
+  transform: none;
+  border-color: var(--border);
+  box-shadow: var(--shadow-card);
+}
+.rh-parts {
+  position: relative;
+  display: grid;
+  gap: 16px;
+}
+@media (min-width: 640px) {
+  .rh-parts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+  }
+}
+.rh-part {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px;
+  margin: -4px;
+  border-radius: 10px;
+  color: inherit;
+  text-decoration: none;
+}
+.rh-part .rh-label {
+  flex: none;
+}
+.rh-part:hover .rh-label {
+  color: var(--pri-ink);
+}
+.rh-part .rh-value {
+  font-size: 34px;
+}
+.rh-split {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+}
+@media (min-width: 1024px) {
+  .rh-split {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .rh-split.is-single {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rh-split .rh-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Needs you now. */
+.rh-needs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+}
+.rh-needs-head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.rh-badge {
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--pri-soft);
+  color: var(--pri-ink);
+}
+.rh-badge.is-amber {
+  background: var(--am-bg);
+  color: var(--am);
+}
+.rh-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.rh-list > li + li {
+  border-top: 1px solid var(--border);
+}
+.rh-need {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 48px;
+  padding: 14px 20px;
+  color: inherit;
+  text-decoration: none;
+}
+.rh-need:hover {
+  background: var(--surface-2);
+}
+.rh-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 7px;
+  border-radius: 999px;
+  background: var(--bl-dot);
+}
+.rh-dot.is-amber {
+  background: var(--am-dot);
+}
+.rh-need-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.rh-need-title {
+  font-weight: 600;
+  color: var(--text);
+}
+.rh-need-detail {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.rh-clear {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 22px 20px;
+}
+.rh-clear-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  background: var(--em-bg);
+  color: var(--em);
+}
+
+/* Supporting tiles: two on a phone, four on a desk. */
+.rh-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (min-width: 640px) {
+  .rh-tiles {
+    gap: 16px;
+  }
+}
+@media (min-width: 768px) {
+  .rh-tiles {
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  }
+}
+.rh-tiles > .is-wide {
+  grid-column: 1 / -1;
+}
+@media (min-width: 768px) {
+  .rh-tiles > .is-wide {
+    grid-column: auto;
+  }
+}
+
+/* One list (outlets, your tables, payments by method, rooms left by type, audits by hotel). */
+.rh-rows-head {
+  margin: 0;
+  padding: 16px 20px;
+  font-size: 15px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--border);
+}
+.rh-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 10px 20px;
+  color: inherit;
+  text-decoration: none;
+}
+.rh-row:hover {
+  background: var(--surface-2);
+}
+.rh-row-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+.rh-row-label {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rh-row-detail {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.rh-row-value {
+  flex: none;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.rh-row-value.is-amber {
+  color: var(--am);
+}
+.rh-row-value.is-emerald {
+  color: var(--em);
+}
+.rh-row-value.is-blue {
+  color: var(--bl);
+}
+
+/* Floor roles (the waiter): one column, big targets, no charts. */
+.rh.is-floor .rh-top,
+.rh.is-floor .rh-top.is-plain {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* Their supporting figures: one card, two halves, each a link. */
+.rh-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.rh-pair-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 96px;
+  padding: 16px;
+  color: inherit;
+  text-decoration: none;
+}
+.rh-pair-item + .rh-pair-item {
+  border-left: 1px solid var(--border);
+}
+.rh-pair-item:hover {
+  background: var(--surface-2);
+}
+.rh-pair-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.rh-pair-value {
+  font-size: 28px;
+  line-height: 1;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.rh-pair-context {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.rh.is-floor .rh-row {
+  min-height: 64px;
+}
+
+/* Loading and errors. */
+.rh-skeleton {
+  border-radius: 14px;
+  background: var(--surface-2);
+  min-height: 160px;
+  animation: rh-pulse 1.4s ease-in-out infinite;
+}
+.rh-skeleton.is-small {
+  min-height: 120px;
+}
+@keyframes rh-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rh-skeleton {
+    animation: none;
+  }
+}
+.rh-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px;
+}
+.rh-failed p {
+  margin: 0;
+  color: var(--text-2);
+}
+
+/* The owner's hotels today (All hotels): one card per hotel. */
+.rh-days {
+  display: grid;
+  gap: 12px;
+}
+@media (min-width: 768px) {
+  .rh-days {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+.rh-day {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  padding: 18px 20px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+.rh-day:hover {
+  border-color: var(--pri-line);
+  box-shadow: var(--shadow-lg);
+}
+.rh-day-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.rh-day-name {
+  font-size: 15px;
+  font-weight: 600;
+}
+.rh-day-date {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.rh-day-flows {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.rh-flow {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rh-flow-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.rh-flow-line strong {
+  font-size: 18px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.rh-day-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.rh-day-facts .is-amber {
+  color: var(--am);
+  font-weight: 600;
+}

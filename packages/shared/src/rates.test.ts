@@ -6,6 +6,7 @@ import {
   type DateCell,
   derivePrice,
   firstNightBelowAllocation,
+  firstNightOverCap,
   firstNonPositiveNight,
   formatNaira,
   formatRateDate,
@@ -175,6 +176,17 @@ describe('which price a night gets', () => {
     expect(nightOf(s, null, 3, '2026-12-05').minStay).toBe(3)
     expect(nightOf(s, null, 1, '2026-12-05').minStay).toBe(2)
     expect(nightOf(s, null, 1, '2026-12-06').minStay).toBe(1)
+  })
+})
+
+describe('the first night a derived plan would be over ₦100,000,000', () => {
+  it('finds a date price that doubles past the cap, and none when every night stays under', () => {
+    const s = source('120000.00', null, { '2027-01-12': cell({ price: '60000000.00' }) })
+    const double = { kind: 'percent' as const, value: '100.00' }
+    expect(firstNightOverCap(s, double, '2026-11-26', '2028-11-26')).toBe('2027-01-12')
+    expect(
+      firstNightOverCap(s, { kind: 'percent', value: '10.00' }, '2026-11-26', '2028-11-26'),
+    ).toBe(null)
   })
 })
 

@@ -532,13 +532,14 @@ export function statusBadge(view: Pick<ApprovalView, 'status' | 'usedFor'>): {
 }
 
 // Review & book while a request is out, and once it's answered.
-export function answerLine(
-  view: Pick<
-    ApprovalView,
-    'status' | 'approver' | 'requestedAt' | 'expiresAt' | 'answeredAt' | 'comment' | 'subject'
-  >,
-  timeZone: string,
-): string {
+// What answerLine needs: the answer, and either the request's subject or the words for what was
+// asked ("15%") when there's no stored request to read it from (the booking sheet's own waiting line).
+export type AnswerLineInput = Pick<
+  ApprovalView,
+  'status' | 'requestedAt' | 'expiresAt' | 'answeredAt' | 'comment'
+> & { approver: { name: string } | null } & (Pick<ApprovalView, 'subject'> | { what: string })
+
+export function answerLine(view: AnswerLineInput, timeZone: string): string {
   const name = view.approver?.name ?? 'the manager'
   const first = firstNameOf(name)
   switch (view.status) {
@@ -547,7 +548,7 @@ export function answerLine(
     case 'approved':
       return `Approved by ${name} at ${clockAt(view.answeredAt ?? view.requestedAt, timeZone)}`
     case 'declined':
-      return `${name} declined ${whatOf(view.subject)}${view.comment ? `: “${view.comment}”` : ''}`
+      return `${name} declined ${'what' in view ? view.what : whatOf(view.subject)}${view.comment ? `: “${view.comment}”` : ''}`
     case 'expired':
       return view.answeredAt
         ? `${first}'s approval expired at ${clockAt(view.expiresAt, timeZone)}. Ask again.`

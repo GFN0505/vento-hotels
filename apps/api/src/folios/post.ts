@@ -72,6 +72,7 @@ import {
   alreadyReversed,
   cantVoidRoomNight,
   descriptionRequired,
+  folioLimit,
   folioNotFound,
   folioSettled,
   moveOtherStay,
@@ -626,7 +627,6 @@ export async function addFolioB(
     requireOpenStay(money)
     const locked = await lockFolios(tx, money.stay.id)
     if (locked.some((row) => row.letter === 'B')) {
-      const { folioLimit } = await import('./errors.ts')
       throw folioLimit()
     }
     const number = money.loaded.reservation.number

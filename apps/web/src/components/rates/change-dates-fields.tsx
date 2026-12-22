@@ -1,5 +1,6 @@
 // The fields of Change dates: plan, room types, dates, days, price, season and restrictions.
 import type { RatePlanView, RatesOverview, Weekday } from '@vento/shared'
+import { Check } from 'lucide-react'
 import { useId } from 'react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Field } from '@/components/ui/field'
@@ -7,6 +8,7 @@ import { Segmented } from '@/components/ui/segmented'
 import { SelectField } from '@/components/ui/select-field'
 import { cn } from '@/lib/cn'
 import type { DatesForm, DatesProblems, Tri } from './change-dates-model'
+import { listNames } from './format'
 import { groupTyped } from './money-input'
 
 type Props = {
@@ -33,6 +35,13 @@ const TRI: { value: Tri; label: string }[] = [
   { value: 'off', label: 'Off' },
 ]
 
+// Names the plans that move with this one, so nobody is surprised after Apply.
+function followHint(plan: RatePlanView | undefined) {
+  const names = (plan?.followers ?? []).map((f) => f.name)
+  if (names.length === 0) return 'No other plan follows this one'
+  return `${listNames(names)} ${names.length === 1 ? 'changes' : 'change'} with it`
+}
+
 export function ChangeDatesFields({ form, problems, plans, plan, overview, onChange }: Props) {
   const id = useId()
   const types = overview.roomTypes.filter((t) => plan?.roomTypes.some((r) => r.roomTypeId === t.id))
@@ -50,7 +59,7 @@ export function ChangeDatesFields({ form, problems, plans, plan, overview, onCha
         className="lg:h-9 lg:text-base"
         label="Plan"
         value={form.planId}
-        hint="Plans that follow another change with it"
+        hint={followHint(plan)}
         options={plans.map((p) => ({ value: p.id, label: p.name }))}
         onChange={(event) => {
           const next = plans.find((p) => p.id === event.target.value)
@@ -146,6 +155,7 @@ export function ChangeDatesFields({ form, problems, plans, plan, overview, onCha
                     })
                   }
                 />
+                {on ? <Check className="mr-1 size-3.5" aria-hidden="true" /> : null}
                 {name}
               </label>
             )

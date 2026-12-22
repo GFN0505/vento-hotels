@@ -225,7 +225,13 @@ export const personOf = (access: Pick<Access, 'memberId'>): string | null => acc
 
 // The property part of a scope, for any table with a property id column. Closed by default: a
 // limited member with no properties matches nothing.
-export function scopeToProperties(access: Access, propertyIdColumn: AnyPgColumn): SQL | undefined {
+// What scoping reads of a member: their group and hotels (a system job passes just these).
+export type PropertyScope = Pick<Access, 'organizationId' | 'allProperties' | 'propertyIds'>
+
+export function scopeToProperties(
+  access: PropertyScope,
+  propertyIdColumn: AnyPgColumn,
+): SQL | undefined {
   if (access.allProperties) return undefined
   if (access.propertyIds.length === 0) return sql`false`
   return inArray(propertyIdColumn, access.propertyIds)
@@ -233,7 +239,7 @@ export function scopeToProperties(access: Access, propertyIdColumn: AnyPgColumn)
 
 // Rows of `properties` this member may see: always their organization, and only their properties
 // unless they have all.
-export function propertyScope(access: Access): SQL {
+export function propertyScope(access: PropertyScope): SQL {
   return and(
     eq(properties.organizationId, access.organizationId),
     scopeToProperties(access, properties.id),

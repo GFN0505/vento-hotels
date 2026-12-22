@@ -10,13 +10,13 @@ import {
   type ShiftRow,
   type ShiftSegment,
 } from '@vento/shared'
-import { AlertTriangle, ChevronRight, SearchX, Wallet } from 'lucide-react'
+import { AlertTriangle, ChevronRight, SearchX, Wallet, WifiOff } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
 import { NoAccess } from '@/components/team/no-access'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { PageHeader } from '@/components/ui/page-header'
 import { Pagination } from '@/components/ui/pagination'
@@ -147,8 +147,13 @@ function HotelShifts({
           />
         </label>
       </div>
-      {list.isPending ? (
+      {list.isPending && list.fetchStatus !== 'paused' ? (
         <ListSkeleton bare />
+      ) : !list.data && list.fetchStatus === 'paused' ? (
+        // First load while offline: the query waits for the connection, so say so.
+        <EmptyState icon={WifiOff}>
+          Shifts haven't loaded on this device yet. They'll show when you're back online.
+        </EmptyState>
       ) : !list.data ? (
         <EmptyState
           icon={AlertTriangle}
@@ -189,7 +194,7 @@ function HotelShifts({
               me.can('cashier_shift.operate') ? (
                 <Link
                   to="/cash"
-                  className="inline-flex h-11 items-center rounded-sm border border-pri bg-pri px-4 font-medium text-white hover:bg-pri-hover lg:h-9"
+                  className={buttonVariants({ variant: 'primary', className: 'max-lg:h-11' })}
                 >
                   Open cashier shift
                 </Link>

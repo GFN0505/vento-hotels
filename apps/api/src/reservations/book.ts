@@ -187,8 +187,9 @@ const nightKeys = (stay: { roomTypeId: string; arrival: string; departure: strin
     date: addDays(stay.arrival, i),
   }))
 
-// Other room types free on every night of the stay, best first, for the sold-out message.
-async function alternatives(
+// Other room types free on every night of the stay, best first, for the sold-out message (also
+// Modify's, change/modify.ts).
+export async function alternatives(
   db: Reader,
   scope: Scope,
   stay: { roomTypeId: string; arrival: string; departure: string },

@@ -294,7 +294,7 @@ test.describe
       expect(a.unposted.total).toBe('540000.00')
       // The passport number is masked on screen and never sent in plain text.
       await desk.goto(`/reservations/${a.stay.reservationId}`)
-      await expect(desk.getByText('G1••••12')).toBeVisible()
+      await expect(desk.getByText('G1•••••12')).toBeVisible()
       expect(await desk.content()).not.toContain('G1234512')
     })
 

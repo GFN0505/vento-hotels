@@ -24,7 +24,7 @@ import { orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { errorCode, isConnectionProblem, problemMessage } from '@/lib/errors'
 import { useOnline } from '@/offline/connection'
-import { dateLabel, naira, stayRange } from '../format'
+import { dateLabel, datesSummary, naira, stayRange } from '../format'
 import { NEEDS_LIVE } from '../queries'
 import {
   clearDraft,
@@ -496,7 +496,13 @@ export function BookingSheet({ onClose, resume, preset, account, chat, onBooked 
           <span className="num hidden text-sm text-text-3 md:inline">{footerNote}</span>
         ) : null}
         {step < 4 ? (
-          <Button variant="primary" size="lg" onClick={next}>
+          <Button
+            variant="primary"
+            size="lg"
+            onClick={next}
+            // The price is refreshing (e.g. on window focus): busy, so nobody presses twice.
+            loading={step === 2 && Boolean(chosen) && quote.isFetching}
+          >
             {step === 2 ? 'Continue to guest' : step === 3 ? 'Continue to review' : 'Continue'}
             <kbd className="ml-1 hidden text-xs opacity-80 lg:inline">↵</kbd>
           </Button>
@@ -659,8 +665,12 @@ export function BookingSheet({ onClose, resume, preset, account, chat, onBooked 
             <p className="text-[11px] font-semibold tracking-[0.05em] text-text-3 uppercase">
               Summary
             </p>
+            {/* Step 1 fills it as it goes: the hotel, the stay and who's coming. */}
+            {hotel ? <p className="mt-2 font-medium">{hotel.name}</p> : null}
             <p className="mt-1 text-sm text-text-2">
-              {datesOk ? stayRange(draft.arrival, draft.departure) : 'Pick the dates and guests.'}
+              {datesOk
+                ? datesSummary(draft.arrival, draft.departure, draft.adults, draft.children)
+                : 'Pick the dates and guests.'}
             </p>
           </aside>
         )}
@@ -868,12 +878,12 @@ function ApprovalStatus({
   }
   const view = {
     status: approval.status,
-    approver: { memberId: '', name: approval.approverName },
+    approver: { name: approval.approverName },
     requestedAt: approval.requestedAt,
     expiresAt: approval.expiresAt,
     answeredAt: approval.answeredAt,
     comment: approval.comment,
-    subject: { percent: quote?.discount?.percent ?? '' } as never,
+    what: `${quote?.discount?.percent ?? ''}%`,
   }
   const line = answerLine(view, timeZone)
   const tone =

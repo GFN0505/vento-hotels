@@ -152,6 +152,24 @@ export function SetAsideDialog({
                 </option>
               ))}
             </select>
+            {options.isError ? (
+              <span role="alert" className="flex flex-wrap items-center gap-2 text-sm text-ro">
+                Couldn't load the settlements.
+                <Button
+                  size="sm"
+                  onClick={() => void options.refetch()}
+                  loading={options.isFetching}
+                >
+                  Try again
+                </Button>
+              </span>
+            ) : options.data && choices.length === 0 ? (
+              <span className="text-sm text-text-3">
+                {paystack
+                  ? 'No Paystack settlements to pick yet.'
+                  : 'No terminal days to pick yet.'}
+              </span>
+            ) : null}
             {picked ? (
               <span className={cn('num text-sm', agrees ? 'text-em' : 'text-am')}>
                 {paystack ? 'Paystack settled' : 'Report settled'} {money(picked.total)} · line{' '}

@@ -12,8 +12,13 @@ export function cellLabel(
   row: CalendarRow,
   cell: CalendarCell,
   past: boolean,
+  // Said aloud what sighted people read from the "Tonight" header and the dot.
+  marks: { today?: boolean | undefined; dateSet?: boolean | undefined } = {},
 ): string {
-  const parts = [typeName, row.name, shortDate(cell.date), formatNaira(cell.price)]
+  const parts = [typeName, row.name, shortDate(cell.date)]
+  if (marks.today) parts.push('business date')
+  parts.push(formatNaira(cell.price))
+  if (marks.dateSet && row.pricing === 'own') parts.push('price set for this date')
   if (cell.closed) parts.push('closed')
   if (cell.closedToArrival) parts.push('closed to arrival')
   if (cell.minStay > 1) parts.push(`min stay ${cell.minStay} nights`)

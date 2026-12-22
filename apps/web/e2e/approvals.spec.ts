@@ -86,7 +86,7 @@ test('a manager approves at the desk with his PIN and the booking shows him', as
   await expect(prompt.getByText('Discount 15% on Deluxe King · Bed & breakfast')).toBeVisible()
   await expect(prompt.getByText('₦504,000.00 → ₦428,400.00')).toBeVisible()
   const managers = prompt.getByRole('group', { name: 'Approving manager' })
-  await expect(managers.getByRole('radio')).toHaveCount(3)
+  await expect(managers.getByRole('radio')).toHaveCount(4)
   await expect(managers.getByText(/Chiamaka/)).toHaveCount(0)
   await expect(prompt.getByText('Pick who to ask')).toBeVisible()
   await expectAccessible(page)

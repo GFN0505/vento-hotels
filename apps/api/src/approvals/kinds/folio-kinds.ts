@@ -16,14 +16,14 @@ import {
   toAmount,
   type VoidTarget,
 } from '@vento/shared'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import type { Database } from '../../db/client.ts'
-import { folios } from '../../db/schema/folios.ts'
+import { folios, paymentConfirmations } from '../../db/schema/folios.ts'
 import { guests, reservations, stays } from '../../db/schema/reservations.ts'
 import { rooms } from '../../db/schema/rooms.ts'
 import { refundBinding, transferBinding, voidBinding } from '../../folios/bindings.ts'
 import { balanceOf, requireFolioRead } from '../../folios/context.ts'
-import { naira, refundOverCredit, selfConfirm } from '../../folios/errors.ts'
+import { naira, refundOverCredit, transferAlreadyConfirmed } from '../../folios/errors.ts'
 import { findPosting } from '../../folios/post.ts'
 import { findTransfer } from '../../payments/confirm.ts'
 import { findFolio, refundedToday, refundLimit } from '../../payments/refund.ts'
@@ -174,6 +174,14 @@ export async function evaluateVoid(
   }
 }
 
+const clock = (timeZone: string, at: Date) =>
+  new Intl.DateTimeFormat('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone,
+  }).format(at)
+
 export async function evaluateTransfer(
   db: Reader,
   access: Access,
@@ -182,9 +190,23 @@ export async function evaluateTransfer(
 ): Promise<EvaluatedFolio> {
   requireFolioRead(access)
   const found = await findTransfer(db, access, target.paymentId)
-  if (found.confirmed) throw selfConfirm()
   const p = found.payment
   const hotel = await readBookingHotel(db, access, p.propertyId)
+  if (found.confirmed) {
+    const [done] = await db
+      .select({ name: paymentConfirmations.confirmedByName, at: paymentConfirmations.createdAt })
+      .from(paymentConfirmations)
+      .where(
+        and(
+          eq(paymentConfirmations.organizationId, access.organizationId),
+          eq(paymentConfirmations.paymentId, p.id),
+        ),
+      )
+    throw transferAlreadyConfirmed(
+      done?.name ?? 'A manager',
+      clock(hotel.timeZone, done?.at ?? new Date()),
+    )
+  }
   const about = await aboutFolio(db, found.folioId)
   return {
     kind: 'transfer_confirmation',

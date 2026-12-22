@@ -11,6 +11,17 @@ import { OUTBOX } from '../playwright.config'
 
 export const PASSWORD = 'Correct-horse-42!'
 
+type OutboxEmail = { to: string; subject: string; text: string }
+
+// One unreadable file must not fail every later test that reads the outbox.
+function readEmail(path: string): OutboxEmail | undefined {
+  try {
+    return JSON.parse(readFileSync(path, 'utf8')) as OutboxEmail
+  } catch {
+    return undefined
+  }
+}
+
 export async function linkFromEmail(email: string, subject: RegExp): Promise<string> {
   // The API saves emails as files in the outbox; poll briefly for this person's message.
   for (let attempt = 0; attempt < 50; attempt++) {
@@ -24,11 +35,8 @@ export async function linkFromEmail(email: string, subject: RegExp): Promise<str
       }
     })()
     for (const file of files.reverse()) {
-      const message = JSON.parse(readFileSync(join(OUTBOX, file), 'utf8')) as {
-        to: string
-        subject: string
-        text: string
-      }
+      const message = readEmail(join(OUTBOX, file))
+      if (!message) continue
       const match = message.to === email && subject.test(message.subject)
       const link = match ? message.text.match(/https?:\/\/\S+/)?.[0] : undefined
       if (link) return link

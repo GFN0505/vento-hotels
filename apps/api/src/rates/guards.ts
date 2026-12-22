@@ -6,6 +6,7 @@
 import {
   dec,
   firstNightBelowAllocation,
+  firstNightOverCap,
   firstNonPositiveNight,
   type LoweredTonight,
   lastRateDate,
@@ -16,7 +17,12 @@ import { auditEvents } from '../db/schema/governance.ts'
 import { roomTypes } from '../db/schema/rooms.ts'
 import type { Access } from '../tenancy/access.ts'
 import { isLive, type RatesProperty, type Reader, type Tx } from './context.ts'
-import { allocationAbovePrice, derivedNotPositive, lowerTonightReason } from './errors.ts'
+import {
+  allocationAbovePrice,
+  derivedNotPositive,
+  derivedOverCap,
+  lowerTonightReason,
+} from './errors.ts'
 import { basePlanOf } from './plan-reads.ts'
 import { loadPricing, sourceFor } from './pricing-data.ts'
 
@@ -85,6 +91,8 @@ export async function requireValidPrices(
       if (plan.adjustment) {
         const date = firstNonPositiveNight(source, plan.adjustment, from, to)
         if (date) throw derivedNotPositive(plan.name, type.name, date)
+        const over = firstNightOverCap(source, plan.adjustment, from, to)
+        if (over) throw derivedOverCap(plan.name, type.name, over)
       }
       if (plan.mealAllocation) {
         const date = firstNightBelowAllocation(

@@ -183,6 +183,10 @@ export const refundOverLimit = (
 export const selfConfirm = () =>
   make('FORBIDDEN', 'SELF_CONFIRM', 'You took this transfer. Ask another manager to confirm it.')
 
+// "Tunde Bello already confirmed this transfer at 07:42."
+export const transferAlreadyConfirmed = (name: string, clock: string) =>
+  make('CONFLICT', 'ALREADY_CONFIRMED', `${name} already confirmed this transfer at ${clock}.`)
+
 export const notATransfer = () =>
   make('BAD_REQUEST', 'SELF_CONFIRM', 'Only a bank transfer taken at the desk is confirmed.')
 

@@ -4,6 +4,7 @@
 // count yet (Ask to confirm), the company and its credit, and an approved Pay later.
 import { type CoverView, dec, formatMoney } from '@vento/shared'
 import { Check, Clock3 } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/cn'
 import type { PayLater, PayLaterWaiting } from './pay-later'
@@ -58,6 +59,14 @@ export function CoverBlock({
   onAskConfirm?: (paymentId: string) => void
   onPayLater?: () => void
 }) {
+  // "N min left" on a waiting Paystack request counts down: re-render each minute while one waits.
+  const [, tick] = useState(0)
+  const ticking = Boolean(cover?.paystack)
+  useEffect(() => {
+    if (!ticking) return
+    const timer = setInterval(() => tick((n) => n + 1), 60_000)
+    return () => clearInterval(timer)
+  }, [ticking])
   const approved = payLater && dec(payLater.amount).greaterThanOrEqualTo(state.notCovered)
   const ok = state.covered || Boolean(approved)
   const company = cover?.company
@@ -83,12 +92,12 @@ export function CoverBlock({
           <span className="num">{naira(state.notCovered)} not covered yet</span>
         )}
       </p>
-      {offline ? (
-        <span className="text-text-2">
-          {offline.asOf ? `Covered as of ${offline.asOf}` : 'As of the last load'}
-          {offline.companyName ? ` · ${offline.companyName}` : ''}
-        </span>
-      ) : null}
+      {/* Always there, so going offline is announced. */}
+      <span className="text-text-2 empty:hidden" aria-live="polite">
+        {offline
+          ? `${offline.asOf ? `Covered as of ${offline.asOf}` : 'As of the last load'}${offline.companyName ? ` · ${offline.companyName}` : ''}`
+          : null}
+      </span>
       {cover ? (
         <ul className="num flex flex-col gap-1 text-text-2">
           {company && dec(company.amount).greaterThan(0) ? (

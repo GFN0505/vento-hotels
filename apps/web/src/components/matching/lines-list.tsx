@@ -22,6 +22,7 @@ import { ListError, RowsSkeleton } from './list-states'
 import { NEEDS_CONNECTION } from './matching-offline'
 import type { ListProps } from './segment-list'
 import { useMatch } from './use-match'
+import { useStepBack } from './use-step-back'
 
 const RECEIVE_OFFLINE = 'Receiving needs a connection.'
 
@@ -37,6 +38,7 @@ export function LinesList({ propertyId, summary, search, onSearch, onOpen }: Lis
       },
     }),
   )
+  useStepBack(list.data, onSearch)
   const { match, pending } = useMatch(propertyId)
   const listRef = useRef<HTMLUListElement>(null)
   // After ↵, F or S on a row: once that row leaves the list (matched or set aside), focus goes to

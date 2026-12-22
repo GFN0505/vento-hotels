@@ -65,7 +65,15 @@ export function Bell() {
   useEffect(() => {
     if (!open) return
     function onOutside(event: Event) {
-      if (!root.current?.contains(event.target as Node)) setOpen(false)
+      if (root.current?.contains(event.target as Node)) return
+      const hadFocus = root.current?.contains(document.activeElement) ?? false
+      setOpen(false)
+      // A click on nothing focusable would drop focus to the page: give it back to the bell.
+      if (hadFocus && event.type === 'pointerdown') {
+        setTimeout(() => {
+          if (document.activeElement === document.body) trigger.current?.focus()
+        })
+      }
     }
     function onKeyDown(event: KeyboardEvent) {
       if (event.key !== 'Escape') return
@@ -132,6 +140,9 @@ function BellPanel({
   const propertyId = scopePropertyId(scope)
   const online = useOnline()
   const markAll = useMarkAllRead()
+  const seeAll = useRef<HTMLAnchorElement>(null)
+  // Opening moves focus into the panel, on its one control that is always there.
+  useEffect(() => seeAll.current?.focus(), [])
   const alerts = (
     <BellAlerts propertyId={propertyId} allHotels={scope?.kind === 'all'} onDone={onDone} />
   )
@@ -153,6 +164,7 @@ function BellPanel({
             Mark all read
           </button>
           <Link
+            ref={seeAll}
             to="/notifications"
             onClick={onDone}
             className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-pri-ink hover:underline lg:min-h-0"

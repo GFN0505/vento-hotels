@@ -19,6 +19,8 @@ const KEPT = new Set([
   'home.desk',
   'home.hotel',
   'home.group',
+  // Every role's Home (Stage 5): counts, table and outlet names, staff names on voids; no guests.
+  'home.work',
   'properties.list',
   'properties.get',
   'entities.list',

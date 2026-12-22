@@ -35,8 +35,11 @@ export function registerFonts(): void {
 export const FONT = ['Inter', 'InterExt']
 
 const styles = StyleSheet.create({
-  page: { padding: 36, fontFamily: FONT, fontSize: 9, color: '#111111', lineHeight: 1.35 },
+  // No lineHeight on the page: with one there, react-pdf 4.9 draws no render text (the footer's
+  // "Page x of y"). The header and sections carry it instead.
+  page: { padding: 36, fontFamily: FONT, fontSize: 9, color: '#111111' },
   header: {
+    lineHeight: 1.35,
     flexDirection: 'row',
     justifyContent: 'space-between',
     borderBottomWidth: 1.5,
@@ -57,7 +60,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     marginBottom: 2,
   },
-  section: { marginBottom: 10 },
+  section: { marginBottom: 10, lineHeight: 1.35 },
   label: {
     fontSize: 8,
     fontWeight: 600,

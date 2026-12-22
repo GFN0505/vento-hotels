@@ -230,8 +230,8 @@ All with `id` (UUID v7), `organizationId`, `createdAt`, `updatedAt`. Money `nume
 | `cash.myShift` | hotel → my shift here (open: no expected fields in the schema; counted or closed: lines with expected and difference) or null, plus my shift elsewhere (hotel, number, drawer), and the open form's context: active drawers (busy by whom), each drawer's last close (who, shift, closed at, float kept), terminals, my limit | `cashier_shift.operate` |
 | `cash.open` | idempotency key, id, hotel, drawer, notes, coins, reason?, approvalId? → shift | `cashier_shift.operate` (+ `cashier_shift.variance` within limit or an approval) |
 | `cash.countLines` | shift → the lines to count (kind, currency, terminal, required), no amounts | own shift |
-| `cash.submitCount` | idempotency key, shift, version, lines → shift with lines, expected, differences, total difference | own shift, status `open` |
-| `cash.close` | idempotency key, shift, version, reason?, floatKept, bagNumber?, approvalId? → shift | own shift, status `counted` |
+| `cash.submitCount` | idempotency key, shift, version, lines → shift with lines, expected, differences, total difference | own shift, status `open`, version matches (else `SHIFT_CHANGED`) |
+| `cash.close` | idempotency key, shift, version, reason?, floatKept, bagNumber?, approvalId? → shift | own shift, status `counted`, version matches (else `SHIFT_CHANGED`) |
 | `cash.shifts.list` | hotel, page, pageSize, segment, from, to → `{ items, page, pageSize, total }` (open rows without differences) | `leakage.view` (all) or own |
 | `cash.shifts.get` | shift → detail (discriminated by status; open has no expected) | `leakage.view` or own |
 | `cash.drawers.list` / `.create` / `.update` / `.archive` / `.restore` | hotel; name, terminals; reason on archive and restore → drawer | `finance.setup` (list also for Payments readers) |

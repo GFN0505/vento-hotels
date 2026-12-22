@@ -1,35 +1,29 @@
 // Home, shaped by the hotel chosen in the top bar and the person's role.
-// - All hotels (people who see the whole group; design: ExecHome): the group's key figures, every
-//   hotel as a row that opens that hotel's Home, and what needs attention across the group.
-// - One hotel (design: GMHome): that role's figures and first actions, the hotel itself, and what
-//   needs attention there.
-// Front desk and the people who run a hotel see real figures from one summary endpoint per role, and
-// the owner's group view the group's figures and the exceptions strip (spec: docs/specs/stage-1-home-figures.md).
-// Housekeeping, the room attendant and maintenance see theirs from their own screens' reads, lazy-loaded
-// (spec: docs/specs/stage-2-housekeeping-homes.md). Other roles' figures come with their modules, so
-// their tiles say which module brings them.
+// - All hotels (design: ExecHome): the owner sees the group's figures, what needs her, each hotel's
+//   day (a click opens it) and yesterday's exceptions; finance, HR and the other group roles their
+//   work added up; anyone else picks a hotel.
+// - One hotel (design: GMHome): the role's Home from home.work (a hero, Needs you now, at most four
+//   tiles, one list), lazy-loaded with its own stylesheet (spec: docs/specs/stage-5-role-homes-polish.md),
+//   then the hotel itself. Housekeeping, the room attendant and maintenance see theirs from their own
+//   screens' reads (spec: docs/specs/stage-2-housekeeping-homes.md), with what needs attention there.
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { Building2, Layers } from 'lucide-react'
-import { lazy, type ReactNode, Suspense } from 'react'
+import { lazy, Suspense } from 'react'
 import { attentionItems, NeedsAttention } from '@/components/home/attention'
 import { ExceptionsStrip } from '@/components/home/exceptions-strip'
-import { FigureTile } from '@/components/home/figure-tile'
 import { useFloorAttention } from '@/components/home/floor-attention'
 import { liveOf, readsDiscrepancies, readsPowerLog } from '@/components/home/floor-gates'
 import { HotelCard, HotelsBoard } from '@/components/home/hotels'
-import { DeskFigures, GroupFigures, HotelFigures } from '@/components/home/live-figures'
+import { GroupFigures } from '@/components/home/live-figures'
 import { QuickActions } from '@/components/home/quick-actions'
-import { type Figure, groupFigures, roleFocus } from '@/components/home/role-focus'
+import { roleFocus } from '@/components/home/role-focus'
 import { SetupChecklist } from '@/components/home/setup-checklist'
 import { WelcomeBanner } from '@/components/home/welcome-banner'
-import { Workspace } from '@/components/home/workspace'
 import { useProperty } from '@/components/shell/property-context'
 import { EmptyState } from '@/components/ui/empty-state'
 import { orpc } from '@/lib/api'
-import { cn } from '@/lib/cn'
 import { useMe } from '@/lib/me'
-import { visibleGroups } from '@/lib/navigation'
 import { usePageTitle } from '@/lib/title'
 
 const SupervisorHome = lazy(() =>
@@ -37,6 +31,12 @@ const SupervisorHome = lazy(() =>
 )
 const AttendantHome = lazy(() =>
   import('@/components/home/attendant-home').then((m) => ({ default: m.AttendantHome })),
+)
+const RoleHome = lazy(() =>
+  import('@/components/role-home/role-home').then((m) => ({ default: m.RoleHome })),
+)
+const GroupDays = lazy(() =>
+  import('@/components/role-home/group-days').then((m) => ({ default: m.GroupDays })),
 )
 const MaintenanceHome = lazy(() =>
   import('@/components/home/maintenance-home').then((m) => ({ default: m.MaintenanceHome })),
@@ -65,7 +65,20 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 // Roles that run a hotel see its setup facts; everyone else just which hotel and its business date.
 const RUNS_HOTEL = new Set(['owner', 'group_admin', 'general_manager', 'front_desk', 'finance'])
 // The owner's group view: real group figures, then yesterday's exceptions (design: ExecHome).
-const EXCEPTIONS_STRIP = new Set(['owner', 'group_admin'])
+const EXCEPTIONS_STRIP = new Set(['owner', 'group_admin', 'viewer'])
+// Roles whose Home has its own All hotels view (role-home/role-model.ts GROUP_PARTS).
+const GROUP_HOME = new Set([
+  'finance',
+  'hr',
+  'revenue_manager',
+  'sales',
+  'storekeeper',
+  'fnb_manager',
+])
+// Floor roles work from a phone: a compact banner and no hotel card.
+const FLOOR = new Set(['waiter', 'room_attendant', 'maintenance'])
+// Roles with a Home of their own screens' reads (and the old attention card beside it).
+const OWN_SCREENS = new Set(['housekeeping', 'attendant', 'maintenance'])
 
 function Home() {
   const me = useMe()
@@ -90,7 +103,11 @@ function Home() {
   const inView = groupView ? properties : current ? [current] : []
   const focus = role ? roleFocus(role) : undefined
   const live = groupView ? null : liveOf(focus?.live, me)
-  const floorAttention = useFloorAttention(live, current?.id, discrepancies)
+  // Housekeeping, the attendant and maintenance keep their own Homes and attention card; everyone
+  // else's Needs you now comes from home.work.
+  const ownScreens = live !== null && live !== undefined && OWN_SCREENS.has(live)
+  const floor = !!role && FLOOR.has(role)
+  const floorAttention = useFloorAttention(ownScreens ? live : null, current?.id, discrepancies)
   const attention = [
     ...floorAttention,
     ...attentionItems({
@@ -109,7 +126,6 @@ function Home() {
     timeZone: 'Africa/Lagos',
   }).format(new Date())
   const title = `${greeting()}${firstName ? `, ${firstName}` : ''}`
-  const workspace = <Workspace groups={role ? visibleGroups(role, me.has, me.can) : []} />
 
   // The shell moves focus to the greeting and says what's shown when the view changes
   // (components/shell/hotel-change.tsx).
@@ -134,12 +150,12 @@ function Home() {
         <EmptyState icon={Building2} tone="brand">
           You're not on a hotel yet. An owner can give you access from Settings.
         </EmptyState>
-        {workspace}
       </div>
     )
   }
 
   if (groupView) {
+    const groupHome = !!role && GROUP_HOME.has(role)
     return (
       <div className="flex flex-col gap-6">
         <WelcomeBanner
@@ -147,33 +163,33 @@ function Home() {
           title={title}
           subtitle={[group, plural(properties.length, 'hotel')].filter(Boolean).join(' · ')}
         />
-        {showStrip ? (
+        <SetupChecklist />
+        {showStrip && role ? (
           <>
             <GroupFigures heading="Across the group" />
+            <Suspense fallback={<FiguresLoading heading="Each hotel today" />}>
+              <RoleHome
+                role={role}
+                propertyId={null}
+                heading={role === 'group_admin' ? 'Setup health' : undefined}
+              />
+              <GroupDays onOpen={openHotel} />
+            </Suspense>
             <ExceptionsStrip />
           </>
+        ) : groupHome && role ? (
+          <Suspense fallback={<FiguresLoading heading="Across your hotels" />}>
+            <RoleHome role={role} propertyId={null} heading="Across your hotels" />
+          </Suspense>
         ) : (
-          <Figures heading="Across the group" figures={role ? groupFigures(role) : []} />
+          // No group Home for this role: pick a hotel.
+          <HotelsBoard
+            hotels={properties}
+            summary={summary.data}
+            onOpen={openHotel}
+            canManage={me.can('setup.manage')}
+          />
         )}
-        <Columns
-          // The hotels come first on phones: picking one is the group view's main job.
-          mainFirst
-          main={
-            <HotelsBoard
-              hotels={properties}
-              summary={summary.data}
-              onOpen={openHotel}
-              canManage={me.can('setup.manage')}
-            />
-          }
-          side={
-            <>
-              <SetupChecklist />
-              <NeedsAttention items={attention} loading={summary.isPending} />
-            </>
-          }
-        />
-        {workspace}
       </div>
     )
   }
@@ -181,6 +197,7 @@ function Home() {
   return (
     <div className="flex flex-col gap-6">
       <WelcomeBanner
+        compact={floor}
         date={date}
         title={title}
         subtitle={[focus?.job, current?.name].filter(Boolean).join(' · ')}
@@ -201,59 +218,46 @@ function Home() {
           ) : undefined
         }
       />
-      {focus && current ? (
-        live === 'desk' ? (
-          <DeskFigures heading={focus.today(current.name)} propertyId={current.id} />
-        ) : live === 'hotel' ? (
-          <HotelFigures heading={focus.today(current.name)} propertyId={current.id} />
-        ) : live ? (
-          <Suspense fallback={<FiguresLoading heading={focus.today(current.name)} />}>
-            {live === 'housekeeping' ? (
-              <SupervisorHome
-                heading={focus.today(current.name)}
-                propertyId={current.id}
-                readsDiscrepancies={discrepancies}
-              />
-            ) : live === 'attendant' ? (
-              <AttendantHome heading={focus.today(current.name)} propertyId={current.id} />
-            ) : (
-              <MaintenanceHome
-                heading={focus.today(current.name)}
-                propertyId={current.id}
-                readsPower={readsPowerLog(me)}
-              />
-            )}
-          </Suspense>
-        ) : (
-          <Figures heading={focus.today(current.name)} figures={focus.figures} />
-        )
-      ) : null}
-      <Columns
-        main={
-          current ? (
-            <HotelCard
-              hotel={current}
-              summary={summary.data}
-              managesTeam={managesTeam}
-              canSetUpRooms={me.can('rooms.setup')}
-              compact={!role || !RUNS_HOTEL.has(role)}
+      <SetupChecklist />
+      {focus && current && role ? (
+        <Suspense fallback={<FiguresLoading heading={focus.today(current.name)} />}>
+          {live === 'housekeeping' ? (
+            <SupervisorHome
+              heading={focus.today(current.name)}
+              propertyId={current.id}
+              readsDiscrepancies={discrepancies}
+            />
+          ) : live === 'attendant' ? (
+            <AttendantHome heading={focus.today(current.name)} propertyId={current.id} />
+          ) : live === 'maintenance' ? (
+            <MaintenanceHome
+              heading={focus.today(current.name)}
+              propertyId={current.id}
+              readsPower={readsPowerLog(me)}
             />
           ) : (
-            <div
-              role="status"
-              aria-label="Loading your hotel"
-              className="h-64 animate-pulse rounded-lg bg-surface-2"
-            />
-          )
-        }
-        side={
-          <>
-            <SetupChecklist />
-            <NeedsAttention items={attention} loading={summary.isPending || !current} />
-          </>
-        }
-      />
-      {workspace}
+            <RoleHome role={role} propertyId={current.id} heading={focus.today(current.name)} />
+          )}
+        </Suspense>
+      ) : null}
+      {ownScreens ? (
+        <NeedsAttention items={attention} loading={summary.isPending || !current} />
+      ) : null}
+      {floor ? null : current ? (
+        <HotelCard
+          hotel={current}
+          summary={summary.data}
+          managesTeam={managesTeam}
+          canSetUpRooms={me.can('rooms.setup')}
+          compact={!role || !RUNS_HOTEL.has(role)}
+        />
+      ) : (
+        <div
+          role="status"
+          aria-label="Loading your hotel"
+          className="h-64 animate-pulse rounded-lg bg-surface-2"
+        />
+      )}
     </div>
   )
 }
@@ -265,40 +269,5 @@ function FiguresLoading({ heading }: { heading: string }) {
       <h2 className="text-lg font-semibold tracking-[-0.01em]">{heading}</h2>
       <div className="h-[120px] animate-pulse rounded-lg border border-border bg-surface-2 sm:h-[140px]" />
     </section>
-  )
-}
-
-function Figures({ heading, figures }: { heading: string; figures: Figure[] }) {
-  if (figures.length === 0) return null
-  return (
-    <section aria-labelledby="figures-heading" className="flex flex-col gap-4">
-      <h2 id="figures-heading" className="text-lg font-semibold tracking-[-0.01em]">
-        {heading}
-      </h2>
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        {figures.map((figure, index) => (
-          <FigureTile key={figure.label} figure={figure} index={index} />
-        ))}
-      </div>
-    </section>
-  )
-}
-
-// The main card beside what needs doing; on phones, what needs doing comes first unless the main
-// card is the page's main job.
-function Columns({
-  main,
-  side,
-  mainFirst,
-}: {
-  main: ReactNode
-  side: ReactNode
-  mainFirst?: boolean
-}) {
-  return (
-    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_400px]">
-      {main}
-      <div className={cn('flex flex-col gap-6', !mainFirst && 'max-xl:order-first')}>{side}</div>
-    </div>
   )
 }

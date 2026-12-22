@@ -107,6 +107,7 @@ export async function paystackCard(
   ])
   const canEdit = can(access, 'finance.setup') && rule.canEdit && !access.deviceId
   return {
+    businessDate: hotel.businessDate,
     entityId: hotel.entityId,
     entityName: hotel.entityName,
     connection: row ? await connectionView(deps, row, canEdit, hotel.businessDate) : null,

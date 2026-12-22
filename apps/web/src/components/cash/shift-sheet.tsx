@@ -14,6 +14,7 @@ import {
 } from '@vento/shared'
 import type { ReactNode } from 'react'
 import { LoadError } from '@/components/settings/load-states'
+import { buttonVariants } from '@/components/ui/button'
 import { Sheet } from '@/components/ui/sheet'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { orpc } from '@/lib/api'
@@ -99,7 +100,7 @@ export function ShiftSheet({ id, onClose }: { id: string; onClose: () => void })
                 <Link
                   to="/cash/close-other"
                   search={{ shift: shift.id }}
-                  className="inline-flex h-11 items-center rounded-sm border border-pri bg-pri px-4 font-medium text-white hover:bg-pri-hover lg:h-9"
+                  className={buttonVariants({ variant: 'primary', className: 'max-lg:h-11' })}
                 >
                   Close for {firstNameOf(shift.member.name)}
                 </Link>

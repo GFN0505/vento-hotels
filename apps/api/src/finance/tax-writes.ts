@@ -169,7 +169,8 @@ export async function setUpTaxes(
     const batchId = newId()
     const events: AuditEvent[] = []
     const added: string[] = []
-    let flags: ReturnType<typeof liveFlags> = { liveProperty: false }
+    // Every live hotel any of the new taxes reaches, so the summary event places itself.
+    const liveReached = new Map<string, Hotel>()
     for (const template of wanted) {
       const shape = {
         kind: template.kind,
@@ -203,7 +204,7 @@ export async function setUpTaxes(
       })
       const covered = coveredHotels(tax, hotels)
       const taxFlags = liveFlags(covered)
-      if (taxFlags.liveProperty) flags = taxFlags
+      for (const h of covered) if (h.live) liveReached.set(h.id, h)
       added.push(tax.name)
       events.push({
         action: 'tax.created',
@@ -240,7 +241,12 @@ export async function setUpTaxes(
       entityId: hotel.id,
       propertyId: hotel.id,
       businessDate: hotel.businessDate,
-      after: { stateCode: hotel.stateCode, added, batchId, ...flags },
+      after: {
+        stateCode: hotel.stateCode,
+        added,
+        batchId,
+        ...liveFlags([...liveReached.values()]),
+      },
     })
     return taxSetupFor(tx, access, hotel)
   })

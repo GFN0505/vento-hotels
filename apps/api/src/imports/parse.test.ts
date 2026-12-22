@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { fixtureName, zenithStatementCsv, zenithStatementXlsx } from '../seed/statements.ts'
 import { parseCsv, toCsv } from './csv.ts'
 import { parseAmount, parseDate, readGrid } from './parse.ts'
-import { readXlsx, writeXlsx } from './xlsx.ts'
+import { readXlsx, tidyNumber, writeXlsx } from './xlsx.ts'
 import { writeZip } from './zip.ts'
 
 describe('statement files', () => {
@@ -117,5 +117,15 @@ describe('statement files', () => {
     expect(parseAmount('')).toEqual({ ok: true, value: null })
     expect(parseAmount('1,250.505')).toEqual({ ok: false, reason: 'decimals' })
     expect(parseAmount('twelve')).toEqual({ ok: false, reason: 'invalid' })
+  })
+})
+
+describe('numbers read from .xlsx cells', () => {
+  it('rounds float noise past 15 significant digits and leaves real numbers alone', () => {
+    expect(tidyNumber('1250.4999999999999')).toBe('1250.5')
+    expect(tidyNumber('-1250.5000000000002')).toBe('-1250.5')
+    expect(tidyNumber('1250.5')).toBe('1250.5')
+    expect(tidyNumber('2026112512')).toBe('2026112512')
+    expect(parseAmount(tidyNumber('1250.4999999999999'))).toEqual({ ok: true, value: '1250.50' })
   })
 })

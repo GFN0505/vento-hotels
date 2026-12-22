@@ -40,19 +40,26 @@ export async function printRegistrationCard(
       message: 'This guest has no registration yet. Check them in first.',
     })
   }
-  const [printed] = await deps.db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(auditEvents)
-    .where(
-      and(
-        eq(auditEvents.organizationId, access.organizationId),
-        eq(auditEvents.action, 'registration_card.printed'),
-        eq(auditEvents.entityId, where.reservationId),
-        sql`${auditEvents.after}->>'stayId' = ${input.stayId}`,
-      ),
-    )
-  const copy = (printed?.n ?? 0) + 1
-  await deps.db.transaction(async (tx) => {
+  const copy = await deps.db.transaction(async (tx) => {
+    // Two desks printing the same card at once: the stay row lock orders them, so the second
+    // counts the first's print and gets the next copy number.
+    await tx
+      .select({ id: stays.id })
+      .from(stays)
+      .where(and(eq(stays.organizationId, access.organizationId), eq(stays.id, input.stayId)))
+      .for('no key update')
+    const [printed] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(auditEvents)
+      .where(
+        and(
+          eq(auditEvents.organizationId, access.organizationId),
+          eq(auditEvents.action, 'registration_card.printed'),
+          eq(auditEvents.entityId, where.reservationId),
+          sql`${auditEvents.after}->>'stayId' = ${input.stayId}`,
+        ),
+      )
+    const next = (printed?.n ?? 0) + 1
     await tx
       .update(stays)
       .set({ cardPrintedAt: new Date() })
@@ -66,10 +73,11 @@ export async function printRegistrationCard(
       after: {
         stayId: input.stayId,
         cardNumber: lead.cardNumber,
-        copy: copy === 1 ? 'original' : 'reprint',
-        number: copy,
+        copy: next === 1 ? 'original' : 'reprint',
+        number: next,
       },
     })
+    return next
   })
   const url = await cardUrlFor(
     deps,
