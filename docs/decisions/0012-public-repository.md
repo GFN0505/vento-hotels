@@ -1,7 +1,7 @@
 # 0012 · The repository is public
 
 - **Date:** 2026-11-25
-- **Status:** accepted
+- **Status:** superseded by [0043](0043-private-repository.md)
 
 ## Context
 The owner chose to host the code publicly on GitHub.
