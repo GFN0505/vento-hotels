@@ -10,8 +10,13 @@ async function main() {
   if (!url) throw new Error('DATABASE_URL is not set. Run with --env-file=../../.env')
   const { db, close } = createDatabase(url, { max: 1 })
   try {
-    const count = await backfillFiguresV2(db)
-    console.log(`✓ Brought ${count} day close${count === 1 ? '' : 's'} to figures version 2`)
+    const groups = await backfillFiguresV2(db)
+    for (const { organizationId, count } of groups) {
+      console.log(
+        `✓ ${organizationId}: ${count} day close${count === 1 ? '' : 's'} to figures version 2`,
+      )
+    }
+    if (groups.length === 0) console.log('✓ No version 1 day closes: nothing to do')
   } finally {
     await close()
   }

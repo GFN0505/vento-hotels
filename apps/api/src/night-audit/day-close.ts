@@ -9,6 +9,7 @@
 // carried forward, or everything before D on the first close) + the day's movement must equal the
 // carried forward computed afresh from every row dated on or before D. Rows are dated and never
 // changed, so this only fails on a defect (a row dated into a closed day); the roll then refuses.
+import { ORPCError } from '@orpc/server'
 import { addDays, type DayCloseFigures, type DayCloseFiguresV2, dec, toAmount } from '@vento/shared'
 import { and, desc, eq, lt, sql } from 'drizzle-orm'
 import { booksFrom, channelsOn, windowOf } from '../analytics/books.ts'
@@ -139,13 +140,20 @@ async function balances(db: Reader, s: Scope, D: string) {
 }
 
 // The next 30 and 90 nights as booked at the close (Analytics' "same time last year", a year on).
+// An analytics figure never stops the audit: a hotel whose taxes aren't fully set up can't price its
+// books, so they're kept as unknown (null), which every reader already shows as "not kept".
 async function onTheBooks(
   db: Reader,
   books: { hotel: Hotel; access: Pick<Access, 'organizationId'> },
   D: string,
 ) {
-  const nights = await booksFrom(db, books.access, books.hotel, addDays(D, 1), 90)
-  return { next30: windowOf(nights, 30), next90: windowOf(nights, 90) }
+  try {
+    const nights = await booksFrom(db, books.access, books.hotel, addDays(D, 1), 90)
+    return { next30: windowOf(nights, 30), next90: windowOf(nights, 90) }
+  } catch (error) {
+    if (error instanceof ORPCError && error.data?.code === 'TAXES_NOT_SET_UP') return null
+    throw error
+  }
 }
 
 export async function buildFigures(

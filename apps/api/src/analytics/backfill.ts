@@ -40,14 +40,14 @@ export async function toVersion2(
   }
 }
 
-export async function backfillFiguresV2(db: Db, organizationId?: string): Promise<number> {
-  const list = await db
-    .select({
-      id: dayCloses.id,
-      propertyId: dayCloses.propertyId,
-      businessDate: dayCloses.businessDate,
-      figures: dayCloses.figures,
-    })
+// One transaction per group, so a group's closes move together and one group's failure leaves the
+// others done. Returns the count per group.
+export async function backfillFiguresV2(
+  db: Database,
+  organizationId?: string,
+): Promise<{ organizationId: string; count: number }[]> {
+  const groups = await db
+    .selectDistinct({ id: dayCloses.organizationId })
     .from(dayCloses)
     .where(
       and(
@@ -55,12 +55,37 @@ export async function backfillFiguresV2(db: Db, organizationId?: string): Promis
         organizationId ? eq(dayCloses.organizationId, organizationId) : undefined,
       ),
     )
-  for (const close of list) {
-    const figures = await toVersion2(db, { ...close, figures: close.figures as DayCloseFigures })
-    await db
-      .update(dayCloses)
-      .set({ figures, updatedAt: new Date() })
-      .where(and(eq(dayCloses.id, close.id), sql`${dayCloses.figures}->>'schemaVersion' = '1'`))
+  const done: { organizationId: string; count: number }[] = []
+  for (const group of groups) {
+    const count = await db.transaction(async (tx) => {
+      const list = await tx
+        .select({
+          id: dayCloses.id,
+          propertyId: dayCloses.propertyId,
+          businessDate: dayCloses.businessDate,
+          figures: dayCloses.figures,
+        })
+        .from(dayCloses)
+        .where(
+          and(
+            eq(dayCloses.organizationId, group.id),
+            sql`${dayCloses.figures}->>'schemaVersion' = '1'`,
+          ),
+        )
+        .for('update')
+      for (const close of list) {
+        const figures = await toVersion2(tx, {
+          ...close,
+          figures: close.figures as DayCloseFigures,
+        })
+        await tx
+          .update(dayCloses)
+          .set({ figures, updatedAt: new Date() })
+          .where(eq(dayCloses.id, close.id))
+      }
+      return list.length
+    })
+    done.push({ organizationId: group.id, count })
   }
-  return list.length
+  return done
 }

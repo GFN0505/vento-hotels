@@ -23,6 +23,12 @@ import { hotelsInView, requireAnalytics } from './view.ts'
 
 const NIGHTS = 90
 
+const daysBetween = (from: string, to: string) =>
+  Math.max(
+    0,
+    Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000),
+  )
+
 type Window = { nights: number; available: number; roomRevenue: string }
 
 function figuresOf(booked: number, available: number, revenue: ReturnType<typeof dec>) {
@@ -102,13 +108,32 @@ export async function analyticsOnTheBooks(
       .map((h) => h.businessDate)
       .sort()
       .at(-1) ?? ''
-  const each: BookedNight[][] = []
-  for (const hotel of live)
-    each.push(await booksFrom(db, access, hotel, hotel.businessDate, NIGHTS))
+  // Each hotel from its own tonight, read far enough to also cover the group's 90 nights from `from`
+  // (a hotel behind starts earlier): its windows start at its own tonight, the nightly bars add the
+  // hotels up by date.
+  const each: BookedNight[][] = await Promise.all(
+    live.map((hotel) =>
+      booksFrom(
+        db,
+        access,
+        hotel,
+        hotel.businessDate,
+        NIGHTS + daysBetween(hotel.businessDate, from),
+      ),
+    ),
+  )
+  const byDate = new Map<string, { booked: number; available: number }>()
+  for (const list of each) {
+    for (const night of list) {
+      const slot = byDate.get(night.date) ?? { booked: 0, available: 0 }
+      slot.booked += night.booked
+      slot.available += night.available
+      byDate.set(night.date, slot)
+    }
+  }
   const nightly = Array.from({ length: live.length ? NIGHTS : 0 }, (_, i) => {
     const date = addDays(from, i)
-    const booked = each.reduce((n, list) => n + (list[i]?.booked ?? 0), 0)
-    const available = each.reduce((n, list) => n + (list[i]?.available ?? 0), 0)
+    const { booked, available } = byDate.get(date) ?? { booked: 0, available: 0 }
     return {
       date,
       booked,

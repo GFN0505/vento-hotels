@@ -14,16 +14,22 @@ import {
   type NightAuditRun,
   newId,
   type ReportView,
+  toAmount,
 } from '@vento/shared'
 import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { type KoraCityLedger, koraCityLedger } from '../city-ledger/testing.ts'
+import { taxes } from '../db/schema/finance.ts'
 import { dayCloses, nightAuditRuns } from '../db/schema/night-audit.ts'
+import { properties } from '../db/schema/tenancy.ts'
 import { switchFeature } from '../features/switches.ts'
+import { loadHotel } from '../finance/context.ts'
 import { inHouse } from '../folios/testing.ts'
+import { buildFigures } from '../night-audit/day-close.ts'
 import { bookStay, rpc } from '../reservations/change/testing.ts'
 import { checkIn } from '../reservations/check-in/testing.ts'
 import { DAY } from '../reservations/testing.ts'
+import { loadAccess } from '../tenancy/access.ts'
 import { limitTo, type Person, person } from '../tenancy/testing.ts'
 import { createTestApp } from '../test/harness.ts'
 import { backfillFiguresV2, toVersion2 } from './backfill.ts'
@@ -264,6 +270,76 @@ describe.skipIf(!url)('analytics', { timeout: 120_000 }, () => {
     expect((await books(k.owner, k.otherHotel.id)).status).toBe(404)
   })
 
+  it('adds hotels on different business dates up by date, each window from its own tonight', async () => {
+    // Ikeja books a night five days on, then is put one night behind Victoria Island.
+    await bookStay(t, k.owner.cookie, k.ikeja.id, {
+      roomTypeId: k.ikType.id,
+      ratePlanId: k.ikBar.id,
+      arrival: addDays(D, 5),
+      departure: addDays(D, 6),
+    })
+    await t.db.update(properties).set({ businessDate: D }).where(eq(properties.id, k.ikeja.id))
+    try {
+      const [all, vi, ik] = await Promise.all([
+        books(k.owner, null),
+        books(k.owner, k.vi.id),
+        books(k.owner, k.ikeja.id),
+      ])
+      expect(ik.data.from).toBe(D)
+      expect(all.data.from).toBe(addDays(D, 1))
+      const on = (list: AnalyticsOnTheBooks, date: string) =>
+        list.nightly.find((n) => n.date === date) ?? { booked: 0, available: 0 }
+      for (const night of all.data.nightly) {
+        expect(night.booked, night.date).toBe(
+          on(vi.data, night.date).booked + on(ik.data, night.date).booked,
+        )
+      }
+      // Ikeja's own night on D + 5 lands on that date's bar, not on an offset one.
+      expect(on(all.data, addDays(D, 5)).booked).toBe(on(vi.data, addDays(D, 5)).booked + 1)
+      for (const nights of [30, 90]) {
+        const window = (list: AnalyticsOnTheBooks) => list.windows.find((w) => w.nights === nights)
+        expect(window(all.data)?.booked).toBe(
+          (window(vi.data)?.booked ?? 0) + (window(ik.data)?.booked ?? 0),
+        )
+        expect(window(all.data)?.available).toBe(
+          (window(vi.data)?.available ?? 0) + (window(ik.data)?.available ?? 0),
+        )
+      }
+    } finally {
+      await t.db
+        .update(properties)
+        .set({ businessDate: addDays(D, 1) })
+        .where(eq(properties.id, k.ikeja.id))
+    }
+  })
+
+  it("closes the day when on the books can't be priced (taxes not set up), keeping it null", async () => {
+    const access = { organizationId: k.orgId }
+    const user = { id: k.owner.userId, name: 'Adaeze Okafor' }
+    const owner = await loadAccess(t.db, k.orgId, user)
+    if (!owner) throw new Error('no owner access')
+    const hotel = await loadHotel(t.db, owner, k.vi.id)
+    const rollback = new Error('rollback')
+    await expect(
+      t.db.transaction(async (tx) => {
+        // Victoria Island's service charge moved away: its taxes are no longer set up.
+        await tx
+          .update(taxes)
+          .set({ propertyId: k.ph.id })
+          .where(and(eq(taxes.propertyId, k.vi.id), eq(taxes.kind, 'service_charge')))
+        const { figures } = await buildFigures(
+          tx,
+          { organizationId: k.orgId, propertyId: k.vi.id },
+          addDays(D, 1),
+          { hotel, access },
+        )
+        expect(figures.schemaVersion).toBe(2)
+        expect(figures.onTheBooks).toBeNull()
+        throw rollback
+      }),
+    ).rejects.toBe(rollback)
+  })
+
   it('is off when the analytics switch is off', async () => {
     await switchFeature(t.db, k.orgId, { feature: 'analytics', to: 'off', reason: 'Test' })
     const off = await overview(k.owner, { propertyId: null })
@@ -302,7 +378,29 @@ describe.skipIf(!url)('analytics', { timeout: 120_000 }, () => {
     await t.db
       .insert(dayCloses)
       .values({ ...row, runId: run?.id ?? '', businessDate: addDays(D, -1), figures: v1 })
-    expect(await backfillFiguresV2(t.db, k.orgId)).toBe(1)
+    // The guard lets only a backfill through: channels adding up to the close, on the books null.
+    const [v1Row] = await t.db
+      .select()
+      .from(dayCloses)
+      .where(and(eq(dayCloses.propertyId, k.vi.id), eq(dayCloses.businessDate, addDays(D, -1))))
+    const good = await toVersion2(t.db, {
+      propertyId: k.vi.id,
+      businessDate: addDays(D, -1),
+      figures: v1,
+    })
+    const write = (figures: unknown) =>
+      t.db
+        .update(dayCloses)
+        .set({ figures })
+        .where(eq(dayCloses.id, v1Row?.id ?? ''))
+    const off = toAmount(dec(good.rooms.roomRevenue).plus('0.01'))
+    await expect(write({ ...good, rooms: { ...good.rooms, roomRevenue: off } })).rejects.toThrow()
+    const available = good.rooms.available + 1
+    await expect(write({ ...good, rooms: { ...good.rooms, available } })).rejects.toThrow()
+    const kept = { next30: { nights: 0, available: 0, roomRevenue: '0.00' } }
+    await expect(write({ ...good, onTheBooks: { ...kept, next90: kept.next30 } })).rejects.toThrow()
+    await expect(t.db.delete(dayCloses).where(eq(dayCloses.id, v1Row?.id ?? ''))).rejects.toThrow()
+    expect(await backfillFiguresV2(t.db, k.orgId)).toEqual([{ organizationId: k.orgId, count: 1 }])
     const [old] = await t.db
       .select()
       .from(dayCloses)
@@ -311,7 +409,7 @@ describe.skipIf(!url)('analytics', { timeout: 120_000 }, () => {
     expect(after.schemaVersion).toBe(2)
     expect(after.channels.reduce((n, c) => n + c.nights, 0)).toBe(after.rooms.occupied)
     expect(after.revenueNet).toBe(fresh.revenueNet)
-    expect(await backfillFiguresV2(t.db, k.orgId)).toBe(0)
+    expect(await backfillFiguresV2(t.db, k.orgId)).toEqual([])
     await expect(
       t.db
         .update(dayCloses)
