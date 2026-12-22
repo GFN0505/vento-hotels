@@ -173,23 +173,27 @@ export const nightAuditStateSchema = z.object({
 })
 export type NightAuditState = z.infer<typeof nightAuditStateSchema>
 
-// The frozen figures of a day close (schemaVersion 1). Counts and amounts only.
-export const dayCloseFiguresSchema = z.object({
+// The frozen figures of a day close. Counts and amounts only. Version 1 until Stage 6 brick 1;
+// version 2 adds the room revenue, the channels and on the books (spec: stage-6-analytics.md,
+// "Behind the scenes"). Readers accept both; night audit writes 2 and a once script brings 1 to 2.
+const roomsV1Schema = z.object({
+  active: z.number().int(),
+  outOfOrder: z.number().int(),
+  available: z.number().int(),
+  occupied: z.number().int(),
+  guestsInHouse: z.number().int(),
+  arrivals: z.number().int(),
+  departures: z.number().int(),
+  noShows: z.number().int(),
+  cancellations: z.number().int(),
+  occupancyPercent: z.string(),
+  adr: amount,
+  revpar: amount,
+})
+
+const dayCloseV1Schema = z.object({
   schemaVersion: z.literal(1),
-  rooms: z.object({
-    active: z.number().int(),
-    outOfOrder: z.number().int(),
-    available: z.number().int(),
-    occupied: z.number().int(),
-    guestsInHouse: z.number().int(),
-    arrivals: z.number().int(),
-    departures: z.number().int(),
-    noShows: z.number().int(),
-    cancellations: z.number().int(),
-    occupancyPercent: z.string(),
-    adr: amount,
-    revpar: amount,
-  }),
+  rooms: roomsV1Schema,
   posted: z.object({ stays: z.number().int(), nights: z.number().int(), gross: amount }),
   revenue: z.array(z.object({ department: z.string(), source: z.string(), net: amount })),
   revenueNet: amount,
@@ -242,7 +246,46 @@ export const dayCloseFiguresSchema = z.object({
   ),
   balanced: z.boolean(),
 })
+
+// The day's occupied nights and room revenue by the stay's reservation source, OTAs by name; sums
+// to rooms.occupied and rooms.roomRevenue.
+export const dayCloseChannelSchema = z.object({
+  source: z.string(),
+  channelName: z.string().nullable(),
+  nights: z.number().int(),
+  roomRevenue: amount,
+})
+export type DayCloseChannel = z.infer<typeof dayCloseChannelSchema>
+
+// Confirmed and in-house room nights after the closed date, as booked at the close: kept so "same
+// time last year" can be read a year later.
+export const onTheBooksWindowSchema = z.object({
+  nights: z.number().int(),
+  available: z.number().int(),
+  roomRevenue: amount,
+})
+export const dayCloseOnTheBooksSchema = z.object({
+  next30: onTheBooksWindowSchema,
+  next90: onTheBooksWindowSchema,
+})
+export type DayCloseOnTheBooks = z.infer<typeof dayCloseOnTheBooksSchema>
+
+const dayCloseV2Schema = dayCloseV1Schema.extend({
+  schemaVersion: z.literal(2),
+  // Room-night charges by service date, net of taxes and service charge (the ADR's numerator).
+  rooms: roomsV1Schema.extend({ roomRevenue: amount }),
+  channels: z.array(dayCloseChannelSchema),
+  // Null on a close brought from version 1 (the books then can't be rebuilt).
+  onTheBooks: dayCloseOnTheBooksSchema.nullable(),
+})
+
+export const dayCloseFiguresSchema = z.discriminatedUnion('schemaVersion', [
+  dayCloseV1Schema,
+  dayCloseV2Schema,
+])
+
 export type DayCloseFigures = z.infer<typeof dayCloseFiguresSchema>
+export type DayCloseFiguresV2 = z.infer<typeof dayCloseV2Schema>
 
 export const dayCloseSchema = z.object({
   id: idSchema,

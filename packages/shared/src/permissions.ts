@@ -222,6 +222,10 @@ export const PERMISSIONS = {
   'leave.enter': { label: 'Enter leave for employees' },
   'leave.approve': { label: "Approve leave and set the company's leave entitlements" },
   'leakage.view': { label: "View owner's daily report and leakage alerts" },
+  // Stage 6 brick 1: the Analytics page (KPIs, hotels, channels, on the books) for the hotels within
+  // access. Read only; its own permission, so the revenue manager and viewer see KPIs without the
+  // exceptions or the P&L.
+  'analytics.view': { label: 'View analytics for your hotels' },
   // Stage 2 brick 9: notes on any exception (one may ask the hotel's GM), Mark reviewed, Reopen.
   'exception.review': { label: 'Add notes to exceptions and mark them reviewed' },
 } as const satisfies Record<string, PermissionDefinition>
@@ -360,6 +364,7 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
       'leave.approve',
       'leakage.view',
       'exception.review',
+      'analytics.view',
     ],
   },
 ]
@@ -558,6 +563,8 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'pos.reopen_bill': yes,
     'leakage.view': yes,
     'exception.review': yes,
+    // Stage 6 brick 1.
+    'analytics.view': yes,
     'guest_messages.setup': yes,
     'inbox.answer': yes,
     'assistant.setup': yes,
@@ -595,6 +602,8 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'room.move': yes,
     'rates.edit': yes,
     'corporate.manage': yes,
+    // Stage 6 brick 1: channel mix and pace.
+    'analytics.view': yes,
   },
   front_desk: {
     'reservation.manage': yes,
@@ -655,6 +664,8 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'payroll.pay': yes,
     'leakage.view': yes,
     'exception.review': yes,
+    // Stage 6 brick 1.
+    'analytics.view': yes,
     // Stage 5 brick 1.
     'ledger.view': yes,
     'ledger.setup': yes,
@@ -797,7 +808,8 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'leave.enter': yes,
     'leave.approve': yes,
   },
-  viewer: {},
+  // Stage 6 brick 1: the KPIs, read only.
+  viewer: { 'analytics.view': yes },
 }
 
 export function defaultRule(role: MemberRole, permission: Permission): PermissionRule {
