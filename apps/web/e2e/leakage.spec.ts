@@ -54,7 +54,9 @@ test("reads last night's report at Kora Victoria Island, with names and reasons"
   await expect(page).toHaveURL(/date=\d{4}-\d{2}-\d{2}/)
   const noClose = page.getByText(/^No day close for \d+ \w+ \d{4} at Kora Victoria Island\.$/)
   const back = page.getByRole('button', { name: /^See \d+ \w+ \d{4}$/ })
-  await expect(noClose.or(page.getByRole('button', { name: 'Next day' }))).toBeVisible()
+  // Only one of these shows: Next day sits on both pages, so it can't tell them apart.
+  const report = page.getByRole('heading', { name: /^\d+ exceptions?$/ })
+  await expect(noClose.or(report)).toBeVisible()
   if (await noClose.isVisible()) await back.click()
   else await page.getByRole('button', { name: 'Next day' }).click()
   await expect(page.getByText(/Kola Bankole · 15% off/)).toBeVisible()

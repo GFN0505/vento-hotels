@@ -1,5 +1,5 @@
-// The app shell (Shell components · Sidebar): every module in the menu by role, module pages until
-// they ship, and owners previewing the app as another role. Desktop and phone.
+// The app shell (Shell components · Sidebar): every module in the menu by role, module pages, and
+// owners previewing the app as another role. Desktop and phone.
 import { expect, type Page, test } from '@playwright/test'
 import { expectAccessible, signUpOwnerWithGroup } from './support'
 
@@ -9,7 +9,7 @@ async function openMenu(page: Page) {
   return page.getByRole('navigation', { name: 'Main' }).filter({ visible: true })
 }
 
-test('owners see every module but the staff screens, and a module page says what it will do', async ({
+test('owners see every module but the staff screens, and a module opens its own page', async ({
   page,
 }, testInfo) => {
   await signUpOwnerWithGroup(page, `shell-${testInfo.project.name}`)
@@ -26,10 +26,14 @@ test('owners see every module but the staff screens, and a module page says what
   }
   // Staff screens stay out of the owner's own menu (spec: stage-5-finance-home).
   await expect(nav.getByRole('link', { name: 'Restaurant & bar' })).toHaveCount(0)
-  // Analytics ships in Stage 6; until then its page says what it will do.
+  // Analytics was the last module page saying "Coming soon"; every module now opens its own screen.
+  // A new group's Analytics says what fills it.
   await nav.getByRole('link', { name: 'Analytics' }).click()
   await expect(page.getByRole('heading', { name: 'Analytics' })).toBeVisible()
-  await expect(page.getByText('Coming soon')).toBeVisible()
+  await expect(
+    page.getByText('No figures yet. Analytics fills in after each night audit.'),
+  ).toBeVisible()
+  await expect(page.getByText('Coming soon')).toHaveCount(0)
   await expectAccessible(page)
 })
 
