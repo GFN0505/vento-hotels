@@ -631,6 +631,13 @@
       "when": 1797725062989,
       "tag": "0089_leave",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1797966892474,
+      "tag": "0090_day_close_figures_v2",
+      "breakpoints": true
     }
   ]
 }

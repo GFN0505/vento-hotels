@@ -14,6 +14,7 @@ import {
   toAmount,
 } from '@vento/shared'
 import { and, asc, eq, gte, lte } from 'drizzle-orm'
+import { roomRevenueOf } from '../analytics/days.ts'
 import { dayCloses } from '../db/schema/night-audit.ts'
 import type { BookingHotel } from '../reservations/context.ts'
 import type { Access } from '../tenancy/access.ts'
@@ -115,6 +116,9 @@ export function sumCloses(list: readonly Close[]) {
     foreign: new Map<string, ReturnType<typeof D>>(),
   }
   for (const { figures: f } of list) {
+    // The close's own room revenue (by service date, the day ADR's numerator), so the month's ADR
+    // and RevPAR are Analytics' (stage-6-analytics.md); a version 1 close uses its revenue lines.
+    sum.roomNights = sum.roomNights.plus(roomRevenueOf(f))
     sum.available += f.rooms.available
     sum.occupied += f.rooms.occupied
     sum.guests += f.rooms.guestsInHouse
@@ -124,9 +128,6 @@ export function sumCloses(list: readonly Close[]) {
     sum.revenue = sum.revenue.plus(f.revenueNet)
     sum.corrections = sum.corrections.plus(f.corrections)
     for (const line of f.revenue) {
-      if (line.department === 'rooms' && line.source === 'room_night') {
-        sum.roomNights = sum.roomNights.plus(line.net)
-      }
       const label = departmentLabel(line.department)
       sum.departments.set(label, (sum.departments.get(label) ?? D('0')).plus(line.net))
     }

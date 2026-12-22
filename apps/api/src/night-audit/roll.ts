@@ -13,6 +13,7 @@ import { dayCloses, nightAuditRuns } from '../db/schema/night-audit.ts'
 import { stays } from '../db/schema/reservations.ts'
 import { roomOutOfOrder, rooms } from '../db/schema/rooms.ts'
 import { entities, properties } from '../db/schema/tenancy.ts'
+import { loadHotel } from '../finance/context.ts'
 import type { Tx } from '../folios/context.ts'
 import { notifyInEvent, settleAlerts } from '../notifications/notify.ts'
 import { setStatusInTx } from '../rooms/status/set-status.ts'
@@ -229,6 +230,7 @@ export async function rollInTx(
     tx,
     { organizationId: access.organizationId, propertyId: hotel.id },
     D,
+    { hotel: await loadHotel(tx, access, hotel.id), access },
   )
   if (off) throw notBalanced(`${naira(off.difference)} on ${off.label}`)
   const firstClose = hotel.liveSince === null

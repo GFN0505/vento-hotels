@@ -17,6 +17,7 @@ import {
   toAmount,
 } from '@vento/shared'
 import { and, eq, isNull } from 'drizzle-orm'
+import { dayOfClose, kpisOf, sumDays } from '../analytics/days.ts'
 import { countWaiting } from '../approvals/service.ts'
 import { myOpenShift } from '../cash/shifts/open.ts'
 import type { Database } from '../db/client.ts'
@@ -28,7 +29,7 @@ import { canRead as canReadAudit } from '../night-audit/context.ts'
 import { isStale } from '../night-audit/job.ts'
 import { currentRun, lastCloseOf } from '../night-audit/read.ts'
 import { buildOwnerReport, requireOwnerReport } from '../owner-report/read.ts'
-import { adr, type Close, closesIn, occupancy, revpar, sumCloses } from '../reports/closes.ts'
+import { type Close, closesIn } from '../reports/closes.ts'
 import { type BookingHotel, readBookingHotel } from '../reservations/context.ts'
 import { bookedFor, capacityOf, leftOn, roomsOn } from '../reservations/locks.ts'
 import { type Access, can, propertyScope } from '../tenancy/access.ts'
@@ -288,18 +289,20 @@ async function hotelForGroup(db: Db, access: Access, id: string) {
     report.state === 'closed' && report.date
       ? await closesIn(db, access.organizationId, hotel, monthStart(report.date), report.date)
       : []
-  return { report, tonight, closes }
+  return { report, tonight, closes: closes.map((c) => ({ ...c, propertyId: hotel.id })) }
 }
 
-function closedOf(list: readonly Close[]) {
-  const sum = sumCloses(list)
+// Summed and divided as Analytics does (stage-6-analytics.md), so Home and Analytics never differ.
+function closedOf(list: readonly (Close & { propertyId: string })[]) {
+  const sum = sumDays(list.map((c) => dayOfClose(c.propertyId, c.businessDate, c.figures)))
+  const k = kpisOf(sum)
   return {
     occupied: sum.occupied,
     available: sum.available,
-    occupancyPercent: occupancy(sum),
-    adr: adr(sum),
-    revpar: revpar(sum),
-    revenue: toAmount(sum.revenue),
+    occupancyPercent: k.occupancy ?? '0.0',
+    adr: k.adr ?? '0.00',
+    revpar: k.revpar ?? '0.00',
+    revenue: k.revenue,
   }
 }
 
