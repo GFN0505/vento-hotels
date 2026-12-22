@@ -12,6 +12,9 @@ describe('registration helpers', () => {
     expect(maskIdNumber('passport', 'a0123 4567')).toBe('A0•••••67')
     expect(maskIdNumber('nin', '12345678901')).toBe('••••••8901')
     expect(maskIdNumber('visa', 'V3307001')).toBe('••••••7001')
+    // Same width whatever the length.
+    expect(maskIdNumber('passport', 'A0123456789012')).toBe('A0•••••12')
+    expect(maskIdNumber('passport', 'AB12')).toBe('•••••••••')
   })
 
   it('checks ID shapes: 11 digits for a NIN, 4–20 letters, digits or hyphens otherwise', () => {

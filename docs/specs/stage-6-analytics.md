@@ -102,7 +102,7 @@ The owner runs four hotels and wants to know, without opening four reports, whet
 - **Procedures** (contract in `packages/shared/src/contracts/analytics.ts`):
   - `analytics.overview({ propertyId: id | null, period: 'this_month' | 'last_month' | 'last_30_days' | 'year_to_date', compare: 'previous_period' | 'last_year' })` → `{ period: { from, to, label, hotelsBehind[] }, comparison: { from, to } | null, kpis: { occupancy, adr, revpar, trevpar, revenue } each { value, compared | null }, trend[], departments[], channels[], hotels[] | null, notes[] }`. Amounts as strings.
   - `analytics.onTheBooks({ propertyId: id | null })` → `{ from, windows: [{ nights: 30 | 90, booked, available, occupancy, roomRevenue, adr, lastYear | null }], nightly[] }`. Live read of stays and nights.
-- **Home:** `home.group`'s month figures use the same functions, so Home and Analytics never differ.
+- **Home:** none. Home dropped its month figures (ADR, RevPAR, revenue) with the role Homes polish; money and room performance live in Analytics and Finance.
 - **Ledger, folio postings, jobs, notifications:** none.
 
 ## Demo seed

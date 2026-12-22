@@ -43,7 +43,7 @@ import { pastCheckOut } from './past-check-out.ts'
 
 type StayLine = Awaited<ReturnType<typeof loadStays>>[number]
 
-async function loadStays(
+export async function loadStays(
   db: Reader,
   scope: { organizationId: string; propertyId: string },
   businessDate: string,
@@ -139,6 +139,23 @@ export async function frontDeskCounts(db: Reader, access: Access, propertyId: st
   }
 }
 
+// Rooms out of order on the business date (active periods, rooms not archived).
+export function outOfOrderRooms(db: Reader, propertyId: string, businessDate: string) {
+  return db
+    .select({ roomId: roomOutOfOrder.roomId })
+    .from(roomOutOfOrder)
+    .innerJoin(rooms, eq(rooms.id, roomOutOfOrder.roomId))
+    .where(
+      and(
+        eq(roomOutOfOrder.propertyId, propertyId),
+        eq(roomOutOfOrder.status, 'active'),
+        lte(roomOutOfOrder.fromDate, businessDate),
+        sql`${roomOutOfOrder.backInService} > ${businessDate}`,
+        isNull(rooms.archivedAt),
+      ),
+    )
+}
+
 const READY_ORDER: Record<Readiness, number> = {
   inspected: 0,
   clean: 0,
@@ -162,19 +179,7 @@ export async function frontDeskList(
   const day = ask.day === 'tomorrow' ? addDays(bd, 1) : bd
   const [all, periods, roomCount, faults] = await Promise.all([
     loadStays(db, scope, bd),
-    db
-      .select({ roomId: roomOutOfOrder.roomId })
-      .from(roomOutOfOrder)
-      .innerJoin(rooms, eq(rooms.id, roomOutOfOrder.roomId))
-      .where(
-        and(
-          eq(roomOutOfOrder.propertyId, hotel.id),
-          eq(roomOutOfOrder.status, 'active'),
-          lte(roomOutOfOrder.fromDate, bd),
-          sql`${roomOutOfOrder.backInService} > ${bd}`,
-          isNull(rooms.archivedAt),
-        ),
-      ),
+    outOfOrderRooms(db, hotel.id, bd),
     db
       .select({ n: sql<number>`count(*)::int` })
       .from(rooms)
@@ -429,7 +434,7 @@ export async function frontDeskList(
 // and the room nights routed to it; `balance` is then the guest's part only.
 type Money = { balance: string; paid: boolean; company: { amount: string; name: string } | null }
 
-async function moneyOf(
+export async function moneyOf(
   db: Pick<Database, 'select'>,
   access: Access,
   hotel: Parameters<typeof rulesByNight>[2],
@@ -615,7 +620,7 @@ export function tonightOf(
 }
 
 // Per checked-in stay: whether its lead guest's registration still needs the ID photo.
-async function registrationFlags(db: Reader, access: Access, stayIds: readonly string[]) {
+export async function registrationFlags(db: Reader, access: Access, stayIds: readonly string[]) {
   const map = new Map<string, { photoMissing: boolean }>()
   if (stayIds.length === 0) return map
   const rows = await db

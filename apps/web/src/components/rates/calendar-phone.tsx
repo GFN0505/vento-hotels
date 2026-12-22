@@ -83,6 +83,7 @@ export function CalendarPhone({ calendar, plans, canEdit, selected, editing, onS
                       row={row}
                       cell={cell}
                       past={d.past}
+                      today={d.date === calendar.businessDate}
                       season={season}
                       canEdit={canEdit}
                       tabStop

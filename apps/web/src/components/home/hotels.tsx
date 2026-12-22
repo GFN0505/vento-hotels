@@ -1,7 +1,7 @@
 // The hotels on Home. With the whole group in view (design: ExecHome "Properties"), every hotel is
 // a row that opens that hotel's Home in one click. With one hotel chosen, a card on that hotel.
-// Stage 0 knows each hotel's business date, times, people and devices; occupancy, ADR and revenue
-// join the rows as front office ships.
+// Each shows the hotel's business date, times, people and devices; room performance lives in
+// Analytics, not on Home (spec: stage-5-role-homes-polish.md).
 
 import { Link } from '@tanstack/react-router'
 import { calendarDateIn, type HomeSummary, type Property } from '@vento/shared'
@@ -34,22 +34,6 @@ function DateBadge({ hotel }: { hotel: Property }) {
       {behind ? `Behind · ${shortDate(hotel.businessDate)}` : shortDate(hotel.businessDate)}
       {behind ? null : <span className="sr-only">, on time</span>}
     </StatusBadge>
-  )
-}
-
-const FUTURE_NOTE = 'Occupancy, ADR and revenue join here once front office is running.'
-
-function FutureNote() {
-  return (
-    <div className="m-4 flex items-center gap-3 rounded-md border border-dashed border-border-strong px-4 py-3.5 text-sm text-text-2">
-      <span
-        className="grid size-8 flex-none place-items-center rounded-lg bg-surface-2"
-        aria-hidden="true"
-      >
-        <BedDouble className="size-4" strokeWidth={1.8} />
-      </span>
-      <span>{FUTURE_NOTE}</span>
-    </div>
   )
 }
 
@@ -172,7 +156,6 @@ export function HotelsBoard({
           )
         })}
       </ul>
-      <FutureNote />
     </section>
   )
 }
@@ -213,7 +196,11 @@ function Count({
       to={to.path}
       search={{ hotel: to.hotel.id }}
       state={viaState('/')}
-      className={cn(className, 'rounded-sm underline-offset-4 hover:text-pri-ink hover:underline')}
+      // A 44px tap target on phones; the line keeps its look.
+      className={cn(
+        className,
+        'min-h-11 rounded-sm underline-offset-4 hover:text-pri-ink hover:underline lg:min-h-0',
+      )}
     >
       <Icon className="size-3.5 text-text-3" aria-hidden="true" />
       {content}
@@ -289,7 +276,6 @@ export function HotelCard({
           {counts?.devices}
         </Fact>
       </dl>
-      <FutureNote />
     </section>
   )
 }

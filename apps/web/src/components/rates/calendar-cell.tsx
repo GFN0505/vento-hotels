@@ -15,6 +15,8 @@ type Props = {
   row: CalendarRow
   cell: Cell
   past: boolean
+  // The night is the business date ("Tonight" in the header).
+  today?: boolean
   canEdit: boolean
   // Roving focus: only one cell in the grid is a tab stop.
   tabStop: boolean
@@ -57,7 +59,10 @@ export function CalendarCellView(props: Props) {
       tabIndex={props.tabStop ? 0 : -1}
       data-row={coords?.row}
       data-col={coords?.col}
-      aria-label={cellLabel(props.typeName, row, cell, past)}
+      aria-label={cellLabel(props.typeName, row, cell, past, {
+        today: props.today,
+        dateSet: marks.dot,
+      })}
       aria-pressed={selected}
       aria-busy={pending || undefined}
       onClick={() =>

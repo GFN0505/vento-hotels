@@ -1,5 +1,5 @@
 // Requisitions and transfers (spec: docs/specs/stage-5-requisitions.md, "Tests"), on the demo group,
-// on a phone. Tunde asks the Kitchen store for 2 kg of tilapia for the Kitchen; Femi approves it
+// on a phone (the demo already has RQ-VI-0001 to 0003). Tunde asks the Kitchen store for 2 kg of tilapia for the Kitchen; Femi approves it
 // with his PIN; Musa issues it on the phone with his. Then Musa sends a bag of rice to Kora Ikeja
 // GRA's Main store and Adaeze receives it there with hers. Each screen is checked for
 // accessibility problems on the way.
@@ -38,7 +38,7 @@ test.describe('phone', () => {
     await tunde.getByLabel('Item').selectOption({ label: 'Tilapia (whole)' })
     await tunde.getByLabel('Quantity').fill('2')
     await tunde.getByRole('button', { name: 'Submit' }).click()
-    await expect(tunde.getByText('RQ-VI-0002 sent for approval')).toBeVisible()
+    await expect(tunde.getByText('RQ-VI-0004 sent for approval')).toBeVisible()
     const url = tunde.url()
     // Tunde raised it: he can't approve it.
     await expect(tunde.getByRole('button', { name: 'Approve' })).toHaveCount(0)
@@ -48,19 +48,19 @@ test.describe('phone', () => {
     await femi.goto(url)
     await expect(femi.getByText('To approve').first()).toBeVisible()
     await femi.getByRole('button', { name: 'Approve' }).click()
-    const approve = femi.getByRole('dialog', { name: 'Approve RQ-VI-0002' })
+    const approve = femi.getByRole('dialog', { name: 'Approve RQ-VI-0004' })
     await digits(approve, '7430')
     await approve.getByRole('button', { name: 'Approve' }).click()
-    await expect(femi.getByText('RQ-VI-0002 approved: the storekeeper can issue it')).toBeVisible()
+    await expect(femi.getByText('RQ-VI-0004 approved: the storekeeper can issue it')).toBeVisible()
 
     const musa = page
     await signedIn(musa, 'musa', domain)
     await musa.goto('/stores')
     await musa.getByRole('button', { name: 'Requisitions' }).click()
     await musa.getByLabel('Status').selectOption({ label: 'To issue' })
-    await musa.getByRole('link', { name: /RQ-VI-0002 · Kitchen/ }).click()
+    await musa.getByRole('link', { name: /RQ-VI-0004 · Kitchen/ }).click()
     await musa.getByRole('button', { name: 'Issue' }).click()
-    await expect(musa.getByRole('heading', { name: 'Issue RQ-VI-0002', level: 1 })).toBeVisible()
+    await expect(musa.getByRole('heading', { name: 'Issue RQ-VI-0004', level: 1 })).toBeVisible()
     await expectAccessible(musa)
     await musa.getByRole('button', { name: 'Issue', exact: true }).click()
     await expect(musa.getByText("Enter what you're issuing on at least one line.")).toBeVisible()
@@ -72,7 +72,7 @@ test.describe('phone', () => {
     const pin = musa.getByRole('dialog', { name: 'Issue' })
     await digits(pin, '3164')
     await pin.getByRole('button', { name: 'Issue' }).click()
-    await expect(musa.getByText('RQ-VI-0002 issued')).toBeVisible()
+    await expect(musa.getByText('RQ-VI-0004 issued')).toBeVisible()
     await expect(musa.getByText('Issued', { exact: true }).first()).toBeVisible()
     expect(
       await musa.evaluate(() =>

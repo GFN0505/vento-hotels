@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { formatFxRate, fxCheckMessage, fxEquivalent, fxRateJump, fxRateValueSchema } from './fx.ts'
+import {
+  formatFxRate,
+  fxCheckMessage,
+  fxEquivalent,
+  fxRateJump,
+  fxRateValueSchema,
+  nairaRate,
+} from './fx.ts'
 
 describe('fxEquivalent', () => {
   // Moved from the rates helper it replaces (foreignEquivalent, removed in brick 4).
@@ -79,6 +86,14 @@ describe('FX rate values and the typo guard', () => {
     expect(fxRateJump('1620', '1782.01').needsCheck).toBe(true)
     expect(fxRateJump('1620', '1457.99').needsCheck).toBe(true)
     expect(fxRateJump('1620', '1625').needsCheck).toBe(false)
+  })
+
+  it('shows a rate with every decimal it was typed with', () => {
+    expect(nairaRate('1620')).toBe('₦1,620.00')
+    expect(nairaRate('1620.4525')).toBe('₦1,620.4525')
+    expect(fxCheckMessage('USD', '1458.125', { rate: '1620', date: '2026-11-24' })).toContain(
+      '₦1,458.125 is',
+    )
   })
 
   it('words the check as the spec does', () => {

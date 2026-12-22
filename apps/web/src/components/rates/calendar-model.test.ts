@@ -47,6 +47,14 @@ describe('rate calendar', () => {
     expect(
       cellLabel('Deluxe King', derived, { ...cell, closedToArrival: false, minStay: 1 }, true),
     ).toBe('Deluxe King, Bed & breakfast, Fri 27 Nov, ₦150,000, follows Best available, past date')
+    expect(
+      cellLabel('Deluxe King', row(), { ...cell, closedToArrival: false, minStay: 1 }, false, {
+        today: true,
+        dateSet: true,
+      }),
+    ).toBe(
+      'Deluxe King, Best available, Fri 27 Nov, business date, ₦150,000, price set for this date',
+    )
   })
 
   it('lets only own prices from the business date on be typed into', () => {

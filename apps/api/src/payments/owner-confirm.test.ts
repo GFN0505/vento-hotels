@@ -84,13 +84,59 @@ describe.skipIf(!url)('the owner skips approval: transfers', { timeout: 180_000 
     expect(before.find((g) => g.type === 'owner_self_approved')).toBeUndefined()
   })
 
-  it("still refuses the GM's own transfer", async () => {
+  it("still refuses the GM's own transfer, before and after someone else confirms it", async () => {
     const { paymentId } = await transferTo(k.gm, 1)
-    const own = await rpc(t, k.gm.cookie, 'payments/confirmTransfer', {
+    const own = await rpc<{ data?: { code?: string } }>(
+      t,
+      k.gm.cookie,
+      'payments/confirmTransfer',
+      { idempotencyKey: newId(), paymentId },
+    )
+    expect(own.status).toBe(403)
+    expect(own.data.data?.code).toBe('SELF_CONFIRM')
+    expect(await auditFor(t, k.orgId, 'approval.self_approved', paymentId)).toHaveLength(0)
+    // Nor can the taker be named the approver of someone's request for it.
+    const asked = await rpc<{ data?: { code?: string } }>(
+      t,
+      k.frontDesk.cookie,
+      'approvals/request',
+      {
+        kind: 'transfer_confirmation',
+        transfer: { paymentId },
+        idempotencyKey: newId(),
+        approverMemberId: k.gm.memberId,
+      },
+    )
+    expect(asked.status).toBe(403)
+    expect(asked.data.data?.code).toBe('SELF_CONFIRM')
+    // Once the owner (not the taker) confirms it, a request says who did, and the GM's own try
+    // answers with her confirmation rather than writing one of his.
+    const byOwner = await rpc(t, k.owner.cookie, 'payments/confirmTransfer', {
       idempotencyKey: newId(),
       paymentId,
     })
-    expect(own.status).toBe(403)
-    expect(await auditFor(t, k.orgId, 'approval.self_approved', paymentId)).toHaveLength(0)
+    expect(byOwner.status).toBe(200)
+    const late = await rpc<{ data?: { code?: string } }>(
+      t,
+      k.frontDesk.cookie,
+      'approvals/request',
+      {
+        kind: 'transfer_confirmation',
+        transfer: { paymentId },
+        idempotencyKey: newId(),
+        approverMemberId: k.gm.memberId,
+      },
+    )
+    expect(late.status).toBe(409)
+    expect(late.data.data?.code).toBe('ALREADY_CONFIRMED')
+    await rpc(t, k.gm.cookie, 'payments/confirmTransfer', { idempotencyKey: newId(), paymentId })
+    const confirmed = (await auditFor(t, k.orgId, 'payment.transfer_confirmed')).filter(
+      (e) => (e.after as { paymentId: string }).paymentId === paymentId,
+    )
+    expect(confirmed).toHaveLength(1)
+    expect(confirmed[0]?.after).toMatchObject({
+      confirmedBy: 'Adaeze Okafor',
+      takenBy: 'Tunde Bello',
+    })
   })
 })

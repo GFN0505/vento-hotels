@@ -197,6 +197,8 @@ const PEOPLE: {
   { name: 'Ifeoma Nnadi', email: 'ifeoma', role: 'front_desk', hotels: ['ikeja'], pin: '4826' },
   // The group's HR member (Stage 5 brick 12): keeps the employee records for every hotel.
   { name: 'Yetunde Ogunleye', email: 'yetunde', role: 'hr', hotels: 'all', pin: '5814' },
+  // The group admin (Stage 5 role homes): runs the setup for every hotel; Home shows Setup health.
+  { name: 'Tolani Bankole', email: 'tolani', role: 'group_admin', hotels: 'all', pin: '7152' },
 ]
 
 const DEVICES: { name: string; kind: DeviceKind; hotel: HotelKey }[] = [

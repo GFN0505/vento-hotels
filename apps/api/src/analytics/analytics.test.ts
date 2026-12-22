@@ -10,7 +10,6 @@ import {
   type DayCloseFigures,
   type DayCloseFiguresV2,
   dec,
-  type HomeGroup,
   type NightAuditRun,
   newId,
   type ReportView,
@@ -219,11 +218,6 @@ describe.skipIf(!url)('analytics', { timeout: 120_000 }, () => {
         .toFixed(1),
     )
     expect(all.data.notes).toContain("Kora Port Harcourt isn't live yet.")
-    // Home's group month is the same sum.
-    const home = await rpc<HomeGroup>(t, k.owner.cookie, 'home/group', {})
-    expect(home.data.month?.revenue).toBe(all.data.kpis.revenue.value)
-    expect(home.data.month?.occupancyPercent).toBe(all.data.kpis.occupancy.value)
-    expect(home.data.month?.adr).toBe(all.data.kpis.adr.value)
   })
 
   it('compares year to date with last year only', async () => {

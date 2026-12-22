@@ -6,7 +6,7 @@
 // (and marks the hotel live on its first audit), and completes the run.
 import { addDays, dec, toAmount } from '@vento/shared'
 import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, or } from 'drizzle-orm'
-import { recordAudit } from '../audit/record.ts'
+import { recordAudit, recordAuditMany } from '../audit/record.ts'
 import { approvals } from '../db/schema/approvals.ts'
 import { folios } from '../db/schema/folios.ts'
 import { dayCloses, nightAuditRuns } from '../db/schema/night-audit.ts'
@@ -81,7 +81,21 @@ async function closeFolios(tx: Tx, access: Access, propertyId: string, D: string
         lte(folios.settledBusinessDate, D),
       ),
     )
-    .returning({ id: folios.id })
+    .returning({ id: folios.id, letter: folios.letter, stayId: folios.stayId })
+  // One event per folio, so each folio's own history shows when night audit closed it.
+  await recordAuditMany(
+    tx,
+    access,
+    closed.map((f) => ({
+      action: 'folio.closed',
+      entityType: 'folio',
+      entityId: f.id,
+      propertyId,
+      businessDate: D,
+      before: { status: 'settled' },
+      after: { status: 'closed', folio: f.letter, stayId: f.stayId, by: 'night_audit' },
+    })),
+  )
   return closed.map((f) => f.id)
 }
 

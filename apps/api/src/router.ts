@@ -74,6 +74,7 @@ import { uploadIdDocument, viewIdDocument } from './guests/registration/document
 import { ruleSetFor } from './guests/registration/rules.ts'
 import * as registrations from './guests/registration/service.ts'
 import { homeDesk, homeGroup, homeHotel } from './home/summary.ts'
+import { homeWork } from './home/work/read.ts'
 import { assignRooms } from './housekeeping/assign.ts'
 import { getBoard } from './housekeeping/board.ts'
 import { setChecklist } from './housekeeping/checklists.ts'
@@ -1565,6 +1566,9 @@ export const router = base.router({
     ),
     group: inOrganization.home.group.handler(({ context }) =>
       homeGroup(context.db, context.access),
+    ),
+    work: inOrganization.home.work.handler(({ context, input }) =>
+      homeWork(context.db, context.access, input),
     ),
   },
   nightAudit: {

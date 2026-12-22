@@ -73,8 +73,12 @@ test.describe('desktop', () => {
     await expect(detail).toBeVisible()
     await page.getByRole('button', { name: 'Submit for approval' }).click()
     const ask = page.getByRole('dialog', { name: 'Submit for approval' })
-    await ask.getByLabel('Approver').selectOption({ index: 1 })
-    await expect(ask.getByLabel('Approver')).toContainText('Adaeze Okafor')
+    // By name: Tolani, the demo group admin, can approve journals too.
+    const approver = ask.getByLabel('Approver')
+    const adaeze = await approver
+      .locator('option', { hasText: 'Adaeze Okafor' })
+      .getAttribute('value')
+    await approver.selectOption(adaeze ?? '')
     await ask.getByRole('button', { name: 'Submit for approval' }).click()
     await expect(page.getByText('Sent to Adaeze Okafor')).toBeVisible()
 

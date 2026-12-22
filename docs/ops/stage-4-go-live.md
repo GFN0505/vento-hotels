@@ -33,7 +33,7 @@ Stage 4 lets a hotel sell beyond its front desk: on its own booking site, on OTA
 - **GM, once:** **Rates & channels › Channels**: connect Channex (property id and API key), then map each room type and rate plan to each OTA (Booking.com, Expedia, Airbnb…).
 - **Out:** every change to availability, prices, Closed, Closed to arrival or Minimum stay goes to the OTAs within seconds. The Rate calendar shows "Channels up to date" or the failure, with a sync log and **Full resync**.
 - **In:** OTA bookings, changes and cancellations arrive as ordinary reservations (source OTA, the channel and its reference, "Paid by OTA" or "Pay at hotel"). A replayed booking never creates a duplicate.
-- **Overbooking:** if an OTA sells a room the hotel no longer has, the booking is still recorded as **overbooked** and shown under **Needs attention** with who to call, and the OTAs get 0 for those nights. The GM relocates the guest or walks them.
+- **Overbooking:** if an OTA sells a room the hotel no longer has, the booking is still recorded as **overbooked** and shown under **Needs you now** with who to call, and the OTAs get 0 for those nights. The GM relocates the guest or walks them.
 - Not included: OTA virtual cards, commission tracking, the parity view.
 
 ### 4. Guest inbox: WhatsApp and Instagram (bricks 6–7)
@@ -63,7 +63,7 @@ Stage 4 lets a hotel sell beyond its front desk: on its own booking site, on OTA
 - **Possible duplicates:** compare two profiles and **Merge**; everything moves to the kept profile and the other is archived.
 - **Blacklist:** set and lifted with a reason. A red banner shows at booking, check-in, walk-in, on the reservation and on the tape chart.
   - **Block blacklisted guests** per hotel stops the desk from booking or checking them in.
-  - Site, OTA and chat bookings are never refused; they go under Needs attention.
+  - Site, OTA and chat bookings are never refused; they go under Needs you now.
 - **Matching:** site, OTA and chat bookings join an existing profile when the phone or email points to exactly one profile and the first and last names both match.
 
 ### 7. Travel agents (brick 10)
@@ -116,4 +116,4 @@ Stage 4 lets a hotel sell beyond its front desk: on its own booking site, on OTA
 7. **Assistant (optional):** read the sample chats, write "What guests should know", set the daily limit, turn it on. Tell staff that handed-over chats arrive unread.
 8. **Travel agents (optional):** add the agencies that book for their clients and link their net rate plans.
 9. **People and rules:** decide who answers chats (`inbox.answer`) and who may blacklist and merge, and whether to **Block blacklisted guests**. Merge the duplicates left from the import.
-10. **Train the desk:** the inbox, Take over, and New reservation from a chat; overbooked alerts under Needs attention; the blacklist banner.
+10. **Train the desk:** the inbox, Take over, and New reservation from a chat; overbooked alerts under Needs you now; the blacklist banner.

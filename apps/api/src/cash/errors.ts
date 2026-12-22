@@ -77,6 +77,14 @@ export const closeOtherReasonRequired = (name: string) =>
 export const shiftNotOpen = () =>
   make('CONFLICT', 'SHIFT_NOT_OPEN', "This shift isn't open, so there's nothing to count.")
 
+// The version the screen was showing is behind the shift (counted or closed on another device).
+export const shiftChanged = () =>
+  make(
+    'CONFLICT',
+    'SHIFT_CHANGED',
+    'This shift changed on another screen. Reload it and check the figures again.',
+  )
+
 export const shiftNotCounted = () =>
   make('CONFLICT', 'SHIFT_NOT_OPEN', 'Submit your count before closing the shift.')
 

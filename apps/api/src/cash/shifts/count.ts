@@ -30,6 +30,7 @@ import {
   countTooLarge,
   fxRateMissing,
   idempotencyConflict,
+  shiftChanged,
   shiftClosed,
   shiftNotOpen,
 } from '../errors.ts'
@@ -151,6 +152,8 @@ async function submitInTx(tx: Tx, access: Access, input: Input, now: Date): Prom
     throw countAlreadySubmitted(row.countedAt, hotel.timeZone)
   }
   if (row.status !== 'open') throw shiftNotOpen()
+  // Checked under the lock, after the clearer closed/counted answers above.
+  if (row.version !== input.version) throw shiftChanged()
   const lines = await linesFor(tx, row)
   const counted = countedByLine(lines, input)
   const expected = await expectedFor(tx, row, lines)

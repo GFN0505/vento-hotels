@@ -1,7 +1,7 @@
 // Channel manager: OTA reservations come in (spec: docs/specs/stage-4-ota-bookings.md), on the demo
 // group with Demo channels. Desktop: Tunde (GM) sends a demo booking from Channels, sees it Taken on
 // Incoming and on the tape chart with its channel and reference. Phone: the seeded overbooked
-// arrival under Needs attention opens the reservation with its alert and how it is paid, with no
+// arrival under Needs you now opens the reservation with its alert and how it is paid, with no
 // sideways scroll.
 import { expect, type Page, test } from '@playwright/test'
 import { seedDemoGroup, signIn } from './support'
@@ -67,18 +67,14 @@ test.describe('desktop', () => {
 test.describe('phone', () => {
   test.skip(({ isMobile }) => !isMobile, 'Desktops have their own test above.')
 
-  test('the overbooked arrival under Needs attention opens with its alert', async ({
+  test('the overbooked arrival under Needs you now opens with its alert', async ({
     page,
   }, testInfo) => {
     test.setTimeout(120_000)
     const domain = seedDemoGroup(`ota-${testInfo.project.name}`, PASSWORD)
     await signedIn(page, 'tunde', domain)
-    await page
-      .getByRole('link', { name: /^Discrepancies open/ })
-      .first()
-      .waitFor()
-    await expect(page.getByText('A channel sold a room you no longer have')).toBeVisible()
-    await page.getByRole('link', { name: 'Open reservation' }).click()
+    await page.getByRole('heading', { name: 'Needs you now' }).waitFor()
+    await page.getByRole('link', { name: /^A channel sold a room you no longer have/ }).click()
     await page.getByRole('heading', { name: 'Reservations', level: 1 }).waitFor()
     await page
       .getByRole('link', {

@@ -97,6 +97,7 @@ export type PlanRoomTypes = Map<string, Map<string, StandardPrice | null>>
 
 export async function loadPlanRoomTypes(
   db: Reader,
+  organizationId: string,
   planIds: readonly string[],
 ): Promise<PlanRoomTypes> {
   const result: PlanRoomTypes = new Map(planIds.map((id) => [id, new Map()]))
@@ -109,7 +110,12 @@ export async function loadPlanRoomTypes(
       weekend: ratePlanRoomTypes.weekendPrice,
     })
     .from(ratePlanRoomTypes)
-    .where(inArray(ratePlanRoomTypes.ratePlanId, [...planIds]))
+    .where(
+      and(
+        eq(ratePlanRoomTypes.organizationId, organizationId),
+        inArray(ratePlanRoomTypes.ratePlanId, [...planIds]),
+      ),
+    )
   for (const row of rows) {
     result
       .get(row.ratePlanId)
@@ -128,6 +134,7 @@ export type Cells = Map<string, Map<string, Map<CalendarDate, StoredCell>>>
 
 export async function loadCells(
   db: Reader,
+  organizationId: string,
   planIds: readonly string[],
   from: CalendarDate,
   to: CalendarDate,
@@ -149,6 +156,7 @@ export async function loadCells(
     .from(rateDates)
     .where(
       and(
+        eq(rateDates.organizationId, organizationId),
         inArray(rateDates.ratePlanId, [...planIds]),
         gte(rateDates.date, from),
         lte(rateDates.date, to),
@@ -222,8 +230,8 @@ export async function loadPricing(
   const ids = [...byId.keys()]
   const ownIds = [...byId.values()].filter((p) => p.pricing === 'own').map((p) => p.id)
   const [roomTypes, cells] = await Promise.all([
-    loadPlanRoomTypes(db, ids),
-    loadCells(db, ownIds, range.from, range.to, options),
+    loadPlanRoomTypes(db, scope.organizationId, ids),
+    loadCells(db, scope.organizationId, ownIds, range.from, range.to, options),
   ])
   return { plans, byId, roomTypes, cells }
 }

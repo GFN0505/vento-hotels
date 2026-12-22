@@ -38,7 +38,11 @@ export function RunProgress({ run, canRun, online, resuming, onResume }: Props) 
             />
           )}
         </span>
-        <div className="flex min-w-0 grow flex-col gap-0.5" role="status" aria-live="polite">
+        <div className="flex min-w-0 grow flex-col gap-0.5">
+          {/* Only the title is announced (a new stage, done, or stopped), not each count. */}
+          <span className="sr-only" role="status">
+            {p.title}
+          </span>
           <h2 className="text-md font-semibold">{p.title}</h2>
           <p className="num text-text-2">{p.line}</p>
         </div>

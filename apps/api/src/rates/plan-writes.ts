@@ -1,6 +1,7 @@
 // Creating and changing rate plans (spec: docs/specs/stage-1-rate-plans.md). Every write runs in
-// one transaction with its audit events, after the hotel is held FOR SHARE. Lock order: the plan
-// FOR UPDATE, then its parent FOR SHARE, then room types FOR SHARE, so writers can't deadlock.
+// one transaction with its audit events. Lock order (as context.ts): the hotel's rates lock (taken
+// once the hotel is known to be in the member's scope), then the hotel FOR SHARE, then the plan FOR
+// UPDATE, then its parent FOR SHARE, then room types FOR SHARE, so writers can't deadlock.
 // Derived prices are never stored; each save re-checks that no derived plan drops to ₦0 or less.
 import {
   type CreateRatePlanInput,
@@ -26,7 +27,7 @@ import {
   auditAt,
   holdRatesProperty,
   isLive,
-  lockHotelRates,
+  lockHotelRatesInScope,
   lockRatesOfPlan,
   type RatesProperty,
   type Reader,
@@ -308,7 +309,7 @@ export async function createRatePlan(
   const terms = termsFromInput(input)
   try {
     return await db.transaction(async (tx) => {
-      await lockHotelRates(tx, input.propertyId)
+      await lockHotelRatesInScope(tx, access, input.propertyId)
       const property = await holdRatesProperty(tx, access, input.propertyId)
       const tonight = await tonightBefore(tx, access, property)
       const { id, event } = await insertPlan(tx, access, property, terms, input.roomTypes)
@@ -906,7 +907,7 @@ export async function reorderRatePlans(
 ): Promise<{ ok: true }> {
   requireRatesEdit(access)
   return db.transaction(async (tx) => {
-    await lockHotelRates(tx, input.propertyId)
+    await lockHotelRatesInScope(tx, access, input.propertyId)
     const property = await holdRatesProperty(tx, access, input.propertyId)
     const current = await tx
       .select({ id: ratePlans.id })

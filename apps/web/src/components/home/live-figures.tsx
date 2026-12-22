@@ -1,6 +1,7 @@
 // Home's real figures (spec: docs/specs/stage-1-home-figures.md; designs: GMHome's and ExecHome's
-// tiles): front desk's day from `home.desk`, everyone who runs the hotel from `home.hotel`, the
-// owner's group from `home.group` (shared with the exceptions strip). Each
+// tiles): the owner's group from `home.group` (shared with the exceptions strip); front desk's and
+// the GM's figures are their role Homes now (components/role-home). Floor Homes reuse LiveFigures.
+// Each
 // tile opens the screen its figure comes from, and the heading says the basis (business date, as
 // of when). The last copy is kept on the device (offline/saved-data.ts), so a power cut shows it
 // with its time rather than nothing.
@@ -8,22 +9,18 @@ import { useQuery } from '@tanstack/react-query'
 import {
   Ban,
   BedDouble,
-  ChartLine,
   CircleCheck,
   ClipboardCheck,
-  Coins,
   DoorOpen,
   Fuel,
   LogIn,
   LogOut,
   type LucideIcon,
   MoonStar,
-  Percent,
   RotateCw,
   ScanEye,
   ShieldCheck,
   SprayCan,
-  TrendingUp,
   TriangleAlert,
   Wallet,
   Wrench,
@@ -32,29 +29,17 @@ import { Button } from '@/components/ui/button'
 import { StatTile } from '@/components/ui/stat-tile'
 import { orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
-import {
-  basisOf,
-  deskTiles,
-  groupBasisOf,
-  groupTiles,
-  hotelTiles,
-  type Tile,
-  type TileIcon,
-} from './figures-model'
+import { groupBasisOf, groupTiles, type Tile, type TileIcon } from './figures-model'
 
 const ICONS: Record<TileIcon, LucideIcon> = {
   arrivals: LogIn,
   departures: LogOut,
   inHouse: BedDouble,
   roomsLeft: DoorOpen,
-  occupancy: Percent,
   shift: Wallet,
   audit: MoonStar,
   approvals: ShieldCheck,
   exceptions: Ban,
-  adr: Coins,
-  revpar: ChartLine,
-  revenue: TrendingUp,
   arrivalRooms: LogIn,
   dirty: SprayCan,
   inspections: ClipboardCheck,
@@ -64,36 +49,6 @@ const ICONS: Record<TileIcon, LucideIcon> = {
   workOrders: Wrench,
   done: CircleCheck,
   diesel: Fuel,
-}
-
-type Props = { heading: string; propertyId: string }
-
-export function DeskFigures({ heading, propertyId }: Props) {
-  const query = useQuery(orpc.home.desk.queryOptions({ input: { propertyId } }))
-  return (
-    <LiveFigures
-      heading={heading}
-      basis={query.data ? basisOf(query.data) : null}
-      tiles={query.data ? deskTiles(query.data) : null}
-      placeholders={5}
-      failed={query.isError && !query.data}
-      onRetry={() => void query.refetch()}
-    />
-  )
-}
-
-export function HotelFigures({ heading, propertyId }: Props) {
-  const query = useQuery(orpc.home.hotel.queryOptions({ input: { propertyId } }))
-  return (
-    <LiveFigures
-      heading={heading}
-      basis={query.data ? basisOf(query.data) : null}
-      tiles={query.data ? hotelTiles(query.data) : null}
-      placeholders={6}
-      failed={query.isError && !query.data}
-      onRetry={() => void query.refetch()}
-    />
-  )
 }
 
 export function GroupFigures({ heading }: { heading: string }) {

@@ -11,11 +11,11 @@ import {
   type FxSummary,
   fxCheckMessage,
   fxRateJump,
+  nairaRate,
   newId,
   nightsBetween,
   type PageQuery,
   pageOffset,
-  toAmount,
   toPage,
 } from '@vento/shared'
 import { and, asc, count, desc, eq, gte, isNull, lt, lte, sql } from 'drizzle-orm'
@@ -35,10 +35,8 @@ import {
 } from './context.ts'
 import { noPermission } from './errors.ts'
 
-const naira = (rate: string) => {
-  const [whole = '0', fraction = '00'] = toAmount(rate).split('.')
-  return `₦${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${fraction}`
-}
+// Rates keep up to 4 decimals, so they're never shown through the 2-decimal money formatter.
+const naira = nairaRate
 
 const live = (organizationId: string, currency: FxCurrency) =>
   and(

@@ -27,6 +27,12 @@ apps/
       home/summary.ts        Home's figures, one read-only summary per role: home.desk, home.hotel,
                              home.group; reuses the front desk lists, the inventory readers, night
                              audit, approvals, the cashier's shift and the owner's report (Stage 1)
+      home/work/             every role's own work on Home, home.work: one read with parts per role
+                             (desk, hotel, pos, myTables, cashier, stores, finance, people, bookings,
+                             setup), a part dropped when switched off or unreadable; All hotels merges
+                             per hotel (people counted once across hotels), one concurrency cap for all;
+                             desk counts come from front-desk/home-counts.ts, not the paged lists
+                             (Stage 5 role homes)
       tenancy/properties.ts  hotels: list, read, add, edit, scheduled company change (Stage 1); property-views.ts
                              reads a hotel with its company, logo link and room count in one query
       tenancy/property-archive.ts  archive (revokes devices, cancels invites for it alone) and restore;
@@ -133,7 +139,7 @@ apps/
                              shifts, deposits held and city ledger ageing (money.ts), reports.get (service.ts)
       analytics/             Analytics (Stage 6 brick 1, `analytics` switch): who reads which hotels (view.ts),
                              one hotel-day's figures from any source and the sums-then-divide-once KPI maths
-                             (days.ts, shared with home.group and the Manager's flash), analytics.overview
+                             (days.ts; the Manager's flash takes room revenue from it), analytics.overview
                              (overview.ts), what a close keeps (channels, the books) and the live books read
                              (books.ts), analytics.onTheBooks (on-the-books.ts), and the version 1 → 2 figures
                              backfill (backfill.ts) with its once script, run by hand after the deploy:
@@ -354,8 +360,11 @@ apps/
       routes/                sign-in, get-started, setup, forgot/reset password, join, lock, _app (shell): Home, module pages, settings (bricks 7–12)
       components/ui/         Button, Field, Card, Dialog, PageHeader, StatTile, EmptyState…: design tokens only (bricks 7–13)
       components/shell/      sidebar, top bar, hotel switch, account menu, preview and offline banners (bricks 7–16)
-      components/home/       Home by role and hotel: banner, figures, hotels, attention, workspace (bricks 13, 15);
+      components/home/       Home by role and hotel: banner, figures, hotels, attention (floor Homes) (bricks 13, 15);
                              live-figures.tsx and exceptions-strip.tsx with figures-model.ts (Stage 1)
+      components/role-home/  every role's Home from home.work, lazy with its own role-home.css (kept
+                             out of Tailwind's scan for the first-page CSS budget); role-model.ts and
+                             its *-views.ts are pure and unit-tested; group-days.tsx (Stage 5)
       components/team/, two-step/  invite and member dialogs, two-step set-up          (bricks 8, 12)
       components/logo.tsx    the Vento mark from the designs                          (brick 7)
       styles.css             tokens ported from design/export/vento.css, light + dark (brick 7)

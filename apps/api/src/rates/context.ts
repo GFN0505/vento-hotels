@@ -106,6 +106,17 @@ export async function lockHotelRates(tx: Tx, propertyId: string): Promise<void> 
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`rates:${propertyId}`}, 0))`)
 }
 
+// The hotel rates lock for a hotel named in the input: a hotel outside the member's scope is not
+// found before any lock is taken, so nobody can hold up another group's rates writers.
+export async function lockHotelRatesInScope(tx: Tx, access: Access, propertyId: string) {
+  const [row] = await tx
+    .select({ id: properties.id })
+    .from(properties)
+    .where(and(eq(properties.id, propertyId), propertyScope(access), isNull(properties.archivedAt)))
+  if (!row) throw hotelNotFound()
+  await lockHotelRates(tx, propertyId)
+}
+
 // The same lock in shared mode, for bookings: many quotes and bookings at once, but no rates write
 // until they commit, so the prices a booking stores are the prices in force. Taken first, before
 // any row lock (lock order in reservations/locks.ts).

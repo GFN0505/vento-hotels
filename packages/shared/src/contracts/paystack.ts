@@ -85,6 +85,8 @@ export const paystackConnectionSchema = z.object({
 export type PaystackConnectionView = z.infer<typeof paystackConnectionSchema>
 
 export const paystackCardSchema = z.object({
+  // The hotel's business date: a new fee rate starts the day after it, never by the device clock.
+  businessDate: calendarDateSchema,
   entityId: idSchema,
   entityName: z.string(),
   connection: paystackConnectionSchema.nullable(),

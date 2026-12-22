@@ -1,7 +1,7 @@
 // Button, matching `.btn` in the designs (docs/design/export/vento.css).
 import { cva, type VariantProps } from 'class-variance-authority'
 import { Loader2 } from 'lucide-react'
-import type { ButtonHTMLAttributes } from 'react'
+import type { ButtonHTMLAttributes, Ref } from 'react'
 import { cn } from '@/lib/cn'
 
 // Also for links that look like buttons (Open, Print QR).
@@ -31,6 +31,8 @@ export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> &
   VariantProps<typeof buttonVariants> & {
     // Shows a spinner and disables the button while the action runs (design: "Signing in…").
     loading?: boolean
+    // React 19 passes ref as a prop: to focus the button (e.g. "Keep going" on a discard bar).
+    ref?: Ref<HTMLButtonElement>
   }
 
 export function Button({

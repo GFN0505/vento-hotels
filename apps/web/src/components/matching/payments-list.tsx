@@ -18,6 +18,7 @@ import { ListError, RowsSkeleton } from './list-states'
 import { NEEDS_CONNECTION } from './matching-offline'
 import type { ListProps } from './segment-list'
 import { useMatch } from './use-match'
+import { useStepBack } from './use-step-back'
 
 export function PaymentsList({ propertyId, summary, search, onSearch, onOpen }: ListProps) {
   const online = useOnline()
@@ -31,6 +32,7 @@ export function PaymentsList({ propertyId, summary, search, onSearch, onOpen }: 
       },
     }),
   )
+  useStepBack(list.data, onSearch)
   const { match, pending } = useMatch(propertyId)
   if (list.isPending) return <RowsSkeleton label="Loading desk payments" />
   if (!list.data) return <ListError retry={() => list.refetch()} retrying={list.isFetching} />
