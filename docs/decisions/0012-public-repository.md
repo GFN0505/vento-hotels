@@ -1,7 +1,7 @@
 # 0012 · The repository is public
 
 - **Date:** 2026-11-25
-- **Status:** accepted
+- **Status:** accepted (restored by [0044](0044-public-repository-again.md))
 
 ## Context
 The owner chose to host the code publicly on GitHub.
