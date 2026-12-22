@@ -482,13 +482,16 @@ export const MODULES: readonly NavGroup[] = [
       },
       {
         to: '/analytics',
-        tagline: 'Occupancy, ADR and board packs',
+        tagline: 'Occupancy, ADR, RevPAR and the books',
         label: 'Analytics',
         icon: ChartColumn,
         feature: 'analytics',
         roles: ['general_manager', 'revenue_manager', 'finance', 'viewer'],
+        // Stage 6 brick 1: whoever may see the group's KPIs.
+        needs: ['analytics.view'],
         stage: 6,
-        about: 'Occupancy, ADR, RevPAR and the group at a glance, with board packs.',
+        about:
+          'Occupancy, ADR, RevPAR and revenue for each hotel and the group, by department and channel, with what is on the books.',
       },
       {
         to: '/leakage',

@@ -1,0 +1,699 @@
+/* Analytics (Stage 6 brick 1). Its own stylesheet, loaded with its lazy chunk, so none of it reaches
+   the app's first page (apps/web/bundle-budget.json; styles.css leaves this folder out of Tailwind).
+   Design tokens only; dark mode comes with the tokens. Phone below 768px. */
+.an-page,
+.an-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.an-sections[data-busy] {
+  opacity: 0.6;
+  transition: opacity 150ms;
+}
+.an-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.an-strong {
+  color: var(--text);
+  font-weight: 500;
+}
+.an-faint {
+  color: var(--text-3);
+  font-weight: 400;
+}
+.an-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.an-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  padding: 2px 10px;
+  background: var(--am-bg);
+  color: var(--am);
+  font-size: 12px;
+  line-height: 20px;
+}
+.an-note svg {
+  width: 13px;
+  height: 13px;
+}
+.an-offline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 10px;
+  padding: 12px 16px;
+  background: var(--am-bg);
+  color: var(--am);
+}
+.an-offline svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.an-bone {
+  display: block;
+  border-radius: 6px;
+  background: var(--surface-2);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .an-bone {
+    animation: an-pulse 1.6s ease-in-out infinite;
+  }
+}
+@keyframes an-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+@media (max-width: 1023px) {
+  .an-tap {
+    height: 44px;
+  }
+}
+
+/* Period and comparison: joined choices, or two selects in a sticky bar on a phone. */
+.an-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 28px;
+}
+.an-picks {
+  display: none;
+}
+@media (max-width: 767px) {
+  .an-controls {
+    display: none;
+  }
+  .an-picks {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin: -8px -16px 0;
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg);
+  }
+}
+.an-pick {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+.an-pick label {
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 500;
+}
+.an-pick select {
+  height: 44px;
+  width: 100%;
+  border: 1px solid var(--input);
+  border-radius: 8px;
+  padding: 0 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 16px;
+}
+.an-pick select:disabled {
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+
+/* Cards: each section. */
+.an-card {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.an-card-h {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 16px 20px 0;
+}
+.an-card-t h2 {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+}
+.an-card-t p,
+.an-quiet {
+  color: var(--text-2);
+}
+.an-quiet {
+  padding: 4px 20px 20px;
+}
+.an-pair {
+  display: grid;
+  gap: 24px;
+}
+@media (min-width: 1024px) {
+  .an-pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.an-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 32px 20px;
+  text-align: center;
+  color: var(--text-2);
+}
+.an-error-icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--ro-bg);
+  color: var(--ro);
+}
+.an-error-icon svg {
+  width: 20px;
+  height: 20px;
+}
+.an-sections > .an-error,
+.an-page > .an-error {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.an-rows-bone {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 20px 20px;
+}
+
+/* Changes: an arrow and words, coloured by direction. */
+.an-change {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 3px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.an-change svg {
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
+  flex: none;
+}
+.an-change.is-up {
+  color: var(--em);
+}
+.an-change.is-down {
+  color: var(--ro);
+}
+.an-change.is-same,
+.an-change.is-none {
+  color: var(--text-3);
+}
+
+/* The five tiles. */
+.an-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.an-tile {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.an-tile.is-revenue {
+  grid-column: 1 / -1;
+  background: linear-gradient(180deg, var(--pri-soft), var(--surface) 70%);
+  border-color: var(--pri-line);
+}
+.an-tile-label {
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+.an-tile-value {
+  font-size: 24px;
+  line-height: 1.1;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.an-tile-hint {
+  margin-top: auto;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 16px;
+}
+@media (min-width: 768px) {
+  .an-tiles {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .an-tile.is-revenue {
+    grid-column: auto;
+  }
+}
+@media (min-width: 1280px) {
+  .an-tile {
+    padding: 20px;
+    min-height: 136px;
+  }
+  .an-tile-value {
+    font-size: 28px;
+  }
+}
+
+/* Charts: shared grid lines, axis and legend. */
+.an-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding: 8px 20px 0;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.an-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.an-swatch {
+  display: inline-block;
+  width: 14px;
+  height: 0;
+  border-top: 2px solid var(--pri);
+}
+.an-swatch.is-dotted {
+  border-top: 2px dotted var(--text-3);
+}
+.an-swatch.is-bar {
+  height: 10px;
+  width: 10px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--pri);
+}
+.an-swatch.is-weekend {
+  height: 10px;
+  width: 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 2px;
+  background: var(--weekend);
+}
+.an-chart,
+.an-nights {
+  padding: 12px 20px 16px;
+}
+.an-chart-bone {
+  padding: 16px 20px 20px;
+}
+.an-plot,
+.an-nights-plot {
+  position: relative;
+  height: 220px;
+  margin-left: 44px;
+}
+.an-nights-plot {
+  height: 140px;
+}
+.an-plot svg,
+.an-nights-plot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.an-grid {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px dashed var(--border);
+}
+.an-grid > span {
+  position: absolute;
+  right: calc(100% + 8px);
+  top: -8px;
+  color: var(--text-3);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.an-line {
+  fill: none;
+  stroke: var(--pri);
+  stroke-width: 2.25px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.an-line.is-then {
+  stroke: var(--text-3);
+  stroke-width: 1.75px;
+  stroke-dasharray: 2 4;
+}
+.an-axis {
+  position: relative;
+  height: 20px;
+  margin: 6px 0 0 44px;
+  color: var(--text-3);
+  font-size: 11px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.an-axis > span {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.an-axis > span:first-child {
+  transform: none;
+}
+@media (max-width: 767px) {
+  .an-axis > .is-minor {
+    display: none;
+  }
+}
+.an-hit {
+  position: absolute;
+  inset: -8px 0;
+  width: 100%;
+  height: calc(100% + 16px);
+  margin: 0;
+  opacity: 0;
+  appearance: none;
+  cursor: crosshair;
+}
+/* The range is invisible; its focus shows on the chart around it. */
+.an-plot:has(.an-hit:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 10px;
+  border-radius: 4px;
+}
+.an-cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--border-strong);
+  pointer-events: none;
+}
+.an-dot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border: 2px solid var(--surface);
+  border-radius: 999px;
+  background: var(--pri);
+  pointer-events: none;
+}
+.an-dot.is-then {
+  background: var(--text-3);
+}
+.an-tip {
+  position: absolute;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 150px;
+  margin-left: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  color: var(--text-2);
+  font-size: 12px;
+  pointer-events: none;
+}
+.an-tip.is-left {
+  transform: translateX(calc(-100% - 24px));
+}
+.an-tip > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.an-tip b {
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* Hotels: a table, cards on a phone. */
+.an-table-wrap {
+  padding: 8px 0 4px;
+}
+.an-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.an-table th,
+.an-table td {
+  padding: 10px 12px;
+  border-top: 1px solid var(--border);
+  text-align: right;
+  vertical-align: top;
+}
+.an-table th:first-child {
+  padding-left: 20px;
+  text-align: left;
+}
+.an-table td:last-child,
+.an-table th:last-child {
+  padding-right: 20px;
+}
+.an-table thead th {
+  border-top: 0;
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.an-table tbody tr:hover {
+  background: var(--surface-2);
+}
+.an-table tfoot th,
+.an-table tfoot td {
+  background: var(--surface-2);
+  font-weight: 600;
+}
+.an-cell {
+  display: block;
+  font-weight: 600;
+}
+.an-hotel {
+  position: relative;
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 12px;
+  border-radius: 6px;
+  text-align: left;
+  font-weight: 600;
+  cursor: pointer;
+}
+.an-hotel-name {
+  min-width: 0;
+}
+.an-chevron {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--text-3);
+}
+.an-hotel-card-name .an-chevron {
+  margin-left: auto;
+}
+.an-hotel:hover .an-chevron {
+  color: var(--pri-ink);
+}
+.an-hotel-cards {
+  display: none;
+}
+@media (max-width: 767px) {
+  .an-table {
+    display: none;
+  }
+  .an-hotel-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 4px 16px 8px;
+  }
+}
+.an-hotel-card {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.an-hotel-card-name {
+  display: flex;
+  width: 100%;
+  min-height: 32px;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  font-weight: 600;
+}
+/* The name's button covers the card: a tap anywhere chooses the hotel. */
+.an-hotel-card-name::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+}
+.an-hotel-card dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.an-hotel-card dt {
+  color: var(--text-3);
+  font-size: 12px;
+}
+.an-hotel-card dd.num {
+  font-weight: 600;
+}
+
+/* Bar lists: departments and channels. */
+.an-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 20px 20px;
+}
+.an-bars > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 12px;
+}
+.an-bar-label {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  font-weight: 500;
+}
+.an-bar-label .an-faint {
+  font-size: 12px;
+}
+.an-bar-figures {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 2px 10px;
+  font-weight: 600;
+}
+.an-bar-figures .an-faint {
+  font-size: 12px;
+}
+.an-bar {
+  grid-column: 1 / -1;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.an-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--pri);
+}
+
+/* On the books. */
+.an-books {
+  display: grid;
+  gap: 12px;
+  padding: 16px 20px 4px;
+}
+@media (min-width: 768px) {
+  .an-books {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.an-book {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 16px;
+  background: var(--surface-2);
+}
+.an-book h3 {
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+.an-book-figure {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 28px;
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.an-book-figure span {
+  color: var(--text-3);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.an-book-line {
+  color: var(--text);
+}
+.an-book-last {
+  color: var(--text-2);
+  font-size: 12px;
+}
+.an-books + .an-quiet {
+  padding-top: 8px;
+  padding-bottom: 0;
+  font-size: 12px;
+}
+.an-weekend {
+  fill: var(--weekend);
+}
+.an-night-bar {
+  fill: var(--pri);
+}
+.an-nights figcaption .an-legend {
+  padding: 8px 0 0;
+}
