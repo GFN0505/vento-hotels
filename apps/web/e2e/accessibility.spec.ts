@@ -2151,6 +2151,7 @@ for (const theme of ['light', 'dark'] as const) {
       const domain = seedDemoGroup(
         `a11y-analytics-${theme}-${testInfo.project.name}`,
         'Demo-pass-42!',
+        { analyticsHistory: true },
       )
       await signIn(page, `adaeze@${domain}`, 'Demo-pass-42!')
       await page.getByRole('heading', { name: /^Good/ }).waitFor()

@@ -48,15 +48,15 @@ test("reads last night's report at Kora Victoria Island, with names and reasons"
   await expect(page).toHaveURL(/\/reservations\//)
   await page.goBack()
 
-  // The day before was closed too (every night since go-live): its report, then back.
-  const day = page.getByLabel('Business date')
-  const lastNight = await day.inputValue()
+  // The day before: closed too when the demo has Analytics' history, otherwise it says there is no
+  // close and offers last night. Either way, back to last night.
   await page.getByRole('button', { name: 'Previous day' }).click()
-  await expect(day).not.toHaveValue(lastNight)
-  await expect(page.getByRole('button', { name: 'Next day' })).toBeEnabled()
-  await expect(page.getByText(/^No day close for/)).toHaveCount(0)
-  await page.getByRole('button', { name: 'Next day' }).click()
-  await expect(day).toHaveValue(lastNight)
+  await expect(page).toHaveURL(/date=\d{4}-\d{2}-\d{2}/)
+  const noClose = page.getByText(/^No day close for \d+ \w+ \d{4} at Kora Victoria Island\.$/)
+  const back = page.getByRole('button', { name: /^See \d+ \w+ \d{4}$/ })
+  await expect(noClose.or(page.getByRole('button', { name: 'Next day' }))).toBeVisible()
+  if (await noClose.isVisible()) await back.click()
+  else await page.getByRole('button', { name: 'Next day' }).click()
   await expect(page.getByText(/Kola Bankole · 15% off/)).toBeVisible()
 
   // Kora Abuja closed a quiet night.

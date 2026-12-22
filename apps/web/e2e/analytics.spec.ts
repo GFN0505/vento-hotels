@@ -30,7 +30,9 @@ for (const phone of [false, true]) {
       page,
     }, testInfo) => {
       test.setTimeout(180_000)
-      const domain = seedDemoGroup(`analytics-owner-${testInfo.project.name}`, PASSWORD)
+      const domain = seedDemoGroup(`analytics-owner-${testInfo.project.name}`, PASSWORD, {
+        analyticsHistory: true,
+      })
       await signIn(page, `adaeze@${domain}`, PASSWORD)
       await page.getByRole('heading', { name: /^Good/ }).waitFor()
       await openAnalytics(page)
@@ -86,7 +88,9 @@ for (const phone of [false, true]) {
 
 test('a GM sees his own hotel only, with no Hotels section', async ({ page }, testInfo) => {
   test.setTimeout(180_000)
-  const domain = seedDemoGroup(`analytics-gm-${testInfo.project.name}`, PASSWORD)
+  const domain = seedDemoGroup(`analytics-gm-${testInfo.project.name}`, PASSWORD, {
+    analyticsHistory: true,
+  })
   await signIn(page, `tunde@${domain}`, PASSWORD)
   await page.getByRole('heading', { name: /^Good/ }).waitFor()
   await openAnalytics(page)

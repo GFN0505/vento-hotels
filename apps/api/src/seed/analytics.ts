@@ -83,7 +83,7 @@ type Profile = {
   weekend: number
   types: Record<string, number>
   plans: Record<string, number>
-  // Food and drinks charged to the room: chance per night and the range of a bill.
+  // Food and drinks charged to the room: how often (a stay has one bill) and the range per night.
   food: [number, number, number]
   laundry: [number, number, number] | null
 }
@@ -136,12 +136,13 @@ const CHANNELS: [Channel, number][] = [
   [{ source: 'whatsapp', name: null }, 0.12],
   [{ source: 'phone', name: null }, 0.18],
 ]
+// Fewer, longer stays keep the demo cheap to seed (every test seeds it) at the same occupancy.
 const LENGTHS: [number, number][] = [
-  [1, 0.34],
   [2, 0.3],
-  [3, 0.2],
-  [4, 0.11],
-  [5, 0.05],
+  [3, 0.3],
+  [4, 0.2],
+  [5, 0.12],
+  [7, 0.08],
 ]
 
 const FIRST = [
@@ -248,7 +249,7 @@ const datesFrom = (from: string, to: string) => {
   return out
 }
 async function insertAll<T>(rows: T[], write: (chunk: T[]) => Promise<unknown>) {
-  for (let i = 0; i < rows.length; i += 500) await write(rows.slice(i, i + 500))
+  for (let i = 0; i < rows.length; i += 1000) await write(rows.slice(i, i + 1000))
 }
 
 // One hotel's rooms, plans, prices and taxes, read once.
@@ -264,7 +265,7 @@ async function hotelData(tx: Tx, context: AnalyticsSeedContext, hotelId: string,
     .from(roomTypes)
     .where(and(eq(roomTypes.propertyId, hotelId), isNull(roomTypes.archivedAt)))
   const roomList = await tx
-    .select({ id: rooms.id, typeId: rooms.roomTypeId })
+    .select({ id: rooms.id, typeId: rooms.roomTypeId, number: rooms.number })
     .from(rooms)
     .where(and(eq(rooms.propertyId, hotelId), isNull(rooms.archivedAt)))
   const plans = await tx
@@ -566,7 +567,8 @@ async function writeStays(
     const checkedOutAt = before(
       at(
         plan.departure,
-        `${String(8 + Math.floor(next() * 4)).padStart(2, '0')}:${String(Math.floor(next() * 60)).padStart(2, '0')}`,
+        // Out before 10:00, this morning's room check (room-checks.ts).
+        `${String(7 + Math.floor(next() * 3)).padStart(2, '0')}:${String(Math.floor(next() * 60)).padStart(2, '0')}`,
       ),
     )
     stayRows.push({
@@ -637,10 +639,13 @@ async function writeStays(
         ['food_drinks', profile.food],
         ['laundry', profile.laundry],
       ]
+      // One bill of each kind per stay, on its last night, for the stay's length.
+      if (night !== price.priced.at(-1)) continue
+      const scale = Math.min(price.priced.length, 3)
       for (const [code, odds] of extras) {
-        if (!odds || next() > odds[0]) continue
+        if (!odds || next() > Math.min(0.9, odds[0] * 1.6)) continue
         const breakdown = taxLines({
-          amount: between(next, odds[1], odds[2]),
+          amount: between(next, odds[1] * scale, odds[2] * scale),
           currency: 'NGN',
           pricing: 'inclusive',
           category: code === 'laundry' ? 'laundry' : 'food',
@@ -884,6 +889,9 @@ export async function seedAnalyticsHistory(
     const busy = await busyRooms(tx, hotel.id, context.liveSince, last)
     const typeOf = new Map(data.types.map((t) => [t.id, t]))
     const typesByCode = new Map(data.types.map((t) => [t.code, t.id]))
+    // Room 406 at Victoria Island stays empty: this morning's room check finds it slept in
+    // (room-checks.ts).
+    const usable = data.rooms.filter((r) => !(hotel.key === 'vi' && r.number === '406'))
     const planned: Planned[] = []
     for (const date of datesFrom(context.liveSince, last)) {
       const taken = busy.get(date) ?? new Set<string>()
@@ -905,7 +913,7 @@ export async function seedAnalyticsHistory(
         const free = (room: { id: string }) =>
           nights.every((d) => !(busy.get(d)?.has(room.id) ?? false))
         const room =
-          data.rooms.find((r) => r.typeId === wanted && free(r)) ?? data.rooms.find((r) => free(r))
+          usable.find((r) => r.typeId === wanted && free(r)) ?? usable.find((r) => free(r))
         if (!room) break
         for (const d of nights) {
           const set = busy.get(d) ?? new Set<string>()
@@ -975,7 +983,7 @@ export async function seedForwardBookings(
           ? 0.18
           : 0
       const pace =
-        ahead <= 14 ? profile.base * (0.85 - ahead * 0.025) : Math.max(0.06, 0.42 - ahead * 0.004)
+        ahead <= 14 ? profile.base * (0.8 - ahead * 0.025) : Math.max(0.04, 0.24 - ahead * 0.0025)
       return Math.min(0.85, pace + festive + (weekendNight(date) ? 0.05 : 0))
     }
     for (const date of datesFrom(first, to)) {

@@ -145,6 +145,8 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     slug: `kora-demo-${run}`,
     emailDomain: `kora-${run}.example`,
     storage: t.storage,
+    // Analytics' history has its own case below, on its own group.
+    analyticsHistory: false,
   }
 
   const signInAs = async (email: string) => {
@@ -460,8 +462,7 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     expect((await list({ propertyId: vi })).data.total).toBeGreaterThanOrEqual(140)
     const ikeja = (await list({ propertyId: hotel('Kora Ikeja GRA') })).data.total
     expect(ikeja).toBeGreaterThanOrEqual(15)
-    // Stage 6 brick 1: Abuja's stays since go-live and its bookings to come (seed/analytics.ts).
-    expect((await list({ propertyId: hotel('Kora Abuja') })).data.total).toBeGreaterThan(100)
+    expect((await list({ propertyId: hotel('Kora Abuja') })).data.total).toBe(0)
     // Brick 14: the Ibekwe–Okoli wedding, one booking of 10 rooms with its master folio.
     const wedding = (await list({ propertyId: vi, q: 'ibekwe' })).data.items[0]
     expect(wedding).toMatchObject({ guestName: 'Ibekwe–Okoli wedding', roomTypeName: '10 rooms' })
@@ -2526,8 +2527,18 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     expect(toAmount(each.reduce((sum, v) => sum.plus(v), dec('0')))).toBe(all)
   })
 
-  it('closes every night since go-live at every hotel, with occupancy, rates and channels Analytics can show (stage-6-analytics.md)', async () => {
-    const orgId = await orgIdOf()
+  it('closes every night since go-live at every hotel, with occupancy, rates and channels Analytics can show (stage-6-analytics.md)', {
+    timeout: 120_000,
+  }, async () => {
+    // A group of its own, seeded with the history as `pnpm db:seed` does.
+    const domain = `kora-${run}-analytics.example`
+    const seeded = await seedDemo(t.db, {
+      ...options,
+      slug: `kora-demo-${run}-analytics`,
+      emailDomain: domain,
+      analyticsHistory: true,
+    })
+    const orgId = seeded.organizationId
     await switchFeature(t.db, orgId, { feature: 'analytics', to: 'on', reason: 'Seed test' })
     const D = calendarDateIn('Africa/Lagos')
     const closes = await t.db.execute<{ n: number; v2: number }>(sql`
@@ -2536,7 +2547,7 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       from day_closes c where c.organization_id = ${orgId}
         and c.business_date >= ${addDays(D, -LIVE_DAYS_AGO)}::date`)
     expect(closes.rows[0]).toEqual({ n: 4 * LIVE_DAYS_AGO, v2: 4 * LIVE_DAYS_AGO })
-    const cookie = await signInAs(`adaeze@${options.emailDomain}`)
+    const cookie = await signInAs(`adaeze@${domain}`)
     const all = await t.rpc<AnalyticsOverview>(cookie, 'analytics/overview', {
       propertyId: null,
       period: 'last_30_days',
