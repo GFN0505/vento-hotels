@@ -60,7 +60,10 @@ export class FileEmailProvider implements EmailProvider {
     const { join } = await import('node:path')
     await mkdir(this.folder, { recursive: true })
     const safe = message.to.replace(/[^a-z0-9@.-]/gi, '_')
-    const file = join(this.folder, `${Date.now()}-${safe}.json`)
+    // A random part too: two emails to one person in the same millisecond once shared a name, and
+    // their writes mixed into one broken file.
+    const { randomUUID } = await import('node:crypto')
+    const file = join(this.folder, `${Date.now()}-${randomUUID().slice(0, 8)}-${safe}.json`)
     // Written under a temporary name, then renamed: a reader never sees a half-written email.
     const { attachments, ...rest } = message
     const noted = attachments ? { ...rest, attachments: attachmentNote(attachments) } : rest
