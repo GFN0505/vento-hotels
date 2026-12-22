@@ -54,7 +54,7 @@ Requires Node 24 (`.nvmrc`) and pnpm (version pinned in `package.json`, enabled 
 8. **Lists are server-paginated** with the shared `{ items, page, pageSize, total }` shape.
 9. **Multi-table writes** run in one transaction. Writes that can come from offline devices or webhooks are idempotent.
 10. **IDs** are UUID v7. Every table has `createdAt` / `updatedAt`. Soft delete via `archivedAt` for master data (properties, rooms, rate plans, menu items, guests); hard delete is blocked when history exists.
-11. **Secrets** never enter the repo (it is private, but treat it as if it could be read: decision 0043). Use `.env` (git-ignored) and document keys in `.env.example`.
+11. **Secrets** never enter the repo (it is public: decisions 0012 and 0044). Use `.env` (git-ignored) and document keys in `.env.example`.
 12. **Dates:** store UTC `timestamptz`; stay dates, business dates and due dates are `date` (no time) in the property's time zone (default `Africa/Lagos`).
 13. **Statutory rules are data:** VAT, state consumption tax, service charge, levies, payroll deductions and similar rules live in versioned configuration with effective dates (and state where relevant), never in code constants. Check current Nigerian law before changing them.
 14. **Guest data** follows the NDPA 2023: ID numbers encrypted at rest and masked in the UI, card data never touches our servers (provider tokens only).

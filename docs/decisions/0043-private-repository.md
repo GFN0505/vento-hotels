@@ -1,7 +1,7 @@
 # 0043 · The repository is private
 
 - **Date:** 2026-12-22
-- **Status:** accepted
+- **Status:** superseded by [0044](0044-public-repository-again.md)
 - **Supersedes:** [0012](0012-public-repository.md)
 
 ## Context
