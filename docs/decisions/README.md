@@ -24,7 +24,7 @@ Things still undecided stay under *Open questions* in `docs/DOMAIN.md` until the
 | [0009](0009-offline-first-operations.md) | Offline-first front desk, POS and housekeeping | accepted |
 | [0010](0010-one-channel-manager-provider.md) | One channel-manager provider behind an interface | accepted |
 | [0011](0011-infrastructure-choices.md) | Infrastructure: jobs, files, PDFs, providers, observability | accepted |
-| [0012](0012-public-repository.md) | The repository is public | accepted |
+| [0012](0012-public-repository.md) | The repository is public | superseded by 0043 |
 | [0013](0013-designs-as-source-of-truth.md) | The Claude Design export is the source of truth for UI | accepted |
 | [0014](0014-brick-workflow-and-pinning.md) | One branch and pull request per brick; pinned dependencies | accepted |
 | [0015](0015-local-services-dont-clash.md) | Local services don't clash with other projects | accepted |
@@ -55,5 +55,6 @@ Things still undecided stay under *Open questions* in `docs/DOMAIN.md` until the
 | [0040](0040-stage-5-back-office-choices.md) | Stage 5 back office: ledger by job with Suspense, one e-invoicing provider, no money movement, commission as bills, agents through corporate accounts | accepted |
 | [0041](0041-owner-skips-approval.md) | The owner's own actions never wait for a second approver; self-approved on the record and listed on the owner's daily report | accepted |
 | [0042](0042-clock-in-pin-offline.md) | Clock-in PINs are checked by Vento online and by the device only offline; offline clock times are marked, refused while the PIN is locked, capped at 24 hours; the residual 4-digit risk | accepted |
+| [0043](0043-private-repository.md) | The repository is private; the no-secrets and fictional-data rules stay | accepted |
 
 Template: [0000-template.md](0000-template.md)
