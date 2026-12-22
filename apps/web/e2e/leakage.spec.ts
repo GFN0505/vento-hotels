@@ -49,10 +49,14 @@ test("reads last night's report at Kora Victoria Island, with names and reasons"
   await page.goBack()
 
   // The day before was closed too (every night since go-live): its report, then back.
+  const day = page.getByLabel('Business date')
+  const lastNight = await day.inputValue()
   await page.getByRole('button', { name: 'Previous day' }).click()
+  await expect(day).not.toHaveValue(lastNight)
   await expect(page.getByRole('button', { name: 'Next day' })).toBeEnabled()
-  await expect(page.getByText(/Kola Bankole · 15% off/)).toHaveCount(0)
+  await expect(page.getByText(/^No day close for/)).toHaveCount(0)
   await page.getByRole('button', { name: 'Next day' }).click()
+  await expect(day).toHaveValue(lastNight)
   await expect(page.getByText(/Kola Bankole · 15% off/)).toBeVisible()
 
   // Kora Abuja closed a quiet night.

@@ -15,7 +15,11 @@ async function openAnalytics(page: Page) {
 
 async function pickPeriod(page: Page, phone: boolean, period: string) {
   if (phone) await page.getByRole('combobox', { name: 'Period' }).selectOption({ label: period })
-  else await page.getByRole('radio', { name: period }).check()
+  else {
+    // The period lives in the URL: the radio turns checked once the page has moved there.
+    await page.getByRole('radio', { name: period }).click()
+    await expect(page.getByRole('radio', { name: period })).toBeChecked()
+  }
 }
 
 for (const phone of [false, true]) {
