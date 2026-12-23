@@ -62,6 +62,7 @@ import { seedLastNight } from './night-audit.ts'
 import { seedOpenBill } from './open-bill.ts'
 import { seedOpeningBills } from './opening-bills.ts'
 import { seedOtaBookings } from './ota-bookings.ts'
+import { seedPastFigures } from './past-figures.ts'
 import { seedPayrollRun } from './payroll-run.ts'
 import { seedPaystack } from './paystack.ts'
 import { seedPos } from './pos.ts'
@@ -663,6 +664,8 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
     }
     const withHistory = options.analyticsHistory ?? true
     const onHistory = withHistory ? await seedAnalyticsHistory(tx, analytics) : []
+    // The old system's figures before go-live (stage-6-past-figures.md), with the history.
+    const onPast = withHistory ? await seedPastFigures(tx, analytics) : []
     const lastNight = await seedLastNight(tx, {
       organizationId,
       businessDate,
@@ -1056,6 +1059,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onServiceCharge,
         ...onLeave,
         ...onHistory,
+        ...onPast,
         ...onTheBooks,
       ],
       businessDate,

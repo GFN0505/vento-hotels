@@ -2571,8 +2571,33 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     expect(all.data.channels.map((c) => c.label)).toEqual(
       expect.arrayContaining(['Booking.com', 'Expedia', 'Walk-in', 'WhatsApp', 'Phone']),
     )
+    // The last 30 days reach before go-live: food and drink together, laundry within Other.
     const departments = all.data.departments.map((d) => d.key)
-    expect(departments).toEqual(expect.arrayContaining(['rooms', 'food', 'laundry']))
+    expect(departments).toEqual(expect.arrayContaining(['rooms', 'food', 'other_operated']))
+    expect(all.data.channelsNote).toBe("Channels from each hotel's go-live.")
+    // Past figures (stage-6-past-figures.md): every date from 1 January last year (13 months at
+    // least) to the day before go-live, at each hotel, so Year to date reads against last year.
+    const past = await t.db.execute<{ n: number; first: string; last: string; hotels: number }>(sql`
+      select count(*)::int as n, min(business_date)::text as first, max(business_date)::text as last,
+        count(distinct property_id)::int as hotels
+      from past_figures where organization_id = ${orgId}`)
+    const live = addDays(D, -LIVE_DAYS_AGO)
+    expect(past.rows[0]).toMatchObject({ hotels: 4, last: addDays(live, -1) })
+    expect((past.rows[0]?.first ?? '') <= `${Number(live.slice(0, 4)) - 1}-01-01`).toBe(true)
+    const ytd = await t.rpc<AnalyticsOverview>(cookie, 'analytics/overview', {
+      propertyId: null,
+      period: 'year_to_date',
+      compare: 'last_year',
+    })
+    expect(ytd.data.comparison?.hasFigures).toBe(true)
+    expect(dec(ytd.data.kpis.revenue.compared ?? '0').greaterThan(0)).toBe(true)
+    // December is the strong month: last December's occupancy above last year's as a whole.
+    const december = ytd.data.trend.points
+      .filter((p) => p.comparedDate?.slice(5, 7) === '12' && p.comparedOccupancy !== null)
+      .map((p) => Number(p.comparedOccupancy))
+    expect(december.length).toBeGreaterThan(0)
+    const mean = december.reduce((a, b) => a + b, 0) / december.length
+    expect(mean).toBeGreaterThan(Number(ytd.data.kpis.occupancy.compared))
     const books = await t.rpc<AnalyticsOnTheBooks>(cookie, 'analytics/onTheBooks', {
       propertyId: null,
     })
