@@ -50,6 +50,17 @@ import { hotelNotFound } from '../tenancy/errors.ts'
 export const OVERVIEW_ONLY = 'Only finance, the owner and your GM can open the money overview.'
 
 const canAny = (access: Access, list: readonly Permission[]) => list.some((p) => can(access, p))
+
+// Who reads the overview, and so Ask Vento's profit tool: the finance switch, a personal sign-in
+// (refused in a PIN session, like every ledger read) and finance, the owner or the GM.
+export function requireOverview(access: Access): void {
+  requireFeature(access, 'finance')
+  if (access.deviceId) throw personalSignIn()
+  if (!canAny(access, FINANCE_OVERVIEW_READERS)) throw noLedgerPermission(OVERVIEW_ONLY)
+}
+
+// The sales, costs and profit tiles also need the ledger or the P&L report.
+export const PNL_READERS: readonly Permission[] = ['ledger.view', 'pnl.view']
 const ids = (list: readonly string[]) => sql`${sql.param([...list])}::uuid[]`
 
 type Period = FinanceOverview['period']
@@ -77,7 +88,7 @@ export function periodOf(businessDate: string, closed: string | null): Period {
   }
 }
 
-async function lastClosed(
+export async function lastClosed(
   db: Reader,
   organizationId: string,
   hotelIds: readonly string[],
@@ -102,7 +113,7 @@ type PnlRow = {
   food_costs: boolean
 }
 
-type PnlScope = { entityIds: string[]; hotelIds: string[]; wholeEntities: string[] }
+export type PnlScope = { entityIds: string[]; hotelIds: string[]; wholeEntities: string[] }
 
 // The lines a scope counts: the hotels' own, and for All hotels every line of a whole company
 // (those with no hotel too, the P&L report's company total).
@@ -114,7 +125,7 @@ const inScope = (organizationId: string, scope: PnlScope) => sql`
 // Food and drink: the line's USALI department, else its account's (as the P&L report groups them).
 const FOOD_AND_DRINK = sql`coalesce(l.department, a.department) in ('food', 'beverage')`
 
-async function profitAndLoss(
+export async function profitAndLoss(
   db: Reader,
   organizationId: string,
   scope: PnlScope,
@@ -337,7 +348,11 @@ type InView = {
   companyDates: Map<string, string>
 }
 
-async function inView(db: Reader, access: Access, propertyId: string | null): Promise<InView> {
+export async function inView(
+  db: Reader,
+  access: Access,
+  propertyId: string | null,
+): Promise<InView> {
   // Another group's hotel, an unknown id and one outside access are all "not found".
   if (propertyId) await requireListableHotel(db, access, propertyId)
   const group = await groupHotels(db, access.organizationId)
@@ -364,10 +379,7 @@ export async function financeOverview(
   access: Access,
   raw: FinanceOverviewInput,
 ): Promise<FinanceOverview> {
-  requireFeature(access, 'finance')
-  // Like every ledger read, refused in a PIN session.
-  if (access.deviceId) throw personalSignIn()
-  if (!canAny(access, FINANCE_OVERVIEW_READERS)) throw noLedgerPermission(OVERVIEW_ONLY)
+  requireOverview(access)
   const input = financeOverviewInputSchema.parse(raw)
   const { hotels, companies, companyDates } = await inView(db, access, input.propertyId)
   const hotelIds = hotels.map((h) => h.id)
@@ -382,7 +394,7 @@ export async function financeOverview(
     canAny(access, CORPORATE_READERS)
   const bankDates = new Map(whole.map((c) => [c.id, companyDates.get(c.id) ?? latest]))
   const [pnl, banks, matched, pettyNow, owedNow, oweNow] = await Promise.all([
-    canAny(access, ['ledger.view', 'pnl.view'])
+    canAny(access, PNL_READERS)
       ? profitAndLoss(
           db,
           access.organizationId,

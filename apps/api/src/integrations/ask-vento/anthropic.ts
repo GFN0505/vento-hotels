@@ -26,7 +26,12 @@ export const ASK_VENTO_MODEL = 'claude-haiku-5-5'
 // Room for adaptive thinking over several tool rounds and a four-sentence answer.
 const MAX_TOKENS = 16000
 
+// Strict tools a request carries. The documented limit is 20, but the API refused Ask Vento's 18
+// (or more) with "The compiled grammar is too large" (live, Dec 2026); 17 passed. 16 keeps a margin.
+export const MAX_STRICT_TOOLS = 16
+
 // The final reply's shape. maxItems isn't enforced by the API; the 2 is checked after parsing.
+
 export const ANSWER_FORMAT = {
   type: 'json_schema',
   schema: {
@@ -61,6 +66,7 @@ export function requestOf(
       { type: 'text', text: request.instructions, cache_control: { type: 'ephemeral' } },
       { type: 'text', text: request.context },
     ],
+    // Every tool strict (at most MAX_STRICT_TOOLS; a test holds the list to it).
     tools: request.tools.map((tool) => ({
       name: tool.name,
       description: tool.description,
