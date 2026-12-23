@@ -39,7 +39,7 @@ Source: manual end-to-end test of the local dev build (localhost:5180, Vite + Ta
 **Brick 3 as built (decision 0048):**
 - **D40:** the server's Undo already restored the price, its derived plans and the channel push. The tester's click never reached it: the toast holding **Undo** closed after 4 seconds. The toast now stays 15 seconds, and the calendar keeps a "Last change: …" line with **Undo** until the next change. A service test checks the push for the reverted price.
 - **D5:** past the free-cancellation deadline, Room & rate and the confirmation say "no free cancellation · cancelling charges first night, ₦X" instead of a deadline in the past.
-- **D53:** a passport that expired before arrival stops Continue at check-in and walk-in. A GM (`guest.expired_passport`) can accept it with a reason, which is audited. The server refuses it too. Other expiry dates still only warn.
+- **D53:** a passport that expired before arrival stops Continue at check-in and walk-in. A GM (`guest.expired_passport`) can accept it with a reason, which is audited. The owner asked for duty and night managers too; Vento has no such roles, so the owner or a group admin grants it to the role those people hold in Settings › Permissions and limits. A reused earlier registration's passport counts, even with its fields left out. The server refuses it too. Other expiry dates still only warn.
 - **D12:** no rule blocks words like "test". The cause was a missing town putting "Enter the guest's home address" on a filled street. Each field now says its own problem ("Enter the town or city").
 - **D16:** "Pick a date from 23 Dec 2026 on", the date written out.
 - **D19, D25, D52:** booking Guest, check-in Registration and ID, and the group booking show no error until Continue or Book. Then every problem shows at once, the screen goes to the first and focuses it, and each clears when fixed. A skipped ID photo's error sits on its reason.
@@ -47,7 +47,7 @@ Source: manual end-to-end test of the local dev build (localhost:5180, Vite + Ta
 - **D26:** New reservation opens on Arrival, not Discard draft.
 - **D21, D20, D22:** Room & rate's collapsed "from" follows Excl./Incl. taxes. Review shows Excl. taxes and Incl. taxes columns. Modify and Extend show each night all-in, with "of which" before the taxes inside it.
 - **Steps-to-cut 1:** where check-in says "not covered", **Take payment** sits beside Pay later. The final button reads "Take ₦X and check in" and checks in as soon as the payment covers the stay. The cover rule is unchanged.
-- **Steps-to-cut 5:** Charge late check-out is prefilled from the hotel's rule on the last night's room rate: 50% until 18:00, 100% after (the owner's rule), stored per hotel with an effective date (`late_check_out_rules`, migration 0097). The desk can change it. There's no settings screen yet.
+- **Steps-to-cut 5:** Charge late check-out is prefilled from the hotel's rule on the last night's room rate: 50% until 18:00, 100% after (the owner's rule), stored per hotel with an effective date (`late_check_out_rules`, migration 0097). Room only, without meals (owner, 23 Dec). The desk can change it; less than the rule needs a reason and is on the owner's report as a discount (enforced on the server). The settings card to change the rule comes later, in polish (owner, 23 Dec; `polish-backlog.md`).
 
 Note: the local demo data was changed during testing (test bookings, payments, a PO, a requisition, a payroll draft). Reset the seed before reproducing count-related bugs.
 

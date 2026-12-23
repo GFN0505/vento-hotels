@@ -37,6 +37,8 @@ test('flags a guest past check-out and charges or extends from the row', async (
   await expect(charge.getByLabel(/^Price/)).not.toHaveValue('')
   await expect(charge.getByText(/night at ₦[\d,.]+, leaving (by|after) 18:00/)).toBeVisible()
   await charge.getByLabel(/^Price/).fill('15000')
+  // Below the hotel's price: a reason, and the owner's report lists it as a discount.
+  await charge.getByLabel('Why less than the late check-out price').fill('Agreed at booking')
   await charge.getByRole('button', { name: /^Post/ }).click()
   await expect(page.getByText(/^₦15,000\.00 posted to Room/)).toBeVisible()
 

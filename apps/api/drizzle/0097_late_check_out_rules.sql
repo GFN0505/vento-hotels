@@ -14,7 +14,7 @@ CREATE TABLE "late_check_out_rules" (
 --> statement-breakpoint
 ALTER TABLE "late_check_out_rules" ADD CONSTRAINT "late_check_out_rules_organization_id_organizations_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organizations"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "late_check_out_rules" ADD CONSTRAINT "late_check_out_rules_property_fk" FOREIGN KEY ("organization_id","property_id") REFERENCES "public"."properties"("organization_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-CREATE INDEX "late_check_out_rules_organization_id_property_id_effective_from_index" ON "late_check_out_rules" USING btree ("organization_id","property_id","effective_from");--> statement-breakpoint
+CREATE INDEX "late_check_out_rules_organization_id_index" ON "late_check_out_rules" USING btree ("organization_id");--> statement-breakpoint
 -- Every hotel starts on the owner's rule (half the night's rate until 18:00, a full night after),
 -- in force from before any stay it could charge.
 INSERT INTO "late_check_out_rules" ("organization_id", "property_id", "effective_from")

@@ -10,6 +10,13 @@ describe('going to the first problem (fix brief D19, D25, D52)', () => {
     expect(first.scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'smooth' })
     expect(first.focus).toHaveBeenCalledWith({ preventScroll: true })
   })
+  it('jumps instead of gliding for people who ask for less motion', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce') }))
+    const first = { focus: vi.fn(), scrollIntoView: vi.fn() }
+    focusFirstInvalid({ querySelector: () => first })
+    expect(first.scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'auto' })
+    vi.unstubAllGlobals()
+  })
   it('does nothing when nothing is wrong', () => {
     expect(focusFirstInvalid({ querySelector: () => null })).toBe(false)
     expect(focusFirstInvalid(null)).toBe(false)

@@ -491,6 +491,45 @@ describe.skipIf(!url)('check-in', () => {
       expect(JSON.stringify(listed.data)).not.toContain(NIN)
     })
 
+    it('stops a reused passport that has expired since, even with its fields left out (D53 review)', async () => {
+      await freshDay()
+      const first = await arrival(1)
+      const photo = await upload(t, k.frontDesk.cookie, k.vi.id)
+      const done = await checkIn(t, k.frontDesk.cookie, first.stay, room(dlk, 1).id, {
+        businessDate,
+        registrations: [british({ idExpiry: addDays(businessDate, 3) })],
+        idDocument: { kind: 'uploaded', documentId: photo.data.id },
+      })
+      expect(done.status, JSON.stringify(done.data)).toBe(200)
+      await freshDay()
+      const second = await bookStay(
+        t,
+        k.frontDesk.cookie,
+        k.vi.id,
+        {
+          roomTypeId: k.types.dlk.id,
+          ratePlanId: k.bb.id,
+          arrival: businessDate,
+          departure: addDays(businessDate, 1),
+        },
+        { guest: { kind: 'existing', id: first.detail.guest.id } },
+      )
+      const prepared = await rpc<CheckInPrepare>(t, k.frontDesk.cookie, 'checkIn/prepare', {
+        stayId: second.stay.id,
+      })
+      const reuseFrom = prepared.data.previous?.id
+      expect(reuseFrom).toBeTruthy()
+      const reused = await checkIn(t, k.frontDesk.cookie, second.stay, room(dlk, 2).id, {
+        businessDate,
+        registrations: [
+          british({ idNumber: undefined, idType: undefined, idExpiry: undefined, reuseFrom }),
+        ],
+        idDocument: { kind: 'reuse', documentId: photo.data.id },
+      })
+      expect(reused.status, JSON.stringify(reused.data)).toBe(400)
+      expect(JSON.stringify(reused.data)).toContain('PASSPORT_EXPIRED')
+    })
+
     it('checks an ID file from its bytes: no text pretending to be a photo, nothing over 5 MB, no metadata', async () => {
       const text = await upload(
         t,

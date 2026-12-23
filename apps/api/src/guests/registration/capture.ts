@@ -203,6 +203,12 @@ export async function checkRegistration(
         ),
       )
     reused = earlier ?? null
+    // A reused registration's document is this one's unless the desk typed another: the expired
+    // passport check (D53) and the new row both read it, so leaving the fields out can't skip it.
+    if (reused) {
+      values.idType = values.idType ?? reused.idType ?? undefined
+      values.idExpiry = values.idExpiry ?? reused.idExpiry ?? undefined
+    }
   }
   const required = requiredFields(context.ruleSet, {
     nationality: values.nationality,
@@ -288,7 +294,11 @@ export async function captureRegistrations(
       }),
     )
   }
-  const expired = expiredPassports(access, inputs, context.stay.arrival)
+  const expired = expiredPassports(
+    access,
+    checked.map((item) => item.values),
+    context.stay.arrival,
+  )
   // Step 7b: the card counter.
   const cardNumber = await nextCardNumber(tx, access, context.hotel)
   const leadChecked = checked[0]

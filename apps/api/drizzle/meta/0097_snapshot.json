@@ -1,5 +1,5 @@
 {
-  "id": "b2f3a75d-b81f-4315-9415-564910cff79c",
+  "id": "8900aab3-cd62-4cee-aa8a-407050f02bba",
   "prevId": "8793d819-4167-4ba6-8fe1-d82f5a8d38b3",
   "version": "7",
   "dialect": "postgresql",
@@ -15377,23 +15377,11 @@
         }
       },
       "indexes": {
-        "late_check_out_rules_organization_id_property_id_effective_from_index": {
-          "name": "late_check_out_rules_organization_id_property_id_effective_from_index",
+        "late_check_out_rules_organization_id_index": {
+          "name": "late_check_out_rules_organization_id_index",
           "columns": [
             {
               "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "property_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "effective_from",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

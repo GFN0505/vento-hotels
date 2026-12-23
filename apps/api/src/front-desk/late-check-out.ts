@@ -69,9 +69,8 @@ export async function lateCheckOutPrice(
     .from(stays)
     .where(and(eq(stays.id, input.stayId), eq(stays.organizationId, access.organizationId)))
   const rule = await lateCheckOutRuleOf(db, access, hotel.id, hotel.businessDate)
-  if (!stay || !rule) {
-    return { price: null, percent: '0', after: false, halfUntil: '18:00', nightRate: null }
-  }
+  const none = { price: null, percent: '0', after: false, halfUntil: null, nightRate: null }
+  if (!stay || !rule) return none
   const after = afterHalfUntil(stay.departure, hotel, rule.halfUntil, now)
   const percent = after ? rule.afterPercent : rule.beforePercent
   const [last] = await db
@@ -83,12 +82,28 @@ export async function lateCheckOutPrice(
   const [priced] = last
     ? await priceNights(db, access, hotel, stay.terms as StoredTerms, [last])
     : []
-  const nightRate = priced ? priced.taxes.room.gross : null
+  if (!priced) return none
+  const nightRate = priced.taxes.room.gross
   return {
-    price: nightRate ? toAmount(percentOf(nightRate, percent)) : null,
+    price: toAmount(percentOf(nightRate, percent)),
     percent: dec(percent).toString(),
     after,
     halfUntil: rule.halfUntil,
     nightRate,
   }
+}
+
+// A late check-out charged below the rule's price (all of it, qty × price): how far below, for the
+// discount on the owner's report; null when the rule gives no price or the charge meets it.
+export async function belowLateCheckOutRule(
+  db: Reader,
+  access: Access,
+  stayId: string,
+  gross: string,
+  now: Date = new Date(),
+): Promise<{ rulePrice: string; percentOff: string } | null> {
+  const rule = await lateCheckOutPrice(db, access, { stayId }, now)
+  if (!rule.price || !dec(gross).lessThan(rule.price)) return null
+  const off = dec(rule.price).minus(gross).dividedBy(rule.price).times(100)
+  return { rulePrice: rule.price, percentOff: off.toDecimalPlaces(2).toString() }
 }

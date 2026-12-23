@@ -21,6 +21,8 @@ describe('late check-out hint', () => {
   })
 
   it('says nothing when there is no price to start from', () => {
-    expect(lateCheckOutHint({ ...base, price: null, nightRate: null })).toBeUndefined()
+    expect(
+      lateCheckOutHint({ ...base, price: null, nightRate: null, halfUntil: null }),
+    ).toBeUndefined()
   })
 })

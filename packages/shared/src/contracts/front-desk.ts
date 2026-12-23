@@ -546,7 +546,8 @@ export const lateCheckOutPriceSchema = z.object({
   // The share of the night applied, as a percentage, and whether it's the after-`halfUntil` one.
   percent: z.string(),
   after: z.boolean(),
-  halfUntil: z.string(),
+  // Null when there's no rule or no night to price: nothing to say about the time either.
+  halfUntil: z.string().nullable(),
   nightRate: z.string().nullable(),
 })
 export type LateCheckOutPrice = z.infer<typeof lateCheckOutPriceSchema>

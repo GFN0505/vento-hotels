@@ -2,9 +2,9 @@
 // rate: half until 18:00 on the hotel clock, a full night after, from the rule in force on the
 // business date. The clock is faked (Date only); Kora Victoria Island is in Africa/Lagos (UTC+1).
 import type { ChartRoom, LateCheckOutPrice } from '@vento/shared'
-import { addDays, dec } from '@vento/shared'
+import { addDays, dec, newId } from '@vento/shared'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { type KoraApprovals, koraApprovals } from '../approvals/testing.ts'
+import { auditFor, type KoraApprovals, koraApprovals } from '../approvals/testing.ts'
 import { lateCheckOutRules } from '../db/schema/front-desk.ts'
 import { setHotel } from '../finance/testing.ts'
 import { bookStay, rpc } from '../reservations/change/testing.ts'
@@ -96,6 +96,33 @@ describe.skipIf(!url)('frontDesk.lateCheckOut', () => {
     const later = await priceAt(`${addDays(today, 1)}T13:00:00Z`) // 14:00, the day after departure
     expect(later.data).toMatchObject({ after: true, percent: '100', halfUntil: '15:00' })
     await setHotel(t, k.vi.id, { businessDate: today })
+  })
+
+  it('asks why a late check-out is charged below the rule, and reports it as a discount', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(`${today}T15:00:00Z`)) // 16:00: half a night
+    const charge = (extra: Record<string, unknown>) =>
+      rpc<{ gross: string }>(t, k.frontDesk.cookie, 'postings/charge', {
+        idempotencyKey: newId(),
+        id: newId(),
+        stayId,
+        letter: 'A',
+        chargeCode: 'late_check_out',
+        qty: 1,
+        unitGross: '1000.00',
+        ...extra,
+      })
+    const refused = await charge({})
+    expect(refused.status, JSON.stringify(refused.data)).toBe(400)
+    expect(JSON.stringify(refused.data)).toContain('LATE_CHECK_OUT_BELOW_RULE')
+    const posted = await charge({ reason: 'Agreed at booking' })
+    vi.useRealTimers()
+    expect(posted.status, JSON.stringify(posted.data)).toBe(200)
+    const [event] = (await auditFor(t, k.orgId, 'posting.charged')).filter(
+      (e) => (e.after as { chargeCode?: string }).chargeCode === 'late_check_out',
+    )
+    expect(event?.reason).toBe('Agreed at booking')
+    expect(event?.after).toMatchObject({ exception: 'discount', chargeCode: 'late_check_out' })
   })
 
   it("never reads another group's stay", async () => {

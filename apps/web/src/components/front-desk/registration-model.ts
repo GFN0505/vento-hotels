@@ -62,10 +62,10 @@ export type Rules = Pick<CheckInPrepare['rules'], 'lead' | 'foreign'>
 // (guest.expired_passport, decision 0048).
 export type PassportCheck = { arrival: string; canAccept: boolean }
 
+// The shared rule the server applies too (decision 0048), on what the form holds.
 export const passportExpired = (form: RegistrationForm, passport: PassportCheck | undefined) =>
   Boolean(
     passport &&
-      isForeign(form.nationality) &&
       passportExpiredBeforeArrival(
         { idType: form.idType || undefined, idExpiry: form.idExpiry || undefined },
         passport.arrival,

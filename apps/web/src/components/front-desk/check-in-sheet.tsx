@@ -148,7 +148,7 @@ export function CheckInSheet({
   const [payLater, setPayLater] = useState<PayLater>()
   const [queued, setQueued] = useState('0.00')
   // Steps-to-cut 1: the room step's "Take ₦X and check in" checks in once the payment covers it.
-  const [checkInWhenCovered, setCheckInWhenCovered] = useState(false)
+  const checkInWhenCovered = useRef(false)
   const formRef = useRef<HTMLFormElement>(null)
   const wait = usePayLaterWait((given) => {
     setPayLater(given)
@@ -186,15 +186,10 @@ export function CheckInSheet({
     setStep(photoMissing ? 'id' : formProblems ? 'registration' : 'room')
   }, [step, form, photo, rules, leadRequiresPhoto])
 
-  // After "Take ₦X and check in": once the payment dialog closes and the cover has reloaded, check
-  // in if the stay is covered now; otherwise stay on the Room step with what's still to cover.
+  // After "Take ₦X and check in": called from the payment's onTaken once the cover has reloaded
+  // (or the offline payment is counted) and the sheet has rendered it, so it reads the new cover:
+  // check in if the stay is covered now; otherwise stay on the Room step with what's still to cover.
   const afterPayment = useRef<() => void>(undefined)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the payment settles.
-  useEffect(() => {
-    if (!checkInWhenCovered || taking || prepared.isFetching) return
-    setCheckInWhenCovered(false)
-    afterPayment.current?.()
-  }, [checkInWhenCovered, taking, prepared.isFetching, queued])
 
   const guard = useDiscardGuard(dirty, onClose)
   const update = (next: RegistrationForm) => {
@@ -493,7 +488,7 @@ export function CheckInSheet({
     // (spec flows B and C).
     if (!goAhead) {
       if (canTake) {
-        setCheckInWhenCovered(true)
+        checkInWhenCovered.current = true
         return setTaking(true)
       }
       return setAskingPayLater(true)
@@ -747,7 +742,15 @@ export function CheckInSheet({
                 canPayLater={Boolean(data?.can.payLater)}
                 {...(cover ? { onAskConfirm: setConfirming } : {})}
                 {...(cover ? { onPayLater: () => setAskingPayLater(true) } : {})}
-                {...(canTake ? { onTakePayment: () => setTaking(true) } : {})}
+                {...(canTake
+                  ? {
+                      // The block's own Take payment only takes it; the primary also checks in.
+                      onTakePayment: () => {
+                        checkInWhenCovered.current = false
+                        setTaking(true)
+                      },
+                    }
+                  : {})}
               />
             ) : null}
             <div className="flex flex-col gap-1">
@@ -820,9 +823,12 @@ export function CheckInSheet({
           title="Take payment · Folio A"
           context={`${name}${roomLine ? ` · ${roomLine.number}` : ''}`}
           onClose={() => setTaking(false)}
-          onTaken={(taken, queuedNgn) => {
-            if (taken) void prepared.refetch()
+          onTaken={async (taken, queuedNgn) => {
+            if (taken) await prepared.refetch()
             else if (queuedNgn) setQueued((before) => toAmount(dec(before).plus(queuedNgn)))
+            if (!checkInWhenCovered.current) return
+            checkInWhenCovered.current = false
+            afterRender(() => afterPayment.current?.())
           }}
         />
       ) : null}

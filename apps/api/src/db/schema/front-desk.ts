@@ -357,8 +357,9 @@ export const lateCheckOutRules = pgTable(
     ...timestamps,
   },
   (t) => [
+    // Also the index the lookup uses (property, latest effective date on or before the day).
     unique('late_check_out_rules_effective').on(t.propertyId, t.effectiveFrom),
-    index().on(t.organizationId, t.propertyId, t.effectiveFrom),
+    index().on(t.organizationId),
     inProperty('late_check_out_rules_property_fk', t),
     check(
       'late_check_out_rules_percents',

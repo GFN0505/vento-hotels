@@ -18,12 +18,16 @@ export const PROBLEM_SELECTOR = '[aria-invalid="true"], [data-problem]'
 
 type Focusable = Pick<HTMLElement, 'focus' | 'scrollIntoView'>
 
+// People who ask for less motion get the jump, not the glide (UX standard, accessibility).
+const reducedMotion = () =>
+  typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+
 export function focusFirstInvalid(
   root: { querySelector: (selector: string) => Focusable | null } | null | undefined,
 ): boolean {
   const first = root?.querySelector(PROBLEM_SELECTOR)
   if (!first) return false
-  first.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  first.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' })
   first.focus({ preventScroll: true })
   return true
 }

@@ -9,7 +9,7 @@ function share(percent: string): string {
 }
 
 export function lateCheckOutHint(p: LateCheckOutPrice): string | undefined {
-  if (!p.price || !p.nightRate) return undefined
+  if (!p.price || !p.nightRate || !p.halfUntil) return undefined
   const when = p.after ? `leaving after ${p.halfUntil}` : `leaving by ${p.halfUntil}`
   return `${share(p.percent)} at ${naira(p.nightRate)}, ${when}: the hotel's late check-out rule. Change the price if you agreed another.`
 }

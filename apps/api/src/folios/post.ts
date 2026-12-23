@@ -48,6 +48,7 @@ import {
 import { stays } from '../db/schema/reservations.ts'
 import { loadHotel } from '../finance/context.ts'
 import { rulesInForceFor } from '../finance/taxes.ts'
+import { belowLateCheckOutRule } from '../front-desk/late-check-out.ts'
 import { paymentMatched } from '../matching/errors.ts'
 import { isMatched } from '../matching/state.ts'
 import { noVoid } from '../paystack/errors.ts'
@@ -75,7 +76,9 @@ import {
   folioLimit,
   folioNotFound,
   folioSettled,
+  lateCheckOutBelowRule,
   moveOtherStay,
+  naira,
   noFolioB,
   notYourPosting,
   POST_ONLY,
@@ -172,6 +175,11 @@ export async function postCharge(
       const folio = await folioFor(tx, access, money, input.letter)
       requireOpenFolio(folio, money.hotel.timeZone)
       const breakdown = await chargeBreakdown(tx, access, money.hotel, input)
+      const below =
+        input.chargeCode === 'late_check_out'
+          ? await belowLateCheckOutRule(tx, access, input.stayId, breakdown.gross)
+          : null
+      if (below && !input.reason) throw lateCheckOutBelowRule(breakdown.gross, below.rulePrice)
       const posting = await writeCharge(
         tx,
         access,
@@ -210,7 +218,18 @@ export async function postCharge(
             })),
             reference: input.reference ?? null,
             source: 'desk',
+            // Below the hotel's late check-out rule: a discount on the owner's report.
+            ...(below
+              ? {
+                  exception: 'discount',
+                  percent: below.percentOff,
+                  planName: `the late check-out price, ${naira(below.rulePrice)}`,
+                  rulePrice: below.rulePrice,
+                  liveProperty: liveOf(money),
+                }
+              : {}),
           },
+          ...(below ? { reason: input.reason ?? null } : {}),
         },
       ])
       return { propertyId: money.hotel.id, result: { postingId: posting.id } }
