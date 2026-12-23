@@ -4,6 +4,7 @@ import { employeesKind } from './employees.ts'
 import { guestsKind } from './guests.ts'
 import { ledgerOpeningKind } from './ledger-opening.ts'
 import { openingKind } from './opening.ts'
+import { pastFiguresKind } from './past-figures.ts'
 import { reservationsKind } from './reservations.ts'
 import { roomsKind } from './rooms.ts'
 import { stockItemsKind } from './stock-items.ts'
@@ -21,4 +22,5 @@ export const KINDS: Record<DataImportKind, Kind<never>> = {
   suppliers: suppliersKind as Kind<never>,
   stock_items: stockItemsKind as Kind<never>,
   employees: employeesKind as Kind<never>,
+  past_figures: pastFiguresKind as Kind<never>,
 }
