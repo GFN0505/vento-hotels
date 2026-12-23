@@ -108,6 +108,7 @@ describe.skipIf(!url)('feature switches', () => {
       { id: otherOwner.userId, name: 'Other Owner' },
       { allFeatures: true },
     )
+    // Every module and add-on, however many there are by now.
     expect(access?.features).toHaveLength(FEATURE_KEYS.length)
   })
 })
