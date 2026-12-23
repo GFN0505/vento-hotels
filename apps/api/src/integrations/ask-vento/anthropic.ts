@@ -1,4 +1,4 @@
-// Ask Vento on Claude (decision 0045): Opus 5.5 through the official SDK's Messages API, with the
+// Ask Vento on Claude (decisions 0045, 0046): Haiku 5.5 by default, through the official SDK's Messages API, with the
 // tool loop Vento hosts (every tool reads our own database, filtered by the sign-in). Adaptive
 // thinking at medium effort, server-side refusal fallbacks, strict tools with tool_choice auto
 // (forced tool use is a 400 on this model), the rules as a cached system block before the context.
@@ -13,8 +13,9 @@ import type {
   ToolHandler,
 } from './provider.ts'
 
-// The default; servers may pick another with ASK_VENTO_MODEL (env.ts), e.g. Haiku 5.5 to cut cost.
-export const ASK_VENTO_MODEL = 'claude-opus-5-5'
+// The default (decision 0046): Haiku 5.5 gave the same figures as Opus at about a fortieth of the
+// cost, since every figure comes from Vento's tools. Servers may pick another with ASK_VENTO_MODEL.
+export const ASK_VENTO_MODEL = 'claude-haiku-5-5'
 // Room for adaptive thinking over several tool rounds and a four-sentence answer.
 const MAX_TOKENS = 16000
 

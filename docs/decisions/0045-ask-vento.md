@@ -1,6 +1,6 @@
 # 0045 — Ask Vento: Claude Opus 5.5 over read-only tools
 
-- **Status:** accepted
+- **Status:** accepted; the model choice is superseded by 0046 (Haiku 5.5)
 - **Date:** 23 Dec 2026
 
 ## Context

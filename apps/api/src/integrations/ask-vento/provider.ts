@@ -29,7 +29,7 @@ export type AskVentoReply = { usage: AssistantUsage; model: string } & (
 export type AskVentoOptions = { signal: AbortSignal; maxRounds: number }
 
 export interface AskVentoModel {
-  // Recorded on each question ("claude-opus-5-5", "mock").
+  // Recorded on each question ("claude-haiku-5-5", "mock").
   readonly name: string
   answer(
     request: AskVentoRequest,
