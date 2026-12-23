@@ -18,15 +18,30 @@ You can ask about:
 - bookings ahead for the next 7, 30 or 90 nights,
 - discounts, voids, comps, rates lowered and refunds, by person and by hotel (up to three months at a time; the reasons staff typed stay on the Leakage page),
 - what companies owe and how much is past their terms,
-- today at a hotel: arrivals, departures, in house and rooms out of order.
+- today at a hotel: arrivals, departures, in house and rooms out of order,
+- reservations: new bookings, cancellations and no-shows by channel, average stay and how far ahead guests book,
+- rooms left per room type for the next 14 nights, and tonight's price per room type and rate plan,
+- housekeeping: rooms clean, dirty, inspected and out of order (with the reason and since when), and rooms done by each attendant today,
+- maintenance: open jobs by priority and age, the oldest, and jobs closed,
+- the restaurant and bar: sales by outlet, best and worst sellers, bills open now and room-service orders,
+- stores: items below their reorder level, stock value by store, requisitions waiting and purchase orders due,
+- money: money in by payment method, supplier bills to pay and when, payments not matched, and the days night audit closed,
+- staff: who is rostered and on duty today, on leave this week, and the last payroll's total cost,
+- approvals waiting for you, oldest first,
+- the owner's daily report's exceptions for a day: cash differences, reprints, voids and the rest, with late check-outs charged and room moves.
+
+Each one needs that part of Vento switched on for your group and your permission to see its page; otherwise Ask Vento says "You don't have housekeeping in Vento." or "You don't have access to housekeeping." Long lists stop at 10 and say how many more.
 
 Dates are business dates: "yesterday" is the last day night audit closed. Today's figures come after tonight's audit.
+
+## Suggestions
+Ask for advice ("How can I fill January?", "Why is Ikeja behind?"), or ask about figures that show a clear problem, and the answer can end with one or two suggestions, in their own block headed **Suggestion** with "A suggestion from Vento — check before acting." Each suggestion names the figures it rests on. They're general hotel advice from your figures: Vento never says it has done something, and never suggests going past an overbooking limit or skipping an approval. Questions asked before suggestions came in have none.
 
 ## What it won't do
 - It only reads. Ask it to approve or change something and it says so, and points you to the page where that's done.
 - For anything else it says "I can't answer that from Vento yet." and lists what it can answer.
 - A hotel you can't see: "You don't have access to that hotel."
-- It never shows guests' names, phone numbers or ID numbers. Staff are named, as on the owner's daily report.
+- It never shows guests' names, phone numbers or ID numbers, and doesn't look up one guest (use the front desk pages for that). Staff are named, as on the owner's daily report; notes and reasons staff typed stay on their pages.
 
 ## Ask a follow-up
 After an answer, the box reads "Ask a follow-up…". Ask the next thing without repeating the hotel or the dates, for example "And last month?" after "How did we do yesterday?". Vento looks at the figures again for each follow-up.

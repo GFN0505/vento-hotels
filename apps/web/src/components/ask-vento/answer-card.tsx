@@ -2,10 +2,11 @@
 // conversation's questions and answers in order, then "Looking at your figures…" while the newest
 // one thinks. Each answer has up to three buttons to the pages that show the figures (built by Vento
 // from the tools, never by the model); each first switches the hotel to the one the figures are
-// for. Announced politely.
+// for. Advice comes after the figures in a quieter block headed Suggestion, with "A suggestion from
+// Vento — check before acting." (stage-6-ask-vento-whole-hotel.md). Announced politely.
 import { useNavigate } from '@tanstack/react-router'
-import type { AskVentoAnswer, AskVentoLink } from '@vento/shared'
-import { ArrowRight, Sparkles } from 'lucide-react'
+import { ASK_VENTO_SUGGESTION_NOTE, type AskVentoAnswer, type AskVentoLink } from '@vento/shared'
+import { ArrowRight, Lightbulb, Sparkles } from 'lucide-react'
 import { useProperty } from '@/components/shell/property-context'
 
 // The newest question while it is in flight, or how it failed; `none` once it is answered.
@@ -49,7 +50,25 @@ function Turn({ answer }: { answer: AskVentoAnswer }) {
           ))}
         </div>
       ) : null}
+      {answer.suggestions.length > 0 ? <Suggestions items={answer.suggestions} /> : null}
     </div>
+  )
+}
+
+function Suggestions({ items }: { items: readonly string[] }) {
+  return (
+    <aside className="av-suggest" aria-label="Suggestion">
+      <p className="av-suggest-h">
+        <Lightbulb aria-hidden="true" strokeWidth={1.9} />
+        Suggestion
+      </p>
+      <ul className="av-suggest-list">
+        {items.map((item) => (
+          <li key={item}>{item}</li>
+        ))}
+      </ul>
+      <p className="av-suggest-note">{ASK_VENTO_SUGGESTION_NOTE}</p>
+    </aside>
   )
 }
 
@@ -66,8 +85,8 @@ export function AnswerCard({ turns, state, notice }: Props) {
         {notice ? <p className="av-fresh">{notice}</p> : null}
         {empty ? (
           <p className="av-hint">
-            Ask about room figures, revenue, bookings ahead, discounts and voids, money companies
-            owe, or today at a hotel.
+            Ask about rooms, revenue, bookings, housekeeping, maintenance, the restaurant and bar,
+            stores, money, staff and approvals, or ask for advice.
           </p>
         ) : null}
         {turns.map((answer) => (

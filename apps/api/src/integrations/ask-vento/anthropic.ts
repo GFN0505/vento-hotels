@@ -3,8 +3,13 @@
 // thinking at medium effort, server-side refusal fallbacks, strict tools with tool_choice auto
 // (forced tool use is a 400 on this model), the rules as a cached system block before the context.
 // A follow-up's earlier questions and answers go in the messages, after the tools and system, so
-// the cached prefix stays the same for every question.
+// the cached prefix stays the same for every question. The final reply is JSON outputs
+// (output_config.format: the answer and 0-2 suggestions as separate fields), which the API allows
+// beside strict tools and adaptive thinking on Haiku 5.5: the schema binds only the final text, not
+// tool calls or thinking. All tool and output schemas avoid optional and nullable fields, which
+// count toward the grammar's limits on Claude 5.5 models.
 import type Anthropic from '@anthropic-ai/sdk'
+import { ASK_VENTO_MAX_SUGGESTIONS } from '@vento/shared'
 import { type CreateMessage, failureOf, fallbacksFor } from '../assistant/anthropic.ts'
 import type { AssistantUsage } from '../assistant/provider.ts'
 import type {
@@ -20,6 +25,20 @@ import type {
 export const ASK_VENTO_MODEL = 'claude-haiku-5-5'
 // Room for adaptive thinking over several tool rounds and a four-sentence answer.
 const MAX_TOKENS = 16000
+
+// The final reply's shape. maxItems isn't enforced by the API; the 2 is checked after parsing.
+export const ANSWER_FORMAT = {
+  type: 'json_schema',
+  schema: {
+    type: 'object',
+    properties: {
+      answer: { type: 'string' },
+      suggestions: { type: 'array', items: { type: 'string' } },
+    },
+    required: ['answer', 'suggestions'],
+    additionalProperties: false,
+  },
+} as const
 
 type CreateParams = Anthropic.Beta.Messages.MessageCreateParamsNonStreaming
 type Message = Anthropic.Beta.Messages.BetaMessage
@@ -37,7 +56,7 @@ export function requestOf(
     // Opus and Sonnet only; on Haiku a refusal is a plain refusal.
     ...fallbacksFor(model),
     thinking: { type: 'adaptive' },
-    output_config: { effort: 'medium' },
+    output_config: { effort: 'medium', format: ANSWER_FORMAT },
     system: [
       { type: 'text', text: request.instructions, cache_control: { type: 'ephemeral' } },
       { type: 'text', text: request.context },
@@ -60,6 +79,26 @@ const usageOf = (message: Message): AssistantUsage => ({
     (message.usage.cache_read_input_tokens ?? 0),
   outputTokens: message.usage.output_tokens,
 })
+
+// The answer and suggestions from the JSON; a reply that isn't the JSON is all answer, no advice.
+export function replyOf(raw: string): { text: string; suggestions: string[] } {
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (parsed && typeof parsed === 'object' && 'answer' in parsed) {
+      const { answer, suggestions } = parsed as { answer: unknown; suggestions?: unknown }
+      const advice = Array.isArray(suggestions)
+        ? suggestions.filter((s): s is string => typeof s === 'string' && s.trim() !== '')
+        : []
+      return {
+        text: typeof answer === 'string' ? answer.trim() : '',
+        suggestions: advice.map((s) => s.trim()).slice(0, ASK_VENTO_MAX_SUGGESTIONS),
+      }
+    }
+  } catch {
+    // Not JSON: fall through.
+  }
+  return { text: raw.trim(), suggestions: [] }
+}
 
 export class AnthropicAskVentoModel implements AskVentoModel {
   readonly name: string
@@ -124,12 +163,11 @@ export class AnthropicAskVentoModel implements AskVentoModel {
         messages.push({ role: 'assistant', content: response.content })
         continue
       }
-      const text = response.content
+      // The JSON is the last text block (any earlier one is words around a tool call).
+      const last = response.content
         .filter((block): block is Anthropic.Beta.Messages.BetaTextBlock => block.type === 'text')
-        .map((block) => block.text)
-        .join('\n')
-        .trim()
-      return { kind: 'text', text, usage, model }
+        .at(-1)
+      return { kind: 'text', ...replyOf(last?.text ?? ''), usage, model }
     }
     return { kind: 'too_many_rounds', usage, model }
   }

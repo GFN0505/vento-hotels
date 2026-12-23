@@ -666,6 +666,13 @@
       "when": 1798041827697,
       "tag": "0094_ask_vento_conversations",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1798045337550,
+      "tag": "0095_ask_vento_suggestions",
+      "breakpoints": true
     }
   ]
 }
