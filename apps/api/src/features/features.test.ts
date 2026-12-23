@@ -1,7 +1,7 @@
 // Feature switches on the real test database (spec: docs/specs/stage-0-feature-switches.md).
 
 import { ORPCError } from '@orpc/server'
-import type { AuditEventView } from '@vento/shared'
+import { type AuditEventView, FEATURE_KEYS } from '@vento/shared'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { loadAccess, requireFeature } from '../tenancy/access.ts'
 import { createTestApp } from '../test/harness.ts'
@@ -108,6 +108,6 @@ describe.skipIf(!url)('feature switches', () => {
       { id: otherOwner.userId, name: 'Other Owner' },
       { allFeatures: true },
     )
-    expect(access?.features).toHaveLength(11)
+    expect(access?.features).toHaveLength(FEATURE_KEYS.length)
   })
 })
