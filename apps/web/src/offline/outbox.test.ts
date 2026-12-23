@@ -88,6 +88,28 @@ describe('outbox', () => {
     expect(kept[1]).toMatchObject({ state: 'waiting', sealed: 'iv.sealed-id-numbers-and-photo' })
   })
 
+  it('holds an offline check-in refused for an expired passport for the desk, never silently or resent (D53)', () => {
+    for (const [status, code] of [
+      [400, 'PASSPORT_EXPIRED'],
+      [403, 'EXPIRED_PASSPORT_NOT_ALLOWED'],
+    ] as const) {
+      expect(
+        failureOf(
+          { status, code: status === 400 ? 'BAD_REQUEST' : 'FORBIDDEN', data: { code } },
+          false,
+        ),
+      ).toBe('refused')
+    }
+    const kept = afterAnswer([checkIn('a')], 'a', {
+      outcome: 'attention',
+      problem: 'refused',
+      message:
+        "Daniel Mensah's check-in to 502 couldn't sync: Passport expired 1 Jan 2026, before arrival.",
+    })
+    expect(kept[0]).toMatchObject({ state: 'attention', sealed: '' })
+    expect(canRetry(kept[0] as Queued)).toBe(false)
+  })
+
   it('keeps a refused found item’s words but not its photo', () => {
     const found: Queued = {
       kind: 'lostItems.log',

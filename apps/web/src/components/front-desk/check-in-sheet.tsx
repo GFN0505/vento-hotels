@@ -37,11 +37,13 @@ import { useProperty } from '@/components/shell/property-context'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useDiscardGuard } from '@/components/ui/discard-guard'
+import { recheckFields } from '@/components/ui/field'
 import { Sheet } from '@/components/ui/sheet'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { api, orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { errorCode, isConnectionProblem, problemMessage } from '@/lib/errors'
+import { afterRender, focusFirstInvalid } from '@/lib/forms'
 import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
 import { enqueue } from '@/offline/outbox'
@@ -54,6 +56,7 @@ import {
   deskTime,
   emptyRegistration,
   fromPrevious,
+  type PassportCheck,
   problemsOf,
   type RegistrationForm,
   type Rules,
@@ -131,7 +134,8 @@ export function CheckInSheet({
   const [photo, setPhoto] = useState<IdPhotoChoice>({ kind: 'none' })
   const [roomId, setRoomId] = useState<string>()
   const [showAll, setShowAll] = useState(false)
-  const [submitted, setSubmitted] = useState(false)
+  // Fix brief D25: a step's errors show only after Continue (or Check in) on it, never on opening.
+  const [tried, setTried] = useState<ReadonlySet<Step>>(new Set())
   const [failure, setFailure] = useState<string>()
   const [saving, setSaving] = useState(false)
   const [print, setPrint] = useState(printPreferred)
@@ -143,6 +147,9 @@ export function CheckInSheet({
   const [askingPayLater, setAskingPayLater] = useState(false)
   const [payLater, setPayLater] = useState<PayLater>()
   const [queued, setQueued] = useState('0.00')
+  // Steps-to-cut 1: the room step's "Take ₦X and check in" checks in once the payment covers it.
+  const checkInWhenCovered = useRef(false)
+  const formRef = useRef<HTMLFormElement>(null)
   const wait = usePayLaterWait((given) => {
     setPayLater(given)
     void prepared.refetch()
@@ -179,10 +186,24 @@ export function CheckInSheet({
     setStep(photoMissing ? 'id' : formProblems ? 'registration' : 'room')
   }, [step, form, photo, rules, leadRequiresPhoto])
 
+  // After "Take ₦X and check in": called from the payment's onTaken once the cover has reloaded
+  // (or the offline payment is counted) and the sheet has rendered it, so it reads the new cover:
+  // check in if the stay is covered now; otherwise stay on the Room step with what's still to cover.
+  const afterPayment = useRef<() => void>(undefined)
+
   const guard = useDiscardGuard(dirty, onClose)
   const update = (next: RegistrationForm) => {
     setForm(next)
     setDirty(true)
+    setFailure(undefined)
+  }
+  // Marks a step as tried, shows every problem on it at once, and goes to the first.
+  const showProblems = (at: Step) => {
+    setTried((was) => new Set(was).add(at))
+    afterRender(() => {
+      recheckFields(formRef.current)
+      focusFirstInvalid(formRef.current)
+    })
   }
 
   const roomLine = useMemo(() => {
@@ -234,8 +255,9 @@ export function CheckInSheet({
   const hotelName = properties.find((p) => p.id === target.propertyId)?.name ?? 'this hotel'
   const blacklistBlocked = data?.guest.blocked ? blacklistedBookingMessage(hotelName) : null
   const blocked = data?.blocked ?? blacklistBlocked ?? row?.checkInBlocked ?? null
-  const problems = problemsOf(form, rules)
-  const warnings = warningsOf(form, { departure, today: target.businessDate })
+  const passport: PassportCheck = { arrival, canAccept: me.can('guest.expired_passport') }
+  const problems = problemsOf(form, rules, passport)
+  const warnings = warningsOf(form, { arrival, departure, today: target.businessDate })
   const photoProblem =
     leadRequiresPhoto && photo.kind === 'none'
       ? 'Take a photo of the ID, or upload a scan.'
@@ -259,6 +281,9 @@ export function CheckInSheet({
   const payLaterOk = Boolean(payLater && dec(payLater.amount).greaterThanOrEqualTo(notCovered))
   const goAhead = covered || payLaterOk
   const canTake = offline || Boolean(data?.can.takePayment)
+  afterPayment.current = () => {
+    if (goAhead && step === 'room') void checkInNow()
+  }
   const index = STEPS.findIndex((s) => s.key === step)
   const primary =
     step === 'id'
@@ -266,7 +291,7 @@ export function CheckInSheet({
       : step === 'registration'
         ? 'Continue to room'
         : !goAhead && canTake
-          ? `Take ${formatMoney({ amount: notCovered, currency: 'NGN' })}`
+          ? `Take ${formatMoney({ amount: notCovered, currency: 'NGN' })} and check in`
           : !goAhead
             ? 'Ask for Pay later'
             : roomLine
@@ -275,12 +300,13 @@ export function CheckInSheet({
 
   async function checkInNow(given: PayLater | undefined = payLater) {
     if (!form || saving) return
-    setSubmitted(true)
-    if (photoProblem) return setStep('id')
+    if (photoProblem) {
+      setStep('id')
+      return showProblems('id')
+    }
     if (Object.keys(problems).length) {
       setStep('registration')
-      setFailure(Object.values(problems)[0])
-      return
+      return showProblems('registration')
     }
     if (!roomId) {
       setFailure('Pick a room first.')
@@ -288,7 +314,7 @@ export function CheckInSheet({
     }
     setFailure(undefined)
     setSaving(true)
-    const registrations = [toInput(form)]
+    const registrations = [toInput(form, passport)]
     const occurredAt = new Date().toISOString()
     try {
       if (offline) {
@@ -350,7 +376,10 @@ export function CheckInSheet({
       }
       key.current = newId()
       const code = errorCode(error)
-      if (code === 'REGISTRATION_INCOMPLETE') setStep('registration')
+      if (code === 'REGISTRATION_INCOMPLETE' || code === 'PASSPORT_EXPIRED') {
+        setStep('registration')
+      }
+      if (code === 'EXPIRED_PASSPORT_NOT_ALLOWED') setStep('registration')
       if (code === 'ID_DOCUMENT_REQUIRED' || code?.startsWith('ID_DOCUMENT')) setStep('id')
       if (code === 'NOT_COVERED' || code === 'PAY_LATER_APPROVAL_STALE') {
         setStep('room')
@@ -446,25 +475,22 @@ export function CheckInSheet({
   }
 
   const next = () => {
+    setFailure(undefined)
     if (step === 'id') {
-      if (photoProblem) {
-        setSubmitted(true)
-        return
-      }
+      if (photoProblem) return showProblems('id')
       return setStep('registration')
     }
     if (step === 'registration') {
-      if (Object.keys(problems).length) {
-        setSubmitted(true)
-        setFailure(Object.values(problems)[0])
-        return
-      }
-      setFailure(undefined)
+      if (Object.keys(problems).length) return showProblems('registration')
       return setStep('room')
     }
-    // Not covered: take the payment first, or ask for Pay later (spec flows B and C).
+    // Not covered: take the payment first, then check in (steps-to-cut 1), or ask for Pay later
+    // (spec flows B and C).
     if (!goAhead) {
-      if (canTake) return setTaking(true)
+      if (canTake) {
+        checkInWhenCovered.current = true
+        return setTaking(true)
+      }
       return setAskingPayLater(true)
     }
     void checkInNow()
@@ -551,6 +577,7 @@ export function CheckInSheet({
         }
       >
         <form
+          ref={formRef}
           className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px]"
           onSubmit={(event) => {
             event.preventDefault()
@@ -579,7 +606,10 @@ export function CheckInSheet({
                     key={item.key}
                     type="button"
                     aria-current={current ? 'step' : undefined}
-                    onClick={() => setStep(item.key)}
+                    onClick={() => {
+                      setFailure(undefined)
+                      setStep(item.key)
+                    }}
                     className={cn(
                       'inline-flex h-11 items-center gap-2 rounded-full border px-3 text-sm font-medium lg:h-8',
                       current
@@ -625,8 +655,13 @@ export function CheckInSheet({
                 idPrefix="check-in-id"
                 value={photo}
                 onChange={(value) => {
+                  // Choosing another way (Skip for now, a photo) starts the step's checks afresh.
+                  if (value.kind !== photo.kind) {
+                    setTried((was) => new Set([...was].filter((at) => at !== 'id')))
+                  }
                   setPhoto(value)
                   setDirty(true)
+                  setFailure(undefined)
                 }}
                 required={leadRequiresPhoto}
                 onFile={
@@ -638,7 +673,7 @@ export function CheckInSheet({
                     : undefined
                 }
                 canSkip={Boolean(data?.can.skipIdDocument)}
-                error={submitted ? photoProblem : undefined}
+                error={tried.has('id') ? photoProblem : undefined}
               />
             ) : null}
 
@@ -654,7 +689,8 @@ export function CheckInSheet({
                   form={form}
                   onChange={update}
                   rules={rules}
-                  showErrors={submitted}
+                  showErrors={tried.has('registration')}
+                  passport={passport}
                   reusedFrom={
                     data?.previous
                       ? `From an earlier stay at ${data.previous.hotelName}`
@@ -706,6 +742,15 @@ export function CheckInSheet({
                 canPayLater={Boolean(data?.can.payLater)}
                 {...(cover ? { onAskConfirm: setConfirming } : {})}
                 {...(cover ? { onPayLater: () => setAskingPayLater(true) } : {})}
+                {...(canTake
+                  ? {
+                      // The block's own Take payment only takes it; the primary also checks in.
+                      onTakePayment: () => {
+                        checkInWhenCovered.current = false
+                        setTaking(true)
+                      },
+                    }
+                  : {})}
               />
             ) : null}
             <div className="flex flex-col gap-1">
@@ -778,9 +823,12 @@ export function CheckInSheet({
           title="Take payment · Folio A"
           context={`${name}${roomLine ? ` · ${roomLine.number}` : ''}`}
           onClose={() => setTaking(false)}
-          onTaken={(taken, queuedNgn) => {
-            if (taken) void prepared.refetch()
+          onTaken={async (taken, queuedNgn) => {
+            if (taken) await prepared.refetch()
             else if (queuedNgn) setQueued((before) => toAmount(dec(before).plus(queuedNgn)))
+            if (!checkInWhenCovered.current) return
+            checkInWhenCovered.current = false
+            afterRender(() => afterPayment.current?.())
           }}
         />
       ) : null}

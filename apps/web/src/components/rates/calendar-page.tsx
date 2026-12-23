@@ -5,7 +5,7 @@
 // they open offline too.
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { addDays, type Property, type RatePlanView } from '@vento/shared'
-import { CalendarRange } from 'lucide-react'
+import { CalendarRange, Undo2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { ChannelStatusLine } from '@/components/channels/status-line'
 import { Button } from '@/components/ui/button'
@@ -166,6 +166,24 @@ function HotelCalendar({ hotel, search, onSearch }: Props & { hotel: Property })
         legend={<CalendarLegend compact={!wide} />}
         onSearch={onSearch}
       />
+      {rateDates.last && canEdit ? (
+        // Fix brief D40: Undo stays here after the toast closes.
+        <p
+          role="status"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-surface-2 px-3 py-2 text-sm"
+        >
+          <span className="num min-w-0 text-text-2">Last change: {rateDates.last.message}</span>
+          <Button
+            size="sm"
+            className="max-lg:h-11"
+            loading={rateDates.undoing}
+            onClick={rateDates.undoLast}
+          >
+            <Undo2 className="size-4" aria-hidden="true" />
+            Undo
+          </Button>
+        </p>
+      ) : null}
       {data && !empty ? (
         <>
           <CellDetail

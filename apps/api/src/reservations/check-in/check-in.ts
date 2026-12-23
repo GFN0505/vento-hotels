@@ -297,6 +297,7 @@ export async function checkInStay(
         id: stay.id,
         reservationId: loaded.reservation.id,
         reservationNumber: loaded.reservation.number,
+        arrival: stay.arrival,
       },
       guest: { id: guestId, phone: profile.phone, email: profile.email },
       ruleSet,

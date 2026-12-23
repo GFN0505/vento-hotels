@@ -69,6 +69,7 @@ export const FOLIO_ERROR_CODES = [
   'NOTHING_TO_SETTLE',
   'CANT_VOID_CITY_LEDGER',
   'ROUTING_REASON_REQUIRED',
+  'LATE_CHECK_OUT_BELOW_RULE',
   'WRONG_HOTEL',
   'PROPERTY_NOT_FOUND',
   'PROPERTY_ARCHIVED',
@@ -337,6 +338,9 @@ export const chargeInputSchema = folioTargetSchema.extend({
   unitGross: positiveAmount,
   description: z.string().trim().max(80, 'Use 80 characters or fewer.').optional(),
   reference: z.string().trim().max(30, 'Use 30 characters or fewer.').optional(),
+  // Why a late check-out is charged below the hotel's rule (steps-to-cut 5 review): required then,
+  // and the charge is on the owner's report as a discount.
+  reason: folioReasonSchema.optional(),
 })
 export type ChargeInput = z.input<typeof chargeInputSchema>
 

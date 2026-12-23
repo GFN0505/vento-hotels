@@ -281,6 +281,8 @@ export const registrationInputSchema = z.object({
     .regex(/^[A-Z]{2}$/)
     .optional(),
   idExpiry: calendarDateSchema.optional(),
+  // Fix brief D53: why a passport that expired before arrival is accepted (guest.expired_passport).
+  expiredPassportReason: optionalText(200),
   visaType: visaTypeSchema.optional(),
   visaTypeText: optionalText(60),
   visaNumber: optionalText(30),
@@ -369,18 +371,38 @@ export function missingFields(
   return required.filter((field) => !present[field])
 }
 
-// Warnings, never blocks: the hotel records, it doesn't enforce immigration law.
+// Fix brief D53 (decision 0048): a passport that expired before the arrival date blocks check-in,
+// unless a manager (guest.expired_passport) accepts it with a reason. Only passports carry an
+// expiry here (foreign nationals' travel documents).
+export function passportExpiredBeforeArrival(
+  values: Pick<Partial<RegistrationValues>, 'idType' | 'idExpiry'>,
+  arrival: string,
+): boolean {
+  return (
+    values.idType === 'passport' && Boolean(values.idExpiry) && (values.idExpiry ?? '') < arrival
+  )
+}
+
+export const expiredPassportMessage = (expiry: string) =>
+  `Passport expired ${formatRateDate(expiry)}, before arrival.`
+export const EXPIRED_PASSPORT_MANAGER =
+  'A manager can accept it with a reason. Otherwise, ask for a valid passport.'
+export const EXPIRED_PASSPORT_REASON_MESSAGE = 'Say why an expired passport is accepted'
+
+// Warnings, never blocks: the hotel records, it doesn't enforce immigration law. The one block,
+// a passport expired before arrival, is `passportExpiredBeforeArrival` (decision 0048).
 export function registrationWarnings(
   values: Pick<Partial<RegistrationValues>, 'idType' | 'idExpiry' | 'visaType' | 'visaValidUntil'>,
-  stay: { departure: string; today: string },
+  stay: { arrival?: string; departure: string; today: string },
 ): string[] {
   const warnings: string[] = []
   const departure = formatRateDate(stay.departure, false)
-  if (values.idExpiry && values.idExpiry < stay.today) {
+  const blocked = passportExpiredBeforeArrival(values, stay.arrival ?? stay.today)
+  if (!blocked && values.idExpiry && values.idExpiry < stay.today) {
     warnings.push(
       `Passport expired ${formatRateDate(values.idExpiry)}. Check the guest's travel document.`,
     )
-  } else if (values.idExpiry && values.idExpiry < stay.departure) {
+  } else if (!blocked && values.idExpiry && values.idExpiry < stay.departure) {
     warnings.push(
       `Passport ends ${formatRateDate(values.idExpiry)}, before departure on ${departure}.`,
     )

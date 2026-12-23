@@ -38,6 +38,10 @@ export const CHECK_IN_ERROR_CODES = [
   'ID_DOCUMENT_TOO_LARGE',
   'ID_DOCUMENT_NOT_FOUND',
   'SKIP_ID_DOCUMENT_NOT_ALLOWED',
+  // Fix brief D53: a passport expired before arrival (data: { fields, guest }), and its reason given
+  // by someone without guest.expired_passport.
+  'PASSPORT_EXPIRED',
+  'EXPIRED_PASSPORT_NOT_ALLOWED',
   'UNDO_EXPIRED',
   'REVERSE_NOT_SAME_DAY',
   'SELF_REVERSE',
@@ -535,10 +539,25 @@ export const stayRegistrationsSchema = z.object({
 })
 export type StayRegistrations = z.infer<typeof stayRegistrationsSchema>
 
+// Fix brief steps-to-cut 5: the late check-out charge the desk starts from. `price` is null when
+// the stay has no night to base it on or the hotel has no rule; the desk types it then, as before.
+export const lateCheckOutPriceSchema = z.object({
+  price: z.string().nullable(),
+  // The share of the night applied, as a percentage, and whether it's the after-`halfUntil` one.
+  percent: z.string(),
+  after: z.boolean(),
+  // Null when there's no rule or no night to price: nothing to say about the time either.
+  halfUntil: z.string().nullable(),
+  nightRate: z.string().nullable(),
+})
+export type LateCheckOutPrice = z.infer<typeof lateCheckOutPriceSchema>
+
 export const frontDeskContract = {
   frontDesk: {
     list: oc.input(frontDeskListInputSchema).output(frontDeskListSchema),
     hotels: oc.input(z.object({}).optional()).output(z.array(frontDeskHotelSchema)),
+    // What Charge late check-out prefills: the hotel's rule applied to the last night's room rate.
+    lateCheckOut: oc.input(z.object({ stayId: idSchema })).output(lateCheckOutPriceSchema),
   },
   checkIn: {
     prepare: oc.input(z.object({ stayId: idSchema })).output(checkInPrepareSchema),

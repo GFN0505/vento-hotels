@@ -12,9 +12,11 @@ import {
   foreignKey,
   index,
   integer,
+  numeric,
   pgEnum,
   pgTable,
   text,
+  time,
   timestamp,
   unique,
   uuid,
@@ -334,5 +336,34 @@ export const stayRoomSegments = pgTable(
     index().on(t.roomId),
     index().on(t.organizationId, t.propertyId, t.fromDate),
     check('stay_room_segments_dates', sql`${t.toDate} > ${t.fromDate}`),
+  ],
+)
+
+// The hotel's late check-out charge (fix brief steps-to-cut 5, the owner's rule): a share of the
+// last night's room rate, one share for leaving by `halfUntil` and another after it. Versioned by
+// `effectiveFrom` (a business date), so a change applies from a day on and the old rule still explains
+// earlier charges. Every hotel gets the owner's starting rule (50% until 18:00, then 100%); the
+// desk can change the amount it prefills.
+export const lateCheckOutRules = pgTable(
+  'late_check_out_rules',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    propertyId: uuid().notNull(),
+    effectiveFrom: calendarDate().notNull(),
+    halfUntil: time().notNull().default('18:00'),
+    beforePercent: numeric({ precision: 7, scale: 4, mode: 'string' }).notNull().default('50'),
+    afterPercent: numeric({ precision: 7, scale: 4, mode: 'string' }).notNull().default('100'),
+    ...timestamps,
+  },
+  (t) => [
+    // Also the index the lookup uses (property, latest effective date on or before the day).
+    unique('late_check_out_rules_effective').on(t.propertyId, t.effectiveFrom),
+    index().on(t.organizationId),
+    inProperty('late_check_out_rules_property_fk', t),
+    check(
+      'late_check_out_rules_percents',
+      sql`${t.beforePercent} between 0 and 100 and ${t.afterPercent} between 0 and 100`,
+    ),
   ],
 )

@@ -4,6 +4,7 @@
 // itself for a nationality other than Nigerian. Numbers are shown as typed while typing; a
 // returning guest's number stays on the server ("Same NIN as last stay · ••••••6612 · Change").
 import {
+  expiredPassportMessage,
   GUEST_TITLES,
   ID_TYPE_LABELS,
   isEcowas,
@@ -25,6 +26,8 @@ import {
   type RegistrationForm as Form,
   foreignShown,
   idTypesFor,
+  type PassportCheck,
+  passportExpired,
   problemsOf,
   type Rules,
   requiredFor,
@@ -41,6 +44,8 @@ type Props = {
   reusedFrom?: string | undefined
   idPrefix: string
   compact?: boolean
+  // The arrival a passport must still be valid on, and whether this person may accept one that isn't.
+  passport?: PassportCheck | undefined
 }
 
 export function RegistrationFields({
@@ -51,15 +56,16 @@ export function RegistrationFields({
   reusedFrom,
   idPrefix,
   compact = false,
+  passport,
 }: Props) {
   const countries = useCountries()
   const [more, setMore] = useState(false)
   const moreId = useId()
   const required = requiredFor(rules, form)
-  const problems = problemsOf(form, rules)
+  const problems = problemsOf(form, rules, passport)
   const set = <K extends keyof Form>(key: K, value: Form[K]) => onChange({ ...form, [key]: value })
   const check = (key: keyof Form) => (value: string) =>
-    problemsOf({ ...form, [key]: value } as Form, rules)[key]
+    problemsOf({ ...form, [key]: value } as Form, rules, passport)[key]
   const err = (key: keyof Form) => (showErrors ? problems[key] : undefined)
   const label = (text: string, field: Parameters<typeof required.has>[0]) =>
     required.has(field) ? text : `${text} (optional)`
@@ -178,10 +184,12 @@ export function RegistrationFields({
           </div>
           <Field
             id={id('city')}
-            label="Town or city"
+            label={label('Town or city', 'address')}
             value={form.addressCity}
             autoComplete="address-level2"
             hint="e.g. Ikeja"
+            error={err('addressCity')}
+            validate={check('addressCity')}
             onChange={(event) => set('addressCity', event.target.value)}
           />
           {form.addressCountry === 'NG' ? (
@@ -247,6 +255,18 @@ export function RegistrationFields({
               validate={check('idExpiry')}
               onChange={(event) => set('idExpiry', event.target.value)}
             />
+            {passport?.canAccept && passportExpired(form, passport) ? (
+              <Field
+                id={id('expired-reason')}
+                label="Why accept an expired passport"
+                value={form.expiredPassportReason}
+                maxLength={200}
+                hint={`${expiredPassportMessage(form.idExpiry)} Recorded with your name.`}
+                error={err('expiredPassportReason')}
+                validate={check('expiredPassportReason')}
+                onChange={(event) => set('expiredPassportReason', event.target.value)}
+              />
+            ) : null}
             <Field
               id={id('occupation')}
               label={label('Occupation', 'occupation')}

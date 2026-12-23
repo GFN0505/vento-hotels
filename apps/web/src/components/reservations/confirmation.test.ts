@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { clockWords, confirmationText } from './confirmation'
 import {
   cancellationLine,
+  cancellationShort,
   cancellingNowLine,
   datesSummary,
   depositShort,
@@ -182,7 +183,7 @@ describe('reservation formats', () => {
     ).toBe('₦205,800.00 overdue')
     const stay = detail().stays[0]
     if (stay) {
-      expect(cancellationLine(stay.cancellation, 'Africa/Lagos')).toBe(
+      expect(cancellationLine(stay.cancellation, 'Africa/Lagos', before)).toBe(
         'Free until Mon 7 Dec 2026, 14:00. After that, or no-show: first night, ₦205,800.00.',
       )
     }
@@ -207,6 +208,64 @@ describe('cancelling now', () => {
   it('says the free window ended once it has passed', () => {
     expect(cancellingNowLine(c, 'Africa/Lagos', new Date('2026-12-07T13:00:00Z'))).toBe(
       'Free cancellation ended 7 Dec 2026, 14:00. Cancelling now charges first night, ₦205,800.00.',
+    )
+  })
+})
+
+// Fix brief D5: a same-day arrival's free-cancellation deadline has already passed.
+describe('cancellation once the free window has passed', () => {
+  const policy = {
+    kind: 'free_until' as const,
+    hours: 48,
+    penalty: { kind: 'first_night' as const },
+  }
+  const deposit = { kind: 'first_night' as const, due: { kind: 'at_booking' as const } }
+  const deadline = new Date('2026-12-21T13:00:00Z')
+  const stay = { firstNightIncl: '140000.00', totalIncl: '280000.00' }
+  it('says so on the Room & rate card, with what cancelling charges', () => {
+    expect(
+      cancellationShort(
+        policy,
+        deposit,
+        deadline,
+        'Africa/Lagos',
+        stay,
+        new Date('2026-12-23T09:00:00Z'),
+      ),
+    ).toBe('no free cancellation · cancelling charges first night, ₦140,000.00')
+    expect(
+      cancellationShort(
+        { ...policy, penalty: { kind: 'percent_of_stay', percent: '50' } },
+        deposit,
+        deadline,
+        'Africa/Lagos',
+        stay,
+        new Date('2026-12-23T09:00:00Z'),
+      ),
+    ).toBe('no free cancellation · cancelling charges 50% of the stay, ₦140,000.00')
+  })
+  it('still offers the free window before the deadline', () => {
+    expect(
+      cancellationShort(
+        policy,
+        deposit,
+        deadline,
+        'Africa/Lagos',
+        stay,
+        new Date('2026-12-20T09:00:00Z'),
+      ),
+    ).toBe('free cancellation until 21 Dec 14:00')
+  })
+  it('says so in the summary', () => {
+    const c = {
+      kind: 'free_until' as const,
+      deadline: deadline.toISOString(),
+      penalty: '140000.00',
+      penaltyKind: 'first_night' as const,
+      percent: null,
+    }
+    expect(cancellationLine(c, 'Africa/Lagos', new Date('2026-12-23T09:00:00Z'))).toBe(
+      'No free cancellation: cancelling or no-show charges first night, ₦140,000.00.',
     )
   })
 })

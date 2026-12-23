@@ -405,7 +405,8 @@ export function ModifyDialog({ detail, onClose, departure: prefill, source }: Pr
               rows={[
                 ...fresh.slice(0, 3).map((night) => ({
                   label: newNightLine(night.date, q.planName),
-                  value: naira(night.soldPrice),
+                  // Fix brief D22: each night all-in, and the taxes inside it, never added on top.
+                  value: naira(night.gross),
                 })),
                 ...(fresh.length > 3
                   ? [{ label: `and ${fresh.length - 3} more new nights`, value: '' }]
@@ -413,7 +414,7 @@ export function ModifyDialog({ detail, onClose, departure: prefill, source }: Pr
                 ...(fresh.length
                   ? [
                       {
-                        label: 'Service charge, VAT, consumption tax',
+                        label: 'of which taxes (service charge, VAT, consumption tax)',
                         value: naira(freshTaxes),
                       },
                     ]

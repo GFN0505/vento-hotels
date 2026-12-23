@@ -108,8 +108,9 @@ export function StepReview({ draft, quote, hotel, showErrors }: Props) {
             <th scope="col" className={cn(TH, 'pl-3')}>
               Night
             </th>
+            {/* Fix brief D20: the price before taxes beside the all-in one, not the same figure twice. */}
             <th scope="col" className={cn(TH, 'text-right')}>
-              Price
+              Excl. taxes
             </th>
             <th scope="col" className={cn(TH, 'pr-3 text-right')}>
               Incl. taxes
@@ -120,13 +121,15 @@ export function StepReview({ draft, quote, hotel, showErrors }: Props) {
           {quote.nights.map((night) => (
             <tr key={night.date} className="[&>td]:border-b [&>td]:border-border">
               <td className="py-2 pr-2 pl-3 whitespace-nowrap">{dayLabel(night.date)}</td>
-              <td className="px-2 py-2 text-right">{naira(night.soldPrice)}</td>
+              <td className="px-2 py-2 text-right text-text-2">{naira(night.net)}</td>
               <td className="py-2 pr-3 pl-2 text-right">{naira(night.gross)}</td>
             </tr>
           ))}
           <tr className="font-semibold">
             <td className="py-2 pr-2 pl-3">Total</td>
-            <td />
+            <td className="px-2 py-2 text-right font-normal text-text-2">
+              {naira(quote.totals.net)}
+            </td>
             <td className="py-2 pr-3 pl-2 text-right">{naira(quote.totals.total)}</td>
           </tr>
         </tbody>

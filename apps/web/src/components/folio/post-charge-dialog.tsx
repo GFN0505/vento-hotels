@@ -21,7 +21,7 @@ import { Field } from '@/components/ui/field'
 import { Segmented } from '@/components/ui/segmented'
 import { SelectField } from '@/components/ui/select-field'
 import { api, orpc } from '@/lib/api'
-import { problemMessage } from '@/lib/errors'
+import { errorCode, errorData, problemMessage } from '@/lib/errors'
 import { clean, naira, priceProblem } from './format'
 
 type Props = {
@@ -36,6 +36,10 @@ type Props = {
   roomNumber: string | null
   // The charge chosen when it opens (Departures' Charge late check-out, brick 13c).
   code?: DeskChargeCode | undefined
+  // A price to start from and where it comes from (the hotel's late check-out rule, steps-to-cut
+  // 5); the agent can change it.
+  price?: string | undefined
+  priceHint?: string | undefined
   onClose: () => void
 }
 
@@ -47,9 +51,13 @@ export function PostChargeDialog(props: Props) {
   const [letter, setLetter] = useState<FolioLetter>(props.letter)
   const [code, setCode] = useState<DeskChargeCode>(props.code ?? 'laundry')
   const [qty, setQty] = useState('1')
-  const [price, setPrice] = useState('')
+  const [price, setPrice] = useState(props.price ?? '')
   const [description, setDescription] = useState('')
   const [reference, setReference] = useState('')
+  const [reason, setReason] = useState('')
+  // The hotel's late check-out price: from the rule as the dialog opened, or the server's if it
+  // changed since (steps-to-cut 5 review).
+  const [rulePrice, setRulePrice] = useState(props.price)
   const [problem, setProblem] = useState<{ field?: string; message: string }>()
   const key = useRef(newId())
   const id = useRef(newId())
@@ -72,12 +80,19 @@ export function PostChargeDialog(props: Props) {
   })
   const post = useMutation(orpc.postings.charge.mutationOptions())
   const gross = debounced ? toAmount(dec(debounced).times(count)) : null
+  // Less than the rule is a discount: it needs a reason and goes on the owner's report.
+  const belowRule = Boolean(
+    code === 'late_check_out' && rulePrice && gross && dec(gross).lessThan(rulePrice),
+  )
 
   const submit = async () => {
     const wrong = priceProblem(price)
     if (wrong) return setProblem({ field: 'price', message: wrong })
     if (code === 'other' && !description.trim()) {
       return setProblem({ field: 'description', message: 'Say what the charge is for.' })
+    }
+    if (belowRule && reason.trim().length < 3) {
+      return setProblem({ field: 'reason', message: 'Say why it is less than the hotel’s price.' })
     }
     setProblem(undefined)
     try {
@@ -91,6 +106,7 @@ export function PostChargeDialog(props: Props) {
         unitGross: toAmount(clean(price)),
         ...(description.trim() ? { description: description.trim() } : {}),
         ...(reference.trim() ? { reference: reference.trim() } : {}),
+        ...(belowRule ? { reason: reason.trim() } : {}),
       })
       void client.invalidateQueries({ queryKey: orpc.folios.key() })
       void client.invalidateQueries({ queryKey: orpc.frontDesk.key() })
@@ -114,6 +130,11 @@ export function PostChargeDialog(props: Props) {
       )
       props.onClose()
     } catch (error) {
+      if (errorCode(error) === 'LATE_CHECK_OUT_BELOW_RULE') {
+        const price = errorData(error).rulePrice
+        if (typeof price === 'string') setRulePrice(price)
+        return setProblem({ field: 'reason', message: problemMessage(error) })
+      }
       setProblem({ message: problemMessage(error) })
     }
   }
@@ -192,6 +213,17 @@ export function PostChargeDialog(props: Props) {
             onChange={(event) => setPrice(event.target.value)}
           />
         </div>
+        {props.priceHint ? <p className="-mt-2 text-sm text-text-2">{props.priceHint}</p> : null}
+        {belowRule || problem?.field === 'reason' ? (
+          <Field
+            label="Why less than the late check-out price"
+            hint={`The hotel's price is ${naira(rulePrice ?? '0')}. A lower one is on the owner's report.`}
+            maxLength={200}
+            value={reason}
+            error={problem?.field === 'reason' ? problem.message : undefined}
+            onChange={(event) => setReason(event.target.value)}
+          />
+        ) : null}
         <Field
           label={code === 'other' ? 'Description' : 'Description (optional)'}
           maxLength={80}

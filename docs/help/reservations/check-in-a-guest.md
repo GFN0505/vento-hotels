@@ -14,7 +14,7 @@ A returning guest with a room ready and the stay paid usually takes two clicks: 
 
 ## The stay must be covered
 A guest gets a room only when the whole stay is covered. The **Stay covered** box beside the form says how: green **Stay covered** (paid, or "Covered by Acme Energy Ltd · room nights"), or amber "₦186,000.00 not covered yet", with what counts underneath ("Stay ₦336,000.00 incl. taxes", "Deposit ₦150,000.00 · transfer · matched", a Paystack payment still waiting with its minutes left).
-- **Take ₦186,000.00** opens Take payment on Folio A with the amount filled in: cash, POS terminal or Paystack. The box turns green, then **Check in to 404**.
+- **Take ₦186,000.00 and check in** (or **Take payment** in the box) opens Take payment on Folio A with the amount filled in: cash, POS terminal or Paystack. Once the payment covers the stay, the guest is checked in; there's no second click. Paying part of it leaves the box amber with what's still not covered.
 - **A transfer typed at the desk** doesn't count until a GM or finance confirms it or the bank statement matches it: **Ask to confirm** sends it to them.
 - **A company** with credit left covers its part; if it's short, the box says how much credit it has ("Acme Energy Ltd has ₦120,000.00 credit left") and the rest is the guest's.
 - **Ask for Pay later** when the guest will pay later: pick the reason (Pays at check-out, Company will pay, Guest paying by transfer shortly, or Other), pick the GM or finance, and they type their PIN on this computer, or **Send to Tunde** for their phone's inbox; the box says "Waiting for Tunde…" and turns to "Pay later approved by Tunde Bello" when they say yes. A GM or finance checking a guest in themselves sees **Pay later and check in**. Every Pay later is in the owner's report next morning.
@@ -23,6 +23,8 @@ A guest gets a room only when the whole stay is covered. The **Stay covered** bo
 - Vento moves you to the first thing missing, with what to type ("Enter the next destination").
 - No camera? A GM or the owner can **Skip for now** with a reason; the stay then shows **ID photo to add**, and **Add ID photo** on the reservation adds it later.
 - Passport or visa ending before departure: Vento warns you, but you can still check the guest in.
+- A passport that expired **before arrival** stops you: "Passport expired 1 Jan 2026, before arrival." Ask for a valid passport, or ask a GM: they see **Why accept an expired passport** and can go ahead with a reason, recorded with their name.
+- Nothing shows as wrong until you press **Continue**. Then every problem shows on its own field, the first one is in view, and each clears as you fix it.
 
 ## After check-in
 - The guest is on **In house**, with the night of their stay ("Night 2 of 3"), and **Pay later** when that's how they went in (**Not covered** when a payment counted at check-in never came, or an offline check-in synced without cover).

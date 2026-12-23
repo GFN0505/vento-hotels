@@ -680,6 +680,13 @@
       "when": 1798048321650,
       "tag": "0096_bill_numbers_and_market_rate_check",
       "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1798051604616,
+      "tag": "0097_late_check_out_rules",
+      "breakpoints": true
     }
   ]
 }

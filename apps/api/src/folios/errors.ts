@@ -260,3 +260,12 @@ export const roomOccupied = (room: string, other: string, guest: string) =>
     'ROOM_OCCUPIED',
     `${other} is checked in to ${room} now. Check ${guest} in to another room instead.`,
   )
+
+// Steps-to-cut 5 review: a late check-out below the hotel's rule needs a reason (it is a discount).
+export const lateCheckOutBelowRule = (gross: string, rulePrice: string) =>
+  make(
+    'BAD_REQUEST',
+    'LATE_CHECK_OUT_BELOW_RULE',
+    `${naira(gross)} is below the hotel's late check-out price of ${naira(rulePrice)}. Say why, or charge ${naira(rulePrice)}.`,
+    { fields: ['reason'], rulePrice },
+  )

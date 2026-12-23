@@ -39,6 +39,9 @@ export const PERMISSIONS = {
   // Needs a connection and a reason; logged (spec question 4).
   'guest.id_view': { label: "See a guest's full ID or passport number, or their ID photo" },
   'guest.id_skip': { label: 'Check in without the required ID photo' },
+  // Fix brief D53 (decision 0048): a passport that expired before arrival blocks check-in unless a
+  // manager accepts it with a reason; audited.
+  'guest.expired_passport': { label: 'Check in a guest whose passport expired before arrival' },
   // Brick 15: the guest register on screen, and its print or download (a reason every time,
   // recorded; ID numbers stay masked). Works in a PIN session; exporting needs a connection.
   'guest_register.export': { label: 'View and export the guest register' },
@@ -255,6 +258,7 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
       'stay.pay_later',
       'guest.id_view',
       'guest.id_skip',
+      'guest.expired_passport',
       'guest_register.export',
       'stay.rate_override',
       'penalty.waive',
@@ -513,6 +517,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'stay.pay_later': yes,
     'guest.id_view': yes,
     'guest.id_skip': yes,
+    'guest.expired_passport': yes,
     'guest_register.export': yes,
     'stay.rate_override': upTo('50'),
     'penalty.waive': yes,

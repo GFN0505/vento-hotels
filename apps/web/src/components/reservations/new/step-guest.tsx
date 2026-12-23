@@ -22,12 +22,13 @@ import { useCountries } from '../use-countries'
 import { type Draft, EMPTY_GUEST, updateDraft } from './booking-draft'
 import type { Problems } from './booking-model'
 
+export const GUEST_FORM_ID = 'booking-guest'
+
 type Props = { draft: Draft; problems: Problems; showErrors: boolean }
 
 export function StepGuest({ draft, problems, showErrors }: Props) {
   const [text, setText] = useState('')
   const [q, setQ] = useState('')
-  const [tried, setTried] = useState(false)
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(-1)
   const countries = useCountries()
@@ -75,7 +76,8 @@ export function StepGuest({ draft, problems, showErrors }: Props) {
     setOpen(false)
     setActive(-1)
   }
-  const shown = (field: string) => (tried || showErrors ? problems[field] : undefined)
+  // Fix brief D19: every problem shows on its field at once, and only after Continue.
+  const shown = (field: string) => (showErrors ? problems[field] : undefined)
   const optionId = (index: number) => `${listId}-${index}`
   const expanded = open && q.length >= 3 && search.data !== undefined
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -97,7 +99,15 @@ export function StepGuest({ draft, problems, showErrors }: Props) {
   }
 
   return (
-    <section aria-labelledby="guest-heading" className="flex flex-col gap-5">
+    // A form, so Continue can show again an error the person edited but didn't fix (Field's
+    // recheck). It never submits: Continue is the sheet's.
+    <form
+      id={GUEST_FORM_ID}
+      aria-labelledby="guest-heading"
+      className="flex flex-col gap-5"
+      noValidate
+      onSubmit={(event) => event.preventDefault()}
+    >
       <h3 id="guest-heading" className="text-[15px] font-semibold">
         Guest
       </h3>
@@ -221,7 +231,6 @@ export function StepGuest({ draft, problems, showErrors }: Props) {
           maxLength={60}
           autoComplete="off"
           error={shown('firstName')}
-          onBlur={() => setTried(true)}
           onChange={(event) => setGuest({ firstName: event.target.value })}
           className="max-lg:h-11"
         />
@@ -231,7 +240,6 @@ export function StepGuest({ draft, problems, showErrors }: Props) {
           maxLength={60}
           autoComplete="off"
           error={shown('lastName')}
-          onBlur={() => setTried(true)}
           onChange={(event) => setGuest({ lastName: event.target.value })}
           className="max-lg:h-11"
         />
@@ -250,7 +258,6 @@ export function StepGuest({ draft, problems, showErrors }: Props) {
               : 'With country code for foreign numbers, e.g. +44 7700 900123'
           }
           error={shown('phone')}
-          onBlur={() => setTried(true)}
           onChange={(event) => setGuest({ phone: event.target.value })}
           className="max-lg:h-11"
         />
@@ -266,7 +273,6 @@ export function StepGuest({ draft, problems, showErrors }: Props) {
           maxLength={254}
           autoComplete="off"
           error={shown('email')}
-          onBlur={() => setTried(true)}
           onChange={(event) => setGuest({ email: event.target.value })}
           className="max-lg:h-11"
         />
@@ -298,6 +304,6 @@ export function StepGuest({ draft, problems, showErrors }: Props) {
           {draft.notes.length}/{NOTES_MAX}
         </span>
       </label>
-    </section>
+    </form>
   )
 }

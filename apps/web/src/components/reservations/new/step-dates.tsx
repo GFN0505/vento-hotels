@@ -49,6 +49,8 @@ export function StepDates({ draft, hotels, hotel, problems }: Props) {
         <Field
           label="Arrival"
           type="date"
+          // Fix brief D26: the sheet opens here, not on Discard draft (Enter would discard).
+          data-autofocus
           value={draft.arrival}
           min={hotel?.businessDate}
           error={problems.arrival}

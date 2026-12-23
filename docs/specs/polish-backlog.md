@@ -69,3 +69,4 @@ Lean core first (owner's rule: no overbuilding before go-live). Each works today
 - `night_audit.run` worker uses pg-boss's default `localConcurrency`. Reason: set it once there are many hotels.
 - Arrivals can show the company's name while its credit is used up (the sheet checks credit). Reason: needs credit in the batched list.
 - Groups: the night audit preview's own "to group master folios" line, the check-out sheet naming the master folio, the check-in cover block naming it, and per-room Change dates and Room move from the rooming list. Reason: group screens work; these are refinements.
+- Late check-out rule settings card (Settings › Hotels): let a GM change the cut-off time and the two percentages as a new dated rule, with a reason and an audit event. Until then a change is a new `late_check_out_rules` row. Reason: owner, 23 Dec 2026, later in polish (test fixes brick 3, steps-to-cut 5).

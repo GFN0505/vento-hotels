@@ -18,6 +18,7 @@ import { and, eq, ne, sql } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
 import { createFirstDrawer } from '../cash/drawers/service.ts'
 import { isUniqueViolation } from '../db/errors.ts'
+import { lateCheckOutRules } from '../db/schema/front-desk.ts'
 import { matchingSettings } from '../db/schema/matching.ts'
 import { reservations } from '../db/schema/reservations.ts'
 import { entities, memberProperties, properties } from '../db/schema/tenancy.ts'
@@ -172,6 +173,13 @@ export async function createProperty(
       await tx
         .insert(matchingSettings)
         .values({ organizationId: access.organizationId, propertyId: id })
+      // The owner's late check-out rule to start with (half a night until 18:00, then a full one;
+      // the column defaults), in force from before any stay, as migration 0097 gave every hotel.
+      await tx.insert(lateCheckOutRules).values({
+        organizationId: access.organizationId,
+        propertyId: id,
+        effectiveFrom: '2000-01-01',
+      })
       const eventId = newId()
       await recordAudit(tx, access, {
         id: eventId,

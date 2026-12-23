@@ -334,6 +334,39 @@ describe.skipIf(!url)('channels', { timeout: 120_000 }, () => {
     expect(rateOf(k.types.dlk.id, k.bar.id, date)?.stopSell).toBe(true)
   })
 
+  it('queues a push for the reverted price on Undo, the derived plan with it (fix brief D40)', async () => {
+    await drain()
+    const date = addDays(DAY, 84)
+    const priceOf = async (planId: string) => {
+      await drain()
+      return rateOf(k.types.dlk.id, planId, date)?.rate
+    }
+    const set = await t.rpc<{ batchId: string }>(k.gm.cookie, 'rates/setDates', {
+      ratePlanId: k.bar.id,
+      batchId: newId(),
+      roomTypeIds: [k.types.dlk.id],
+      from: date,
+      to: date,
+      prices: [{ roomTypeId: k.types.dlk.id, price: '199000' }],
+    })
+    expect(set.status).toBe(200)
+    const changed = { bar: await priceOf(k.bar.id), bb: await priceOf(k.bb.id) }
+    const undo = await t.rpc<{ restored: number }>(k.gm.cookie, 'rates/undoDates', {
+      ratePlanId: k.bar.id,
+      batchId: set.data.batchId,
+    })
+    expect(undo.data.restored).toBe(1)
+    expect((await pending()).map((c) => [c.kind, c.roomTypeId, c.ratePlanId, c.from])).toEqual(
+      expect.arrayContaining([['rates', k.types.dlk.id, k.bar.id, date]]),
+    )
+    const reverted = { bar: await priceOf(k.bar.id), bb: await priceOf(k.bb.id) }
+    expect(reverted.bar).not.toBe(changed.bar)
+    expect(Number(reverted.bar)).toBeLessThan(Number(changed.bar))
+    // Breakfast follows its parent back down.
+    expect(Number(reverted.bb)).toBeLessThan(Number(changed.bb))
+    expect(Number(reverted.bb)).toBeGreaterThan(Number(reverted.bar))
+  })
+
   it('prices one night as the quote does', async () => {
     const date = addDays(DAY, 90)
     const quoted = await quote(t, k.gm.cookie, k.vi.id, {

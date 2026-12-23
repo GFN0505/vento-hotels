@@ -5,9 +5,11 @@ import {
   type DepositRule,
   formatMoney,
   formatPercent,
+  percentOf,
   type ReservationStatus,
   STATUS_LABELS,
   type StayTerms,
+  toAmount,
 } from '@vento/shared'
 import { MEAL_PLAN_LABELS } from '../rates/format'
 
@@ -106,12 +108,16 @@ export const instantDate = (iso: string, timeZone: string) =>
 export const mealLabel = (terms: Pick<StayTerms, 'mealPlan'>) => MEAL_PLAN_LABELS[terms.mealPlan]
 
 // The plan's cancellation line on a Room & rate card: "free cancellation until 7 Dec 14:00" or
-// "paid in full at booking", counted from the hotel's check-in time on the arrival day.
+// "paid in full at booking", counted from the hotel's check-in time on the arrival day. Once that
+// time has passed (a same-day arrival), it isn't free any more and says what cancelling charges
+// (fix brief D5): "no free cancellation · cancelling charges first night, ₦140,000.00".
 export function cancellationShort(
   policy: CancellationPolicy,
   deposit: DepositRule,
   deadline: Date | null,
   timeZone: string,
+  stay?: { firstNightIncl: string; totalIncl: string },
+  now: Date = new Date(),
 ): string {
   if (policy.kind === 'non_refundable') {
     return deposit.kind === 'full_stay' && deposit.due.kind === 'at_booking'
@@ -119,8 +125,27 @@ export function cancellationShort(
       : 'Non-refundable'
   }
   if (!deadline) return 'Free cancellation'
+  if (deadline.getTime() <= now.getTime()) {
+    const charge = stay ? penaltyOf(policy, stay) : null
+    return charge
+      ? `no free cancellation · cancelling charges ${charge}`
+      : 'no free cancellation for these dates'
+  }
   const label = instantLabel(deadline.toISOString(), timeZone).replace(/ \d{4},/, '')
   return `free cancellation until ${label}`
+}
+
+// What a late cancellation charges under a free-until policy, in words, from the stay's all-in
+// prices: "first night, ₦140,000.00".
+function penaltyOf(
+  policy: Extract<CancellationPolicy, { kind: 'free_until' }>,
+  stay: { firstNightIncl: string; totalIncl: string },
+): string {
+  const { penalty } = policy
+  if (penalty.kind === 'first_night') return `first night, ${naira(stay.firstNightIncl)}`
+  if (penalty.kind === 'full_stay') return `the full stay, ${naira(stay.totalIncl)}`
+  const amount = toAmount(percentOf(stay.totalIncl, String(penalty.percent)))
+  return `${formatPercent(String(penalty.percent))}% of the stay, ${naira(amount)}`
 }
 
 type Cancellation =
@@ -141,8 +166,13 @@ const penaltyWords = (c: Extract<Cancellation, { kind: 'free_until' }>) =>
       : `${formatPercent(c.percent ?? '0')}% of the stay, ${naira(c.penalty)}`
 
 // The summary's line: "Free until Mon 7 Dec 2026, 14:00. After that, or no-show: first night, ₦205,800.00."
-export function cancellationLine(c: Cancellation, timeZone: string): string {
+// Past the deadline (a same-day arrival): "No free cancellation: cancelling or no-show charges
+// first night, ₦205,800.00." (fix brief D5).
+export function cancellationLine(c: Cancellation, timeZone: string, now = new Date()): string {
   if (c.kind === 'non_refundable') return 'Non-refundable: the full stay is charged if cancelled.'
+  if (Date.parse(c.deadline) <= now.getTime()) {
+    return `No free cancellation: cancelling or no-show charges ${penaltyWords(c)}.`
+  }
   return `Free until ${instantLabel(c.deadline, timeZone, true)}. After that, or no-show: ${penaltyWords(c)}.`
 }
 
