@@ -25,7 +25,7 @@ Blessing Udo (room attendant) on the shared housekeeping phone HK-VI-07, all shi
 4. The room: the checklist for its room type and kind of clean (departure or stayover), ticked one by one ("5 of 8"), and **Room clean · send to inspection** at the bottom. Ticks stay on the phone. Done marks the room clean and opens the next room in her list ("502 clean · waiting for inspection").
 5. **Do not disturb** (in an occupied room not yet started) moves the room to the end of her list with the time ("Do not disturb · 09:40"); Grace sees DND on the board. Start later clears it.
 6. **End shift** shows "8 of 8 done · 7 inspected · 1 waiting for inspection", the rooms not done, and a warning when changes are still waiting to sync. **Sign out** locks the phone.
-7. Offline: the banner, "Saved on this phone" on the rooms changed, and the sync count. Back online, the outbox sends them in order.
+7. Offline: the banner, "Saved on this device" on the rooms changed, and the sync count. Back online, the outbox sends them in order.
 8. **Settings › Housekeeping** adds **Checklists** per room type: departure and stayover, one item per line (1–20 items, 80 characters each). Saved per room type; a room type without its own uses the standard lists.
 
 ## Acceptance criteria
@@ -62,7 +62,7 @@ Blessing Udo (room attendant) on the shared housekeeping phone HK-VI-07, all shi
 - None in this brick. Brick 9 reads `room.cleaning_done` for quick turns.
 
 ### Offline behaviour
-- Start, Done and DND are on the outbox allow-list (decision 0009): each is a command with a UUID v7 key, the person and the device's time, sent in order by the person who made it. The screen changes at once (the same ordering rules run on the phone) and the room shows "Saved on this phone".
+- Start, Done and DND are on the outbox allow-list (decision 0009): each is a command with a UUID v7 key, the person and the device's time, sent in order by the person who made it. The screen changes at once (the same ordering rules run on the phone) and the room shows "Saved on this device".
 - The server applies each command once; a resend returns the first answer. A command the server refuses (the room was moved to Peter while offline) stays for a person to read; it's never dropped.
 - A Done older than a later status change on the server (the desk marked it dirty after) is recorded but doesn't overwrite it, as for every offline mark; the attendant reads why.
 - My rooms is kept on the phone (cleared on lock, with every person's data, decision 0029). Offline PIN sign-in is not built yet: after a lock, signing in needs a connection.

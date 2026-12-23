@@ -7,14 +7,16 @@ import { usePageTitle } from '@/lib/title'
 import { reportError } from '@/observability/errors'
 
 // Loaded after the first page: toasts only follow something the person did, by which time it's here.
-const Toaster = lazy(() => import('sonner').then((m) => ({ default: m.Toaster })))
+const Toaster = lazy(() =>
+  import('@/components/ui/toaster').then((m) => ({ default: m.AppToaster })),
+)
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: () => (
     <>
       <Outlet />
       <Suspense fallback={null}>
-        <Toaster position="bottom-right" closeButton />
+        <Toaster />
       </Suspense>
     </>
   ),

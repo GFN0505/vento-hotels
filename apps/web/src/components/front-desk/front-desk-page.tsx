@@ -933,14 +933,20 @@ function Flags({
   row,
   pending,
   checkOutTime,
+  businessDate,
 }: {
   row: FrontDeskRow
   pending: boolean
   checkOutTime: string
+  businessDate: string
 }) {
   const balance = row.balance && row.status !== 'confirmed' ? dec(row.balance) : null
   return (
     <span className="flex flex-wrap gap-1.5">
+      {/* Fix brief D6: an arrival due earlier and not marked a no-show is still to come. */}
+      {row.status === 'confirmed' && row.arrival < businessDate ? (
+        <StatusBadge tone="amber">Due {formatRateDate(row.arrival, false)}</StatusBadge>
+      ) : null}
       {row.pastCheckOut ? <StatusBadge tone="amber">Past {checkOutTime}</StatusBadge> : null}
       {row.company ? (
         // Brick 12: the company's part goes to its city ledger ("₦4,500.00 + ₦390,000.00 to Acme").
@@ -1218,6 +1224,7 @@ function Table({ rows, ...props }: BodyProps & { rows: FrontDeskRow[] }) {
                         row={row}
                         pending={props.pending.has(row.stayId)}
                         checkOutTime={props.data.hotel.checkOutTime}
+                        businessDate={props.data.hotel.businessDate}
                       />
                     </span>
                   </td>
@@ -1258,7 +1265,12 @@ function Table({ rows, ...props }: BodyProps & { rows: FrontDeskRow[] }) {
                     {stayWords(row)}
                   </td>
                   <td className="px-4 py-2.5">
-                    <Flags row={row} pending={false} checkOutTime={props.data.hotel.checkOutTime} />
+                    <Flags
+                      row={row}
+                      pending={false}
+                      checkOutTime={props.data.hotel.checkOutTime}
+                      businessDate={props.data.hotel.businessDate}
+                    />
                   </td>
                 </>
               )}
@@ -1293,6 +1305,7 @@ function Cards({ rows, ...props }: BodyProps & { rows: FrontDeskRow[] }) {
               row={row}
               pending={props.pending.has(row.stayId)}
               checkOutTime={props.data.hotel.checkOutTime}
+              businessDate={props.data.hotel.businessDate}
             />
             <span className="num">{stayWords(row)}</span>
           </div>

@@ -429,7 +429,7 @@ test.describe
       await row(blessing, later)
         .getByRole('button', { name: `Done ${later}` })
         .click()
-      await expect(blessing.getByText(/\d+ saved on this phone/)).toBeVisible()
+      await expect(blessing.getByText(/\d+ saved on this device/)).toBeVisible()
 
       await row(blessing, guestRoom)
         .getByRole('button', { name: new RegExp(`^Room ${guestRoom}`) })
@@ -438,7 +438,7 @@ test.describe
       await card.getByRole('button', { name: 'One more Coca-Cola' }).click()
       await card.getByRole('button', { name: `Post ₦2,500.00 to room ${guestRoom}` }).click()
       await expect(
-        blessing.getByText("Saved on this phone · sends when you're back online"),
+        blessing.getByText("Saved on this device · sends when you're back online"),
       ).toBeVisible()
       expect((await readOutbox(blessing)).map((c) => c.kind)).toEqual(
         expect.arrayContaining(['housekeeping.progress', 'minibar.post']),
@@ -471,7 +471,7 @@ test.describe
       await row(blessing, next)
         .getByRole('button', { name: `Start ${next}` })
         .click()
-      await expect(row(blessing, next)).toContainText('Saved on this phone')
+      await expect(row(blessing, next)).toContainText('Saved on this device')
       // Her session as the phone holds it, checked from outside the browser.
       const cookie = (await phone.cookies()).map((c) => `${c.name}=${c.value}`).join('; ')
       const api = await request.newContext({
@@ -500,6 +500,6 @@ test.describe
       await expect(blessing.getByRole('heading', { name: /^Good/ })).toBeVisible()
       await myRooms(blessing)
       await expect(row(blessing, next)).toContainText(/Cleaning · \d+ min/)
-      await expect(row(blessing, next)).not.toContainText('Saved on this phone')
+      await expect(row(blessing, next)).not.toContainText('Saved on this device')
     })
   })

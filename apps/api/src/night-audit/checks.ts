@@ -21,6 +21,7 @@ import { posCheckLines, posChecks, posOutlets, posTables } from '../db/schema/po
 import { guests, reservations, stayNights, stays } from '../db/schema/reservations.ts'
 import { rooms, roomTypes } from '../db/schema/rooms.ts'
 import { rulesInForceFor, taxSetupFor } from '../finance/taxes.ts'
+import { arrivalToComeWhere } from '../front-desk/arrivals.ts'
 import { endPenalties } from '../reservations/change/end.ts'
 import { type Loaded, versionOf } from '../reservations/change/load.ts'
 import type { BookingHotel } from '../reservations/context.ts'
@@ -175,8 +176,8 @@ export async function arrivalsDue(
       and(
         eq(stays.organizationId, access.organizationId),
         eq(stays.propertyId, hotel.id),
-        eq(stays.status, 'confirmed'),
-        lte(stays.arrival, hotel.businessDate),
+        // The front desk's and Home's "to come" (fix brief D6).
+        arrivalToComeWhere(hotel.businessDate),
       ),
     )
     .orderBy(asc(stays.arrival), asc(reservations.number))

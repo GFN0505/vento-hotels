@@ -76,7 +76,8 @@ test.describe('desktop', () => {
     // The board: urgent first, with the photo.
     await sani.goto('/maintenance')
     await expect(sani.getByRole('heading', { name: 'Work orders' })).toBeVisible()
-    await expect(sani.getByText('4 open · 2 urgent · 0 rooms out of order')).toBeVisible()
+    // Every room out of order tonight, as the front desk counts them: the seed's 503 (D8).
+    await expect(sani.getByText('4 open · 2 urgent · 1 room out of order')).toBeVisible()
     const open = sani.getByRole('region', { name: 'Open' })
     await expect(open.getByRole('button').first()).toHaveAccessibleName(/^702 · AC not cooling/)
     await open.getByRole('button', { name: /^401 · Not cooling/ }).click()
@@ -99,7 +100,7 @@ test.describe('desktop', () => {
     await expect(sani.getByText(/^401 out of order until /)).toBeVisible()
     await expect(panel.getByText(/^Out of order to /)).toBeVisible()
     await expect(sani.getByRole('region', { name: 'In progress' })).toContainText(/OOO to /)
-    await expect(sani.getByText('4 open · 2 urgent · 1 room out of order')).toBeVisible()
+    await expect(sani.getByText('4 open · 2 urgent · 2 rooms out of order')).toBeVisible()
 
     // Resolve with a note and a cost; the room comes back in service.
     await panel.getByLabel('What was done').fill('Replaced the capacitor')
@@ -111,7 +112,7 @@ test.describe('desktop', () => {
     await expect(panel).toContainText('Out of order removed')
     await sani.keyboard.press('Escape')
     await expect(sani.getByRole('region', { name: 'Resolved today' })).toContainText('401')
-    await expect(sani.getByText('3 open · 1 urgent · 0 rooms out of order')).toBeVisible()
+    await expect(sani.getByText('3 open · 1 urgent · 1 room out of order')).toBeVisible()
 
     // No wrench once resolved.
     await sani.goto('/housekeeping')
@@ -139,10 +140,14 @@ test.describe('phone', () => {
     await expect(page.getByText("You're offline.")).toBeVisible()
     await reportFault(page, 'Plumbing', 'No hot water', true)
     await expect(
-      page.getByText("Saved on this phone · sends when you're back online"),
+      page.getByText("Saved on this device · sends when you're back online"),
     ).toBeVisible()
     await context.setOffline(false)
     await expect(page.getByText('Work order WO-0005 · Room 404 · No hot water')).toBeVisible()
+    // D13: the saved toast goes once the fault has synced, and nothing waits any more.
+    await expect(
+      page.getByText("Saved on this device · sends when you're back online"),
+    ).toBeHidden()
 
     // Sani on his phone: one column at a time from the status chips.
     await context.clearCookies()

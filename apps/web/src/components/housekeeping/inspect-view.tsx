@@ -10,6 +10,7 @@ import { cn } from '@/lib/cn'
 import { usePageTitle } from '@/lib/title'
 import { useOnline } from '@/offline/connection'
 import { dismiss, useOutbox } from '@/offline/outbox'
+import { toastSavedOffline } from '@/offline/saved-toast'
 import { shortName } from './board-model'
 import {
   failWords,
@@ -60,8 +61,9 @@ export function InspectView({ room, rooms, timeZone, send, onRoom, memberId }: P
     if (!(await send(room, result, { items: list, note }))) return
     const said =
       result === 'pass' ? `${room.number} inspected` : `${room.number} sent back to ${first}`
-    // Offline it waits on the phone: say so rather than promise the desk sees it now.
-    toast.success(online ? said : `${said} · saved on this phone`)
+    // Offline it waits on the device: say so rather than promise the desk sees it now.
+    if (online) toast.success(said)
+    else toastSavedOffline(`${said} · saved on this device`)
     onRoom(nextToInspect(rooms, room.assignmentId)?.assignmentId)
   }
 
@@ -149,7 +151,7 @@ export function InspectView({ room, rooms, timeZone, send, onRoom, memberId }: P
                   ? `${first} gets it at the top of My rooms. ${room.number} goes back to dirty.`
                   : online
                     ? `The desk sees ${room.number} ready at once.`
-                    : "Saved on this phone. The desk sees it when you're back online."}
+                    : "Saved on this device. The desk sees it when you're back online."}
               </span>
             </>
           ) : (
@@ -181,7 +183,7 @@ function Standing({
         <span className="font-semibold">
           {room.number} inspected
           {room.last ? ` by ${shortName(room.last.by)}` : ''}
-          {room.saved ? ' · saved on this phone' : ''}
+          {room.saved ? ' · saved on this device' : ''}
         </span>
       </div>
     )
@@ -193,7 +195,7 @@ function Standing({
         <div className="flex flex-col gap-0.5">
           <span className="font-semibold">
             Sent back to {first}
-            {room.saved ? ' · saved on this phone' : ''}
+            {room.saved ? ' · saved on this device' : ''}
           </span>
           {room.last ? <span className="text-sm">{failWords(room.last)}</span> : null}
           <span className="text-sm">It comes back here when {first} taps Done.</span>

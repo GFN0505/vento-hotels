@@ -134,9 +134,9 @@ test.describe('phone', () => {
     await card.getByRole('button', { name: 'One more Chivita juice' }).click()
     await card.getByRole('button', { name: 'Post ₦3,000.00 to room 403' }).click()
     await expect(
-      page.getByText("Saved on this phone · sends when you're back online"),
+      page.getByText("Saved on this device · sends when you're back online"),
     ).toBeVisible()
-    await expect(card.getByText('Saved on this phone', { exact: true })).toBeVisible()
+    await expect(card.getByText('Saved on this device', { exact: true })).toBeVisible()
     await context.setOffline(false)
     await expect(page.getByText('Posted ₦3,000.00 to room 403')).toBeVisible()
     expect(

@@ -38,7 +38,9 @@ import { faultsByRoom } from '../maintenance/faults.ts'
 import { checkInProblem } from '../reservations/check-in/rules.ts'
 import { type Reader, readBookingHotel, requireReservationRead } from '../reservations/context.ts'
 import { type ListCover, listCovers } from '../reservations/cover/list.ts'
+import { outOfOrderOn } from '../rooms/out-of-order/tonight.ts'
 import { type Access, can, propertyScope } from '../tenancy/access.ts'
+import { isArrivalToCome, isCheckedInToday } from './arrivals.ts'
 import { pastCheckOut } from './past-check-out.ts'
 
 type StayLine = Awaited<ReturnType<typeof loadStays>>[number]
@@ -105,11 +107,8 @@ export async function loadStays(
           and(eq(stays.status, 'checked_in'), lte(stays.arrival, businessDate)),
           // Checked out today (brick 10): Departures' "Checked out today".
           and(eq(stays.status, 'checked_out'), eq(stays.checkedOutBusinessDate, businessDate)),
-          and(
-            eq(stays.status, 'confirmed'),
-            lte(stays.arrival, tomorrow),
-            sql`${stays.departure} > ${businessDate}`,
-          ),
+          // Still to come (any arrival on or before the business date, fix brief D6) and tomorrow's.
+          and(eq(stays.status, 'confirmed'), lte(stays.arrival, tomorrow)),
         ),
       ),
     )
@@ -126,12 +125,11 @@ export async function frontDeskCounts(db: Reader, access: Access, propertyId: st
     { organizationId: access.organizationId, propertyId: hotel.id },
     bd,
   )
-  const arrivedToday = all.filter((s) => s.arrival === bd && s.checkedInBusinessDate === bd)
   const housed = all.filter((s) => s.status === 'checked_in' && s.departure >= bd)
   return {
     hotel,
-    toCome: all.filter((s) => s.status === 'confirmed' && s.arrival === bd).length,
-    checkedInToday: arrivedToday.filter((s) => s.status === 'checked_in').length,
+    toCome: all.filter((s) => isArrivalToCome(s, bd)).length,
+    checkedInToday: all.filter((s) => isCheckedInToday(s, bd)).length,
     departures: all.filter((s) => s.status === 'checked_in' && s.departure <= bd).length,
     checkedOutToday: all.filter((s) => s.status === 'checked_out').length,
     inHouse: housed.length,
@@ -139,21 +137,13 @@ export async function frontDeskCounts(db: Reader, access: Access, propertyId: st
   }
 }
 
-// Rooms out of order on the business date (active periods, rooms not archived).
-export function outOfOrderRooms(db: Reader, propertyId: string, businessDate: string) {
-  return db
-    .select({ roomId: roomOutOfOrder.roomId })
-    .from(roomOutOfOrder)
-    .innerJoin(rooms, eq(rooms.id, roomOutOfOrder.roomId))
-    .where(
-      and(
-        eq(roomOutOfOrder.propertyId, propertyId),
-        eq(roomOutOfOrder.status, 'active'),
-        lte(roomOutOfOrder.fromDate, businessDate),
-        sql`${roomOutOfOrder.backInService} > ${businessDate}`,
-        isNull(rooms.archivedAt),
-      ),
-    )
+// Rooms out of order on the business date: the one read every screen counts (fix brief D8).
+export function outOfOrderRooms(
+  db: Reader,
+  scope: { organizationId: string; propertyId: string },
+  businessDate: string,
+) {
+  return outOfOrderOn(db, scope, businessDate)
 }
 
 const READY_ORDER: Record<Readiness, number> = {
@@ -179,7 +169,7 @@ export async function frontDeskList(
   const day = ask.day === 'tomorrow' ? addDays(bd, 1) : bd
   const [all, periods, roomCount, faults] = await Promise.all([
     loadStays(db, scope, bd),
-    outOfOrderRooms(db, hotel.id, bd),
+    outOfOrderRooms(db, scope, bd),
     db
       .select({ n: sql<number>`count(*)::int` })
       .from(rooms)
@@ -210,7 +200,7 @@ export async function frontDeskList(
         db,
         access,
         hotel,
-        all.filter((s) => s.status === 'confirmed' && s.arrival === bd),
+        all.filter((s) => isArrivalToCome(s, bd)),
       )
     : new Map<string, ListCover>()
   const leadDocs = await registrationFlags(
@@ -220,8 +210,9 @@ export async function frontDeskList(
   )
 
   const arriving = (s: StayLine) =>
-    s.arrival === day &&
-    (s.status === 'confirmed' || (ask.day === 'today' && s.checkedInBusinessDate === bd))
+    ask.day === 'today'
+      ? isArrivalToCome(s, bd) || isCheckedInToday(s, bd)
+      : s.status === 'confirmed' && s.arrival === day
   const inHouse = (s: StayLine) => s.status === 'checked_in' && s.departure >= bd
   const departing = (s: StayLine) => s.status === 'checked_in' && s.departure <= bd
   // Brick 13c: still in the room after the hotel's check-out time (its clock, the business date).

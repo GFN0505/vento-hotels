@@ -67,6 +67,9 @@ describe.skipIf(!url)('guest profiles', { timeout: 120_000 }, () => {
     )
     return { ...made, guestId: made.detail.guest.id }
   }
+  // A booking that happened (D47 counts only those): checked out, as a past stay is.
+  const stayed = (made: { id: string }) =>
+    t.db.update(reservations).set({ status: 'checked_out' }).where(eq(reservations.id, made.id))
   const freshDay = async () => {
     businessDate = addDays(businessDate, 4)
     await setHotel(t, k.vi.id, { businessDate })
@@ -99,6 +102,13 @@ describe.skipIf(!url)('guest profiles', { timeout: 120_000 }, () => {
         lastName: 'Mensah',
         phone: phone(),
       })
+      // D47: a booking still to come is neither the last stay nor counted.
+      const before = await call<Page<GuestListRow>>(k.frontDesk.cookie, 'list', { q: 'mensah' })
+      expect(before.data.items.find((r) => r.id === kwame.guestId)).toMatchObject({
+        stays: 0,
+        lastStay: null,
+      })
+      await stayed(kwame)
       const page = await call<Page<GuestListRow>>(k.frontDesk.cookie, 'list', { q: 'mensah' })
       expect(page.status).toBe(200)
       const row = page.data.items.find((r) => r.id === kwame.guestId)
@@ -150,6 +160,7 @@ describe.skipIf(!url)('guest profiles', { timeout: 120_000 }, () => {
   describe('profile', () => {
     it('shows an Ikeja-only member the profile and notes but only Ikeja stays and totals', async () => {
       const g = await booked({ firstName: 'Chidi', lastName: 'Okeke', phone: phone() })
+      await stayed(g)
       await call(k.frontDesk.cookie, 'addNote', { id: g.guestId, body: 'Likes a quiet room' })
       await call(k.frontDesk.cookie, 'setPreferences', {
         id: g.guestId,
@@ -164,7 +175,7 @@ describe.skipIf(!url)('guest profiles', { timeout: 120_000 }, () => {
       const list = await call<Page<GuestStayRow>>(ikejaGm.cookie, 'stays', { id: g.guestId })
       expect(list.data.total).toBe(0)
       const all = await call<Page<GuestStayRow>>(k.owner.cookie, 'stays', { id: g.guestId })
-      expect(all.data.items[0]).toMatchObject({ number: g.number, status: 'confirmed' })
+      expect(all.data.items[0]).toMatchObject({ number: g.number, status: 'checked_out' })
     })
 
     it('corrects details as an audited change with masked values, keeping a contact', async () => {
@@ -361,6 +372,7 @@ describe.skipIf(!url)('guest profiles', { timeout: 120_000 }, () => {
         id: other.guestId,
         preferences: ['high floor', 'Extra pillows'],
       })
+      await Promise.all([stayed(kept), stayed(other)])
       await call(k.frontDesk.cookie, 'addNote', { id: other.guestId, body: 'Prefers WhatsApp' })
       await call(k.gm.cookie, 'blacklist', { id: kept.guestId, reason: 'Smoked in room 301' })
       await call(k.gm.cookie, 'blacklist', { id: other.guestId, reason: 'Unpaid minibar 12 Oct' })

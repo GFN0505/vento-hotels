@@ -123,7 +123,7 @@ export async function seedLostAndFound(
   await foundOn(passport.id, 2)
 
   return [
-    `Lost and found: as Blessing Udo (PIN on HK-VI-07), open 403 in My rooms, tap Lost & found, write "Silver wristwatch, bedside drawer", Stored in "Housekeeping office, shelf B", Log item: the toast says Logged LF-0006 and the room page lists it. Offline too (DevTools › Network › Offline): "Saved on this phone", sent when you're back. Lost and found in the menu shows ${charger.number} to ${passport.number}`,
+    `Lost and found: as Blessing Udo (PIN on HK-VI-07), open 403 in My rooms, tap Lost & found, write "Silver wristwatch, bedside drawer", Stored in "Housekeeping office, shelf B", Log item: the toast says Logged LF-0006 and the room page lists it. Offline too (DevTools › Network › Offline): "Saved on this device", sent when you're back. Lost and found in the menu shows ${charger.number} to ${passport.number}`,
     `Lost and found to manage: as Grace Akpan (password), Lost and found › ${charger.number} shows Room 304's guest and booking to call; Returned asks who and how they proved it; Due to dispose has ${sweater.number} (Black sweater, kept 90 days) to dispose; ${passport.number} (Passport, green) can only be destroyed or returned, and its photo goes with it. Grace can't dispose what she logged; Tunde changes the 90 days in Settings › Housekeeping`,
   ]
 }

@@ -26,7 +26,7 @@ import { guestNotFound } from '../../reservations/errors.ts'
 import type { Access } from '../../tenancy/access.ts'
 import { maskedValues, requireBlacklistMerge, requireGuestRead } from './context.ts'
 import { guestRows } from './list.ts'
-import { stayTotals } from './profile.ts'
+import { guestSince, stayTotals } from './profile.ts'
 
 type Guest = typeof guests.$inferSelect
 
@@ -73,7 +73,7 @@ export async function compareGuests(
     const totals = await stayTotals(db, access, id)
     return {
       ...base,
-      since: row.createdAt.toISOString(),
+      since: guestSince(row.createdAt, totals.first),
       preferences: row.preferences,
       blacklistReason: row.blacklisted ? row.blacklistReason : null,
       idOnFile: Boolean(registration),

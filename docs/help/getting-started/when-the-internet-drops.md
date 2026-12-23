@@ -2,7 +2,8 @@
 
 Vento keeps a copy of itself and of what you last saw on each device you use. When the connection drops:
 
-- A **You're offline** banner appears under the top bar, saying when the data on screen was saved.
+- A **You're offline** banner appears under the top bar, saying when the data on screen was saved and what still works on that page. There's only ever one.
+- A change kept on your device says "Saved on this device · sends when you're back online". The message closes by itself and clears once the change has synced; a fault reported offline shows on the work orders board as **Pending** until then.
 - You can still open Vento, even after a restart, and look at Home, your hotels and the menus.
 - Changes (inviting someone, setting a PIN, changing a permission) need a connection for now. Try again when you're back online.
 - When the connection returns, the banner goes by itself and the figures refresh.

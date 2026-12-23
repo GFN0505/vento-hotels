@@ -2,7 +2,7 @@
 // docs/specs/stage-2-lost-and-found.md): a hotel page. "Kora Victoria Island · 14 items held", Log a
 // found item, chips Held / Due to dispose / Closed, server-paginated. Phones see cards (the item,
 // "403 · Housekeeping office, shelf B", "LF-1182 · Kept · 89 days left"); desktop a table (Ref, Item,
-// Found, By, Status, Kept until). A card or row opens its side panel. Items saved on this phone and
+// Found, By, Status, Kept until). A card or row opens its side panel. Items saved on this device and
 // not sent yet show on top of Held. Offline it reads the last copy and logging still works.
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -101,7 +101,7 @@ function HotelItems({
     placeholderData: (previous) => previous,
   })
   const data = query.data
-  // Saved on this phone and not sent yet: on top of Held, page 1.
+  // Saved on this device and not sent yet: on top of Held, page 1.
   const saved =
     view === 'held' && page === 1
       ? outbox.filter(
@@ -305,7 +305,7 @@ function SavedCard({ command }: { command: LostItemCommand }) {
         <span className="font-medium break-words">{command.input.description}</span>
         <span className="text-sm text-text-2">{command.input.storage}</span>
         <span className="w-fit rounded-full bg-am-bg px-2 py-0.5 text-[11px] font-semibold text-am">
-          Saved on this phone
+          Saved on this device
         </span>
       </span>
     </div>
@@ -355,7 +355,7 @@ function Table({
             <td className={cn(TD, 'pl-4 text-text-3')}>–</td>
             <td className={TD}>{q.input.description}</td>
             <td className={TD} colSpan={3}>
-              <StatusBadge tone="amber">Saved on this phone</StatusBadge>
+              <StatusBadge tone="amber">Saved on this device</StatusBadge>
             </td>
             <td className={cn(TD, 'pr-4 text-text-3')}>–</td>
           </tr>
@@ -405,7 +405,7 @@ function Offline({ online, savedAt }: { online: boolean; savedAt: number }) {
   return (
     <div role="status" className="rounded-lg border border-border bg-am-bg px-4 py-2.5 text-am">
       <span className="font-semibold">{since ? `Offline since ${clock(since)}.` : 'Offline.'}</span>{' '}
-      {savedAt ? `Items as of ${clock(savedAt)}. ` : ''}Found items you log are saved on this phone
+      {savedAt ? `Items as of ${clock(savedAt)}. ` : ''}Found items you log are saved on this device
       and sent when you're back; changing an item needs a connection.
     </div>
   )

@@ -18,7 +18,9 @@ export const FILTER_LABELS: Record<BoardFilter, string> = {
   dirty: 'Dirty',
   clean: 'Clean, not inspected',
   inspected: 'Inspected',
-  arrival: 'Arrival today',
+  // Rooms, not guests (fix brief D7): an empty room an arrival still to come is booked into. The
+  // front desk's "to come" counts guests, with or without a room.
+  arrival: 'Arrival due',
   rush: 'Rush',
   due_out: 'Due out',
   out_of_order: 'Out of order',

@@ -7,6 +7,7 @@ import type { Database } from '../db/client.ts'
 import { readBookingHotel, requireReservationRead } from '../reservations/context.ts'
 import { listCovers } from '../reservations/cover/list.ts'
 import { type Access, can } from '../tenancy/access.ts'
+import { isArrivalToCome, isCheckedInToday } from './arrivals.ts'
 import { loadStays, moneyOf, outOfOrderRooms, registrationFlags } from './list.ts'
 import { pastCheckOut } from './past-check-out.ts'
 
@@ -22,13 +23,11 @@ export async function frontDeskDay(
   const scope = { organizationId: access.organizationId, propertyId: hotel.id }
   const [all, periods] = await Promise.all([
     loadStays(db, scope, bd),
-    outOfOrderRooms(db, hotel.id, bd),
+    outOfOrderRooms(db, scope, bd),
   ])
   const outOfOrder = new Set(periods.map((p) => p.roomId))
-  const toCome = all.filter((s) => s.status === 'confirmed' && s.arrival === bd)
-  const checkedInToday = all.filter(
-    (s) => s.status === 'checked_in' && s.arrival === bd && s.checkedInBusinessDate === bd,
-  )
+  const toCome = all.filter((s) => isArrivalToCome(s, bd))
+  const checkedInToday = all.filter((s) => isCheckedInToday(s, bd))
   const departing = all.filter((s) => s.status === 'checked_in' && s.departure <= bd)
   const housed = all.filter((s) => s.status === 'checked_in' && s.departure >= bd)
   // A room whose in-house guest leaves today isn't ready for the next one yet.

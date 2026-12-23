@@ -30,11 +30,11 @@ Blessing (room attendant) finishes counting 405's minibar and charges what was u
 
 ## Screen: the Minibar used card on the attendant's room page (#12 `HKRoom`)
 - Shown on a room with a guest (in house, or checked out today) under the checklist: "Minibar used", each active item as "Coca-Cola ₦2,500  − 0 +" (48 px steppers), then the total and **Post ₦7,500.00 to room 502** (disabled at ₦0). Three taps: + , +, Post.
-- After posting: toast "Posted to room 502"; offline "Saved on this phone · sends when you're back online". The card resets to 0.
+- After posting: toast "Posted to room 502"; offline "Saved on this device · sends when you're back online". The card resets to 0.
 - Guest checked out: the line "Guest left today. Charge goes to the front desk to settle." above the button.
 - Refused at sync: shown in the Sync queue under **Needs you** with the server's message.
 - No items set up: "No minibar price list yet. Ask your supervisor." States: loading, error with retry, offline, dark, 375px.
-- *As built:* `components/housekeeping/minibar-card.tsx` under the checklist (and still after Done, so a count after cleaning can be posted); rows "Coca-Cola ₦2,500" with − and + (48 px, "One more Coca-Cola" / "One less Coca-Cola", 0 to 20); **Post ₦7,500.00 to room 502** (disabled at ₦0.00); "Saved on this phone" on the card while one waits; online with no guest the card isn't shown, offline with none it says "Needs a connection". Online the toast comes from the outbox's answer, with the server's total: "Posted ₦7,500.00 to room 502", or "Room 808: ₦4,500.00 sent to the front desk as a late charge". Loading and error with retry are the My rooms page's own. Refusals show in the Sync queue under Needs you, kind **Minibar**, label "Minibar · 502 · ₦7,500.00".
+- *As built:* `components/housekeeping/minibar-card.tsx` under the checklist (and still after Done, so a count after cleaning can be posted); rows "Coca-Cola ₦2,500" with − and + (48 px, "One more Coca-Cola" / "One less Coca-Cola", 0 to 20); **Post ₦7,500.00 to room 502** (disabled at ₦0.00); "Saved on this device" on the card while one waits; online with no guest the card isn't shown, offline with none it says "Needs a connection". Online the toast comes from the outbox's answer, with the server's total: "Posted ₦7,500.00 to room 502", or "Room 808: ₦4,500.00 sent to the front desk as a late charge". Loading and error with retry are the My rooms page's own. Refusals show in the Sync queue under Needs you, kind **Minibar**, label "Minibar · 502 · ₦7,500.00".
 
 ## Decided at review (6 Dec 2026)
 - A late charge **written off** is an owner's report exception (`late_charge_written_off`), as above.

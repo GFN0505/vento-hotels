@@ -10,7 +10,7 @@ Every guest has one profile across your hotels. Open **Guests** to find a guest,
 
 ## What a profile shows
 - **Details**: title, name, nationality and the masked phone and email. **Show** reveals them if you manage reservations. If you can see IDs at check-in, you also see "ID on file" with the masked number.
-- **Stays** at the hotels you work at, newest first, each linking to its reservation. **Total spent** counts those hotels only.
+- **Stays** at the hotels you work at, newest first, each linking to its reservation, bookings to come included. The number of stays, the list's **Last stay** and **Total spent** count only stays that happened (checked in or out), at those hotels only. **Guest since** is the guest's first stay, or the day the profile was made if that's earlier.
 - **Preferences**: short tags such as "High floor" or "Extra pillows", up to 20. Type one and click **Add**; click × to remove it.
 - **Notes**: dated, with who wrote them. Notes can't be edited; you can **Archive** your own.
 - **VIP**: tick **VIP guest**.

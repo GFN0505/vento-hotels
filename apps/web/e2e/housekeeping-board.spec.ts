@@ -35,7 +35,9 @@ test.describe('desktop', () => {
     await signedIn(page, 'grace', domain)
     await boardOf(page)
     await expect(
-      page.getByText(/^\d+ \w{3} \d{4} · \d+ rooms on floors \d+–\d+ · \d+ arrivals? today$/),
+      page.getByText(
+        /^\d+ \w{3} \d{4} · \d+ rooms on floors \d+–\d+ · \d+ empty rooms? with an arrival due$/,
+      ),
     ).toBeVisible()
     // Mr Mensah arrives today in 502, still dirty: Rush. 503 is out of order (AC).
     await expect(tile(page, '502')).toHaveAccessibleName(/^Room 502, Dirty, Vacant · arrival, Rush/)
@@ -56,9 +58,10 @@ test.describe('desktop', () => {
       .getByRole('button', { name: 'Mark clean' })
       .click()
     await expect(page.getByText('502 marked clean')).toBeVisible()
-    // 502 is Blessing's room this shift (brick 2), so the tile names her, not who marked it.
+    // 502 is Blessing's room this shift (brick 2), so the tile names her, not who marked it; marked
+    // clean on the board, her room is done and waits for inspection (fix brief D49).
     await expect(tile(page, '502')).toHaveAccessibleName(
-      /^Room 502, Clean, Vacant · arrival, Attendant Blessing U\.$/,
+      /^Room 502, Clean, Vacant · arrival, Attendant Done · Blessing U\.$/,
     )
 
     // Another device marks 502 dirty again: this board shows it within seconds.
@@ -111,9 +114,11 @@ test.describe('desktop', () => {
       /^Room 1102, Clean, .*, Saved on this device$/,
     )
     await context.setOffline(false)
-    await expect(tile(page, '1102')).toHaveAccessibleName(/^Room 1102, Clean, .*, Grace A\. · /, {
-      timeout: 40_000,
-    })
+    // Synced: on the server the mark put 1102 on Inspections as Grace's, done (fix brief D49).
+    await expect(tile(page, '1102')).toHaveAccessibleName(
+      /^Room 1102, Clean, .*, Attendant Done · Grace A\.$/,
+      { timeout: 40_000 },
+    )
 
     // The owner with All hotels is asked for a hotel.
     const owner = await browser.newContext()

@@ -3,7 +3,7 @@
 // stay total before → after, rooms free on the new nights, the deposit and the deadline. Change rate
 // sets or removes the discount. Over the saver's limit, Save asks for approval; after the deadline a
 // lower total shows its penalty first, waivable. Save sends the hash it showed and the stay version.
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
 import {
   type ApprovalView,
   addDays,
@@ -32,6 +32,7 @@ import { Field } from '@/components/ui/field'
 import { api, orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { errorCode, problemMessage } from '@/lib/errors'
+import { stayKeys, useInvalidate } from '@/lib/refresh'
 import { useOnline } from '@/offline/connection'
 import {
   availabilityLine,
@@ -73,7 +74,6 @@ function useSettled<T>(value: T, ms = 250): T {
 
 export function ModifyDialog({ detail, onClose, departure: prefill, source }: Props) {
   const online = useOnline()
-  const queryClient = useQueryClient()
   const stay = detail.stays[0]
   const tz = detail.property.timeZone
   const key = useRef(newId())
@@ -161,12 +161,9 @@ export function ModifyDialog({ detail, onClose, departure: prefill, source }: Pr
       : undefined,
   )
 
-  const refresh = () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: orpc.reservations.key() }),
-      queryClient.invalidateQueries({ queryKey: orpc.approvals.key() }),
-      queryClient.invalidateQueries({ queryKey: orpc.tapeChart.key() }),
-    ])
+  // Fix brief D46: an extension moves the guest off Departures, so every stay screen reloads.
+  const invalidate = useInvalidate()
+  const refresh = () => invalidate(stayKeys())
 
   const done = (result: ChangedReservation) => {
     toast.success(`${result.number} changed`)

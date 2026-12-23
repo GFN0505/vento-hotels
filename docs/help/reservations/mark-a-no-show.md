@@ -12,6 +12,8 @@ Mark a no-show only when the guest won't arrive tonight. A guest who turns up af
 
 After midnight, before night audit, the business date hasn't moved: last night's arrivals are still that day's and can be marked.
 
+An arrival from an earlier date that nobody marked stays on **Front desk › Arrivals** with "Due 22 Dec" and is counted with today's arrivals still to come, on Home too: check them in if they turn up, or mark them a no-show.
+
 **At night audit** every arrival not checked in is listed in the **No-shows** step, with its deposit and penalty. Mark them one by one there (with a waiver if needed), or press **Mark {n} as no-show** for the rest: each is charged the penalty its terms give, never waived (a waiver is always one at a time, with a reason). See [Run the night audit](../front-desk/run-the-night-audit.md).
 
 ## Waive the penalty

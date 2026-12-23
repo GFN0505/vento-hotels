@@ -4,13 +4,7 @@
 // Another type: a modify (brick 6) with the room, quoted before saving; keeping the booked price is
 // a discount with reason Upgrade, over the mover's limit it asks for approval. A dialog on desktop,
 // a bottom sheet on phones.
-import {
-  keepPreviousData,
-  skipToken,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query'
+import { keepPreviousData, skipToken, useMutation, useQuery } from '@tanstack/react-query'
 import {
   type ApprovalView,
   dec,
@@ -44,6 +38,7 @@ import { Segmented } from '@/components/ui/segmented'
 import { api, orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { errorCode, isConnectionProblem, problemMessage } from '@/lib/errors'
+import { stayKeys, useInvalidate } from '@/lib/refresh'
 import { useOnline } from '@/offline/connection'
 
 const naira = (amount: string) => formatMoney({ amount, currency: 'NGN' })
@@ -75,7 +70,6 @@ export function RoomMoveDialog({
   timeZone = 'Africa/Lagos',
 }: Props) {
   const online = useOnline()
-  const queryClient = useQueryClient()
   const options = useQuery({
     ...orpc.stays.roomOptions.queryOptions({ input: { stayId, version } }),
     enabled: online,
@@ -188,12 +182,9 @@ export function RoomMoveDialog({
       }),
   })
 
-  const refresh = () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: orpc.tapeChart.key() }),
-      queryClient.invalidateQueries({ queryKey: orpc.reservations.key() }),
-      queryClient.invalidateQueries({ queryKey: orpc.approvals.key() }),
-    ])
+  // Fix brief D46: the move shows on the front desk, the reservation's activity and housekeeping.
+  const invalidate = useInvalidate()
+  const refresh = () => invalidate(stayKeys())
 
   const cancelRequest = useMutation(orpc.approvals.cancel.mutationOptions())
   const withdraw = () => {

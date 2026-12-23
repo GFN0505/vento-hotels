@@ -67,7 +67,7 @@ describe('withQueuedResults', () => {
     expect(withQueuedResults(list, []).map((r) => r.number)).toEqual(['502', '404', '405'])
   })
 
-  it('shows a pass and a fail at once, saved on this phone, in their sections', () => {
+  it('shows a pass and a fail at once, saved on this device, in their sections', () => {
     const shown = withQueuedResults(list, [result('502', 'pass'), result('404', 'fail')])
     expect(shown.map((r) => [r.number, r.section, r.saved])).toEqual([
       ['405', 'to_inspect', false],

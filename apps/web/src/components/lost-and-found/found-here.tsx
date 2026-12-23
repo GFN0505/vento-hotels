@@ -1,6 +1,6 @@
 // Lost & found on the attendant's room page (design #12 HKRoom; spec: stage-2-lost-and-found.md):
 // what was found in this room on the business date, "Phone charger, black · Under bedside table ·
-// 403 · Found 13:52 · LF-0012", and what this phone still holds ("Saved on this phone"). Shown only
+// 403 · Found 13:52 · LF-0012", and what this phone still holds ("Saved on this device"). Shown only
 // when there is something.
 import { useQuery } from '@tanstack/react-query'
 import { clockAt } from '@vento/shared'
@@ -40,7 +40,7 @@ export function FoundHere({ propertyId, room, memberId, timeZone }: Props) {
         </h2>
         {saved.length ? (
           <span className="rounded-full bg-am-bg px-2 py-0.5 text-[11px] font-semibold text-am">
-            Saved on this phone
+            Saved on this device
           </span>
         ) : null}
       </div>
@@ -55,7 +55,7 @@ export function FoundHere({ propertyId, room, memberId, timeZone }: Props) {
               {q.input.storage} · {room.number}
             </span>
             <span className="num text-sm text-text-3">
-              Found {clockAt(q.input.occurredAt, timeZone)} · Saved on this phone
+              Found {clockAt(q.input.occurredAt, timeZone)} · Saved on this device
             </span>
           </li>
         ))}

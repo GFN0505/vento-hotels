@@ -55,7 +55,7 @@ Grace Akpan (housekeeping supervisor) on her shared phone, walking floors 4 and 
 - None. The fail count per attendant is on the board; brick 9's owner report can read the events later.
 
 ### Offline behaviour
-- Pass and fail are on the outbox allow-list (decision 0009): a command with a UUID v7 key, the person and the device's time, sent in order by the person who made it. The list shows the result at once with "Saved on this phone". The inspections list is kept on the phone (cleared on lock).
+- Pass and fail are on the outbox allow-list (decision 0009): a command with a UUID v7 key, the person and the device's time, sent in order by the person who made it. The list shows the result at once with "Saved on this device". The inspections list is kept on the phone (cleared on lock).
 - A resend returns the first answer. A refused one stays for the supervisor to read and dismiss.
 - A result made before the attendant's latest Done (the room was sent back and cleaned again meanwhile) is recorded but not applied: "502 was cleaned again at 11:40, after your inspection. Inspect it again." A second send-back by someone else says "502 was already sent back. Your notes weren't added." Both stay on the phone to read, on the list and on the inspection.
 - The receipts share `assignment_commands` with Start, Done and DND (steps `pass` and `fail`), under the same per-key lock.

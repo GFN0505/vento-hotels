@@ -17,7 +17,6 @@ import {
 } from '@vento/shared'
 import { ChevronLeft, ClipboardCheck, RotateCw } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -31,6 +30,7 @@ import { problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
 import { isOnline, useOnline } from '@/offline/connection'
 import { enqueue, flush, useOutbox } from '@/offline/outbox'
+import { toastSavedOffline } from '@/offline/saved-toast'
 import { floorsOf, leftOf, type Marks, type ShownFloor, timesWords, toDo } from './model'
 
 // Picks up a check sent from another phone, and the next check time starting.
@@ -239,7 +239,7 @@ function FloorCheck({
       setSending(false)
     }
     // Online, the outbox's answer says "Room check sent · 14 rooms · 1 difference".
-    if (!isOnline()) toast(CHECK_SAVED_OFFLINE)
+    if (!isOnline()) toastSavedOffline(CHECK_SAVED_OFFLINE)
     void flush()
     onBack()
   }

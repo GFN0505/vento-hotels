@@ -90,6 +90,16 @@ describe('finance overview words', () => {
     )
   })
 
+  it('says where the books start when they start after the comparison (D14)', () => {
+    expect(changeLine('9873061.16', '0.00', SO_FAR, false, '2026-12-01').words).toBe(
+      'Books start 1 Dec 2026: nothing earlier to compare',
+    )
+    // Books older than the comparison but empty for it: nothing in the books for those dates.
+    expect(changeLine('1.00', '0.00', SO_FAR, false, '2026-01-01').words).toBe(
+      'Nothing in the books for 1–13 Nov to compare',
+    )
+  })
+
   it('says how much of sales sits in Suspense, and which costs are missing', () => {
     expect(suspenseLine({ amount: '7441.86', entityId: KHL })).toBe(
       '₦7,442 of sales not counted yet: in Suspense',
@@ -99,6 +109,7 @@ describe('finance overview words', () => {
       previous: { moneyIn: '0.00', moneyOut: '0.00', profit: '0.00' },
       posted: true,
       previousPosted: true,
+      booksStart: '2026-01-01',
       suspense: null,
       openingLeftOut: false,
     }

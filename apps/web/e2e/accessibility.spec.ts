@@ -766,8 +766,9 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
-    test('maintenance: the work orders board, a work order panel, Report a fault and New work order have no accessibility problems', async ({
+    test('maintenance: the work orders board, a work order panel, Report a fault, New work order and a fault waiting to send have no accessibility problems', async ({
       page,
+      context,
     }, testInfo) => {
       test.setTimeout(150_000)
       const domain = seedDemoGroup(`a11y-wo-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
@@ -791,6 +792,15 @@ for (const theme of ['light', 'dark'] as const) {
       await sheet.getByRole('button', { name: 'Send' }).click()
       await sheet.getByText('Pick the room.').waitFor()
       await expectAccessible(page)
+      // Fix brief D28: a fault sent with no connection waits on the board as a dashed card.
+      await sheet.getByRole('combobox', { name: 'Room' }).selectOption({ label: '402' })
+      await context.setOffline(true)
+      await sheet.getByRole('button', { name: 'No hot water' }).click()
+      await sheet.getByRole('button', { name: 'Send' }).click()
+      await expect(sheet).toHaveCount(0)
+      await page.getByText("Saved on this device · sends when you're back online").first().waitFor()
+      await expectAccessible(page)
+      await context.setOffline(false)
     })
 
     test('maintenance: Assets & power, Log readings and the diesel target have no accessibility problems', async ({

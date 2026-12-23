@@ -35,7 +35,7 @@ Blessing (room attendant) walks her floor at set times and taps Occupied or Vaca
 ## User flow
 1. **Attendant phone** (housekeeping, beside My rooms): a **Room checks** entry with a count of due checks. From the check time the phone shows "Room check due · floor 4".
 2. Open it: "Room check · floor 4 · 10:00", "7 of 12", the rooms as rows with **Occupied** / **Vacant** toggles (48 px targets). **Submit room check · 5 left** is enabled only when every room is marked.
-3. Sent: "Room check sent · 14 rooms · 1 difference" online, or "Saved on this phone · sends when you're back online". Blessing's view never says skipper or sleeper.
+3. Sent: "Room check sent · 14 rooms · 1 difference" online, or "Saved on this device · sends when you're back online". Blessing's view never says skipper or sleeper.
 4. **Supervisor and GM** see late checks on the housekeeping board: "10:00 room check not done · floor 4".
 5. **Leakage (#20)**: an **Open room discrepancies** section on top for the selected hotel, each line "Room 406 · shown vacant, found used at 10:00 (attendant: Blessing)" (the member's display name) with **Resolve** → a sheet with the reason. The closed day's list includes `room_discrepancy` lines.
 

@@ -2,6 +2,7 @@
 // focus, closes on Esc and makes the page behind inert; this opens it, focuses the right control,
 // returns focus to whatever opened it, and tells real dismissals apart from leaving the page.
 import { type MouseEvent, type SyntheticEvent, useEffect, useRef } from 'react'
+import { modalClosed, modalOpened } from './modal-stack'
 
 export function useModal(open: boolean, onClose: () => void) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -16,10 +17,12 @@ export function useModal(open: boolean, onClose: () => void) {
     // removed from the page by its parent.
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
     if (!dialog.open) dialog.showModal()
+    modalOpened(dialog)
     // Opening focuses the first control (Close). A field marked data-autofocus takes it instead,
     // so people can start working straight away.
     dialog.querySelector<HTMLElement>('[data-autofocus]')?.focus()
     return () => {
+      modalClosed(dialog)
       if (dialog.open) {
         silentClose.current = true
         dialog.close()

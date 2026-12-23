@@ -195,4 +195,4 @@ export function reportedWords(order: {
 }
 
 // Said when a fault is saved on the phone with no connection (plan ⚑ 7).
-export const FAULT_SAVED_OFFLINE = "Saved on this phone · sends when you're back online"
+export const FAULT_SAVED_OFFLINE = "Saved on this device · sends when you're back online"

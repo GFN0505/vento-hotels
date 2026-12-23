@@ -97,7 +97,7 @@ export function IssuePage({ requisitionId }: { requisitionId: string }) {
       {!online ? (
         <p className="flex items-center gap-2 rounded-lg bg-am-bg px-4 py-3 text-am">
           <WifiOff className="size-4 flex-none" aria-hidden="true" />
-          You're offline. What you type stays on this phone; issue once you're back online.
+          You're offline. What you type stays on this device; issue once you're back online.
         </p>
       ) : null}
       <Card className="overflow-hidden">

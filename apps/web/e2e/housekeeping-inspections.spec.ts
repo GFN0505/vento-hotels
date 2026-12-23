@@ -102,12 +102,12 @@ test.describe('desktop', () => {
     await expect(page.getByText(/Sent back once today/)).toBeVisible()
     await page.getByRole('button', { name: `Pass · ${other} inspected` }).click()
     await expect(page.getByRole('region', { name: 'Inspected' })).toContainText(
-      'Saved on this phone',
+      'Saved on this device',
     )
     await context.setOffline(false)
     await expect(page.getByText("You're offline.")).toHaveCount(0)
     await expect(page.getByRole('region', { name: 'Inspected' })).not.toContainText(
-      'Saved on this phone',
+      'Saved on this device',
     )
     await page.reload()
     await expect(page.getByRole('region', { name: 'Inspected' })).toContainText(other)

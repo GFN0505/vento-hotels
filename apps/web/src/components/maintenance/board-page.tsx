@@ -15,6 +15,7 @@ import {
 } from '@vento/shared'
 import { AlertTriangle, Plus, Wrench } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -27,7 +28,6 @@ import { orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
-import { offlineSince, useOnline } from '@/offline/connection'
 import {
   AREA_FILTER_LABELS,
   AREA_FILTERS,
@@ -42,6 +42,7 @@ import {
   shortName,
 } from './board-model'
 import { RefusedFaults } from './fault-mark'
+import { PendingFaultCard, usePendingFaults } from './pending-faults'
 import { WorkOrderPanel } from './work-order-panel'
 
 const ReportSheet = lazy(() => import('./report-sheet').then((m) => ({ default: m.ReportSheet })))
@@ -92,7 +93,6 @@ function HotelBoard({
   area,
   onArea,
 }: Props & { hotel: Property; memberId: string | undefined; canReport: boolean }) {
-  const online = useOnline()
   const query = useQuery({
     ...orpc.workOrders.board.queryOptions({ input: { propertyId: hotel.id } }),
     refetchInterval: REFRESH_MS,
@@ -108,6 +108,13 @@ function HotelBoard({
     [data, area, memberId],
   )
   const lanes = useMemo(() => lanesOf(shown), [shown])
+  // D28: a fault saved on this device shows at the top of Open until it is sent.
+  const pending = usePendingFaults(hotel.id, memberId)
+  const pendingShown = area === 'all' ? pending : []
+  // D28: one offline banner, the app's, saying what works here.
+  useOfflineNote(
+    "New faults are saved on this device and sent when you're back; changing a work order needs a connection.",
+  )
   const mine = data ? data.items.filter((card) => matchesArea(card, 'mine', memberId)).length : 0
 
   // "N" opens New work order, as the design's key hint says.
@@ -153,7 +160,7 @@ function HotelBoard({
     >
       {query.error ? problemMessage(query.error) : "The board didn't load. Try again."}
     </EmptyState>
-  ) : data.items.length === 0 ? (
+  ) : data.items.length === 0 && pending.length === 0 ? (
     <EmptyState
       icon={Wrench}
       tone="brand"
@@ -187,12 +194,12 @@ function HotelBoard({
           <Chip key={c} active={lane === c} onClick={() => setLane(c)}>
             {WORK_ORDER_COLUMN_LABELS[c]}
             <span className={cn('num', lane === c ? 'text-pri-ink' : 'text-text-3')}>
-              {lanes[c].length}
+              {lanes[c].length + (c === 'open' ? pendingShown.length : 0)}
             </span>
           </Chip>
         ))}
       </fieldset>
-      {shown.length === 0 ? (
+      {shown.length === 0 && pendingShown.length === 0 ? (
         <EmptyState
           icon={Wrench}
           action={
@@ -220,12 +227,21 @@ function HotelBoard({
                 <h2 id={`lane-${c}`} className="font-semibold">
                   {WORK_ORDER_COLUMN_LABELS[c]}
                 </h2>
-                <span className="num text-sm text-text-2">{lanes[c].length}</span>
+                <span className="num text-sm text-text-2">
+                  {lanes[c].length + (c === 'open' ? pendingShown.length : 0)}
+                </span>
               </div>
-              {lanes[c].length === 0 ? (
+              {lanes[c].length === 0 && (c !== 'open' || pendingShown.length === 0) ? (
                 <p className="px-1 py-3 text-sm text-text-2">None</p>
               ) : (
                 <ul className="flex flex-col gap-2">
+                  {c === 'open'
+                    ? pendingShown.map((item) => (
+                        <li key={item.input.idempotencyKey}>
+                          <PendingFaultCard item={item} />
+                        </li>
+                      ))
+                    : null}
                   {lanes[c].map((card) => (
                     <li key={card.id}>
                       <Card
@@ -248,7 +264,6 @@ function HotelBoard({
 
   return (
     <div className="flex flex-col gap-4">
-      <BoardOffline online={online} savedAt={query.dataUpdatedAt} />
       {header}
       <RefusedFaults memberId={memberId} />
       {body}
@@ -375,20 +390,6 @@ function useNow() {
     return () => clearInterval(timer)
   }, [])
   return now
-}
-
-function BoardOffline({ online, savedAt }: { online: boolean; savedAt: number }) {
-  if (online) return null
-  const since = offlineSince()
-  const clock = (at: number) =>
-    new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(at)
-  return (
-    <div role="status" className="rounded-lg border border-border bg-am-bg px-4 py-2.5 text-am">
-      <span className="font-semibold">{since ? `Offline since ${clock(since)}.` : 'Offline.'}</span>{' '}
-      {savedAt ? `Last updated ${clock(savedAt)}. ` : ''}New faults are saved on this device and
-      sent when you're back; changing a work order needs a connection.
-    </div>
-  )
 }
 
 function BoardSkeleton() {

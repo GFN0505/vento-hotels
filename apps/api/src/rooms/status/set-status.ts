@@ -19,6 +19,7 @@ import { isUniqueViolation, violatedConstraint } from '../../db/errors.ts'
 import { roomStatusCommands, rooms } from '../../db/schema/rooms.ts'
 import { properties } from '../../db/schema/tenancy.ts'
 import { dirtyBecauseOf, remadeQuickTurn } from '../../exceptions/quick-turn.ts'
+import { holdShift, queueForInspection, reopenOnDirty } from '../../housekeeping/queue-clean.ts'
 import {
   type Access,
   propertyScope,
@@ -36,6 +37,10 @@ type Input = Omit<Parsed, 'source' | 'status'> & {
   status: Parsed['status'] | 'inspected'
   source: Parsed['source'] | 'attendant' | 'inspection'
 }
+
+// Mark clean on the housekeeping board, housekeeping's own screen (not the desk's tape chart or day
+// list, an Undo, an attendant's Done or an inspection).
+const MARKED_BY_HAND: ReadonlySet<Input['source']> = new Set(['board'])
 
 export const STATUS_ONLY = 'Only front desk, housekeeping and managers can change room status.'
 
@@ -119,6 +124,10 @@ export async function setInTx(tx: Tx, access: Access, input: Input): Promise<Roo
   const replayed = await replay(tx, access, input)
   if (replayed) return replayed
   const hotel = await hotelOf(tx, access, input.propertyId)
+  // A person's Mark clean queues the room for inspection (D49); the shift lock comes before the room's.
+  const queues =
+    (MARKED_BY_HAND.has(input.source) || (input.status === 'dirty' && input.source === 'undo')) &&
+    (await holdShift(tx, access, hotel))
   const [room] = await tx
     .select({
       id: rooms.id,
@@ -175,6 +184,12 @@ export async function setInTx(tx: Tx, access: Access, input: Input): Promise<Roo
       })
       .where(eq(rooms.id, room.id))
   }
+  // Mark dirty on the board (or Undo of its Mark clean): a room done or inspected goes back to its
+  // attendant, or a done recorded by the marker comes off Inspections; said in this event (D49).
+  const reopened =
+    !superseded && queues && input.status === 'dirty'
+      ? await reopenOnDirty(tx, access, hotel, room.id)
+      : null
   // Synced from an outbox: the change happened a while before it reached the server.
   const late = now.getTime() - occurredAt.getTime() > 60_000
   await recordAudit(tx, access, {
@@ -193,8 +208,12 @@ export async function setInTx(tx: Tx, access: Access, input: Input): Promise<Roo
       occurredAt: occurredAt.toISOString(),
       syncedAt: late ? now.toISOString() : null,
       ...(dirtyBecause ? { dirtyBecause } : {}),
+      ...(reopened ? { assignment: reopened } : {}),
     },
   })
+  if (!superseded && queues && input.status === 'clean') {
+    await queueForInspection(tx, access, hotel, { id: room.id, number: room.number }, occurredAt)
+  }
   // Stage 2 brick 9: a vacant room cleaned with nothing since its last ready point is a quick turn.
   if (!superseded && input.status === 'clean') {
     await remadeQuickTurn(tx, access, {

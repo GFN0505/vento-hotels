@@ -21,17 +21,15 @@ import { guests } from '../../db/schema/reservations.ts'
 import { guestNotFound } from '../../reservations/errors.ts'
 import { type Access, can } from '../../tenancy/access.ts'
 import { activeGuestId, maskedContact, requireGuestEdit, requireGuestRead } from './context.ts'
-import { staysInScope } from './list.ts'
+import { HAPPENED, staysInScope } from './list.ts'
 
 type Db = Pick<Database, 'select' | 'execute'>
 
-const LIVE = sql.raw(`('tentative', 'confirmed', 'checked_in', 'checked_out')`)
-
 // What a reservation counts for: its folios' charges once checked in or out, else its quote.
-const totalOf = sql.raw(`case when r.status in ('checked_in', 'checked_out') then coalesce((
+const totalOf = sql`case when r.status in ${HAPPENED} then coalesce((
     select sum(fp.gross) from folios f join folio_postings fp on fp.folio_id = f.id
     where f.reservation_id = r.id and fp.charge_code is not null), 0)
-  else r.quoted_total end`)
+  else r.quoted_total end`
 
 // The profiles merged into this one (their blacklist history stays on them).
 async function mergedInto(db: Db, organizationId: string, id: string): Promise<string[]> {
@@ -46,16 +44,30 @@ export async function stayTotals(
   db: Db,
   access: Access,
   guestId: string,
-): Promise<{ stays: number; spent: string }> {
-  const result = await db.execute<{ stays: number; spent: string }>(sql`
-    select count(*) filter (where r.status in ${LIVE})::int as stays,
-      coalesce(sum(${totalOf}) filter (where r.status in ('checked_in', 'checked_out')), 0)
-        ::numeric(14,2)::text as spent
+): Promise<{ stays: number; spent: string; first: string | null }> {
+  const result = await db.execute<{ stays: number; spent: string; first: string | null }>(sql`
+    select count(*) filter (where r.status in ${HAPPENED})::int as stays,
+      coalesce(sum(${totalOf}) filter (where r.status in ${HAPPENED}), 0)
+        ::numeric(14,2)::text as spent,
+      min(r.arrival) filter (where r.status in ${HAPPENED})::text as first
     from reservations r
     where r.organization_id = ${access.organizationId}::uuid and r.guest_id = ${guestId}::uuid
       and ${staysInScope(access, 'r')}`)
   const row = result.rows[0]
-  return { stays: Number(row?.stays ?? 0), spent: row?.spent ?? '0.00' }
+  return {
+    stays: Number(row?.stays ?? 0),
+    spent: row?.spent ?? '0.00',
+    first: row?.first ?? null,
+  }
+}
+
+// "Guest since": the earlier of the profile's creation and the first stay (fix brief D47: a guest
+// brought over with past stays was "since" the day of the import).
+export function guestSince(createdAt: Date, first: string | null): string {
+  const created = createdAt.toISOString()
+  if (!first) return created
+  const stayed = `${first}T00:00:00.000Z`
+  return stayed < created ? stayed : created
 }
 
 // The latest ID on a registration of this guest, masked: shown to people who see it at check-in.
@@ -129,7 +141,7 @@ export async function readProfile(
     lastName: guest.lastName,
     ...maskedContact(guest),
     nationality: guest.nationality,
-    since: guest.createdAt.toISOString(),
+    since: guestSince(guest.createdAt, totals.first),
     vip: guest.vip,
     preferences: guest.preferences,
     blacklist:
@@ -150,7 +162,8 @@ export async function readProfile(
       at: n.createdAt.toISOString(),
       mine: n.byMemberId === access.memberId,
     })),
-    ...totals,
+    stays: totals.stays,
+    spent: totals.spent,
     can: {
       edit: can(access, 'reservation.manage'),
       blacklist: can(access, 'guest.blacklist_merge'),

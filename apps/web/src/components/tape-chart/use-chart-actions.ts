@@ -1,7 +1,6 @@
 // What the chart and the day list do: assign, move or remove a room (with Undo), and Mark clean /
 // Mark dirty (with Undo, and through the outbox when Vento can't be reached). Moves to another room
 // type, extensions and out of order have their own dialogs and popovers.
-import { useQueryClient } from '@tanstack/react-query'
 import {
   type AssignRoomInput,
   type ChartRoom,
@@ -11,8 +10,9 @@ import {
   UNDO_SECONDS,
 } from '@vento/shared'
 import { toast } from 'sonner'
-import { api, orpc } from '@/lib/api'
+import { api } from '@/lib/api'
 import { errorCode, isConnectionProblem, problemMessage } from '@/lib/errors'
+import { stayKeys, useInvalidate } from '@/lib/refresh'
 import { isOnline, markUnreachable } from '@/offline/connection'
 import { enqueue } from '@/offline/outbox'
 
@@ -20,12 +20,9 @@ export const MOVE_NEEDS_LIVE = 'Moving rooms needs a connection.'
 export const OOO_NEEDS_LIVE = 'Out of order needs a connection.'
 
 export function useChartActions(chart: TapeChart | undefined, memberId: string | undefined) {
-  const queryClient = useQueryClient()
-  const refresh = () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: orpc.tapeChart.key() }),
-      queryClient.invalidateQueries({ queryKey: orpc.reservations.key() }),
-    ])
+  // Fix brief D46: a move or a room status shows everywhere the stay or room does.
+  const invalidate = useInvalidate()
+  const refresh = () => invalidate(stayKeys())
   const numberOf = (roomId: string | null) =>
     roomId ? chart?.rooms.find((room) => room.id === roomId)?.number : undefined
 
