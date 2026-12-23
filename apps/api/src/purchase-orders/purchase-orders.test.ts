@@ -400,6 +400,8 @@ describe.skipIf(!url)('purchase orders and receiving', { timeout: 240_000 }, () 
       expect(t.email.sent.length).toBe(before + 1)
       expect(mail?.to).toBe('orders@bariga-fish.example.test')
       expect(mail?.subject).toBe('Purchase order PO-VIC-0001 from Kora Victoria Island')
+      // No booking site at this hotel here: the shared sending address.
+      expect(mail?.fromLocalPart).toBeUndefined()
       expect(
         Buffer.from(mail?.attachments?.[0]?.content ?? [])
           .subarray(0, 4)

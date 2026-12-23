@@ -5,6 +5,7 @@ import { dec, type PurchaseOrderStatus, quantityText, toAmount } from '@vento/sh
 import { and, eq } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
+import { bookingSites } from '../db/schema/booking-site.ts'
 import { suppliers } from '../db/schema/payables.ts'
 import { purchaseOrders } from '../db/schema/purchase-orders.ts'
 import { stores } from '../db/schema/stores.ts'
@@ -97,6 +98,23 @@ export async function orderPdfData(
   }
 }
 
+// The order's hotel's booking-site slug, its own sending address (decision 0049); none keeps the
+// shared one. Read in this group only, from the order, never from input.
+async function senderSlug(db: Reader, organizationId: string, orderId: string) {
+  const [row] = await db
+    .select({ slug: bookingSites.slug })
+    .from(purchaseOrders)
+    .innerJoin(
+      bookingSites,
+      and(
+        eq(bookingSites.organizationId, purchaseOrders.organizationId),
+        eq(bookingSites.propertyId, purchaseOrders.propertyId),
+      ),
+    )
+    .where(and(eq(purchaseOrders.id, orderId), eq(purchaseOrders.organizationId, organizationId)))
+  return row?.slug ?? null
+}
+
 function emailText(data: PurchaseOrderData): string {
   return [
     `Dear ${data.supplier.contactName ?? data.supplier.name},`,
@@ -124,12 +142,14 @@ async function emailOrder(
     )
   if (supplier?.archivedAt) throw supplierArchived(supplier.name)
   if (!supplier?.email) throw supplierNoEmail(data.supplier.name)
+  const slug = await senderSlug(tx, access.organizationId, order.id)
   try {
     await email.send({
       to: supplier.email,
       subject: `Purchase order ${data.number} from ${data.hotel.name}`,
       text: emailText(data),
       fromName: data.hotel.name,
+      ...(slug ? { fromLocalPart: slug } : {}),
       attachments: [{ filename: `${data.number}.pdf`, content: await renderPurchaseOrder(data) }],
     })
   } catch (error) {

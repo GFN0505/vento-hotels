@@ -239,6 +239,7 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
       expect(t.email.sent.at(-1)).toMatchObject({
         to: k.gm.email,
         fromName: 'Kora Victoria Island',
+        fromLocalPart: slug,
         replyTo: 'frontdesk@kora.example',
       })
       expect(t.email.sent.some((m) => m.to === 'someone.else@example.com')).toBe(false)
@@ -247,6 +248,17 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
       for (let i = 0; i < 4; i++) expect((await test()).status).toBe(200)
       expect((await test()).status).toBe(429)
       expect(t.email.sent.length).toBe(before + 5)
+    })
+
+    it('sends from the shared address for a hotel with no booking site', async () => {
+      const sent = await t.rpc<SendTestResult>(ikejaGm.cookie, 'guestMessages/sendTest', {
+        propertyId: k.ikeja.id,
+        kind: 'confirmation',
+      })
+      expect(sent.data).toEqual({ sent: ['email'], problems: [] })
+      const email = t.email.lastTo(ikejaGm.email)
+      expect(email?.fromName).toBe(k.ikeja.name)
+      expect(email?.fromLocalPart).toBeUndefined()
     })
   })
 
@@ -268,6 +280,8 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
       expect(wa[0]?.parameters[0]).toBe('Kora Victoria Island')
       const email = t.email.lastTo('ada.desk@example.com')
       expect(email?.subject).toContain('is confirmed')
+      // From the hotel's own address: its booking-site slug on the sending domain.
+      expect(email?.fromLocalPart).toBe(slug)
       expect(email?.text).toContain(booked.number)
       // No manage link on a desk booking: that line is left out, not sent empty.
       expect(email?.text).not.toContain('Manage your booking')

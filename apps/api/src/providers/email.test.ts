@@ -3,6 +3,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   DeliveryUnknown,
+  fromAddressFor,
+  ResendEmailProvider,
   ZEPTOMAIL_API_URL,
   ZeptoMailEmailProvider,
   zeptoAuthorization,
@@ -57,6 +59,32 @@ describe('ZeptoMail email provider', () => {
       client_reference: 'msg-1',
       attachments: [{ name: 'statement.pdf', mime_type: 'application/pdf', content: 'AQID' }],
     })
+  })
+
+  it('sends from the hotel’s own address on the configured domain', async () => {
+    const { calls, fetch } = stub(201, accepted)
+    await provider(fetch).send({
+      to: 'a@example.test',
+      subject: 'Hi',
+      text: 'Hi',
+      fromName: 'Kora Victoria Island',
+      fromLocalPart: 'kora-victoria-island',
+    })
+    expect(JSON.parse(String(calls[0]?.init.body)).from).toEqual({
+      address: 'kora-victoria-island@mail.example.test',
+      name: 'Kora Victoria Island',
+    })
+  })
+
+  it('keeps the configured address when the local part is malformed', async () => {
+    const { calls, fetch } = stub(201, accepted)
+    await provider(fetch).send({
+      to: 'a@example.test',
+      subject: 'Hi',
+      text: 'Hi',
+      fromLocalPart: 'evil@other.test',
+    })
+    expect(JSON.parse(String(calls[0]?.init.body)).from.address).toBe('bookings@mail.example.test')
   })
 
   it('falls back to its own sender name and the env URL', async () => {
@@ -128,5 +156,55 @@ describe('ZeptoMail email provider', () => {
 
   it('says it has no idempotency key, so callers guard retries', () => {
     expect(provider(stub(201, accepted).fetch).idempotent).toBe(false)
+  })
+})
+
+describe('sending address', () => {
+  it('puts a valid local part on the configured domain', () => {
+    expect(fromAddressFor('bookings@ventohotels.com', 'kora-ikeja')).toBe(
+      'kora-ikeja@ventohotels.com',
+    )
+    expect(fromAddressFor('bookings@ventohotels.com', 'k01')).toBe('k01@ventohotels.com')
+  })
+
+  it.each([
+    undefined,
+    '',
+    'ab',
+    '-kora',
+    'kora-',
+    'Kora',
+    'kora.vi',
+    'kora vi',
+    'kora\r\nbcc',
+    'a'.repeat(61),
+  ])('keeps the configured address for %j', (localPart) => {
+    expect(fromAddressFor('bookings@ventohotels.com', localPart)).toBe('bookings@ventohotels.com')
+  })
+
+  it('sends Resend email from the hotel’s own address', async () => {
+    const bodies: unknown[] = []
+    const original = globalThis.fetch
+    globalThis.fetch = (async (_url: string, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)))
+      return new Response(JSON.stringify({ id: 're-1' }), { status: 200 })
+    }) as unknown as typeof globalThis.fetch
+    try {
+      const resend = new ResendEmailProvider({
+        apiKey: 'fake-resend-key',
+        fromAddress: 'bookings@mail.example.test',
+        apiBase: 'https://resend.example.test',
+      })
+      await resend.send({
+        to: 'a@example.test',
+        subject: 'Hi',
+        text: 'Hi',
+        fromName: 'Kora Ikeja',
+        fromLocalPart: 'kora-ikeja',
+      })
+    } finally {
+      globalThis.fetch = original
+    }
+    expect(bodies[0]).toMatchObject({ from: 'Kora Ikeja <kora-ikeja@mail.example.test>' })
   })
 })
