@@ -18,9 +18,9 @@ Source: manual end-to-end test of the local dev build (localhost:5180, Vite + Ta
 
 | # | Branch | Items |
 | --- | --- | --- |
-| 1 | `stage-6/fix-payments` | D1, D2, D3, D18, D17/D57, D55, D4, D15, D29, D23, D44; steps-to-cut 2, 4, 5 |
+| 1 | `stage-6/fix-payments` | D1, D2, D3, D18, D17/D57, D55, D4, D15, D29, D23, D44; steps-to-cut 2, 4 (5 moved to brick 3) |
 | 2 | `stage-6/fix-approvals-stores` | D42, D35, D43, D36, D38, D39, D37, D34, D51 |
-| 3 | `stage-6/fix-booking-checkin` | D40, D5, D53, D12, D16, D19, D24, D25, D26, D52, D21, D20, D22; steps-to-cut 1 |
+| 3 | `stage-6/fix-booking-checkin` | D40, D5, D53, D12, D16, D19, D24, D25, D26, D52, D21, D20, D22; steps-to-cut 1, 5 |
 | 4 | `stage-6/fix-counts-stale` | D6, D7, D8, D14, D49, D47, D46, D13, D28 |
 | 5 | `stage-6/fix-privacy` | D45, D54 |
 | 6 | `stage-6/fix-pos` | D10, D56, D9; steps-to-cut 3; POS copy in D32/D58 |
@@ -35,6 +35,19 @@ Source: manual end-to-end test of the local dev build (localhost:5180, Vite + Ta
 - **D34:** service charge is held back for a reason when days worked are under 50% of the roster's shifts (or days employed up to the hotels' business date with no roster); an override is listed on the owner's daily report.
 - **D51:** a market rate more than the group's tolerance (default ±20%, `group_settings.market_rate_tolerance_percent`) from the CBN rate needs **Save anyway**.
 - **D36/D38/D39/D37:** every field error shows at once when the person acts, including a repeated one; Send checks stock before the PIN for those who see stock (blind counters after it); the requisition page says who approves or issues instead.
+
+**Brick 3 as built (decision 0048):**
+- **D40:** the server's Undo already restored the price, its derived plans and the channel push. The tester's click never reached it: the toast holding **Undo** closed after 4 seconds. The toast now stays 15 seconds, and the calendar keeps a "Last change: …" line with **Undo** until the next change. A service test checks the push for the reverted price.
+- **D5:** past the free-cancellation deadline, Room & rate and the confirmation say "no free cancellation · cancelling charges first night, ₦X" instead of a deadline in the past.
+- **D53:** a passport that expired before arrival stops Continue at check-in and walk-in. A GM (`guest.expired_passport`) can accept it with a reason, which is audited. The server refuses it too. Other expiry dates still only warn.
+- **D12:** no rule blocks words like "test". The cause was a missing town putting "Enter the guest's home address" on a filled street. Each field now says its own problem ("Enter the town or city").
+- **D16:** "Pick a date from 23 Dec 2026 on", the date written out.
+- **D19, D25, D52:** booking Guest, check-in Registration and ID, and the group booking show no error until Continue or Book. Then every problem shows at once, the screen goes to the first and focuses it, and each clears when fixed. A skipped ID photo's error sits on its reason.
+- **D24:** the walk-in starts on a plan the stay can book (the base plan unless it has a minimum stay or closure, then the first plan without one), so Check in isn't held by a restriction nobody chose.
+- **D26:** New reservation opens on Arrival, not Discard draft.
+- **D21, D20, D22:** Room & rate's collapsed "from" follows Excl./Incl. taxes. Review shows Excl. taxes and Incl. taxes columns. Modify and Extend show each night all-in, with "of which" before the taxes inside it.
+- **Steps-to-cut 1:** where check-in says "not covered", **Take payment** sits beside Pay later. The final button reads "Take ₦X and check in" and checks in as soon as the payment covers the stay. The cover rule is unchanged.
+- **Steps-to-cut 5:** Charge late check-out is prefilled from the hotel's rule on the last night's room rate: 50% until 18:00, 100% after (the owner's rule), stored per hotel with an effective date (`late_check_out_rules`, migration 0097). The desk can change it. There's no settings screen yet.
 
 Note: the local demo data was changed during testing (test bookings, payments, a PO, a requisition, a payroll draft). Reset the seed before reproducing count-related bugs.
 

@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Sheet } from '@/components/ui/sheet'
 import { orpc } from '@/lib/api'
 import { problemMessage } from '@/lib/errors'
+import { lateCheckOutHint } from './late-check-out'
 
 type Props = {
   reservationId: string
@@ -46,8 +47,15 @@ export function ExtendStay(props: Props) {
 
 export function LateCheckOutCharge(props: Props) {
   const query = useQuery(orpc.folios.get.queryOptions({ input: { stayId: props.stayId } }))
+  // The hotel's rule on the last night (steps-to-cut 5); read once, as the dialog opens, so the
+  // price doesn't change under the agent's hands. Without it the desk types the price as before.
+  const rule = useQuery({
+    ...orpc.frontDesk.lateCheckOut.queryOptions({ input: { stayId: props.stayId } }),
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  })
   const data = query.data
-  if (!data) {
+  if (!data || rule.isLoading) {
     return (
       <Loading
         title="Charge late check-out"
@@ -71,6 +79,8 @@ export function LateCheckOutCharge(props: Props) {
       context={`${stay.guestName}${stay.roomNumber ? ` · ${stay.roomNumber}` : ''} · business date ${formatRateDate(data.hotel.businessDate)}`}
       roomNumber={stay.roomNumber}
       code="late_check_out"
+      price={rule.data?.price ?? undefined}
+      priceHint={rule.data ? lateCheckOutHint(rule.data) : undefined}
       onClose={props.onClose}
     />
   )

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
+  expiredPassportMessage,
   idNumberProblem,
   isEcowas,
   maskIdNumber,
   missingFields,
+  passportExpiredBeforeArrival,
   registrationWarnings,
 } from './registration.ts'
 
@@ -50,5 +52,33 @@ describe('registration helpers', () => {
       "Passport expired 3 Mar 2026. Check the guest's travel document.",
       'Visa ends 26 Nov 2026, before departure on 28 Nov.',
     ])
+  })
+
+  // Fix brief D53 (decision 0048).
+  it('blocks a passport that expired before arrival, and warns only about later dates', () => {
+    expect(
+      passportExpiredBeforeArrival({ idType: 'passport', idExpiry: '2026-01-01' }, '2026-12-23'),
+    ).toBe(true)
+    expect(
+      passportExpiredBeforeArrival({ idType: 'passport', idExpiry: '2026-12-23' }, '2026-12-23'),
+    ).toBe(false)
+    expect(
+      passportExpiredBeforeArrival({ idType: 'nin', idExpiry: '2026-01-01' }, '2026-12-23'),
+    ).toBe(false)
+    expect(
+      registrationWarnings(
+        { idType: 'passport', idExpiry: '2026-01-01' },
+        { arrival: '2026-12-23', departure: '2026-12-25', today: '2026-12-23' },
+      ),
+    ).toEqual([])
+    expect(
+      registrationWarnings(
+        { idType: 'passport', idExpiry: '2026-12-24' },
+        { arrival: '2026-12-23', departure: '2026-12-25', today: '2026-12-23' },
+      ),
+    ).toEqual(['Passport ends 24 Dec 2026, before departure on 25 Dec.'])
+    expect(expiredPassportMessage('2026-01-01')).toBe(
+      'Passport expired 1 Jan 2026, before arrival.',
+    )
   })
 })

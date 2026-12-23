@@ -5,6 +5,8 @@
 // numbers and field names only).
 import { ORPCError } from '@orpc/server'
 import {
+  EXPIRED_PASSPORT_MANAGER,
+  expiredPassportMessage,
   type IdDocumentChoice,
   type IdType,
   idNumberProblem,
@@ -13,6 +15,7 @@ import {
   maskIdNumber,
   missingFields,
   normalizeIdNumber,
+  passportExpiredBeforeArrival,
   type RegistrationField,
   type RegistrationValues,
   type RegistrationView,
@@ -31,7 +34,7 @@ import type { Reader, Tx } from '../../reservations/context.ts'
 import { type Access, can } from '../../tenancy/access.ts'
 import { currentKeyId, encryptId } from './crypto.ts'
 import { attachDocument } from './documents.ts'
-import { SKIP_ONLY } from './messages.ts'
+import { EXPIRED_PASSPORT_ONLY, SKIP_ONLY } from './messages.ts'
 
 export type RegistrationRow = typeof guestRegistrations.$inferSelect
 type DocumentRow = typeof guestIdDocuments.$inferSelect
@@ -246,7 +249,7 @@ export async function captureRegistrations(
   access: Access,
   context: {
     hotel: { id: string; bookingPrefix: string; businessDate: string }
-    stay: { id: string; reservationId: string; reservationNumber: string }
+    stay: { id: string; reservationId: string; reservationNumber: string; arrival: string }
     guest: { id: string; phone: string | null; email: string | null }
     ruleSet: RuleSet
     source: 'desk' | 'walk_in' | 'offline'
@@ -285,6 +288,7 @@ export async function captureRegistrations(
       }),
     )
   }
+  const expired = expiredPassports(access, inputs, context.stay.arrival)
   // Step 7b: the card counter.
   const cardNumber = await nextCardNumber(tx, access, context.hotel)
   const leadChecked = checked[0]
@@ -317,6 +321,20 @@ export async function captureRegistrations(
         byteSize: attached.row.byteSize,
         source: attached.row.source,
         reused: !attached.captured,
+      },
+    })
+  }
+  for (const { index, values } of expired) {
+    events.push({
+      action: 'guest.expired_passport_accepted',
+      ...at,
+      reason: values.expiredPassportReason ?? null,
+      after: {
+        stayId: context.stay.id,
+        reservationNumber: context.stay.reservationNumber,
+        guest: index,
+        idExpiry: values.idExpiry ?? null,
+        arrival: context.stay.arrival,
       },
     })
   }
@@ -426,4 +444,27 @@ export async function captureRegistrations(
     idPhotoMissing: photoRequired && documentId === null,
     documentId,
   }
+}
+
+// Fix brief D53 (decision 0048): each guest whose passport expired before arrival needs a reason
+// from someone with guest.expired_passport. Returns those accepted, for their audit events.
+function expiredPassports(access: Access, inputs: RegistrationValues[], arrival: string) {
+  const accepted: { index: number; values: RegistrationValues }[] = []
+  for (const [index, values] of inputs.entries()) {
+    if (!passportExpiredBeforeArrival(values, arrival)) continue
+    if (!values.expiredPassportReason || values.expiredPassportReason.length < 3) {
+      throw new ORPCError('BAD_REQUEST', {
+        message: `${expiredPassportMessage(values.idExpiry ?? arrival)} ${EXPIRED_PASSPORT_MANAGER}`,
+        data: { code: 'PASSPORT_EXPIRED', fields: ['id_expiry'], guest: index },
+      })
+    }
+    if (!can(access, 'guest.expired_passport')) {
+      throw new ORPCError('FORBIDDEN', {
+        message: EXPIRED_PASSPORT_ONLY,
+        data: { code: 'EXPIRED_PASSPORT_NOT_ALLOWED', guest: index },
+      })
+    }
+    accepted.push({ index, values })
+  }
+  return accepted
 }

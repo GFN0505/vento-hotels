@@ -6,12 +6,14 @@ import {
   type ApprovalDetail,
   type ApprovalView,
   type Availability,
+  type AvailabilityRoomType,
   applyDiscount,
   CONTACT_MESSAGE,
   type CreateReservationInput,
   type DiscountInput,
   dec,
   discountProblemMessage,
+  formatRateDate,
   guestCorrectionsSchema,
   guestFieldsSchema,
   overLimit,
@@ -23,6 +25,20 @@ import type { ApprovalDraft, DiscountDraft, Draft, GuestDraft } from './booking-
 
 export const STEPS = ['Dates & guests', 'Room & rate', 'Guest', 'Review & book'] as const
 
+// Fix brief D21: a collapsed card's "from" follows the Excl./Incl. taxes toggle like every price:
+// the lowest a night across its plans on that basis (all-in is the server's `from`).
+export type RateBasis = 'excl' | 'incl'
+
+export function fromPrice(
+  type: Pick<AvailabilityRoomType, 'from' | 'plans'>,
+  basis: RateBasis,
+): string | null {
+  if (basis === 'incl') return type.from
+  const prices = type.plans.map((plan) => plan.perNightExcl)
+  if (prices.length === 0) return null
+  return prices.reduce((low, price) => (dec(price).lessThan(low) ? price : low))
+}
+
 export type Problems = Partial<Record<string, string>>
 
 export function datesProblems(draft: Draft, businessDate: string | undefined, needsHotel: boolean) {
@@ -30,7 +46,8 @@ export function datesProblems(draft: Draft, businessDate: string | undefined, ne
   if (needsHotel && !draft.hotelId) problems.hotel = 'Which hotel?'
   if (!draft.arrival) problems.arrival = 'Pick the arrival date'
   else if (businessDate && draft.arrival < businessDate) {
-    problems.arrival = 'Pick a date from the business date on'
+    // Fix brief D16: name the date, not "the business date".
+    problems.arrival = `Pick a date from ${formatRateDate(businessDate)} on`
   }
   if (!draft.departure) problems.departure = 'Pick the departure date'
   else if (draft.arrival && draft.departure <= draft.arrival) {

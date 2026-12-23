@@ -36,6 +36,10 @@ type Props = {
   roomNumber: string | null
   // The charge chosen when it opens (Departures' Charge late check-out, brick 13c).
   code?: DeskChargeCode | undefined
+  // A price to start from and where it comes from (the hotel's late check-out rule, steps-to-cut
+  // 5); the agent can change it.
+  price?: string | undefined
+  priceHint?: string | undefined
   onClose: () => void
 }
 
@@ -47,7 +51,7 @@ export function PostChargeDialog(props: Props) {
   const [letter, setLetter] = useState<FolioLetter>(props.letter)
   const [code, setCode] = useState<DeskChargeCode>(props.code ?? 'laundry')
   const [qty, setQty] = useState('1')
-  const [price, setPrice] = useState('')
+  const [price, setPrice] = useState(props.price ?? '')
   const [description, setDescription] = useState('')
   const [reference, setReference] = useState('')
   const [problem, setProblem] = useState<{ field?: string; message: string }>()
@@ -192,6 +196,7 @@ export function PostChargeDialog(props: Props) {
             onChange={(event) => setPrice(event.target.value)}
           />
         </div>
+        {props.priceHint ? <p className="-mt-2 text-sm text-text-2">{props.priceHint}</p> : null}
         <Field
           label={code === 'other' ? 'Description' : 'Description (optional)'}
           maxLength={80}

@@ -7,6 +7,7 @@ import {
   datesProblems,
   discountProblems,
   draftFromRequest,
+  fromPrice,
   guestProblems,
   overLimitNotice,
   percentFromRate,
@@ -52,7 +53,7 @@ describe('dates and guests', () => {
     const draft = { ...newDraft('all', undefined, '2026-11-24', '2026-11-24') }
     expect(datesProblems(draft, '2026-11-25', true)).toEqual({
       hotel: 'Which hotel?',
-      arrival: 'Pick a date from the business date on',
+      arrival: 'Pick a date from 25 Nov 2026 on',
       departure: 'Departure must be after arrival',
     })
   })
@@ -252,5 +253,16 @@ describe('a booking started from a chart cell', () => {
       why: 'Kalu E.',
     })
     expect(roomClash({ ...base, roomTypeId: 'other', departure: '2026-11-28' })).toBeNull()
+  })
+})
+
+// Fix brief D21: the collapsed card's "from" follows the Excl./Incl. taxes toggle.
+describe('a room type’s from price', () => {
+  const plan = (excl: string) => ({ perNightExcl: excl }) as never
+  const type = { from: '140000.00', plans: [plan('121739.13'), plan('109565.22')] }
+  it('is the all-in from incl. taxes, and the lowest before taxes excl.', () => {
+    expect(fromPrice(type, 'incl')).toBe('140000.00')
+    expect(fromPrice(type, 'excl')).toBe('109565.22')
+    expect(fromPrice({ from: null, plans: [] }, 'excl')).toBeNull()
   })
 })

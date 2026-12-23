@@ -18,6 +18,7 @@ import { eq } from 'drizzle-orm'
 import { type Actor, recordAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { accounts, invitations, members, organizations, users } from '../db/schema/auth.ts'
+import { lateCheckOutRules } from '../db/schema/front-desk.ts'
 import { permissionOverrides } from '../db/schema/governance.ts'
 import { matchingSettings } from '../db/schema/matching.ts'
 import {
@@ -301,6 +302,9 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         liveSince: addDays(businessDate, -LIVE_DAYS_AGO),
       })
       await tx.insert(matchingSettings).values({ organizationId, propertyId: hotelIds[key] })
+      await tx
+        .insert(lateCheckOutRules)
+        .values({ organizationId, propertyId: hotelIds[key], effectiveFrom: '2000-01-01' })
     }
 
     const seeded: {

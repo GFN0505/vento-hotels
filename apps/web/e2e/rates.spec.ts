@@ -93,7 +93,13 @@ test('a price for one night, a season over a range with min stay, and Undo', asy
   await visible(page, /^Standard Queen, Best available, .*₦120,000/).click()
   await page.getByRole('textbox', { name: /^New price, Standard Queen/ }).fill('135000')
   await page.keyboard.press('Enter')
-  await expect(page.getByText(/Standard Queen on \d+ \w+ set to ₦135,000/)).toBeVisible()
+  await expect(
+    page.getByRole('listitem').filter({ hasText: /Standard Queen on \d+ \w+ set to ₦135,000/ }),
+  ).toBeVisible()
+  // Undo stays beside the calendar after the toast closes (fix brief D40).
+  await expect(
+    page.getByText(/^Last change: Standard Queen on \d+ \w+ set to ₦135,000/),
+  ).toBeVisible()
   await expect(page.getByText('Bed & breakfast follows automatically.')).toBeVisible()
   await expect(visible(page, /^Standard Queen, Bed & breakfast, .*₦153,000/)).toBeVisible()
 
@@ -111,7 +117,9 @@ test('a price for one night, a season over a range with min stay, and Undo', asy
   await sheet.getByRole('group', { name: 'Min stay' }).getByLabel('On').check()
   await expect(sheet.getByText('4 dates change for 2 room types.')).toBeVisible()
   await sheet.getByRole('button', { name: 'Apply to 4 dates' }).click()
-  await expect(page.getByText('Prices changed for 4 dates')).toBeVisible()
+  await expect(
+    page.getByRole('listitem').filter({ hasText: 'Prices changed for 4 dates' }),
+  ).toBeVisible()
   await expect(
     visible(page, /^Standard Queen, Best available, .*₦140,000, min stay 2 nights, Festive season/),
   ).toBeVisible()
@@ -161,7 +169,9 @@ test.describe('on the demo group', () => {
     await expect(ask.getByText('Say why, in a few words')).toBeVisible()
     await ask.getByLabel("Reason for lowering tonight's price").fill('Slow night, match Eko Hotel')
     await ask.getByRole('button', { name: 'Change price' }).click()
-    await expect(page.getByText(/Standard Queen on \d+ \w+ set to ₦110,000/)).toBeVisible()
+    await expect(
+      page.getByRole('listitem').filter({ hasText: /Standard Queen on \d+ \w+ set to ₦110,000/ }),
+    ).toBeVisible()
   })
 
   test('the front desk reads rates and can’t change them', async ({ page }) => {

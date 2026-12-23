@@ -48,13 +48,12 @@ test.describe('desktop', () => {
     await sheet.getByRole('button', { name: 'Registration', exact: true }).click()
     await expect(sheet.getByText(/Same as last stay · ••••••6612/)).toBeVisible()
     await sheet.getByRole('button', { name: 'Room', exact: true }).click()
-    await sheet.getByRole('button', { name: `Take ${due}` }).click()
+    // Steps-to-cut 1: one button takes the payment and checks in once it covers the stay.
+    await sheet.getByRole('button', { name: `Take ${due} and check in` }).click()
     const take = page.getByRole('dialog', { name: 'Take payment · Folio A' })
     await take.getByRole('radio', { name: 'POS terminal' }).check()
     await take.getByLabel('RRN').fill('412038877401')
     await take.getByRole('button', { name: `Take ${due} by POS` }).click()
-    await expect(sheet.getByText('Stay covered')).toBeVisible()
-    await sheet.getByRole('button', { name: /^Check in to 404/ }).click()
     await expect(page.getByText('Ngozi Okafor checked in to 404')).toBeVisible()
     await page.getByRole('button', { name: 'Undo' }).click()
     await expect(page.getByText('Check-in undone')).toBeVisible()
@@ -71,12 +70,19 @@ test.describe('desktop', () => {
     ).toBeVisible()
     await expect(mensah.getByLabel('Visa or permit')).toHaveValue('not_required')
     await mensah.getByLabel('Passport number').fill('G1234512')
-    await mensah.getByLabel('Passport expiry').fill('2030-05-01')
+    // Fix brief D53: a passport that expired before arrival stops the desk; a manager can accept it.
+    await mensah.getByLabel('Passport expiry').fill('2026-01-01')
     await mensah.getByLabel('Occupation').fill('Engineer')
     await mensah.getByLabel('Home address').fill('7 Oxford Street, Osu')
     await mensah.getByLabel('Town or city').fill('Accra')
     await mensah.getByLabel('Arriving from').fill('Accra')
     await mensah.getByLabel('Next destination').fill('Accra')
+    await mensah.getByRole('button', { name: 'Continue to room' }).click()
+    await expect(
+      mensah.getByText(/^Passport expired 1 Jan 2026, before arrival\. A manager/),
+    ).toBeVisible()
+    await expect(mensah.getByLabel('Passport expiry')).toBeFocused()
+    await mensah.getByLabel('Passport expiry').fill('2030-05-01')
     await mensah.getByRole('button', { name: 'Continue to room' }).click()
     await mensah.getByRole('button', { name: /^Check in to 502/ }).click()
     await expect(page.getByText('Daniel Mensah checked in to 502')).toBeVisible()
@@ -102,9 +108,11 @@ test.describe('desktop', () => {
     const sheet = page.getByRole('dialog', { name: 'Check in · Funmilayo Adebayo' })
     await sheet.getByTestId('id-upload').setInputFiles(ID_CARD)
     await sheet.getByRole('button', { name: 'Continue to registration' }).click()
-    // Nothing typed yet: the first problem says what to do.
+    // Nothing shows as wrong until Continue; then every problem at once, the first one focused.
+    await expect(sheet.locator('[aria-invalid="true"]')).toHaveCount(0)
     await sheet.getByRole('button', { name: 'Continue to room' }).click()
-    await expect(sheet.getByRole('alert').first()).toBeVisible()
+    await expect(sheet.locator('[aria-invalid="true"]').first()).toBeFocused()
+    expect(await sheet.locator('[aria-invalid="true"]').count()).toBeGreaterThan(1)
     await sheet.getByLabel('ID type').selectOption('nin')
     await sheet.getByLabel('NIN number').fill('12345678901')
     await sheet.getByLabel('Home address').fill('3 Awolowo Road')
@@ -113,14 +121,13 @@ test.describe('desktop', () => {
     await expect(sheet.getByText(/^Ready rooms first/)).toBeVisible()
     const first = sheet.getByRole('radio').first()
     await first.check()
-    // Brick 13b: nothing paid yet, so the stay is taken in cash first.
-    await sheet.getByRole('button', { name: /^Take ₦/ }).click()
+    // Brick 13b: nothing paid yet, so the stay is taken first; once it covers the stay, the check-in
+    // goes through without a second click (steps-to-cut 1).
+    await sheet.getByRole('button', { name: /^Take ₦[\d,.]+ and check in$/ }).click()
     const take = page.getByRole('dialog', { name: 'Take payment · Folio A' })
     await take.getByRole('radio', { name: 'POS terminal' }).check()
     await take.getByLabel('RRN').fill('412038877402')
     await take.getByRole('button', { name: /^Take ₦[\d,.]+ by POS$/ }).click()
-    await expect(sheet.getByText('Stay covered')).toBeVisible()
-    await sheet.getByRole('button', { name: /^Check in to / }).click()
     await expect(page.getByText(/^Funmilayo Adebayo checked in to \d+/)).toBeVisible()
   })
 

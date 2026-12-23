@@ -23,6 +23,8 @@ async function openSheet(page: Page, arrival: string, departure: string) {
   await page.getByRole('heading', { name: 'Reservations', level: 1 }).waitFor()
   await page.keyboard.press('n')
   const sheet = page.getByRole('dialog', { name: 'New reservation' })
+  // Fix brief D26: it opens on Arrival, so Enter never discards the draft.
+  await expect(sheet.getByLabel('Arrival')).toBeFocused()
   await sheet.getByLabel('Arrival').fill(arrival)
   await sheet.getByLabel('Departure').fill(departure)
   await sheet.getByLabel('Adults').fill('1')
@@ -87,6 +89,18 @@ test('front desk takes a phone booking with a discount within her limit, and fin
   await sheet.getByRole('button', { name: 'Continue to guest' }).click()
   await sheet.getByLabel('Find a guest').fill('Collins')
   await expect(sheet.getByText('No guest matches “Collins”. Add them below.')).toBeVisible()
+  // Fix brief D19: nothing is marked until Continue; then every problem on its field at once,
+  // the first one focused.
+  await sheet.getByRole('textbox', { name: 'Email' }).fill('sarah@')
+  await expect(sheet.locator('[aria-invalid="true"]')).toHaveCount(0)
+  await sheet.getByRole('button', { name: 'Continue to review' }).click()
+  await expect(sheet.getByLabel('First name')).toBeFocused()
+  await expect(sheet.getByLabel('Last name')).toHaveAttribute('aria-invalid', 'true')
+  await expect(sheet.getByRole('textbox', { name: 'Email' })).toHaveAttribute(
+    'aria-invalid',
+    'true',
+  )
+  await sheet.getByRole('textbox', { name: 'Email' }).fill('')
   await sheet.getByLabel('First name').fill('Sarah')
   await sheet.getByLabel('Last name').fill('Collins')
   await sheet.getByRole('textbox', { name: 'Phone', exact: true }).fill('+44 7700 900123')

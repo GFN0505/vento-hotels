@@ -27,6 +27,7 @@ import { Sheet } from '@/components/ui/sheet'
 import { api, orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { CANT_REACH_VENTO, errorCode, problemMessage } from '@/lib/errors'
+import { afterRender, focusFirstInvalid } from '@/lib/forms'
 import { useOnline } from '@/offline/connection'
 import { naira, nightsBetweenDates, stayRange } from '../reservations/format'
 import { type Contact, ContactFields, EMPTY_CONTACT, readContact } from './contact-fields'
@@ -39,6 +40,7 @@ export function GroupBookingSheet({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate()
   const client = useQueryClient()
   const key = useRef(newId())
+  const formRef = useRef<HTMLFormElement>(null)
   const hotels = properties.filter((p) => p.status !== 'archived')
   const [hotelId, setHotelId] = useState(scope?.kind === 'hotel' ? scope.hotel.id : '')
   const hotel = hotels.find((h) => h.id === hotelId)
@@ -166,7 +168,11 @@ export function GroupBookingSheet({ onClose }: { onClose: () => void }) {
   const submit = () => {
     setTried(true)
     setFailure(undefined)
-    if (!hotelId || nameProblem || roomsProblem || !contactRead.fields || !datesOk) return
+    if (!hotelId || nameProblem || roomsProblem || !contactRead.fields || !datesOk) {
+      // Fix brief D52: "A group has up to 50 rooms" was below the fold; go to the first problem.
+      afterRender(() => focusFirstInvalid(formRef.current))
+      return
+    }
     book.mutate()
   }
 
@@ -202,6 +208,7 @@ export function GroupBookingSheet({ onClose }: { onClose: () => void }) {
       }
     >
       <form
+        ref={formRef}
         className="flex flex-col gap-6"
         onSubmit={(event) => {
           event.preventDefault()
@@ -320,7 +327,7 @@ export function GroupBookingSheet({ onClose }: { onClose: () => void }) {
             }
           />
           {tried && roomsProblem ? (
-            <p role="alert" className="text-sm text-ro">
+            <p role="alert" data-problem tabIndex={-1} className="text-sm text-ro">
               {roomsProblem}
             </p>
           ) : null}

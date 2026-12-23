@@ -18,9 +18,10 @@ import { errorCode, problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
 import { cancellationShort, dateLabel, datesSummary, mealLabel, naira } from '../format'
 import { type Draft, updateDraft } from './booking-draft'
+import { fromPrice, type RateBasis } from './booking-model'
 
 const BASIS_KEY = 'vento.rateBasis'
-type Basis = 'excl' | 'incl'
+type Basis = RateBasis
 
 function readBasis(): Basis {
   try {
@@ -259,9 +260,10 @@ function RoomTypeCard({
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <LeftBadges type={type} />
-          {!expanded && type.from && type.sellable ? (
+          {!expanded && type.sellable && fromPrice(type, basis) ? (
             <span className="num text-sm text-text-3">
-              from <span className="text-text">{naira(type.from)}</span> incl. taxes
+              from <span className="text-text">{naira(fromPrice(type, basis) ?? '0')}</span>{' '}
+              {basis === 'excl' ? 'excl.' : 'incl.'} taxes
             </span>
           ) : null}
         </div>
@@ -346,7 +348,13 @@ function PlanOption({
 }) {
   const price = basis === 'excl' ? plan.perNightExcl : plan.perNightIncl
   const deadline = deadlineOf(plan, arrival, checkInTime, timeZone)
-  const terms = cancellationShort(plan.terms.cancellation, plan.terms.deposit, deadline, timeZone)
+  const terms = cancellationShort(
+    plan.terms.cancellation,
+    plan.terms.deposit,
+    deadline,
+    timeZone,
+    plan,
+  )
   return (
     <label
       className={cn(

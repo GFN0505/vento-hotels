@@ -39,7 +39,8 @@ type Props = {
   onModify: () => void
 }
 
-// The figures for the nights added or dropped: count × price, the tax lines summed, and the change.
+// The figures for the nights added or dropped: count × the all-in price, the taxes inside them
+// summed per line ("of which VAT 7.5%", fix brief D22: never read as added on top), and the change.
 export function extendFigures(q: ChangeQuote, before: { departure: string }) {
   const longer = q.nights.length > q.nightsBefore
   const fresh = q.nights.filter((night) => !night.kept)
@@ -55,13 +56,13 @@ export function extendFigures(q: ChangeQuote, before: { departure: string }) {
       })
     }
   }
-  const room = fresh.reduce((sum, night) => sum.plus(night.net), dec('0'))
+  const room = fresh.reduce((sum, night) => sum.plus(night.gross), dec('0'))
   const count = longer ? fresh.length : q.nightsBefore - q.nights.length
   return {
     longer,
     nightsLine:
       longer && first
-        ? `${count === 1 ? '1 night' : `${count} nights`} × ${naira(first.soldPrice)}`
+        ? `${count === 1 ? '1 night' : `${count} nights`} × ${naira(first.gross)}`
         : null,
     room: toAmount(room),
     lines: [...lines.values()],
@@ -207,7 +208,7 @@ export function ExtendPopover({
                 ? [{ label: `${figures.nightsLine} · ${q.planName}`, value: naira(figures.room) }]
                 : []),
               ...figures.lines.map((line) => ({
-                label: `${line.name} ${line.ratePercent}%`,
+                label: `of which ${line.name} ${line.ratePercent}%`,
                 value: naira(line.amount),
               })),
               { label: figures.totalLabel, value: figures.total, strong: true },

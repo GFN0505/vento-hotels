@@ -1,7 +1,8 @@
 // The Stay covered block (spec "UI copy", design pattern addition): emerald when the stay is covered,
 // amber with "₦186,000.00 not covered yet" when it isn't, and how it is (or isn't) covered line by
 // line: the stay's total, payments counted, a Paystack request waiting, typed transfers that don't
-// count yet (Ask to confirm), the company and its credit, and an approved Pay later.
+// count yet (Ask to confirm), the company and its credit, and an approved Pay later. Not covered, it
+// offers Take payment beside Pay later (steps-to-cut 1).
 import { type CoverView, dec, formatMoney } from '@vento/shared'
 import { Check, Clock3 } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -48,6 +49,7 @@ export function CoverBlock({
   canPayLater,
   onAskConfirm,
   onPayLater,
+  onTakePayment,
 }: {
   cover: CoverView | null
   state: CoverState
@@ -58,6 +60,8 @@ export function CoverBlock({
   canPayLater: boolean
   onAskConfirm?: (paymentId: string) => void
   onPayLater?: () => void
+  // Steps-to-cut 1: take the payment right where "not covered" shows.
+  onTakePayment?: () => void
 }) {
   // "N min left" on a waiting Paystack request counts down: re-render each minute while one waits.
   const [, tick] = useState(0)
@@ -143,10 +147,19 @@ export function CoverBlock({
         <p role="status" className="text-bl">
           Waiting for {waiting.approverName.split(' ')[0]}…
         </p>
-      ) : !ok && onPayLater ? (
-        <Button className="w-fit max-lg:h-11" onClick={onPayLater}>
-          {canPayLater ? 'Pay later and check in' : 'Ask for Pay later'}
-        </Button>
+      ) : !ok && (onTakePayment || onPayLater) ? (
+        <span className="flex flex-wrap gap-2">
+          {onTakePayment ? (
+            <Button variant="primary" className="w-fit max-lg:h-11" onClick={onTakePayment}>
+              Take payment
+            </Button>
+          ) : null}
+          {onPayLater ? (
+            <Button className="w-fit max-lg:h-11" onClick={onPayLater}>
+              {canPayLater ? 'Pay later and check in' : 'Ask for Pay later'}
+            </Button>
+          ) : null}
+        </span>
       ) : null}
     </section>
   )

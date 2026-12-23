@@ -19,10 +19,12 @@ import { ApprovalPrompt } from '@/components/approvals/approval-prompt'
 import { answerLine, NEEDS_CONNECTION, whatOf } from '@/components/approvals/format'
 import { useLeaveGuard, useProperty } from '@/components/shell/property-context'
 import { Button } from '@/components/ui/button'
+import { recheckFields } from '@/components/ui/field'
 import { Sheet } from '@/components/ui/sheet'
 import { orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { errorCode, isConnectionProblem, problemMessage } from '@/lib/errors'
+import { afterRender, focusFirstInvalid } from '@/lib/forms'
 import { useOnline } from '@/offline/connection'
 import { dateLabel, datesSummary, naira, stayRange } from '../format'
 import { NEEDS_LIVE } from '../queries'
@@ -55,7 +57,7 @@ import {
 import { createRequestKeeper } from './request-keeper'
 import { StepCorporate } from './step-corporate'
 import { StepDates } from './step-dates'
-import { StepGuest } from './step-guest'
+import { GUEST_FORM_ID, StepGuest } from './step-guest'
 import { StepReview } from './step-review'
 import { StepRoomRate } from './step-room-rate'
 import { SummaryAside } from './summary-aside'
@@ -186,6 +188,7 @@ export function BookingSheet({ onClose, resume, preset, account, chat, onBooked 
   // Why Continue can't go on yet, shown when it's pressed.
   const [blocked, setBlocked] = useState<{ step: Draft['step']; message: string }>()
   const inFlight = useRef(createRequestKeeper<ReturnType<typeof createInput>>())
+  const stepRef = useRef<HTMLDivElement>(null)
 
   // Changing the hotel in the top bar asks first, then drops the draft.
   useLeaveGuard(useCallback((proceed: () => void) => setLeaving(() => proceed), []))
@@ -341,6 +344,13 @@ export function BookingSheet({ onClose, resume, preset, account, chat, onBooked 
       return
     }
     setBlocked({ step, message: missing(step) })
+    // Fix brief D19: every problem shows on its field (again, even an unchanged one) and the screen
+    // goes to the first.
+    afterRender(() => {
+      const form = document.getElementById(GUEST_FORM_ID)
+      if (form instanceof HTMLFormElement) recheckFields(form)
+      focusFirstInvalid(stepRef.current)
+    })
   }
 
   // Back to Room & rate with the discount field focused.
@@ -551,7 +561,7 @@ export function BookingSheet({ onClose, resume, preset, account, chat, onBooked 
     >
       <div className="grid min-h-full lg:grid-cols-[200px_minmax(0,1fr)_320px]">
         <Stepper draft={draft} current={step} canContinue={canContinue} onGo={go} />
-        <div className="flex min-w-0 flex-col gap-4 px-5 py-5 sm:px-6">
+        <div ref={stepRef} className="flex min-w-0 flex-col gap-4 px-5 py-5 sm:px-6">
           {retrying ? (
             <p role="status" className="rounded-sm bg-bl-bg px-3 py-2 text-sm text-bl">
               Checking whether the booking went through…
@@ -562,7 +572,8 @@ export function BookingSheet({ onClose, resume, preset, account, chat, onBooked 
               {NEEDS_LIVE}
             </p>
           ) : null}
-          {blocked && blocked.step === step && !canContinue[step] ? (
+          {/* The guest step's problems are on its fields (D19); others say it here. */}
+          {blocked && blocked.step === step && !canContinue[step] && step !== 3 ? (
             <p role="alert" className="rounded-sm bg-ro-bg px-3 py-2 text-sm text-ro">
               {blocked.message}
             </p>

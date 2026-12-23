@@ -248,6 +248,35 @@ describe.skipIf(!url)('check-in', () => {
       expect((await auditFor(t, k.orgId, 'guest.changed')).length).toBeGreaterThan(0)
     })
 
+    it('stops a passport that expired before arrival unless a GM accepts it with a reason (fix brief D53)', async () => {
+      await freshDay()
+      const b = await arrival()
+      const expired = british({ idExpiry: addDays(businessDate, -30) })
+      const photo = await upload(t, k.frontDesk.cookie, k.vi.id)
+      const idDocument = { kind: 'uploaded', documentId: photo.data.id }
+      const stopped = await checkIn(t, k.frontDesk.cookie, b.stay, room(dlk, 3).id, {
+        businessDate,
+        idDocument,
+        registrations: [expired],
+      })
+      expect(stopped.status, JSON.stringify(stopped.data)).toBe(400)
+      expect(JSON.stringify(stopped.data)).toContain('PASSPORT_EXPIRED')
+      const desk = await checkIn(t, k.frontDesk.cookie, b.stay, room(dlk, 3).id, {
+        businessDate,
+        idDocument,
+        registrations: [{ ...expired, expiredPassportReason: 'Renewal receipt seen' }],
+      })
+      expect(desk.status).toBe(403)
+      expect(JSON.stringify(desk.data)).toContain('EXPIRED_PASSPORT_NOT_ALLOWED')
+      const gm = await checkIn(t, k.gm.cookie, b.stay, room(dlk, 3).id, {
+        businessDate,
+        registrations: [{ ...expired, expiredPassportReason: 'Renewal receipt seen' }],
+      })
+      expect(gm.status, JSON.stringify(gm.data)).toBe(200)
+      const [event] = await auditFor(t, k.orgId, 'guest.expired_passport_accepted')
+      expect(event?.reason).toBe('Renewal receipt seen')
+    })
+
     it('is idempotent: the same key returns the first result, another says who checked in', async () => {
       await freshDay()
       const b = await arrival()

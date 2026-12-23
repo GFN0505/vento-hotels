@@ -79,6 +79,7 @@ import {
   type RegistrationForm,
   toInput,
 } from './registration-model'
+import { walkInPlan } from './walk-in-plan'
 
 const naira = (amount: string) => formatMoney({ amount, currency: 'NGN' })
 const STATUS_WORD = { inspected: 'Inspected', clean: 'Clean', dirty: 'Dirty' } as const
@@ -199,10 +200,8 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
   const type = types.find((t) => t.id === typeId)
   const plans = (type?.plans ?? []).filter((plan) => plan.terms.cancellation)
   const basePlanId = options.data?.basePlanId
-  const plan =
-    plans.find((p) => p.ratePlanId === planId) ??
-    plans.find((p) => p.ratePlanId === basePlanId) ??
-    plans[0]
+  // Fix brief D24: a plan the stay can book, unless one is picked.
+  const plan = walkInPlan(plans, planId, basePlanId)
   const room = typeId ? roomsOf(typeId).find((r) => r.id === roomId) : undefined
 
   // A type picked: its first room by brick 7's order (Inspected, Clean, then Dirty).
@@ -302,7 +301,8 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
       }
     : { lead: { required: [], optional: [] }, foreign: { required: [], optional: [] } }
   const photoRequired = ruleLists.lead.required.includes('id_document')
-  const problems = problemsOf(form, ruleLists)
+  const passport = { arrival, canAccept: me.can('guest.expired_passport') }
+  const problems = problemsOf(form, ruleLists, passport)
   const photoProblem =
     photoRequired && photo.kind === 'none' ? 'Take a photo of the ID, or upload a scan.' : undefined
   const nights = nightsBetween(arrival, departure)
@@ -399,7 +399,7 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
       }
       const done = await api.walkIn.checkIn({
         booking: input,
-        registrations: [toInput({ ...form, lead: true })],
+        registrations: [toInput({ ...form, lead: true }, passport)],
         idDocument:
           photo.kind === 'file'
             ? { kind: 'uploaded', documentId: documentId.current }
@@ -709,7 +709,7 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
           ) : null}
         </Step>
 
-        <Step n={2} title="Rate" done={Boolean(plan && quote.data)}>
+        <Step n={2} title="Rate" done={Boolean(plan && quote.data && !reasonProblem)}>
           {!type ? (
             <p className="text-sm text-text-3">Pick a room type first.</p>
           ) : (
@@ -895,6 +895,7 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
           onChange={setForm}
           rules={ruleLists}
           showErrors={submitted}
+          passport={passport}
         />
         <h3 className="font-medium">ID photo</h3>
         <IdPhoto

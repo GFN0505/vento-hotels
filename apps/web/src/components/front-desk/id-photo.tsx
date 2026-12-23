@@ -163,8 +163,9 @@ export function IdPhoto({ value, onChange, required, onFile, canSkip, error, idP
           />
         </div>
       </div>
-      {shown ? (
-        <p role="alert" className="text-sm text-ro">
+      {/* Skipped: the problem is the reason, so it shows on that field (fix brief D25). */}
+      {shown && value.kind !== 'skip' ? (
+        <p role="alert" data-problem tabIndex={-1} className="text-sm text-ro">
           {shown}
         </p>
       ) : null}
@@ -173,6 +174,7 @@ export function IdPhoto({ value, onChange, required, onFile, canSkip, error, idP
           id={`${idPrefix}-skip`}
           label="Why there's no ID photo"
           value={value.reason}
+          error={shown}
           hint="e.g. Camera not working"
           onChange={(event) => onChange({ kind: 'skip', reason: event.target.value })}
         />

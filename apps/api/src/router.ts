@@ -59,6 +59,7 @@ import { financeOverview } from './finance-overview/overview.ts'
 import * as posting from './folios/post.ts'
 import { printFolio } from './folios/print.ts'
 import { folioSummaryById, folioSummaryOf, getFolio, watchFolio } from './folios/read.ts'
+import { lateCheckOutPrice } from './front-desk/late-check-out.ts'
 import { frontDeskHotels, frontDeskList } from './front-desk/list.ts'
 import { walkInCheckIn, walkInOptions } from './front-desk/walk-in.ts'
 import * as governance from './governance/service.ts'
@@ -1625,6 +1626,9 @@ export const router = base.router({
     ),
     hotels: inOrganization.frontDesk.hotels.handler(({ context }) =>
       frontDeskHotels(context.db, context.access),
+    ),
+    lateCheckOut: inOrganization.frontDesk.lateCheckOut.handler(({ context, input }) =>
+      lateCheckOutPrice(context.db, context.access, input),
     ),
   },
   checkIn: {

@@ -4,6 +4,9 @@
 import {
   type CheckInPrepare,
   ECOWAS_NATIONS,
+  EXPIRED_PASSPORT_MANAGER,
+  EXPIRED_PASSPORT_REASON_MESSAGE,
+  expiredPassportMessage,
   type IdType,
   idNumberProblem,
   isEcowas,
@@ -11,6 +14,7 @@ import {
   MISSING_FIELD_MESSAGES,
   NIGERIAN_ID_TYPES,
   type PortOfEntry,
+  passportExpiredBeforeArrival,
   type RegistrationField,
   type RegistrationInput,
   registrationWarnings,
@@ -39,6 +43,8 @@ export type RegistrationForm = {
   reusedMasked: string
   idCountry: string
   idExpiry: string
+  // Fix brief D53: a manager's reason for accepting a passport that expired before arrival.
+  expiredPassportReason: string
   visaType: VisaType | ''
   visaTypeText: string
   visaNumber: string
@@ -51,6 +57,20 @@ export type RegistrationForm = {
 }
 
 export type Rules = Pick<CheckInPrepare['rules'], 'lead' | 'foreign'>
+
+// The stay's arrival, and whether the person may accept a passport that expired before it
+// (guest.expired_passport, decision 0048).
+export type PassportCheck = { arrival: string; canAccept: boolean }
+
+export const passportExpired = (form: RegistrationForm, passport: PassportCheck | undefined) =>
+  Boolean(
+    passport &&
+      isForeign(form.nationality) &&
+      passportExpiredBeforeArrival(
+        { idType: form.idType || undefined, idExpiry: form.idExpiry || undefined },
+        passport.arrival,
+      ),
+  )
 
 export function emptyRegistration(
   guest: { title?: string | null; firstName: string; lastName: string; nationality: string },
@@ -77,6 +97,7 @@ export function emptyRegistration(
     reusedMasked: '',
     idCountry: foreign ? guest.nationality : '',
     idExpiry: '',
+    expiredPassportReason: '',
     // ECOWAS citizens need no visa: preset, and offered only to them.
     visaType: foreign && isEcowas(guest.nationality) ? 'not_required' : '',
     visaTypeText: '',
@@ -140,6 +161,8 @@ export const foreignShown = (form: Pick<RegistrationForm, 'nationality'>) =>
 
 type Problems = Partial<Record<keyof RegistrationForm, string>>
 
+export const ADDRESS_CITY_MESSAGE = 'Enter the town or city'
+
 const FIELD_KEYS: Partial<Record<RegistrationField, keyof RegistrationForm>> = {
   title: 'title',
   address: 'addressLine',
@@ -161,7 +184,11 @@ const FIELD_KEYS: Partial<Record<RegistrationField, keyof RegistrationForm>> = {
 }
 
 // Every problem the form shows, keyed by field, in the order of the form.
-export function problemsOf(form: RegistrationForm, rules: Rules): Problems {
+export function problemsOf(
+  form: RegistrationForm,
+  rules: Rules,
+  passport?: PassportCheck,
+): Problems {
   const problems: Problems = {}
   const required = requiredFor(rules, form)
   if (!form.firstName.trim()) problems.firstName = "Enter the guest's first name"
@@ -172,10 +199,11 @@ export function problemsOf(form: RegistrationForm, rules: Rules): Problems {
     if (!key) continue
     if (field === 'id_number' && form.reuseFrom && !form.idNumber) continue
     if ((field === 'visa_number' || field === 'visa_valid_until') && notRequiredVisa) continue
+    // Fix brief D12: a missing town or city is said on that field. "1 Test Street" with no city
+    // used to read "Enter the guest's home address" on the street that was filled in.
     if (field === 'address') {
-      if (!form.addressLine.trim() || !form.addressCity.trim()) {
-        problems.addressLine = MISSING_FIELD_MESSAGES.address
-      }
+      if (!form.addressLine.trim()) problems.addressLine = MISSING_FIELD_MESSAGES.address
+      if (!form.addressCity.trim()) problems.addressCity = ADDRESS_CITY_MESSAGE
       continue
     }
     if (!String(form[key]).trim()) problems[key] = MISSING_FIELD_MESSAGES[field]
@@ -191,12 +219,20 @@ export function problemsOf(form: RegistrationForm, rules: Rules): Problems {
   if (form.visaType === 'other' && !form.visaTypeText.trim()) {
     problems.visaTypeText = 'Say which visa or permit'
   }
+  // Fix brief D53: blocks Continue unless a manager gives a reason.
+  if (passport && passportExpired(form, passport) && !problems.idExpiry) {
+    if (!passport.canAccept) {
+      problems.idExpiry = `${expiredPassportMessage(form.idExpiry)} ${EXPIRED_PASSPORT_MANAGER}`
+    } else if (form.expiredPassportReason.trim().length < 3) {
+      problems.expiredPassportReason = EXPIRED_PASSPORT_REASON_MESSAGE
+    }
+  }
   return problems
 }
 
 const text = (value: string) => value.trim() || undefined
 
-export function toInput(form: RegistrationForm): RegistrationInput {
+export function toInput(form: RegistrationForm, passport?: PassportCheck): RegistrationInput {
   const foreign = isForeign(form.nationality)
   const notRequired = form.visaType === 'not_required'
   return {
@@ -220,6 +256,9 @@ export function toInput(form: RegistrationForm): RegistrationInput {
       ? {
           idCountry: text(form.idCountry),
           idExpiry: text(form.idExpiry),
+          expiredPassportReason: passportExpired(form, passport)
+            ? text(form.expiredPassportReason)
+            : undefined,
           visaType: form.visaType || undefined,
           visaTypeText: form.visaType === 'other' ? text(form.visaTypeText) : undefined,
           visaNumber: notRequired ? undefined : text(form.visaNumber),
@@ -234,7 +273,10 @@ export function toInput(form: RegistrationForm): RegistrationInput {
   }
 }
 
-export const warningsOf = (form: RegistrationForm, stay: { departure: string; today: string }) =>
+export const warningsOf = (
+  form: RegistrationForm,
+  stay: { arrival?: string; departure: string; today: string },
+) =>
   registrationWarnings(
     {
       idType: form.idType || undefined,
