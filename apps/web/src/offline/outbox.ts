@@ -246,7 +246,7 @@ export async function flush() {
   } finally {
     flushing = false
     // Everything of this person's sent: the "Saved on this device" toast has done its job (D13).
-    if (!nextToSend(items, member)) clearSavedToast()
+    if (member && !nextToSend(items, member)) clearSavedToast()
     emit()
     if (again) {
       again = false

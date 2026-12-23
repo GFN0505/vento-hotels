@@ -3,8 +3,9 @@
 // recorded as done by the person who marked it clean, so the inspector sees who
 // said it was clean. Runs inside the room status change's transaction, after the hk-assign lock
 // (taken before the room row, the order progress and assign use), and only when housekeeping is on.
-import { and, eq, isNull, sql } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
+import { members, users } from '../db/schema/auth.ts'
 import { assignments } from '../db/schema/housekeeping.ts'
 import { rooms, roomTypes } from '../db/schema/rooms.ts'
 import type { Tx } from '../rooms/context.ts'
@@ -85,26 +86,59 @@ export async function queueForInspection(
   })
 }
 
-// Undo of a Mark clean: the done this person recorded for it comes off Inspections again (an
-// attendant's own assignment is left as it is).
-export async function unqueueOwnClean(
+// Mark dirty on the board, or Undo of its Mark clean (owner, 23 Dec: back to the attendant): a done
+// or inspected room comes off Inspections. One recorded by whoever marked it clean (D49) is
+// removed; an attendant's assignment goes back to to do on their list. What happened is returned
+// for the room status change's audit event.
+export async function reopenOnDirty(
   tx: Tx,
   access: Access,
   hotel: Hotel,
   roomId: string,
-): Promise<void> {
-  await tx
-    .delete(assignments)
+): Promise<Record<string, unknown> | null> {
+  const [row] = await tx
+    .select({
+      id: assignments.id,
+      status: assignments.status,
+      attendantId: assignments.attendantMemberId,
+      attendantName: users.name,
+      assignedBy: assignments.assignedByMemberId,
+      startedAt: assignments.startedAt,
+      doneAt: assignments.doneAt,
+    })
+    .from(assignments)
+    .innerJoin(members, eq(members.id, assignments.attendantMemberId))
+    .innerJoin(users, eq(users.id, members.userId))
     .where(
       and(
         eq(assignments.organizationId, access.organizationId),
         eq(assignments.propertyId, hotel.id),
         eq(assignments.businessDate, hotel.businessDate),
         eq(assignments.roomId, roomId),
-        eq(assignments.status, 'done'),
-        eq(assignments.attendantMemberId, access.memberId),
-        eq(assignments.assignedByMemberId, access.memberId),
-        isNull(assignments.startedAt),
       ),
     )
+    .for('update', { of: assignments })
+  if (!row || (row.status !== 'done' && row.status !== 'inspected')) return null
+  const recorded = {
+    id: row.id,
+    attendantId: row.attendantId,
+    attendantName: row.attendantName,
+    from: row.status,
+    doneAt: row.doneAt?.toISOString() ?? null,
+  }
+  if (row.assignedBy === row.attendantId && row.startedAt === null) {
+    await tx.delete(assignments).where(eq(assignments.id, row.id))
+    return { ...recorded, removed: true }
+  }
+  await tx
+    .update(assignments)
+    .set({
+      status: 'pending',
+      startedAt: null,
+      doneAt: null,
+      dndAt: null,
+      updatedAt: new Date(),
+    })
+    .where(eq(assignments.id, row.id))
+  return { ...recorded, to: 'pending' }
 }

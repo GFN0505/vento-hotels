@@ -28,8 +28,9 @@ export function staysInScope(access: Access, alias: string): SQL {
   return sql`${column} = any(${sql.param(access.propertyIds)}::uuid[])`
 }
 
-// Stays that happened: a booking still to come isn't the last stay, nor counted (fix brief D47).
-const LIVE = sql.raw(`('checked_in', 'checked_out')`)
+// Stays that happened (checked in, in house or left): a booking still to come isn't the last
+// stay, nor counted (fix brief D47). The one rule for the list and the profile.
+export const HAPPENED = sql.raw(`('checked_in', 'checked_out')`)
 
 type RowData = {
   id: string
@@ -68,14 +69,14 @@ function rowSelect(access: Access): SQL {
   return sql`g.id, g.title, g.first_name, g.last_name, g.phone, g.email, g.nationality, g.vip,
     g.blacklisted, ls.hotel_name, ls.arrival::text as arrival, ls.departure::text as departure,
     (select count(*)::int from reservations c where c.organization_id = g.organization_id
-      and c.guest_id = g.id and c.status in ${LIVE} and ${staysInScope(access, 'c')}) as stays`
+      and c.guest_id = g.id and c.status in ${HAPPENED} and ${staysInScope(access, 'c')}) as stays`
 }
 
 function lastStayJoin(access: Access): SQL {
   return sql`left join lateral (
     select p.name as hotel_name, r.arrival, r.departure from reservations r
     join properties p on p.id = r.property_id
-    where r.organization_id = g.organization_id and r.guest_id = g.id and r.status in ${LIVE}
+    where r.organization_id = g.organization_id and r.guest_id = g.id and r.status in ${HAPPENED}
       and ${staysInScope(access, 'r')}
     order by r.arrival desc, r.id desc limit 1) ls on true`
 }

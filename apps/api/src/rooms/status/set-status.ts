@@ -19,7 +19,7 @@ import { isUniqueViolation, violatedConstraint } from '../../db/errors.ts'
 import { roomStatusCommands, rooms } from '../../db/schema/rooms.ts'
 import { properties } from '../../db/schema/tenancy.ts'
 import { dirtyBecauseOf, remadeQuickTurn } from '../../exceptions/quick-turn.ts'
-import { holdShift, queueForInspection, unqueueOwnClean } from '../../housekeeping/queue-clean.ts'
+import { holdShift, queueForInspection, reopenOnDirty } from '../../housekeeping/queue-clean.ts'
 import {
   type Access,
   propertyScope,
@@ -126,8 +126,7 @@ export async function setInTx(tx: Tx, access: Access, input: Input): Promise<Roo
   const hotel = await hotelOf(tx, access, input.propertyId)
   // A person's Mark clean queues the room for inspection (D49); the shift lock comes before the room's.
   const queues =
-    ((input.status === 'clean' && MARKED_BY_HAND.has(input.source)) ||
-      (input.status === 'dirty' && input.source === 'undo')) &&
+    (MARKED_BY_HAND.has(input.source) || (input.status === 'dirty' && input.source === 'undo')) &&
     (await holdShift(tx, access, hotel))
   const [room] = await tx
     .select({
@@ -185,6 +184,12 @@ export async function setInTx(tx: Tx, access: Access, input: Input): Promise<Roo
       })
       .where(eq(rooms.id, room.id))
   }
+  // Mark dirty on the board (or Undo of its Mark clean): a room done or inspected goes back to its
+  // attendant, or a done recorded by the marker comes off Inspections; said in this event (D49).
+  const reopened =
+    !superseded && queues && input.status === 'dirty'
+      ? await reopenOnDirty(tx, access, hotel, room.id)
+      : null
   // Synced from an outbox: the change happened a while before it reached the server.
   const late = now.getTime() - occurredAt.getTime() > 60_000
   await recordAudit(tx, access, {
@@ -203,12 +208,11 @@ export async function setInTx(tx: Tx, access: Access, input: Input): Promise<Roo
       occurredAt: occurredAt.toISOString(),
       syncedAt: late ? now.toISOString() : null,
       ...(dirtyBecause ? { dirtyBecause } : {}),
+      ...(reopened ? { assignment: reopened } : {}),
     },
   })
-  if (!superseded && queues) {
-    if (input.status === 'clean') {
-      await queueForInspection(tx, access, hotel, { id: room.id, number: room.number }, occurredAt)
-    } else await unqueueOwnClean(tx, access, hotel, room.id)
+  if (!superseded && queues && input.status === 'clean') {
+    await queueForInspection(tx, access, hotel, { id: room.id, number: room.number }, occurredAt)
   }
   // Stage 2 brick 9: a vacant room cleaned with nothing since its last ready point is a quick turn.
   if (!superseded && input.status === 'clean') {

@@ -21,19 +21,15 @@ import { guests } from '../../db/schema/reservations.ts'
 import { guestNotFound } from '../../reservations/errors.ts'
 import { type Access, can } from '../../tenancy/access.ts'
 import { activeGuestId, maskedContact, requireGuestEdit, requireGuestRead } from './context.ts'
-import { staysInScope } from './list.ts'
+import { HAPPENED, staysInScope } from './list.ts'
 
 type Db = Pick<Database, 'select' | 'execute'>
 
-// Stays that happened (checked in, in house or left): what the profile counts (fix brief D47:
-// a booking still to come isn't a stay yet).
-export const HAPPENED = sql.raw(`('checked_in', 'checked_out')`)
-
 // What a reservation counts for: its folios' charges once checked in or out, else its quote.
-const totalOf = sql.raw(`case when r.status in ('checked_in', 'checked_out') then coalesce((
+const totalOf = sql`case when r.status in ${HAPPENED} then coalesce((
     select sum(fp.gross) from folios f join folio_postings fp on fp.folio_id = f.id
     where f.reservation_id = r.id and fp.charge_code is not null), 0)
-  else r.quoted_total end`)
+  else r.quoted_total end`
 
 // The profiles merged into this one (their blacklist history stays on them).
 async function mergedInto(db: Db, organizationId: string, id: string): Promise<string[]> {

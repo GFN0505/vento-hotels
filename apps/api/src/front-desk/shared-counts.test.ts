@@ -10,7 +10,7 @@ import type {
   NightAuditState,
   WorkOrderBoard,
 } from '@vento/shared'
-import { addDays } from '@vento/shared'
+import { addDays, newId } from '@vento/shared'
 import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { auditFor } from '../approvals/testing.ts'
@@ -35,6 +35,7 @@ describe.skipIf(!url)('shared counts', { timeout: 120_000 }, () => {
   let grace: Person
   let overdue: Awaited<ReturnType<typeof bookStay>>
   let today: Awaited<ReturnType<typeof bookStay>>
+  let ended: Awaited<ReturnType<typeof bookStay>>
   const room = (index: number) => {
     const found = k.dlk[index]
     if (!found) throw new Error(`no room ${index}`)
@@ -73,7 +74,15 @@ describe.skipIf(!url)('shared counts', { timeout: 120_000 }, () => {
       arrival: D,
       departure: addDays(D, 2),
     })
+    // Due on DAY for one night: by D its departure has come too, so it holds no room tonight.
+    ended = await bookStay(t, k.frontDesk.cookie, k.vi.id, {
+      roomTypeId: k.types.dlk.id,
+      ratePlanId: k.bar.id,
+      arrival: DAY,
+      departure: D,
+    })
     ok(await assignStay(t, k.frontDesk.cookie, overdue.stay, room(2).id), 'assign')
+    ok(await assignStay(t, k.frontDesk.cookie, ended.stay, room(1).id), 'assign')
     ok(await assignStay(t, k.frontDesk.cookie, today.stay, room(3).id), 'assign')
     await setHotel(t, k.vi.id, { businessDate: D })
     // Out of order tonight with no work order behind it (the maintenance board missed these).
@@ -108,6 +117,23 @@ describe.skipIf(!url)('shared counts', { timeout: 120_000 }, () => {
       'nightAudit/state',
     )
     expect(audit.arrivals.map((a) => a.stayId).sort()).toEqual([...toCome].sort())
+  })
+
+  it('lists an overdue arrival whose departure has come for a no-show, but holds no room for it', async () => {
+    const list = await frontDesk()
+    const row = list.items.find((r) => r.stayId === ended.stay.id)
+    // Confirmed with an arrival before the business date: the desk shows it with the Due badge.
+    expect(row).toMatchObject({ status: 'confirmed', arrival: DAY })
+    const audit = ok(
+      await rpc<NightAuditState>(t, k.gm.cookie, 'nightAudit/state', { propertyId: k.vi.id }),
+      'nightAudit/state',
+    )
+    expect(audit.arrivals.map((a) => a.stayId)).toContain(ended.stay.id)
+    const board = ok(
+      await rpc<Board>(t, grace.cookie, 'housekeeping/board', { propertyId: k.vi.id }),
+      'housekeeping/board',
+    )
+    expect(board.rooms.find((r) => r.id === room(1).id)?.occupancy).not.toBe('arrival')
   })
 
   it('holds both arrivals’ rooms on the housekeeping board, rooms not guests (D7)', async () => {
@@ -177,5 +203,69 @@ describe.skipIf(!url)('shared counts', { timeout: 120_000 }, () => {
       .from(assignments)
       .where(and(eq(assignments.roomId, target.id), eq(assignments.businessDate, D)))
     expect(left).toHaveLength(0)
+    // The Undo's status change says which assignment it took away.
+    const undone = (await auditFor(t, k.orgId, 'room.status_changed', target.id)).find(
+      (e) => (e.after as { source?: string }).source === 'undo',
+    )
+    expect((undone?.after as { assignment?: unknown } | undefined)?.assignment).toMatchObject({
+      attendantId: k.gm.memberId,
+      from: 'done',
+      removed: true,
+    })
+  })
+
+  it('sends a room an attendant has done back to them when the board marks it dirty (owner, 23 Dec)', async () => {
+    const target = room(0)
+    const blessing = await person(t, k.orgId, 'Blessing Udo', 'room_attendant')
+    await limitTo(t, k.owner, blessing, [k.vi.id])
+    ok(await setStatus(t, k.gm.cookie, k.vi.id, target.id, 'dirty'), 'dirty')
+    ok(
+      await rpc(t, grace.cookie, 'housekeeping/assign', {
+        propertyId: k.vi.id,
+        roomIds: [target.id],
+        attendantId: blessing.memberId,
+      }),
+      'assign',
+    )
+    const [given] = await t.db
+      .select({ id: assignments.id })
+      .from(assignments)
+      .where(and(eq(assignments.roomId, target.id), eq(assignments.businessDate, D)))
+    if (!given) throw new Error('no assignment')
+    ok(
+      await rpc(t, blessing.cookie, 'housekeeping/progress', {
+        idempotencyKey: newId(),
+        propertyId: k.vi.id,
+        assignmentId: given.id,
+        step: 'done',
+        occurredAt: new Date().toISOString(),
+      }),
+      'done',
+    )
+    const inspections = async () =>
+      ok(
+        await rpc<Inspections>(t, grace.cookie, 'housekeeping/inspections', {
+          propertyId: k.vi.id,
+        }),
+        'housekeeping/inspections',
+      ).rooms.map((r) => r.roomId)
+    expect(await inspections()).toContain(target.id)
+
+    ok(await setStatus(t, grace.cookie, k.vi.id, target.id, 'dirty', { source: 'board' }), 'dirty')
+    expect(await inspections()).not.toContain(target.id)
+    const [back] = await t.db
+      .select({ status: assignments.status, doneAt: assignments.doneAt })
+      .from(assignments)
+      .where(eq(assignments.id, given.id))
+    expect(back).toEqual({ status: 'pending', doneAt: null })
+    const changed = await auditFor(t, k.orgId, 'room.status_changed', target.id)
+    expect(changed.map((e) => (e.after as { assignment?: unknown }).assignment)).toContainEqual(
+      expect.objectContaining({
+        id: given.id,
+        attendantId: blessing.memberId,
+        from: 'done',
+        to: 'pending',
+      }),
+    )
   })
 })
