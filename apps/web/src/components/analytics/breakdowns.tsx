@@ -23,7 +23,7 @@ export function Breakdowns({ data }: { data: AnalyticsOverview | undefined }) {
     amount: c.roomRevenue,
     share: c.share,
     compared: c.compared,
-    detail: `${count(c.nights)} ${c.nights === 1 ? 'night' : 'nights'}${c.adr ? ` · ADR ${wholeNaira(c.adr)}` : ''}`,
+    detail: `${count(c.nights)} ${c.nights === 1 ? 'night' : 'nights'}${c.adr ? ` · average price ${wholeNaira(c.adr)}` : ''}`,
   }))
   return (
     <div className="an-pair">

@@ -3,7 +3,7 @@
 // Payments), Print summary and Back to front desk.
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { addDays, formatRateDate, type NightAuditRun } from '@vento/shared'
+import { addDays, formatRateDate, type NightAuditRun, ROOM_FIGURES } from '@vento/shared'
 import { Banknote, BedDouble, CircleCheck, Coins, Percent, TrendingUp } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { StatTile } from '@/components/ui/stat-tile'
@@ -43,15 +43,17 @@ export function DoneView({ run, timeZone, online }: Props) {
         />
         <StatTile
           icon={BedDouble}
-          label="ADR"
+          label={ROOM_FIGURES.adr.name}
           tone="blue"
           value={f ? naira(f.rooms.adr) : undefined}
+          context={`${ROOM_FIGURES.adr.code} · per room sold`}
         />
         <StatTile
           icon={TrendingUp}
-          label="RevPAR"
+          label={ROOM_FIGURES.revpar.name}
           tone="emerald"
           value={f ? naira(f.rooms.revpar) : undefined}
+          context={`${ROOM_FIGURES.revpar.code} · per room available`}
         />
         <StatTile
           icon={Coins}

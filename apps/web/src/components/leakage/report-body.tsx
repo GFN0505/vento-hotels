@@ -9,6 +9,7 @@ import {
   type FollowUpSummary,
   followUpWords,
   type OwnerReport,
+  ROOM_FIGURES,
 } from '@vento/shared'
 import {
   Banknote,
@@ -40,13 +41,19 @@ export function ReportBody({ report }: { report: OwnerReport }) {
           value={`${f.occupancyPercent}%`}
           context={`${f.occupied} of ${plural(f.available, 'room')}`}
         />
-        <StatTile icon={Tag} tone="blue" label="ADR" value={naira(f.adr)} context="Per room sold" />
+        <StatTile
+          icon={Tag}
+          tone="blue"
+          label={ROOM_FIGURES.adr.name}
+          value={naira(f.adr)}
+          context={`${ROOM_FIGURES.adr.code} · per room sold`}
+        />
         <StatTile
           icon={TrendingUp}
           tone="emerald"
-          label="RevPAR"
+          label={ROOM_FIGURES.revpar.name}
           value={naira(f.revpar)}
-          context="Per room available"
+          context={`${ROOM_FIGURES.revpar.code} · per room available`}
         />
         <StatTile
           icon={Banknote}

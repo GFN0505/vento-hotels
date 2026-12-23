@@ -29,7 +29,7 @@ test("reads last night's report at Kora Victoria Island, with names and reasons"
     page.getByText(/^Owner's daily report · \d+ \w+ \d{4} · closed \d\d:\d\d by Ibrahim Musa$/),
   ).toBeVisible()
   // Numbers first.
-  for (const label of ['Occupancy', 'ADR', 'RevPAR', 'Revenue']) {
+  for (const label of ['Occupancy', 'Average room price', 'Room revenue per room', 'Revenue']) {
     await expect(page.locator('main').getByText(label, { exact: true }).first()).toBeVisible()
   }
   await expect(page.getByRole('heading', { name: 'Cash collected' })).toBeVisible()

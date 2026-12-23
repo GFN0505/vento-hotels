@@ -35,7 +35,10 @@ export function HotelCards({
               const figure = hotel[c.key]
               return (
                 <div key={c.key}>
-                  <dt>{c.label}</dt>
+                  <dt>
+                    {c.label}
+                    {c.code ? <span className="an-th-code">{c.code}</span> : null}
+                  </dt>
                   <dd className="num">
                     <FigureValue value={figure.value} kind={c.kind} compact={c.compact} />
                   </dd>

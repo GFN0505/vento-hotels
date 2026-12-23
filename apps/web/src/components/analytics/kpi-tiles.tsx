@@ -2,13 +2,15 @@
 // ExecHome): Occupancy, ADR, RevPAR, TRevPAR and Revenue, each with its change on the comparison.
 // Whole naira on the tiles, the exact amount for screen readers. Null is a dash (no rooms to
 // divide by), never a zero.
-import type { AnalyticsFigure, AnalyticsOverview } from '@vento/shared'
+import { type AnalyticsFigure, type AnalyticsOverview, ROOM_FIGURES } from '@vento/shared'
 import { change, compactNaira, fullNaira, type Kind, percent, wholeNaira } from './model'
 import { Bone, ChangeMark } from './states'
 
 type Tile = {
   key: keyof AnalyticsOverview['kpis']
   label: string
+  // The industry code (ADR, RevPAR, TRevPAR), small under the plain name.
+  code?: string
   kind: Kind
   // Revenue reads compact ("₦48.2m"); the per-room figures in whole naira.
   compact?: boolean
@@ -17,9 +19,13 @@ type Tile = {
 
 const TILES: readonly Tile[] = [
   { key: 'occupancy', label: 'Occupancy', kind: 'points' },
-  { key: 'adr', label: 'ADR', kind: 'money' },
-  { key: 'revpar', label: 'RevPAR', kind: 'money' },
-  { key: 'trevpar', label: 'TRevPAR', kind: 'money' },
+  ...(['adr', 'revpar', 'trevpar'] as const).map((key) => ({
+    key,
+    label: ROOM_FIGURES[key].name,
+    code: ROOM_FIGURES[key].code,
+    kind: 'money' as const,
+    hint: `${ROOM_FIGURES[key].means}.`,
+  })),
   {
     key: 'revenue',
     label: 'Revenue',
@@ -35,6 +41,7 @@ export function KpiTiles({ data }: { data: AnalyticsOverview | undefined }) {
       {TILES.map((tile) => (
         <li key={tile.key} className={`an-tile is-${tile.key}`}>
           <span className="an-tile-label">{tile.label}</span>
+          {tile.code ? <span className="an-tile-code">{tile.code}</span> : null}
           {data ? (
             <TileBody tile={tile} figure={data.kpis[tile.key]} data={data} />
           ) : (

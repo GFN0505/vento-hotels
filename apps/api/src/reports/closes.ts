@@ -11,6 +11,7 @@ import {
   monthStart,
   PAYMENT_METHOD_INFO,
   type PaymentMethod,
+  ROOM_FIGURES,
   toAmount,
 } from '@vento/shared'
 import { and, asc, eq, gte, lte } from 'drizzle-orm'
@@ -252,12 +253,18 @@ export async function flash(
         context: `${r.occupied} of ${r.available} rooms · month ${occupancy(m)}%`,
         tone: null,
       },
-      { label: 'ADR', value: r.adr, kind: 'money', context: `month ${naira(adr(m))}`, tone: null },
       {
-        label: 'RevPAR',
+        label: ROOM_FIGURES.adr.name,
+        value: r.adr,
+        kind: 'money',
+        context: `${ROOM_FIGURES.adr.code} · month ${naira(adr(m))}`,
+        tone: null,
+      },
+      {
+        label: ROOM_FIGURES.revpar.name,
         value: r.revpar,
         kind: 'money',
-        context: `month ${naira(revpar(m))}`,
+        context: `${ROOM_FIGURES.revpar.code} · month ${naira(revpar(m))}`,
         tone: null,
       },
       {
@@ -318,7 +325,7 @@ export async function revenue(
         label: 'Room revenue',
         value: dept(s, 'Rooms'),
         kind: 'money',
-        context: `ADR ${naira(adr(s))}`,
+        context: `Average room price ${naira(adr(s))}`,
         tone: null,
       },
       { label: 'Received', value: toAmount(s.received), kind: 'money', context: null, tone: null },

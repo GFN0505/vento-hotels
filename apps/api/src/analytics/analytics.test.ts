@@ -176,8 +176,8 @@ describe.skipIf(!url)('analytics', { timeout: 120_000 }, () => {
     })
     const figure = (label: string) => flash.data.figures.find((x) => x.label === label)
     expect(mine.data.kpis.occupancy.value).toBe(figure('Occupancy')?.value)
-    expect(mine.data.kpis.adr.value).toBe(figure('ADR')?.value)
-    expect(mine.data.kpis.revpar.value).toBe(figure('RevPAR')?.value)
+    expect(mine.data.kpis.adr.value).toBe(figure('Average room price')?.value)
+    expect(mine.data.kpis.revpar.value).toBe(figure('Room revenue per room')?.value)
     expect(mine.data.kpis.revenue.value).toBe(f.revenueNet)
     const report = await rpc<ReportView>(t, k.finance.cookie, 'reports/get', {
       propertyId: k.vi.id,

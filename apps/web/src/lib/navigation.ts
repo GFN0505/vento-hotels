@@ -482,7 +482,7 @@ export const MODULES: readonly NavGroup[] = [
       },
       {
         to: '/analytics',
-        tagline: 'Occupancy, ADR, RevPAR and the books',
+        tagline: 'Occupancy, room prices and the books',
         label: 'Analytics',
         icon: ChartColumn,
         feature: 'analytics',
@@ -491,7 +491,7 @@ export const MODULES: readonly NavGroup[] = [
         needs: ['analytics.view'],
         stage: 6,
         about:
-          'Occupancy, ADR, RevPAR and revenue for each hotel and the group, by department and channel, with what is on the books.',
+          'Occupancy, average room price, revenue per room and revenue for each hotel and the group, by department and channel, with what is on the books.',
       },
       {
         to: '/leakage',

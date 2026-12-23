@@ -34,6 +34,7 @@ export function HotelsSection({ data }: { data: AnalyticsOverview | undefined })
                 {COLUMNS.map((c) => (
                   <th key={c.key} scope="col">
                     {c.label}
+                    {c.code ? <span className="an-th-code">{c.code}</span> : null}
                   </th>
                 ))}
               </tr>

@@ -75,7 +75,7 @@ function BooksWindow({ window: w }: { window: Window }) {
         {' · '}
         <span aria-hidden="true">{compactNaira(w.roomRevenue)}</span>
         <span className="sr-only">{fullNaira(w.roomRevenue)}</span>
-        {w.adr ? ` · ADR ${wholeNaira(w.adr)}` : ''}
+        {w.adr ? ` · average price ${wholeNaira(w.adr)}` : ''}
       </p>
       {last ? (
         <p className="an-book-last num">

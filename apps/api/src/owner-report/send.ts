@@ -79,7 +79,7 @@ export function summaryOf(report: OwnerReport): string {
   const f = report.figures
   const date = report.date ? formatRateDate(report.date) : ''
   if (!f) return `${report.hotel.name} · ${date}`
-  const numbers = `Occupancy ${Math.round(Number(f.occupancyPercent))}% (${f.occupied} of ${f.available}) · ADR ${compactNaira(f.adr)} · Revenue ${compactNaira(f.revenueNet)} · Collected ${compactNaira(f.collectedTotal)}`
+  const numbers = `Occupancy ${Math.round(Number(f.occupancyPercent))}% (${f.occupied} of ${f.available}) · Average room price ${compactNaira(f.adr)} · Revenue ${compactNaira(f.revenueNet)} · Collected ${compactNaira(f.collectedTotal)}`
   if (report.exceptions === 0)
     return `${report.hotel.name} · ${date}: ${numbers}. No exceptions for ${date}.`
   const groups = report.groups.map((g) => {
@@ -117,7 +117,7 @@ export function textOf(report: OwnerReport, link: string | null): string {
     `${report.hotel.name} · Business date ${date}`,
     '',
     `Occupancy ${f.occupancyPercent}% (${f.occupied} of ${f.available} rooms)`,
-    `ADR ${naira(f.adr)} · RevPAR ${naira(f.revpar)}`,
+    `Average room price ${naira(f.adr)} · Room revenue per room ${naira(f.revpar)}`,
     `Revenue ${naira(f.revenueNet)} before taxes`,
     `Collected ${naira(f.collectedTotal)}${f.collected.length ? ` (${f.collected.map((c) => `${c.label} ${naira(c.amount)}`).join(', ')})` : ''}`,
   ]
