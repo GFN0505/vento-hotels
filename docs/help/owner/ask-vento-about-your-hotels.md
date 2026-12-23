@@ -16,7 +16,7 @@ You can ask about:
 - room figures: occupancy, rooms sold, room revenue, average room price, revenue per room, total revenue, with last year,
 - revenue by department and by channel,
 - bookings ahead for the next 7, 30 or 90 nights,
-- discounts, voids, comps, rates lowered and refunds, by person and by hotel, with their reasons (up to three months at a time),
+- discounts, voids, comps, rates lowered and refunds, by person and by hotel (up to three months at a time; the reasons staff typed stay on the Leakage page),
 - what companies owe and how much is past their terms,
 - today at a hotel: arrivals, departures, in house and rooms out of order.
 
@@ -28,8 +28,15 @@ Dates are business dates: "yesterday" is the last day night audit closed. Today'
 - A hotel you can't see: "You don't have access to that hotel."
 - It never shows guests' names, phone numbers or ID numbers. Staff are named, as on the owner's daily report.
 
+## Ask a follow-up
+After an answer, the box reads "Ask a follow-up…". Ask the next thing without repeating the hotel or the dates, for example "And last month?" after "How did we do yesterday?". Vento looks at the figures again for each follow-up.
+- A conversation stays on the hotel chosen when you started it. A follow-up can name another of your hotels.
+- Up to 10 questions in one conversation. The 11th starts a new one: "That's 10 questions on this. Starting fresh."
+- Each follow-up counts toward your questions for the day.
+- Tap **New question** to start over. A question from the **Home** box always starts a new conversation.
+
 ## Your recent questions
-Your last 20 questions are under **Your recent questions**. Tap one to see its answer again. Only you see them.
+Your last 20 conversations are under **Your recent questions**, each named by its first question, with "3 questions" when there's more than one. Tap one to see the whole conversation. You can carry on with one from today; one from an earlier day is read-only, with **Ask a new question** instead. Only you see them.
 
 ## Limits
 - 40 questions a person a day. The 41st reads "You've asked 40 questions today. Ask again tomorrow."

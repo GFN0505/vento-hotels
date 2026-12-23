@@ -39,7 +39,7 @@ Where `ANTHROPIC_API_KEY` isn't set (tests, local, demos), a scripted model answ
 
 ## Screens
 - **Home box** (owner, GM): one input, "Ask about your hotels…", three sample chips ("How did we do yesterday?", "Discounts this month by person", "Who owes us money?"). Submitting opens `/ask` with the answer.
-- **/ask**: the input, the answer card (thinking state "Looking at your figures…", then the sentences and link buttons), the person's last 20 questions below (tap to see the answer again). Offline: the input is disabled with "Ask Vento needs the internet."
+- **/ask**: the input, the answer card (thinking state "Looking at your figures…", then the sentences and link buttons), the person's recent questions below (tap to see the answer again; grouped into conversations by brick 1d, `stage-6-ask-vento-follow-ups.md`). Offline: the input is disabled with "Ask Vento needs the internet."
 - Works at 375px, dark mode, keyboard; the answer region is `aria-live="polite"`.
 
 ## Built as
@@ -48,4 +48,4 @@ Where `ANTHROPIC_API_KEY` isn't set (tests, local, demos), a scripted model answ
 - The daily limit is `group_settings.ask_vento_daily_questions` (default 40), counted per person per Lagos day. A question asked over the limit is refused (429) and not stored. Each question first takes its place as a `pending` row under a per-person lock, so questions sent at the same moment can't pass the limit together; the answer, a failure or the time limit then replaces it, and Recent leaves pending rows out. A hotel name that is empty or fits more than one hotel isn't guessed: the model asks which, and dates must be real days.
 
 ## Out of scope
-Charts in answers, follow-up conversation memory (each question stands alone), voice, WhatsApp questions, any writes.
+Charts in answers, voice, WhatsApp questions, any writes.

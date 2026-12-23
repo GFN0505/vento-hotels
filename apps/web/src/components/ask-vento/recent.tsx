@@ -1,6 +1,7 @@
-// The person's own last 20 questions (spec: "/ask"), newest first; tap one to see its answer again.
+// The person's own recent conversations (spec: "/ask"), newest first, each named by its first
+// question with "3 questions" when there's more than one; tap one to see the whole conversation.
 // No one else's questions are ever listed (the API reads only the asker's).
-import type { AskVentoAnswer } from '@vento/shared'
+import type { AskVentoRecentItem } from '@vento/shared'
 import { Button } from '@/components/ui/button'
 
 const when = new Intl.DateTimeFormat('en-GB', {
@@ -12,12 +13,12 @@ const when = new Intl.DateTimeFormat('en-GB', {
 })
 
 type Props = {
-  items: AskVentoAnswer[] | undefined
+  items: AskVentoRecentItem[] | undefined
   loading: boolean
   failed: boolean
   onRetry: () => void
   selectedId: string | undefined
-  onOpen: (id: string) => void
+  onOpen: (conversationId: string) => void
 }
 
 export function RecentQuestions({ items, loading, failed, onRetry, selectedId, onOpen }: Props) {
@@ -42,14 +43,17 @@ export function RecentQuestions({ items, loading, failed, onRetry, selectedId, o
       ) : (
         <ul className="av-recent">
           {items.map((item) => (
-            <li key={item.id}>
+            <li key={item.conversationId}>
               <button
                 type="button"
                 className="av-recent-item"
-                aria-current={item.id === selectedId ? 'true' : undefined}
-                onClick={() => onOpen(item.id)}
+                aria-current={item.conversationId === selectedId ? 'true' : undefined}
+                onClick={() => onOpen(item.conversationId)}
               >
                 <span className="av-recent-q">{item.question}</span>
+                {item.questions > 1 ? (
+                  <span className="av-recent-n">{item.questions} questions</span>
+                ) : null}
                 <span className="av-recent-at">{when.format(new Date(item.askedAt))}</span>
               </button>
             </li>

@@ -1,9 +1,12 @@
-// Ask Vento (spec: docs/specs/stage-6-ask-vento.md): ask one question, and the person's own last 20.
+// Ask Vento (specs: docs/specs/stage-6-ask-vento.md, stage-6-ask-vento-follow-ups.md): ask a new
+// question or a follow-up, read one conversation, and the person's own recent conversations.
 // Behind the ask_vento switch inside Executive analytics, with `analytics.view`. No input carries an
 // organizationId; the hotels come from the member's access.
 import { oc } from '@orpc/contract'
 import {
-  askVentoAnswerSchema,
+  askVentoAskedSchema,
+  askVentoConversationInputSchema,
+  askVentoConversationSchema,
   askVentoInputSchema,
   askVentoRecentInputSchema,
   askVentoRecentSchema,
@@ -11,7 +14,8 @@ import {
 
 export const askVentoContract = {
   askVento: {
-    ask: oc.input(askVentoInputSchema).output(askVentoAnswerSchema),
+    ask: oc.input(askVentoInputSchema).output(askVentoAskedSchema),
+    conversation: oc.input(askVentoConversationInputSchema).output(askVentoConversationSchema),
     recent: oc.input(askVentoRecentInputSchema).output(askVentoRecentSchema),
   },
 }

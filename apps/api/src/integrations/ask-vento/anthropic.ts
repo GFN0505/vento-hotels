@@ -2,6 +2,8 @@
 // tool loop Vento hosts (every tool reads our own database, filtered by the sign-in). Adaptive
 // thinking at medium effort, server-side refusal fallbacks, strict tools with tool_choice auto
 // (forced tool use is a 400 on this model), the rules as a cached system block before the context.
+// A follow-up's earlier questions and answers go in the messages, after the tools and system, so
+// the cached prefix stays the same for every question.
 import type Anthropic from '@anthropic-ai/sdk'
 import { type CreateMessage, failureOf, fallbacksFor } from '../assistant/anthropic.ts'
 import type { AssistantUsage } from '../assistant/provider.ts'
@@ -73,8 +75,14 @@ export class AnthropicAskVentoModel implements AskVentoModel {
     tools: ToolHandler,
     options: AskVentoOptions,
   ): Promise<AskVentoReply> {
-    // Each question stands alone: no earlier questions are sent.
-    const messages: MessageParam[] = [{ role: 'user', content: request.question }]
+    // The conversation's earlier questions and answers as plain text, then the new question.
+    const messages: MessageParam[] = [
+      ...request.history.flatMap((turn): MessageParam[] => [
+        { role: 'user', content: turn.question },
+        { role: 'assistant', content: turn.answer },
+      ]),
+      { role: 'user', content: request.question },
+    ]
     const usage: AssistantUsage = { inputTokens: 0, outputTokens: 0 }
     let model: string = this.name
     for (let round = 0; round < options.maxRounds; round++) {

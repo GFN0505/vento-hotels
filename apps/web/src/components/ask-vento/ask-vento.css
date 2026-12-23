@@ -277,6 +277,65 @@
   border-radius: 4px;
   background: var(--surface-3);
 }
+/* Follow-ups (brick 1d): the conversation's questions in order, the bar with New question, the
+   "starting fresh" line and the count in Recent questions. */
+.av-turns {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.av-turn + .av-turn,
+.av-turn + .av-now {
+  border-top: 1px solid var(--border);
+  padding-top: 20px;
+}
+.av-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.av-bar-t {
+  color: var(--text-2);
+  font-size: 14px;
+}
+.av-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  padding: 0 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.av-new:hover {
+  background: var(--surface-3);
+}
+.av-new svg {
+  width: 16px;
+  height: 16px;
+}
+.av-fresh {
+  color: var(--text-2);
+  font-size: 14px;
+}
+.av-old {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text-2);
+}
+.av-recent-n {
+  color: var(--text-2);
+  font-size: 13px;
+}
 @media (max-width: 767px) {
   .av-card,
   .av-box {

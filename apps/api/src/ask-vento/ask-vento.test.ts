@@ -3,12 +3,16 @@
 // this month. The sample questions answer from the real tools with links built by Vento, anything
 // else gets the "can't answer" reply; a GM limited to Victoria Island never reads Ikeja; another
 // group finds nothing; the daily limit is configuration; each question is stored and audited
-// without its words; a refusal or the 45 seconds give the plain message.
+// without its words; a refusal or the 45 seconds give the plain message. Follow-ups continue only the
+// asker's own conversations from today, up to 10 questions, with the earlier words as history.
 import {
   ASK_VENTO_CANT_ANSWER,
+  ASK_VENTO_OLD_CONVERSATION,
   ASK_VENTO_UNAVAILABLE,
-  type AskVentoAnswer,
+  type AskVentoAsked,
+  type AskVentoConversation,
   type AskVentoRecent,
+  newId,
 } from '@vento/shared'
 import { and, count, eq } from 'drizzle-orm'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
@@ -37,9 +41,36 @@ describe.skipIf(!url)('Ask Vento', { timeout: 120_000 }, () => {
     t.askVento.script = null
   })
   let k: KoraFinance
-  type Answer = AskVentoAnswer & { message?: string; data?: { code?: string } }
-  const ask = (cookie: string, question: string, propertyId: string | null = null) =>
-    t.rpc<Answer>(cookie, 'askVento/ask', { question, propertyId })
+  type Answer = AskVentoAsked & { message?: string; data?: { code?: string } }
+  const ask = (
+    cookie: string,
+    question: string,
+    propertyId: string | null = null,
+    conversationId?: string,
+  ) =>
+    t.rpc<Answer>(cookie, 'askVento/ask', {
+      question,
+      propertyId,
+      ...(conversationId ? { conversationId } : {}),
+    })
+  type Read = AskVentoConversation & { message?: string }
+  const read = (cookie: string, conversationId: string) =>
+    t.rpc<Read>(cookie, 'askVento/conversation', { conversationId })
+  // A finished question written straight in, for conversations of a given size or day.
+  const stored = async (conversationId: string, at: Date, id = newId()) => {
+    await t.db.insert(askVentoQuestions).values({
+      id,
+      conversationId,
+      organizationId: k.orgId,
+      memberId: k.owner.memberId,
+      propertyId: null,
+      question: 'How did we do yesterday?',
+      answer: 'Fine.',
+      model: 'mock',
+      outcome: 'answered',
+      createdAt: at,
+    })
+  }
 
   beforeAll(async () => {
     k = await koraFinance(t)
@@ -102,7 +133,7 @@ describe.skipIf(!url)('Ask Vento', { timeout: 120_000 }, () => {
 
   it('lists discounts this month by person, with no guest name given to the model', async () => {
     let seen = ''
-    t.askVento.script = async (request, tools) => {
+    t.askVento.script = async (_request, tools) => {
       const { output } = await tools('discounts_and_voids', {
         hotel: null,
         period: 'this_month',
@@ -156,12 +187,13 @@ describe.skipIf(!url)('Ask Vento', { timeout: 120_000 }, () => {
       tools: ['company_balances'],
       outcome: 'answered',
       model: 'mock',
+      followUp: false,
     })
     expect(JSON.stringify(event)).not.toContain('owes us')
     const mine = await t.rpc<AskVentoRecent>(k.owner.cookie, 'askVento/recent', {})
-    expect(mine.data.items[0]?.id).toBe(res.data.id)
+    expect(mine.data.items[0]).toMatchObject({ conversationId: res.data.id, questions: 1 })
     const theirs = await t.rpc<AskVentoRecent>(k.gm.cookie, 'askVento/recent', {})
-    expect(theirs.data.items.map((i) => i.id)).not.toContain(res.data.id)
+    expect(theirs.data.items.map((i) => i.conversationId)).not.toContain(res.data.id)
   })
 
   it('keeps a GM limited to Victoria Island out of Ikeja GRA', async () => {
@@ -207,10 +239,14 @@ describe.skipIf(!url)('Ask Vento', { timeout: 120_000 }, () => {
         target: groupSettings.organizationId,
         set: { askVentoDailyQuestions: 2 },
       })
-    expect((await ask(k.other.cookie, 'Who owes us money?')).status).toBe(200)
+    const first = await ask(k.other.cookie, 'Who owes us money?')
+    expect(first.status).toBe(200)
     const over = await ask(k.other.cookie, 'Who owes us money?')
     expect(over.status).toBe(429)
     expect(over.data.message).toBe("You've asked 2 questions today. Ask again tomorrow.")
+    // A follow-up counts toward the same limit.
+    const followUp = await ask(k.other.cookie, 'And last month?', null, first.data.conversationId)
+    expect(followUp.status).toBe(429)
   })
 
   it('gives the plain message after a refusal, and after the time is up', async () => {
@@ -330,5 +366,89 @@ describe.skipIf(!url)('Ask Vento', { timeout: 120_000 }, () => {
         .set({ askVentoDailyQuestions: 40 })
         .where(eq(groupSettings.organizationId, k.orgId))
     }
+  })
+  describe('follow-ups', () => {
+    it('continues a conversation with the earlier questions and answers as text only', async () => {
+      const first = await ask(k.owner.cookie, 'How did we do yesterday?', k.vi.id)
+      expect(first.data).toMatchObject({ conversationId: first.data.id, startedFresh: false })
+      const next = await ask(k.owner.cookie, 'And last month?', k.ikeja.id, first.data.id)
+      expect(next.status).toBe(200)
+      expect(next.data).toMatchObject({
+        conversationId: first.data.id,
+        outcome: 'answered',
+        // The hotel picked when the conversation started, whatever the switch says now.
+        propertyId: k.vi.id,
+        startedFresh: false,
+      })
+      expect(next.data.answer).toMatch(/November/)
+      const request = t.askVento.requests.at(-1)
+      expect(request?.question).toBe('And last month?')
+      // Only the words: no tool names, no figures objects, no links.
+      expect(request?.history).toEqual([
+        { question: 'How did we do yesterday?', answer: first.data.answer },
+      ])
+      const [event] = await t.db
+        .select()
+        .from(auditEvents)
+        .where(
+          and(eq(auditEvents.action, 'ask_vento.asked'), eq(auditEvents.entityId, next.data.id)),
+        )
+      expect(event?.after).toMatchObject({ followUp: true, tools: ['room_figures'] })
+      const whole = await read(k.owner.cookie, first.data.id)
+      expect(whole.data).toMatchObject({ canContinue: true, propertyId: k.vi.id })
+      expect(whole.data.questions.map((q) => q.question)).toEqual([
+        'How did we do yesterday?',
+        'And last month?',
+      ])
+      const recent = await t.rpc<AskVentoRecent>(k.owner.cookie, 'askVento/recent', {})
+      expect(recent.data.items[0]).toMatchObject({
+        conversationId: first.data.id,
+        question: 'How did we do yesterday?',
+        questions: 2,
+        canContinue: true,
+      })
+    })
+
+    it("refuses someone else's conversation, and another group's, as not found", async () => {
+      const owners = await ask(k.owner.cookie, 'Who owes us money?')
+      const byGm = await ask(k.gm.cookie, 'And last month?', null, owners.data.conversationId)
+      expect(byGm.status).toBe(404)
+      expect((await read(k.gm.cookie, owners.data.conversationId)).status).toBe(404)
+      expect((await read(k.other.cookie, owners.data.conversationId)).status).toBe(404)
+      // Checked before the limit is touched: nothing is stored for the GM or the other group.
+      const stray = await t.db
+        .select()
+        .from(askVentoQuestions)
+        .where(eq(askVentoQuestions.conversationId, owners.data.conversationId))
+      expect(stray.map((r) => r.memberId)).toEqual([k.owner.memberId])
+    })
+
+    it('starts fresh after 10 questions in a conversation', async () => {
+      const id = newId()
+      const now = Date.now()
+      await stored(id, new Date(now - 60_000), id)
+      for (let i = 1; i < 10; i++) await stored(id, new Date(now - 60_000 + i * 1000))
+      const next = await ask(k.owner.cookie, 'And last month?', null, id)
+      expect(next.status).toBe(200)
+      expect(next.data.startedFresh).toBe(true)
+      expect(next.data.conversationId).toBe(next.data.id)
+      expect(t.askVento.requests.at(-1)?.history).toEqual([])
+      expect((await read(k.owner.cookie, id)).data.questions).toHaveLength(10)
+    })
+
+    it("continues only today's conversations", async () => {
+      const id = newId()
+      await stored(id, new Date(Date.now() - 2 * 24 * 3600_000), id)
+      const next = await ask(k.owner.cookie, 'And last month?', null, id)
+      expect(next.status).toBe(400)
+      expect(next.data.message).toBe(ASK_VENTO_OLD_CONVERSATION)
+      expect((await read(k.owner.cookie, id)).data).toMatchObject({ canContinue: false })
+      const recent = await t.rpc<AskVentoRecent>(k.owner.cookie, 'askVento/recent', {
+        pageSize: 20,
+      })
+      expect(recent.data.items.find((i) => i.conversationId === id)?.canContinue ?? false).toBe(
+        false,
+      )
+    })
   })
 })
