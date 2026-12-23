@@ -1,8 +1,8 @@
 // Ask Vento's read-only tools (spec: "What it can answer"; brick 1e adds one per area of the hotel,
 // in tools/), as the model sees them, and the handler Vento runs for each call. Every input is
 // required and none is nullable ("" means none), so the strict schemas stay within the grammar
-// limits on Claude 5.5 models (24 optional and 16 union-typed parameters in a request). No tool takes an organization: the organization and the hotels
-// come from the sign-in. A hotel is given by name and looked up among the hotels the person can
+// limits on Claude 5.5 models (24 optional and 16 union-typed parameters in a request). No tool
+// takes an organization: the organization and the hotels come from the sign-in. A hotel is given by name and looked up among the hotels the person can
 // see. Inputs are checked with zod; a refusal by a service (a permission the person lacks) goes back
 // to the model as an error to explain, never as figures.
 
@@ -136,7 +136,7 @@ export const ASK_VENTO_TOOLS: readonly AskVentoToolSpec[] = [
   {
     name: 'restaurant_and_bar',
     description:
-      'Restaurant and bar sales in a period by outlet, best and worst sellers, bills open now and room-service orders.',
+      'Food and drink revenue before taxes on closed days (as the Revenue report: restaurant and bar bills charged to rooms, food charged at the desk, breakfast in room rates); restaurant and bar bills settled in a period by outlet before taxes, best and worst sellers, bills open now and room-service orders.',
     inputSchema: strict(periodProperties),
   },
   {

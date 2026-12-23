@@ -4,17 +4,29 @@
 // is closed when its module is off and when the person lacks its read permission; a GM limited to
 // Victoria Island never reads Ikeja; no tool's output carries a guest's name or typed words; lists
 // stop at 10 and say how many more.
-import { ASK_VENTO_PAGES, type Feature, newId } from '@vento/shared'
+import {
+  ASK_VENTO_PAGES,
+  defaultRule,
+  type Feature,
+  MEMBER_ROLES,
+  newId,
+  type Permission,
+  type StockItem,
+  type StoreDetail,
+} from '@vento/shared'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { hotelsInView } from '../../analytics/view.ts'
+import { approvals } from '../../db/schema/approvals.ts'
 import { roomOutOfOrder, rooms } from '../../db/schema/rooms.ts'
 import { switchFeature } from '../../features/switches.ts'
 import { MockAskVentoModel } from '../../integrations/ask-vento/mock.ts'
 import { book, DAY, type KoraBooking, koraBooking } from '../../reservations/testing.ts'
 import { type Access, loadAccess } from '../../tenancy/access.ts'
+import { limitTo, person } from '../../tenancy/testing.ts'
 import { createTestApp } from '../../test/harness.ts'
 import { type ToolState, toolHandler } from '../tools.ts'
+import { POS_SALES_READERS } from './pos.ts'
 
 const url = process.env.TEST_DATABASE_URL
 const GUEST = 'Collins'
@@ -67,6 +79,17 @@ describe.skipIf(!url)('Ask Vento whole-hotel tools', { timeout: 120_000 }, () =>
     return { ...result, links: state.links }
   }
   const errorOf = (output: unknown) => (output as { error?: string }).error
+  // The owner allowed only these permissions, for the tools that answer part by part.
+  const onlyAllowed = (...allowed: Permission[]): Access => ({
+    ...owner,
+    rules: Object.fromEntries(
+      Object.entries(owner.rules).map(([key, rule]) => [
+        key,
+        { ...rule, allowed: allowed.includes(key as Permission) },
+      ]),
+    ) as Access['rules'],
+  })
+  let counter: Access
 
   beforeAll(async () => {
     k = await koraBooking(t)
@@ -99,6 +122,61 @@ describe.skipIf(!url)('Ask Vento whole-hotel tools', { timeout: 120_000 }, () =>
     }
     owner = await signIn(k.owner.userId, 'Adaeze Okafor')
     gm = await signIn(k.gm.userId, 'Tunde Bello')
+    // A request waiting for Tunde, about Sarah Collins's stay.
+    const now = new Date()
+    await t.db.insert(approvals).values({
+      organizationId: k.orgId,
+      propertyId: k.vi.id,
+      kind: 'stay_discount',
+      permission: 'stay.rate_override',
+      value: '20',
+      valueKind: 'percent',
+      status: 'pending',
+      requesterMemberId: k.frontDesk.memberId,
+      requesterName: 'Chiamaka Eze',
+      requesterLimit: '12',
+      approverMemberId: k.gm.memberId,
+      approverName: 'Tunde Bello',
+      bindingHash: 'test',
+      subject: { guestName: `Sarah ${GUEST}`, hotelName: 'Kora Victoria Island' },
+      actionKey: newId(),
+      comment: `For ${GUEST}`,
+      businessDate: DAY,
+      requestedAt: now,
+      expiresAt: new Date(now.getTime() + 30 * 60 * 1000),
+      idempotencyKey: newId(),
+    })
+    // A kitchen store with tilapia below its reorder level, and Grace, who counts blind.
+    const store = await t.rpc<StoreDetail>(k.owner.cookie, 'stores/create', {
+      propertyId: k.vi.id,
+      name: 'Kitchen store',
+      kind: 'kitchen',
+    })
+    const fish = await t.rpc<StockItem>(k.owner.cookie, 'stores/createItem', {
+      name: 'Tilapia (whole)',
+      category: 'food',
+      purchaseUnit: 'carton',
+      issueUnit: 'kg',
+      perPurchase: '10',
+    })
+    const added = await t.rpc<StoreDetail>(k.owner.cookie, 'stores/addItem', {
+      storeId: store.data.id,
+      itemId: fish.data.id,
+      par: '40',
+      reorder: '12',
+    })
+    const line = added.data.lines?.[0]
+    if (!line) throw new Error(`stores setup failed: ${JSON.stringify(added.data)}`)
+    const opened = await t.rpc<StoreDetail>(k.owner.cookie, 'stores/setOpening', {
+      storeItemId: line.storeItemId,
+      quantity: '5',
+      unitCost: '4000',
+      idempotencyKey: newId(),
+    })
+    if (opened.status !== 200) throw new Error(`opening failed: ${JSON.stringify(opened.data)}`)
+    const grace = await person(t, k.orgId, 'Grace Effiong', 'housekeeping_supervisor')
+    await limitTo(t, k.owner, grace, [k.vi.id])
+    counter = await signIn(grace.userId, 'Grace Effiong')
   })
 
   it('answers every tool for the owner, with links to known pages and no guest name or note', async () => {
@@ -128,6 +206,69 @@ describe.skipIf(!url)('Ask Vento whole-hotel tools', { timeout: 120_000 }, () =>
       expect(barred.isError, tool.name).toBe(true)
       expect(errorOf(barred.output), tool.name).toMatch(/^You don't have access to /)
     }
+  })
+
+  it('answers money and staff part by part: one part open, the others named as closed', async () => {
+    const money = await run(onlyAllowed('payment.match'), 'money_and_audit', period, k.vi.id)
+    const m = money.output as {
+      hotels: { moneyIn: unknown; nightAudit: unknown; paymentsNotMatched: unknown }[]
+      supplierBills: unknown
+    }
+    expect(m.hotels[0]?.moneyIn).toBe("You don't have access to money in.")
+    expect(m.hotels[0]?.nightAudit).toBe("You don't have access to night audit.")
+    expect(m.hotels[0]?.paymentsNotMatched).toEqual(expect.objectContaining({ payments: 0 }))
+    expect(m.supplierBills).toBe("You don't have access to supplier bills.")
+    expect(money.links.map((l) => l.to)).toEqual(['/cash/matching'])
+
+    const staff = await run(onlyAllowed('leave.approve'), 'staff_today', { hotel: '' }, k.vi.id)
+    const p = staff.output as {
+      hotels: { roster: unknown; leave: unknown }[]
+      lastPayroll: unknown
+    }
+    expect(p.hotels[0]?.roster).toBe("You don't have access to rosters.")
+    expect(p.hotels[0]?.leave).toEqual(expect.objectContaining({ staffOnLeave: 0, names: [] }))
+    expect(p.lastPayroll).toBe("You don't have access to payroll.")
+  })
+
+  it("reads only the asker's own approvals, without the guest or the comment", async () => {
+    const mine = await run(gm, 'approvals_waiting', { hotel: '' }, null)
+    expect(mine.output).toMatchObject({
+      waitingForYou: 1,
+      byKind: [{ kind: expect.any(String), count: 1 }],
+      oldestFirst: [expect.objectContaining({ askedBy: 'Chiamaka Eze' })],
+    })
+    expect(JSON.stringify(mine.output)).not.toContain(GUEST)
+    const owners = await run(owner, 'approvals_waiting', { hotel: '' }, null)
+    expect(owners.output).toMatchObject({ waitingForYou: 0, oldestFirst: [] })
+  })
+
+  it('gives a blind counter the items below reorder level without the quantity on hand', async () => {
+    const own = await run(owner, 'stores_and_orders', { hotel: '' }, k.vi.id)
+    type Stores = { hotels: { belowReorder: { item: string; onHand: string | null }[] }[] }
+    expect((own.output as Stores).hotels[0]?.belowReorder).toEqual([
+      expect.objectContaining({ item: 'Tilapia (whole)', onHand: '5.000' }),
+    ])
+    const blind = await run(counter, 'stores_and_orders', { hotel: '' }, k.vi.id)
+    expect((blind.output as Stores).hotels[0]?.belowReorder).toEqual([
+      expect.objectContaining({ item: 'Tilapia (whole)', onHand: null }),
+    ])
+    expect(JSON.stringify(blind.output)).not.toContain('5.000')
+  })
+
+  it('shows restaurant and bar sales only to those who read the Revenue report', () => {
+    const roles = MEMBER_ROLES.filter((role) =>
+      POS_SALES_READERS.some((p) => defaultRule(role, p).allowed),
+    )
+    expect(roles).toEqual(['owner', 'group_admin', 'general_manager', 'finance'])
+  })
+
+  it('links All hotels to the hotels that have the items, not the first hotel', async () => {
+    const { links } = await run(owner, 'housekeeping_now', { hotel: 'All hotels' }, null)
+    expect(links.map((l) => l.label)).toEqual([
+      'Open Housekeeping, out of order, Kora Victoria Island',
+    ])
+    const stores = await run(owner, 'stores_and_orders', { hotel: 'All hotels' }, null)
+    expect(stores.links.map((l) => l.propertyId)).toEqual([k.vi.id])
   })
 
   it('keeps a GM limited to Victoria Island out of Ikeja GRA', async () => {
@@ -166,7 +307,7 @@ describe.skipIf(!url)('Ask Vento whole-hotel tools', { timeout: 120_000 }, () =>
     )
     const stock = await ask('Any stock running low?')
     expect(stock.kind === 'text' && stock.text).toBe(
-      'Nothing is below its reorder level at Kora Victoria Island.',
+      'Kora Victoria Island: 1 item is below the reorder level (Tilapia (whole) in Kitchen store).',
     )
   })
 

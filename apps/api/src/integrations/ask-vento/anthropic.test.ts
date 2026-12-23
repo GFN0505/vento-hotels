@@ -130,6 +130,7 @@ describe('Anthropic Ask Vento adapter', () => {
       suggestions: ['Offer a corporate rate.', 'Push midweek on WhatsApp.'],
     })
     expect(replyOf('Just words.')).toEqual({ text: 'Just words.', suggestions: [] })
+    expect(replyOf('{"suggestions":["x"]}')).toEqual({ text: '', suggestions: [] })
   })
 
   it('asks Haiku 5.5 without fallbacks when the server picks it', async () => {

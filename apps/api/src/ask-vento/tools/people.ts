@@ -19,27 +19,31 @@ import { attendanceOf } from '../../rosters/attendance.ts'
 import { naira } from '../figures.ts'
 import { type Scope, ScopeProblem } from '../scope.ts'
 import type { ToolContext, ToolOutput } from '../tool-context.ts'
-import { allows, capped, hotelLink } from './common.ts'
+import { allows, hotelLink, idsNamed, inBatches, LIST_CAP } from './common.ts'
 
 const NO_ACCESS = (part: string) => `You don't have access to ${part}.`
 
+// The hotel's business week. Names, and counts by kind of leave, never side by side: the kind
+// (sick, maternity) next to a name is personal.
 async function onLeaveThisWeek(ctx: ToolContext, hotel: Hotel) {
-  const monday = weekStartOf(ctx.today)
+  const monday = weekStartOf(hotel.businessDate)
   const sunday = addDays(monday, 6)
-  const list = await listLeave(ctx.db, ctx.access, {
-    propertyId: hotel.id,
-    show: 'approved',
-    pageSize: 100,
-  })
-  const away = list.items.filter((l) => l.firstDay <= sunday && l.lastDay >= monday)
-  const people = capped(
-    away.map((l) => ({ name: l.fullName, type: l.type, from: l.firstDay, to: l.lastDay })),
+  const list = await listLeave(
+    ctx.db,
+    ctx.access,
+    { propertyId: hotel.id, show: 'approved', pageSize: 100 },
+    { from: monday, to: sunday },
   )
+  const byType = new Map<string, number>()
+  for (const l of list.items) byType.set(l.type, (byType.get(l.type) ?? 0) + 1)
+  const names = [...new Set(list.items.map((l) => l.fullName))]
   return {
     week: `${monday} to ${sunday}`,
-    staffOnLeave: away.length,
-    people: people.items,
-    more: people.more,
+    staffOnLeave: list.total,
+    names: names.slice(0, LIST_CAP),
+    moreNames: Math.max(0, names.length - LIST_CAP) + (list.total - list.items.length),
+    byKind: [...byType.entries()].map(([kind, count]) => ({ kind, count })),
+    ...(list.total > list.items.length ? { byKindCoversFirst: list.items.length } : {}),
   }
 }
 
@@ -88,36 +92,40 @@ export async function staffToday(ctx: ToolContext, scope: Scope): Promise<ToolOu
     payroll: sees(ctx, PAYROLL_READERS, 'hr_payroll') && allows(ctx.access, ['employee.pay_view']),
   }
   if (!Object.values(can).some(Boolean)) throw new ScopeProblem(NO_ACCESS('people and payroll'))
-  const hotels = await Promise.all(
-    scope.hotels.map(async (hotel) => {
-      const attendance = can.roster
-        ? (
-            await attendanceOf(ctx.db, ctx.access, {
-              propertyId: hotel.id,
-              date: ctx.today,
-              pageSize: 1,
-            })
-          ).summary
-        : null
-      return {
-        hotel: hotel.name,
-        today: ctx.today,
-        roster: attendance
-          ? {
-              rostered: attendance.rostered,
-              onDutyNow: attendance.onDuty,
-              clockedIn: attendance.clockedIn,
-              late: attendance.late,
-              absent: attendance.absent,
-              onLeaveToday: attendance.onLeave,
-            }
-          : can.leave || can.payroll
-            ? NO_ACCESS('rosters')
-            : null,
-        leave: can.leave ? await onLeaveThisWeek(ctx, hotel) : NO_ACCESS('leave'),
-      }
-    }),
-  )
+  const hotels = await inBatches(scope.hotels, async (hotel) => {
+    const attendance = can.roster
+      ? (
+          await attendanceOf(ctx.db, ctx.access, {
+            propertyId: hotel.id,
+            date: hotel.businessDate,
+            pageSize: 1,
+          })
+        ).summary
+      : null
+    return {
+      hotel: hotel.name,
+      today: hotel.businessDate,
+      roster: attendance
+        ? {
+            rostered: attendance.rostered,
+            onDutyNow: attendance.onDuty,
+            clockedIn: attendance.clockedIn,
+            late: attendance.late,
+            absent: attendance.absent,
+            onLeaveToday: attendance.onLeave,
+          }
+        : can.leave || can.payroll
+          ? NO_ACCESS('rosters')
+          : null,
+      leave: can.leave ? await onLeaveThisWeek(ctx, hotel) : NO_ACCESS('leave'),
+    }
+  })
+  const rostered = hotels
+    .filter((h) => typeof h.roster === 'object' && h.roster !== null && h.roster.rostered > 0)
+    .map((h) => h.hotel)
+  const away = hotels
+    .filter((h) => typeof h.leave === 'object' && h.leave.staffOnLeave > 0)
+    .map((h) => h.hotel)
   return {
     output: {
       hotels,
@@ -125,9 +133,9 @@ export async function staffToday(ctx: ToolContext, scope: Scope): Promise<ToolOu
     },
     links: [
       ...(can.roster
-        ? hotelLink('Open Attendance', '/attendance', scope, { date: ctx.today })
+        ? hotelLink('Open Attendance', '/attendance', scope, {}, idsNamed(scope, rostered))
         : []),
-      ...(can.leave ? hotelLink('Open Leave', '/leave', scope) : []),
+      ...(can.leave ? hotelLink('Open Leave', '/leave', scope, {}, idsNamed(scope, away)) : []),
     ],
   }
 }

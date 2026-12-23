@@ -63,8 +63,9 @@ function Suggestions({ items }: { items: readonly string[] }) {
         Suggestion
       </p>
       <ul className="av-suggest-list">
-        {items.map((item) => (
-          <li key={item}>{item}</li>
+        {items.map((item, index) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: a stored answer's suggestions never reorder, and two can read the same
+          <li key={`${index}-${item}`}>{item}</li>
         ))}
       </ul>
       <p className="av-suggest-note">{ASK_VENTO_SUGGESTION_NOTE}</p>

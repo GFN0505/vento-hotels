@@ -5,7 +5,7 @@ import { rateCalendar } from '../../rates/calendar.ts'
 import { naira } from '../figures.ts'
 import type { Scope } from '../scope.ts'
 import type { ToolContext, ToolOutput } from '../tool-context.ts'
-import { capped, gate, hotelLink } from './common.ts'
+import { capped, gate, hotelLink, inBatches } from './common.ts'
 
 const NIGHTS = 14
 
@@ -15,14 +15,12 @@ export async function roomsAndPrices(ctx: ToolContext, scope: Scope): Promise<To
     feature: 'front_desk',
     readers: RATES_READERS,
   })
-  const calendars = await Promise.all(
-    scope.hotels.map((h) =>
-      rateCalendar(ctx.db, ctx.access, {
-        propertyId: h.id,
-        nights: NIGHTS,
-        includeCorporate: false,
-      }),
-    ),
+  const calendars = await inBatches(scope.hotels, (h) =>
+    rateCalendar(ctx.db, ctx.access, {
+      propertyId: h.id,
+      nights: NIGHTS,
+      includeCorporate: false,
+    }),
   )
   return {
     output: {

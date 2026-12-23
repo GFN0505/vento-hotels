@@ -11,7 +11,7 @@ import { datesBetween } from '../../reports/context.ts'
 import { naira } from '../figures.ts'
 import { type Period, type Scope, ScopeProblem } from '../scope.ts'
 import type { ToolContext, ToolOutput } from '../tool-context.ts'
-import { gate, linkTo } from './common.ts'
+import { gate, inBatches, linkTo } from './common.ts'
 
 const MAX_DAYS = 7
 
@@ -65,15 +65,22 @@ export async function dailyExceptions(
   const live = scope.hotels.filter((h) => h.live)
   const days = datesBetween(period.from, period.to)
   const groups = (
-    await Promise.all(live.flatMap((h) => days.map((d) => exceptionsOf(ctx.db, ctx.access, h, d))))
+    await inBatches(
+      live.flatMap((h) => days.map((d) => ({ h, d }))),
+      ({ h, d }) => exceptionsOf(ctx.db, ctx.access, h, d),
+    )
   ).flat()
   const byKind = new Map<string, { count: number; amount: ReturnType<typeof dec> }>()
+  // Amounts in dollars or pounds aren't added to the naira; they are counted apart.
+  let foreignCurrencyItems = 0
   for (const g of groups) {
     const label = EXCEPTION_LABELS[g.type].many
     const slot = byKind.get(label) ?? { count: 0, amount: dec('0') }
     slot.count += g.items.length
     for (const item of g.items) {
-      if (item.amount && item.currency === 'NGN') slot.amount = slot.amount.plus(item.amount)
+      if (!item.amount) continue
+      if (item.currency === 'NGN') slot.amount = slot.amount.plus(item.amount)
+      else foreignCurrencyItems += 1
     }
     byKind.set(label, slot)
   }
@@ -89,6 +96,7 @@ export async function dailyExceptions(
           count: s.count,
           amount: s.amount.isZero() ? null : naira(toAmount(s.amount)),
         })),
+      foreignCurrencyItems,
       ...(ids.length
         ? await lateAndMoves(ctx, ids, period)
         : { lateCheckOutsCharged: 0, roomMoves: 0 }),

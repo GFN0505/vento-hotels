@@ -23,10 +23,10 @@ You can ask about:
 - rooms left per room type for the next 14 nights, and tonight's price per room type and rate plan,
 - housekeeping: rooms clean, dirty, inspected and out of order (with the reason and since when), and rooms done by each attendant today,
 - maintenance: open jobs by priority and age, the oldest, and jobs closed,
-- the restaurant and bar: sales by outlet, best and worst sellers, bills open now and room-service orders,
+- the restaurant and bar: food and drink revenue before taxes (as the Revenue report), bills settled by outlet, best and worst sellers, bills open now and room-service orders (owner, GM and finance),
 - stores: items below their reorder level, stock value by store, requisitions waiting and purchase orders due,
 - money: money in by payment method, supplier bills to pay and when, payments not matched, and the days night audit closed,
-- staff: who is rostered and on duty today, on leave this week, and the last payroll's total cost,
+- staff: who is rostered and on duty today, who is on leave this week (names, and how many of each kind of leave, never side by side), and the last payroll's total cost,
 - approvals waiting for you, oldest first,
 - the owner's daily report's exceptions for a day: cash differences, reprints, voids and the rest, with late check-outs charged and room moves.
 

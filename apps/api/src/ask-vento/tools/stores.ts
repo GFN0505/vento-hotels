@@ -16,7 +16,7 @@ import { storeDetail, storesOverview } from '../../stores/read.ts'
 import { naira } from '../figures.ts'
 import type { Scope } from '../scope.ts'
 import type { ToolContext, ToolOutput } from '../tool-context.ts'
-import { allows, capped, gate, hotelLink } from './common.ts'
+import { allows, capped, gate, hotelLink, idsNamed, inBatches } from './common.ts'
 
 const PAGE = 100
 
@@ -55,7 +55,7 @@ async function ordersDue(ctx: ToolContext, hotel: Hotel) {
 }
 
 async function belowReorder(ctx: ToolContext, storeIds: string[]) {
-  const details = await Promise.all(storeIds.map((id) => storeDetail(ctx.db, ctx.access, id)))
+  const details = await inBatches(storeIds, (id) => storeDetail(ctx.db, ctx.access, id))
   return capped(
     details.flatMap((d) =>
       d.lines
@@ -73,28 +73,39 @@ async function belowReorder(ctx: ToolContext, storeIds: string[]) {
 
 export async function storesAndOrders(ctx: ToolContext, scope: Scope): Promise<ToolOutput> {
   gate(ctx.access, { area: 'stores', feature: 'inventory', readers: STORE_READERS })
-  const hotels = await Promise.all(
-    scope.hotels.map(async (hotel) => {
-      const view = await storesOverview(ctx.db, ctx.access, hotel.id)
-      const live = view.stores.filter((s) => !s.archived)
-      const [low, requisitions, orders] = await Promise.all([
-        belowReorder(
-          ctx,
-          live.filter((s) => s.belowReorder > 0).map((s) => s.id),
-        ),
-        waiting(ctx, hotel),
-        ordersDue(ctx, hotel),
-      ])
-      return {
-        hotel: view.hotelName,
-        itemsBelowReorder: live.reduce((sum, s) => sum + s.belowReorder, 0),
-        belowReorder: low.items,
-        moreBelowReorder: low.more,
-        stockValueByStore: live.map((s) => ({ store: s.name, value: naira(s.value) })),
-        requisitionsWaiting: requisitions ?? "You don't have access to requisitions.",
-        purchaseOrdersDue: orders ?? "You don't have access to purchase orders.",
-      }
-    }),
-  )
-  return { output: { hotels }, links: hotelLink('Open Stores', '/stores', scope) }
+  const hotels = await inBatches(scope.hotels, async (hotel) => {
+    const view = await storesOverview(ctx.db, ctx.access, hotel.id)
+    const live = view.stores.filter((s) => !s.archived)
+    const [low, requisitions, orders] = await Promise.all([
+      belowReorder(
+        ctx,
+        live.filter((s) => s.belowReorder > 0).map((s) => s.id),
+      ),
+      waiting(ctx, hotel),
+      ordersDue(ctx, hotel),
+    ])
+    return {
+      hotel: view.hotelName,
+      itemsBelowReorder: live.reduce((sum, s) => sum + s.belowReorder, 0),
+      belowReorder: low.items,
+      moreBelowReorder: low.more,
+      stockValueByStore: live.map((s) => ({ store: s.name, value: naira(s.value) })),
+      requisitionsWaiting: requisitions ?? "You don't have access to requisitions.",
+      purchaseOrdersDue: orders ?? "You don't have access to purchase orders.",
+    }
+  })
+  // The hotels with something to act on: stock to reorder, requisitions or orders waiting.
+  const busy = hotels
+    .filter(
+      (h) =>
+        h.itemsBelowReorder > 0 ||
+        (typeof h.requisitionsWaiting === 'object' &&
+          h.requisitionsWaiting.toApprove + h.requisitionsWaiting.toIssue > 0) ||
+        (typeof h.purchaseOrdersDue === 'object' && h.purchaseOrdersDue.due > 0),
+    )
+    .map((h) => h.hotel)
+  return {
+    output: { hotels },
+    links: hotelLink('Open Stores', '/stores', scope, {}, idsNamed(scope, busy)),
+  }
 }

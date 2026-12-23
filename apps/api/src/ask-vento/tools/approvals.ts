@@ -38,6 +38,7 @@ export async function approvalsWaiting(ctx: ToolContext, scope: Scope): Promise<
       hotels: scope.name,
       waitingForYou: page.total,
       byKind: [...byKind.entries()].map(([kind, count]) => ({ kind, count })),
+      ...(page.total > page.items.length ? { byKindCoversOldest: page.items.length } : {}),
       oldestFirst: oldest.items,
       more: Math.max(0, page.total - oldest.items.length),
     },

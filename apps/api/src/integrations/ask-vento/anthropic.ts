@@ -82,22 +82,25 @@ const usageOf = (message: Message): AssistantUsage => ({
 
 // The answer and suggestions from the JSON; a reply that isn't the JSON is all answer, no advice.
 export function replyOf(raw: string): { text: string; suggestions: string[] } {
+  let parsed: unknown
   try {
-    const parsed: unknown = JSON.parse(raw)
-    if (parsed && typeof parsed === 'object' && 'answer' in parsed) {
-      const { answer, suggestions } = parsed as { answer: unknown; suggestions?: unknown }
-      const advice = Array.isArray(suggestions)
-        ? suggestions.filter((s): s is string => typeof s === 'string' && s.trim() !== '')
-        : []
-      return {
-        text: typeof answer === 'string' ? answer.trim() : '',
-        suggestions: advice.map((s) => s.trim()).slice(0, ASK_VENTO_MAX_SUGGESTIONS),
-      }
-    }
+    parsed = JSON.parse(raw)
   } catch {
-    // Not JSON: fall through.
+    // Not JSON: the words are the answer.
+    return { text: raw.trim(), suggestions: [] }
   }
-  return { text: raw.trim(), suggestions: [] }
+  // JSON without an answer is a broken reply: empty text gives the plain error.
+  if (!parsed || typeof parsed !== 'object' || !('answer' in parsed)) {
+    return { text: '', suggestions: [] }
+  }
+  const { answer, suggestions } = parsed as { answer: unknown; suggestions?: unknown }
+  const advice = Array.isArray(suggestions)
+    ? suggestions.filter((s): s is string => typeof s === 'string' && s.trim() !== '')
+    : []
+  return {
+    text: typeof answer === 'string' ? answer.trim() : '',
+    suggestions: advice.map((s) => s.trim()).slice(0, ASK_VENTO_MAX_SUGGESTIONS),
+  }
 }
 
 export class AnthropicAskVentoModel implements AskVentoModel {

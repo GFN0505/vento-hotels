@@ -2,7 +2,13 @@
 // switch and the person's read permission for it), the cap on lists, and the link to a page. The
 // tools give counts, money and staff names only: never a guest's name, phone, email or ID, nor any
 // text staff typed (reasons, notes, titles).
-import type { AskVentoLink, AskVentoPage, Feature, Permission } from '@vento/shared'
+import {
+  ASK_VENTO_RULES,
+  type AskVentoLink,
+  type AskVentoPage,
+  type Feature,
+  type Permission,
+} from '@vento/shared'
 import { type Access, can } from '../../tenancy/access.ts'
 import { type Scope, ScopeProblem } from '../scope.ts'
 
@@ -40,16 +46,24 @@ export function linkTo(
   }
 }
 
-// Per-hotel pages: All hotels links the first hotel in scope, named.
+// Per-hotel pages (they ask to pick a hotel under All hotels). One hotel in view: that hotel. All
+// hotels: the hotels that have what the answer is about (`withItems`, hotel ids), up to three,
+// never simply the first hotel; none when no hotel has any. Without `withItems`, every hotel in
+// scope has some (rooms and prices).
 export function hotelLink(
   label: string,
   to: AskVentoPage,
   scope: Scope,
   search: Record<string, string> = {},
+  withItems?: readonly string[],
 ): AskVentoLink[] {
-  const hotel = scope.hotels[0]
-  if (!hotel) return []
-  return [{ label: `${label}, ${hotel.name}`, to, search, propertyId: hotel.id }]
+  const named = withItems ? new Set(withItems) : null
+  const hotels = scope.propertyId
+    ? scope.hotels.filter((h) => h.id === scope.propertyId)
+    : scope.hotels.filter((h) => !named || named.has(h.id))
+  return hotels
+    .slice(0, ASK_VENTO_RULES.maxLinks)
+    .map((h) => ({ label: `${label}, ${h.name}`, to, search, propertyId: h.id }))
 }
 
 // Whole days between two calendar dates (b after a).
@@ -58,3 +72,21 @@ export const daysBetween = (from: string, to: string) =>
 
 export const hoursSince = (at: Date, now: Date) =>
   Math.max(0, Math.round((now.getTime() - at.getTime()) / 3_600_000))
+
+// All hotels can mean many hotels: run per-hotel reads 4 at a time, so one question never holds
+// more of the pool than a page does. Results keep the order of the items.
+export async function inBatches<T, R>(
+  items: readonly T[],
+  run: (item: T) => Promise<R>,
+  size = 4,
+): Promise<R[]> {
+  const out: R[] = []
+  for (let i = 0; i < items.length; i += size) {
+    out.push(...(await Promise.all(items.slice(i, i + size).map(run))))
+  }
+  return out
+}
+
+// The ids of the hotels in scope with these names (for hotelLink's `withItems`).
+export const idsNamed = (scope: Scope, names: readonly string[]) =>
+  scope.hotels.filter((h) => names.includes(h.name)).map((h) => h.id)
