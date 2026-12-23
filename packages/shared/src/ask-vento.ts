@@ -1,7 +1,8 @@
-// Ask Vento (specs: docs/specs/stage-6-ask-vento.md and stage-6-ask-vento-follow-ups.md, decision 0045): the owner or GM asks about their
-// hotels in plain words and gets a short answer from Vento's own figures. Its rules, its fixed
-// replies and the shapes the API and the web share. The daily limit's default lives here; each
-// group's limit is configuration (group_settings.ask_vento_daily_questions).
+// Ask Vento (specs: docs/specs/stage-6-ask-vento.md and stage-6-ask-vento-follow-ups.md, decision
+// 0045): the owner or GM asks about their hotels in plain words and gets a short answer from
+// Vento's own figures, with follow-ups in a conversation. Its rules, its fixed replies and the
+// shapes the API and the web share. The daily limit's default lives here; each group's limit is
+// configuration (group_settings.ask_vento_daily_questions).
 import { z } from 'zod'
 import { idSchema } from './ids.ts'
 import { pageQuerySchema, pageSchema } from './pagination.ts'

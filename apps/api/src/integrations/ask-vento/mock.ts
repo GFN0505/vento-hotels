@@ -1,7 +1,8 @@
 // The scripted Ask Vento model (decision 0045): answers the demo's three sample questions, and the
 // follow-up "And last month?", by calling the same tools Claude would, so the figures are real, and
-// gives the "can't answer" reply to anything else. Tests, local development and the demo need no key. Tests may set `script` to play
-// anything else (a refusal, a slow answer, a tool call with another hotel).
+// gives the "can't answer" reply to anything else. Tests, local development and the demo need no
+// key. Tests may set `script` to play anything else (a refusal, a slow answer, a tool call with
+// another hotel).
 import { ASK_VENTO_CANT_ANSWER } from '@vento/shared'
 import type {
   AskVentoModel,

@@ -8,6 +8,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import {
+  ASK_VENTO_OFFLINE,
   ASK_VENTO_STARTING_FRESH,
   type AskVentoAnswer,
   type AskVentoConversation,
@@ -18,11 +19,13 @@ import { RowsSkeleton } from '@/components/settings/load-states'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
 import { NoAccess } from '@/components/team/no-access'
+import { Button } from '@/components/ui/button'
 import { PageHeader } from '@/components/ui/page-header'
 import { orpc } from '@/lib/api'
 import { errorCode, problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
 import { scopePropertyId } from '@/lib/scope'
+import { useOnline } from '@/offline/connection'
 import { AnswerCard, type AnswerState } from './answer-card'
 import { AskForm } from './ask-form'
 import { RecentQuestions } from './recent'
@@ -65,12 +68,17 @@ function Asking({ search }: { search: AskSearch }) {
   const [convo, setConvo] = useState<Conversation | null>(null)
   const [state, setState] = useState<AnswerState>(NONE)
   const [notice, setNotice] = useState<string | null>(null)
+  const online = useOnline()
+  // How many questions were on screen when the newest was sent (see onError).
+  const sentAfter = useRef(0)
   // A conversation named in the URL (a reload, Back, or a tap on a recent one).
   const wanted = search.id && search.id !== convo?.id ? search.id : undefined
   const named = useQuery(
     orpc.askVento.conversation.queryOptions({
       input: { conversationId: wanted ?? '' },
       enabled: wanted !== undefined,
+      // Not found stays not found: show it at once instead of asking again.
+      retry: (count, error) => (error as { status?: number }).status !== 404 && count < 1,
     }),
   )
   useEffect(() => {
@@ -93,6 +101,8 @@ function Asking({ search }: { search: AskSearch }) {
         )
         void navigate({ search: { id: answer.conversationId }, replace: true })
         void queryClient.invalidateQueries({ queryKey: orpc.askVento.recent.key() })
+        // A cached copy of this conversation is now short of a question: reopening reads it again.
+        void queryClient.invalidateQueries({ queryKey: orpc.askVento.conversation.key() })
       },
       onError: (error, input) => {
         const code = errorCode(error)
@@ -104,12 +114,27 @@ function Asking({ search }: { search: AskSearch }) {
             ? problemMessage(error)
             : "Vento couldn't answer just now. Try again."
         setState({ kind: 'failed', question: input.question, message })
+        // A follow-up that failed on the server is stored as a question: read the conversation
+        // again so the screen counts what the server counts (and the 10).
+        const conversationId = input.conversationId
+        if (!conversationId) return
+        void queryClient
+          .fetchQuery(
+            orpc.askVento.conversation.queryOptions({ input: { conversationId }, staleTime: 0 }),
+          )
+          .then((read) => {
+            const stored = read.questions.length > sentAfter.current
+            setConvo(fromRead(read))
+            if (stored) setState(NONE)
+          })
+          .catch(() => undefined)
       },
     }),
   )
   const run = (question: string) => {
     setState({ kind: 'thinking', question })
     setNotice(null)
+    sentAfter.current = convo?.turns.length ?? 0
     ask.mutate({
       question,
       propertyId: scopePropertyId(scope) ?? null,
@@ -129,6 +154,29 @@ function Asking({ search }: { search: AskSearch }) {
     asked.current = true
     run(search.q)
   })
+
+  // Opening a conversation from the URL: loading, offline, not found (an old link) or failed.
+  const opening = wanted && !named.data ? openingState() : null
+  function openingState() {
+    if (!online) return <p className="av-quiet">{ASK_VENTO_OFFLINE}</p>
+    if (named.isError) {
+      return (named.error as { status?: number }).status === 404 ? (
+        <div className="av-old">
+          <p>That conversation wasn't found.</p>
+          <button type="button" className="av-new" onClick={startOver}>
+            <Plus aria-hidden="true" strokeWidth={2} />
+            Ask a new question
+          </button>
+        </div>
+      ) : (
+        <div role="alert" className="av-quiet">
+          <p>Couldn't load the conversation. Try again.</p>
+          <Button onClick={() => void named.refetch()}>Try again</Button>
+        </div>
+      )
+    }
+    return <RowsSkeleton rows={3} label="Loading the conversation" />
+  }
 
   const turns = convo?.turns ?? []
   const following = turns.length > 0
@@ -174,9 +222,15 @@ function Asking({ search }: { search: AskSearch }) {
               </button>
             </div>
           ) : null}
-          {following ? null : box}
-          <AnswerCard turns={turns} state={state} notice={notice} />
-          {following ? box : null}
+          {opening ? (
+            <div className="av-card">{opening}</div>
+          ) : (
+            <>
+              {following ? null : box}
+              <AnswerCard turns={turns} state={state} notice={notice} />
+              {following ? box : null}
+            </>
+          )}
         </div>
         <RecentQuestions
           items={recent.data?.items}

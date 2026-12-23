@@ -249,6 +249,8 @@ async function reserve(db: Database, access: Access, slot: Reserve): Promise<Res
         answer: '',
         model: slot.model,
         outcome: 'pending',
+        // Taken after the lock, so a conversation's order is the order its questions got in.
+        createdAt: new Date(),
       })
       .returning({ id: askVentoQuestions.id })
     if (!row) throw new Error('Ask Vento question not reserved')
