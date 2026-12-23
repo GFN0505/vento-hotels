@@ -1,7 +1,7 @@
 // Rates & channels' tabs (spec: "Rooms · Rate plans · Rate calendar"), each shown to who can use
 // it: Rooms with rooms.setup, the rates tabs with any rates reader permission, Booking site with
 // rates.edit and the booking engine module (Stage 4 brick 1), Channels with the module (brick 4),
-// Booking assistant with assistant.setup and the module (brick 8). Links, not ARIA tabs: each one is its own page with its own address.
+// Booking assistant with assistant.setup and its own switch (brick 8, a paid add-on). Links, not ARIA tabs: each one is its own page with its own address.
 import { Link } from '@tanstack/react-router'
 import { cn } from '@/lib/cn'
 import { useMe } from '@/lib/me'
@@ -26,7 +26,7 @@ export function useRatesTabs() {
     // Stage 4 brick 4: setup with rates.edit, the sync log with any rates reader permission.
     channels: canReadRates && me.has('booking_engine'),
     // Stage 4 brick 8: Set up booking assistant (GMs, group admins, owners).
-    assistant: me.can('assistant.setup') && me.has('booking_engine'),
+    assistant: me.can('assistant.setup') && me.has('booking_assistant'),
   }
   return TABS.filter((tab) => shown[tab.who])
 }

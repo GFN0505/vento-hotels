@@ -217,7 +217,11 @@ export async function conversationView(
     connected:
       (row.channel === 'instagram' ? extra?.instagramStatus : extra?.whatsappStatus) ===
       'connected',
-    assistant: assistantState(row, extra?.assistantOn ?? false),
+    // Off with its switch (a paid add-on), whatever the hotel saved earlier.
+    assistant: assistantState(
+      row,
+      access.features.includes('booking_assistant') && (extra?.assistantOn ?? false),
+    ),
     messages,
     earlier,
     canDelete: canSetUpInbox(access),

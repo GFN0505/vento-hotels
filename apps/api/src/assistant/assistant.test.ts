@@ -138,18 +138,16 @@ describe.skipIf(!url)('booking assistant', { timeout: 120_000 }, () => {
 
   beforeAll(async () => {
     k = await koraBooking(t)
-    for (const feature of ['booking_engine', 'guests_sales']) {
+    for (const feature of ['booking_engine', 'booking_assistant', 'guests_sales']) {
       await switchFeature(t.db, k.orgId, { feature, to: 'on', reason: 'Tests' })
     }
     const [other] = await t.db
       .select({ organizationId: properties.organizationId })
       .from(properties)
       .where(eq(properties.id, k.otherHotel.id))
-    await switchFeature(t.db, other?.organizationId ?? '', {
-      feature: 'booking_engine',
-      to: 'on',
-      reason: 'Tests',
-    })
+    for (const feature of ['booking_engine', 'booking_assistant']) {
+      await switchFeature(t.db, other?.organizationId ?? '', { feature, to: 'on', reason: 'Tests' })
+    }
     ikejaGm = await person(t, k.orgId, 'Musa Ikeja', 'general_manager')
     await limitTo(t, k.owner, ikejaGm, [k.ikeja.id])
     const channels = await rpc(k.gm.cookie, 'guestMessages/saveChannels', {
@@ -723,6 +721,35 @@ describe.skipIf(!url)('booking assistant', { timeout: 120_000 }, () => {
         expect(sent).toHaveLength(1)
       } finally {
         await set(300)
+      }
+    })
+
+    it('leaves the chat with people while the booking assistant is switched off', async () => {
+      const { chat } = await newChat(ask())
+      await switchFeature(t.db, k.orgId, {
+        feature: 'booking_assistant',
+        to: 'off',
+        reason: 'Tests',
+      })
+      try {
+        expect(await turn(chat.id)).toBeNull()
+        expect(await assistantMessages(chat.id)).toHaveLength(0)
+        const save = await rpc(k.gm.cookie, 'assistant/save', {
+          propertyId: k.vi.id,
+          on: true,
+          whatToKnow: '',
+          dailyCap: 300,
+        })
+        expect(save.status).toBe(403)
+        expect(save.data.message).toBe(
+          "This isn't switched on for your group. Ask Vento if you'd like to use it.",
+        )
+      } finally {
+        await switchFeature(t.db, k.orgId, {
+          feature: 'booking_assistant',
+          to: 'on',
+          reason: 'Tests',
+        })
       }
     })
 

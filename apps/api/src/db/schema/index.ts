@@ -1,6 +1,7 @@
 // Drizzle tables, one file per module, re-exported here. Build new tables with ../columns.ts.
 export * from './analytics.ts'
 export * from './approvals.ts'
+export * from './ask-vento.ts'
 export * from './assistant.ts'
 export * from './auth.ts'
 export * from './bank.ts'

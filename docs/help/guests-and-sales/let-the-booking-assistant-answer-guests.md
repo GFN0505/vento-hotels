@@ -3,6 +3,8 @@
 The booking assistant answers your guests' WhatsApp and Instagram messages in **Guest inbox** straight away, day and night. It answers only from your hotel's own facts and live prices from your booking site, sends a link with the dates filled in, and passes the chat to your team whenever it should. Your team can read every chat and take over at any time.
 
 ## Turn it on (GMs and owners)
+The booking assistant is a paid add-on, off until the Vento team switches it on for your group. Until then **Booking assistant** doesn't show under Rates & channels; ask Vento if you'd like it.
+
 1. Go to **Rates & channels › Booking assistant** and pick the hotel. You need your own sign-in, not a shared front desk computer.
 2. Read the two examples under **How it answers**: one ends in a booking link, the other is handed to the team.
 3. Write **What guests should know**: parking, airport pickup and its price, pool and gym hours, directions, anything guests often ask. The assistant also knows your hotel's name, address, phone, check-in and check-out times, cancellation words from the booking site, room types and what each rate plan includes.

@@ -248,7 +248,8 @@ async function record(deps: AssistantDeps, turn: Turn) {
         .for('update')
       if (!row || row.handlerMemberId || row.assistantHandedOverAt) return null
       const features = await loadFeatures(tx, row.organizationId, deps.messages.allFeatures)
-      if (!features.includes('booking_engine')) return null
+      // Its own switch too: a hotel that turned it on earlier stays with people while it's off.
+      if (!features.includes('booking_assistant')) return null
       // The settings row's lock also lines up the daily count across the hotel's chats.
       const [settings] = await tx
         .select({ on: assistantSettings.on, dailyCap: assistantSettings.dailyCap })
@@ -366,7 +367,8 @@ export async function replyToChat(
   if (!chat || chat.handlerMemberId || chat.assistantHandedOverAt) return null
   const { organizationId, propertyId } = chat
   const features = await loadFeatures(db, organizationId, deps.messages.allFeatures)
-  if (!features.includes('booking_engine')) return null
+  // Its own switch too: a hotel that turned it on earlier stays with people while it's off.
+  if (!features.includes('booking_assistant')) return null
   const settings = await assistantOf(db, organizationId, propertyId)
   if (!settings.on) return null
   if (chatWindow(chat.channel, chat.lastInboundAt, options.now ?? new Date()) !== 'open') {

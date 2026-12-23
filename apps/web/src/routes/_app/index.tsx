@@ -38,6 +38,10 @@ const RoleHome = lazy(() =>
 const GroupDays = lazy(() =>
   import('@/components/role-home/group-days').then((m) => ({ default: m.GroupDays })),
 )
+// Stage 6 brick 1c: the owner's and GM's Ask Vento box, with its own stylesheet.
+const AskBox = lazy(() =>
+  import('@/components/ask-vento/ask-box').then((m) => ({ default: m.AskBox })),
+)
 const MaintenanceHome = lazy(() =>
   import('@/components/home/maintenance-home').then((m) => ({ default: m.MaintenanceHome })),
 )
@@ -77,6 +81,8 @@ const GROUP_HOME = new Set([
 ])
 // Floor roles work from a phone: a compact banner and no hotel card.
 const FLOOR = new Set(['waiter', 'room_attendant', 'maintenance'])
+// Who sees the Ask Vento box (spec: stage-6-ask-vento.md, "Home box").
+const ASKS_VENTO = new Set(['owner', 'general_manager'])
 // Roles with a Home of their own screens' reads (and the old attention card beside it).
 const OWN_SCREENS = new Set(['housekeeping', 'attendant', 'maintenance'])
 
@@ -98,6 +104,13 @@ function Home() {
   const showStrip =
     !!role && EXCEPTIONS_STRIP.has(role) && me.has('front_desk') && me.can('leakage.view')
   const groupView = allHotels
+  const asksVento =
+    !!role && ASKS_VENTO.has(role) && me.has('ask_vento') && me.can('analytics.view')
+  const askBox = asksVento ? (
+    <Suspense fallback={null}>
+      <AskBox />
+    </Suspense>
+  ) : null
   const viewName = groupView ? 'All hotels' : current?.name
   usePageTitle(viewName ? `Home · ${viewName}` : 'Home')
   const inView = groupView ? properties : current ? [current] : []
@@ -164,6 +177,8 @@ function Home() {
           subtitle={[group, plural(properties.length, 'hotel')].filter(Boolean).join(' · ')}
         />
         <SetupChecklist />
+        {askBox}
+        {askBox}
         {showStrip && role ? (
           <>
             <GroupFigures heading="Across the group" />

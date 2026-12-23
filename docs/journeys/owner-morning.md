@@ -84,6 +84,11 @@
    - *Then:* taps the **Kora Victoria Island** row: the hotel switch moves to it and the page shows that hotel alone, without Hotels. She picks **All hotels** again, then **Year to date**: it compares with **Last year** only (Previous period is hidden). With no figures from before go-live yet, each change reads "No figures for …" and the dotted line is absent; On the books says when same time last year starts ("Kept from 12 Dec 2026. Same time last year shows from 12 Dec 2027.").
    - *Behind the scenes:* two read-only calls, `analytics.overview` and `analytics.onTheBooks`, with `analytics.view` and the `analytics` switch. Every figure comes from closed night audits only (day close figures version 2): each hotel-day's room revenue, occupied and available room nights are added up first, then divided once, so a hotel's figures equal its Manager's flash and All hotels is the sum of the hotels, never an average. A hotel whose audit is behind is named under the header ("Kora Abuja to 19 Dec"); a hotel not live yet is named too ("Kora Lekki isn't live yet."). On the books counts confirmed and in-house stays, live. Offline, the last figures stay with "You're offline. Figures as of 07:42." Past figures from the old system come with brick 1b.
 
+7d. **07:08 One quick question (Stage 6 brick 1c, Ask Vento).**
+   - *Does:* back on Home, types "Who owes us money?" in the **Ask Vento** box (or taps the sample chip).
+   - *Sees:* **Ask Vento** opens with "Looking at your figures…", then one or two sentences with the companies' total, what is past their terms and the largest three, and **Open Corporate accounts, owing**. Her question is at the top of **Your recent questions**; a question Vento can't answer gets "I can't answer that from Vento yet. …" with what it can answer.
+   - *Behind the scenes:* `askVento.ask` with `analytics.view` and the `ask_vento` switch (a paid add-on, on for the demo). The model (Claude, or the scripted model with no key) only picks Vento's read-only tools and writes the sentences; every figure comes from the services the pages use, within her hotels, and the buttons come from the tools. The question is stored for her alone and audited as `ask_vento.asked` without its words; 40 a day.
+
 8. **Done.**
    - *Sees:* total time from opening WhatsApp: 1 minute 50 seconds.
    - *Behind the scenes:* later, Tunde answers the note: "ID checked, matches. Guest is a regular." He resolves it with that reason; the exception shows resolved with his name.
@@ -139,6 +144,7 @@ Her bill above what was received isn't repeated here: its "Bills above what was 
 | Add note / resolve exception | ✓ | ✓ (own property) | ✓ | – |
 | City ledger ageing | ✓ | Kora Victoria Island accounts | ✓ | – |
 | Analytics (Stage 6) | ✓ All hotels or one | Kora Victoria Island only, no Hotels | ✓ | – |
+| Ask Vento (Stage 6, paid add-on) | ✓ All hotels or one | Kora Victoria Island only | ✓ (no Home box) | – |
 
 Staff named in exceptions never get a notification that they were named; their manager does.
 
@@ -160,6 +166,7 @@ No journey spec of its own: each item names the feature specs that prove it (API
 - POS void exception shows actor, approver, reason and the linked re-rung bill (Stage 3).
 - Acme ageing puts the 12 Oct opening balance invoice in 31–60 and the 25 Nov invoice in 0–30; totals equal the balance (`apps/api/src/city-ledger/invoices.test.ts`, `apps/api/src/seed/demo.test.ts`, `apps/web/e2e/city-ledger.spec.ts`).
 - Analytics: the owner reads All hotels, switches to Year to date against last year and taps a hotel row; a GM sees one hotel and no Hotels; a new group gets **Open night audit** (`apps/web/e2e/analytics.spec.ts`); figures are summed then divided once and equal the Manager's flash, All hotels adds up its hotels, on the books counts confirmed and in-house only, members keep to their hotels (`apps/api/src/analytics/analytics.test.ts`).
+- Ask Vento: the owner asks from Home and opens the answer's link; a question no tool covers gets the can't-answer reply (`apps/web/e2e/ask-vento.spec.ts`); the figures are Analytics' sums, a GM limited to Victoria Island never reads Ikeja, another group finds nothing, the daily limit comes from configuration, each question is audited without its words, a refusal or the 45 seconds give the plain message (`apps/api/src/ask-vento/ask-vento.test.ts`).
 - Mobile layout at 375px: no horizontal scroll on the report and Leakage screens (`apps/web/e2e/accessibility.spec.ts`, `apps/web/e2e/leakage.spec.ts`).
 
 ## Open questions

@@ -4,6 +4,7 @@ import { oc } from '@orpc/contract'
 import { z } from 'zod'
 import { analyticsContract } from './analytics.ts'
 import { approvalsContract } from './approvals.ts'
+import { askVentoContract } from './ask-vento.ts'
 import { assistantContract } from './assistant.ts'
 import { bankContract } from './bank.ts'
 import { bookingSiteContract } from './booking-site.ts'
@@ -122,6 +123,7 @@ export const contract = {
   ...rostersContract,
   ...leaveContract,
   ...analyticsContract,
+  ...askVentoContract,
   fxRates: { ...financeContract.fxRates, enterMarket: foliosMarket },
 }
 export type Contract = typeof contract

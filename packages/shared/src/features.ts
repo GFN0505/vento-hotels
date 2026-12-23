@@ -15,6 +15,9 @@ type FeatureDefinition = {
 export const FEATURES = {
   front_desk: { label: 'Reservations & front desk', released: false },
   booking_engine: { label: 'Booking engine & channel manager', released: false },
+  // Owner, 23 Dec 2026: the guest booking assistant (Stage 4 brick 8) is a paid add-on inside the
+  // booking engine, off by default; the Vento team switches it on per group.
+  booking_assistant: { label: 'Booking assistant', released: false, module: 'booking_engine' },
   guests_sales: { label: 'Guests & sales', released: false },
   restaurant_pos: { label: 'Restaurant & bar', released: false },
   housekeeping: { label: 'Housekeeping & maintenance', released: false },
@@ -26,6 +29,9 @@ export const FEATURES = {
   rosters_attendance: { label: 'Rosters & attendance', released: false, module: 'hr_payroll' },
   guest_app: { label: 'Guest app', released: false },
   analytics: { label: 'Executive analytics', released: false },
+  // Stage 6 brick 1c (owner, 23 Dec 2026): Ask Vento, a paid add-on inside Executive analytics, off
+  // by default; the Vento team switches it on per group (decision 0045).
+  ask_vento: { label: 'Ask Vento', released: false, module: 'analytics' },
 } as const satisfies Record<string, FeatureDefinition>
 
 export type Feature = keyof typeof FEATURES

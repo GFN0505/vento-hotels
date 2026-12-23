@@ -1,5 +1,6 @@
 export * from './analytics.ts'
 export * from './approvals.ts'
+export * from './ask-vento.ts'
 export * from './assistant.ts'
 export * from './assistant-check.ts'
 export * from './bank.ts'

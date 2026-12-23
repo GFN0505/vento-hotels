@@ -1,0 +1,289 @@
+/* Ask Vento (Stage 6 brick 1c). Its own stylesheet, loaded with its lazy chunk (the /ask page and
+   Home's box), so none of it reaches the app's first page (apps/web/bundle-budget.json; styles.css
+   leaves this folder out of Tailwind). Design tokens only; dark mode comes with the tokens. */
+.av-page,
+.av-main {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.av-grid {
+  display: grid;
+  gap: 20px;
+  align-items: start;
+}
+@media (min-width: 1024px) {
+  .av-grid {
+    grid-template-columns: minmax(0, 1fr) 340px;
+  }
+}
+.av-card,
+.av-box {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  padding: 20px;
+}
+.av-box {
+  border-color: var(--pri-line);
+  background:
+    radial-gradient(120% 140% at 100% 0%, var(--pri-soft) 0%, transparent 60%), var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.av-box-h {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.av-box-h h2,
+.av-card-t {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--text);
+}
+.av-box-h p {
+  color: var(--text-2);
+}
+.av-mark {
+  display: grid;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--pri);
+  color: var(--surface);
+}
+.av-mark svg {
+  width: 20px;
+  height: 20px;
+}
+.av-form-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.av-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--input);
+  border-radius: 999px;
+  background: var(--surface);
+  padding: 4px 4px 4px 16px;
+}
+.av-form:focus-within {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.av-input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 16px;
+  outline: none;
+}
+.av-input::placeholder {
+  color: var(--text-3);
+}
+.av-input:disabled {
+  cursor: not-allowed;
+}
+.av-send {
+  display: grid;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: var(--pri);
+  color: var(--surface);
+  cursor: pointer;
+}
+.av-send:hover:not(:disabled) {
+  background: var(--pri-hover);
+}
+.av-send:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.av-send svg {
+  width: 18px;
+  height: 18px;
+}
+.av-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.av-chip {
+  min-height: 44px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-2);
+  padding: 0 14px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.av-chip:hover:not(:disabled) {
+  border-color: var(--pri-line);
+  background: var(--pri-soft);
+  color: var(--pri-ink);
+}
+.av-chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.av-offline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--am);
+  font-size: 14px;
+}
+.av-offline svg {
+  width: 15px;
+  height: 15px;
+}
+.av-answer {
+  min-height: 140px;
+}
+.av-hint,
+.av-quiet {
+  color: var(--text-2);
+}
+.av-quiet {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding-top: 8px;
+}
+.av-question {
+  color: var(--text-3);
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+.av-words {
+  color: var(--text);
+  font-size: 17px;
+  line-height: 28px;
+  font-variant-numeric: tabular-nums;
+}
+.av-thinking {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--pri-ink);
+  font-weight: 500;
+}
+.av-thinking svg {
+  width: 18px;
+  height: 18px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .av-thinking svg {
+    animation: av-pulse 1.2s ease-in-out infinite;
+  }
+  .av-bone {
+    animation: av-pulse 1.4s ease-in-out infinite;
+  }
+}
+@keyframes av-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+.av-failed {
+  color: var(--ro);
+}
+.av-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.av-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  border: 1px solid var(--pri-line);
+  border-radius: 8px;
+  background: var(--pri-soft);
+  color: var(--pri-ink);
+  padding: 0 14px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+}
+.av-link:hover {
+  border-color: var(--pri);
+}
+.av-link svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.av-recent {
+  display: flex;
+  flex-direction: column;
+  margin-top: 8px;
+}
+.av-recent-item {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  flex-direction: column;
+  gap: 2px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  padding: 8px 10px;
+  text-align: left;
+  cursor: pointer;
+}
+.av-recent-item:hover,
+.av-recent-item[aria-current] {
+  background: var(--surface-3);
+}
+.av-recent-q {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.av-recent-at {
+  color: var(--text-3);
+  font-size: 13px;
+}
+.av-bones {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+.av-bone {
+  display: block;
+  height: 14px;
+  border-radius: 4px;
+  background: var(--surface-3);
+}
+@media (max-width: 767px) {
+  .av-card,
+  .av-box {
+    padding: 16px;
+  }
+  .av-words {
+    font-size: 16px;
+    line-height: 26px;
+  }
+}

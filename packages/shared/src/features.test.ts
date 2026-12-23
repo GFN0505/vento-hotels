@@ -3,7 +3,7 @@ import { FEATURE_KEYS, FEATURES, featuresOn } from './features.ts'
 
 describe('feature switches', () => {
   it('starts with every module unreleased', () => {
-    expect(FEATURE_KEYS).toHaveLength(11)
+    expect(FEATURE_KEYS).toHaveLength(13)
     expect(Object.values(FEATURES).every((f) => !f.released)).toBe(true)
     expect(featuresOn(new Map())).toEqual([])
   })

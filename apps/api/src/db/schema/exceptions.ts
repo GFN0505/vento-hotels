@@ -33,6 +33,8 @@ export const groupSettings = pgTable(
     quickTurnHours: integer().notNull().default(4),
     // Stage 2 brick 11 (plan ⚑ 15): how long found items are kept before Due to dispose.
     lostItemRetentionDays: integer().notNull().default(90),
+    // Stage 6 brick 1c: questions each person may ask Ask Vento per day (ASK_VENTO_DAILY_QUESTIONS_*).
+    askVentoDailyQuestions: integer().notNull().default(40),
     ...timestamps,
   },
   (t) => [
@@ -41,6 +43,10 @@ export const groupSettings = pgTable(
     check(
       'group_settings_lost_item_retention_days',
       sql`${t.lostItemRetentionDays} between 30 and 365`,
+    ),
+    check(
+      'group_settings_ask_vento_daily_questions',
+      sql`${t.askVentoDailyQuestions} between 1 and 500`,
     ),
   ],
 )

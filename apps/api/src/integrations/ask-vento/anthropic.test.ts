@@ -1,0 +1,161 @@
+// The Ask Vento adapter against a stubbed SDK call (never the real API): the request's shape (Opus
+// 5.5 by default with server-side fallbacks, Haiku 5.5 without them, strict tools with auto choice,
+// the cached rules before the per-question context, adaptive thinking at medium effort, the
+// question alone), the tool loop, the stop reasons checked before the content, the round limit and
+// the SDK's typed errors.
+import Anthropic from '@anthropic-ai/sdk'
+import { describe, expect, it } from 'vitest'
+import { ASK_VENTO_TOOLS } from '../../ask-vento/tools.ts'
+import type { CreateMessage } from '../assistant/anthropic.ts'
+import { AnthropicAskVentoModel, ASK_VENTO_MODEL } from './anthropic.ts'
+import { type AskVentoRequest, AskVentoUnavailable, type ToolHandler } from './provider.ts'
+
+type Params = Parameters<CreateMessage>[0]
+type Message = Awaited<ReturnType<CreateMessage>>
+
+const REQUEST: AskVentoRequest = {
+  instructions: 'You are Ask Vento.',
+  context: 'Today (Lagos): 2026-12-23.',
+  question: 'How did we do yesterday?',
+  tools: ASK_VENTO_TOOLS,
+}
+
+const usage = {
+  input_tokens: 100,
+  output_tokens: 30,
+  cache_creation_input_tokens: 0,
+  cache_read_input_tokens: 900,
+}
+const message = (content: unknown[], stop_reason: string): Message =>
+  ({
+    id: 'msg_test',
+    type: 'message',
+    role: 'assistant',
+    model: ASK_VENTO_MODEL,
+    content,
+    stop_reason,
+    stop_sequence: null,
+    usage,
+  }) as unknown as Message
+
+function stub(replies: (Message | Error)[]) {
+  const calls: Params[] = []
+  const create: CreateMessage = async (params) => {
+    calls.push(structuredClone(params))
+    const next = replies.shift()
+    if (!next) throw new Error('no more replies')
+    if (next instanceof Error) throw next
+    return next
+  }
+  return { create, calls }
+}
+
+const run = (
+  create: CreateMessage,
+  tools: ToolHandler = async () => ({ output: { ok: true } }),
+  model?: string,
+) =>
+  new AnthropicAskVentoModel(create, model).answer(REQUEST, tools, {
+    signal: new AbortController().signal,
+    maxRounds: 6,
+  })
+
+const use = {
+  type: 'tool_use',
+  id: 'toolu_1',
+  name: 'room_figures',
+  input: { hotel: null, period: 'yesterday', from: null, to: null },
+}
+const text = (words: string, stop = 'end_turn') => message([{ type: 'text', text: words }], stop)
+
+describe('Anthropic Ask Vento adapter', () => {
+  it('asks Opus 5.5 with strict tools, cached rules, adaptive thinking and fallbacks', async () => {
+    const { create, calls } = stub([text('Occupancy 78.4%.')])
+    const reply = await run(create)
+    expect(reply).toMatchObject({ kind: 'text', text: 'Occupancy 78.4%.', model: ASK_VENTO_MODEL })
+    expect(reply.usage).toEqual({ inputTokens: 1000, outputTokens: 30 })
+    const [params] = calls
+    expect(params).toMatchObject({
+      model: 'claude-opus-5-5',
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      thinking: { type: 'adaptive' },
+      output_config: { effort: 'medium' },
+      tool_choice: { type: 'auto' },
+      system: [
+        { type: 'text', text: REQUEST.instructions, cache_control: { type: 'ephemeral' } },
+        { type: 'text', text: REQUEST.context },
+      ],
+      messages: [{ role: 'user', content: 'How did we do yesterday?' }],
+    })
+    expect(params?.tools?.map((tool) => ('name' in tool ? tool.name : ''))).toEqual([
+      'room_figures',
+      'revenue_breakdown',
+      'bookings_ahead',
+      'discounts_and_voids',
+      'company_balances',
+      'today_at_hotel',
+    ])
+    for (const tool of params?.tools ?? []) expect(tool).toMatchObject({ strict: true })
+  })
+
+  it('asks Haiku 5.5 without fallbacks when the server picks it', async () => {
+    const { create, calls } = stub([text('Fine.')])
+    const haiku = new AnthropicAskVentoModel(create, 'claude-haiku-5-5')
+    expect(haiku.name).toBe('claude-haiku-5-5')
+    await haiku.answer(REQUEST, async () => ({ output: {} }), {
+      signal: new AbortController().signal,
+      maxRounds: 6,
+    })
+    expect(calls[0]).toMatchObject({ model: 'claude-haiku-5-5', tool_choice: { type: 'auto' } })
+    expect(calls[0]).not.toHaveProperty('betas')
+    expect(calls[0]).not.toHaveProperty('fallbacks')
+    const refused = stub([text('partial', 'refusal')])
+    expect(await run(refused.create, undefined, 'claude-haiku-5-5')).toMatchObject({
+      kind: 'refused',
+    })
+  })
+
+  it('runs the tools and sends their results back with the thinking unchanged', async () => {
+    const thinking = { type: 'thinking', thinking: 'Yesterday.', signature: 'sig' }
+    const { create, calls } = stub([message([thinking, use], 'tool_use'), text('Done.')])
+    const seen: unknown[] = []
+    const reply = await run(create, async (name, input) => {
+      seen.push([name, input])
+      return { output: { occupancy: '78.4%' } }
+    })
+    expect(reply).toMatchObject({ kind: 'text', text: 'Done.' })
+    expect(seen).toEqual([['room_figures', use.input]])
+    expect(calls[1]?.messages.slice(1)).toEqual([
+      { role: 'assistant', content: [thinking, use] },
+      {
+        role: 'user',
+        content: [
+          { type: 'tool_result', tool_use_id: 'toolu_1', content: '{"occupancy":"78.4%"}' },
+        ],
+      },
+    ])
+  })
+
+  it('checks refusal and max_tokens before reading text, and stops after 6 rounds', async () => {
+    expect(await run(stub([text('x', 'refusal')]).create)).toMatchObject({ kind: 'refused' })
+    expect(await run(stub([text('x', 'max_tokens')]).create)).toMatchObject({ kind: 'too_long' })
+    const looping = stub(Array.from({ length: 6 }, () => message([use], 'tool_use')))
+    expect(await run(looping.create)).toMatchObject({ kind: 'too_many_rounds' })
+    expect(looping.calls).toHaveLength(6)
+  })
+
+  it('turns the SDK’s typed errors into a reason, never an answer', async () => {
+    const headers = new Headers()
+    const cases: [Error, string][] = [
+      [new Anthropic.RateLimitError(429, undefined, 'slow down', headers), 'rate_limited'],
+      [new Anthropic.APIConnectionTimeoutError(), 'timeout'],
+      [new Anthropic.InternalServerError(500, undefined, 'oops', headers), 'api'],
+    ]
+    for (const [error, kind] of cases) {
+      await expect(run(stub([error]).create)).rejects.toEqual(
+        new AskVentoUnavailable(kind as 'api'),
+      )
+    }
+  })
+})
