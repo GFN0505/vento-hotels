@@ -272,6 +272,35 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
       expect(email?.fromAddress).toBeUndefined()
     })
 
+    it('finds the hotel for sms-sender and email-sender by its whole name, never a pattern', async () => {
+      const reason = 'Domain verified in ZeptoMail'
+      await expect(
+        setEmailSender(t.db, k.orgId, { hotel: 'Kora%', address: 'a@b.com', reason }),
+      ).rejects.toThrow('No hotel "Kora%" in this group')
+      await expect(
+        setSmsSender(t.db, k.orgId, { hotel: 'kora_ikeja gra', sender: 'KoraIK', reason }),
+      ).rejects.toThrow('No hotel "kora_ikeja gra" in this group')
+      // A hotel named like another's booking prefix: refused, not guessed.
+      const [ph] = await t.db
+        .select({ name: properties.name })
+        .from(properties)
+        .where(eq(properties.id, k.ph.id))
+      await t.db.update(properties).set({ name: 'Vi' }).where(eq(properties.id, k.ph.id))
+      try {
+        await expect(
+          setSmsSender(t.db, k.orgId, { hotel: 'vi', sender: 'KoraVI', reason }),
+        ).rejects.toThrow('"vi" matches more than one hotel. Use its id.')
+        await expect(
+          setEmailSender(t.db, k.orgId, { hotel: 'VI', address: 'a@b.com', reason }),
+        ).rejects.toThrow('matches more than one hotel')
+      } finally {
+        await t.db
+          .update(properties)
+          .set({ name: ph?.name ?? 'Kora Port Harcourt' })
+          .where(eq(properties.id, k.ph.id))
+      }
+    })
+
     it('sends from the hotel’s own domain once the Vento team sets it, and back with default', async () => {
       const sendTest = async () => {
         const sent = await t.rpc<SendTestResult>(ikejaGm.cookie, 'guestMessages/sendTest', {

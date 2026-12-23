@@ -152,6 +152,11 @@ describe.skipIf(!url)('Paystack at the desk', { timeout: 120_000 }, () => {
       expect(t.email.lastTo(k.owner.email)?.text).toContain(
         "Kora Hospitality Ltd's Paystack account was changed by Kunle Ade",
       )
+      // Changed from Victoria Island's settings: its name and own address (decision 0049).
+      expect(t.email.lastTo(k.owner.email)).toMatchObject({
+        fromName: 'Kora Victoria Island',
+        fromLocalPart: expect.stringMatching(/^kora-victoria-island(-\d+)?$/),
+      })
       const again = await connect(t, k)
       expect(again.data.data?.code).toBe('PAYSTACK_ALREADY_CONNECTED')
     })

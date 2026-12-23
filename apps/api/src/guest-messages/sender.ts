@@ -3,7 +3,7 @@
 // the Vento team. Its white-label email address likewise (`pnpm features email-sender`, decision
 // 0049), once ZeptoMail has verified the hotel's own domain.
 import { DEFAULT_SMS_SENDER, SMS_SENDER_ID } from '@vento/shared'
-import { and, eq, ilike, or, type SQL } from 'drizzle-orm'
+import { and, eq, or, type SQL, sql } from 'drizzle-orm'
 import { recordSystemAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { guestMessageSettings } from '../db/schema/guest-messages.ts'
@@ -13,15 +13,25 @@ import { FROM_ADDRESS } from '../providers/email.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-// <hotel> is its id, its booking prefix (VI) or its name, in this group only.
+// <hotel> is its id, its booking prefix (VI) or its exact name in any capitals, in this group
+// only. A name is compared whole, never as a pattern ("Kora%" matches nothing), and one that
+// matches two hotels (a prefix of one, the name of another) is refused rather than guessed.
 async function groupHotel(db: Database, groupId: string, ref: string) {
   const match: SQL | undefined = UUID.test(ref)
     ? eq(properties.id, ref)
-    : or(eq(properties.bookingPrefix, ref.toUpperCase()), ilike(properties.name, ref))
-  const [hotel] = await db
+    : or(
+        eq(properties.bookingPrefix, ref.toUpperCase()),
+        sql`lower(${properties.name}) = lower(${ref})`,
+      )
+  const hotels = await db
     .select({ id: properties.id, name: properties.name })
     .from(properties)
     .where(and(eq(properties.organizationId, groupId), match))
+    .limit(2)
+  if (hotels.length > 1) {
+    throw new SwitchError(`"${ref}" matches more than one hotel. Use its id.`)
+  }
+  const [hotel] = hotels
   if (!hotel) throw new SwitchError(`No hotel "${ref}" in this group`)
   return hotel
 }

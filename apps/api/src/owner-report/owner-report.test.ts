@@ -141,6 +141,11 @@ describe.skipIf(!url)("owner's daily report", () => {
     expect(sent?.sent).toBe(to.length)
     const message = email.lastTo(k.owner.email)
     expect(message?.subject).toMatch(/· .*: \d+% occupied, ₦.* revenue, 3 exceptions$/)
+    // One hotel's report: its name and own address (decision 0049).
+    expect(message).toMatchObject({
+      fromName: 'Kora Victoria Island',
+      fromLocalPart: expect.stringMatching(/^kora-victoria-island(-\d+)?$/),
+    })
     expect(message?.text).toContain('Void (1)')
     expect(message?.text).toContain('Reason: Posted to the wrong room')
     expect(message?.text).toContain(`/leakage?hotel=${k.vi.id}&date=${D}`)

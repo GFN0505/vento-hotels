@@ -3,8 +3,9 @@
 ALTER TABLE "properties" ADD COLUMN "email_sender" text;--> statement-breakpoint
 -- A hotel with a booking site keeps its slug (the address it already sent from); the rest get
 -- their name as a slug, with -2, -3… when it's taken, oldest hotel first. Role and shared
--- addresses (no-reply, postmaster…) are never a hotel's: they get -hotel. Same rule as
--- apps/api/src/tenancy/email-sender.ts.
+-- addresses (no-reply, postmaster…) are never a hotel's: they get -hotel. The rule of
+-- apps/api/src/tenancy/email-sender.ts except accents: that folds é to e, this drops it ("Café"
+-- gives caf), since unaccent isn't installed. Existing hotels keep what this gives them.
 DO $$
 DECLARE
   r record;

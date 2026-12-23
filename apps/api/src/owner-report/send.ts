@@ -17,9 +17,10 @@ import { members, users } from '../db/schema/auth.ts'
 import { auditEvents } from '../db/schema/governance.ts'
 import { dayCloses } from '../db/schema/night-audit.ts'
 import { logger } from '../observability/log.ts'
-import type { EmailProvider } from '../providers/email.ts'
+import type { EmailMessage, EmailProvider } from '../providers/email.ts'
 import { readBookingHotel } from '../reservations/context.ts'
 import { type Access, can, loadAccess } from '../tenancy/access.ts'
+import { fromHotel, hotelSender } from '../tenancy/email-sender.ts'
 import { buildOwnerReport, companySection } from './read.ts'
 
 export type OwnerReportDeps = {
@@ -224,12 +225,15 @@ export async function sendOwnerReport(
     // the first one's access is what each of them could read. Build per person if that changes.
     // The company section (stage 5 brick 1) is per reader: built for each recipient.
     const first = recipients[0]
-    const messages: { to: string; subject: string; text: string }[] = []
+    const messages: EmailMessage[] = []
     let exceptions = 0
     if (first) {
       const hotel = await readBookingHotel(tx, first.access, close.propertyId)
       const report = await buildOwnerReport(tx, first.access, hotel, close.businessDate)
       exceptions = report.exceptions
+      // One hotel's report: from its name and own address (decision 0049).
+      const sender = await hotelSender(tx, close.organizationId, close.propertyId)
+      const from = sender ? fromHotel(sender) : {}
       const link = deps.webOrigin
         ? reportLink(deps.webOrigin, close.propertyId, close.businessDate)
         : null
@@ -238,7 +242,12 @@ export async function sendOwnerReport(
           ...report,
           company: await companySection(tx, recipient.access, hotel, close.businessDate),
         }
-        messages.push({ to: recipient.email, subject: subjectOf(own), text: textOf(own, link) })
+        messages.push({
+          to: recipient.email,
+          subject: subjectOf(own),
+          text: textOf(own, link),
+          ...from,
+        })
       }
     } else {
       logger.warn(
