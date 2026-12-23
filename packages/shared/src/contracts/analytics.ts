@@ -52,6 +52,7 @@ export const analyticsTrendPointSchema = z.object({
 export type AnalyticsTrendPoint = z.infer<typeof analyticsTrendPointSchema>
 
 // Rooms, Food, Drinks, Laundry, Other, and Corrections when not ₦0.00: they add up to revenue.
+// With past figures in the period or its comparison: Rooms, Food and drink, Other (like for like).
 // Share: of revenue, one decimal (null when revenue is ₦0.00).
 export const analyticsDepartmentSchema = z.object({
   key: z.string(),
@@ -124,6 +125,9 @@ export const analyticsOverviewSchema = z.object({
   }),
   departments: z.array(analyticsDepartmentSchema),
   channels: z.array(analyticsChannelSchema),
+  // Past figures (brick 1b) have no channels: "Channels from go-live, 1 Oct." when the period or
+  // its comparison reaches before go-live. Null otherwise.
+  channelsNote: z.string().nullable(),
   // Null for one hotel.
   hotels: z.array(analyticsHotelSchema).nullable(),
   // "Kora Lekki isn't live yet.", "No figures for 1–21 Nov".

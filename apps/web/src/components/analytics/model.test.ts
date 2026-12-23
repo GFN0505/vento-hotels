@@ -40,6 +40,7 @@ function overview(overrides: Partial<AnalyticsOverview> = {}): AnalyticsOverview
     trend: { unit: 'day', points: [] },
     departments: [],
     channels: [],
+    channelsNote: null,
     hotels: null,
     notes: [],
     ...overrides,
