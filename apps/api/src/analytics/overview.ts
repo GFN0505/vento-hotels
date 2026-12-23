@@ -3,6 +3,7 @@
 // the trend, departments, channels and (All hotels) one row per hotel. Read only: every figure is
 // summed from closed days (sumDays) and divided once (kpisOf), so a hotel's figures equal its
 // Manager's flash and Revenue report for the same dates, and All hotels equals the sum of hotels.
+// Days before go-live come from past figures (brick 1b) and count like closes, without channels.
 import {
   type AnalyticsChannel,
   type AnalyticsDepartment,
@@ -23,20 +24,24 @@ import {
   datesIn,
   datesLabel,
   dec,
+  longDay,
   periodRange,
   toAmount,
   weekStartOf,
 } from '@vento/shared'
 import { and, eq, inArray, max, sql } from 'drizzle-orm'
+import { pastFigures } from '../db/schema/analytics.ts'
 import { dayCloses } from '../db/schema/night-audit.ts'
+import { properties } from '../db/schema/tenancy.ts'
 import type { Reader } from '../folios/context.ts'
 import type { Access } from '../tenancy/access.ts'
-import { channelLabel, type Day, dayOfClose, kpisOf, type Sum, sumDays } from './days.ts'
+import { channelLabel, type Day, dayOfClose, dayOfPast, kpisOf, type Sum, sumDays } from './days.ts'
 import { hotelsInView, notLiveNote, requireAnalytics } from './view.ts'
 
 const TOP_CHANNELS = 8
 
-// Closed days of some hotels between two dates. Brick 1b adds past figures to the same list.
+// Closed days of some hotels between two dates, and their past figures from the old system
+// (brick 1b; only ever before go-live, so a date has one or the other).
 export async function daysIn(
   db: Reader,
   organizationId: string,
@@ -44,21 +49,46 @@ export async function daysIn(
   range: DateRange,
 ): Promise<Day[]> {
   if (hotelIds.length === 0) return []
-  const rows = await db
-    .select({
-      propertyId: dayCloses.propertyId,
-      date: dayCloses.businessDate,
-      figures: dayCloses.figures,
-    })
-    .from(dayCloses)
-    .where(
-      and(
-        eq(dayCloses.organizationId, organizationId),
-        inArray(dayCloses.propertyId, [...hotelIds]),
-        sql`${dayCloses.businessDate} between ${range.from}::date and ${range.to}::date`,
+  const between = (column: typeof dayCloses.businessDate | typeof pastFigures.businessDate) =>
+    sql`${column} between ${range.from}::date and ${range.to}::date`
+  const [closes, past] = await Promise.all([
+    db
+      .select({
+        propertyId: dayCloses.propertyId,
+        date: dayCloses.businessDate,
+        figures: dayCloses.figures,
+      })
+      .from(dayCloses)
+      .where(
+        and(
+          eq(dayCloses.organizationId, organizationId),
+          inArray(dayCloses.propertyId, [...hotelIds]),
+          between(dayCloses.businessDate),
+        ),
       ),
-    )
-  return rows.map((r) => dayOfClose(r.propertyId, r.date, r.figures as DayCloseFigures))
+    db
+      .select({
+        propertyId: pastFigures.propertyId,
+        date: pastFigures.businessDate,
+        roomsAvailable: pastFigures.roomsAvailable,
+        roomsOccupied: pastFigures.roomsOccupied,
+        roomRevenue: pastFigures.roomRevenue,
+        foodDrinkRevenue: pastFigures.foodDrinkRevenue,
+        otherRevenue: pastFigures.otherRevenue,
+      })
+      .from(pastFigures)
+      .where(
+        and(
+          eq(pastFigures.organizationId, organizationId),
+          inArray(pastFigures.propertyId, [...hotelIds]),
+          between(pastFigures.businessDate),
+        ),
+      ),
+  ])
+  return [
+    ...past.map(dayOfPast),
+    ...closes.map((r) => dayOfClose(r.propertyId, r.date, r.figures as DayCloseFigures)),
+  ]
 }
 
 async function lastClosesOf(db: Reader, organizationId: string, hotelIds: readonly string[]) {
@@ -96,22 +126,39 @@ function kpisAgainst(now: Sum, before: Sum | null): AnalyticsKpis {
 const shareOf = (part: ReturnType<typeof dec>, whole: ReturnType<typeof dec>) =>
   whole.isZero() ? null : part.div(whole).times(100).toFixed(1)
 
+// Past figures keep food and drink as one figure and laundry within other: with any past day in the
+// period or its comparison, every day is shown that way, so each line compares like for like.
+const FOLDED: Record<string, string> = { beverage: 'food', laundry: 'other_operated' }
+const FOLDED_LABELS: Record<string, string> = { food: 'Food and drink' }
+
+function folded(sum: Sum): Map<string, ReturnType<typeof dec>> {
+  const out = new Map<string, ReturnType<typeof dec>>()
+  for (const [key, value] of sum.departments) {
+    const into = FOLDED[key] ?? key
+    out.set(into, (out.get(into) ?? dec('0')).plus(value))
+  }
+  return out
+}
+
 function departmentsOf(now: Sum, before: Sum | null): AnalyticsDepartment[] {
+  const fold = now.pastDays > 0 || (before?.pastDays ?? 0) > 0
+  const mine = fold ? folded(now) : now.departments
+  const theirs = before ? (fold ? folded(before) : before.departments) : null
   const compared = (value: ReturnType<typeof dec> | undefined) =>
     before && before.days > 0 ? toAmount(value ?? dec('0')) : null
   const list: AnalyticsDepartment[] = DEPARTMENTS.filter(
     (key) =>
       key === 'rooms' ||
-      !(now.departments.get(key) ?? dec('0')).isZero() ||
-      !(before?.departments.get(key) ?? dec('0')).isZero(),
+      !(mine.get(key) ?? dec('0')).isZero() ||
+      !(theirs?.get(key) ?? dec('0')).isZero(),
   ).map((key) => {
-    const amount = now.departments.get(key) ?? dec('0')
+    const amount = mine.get(key) ?? dec('0')
     return {
       key,
-      label: DEPARTMENT_LABELS[key as Department],
+      label: (fold ? FOLDED_LABELS[key] : undefined) ?? DEPARTMENT_LABELS[key as Department],
       amount: toAmount(amount),
       share: shareOf(amount, now.revenue),
-      compared: compared(before?.departments.get(key)),
+      compared: compared(theirs?.get(key)),
     }
   })
   if (!now.corrections.isZero() || !(before?.corrections ?? dec('0')).isZero()) {
@@ -132,7 +179,10 @@ function channelsOf(now: Sum, before: Sum | null): AnalyticsChannel[] {
   )
   const top = sorted.slice(0, TOP_CHANNELS)
   const rest = sorted.slice(TOP_CHANNELS)
-  const has = before !== null && before.days > 0
+  // Past days have no channels: shares are of the closes' room revenue, and a comparison made of
+  // past days only has nothing to compare a channel with.
+  const has = before !== null && before.days > before.pastDays
+  const whole = sorted.reduce((sum, [, c]) => sum.plus(c.roomRevenue), dec('0'))
   const row = (
     key: string,
     label: string,
@@ -145,7 +195,7 @@ function channelsOf(now: Sum, before: Sum | null): AnalyticsChannel[] {
     nights,
     roomRevenue: toAmount(revenue),
     adr: nights ? toAmount(revenue.div(nights)) : null,
-    share: shareOf(revenue, now.roomRevenue),
+    share: shareOf(revenue, whole),
     compared: has ? toAmount(compared ?? dec('0')) : null,
   })
   const list = top.map(([key, c]) =>
@@ -221,6 +271,25 @@ function trendOf(
       comparedRevpar: earlier?.revpar ?? null,
     }
   })
+}
+
+// "Channels from go-live, 1 Oct 2026." when past figures are in the period or its comparison.
+async function channelsNoteOf(
+  db: Reader,
+  organizationId: string,
+  propertyId: string | null,
+  now: Sum,
+  before: Sum | null,
+): Promise<string | null> {
+  if (now.pastDays === 0 && (before?.pastDays ?? 0) === 0) return null
+  if (!propertyId) return "Channels from each hotel's go-live."
+  const [hotel] = await db
+    .select({ liveSince: properties.liveSince })
+    .from(properties)
+    .where(and(eq(properties.organizationId, organizationId), eq(properties.id, propertyId)))
+  return hotel?.liveSince
+    ? `Channels from go-live, ${longDay(hotel.liveSince)}.`
+    : 'Channels from go-live.'
 }
 
 const groupBy = (days: readonly Day[]) => {
@@ -320,6 +389,7 @@ export async function analyticsOverview(
     },
     departments: departmentsOf(now, before),
     channels: channelsOf(now, before),
+    channelsNote: await channelsNoteOf(db, access.organizationId, input.propertyId, now, before),
     hotels,
     notes,
   }

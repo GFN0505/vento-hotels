@@ -22,6 +22,7 @@ const KIND_ONLY: Record<DataImportKind, string> = {
   suppliers: 'Importing suppliers needs the right to keep suppliers.',
   stock_items: 'Importing stock items needs the right to set up stores.',
   employees: 'Importing employees needs the rights to manage employees and see their pay.',
+  past_figures: 'Only a GM, finance or the owner can import data. Ask your GM.',
 }
 
 // A kind may need a second right: employees bring pay and bank details (`employee.pay_view`).

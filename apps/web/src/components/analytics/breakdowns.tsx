@@ -1,7 +1,7 @@
 // Revenue by department and Revenue by channel (spec: stage-6-analytics): bar lists whose bars are
 // each line's share, with the amount, the share and the change. Departments add up to Revenue
 // (Corrections included when not ₦0.00); channels to room revenue, with room nights and ADR. Labels
-// come from the server.
+// come from the server. Past figures have no channels: a note line says where channels start.
 import type { AnalyticsOverview } from '@vento/shared'
 import { change, compactNaira, count, fullNaira, share, wholeNaira } from './model'
 import { Bone, ChangeMark, Section } from './states'
@@ -36,6 +36,7 @@ export function Breakdowns({ data }: { data: AnalyticsOverview | undefined }) {
         hint="Room revenue by where the booking came from"
       >
         <Bars lines={channels} data={data} empty="No room revenue in this period." />
+        {data?.channelsNote ? <p className="an-quiet an-note-line">{data.channelsNote}</p> : null}
       </Section>
     </div>
   )

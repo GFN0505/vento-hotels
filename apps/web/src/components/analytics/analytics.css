@@ -683,6 +683,10 @@
   color: var(--text-2);
   font-size: 12px;
 }
+.an-bars + .an-note-line {
+  padding-top: 0;
+  font-size: 12px;
+}
 .an-books + .an-quiet {
   padding-top: 8px;
   padding-bottom: 0;

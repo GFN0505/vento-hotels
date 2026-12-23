@@ -9,6 +9,7 @@ import { type AuditEvent, recordAudit, recordAuditMany } from '../../audit/recor
 import { voidInvoice } from '../../city-ledger/invoices.ts'
 import { takeOutOpeningInvoice } from '../../city-ledger/opening.ts'
 import { isForeignKeyViolation } from '../../db/errors.ts'
+import { pastFigures } from '../../db/schema/analytics.ts'
 import { cityLedgerInvoices, cityLedgerReceipts } from '../../db/schema/city-ledger.ts'
 import { corporateAccounts } from '../../db/schema/corporate.ts'
 import { folioPostings, folios, payments } from '../../db/schema/folios.ts'
@@ -461,6 +462,17 @@ export async function removeRow(c: UndoContext, records: Created[]): Promise<str
       return removeStockRow(c, records, why(c))
     case 'employee':
       return removeEmployeeRow(c, first, why(c))
+    // Past figures: nothing hangs off a day, so undo takes it out (the job's audit keeps the count).
+    case 'past_day':
+      await c.tx
+        .delete(pastFigures)
+        .where(
+          and(
+            eq(pastFigures.id, first.id),
+            eq(pastFigures.organizationId, c.access.organizationId),
+          ),
+        )
+      return null
     default:
       return null
   }

@@ -48,6 +48,8 @@ export const importKindEnum = pgEnum('import_kind', [
   'stock_items',
   // Stage 5 brick 12: a company's employees with their pay and tax so far this year.
   'employees',
+  // Stage 6 brick 1b: a hotel's daily figures from the old system, before go-live.
+  'past_figures',
 ])
 export const importStatusEnum = pgEnum('import_status', [
   'uploaded',

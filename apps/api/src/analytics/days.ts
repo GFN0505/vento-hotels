@@ -30,8 +30,11 @@ export type Day = {
   corrections: string
   // Every department plus corrections.
   revenue: string
-  // Null when the source didn't keep them (a version 1 close not yet brought to 2, past figures).
+  // Null when a version 1 close not yet brought to 2 didn't keep them ("Not recorded").
   channels: DayChannel[] | null
+  // Past figures from the old system (brick 1b): no channels at all, departments rooms, food (food
+  // and drink together) and other_operated only.
+  past?: boolean
 }
 
 const known = new Set<string>(DEPARTMENTS)
@@ -68,8 +71,37 @@ export function dayOfClose(propertyId: string, date: string, f: DayCloseFigures)
   }
 }
 
+// A day of past figures: a close without channels or on the books. Food and drink come as one
+// figure, so they sit under 'food'; laundry and the rest under 'other_operated'.
+export type PastDayRow = {
+  propertyId: string
+  date: string
+  roomsAvailable: number
+  roomsOccupied: number
+  roomRevenue: string
+  foodDrinkRevenue: string
+  otherRevenue: string
+}
+
+export function dayOfPast(r: PastDayRow): Day {
+  return {
+    propertyId: r.propertyId,
+    date: r.date,
+    available: r.roomsAvailable,
+    occupied: r.roomsOccupied,
+    roomRevenue: r.roomRevenue,
+    departments: { rooms: r.roomRevenue, food: r.foodDrinkRevenue, other_operated: r.otherRevenue },
+    corrections: '0.00',
+    revenue: toAmount(dec(r.roomRevenue).plus(r.foodDrinkRevenue).plus(r.otherRevenue)),
+    channels: [],
+    past: true,
+  }
+}
+
 export type Sum = {
   days: number
+  // Of which past figures (they add nothing to channels).
+  pastDays: number
   available: number
   occupied: number
   roomRevenue: Decimal
@@ -83,6 +115,7 @@ export type Sum = {
 export function sumDays(days: readonly Day[]): Sum {
   const sum: Sum = {
     days: days.length,
+    pastDays: 0,
     available: 0,
     occupied: 0,
     roomRevenue: dec('0'),
@@ -98,6 +131,7 @@ export function sumDays(days: readonly Day[]): Sum {
     sum.channels.set(key, slot)
   }
   for (const day of days) {
+    if (day.past) sum.pastDays += 1
     sum.available += day.available
     sum.occupied += day.occupied
     sum.roomRevenue = sum.roomRevenue.plus(day.roomRevenue)
@@ -106,6 +140,7 @@ export function sumDays(days: readonly Day[]): Sum {
     for (const [key, value] of Object.entries(day.departments)) {
       sum.departments.set(key, (sum.departments.get(key) ?? dec('0')).plus(value))
     }
+    if (day.past) continue
     if (day.channels) {
       for (const c of day.channels) {
         addChannel(`${c.source}|${c.channelName ?? ''}`, c.nights, c.roomRevenue)

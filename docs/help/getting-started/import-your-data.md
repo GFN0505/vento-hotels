@@ -10,6 +10,7 @@ Bring your rooms, guests, companies, future bookings with their deposits, and wh
 5. **Suppliers** with their open bills, at each hotel: what each hotel still owes on the old system.
 6. **Ledger opening balances** (finance): the old system's trial balance for each company.
 7. **Stock items** with their opening stock, whenever each hotel's stores are ready (before or after step 6).
+8. **Past figures**, any time (with Analytics on): each day before go-live from your old system or spreadsheet, so Analytics can compare with last year from your first day. See below.
 
 Room types and rate plans aren't imported: set them up on their own pages first, so the codes in your files (DLK, BAR) exist.
 
@@ -38,6 +39,10 @@ Dates are day first (25/12/2026) or 2026-12-25. Money is in naira, like 150000 o
 - **Future reservations:** the same booking reference from your old system. Import the same file again after fixing one row and only that row is added.
 - **Opening balances:** the same old invoice number for that company.
 - **Open bills:** the same invoice number for that supplier.
+- **Past figures:** a date that already has past figures. They're kept as they are: to replace them, undo that import first (within 24 hours) and import again.
+
+## Past figures
+One row per day before your hotel went live on Vento: **Date**, **Rooms available**, **Rooms occupied**, **Room revenue**, and **Food and drink revenue** and **Other revenue** if you have them (empty is ₦0.00). Amounts are naira, net of VAT and other taxes. A day from go-live on is refused ("Past figures are for dates before 16 Nov 2026, when Kora Victoria Island went live"), and so are more rooms occupied than available, a negative amount and the same date twice. Analytics then counts these days in its figures, Hotels and Last year. They have no channels, so Revenue by channel starts at go-live and says so, and while a period includes them, food and drinks show as one line, **Food and drink**, with laundry in **Other**.
 
 ## Future reservations and deposits
 Each booking is priced by its rate plan, as at the desk. If your old system agreed a lower price, put it in **Rate per night**: it's kept as a discount within your limit, with the reason "Rate from the old system". A night that's already full is a problem in the preview ("Junior Suite is full on 4 Dec 2026 (8 of 8)"): Vento never overbooks or moves a guest to another room type. Rooms are assigned later on the tape chart.
@@ -45,7 +50,7 @@ Each booking is priced by its rate plan, as at the desk. If your old system agre
 A **Deposit** is money the guest already paid on your old system. It's shown on the folio and in **Deposits held** as **Brought forward**, with the date and method from your file. It isn't in anyone's cash drawer. Once your hotel is live (after its first night audit), take deposits at the desk instead.
 
 ## Undo an import
-For 24 hours, the result of an import (and **Recent imports**) has **Undo this import**. The window shows what will be removed and what is kept because someone has used it since: a booking checked in, changed or paid against, a company with a booking, an opening balance with a payment received since. Give a reason; it's recorded with your name. Bookings are cancelled without a penalty and their deposits reversed; opening balances are voided.
+For 24 hours, the result of an import (and **Recent imports**) has **Undo this import**. The window shows what will be removed and what is kept because someone has used it since: a booking checked in, changed or paid against, a company with a booking, an opening balance with a payment received since. Give a reason; it's recorded with your name. Bookings are cancelled without a penalty and their deposits reversed; opening balances are voided; past figures are taken out of Analytics.
 
 ## Offline
 Imports need a connection. Offline, the page says so and your file waits until you're back.

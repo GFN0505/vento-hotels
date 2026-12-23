@@ -638,6 +638,13 @@
       "when": 1797966892474,
       "tag": "0090_day_close_figures_v2",
       "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1798018352452,
+      "tag": "0091_past_figures",
+      "breakpoints": true
     }
   ]
 }

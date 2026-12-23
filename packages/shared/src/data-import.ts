@@ -21,6 +21,8 @@ export const DATA_IMPORT_KINDS = [
   'stock_items',
   // Stage 5 brick 12: a company's employees with this year's pay and tax so far.
   'employees',
+  // Stage 6 brick 1b: the old system's daily rooms and revenue before go-live, for Analytics.
+  'past_figures',
 ] as const
 export type DataImportKind = (typeof DATA_IMPORT_KINDS)[number]
 export const dataImportKindSchema = z.enum(DATA_IMPORT_KINDS)
@@ -133,6 +135,16 @@ export const DATA_IMPORT_KIND_INFO: Record<DataImportKind, KindInfo> = {
     alsoNeeds: 'employee.pay_view',
     fileName: 'employees',
     feature: 'hr_payroll',
+  },
+  past_figures: {
+    label: 'Past figures',
+    one: 'day',
+    many: 'days',
+    hint: "the old system's daily rooms and revenue, for last year's comparisons",
+    // Import data alone: the figures are counts and totals, no one's details.
+    permission: 'data.import',
+    fileName: 'past-figures',
+    feature: 'analytics',
   },
 }
 
@@ -307,6 +319,20 @@ export const DATA_IMPORT_COLUMNS: Record<DataImportKind, readonly DataImportColu
     col('annualLeaveTaken', 'Annual leave taken', false, '4', 'Days taken this year before today.'),
     col('sickLeaveTaken', 'Sick leave taken', false, '0', 'Days taken this year before today.'),
   ],
+  past_figures: [
+    col('date', 'Date', true, '30/11/2025', 'A business date before the hotel went live on Vento.'),
+    col('available', 'Rooms available', true, '120', 'Rooms that could be sold that night.'),
+    col('occupied', 'Rooms occupied', true, '84', 'Rooms sold that night, up to rooms available.'),
+    col('roomRevenue', 'Room revenue', true, '7,560,000.00', 'In naira, net of VAT and taxes.'),
+    col('foodDrink', 'Food and drink revenue', false, '1,250,000.00', 'Net. Empty is ₦0.00.'),
+    col(
+      'other',
+      'Other revenue',
+      false,
+      '180,000.00',
+      'Laundry and the rest, net. Empty is ₦0.00.',
+    ),
+  ],
 }
 
 // "Room type code", "room_type_code" and "ROOM TYPE CODE" all match.
@@ -320,6 +346,27 @@ export const DEPOSIT_METHOD_LABELS: Record<DepositMethod, string> = {
   pos: 'POS',
   card: 'Card',
 }
+
+// One day of past figures once its cells are read (dates and money as the templates say): the
+// API's check parses each row with this, so the rules sit beside the columns.
+const pastAmount = z
+  .string()
+  .regex(/^\d+(\.\d{1,2})?$/, 'Enter ₦0.00 or more')
+  .refine((v) => v.length <= 15, 'Too large an amount')
+export const pastFiguresRowSchema = z
+  .object({
+    date: calendarDateSchema,
+    available: z.number().int().min(0, 'Enter 0 or more').max(10_000, 'At most 10,000 rooms'),
+    occupied: z.number().int().min(0, 'Enter 0 or more'),
+    roomRevenue: pastAmount,
+    foodDrinkRevenue: pastAmount,
+    otherRevenue: pastAmount,
+  })
+  .refine((row) => row.occupied <= row.available, {
+    path: ['occupied'],
+    message: 'More rooms occupied than available',
+  })
+export type PastFiguresRow = z.infer<typeof pastFiguresRowSchema>
 
 // --- Contract shapes -------------------------------------------------------------------------------
 
