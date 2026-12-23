@@ -55,6 +55,7 @@ Generated from the row schemas so the template, the validator and the docs never
 | Stock items and opening stock | property | **item code**, name, purchase/issue unit, conversion, store, quantity, unit cost | Sets average cost. |
 | Employees | entity | **staff number**, name, department, property, grade, pay components, pension PIN, bank (name + masked) | Sensitive; `hr` permission. |
 | Ledger opening balances | entity | **account code**, debit, credit, currency, as-of date | Must balance per entity. |
+| Past figures (built, Stage 6 brick 1b) | property | **date** (before go-live), rooms available, rooms occupied, room revenue, food and drink revenue, other revenue | NGN net, one row per hotel per date (`past_figures`); a date already there is already in Vento (undo to replace); Analytics reads them as closes without channels. |
 
 Dates accept `25/11/2026` and ISO `2026-11-25` (ambiguous formats rejected, never guessed). Money accepts `125000`, `125,000.00` and `₦125,000.00`, parsed to a decimal string; a value with more than 2 decimals is an error. Excel cells that come in as numbers are converted from the cell's text, not via float.
 

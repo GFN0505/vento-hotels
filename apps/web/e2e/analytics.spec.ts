@@ -2,7 +2,7 @@
 // closed at all four hotels. Adaeze (owner) reads All hotels, switches to Year to date (compared with
 // last year only) and back, then chooses a hotel and sees it alone. Tunde (GM at one hotel) sees his
 // hotel only. A new group shows the empty state. The demo's dates move with today, so no exact
-// figures are asserted. Desktop and phone.
+// figures are asserted. Past figures fill last year before go-live. Desktop and phone.
 import { expect, type Page, test } from '@playwright/test'
 import { seedDemoGroup, signIn, signUpOwnerWithGroup } from './support'
 
@@ -62,6 +62,12 @@ for (const phone of [false, true]) {
         await expect(page.getByRole('radio', { name: 'Previous period' })).toHaveCount(0)
       }
       await expect(page.getByText(/^All hotels · \d{4} so far, to .+$/)).toBeVisible()
+      // Past figures from the old system fill last year (stage-6-past-figures.md): no empty
+      // comparison on the key figures, food and drink as one line, and channels from go-live only.
+      await expect(tiles.getByText(/^No figures for/)).toHaveCount(0)
+      await expect(tiles.getByText(/ on 20\d\d$/).first()).toBeAttached()
+      await expect(page.getByText('Food and drink', { exact: true })).toBeVisible()
+      await expect(page.getByText("Channels from each hotel's go-live.")).toBeVisible()
 
       await pickPeriod(page, phone, 'This month')
       await expect(page).not.toHaveURL(/period=/)
