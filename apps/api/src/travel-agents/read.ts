@@ -10,6 +10,7 @@ import {
   formatAccountNumber,
   type ListAgentsInput,
   listAgentsSchema,
+  maskPhone,
   pageOffset,
 } from '@vento/shared'
 import {
@@ -27,6 +28,8 @@ import {
   type SQL,
   sql,
 } from 'drizzle-orm'
+import { recordAudit } from '../audit/record.ts'
+import type { Database } from '../db/client.ts'
 import { corporateAccounts } from '../db/schema/corporate.ts'
 import { ratePlans } from '../db/schema/rates.ts'
 import { guests, reservations, stays } from '../db/schema/reservations.ts'
@@ -100,7 +103,11 @@ export async function listAgents(
       .where(and(inOrganization(access), isNull(travelAgents.archivedAt))),
   ])
   return {
-    items: rows.map(({ archivedAt, ...row }) => ({ ...row, archived: archivedAt !== null })),
+    items: rows.map(({ archivedAt, phone, ...row }) => ({
+      ...row,
+      maskedPhone: phone ? maskPhone(phone) : null,
+      archived: archivedAt !== null,
+    })),
     page: input.page,
     pageSize: input.pageSize,
     total: total?.value ?? 0,
@@ -205,7 +212,7 @@ export async function agentDetail(
     id: row.id,
     name: row.name,
     contactName: row.contactName,
-    phone: row.phone,
+    maskedPhone: row.phone ? maskPhone(row.phone) : null,
     email: row.email,
     iataNumber: row.iataNumber,
     commissionPercent: row.commissionPercent,
@@ -233,6 +240,30 @@ export async function getAgent(
 ): Promise<AgentDetail> {
   requireAgentRead(access)
   return agentDetail(db, access, input.agentId)
+}
+
+// Show (D45): the agency's full phone for anyone who reads agents (they are group data, like the
+// agent). Each look is audited, never the value, and never cached.
+export async function agentContact(
+  db: Pick<Database, 'select' | 'insert'>,
+  access: Access,
+  input: { agentId: string },
+  resHeaders?: Headers,
+): Promise<{ phone: string | null }> {
+  requireAgentRead(access)
+  const [agent] = await db
+    .select({ id: travelAgents.id, name: travelAgents.name, phone: travelAgents.phone })
+    .from(travelAgents)
+    .where(and(eq(travelAgents.id, input.agentId), inOrganization(access)))
+  if (!agent) throw agentNotFound()
+  await recordAudit(db, access, {
+    action: 'travel_agent.contact_viewed',
+    entityType: 'travel_agent',
+    entityId: agent.id,
+    after: { name: agent.name, phone: agent.phone ? maskPhone(agent.phone) : null },
+  })
+  resHeaders?.set('cache-control', 'no-store')
+  return { phone: agent.phone }
 }
 
 // --- The agent's bookings --------------------------------------------------------------------------

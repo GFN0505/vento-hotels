@@ -2,6 +2,8 @@
 
 When a guest calls to add a night, change their dates or room type, or cancel, open the reservation and use **Modify** or **Cancel**. Vento shows the new price, which rooms are free and what the cancellation policy costs before you save. Everything you change is kept with your name and device.
 
+The guest's phone and email show masked on the reservation, like `+234 803 ••• 4455`. To call or email them, click **Show** on the Guest card (front desk, GMs and the owner); the Activity records that you looked.
+
 ## Change dates, room type or guests
 1. Find the reservation (search by name, phone or number) and open it.
 2. Click **Modify** (or press **M**).

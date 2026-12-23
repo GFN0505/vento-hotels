@@ -513,7 +513,8 @@ function EditDialog({ employee, onClose }: { employee: EmployeeDetail; onClose: 
   )
   const [form, setForm] = useState({
     fullName: employee.fullName,
-    phone: employee.phone,
+    // Never the number on file (D54): blank keeps it.
+    phone: '',
     email: employee.email ?? '',
     department: employee.department,
     jobTitle: employee.jobTitle,
@@ -529,6 +530,7 @@ function EditDialog({ employee, onClose }: { employee: EmployeeDetail; onClose: 
         version: employee.version,
         entityId: employee.entity.id,
         ...form,
+        phone: form.phone.trim() || undefined,
         email: form.email || undefined,
       }),
     'Changes saved',
@@ -555,6 +557,7 @@ function EditDialog({ employee, onClose }: { employee: EmployeeDetail; onClose: 
         label="Phone"
         type="tel"
         value={form.phone}
+        hint={`Leave blank to keep ${employee.maskedPhone}`}
         onChange={(e) => set({ phone: e.target.value })}
         className="max-lg:h-11"
       />

@@ -53,7 +53,7 @@ export function StepReview({ draft, quote, hotel, showErrors }: Props) {
         <Item label="Guest">
           {name}
           <span className="block text-sm text-text-3">
-            {[guest.phone, guest.email].filter(Boolean).join(' · ')}
+            {[guest.phone || guest.chatPhone, guest.email].filter(Boolean).join(' · ')}
           </span>
         </Item>
         <Item label="Stay">

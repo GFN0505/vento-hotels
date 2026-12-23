@@ -9,7 +9,7 @@ Set up the agencies that book rooms for their clients once for the whole group, 
 4. **Commission % (for your records)** is optional, from 0 to 30. Vento copies it onto each booking so you know what was agreed. It doesn't calculate, post or pay commission.
 5. Click **Add travel agent**.
 
-To change an agent, open it and click **Edit**. A new commission % applies to new bookings only. To stop using an agent, click **Archive travel agent** at the foot of Edit. It can't be picked on new bookings, and its old bookings keep it.
+An agent's phone shows masked, like `+234 809 ••• 0143`. On its page, click **Show** beside the phone to see it in full; each Show is recorded with your name. To change an agent, open it and click **Edit** (leave the phone blank to keep the one on file). A new commission % applies to new bookings only. To stop using an agent, click **Archive travel agent** at the foot of Edit. It can't be picked on new bookings, and its old bookings keep it.
 
 ## Give an agent its own rate
 1. In **Rates & channels › Rate plans**, open the plan (or create one) and set **Who can book it** to **Linked accounts and agents only**. Save.

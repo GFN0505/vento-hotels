@@ -20,6 +20,8 @@ import {
   payComponentSchema,
   payrollRuleSchema,
   payrollRulesViewSchema,
+  revealEmployeeSchema,
+  revealedEmployeeSchema,
   setShareTermsSchema,
   setYtdSchema,
   updateEmployeeSchema,
@@ -59,6 +61,7 @@ export const employeesContract = {
   employees: {
     list: oc.input(listEmployeesSchema).output(employeeListSchema),
     get: oc.input(employeeIdSchema).output(employeeDetailSchema),
+    reveal: oc.input(revealEmployeeSchema).output(revealedEmployeeSchema),
     options: oc.input(employeeIdSchema.partial()).output(employeeOptionsSchema),
     create: oc.input(createEmployeeSchema).output(employeeDetailSchema),
     update: oc.input(updateEmployeeSchema).output(employeeDetailSchema),

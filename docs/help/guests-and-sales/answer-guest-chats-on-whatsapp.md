@@ -4,7 +4,7 @@ When a guest writes to your hotel's WhatsApp number, the chat appears in **Guest
 
 ## Answer a chat
 1. Click **Guest inbox** in the menu. The number beside it is how many chats have messages nobody has read yet.
-2. Click a chat. Unread chats are in bold with a dot. Above the messages you'll see the guest's number and, if it matches one guest in your group, their stays; otherwise **New guest**. Opening a chat marks it read for everyone.
+2. Click a chat. Unread chats are in bold with a dot. Above the messages you'll see the guest's number, masked like `+234 809 ••• 0423`, and, if it matches one guest in your group, their stays; otherwise **New guest**. Opening a chat marks it read for everyone.
 3. Click **Take over** so your team knows you're answering ("You are handling this"). If a colleague is already handling it, Vento asks first: "Tunde is handling this. Take over?"
 4. Type your reply, or click **Quick replies** and pick one (for example **Rooms and prices**): it fills in the guest's first name and your hotel's name, and you can change it before sending.
 5. Click **Send** (or press ⌘↵, Ctrl+Enter on Windows). Under your message you'll see **Sent**, then **Delivered** and **Read** as WhatsApp reports them.
@@ -12,7 +12,7 @@ When a guest writes to your hotel's WhatsApp number, the chat appears in **Guest
 Photos, voice notes and documents from the guest show as a line like "Sent a photo · open WhatsApp to see it": open the hotel's WhatsApp to see them.
 
 ## Book from the chat
-Click **New reservation** in the chat. The New reservation window opens with the guest's name and number filled in (or their profile picked) and **How they booked** set to WhatsApp. Book as usual (see [Take a phone booking](../reservations/take-a-phone-booking.md)). When it's booked, the chat shows "Booked VI-2612-0041", which opens the booking.
+Click **New reservation** in the chat. The New reservation window opens with the guest's name filled in (or their profile picked); leave **Phone** empty and the booking uses the chat's number, and **How they booked** set to WhatsApp. Book as usual (see [Take a phone booking](../reservations/take-a-phone-booking.md)). When it's booked, the chat shows "Booked VI-2612-0041", which opens the booking.
 
 ## After 24 hours
 WhatsApp only lets a hotel send free text within 24 hours of the guest's last message. After that, the reply box is replaced by "Over 24 hours since Ada's last message. WhatsApp only allows an approved template now." and **Send follow-up template**, which sends your hotel's approved follow-up ("Hello Ada, this is Kora Victoria Island following up on your message…"). When the guest replies, you can type freely again. If the button isn't there, a GM needs to set up the follow-up template in Guest messages (Channels card, then Meta approves it).

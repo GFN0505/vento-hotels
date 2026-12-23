@@ -258,7 +258,7 @@ describe.skipIf(!url)('guest inbox on Instagram', { timeout: 120_000 }, () => {
       const view = await open(k.frontDesk.cookie, chat.id)
       expect(view.data).toMatchObject({
         channel: 'instagram',
-        phone: null,
+        maskedPhone: null,
         guestName: 'Tolu Adeyemi',
         instagramUsername: 'tolu.travels',
         window: { open: true, state: 'open' },

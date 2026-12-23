@@ -11,6 +11,7 @@ import {
   type EmployeePay,
   type ListEmployeesInput,
   listEmployeesSchema,
+  maskPhone,
   nextStaffNumber,
   pageOffset,
   staffPrefix,
@@ -287,7 +288,7 @@ async function payOf(db: Reader, row: EmployeeRow): Promise<EmployeePay> {
       row.bankName && row.accountNumberCipher && row.accountName
         ? {
             bankName: row.bankName,
-            accountNumber: open(row.accountNumberCipher) ?? '',
+            last4: row.accountLast4 ?? '',
             accountName: row.accountName,
           }
         : null,
@@ -322,7 +323,7 @@ export async function detailOf(
     id: row.id,
     staffNumber: row.staffNumber,
     fullName: row.fullName,
-    phone: row.phone,
+    maskedPhone: maskPhone(row.phone),
     email: row.email,
     entity: entity ?? { id: row.entityId, name: '' },
     hotels: hotels.get(row.id) ?? [],

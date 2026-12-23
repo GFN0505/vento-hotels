@@ -28,10 +28,14 @@ export const statusOf = (
 export const jobLine = (row: Pick<EmployeeRow, 'jobTitle' | 'department'>) =>
   `${row.jobTitle} · ${departmentLabel(row.department)}`
 
-// What the Bank line says: the full account with pay rights, else the bank and last 4 digits.
-export function bankLine(employee: EmployeeDetail): string {
+// What the Bank line says: the bank and last 4 digits, with the account name for pay readers;
+// the whole number only after Show (D54), passed in as `account`.
+export function bankLine(employee: EmployeeDetail, account?: string): string {
   const full = employee.pay?.bank
-  if (full) return `${full.bankName} · ${full.accountNumber} · ${full.accountName}`
+  if (full) {
+    const number = account ?? `••••${full.last4}`
+    return `${full.bankName} · ${number} · ${full.accountName}`
+  }
   if (employee.bankMasked) return bankWords(employee.bankMasked.bankName, employee.bankMasked.last4)
   return 'Missing bank details'
 }

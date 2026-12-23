@@ -43,8 +43,9 @@ import { useScopedTitle } from '@/components/shell/use-scoped-title'
 import { agentDetailLine } from '@/components/travel-agents/format'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { MaskedValue, useReveal } from '@/components/ui/masked-value'
 import { StatusBadge } from '@/components/ui/status-badge'
-import { orpc } from '@/lib/api'
+import { api, orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { CANT_REACH_VENTO, errorCode, problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
@@ -762,6 +763,8 @@ function GuestCard({ data }: { data: ReservationDetail }) {
   const nationality =
     countries?.find((country) => country.code === data.guest.nationality)?.demonym ??
     data.guest.nationality
+  // Phone and email are masked (D45); Show reveals both, checked and audited by the API.
+  const contact = useReveal(() => api.reservations.guestContact({ id: data.id }))
   return (
     <Card>
       <h2 className="border-b border-border px-5 py-3.5 text-[15px] font-semibold">Guest</h2>
@@ -785,9 +788,31 @@ function GuestCard({ data }: { data: ReservationDetail }) {
           ) : null}
         </Line>
         <Line label="Nationality">{nationality}</Line>
-        <Line label="Phone">{data.guest.phone ? formatPhone(data.guest.phone) : '—'}</Line>
+        <Line label="Phone">
+          <MaskedValue
+            masked={data.guest.maskedPhone ?? '—'}
+            shown={
+              contact.value
+                ? contact.value.phone
+                  ? formatPhone(contact.value.phone)
+                  : '—'
+                : undefined
+            }
+            canShow={data.guest.canShowContact && Boolean(data.guest.maskedPhone)}
+            pending={contact.pending}
+            onShow={contact.show}
+            label="Show phone"
+          />
+        </Line>
         <Line label="Email" breakAll>
-          {data.guest.email ?? '—'}
+          <MaskedValue
+            masked={data.guest.maskedEmail ?? '—'}
+            shown={contact.value ? (contact.value.email ?? '—') : undefined}
+            canShow={data.guest.canShowContact && Boolean(data.guest.maskedEmail)}
+            pending={contact.pending}
+            onShow={contact.show}
+            label="Show email"
+          />
         </Line>
       </dl>
     </Card>

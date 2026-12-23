@@ -9,6 +9,7 @@ import {
   departmentLabel,
   EMPLOYEE_READERS,
   type EmployeeDetail,
+  formatPhone,
   shareTermsWords,
 } from '@vento/shared'
 import {
@@ -28,9 +29,10 @@ import { useScopedTitle } from '@/components/shell/use-scoped-title'
 import { NoAccess } from '@/components/team/no-access'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { MaskedValue, useReveal } from '@/components/ui/masked-value'
 import { ScopeEyebrow } from '@/components/ui/page-header'
 import { StatusBadge } from '@/components/ui/status-badge'
-import { orpc } from '@/lib/api'
+import { api, orpc } from '@/lib/api'
 import { errorCode, problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
@@ -113,6 +115,15 @@ function Loaded({ employee, online, dialog, onDialog }: LoadedProps) {
   const me = useMe()
   // Stage 5 brick 14: with Rosters & attendance on, HR sets the clock-in PIN here.
   const showClockPin = me.has('rosters_attendance') && me.can('employee.manage') && active
+  // Masked phone and account number (D54); Show is checked and audited by the API.
+  const phone = useReveal(
+    () => api.employees.reveal({ employeeId: employee.id, which: 'phone' }),
+    employee.version,
+  )
+  const account = useReveal(
+    () => api.employees.reveal({ employeeId: employee.id, which: 'account' }),
+    employee.version,
+  )
   return (
     <div className="flex flex-col gap-5">
       <BackToEmployees />
@@ -191,7 +202,18 @@ function Loaded({ employee, online, dialog, onDialog }: LoadedProps) {
             rows={[
               ['Company', employee.entity.name],
               ['Hotels', employee.hotels.map((h) => h.name).join(', ')],
-              ['Phone', employee.phone],
+              [
+                'Phone',
+                <MaskedValue
+                  key="phone"
+                  masked={employee.maskedPhone}
+                  shown={phone.value ? formatPhone(phone.value.value) : undefined}
+                  canShow
+                  pending={phone.pending}
+                  onShow={phone.show}
+                  label="Show phone"
+                />,
+              ],
               ['Email', employee.email ?? 'Not given'],
               ['State of residence', employee.stateOfResidence ?? 'Not given'],
               ['Engagement', engagementLine(employee)],
@@ -292,7 +314,21 @@ function Loaded({ employee, online, dialog, onDialog }: LoadedProps) {
         <Section title="Bank, pension and tax">
           <Facts
             rows={[
-              ['Bank', bankLine(employee)],
+              [
+                'Bank',
+                <span key="bank" className="inline-flex flex-wrap items-center gap-x-1.5">
+                  {bankLine(employee, account.value?.value)}
+                  {pay?.bank && !account.value ? (
+                    <MaskedValue
+                      masked=""
+                      canShow
+                      pending={account.pending}
+                      onShow={account.show}
+                      label="Show account number"
+                    />
+                  ) : null}
+                </span>,
+              ],
               ['PFA', can.payView ? (pay?.pfa ?? 'Not given') : 'Hidden'],
               [
                 'Pension number',
@@ -392,7 +428,7 @@ function Section({
   )
 }
 
-function Facts({ rows }: { rows: readonly (readonly [string, string])[] }) {
+function Facts({ rows }: { rows: readonly (readonly [string, ReactNode])[] }) {
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 px-5 py-3 text-sm">
       {rows.map(([label, value]) => (

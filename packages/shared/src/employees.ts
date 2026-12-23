@@ -237,6 +237,8 @@ export const updateEmployeeSchema = z.object({
   employeeId: idSchema,
   version: z.number().int().min(1),
   ...personalShape,
+  // The form never holds the number on file (D54): left blank, the phone stays.
+  phone: phoneField.optional(),
 })
 export type UpdateEmployeeInput = z.input<typeof updateEmployeeSchema>
 
@@ -245,6 +247,15 @@ export const employeeReasonSchema = z
   .trim()
   .min(EMPLOYEE_REASON_MIN, 'Give a reason in a few words')
   .max(200, 'Use 200 characters or fewer')
+
+// Show (D54): the employee's phone (anyone who reads employees) or whole account number
+// (`employee.pay_view`), one click each, audited.
+export const EMPLOYEE_REVEAL_FIELDS = ['phone', 'account'] as const
+export const revealEmployeeSchema = z.object({
+  employeeId: idSchema,
+  which: z.enum(EMPLOYEE_REVEAL_FIELDS),
+})
+export const revealedEmployeeSchema = z.object({ value: z.string() })
 
 export const changeBankSchema = z.object({
   employeeId: idSchema,
@@ -411,9 +422,9 @@ export const employeePaySchema = z.object({
     }),
   ),
   ytd: z.array(ytdSchema),
-  bank: z
-    .object({ bankName: z.string(), accountNumber: z.string(), accountName: z.string() })
-    .nullable(),
+  // The account number is never in an answer (D54): its last 4 digits here, the whole number only
+  // through employees.reveal (audited as employee.bank_viewed).
+  bank: z.object({ bankName: z.string(), last4: z.string(), accountName: z.string() }).nullable(),
   taxId: z.string().nullable(),
   pfa: z.string().nullable(),
   pensionNumber: z.string().nullable(),
@@ -425,7 +436,8 @@ export const employeeDetailSchema = z.object({
   id: z.string(),
   staffNumber: z.string(),
   fullName: z.string(),
-  phone: z.string(),
+  // Masked (D54): employees.reveal shows it in full, audited as employee.phone_viewed.
+  maskedPhone: z.string(),
   email: z.string().nullable(),
   entity: hotelRef,
   hotels: z.array(hotelRef),

@@ -112,7 +112,8 @@ export type ChatPreset = {
   guest: GuestMatch | undefined
   firstName: string
   lastName: string
-  phone: string
+  // The chat's number, masked: left empty in the sheet, the server takes it from the chat (D45).
+  maskedPhone: string | null
 }
 
 type SheetProps = {
@@ -148,7 +149,12 @@ export function BookingSheet({ onClose, resume, preset, account, chat, onBooked 
             email: '',
             nationality: chat.guest.nationality,
           }
-        : { ...EMPTY_GUEST, firstName: chat.firstName, lastName: chat.lastName, phone: chat.phone },
+        : {
+            ...EMPTY_GUEST,
+            firstName: chat.firstName,
+            lastName: chat.lastName,
+            ...(chat.maskedPhone ? { chatPhone: chat.maskedPhone } : {}),
+          },
     })
   }, [chat?.conversationId])
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per account page opened.

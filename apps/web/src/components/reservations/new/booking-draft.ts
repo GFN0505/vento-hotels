@@ -24,6 +24,9 @@ export type GuestDraft = {
   phone: string
   email: string
   nationality: string
+  // Booked from a WhatsApp chat: its number, masked. Phone left empty uses it (the server takes
+  // it from the chat, fix brief D45).
+  chatPhone?: string | undefined
 }
 
 export type DiscountDraft = {
