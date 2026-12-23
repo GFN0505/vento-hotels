@@ -2,8 +2,11 @@
 // send-email docs, the request_id read back, errors mapped as Resend's are, and the key's prefix.
 import { describe, expect, it } from 'vitest'
 import {
+  allowListOf,
   DeliveryUnknown,
   fromAddressFor,
+  LocalAllowListEmailProvider,
+  MemoryEmailProvider,
   ResendEmailProvider,
   ZEPTOMAIL_API_URL,
   ZeptoMailEmailProvider,
@@ -260,5 +263,43 @@ describe('sending address', () => {
     }
     expect(bodies[0]).toMatchObject({ from: 'Kora Ikeja <kora-ikeja@mail.example.test>' })
     expect(bodies[1]).toMatchObject({ from: 'Kora Ikeja <ikeja@korahotels.example.test>' })
+  })
+})
+
+describe('local allow list', () => {
+  const message = (to: string) => ({ to, subject: 'Your booking is confirmed', text: 'Hi' })
+  const guard = (allow: string | undefined) => {
+    const real = new MemoryEmailProvider()
+    const local = new MemoryEmailProvider()
+    return {
+      real,
+      local,
+      provider: new LocalAllowListEmailProvider(real, local, allowListOf(allow)),
+    }
+  }
+
+  it('sends an allowed address for real, whatever its capitals', async () => {
+    const { real, local, provider } = guard(' owner@example.test , Second@Example.test')
+    await provider.send(message('Owner@Example.TEST'))
+    await provider.send(message('second@example.test'))
+    expect(real.sent.map((m) => m.to)).toEqual(['Owner@Example.TEST', 'second@example.test'])
+    expect(local.sent).toHaveLength(0)
+  })
+
+  it('holds every other address locally, matching exact addresses only', async () => {
+    const { real, local, provider } = guard('owner@example.test')
+    await provider.send(message('guest@example.test'))
+    await provider.send(message('xowner@example.test'))
+    expect(real.sent).toHaveLength(0)
+    expect(local.sent.map((m) => m.to)).toEqual(['guest@example.test', 'xowner@example.test'])
+  })
+
+  it('sends nothing for real with an empty list', async () => {
+    for (const allow of [undefined, '', ' , ']) {
+      const { real, local, provider } = guard(allow)
+      await provider.send(message('owner@example.test'))
+      expect(real.sent).toHaveLength(0)
+      expect(local.sent).toHaveLength(1)
+    }
   })
 })

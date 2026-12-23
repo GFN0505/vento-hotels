@@ -69,6 +69,44 @@ export class NoEmailProvider implements EmailProvider {
   }
 }
 
+// "a@x.com, B@y.com" → a set of lowercased exact addresses; blank → empty.
+export function allowListOf(value: string | undefined): ReadonlySet<string> {
+  return new Set(
+    (value ?? '')
+      .split(',')
+      .map((address) => address.trim().toLowerCase())
+      .filter(Boolean),
+  )
+}
+
+// On a local server with a real provider's key in .env (owner, 23 Dec 2026): only the addresses
+// in EMAIL_LOCAL_ALLOW get a real email; every other one goes where it would without a key (the
+// outbox folder or the console). Logs only that it was held, with the subject.
+export class LocalAllowListEmailProvider implements EmailProvider {
+  readonly real: EmailProvider
+  readonly fallback: EmailProvider
+  readonly allowed: ReadonlySet<string>
+
+  constructor(real: EmailProvider, fallback: EmailProvider, allowed: ReadonlySet<string>) {
+    this.real = real
+    this.fallback = fallback
+    this.allowed = allowed
+  }
+
+  // Retry rules follow the real provider: it is the one whose outcome can be unknown.
+  get idempotent(): boolean {
+    return this.real.idempotent === true
+  }
+
+  // biome-ignore lint/suspicious/noConfusingVoidType: the same return as EmailProvider.send.
+  async send(message: EmailMessage): Promise<SentEmail | undefined | void> {
+    if (this.allowed.has(message.to.trim().toLowerCase())) return this.real.send(message)
+    const { logger } = await import('../observability/log.ts')
+    logger.info({ subject: message.subject }, 'Email held locally')
+    return this.fallback.send(message)
+  }
+}
+
 export class ConsoleEmailProvider implements EmailProvider {
   async send(message: EmailMessage): Promise<void> {
     const attached = attachmentNote(message.attachments)

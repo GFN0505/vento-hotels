@@ -23,8 +23,11 @@ import { flushErrorTracking, reportError, startErrorTracking } from './observabi
 import { logger } from './observability/log.ts'
 import { refuseDemoConnections } from './paystack/startup.ts'
 import {
+  allowListOf,
   ConsoleEmailProvider,
+  type EmailProvider,
   FileEmailProvider,
+  LocalAllowListEmailProvider,
   NoEmailProvider,
   ResendEmailProvider,
   ZeptoMailEmailProvider,
@@ -69,7 +72,12 @@ if (storage && env.DEPLOY_ENV === 'local') {
 // either, the console or a folder; on a server, a refusal.
 for (const warning of zeptoMailWarnings(env)) logger.warn(warning)
 const emailFrom = (env.ZEPTOMAIL_API_KEY && env.ZEPTOMAIL_FROM_ADDRESS) || env.MESSAGES_EMAIL_FROM
-const deliver = env.ZEPTOMAIL_API_KEY
+// Without a real provider (or held by the local allow list): a folder or the console locally.
+const localEmail = (): EmailProvider =>
+  env.EMAIL_OUTBOX_DIR && env.NODE_ENV !== 'production'
+    ? new FileEmailProvider(env.EMAIL_OUTBOX_DIR)
+    : new ConsoleEmailProvider()
+const realEmail: EmailProvider | undefined = env.ZEPTOMAIL_API_KEY
   ? new ZeptoMailEmailProvider({
       apiKey: env.ZEPTOMAIL_API_KEY,
       apiUrl: env.ZEPTOMAIL_API_URL,
@@ -78,11 +86,16 @@ const deliver = env.ZEPTOMAIL_API_KEY
     })
   : env.RESEND_API_KEY
     ? new ResendEmailProvider({ apiKey: env.RESEND_API_KEY, fromAddress: env.MESSAGES_EMAIL_FROM })
-    : env.DEPLOY_ENV !== 'local'
-      ? new NoEmailProvider()
-      : env.EMAIL_OUTBOX_DIR && env.NODE_ENV !== 'production'
-        ? new FileEmailProvider(env.EMAIL_OUTBOX_DIR)
-        : new ConsoleEmailProvider()
+    : undefined
+// Locally a real key sends only to EMAIL_LOCAL_ALLOW (owner: real email only when he asks or
+// tries it himself); staging and production send to everyone.
+const deliver: EmailProvider = realEmail
+  ? env.DEPLOY_ENV === 'local'
+    ? new LocalAllowListEmailProvider(realEmail, localEmail(), allowListOf(env.EMAIL_LOCAL_ALLOW))
+    : realEmail
+  : env.DEPLOY_ENV !== 'local'
+    ? new NoEmailProvider()
+    : localEmail()
 // Guest messages (Stage 4 brick 3): Termii and Meta on servers; locally without keys, Demo
 // providers in memory so nothing reaches a real guest.
 const messages: MessagingSettings = {
