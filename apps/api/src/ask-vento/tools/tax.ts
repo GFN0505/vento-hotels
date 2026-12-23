@@ -51,7 +51,13 @@ export async function taxOwed(ctx: ToolContext, scope: Scope, period: Period): P
     }),
   )
   return {
-    output: { companies: list.items, moreCompanies: list.more },
+    output: {
+      month,
+      // A return is the company's, every hotel in it, even when one hotel was asked about.
+      covers: 'Each return covers the whole company, all its hotels.',
+      companies: list.items,
+      moreCompanies: list.more,
+    },
     links: [linkTo('Open Tax', '/finance/tax', scope)],
   }
 }

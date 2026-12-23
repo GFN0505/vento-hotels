@@ -10,7 +10,7 @@ import { requireDiscrepancyRead } from '../../room-checks/context.ts'
 import { lateChecks } from '../../room-checks/due.ts'
 import { type Period, type Scope, ScopeProblem } from '../scope.ts'
 import type { ToolContext, ToolOutput } from '../tool-context.ts'
-import { capped, guard, inBatches, linkTo } from './common.ts'
+import { guard, inBatches, LIST_CAP, linkTo } from './common.ts'
 
 export async function roomChecksFound(
   ctx: ToolContext,
@@ -43,18 +43,11 @@ export async function roomChecksFound(
         )
         .groupBy(roomDiscrepancies.propertyId, roomDiscrepancies.kind, roomDiscrepancies.status)
     : []
-  // Open now, whenever found (night audit lists them too), oldest first.
-  const open = ids.length
+  // Open now, whenever found (night audit lists them too): counted apart, so the list read per hotel
+  // stops at the cap.
+  const openCounts = ids.length
     ? await db
-        .select({
-          propertyId: roomDiscrepancies.propertyId,
-          kind: roomDiscrepancies.kind,
-          room: roomDiscrepancies.roomNumber,
-          roomType: roomDiscrepancies.roomTypeName,
-          time: roomDiscrepancies.slot,
-          businessDate: roomDiscrepancies.businessDate,
-          checkedBy: roomDiscrepancies.checkedByName,
-        })
+        .select({ propertyId: roomDiscrepancies.propertyId, n: sql<number>`count(*)::int` })
         .from(roomDiscrepancies)
         .where(
           and(
@@ -63,11 +56,32 @@ export async function roomChecksFound(
             eq(roomDiscrepancies.status, 'open'),
           ),
         )
-        .orderBy(asc(roomDiscrepancies.checkedAt), asc(roomDiscrepancies.roomNumber))
+        .groupBy(roomDiscrepancies.propertyId)
     : []
+  const openAt = (propertyId: string) =>
+    db
+      .select({
+        kind: roomDiscrepancies.kind,
+        room: roomDiscrepancies.roomNumber,
+        roomType: roomDiscrepancies.roomTypeName,
+        time: roomDiscrepancies.slot,
+        businessDate: roomDiscrepancies.businessDate,
+        checkedBy: roomDiscrepancies.checkedByName,
+      })
+      .from(roomDiscrepancies)
+      .where(
+        and(
+          eq(roomDiscrepancies.organizationId, org),
+          eq(roomDiscrepancies.propertyId, propertyId),
+          eq(roomDiscrepancies.status, 'open'),
+        ),
+      )
+      .orderBy(asc(roomDiscrepancies.checkedAt), asc(roomDiscrepancies.roomNumber))
+      .limit(LIST_CAP)
   const hotels = await inBatches(scope.hotels, async (hotel) => {
     const hotelScope = { organizationId: org, propertyId: hotel.id }
-    const [late, [sent]] = await Promise.all([
+    const openTotal = openCounts.find((o) => o.propertyId === hotel.id)?.n ?? 0
+    const [late, [sent], openNow] = await Promise.all([
       lateChecks(db, hotelScope, hotel),
       db
         .select({ n: sql<number>`count(*)::int` })
@@ -79,6 +93,7 @@ export async function roomChecksFound(
             eq(roomChecks.businessDate, hotel.businessDate),
           ),
         ),
+      openTotal ? openAt(hotel.id) : [],
     ])
     const count = (kind: string, status?: string) =>
       found
@@ -86,15 +101,12 @@ export async function roomChecksFound(
           (f) => f.propertyId === hotel.id && f.kind === kind && (!status || f.status === status),
         )
         .reduce((sum, f) => sum + f.n, 0)
-    const mine = capped(
-      open.filter((o) => o.propertyId === hotel.id).map(({ propertyId: _, ...o }) => o),
-    )
     return {
       hotel: hotel.name,
       sleepers: { found: count('sleeper'), stillOpen: count('sleeper', 'open') },
       skippers: { found: count('skipper'), stillOpen: count('skipper', 'open') },
-      openNowOldestFirst: mine.items,
-      moreOpen: mine.more,
+      openNowOldestFirst: openNow,
+      moreOpen: Math.max(0, openTotal - openNow.length),
       today: {
         businessDate: hotel.businessDate,
         floorChecksSent: sent?.n ?? 0,

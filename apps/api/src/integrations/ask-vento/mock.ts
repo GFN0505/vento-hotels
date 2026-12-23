@@ -85,7 +85,13 @@ async function discounts(tools: ToolHandler): Promise<string> {
 }
 
 async function owed(tools: ToolHandler): Promise<string> {
-  const { output } = await tools('company_balances', { hotel: null })
+  const result = await tools('companies_and_agents', {
+    hotel: null,
+    period: 'this_month',
+    from: null,
+    to: null,
+  })
+  const output = (result.output as { owedOnCityLedger?: unknown }).owedOnCityLedger ?? result.output
   if (isProblem(output)) return output.error
   const o = output as Owed
   if (o.companiesOwing === 0) return `No company owes anything at ${o.hotels}.`

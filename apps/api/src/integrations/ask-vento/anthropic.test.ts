@@ -103,14 +103,17 @@ describe('Anthropic Ask Vento adapter', () => {
     expect(params?.tools?.map((tool) => ('name' in tool ? tool.name : ''))).toEqual(
       ASK_VENTO_TOOLS.map((tool) => tool.name),
     )
-    expect(params?.tools).toHaveLength(21)
-    const strict = (params?.tools ?? []).filter((tool) => 'strict' in tool && tool.strict)
-    expect(strict).toHaveLength(MAX_STRICT_TOOLS)
-    expect(params?.tools?.at(-1)).toMatchObject({ name: 'approvals_waiting', strict: false })
+    for (const tool of params?.tools ?? []) expect(tool).toMatchObject({ strict: true })
+  })
+
+  it('sends no more tools than the grammar takes', () => {
+    // 18 strict tools were refused live as "compiled grammar is too large": a new area joins an
+    // existing tool as a part (withParts in ask-vento/tools.ts) rather than as a 17th tool.
+    expect(ASK_VENTO_TOOLS.length).toBeLessThanOrEqual(MAX_STRICT_TOOLS)
   })
 
   it('keeps every strict schema within the grammar limits of Claude 5.5 models', () => {
-    // At most 20 strict tools, 24 optional and 16 union-typed parameters in one request: these
+    // At most MAX_STRICT_TOOLS strict tools, 24 optional and 16 union-typed parameters in one request: these
     // schemas use none of either, so adding a tool never reaches the limits.
     const schemas = [...ASK_VENTO_TOOLS.map((tool) => tool.inputSchema), ANSWER_FORMAT.schema]
     for (const schema of schemas) {

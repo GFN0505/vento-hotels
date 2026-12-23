@@ -4,19 +4,33 @@
 // with a service date in the period (a reversed night drops out). Each part is gated as its page:
 // companies as Corporate accounts (requireCorporateRead: the front desk switch and the corporate
 // readers), agents as Travel agents (requireAgentRead: the guests & sales switch and the same
-// readers). An agent's commission % is the one on the agent; Vento doesn't keep commission owed.
+// readers). Naira follows the pages too: room revenue only for the city ledger's figure readers
+// (seesFigures); everyone else gets room nights and bookings. An agent's commission % is the one on
+// the agent; Vento doesn't keep commission owed.
 import { sql } from 'drizzle-orm'
-import { requireCorporateRead } from '../../corporate/scope.ts'
+import { requireCorporateRead, seesFigures } from '../../corporate/scope.ts'
 import { requireAgentRead } from '../../travel-agents/access.ts'
 import { naira } from '../figures.ts'
 import { type Period, type Scope, ScopeProblem } from '../scope.ts'
 import type { ToolContext, ToolOutput } from '../tool-context.ts'
 import { capped, linkTo, passes } from './common.ts'
 
-type Top = { name: string; room_nights: number; room_revenue: string; commission: string | null }
+type Top = {
+  name: string
+  room_nights: number
+  bookings: number
+  room_revenue: string
+  commission: string | null
+}
 
 // One pass over the period's room-night charges at the hotels in scope, by who the booking was for.
-async function topBy(ctx: ToolContext, ids: string[], period: Period, by: 'company' | 'agent') {
+async function topBy(
+  ctx: ToolContext,
+  ids: string[],
+  period: Period,
+  by: 'company' | 'agent',
+  figures: boolean,
+) {
   const who =
     by === 'company'
       ? sql`join corporate_accounts w on w.id = r.corporate_account_id`
@@ -26,6 +40,7 @@ async function topBy(ctx: ToolContext, ids: string[], period: Period, by: 'compa
     select w.name, ${commission} as commission,
       count(*) filter (where p.reverses_id is null and not exists (
         select 1 from folio_postings x where x.reverses_id = p.id))::int as room_nights,
+      count(distinct r.id)::int as bookings,
       coalesce(sum(p.net), 0)::text as room_revenue
     from folio_postings p
     join folios f on f.id = p.folio_id
@@ -37,7 +52,8 @@ async function topBy(ctx: ToolContext, ids: string[], period: Period, by: 'compa
       and p.charge_code = 'room_night'
       and p.service_date between ${period.from}::date and ${period.to}::date
     group by w.id, w.name, commission
-    order by sum(p.net) desc, w.name`)
+    -- Without the figures the order can't hint at revenue either.
+    order by ${figures ? sql`sum(p.net)` : sql`room_nights`} desc, w.name`)
   return result.rows
 }
 
@@ -62,17 +78,19 @@ export async function companiesAndAgents(
     throw new ScopeProblem("You don't have access to companies and travel agents.")
   }
   const ids = scope.hotels.map((h) => h.id)
+  const figures = seesFigures(access)
   const none = (part: string) => `You don't have access to ${part}.`
   const [companies, agents] = await Promise.all([
-    sees.companies && ids.length ? topBy(ctx, ids, period, 'company') : null,
-    sees.agents && ids.length ? topBy(ctx, ids, period, 'agent') : null,
+    sees.companies && ids.length ? topBy(ctx, ids, period, 'company', figures) : null,
+    sees.agents && ids.length ? topBy(ctx, ids, period, 'agent', figures) : null,
   ])
   const rows = (list: Top[] | null) =>
     capped(
       (list ?? []).map((r) => ({
         name: r.name,
         roomNights: r.room_nights,
-        roomRevenueBeforeTaxes: naira(r.room_revenue),
+        bookings: r.bookings,
+        ...(figures ? { roomRevenueBeforeTaxes: naira(r.room_revenue) } : {}),
         ...(r.commission !== null ? { commissionPercent: r.commission } : {}),
       })),
     )
@@ -82,6 +100,7 @@ export async function companiesAndAgents(
     output: {
       hotels: scope.name,
       dates: period.label,
+      ...(figures ? {} : { roomRevenue: 'Not shown: the pages show you room nights, not naira.' }),
       companies: sees.companies ? { top: c.items, more: c.more } : none('corporate accounts'),
       travelAgents: sees.agents ? { top: a.items, more: a.more } : none('travel agents'),
     },

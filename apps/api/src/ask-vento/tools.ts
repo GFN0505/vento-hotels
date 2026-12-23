@@ -1,7 +1,9 @@
 // Ask Vento's read-only tools (spec: "What it can answer"; brick 1e adds one per area of the hotel,
 // in tools/), as the model sees them, and the handler Vento runs for each call. Every input is
 // required and none is nullable ("" means none), so the strict schemas stay within the grammar
-// limits on Claude 5.5 models (24 optional and 16 union-typed parameters in a request). No tool
+// limits on Claude 5.5 models (24 optional and 16 union-typed parameters in a request), and there
+// are at most 16 tools (MAX_STRICT_TOOLS: past that the API refuses the grammar as too large), so
+// some tools answer for more than one page (withParts). No tool
 // takes an organization: the organization and the hotels come from the sign-in. A hotel is given by name and looked up among the hotels the person can
 // see. Inputs are checked with zod; a refusal by a service (a permission the person lacks) goes back
 // to the model as an error to explain, never as figures.
@@ -91,7 +93,7 @@ export const ASK_VENTO_TOOLS: readonly AskVentoToolSpec[] = [
   {
     name: 'discounts_and_voids',
     description:
-      'Discounts, voids, comps, rates lowered and refunds: totals by kind, by staff member and by hotel, and the largest. Up to three months.',
+      "Discounts, voids, comps, rates lowered and refunds: totals by kind, by staff member and by hotel, and the largest (up to three months). roomChecks: sleepers (vacant at the front desk, found occupied) and skippers (the reverse) found by room checks in the period by hotel, open or resolved, the open ones oldest first, and today's floor checks sent and late.",
     inputSchema: strict({
       ...periodProperties,
       kinds: {
@@ -100,12 +102,6 @@ export const ASK_VENTO_TOOLS: readonly AskVentoToolSpec[] = [
         description: 'Only these kinds; [] for all',
       },
     }),
-  },
-  {
-    name: 'company_balances',
-    description:
-      'What companies owe on the city ledger, how much is past their terms or over 90 days.',
-    inputSchema: strict({ hotel }),
   },
   {
     name: 'today_at_hotel',
@@ -135,7 +131,7 @@ export const ASK_VENTO_TOOLS: readonly AskVentoToolSpec[] = [
   {
     name: 'maintenance_jobs',
     description:
-      'Open maintenance jobs by priority and age, the oldest open first, and jobs closed in the period.',
+      'Open maintenance jobs by priority and age, the oldest open first, and jobs closed in the period. power: grid, generator and solar for the period by hotel from the power log, with diesel used and bought and what the diesel bought cost.',
     inputSchema: strict(periodProperties),
   },
   {
@@ -153,7 +149,7 @@ export const ASK_VENTO_TOOLS: readonly AskVentoToolSpec[] = [
   {
     name: 'money_and_audit',
     description:
-      'Money in by payment method for a period, supplier bills to pay and when due, payments not yet matched to the bank, and the days night audit has or has not closed.',
+      "Money in by payment method for a period, supplier bills to pay and when due, payments not yet matched to the bank, and the days night audit has or has not closed. tax: each tax return for the month of the period's last day (VAT, consumption tax, service charge, WHT and the rest), per company: amount due, filed or paid, what is left and the due date.",
     inputSchema: strict(periodProperties),
   },
   {
@@ -165,7 +161,7 @@ export const ASK_VENTO_TOOLS: readonly AskVentoToolSpec[] = [
   {
     name: 'daily_exceptions',
     description:
-      "The owner's daily report's exceptions for a day (up to a week): counts and naira by kind (cash differences, reprints, voids, …), late check-outs charged and room moves.",
+      "The owner's daily report's exceptions for a day (up to a week): counts and naira by kind (cash differences, reprints, voids, …), late check-outs charged and room moves. waitingForYourApproval: requests waiting for this person to approve now, by kind, oldest first.",
     inputSchema: strict(periodProperties),
   },
   {
@@ -175,34 +171,10 @@ export const ASK_VENTO_TOOLS: readonly AskVentoToolSpec[] = [
     inputSchema: strict(periodProperties),
   },
   {
-    name: 'room_checks',
-    description:
-      "Sleepers (vacant at the front desk, found occupied) and skippers (the reverse) found by room checks in a period by hotel, open or resolved, the open ones oldest first, and today's floor checks sent and late.",
-    inputSchema: strict(periodProperties),
-  },
-  {
-    name: 'tax_owed',
-    description:
-      "Each tax return for the month of the period's last day (VAT, consumption tax, service charge, WHT and the rest), per company: amount due, filed or paid status, what is left and the due date.",
-    inputSchema: strict(periodProperties),
-  },
-  {
     name: 'companies_and_agents',
     description:
-      "The companies and travel agents that brought the most room nights and room revenue before taxes in a period, with each agent's commission %.",
+      "The companies and travel agents that brought the most room nights, bookings and room revenue before taxes in a period, with each agent's commission %. owedOnCityLedger: what companies owe on the city ledger now, how much is past their terms or over 90 days.",
     inputSchema: strict(periodProperties),
-  },
-  {
-    name: 'power_and_generator',
-    description:
-      'Grid, generator and solar for a period by hotel from the power log, with diesel used and bought and what the diesel bought cost.',
-    inputSchema: strict(periodProperties),
-  },
-  // Past the 20 strict tools a request may carry: its one input is checked by zod alone.
-  {
-    name: 'approvals_waiting',
-    description: 'Requests waiting for this person to approve, by kind, oldest first.',
-    inputSchema: strict({ hotel }),
   },
 ]
 
@@ -229,6 +201,47 @@ const withPeriod =
     return tool(ctx, scope, datesOf(ctx, scope, input))
   }
 
+// Why a call failed, in words for the model, or null for a fault that isn't the person's access.
+function problemOf(error: unknown): string | null {
+  if (error instanceof ScopeProblem) return error.message
+  if (error instanceof z.ZodError) return 'The tool input was not valid.'
+  // A permission the person lacks, or a hotel outside their access.
+  if (error instanceof ORPCError && ['FORBIDDEN', 'NOT_FOUND'].includes(error.code)) {
+    return error.code === 'NOT_FOUND' ? "You don't have access to that hotel." : error.message
+  }
+  return null
+}
+
+// Several pages behind one tool, as a request can carry only 16 strict tools before the API calls
+// the grammar too large (live, Dec 2026: 18 refused, 17 passed). The main part answers as before;
+// each added part sits under its own key. Every part keeps its page's own switch and guard: a part
+// the person can't see carries its reason instead of figures, and the call fails only when all do.
+function withParts(main: Run, added: Record<string, Run>): Run {
+  return async (ctx, raw) => {
+    const settle = (run: Run) =>
+      run(ctx, raw).then(
+        (result) => ({ result, error: null }),
+        (error: unknown) => {
+          if (problemOf(error) === null) throw error
+          return { result: null, error }
+        },
+      )
+    const [first, ...rest] = await Promise.all([main, ...Object.values(added)].map(settle))
+    if (!first) throw new Error('withParts runs the main part')
+    if (!first.result && rest.every((r) => !r.result)) throw first.error
+    const words = (part: { result: ToolOutput | null; error: unknown }) =>
+      part.result ? part.result.output : { error: problemOf(part.error) }
+    const keys = Object.keys(added)
+    return {
+      output: {
+        ...(words(first) as object),
+        ...Object.fromEntries(rest.map((part, i) => [keys[i], words(part)])),
+      },
+      links: [first, ...rest].flatMap((part) => part.result?.links ?? []),
+    }
+  }
+}
+
 const RUNS: Record<string, Run> = {
   room_figures: async (ctx, raw) => {
     const input = periodInput.parse(raw)
@@ -244,29 +257,32 @@ const RUNS: Record<string, Run> = {
     const input = booksInput.parse(raw)
     return bookingsAhead(ctx, scoped(ctx, input.hotel), input.nights)
   },
-  discounts_and_voids: async (ctx, raw) => {
-    const input = leakageInput.parse(raw)
-    const scope = scoped(ctx, input.hotel)
-    return discountsAndVoids(ctx, scope, datesOf(ctx, scope, input), input.kinds)
-  },
-  company_balances: async (ctx, raw) =>
-    companyBalances(ctx, scoped(ctx, hotelInput.parse(raw).hotel)),
+  discounts_and_voids: withParts(
+    async (ctx, raw) => {
+      const input = leakageInput.parse(raw)
+      const scope = scoped(ctx, input.hotel)
+      return discountsAndVoids(ctx, scope, datesOf(ctx, scope, input), input.kinds)
+    },
+    { roomChecks: withPeriod(roomChecksFound) },
+  ),
   today_at_hotel: async (ctx, raw) => todayAtHotel(ctx, scoped(ctx, hotelInput.parse(raw).hotel)),
   reservations_summary: withPeriod(reservationsSummary),
   rooms_and_prices: withHotel(roomsAndPrices),
   housekeeping_now: withHotel(housekeepingNow),
-  maintenance_jobs: withPeriod(maintenanceJobs),
+  maintenance_jobs: withParts(withPeriod(maintenanceJobs), {
+    power: withPeriod(powerAndGenerator),
+  }),
   restaurant_and_bar: withPeriod(restaurantAndBar),
   stores_and_orders: withHotel(storesAndOrders),
-  money_and_audit: withPeriod(moneyAndAudit),
+  money_and_audit: withParts(withPeriod(moneyAndAudit), { tax: withPeriod(taxOwed) }),
   staff_today: withHotel(staffToday),
-  approvals_waiting: withHotel(approvalsWaiting),
-  daily_exceptions: withPeriod(dailyExceptions),
+  daily_exceptions: withParts(withPeriod(dailyExceptions), {
+    waitingForYourApproval: withHotel(approvalsWaiting),
+  }),
   profit_and_loss: withPeriod(profitAndLossOf),
-  room_checks: withPeriod(roomChecksFound),
-  tax_owed: withPeriod(taxOwed),
-  companies_and_agents: withPeriod(companiesAndAgents),
-  power_and_generator: withPeriod(powerAndGenerator),
+  companies_and_agents: withParts(withPeriod(companiesAndAgents), {
+    owedOnCityLedger: withHotel(companyBalances),
+  }),
 }
 
 export type ToolState = { used: string[]; links: AskVentoLink[] }
@@ -288,17 +304,9 @@ export function toolHandler(ctx: ToolContext, state: ToolState): ToolHandler {
       }
       return { output: result.output }
     } catch (error) {
-      if (error instanceof ScopeProblem) return { output: { error: error.message }, isError: true }
-      if (error instanceof z.ZodError) {
-        return { output: { error: 'The tool input was not valid.' }, isError: true }
-      }
-      // A permission the person lacks, or a hotel outside their access.
-      if (error instanceof ORPCError && ['FORBIDDEN', 'NOT_FOUND'].includes(error.code)) {
-        const message =
-          error.code === 'NOT_FOUND' ? "You don't have access to that hotel." : error.message
-        return { output: { error: message }, isError: true }
-      }
-      throw error
+      const problem = problemOf(error)
+      if (problem === null) throw error
+      return { output: { error: problem }, isError: true }
     }
   }
 }

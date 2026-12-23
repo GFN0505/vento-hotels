@@ -31,8 +31,8 @@ You can ask about:
 - the owner's daily report's exceptions for a day: cash differences, reprints, voids and the rest, with late check-outs charged and room moves,
 - profit: sales, costs and profit by hotel and in total, with the same dates last year, as the Finance overview reads your books (finance, the owner and the GM). If the books aren't complete for those dates (night audit hasn't posted them yet, sales are held in Suspense, or no wages are posted), it says so with the figure,
 - room checks: sleepers and skippers found, open or resolved, and today's checks sent and late,
-- tax: each return for a month per company, with what's due, filed or paid, and the due date,
-- the companies and travel agents that brought the most room nights and room revenue, with each agent's commission %,
+- tax: each return for a month per company (a return covers all the company's hotels), with what's due, filed or paid, and the due date,
+- the companies and travel agents that brought the most room nights and bookings, with each agent's commission % (room revenue too for those who see the city ledger's figures),
 - power: grid, generator and solar hours, and diesel used, bought and what it cost, from the power log.
 
 Each one needs that part of Vento switched on for your group and your permission to see its page; otherwise Ask Vento says "You don't have housekeeping in Vento." or "You don't have access to housekeeping." Long lists stop at 10 and say how many more.

@@ -33,6 +33,8 @@ export async function powerAndGenerator(
           added: sql<string>`sum(${powerLogDays.dieselAdded})::text`,
           cost: sql<string>`coalesce(sum(${powerLogDays.dieselAdded} * ${powerLogDays.pricePerLitre}) filter (where ${powerLogDays.currency} = 'NGN'), 0)::text`,
           unpriced: sql<number>`count(*) filter (where ${powerLogDays.dieselAdded} > 0 and ${powerLogDays.pricePerLitre} is null)::int`,
+          // Priced in another currency: left out of the naira cost, counted so the answer says so.
+          otherCurrency: sql<number>`count(*) filter (where ${powerLogDays.dieselAdded} > 0 and ${powerLogDays.pricePerLitre} is not null and ${powerLogDays.currency} <> 'NGN')::int`,
         })
         .from(powerLogDays)
         .where(
@@ -61,6 +63,7 @@ export async function powerAndGenerator(
         dieselBoughtLitres: qty(r.added),
         dieselBoughtCost: naira(toAmount(r.cost)),
         ...(r.unpriced ? { deliveriesWithNoPrice: r.unpriced } : {}),
+        ...(r.otherCurrency ? { otherCurrencyDeliveries: r.otherCurrency } : {}),
       }
     }),
   )
