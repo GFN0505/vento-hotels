@@ -167,11 +167,16 @@ export async function refund(db: MoneyDb, access: Access, raw: RefundInput): Pro
               ),
               eq(payments.direction, 'in'),
               sql`${payments.reversesId} is null`,
+              // A voided payment brought nothing in to give back.
+              sql`not exists (select 1 from payments v where v.reverses_id = ${payments.id})`,
             ),
           )
         if (!original) throw paymentNotFound()
-        // Never more back than that payment brought in, with what was refunded on it before (under
-        // the folio lock, so two refunds at once can't both pass).
+        // Never more back than that payment brought in, with what was refunded on it before. Runs
+        // under lockFolios' FOR UPDATE on the stay's folios (and holdStay's reservation lock), so two
+        // refunds at once can't both pass. Refunds themselves are never voided (a refund posting has
+        // no Void, and voidInTx refuses anything but a charge or a payment), so every refund row
+        // here counts; the reversesId filter only leaves out a voided payment's reversal row.
         const [before] = await tx
           .select({
             total: sql<string>`coalesce(sum(${payments.amountNgn}), 0)::numeric(14,2)::text`,
