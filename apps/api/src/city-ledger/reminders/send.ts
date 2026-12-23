@@ -15,7 +15,13 @@ import { renderInvoice } from '../../documents/invoice.ts'
 import { renderStatement } from '../../documents/statement.ts'
 import { statementCompany, statementData } from '../../documents/statement-data.ts'
 import { logger } from '../../observability/log.ts'
-import type { EmailAttachment, EmailProvider } from '../../providers/email.ts'
+import {
+  afterEarlierMark,
+  CHECK_BEFORE_RESENDING,
+  type EmailAttachment,
+  type EmailProvider,
+  mayHaveGone,
+} from '../../providers/email.ts'
 import { ProviderRejected } from '../../providers/messaging.ts'
 import { reminderEmail, statementEmail } from './email.ts'
 import {
@@ -163,7 +169,7 @@ const stillQueued = (id: string) =>
 async function fail(db: Database, row: Row, reason: string, now: Date) {
   await db
     .update(cityLedgerMessages)
-    .set({ status: 'failed', reason, failedAt: now })
+    .set({ status: 'failed', reason, failedAt: now, sendingAt: null })
     .where(stillQueued(row.id))
 }
 
@@ -187,6 +193,12 @@ export async function sendCityLedgerMessage(
       .where(eq(cityLedgerMessages.id, messageId))
     return done?.status ?? null
   }
+  const earlier = afterEarlierMark(row.sendingAt, deps.email, { final: options.final })
+  if (earlier === 'busy') throw new Error('City ledger email still being sent by another worker')
+  if (earlier === 'may_have_gone') {
+    await fail(deps.db, row, CHECK_BEFORE_RESENDING, now)
+    return 'failed'
+  }
   let letter: Letter
   try {
     letter = await letterFor(deps, row, now)
@@ -195,6 +207,7 @@ export async function sendCityLedgerMessage(
     await fail(deps.db, row, error.message, now)
     return 'failed'
   }
+  await deps.db.update(cityLedgerMessages).set({ sendingAt: new Date() }).where(stillQueued(row.id))
   let providerId: string
   try {
     const sent = await deps.email.send({
@@ -213,6 +226,11 @@ export async function sendCityLedgerMessage(
       await fail(deps.db, row, error.message, now)
       return 'failed'
     }
+    // ZeptoMail timed out after the request left: a retry could send the letter twice.
+    if (mayHaveGone(error, deps.email)) {
+      await fail(deps.db, row, CHECK_BEFORE_RESENDING, now)
+      return 'failed'
+    }
     logger.warn(
       { organizationId: row.organizationId, messageId: row.id, err: error },
       'City ledger email not sent yet',
@@ -221,12 +239,20 @@ export async function sendCityLedgerMessage(
       await fail(deps.db, row, UNREACHABLE, now)
       return 'failed'
     }
+    // Not sent (the provider said so): the next try may send.
+    await deps.db.update(cityLedgerMessages).set({ sendingAt: null }).where(stillQueued(row.id))
     throw error
   }
   await deps.db.transaction(async (tx) => {
     const [updated] = await tx
       .update(cityLedgerMessages)
-      .set({ status: 'sent', providerMessageId: providerId, sentAt: now, reason: null })
+      .set({
+        status: 'sent',
+        providerMessageId: providerId,
+        sentAt: now,
+        reason: null,
+        sendingAt: null,
+      })
       .where(stillQueued(row.id))
       .returning({ id: cityLedgerMessages.id })
     if (!updated) return

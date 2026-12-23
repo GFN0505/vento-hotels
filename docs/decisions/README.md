@@ -61,5 +61,6 @@ Things still undecided stay under *Open questions* in `docs/DOMAIN.md` until the
 | [0046](0046-ask-vento-on-haiku.md) | Ask Vento on Claude Haiku 5.5: the same figures as Opus at about a fortieth of the cost | accepted |
 | [0047](0047-nobody-approves-their-own-bill-or-order.md) | Nobody approves their own bill or order, within their limit too; the owner still self-approves (0041) | accepted |
 | [0048](0048-expired-passport-blocks-check-in.md) | A passport expired before arrival stops check-in; a GM can accept it with a reason (`guest.expired_passport`, audited) | accepted |
+| [0049](0049-email-on-zeptomail.md) | Email on ZeptoMail (replaces Resend from 0039), the same keys as Vento ERP, and it may share their key and sending domain | accepted |
 
 Template: [0000-template.md](0000-template.md)

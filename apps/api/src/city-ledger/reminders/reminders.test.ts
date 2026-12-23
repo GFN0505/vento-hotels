@@ -21,7 +21,11 @@ import { cityLedgerInvoices, cityLedgerMessages } from '../../db/schema/city-led
 import { switchFeature } from '../../features/switches.ts'
 import { setHotel } from '../../finance/testing.ts'
 import { importFile, statementCsv } from '../../matching/testing.ts'
-import type { EmailMessage, EmailProvider } from '../../providers/email.ts'
+import {
+  CHECK_BEFORE_RESENDING,
+  type EmailMessage,
+  type EmailProvider,
+} from '../../providers/email.ts'
 import { ProviderRejected } from '../../providers/messaging.ts'
 import { rpc } from '../../reservations/change/testing.ts'
 import { DAY } from '../../reservations/testing.ts'
@@ -46,6 +50,8 @@ const url = process.env.TEST_DATABASE_URL
 const at = (date: string) => instantAt(date, '08:00', 'Africa/Lagos')
 
 class Recording implements EmailProvider {
+  // Plays Resend unless a test sets false (ZeptoMail, decision 0049).
+  idempotent = true
   readonly sent: EmailMessage[] = []
   readonly keys: (string | undefined)[] = []
   fail: 'none' | 'rejected' | 'outage' = 'none'
@@ -251,6 +257,57 @@ describe.skipIf(!url)('statements and reminders', { timeout: 180_000 }, () => {
   })
 
   describe('sending', () => {
+    it('never sends a ZeptoMail letter again after a worker died mid-send, and clears the mark', async () => {
+      const acct = await account()
+      await invoiceDue(acct, '2027-06-11', '420000')
+      await runOn('2027-06-11')
+      const [row] = await rowsOf(acct.id)
+      const id = row?.id as string
+      const email = new Recording()
+      email.idempotent = false
+      const markOf = async () =>
+        (await t.db.select().from(cityLedgerMessages).where(eq(cityLedgerMessages.id, id)))[0]
+      // An outage (the provider said no) clears the mark, so the next try may send.
+      email.fail = 'outage'
+      await expect(sendCityLedgerMessage({ db: t.db, email }, id)).rejects.toThrow()
+      expect(await markOf()).toMatchObject({ status: 'queued', sendingAt: null })
+      // Another worker still sending: try later, nothing sent.
+      email.fail = 'none'
+      await t.db
+        .update(cityLedgerMessages)
+        .set({ sendingAt: new Date() })
+        .where(eq(cityLedgerMessages.id, id))
+      await expect(sendCityLedgerMessage({ db: t.db, email }, id)).rejects.toThrow(
+        /still being sent/,
+      )
+      // A worker that died 3 minutes ago: it may have gone, so a person decides.
+      await t.db
+        .update(cityLedgerMessages)
+        .set({ sendingAt: new Date(Date.now() - 3 * 60_000) })
+        .where(eq(cityLedgerMessages.id, id))
+      expect(await sendCityLedgerMessage({ db: t.db, email }, id)).toBe('failed')
+      expect(await markOf()).toMatchObject({
+        status: 'failed',
+        reason: CHECK_BEFORE_RESENDING,
+        sendingAt: null,
+      })
+      expect(email.sent).toHaveLength(0)
+    })
+
+    it('sends a Resend letter again over a stale mark (its key drops the repeat), clearing it', async () => {
+      const acct = await account()
+      await invoiceDue(acct, '2027-06-12', '430000')
+      await runOn('2027-06-12')
+      const [row] = await rowsOf(acct.id)
+      await t.db
+        .update(cityLedgerMessages)
+        .set({ sendingAt: new Date(Date.now() - 3 * 60_000) })
+        .where(eq(cityLedgerMessages.id, row?.id as string))
+      const email = new Recording()
+      expect(await sendCityLedgerMessage({ db: t.db, email }, row?.id as string)).toBe('sent')
+      expect((await rowsOf(acct.id))[0]).toMatchObject({ status: 'sent', sendingAt: null })
+    })
+
     it('sends a reminder with the hotel company as sender, then never again on a retry', async () => {
       const acct = await account()
       await invoiceDue(acct, '2027-06-10', '750000')

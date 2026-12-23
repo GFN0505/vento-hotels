@@ -1,7 +1,7 @@
 # 0039 · Stage 4 providers: Channex, Meta, Resend, Termii, Claude
 
 - **Date:** 2026-12-08
-- **Status:** accepted
+- **Status:** accepted; email superseded by 0049 (ZeptoMail)
 
 ## Context
 Stage 4 needs a channel manager (decision 0010 left it open), a WhatsApp and Instagram messaging provider, email and SMS providers, and a model for the booking assistant. The Stage 4 plan (`docs/specs/stage-4-plan.md`, ⚑ 1–8) compared them; the owner took every recommendation on 8 Dec 2026.

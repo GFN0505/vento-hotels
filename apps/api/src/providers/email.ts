@@ -1,5 +1,5 @@
-// Every outside service sits behind an interface (decision 0011). Resend sends email on servers
-// (decision 0039, Stage 4 brick 3); locally emails print to the console or land in a folder, and
+// Every outside service sits behind an interface (decision 0011). ZeptoMail sends email on servers
+// (decision 0049), Resend where only its key is set (decision 0039, Stage 4 brick 3); locally emails print to the console or land in a folder, and
 // tests capture them. Guest messages name the hotel as sender and its email as reply-to, and read
 // back the provider's id so delivery webhooks can find the message. Stage 5 brick 4: a statement or
 // invoice PDF rides along as an attachment.
@@ -12,7 +12,8 @@ export type EmailMessage = {
   // "Kora Victoria Island" in "Kora Victoria Island <bookings@…>"; the platform's name otherwise.
   fromName?: string
   replyTo?: string
-  // Resend drops a second send with the same key within 24 hours (a retried job).
+  // Resend drops a second send with the same key within 24 hours (a retried job). ZeptoMail has no
+  // such key: it only carries it as client_reference, so callers guard retries themselves.
   idempotencyKey?: string
   attachments?: EmailAttachment[]
 }
@@ -24,6 +25,9 @@ export const attachmentNote = (attachments: readonly EmailAttachment[] | undefin
 export type SentEmail = { id: string }
 
 export interface EmailProvider {
+  // True when the provider drops a repeat of message.idempotencyKey (Resend). Without it, a send
+  // whose outcome is unknown must not be retried blindly (decision 0049).
+  readonly idempotent?: boolean
   // The provider's id for the email, when it gives one.
   // biome-ignore lint/suspicious/noConfusingVoidType: providers with no id (console, file) return nothing.
   send(message: EmailMessage): Promise<SentEmail | undefined | void>
@@ -74,6 +78,8 @@ export class FileEmailProvider implements EmailProvider {
 
 export class MemoryEmailProvider implements EmailProvider {
   readonly sent: EmailMessage[] = []
+  // Stands in for Resend by default; a test sets false to play ZeptoMail.
+  idempotent = true
 
   async send(message: EmailMessage): Promise<SentEmail> {
     this.sent.push(message)
@@ -89,6 +95,7 @@ export class MemoryEmailProvider implements EmailProvider {
 // answered with { id }. A 4xx is the email's own problem (refused, not retried by the caller);
 // anything else is thrown to be tried again.
 export class ResendEmailProvider implements EmailProvider {
+  readonly idempotent = true
   readonly apiKey: string
   readonly fromAddress: string
   readonly fromName: string
@@ -140,5 +147,153 @@ export class ResendEmailProvider implements EmailProvider {
       throw new ProviderRejected(body.message ?? 'Email refused')
     }
     throw new Error(`Resend answered ${response.status}`)
+  }
+}
+
+// The provider took the request but we can't tell whether the email went (a timeout, a dropped
+// connection, a success with no id). Retrying could send it twice, so senders whose provider isn't
+// idempotent mark the message "Check before sending again" instead.
+export const CHECK_BEFORE_RESENDING = 'Check before sending again'
+
+// Whether an error from send() means "don't retry: it may have gone" for this provider.
+export const mayHaveGone = (error: unknown, provider: EmailProvider): boolean =>
+  error instanceof DeliveryUnknown && !provider.idempotent
+
+// A job retried over a row that an earlier attempt marked "sending" (just before the provider
+// call): the earlier worker died mid-send or is still running. An idempotent provider sends again
+// safely; otherwise a fresh mark is a worker still sending (try later) and a stale one may have
+// gone (fail it, a person decides). The send itself times out after 15 seconds.
+export const SENDING_MARK_STALE_MS = 2 * 60_000
+
+export function afterEarlierMark(
+  sendingAt: Date | null,
+  provider: EmailProvider,
+  options: { final?: boolean | undefined; now?: number } = {},
+): 'send' | 'busy' | 'may_have_gone' {
+  if (!sendingAt || provider.idempotent) return 'send'
+  const age = (options.now ?? Date.now()) - sendingAt.getTime()
+  return age < SENDING_MARK_STALE_MS && !options.final ? 'busy' : 'may_have_gone'
+}
+
+export class DeliveryUnknown extends Error {
+  constructor(reason: string) {
+    super(reason)
+    this.name = 'DeliveryUnknown'
+  }
+}
+
+// ZeptoMail (Zoho CPaaS, https://www.zoho.com/zeptomail/help/api/email-sending.html, checked
+// 23 Dec 2026): POST https://cpaas.zoho.com/v1.1/email with "Authorization: Zoho-enczapikey {key}",
+// answered 201 with { request_id }, which the delivery webhooks carry back. Errors come as
+// { data: { error_code, message } } (or the older { error: { details: [{ message }] } }).
+export const ZEPTOMAIL_API_URL = 'https://cpaas.zoho.com/v1.1/email'
+
+// The key as ZeptoMail shows it already starts with "Zoho-enczapikey "; a bare key gets the prefix.
+export function zeptoAuthorization(apiKey: string): string {
+  const key = apiKey.trim()
+  return /^zoho-enczapikey\s/i.test(key) ? key : `Zoho-enczapikey ${key}`
+}
+
+// ZeptoMail requires a MIME type for inline attachments; today's are PDFs.
+function mimeTypeOf(filename: string): string {
+  const ext = filename.toLowerCase().split('.').pop() ?? ''
+  const types: Record<string, string> = {
+    pdf: 'application/pdf',
+    csv: 'text/csv',
+    txt: 'text/plain',
+    png: 'image/png',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+  }
+  return types[ext] ?? 'application/octet-stream'
+}
+
+type ZeptoAnswer = {
+  request_id?: string
+  message?: string
+  data?: { message?: string } | unknown[]
+  error?: { message?: string; details?: { message?: string }[] }
+}
+
+function zeptoReason(body: ZeptoAnswer): string {
+  const data = Array.isArray(body.data) ? undefined : body.data
+  return (
+    body.error?.details?.[0]?.message ?? body.error?.message ?? data?.message ?? 'Email refused'
+  )
+}
+
+const GATEWAY_ERRORS = new Set([502, 503, 504])
+
+export class ZeptoMailEmailProvider implements EmailProvider {
+  readonly idempotent = false
+  readonly apiKey: string
+  readonly fromAddress: string
+  readonly fromName: string
+  readonly apiUrl: string
+  readonly fetch: typeof fetch
+
+  constructor(options: {
+    apiKey: string
+    fromAddress: string
+    fromName?: string | undefined
+    apiUrl?: string | undefined
+    fetch?: typeof fetch
+  }) {
+    this.apiKey = options.apiKey
+    this.fromAddress = options.fromAddress
+    this.fromName = options.fromName ?? 'Vento Hotels'
+    this.apiUrl = options.apiUrl ?? ZEPTOMAIL_API_URL
+    this.fetch = options.fetch ?? globalThis.fetch
+  }
+
+  async send(message: EmailMessage): Promise<SentEmail> {
+    const { ProviderRejected } = await import('./messaging.ts')
+    const name = (message.fromName ?? this.fromName).replace(/["<>\r\n]/g, '')
+    let response: Response
+    try {
+      response = await this.fetch(this.apiUrl, {
+        method: 'POST',
+        headers: {
+          authorization: zeptoAuthorization(this.apiKey),
+          'content-type': 'application/json',
+          accept: 'application/json',
+        },
+        body: JSON.stringify({
+          from: { address: this.fromAddress, name },
+          to: [{ email_address: { address: message.to } }],
+          subject: message.subject,
+          textbody: message.text,
+          ...(message.replyTo ? { reply_to: [{ address: message.replyTo }] } : {}),
+          // No length limit in ZeptoMail's docs; ours are a UUID with at most ":resend-n".
+          ...(message.idempotencyKey ? { client_reference: message.idempotencyKey } : {}),
+          ...(message.attachments?.length
+            ? {
+                attachments: message.attachments.map((a) => ({
+                  name: a.filename,
+                  mime_type: mimeTypeOf(a.filename),
+                  content: Buffer.from(a.content).toString('base64'),
+                })),
+              }
+            : {}),
+        }),
+        signal: AbortSignal.timeout(15_000),
+      })
+    } catch (error) {
+      // No answer: the request may or may not have reached ZeptoMail.
+      throw new DeliveryUnknown(
+        `ZeptoMail did not answer (${error instanceof Error ? error.name : 'unknown'})`,
+      )
+    }
+    const body = (await response.json().catch(() => ({}))) as ZeptoAnswer
+    if (response.ok && body.request_id) return { id: body.request_id }
+    if (response.ok) throw new DeliveryUnknown('ZeptoMail accepted the email without an id')
+    if (response.status >= 400 && response.status < 500 && response.status !== 429) {
+      throw new ProviderRejected(zeptoReason(body))
+    }
+    // A gateway answering for ZeptoMail: the request may have reached it all the same.
+    if (GATEWAY_ERRORS.has(response.status)) {
+      throw new DeliveryUnknown(`ZeptoMail's gateway answered ${response.status}`)
+    }
+    throw new Error(`ZeptoMail answered ${response.status}`)
   }
 }

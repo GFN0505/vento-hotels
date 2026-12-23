@@ -5,9 +5,11 @@
 // one Failed "Not on WhatsApp · SMS sent instead"). A provider hiccup is retried with backoff, up
 // to GUEST_MESSAGE_RULES.maxAttempts. Recipients and texts are never logged (NDPA).
 // A row is marked `sending_at` just before the provider is called. If its worker then dies, the
-// claim goes stale with the mark set: an email is sent again safely (Resend drops a repeat of its
-// idempotency key for 24 hours), but an SMS or WhatsApp may already have reached the guest, so it
-// becomes Failed "Check before sending again" and a person decides (Send again).
+// claim goes stale with the mark set: an email is sent again safely when the provider drops a repeat
+// of its idempotency key (Resend, for 24 hours), but an SMS, a WhatsApp or a ZeptoMail email
+// (decision 0049: no such key) may already have reached the guest, so it becomes Failed "Check
+// before sending again" and a person decides (Send again). The same goes for a send whose outcome
+// is unknown (DeliveryUnknown: a timeout after the request left).
 import {
   GUEST_MESSAGE_RULES,
   type GuestMessageChannel,
@@ -21,6 +23,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import { guestMessages } from '../db/schema/guest-messages.ts'
 import { logger } from '../observability/log.ts'
 import { openSecret } from '../paystack/secrets.ts'
+import { CHECK_BEFORE_RESENDING, DeliveryUnknown } from '../providers/email.ts'
 import { ProviderRejected } from '../providers/messaging.ts'
 import { loadFeatures } from '../tenancy/access.ts'
 import type { MessageDeps } from './context.ts'
@@ -44,7 +47,8 @@ type Outcome =
   | { status: 'retry' }
 
 const STALE_CLAIM = "interval '10 minutes'"
-export const CHECK_BEFORE_RESENDING = 'Check before sending again'
+
+export { CHECK_BEFORE_RESENDING }
 
 // Works every due row; returns how many it finished (sent, failed or skipped).
 export async function sendDue(deps: MessageDeps, now = new Date()): Promise<number> {
@@ -62,12 +66,15 @@ export async function sendDue(deps: MessageDeps, now = new Date()): Promise<numb
 }
 
 async function claim(deps: MessageDeps, now: Date, limit: number): Promise<Row[]> {
-  // A dead worker's SMS or WhatsApp that may have gone: never re-sent on a guess.
+  // A dead worker's message that may have gone: never re-sent on a guess.
+  const unsafe = deps.messages.email.idempotent
+    ? sql`('sms', 'whatsapp')`
+    : sql`('email', 'sms', 'whatsapp')`
   await deps.db.execute(sql`
     update guest_messages
     set status = 'failed', reason = ${CHECK_BEFORE_RESENDING}, failed_at = ${now},
       claimed_at = null, sending_at = null, updated_at = now()
-    where status = 'queued' and sending_at is not null and channel in ('sms', 'whatsapp')
+    where status = 'queued' and sending_at is not null and channel in ${unsafe}
       and claimed_at < ${now}::timestamptz - ${sql.raw(STALE_CLAIM)}`)
   const { rows } = await deps.db.execute<{ id: string }>(sql`
     update guest_messages set claimed_at = ${now}, attempts = attempts + 1, updated_at = now()
@@ -97,11 +104,14 @@ async function work(deps: MessageDeps, row: Row, now: Date): Promise<void> {
     outcome = await attempt(deps, row)
   } catch (error) {
     outcome =
-      error instanceof ProviderRejected
-        ? error.undeliverable && row.channel === 'whatsapp'
-          ? { status: 'fallback', reason: 'Not on WhatsApp · SMS sent instead' }
-          : { status: 'failed', reason: error.message }
-        : { status: 'retry' }
+      error instanceof DeliveryUnknown &&
+      !(row.channel === 'email' && deps.messages.email.idempotent)
+        ? { status: 'failed', reason: CHECK_BEFORE_RESENDING }
+        : error instanceof ProviderRejected
+          ? error.undeliverable && row.channel === 'whatsapp'
+            ? { status: 'fallback', reason: 'Not on WhatsApp · SMS sent instead' }
+            : { status: 'failed', reason: error.message }
+          : { status: 'retry' }
     if (!(error instanceof ProviderRejected)) {
       logger.warn({ messageId: row.id, channel: row.channel, err: error }, 'Message not sent yet')
     }
