@@ -2,7 +2,7 @@
 // (design #31 DlgPayment): a method pill per line from the hotel's methods, the amount, and what the
 // method needs (tendered and change for cash, the rate and change in naira for foreign cash, the
 // session reference for a transfer, the terminal and RRN for POS). Up to three lines.
-import { dec, newId, type PaymentLineInput, type PaymentOptions, toAmount } from '@vento/shared'
+import { dec, type PaymentOptions } from '@vento/shared'
 import { Plus, X } from 'lucide-react'
 import { useEffect } from 'react'
 import { feeLines } from '@/components/paystack/format'
@@ -12,113 +12,53 @@ import { Segmented } from '@/components/ui/segmented'
 import { cn } from '@/lib/cn'
 import { useOnline } from '@/offline/connection'
 import {
+  amountFor,
   clean,
   currencyOf,
+  farAbove,
   isPaystackLine,
   type Line,
+  type LineFigures,
+  leftFor,
   linesFigures,
   naira,
   rateLine,
   TENDER_LABELS,
   type TenderKey,
+  tenderShown,
   tendersOf,
   withoutCard,
 } from './format'
+import { type LineProblems, nextLine, rememberTender } from './line-model'
 
-const LAST_KEY = 'vento.lastTender'
-
-export function lastTender(): TenderKey | null {
-  try {
-    return (localStorage.getItem(LAST_KEY) as TenderKey | null) ?? null
-  } catch {
-    return null
-  }
-}
-
-export function rememberTender(tender: TenderKey) {
-  try {
-    localStorage.setItem(LAST_KEY, tender)
-  } catch {
-    // Storage blocked: cash next time.
-  }
-}
-
-export function newLine(options: PaymentOptions | undefined, amount: string, online = true): Line {
-  // Offline there's no Card (Paystack needs a connection), even if it was used last.
-  const tenders = options ? tendersOf(options, online) : []
-  const last = lastTender()
-  const tender = last && tenders.includes(last) ? last : (tenders[0] ?? 'cash')
-  const terminal = options?.pos.terminals[0]?.id ?? ''
-  return {
-    id: newId(),
-    tender,
-    amount,
-    reference: '',
-    terminalId: terminal,
-    tendered: '',
-    sender: '',
-    market: false,
-    marketReason: '',
-    manual: false,
-  }
-}
-
-// The lines as payments.take wants them. A Card line is Paystack's and never goes to payments.take
-// (nor into the offline outbox): callers move it to its fallback first (withoutCard).
-export function toInput(lines: readonly Line[]): PaymentLineInput[] {
-  return lines.map((line) => {
-    if (line.tender === 'card') throw new Error('A card line is taken through Paystack')
-    const currency = currencyOf(line.tender)
-    const method = line.tender.startsWith('cash')
-      ? 'cash'
-      : (line.tender as 'bank_transfer' | 'pos_terminal')
-    return {
-      id: line.id,
-      method,
-      currency,
-      amount: toAmount(clean(line.amount) || '0'),
-      ...(method === 'pos_terminal'
-        ? { posTerminalId: line.terminalId, reference: line.reference }
-        : {}),
-      ...(method === 'bank_transfer'
-        ? { reference: line.reference, senderName: line.sender || undefined }
-        : {}),
-      ...(line.market ? { fxSource: 'market' as const, marketReason: line.marketReason } : {}),
-    }
-  })
-}
-
-// What's missing on a line, in the spec's words. A Paystack line needs only its amount.
-export function lineProblem(line: Line, paystack = false): string | undefined {
-  const amount = clean(line.amount)
-  if (!/^\d{1,12}(\.\d{1,2})?$/.test(amount) || dec(amount).lessThanOrEqualTo(0))
-    return 'Enter an amount above ₦0.00.'
-  if (paystack)
-    return dec(amount).lessThan(100) ? 'Enter at least ₦100.00 for Paystack.' : undefined
-  if (line.tender === 'pos_terminal') {
-    if (!line.terminalId) return 'Pick a terminal.'
-    if (!/^\d{12}$/.test(line.reference.replace(/\s/g, '')))
-      return 'Enter the 12-digit RRN from the slip.'
-  }
-  if (line.tender === 'bank_transfer' && !/^[A-Za-z0-9\s-]{6,40}$/.test(line.reference.trim())) {
-    return "Enter the transfer's session reference."
-  }
-  if (line.market && !line.marketReason.trim()) return 'Say why the market rate is used.'
-  return undefined
-}
+export {
+  firstProblem,
+  type LineField,
+  type LineProblems,
+  lastTender,
+  lineProblems,
+  linesProblems,
+  newLine,
+  nextLine,
+  rememberTender,
+  toInput,
+} from './line-model'
 
 type Props = {
   options: PaymentOptions
   balance: string
+  // What the payment is for when it isn't the balance (the stay still to pay; a deposit's stay).
+  target?: string | undefined
   lines: Line[]
   onChange: (lines: Line[]) => void
-  problems: Record<string, string | undefined>
+  problems: Record<string, LineProblems | undefined>
   disabled?: boolean
 }
 
 export function PaymentLines({
   options,
   balance,
+  target = balance,
   lines,
   onChange,
   problems,
@@ -132,13 +72,29 @@ export function PaymentLines({
       onChange(withoutCard(lines, options))
     }
   }, [online, lines, options, onChange])
-  const figures = linesFigures(lines, options, balance)
+  const figures = linesFigures(lines, options, balance, target)
   const put = (id: string, patch: Partial<Line>) =>
     onChange(lines.map((line) => (line.id === id ? { ...line, ...patch } : line)))
+  // Fix brief D1: another currency converts what is owed at the day's rate, never keeps the figure.
+  const switchTender = (line: Line, tender: TenderKey) => {
+    const converts = currencyOf(tender) !== currencyOf(line.tender)
+    put(line.id, {
+      tender,
+      reference: '',
+      market: false,
+      ...(converts
+        ? {
+            amount: amountFor(tender, leftFor(lines, options, target, line.id), options),
+            tendered: '',
+          }
+        : {}),
+    })
+  }
   return (
     <div className="flex flex-col gap-4">
       {lines.map((line, index) => {
         const f = figures[index]
+        const problem = problems[line.id] ?? {}
         const currency = currencyOf(line.tender)
         const fx = options.fx.find((x) => x.currency === currency)
         const transferAccount = options.transfer.accounts.find((a) => a.currency === 'NGN')
@@ -162,7 +118,7 @@ export function PaymentLines({
                 options={tenders.map((t) => ({ value: t, label: TENDER_LABELS[t] }))}
                 onChange={(tender) => {
                   rememberTender(tender)
-                  put(line.id, { tender, reference: '', market: false })
+                  switchTender(line, tender)
                 }}
               />
               {lines.length > 1 ? (
@@ -196,7 +152,7 @@ export function PaymentLines({
                 autoComplete="off"
                 value={line.amount}
                 disabled={disabled}
-                error={problems[line.id]}
+                error={problem.amount}
                 onChange={(event) => put(line.id, { amount: event.target.value })}
               />
               {line.tender === 'cash' ? (
@@ -212,6 +168,7 @@ export function PaymentLines({
                   autoComplete="off"
                   value={line.tendered}
                   disabled={disabled}
+                  error={problem.tendered}
                   onChange={(event) => put(line.id, { tendered: event.target.value })}
                 />
               ) : null}
@@ -224,6 +181,7 @@ export function PaymentLines({
                   spellCheck={false}
                   value={line.reference}
                   disabled={disabled}
+                  error={problem.reference}
                   onChange={(event) => put(line.id, { reference: event.target.value })}
                 />
               ) : null}
@@ -249,10 +207,19 @@ export function PaymentLines({
                   spellCheck={false}
                   value={line.reference}
                   disabled={disabled}
+                  error={problem.reference}
                   onChange={(event) => put(line.id, { reference: event.target.value })}
                 />
               ) : null}
             </div>
+            {f && !paystack ? (
+              <OverNote
+                line={line}
+                figures={f}
+                disabled={disabled}
+                onPut={(patch) => put(line.id, patch)}
+              />
+            ) : null}
             {line.tender === 'pos_terminal' && options.pos.terminals.length > 1 ? (
               <Segmented
                 label="Terminal"
@@ -328,6 +295,7 @@ export function PaymentLines({
                       label="Why the market rate"
                       value={line.marketReason}
                       disabled={disabled}
+                      error={problem.marketReason}
                       onChange={(event) => put(line.id, { marketReason: event.target.value })}
                     />
                   ) : null}
@@ -359,7 +327,7 @@ export function PaymentLines({
           className="self-start max-lg:h-11"
           disabled={disabled}
           aria-keyshortcuts="Shift+A"
-          onClick={() => onChange([...lines, newLine(options, '', online)])}
+          onClick={() => onChange([...lines, nextLine(lines, options, target, online)])}
         >
           <Plus className="size-4" aria-hidden="true" />
           Add method
@@ -367,4 +335,103 @@ export function PaymentLines({
       ) : null}
     </div>
   )
+}
+
+// Fix brief D3 and D1: a payment over what is owed says so, and the person picks: the extra back as
+// change (naira cash), kept as credit on the folio, or (foreign cash far above) the change confirmed.
+// Nothing owed at all (an advance for extras) only says where the money goes.
+function OverNote({
+  line,
+  figures,
+  disabled,
+  onPut,
+}: {
+  line: Line
+  figures: LineFigures
+  disabled: boolean
+  onPut: (patch: Partial<Line>) => void
+}) {
+  const excess = figures.excessNgn
+  const owed = figures.owedNgn
+  if (dec(excess).greaterThan(0)) {
+    const kept = line.credit === excess
+    return (
+      <div
+        role="status"
+        className="flex flex-col gap-2 rounded-sm bg-am-bg px-3 py-2 text-sm text-am"
+      >
+        <span className="num">
+          {kept
+            ? `${naira(excess)} more than the ${naira(owed)} owed stays as credit on the folio.`
+            : `${tenderShown(line)} is ${naira(excess)} more than the ${naira(owed)} owed.`}
+        </span>
+        <span className="flex flex-wrap gap-2">
+          {line.tender === 'cash' && !kept ? (
+            <Button
+              size="sm"
+              className="max-lg:h-11"
+              disabled={disabled}
+              onClick={() =>
+                onPut({ tendered: clean(line.amount), amount: owed, credit: undefined })
+              }
+            >
+              Give {naira(excess)} change
+            </Button>
+          ) : null}
+          {kept ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="max-lg:h-11"
+              disabled={disabled}
+              onClick={() => onPut({ credit: undefined })}
+            >
+              Don't keep as credit
+            </Button>
+          ) : (
+            <Button
+              size="sm"
+              className="max-lg:h-11"
+              disabled={disabled}
+              onClick={() => onPut({ credit: excess })}
+            >
+              Keep {naira(excess)} as credit
+            </Button>
+          )}
+        </span>
+      </div>
+    )
+  }
+  if (farAbove(figures)) {
+    const confirmed = line.bigChange === figures.changeNgn
+    return (
+      <div
+        role="status"
+        className="flex flex-col gap-2 rounded-sm bg-am-bg px-3 py-2 text-sm text-am"
+      >
+        <span className="num">
+          {tenderShown(line)} is about {naira(figures.worthNgn)}, far more than the {naira(owed)}{' '}
+          owed. {confirmed ? `You give ${naira(figures.changeNgn)} change.` : 'Check the amount.'}
+        </span>
+        {confirmed ? null : (
+          <Button
+            size="sm"
+            className="self-start max-lg:h-11"
+            disabled={disabled}
+            onClick={() => onPut({ bigChange: figures.changeNgn })}
+          >
+            Give {naira(figures.changeNgn)} change
+          </Button>
+        )}
+      </div>
+    )
+  }
+  if (!dec(owed).greaterThan(0) && dec(figures.appliedNgn).greaterThan(0)) {
+    return (
+      <p className="num text-sm text-text-2">
+        Nothing is owed yet. {naira(figures.appliedNgn)} stays as credit on the folio.
+      </p>
+    )
+  }
+  return null
 }

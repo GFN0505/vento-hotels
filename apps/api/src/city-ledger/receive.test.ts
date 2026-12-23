@@ -338,6 +338,42 @@ describe.skipIf(!url)('receive to city ledger', { timeout: 120_000 }, () => {
     expect(shown?.cityLedger).toMatchObject({ accountId: billed.id, reason: 'invoice_number' })
   })
 
+  it('allocates first to an open invoice the narration names, else oldest first (fix brief D44)', async () => {
+    const account = await addAccount(t, k.orgId, { name: 'Basalt Energy Ltd' })
+    await openingFor(account, '500000', addDays(DAY, -40), 'VI/2610/0777')
+    const arrival = addDays(DAY, 70)
+    const g = await corporateGuest(t, k, account, { arrival, nights: 1, room: 5 })
+    await setHotel(t, k.vi.id, { businessDate: addDays(arrival, 1) })
+    const prep = await prepare(t, k.frontDesk, g.stay.id)
+    const done = await checkOutWith(t, k.frontDesk, g.stay.id, {
+      folioId: companyRow(prep.data)?.id,
+    })
+    await setHotel(t, k.vi.id, { businessDate: DAY })
+    const number = done.out.data.invoice?.number as string
+    const total = done.out.data.invoice?.amount as string
+    const [named, plain] = await bankLines([
+      { narration: `BASALT ENERGY LTD PYT ${number}`, credit: '100,000.00' },
+      { narration: 'BASALT ENERGY LTD PYT', credit: '100,000.00' },
+    ])
+    const preview = (lineId: string | undefined) =>
+      rpc<ReceivePreview>(t, k.finance.cookie, 'cityLedger/preview', {
+        lineId,
+        accountId: account.id,
+      })
+    const byName = await preview(named?.id)
+    expect(byName.data.invoices).toMatchObject([
+      { label: expect.stringMatching(/^Opening balance/), suggested: '0.00', named: false },
+      { label: number, open: total, suggested: '100000.00', named: true },
+    ])
+    const oldest = await preview(plain?.id)
+    expect(oldest.data.invoices.map((i) => i.suggested)).toEqual(['100000.00', '0.00'])
+    // Received without the panel's rows, the default follows the narration too.
+    const received = await receive(k.finance, named?.id as string, account.id)
+    expect(received.status).toBe(200)
+    const [event] = await auditFor(t, k.orgId, 'city_ledger.received', received.data.id)
+    expect(event?.after).toMatchObject({ appliedTo: [{ label: number, amount: '100000.00' }] })
+  })
+
   it('never suggests an opening balance’s old number', async () => {
     const account = await addAccount(t, k.orgId, { name: 'Zircon Pipes Ltd' })
     await t.db.execute(sql`

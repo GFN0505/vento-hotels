@@ -14,7 +14,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { auditFor } from '../approvals/testing.ts'
 import { shiftPayments } from '../cash/shifts/expected.ts'
-import { payments } from '../db/schema/folios.ts'
+import { folios, payments } from '../db/schema/folios.ts'
 import { auditEvents } from '../db/schema/governance.ts'
 import {
   paymentProviderConnections,
@@ -426,6 +426,15 @@ describe.skipIf(!url)('Paystack at the desk', { timeout: 120_000 }, () => {
       expect(voided.data.message).toBe(
         "Paystack payments can't be voided. Refund the guest instead.",
       )
+      // Fix brief D55: the folio doesn't offer Void on it either, and says why.
+      const [folio] = await t.db
+        .select({ stayId: folios.stayId, letter: folios.letter })
+        .from(folios)
+        .where(eq(folios.id, row?.folioId ?? ''))
+      const page = await folioOf(t, k.frontDesk, folio?.stayId ?? '', folio?.letter as 'A')
+      const shown = page.data.postings.items.find((p) => p.payment?.id === row?.id)
+      expect(shown?.actions.void).toBeNull()
+      expect(shown?.voidBlocked).toBe('Confirmed by Paystack, so it is refunded, not voided.')
     })
 
     it('after Change key, still accepts the old key for 7 days, then not', async () => {

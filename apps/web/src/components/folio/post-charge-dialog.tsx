@@ -22,7 +22,7 @@ import { Segmented } from '@/components/ui/segmented'
 import { SelectField } from '@/components/ui/select-field'
 import { api, orpc } from '@/lib/api'
 import { problemMessage } from '@/lib/errors'
-import { clean, naira } from './format'
+import { clean, naira, priceProblem } from './format'
 
 type Props = {
   stayId: string
@@ -74,8 +74,8 @@ export function PostChargeDialog(props: Props) {
   const gross = debounced ? toAmount(dec(debounced).times(count)) : null
 
   const submit = async () => {
-    if (!valid(price))
-      return setProblem({ field: 'price', message: 'Enter an amount above ₦0.00.' })
+    const wrong = priceProblem(price)
+    if (wrong) return setProblem({ field: 'price', message: wrong })
     if (code === 'other' && !description.trim()) {
       return setProblem({ field: 'description', message: 'Say what the charge is for.' })
     }
@@ -188,6 +188,7 @@ export function PostChargeDialog(props: Props) {
             autoFocus
             value={price}
             error={problem?.field === 'price' ? problem.message : undefined}
+            validate={(value) => (value.trim() ? priceProblem(value) : undefined)}
             onChange={(event) => setPrice(event.target.value)}
           />
         </div>
@@ -223,6 +224,10 @@ export function PostChargeDialog(props: Props) {
             </>
           ) : quote.isError ? (
             problemMessage(quote.error)
+          ) : debounced && quote.isFetching ? (
+            `Working out what ${naira(toAmount(dec(debounced).times(count)))} includes…`
+          ) : price.trim() && !valid(price) ? (
+            `Posts to Folio ${letter}. Enter a price above ₦0.00 to see what it includes.`
           ) : (
             `Posts to Folio ${letter}. Type the price to see what it includes.`
           )}

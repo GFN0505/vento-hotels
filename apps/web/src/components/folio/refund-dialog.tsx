@@ -29,6 +29,7 @@ export function RefundDialog({
   number,
   credit,
   payments,
+  original: picked,
   timeZone,
   onClose,
 }: {
@@ -36,17 +37,23 @@ export function RefundDialog({
   number: string
   credit: string
   payments: PaymentView[]
+  // The payment returned, when Refund was pressed on its row.
+  original?: string | undefined
   timeZone: string
   onClose: () => void
 }) {
   const refresh = useRefresh()
-  const [amount, setAmount] = useState(toAmount(credit))
+  // From a payment's row: up to what that payment brought in (the server caps it the same way).
+  const tied = payments.find((p) => p.id === picked)
+  const [amount, setAmount] = useState(
+    toAmount(tied && dec(tied.amountNgn).lessThan(credit) ? tied.amountNgn : credit),
+  )
   const [method, setMethod] = useState<'cash' | 'bank_transfer'>('cash')
   const [bank, setBank] = useState('')
   const [last4, setLast4] = useState('')
   const [accountName, setAccountName] = useState('')
   const [reference, setReference] = useState('')
-  const [original, setOriginal] = useState(payments[0]?.id ?? '')
+  const [original, setOriginal] = useState(picked ?? payments[0]?.id ?? '')
   const [reason, setReason] = useState('')
   const [problem, setProblem] = useState<{ field?: string; message: string }>()
   const key = useRef(newId())

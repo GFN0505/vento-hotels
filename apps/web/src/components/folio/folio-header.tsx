@@ -42,7 +42,7 @@ export function FolioHeader({
   credit: string | null
   pickedRows: PostingView[]
   badge: { tone: 'slate' | 'amber' | 'emerald' | 'blue'; text: string }
-  shown: { tone: 'owed' | 'settled' | 'credit'; text: string }
+  shown: { tone: 'owed' | 'settled' | 'credit' | 'empty'; text: string }
   total: ReturnType<typeof dec>
   onSearch: (patch: FolioSearch) => void
   setPicked: (picked: Set<string>) => void

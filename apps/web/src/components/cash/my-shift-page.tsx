@@ -2,7 +2,7 @@
 // card, then the blind count. Counted (submitted, not closed, even after a reload or a locked PIN
 // session): step 2, ready to close. My shift at another hotel: where it is, and a way there.
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Navigate } from '@tanstack/react-router'
+import { Navigate, useRouter } from '@tanstack/react-router'
 import type { MyShift, ShiftView } from '@vento/shared'
 import { AlertTriangle, ArrowRight, CircleCheck } from 'lucide-react'
 import { useState } from 'react'
@@ -26,7 +26,7 @@ import { OpenShiftCard } from './open-shift-card'
 export const RUN_SHIFT_ONLY =
   'Only front desk, cashiers and managers can run a cashier shift. Ask your GM.'
 
-export function MyShiftPage() {
+export function MyShiftPage({ back }: { back?: string | undefined } = {}) {
   useScopedTitle('Cash')
   const me = useMe()
   const { scope } = useProperty()
@@ -44,13 +44,14 @@ export function MyShiftPage() {
       </div>
     )
   }
-  return <HotelShift key={scope.hotel.id} propertyId={scope.hotel.id} />
+  return <HotelShift key={scope.hotel.id} propertyId={scope.hotel.id} back={back} />
 }
 
 type Step = 'card' | 'count'
 
-function HotelShift({ propertyId }: { propertyId: string }) {
+function HotelShift({ propertyId, back }: { propertyId: string; back?: string | undefined }) {
   const client = useQueryClient()
+  const router = useRouter()
   const query = useQuery(orpc.cash.myShift.queryOptions({ input: { propertyId } }))
   const [step, setStep] = useState<Step>('card')
   const [closed, setClosed] = useState<ShiftView>()
@@ -98,7 +99,15 @@ function HotelShift({ propertyId }: { propertyId: string }) {
       ) : closed && !shift ? (
         <Closed shift={closed} onNew={() => setClosed(undefined)} />
       ) : !shift ? (
-        <OpenForm data={data} onOpened={(opened) => put(opened)} />
+        <OpenForm
+          data={data}
+          onOpened={(opened) => {
+            put(opened)
+            // Payments' options now have a shift: back to the payment that asked for it.
+            void client.invalidateQueries({ queryKey: orpc.payments.key() })
+            if (back) router.history.push(back)
+          }}
+        />
       ) : shift.status === 'open' ? (
         step === 'count' ? (
           <CountStep

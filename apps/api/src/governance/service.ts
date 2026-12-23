@@ -19,6 +19,7 @@ import {
 import { and, count, desc, eq, inArray, type SQL, sql } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
+import { folios } from '../db/schema/folios.ts'
 import { auditEvents, permissionOverrides } from '../db/schema/governance.ts'
 import { type Access, can, effectiveRules, requirePermission } from '../tenancy/access.ts'
 
@@ -29,6 +30,32 @@ function auditScope(access: Access): SQL {
   if (access.allProperties) return inOrganization
   if (access.propertyIds.length === 0) return sql`false`
   return and(inOrganization, inArray(auditEvents.propertyId, access.propertyIds)) as SQL
+}
+
+// Money on a reservation's folios, recorded on the folio: its trail shows it too (fix brief D15:
+// "Saved to the audit trail" on Take deposit has to be true where the desk looks).
+export const FOLIO_MONEY_ACTIONS = [
+  'payment.taken',
+  'payment.voided',
+  'payment.refunded',
+  'payment.transfer_confirmed',
+  'deposit.forfeited',
+] as const
+
+// A reservation's own events, plus the money events on any of its folios (same organization).
+function reservationTrail(access: Access, reservationId: string): SQL {
+  return sql`(
+    (${auditEvents.entityType} = 'reservation' and ${auditEvents.entityId} = ${reservationId}::uuid)
+    or (
+      ${auditEvents.entityType} = 'folio'
+      and ${inArray(auditEvents.action, [...FOLIO_MONEY_ACTIONS])}
+      and ${auditEvents.entityId} in (
+        select ${folios.id} from ${folios}
+        where ${folios.reservationId} = ${reservationId}::uuid
+          and ${folios.organizationId} = ${access.organizationId}::uuid
+      )
+    )
+  )`
 }
 
 export async function listAudit(
@@ -43,8 +70,12 @@ export async function listAudit(
   requirePermission(access, 'audit.view')
   const where = and(
     auditScope(access),
-    query.entityType ? eq(auditEvents.entityType, query.entityType) : undefined,
-    query.entityId ? eq(auditEvents.entityId, query.entityId) : undefined,
+    query.entityType === 'reservation' && query.entityId
+      ? reservationTrail(access, query.entityId)
+      : and(
+          query.entityType ? eq(auditEvents.entityType, query.entityType) : undefined,
+          query.entityId ? eq(auditEvents.entityId, query.entityId) : undefined,
+        ),
     query.actorMemberId ? eq(auditEvents.actorMemberId, query.actorMemberId) : undefined,
   )
   const [rows, [total]] = await Promise.all([

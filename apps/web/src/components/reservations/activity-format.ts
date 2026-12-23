@@ -1,6 +1,7 @@
 // A reservation's audit events in plain words for its audit trail (design: AuditOnReservation).
 import { type AuditEventView, formatMoney, formatPercent } from '@vento/shared'
 import type { AuditLine } from '@/components/audit/audit-sheet'
+import { describeFolioEvent } from '@/components/folio/folio-print'
 
 type Fields = Record<string, unknown>
 const asFields = (value: unknown): Fields =>
@@ -31,6 +32,8 @@ const when = new Intl.DateTimeFormat('en-GB', {
 })
 
 export function describeReservationEvent(event: AuditEventView): AuditLine {
+  // Payments, refunds and voids on the booking's folios (fix brief D15) read as on the folio.
+  if (event.entityType === 'folio') return describeFolioEvent(event)
   const after = asFields(event.after)
   const changes: string[] = []
   if (event.action.startsWith('stay.room_')) {

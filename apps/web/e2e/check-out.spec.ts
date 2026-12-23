@@ -59,7 +59,25 @@ test('checks out with the transfer confirmed by a manager and a split-free POS p
   await expect(take).toHaveCount(0)
   await expect(sheet).toBeVisible()
   await sheet.getByRole('button', { name: 'Take payment' }).click()
+  // Fix brief D1: Cash US$ converts what is owed at the day's rate, never relabels the naira.
+  const owed = due.replace(/[₦,]/g, '')
+  await take.getByRole('radio', { name: 'Cash US$' }).check()
+  await expect(take.getByLabel('Amount in US$')).toHaveValue(/^\d{1,4}\.\d{2}$/)
+  await expect(take.getByLabel('Amount in US$')).not.toHaveValue(owed)
+  // D3: cash over the balance asks first; with Give change it becomes change, never credit.
+  await take.getByRole('radio', { name: 'Cash ₦' }).check()
+  await expect(take.getByLabel('Amount', { exact: true })).toHaveValue(owed)
+  await take.getByLabel('Amount', { exact: true }).fill('500000')
+  await expect(take.getByText(/more than the .* owed\.$/)).toBeVisible()
+  // D18: a short RRN is flagged on the RRN, with every other problem at once.
   await take.getByRole('radio', { name: 'POS terminal' }).check()
+  await expect(take.getByLabel('Amount', { exact: true })).toHaveValue('500000')
+  await take.getByLabel('RRN').fill('4120')
+  await take.getByRole('button', { name: /^Take ₦500,000\.00 by POS/ }).click()
+  await expect(take.getByLabel('RRN')).toHaveAttribute('aria-invalid', 'true')
+  await expect(take.getByText('Enter the 12-digit RRN from the slip.')).toBeVisible()
+  await expect(take.getByText('Lower the amount, or keep the extra as credit.')).toBeVisible()
+  await take.getByLabel('Amount', { exact: true }).fill(owed)
   await take.getByLabel('RRN').fill('412038877201')
   await take.getByRole('button', { name: `Take ${due} by POS` }).click()
   await expect(

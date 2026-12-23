@@ -4,7 +4,8 @@ import type { PostingView } from '@vento/shared'
 export type Open =
   | { kind: 'post' }
   | { kind: 'take' }
-  | { kind: 'refund' }
+  // From a payment's row (a Paystack payment, fix brief D55): that payment is the one returned.
+  | { kind: 'refund'; paymentId?: string }
   | { kind: 'add_b' }
   | { kind: 'audit' }
   | { kind: 'check_out' }

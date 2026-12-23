@@ -199,6 +199,14 @@ function voidAction(
   const sameDay = row.businessDate === ctx.businessDate
   const { access } = ctx
   if (payment) {
+    // Fix brief D55: Paystack verified the money arrived, so it is never voided (the server refuses
+    // it too); it is refunded from the folio's credit instead.
+    if (payment.method === 'paystack') {
+      return {
+        action: null,
+        blocked: 'Confirmed by Paystack, so it is refunded, not voided.',
+      }
+    }
     if (payment.match) {
       return {
         action: null,

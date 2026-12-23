@@ -4,9 +4,10 @@
 // everything, with its own FX rate. With the company's Paystack (brick 11b), Bank transfer and Card
 // show a one-time account or a QR instead, on a line of their own, and the dialog waits for
 // Paystack to confirm; "Guest already transferred?" keeps brick 10's reference form.
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
+  Decimal,
   dec,
   type FolioLetter,
   newId,
@@ -23,18 +24,29 @@ import { Dialog } from '@/components/ui/dialog'
 import { orpc } from '@/lib/api'
 import { isConnectionProblem, problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
+import { useMoneyRefresh } from '@/lib/refresh'
 import { useOnline } from '@/offline/connection'
 import { enqueue } from '@/offline/outbox'
 import {
+  afterWords,
   cardFallback,
   clean,
+  dialogSubtitle,
   isPaystackLine,
   type Line,
   linesFigures,
   naira,
   takeLabel,
 } from './format'
-import { lineProblem, newLine, PaymentLines, toInput } from './payment-lines'
+import {
+  firstProblem,
+  type LineProblems,
+  linesProblems,
+  newLine,
+  nextLine,
+  PaymentLines,
+  toInput,
+} from './payment-lines'
 
 type Props = {
   stayId: string
@@ -45,6 +57,11 @@ type Props = {
   balance: string
   // The first line's amount: the balance, or the deposit still due.
   suggested: string
+  // Take deposit (fix brief D17): the deposit still due and what is left to pay on the whole stay,
+  // so the dialog says "deposit due", not "settled", and what the stay owes after.
+  deposit?: { due: string; stayLeft: string } | undefined
+  // Where Open cashier shift comes back to once the shift is open (steps-to-cut 2).
+  returnTo?: string | undefined
   title: string
   context: string
   onClose: () => void
@@ -55,13 +72,13 @@ type Props = {
 
 export function TakePaymentDialog(props: Props) {
   const online = useOnline()
-  const client = useQueryClient()
+  const refresh = useMoneyRefresh()
   const me = useMe()
   const options = useQuery(
     orpc.payments.options.queryOptions({ input: { propertyId: props.propertyId } }),
   )
   const [lines, setLines] = useState<Line[]>([])
-  const [problems, setProblems] = useState<Record<string, string | undefined>>({})
+  const [problems, setProblems] = useState<Record<string, LineProblems | undefined>>({})
   const [failure, setFailure] = useState<string>()
   const key = useRef(newId())
   useEffect(() => {
@@ -80,9 +97,14 @@ export function TakePaymentDialog(props: Props) {
   const [request, setRequest] = useState<PaymentRequestView | null>(null)
   const paystackLines = lines.filter((line) => isPaystackLine(line, options.data, online))
   const viaPaystack = paystackLines.length > 0
-  const figures = linesFigures(lines, options.data, props.balance)
+  // What this payment is for: the stay still to pay for a deposit, else the balance or what is due
+  // at check-out (the nights not posted yet), whichever is more. Over it asks first (fix brief D3).
+  const target = props.deposit
+    ? toAmount(dec(props.deposit.stayLeft))
+    : toAmount(Decimal.max(dec(props.balance), dec(clean(props.suggested) || '0')))
+  const figures = linesFigures(lines, options.data, props.balance, target)
   const paying = toAmount(figures.reduce((sum, f) => sum.plus(f.appliedNgn), dec('0')))
-  const after = toAmount(dec(props.balance).minus(paying))
+  const after = toAmount(dec(props.deposit ? target : props.balance).minus(paying))
   const shift = options.data?.shift
 
   const showPaystack = async (line: Line) => {
@@ -106,11 +128,10 @@ export function TakePaymentDialog(props: Props) {
   }
 
   const submit = async () => {
-    const found = Object.fromEntries(
-      lines.map((line) => [line.id, lineProblem(line, isPaystackLine(line, options.data, online))]),
-    )
+    // Every problem at once, each on its field (fix brief D2, D18).
+    const found = linesProblems(lines, options.data, props.balance, target, online)
     setProblems(found)
-    if (Object.values(found).some(Boolean) || !shift || take.isPending) return
+    if (firstProblem(found) || !shift || take.isPending) return
     setFailure(undefined)
     const [only] = paystackLines
     if (only) {
@@ -131,7 +152,7 @@ export function TakePaymentDialog(props: Props) {
       idempotencyKey: key.current,
       stayId: props.stayId,
       letter: props.letter,
-      lines: toInput(lines),
+      lines: toInput(lines, figures),
       occurredAt: new Date().toISOString(),
       businessDate: props.businessDate,
     }
@@ -154,10 +175,8 @@ export function TakePaymentDialog(props: Props) {
     try {
       const taken = await take.mutateAsync(input)
       key.current = newId()
-      void client.invalidateQueries({ queryKey: orpc.folios.key() })
-      void client.invalidateQueries({ queryKey: orpc.frontDesk.key() })
-      void client.invalidateQueries({ queryKey: orpc.checkOut.key() })
-      void client.invalidateQueries({ queryKey: orpc.deposits.key() })
+      // Fix brief D4: the reservation's header and deposit card too, not only the folio.
+      void refresh()
       const first = taken.payments[0]
       const change = taken.payments.reduce((sum, p) => sum.plus(p.changeNgn), dec('0'))
       toast.success(
@@ -229,18 +248,12 @@ export function TakePaymentDialog(props: Props) {
       open
       onClose={props.onClose}
       title={props.title}
-      description={`${props.context} · ${
-        dec(props.balance).greaterThan(0)
-          ? `balance ${naira(props.balance)}`
-          : dec(props.balance).isZero()
-            ? 'settled'
-            : `credit ${naira(toAmount(dec(props.balance).abs()))}`
-      }`}
+      description={`${props.context} · ${dialogSubtitle(props.balance, target, props.deposit)}`}
       className="max-w-[640px]"
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-2">
           <span className="num text-sm text-text-2">
-            Paying {naira(paying)} · Balance after {naira(after)}
+            Paying {naira(paying)} · {afterWords(after, Boolean(props.deposit))}
           </span>
           <span className="flex gap-2">
             <Button className="max-lg:h-11" onClick={props.onClose}>
@@ -268,7 +281,7 @@ export function TakePaymentDialog(props: Props) {
         onKeyDown={(event) => {
           if (event.shiftKey && event.key === 'A' && lines.length < 3 && options.data) {
             event.preventDefault()
-            setLines([...lines, newLine(options.data, '', online)])
+            setLines([...lines, nextLine(lines, options.data, target, online)])
           }
         }}
       >
@@ -312,6 +325,7 @@ export function TakePaymentDialog(props: Props) {
             {options.data.shiftElsewhere ? null : (
               <Link
                 to="/cash"
+                search={{ back: props.returnTo ?? currentPath() }}
                 className="inline-flex h-11 items-center rounded-sm border border-border-strong bg-surface px-3 font-medium text-text hover:bg-surface-2 lg:h-8"
               >
                 Open cashier shift
@@ -323,6 +337,7 @@ export function TakePaymentDialog(props: Props) {
             <PaymentLines
               options={options.data}
               balance={props.balance}
+              target={target}
               lines={lines}
               onChange={setLines}
               problems={problems}
@@ -339,3 +354,6 @@ export function TakePaymentDialog(props: Props) {
     </Dialog>
   )
 }
+
+// Where this page is now, to come back to after opening a shift.
+const currentPath = () => `${window.location.pathname}${window.location.search}`

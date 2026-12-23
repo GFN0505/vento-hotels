@@ -1,7 +1,16 @@
 // Folios, postings, payments, refunds, transfers and check-out against the test database through
 // the real HTTP flow (spec: stage-1-folios-and-payments.md, "Tests"). Kora Victoria Island, business
 // date 25 Nov 2026, taxes as brick 3's starting rules (prices include taxes), live since 16 Nov.
-import { addDays, dec, type FolioPage, newId, type PostingView, toAmount } from '@vento/shared'
+import {
+  type AuditEventView,
+  addDays,
+  dec,
+  type FolioPage,
+  newId,
+  type Page,
+  type PostingView,
+  toAmount,
+} from '@vento/shared'
 import { and, eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { auditFor, PINS } from '../approvals/testing.ts'
@@ -11,6 +20,7 @@ import { rooms } from '../db/schema/rooms.ts'
 import { setHotel } from '../finance/testing.ts'
 import { rpc } from '../reservations/change/testing.ts'
 import { DAY } from '../reservations/testing.ts'
+import { limitTo, person } from '../tenancy/testing.ts'
 import { createTestApp } from '../test/harness.ts'
 import {
   charge,
@@ -326,6 +336,122 @@ describe.skipIf(!url)('folios and payments', () => {
       expect(events.every((e) => (e.after as { exception: string }).exception === 'refund')).toBe(
         true,
       )
+    })
+
+    it('never refunds more on a payment than it brought in, with earlier refunds counted', async () => {
+      const g = await guest(1, 3)
+      const taken = await take(t, k.frontDesk, g.stay.id, [
+        { method: 'cash', amount: '10000' },
+        { method: 'cash', amount: '8000' },
+      ])
+      const [small] = taken.data.payments
+      const folioId = (await folioOf(t, k.frontDesk, g.stay.id)).data.folios[0]?.id ?? ''
+      const refund = (amount: string) =>
+        rpc(t, k.frontDesk.cookie, 'payments/refund', {
+          idempotencyKey: newId(),
+          id: newId(),
+          folioId,
+          originalPaymentId: small?.id,
+          amount,
+          method: 'cash',
+          reason: 'Unused deposit',
+        })
+      // ₦18,000.00 credit, but the ₦10,000.00 payment caps a refund tied to it.
+      const over = await refund('12000')
+      expect(over.data.data?.code).toBe('REFUND_OVER_PAYMENT')
+      expect(over.data.message).toBe('That payment was ₦10,000.00. Refund up to ₦10,000.00.')
+      expect((await refund('6000')).status).toBe(200)
+      const again = await refund('4000.01')
+      expect(again.data.message).toBe(
+        'That payment was ₦10,000.00 and part was refunded already. Refund up to ₦4,000.00.',
+      )
+      expect((await refund('4000')).status).toBe(200)
+      const events = await auditFor(t, k.orgId, 'payment.refunded')
+      expect(
+        events.filter(
+          (e) => (e.after as { originalPaymentId: string }).originalPaymentId === small?.id,
+        ),
+      ).toHaveLength(2)
+      // Fix brief D15: the reservation's audit trail shows the money on its folios too.
+      const trail = await rpc<Page<AuditEventView>>(t, k.gm.cookie, 'audit/list', {
+        entityType: 'reservation',
+        entityId: g.id,
+        pageSize: 50,
+      })
+      const actions = trail.data.items.map((e) => e.action)
+      expect(actions.filter((a) => a === 'payment.taken')).toHaveLength(2)
+      expect(actions.filter((a) => a === 'payment.refunded')).toHaveLength(2)
+      expect(actions).toContain('reservation.created')
+      // Never another booking's money.
+      const other = await guest(2, 1)
+      await take(t, k.frontDesk, other.stay.id, [{ method: 'cash', amount: '1000' }])
+      const later = await rpc<Page<AuditEventView>>(t, k.gm.cookie, 'audit/list', {
+        entityType: 'reservation',
+        entityId: g.id,
+        pageSize: 50,
+      })
+      expect(later.data.total).toBe(trail.data.total)
+    })
+
+    it('never voids a refund, and never refunds a voided payment', async () => {
+      const g = await guest(3, 2)
+      const taken = await take(t, k.frontDesk, g.stay.id, [
+        { method: 'cash', amount: '5000' },
+        { method: 'cash', amount: '3000' },
+      ])
+      const [voidedOne, kept] = taken.data.payments
+      const folioId = (await folioOf(t, k.frontDesk, g.stay.id)).data.folios[0]?.id ?? ''
+      const refund = (originalPaymentId: string | undefined, amount: string) =>
+        rpc(t, k.frontDesk.cookie, 'payments/refund', {
+          idempotencyKey: newId(),
+          id: newId(),
+          folioId,
+          originalPaymentId,
+          amount,
+          method: 'cash',
+          reason: 'Unused deposit',
+        })
+      expect((await refund(kept?.id, '1000')).status).toBe(200)
+      const page = await folioOf(t, k.frontDesk, g.stay.id)
+      const refundRow = page.data.postings.items.find((p) => p.kind === 'refund')
+      // A refund has no Void, and the server refuses one.
+      expect(refundRow?.actions.void).toBeNull()
+      const voidRefund = await rpc(t, k.frontDesk.cookie, 'postings/void', {
+        idempotencyKey: newId(),
+        postingId: refundRow?.id,
+        reason: 'Posted to wrong room',
+      })
+      expect(voidRefund.status).not.toBe(200)
+      // The ₦5,000.00 payment voided: nothing of it to give back, though the folio has credit.
+      const voided = await rpc(t, k.frontDesk.cookie, 'payments/void', {
+        idempotencyKey: newId(),
+        paymentId: voidedOne?.id,
+        reason: 'Duplicate',
+      })
+      expect(voided.status).toBe(200)
+      expect((await refund(voidedOne?.id, '1000')).status).toBe(404)
+      // What's left on the kept payment is still refundable.
+      expect((await refund(kept?.id, '2000')).status).toBe(200)
+    })
+
+    it('keeps a reservation’s audit trail to its own organization and hotels', async () => {
+      const g = await guest(5, 1)
+      await take(t, k.frontDesk, g.stay.id, [{ method: 'cash', amount: '2000' }])
+      const trail = (who: { cookie: string }, entityId: string) =>
+        rpc<Page<AuditEventView>>(t, who.cookie, 'audit/list', {
+          entityType: 'reservation',
+          entityId,
+          pageSize: 50,
+        })
+      const own = await trail(k.gm, g.id)
+      expect(own.data.items.map((e) => e.action)).toContain('payment.taken')
+      // Another group's owner, and a GM limited to Ikeja, see nothing of it.
+      expect((await trail(k.other, g.id)).data.total).toBe(0)
+      const ikejaGm = await person(t, k.orgId, 'Chidi Eze', 'general_manager')
+      await limitTo(t, k.owner, ikejaGm, [k.ikeja.id])
+      expect((await trail(ikejaGm, g.id)).data.total).toBe(0)
+      // Not an id: refused as a bad request, never a server error.
+      expect((await trail(k.gm, 'VI-2612-0483')).status).toBe(400)
     })
 
     it('waits for a manager to confirm a transfer before check-out, never the taker', async () => {

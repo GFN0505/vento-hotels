@@ -41,6 +41,7 @@ import {
   referenceInvalid,
   refundOverCredit,
   refundOverLimit,
+  refundOverPayment,
 } from '../folios/errors.ts'
 import { liveOf, requireOpenFolio } from '../folios/post.ts'
 import { paymentViews } from '../folios/views.ts'
@@ -155,7 +156,7 @@ export async function refund(db: MoneyDb, access: Access, raw: RefundInput): Pro
       }
       if (input.originalPaymentId) {
         const [original] = await tx
-          .select({ id: payments.id })
+          .select({ id: payments.id, amountNgn: payments.amountNgn })
           .from(payments)
           .where(
             and(
@@ -166,9 +167,35 @@ export async function refund(db: MoneyDb, access: Access, raw: RefundInput): Pro
               ),
               eq(payments.direction, 'in'),
               sql`${payments.reversesId} is null`,
+              // A voided payment brought nothing in to give back.
+              sql`not exists (select 1 from payments v where v.reverses_id = ${payments.id})`,
             ),
           )
         if (!original) throw paymentNotFound()
+        // Never more back than that payment brought in, with what was refunded on it before. Runs
+        // under lockFolios' FOR UPDATE on the stay's folios (and holdStay's reservation lock), so two
+        // refunds at once can't both pass. Refunds themselves are never voided (a refund posting has
+        // no Void, and voidInTx refuses anything but a charge or a payment), so every refund row
+        // here counts; the reversesId filter only leaves out a voided payment's reversal row.
+        const [before] = await tx
+          .select({
+            total: sql<string>`coalesce(sum(${payments.amountNgn}), 0)::numeric(14,2)::text`,
+          })
+          .from(payments)
+          .where(
+            and(
+              eq(payments.originalPaymentId, original.id),
+              eq(payments.direction, 'out'),
+              sql`${payments.reversesId} is null`,
+            ),
+          )
+        const left = dec(original.amountNgn).minus(before?.total ?? '0')
+        if (dec(input.amount).greaterThan(left)) {
+          throw refundOverPayment(
+            toAmount(original.amountNgn),
+            toAmount(left.greaterThan(0) ? left : dec('0')),
+          )
+        }
       }
       const now = new Date()
       let approval: UsedApproval | null = null

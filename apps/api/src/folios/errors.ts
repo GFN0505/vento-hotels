@@ -163,6 +163,17 @@ export const refundOverCredit = (credit: string) =>
     field: 'amount',
   })
 
+// A refund tied to a payment is capped at what that payment brought in, less earlier refunds of it.
+export const refundOverPayment = (paid: string, left: string) =>
+  make(
+    'BAD_REQUEST',
+    'REFUND_OVER_PAYMENT',
+    left === paid
+      ? `That payment was ${naira(paid)}. Refund up to ${naira(left)}.`
+      : `That payment was ${naira(paid)} and part was refunded already. Refund up to ${naira(left)}.`,
+    { field: 'amount' },
+  )
+
 export const refundOverLimit = (
   value: string,
   limit: string | null,

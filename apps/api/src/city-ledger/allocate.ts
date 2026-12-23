@@ -132,7 +132,8 @@ async function hotelNames(db: Reader, ids: readonly string[]) {
 export async function openInvoicesFor(
   db: Reader,
   ledger: CompanyLedger,
-  source: { ref: SourceRef; amount: string },
+  // The bank line's narration, when it is one: an open invoice it names is paid first (D44).
+  source: { ref: SourceRef; amount: string; narration?: string | null | undefined },
 ): Promise<OpenInvoice[]> {
   const own = ownRows(ledger, source.ref)
   const issued = ledger.invoices
@@ -149,7 +150,19 @@ export async function openInvoicesFor(
   const names = await hotelNames(db, [
     ...new Set(issued.map((i) => i.propertyId).filter((id): id is string => Boolean(id))),
   ])
+  // Fix brief D44: "ACME ENERGY LTD PYT KHL-000118" pays KHL-000118 first, then oldest first.
+  const named = namedInNarration(source.narration, issued)
+  const order = [
+    ...issued.filter((i) => named.has(i.id)),
+    ...issued.filter((i) => !named.has(i.id)),
+  ]
   let left = dec(source.amount)
+  const suggestions = new Map<string, Decimal>()
+  for (const invoice of order) {
+    const suggested = minPositive(dec(ledger.allocation.open.get(invoice.id) ?? '0'), left)
+    suggestions.set(invoice.id, suggested)
+    left = left.minus(suggested)
+  }
   const out: OpenInvoice[] = []
   for (const invoice of issued) {
     const mine = own.allocations.filter((a) => a.invoiceId === invoice.id)
@@ -160,8 +173,7 @@ export async function openInvoicesFor(
       .plus(myWht?.amount ?? '0')
     if (open.lessThanOrEqualTo(0) && current.isZero() && !myWht) continue
     // Suggested on top of what this receipt has here now: only what is still open after it.
-    const suggested = minPositive(dec(ledger.allocation.open.get(invoice.id) ?? '0'), left)
-    left = left.minus(suggested)
+    const suggested = suggestions.get(invoice.id) ?? dec('0')
     out.push({
       id: invoice.id,
       label: invoiceLabel(invoice),
@@ -171,6 +183,7 @@ export async function openInvoicesFor(
       amount: toAmount(invoice.amount),
       open: toAmount(open),
       suggested: toAmount(suggested),
+      named: named.has(invoice.id),
       current: toAmount(current),
       currentWht: myWht
         ? { amount: toAmount(myWht.amount), certificateNumber: myWht.certificateNumber }
@@ -180,12 +193,36 @@ export async function openInvoicesFor(
   return out
 }
 
+// The issued invoices a bank narration names by number, as a whole word ("PYT KHL-000118",
+// "KHL000118"), never part of a longer number (KHL-0001180). An opening balance's old number
+// doesn't count, as for the account suggestion: it came from another system and may not be unique.
+export function namedInNarration(
+  narration: string | null | undefined,
+  invoices: readonly Pick<LedgerInvoiceRow, 'id' | 'kind' | 'numberText'>[],
+): Set<string> {
+  const named = new Set<string>()
+  if (!narration) return named
+  const words = new Set(
+    narration
+      .toUpperCase()
+      .split(/[^A-Z0-9-]+/)
+      .map((word) => word.replace(/-/g, ''))
+      .filter(Boolean),
+  )
+  for (const invoice of invoices) {
+    if (invoice.kind === 'opening' || !invoice.numberText) continue
+    if (words.has(invoice.numberText.toUpperCase().replace(/[^A-Z0-9]/g, ''))) named.add(invoice.id)
+  }
+  return named
+}
+
 function minPositive(a: Decimal, b: Decimal): Decimal {
   const low = a.lessThan(b) ? a : b
   return low.greaterThan(0) ? low : dec('0')
 }
 
-// Oldest first, for a receipt received without the panel's rows (the default the panel suggests).
+// The suggestion (a named invoice first, then oldest first), for a receipt received without the
+// panel's rows: the default the panel suggests.
 export function oldestFirst(rows: readonly OpenInvoice[]): AllocationRow[] {
   return rows
     .filter((r) => dec(r.suggested).greaterThan(0))
