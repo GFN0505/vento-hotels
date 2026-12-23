@@ -1,6 +1,7 @@
 // The question box shared by Home's Ask Vento card and the /ask page: one field (300 characters),
-// Ask, and the three sample questions as chips that ask straight away. Offline, everything is
-// disabled with "Ask Vento needs the internet."
+// Ask, and the three sample questions as chips that ask straight away. After an answer on /ask it is
+// the follow-up box ("Ask a follow-up…", no chips). Offline, everything is disabled with "Ask Vento
+// needs the internet."
 import { ASK_VENTO_OFFLINE, ASK_VENTO_RULES, ASK_VENTO_SAMPLES } from '@vento/shared'
 import { ArrowUp, WifiOff } from 'lucide-react'
 import { type FormEvent, useId, useState } from 'react'
@@ -11,9 +12,16 @@ type Props = {
   busy?: boolean
   initial?: string
   samples?: boolean
+  followUp?: boolean
 }
 
-export function AskForm({ onAsk, busy = false, initial = '', samples = true }: Props) {
+export function AskForm({
+  onAsk,
+  busy = false,
+  initial = '',
+  samples = true,
+  followUp = false,
+}: Props) {
   const online = useOnline()
   const [question, setQuestion] = useState(initial)
   const id = useId()
@@ -27,7 +35,7 @@ export function AskForm({ onAsk, busy = false, initial = '', samples = true }: P
     <div className="av-form-wrap">
       <form className="av-form" onSubmit={submit}>
         <label htmlFor={id} className="sr-only">
-          Ask about your hotels
+          {followUp ? 'Ask a follow-up' : 'Ask about your hotels'}
         </label>
         <input
           id={id}
@@ -35,7 +43,7 @@ export function AskForm({ onAsk, busy = false, initial = '', samples = true }: P
           type="text"
           value={question}
           maxLength={ASK_VENTO_RULES.maxQuestionLength}
-          placeholder="Ask about your hotels…"
+          placeholder={followUp ? 'Ask a follow-up…' : 'Ask about your hotels…'}
           autoComplete="off"
           enterKeyHint="send"
           disabled={!online}
@@ -57,7 +65,7 @@ export function AskForm({ onAsk, busy = false, initial = '', samples = true }: P
           {ASK_VENTO_OFFLINE}
         </p>
       )}
-      {samples ? (
+      {samples && !followUp ? (
         <ul className="av-chips" aria-label="Try asking">
           {ASK_VENTO_SAMPLES.map((sample) => (
             <li key={sample}>

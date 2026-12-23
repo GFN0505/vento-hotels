@@ -1,4 +1,4 @@
-// Ask Vento (spec: docs/specs/stage-6-ask-vento.md, decision 0045): the owner or GM asks about their
+// Ask Vento (specs: docs/specs/stage-6-ask-vento.md and stage-6-ask-vento-follow-ups.md, decision 0045): the owner or GM asks about their
 // hotels in plain words and gets a short answer from Vento's own figures. Its rules, its fixed
 // replies and the shapes the API and the web share. The daily limit's default lives here; each
 // group's limit is configuration (group_settings.ask_vento_daily_questions).
@@ -13,6 +13,8 @@ export const ASK_VENTO_RULES = {
   maxRounds: 6,
   maxLinks: 3,
   recent: 20,
+  // Questions in one conversation; the next starts a new one.
+  perConversation: 10,
 } as const
 
 export const ASK_VENTO_DAILY_QUESTIONS_DEFAULT = 40
@@ -30,6 +32,9 @@ export const ASK_VENTO_CANT_ANSWER =
 export const ASK_VENTO_NO_ACCESS = "You don't have access to that hotel."
 export const ASK_VENTO_UNAVAILABLE = "Vento couldn't answer just now. Try again."
 export const ASK_VENTO_OFFLINE = 'Ask Vento needs the internet.'
+export const ASK_VENTO_STARTING_FRESH = "That's 10 questions on this. Starting fresh."
+export const ASK_VENTO_OLD_CONVERSATION =
+  'That conversation is from an earlier day. Ask a new question.'
 export const askVentoLimitReached = (limit: number) =>
   `You've asked ${limit} question${limit === 1 ? '' : 's'} today. Ask again tomorrow.`
 
@@ -62,13 +67,17 @@ export const askVentoInputSchema = z.object({
     .trim()
     .min(1, 'Type a question.')
     .max(ASK_VENTO_RULES.maxQuestionLength, 'Keep the question to 300 characters.'),
-  // The hotel in the hotel switch; null for All hotels.
+  // The hotel in the hotel switch; null for All hotels. A follow-up keeps its conversation's.
   propertyId: idSchema.nullable(),
+  // A follow-up: the conversation it continues (today's, the asker's own). Absent: a new one.
+  conversationId: idSchema.nullable().optional(),
 })
 export type AskVentoInput = z.infer<typeof askVentoInputSchema>
 
 export const askVentoAnswerSchema = z.object({
   id: idSchema,
+  // The first question's id; the same on every follow-up.
+  conversationId: idSchema,
   question: z.string(),
   answer: z.string(),
   links: z.array(askVentoLinkSchema),
@@ -77,6 +86,33 @@ export const askVentoAnswerSchema = z.object({
   askedAt: z.string(),
 })
 export type AskVentoAnswer = z.infer<typeof askVentoAnswerSchema>
+
+// What ask returns: the answer, and whether a full conversation made it start a new one.
+export const askVentoAskedSchema = askVentoAnswerSchema.extend({ startedFresh: z.boolean() })
+export type AskVentoAsked = z.infer<typeof askVentoAskedSchema>
+
+export const askVentoConversationInputSchema = z.object({ conversationId: idSchema })
+export type AskVentoConversationInput = z.infer<typeof askVentoConversationInputSchema>
+
+// One conversation, oldest question first. Only one started today can take a follow-up.
+export const askVentoConversationSchema = z.object({
+  conversationId: idSchema,
+  propertyId: idSchema.nullable(),
+  canContinue: z.boolean(),
+  questions: z.array(askVentoAnswerSchema),
+})
+export type AskVentoConversation = z.infer<typeof askVentoConversationSchema>
+
+// A conversation in Recent questions: its first question, how many, and when last asked.
+export const askVentoRecentItemSchema = z.object({
+  conversationId: idSchema,
+  question: z.string(),
+  questions: z.number().int(),
+  propertyId: idSchema.nullable(),
+  askedAt: z.string(),
+  canContinue: z.boolean(),
+})
+export type AskVentoRecentItem = z.infer<typeof askVentoRecentItemSchema>
 
 export const askVentoRecentInputSchema = pageQuerySchema.extend({
   pageSize: z.coerce
@@ -88,5 +124,5 @@ export const askVentoRecentInputSchema = pageQuerySchema.extend({
 })
 export type AskVentoRecentInput = z.input<typeof askVentoRecentInputSchema>
 
-export const askVentoRecentSchema = pageSchema(askVentoAnswerSchema)
+export const askVentoRecentSchema = pageSchema(askVentoRecentItemSchema)
 export type AskVentoRecent = z.infer<typeof askVentoRecentSchema>

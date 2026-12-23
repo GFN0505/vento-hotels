@@ -5,7 +5,7 @@ import { contract } from '@vento/shared'
 import { analyticsOnTheBooks } from './analytics/on-the-books.ts'
 import { analyticsOverview } from './analytics/overview.ts'
 import * as approvals from './approvals/service.ts'
-import { askVento, recentQuestions } from './ask-vento/ask.ts'
+import { askVento, conversation, recentQuestions } from './ask-vento/ask.ts'
 import { letAssistantAnswer } from './assistant/hand-back.ts'
 import { getAssistant, recentAnswers, saveAssistant } from './assistant/settings.ts'
 import type { Auth } from './auth/auth.ts'
@@ -2285,6 +2285,9 @@ export const router = base.router({
   askVento: {
     ask: inOrganization.askVento.ask.handler(({ context, input }) =>
       askVento({ db: context.db, model: context.askVento }, context.access, input),
+    ),
+    conversation: inOrganization.askVento.conversation.handler(({ context, input }) =>
+      conversation(context.db, context.access, input),
     ),
     recent: inOrganization.askVento.recent.handler(({ context, input }) =>
       recentQuestions(context.db, context.access, input),

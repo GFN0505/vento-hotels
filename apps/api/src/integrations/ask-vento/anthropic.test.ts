@@ -16,6 +16,7 @@ type Message = Awaited<ReturnType<CreateMessage>>
 const REQUEST: AskVentoRequest = {
   instructions: 'You are Ask Vento.',
   context: 'Today (Lagos): 2026-12-23.',
+  history: [],
   question: 'How did we do yesterday?',
   tools: ASK_VENTO_TOOLS,
 }
@@ -119,6 +120,35 @@ describe('Anthropic Ask Vento adapter', () => {
     expect(await run(refused.create, undefined, 'claude-haiku-5-5')).toMatchObject({
       kind: 'refused',
     })
+  })
+
+  it('sends a follow-up after the earlier questions and answers, with the cached prefix unchanged', async () => {
+    const { create, calls } = stub([text('Last month: occupancy 64.0%.')])
+    const followUp: AskVentoRequest = {
+      ...REQUEST,
+      history: [
+        { question: 'How did we do yesterday?', answer: 'Yesterday: occupancy 78.4%.' },
+        { question: 'And Ikeja?', answer: 'Ikeja yesterday: occupancy 61.0%.' },
+      ],
+      question: 'And last month?',
+    }
+    await new AnthropicAskVentoModel(create).answer(followUp, async () => ({ output: {} }), {
+      signal: new AbortController().signal,
+      maxRounds: 6,
+    })
+    const [params] = calls
+    // Tools and the rules come first and stay the same; the conversation follows as text only.
+    expect(params?.system).toEqual([
+      { type: 'text', text: REQUEST.instructions, cache_control: { type: 'ephemeral' } },
+      { type: 'text', text: REQUEST.context },
+    ])
+    expect(params?.messages).toEqual([
+      { role: 'user', content: 'How did we do yesterday?' },
+      { role: 'assistant', content: 'Yesterday: occupancy 78.4%.' },
+      { role: 'user', content: 'And Ikeja?' },
+      { role: 'assistant', content: 'Ikeja yesterday: occupancy 61.0%.' },
+      { role: 'user', content: 'And last month?' },
+    ])
   })
 
   it('runs the tools and sends their results back with the thinking unchanged', async () => {

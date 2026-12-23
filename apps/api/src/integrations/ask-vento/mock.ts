@@ -1,6 +1,6 @@
-// The scripted Ask Vento model (decision 0045): answers the demo's three sample questions by calling
-// the same tools Claude would, so the figures are real, and gives the "can't answer" reply to
-// anything else. Tests, local development and the demo need no key. Tests may set `script` to play
+// The scripted Ask Vento model (decision 0045): answers the demo's three sample questions, and the
+// follow-up "And last month?", by calling the same tools Claude would, so the figures are real, and
+// gives the "can't answer" reply to anything else. Tests, local development and the demo need no key. Tests may set `script` to play
 // anything else (a refusal, a slow answer, a tool call with another hotel).
 import { ASK_VENTO_CANT_ANSWER } from '@vento/shared'
 import type {
@@ -52,13 +52,11 @@ const isProblem = (output: unknown): output is Problem =>
 const times = (n: number) => `${n} time${n === 1 ? '' : 's'}`
 const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
-async function yesterday(tools: ToolHandler): Promise<string> {
-  const { output } = await tools('room_figures', {
-    hotel: null,
-    period: 'yesterday',
-    from: null,
-    to: null,
-  })
+async function roomFigures(
+  tools: ToolHandler,
+  period: 'yesterday' | 'last_month',
+): Promise<string> {
+  const { output } = await tools('room_figures', { hotel: null, period, from: null, to: null })
   if (isProblem(output)) return output.error
   const f = output as Figures
   if (!f.hasFigures) return `No closed figures for ${f.dates} at ${f.hotels} yet.`
@@ -97,13 +95,15 @@ async function owed(tools: ToolHandler): Promise<string> {
 
 async function play(request: AskVentoRequest, tools: ToolHandler): Promise<AskVentoReply> {
   const q = request.question
-  const text = /yesterday|how did we do/i.test(q)
-    ? await yesterday(tools)
-    : /discount/i.test(q)
-      ? await discounts(tools)
-      : /\bowe|owing|debt/i.test(q)
-        ? await owed(tools)
-        : ASK_VENTO_CANT_ANSWER
+  const text = /last month/i.test(q)
+    ? await roomFigures(tools, 'last_month')
+    : /yesterday|how did we do/i.test(q)
+      ? await roomFigures(tools, 'yesterday')
+      : /discount/i.test(q)
+        ? await discounts(tools)
+        : /\bowe|owing|debt/i.test(q)
+          ? await owed(tools)
+          : ASK_VENTO_CANT_ANSWER
   return { kind: 'text', text, usage: USAGE, model: 'mock' }
 }
 

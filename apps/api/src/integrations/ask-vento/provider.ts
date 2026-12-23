@@ -11,11 +11,16 @@ export type {
 } from '../assistant/provider.ts'
 export { AssistantUnavailable as AskVentoUnavailable } from '../assistant/provider.ts'
 
+// An earlier question in the conversation and the text of its answer (never its tools' output).
+export type AskVentoTurn = { question: string; answer: string }
+
 export type AskVentoRequest = {
   // The rules: the same for every question, so cached.
   instructions: string
   // Per question: today's date, the hotels the person can see and the one in view.
   context: string
+  // The conversation so far, oldest first; empty for a new question.
+  history: readonly AskVentoTurn[]
   question: string
   tools: readonly AssistantToolSpec[]
 }

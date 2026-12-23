@@ -1,6 +1,7 @@
 // Ask Vento (Stage 6 brick 1c, spec: docs/specs/stage-6-ask-vento.md): one row per question a person
 // asked, with the answer, its links, the tools used, the model, tokens and how it ended. Shown only
-// to the person who asked; counted for their daily limit.
+// to the person who asked; counted for their daily limit. Questions group into conversations of up
+// to 10 (brick 1d, stage-6-ask-vento-follow-ups.md).
 import { sql } from 'drizzle-orm'
 import {
   check,
@@ -38,6 +39,8 @@ export const askVentoQuestions = pgTable(
     memberId: uuid()
       .notNull()
       .references(() => members.id, { onDelete: 'cascade' }),
+    // The conversation: its first question's id (on that first row, its own id).
+    conversationId: uuid().notNull(),
     // The hotel in the hotel switch when asked; null for All hotels.
     propertyId: uuid(),
     question: text().notNull(),
@@ -59,6 +62,12 @@ export const askVentoQuestions = pgTable(
       foreignColumns: [properties.organizationId, properties.id],
     }).onDelete('restrict'),
     index('ask_vento_questions_member_index').on(t.organizationId, t.memberId, t.createdAt),
+    index('ask_vento_questions_conversation_index').on(
+      t.organizationId,
+      t.memberId,
+      t.conversationId,
+      t.createdAt,
+    ),
     index().on(t.memberId),
     index().on(t.propertyId),
     check('ask_vento_questions_question', sql`char_length(${t.question}) between 1 and 300`),
