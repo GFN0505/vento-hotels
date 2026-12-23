@@ -67,6 +67,26 @@ export async function chooseEmailSender(tx: Tx, name: string): Promise<string> {
   return firstFreeSender(base, new Set(rows.map((row) => row.sender)))
 }
 
+// The demo seed runs in one long transaction, so it never takes chooseEmailSender's lock: that
+// would hold every hotel being added (browser tests sign groups up beside a seeding) for the whole
+// seed. A seeded copy for tests takes the name plus its group's id, which no other hotel has; the
+// dev database's one demo group takes the plain name, with nothing else adding hotels meanwhile.
+export async function demoEmailSender(
+  tx: Tx,
+  name: string,
+  organizationId: string,
+  copy: boolean,
+): Promise<string> {
+  const base = emailSenderFrom(name)
+  if (copy)
+    return `${base.slice(0, 51).replace(/-+$/, '')}-${organizationId.slice(-8).toLowerCase()}`
+  const rows = await tx
+    .select({ sender: properties.emailSender })
+    .from(properties)
+    .where(like(properties.emailSender, `${base.slice(0, 56).replace(/-+$/, '')}%`))
+  return firstFreeSender(base, new Set(rows.map((row) => row.sender)))
+}
+
 export type HotelSender = { name: string; emailSender: string; emailFromAddress: string | null }
 
 // The hotel's name and sender for an email about it, read in this group only.

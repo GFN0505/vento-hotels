@@ -269,9 +269,10 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     const found = await t.db.execute<{ name: string; email_sender: string }>(sql`
       select name, email_sender from properties where organization_id = ${org?.id ?? ''}`)
     const senders = Object.fromEntries(found.rows.map((r) => [r.name, r.email_sender]))
-    // Another demo group in the same test database takes -2, -3…
-    expect(senders['Kora Victoria Island']).toMatch(/^kora-victoria-island(-\d+)?$/)
-    expect(senders['Kora Ikeja GRA']).toMatch(/^kora-ikeja-gra(-\d+)?$/)
+    // A test's own copy of the group: the name plus the group's id.
+    const own = (org?.id ?? '').slice(-8)
+    expect(senders['Kora Victoria Island']).toBe(`kora-victoria-island-${own}`)
+    expect(senders['Kora Ikeja GRA']).toBe(`kora-ikeja-gra-${own}`)
     expect(new Set(Object.values(senders)).size).toBe(found.rows.length)
   })
 
