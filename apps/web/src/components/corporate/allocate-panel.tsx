@@ -1,7 +1,7 @@
 // The Allocate panel (Stage 5 brick 3, "User flow" 1–3): each open invoice with what is open and an
-// amount field, prefilled oldest first; WHT deducted per invoice with its certificate number or
-// Awaited; the footer line "Allocated ₦… · Unallocated ₦…". Used by the receive sheet and by
-// Allocate / Change allocation on a receipt or an approved credit note (no WHT: only a payment
+// amount field, prefilled with an invoice the bank narration names, then oldest first; WHT deducted
+// per invoice with its certificate number or Awaited; the footer line "Allocated ₦… · Unallocated
+// ₦…". Used by the receive sheet and by Allocate / Change allocation on a receipt or an approved credit note (no WHT: only a payment
 // carries it). Controlled, so each sheet owns its submit.
 import { formatRateDate, type OpenInvoice } from '@vento/shared'
 import { Input } from '@/components/ui/field'
@@ -65,6 +65,7 @@ export function AllocatePanel({
                       formatRateDate(invoice.issueDate, false),
                       invoice.hotelName,
                       `${naira(invoice.open)} open`,
+                      invoice.named ? 'Named in the bank narration' : null,
                     ]
                       .filter(Boolean)
                       .join(' · ')}

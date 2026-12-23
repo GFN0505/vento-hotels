@@ -97,6 +97,7 @@ export function PostingsSection({
               checked={picked.has(posting.id)}
               expanded={expanded.has(posting.id)}
               canPick={posting.actions.move}
+              canRefund={data.can.refund && Boolean(folio && dec(folio.balance).isNegative())}
               onPick={(on) =>
                 setPicked((prev) => {
                   const next = new Set(prev)
@@ -151,6 +152,7 @@ export function PostingRow({
   checked,
   expanded,
   canPick,
+  canRefund,
   onPick,
   onExpand,
   onOpen,
@@ -161,6 +163,8 @@ export function PostingRow({
   checked: boolean
   expanded: boolean
   canPick: boolean
+  // The folio is in credit and the person may refund: a Paystack payment offers Refund (D55).
+  canRefund: boolean
   onPick: (on: boolean) => void
   onExpand: () => void
   onOpen: (open: Open) => void
@@ -314,6 +318,18 @@ export function PostingRow({
               : posting.actions.void === 'ask'
                 ? 'Void (ask)'
                 : 'Void'}
+          </Button>
+        ) : null}
+        {payment?.paystack && payment.direction === 'in' && !reversed && canRefund ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="max-lg:h-11"
+            disabled={!online}
+            title={online ? undefined : 'Refunds need a connection.'}
+            onClick={() => onOpen({ kind: 'refund', paymentId: payment.id })}
+          >
+            Refund
           </Button>
         ) : null}
         {posting.actions.move ? (

@@ -397,8 +397,11 @@ export const openInvoiceSchema = z.object({
   amount,
   // Open before this receipt (with this receipt's own allocation and WHT added back, when changing).
   open: amount,
-  // Suggested oldest first on top of `current`, from what the receipt has unallocated.
+  // Suggested on top of `current`, from what the receipt has unallocated: an invoice the bank
+  // narration names first, then oldest first.
   suggested: amount,
+  // The bank line's narration names this invoice (fix brief D44).
+  named: z.boolean(),
   // This receipt's current allocation and WHT on it (Change allocation), else zero and none.
   current: amount,
   currentWht: z.object({ amount, certificateNumber: z.string().nullable() }).nullable(),

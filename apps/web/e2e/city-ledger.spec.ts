@@ -263,12 +263,12 @@ test('receives the Acme transfer from Cash › Matching and reverses the receipt
       'Acme Energy Ltd owes Kora Hospitality Ltd ₦4,420,000.00 · after this ₦3,880,000.00',
     ),
   ).toBeVisible()
-  // Stage 5 brick 3: suggested oldest first, allocated instead to the invoice the line names.
+  // Fix brief D44: the line names KHL-000118, so it is prefilled there, not on the oldest.
   const panel = sheet.getByRole('group', { name: 'Allocate' })
   const oldest = panel.getByRole('textbox', { name: /^Opening balance .+₦1,720,000\.00 open$/ })
-  await expect(oldest).toHaveValue('540000.00')
-  await oldest.fill('')
-  await panel.getByRole('textbox', { name: /^KHL-000118/ }).fill('540,000.00')
+  await expect(oldest).toHaveValue('')
+  await expect(panel.getByRole('textbox', { name: /^KHL-000118/ })).toHaveValue('540000.00')
+  await expect(panel.getByText('Named in the bank narration')).toBeVisible()
   await expect(panel.getByText('Allocated ₦540,000.00 · Unallocated ₦0.00')).toBeVisible()
   await sheet.getByRole('button', { name: 'Receive ₦540,000.00' }).click()
   await expect(page.getByText('₦540,000.00 received from Acme Energy Ltd')).toBeVisible()

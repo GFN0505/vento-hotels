@@ -4,6 +4,7 @@ import {
   dec,
   type FxCurrency,
   foreignCash,
+  foreignToCover,
   formatFxRate,
   formatMoney,
   formatRateDate,
@@ -99,66 +100,169 @@ export type Line = {
   marketReason: string
   // A bank transfer the guest already made to the hotel's account: brick 10's reference form.
   manual?: boolean
+  // Fix brief D3: the extra over what is owed the person chose to keep as credit, and the change
+  // in naira they chose to give for foreign cash far above it. Each holds the amount it was given
+  // for, so a changed amount asks again.
+  credit?: string | undefined
+  bigChange?: string | undefined
 }
 
 const isAmount = (value: string) => /^\d{1,12}(\.\d{1,2})?$/.test(value.replace(/,/g, '').trim())
 export const clean = (value: string) => value.replace(/,/g, '').trim()
 
-// What a line pays on the folio in naira (foreign cash at the rate, never more than is owed), and
-// the change the drawer gives back in naira.
-export function lineFigures(line: Line, options: PaymentOptions | undefined, owed: string) {
+export type LineFigures = {
+  // What it pays on the folio in naira.
+  appliedNgn: string
+  // Change the drawer gives back in naira.
+  changeNgn: string
+  rate: { rate: string; date: string; currency: FxCurrency } | null
+  worthNgn: string
+  // What was still owed before this line (of what this payment is for), and what it pays over
+  // that: credit on the folio unless the person keeps it on purpose (fix brief D3).
+  owedNgn: string
+  excessNgn: string
+}
+
+// What a line pays on the folio in naira (foreign cash at the rate, never more than the balance),
+// the change the drawer gives back in naira, and what goes over what is owed. `owedBalance` is the
+// folio's balance left (the server works foreign change on it); `owedTarget` is what this payment
+// is for (the balance, the stay still to pay, or the deposit's stay).
+export function lineFigures(
+  line: Line,
+  options: PaymentOptions | undefined,
+  owedBalance: string,
+  owedTarget: string = owedBalance,
+): LineFigures {
   const amount = isAmount(line.amount) ? clean(line.amount) : '0'
   const currency = currencyOf(line.tender)
+  const target = dec(owedTarget)
+  const over = (applied: string) =>
+    target.greaterThan(0) && dec(applied).greaterThan(target)
+      ? toAmount(dec(applied).minus(target))
+      : '0.00'
   if (currency === 'NGN') {
-    const tendered = isAmount(line.tendered) ? clean(line.tendered) : null
+    const tendered = line.tender === 'cash' && isAmount(line.tendered) ? clean(line.tendered) : null
+    // Cash handed over above what is owed is change, not credit (fix brief D3).
+    const applied =
+      tendered && target.greaterThan(0) && dec(amount).greaterThan(target)
+        ? toAmount(target)
+        : toAmount(amount)
     const change =
-      line.tender === 'cash' && tendered && dec(tendered).greaterThan(amount)
-        ? toAmount(dec(tendered).minus(amount))
+      tendered && dec(tendered).greaterThan(applied)
+        ? toAmount(dec(tendered).minus(applied))
         : '0.00'
     return {
-      appliedNgn: toAmount(amount),
+      appliedNgn: applied,
       changeNgn: change,
       rate: null,
       worthNgn: toAmount(amount),
+      owedNgn: toAmount(target),
+      excessNgn: over(applied),
     }
   }
   const fx = options?.fx.find((f) => f.currency === currency)
   const rate = line.market && fx?.market ? fx.market : fx?.cbn
-  if (!rate) return { appliedNgn: '0.00', changeNgn: '0.00', rate: null, worthNgn: '0.00' }
-  const worked = foreignCash({ amount, rate: rate.rate, owed })
-  return { ...worked, rate: { ...rate, currency } }
+  if (!rate) {
+    return {
+      appliedNgn: '0.00',
+      changeNgn: '0.00',
+      rate: null,
+      worthNgn: '0.00',
+      owedNgn: toAmount(target),
+      excessNgn: '0.00',
+    }
+  }
+  const worked = foreignCash({ amount, rate: rate.rate, owed: owedBalance })
+  return {
+    ...worked,
+    rate: { ...rate, currency },
+    owedNgn: toAmount(target),
+    excessNgn: over(worked.appliedNgn),
+  }
 }
 
-// The lines in order, each against what is still owed after the ones before it.
+// The lines in order, each against what is still owed after the ones before it. `target` is what
+// the payment is for when it isn't the folio's balance (the stay still to pay, a deposit's stay).
 export function linesFigures(
   lines: readonly Line[],
   options: PaymentOptions | undefined,
   balance: string,
-) {
+  target: string = balance,
+): LineFigures[] {
   let owed = dec(balance)
+  let left = dec(target)
   return lines.map((line) => {
-    const figures = lineFigures(line, options, toAmount(owed))
+    const figures = lineFigures(line, options, toAmount(owed), toAmount(left))
     owed = owed.minus(figures.appliedNgn)
+    left = left.minus(figures.appliedNgn)
     return figures
   })
 }
 
+// What the other lines leave owed for one line: what a new line, or a line switched to another
+// currency, starts with (fix brief D1, steps-to-cut 4). Never below zero.
+export function leftFor(
+  lines: readonly Line[],
+  options: PaymentOptions | undefined,
+  target: string,
+  lineId?: string,
+): string {
+  const others = lines.filter((line) => line.id !== lineId)
+  const paid = linesFigures(others, options, target).reduce(
+    (sum, f) => sum.plus(f.appliedNgn),
+    dec('0'),
+  )
+  const left = dec(target).minus(paid)
+  return left.greaterThan(0) ? toAmount(left) : '0.00'
+}
+
+// The amount a line shows for what is owed, in its own currency: naira as it is, foreign cash at
+// the day's rate rounded up to the cent (foreignToCover). Blank when nothing is owed or there's no
+// rate to convert at, never the naira figure relabelled.
+export function amountFor(
+  tender: TenderKey,
+  owedNgn: string,
+  options: PaymentOptions | undefined,
+): string {
+  if (!dec(owedNgn).greaterThan(0)) return ''
+  const currency = currencyOf(tender)
+  if (currency === 'NGN') return toAmount(owedNgn)
+  const rate = options?.fx.find((f) => f.currency === currency)?.cbn?.rate
+  return rate ? (foreignToCover({ owedNgn, rate }) ?? '') : ''
+}
+
+// What a line's amount reads as in its own currency: "₦200,000.00", "$140,000.00".
+export const tenderShown = (line: Pick<Line, 'tender' | 'amount'>) =>
+  tenderAmount(
+    isAmount(line.amount) ? toAmount(clean(line.amount)) : '0.00',
+    currencyOf(line.tender),
+  )
+
+// Change in naira far above what is owed: the guest would get back more than they pay. Asked once
+// (fix brief D1: $140,000 typed for ₦140,000).
+export const farAbove = (f: Pick<LineFigures, 'changeNgn' | 'owedNgn'>) =>
+  dec(f.owedNgn).greaterThan(0) && dec(f.changeNgn).greaterThan(f.owedNgn)
+
 // "Take ₦14,500.00 by POS", "Take $10.00 · give ₦1,700.00 change", "Take $40.00 + ₦27,687.50"
-export function takeLabel(lines: readonly Line[], figures: ReturnType<typeof linesFigures>) {
-  const valid = lines.filter(
-    (line) => isAmount(line.amount) && dec(clean(line.amount)).greaterThan(0),
+export function takeLabel(lines: readonly Line[], figures: readonly LineFigures[]) {
+  const valid = lines.flatMap((line, index) =>
+    isAmount(line.amount) && dec(clean(line.amount)).greaterThan(0)
+      ? [{ line, figures: figures[index] }]
+      : [],
   )
   if (valid.length === 0) return 'Take payment'
-  const shown = valid.map((line) =>
-    tenderAmount(toAmount(clean(line.amount)), currencyOf(line.tender)),
-  )
+  // Naira shows what goes on the folio (cash over the balance with tendered is change).
+  const shown = valid.map(({ line, figures: f }) => {
+    const currency = currencyOf(line.tender)
+    return currency === 'NGN'
+      ? naira(f?.appliedNgn ?? toAmount(clean(line.amount)))
+      : tenderAmount(toAmount(clean(line.amount)), currency)
+  })
   const change = figures.reduce((sum, f) => sum.plus(f.changeNgn), dec('0'))
-  const foreign = valid.some((line) => currencyOf(line.tender) !== 'NGN')
-  if (valid.length === 1) {
-    const [line] = valid as [Line]
-    if (foreign && change.greaterThan(0))
-      return `Take ${shown[0]} · give ${naira(toAmount(change))} change`
-    return `Take ${shown[0]} by ${SHORT[line.tender]}`
+  const [only] = valid
+  if (valid.length === 1 && only) {
+    if (change.greaterThan(0)) return `Take ${shown[0]} · give ${naira(toAmount(change))} change`
+    return `Take ${shown[0]} by ${SHORT[only.line.tender]}`
   }
   return `Take ${shown.join(' + ')}`
 }
@@ -223,16 +327,64 @@ export function foreignLine(payment: PaymentView): string | null {
   return `${tenderAmount(payment.amount, payment.currency)} · ≈ ${naira(worth)} at ₦${formatFxRate(payment.fx.rate)}/${symbol}, ${payment.fx.source === 'market' ? 'Market' : 'CBN'}, ${formatRateDate(payment.fx.date)}${change}`
 }
 
-// "Balance ₦14,500.00", "Settled", "Credit ₦38,000.00"
-export function balanceText(balance: string): {
-  tone: 'owed' | 'settled' | 'credit'
+// "Balance ₦14,500.00", "Settled", "Credit ₦38,000.00"; a folio nothing was ever posted to reads
+// "Nothing posted", never "Settled" (fix brief D57).
+export function balanceText(
+  balance: string,
+  totals?: { charges: string; payments: string },
+): {
+  tone: 'owed' | 'settled' | 'credit' | 'empty'
   text: string
 } {
   const value = dec(balance)
-  if (value.isZero()) return { tone: 'settled', text: 'Settled' }
+  if (value.isZero()) {
+    const empty = totals && dec(totals.charges).isZero() && dec(totals.payments).isZero()
+    return empty ? { tone: 'empty', text: 'Nothing posted' } : { tone: 'settled', text: 'Settled' }
+  }
   return value.isNegative()
     ? { tone: 'credit', text: `Credit ${naira(toAmount(value.abs()))}` }
     : { tone: 'owed', text: naira(balance) }
 }
 
 export const signed = (amount: string) => formatMoney({ amount, currency: 'NGN' })
+
+// "balance ₦14,500.00", "deposit due ₦140,000.00 · ₦280,000.00 left on the stay", "nothing owed".
+export function dialogSubtitle(
+  balance: string,
+  target: string,
+  deposit?: { due: string; stayLeft: string },
+): string {
+  if (deposit) {
+    const due = dec(deposit.due).greaterThan(0)
+      ? `deposit due ${naira(toAmount(deposit.due))}`
+      : 'deposit paid'
+    return `${due} · ${naira(toAmount(dec(deposit.stayLeft)))} left on the stay`
+  }
+  if (dec(balance).greaterThan(0)) return `balance ${naira(balance)}`
+  if (dec(balance).isNegative()) return `credit ${naira(toAmount(dec(balance).abs()))}`
+  return dec(target).greaterThan(0) ? `${naira(target)} due at check-out` : 'nothing owed'
+}
+
+// The footer's "after": the folio's balance, or for a deposit what the stay still owes.
+export function afterWords(after: string, deposit: boolean): string {
+  const value = dec(after)
+  if (deposit) {
+    return value.isNegative()
+      ? `${naira(toAmount(value.abs()))} over the stay`
+      : `${naira(after)} left on the stay`
+  }
+  return value.isNegative()
+    ? `Credit after ${naira(toAmount(value.abs()))}`
+    : `Balance after ${naira(after)}`
+}
+
+// Fix brief D23: a zero, negative or malformed price says so on the field, on leaving it and on
+// Post, never silently nothing.
+export function priceProblem(value: string): string | undefined {
+  const typed = clean(value).replace(/^₦/, '')
+  if (!typed) return 'Enter the price incl. taxes.'
+  if (/^-/.test(typed)) return "A charge can't be negative. Enter the price above ₦0.00."
+  if (!/^\d{1,10}(\.\d{1,2})?$/.test(typed)) return 'Enter the price with up to 2 decimal places.'
+  if (!dec(typed).greaterThan(0)) return 'Enter a price above ₦0.00.'
+  return undefined
+}

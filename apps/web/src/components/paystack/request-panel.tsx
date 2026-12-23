@@ -12,6 +12,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { orpc } from '@/lib/api'
 import { problemMessage } from '@/lib/errors'
+import { moneyKeys } from '@/lib/refresh'
 import { useOnline } from '@/offline/connection'
 import { copy } from './copy'
 import { PaystackDemoBox } from './demo-box'
@@ -63,10 +64,8 @@ export function PaystackRequestPanel(props: Props) {
     if (request.status === 'paid') {
       // One toast however many panels show this request (the sheet and the folio card).
       toast.success(paidToast(request), { id: `paystack-paid-${request.id}` })
-      for (const key of [orpc.folios.key(), orpc.checkOut.key(), orpc.frontDesk.key()]) {
-        void client.invalidateQueries({ queryKey: key })
-      }
-      void client.invalidateQueries({ queryKey: orpc.deposits.key() })
+      // The reservation's header and Deposits held too (lib/refresh.ts, fix brief D4).
+      for (const key of moneyKeys()) void client.invalidateQueries({ queryKey: key })
     }
   }, [request, client])
   const put = (next: PaymentRequestView) =>

@@ -325,7 +325,11 @@ export async function previewReceipt(
     accountName: account.name,
     owes: toAmount(balance),
     after: toAmount(dec(balance).minus(line.amount)),
-    invoices: await openInvoicesFor(db, ledger, { ref: null, amount: line.amount }),
+    invoices: await openInvoicesFor(db, ledger, {
+      ref: null,
+      amount: line.amount,
+      narration: line.narration,
+    }),
   }
 }
 
@@ -458,7 +462,13 @@ export async function receive(
       const ledger = await companyLedger(tx, access.organizationId, account.id, entityId)
       const rows =
         input.allocations ??
-        oldestFirst(await openInvoicesFor(tx, ledger, { ref: null, amount: line.amount }))
+        oldestFirst(
+          await openInvoicesFor(tx, ledger, {
+            ref: null,
+            amount: line.amount,
+            narration: line.narration,
+          }),
+        )
       const change = await writeAllocation(tx, access, {
         source: receiptSource(receipt),
         ledger,

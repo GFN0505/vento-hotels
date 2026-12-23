@@ -7,6 +7,7 @@ import {
   folioBalance,
   folioLabel,
   foreignCash,
+  foreignToCover,
   maskReference,
   rrnSchema,
   transferReferenceSchema,
@@ -35,6 +36,18 @@ describe('folio money', () => {
     // A deposit: nothing owed, all of it is credit.
     expect(foreignCash({ amount: '10', rate: '1620', owed: '0' }).changeNgn).toBe('0.00')
     expect(foreignCash({ amount: '0.33', rate: '1620.55', owed: '9999' }).worthNgn).toBe('534.78')
+  })
+
+  it('converts what is owed into foreign cash that covers it, to the cent', () => {
+    // Fix brief D1: ₦140,000.00 at ₦1,620/$ is $86.42, never $140,000.
+    expect(foreignToCover({ owedNgn: '140000.00', rate: '1620' })).toBe('86.42')
+    expect(foreignToCover({ owedNgn: '16200.00', rate: '1620' })).toBe('10.00')
+    // Rounded up, so the guest never leaves kobo owed: $61.74 covers ₦100,010.00.
+    expect(foreignToCover({ owedNgn: '100010.00', rate: '1620' })).toBe('61.74')
+    const covered = foreignCash({ amount: '61.74', rate: '1620', owed: '100010.00' })
+    expect(covered).toMatchObject({ appliedNgn: '100010.00', changeNgn: '8.80' })
+    expect(foreignToCover({ owedNgn: '0.00', rate: '1620' })).toBeNull()
+    expect(foreignToCover({ owedNgn: '-500.00', rate: '1620' })).toBeNull()
   })
 
   it('words a balance as owed, settled or credit', () => {

@@ -17,7 +17,7 @@ Pick **Card**, check the fee ("Guest pays ₦14,822.34") and press **Show QR**. 
 - One Paystack payment waits per folio at a time. Check-out waits for it: wait, or **Stop waiting** (if the guest transfers before the time is up, it's still recorded).
 - After 2 minutes **Check now** asks Paystack straight away.
 - The payment lands on your cashier shift but isn't in your drawer, so it isn't counted: your shift lists it as "Paystack · not counted".
-- The guest's fee is never on the folio: the payment row says "Guest also paid the ₦2,000.00 Paystack fee". Paystack payments can't be voided; refund the guest instead.
+- The guest's fee is never on the folio: the payment row says "Guest also paid the ₦2,000.00 Paystack fee". Paystack payments can't be voided, so their row shows **Refund** instead when the folio is in credit.
 - **Guest already transferred to Zenith ••••4471?** Use **Record it with the reference** to take it the old way (a manager or the bank statement confirms it).
 
 ## Offline

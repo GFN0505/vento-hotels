@@ -158,7 +158,7 @@ function Folio({
   const other = data.folios.find((f) => f.letter !== data.letter)
   const stay = data.stay
   const total = data.folios.reduce((sum, f) => sum.plus(f.balance), dec('0'))
-  const shown = balanceText(folio?.balance ?? '0.00')
+  const shown = balanceText(folio?.balance ?? '0.00', folio)
   const credit =
     folio && dec(folio.balance).isNegative() ? toAmount(dec(folio.balance).abs()) : null
   const postBlocked = data.postBlocked ?? (!online ? POST_OFFLINE : null)
@@ -339,6 +339,7 @@ function Folio({
           number={stay.number}
           credit={credit}
           payments={payments}
+          original={open.paymentId}
           timeZone={data.hotel.timeZone}
           onClose={() => setOpen(null)}
         />

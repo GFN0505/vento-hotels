@@ -41,6 +41,7 @@ import {
   referenceInvalid,
   refundOverCredit,
   refundOverLimit,
+  refundOverPayment,
 } from '../folios/errors.ts'
 import { liveOf, requireOpenFolio } from '../folios/post.ts'
 import { paymentViews } from '../folios/views.ts'
@@ -155,7 +156,7 @@ export async function refund(db: MoneyDb, access: Access, raw: RefundInput): Pro
       }
       if (input.originalPaymentId) {
         const [original] = await tx
-          .select({ id: payments.id })
+          .select({ id: payments.id, amountNgn: payments.amountNgn })
           .from(payments)
           .where(
             and(
@@ -169,6 +170,27 @@ export async function refund(db: MoneyDb, access: Access, raw: RefundInput): Pro
             ),
           )
         if (!original) throw paymentNotFound()
+        // Never more back than that payment brought in, with what was refunded on it before (under
+        // the folio lock, so two refunds at once can't both pass).
+        const [before] = await tx
+          .select({
+            total: sql<string>`coalesce(sum(${payments.amountNgn}), 0)::numeric(14,2)::text`,
+          })
+          .from(payments)
+          .where(
+            and(
+              eq(payments.originalPaymentId, original.id),
+              eq(payments.direction, 'out'),
+              sql`${payments.reversesId} is null`,
+            ),
+          )
+        const left = dec(original.amountNgn).minus(before?.total ?? '0')
+        if (dec(input.amount).greaterThan(left)) {
+          throw refundOverPayment(
+            toAmount(original.amountNgn),
+            toAmount(left.greaterThan(0) ? left : dec('0')),
+          )
+        }
       }
       const now = new Date()
       let approval: UsedApproval | null = null

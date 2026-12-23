@@ -32,6 +32,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { ApprovalPrompt } from '@/components/approvals/approval-prompt'
 import {
+  amountFor,
   clean,
   isPaystackLine,
   type Line,
@@ -39,7 +40,9 @@ import {
   takeLabel,
 } from '@/components/folio/format'
 import {
-  lineProblem,
+  firstProblem,
+  type LineProblems,
+  linesProblems,
   newLine,
   PaymentLines,
   toInput as paymentInput,
@@ -144,7 +147,7 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
     orpc.payments.options.queryOptions({ input: { propertyId: hotel.id } }),
   )
   const [payLines, setPayLines] = useState<Line[]>([])
-  const [payProblems, setPayProblems] = useState<Record<string, string | undefined>>({})
+  const [payProblems, setPayProblems] = useState<Record<string, LineProblems | undefined>>({})
   // Brick 13b: what the Payment card leaves not covered needs Pay later approved by a GM or finance
   // (or the person's own `stay.pay_later`), with a reason.
   const [payLater, setPayLater] = useState<PayLater>()
@@ -242,7 +245,7 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
       lines.length === 0
         ? [newLine(payOptions.data, total, online)]
         : lines.length === 1 && lines[0]
-          ? [{ ...lines[0], amount: total }]
+          ? [{ ...lines[0], amount: amountFor(lines[0].tender, total, payOptions.data) }]
           : lines,
     )
   }, [payOptions.data, total, online])
@@ -357,14 +360,16 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
     if (reasonProblem) return setFailure(reasonProblem)
     if (overLimit && approval?.status !== 'approved') return setPrompt(true)
     if (takesPayment) {
-      const found = Object.fromEntries(
-        payLines.map((line) => [
-          line.id,
-          lineProblem(line, isPaystackLine(line, payOptions.data, online)),
-        ]),
+      // Every problem at once, each on its field (fix brief D2, D18).
+      const found = linesProblems(
+        payLines,
+        payOptions.data,
+        total ?? '0.00',
+        total ?? '0.00',
+        online,
       )
       setPayProblems(found)
-      const first = Object.values(found).find(Boolean)
+      const first = firstProblem(found)
       if (first) return setFailure(first)
       if (paystackLine && payLines.length > 1) {
         return setFailure('Take the other payments first, then show the account for the rest.')
@@ -415,7 +420,7 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
                   applied: clean(paystackLine.amount),
                 },
               }
-            : { payment: { lines: paymentInput(payLines) } }),
+            : { payment: { lines: paymentInput(payLines, payFigures) } }),
         ...(payLater && !dec(notCovered).isZero()
           ? {
               payLater: {

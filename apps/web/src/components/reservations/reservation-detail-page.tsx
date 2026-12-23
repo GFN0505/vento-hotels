@@ -79,7 +79,16 @@ import { useCountries } from './use-countries'
 
 type Open = 'modify' | 'cancel' | 'no_show' | 'room' | 'check_in' | 'reverse' | null
 
-export function ReservationDetailPage({ id }: { id: string }) {
+export function ReservationDetailPage({
+  id,
+  takeDeposit = false,
+  onDepositOpened,
+}: {
+  id: string
+  // Back from opening a cashier shift: Take deposit opens again (fix brief steps-to-cut 2).
+  takeDeposit?: boolean
+  onDepositOpened?: () => void
+}) {
   // While a waiver is waiting for a manager, the answer shows within seconds.
   const detail = useQuery({
     ...orpc.reservations.get.queryOptions({ input: { id } }),
@@ -156,7 +165,11 @@ export function ReservationDetailPage({ id }: { id: string }) {
           ) : null}
           <div className="grid gap-4 lg:grid-cols-2">
             <GuestCard data={data} />
-            {data.end ? <PenaltyCard detail={data} /> : <DepositCard data={data} />}
+            {data.end ? (
+              <PenaltyCard detail={data} />
+            ) : (
+              <DepositCard data={data} reopen={takeDeposit} onReopened={onDepositOpened} />
+            )}
             {!data.end && data.penalties.length ? <PenaltyCard detail={data} /> : null}
           </div>
         </div>
@@ -447,11 +460,7 @@ function Header({
             incl. service charge &amp; taxes
           </Summary>
           {ended ? (
-            <Summary label="Deposit" value="—">
-              {data.sitePayment?.status === 'released'
-                ? sitePaymentLine(data.sitePayment, tz)
-                : 'No longer due'}
-            </Summary>
+            <EndedDeposit data={data} />
           ) : paid.isPositive() ? (
             <Summary
               label="Paid"
@@ -483,6 +492,37 @@ function Header({
         </p>
       ) : null}
     </Card>
+  )
+}
+
+// A cancelled or no-show booking's deposit: no longer due, but money still on its folios is a credit
+// waiting in Deposits held to be refunded or forfeited (fix brief D29), so it says so and links there.
+function EndedDeposit({ data }: { data: ReservationDetail }) {
+  const stay = data.stays[0]
+  const folio = useQuery({
+    ...orpc.folios.get.queryOptions({ input: { stayId: stay?.id ?? '' } }),
+    enabled: Boolean(stay),
+  })
+  const credit = (folio.data?.folios ?? []).reduce(
+    (sum, f) => (dec(f.balance).isNegative() ? sum.plus(dec(f.balance).abs()) : sum),
+    dec('0'),
+  )
+  if (credit.greaterThan(0)) {
+    return (
+      <Summary label="Deposit" value={`${naira(toAmount(credit))} credit`} tone="amber">
+        Waiting to be refunded or forfeited ·{' '}
+        <Link to="/cash/deposits" className="font-medium text-pri-ink hover:underline">
+          Deposits held
+        </Link>
+      </Summary>
+    )
+  }
+  return (
+    <Summary label="Deposit" value="—">
+      {data.sitePayment?.status === 'released'
+        ? sitePaymentLine(data.sitePayment, data.property.timeZone)
+        : 'No longer due'}
+    </Summary>
   )
 }
 
@@ -754,11 +794,22 @@ function GuestCard({ data }: { data: ReservationDetail }) {
   )
 }
 
-function DepositCard({ data }: { data: ReservationDetail }) {
+function DepositCard({
+  data,
+  reopen,
+  onReopened,
+}: {
+  data: ReservationDetail
+  reopen: boolean
+  onReopened: (() => void) | undefined
+}) {
   const stay = data.stays[0]
   const tz = data.property.timeZone
   const me = useMe()
-  const [taking, setTaking] = useState(false)
+  const [taking, setTaking] = useState(reopen)
+  useEffect(() => {
+    if (reopen) onReopened?.()
+  }, [reopen, onReopened])
   const folio = useQuery({
     ...orpc.folios.get.queryOptions({ input: { stayId: stay?.id ?? '' } }),
     enabled: Boolean(stay),
@@ -859,6 +910,11 @@ function DepositCard({ data }: { data: ReservationDetail }) {
           businessDate={folio.data.hotel.businessDate}
           balance={a?.balance ?? '0.00'}
           suggested={dec(left).greaterThan(0) ? left : ''}
+          deposit={{
+            due: dec(left).greaterThan(0) ? left : '0.00',
+            stayLeft: toAmount(dec(data.quotedTotal).minus(data.paid)),
+          }}
+          returnTo={`/reservations/${data.id}?take=deposit`}
           title="Take deposit"
           context={`${data.guest.firstName} ${data.guest.lastName} · ${data.number}`}
           onClose={() => setTaking(false)}
