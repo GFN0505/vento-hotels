@@ -94,7 +94,7 @@ export const lateWords = (time: string, floor: number) =>
 export const sentWords = (rooms: number, differences: number) =>
   `Room check sent · ${plural(rooms, 'room')}${differences ? ` · ${plural(differences, 'difference')}` : ''}`
 
-export const CHECK_SAVED_OFFLINE = "Saved on this phone · sends when you're back online"
+export const CHECK_SAVED_OFFLINE = "Saved on this device · sends when you're back online"
 
 // "Submit room check · 5 left", or "Submit room check" once every room is marked.
 export const submitWords = (left: number) =>

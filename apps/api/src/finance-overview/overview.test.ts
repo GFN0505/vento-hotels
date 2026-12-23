@@ -216,6 +216,7 @@ describe.skipIf(!url)('finance overview', { timeout: 240_000 }, () => {
       previous: { moneyIn: '300000.00', moneyOut: '0.00', profit: '300000.00' },
       posted: true,
       previousPosted: true,
+      booksStart: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
       suspense: { amount: '84000.00', entityId: k.hospitality.id },
       openingLeftOut: false,
       missing: { wages: true, costOfSales: true },
@@ -276,6 +277,8 @@ describe.skipIf(!url)('finance overview', { timeout: 240_000 }, () => {
     expect(ph.data.profitAndLoss?.previous.moneyIn).toBe('0.00')
     // September holds nothing: no comparison to make.
     expect(ph.data.profitAndLoss?.previousPosted).toBe(false)
+    // D14: where the books start, which Finance says instead of "nothing" when it's after September.
+    expect(ph.data.profitAndLoss?.booksStart).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     expect(ph.data.owedToUs?.total).toBe('0.00')
   })
 

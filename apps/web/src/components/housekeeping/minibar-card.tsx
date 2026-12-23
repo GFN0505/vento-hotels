@@ -15,10 +15,10 @@ import {
 } from '@vento/shared'
 import { Minus, Plus } from 'lucide-react'
 import { useState } from 'react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { isOnline, useOnline } from '@/offline/connection'
 import { enqueue, flush, useOutbox } from '@/offline/outbox'
+import { toastSavedOffline } from '@/offline/saved-toast'
 import type { ShownShiftRoom } from './my-rooms-model'
 
 export type MinibarData = NonNullable<MyRooms['minibar']>
@@ -75,7 +75,7 @@ export function MinibarCard({ room, minibar, propertyId, memberId }: Props) {
     }
     setCounts({})
     // Online, the outbox's answer says "Posted ₦7,500.00 to room 502" (the server's total).
-    if (!isOnline()) toast(MINIBAR_SAVED_OFFLINE)
+    if (!isOnline()) toastSavedOffline(MINIBAR_SAVED_OFFLINE)
     void flush()
   }
 
@@ -90,7 +90,7 @@ export function MinibarCard({ room, minibar, propertyId, memberId }: Props) {
         </h2>
         {waiting ? (
           <span className="rounded-full bg-am-bg px-2 py-0.5 text-[11px] font-semibold text-am">
-            Saved on this phone
+            Saved on this device
           </span>
         ) : null}
       </div>

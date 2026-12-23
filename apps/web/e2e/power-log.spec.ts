@@ -133,14 +133,14 @@ test.describe('phone', () => {
     await sheet.getByRole('button', { name: 'Save' }).click()
     await expect(sheet).toHaveCount(0)
     await expect(
-      page.getByText('Saved on this phone. It will be sent when the connection is back.'),
+      page.getByText('Saved on this device. It will be sent when the connection is back.'),
     ).toBeVisible()
     const days = page.getByRole('region', { name: 'Power and diesel log' })
-    await expect(days.getByText('Saved on this phone').first()).toBeVisible()
+    await expect(days.getByText('Saved on this device').first()).toBeVisible()
 
     await context.setOffline(false)
     await expect(page.getByText(/^Saved the power log for \d+ \w+$/)).toBeVisible()
-    await expect(days.getByText('Saved on this phone')).toHaveCount(0)
+    await expect(days.getByText('Saved on this device')).toHaveCount(0)
     await expect(days.getByRole('listitem').first()).toContainText('160 kWh')
   })
 })

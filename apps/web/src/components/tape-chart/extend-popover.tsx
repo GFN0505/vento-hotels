@@ -5,7 +5,7 @@
 // with the hash shown; nothing is saved when the room isn't free. Brick 13b: an in-house stay shows
 // whether the extra nights are covered ("+₦360,000.00 · Covered by Acme Energy Ltd"); when they
 // aren't, Extend stay waits and Modify (at the same departure) takes Pay later.
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import {
   type ChangeQuote,
   type ChartStay,
@@ -24,6 +24,7 @@ import { FigureBox } from '@/components/reservations/change-parts'
 import { Button } from '@/components/ui/button'
 import { api, orpc } from '@/lib/api'
 import { errorCode, isConnectionProblem, problemMessage } from '@/lib/errors'
+import { stayKeys, useInvalidate } from '@/lib/refresh'
 import { useOnline } from '@/offline/connection'
 import { type Anchor, Popover } from './popover'
 
@@ -82,7 +83,7 @@ export function ExtendPopover({
   onModify,
 }: Props) {
   const online = useOnline()
-  const queryClient = useQueryClient()
+  const invalidate = useInvalidate()
   const key = useRef(newId())
   const [failure, setFailure] = useState<string>()
   const [retrying, setRetrying] = useState(false)
@@ -129,10 +130,7 @@ export function ExtendPopover({
     try {
       await save.mutateAsync()
       setRetrying(false)
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: orpc.tapeChart.key() }),
-        queryClient.invalidateQueries({ queryKey: orpc.reservations.key() }),
-      ])
+      await invalidate(stayKeys())
       onClose()
       toast.success(
         `${stay.guestName} ${longer ? 'extended' : 'shortened'} to ${formatRateDate(departure, false)}`,

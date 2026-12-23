@@ -122,10 +122,10 @@ test.describe('phone', () => {
     await expect(page.getByText("You're offline.")).toBeVisible()
     await logWatch(page)
     await expect(
-      page.getByText("Saved on this phone · sends when you're back online"),
+      page.getByText("Saved on this device · sends when you're back online"),
     ).toBeVisible()
     const here = page.getByRole('region', { name: 'Lost & found' })
-    await expect(here).toContainText('Saved on this phone')
+    await expect(here).toContainText('Saved on this device')
     await context.setOffline(false)
     await expect(page.getByText('Logged LF-0006 · Silver wristwatch, bedside drawer')).toBeVisible()
     await expect(here).toContainText('LF-0006')

@@ -35,7 +35,7 @@ const queued = (floor: number, state: Queued['state'] = 'waiting'): Queued => ({
 })
 
 describe('room checks on the phone', () => {
-  it('reads each floor as due, late, sent or saved on this phone', () => {
+  it('reads each floor as due, late, sent or saved on this device', () => {
     expect(floorsOf(data(false), []).map((f) => f.state)).toEqual(['due', 'sent', 'due'])
     const shown = floorsOf(data(true), [queued(6)])
     expect(shown.map((f) => f.state)).toEqual(['late', 'sent', 'saved'])

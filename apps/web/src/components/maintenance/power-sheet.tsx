@@ -32,6 +32,7 @@ import { problemMessage } from '@/lib/errors'
 import { useMediaQuery } from '@/lib/media'
 import { isOnline, useOnline } from '@/offline/connection'
 import { enqueue, flush } from '@/offline/outbox'
+import { toastSavedOffline } from '@/offline/saved-toast'
 import { dayLabel } from './power-model'
 
 type Props = { log: PowerLog; date: string; memberId: string; onClose: () => void }
@@ -190,7 +191,7 @@ export function PowerSheet({ log, date: initial, memberId, onClose }: Props) {
       setSending(false)
     }
     // Online, the outbox's answer says "Saved the power log for 25 Nov".
-    if (!isOnline()) toast(POWER_SAVED_OFFLINE)
+    if (!isOnline()) toastSavedOffline(POWER_SAVED_OFFLINE)
     void flush()
     onClose()
   }

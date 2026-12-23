@@ -108,7 +108,9 @@ describe('room status board', () => {
       attendants: [],
       lateChecks: [],
     } satisfies Board
-    expect(boardLine(board)).toBe('25 Nov 2026 · 6 rooms on floors 4–5 · 2 arrivals today')
+    expect(boardLine(board)).toBe(
+      '25 Nov 2026 · 6 rooms on floors 4–5 · 2 empty rooms with an arrival due',
+    )
   })
 
   it('counts unassigned rooms, never out of order ones, and adds credits in tenths', () => {

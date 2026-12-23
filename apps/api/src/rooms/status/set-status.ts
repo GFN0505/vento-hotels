@@ -19,6 +19,7 @@ import { isUniqueViolation, violatedConstraint } from '../../db/errors.ts'
 import { roomStatusCommands, rooms } from '../../db/schema/rooms.ts'
 import { properties } from '../../db/schema/tenancy.ts'
 import { dirtyBecauseOf, remadeQuickTurn } from '../../exceptions/quick-turn.ts'
+import { holdShift, queueForInspection, unqueueOwnClean } from '../../housekeeping/queue-clean.ts'
 import {
   type Access,
   propertyScope,
@@ -36,6 +37,10 @@ type Input = Omit<Parsed, 'source' | 'status'> & {
   status: Parsed['status'] | 'inspected'
   source: Parsed['source'] | 'attendant' | 'inspection'
 }
+
+// Mark clean on the housekeeping board, housekeeping's own screen (not the desk's tape chart or day
+// list, an Undo, an attendant's Done or an inspection).
+const MARKED_BY_HAND: ReadonlySet<Input['source']> = new Set(['board'])
 
 export const STATUS_ONLY = 'Only front desk, housekeeping and managers can change room status.'
 
@@ -119,6 +124,11 @@ export async function setInTx(tx: Tx, access: Access, input: Input): Promise<Roo
   const replayed = await replay(tx, access, input)
   if (replayed) return replayed
   const hotel = await hotelOf(tx, access, input.propertyId)
+  // A person's Mark clean queues the room for inspection (D49); the shift lock comes before the room's.
+  const queues =
+    ((input.status === 'clean' && MARKED_BY_HAND.has(input.source)) ||
+      (input.status === 'dirty' && input.source === 'undo')) &&
+    (await holdShift(tx, access, hotel))
   const [room] = await tx
     .select({
       id: rooms.id,
@@ -195,6 +205,11 @@ export async function setInTx(tx: Tx, access: Access, input: Input): Promise<Roo
       ...(dirtyBecause ? { dirtyBecause } : {}),
     },
   })
+  if (!superseded && queues) {
+    if (input.status === 'clean') {
+      await queueForInspection(tx, access, hotel, { id: room.id, number: room.number }, occurredAt)
+    } else await unqueueOwnClean(tx, access, hotel, room.id)
+  }
   // Stage 2 brick 9: a vacant room cleaned with nothing since its last ready point is a quick turn.
   if (!superseded && input.status === 'clean') {
     await remadeQuickTurn(tx, access, {

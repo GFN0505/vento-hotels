@@ -1598,7 +1598,8 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     const vi = await viOf(sani)
     const board = await t.rpc<WorkOrderBoard>(sani, 'workOrders/board', { propertyId: vi })
     expect(board.status).toBe(200)
-    expect(board.data.counts).toEqual({ open: 3, urgent: 1, outOfOrder: 0 })
+    // Every room out of order tonight, work order or not: 503 from the tape chart seed (D8).
+    expect(board.data.counts).toEqual({ open: 3, urgent: 1, outOfOrder: 1 })
     // Urgent first; the rest by when they were reported (all "now" when seeded before 06:30).
     expect(board.data.items[0]?.number).toBe('WO-0001')
     expect(

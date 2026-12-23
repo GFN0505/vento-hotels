@@ -189,7 +189,9 @@ export function occupancyWords(room: BoardRoom): string {
   }
 }
 
-// "25 Nov 2026 · 124 rooms on floors 3–12 · 8 arrivals today"
+// "25 Nov 2026 · 124 rooms on floors 3–12 · 8 empty rooms with an arrival due": rooms, not
+// guests (fix brief D7), so it differs from the front desk's "to come" by the arrivals without a
+// room and those going into a room whose guest leaves today.
 export function boardLine(board: Board): string {
   const floors = [...new Set(board.rooms.map((r) => r.floor))]
   const span =
@@ -200,7 +202,10 @@ export function boardLine(board: Board): string {
         : ` on floors ${floors[0]}–${floors.at(-1)}`
   const arrivals = board.rooms.filter((r) => r.occupancy === 'arrival').length
   const rooms = board.rooms.length === 1 ? '1 room' : `${board.rooms.length} rooms`
-  const arriving = arrivals === 1 ? '1 arrival today' : `${arrivals} arrivals today`
+  const arriving =
+    arrivals === 1
+      ? '1 empty room with an arrival due'
+      : `${arrivals} empty rooms with an arrival due`
   return `${formatRateDate(board.hotel.businessDate)} · ${rooms}${span} · ${arriving}`
 }
 

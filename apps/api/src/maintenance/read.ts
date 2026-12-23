@@ -27,6 +27,7 @@ import { roomOutOfOrder, rooms } from '../db/schema/rooms.ts'
 import { occupancyByRoom } from '../housekeeping/board.ts'
 import { loadBookingHotel, type Reader, readBookingHotel } from '../reservations/context.ts'
 import { toView } from '../rooms/out-of-order/service.ts'
+import { outOfOrderCount } from '../rooms/out-of-order/tonight.ts'
 import { hotelRooms } from '../tape-chart/hotel-rooms.ts'
 import { type Access, can } from '../tenancy/access.ts'
 import {
@@ -155,7 +156,7 @@ export async function getWorkOrderBoard(
     )
   const list: Row[] = rows.map((r) => ({ ...r.order, roomNumber: r.roomNumber }))
   const roomIds = [...new Set(list.flatMap((r) => (r.roomId ? [r.roomId] : [])))]
-  const [occupancy, periods] = await Promise.all([
+  const [occupancy, periods, outOfOrder] = await Promise.all([
     occupancyOf(db, scope, roomIds, D),
     linkedPeriods(
       db,
@@ -163,25 +164,21 @@ export async function getWorkOrderBoard(
       list.map((r) => r.id),
       D,
     ),
+    // Every room out of order tonight, with a work order or not: the front desk's figure (D8).
+    outOfOrderCount(db, scope, D),
   ])
   const items = list
     .filter((row) => columnOf(row, D) !== null)
     .map((row) => cardOf(row, occupancy, periods.get(row.id)))
     .sort(compareWorkOrders)
   const open = items.filter((item) => item.status !== 'resolved')
-  const outOfOrderRooms = new Set(
-    list.flatMap((row) => {
-      const period = periods.get(row.id)
-      return period && period.fromDate <= D ? [period.roomId] : []
-    }),
-  )
   return {
     hotel: { id: hotel.id, name: hotel.name, businessDate: D, timeZone: hotel.timeZone },
     can: { manage: true, outOfOrder: can(access, 'room.out_of_order') },
     counts: {
       open: open.length,
       urgent: open.filter((item) => item.priority === 'urgent').length,
-      outOfOrder: outOfOrderRooms.size,
+      outOfOrder,
     },
     items,
   }

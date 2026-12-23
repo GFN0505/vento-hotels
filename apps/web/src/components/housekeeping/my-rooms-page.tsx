@@ -218,7 +218,7 @@ function ShiftHeader({
           <p className="num text-sm text-text-2">
             {summary.done} of {summary.total} done
             {summary.rush ? ` · ${summary.rush} rush` : ''}
-            {summary.saved ? ` · ${summary.saved} saved on this phone` : ''}
+            {summary.saved ? ` · ${summary.saved} saved on this device` : ''}
           </p>
         </div>
       ) : null}
@@ -343,7 +343,7 @@ function Rush() {
 function Saved() {
   return (
     <span className="rounded-full bg-am-bg px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-am">
-      Saved on this phone
+      Saved on this device
     </span>
   )
 }

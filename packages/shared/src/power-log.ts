@@ -25,7 +25,7 @@ export const POWER_REASON_MIN = 3
 export const POWER_CLOSED_FIELDS = ['dieselUsed', 'dieselAdded', 'pricePerLitre', 'dip'] as const
 
 export const POWER_SAVED_OFFLINE =
-  'Saved on this phone. It will be sent when the connection is back.'
+  'Saved on this device. It will be sent when the connection is back.'
 
 // The first and last dates the log takes at a hotel on its business date.
 export const powerLogWindow = (businessDate: CalendarDate) => ({

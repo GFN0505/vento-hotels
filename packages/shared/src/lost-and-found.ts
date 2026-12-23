@@ -55,7 +55,7 @@ export const LOST_ITEM_PHOTO_WRONG_FILE = "That isn't a photo. Take a photo of t
 export const LOST_ITEM_PLACES_MAX = 8
 
 // Said when an item is logged on the phone with no connection (plan ⚑ 7).
-export const LOST_ITEM_SAVED_OFFLINE = "Saved on this phone · sends when you're back online"
+export const LOST_ITEM_SAVED_OFFLINE = "Saved on this device · sends when you're back online"
 
 // "LF-0012": numbered per hotel, never reused.
 export function lostItemNumber(n: number): string {

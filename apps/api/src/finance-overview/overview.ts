@@ -167,6 +167,7 @@ export async function profitAndLoss(
     previous: figures(row?.in_before, row?.out_before),
     posted,
     previousPosted: row?.posted_before ?? false,
+    booksStart: await booksStartIn(db, organizationId, scope),
     suspense: await suspenseIn(db, organizationId, scope, period),
     openingLeftOut: await openingIn(db, organizationId, scope, period),
     missing: {
@@ -174,6 +175,20 @@ export async function profitAndLoss(
       costOfSales: dec(row?.food_sales ?? '0').greaterThan(0) && !row?.food_costs,
     },
   }
+}
+
+// The first posted journal date of the lines in scope, any account and source.
+async function booksStartIn(
+  db: Reader,
+  organizationId: string,
+  scope: PnlScope,
+): Promise<string | null> {
+  const result = await db.execute<{ first: string | null }>(sql`
+    select min(j.date)::text as first
+    from ledger_journal_lines l
+    join ledger_journals j on j.id = l.journal_id and j.status = 'posted'
+    where ${inScope(organizationId, scope)}`)
+  return result.rows[0]?.first ?? null
 }
 
 // Opening balances on income or expense accounts in scope dated in the month: left out of the tiles,

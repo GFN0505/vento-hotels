@@ -17,6 +17,7 @@ import { members, users } from '../db/schema/auth.ts'
 import { assignments } from '../db/schema/housekeeping.ts'
 import { stays } from '../db/schema/reservations.ts'
 import { rooms, roomTypes } from '../db/schema/rooms.ts'
+import { isArrivalToCome } from '../front-desk/arrivals.ts'
 import { loadBookingHotel } from '../reservations/context.ts'
 import { type Access, requireFeature, requirePermission } from '../tenancy/access.ts'
 import { occupancyByRoom } from './board.ts'
@@ -105,7 +106,7 @@ export async function getInspections(
   const occupancy = occupancyByRoom(stayRows, D)
   const arriving = new Set(
     stayRows
-      .filter((stay) => stay.status === 'confirmed' && stay.arrival === D && stay.departure > D)
+      .filter((stay) => isArrivalToCome(stay, D) && stay.departure > D)
       .map((stay) => stay.roomId),
   )
 

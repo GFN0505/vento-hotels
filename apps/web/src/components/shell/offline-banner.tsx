@@ -4,6 +4,7 @@
 // outbox); everything else needs a connection. See what's waiting opens the sync queue.
 import { Link } from '@tanstack/react-router'
 import { WifiOff } from 'lucide-react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
 import { useOutbox } from '@/offline/outbox'
@@ -18,7 +19,28 @@ function savedTime(at: number): string {
   }).format(at)
 }
 
+// One banner (fix brief D28): a page whose offline rules differ says them here instead of showing
+// a second banner with its own clock. The last page to mount wins; it clears on unmount.
+let note: string | null = null
+const noteListeners = new Set<() => void>()
+const setNote = (next: string | null) => {
+  note = next
+  for (const listener of noteListeners) listener()
+}
+const subscribeNote = (listener: () => void) => {
+  noteListeners.add(listener)
+  return () => noteListeners.delete(listener)
+}
+
+export function useOfflineNote(text: string) {
+  useEffect(() => {
+    setNote(text)
+    return () => setNote(null)
+  }, [text])
+}
+
 export function OfflineBanner() {
+  const pageNote = useSyncExternalStore(subscribeNote, () => note)
   const online = useOnline()
   // This person's own: someone else's changes on a shared device sync when they sign in.
   const memberId = useMe().data?.member.id
@@ -38,10 +60,14 @@ export function OfflineBanner() {
         {at
           ? `Showing what was saved on this device at ${savedTime(at)}.`
           : 'Showing what was saved on this device.'}{' '}
-        Marking rooms clean or dirty, and Start, Done and Do not disturb on your rooms, still work
-        and sync when you're back
-        {waiting ? ` (${waiting === 1 ? '1 change' : `${waiting} changes`} will sync)` : ''}; other
-        changes need a connection. This clears by itself.{' '}
+        {pageNote ?? (
+          <>
+            Marking rooms clean or dirty, and Start, Done and Do not disturb on your rooms, still
+            work and sync when you're back; other changes need a connection.
+          </>
+        )}
+        {waiting ? ` ${waiting === 1 ? '1 change' : `${waiting} changes`} will sync.` : ''} This
+        clears by itself.{' '}
         <Link to="/sync" className="font-semibold underline underline-offset-2">
           See what's waiting
         </Link>

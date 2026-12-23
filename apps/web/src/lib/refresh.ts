@@ -17,11 +17,16 @@ export const moneyKeys = (): QueryKey[] => [
   orpc.audit.key(),
 ]
 
-// What a stay change (extend, shorten, room move, check-in, check-out) can change on screen.
+// What a stay change (extend, shorten, room move, check-in, check-out) can change on screen: the
+// money's, the tape chart, housekeeping, approvals asked on the way, Home's figures and night
+// audit's departures and arrivals.
 export const stayKeys = (): QueryKey[] => [
   ...moneyKeys(),
   orpc.tapeChart.key(),
   orpc.housekeeping.key(),
+  orpc.approvals.key(),
+  orpc.home.key(),
+  orpc.nightAudit.key(),
 ]
 
 export function useInvalidate() {

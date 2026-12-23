@@ -81,7 +81,7 @@ function HotelPower({
   const [editing, setEditing] = useState<Editing>()
   const [targeting, setTargeting] = useState(false)
   const data = query.data
-  // Readings saved on this phone and not sent yet, by date.
+  // Readings saved on this device and not sent yet, by date.
   const waiting = new Set(
     outbox
       .filter(
@@ -243,7 +243,7 @@ function Days({
       ) : null}
       {waiting.has(day.businessDate) ? (
         <StatusBadge tone="amber" className="mt-1 w-fit">
-          Saved on this phone
+          Saved on this device
         </StatusBadge>
       ) : null}
     </span>

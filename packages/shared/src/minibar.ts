@@ -98,7 +98,7 @@ export type MinibarPosted = z.infer<typeof minibarPostedSchema>
 
 export const MINIBAR_NO_GUEST = (room: string) =>
   `No guest to charge in ${room}. Tell the front desk.`
-export const MINIBAR_SAVED_OFFLINE = "Saved on this phone · sends when you're back online"
+export const MINIBAR_SAVED_OFFLINE = "Saved on this device · sends when you're back online"
 export const MINIBAR_GUEST_LEFT = 'Guest left today. Charge goes to the front desk to settle.'
 
 // The toast once the server has it.

@@ -41,17 +41,23 @@ export type Change = { direction: 'up' | 'down' | 'same' | 'none'; words: string
 
 // "₦1.2M more than this time last month", "₦300k less than October", "Same as this time last month".
 // With nothing in the books for the comparison (the month before go-live), no comparison at all:
-// "₦9.9M more" against an empty month would read as growth.
+// "₦9.9M more" against an empty month would read as growth. When the books start after the
+// comparison began, it says so (fix brief D14): Analytics compares those months with the old
+// system's figures, which never enter the books.
 export function changeLine(
   current: string,
   previous: string,
   period: Period,
   previousPosted = true,
+  booksStart: string | null = null,
 ): Change {
   if (!previousPosted)
     return {
       direction: 'none',
-      words: `Nothing in the books for ${previousName(period)} to compare`,
+      words:
+        booksStart && booksStart > period.previous.from
+          ? `Books start ${dayMonth(booksStart)} ${booksStart.slice(0, 4)}: nothing earlier to compare`
+          : `Nothing in the books for ${previousName(period)} to compare`,
     }
   const than = period.wholeMonth ? monthName(period.previous.month) : 'this time last month'
   const diff = dec(current).minus(previous)

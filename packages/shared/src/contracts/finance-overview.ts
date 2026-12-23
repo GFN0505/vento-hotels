@@ -60,6 +60,10 @@ export const financeOverviewSchema = z.object({
       posted: z.boolean(),
       // Any in the comparison period: with none, there is nothing to compare against (go-live).
       previousPosted: z.boolean(),
+      // The first date any journal in scope is posted on (opening balances included): the books
+      // start there, so a comparison before it says so rather than "nothing" (fix brief D14:
+      // Analytics compares with the old system's figures from before go-live, the books can't).
+      booksStart: calendarDateSchema.nullable(),
       // Income held in Suspense in the period (unmapped charge codes), not in Sales: the net credit
       // of the period's Suspense lines in scope, if any. `entityId`: the company holding most of it,
       // for the link to its mapping.

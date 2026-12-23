@@ -129,7 +129,7 @@ function HotelInspections({
           hotel.name,
           `${waiting.length} to inspect`,
           inspected.length ? `${inspected.length} inspected` : null,
-          saved ? `${saved} saved on this phone` : null,
+          saved ? `${saved} saved on this device` : null,
         ]
           .filter(Boolean)
           .join(' · ')}
@@ -228,7 +228,7 @@ function Row({
             ) : null}
             {room.saved ? (
               <span className="rounded-full bg-am-bg px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-am">
-                Saved on this phone
+                Saved on this device
               </span>
             ) : null}
           </span>

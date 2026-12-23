@@ -68,6 +68,7 @@ export const guestListRowSchema = z.object({
   nationality: z.string(),
   vip: z.boolean(),
   blacklisted: z.boolean(),
+  // The latest stay that happened and how many (bookings still to come aren't counted).
   lastStay: lastStaySchema.nullable(),
   stays: z.number().int(),
 })
@@ -147,6 +148,7 @@ export const guestProfileSchema = z.object({
   maskedPhone: z.string().nullable(),
   maskedEmail: z.string().nullable(),
   nationality: z.string(),
+  // The earlier of the profile's creation and its first stay.
   since: z.iso.datetime(),
   vip: z.boolean(),
   preferences: z.array(z.string()),
@@ -156,8 +158,8 @@ export const guestProfileSchema = z.object({
   // "ID on file" with the masked number, for people who see it at check-in.
   idOnFile: z.object({ type: z.string(), masked: z.string() }).nullable(),
   notes: z.array(guestNoteSchema),
-  // Stays at the hotels the member may read (not cancelled or no-show), and what was spent on
-  // those checked in or out, in NGN.
+  // Stays that happened (checked in or out, not bookings still to come) at the hotels the member
+  // may read, and what was spent on them, in NGN.
   stays: z.number().int(),
   spent: z.string(),
   can: z.object({

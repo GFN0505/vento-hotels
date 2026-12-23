@@ -13,15 +13,17 @@ import {
   compareRoomNumbers,
   TAPE_CHART_READERS,
 } from '@vento/shared'
-import { and, eq, gt, gte, inArray, isNotNull, lte } from 'drizzle-orm'
+import { and, eq, gte, inArray, isNotNull, lte } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
 import { members, users } from '../db/schema/auth.ts'
 import { assignments } from '../db/schema/housekeeping.ts'
 import { stays } from '../db/schema/reservations.ts'
-import { roomOutOfOrder, roomTypes } from '../db/schema/rooms.ts'
+import { roomTypes } from '../db/schema/rooms.ts'
+import { isArrivalToCome } from '../front-desk/arrivals.ts'
 import { faultsByRoom } from '../maintenance/faults.ts'
 import { loadBookingHotel } from '../reservations/context.ts'
 import { lateChecks } from '../room-checks/due.ts'
+import { outOfOrderOn } from '../rooms/out-of-order/tonight.ts'
 import { hotelRooms } from '../tape-chart/hotel-rooms.ts'
 import { type Access, can, requireFeature } from '../tenancy/access.ts'
 import { hotelAttendants } from './attendants.ts'
@@ -81,29 +83,15 @@ export async function getBoard(
           gte(stays.departure, D),
         ),
       ),
-    db
-      .select({
-        roomId: roomOutOfOrder.roomId,
-        reason: roomOutOfOrder.reason,
-        reasonText: roomOutOfOrder.reasonText,
-        backInService: roomOutOfOrder.backInService,
-      })
-      .from(roomOutOfOrder)
-      .where(
-        and(
-          eq(roomOutOfOrder.organizationId, scope.organizationId),
-          eq(roomOutOfOrder.propertyId, scope.propertyId),
-          eq(roomOutOfOrder.status, 'active'),
-          lte(roomOutOfOrder.fromDate, D),
-          gt(roomOutOfOrder.backInService, D),
-        ),
-      ),
+    // The rooms out of order every screen counts (fix brief D8).
+    outOfOrderOn(db, scope, D),
     db
       .select({
         id: assignments.id,
         roomId: assignments.roomId,
         attendantId: assignments.attendantMemberId,
         attendantName: users.name,
+        assignedBy: assignments.assignedByMemberId,
         status: assignments.status,
         credits: assignments.credits,
         startedAt: assignments.startedAt,
@@ -185,6 +173,7 @@ type AssignedRow = {
   roomId: string
   attendantId: string
   attendantName: string
+  assignedBy: string
   status: AssignmentStatus
   credits: string
   startedAt: Date | null
@@ -228,6 +217,8 @@ function attendantsOf(
     })
   }
   for (const row of assigned) {
+    // Someone who isn't an attendant and marked a room clean themselves (D49) isn't a cleaner's load.
+    if (!byId.has(row.attendantId) && row.assignedBy === row.attendantId) continue
     const entry = byId.get(row.attendantId) ?? {
       id: row.attendantId,
       name: row.attendantName,
@@ -278,12 +269,12 @@ export function occupancyByRoom(
   return occupancy
 }
 
-// A confirmed stay counts only on its arrival day: one that arrived earlier and wasn't checked in is
-// a no-show for night audit, and its room is vacant.
+// A confirmed stay still to come (the front desk's rule, fix brief D7: due today, or earlier and not
+// marked a no-show yet) holds its room for the arrival while it has a night left.
 function occupancyOf(
   stay: { status: string; arrival: string; departure: string },
   D: string,
 ): BoardOccupancy | null {
   if (stay.status === 'checked_in') return stay.departure === D ? 'due_out' : 'stayover'
-  return stay.arrival === D && stay.departure > D ? 'arrival' : null
+  return isArrivalToCome(stay, D) && stay.departure > D ? 'arrival' : null
 }

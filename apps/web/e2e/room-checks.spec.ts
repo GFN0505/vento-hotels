@@ -126,7 +126,7 @@ test.describe('phone', () => {
     await markFloor(page, 5, [])
     await page.getByRole('button', { name: 'Submit room check', exact: true }).click()
     await expect(
-      page.getByText("Saved on this phone · sends when you're back online").first(),
+      page.getByText("Saved on this device · sends when you're back online").first(),
     ).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Room checks · 1' })).toBeVisible()
     await context.setOffline(false)

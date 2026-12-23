@@ -28,8 +28,8 @@ export function staysInScope(access: Access, alias: string): SQL {
   return sql`${column} = any(${sql.param(access.propertyIds)}::uuid[])`
 }
 
-// A stay that happened or is to come: not cancelled, not a no-show.
-const LIVE = sql.raw(`('tentative', 'confirmed', 'checked_in', 'checked_out')`)
+// Stays that happened: a booking still to come isn't the last stay, nor counted (fix brief D47).
+const LIVE = sql.raw(`('checked_in', 'checked_out')`)
 
 type RowData = {
   id: string

@@ -21,7 +21,6 @@ import {
 } from '@vento/shared'
 import { Camera, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { toast } from 'sonner'
 import { Pills } from '@/components/reservations/change-parts'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
@@ -32,6 +31,7 @@ import { orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { isOnline } from '@/offline/connection'
 import { enqueue, flush } from '@/offline/outbox'
+import { toastSavedOffline } from '@/offline/saved-toast'
 import { type FaultPhoto, FaultPhotoProblem, prepareFaultPhoto } from './fault-photo'
 
 type Props = {
@@ -126,7 +126,7 @@ export function ReportSheet({ propertyId, memberId, room, onClose }: Props) {
       setSending(false)
     }
     // Online, the outbox's answer says "Work order WO-0013 · Room 503 · AC not cooling".
-    if (!isOnline()) toast(FAULT_SAVED_OFFLINE)
+    if (!isOnline()) toastSavedOffline(FAULT_SAVED_OFFLINE)
     void flush()
     onClose()
   }

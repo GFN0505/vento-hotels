@@ -49,7 +49,7 @@ export function ResultsCard({ pnl, period, link, accounting, canMap }: Props) {
   const loss = ready ? pnl.current.profit.startsWith('-') : false
   const share = ready ? outShare(pnl.current.moneyIn, pnl.current.moneyOut) : null
   const change = (now: string, before: string) =>
-    ready ? changeLine(now, before, period, pnl.previousPosted) : undefined
+    ready ? changeLine(now, before, period, pnl.previousPosted, pnl.booksStart) : undefined
   return (
     <div className="overflow-hidden rounded-lg border border-border bg-surface shadow-card motion-safe:animate-[tile-in_320ms_ease-out_both]">
       <div className="grid gap-px bg-border sm:grid-cols-3">

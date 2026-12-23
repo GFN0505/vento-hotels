@@ -9,6 +9,7 @@ import type { Database } from '../db/client.ts'
 import { workOrders } from '../db/schema/maintenance.ts'
 import { roomDiscrepancies } from '../db/schema/room-checks.ts'
 import { roomOutOfOrder, rooms } from '../db/schema/rooms.ts'
+import { outOfOrderCount } from '../rooms/out-of-order/tonight.ts'
 import { type Access, can } from '../tenancy/access.ts'
 
 type Db = Pick<Database, 'select'>
@@ -61,20 +62,6 @@ export async function urgentWorkOrders(db: Db, access: Access, scope: Scope) {
 }
 
 // Rooms out of order on a date (an active period covering it), as the front desk's Tonight counts.
-export async function outOfOrderOn(db: Db, scope: Scope, date: string): Promise<number> {
-  const [row] = await db
-    .select({ n: countDistinct(roomOutOfOrder.roomId) })
-    .from(roomOutOfOrder)
-    .innerJoin(rooms, eq(rooms.id, roomOutOfOrder.roomId))
-    .where(
-      and(
-        eq(roomOutOfOrder.organizationId, scope.organizationId),
-        eq(roomOutOfOrder.propertyId, scope.propertyId),
-        eq(roomOutOfOrder.status, 'active'),
-        lte(roomOutOfOrder.fromDate, date),
-        gt(roomOutOfOrder.backInService, date),
-        isNull(rooms.archivedAt),
-      ),
-    )
-  return row?.n ?? 0
+export function outOfOrderOn(db: Db, scope: Scope, date: string): Promise<number> {
+  return outOfOrderCount(db, scope, date)
 }
