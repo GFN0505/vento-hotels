@@ -237,7 +237,11 @@ function withParts(main: Run, added: Record<string, Run>): Run {
         ...(words(first) as object),
         ...Object.fromEntries(rest.map((part, i) => [keys[i], words(part)])),
       },
-      links: [first, ...rest].flatMap((part) => part.result?.links ?? []),
+      // An added part closed or with nothing to show offers no page for it.
+      links: [
+        ...(first.result?.links ?? []),
+        ...rest.flatMap((part) => (part.result && !part.result.empty ? part.result.links : [])),
+      ],
     }
   }
 }

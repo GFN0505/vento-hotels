@@ -243,7 +243,8 @@ describe.skipIf(!url)('Ask Vento whole-hotel tools', { timeout: 120_000 }, () =>
     expect(
       (checksOnly.output as { roomChecks: { hotels: unknown[] } }).roomChecks.hotels,
     ).toHaveLength(1)
-    expect(checksOnly.links.map((l) => l.to)).toEqual(['/leakage'])
+    // No sleepers or skippers found: no Leakage button for them either.
+    expect(checksOnly.links).toEqual([])
     // Housekeeping off closes maintenance and the power log together: the call fails.
     const off = { ...owner, features: owner.features.filter((f) => f !== 'housekeeping') }
     const closed = await run(off, 'maintenance_jobs', period, k.vi.id)
@@ -286,8 +287,20 @@ describe.skipIf(!url)('Ask Vento whole-hotel tools', { timeout: 120_000 }, () =>
       oldestFirst: [expect.objectContaining({ askedBy: 'Chiamaka Eze' })],
     })
     expect(JSON.stringify(mine.output)).not.toContain(GUEST)
+    expect(mine.links.map((l) => l.to)).toContain('/approvals')
     const owners = await run(owner, 'daily_exceptions', today, null)
     expect(waiting(owners.output)).toMatchObject({ waitingForYou: 0, oldestFirst: [] })
+    // Nothing waiting: no Approvals button beside the exceptions.
+    expect(owners.links.map((l) => l.to)).not.toContain('/approvals')
+  })
+
+  it('offers no page for an added part with nothing to show', async () => {
+    // No power logged at Victoria Island: a maintenance answer has no Power log button.
+    const jobs = await run(owner, 'maintenance_jobs', period, k.vi.id)
+    expect((jobs.output as { power: { hotels: unknown[] } }).power.hotels).toEqual([
+      { hotel: 'Kora Victoria Island', daysLogged: 0 },
+    ])
+    expect(jobs.links.map((l) => l.to)).not.toContain('/maintenance/power')
   })
 
   it('gives a blind counter the items below reorder level without the quantity on hand', async () => {

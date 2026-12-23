@@ -70,5 +70,6 @@ export async function powerAndGenerator(
   return {
     output: { dates: period.label, hotels: hotels.items, moreHotels: hotels.more },
     links: hotelLink('Open Power log', '/maintenance/power', scope, {}, [...of.keys()]),
+    empty: of.size === 0,
   }
 }

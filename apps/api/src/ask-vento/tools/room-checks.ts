@@ -117,5 +117,6 @@ export async function roomChecksFound(
   return {
     output: { dates: period.label, hotels },
     links: [linkTo('Open Leakage', '/leakage', scope, { date: period.to })],
+    empty: found.length === 0 && openCounts.length === 0,
   }
 }

@@ -34,6 +34,7 @@ export async function approvalsWaiting(ctx: ToolContext, scope: Scope): Promise<
     })),
   )
   return {
+    empty: page.total === 0,
     output: {
       hotels: scope.name,
       waitingForYou: page.total,
