@@ -233,6 +233,8 @@ export type Target = {
   texts: ReturnType<typeof templateTexts>
   settings: MessageFacts['settings']
   hotelName: string
+  // The hotel's booking-site slug, sent as its own address; null keeps the shared one.
+  fromLocalPart: string | null
   email: string | null
   phone: string | null
   // The message's id: the email's idempotency key and its opt-out link (none for a test).
@@ -252,6 +254,7 @@ export function targetOf(
     texts: templateTexts(facts, row.kind),
     settings: facts.settings,
     hotelName: facts.hotel.name,
+    fromLocalPart: facts.siteSlug,
     email: facts.guest.email,
     phone: facts.guest.phone,
     messageId: row.id,
@@ -281,6 +284,7 @@ export async function deliver(
       subject,
       text,
       fromName: target.hotelName,
+      ...(target.fromLocalPart ? { fromLocalPart: target.fromLocalPart } : {}),
       ...(settings?.replyTo ? { replyTo: settings.replyTo } : {}),
       ...(target.messageId ? { idempotencyKey: emailKey(target.messageId, target.resends) } : {}),
     })
