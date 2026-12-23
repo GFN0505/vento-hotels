@@ -1,0 +1,19 @@
+# 0049 · Email on ZeptoMail
+
+- **Date:** 2026-12-23
+- **Status:** accepted
+- **Supersedes:** the email line of 0039 (Resend). Everything else in 0039 stands.
+
+## Context
+The owner already sends Vento ERP's email through Zoho ZeptoMail and wants one email provider across Vento products. Vento Hotels sends every email (sign-in links, guest messages, statements and invoices with PDF attachments) through `EmailProvider` (decision 0011), so the switch is a new adapter.
+
+## Decision
+- **ZeptoMail** behind `EmailProvider` on servers, set by `ZEPTOMAIL_API_KEY`, `ZEPTOMAIL_API_URL`, `ZEPTOMAIL_FROM_ADDRESS` and `ZEPTOMAIL_FROM_NAME` (the same names Vento ERP uses). The key lives only in the server's `.env` or secret store, never in the repo.
+- Vento Hotels may share Vento ERP's ZeptoMail key and sending domain (the owner's choice). Then the two products share one sender reputation and one monthly quota, and a key rotated for one must be updated in both.
+- Guest messages keep the hotel's name as sender name and its email as reply-to.
+- Delivery updates (delivered, bounced, complaints) come from ZeptoMail's webhooks, verified, into the same message ledger Resend's webhook fed.
+- The Resend adapter stays in the code as a fallback. ZeptoMail wins when both keys are set; neither set means the console or folder locally, and a refusal on servers, as before.
+
+## Consequences
+- ZeptoMail has no idempotency key, so a retried job must not send twice: the message ledger's own status guards the retry.
+- ZeptoMail's current API docs are the source of truth for the request shape, attachments and webhook signing when the adapter is built.

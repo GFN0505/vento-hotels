@@ -75,6 +75,7 @@ export function createTestApp(
     linkSecret: 'test-only-secret-that-is-at-least-32-characters',
     webhooks: {
       resendSecret: `whsec_${Buffer.from('test-resend-secret').toString('base64')}`,
+      zeptomailKey: 'test-zeptomail-key',
       termiiSecret: 'test-termii-secret',
       metaAppSecret: 'test-meta-app-secret',
       metaVerifyToken: 'test-meta-verify',

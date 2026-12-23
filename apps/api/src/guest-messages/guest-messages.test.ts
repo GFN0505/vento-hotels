@@ -31,6 +31,7 @@ import { switchFeature } from '../features/switches.ts'
 import { type KoraFolios, koraFolios } from '../folios/testing.ts'
 import { checkRequest } from '../paystack/checks.ts'
 import { connect, depsOf, paid } from '../paystack/testing.ts'
+import { DeliveryUnknown } from '../providers/email.ts'
 import { book } from '../reservations/testing.ts'
 import { limitTo, type Person, person } from '../tenancy/testing.ts'
 import { createTestApp } from '../test/harness.ts'
@@ -321,6 +322,37 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
       const email = rows.find((r) => r.channel === 'email')
       expect(email?.status).toBe('sent')
       expect(t.email.lastTo('ada.dead@example.com')?.idempotencyKey).toBe(email?.id)
+    })
+
+    it('never re-sends a ZeptoMail email whose worker died, or whose send timed out', async () => {
+      t.email.idempotent = false
+      const original = t.email.send.bind(t.email)
+      try {
+        const dead = await bookGuest(addDays(today, 37), { email: 'ada.zdead@example.com' })
+        const ago = new Date(Date.now() - 11 * 60_000)
+        await t.db
+          .update(guestMessages)
+          .set({ claimedAt: ago, sendingAt: ago, attempts: 1 })
+          .where(eq(guestMessages.reservationId, dead.id))
+        await sendDue(deps)
+        expect((await rowsOf(dead.id)).find((r) => r.channel === 'email')).toMatchObject({
+          status: 'failed',
+          reason: CHECK_BEFORE_RESENDING,
+        })
+        expect(t.email.lastTo('ada.zdead@example.com')).toBeUndefined()
+        t.email.send = async () => {
+          throw new DeliveryUnknown('ZeptoMail did not answer (TimeoutError)')
+        }
+        const timedOut = await bookGuest(addDays(today, 38), { email: 'ada.ztime@example.com' })
+        await sendDue(deps)
+        expect((await rowsOf(timedOut.id)).find((r) => r.channel === 'email')).toMatchObject({
+          status: 'failed',
+          reason: CHECK_BEFORE_RESENDING,
+        })
+      } finally {
+        t.email.idempotent = true
+        t.email.send = original
+      }
     })
 
     it('applies a delivery status that arrives before the sender records the provider id', async () => {
@@ -644,6 +676,70 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
       expect((await post(`v1,${signature}`, '1000')).status).toBe(401)
       expect((await post(`v1,${signature}`)).status).toBe(200)
       expect(await statusOf('email', emailId)).toMatchObject({
+        status: 'failed',
+        reason: 'Email bounced',
+      })
+    })
+
+    it('checks ZeptoMail’s producer-signature; delivered then opened, a repeat changes nothing', async () => {
+      const booked = await bookGuest(addDays(today, 82), { email: 'ada.zepto@example.com' })
+      await sendDue(deps)
+      const id = (await rowsOf(booked.id)).find((r) => r.channel === 'email')?.providerMessageId
+      if (!id) throw new Error('no email')
+      const event = (name: string) =>
+        JSON.stringify({
+          event_name: [name],
+          event_message: [{ request_id: id, event_data: [{ object: name, details: [{}] }] }],
+          webhook_request_id: 'wh-1',
+        })
+      const post = (body: string, key = 'test-zeptomail-key', ts = Date.now()) => {
+        const s = encodeURIComponent(createHmac('sha256', key).update(body).digest('base64'))
+        return t.app.request('/webhooks/messages/zeptomail', {
+          method: 'POST',
+          headers: { 'producer-signature': `ts=${ts}; s=${s}; s-algorithm=HmacSHA256` },
+          body,
+        })
+      }
+      expect((await post(event('email_delivered'), 'wrong-key')).status).toBe(401)
+      expect(
+        (await post(event('email_delivered'), undefined, Date.now() - 10 * 60_000)).status,
+      ).toBe(401)
+      expect((await statusOf('email', id))?.status).toBe('sent')
+      expect((await post(event('email_delivered'))).status).toBe(200)
+      const delivered = await statusOf('email', id)
+      expect(delivered?.status).toBe('delivered')
+      expect((await post(event('email_delivered'))).status).toBe(200)
+      expect((await statusOf('email', id))?.deliveredAt).toEqual(delivered?.deliveredAt)
+      // A late hard bounce can't move a delivered message back; the open moves it on.
+      expect((await post(event('hardbounce'))).status).toBe(200)
+      expect((await post(event('email_open'))).status).toBe(200)
+      expect((await post(event('email_open'))).status).toBe(200)
+      expect((await statusOf('email', id))?.status).toBe('read')
+    })
+
+    it('records a ZeptoMail hard bounce as Email bounced', async () => {
+      const booked = await bookGuest(addDays(today, 83), { email: 'ada.bounce@example.com' })
+      await sendDue(deps)
+      const id = (await rowsOf(booked.id)).find((r) => r.channel === 'email')?.providerMessageId
+      const body = JSON.stringify({
+        event_name: ['hardbounce'],
+        event_message: [
+          {
+            request_id: id,
+            event_data: [{ object: 'hardbounce', details: [{ reason: 'Mailbox does not exist' }] }],
+          },
+        ],
+      })
+      const s = encodeURIComponent(
+        createHmac('sha256', 'test-zeptomail-key').update(body).digest('base64'),
+      )
+      const posted = await t.app.request('/webhooks/messages/zeptomail', {
+        method: 'POST',
+        headers: { 'producer-signature': `ts=${Date.now()};s=${s};s-algorithm=HmacSHA256` },
+        body,
+      })
+      expect(posted.status).toBe(200)
+      expect(await statusOf('email', id ?? '')).toMatchObject({
         status: 'failed',
         reason: 'Email bounced',
       })

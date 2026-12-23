@@ -12,7 +12,7 @@ import { payrollRunLines, payrollRuns, payslipEmails } from '../db/schema/payrol
 import { renderPayslips } from '../documents/payslip.ts'
 import { companyById } from '../ledger/context.ts'
 import { logger } from '../observability/log.ts'
-import type { EmailProvider } from '../providers/email.ts'
+import { CHECK_BEFORE_RESENDING, type EmailProvider, mayHaveGone } from '../providers/email.ts'
 import { ProviderRejected } from '../providers/messaging.ts'
 import { payslipData } from './files.ts'
 
@@ -88,6 +88,11 @@ export async function sendPayslip(
   } catch (error) {
     if (error instanceof ProviderRejected) {
       await fail(deps.db, row, error.message)
+      return 'failed'
+    }
+    // ZeptoMail timed out after the request left: a retry could send the payslip twice.
+    if (mayHaveGone(error, deps.email)) {
+      await fail(deps.db, row, CHECK_BEFORE_RESENDING)
       return 'failed'
     }
     logger.warn(

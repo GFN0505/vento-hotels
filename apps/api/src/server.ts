@@ -21,6 +21,7 @@ import {
   FileEmailProvider,
   NoEmailProvider,
   ResendEmailProvider,
+  ZeptoMailEmailProvider,
 } from './providers/email.ts'
 import { MemoryInstagramProvider, MetaInstagramProvider } from './providers/instagram.ts'
 import { createPaymentProviders } from './providers/payment-providers.ts'
@@ -58,14 +59,23 @@ if (storage && env.DEPLOY_ENV === 'local') {
     ?.prepareLocalBucket({ cors: false })
     .catch((error: unknown) => reportError(error, 'private storage setup'))
 }
-// Resend wherever its key is set (decision 0039); locally without it, the console or a folder.
-const deliver = env.RESEND_API_KEY
-  ? new ResendEmailProvider({ apiKey: env.RESEND_API_KEY, fromAddress: env.MESSAGES_EMAIL_FROM })
-  : env.DEPLOY_ENV !== 'local'
-    ? new NoEmailProvider()
-    : env.EMAIL_OUTBOX_DIR && env.NODE_ENV !== 'production'
-      ? new FileEmailProvider(env.EMAIL_OUTBOX_DIR)
-      : new ConsoleEmailProvider()
+// ZeptoMail wherever its key is set (decision 0049), else Resend (decision 0039); locally without
+// either, the console or a folder; on a server, a refusal.
+const emailFrom = (env.ZEPTOMAIL_API_KEY && env.ZEPTOMAIL_FROM_ADDRESS) || env.MESSAGES_EMAIL_FROM
+const deliver = env.ZEPTOMAIL_API_KEY
+  ? new ZeptoMailEmailProvider({
+      apiKey: env.ZEPTOMAIL_API_KEY,
+      apiUrl: env.ZEPTOMAIL_API_URL,
+      fromAddress: emailFrom,
+      fromName: env.ZEPTOMAIL_FROM_NAME,
+    })
+  : env.RESEND_API_KEY
+    ? new ResendEmailProvider({ apiKey: env.RESEND_API_KEY, fromAddress: env.MESSAGES_EMAIL_FROM })
+    : env.DEPLOY_ENV !== 'local'
+      ? new NoEmailProvider()
+      : env.EMAIL_OUTBOX_DIR && env.NODE_ENV !== 'production'
+        ? new FileEmailProvider(env.EMAIL_OUTBOX_DIR)
+        : new ConsoleEmailProvider()
 // Guest messages (Stage 4 brick 3): Termii and Meta on servers; locally without keys, Demo
 // providers in memory so nothing reaches a real guest.
 const messages: MessagingSettings = {
@@ -84,11 +94,12 @@ const messages: MessagingSettings = {
   instagram: new MetaInstagramProvider({ version: env.META_GRAPH_VERSION }),
   demoInstagram: new MemoryInstagramProvider(),
   demoAllowed,
-  emailFromAddress: env.MESSAGES_EMAIL_FROM,
+  emailFromAddress: emailFrom,
   publicBaseUrl: env.PUBLIC_BASE_URL,
   linkSecret: env.BETTER_AUTH_SECRET,
   webhooks: {
     resendSecret: env.RESEND_WEBHOOK_SECRET,
+    zeptomailKey: env.ZEPTOMAIL_WEBHOOK_KEY,
     termiiSecret: env.TERMII_WEBHOOK_SECRET,
     metaAppSecret: env.META_APP_SECRET,
     metaVerifyToken: env.META_WEBHOOK_VERIFY_TOKEN,

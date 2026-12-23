@@ -1,0 +1,123 @@
+// The ZeptoMail adapter against a stubbed fetch (decision 0049): the request shape from ZeptoMail's
+// send-email docs, the request_id read back, errors mapped as Resend's are, and the key's prefix.
+import { describe, expect, it } from 'vitest'
+import {
+  DeliveryUnknown,
+  ZEPTOMAIL_API_URL,
+  ZeptoMailEmailProvider,
+  zeptoAuthorization,
+} from './email.ts'
+import { ProviderRejected } from './messaging.ts'
+
+const FAKE_KEY = 'Zoho-enczapikey fake-test-key-123'
+
+type Call = { url: string; init: RequestInit }
+
+function stub(status: number, body: unknown) {
+  const calls: Call[] = []
+  const fetch = (async (url: string, init: RequestInit) => {
+    calls.push({ url, init })
+    return new Response(JSON.stringify(body), { status })
+  }) as unknown as typeof globalThis.fetch
+  return { calls, fetch }
+}
+
+const provider = (fetch: typeof globalThis.fetch, apiKey = FAKE_KEY, apiUrl?: string) =>
+  new ZeptoMailEmailProvider({
+    apiKey,
+    fromAddress: 'bookings@mail.example.test',
+    fromName: 'Vento Hotels',
+    apiUrl,
+    fetch,
+  })
+
+const accepted = { data: [{ code: 'EM_104', message: 'OK' }], message: 'OK', request_id: 'zm-42' }
+
+describe('ZeptoMail email provider', () => {
+  it('posts the documented shape: key as given, from, reply-to, text and base64 attachments', async () => {
+    const { calls, fetch } = stub(201, accepted)
+    await provider(fetch).send({
+      to: 'ada.guest@example.test',
+      subject: 'Your statement',
+      text: 'Hello Ada',
+      fromName: 'Kora "Victoria" Island',
+      replyTo: 'vi@kora.example.test',
+      idempotencyKey: 'msg-1',
+      attachments: [{ filename: 'statement.pdf', content: new Uint8Array([1, 2, 3]) }],
+    })
+    const call = calls[0]
+    expect(call?.url).toBe(ZEPTOMAIL_API_URL)
+    expect(new Headers(call?.init.headers).get('authorization')).toBe(FAKE_KEY)
+    expect(JSON.parse(String(call?.init.body))).toEqual({
+      from: { address: 'bookings@mail.example.test', name: 'Kora Victoria Island' },
+      to: [{ email_address: { address: 'ada.guest@example.test' } }],
+      subject: 'Your statement',
+      textbody: 'Hello Ada',
+      reply_to: [{ address: 'vi@kora.example.test' }],
+      client_reference: 'msg-1',
+      attachments: [{ name: 'statement.pdf', mime_type: 'application/pdf', content: 'AQID' }],
+    })
+  })
+
+  it('falls back to its own sender name and the env URL', async () => {
+    const { calls, fetch } = stub(201, accepted)
+    await provider(fetch, FAKE_KEY, 'https://zeptomail.example.test/v1.1/email').send({
+      to: 'a@example.test',
+      subject: 'Hi',
+      text: 'Hi',
+    })
+    expect(calls[0]?.url).toBe('https://zeptomail.example.test/v1.1/email')
+    expect(JSON.parse(String(calls[0]?.init.body)).from.name).toBe('Vento Hotels')
+  })
+
+  it('reads back the request id for the delivery webhooks', async () => {
+    const { fetch } = stub(201, accepted)
+    await expect(
+      provider(fetch).send({ to: 'a@example.test', subject: 'S', text: 'T' }),
+    ).resolves.toEqual({ id: 'zm-42' })
+  })
+
+  it('refuses on a 4xx with ZeptoMail’s words, and throws a 5xx or 429 to be retried', async () => {
+    const bad = stub(400, { data: { error_code: 'TM_3004', message: 'Invalid request' } })
+    await expect(
+      provider(bad.fetch).send({ to: 'a@x.test', subject: 'S', text: 'T' }),
+    ).rejects.toThrow(new ProviderRejected('Invalid request'))
+    const legacy = stub(422, { error: { details: [{ message: 'Invalid to address' }] } })
+    await expect(
+      provider(legacy.fetch).send({ to: 'a@x.test', subject: 'S', text: 'T' }),
+    ).rejects.toBeInstanceOf(ProviderRejected)
+    for (const status of [429, 503]) {
+      const down = stub(status, {})
+      const error = await provider(down.fetch)
+        .send({ to: 'a@x.test', subject: 'S', text: 'T' })
+        .catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(Error)
+      expect(error).not.toBeInstanceOf(ProviderRejected)
+      expect(error).not.toBeInstanceOf(DeliveryUnknown)
+    }
+  })
+
+  it('reports an unknown outcome when no answer comes back, or a success without an id', async () => {
+    const timeout = (async () => {
+      throw new DOMException('timed out', 'TimeoutError')
+    }) as unknown as typeof globalThis.fetch
+    await expect(
+      provider(timeout).send({ to: 'a@x.test', subject: 'S', text: 'T' }),
+    ).rejects.toBeInstanceOf(DeliveryUnknown)
+    const noId = stub(201, { message: 'OK' })
+    await expect(
+      provider(noId.fetch).send({ to: 'a@x.test', subject: 'S', text: 'T' }),
+    ).rejects.toBeInstanceOf(DeliveryUnknown)
+  })
+
+  it('adds the Zoho-enczapikey prefix to a bare key, and keeps one already there', () => {
+    expect(zeptoAuthorization('fake-bare-key')).toBe('Zoho-enczapikey fake-bare-key')
+    expect(zeptoAuthorization(' Zoho-enczapikey fake-bare-key ')).toBe(
+      'Zoho-enczapikey fake-bare-key',
+    )
+  })
+
+  it('says it has no idempotency key, so callers guard retries', () => {
+    expect(provider(stub(201, accepted).fetch).idempotent).toBe(false)
+  })
+})

@@ -5,6 +5,10 @@ import { devGuestKeyAllowed } from './guests/registration/crypto.ts'
 import { infraEnvSchema, MissingSettingError } from './infra/config.ts'
 import type { S3Settings } from './providers/storage.ts'
 
+// A key copied with an empty value (ZEPTOMAIL_API_URL=) means "not set", not "not valid".
+const blankAsUnset = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => (value === '' ? undefined : value), schema.optional())
+
 const envSchema = infraEnvSchema.extend({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   // Which server this is. Staging runs production builds too, but may load the demo seed.
@@ -68,6 +72,14 @@ const envSchema = infraEnvSchema.extend({
   RESEND_API_KEY: z.string().trim().min(1).optional(),
   MESSAGES_EMAIL_FROM: z.email().default('bookings@mail.vento.ng'),
   RESEND_WEBHOOK_SECRET: z.string().trim().min(1).optional(),
+  // Decision 0049: ZeptoMail wins over Resend when its key is set. The key may carry its
+  // "Zoho-enczapikey " prefix or not; the from address falls back to MESSAGES_EMAIL_FROM.
+  ZEPTOMAIL_API_KEY: blankAsUnset(z.string().trim().min(1)),
+  ZEPTOMAIL_API_URL: blankAsUnset(z.url()),
+  ZEPTOMAIL_FROM_ADDRESS: blankAsUnset(z.email()),
+  ZEPTOMAIL_FROM_NAME: blankAsUnset(z.string().trim().min(1)),
+  // The Authentication Key set on the ZeptoMail Agent's Webhooks tab; it signs every webhook.
+  ZEPTOMAIL_WEBHOOK_KEY: blankAsUnset(z.string().trim().min(1)),
   TERMII_API_KEY: z.string().trim().min(1).optional(),
   TERMII_BASE_URL: z.url().default('https://api.ng.termii.com'),
   TERMII_CHANNEL: z.enum(['generic', 'dnd']).default('generic'),

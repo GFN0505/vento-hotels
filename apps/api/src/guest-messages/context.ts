@@ -32,6 +32,8 @@ export type MessagingSettings = {
   linkSecret: string
   webhooks: {
     resendSecret?: string | undefined
+    // ZeptoMail's Authentication Key on the Agent (decision 0049): signs every webhook.
+    zeptomailKey?: string | undefined
     termiiSecret?: string | undefined
     metaAppSecret?: string | undefined
     metaVerifyToken?: string | undefined

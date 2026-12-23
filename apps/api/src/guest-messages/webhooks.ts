@@ -1,4 +1,4 @@
-// Delivery webhooks from Resend, Termii and Meta (spec: "Main path"), outside /rpc: no session, the
+// Delivery webhooks from ZeptoMail, Resend, Termii and Meta (spec: "Main path"), outside /rpc: no session, the
 // raw body checked against the provider's signature before anything is read. A status only moves a
 // message forward (sent → delivered → read, or sent → failed); an id we don't know is ignored. The
 // webhook finds the message by the provider's id and changes its status only, so no payload can
@@ -179,11 +179,141 @@ const resendSchema = z.object({
     .passthrough(),
 })
 
-const RESEND_STATUS: Record<string, Update['status'] | undefined> = {
+const RESEND_EVENT: Record<string, EmailEvent | undefined> = {
   'email.delivered': 'delivered',
-  'email.opened': 'read',
-  'email.bounced': 'failed',
+  'email.opened': 'opened',
+  'email.bounced': 'bounced',
   'email.failed': 'failed',
+  'email.complained': 'complained',
+}
+
+type EmailEvent = 'delivered' | 'opened' | 'bounced' | 'failed' | 'complained'
+
+// One email provider's event into the ledgers, the same for Resend and ZeptoMail. Stage 5 brick 4:
+// statements and reminders to corporate accounts get the provider's reason, and a complaint (marked
+// as spam) fails them too; guest messages move delivered → read, or sent → failed. Statuses only
+// move forward, so a repeated event changes nothing.
+export async function applyEmailEvent(
+  deps: Pick<MessageDeps, 'db'>,
+  providerMessageId: string,
+  event: EmailEvent,
+  bounceMessage?: string,
+): Promise<void> {
+  const at = new Date()
+  if (event !== 'opened') {
+    const reason =
+      event === 'bounced'
+        ? `Email bounced${bounceMessage ? ` · ${bounceMessage}` : ''}`
+        : event === 'complained'
+          ? 'Marked as spam by the recipient'
+          : 'Email not delivered'
+    const status = event === 'delivered' ? 'delivered' : 'failed'
+    if (await moveCityLedgerStatus(deps.db, providerMessageId, { status, reason, at })) return
+    if (await cityLedgerMessageKnown(deps.db, providerMessageId)) return
+  }
+  if (event === 'complained') return
+  await applyStatus(deps, 'email', providerMessageId, {
+    status: event === 'delivered' ? 'delivered' : event === 'opened' ? 'read' : 'failed',
+    reason: event === 'bounced' ? 'Email bounced' : 'Email not delivered',
+    at,
+  })
+}
+
+// --- ZeptoMail (producer-signature: "ts=…; s=…; s-algorithm=HmacSHA256", s the URL-encoded base64
+// HMAC-SHA256 of the raw body with the Agent's Authentication Key; ts in milliseconds) ------------
+// https://www.zoho.com/zeptomail/help/webhooks.html#alink8, checked 23 Dec 2026.
+
+export function zeptoSignatureValid(
+  key: string,
+  header: string,
+  body: string,
+  now = Date.now(),
+): boolean {
+  const parts = new Map(
+    header.split(';').flatMap((part) => {
+      const at = part.indexOf('=')
+      return at > 0 ? [[part.slice(0, at).trim(), part.slice(at + 1).trim()] as const] : []
+    }),
+  )
+  const ts = Number(parts.get('ts'))
+  const given = parts.get('s')
+  // The algorithm is read only to refuse anything else, never to choose one (a downgrade).
+  if (parts.get('s-algorithm') !== 'HmacSHA256' || !given) return false
+  if (!Number.isFinite(ts) || Math.abs(now - ts) > FIVE_MINUTES * 1000) return false
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(given)
+  } catch {
+    return false
+  }
+  const expected = createHmac('sha256', key).update(body).digest('base64')
+  return safeEqual(decoded, expected)
+}
+
+const zeptoDetail = z
+  .object({
+    reason: z.string().max(500).optional(),
+    diagnostic_message: z.string().optional(),
+  })
+  .passthrough()
+const zeptoData = z
+  .object({
+    object: z.string().optional(),
+    details: z.union([z.array(zeptoDetail), zeptoDetail]).optional(),
+  })
+  .passthrough()
+const zeptoMessage = z
+  .object({
+    request_id: z.string().optional(),
+    event_data: z.union([z.array(zeptoData), zeptoData]).optional(),
+  })
+  .passthrough()
+const zeptoSchema = z
+  .object({
+    event_name: z.union([z.string(), z.array(z.string())]).optional(),
+    event_message: z.union([z.array(zeptoMessage), zeptoMessage]),
+  })
+  .passthrough()
+
+const asList = <T>(value: T | T[] | undefined): T[] =>
+  value === undefined ? [] : Array.isArray(value) ? value : [value]
+
+// ZeptoMail names events loosely ("hardbounce", "hard bounce", "email_open", "fbl_complaint"…):
+// compared with letters only. A soft bounce is temporary (ZeptoMail keeps trying) and a click says
+// nothing new, so both are ignored.
+function zeptoEvent(name: string): EmailEvent | null {
+  const n = name.toLowerCase().replace(/[^a-z]/g, '')
+  if (n.includes('hardbounce')) return 'bounced'
+  if (n.includes('fbl') || n.includes('feedbackloop') || n.includes('complaint')) {
+    return 'complained'
+  }
+  if (n.includes('open')) return 'opened'
+  if (n.includes('delivered')) return 'delivered'
+  return null
+}
+
+export function zeptomailWebhook(deps: MessageDeps) {
+  return async (c: Context) => {
+    const key = deps.messages.webhooks.zeptomailKey
+    const raw = await c.req.text()
+    if (!key || !zeptoSignatureValid(key, c.req.header('producer-signature') ?? '', raw)) {
+      return refused(c, 'zeptomail')
+    }
+    const parsed = zeptoSchema.safeParse(safeJson(raw))
+    if (!parsed.success) return c.json({ ok: false }, 400)
+    const names = asList(parsed.data.event_name)
+    for (const message of asList(parsed.data.event_message)) {
+      if (!message.request_id) continue
+      const data = asList(message.event_data)
+      const event = [...data.map((d) => d.object ?? ''), ...names]
+        .map(zeptoEvent)
+        .find((e) => e !== null)
+      if (!event) continue
+      const reason = data.flatMap((d) => asList(d.details)).find((d) => d.reason)?.reason
+      await applyEmailEvent(deps, message.request_id, event, reason)
+    }
+    return c.json({ ok: true })
+  }
 }
 
 export function resendWebhook(deps: MessageDeps) {
@@ -207,32 +337,8 @@ export function resendWebhook(deps: MessageDeps) {
     const parsed = resendSchema.safeParse(safeJson(raw))
     if (!parsed.success) return c.json({ ok: false }, 400)
     const { type, data } = parsed.data
-    // Stage 5 brick 4: statements and reminders to corporate accounts, with Resend's reason; a
-    // complaint (marked as spam) fails them too.
-    const ledgerStatus = type === 'email.complained' ? 'failed' : RESEND_STATUS[type]
-    if (ledgerStatus && ledgerStatus !== 'read') {
-      const reason =
-        type === 'email.bounced'
-          ? `Email bounced${data.bounce?.message ? ` · ${data.bounce.message}` : ''}`
-          : type === 'email.complained'
-            ? 'Marked as spam by the recipient'
-            : 'Email not delivered'
-      const at = new Date()
-      if (
-        await moveCityLedgerStatus(deps.db, data.email_id, { status: ledgerStatus, reason, at })
-      ) {
-        return c.json({ ok: true })
-      }
-      if (await cityLedgerMessageKnown(deps.db, data.email_id)) return c.json({ ok: true })
-    }
-    const status = RESEND_STATUS[type]
-    if (status) {
-      await applyStatus(deps, 'email', data.email_id, {
-        status,
-        reason: type === 'email.bounced' ? 'Email bounced' : 'Email not delivered',
-        at: new Date(),
-      })
-    }
+    const event = RESEND_EVENT[type]
+    if (event) await applyEmailEvent(deps, data.email_id, event, data.bounce?.message)
     return c.json({ ok: true })
   }
 }

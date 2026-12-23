@@ -15,7 +15,12 @@ import { renderInvoice } from '../../documents/invoice.ts'
 import { renderStatement } from '../../documents/statement.ts'
 import { statementCompany, statementData } from '../../documents/statement-data.ts'
 import { logger } from '../../observability/log.ts'
-import type { EmailAttachment, EmailProvider } from '../../providers/email.ts'
+import {
+  CHECK_BEFORE_RESENDING,
+  type EmailAttachment,
+  type EmailProvider,
+  mayHaveGone,
+} from '../../providers/email.ts'
 import { ProviderRejected } from '../../providers/messaging.ts'
 import { reminderEmail, statementEmail } from './email.ts'
 import {
@@ -211,6 +216,11 @@ export async function sendCityLedgerMessage(
   } catch (error) {
     if (error instanceof ProviderRejected) {
       await fail(deps.db, row, error.message, now)
+      return 'failed'
+    }
+    // ZeptoMail timed out after the request left: a retry could send the letter twice.
+    if (mayHaveGone(error, deps.email)) {
+      await fail(deps.db, row, CHECK_BEFORE_RESENDING, now)
       return 'failed'
     }
     logger.warn(
