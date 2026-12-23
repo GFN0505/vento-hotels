@@ -30,7 +30,7 @@ export const ASK_VENTO_SAMPLES = [
 ] as const
 
 export const ASK_VENTO_CANT_ANSWER =
-  "I can't answer that from Vento yet. I can tell you about rooms, revenue and bookings, housekeeping and maintenance, the restaurant and bar, stores, money and night audit, staff, approvals and the day's exceptions."
+  "I can't answer that from Vento yet. I can tell you about rooms, revenue and bookings, housekeeping and maintenance, the restaurant and bar, stores, money, profit, tax and night audit, companies and travel agents, room checks, power and diesel, staff, approvals and the day's exceptions."
 export const ASK_VENTO_NO_ACCESS = "You don't have access to that hotel."
 export const ASK_VENTO_UNAVAILABLE = "Vento couldn't answer just now. Try again."
 export const ASK_VENTO_OFFLINE = 'Ask Vento needs the internet.'
@@ -76,6 +76,10 @@ export const ASK_VENTO_PAGES = [
   '/leave',
   '/employees/payroll',
   '/approvals',
+  '/finance',
+  '/finance/tax',
+  '/guests/agents',
+  '/maintenance/power',
 ] as const
 export type AskVentoPage = (typeof ASK_VENTO_PAGES)[number]
 

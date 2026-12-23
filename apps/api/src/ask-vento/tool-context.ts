@@ -16,4 +16,10 @@ export type ToolContext = {
 
 // What the model reads, and the pages that show it (kept by Vento for the answer's buttons; the
 // model never sees or writes them).
-export type ToolOutput = { output: unknown; links: AskVentoLink[]; isError?: boolean }
+// empty: nothing to show, so as an added part of another tool (withParts) its links are dropped.
+export type ToolOutput = {
+  output: unknown
+  links: AskVentoLink[]
+  isError?: boolean
+  empty?: boolean
+}

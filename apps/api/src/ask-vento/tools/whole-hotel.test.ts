@@ -17,7 +17,10 @@ import {
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { hotelsInView } from '../../analytics/view.ts'
+import { addAccount } from '../../city-ledger/testing.ts'
 import { approvals } from '../../db/schema/approvals.ts'
+import { folioPostings, folios } from '../../db/schema/folios.ts'
+import { reservations, stays } from '../../db/schema/reservations.ts'
 import { roomOutOfOrder, rooms } from '../../db/schema/rooms.ts'
 import { switchFeature } from '../../features/switches.ts'
 import { MockAskVentoModel } from '../../integrations/ask-vento/mock.ts'
@@ -31,10 +34,12 @@ import { POS_SALES_READERS } from './pos.ts'
 const url = process.env.TEST_DATABASE_URL
 const GUEST = 'Collins'
 
-// Every new tool, its module, and the input it is asked with.
+// Every new tool (or part of a tool, under its key), its module, and the input it is asked with.
 const period = { hotel: '', period: 'this_month', from: '', to: '' }
 const today = { hotel: '', period: 'today', from: '', to: '' }
-const TOOLS: { name: string; features: Feature[]; input: Record<string, unknown> }[] = [
+const leakage = { ...period, kinds: [] }
+type Tool = { name: string; part?: string; features: Feature[]; input: Record<string, unknown> }
+const TOOLS: Tool[] = [
   { name: 'reservations_summary', features: ['front_desk'], input: period },
   { name: 'rooms_and_prices', features: ['front_desk'], input: { hotel: '' } },
   { name: 'housekeeping_now', features: ['housekeeping'], input: { hotel: '' } },
@@ -44,7 +49,14 @@ const TOOLS: { name: string; features: Feature[]; input: Record<string, unknown>
   { name: 'money_and_audit', features: ['front_desk', 'finance'], input: period },
   { name: 'staff_today', features: ['hr_payroll'], input: { hotel: '' } },
   { name: 'daily_exceptions', features: ['front_desk'], input: today },
+  { name: 'discounts_and_voids', part: 'roomChecks', features: ['front_desk'], input: leakage },
+  { name: 'money_and_audit', part: 'tax', features: ['finance'], input: period },
+  { name: 'companies_and_agents', features: ['front_desk', 'guests_sales'], input: period },
+  { name: 'maintenance_jobs', part: 'power', features: ['housekeeping'], input: period },
 ]
+const partOf = (output: unknown, tool: Pick<Tool, 'part'>) =>
+  // A call with every part closed fails whole, with the main part's reason.
+  (tool.part && (output as Record<string, unknown>)[tool.part]) || output
 const FEATURES: Feature[] = [
   'front_desk',
   'housekeeping',
@@ -55,6 +67,7 @@ const FEATURES: Feature[] = [
   'rosters_attendance',
   'analytics',
   'ask_vento',
+  'guests_sales',
 ]
 
 describe.skipIf(!url)('Ask Vento whole-hotel tools', { timeout: 120_000 }, () => {
@@ -90,6 +103,7 @@ describe.skipIf(!url)('Ask Vento whole-hotel tools', { timeout: 120_000 }, () =>
     ) as Access['rules'],
   })
   let counter: Access
+  let reservationId: string
 
   beforeAll(async () => {
     k = await koraBooking(t)
@@ -100,6 +114,7 @@ describe.skipIf(!url)('Ask Vento whole-hotel tools', { timeout: 120_000 }, () =>
       { roomTypeId: k.types.dlk.id, ratePlanId: k.bar.id, arrival: DAY, departure: '2026-11-27' },
     ])
     if (made.status !== 200) throw new Error('booking failed')
+    reservationId = made.data.id
     const viRooms = await t.db
       .select({ id: rooms.id })
       .from(rooms)
@@ -180,9 +195,10 @@ describe.skipIf(!url)('Ask Vento whole-hotel tools', { timeout: 120_000 }, () =>
   })
 
   it('answers every tool for the owner, with links to known pages and no guest name or note', async () => {
-    for (const tool of [...TOOLS, { name: 'approvals_waiting', input: { hotel: '' } }]) {
+    for (const tool of TOOLS) {
       const result = await run(owner, tool.name, tool.input, k.vi.id)
       expect(errorOf(result.output), tool.name).toBeUndefined()
+      expect(errorOf(partOf(result.output, tool)), tool.part).toBeUndefined()
       const words = JSON.stringify(result.output)
       if (process.env.SHOW) console.log(tool.name, words.slice(0, 700))
       expect(words, tool.name).not.toContain(GUEST)
@@ -193,19 +209,47 @@ describe.skipIf(!url)('Ask Vento whole-hotel tools', { timeout: 120_000 }, () =>
     }
   })
 
-  it('closes each tool when its module is off, and without its read permission', async () => {
+  it('closes each tool and part when its module is off, and without its read permission', async () => {
     const none = Object.fromEntries(
       Object.entries(owner.rules).map(([key, rule]) => [key, { ...rule, allowed: false }]),
     ) as Access['rules']
     for (const tool of TOOLS) {
+      const label = tool.part ?? tool.name
       const off = { ...owner, features: owner.features.filter((f) => !tool.features.includes(f)) }
-      const closed = await run(off, tool.name, tool.input, k.vi.id)
-      expect(closed.isError, tool.name).toBe(true)
-      expect(errorOf(closed.output), tool.name).toMatch(/^You don't have .+ in Vento\.$/)
+      // A part closed beside an open main part says why; with the main part closed too, the call fails.
+      const expectClosed = (result: { output: unknown; isError?: boolean }, why: RegExp) => {
+        if (tool.part && result.isError) return
+        expect(errorOf(partOf(result.output, tool)), label).toMatch(why)
+      }
+      expectClosed(await run(off, tool.name, tool.input, k.vi.id), /^You don't have .+ in Vento\.$/)
       const barred = await run({ ...owner, rules: none }, tool.name, tool.input, k.vi.id)
-      expect(barred.isError, tool.name).toBe(true)
-      expect(errorOf(barred.output), tool.name).toMatch(/^You don't have access to /)
+      expectClosed(barred, /^You don't have access to /)
+      // Every part here shares its main part's module and is closed with it, so the call fails;
+      // but the approvals waiting beside the exceptions are the person's own, open to everyone.
+      expect(barred.isError, label).toBe(tool.name === 'daily_exceptions' ? undefined : true)
     }
+  })
+
+  it('answers the parts that are open, and fails the call only when every part is closed', async () => {
+    // Leakage off and on: the room checks still answer beside the closed discounts, and back.
+    const checksOnly = await run(
+      onlyAllowed('room_discrepancy.resolve'),
+      'discounts_and_voids',
+      leakage,
+      k.vi.id,
+    )
+    expect(checksOnly.isError).toBeUndefined()
+    expect(errorOf(checksOnly.output)).toBeDefined()
+    expect(
+      (checksOnly.output as { roomChecks: { hotels: unknown[] } }).roomChecks.hotels,
+    ).toHaveLength(1)
+    // No sleepers or skippers found: no Leakage button for them either.
+    expect(checksOnly.links).toEqual([])
+    // Housekeeping off closes maintenance and the power log together: the call fails.
+    const off = { ...owner, features: owner.features.filter((f) => f !== 'housekeeping') }
+    const closed = await run(off, 'maintenance_jobs', period, k.vi.id)
+    expect(closed.isError).toBe(true)
+    expect(closed.output).toEqual({ error: expect.stringMatching(/in Vento\.$/) })
   })
 
   it('answers money and staff part by part: one part open, the others named as closed', async () => {
@@ -218,6 +262,9 @@ describe.skipIf(!url)('Ask Vento whole-hotel tools', { timeout: 120_000 }, () =>
     expect(m.hotels[0]?.nightAudit).toBe("You don't have access to night audit.")
     expect(m.hotels[0]?.paymentsNotMatched).toEqual(expect.objectContaining({ payments: 0 }))
     expect(m.supplierBills).toBe("You don't have access to supplier bills.")
+    expect((money.output as { tax: unknown }).tax).toEqual({
+      error: "You don't have access to tax.",
+    })
     expect(money.links.map((l) => l.to)).toEqual(['/cash/matching'])
 
     const staff = await run(onlyAllowed('leave.approve'), 'staff_today', { hotel: '' }, k.vi.id)
@@ -231,15 +278,29 @@ describe.skipIf(!url)('Ask Vento whole-hotel tools', { timeout: 120_000 }, () =>
   })
 
   it("reads only the asker's own approvals, without the guest or the comment", async () => {
-    const mine = await run(gm, 'approvals_waiting', { hotel: '' }, null)
-    expect(mine.output).toMatchObject({
+    const waiting = (output: unknown) =>
+      (output as { waitingForYourApproval: unknown }).waitingForYourApproval
+    const mine = await run(gm, 'daily_exceptions', today, null)
+    expect(waiting(mine.output)).toMatchObject({
       waitingForYou: 1,
       byKind: [{ kind: expect.any(String), count: 1 }],
       oldestFirst: [expect.objectContaining({ askedBy: 'Chiamaka Eze' })],
     })
     expect(JSON.stringify(mine.output)).not.toContain(GUEST)
-    const owners = await run(owner, 'approvals_waiting', { hotel: '' }, null)
-    expect(owners.output).toMatchObject({ waitingForYou: 0, oldestFirst: [] })
+    expect(mine.links.map((l) => l.to)).toContain('/approvals')
+    const owners = await run(owner, 'daily_exceptions', today, null)
+    expect(waiting(owners.output)).toMatchObject({ waitingForYou: 0, oldestFirst: [] })
+    // Nothing waiting: no Approvals button beside the exceptions.
+    expect(owners.links.map((l) => l.to)).not.toContain('/approvals')
+  })
+
+  it('offers no page for an added part with nothing to show', async () => {
+    // No power logged at Victoria Island: a maintenance answer has no Power log button.
+    const jobs = await run(owner, 'maintenance_jobs', period, k.vi.id)
+    expect((jobs.output as { power: { hotels: unknown[] } }).power.hotels).toEqual([
+      { hotel: 'Kora Victoria Island', daysLogged: 0 },
+    ])
+    expect(jobs.links.map((l) => l.to)).not.toContain('/maintenance/power')
   })
 
   it('gives a blind counter the items below reorder level without the quantity on hand', async () => {
@@ -269,6 +330,106 @@ describe.skipIf(!url)('Ask Vento whole-hotel tools', { timeout: 120_000 }, () =>
     ])
     const stores = await run(owner, 'stores_and_orders', { hotel: 'All hotels' }, null)
     expect(stores.links.map((l) => l.propertyId)).toEqual([k.vi.id])
+  })
+
+  it('keeps a GM limited to Victoria Island out of Ikeja GRA in the room checks and power log', async () => {
+    const parts = [
+      { name: 'discounts_and_voids', part: 'roomChecks', input: leakage },
+      { name: 'maintenance_jobs', part: 'power', input: period },
+    ]
+    for (const tool of parts) {
+      const ikeja = await run(gm, tool.name, { ...tool.input, hotel: 'Kora Ikeja GRA' }, null)
+      expect(ikeja.isError, tool.part).toBe(true)
+      const all = await run(gm, tool.name, { ...tool.input, hotel: 'All hotels' }, null)
+      const hotels = (partOf(all.output, tool) as { hotels: { hotel: string }[] }).hotels
+      expect(
+        hotels.map((h) => h.hotel),
+        tool.part,
+      ).toEqual(['Kora Victoria Island'])
+    }
+    // Companies run on the GM's hotels; tax returns are per company, and Tunde sees one hotel of it.
+    const companies = await run(
+      gm,
+      'companies_and_agents',
+      { ...period, hotel: 'All hotels' },
+      null,
+    )
+    expect(companies.isError).toBeUndefined()
+    expect(companies.links.every((l) => l.propertyId === null)).toBe(true)
+    const money = await run(gm, 'money_and_audit', { ...period, hotel: 'All hotels' }, null)
+    expect(errorOf(partOf(money.output, { part: 'tax' }))).toBe("You don't have access to tax.")
+    // Finance limited to Victoria Island reads tax, but the company's return covers Ikeja too.
+    const kunle = await person(t, k.orgId, 'Kunle Ade', 'finance')
+    await limitTo(t, k.owner, kunle, [k.vi.id])
+    const finance = await signIn(kunle.userId, 'Kunle Ade')
+    const theirs = await run(finance, 'money_and_audit', { ...period, hotel: 'All hotels' }, null)
+    expect(errorOf(partOf(theirs.output, { part: 'tax' }))).toMatch(/^Tax returns are per company/)
+    // The owner sees the whole company's return, said to cover every hotel in it.
+    const owners = await run(owner, 'money_and_audit', period, k.vi.id)
+    expect(partOf(owners.output, { part: 'tax' })).toMatchObject({
+      covers: expect.stringMatching(/whole company/),
+      companies: [expect.objectContaining({ returns: expect.any(Array) })],
+    })
+  })
+
+  it('gives companies room nights to the front desk, and the naira only to figure readers', async () => {
+    // Sarah's stay booked for a company, with one room night of ₦150,000 before taxes posted.
+    const account = await addAccount(t, k.orgId, { name: 'Lumen Events Ltd' })
+    await t.db
+      .update(reservations)
+      .set({ corporateAccountId: account.id })
+      .where(eq(reservations.id, reservationId))
+    const [stay] = await t.db.select().from(stays).where(eq(stays.reservationId, reservationId))
+    if (!stay) throw new Error('no stay')
+    const [folio] = await t.db
+      .insert(folios)
+      .values({
+        organizationId: k.orgId,
+        propertyId: k.vi.id,
+        reservationId,
+        stayId: stay.id,
+        letter: 'A',
+        number: 'VI-TEST-A',
+      })
+      .returning()
+    if (!folio) throw new Error('no folio')
+    await t.db.insert(folioPostings).values({
+      organizationId: k.orgId,
+      propertyId: k.vi.id,
+      folioId: folio.id,
+      kind: 'charge',
+      chargeCode: 'room_night',
+      department: 'rooms',
+      gross: '180000.00',
+      net: '150000.00',
+      businessDate: DAY,
+      serviceDate: DAY,
+      source: 'room_night',
+      byMemberId: k.gm.memberId,
+      byName: 'Tunde Bello',
+    })
+    const month = { ...period, period: 'dates', from: '2026-11-01', to: '2026-11-30' }
+    type Top = { companies: { top: Record<string, unknown>[] }; roomRevenue?: string }
+    const own = await run(owner, 'companies_and_agents', month, k.vi.id)
+    expect((own.output as Top).companies.top).toEqual([
+      {
+        name: 'Lumen Events Ltd',
+        roomNights: 1,
+        bookings: 1,
+        roomRevenueBeforeTaxes: '₦150,000.00',
+      },
+    ])
+    const desk = await signIn(k.frontDesk.userId, 'Chiamaka Eze')
+    const theirs = await run(desk, 'companies_and_agents', month, k.vi.id)
+    const top = theirs.output as Top
+    expect(top.companies.top).toEqual([{ name: 'Lumen Events Ltd', roomNights: 1, bookings: 1 }])
+    expect(top.roomRevenue).toMatch(/^Not shown/)
+    expect(JSON.stringify(theirs.output)).not.toContain('₦')
+    // What companies owe is the city ledger's, closed to the front desk beside the nights.
+    expect(errorOf((theirs.output as { owedOnCityLedger: unknown }).owedOnCityLedger)).toBeDefined()
+    // A GM limited to Victoria Island asking about Ikeja gets nothing.
+    const ikeja = await run(gm, 'companies_and_agents', { ...month, hotel: 'Kora Ikeja GRA' }, null)
+    expect(ikeja.isError).toBe(true)
   })
 
   it('keeps a GM limited to Victoria Island out of Ikeja GRA', async () => {

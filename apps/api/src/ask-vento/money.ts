@@ -183,6 +183,7 @@ export async function companyBalances(ctx: ToolContext, scope: Scope): Promise<T
   const sum = (pick: (row: (typeof rows)[number]) => string) =>
     naira(toAmount(rows.reduce((total, r) => total.plus(pick(r)), dec('0'))))
   return {
+    empty: rows.length === 0,
     output: {
       hotels: scope.name,
       companiesOwing: rows.length,

@@ -177,7 +177,7 @@ describe.skipIf(!url)('Ask Vento', { timeout: 120_000 }, () => {
       .where(eq(askVentoQuestions.id, res.data.id))
     expect(row).toMatchObject({
       memberId: k.owner.memberId,
-      tools: ['company_balances'],
+      tools: ['companies_and_agents'],
       model: 'mock',
     })
     const [event] = await t.db
@@ -185,7 +185,7 @@ describe.skipIf(!url)('Ask Vento', { timeout: 120_000 }, () => {
       .from(auditEvents)
       .where(and(eq(auditEvents.action, 'ask_vento.asked'), eq(auditEvents.entityId, res.data.id)))
     expect(event?.after).toEqual({
-      tools: ['company_balances'],
+      tools: ['companies_and_agents'],
       outcome: 'answered',
       model: 'mock',
       followUp: false,

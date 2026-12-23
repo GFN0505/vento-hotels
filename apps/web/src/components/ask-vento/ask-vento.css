@@ -1,6 +1,8 @@
 /* Ask Vento (Stage 6 brick 1c). Its own stylesheet, loaded with its lazy chunk (the /ask page and
    Home's box), so none of it reaches the app's first page (apps/web/bundle-budget.json; styles.css
-   leaves this folder out of Tailwind). Design tokens only; dark mode comes with the tokens. */
+   leaves this folder out of Tailwind). Design tokens only, and the app's type scale (tokens.css: base for
+   answers and body, md for emphasis, lg for the box title, sm for meta); dark mode comes with the
+   tokens. */
 .av-page,
 .av-main {
   display: flex;
@@ -41,8 +43,8 @@
 }
 .av-box-h h2,
 .av-card-t {
-  font-size: 16px;
-  line-height: 24px;
+  font-size: var(--text-lg);
+  line-height: var(--text-lg--line-height);
   font-weight: 600;
   color: var(--text);
 }
@@ -88,8 +90,15 @@
   border: 0;
   background: transparent;
   color: var(--text);
-  font-size: 16px;
+  font-size: var(--text-base);
+  line-height: var(--text-base--line-height);
   outline: none;
+}
+/* As the app's fields: 16px on small phones only, so iOS Safari doesn't zoom into the box. */
+@media (max-width: 639px) {
+  .av-input {
+    font-size: 16px;
+  }
 }
 .av-input::placeholder {
   color: var(--text-3);
@@ -132,7 +141,8 @@
   background: var(--surface);
   color: var(--text-2);
   padding: 0 14px;
-  font-size: 14px;
+  font-size: var(--text-base);
+  line-height: var(--text-base--line-height);
   cursor: pointer;
 }
 .av-chip:hover:not(:disabled) {
@@ -149,7 +159,8 @@
   align-items: center;
   gap: 6px;
   color: var(--am);
-  font-size: 14px;
+  font-size: var(--text-base);
+  line-height: var(--text-base--line-height);
 }
 .av-offline svg {
   width: 15px;
@@ -171,13 +182,14 @@
 }
 .av-question {
   color: var(--text-3);
-  font-size: 14px;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm--line-height);
   margin-bottom: 8px;
 }
 .av-words {
   color: var(--text);
-  font-size: 17px;
-  line-height: 28px;
+  font-size: var(--text-base);
+  line-height: var(--text-base--line-height);
   font-variant-numeric: tabular-nums;
 }
 .av-thinking {
@@ -248,7 +260,8 @@
   align-items: center;
   gap: 6px;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm--line-height);
   font-weight: 600;
 }
 .av-suggest-h svg {
@@ -261,13 +274,14 @@
   flex-direction: column;
   gap: 6px;
   color: var(--text);
-  font-size: 15px;
-  line-height: 24px;
+  font-size: var(--text-base);
+  line-height: var(--text-base--line-height);
 }
 .av-suggest-note {
   margin-top: 8px;
   color: var(--text-3);
-  font-size: 13px;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm--line-height);
 }
 .av-recent {
   display: flex;
@@ -297,7 +311,8 @@
 }
 .av-recent-at {
   color: var(--text-3);
-  font-size: 13px;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm--line-height);
 }
 .av-bones {
   display: flex;
@@ -332,7 +347,8 @@
 }
 .av-bar-t {
   color: var(--text-2);
-  font-size: 14px;
+  font-size: var(--text-md);
+  line-height: var(--text-md--line-height);
 }
 .av-new {
   display: inline-flex;
@@ -356,7 +372,8 @@
 }
 .av-fresh {
   color: var(--text-2);
-  font-size: 14px;
+  font-size: var(--text-base);
+  line-height: var(--text-base--line-height);
 }
 .av-old {
   display: flex;
@@ -368,15 +385,12 @@
 }
 .av-recent-n {
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm--line-height);
 }
 @media (max-width: 767px) {
   .av-card,
   .av-box {
     padding: 16px;
-  }
-  .av-words {
-    font-size: 16px;
-    line-height: 26px;
   }
 }
