@@ -77,6 +77,7 @@ export function ReceivePage({ orderId }: { orderId: string }) {
   const value = toAmount(
     entered.reduce((sum, e) => sum.plus(lineValue(e.now ?? '0', e.line.price)), dec('0')),
   )
+  // Every missing or wrong item at once (D38), each beside its field, before the PIN.
   const review = () => {
     const found: Record<string, string> = {}
     for (const line of data.lines) {
@@ -85,10 +86,17 @@ export function ReceivePage({ orderId }: { orderId: string }) {
     }
     if (over && draft.overReason.trim().length < 3)
       found.overReason = 'Say why more came than ordered'
+    if (entered.length === 0 && Object.keys(found).length === 0)
+      found.lines = 'Enter what arrived on at least one line.'
+    if (!draft.photo) found.photo = 'Take a photo of the delivery note.'
     setProblems(found)
-    if (Object.keys(found).length > 0) return setProblem('Check the boxes marked in red.')
-    if (entered.length === 0) return setProblem('Enter what arrived on at least one line.')
-    if (!draft.photo) return setProblem('Take a photo of the delivery note.')
+    if (Object.keys(found).length > 0) {
+      const count = Object.keys(found).length
+      setProblem(
+        count === 1 ? (Object.values(found)[0] ?? '') : `Check the ${count} things marked in red.`,
+      )
+      return
+    }
     setProblem(undefined)
     setAsking(true)
   }
@@ -107,6 +115,9 @@ export function ReceivePage({ orderId }: { orderId: string }) {
       ) : null}
       <Card className="overflow-hidden">
         <h2 className="border-b border-border px-5 py-3 font-semibold">What arrived</h2>
+        {problems.lines ? (
+          <p className="border-b border-border px-5 py-2 text-sm text-ro">{problems.lines}</p>
+        ) : null}
         <ul className="divide-y divide-border">
           {data.lines.map((line) => (
             <ReceiveLine
@@ -120,7 +131,14 @@ export function ReceivePage({ orderId }: { orderId: string }) {
         </ul>
       </Card>
       <Card className="flex flex-col gap-4 p-5">
-        <DeliveryPhoto photo={draft.photo} onPhoto={(photo) => update({ photo })} />
+        <DeliveryPhoto
+          photo={draft.photo}
+          error={problems.photo}
+          onPhoto={(photo) => {
+            update({ photo })
+            if (photo) setProblems(({ photo: _, ...rest }) => rest)
+          }}
+        />
         <Field
           label="Supplier's delivery note number (optional)"
           value={draft.deliveryNote}

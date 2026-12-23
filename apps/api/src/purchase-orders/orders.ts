@@ -1,8 +1,9 @@
 // Purchase orders (spec: "Purchase order", "Statuses", "Cancel", "Close"): raised by
 // `purchase_order.raise` at a hotel they work at, for one of its stores and one of the group's
-// suppliers. A draft is changed only by its raiser. Submit numbers it (PO-VI-0001) and, within the
-// raiser's own `purchase_order.approve` limit, approves it at once; above it, asks one approver at
-// the hotel whose limit covers the total (GM, then finance, group admin, owner; never the raiser),
+// suppliers. A draft is changed only by its raiser. Submit numbers it (PO-VI-0001). Nobody approves
+// their own order (stage-6 test fixes, D42): the owner's, within their limit, is approved at once and
+// self-approved (decision 0041); anyone else's asks one approver at the hotel whose limit covers the
+// total (GM, then finance, group admin, owner; never the raiser),
 // approval kind `purchase_order`, answered in the inbox with a PIN (limit and state re-checked at
 // the yes). A decline, a withdrawal or the 30-day expiry returns it to draft.
 import { createHash } from 'node:crypto'
@@ -22,6 +23,11 @@ import {
 } from '@vento/shared'
 import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { approversFor } from '../approvals/eligibility.ts'
+import {
+  ownerSelfApproves,
+  recordSelfApproval,
+  selfApprovedMark,
+} from '../approvals/owner-self-approval.ts'
 import { recordAudit, recordSystemAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { isUniqueViolation } from '../db/errors.ts'
@@ -366,7 +372,8 @@ export async function submitOrder(
       orderNumber(hotel.prefix, await takeNumber(tx, access, hotel.id, 'purchase_order'))
     const total = dec(draft.total).toFixed(2)
     const now = new Date()
-    const within = withinOwnLimit(access, total)
+    // Decision 0041 and D42: only the owner approves their own order, and only within their limit.
+    const within = ownerSelfApproves(access) && withinOwnLimit(access, total)
     await tx
       .update(purchaseOrders)
       .set({
@@ -396,7 +403,27 @@ export async function submitOrder(
         entityId: draft.id,
         propertyId: hotel.id,
         businessDate: hotel.businessDate,
-        after: { number, supplierName: supplier.name, total, approverName: access.userName },
+        after: {
+          number,
+          supplierName: supplier.name,
+          total,
+          approverName: access.userName,
+          ...selfApprovedMark,
+        },
+      })
+      await recordSelfApproval(tx, access, {
+        kind: 'purchase_order',
+        kindLabel: 'Purchase order',
+        entityType: 'purchase_order',
+        entityId: draft.id,
+        reference: number,
+        amount: total,
+        hotel: {
+          id: hotel.id,
+          name: hotel.name,
+          businessDate: hotel.businessDate,
+          live: hotel.live,
+        },
       })
       return
     }

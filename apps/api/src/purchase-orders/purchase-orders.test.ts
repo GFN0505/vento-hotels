@@ -321,10 +321,17 @@ describe.skipIf(!url)('purchase orders and receiving', { timeout: 240_000 }, () 
       expect(approved?.approverMemberId).toBe(k.gm.memberId)
     })
 
-    it('is approved at once within the raiser’s own limit, and above the GM’s goes to finance', async () => {
+    it('never approves the raiser’s own order: within the GM’s limit or above it, finance is asked', async () => {
+      // D42: nobody approves their own order (only the owner self-approves).
       const small = await raise(k.gm, { 'Palm oil': ['2', '45000'] })
       const done = await submit(k.gm, small.data)
-      expect(done.data).toMatchObject({ status: 'approved', approvedByName: 'Tunde Bello' })
+      expect(done.data).toMatchObject({
+        status: 'pending_approval',
+        approval: { approverName: 'Kunle Ade' },
+      })
+      expect(await auditFor(t, k.orgId, 'purchase_order.approved', small.data.id)).toHaveLength(0)
+      const [submitted] = await auditFor(t, k.orgId, 'purchase_order.submitted', small.data.id)
+      expect(submitted?.after).toMatchObject({ withinLimit: false })
       const big = await raise(k.gm, { 'Palm oil': ['20', '45000'] })
       const waiting = await submit(k.gm, big.data)
       expect(waiting.data).toMatchObject({
@@ -342,6 +349,24 @@ describe.skipIf(!url)('purchase orders and receiving', { timeout: 240_000 }, () 
       }
       const [withdrawn] = await auditFor(t, k.orgId, 'approval.cancelled')
       expect(withdrawn?.reason).toBe('Order cancelled')
+    })
+
+    it('approves the owner’s own order at once, self-approved and on the owner’s report', async () => {
+      const mine = await raise(k.owner, { 'Palm oil': ['1', '45000'] })
+      const done = await submit(k.owner, mine.data)
+      expect(done.data).toMatchObject({ status: 'approved', approvedByName: 'Adaeze Okafor' })
+      const [approved] = await auditFor(t, k.orgId, 'purchase_order.approved', mine.data.id)
+      expect(approved?.after).toMatchObject({ selfApproved: true })
+      const [listed] = await auditFor(t, k.orgId, 'approval.self_approved', mine.data.id)
+      expect(listed?.after).toMatchObject({
+        kind: 'purchase_order',
+        exception: 'owner_self_approved',
+      })
+      const cancelled = await t.rpc<Order>(k.owner.cookie, 'purchaseOrders/cancel', {
+        orderId: mine.data.id,
+        reason: 'Ordered from the market instead',
+      })
+      expect(cancelled.data.status).toBe('cancelled')
     })
 
     it('an expired request makes the order a draft again', async () => {
@@ -396,8 +421,16 @@ describe.skipIf(!url)('purchase orders and receiving', { timeout: 240_000 }, () 
     })
 
     it('refuses email to a supplier with none', async () => {
-      const made = await raise(k.gm, { 'Pepper (bag)': ['1', '9000'] }, { supplierId: quiet.id })
-      const done = await submit(k.gm, made.data)
+      const made = await raise(
+        k.storekeeper,
+        { 'Pepper (bag)': ['1', '9000'] },
+        { supplierId: quiet.id },
+      )
+      await submit(k.storekeeper, made.data)
+      expect((await approveInbox(k.gm, await approvalOf(made.data.id), PINS.tunde)).status).toBe(
+        200,
+      )
+      const done = await get(k.gm, made.data.id)
       const refused = await t.rpc<Coded>(k.gm.cookie, 'purchaseOrders/send', {
         orderId: done.data.id,
         method: 'email',
@@ -642,8 +675,14 @@ describe.skipIf(!url)('purchase orders and receiving', { timeout: 240_000 }, () 
           propertyId: k.vi.id,
         })
       ).data.items
-    const billFor = (receipt: UnbilledReceipt, invoice: string, amounts: string[]) =>
-      t.rpc<BillDetail & Coded>(k.finance.cookie, 'bills/createFromReceipt', {
+    // Entered by the storekeeper, approved by finance: nobody approves their own bill (D42).
+    const billFor = (
+      receipt: UnbilledReceipt,
+      invoice: string,
+      amounts: string[],
+      who: Person = k.storekeeper,
+    ) =>
+      t.rpc<BillDetail & Coded>(who.cookie, 'bills/createFromReceipt', {
         goodsReceiptId: receipt.id,
         supplierInvoiceNumber: invoice,
         billDate: DAY,
@@ -685,7 +724,7 @@ describe.skipIf(!url)('purchase orders and receiving', { timeout: 240_000 }, () 
         (r) => r.orderNumber === 'PO-VIC-0001' && r.value === '50000.00',
       )
       if (!second) throw new Error('no tilapia receipt')
-      const bill = await billFor(second, 'BFF-2211', ['62000'])
+      const bill = await billFor(second, 'BFF-2211', ['62000'], k.finance)
       expect(bill.data.overOrder).toBe('12000.00')
       expect(bill.data.can).toMatchObject({ approve: false, submit: true })
       const self = await t.rpc<Coded>(k.finance.cookie, 'bills/approve', {

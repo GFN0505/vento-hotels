@@ -116,10 +116,22 @@ export const expectedWords = (date: string | null) =>
 const positiveQuantity = quantitySchema.refine((value) => dec(value).greaterThan(0), {
   message: 'Enter a quantity above 0',
 })
+const PRICE = /^\d{1,12}(\.\d{1,2})?$/
+// D36: say what is wrong with the price typed.
+export function priceProblem(value: string): string | undefined {
+  if (PRICE.test(value)) return undefined
+  if (value === '') return 'Enter the price'
+  if (/^-\d/.test(value)) return "A price can't be below 0"
+  if (/^\d+\.\d{3,}$/.test(value)) return 'Use up to 2 decimal places (kobo)'
+  return 'Enter a price with up to 2 decimal places'
+}
 const price = z
   .string()
   .trim()
-  .regex(/^\d{1,12}(\.\d{1,2})?$/, 'Enter a price with up to 2 decimal places')
+  .superRefine((value, ctx) => {
+    const problem = priceProblem(value)
+    if (problem) ctx.addIssue({ code: 'custom', message: problem })
+  })
   .transform((value) => toAmount(value))
 
 export const orderLineInputSchema = z.object({

@@ -1,6 +1,8 @@
 // New requisition / Edit draft (spec: stage-5-requisitions.md, "User flow" 1): the store asked, the
-// department it's for, a note and the lines (item and quantity in its issue unit). Save draft, or
-// Submit for approval. Leaving with unsaved changes asks first.
+// department it's for, a note and the lines (item and quantity in its issue unit), each with what
+// the store holds and a warning when more is asked than it has (D35). Save draft, or Submit for
+// approval: someone else approves it, the owner's own is approved at once and marked self-approved
+// (D42, decision 0041). Leaving with unsaved changes asks first.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import {
@@ -19,14 +21,16 @@ import { LeaveConfirm } from '@/components/hotels/leave-confirm'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { Field } from '@/components/ui/field'
+import { Field, recheckFields } from '@/components/ui/field'
 import { PageHeader } from '@/components/ui/page-header'
 import { SelectField } from '@/components/ui/select-field'
 import { api, orpc } from '@/lib/api'
 import { problemMessage } from '@/lib/errors'
+import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
 import { quantityOf } from './format'
 import { type ItemLine, ItemLines } from './item-lines'
+import { useStockCheck } from './use-stock-check'
 
 type Form = { storeId: string; department: string; note: string; lines: ItemLine[] }
 
@@ -88,6 +92,8 @@ export function RequisitionForm({ propertyId, requisition }: Props) {
   const [failure, setFailure] = useState<string>()
   const [done, setDone] = useState(false)
   const options = useQuery(orpc.requisitions.options.queryOptions({ input: { propertyId } }))
+  const owner = useMe().role === 'owner'
+  const stock = useStockCheck(form.storeId, form.lines)
   const set = (change: Partial<Form>) => setForm((f) => ({ ...f, ...change }))
   const dirty = !done && JSON.stringify(form) !== JSON.stringify(initial)
 
@@ -131,6 +137,7 @@ export function RequisitionForm({ propertyId, requisition }: Props) {
 
   function go(submit: boolean) {
     const found = check(form, propertyId)
+    recheckFields(document.getElementById(formId) as HTMLFormElement | null)
     setProblems(found)
     setFailure(undefined)
     if (Object.keys(found).length > 0) {
@@ -230,9 +237,13 @@ export function RequisitionForm({ propertyId, requisition }: Props) {
             }
             onAdd={() => set({ lines: [...form.lines, blank()] })}
             onRemove={(key) => set({ lines: form.lines.filter((l) => l.key !== key) })}
+            stock={stock}
+            storeName={store?.name ?? 'store'}
           />
           <p className="text-sm text-text-2">
-            When you submit, the GM approves it, or the F&B manager for the kitchen and bar.
+            {owner
+              ? "As the owner, it's approved when you submit and marked self-approved on your daily report."
+              : 'You raise it, so someone else approves it: the GM, or the F&B manager for the kitchen and bar.'}
           </p>
         </Card>
         <div className="flex flex-wrap items-center justify-end gap-3">

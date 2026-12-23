@@ -68,6 +68,14 @@ export const approvalRequired = (limit: string, value: string) =>
     { limit, value },
   )
 
+// D42: nobody approves a bill they entered; the owner is the one exception (decision 0041).
+export const ownBillNeedsAnother = () =>
+  make(
+    'FORBIDDEN',
+    'OWN_BILL_NEEDS_ANOTHER',
+    'You raised this bill, so someone else approves it. Submit it for approval.',
+  )
+
 export const paymentTooLarge = (open: string) =>
   make('BAD_REQUEST', 'PAYMENT_TOO_LARGE', `Only ${naira(open)} is still owed on this bill.`, {
     field: 'amount',

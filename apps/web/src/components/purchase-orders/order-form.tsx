@@ -1,7 +1,7 @@
 // New order / Edit draft (spec: stage-5-purchase-orders.md, "User flow" 1): supplier, store
-// (delivered into), expected date, note and lines, with the total. Save draft, or Submit: within the
-// raiser's own approval limit it is approved at once, otherwise it waits for someone whose limit
-// covers it. Leaving with unsaved changes asks first.
+// (delivered into), expected date, note and lines, with the total. Save draft, or Submit: someone
+// else whose limit covers it approves it; the owner's own, within their limit, is approved at once
+// and marked self-approved (D42, decision 0041). Leaving with unsaved changes asks first.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import {
@@ -20,11 +20,12 @@ import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Combobox } from '@/components/ui/combobox'
-import { Field } from '@/components/ui/field'
+import { Field, recheckFields } from '@/components/ui/field'
 import { PageHeader } from '@/components/ui/page-header'
 import { SelectField } from '@/components/ui/select-field'
 import { api, orpc } from '@/lib/api'
 import { problemMessage } from '@/lib/errors'
+import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
 import { naira, priceOf, quantityOf } from './format'
 import { type FormLine, lineValueOf, OrderLines } from './order-lines'
@@ -105,6 +106,7 @@ export function OrderForm({ propertyId, order, preset = {} }: Props) {
   const [failure, setFailure] = useState<string>()
   const [done, setDone] = useState(false)
   const options = useQuery(orpc.purchaseOrders.options.queryOptions({ input: { propertyId } }))
+  const owner = useMe().role === 'owner'
   const set = (change: Partial<Form>) => setForm((f) => ({ ...f, ...change }))
   const dirty = !done && JSON.stringify(form) !== JSON.stringify(initial)
 
@@ -146,6 +148,8 @@ export function OrderForm({ propertyId, order, preset = {} }: Props) {
 
   function go(submit: boolean) {
     const found = check(form, propertyId)
+    // The same words as last time show again too (D36).
+    recheckFields(document.getElementById(formId) as HTMLFormElement | null)
     setProblems(found)
     setFailure(undefined)
     if (Object.keys(found).length > 0) {
@@ -175,10 +179,11 @@ export function OrderForm({ propertyId, order, preset = {} }: Props) {
   const data = options.data
   const store = data.stores.find((s) => s.id === form.storeId)
   const total = toAmount(form.lines.reduce((sum, l) => sum.plus(lineValueOf(l)), dec('0')))
-  // Without purchase_order.approve ('0.00') every order goes to someone else, ₦0 ones too.
+  // Only the owner approves their own order, within their limit (D42).
   const within =
-    data.myLimit === null ||
-    (data.myLimit !== '0.00' && dec(data.myLimit).greaterThanOrEqualTo(total))
+    owner &&
+    (data.myLimit === null ||
+      (data.myLimit !== '0.00' && dec(data.myLimit).greaterThanOrEqualTo(total)))
   return (
     <div className="flex flex-col gap-5">
       <Link
@@ -263,10 +268,10 @@ export function OrderForm({ propertyId, order, preset = {} }: Props) {
           </p>
           <p className="text-sm text-text-2" aria-live="polite">
             {within
-              ? 'Within your approval limit: approved when you submit.'
-              : data.myLimit === '0.00'
-                ? 'When you submit, the GM, finance or the owner approves it.'
-                : `Above your ${naira(data.myLimit ?? '0.00')} limit: the GM, finance or the owner approves it.`}
+              ? "As the owner, it's approved when you submit and marked self-approved on your daily report."
+              : owner
+                ? `Above your ${naira(data.myLimit ?? '0.00')} limit: someone whose limit covers it approves it.`
+                : 'You raised this order, so someone else approves it: the GM, finance or the owner.'}
           </p>
         </Card>
         <div className="flex flex-wrap items-center justify-end gap-3">

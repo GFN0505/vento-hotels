@@ -70,7 +70,7 @@ export function FxRatesPage() {
       ) : (
         <>
           {summary.data.canEnter ? <EntryCard summary={summary.data} /> : null}
-          {me.can('finance.setup') ? <MarketRateCard today={summary.data.today} /> : null}
+          {me.can('finance.setup') ? <MarketRateCard summary={summary.data} /> : null}
           <div className="grid gap-4 md:grid-cols-3">
             {summary.data.currencies.map((entry) => (
               <CurrencyCard key={entry.currency} entry={entry} />

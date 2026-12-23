@@ -19,6 +19,8 @@ import {
   requisitionOptionsSchema,
   requisitionReasonSchema,
   sendTransferSchema,
+  stockCheckResultSchema,
+  stockCheckSchema,
   submitRequisitionSchema,
   transferDetailSchema,
   transferIdSchema,
@@ -78,6 +80,8 @@ export const requisitionsContract = {
     decline: oc.input(requisitionReasonSchema).output(requisitionDetailSchema),
     cancel: oc.input(requisitionReasonSchema).output(requisitionDetailSchema),
     issue: oc.input(issueStockSchema).output(requisitionDetailSchema),
+    // D35/D39: what the store holds for these lines, before the PIN (changes nothing).
+    checkStock: oc.input(stockCheckSchema).output(stockCheckResultSchema),
   },
   transfers: {
     list: oc.input(listTransfersSchema).output(transferListSchema),

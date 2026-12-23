@@ -15,11 +15,12 @@ Suppliers are shared by every hotel in the group. Changing a supplier's bank onc
 2. **Supplier**, **Hotel** (its company's books are named under it), the **Supplier's invoice number**, **Bill date** and **Due date** (30 days later unless you change it).
 3. One line per thing bought: **Account** (for example 5110 Cost of food), **Department**, **Description**, **Amount**. **Add line** for more. **Input VAT** only if the supplier charged VAT.
 4. Then:
-   - **Approve**, when the total is within your limit (GM ₦500,000.00, finance ₦5,000,000.00, the owner any). It posts to the company's books straight away.
-   - **Submit for approval**, when it's over: "Over your ₦500,000.00 limit. A GM, finance or the owner approves it." Pick the **Approver**; they approve in their approvals inbox with their PIN. Nobody approves a bill they entered, except the owner: a bill you enter as the owner, even above what was received, shows **Approve** and is self-approved by the owner (its line on the next owner's report says so).
+   - **Submit for approval**: "You raised this bill, so someone else approves it." Pick the **Approver**, someone whose limit covers the total (GM ₦500,000.00, finance ₦5,000,000.00, the owner any); they approve in their approvals inbox with their PIN. Nobody approves a bill they entered, even within their own limit.
+   - As the owner, **Approve**: "As the owner, you approve it yourself. It's marked self-approved on your daily report." It posts to the company's books straight away, even above what was received, and is listed on the next owner's report.
+   - A bill someone else entered, within your limit: open it and **Approve**; it posts straight away.
    - **Save draft**, to finish later. A draft can be edited or discarded.
 
-The same supplier can't have two bills with one invoice number: "Bariga Fresh Fish Ltd already has bill INV-2041."
+The same supplier can't have two bills with one invoice number, whatever the capitals and spaces ("INV 2041" is "inv2041"). Vento says so as you type it: "Bariga Fresh Fish Ltd already has bill INV-2041. Check it isn't the same invoice before you go on.", and refuses to save the second one.
 
 ## Record a payment
 When you've paid at the bank:

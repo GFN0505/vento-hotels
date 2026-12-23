@@ -256,9 +256,9 @@ export async function billView(db: Database, access: Access, bill: BillRow): Pro
   const limit = approveLimitOf(access)
   const receipt = await receiptOfBill(db, bill)
   const overOrder = receipt ? overOrderOf(bill.subtotal, receipt.value) : null
-  // Above what was received: another bill approver, never the enterer (bill_over_order).
-  // The owner approves their own (decision 0041).
-  const enteredByMe = bill.enteredByMemberId === access.memberId && !ownerSelfApproves(access)
+  // Nobody approves a bill they entered (D42); the owner approves their own (decision 0041).
+  const mine = bill.enteredByMemberId === access.memberId
+  const enteredByMe = mine && !ownerSelfApproves(access)
   const mayApprove = can(access, 'bill.approve') && withinLimit(access, bill.total)
   return {
     id: bill.id,
@@ -276,6 +276,7 @@ export async function billView(db: Database, access: Access, bill: BillRow): Pro
     open,
     overdue: dec(open).greaterThan(0) && bill.dueDate < now,
     enteredByName: bill.enteredByName,
+    enteredByMe: mine,
     opening: bill.opening,
     subtotal: toAmount(bill.subtotal),
     inputVat: toAmount(bill.inputVat),
@@ -317,12 +318,12 @@ export async function billView(db: Database, access: Access, bill: BillRow): Pro
     myLimit: limit,
     can: {
       edit: draft && hotelOpen && can(access, 'bill.enter'),
-      approve: draft && hotelOpen && mayApprove && !(overOrder && enteredByMe),
+      approve: draft && hotelOpen && mayApprove && !enteredByMe,
       submit:
         draft &&
         hotelOpen &&
         can(access, 'bill.enter') &&
-        (!withinLimit(access, bill.total) || (overOrder !== null && enteredByMe)),
+        (!withinLimit(access, bill.total) || enteredByMe),
       void:
         draft || status === 'pending_approval'
           ? can(access, 'bill.enter')

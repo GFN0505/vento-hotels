@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { plain, requisitionBadge, transferBadge } from './format'
+import { plain, raisedByYouLine, requisitionBadge, stockWords, transferBadge } from './format'
 import { readRequisitionsSearch, readTransfersSearch } from './search'
 
 describe('requisition and transfer words', () => {
@@ -22,5 +22,38 @@ describe('requisition and transfer words', () => {
     })
     expect(readRequisitionsSearch({ status: 'nope', page: '0' })).toEqual({})
     expect(readTransfersSearch({ filter: 'to_receive' })).toEqual({ filter: 'to_receive' })
+  })
+})
+
+// D35/D37 (stage-6 test fixes).
+describe('stock and raiser lines', () => {
+  it('shows on hand to those who see it, and only "more than the store has" to the blind', () => {
+    expect(stockWords({ onHand: '12.000', short: false }, 'kg', 'Kitchen store')).toEqual({
+      text: '12 kg on hand',
+      short: false,
+    })
+    expect(stockWords({ onHand: '3.500', short: true }, 'kg', 'Kitchen store')).toEqual({
+      text: 'More than the Kitchen store has: 3.5 kg on hand.',
+      short: true,
+    })
+    expect(stockWords({ onHand: null, short: true }, 'kg', 'Kitchen store')).toEqual({
+      text: 'More than the Kitchen store has.',
+      short: true,
+    })
+    expect(stockWords({ onHand: null, short: false }, 'kg', 'Kitchen store')).toBeUndefined()
+  })
+
+  it('tells the raiser someone else approves and issues it', () => {
+    const can = { approve: false, issue: false }
+    expect(raisedByYouLine({ raisedByMe: true, status: 'submitted', can })).toMatch(
+      /^Raised by you, so someone else approves it/,
+    )
+    expect(raisedByYouLine({ raisedByMe: true, status: 'approved', can })).toBe(
+      'Raised by you, so someone else issues it.',
+    )
+    expect(raisedByYouLine({ raisedByMe: false, status: 'submitted', can })).toBeNull()
+    expect(
+      raisedByYouLine({ raisedByMe: true, status: 'submitted', can: { ...can, approve: true } }),
+    ).toBeNull()
   })
 })

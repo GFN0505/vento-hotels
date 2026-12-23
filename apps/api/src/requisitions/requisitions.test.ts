@@ -10,6 +10,7 @@
 import {
   newId,
   type RequisitionDetail,
+  type StockCheckResult,
   type StockItem,
   type StoreDetail,
   type StoresView,
@@ -293,6 +294,28 @@ describe.skipIf(!url)('requisitions and transfers', { timeout: 240_000 }, () => 
       rq = yes.data
     })
 
+    // D35/D37: each line shows what the store holds (blind counters see only "short"), and the
+    // raiser is told someone else approves and issues it.
+    it('shows stock on hand and short lines on the detail, and who raised it', async () => {
+      const made = await raise(k.gm, kitchen, 'kitchen', { 'Pepper (bag)': '500' })
+      const mine = await t.rpc<Req>(k.gm.cookie, 'requisitions/get', {
+        requisitionId: made.data.id,
+      })
+      expect(mine.data.raisedByMe).toBe(true)
+      expect(mine.data.lines[0]).toMatchObject({ short: true })
+      expect(mine.data.lines[0]?.onHand).toMatch(/^\d+(\.\d+)?$/)
+      const blind = await t.rpc<Req>(k.storekeeper.cookie, 'requisitions/get', {
+        requisitionId: made.data.id,
+      })
+      expect(blind.data.raisedByMe).toBe(false)
+      expect(blind.data.lines[0]).toMatchObject({ onHand: null, short: true })
+      const gone = await t.rpc<Req>(k.gm.cookie, 'requisitions/cancel', {
+        requisitionId: made.data.id,
+        reason: 'Typed 500 by mistake',
+      })
+      expect(gone.status).toBe(200)
+    })
+
     it('leaves housekeeping to the GM, declines back to draft, and the raiser cancels', async () => {
       const made = await raise(hk, viMain, 'housekeeping', { 'Rice (50kg bag)': '1' })
       expect(made.status).toBe(200)
@@ -483,6 +506,79 @@ describe.skipIf(!url)('requisitions and transfers', { timeout: 240_000 }, () => 
       expect(much.data.message).toBe(
         'Not enough Rice (50kg bag) in the Main store. Send less, or count the store first.',
       )
+    })
+
+    // D39 (stage-6 test fixes): a send the store can't cover is refused before the PIN is read, so
+    // a wrong PIN never counts against a send that couldn't go anyway.
+    it('refuses more than on hand before reading the PIN', async () => {
+      const much = await send(
+        k.storekeeper,
+        viMain,
+        ikejaMain,
+        { 'Rice (50kg bag)': '90' },
+        {
+          pin: '0000',
+        },
+      )
+      expect(much.data.data?.code).toBe('NOT_ENOUGH_STOCK')
+      // The same wrong PIN on a send the store can cover is read, and refused for the PIN.
+      const wrong = await send(
+        k.storekeeper,
+        viMain,
+        ikejaMain,
+        { 'Rice (50kg bag)': '1' },
+        {
+          pin: '0000',
+        },
+      )
+      expect(wrong.data.data?.code).not.toBe('NOT_ENOUGH_STOCK')
+      expect(wrong.status).not.toBe(200)
+    })
+
+    it('checks stock before Send: quantities for those who see them, only "short" for the blind', async () => {
+      const lines = [
+        { storeItemId: line(viMain, 'Rice (50kg bag)').storeItemId, quantity: '90' },
+        { storeItemId: line(viMain, 'Malt drink (can)').storeItemId, quantity: '1' },
+      ]
+      const blind = await t.rpc<StockCheckResult & Coded>(
+        k.storekeeper.cookie,
+        'requisitions/checkStock',
+        {
+          storeId: viMain.id,
+          lines,
+        },
+      )
+      expect(blind.status).toBe(200)
+      expect(blind.data.lines).toEqual([
+        { storeItemId: lines[0]?.storeItemId, onHand: null, short: true },
+        { storeItemId: lines[1]?.storeItemId, onHand: null, short: false },
+      ])
+      const seen = await t.rpc<StockCheckResult>(k.gm.cookie, 'requisitions/checkStock', {
+        storeId: viMain.id,
+        lines,
+      })
+      expect(seen.data.lines[0]).toMatchObject({ short: true })
+      expect(seen.data.lines[0]?.onHand).toMatch(/^\d+\.000$/)
+      await switchFeature(t.db, k.otherOrgId, {
+        feature: 'inventory',
+        to: 'on',
+        reason: 'Brick 11 tests',
+      })
+      const outsider = await t.rpc<Coded>(k.other.cookie, 'requisitions/checkStock', {
+        storeId: viMain.id,
+        lines,
+      })
+      expect(outsider.status).toBe(404)
+      const elsewhere = await t.rpc<Coded>(bola.cookie, 'requisitions/checkStock', {
+        storeId: viMain.id,
+        lines,
+      })
+      expect(elsewhere.status).toBe(404)
+      const desk = await t.rpc<Coded>(k.frontDesk.cookie, 'requisitions/checkStock', {
+        storeId: viMain.id,
+        lines,
+      })
+      expect(desk.status).toBe(403)
     })
 
     it('sends between hotels once on a replay, moving the value by hotel, shown on the way', async () => {

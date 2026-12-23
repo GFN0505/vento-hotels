@@ -5,6 +5,7 @@ import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { NEEDS_CONNECTION_PAYROLL, newId, PAYROLL_READERS, type PayrollRunRow } from '@vento/shared'
 import { ChevronRight, Plus, Wallet, WifiOff } from 'lucide-react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
 import { useProperty } from '@/components/shell/property-context'
@@ -20,6 +21,7 @@ import { api, orpc } from '@/lib/api'
 import { errorCode, errorData, problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
+import { type AttendanceShort, AttendanceShortDialog, attendanceShortOf } from './attendance-short'
 import { approvedWords, longDate, naira, STATUS_TONES } from './format'
 
 const PAGE_SIZE = 50
@@ -39,11 +41,14 @@ export function RunsPage({ page = 1, onPage }: Props) {
     enabled: canRead,
     placeholderData: keepPreviousData,
   })
+  const [short, setShort] = useState<AttendanceShort | null>(null)
   const prepare = useMutation({
-    mutationFn: (next: { entityId: string; month: string }) =>
+    mutationFn: (next: { entityId: string; month: string; attendanceReason?: string }) =>
       api.payrollRuns.prepare({ ...next, idempotencyKey: newId() }),
-    onSuccess: (run) =>
-      void navigate({ to: '/employees/payroll/$runId', params: { runId: run.id } }),
+    onSuccess: (run) => {
+      setShort(null)
+      void navigate({ to: '/employees/payroll/$runId', params: { runId: run.id } })
+    },
     onError: (error) => {
       const runId = errorData(error).runId
       // Someone prepared it a moment ago: open theirs.
@@ -51,7 +56,10 @@ export function RunsPage({ page = 1, onPage }: Props) {
         void navigate({ to: '/employees/payroll/$runId', params: { runId } })
         return
       }
-      toast.error(problemMessage(error))
+      // D34: attendance looks incomplete; ask before sharing service charge.
+      const found = attendanceShortOf(error)
+      if (found) return setShort(found)
+      if (!short) toast.error(problemMessage(error))
     },
   })
 
@@ -116,6 +124,22 @@ export function RunsPage({ page = 1, onPage }: Props) {
           </ul>
         )}
       </Card>
+      {short && next ? (
+        <AttendanceShortDialog
+          short={short}
+          confirmLabel={next.words}
+          pending={prepare.isPending}
+          error={
+            prepare.error && !attendanceShortOf(prepare.error)
+              ? problemMessage(prepare.error)
+              : undefined
+          }
+          onClose={() => setShort(null)}
+          onConfirm={(attendanceReason) =>
+            prepare.mutate({ entityId: next.entityId, month: next.month, attendanceReason })
+          }
+        />
+      ) : null}
       {data ? (
         <Pagination page={page} pageSize={PAGE_SIZE} total={data.total} onPage={onPage} />
       ) : null}

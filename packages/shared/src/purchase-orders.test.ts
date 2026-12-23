@@ -1,7 +1,14 @@
 // The figures a receipt moves (spec: "Value of a receipt line", "Average cost"): rounded once,
 // half-up, with Decimal.
 import { describe, expect, it } from 'vitest'
-import { averageAfter, issueQuantity, lineValue, orderTotal, toCome } from './purchase-orders.ts'
+import {
+  averageAfter,
+  issueQuantity,
+  lineValue,
+  orderTotal,
+  priceProblem,
+  toCome,
+} from './purchase-orders.ts'
 
 describe('purchase order figures', () => {
   it('values a line once, half-up to kobo, and totals the rounded lines', () => {
@@ -55,5 +62,15 @@ describe('purchase order figures', () => {
   it('never shows less than nothing to come', () => {
     expect(toCome('3', '1')).toBe('2.000')
     expect(toCome('3', '4')).toBe('0.000')
+  })
+})
+
+// D36 (stage-6 test fixes): each wrong price says what is wrong with it.
+describe('priceProblem', () => {
+  it('names the problem, and accepts kobo', () => {
+    expect(priceProblem('100.55')).toBeUndefined()
+    expect(priceProblem('')).toBe('Enter the price')
+    expect(priceProblem('-5')).toBe("A price can't be below 0")
+    expect(priceProblem('100.555')).toBe('Use up to 2 decimal places (kobo)')
   })
 })

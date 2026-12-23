@@ -5,7 +5,9 @@
 //   problem is showing, so the message disappears the moment it's fixed. It doesn't run when they
 //   tap a button or link: a message appearing then would push the button away mid-tap, and the
 //   submit check covers it anyway.
-// - An `error` from submitting shows until the person edits the field.
+// - An `error` from submitting shows until the person edits the field, and again on the next
+//   submit or `recheckFields` even when it's the same words (D36: "Enter a quantity" for a blank
+//   field, then again for −2, has to show the second time too).
 // - Password fields (`revealable`) have a show/hide button and warn when Caps Lock is on.
 // - Text is 16px on phones, so iPhones don't zoom into the field on focus.
 import { Eye, EyeOff } from 'lucide-react'
@@ -18,6 +20,7 @@ import {
   type ReactNode,
   useEffect,
   useId,
+  useRef,
   useState,
 } from 'react'
 import { cn } from '@/lib/cn'
@@ -31,6 +34,14 @@ export function movingToAnotherField(event: FocusEvent<HTMLElement>): boolean {
     next.type !== 'submit' &&
     next.type !== 'button'
   )
+}
+
+// Fired on a form when its fields were checked again without a submit event (a Save draft button).
+const CHECKED = 'vento:fields-checked'
+
+// Shows every field's submit error again, even unchanged words, after a check outside a submit.
+export function recheckFields(form: HTMLFormElement | null | undefined): void {
+  form?.dispatchEvent(new Event(CHECKED))
 }
 
 export function Input({ className, ...props }: ComponentProps<'input'>) {
@@ -102,6 +113,19 @@ export function Field({
   useEffect(() => {
     if (error) setEditedSinceError(false)
   }, [error])
+  // So does the same error from another submit: the form says when it was checked again.
+  const inputRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    const form = inputRef.current?.form
+    if (!form) return
+    const again = () => setEditedSinceError(false)
+    form.addEventListener('submit', again)
+    form.addEventListener(CHECKED, again)
+    return () => {
+      form.removeEventListener('submit', again)
+      form.removeEventListener(CHECKED, again)
+    }
+  }, [])
 
   const shown = error && !editedSinceError ? error : touched ? liveError : undefined
 
@@ -130,6 +154,7 @@ export function Field({
   const message = shown ?? success ?? hint
   const input = (
     <Input
+      ref={inputRef}
       id={inputId}
       type={revealable && revealed ? 'text' : type}
       aria-invalid={shown ? true : undefined}

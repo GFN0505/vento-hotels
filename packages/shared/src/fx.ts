@@ -107,3 +107,33 @@ export function fxCheckMessage(
     : `${whole(ratio.minus(1).abs().times(100))}% ${ratio.greaterThan(1) ? 'above' : 'below'}`
   return `${shown(next)} is ${how} the last ${currency} rate (${shown(previous.rate)} on ${day}). Check the figure.`
 }
+
+// D51: a market rate far from the CBN rate is checked before it's saved. The tolerance is the
+// group's setting (group_settings.market_rate_tolerance_percent); this is only its default.
+export const MARKET_RATE_TOLERANCE_PERCENT_DEFAULT = 20
+
+// How far the market rate sits from the CBN rate, in whole percent, and whether it's outside ±tolerance.
+export function marketRateGap(
+  official: string,
+  market: string,
+  tolerancePercent: number,
+): { far: boolean; percent: string; above: boolean } {
+  const change = dec(market).dividedBy(official).minus(1).times(100)
+  return {
+    far: change.abs().greaterThan(tolerancePercent),
+    percent: change.abs().toDecimalPlaces(0).toString(),
+    above: change.greaterThan(0),
+  }
+}
+
+// "₦99,999.00 is 6073% above today's CBN rate (₦1,620.00). Check the figure: more than 20% away."
+export function marketRateFarMessage(
+  currency: FxCurrency,
+  market: string,
+  official: { rate: string; date: string },
+  tolerancePercent: number,
+): string {
+  const gap = marketRateGap(official.rate, market, tolerancePercent)
+  const day = dateLabel(official.date).replace(/ \d{4}$/, '')
+  return `${nairaRate(market)} is ${gap.percent}% ${gap.above ? 'above' : 'below'} the CBN ${currency} rate (${nairaRate(official.rate)} on ${day}). Check the figure: it's more than ${tolerancePercent}% away.`
+}

@@ -271,9 +271,13 @@ export const bills = pgTable(
     }).onDelete('restrict'),
     unique('bills_entity_id_id_unique').on(t.entityId, t.id),
     unique('bills_idempotency_unique').on(t.organizationId, t.idempotencyKey),
-    // The supplier's invoice number once among its bills that aren't void, whatever the capitals.
+    // The supplier's invoice number once among its bills that aren't void, whatever the capitals
+    // and spaces (D43; invoiceNumberKey in @vento/shared is the same rule).
     uniqueIndex('bills_invoice_number_unique')
-      .on(t.supplierId, sql`lower(${t.supplierInvoiceNumber})`)
+      .on(
+        t.supplierId,
+        sql`lower(regexp_replace(${t.supplierInvoiceNumber}, '[[:space:]]', '', 'g'))`,
+      )
       .where(sql`${t.status} <> 'void'`),
     check('bills_currency', sql`${t.currency} = 'NGN'`),
     check('bills_due', sql`${t.dueDate} >= ${t.billDate}`),

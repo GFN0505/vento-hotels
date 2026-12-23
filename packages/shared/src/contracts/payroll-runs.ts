@@ -14,9 +14,9 @@ import {
   payslipDataSchema,
   payslipInputSchema,
   preparePayrollRunSchema,
+  recalculatePayrollRunSchema,
   removePayrollLineSchema,
   runIdSchema,
-  runVersionSchema,
   serviceChargeSettingsSchema,
   setPayrollDaysSchema,
   setServiceChargeRetainedSchema,
@@ -53,6 +53,7 @@ export const PAYROLL_ERROR_CODES = [
   'DAYS_NOT_NEEDED',
   'DAYS_TOO_MANY',
   'HOTEL_NOT_FOUND',
+  'ATTENDANCE_SHORT',
 ] as const
 export type PayrollErrorCode = (typeof PAYROLL_ERROR_CODES)[number]
 
@@ -61,7 +62,7 @@ export const payrollRunsContract = {
     list: oc.input(listPayrollRunsSchema).output(payrollRunListSchema),
     get: oc.input(runIdSchema).output(payrollRunDetailSchema),
     prepare: oc.input(preparePayrollRunSchema).output(payrollRunDetailSchema),
-    recalculate: oc.input(runVersionSchema).output(payrollRunDetailSchema),
+    recalculate: oc.input(recalculatePayrollRunSchema).output(payrollRunDetailSchema),
     addLine: oc.input(addPayrollLineSchema).output(payrollRunDetailSchema),
     removeLine: oc.input(removePayrollLineSchema).output(payrollRunDetailSchema),
     discard: oc.input(discardPayrollRunSchema).output(payrollRunDetailSchema),

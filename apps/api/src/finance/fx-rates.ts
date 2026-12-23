@@ -11,6 +11,9 @@ import {
   type FxSummary,
   fxCheckMessage,
   fxRateJump,
+  MARKET_RATE_TOLERANCE_PERCENT_DEFAULT,
+  marketRateFarMessage,
+  marketRateGap,
   nairaRate,
   newId,
   nightsBetween,
@@ -21,6 +24,7 @@ import {
 import { and, asc, count, desc, eq, gte, isNull, lt, lte, sql } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
+import { groupSettings } from '../db/schema/exceptions.ts'
 import { fxRates } from '../db/schema/finance.ts'
 import { type Access, can, requireFeature } from '../tenancy/access.ts'
 import {
@@ -116,7 +120,12 @@ export async function fxSummary(db: Reader, access: Access): Promise<FxSummary> 
       }
     }),
   )
-  return { today: day, canEnter: can(access, 'fx.enter'), currencies }
+  return {
+    today: day,
+    canEnter: can(access, 'fx.enter'),
+    marketTolerancePercent: await marketToleranceOf(db, access.organizationId),
+    currencies,
+  }
 }
 
 export async function listFxRates(
@@ -307,11 +316,28 @@ export async function marketRateFor(
   return row ? { rate: dec(row.rate).toString(), date: row.rateDate } : null
 }
 
+// D51: the group's ±% between a market rate and the CBN rate before finance is asked to check it.
+export async function marketToleranceOf(db: Reader, organizationId: string): Promise<number> {
+  const [row] = await db
+    .select({ percent: groupSettings.marketRateTolerancePercent })
+    .from(groupSettings)
+    .where(eq(groupSettings.organizationId, organizationId))
+  return row?.percent ?? MARKET_RATE_TOLERANCE_PERCENT_DEFAULT
+}
+
 // fxRates.enterMarket: finance, with a reason; replaces that date's market rate, keeping the old.
+// A rate further than the group's tolerance from the CBN rate of that date is refused with
+// FX_MARKET_FAR until finance confirms it (D51); the audit event keeps the gap.
 export async function enterMarketRate(
   db: Database,
   access: Access,
-  input: { currency: FxCurrency; rateDate: string; rate: string; reason: string },
+  input: {
+    currency: FxCurrency
+    rateDate: string
+    rate: string
+    reason: string
+    confirmedFar?: boolean | undefined
+  },
 ) {
   requireFeature(access, 'front_desk')
   if (!can(access, 'finance.setup')) {
@@ -325,6 +351,20 @@ export async function enterMarketRate(
   }
   return db.transaction(async (tx) => {
     await lockKey(tx, `fx:${access.organizationId}`)
+    const official = await fxRateFor(tx, access.organizationId, input.currency, input.rateDate)
+    const tolerance = await marketToleranceOf(tx, access.organizationId)
+    const gap = official ? marketRateGap(official.rate, input.rate, tolerance) : null
+    if (official && gap?.far && !input.confirmedFar) {
+      throw new ORPCError('CONFLICT', {
+        message: marketRateFarMessage(input.currency, input.rate, official, tolerance),
+        data: {
+          code: 'FX_MARKET_FAR',
+          field: 'rate',
+          officialRate: official.rate,
+          tolerancePercent: tolerance,
+        },
+      })
+    }
     const [same] = await tx
       .select()
       .from(fxRates)
@@ -366,6 +406,14 @@ export async function enterMarketRate(
         rateDate: input.rateDate,
         rate: dec(input.rate).toString(),
         source: 'market',
+        ...(official && gap
+          ? {
+              officialRate: official.rate,
+              gapPercent: gap.percent,
+              tolerancePercent: tolerance,
+              confirmedFar: gap.far,
+            }
+          : {}),
       },
     })
     return { currency: input.currency, rateDate: input.rateDate, rate: dec(input.rate).toString() }

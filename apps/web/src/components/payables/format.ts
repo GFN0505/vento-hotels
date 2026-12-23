@@ -45,6 +45,23 @@ export function overLimitLine(limit: string | null): string {
 export const withinLimit = (limit: string | null, total: string) =>
   limit === null || (!dec(limit).isZero() && dec(total).lessThanOrEqualTo(limit))
 
+// D42: one rule for bills, orders and requisitions, said to the person in front of the form.
+// Nobody approves what they entered; the owner approves their own, marked self-approved.
+export function approvalLine(p: {
+  limit: string | null
+  total: string
+  owner: boolean
+  // The reader entered the bill.
+  own: boolean
+}): string {
+  const within = withinLimit(p.limit, p.total)
+  if (p.owner && within) {
+    return "As the owner, you approve it yourself. It's marked self-approved on your daily report."
+  }
+  if (p.own && !p.owner) return 'You raised this bill, so someone else approves it.'
+  return overLimitLine(p.limit)
+}
+
 // "••••4455" for a supplier's account number in lists.
 export const maskAccount = (accountNumber: string | null) =>
   accountNumber ? `••••${accountNumber.slice(-4)}` : null

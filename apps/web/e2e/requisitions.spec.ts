@@ -36,12 +36,17 @@ test.describe('phone', () => {
     await tunde.getByLabel('Store').selectOption({ label: 'Kitchen store' })
     await tunde.getByLabel('For', { exact: true }).selectOption({ label: 'Kitchen' })
     await tunde.getByLabel('Item').selectOption({ label: 'Tilapia (whole)' })
+    // D35: what the store holds, and a warning when the ask is more than that.
+    await tunde.getByLabel('Quantity').fill('999')
+    await expect(tunde.getByText(/^More than the Kitchen store has: .* on hand\.$/)).toBeVisible()
     await tunde.getByLabel('Quantity').fill('2')
+    await expect(tunde.getByText(/ on hand$/).first()).toBeVisible()
     await tunde.getByRole('button', { name: 'Submit' }).click()
     await expect(tunde.getByText('RQ-VI-0004 sent for approval')).toBeVisible()
     const url = tunde.url()
     // Tunde raised it: he can't approve it.
     await expect(tunde.getByRole('button', { name: 'Approve' })).toHaveCount(0)
+    await expect(tunde.getByText(/^Raised by you, so someone else approves it/)).toBeVisible()
 
     const femi = page
     await signedIn(femi, 'femi', domain)
@@ -97,6 +102,13 @@ test.describe('phone', () => {
       .getByLabel('To', { exact: true })
       .selectOption({ label: 'Kora Ikeja GRA · Main store' })
     await musa.getByLabel('Item').selectOption({ label: 'Rice (50kg bag)' })
+    // D39: more than the store holds is said before the PIN is asked, without the count.
+    await musa.getByLabel('Quantity').fill('9999')
+    await musa.getByRole('button', { name: 'Send', exact: true }).click()
+    await expect(
+      musa.getByText('More than the store has. Send less, or count the store first.'),
+    ).toBeVisible()
+    await expect(musa.getByRole('dialog', { name: 'Send' })).toHaveCount(0)
     await musa.getByLabel('Quantity').fill('1')
     await musa.getByRole('button', { name: 'Send', exact: true }).click()
     const send = musa.getByRole('dialog', { name: 'Send' })

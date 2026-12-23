@@ -63,6 +63,7 @@ import {
   transferSameStore,
 } from './errors.ts'
 import { costJournalLines, moveJournalLines, postStockJournal, revaluationLines } from './ledger.ts'
+import { onHandFor } from './stock-check.ts'
 import { transferView } from './view.ts'
 
 const finance = (access: Access) => access.features.includes('finance')
@@ -143,6 +144,19 @@ export async function sendTransfer(
   )
   for (const f of found) {
     if (f.problem) throw itemNotInStore(f.problem === 'archived' ? f.item?.name : undefined)
+  }
+  // D39: too much is refused before the PIN is checked (and again under the lock below), so a
+  // wrong quantity never costs a PIN try.
+  const held = await onHandFor(
+    db,
+    peek.id,
+    input.lines.map((l) => l.storeItemId),
+  )
+  for (const l of input.lines) {
+    if (dec(l.quantity).greaterThan(held.get(l.storeItemId) ?? '0')) {
+      const name = found.find((f) => f.id === l.storeItemId)?.item?.name ?? 'that item'
+      throw notEnoughStock(name, peek.name, 'Send')
+    }
   }
   await checkPin(db, access, peek, input.pin, 'Transfer')
   const id = newId()

@@ -38,6 +38,7 @@ describe.skipIf(!url)('service charge and casual staff', { timeout: 300_000 }, (
   let hr: Person
   let viHr: Person
   let run: Run
+  let december: PayrollRunDetail
   const staff: Record<string, EmployeeDetail> = {}
 
   async function hire(key: string, fields: Record<string, unknown>) {
@@ -416,10 +417,68 @@ describe.skipIf(!url)('service charge and casual staff', { timeout: 300_000 }, (
       idempotencyKey: newId(),
     })
     expect(dec.status).toBe(200)
+    december = dec.data
     expect(dec.data.serviceCharge.daysFrom).toBe('attendance')
     // Nobody has clocked in here: no days, no daily pay.
     expect(lineOf(dec.data, 'Mary Okon')).toMatchObject({ daysWorked: 0, daysFrom: 'attendance' })
     const typed = await setDays(hr, dec.data, 'Mary Okon', 5)
     expect(typed.data.data?.code).toBe('DAYS_FROM_ATTENDANCE')
+  })
+
+  // D34 (stage-6 test fixes): service charge shared on a day's attendance gives one person a
+  // month's share. Prepare and Recalculate stop first, and go on only with a reason.
+  const recalc = (r: PayrollRunDetail, attendanceReason?: string) =>
+    t.rpc<Run & { data?: Record<string, unknown> }>(hr.cookie, 'payrollRuns/recalculate', {
+      runId: r.id,
+      version: r.version,
+      attendanceReason,
+    })
+
+  it('stops before sharing service charge on attendance far short of the days so far', async () => {
+    // December's pool, and nobody has clocked in: no roster either, so the days so far count.
+    await post(t, k, k.hospitality.id, '2026-12-01', 'Service charge', [
+      { account: '1010', propertyId: k.vi.id, debit: '30000.00' },
+      { account: '2310', propertyId: k.vi.id, credit: '30000.00' },
+    ])
+    const warned = await recalc(december)
+    expect(warned.status).toBe(409)
+    expect(warned.data.data).toMatchObject({
+      code: 'ATTENDANCE_SHORT',
+      counted: 0,
+      basis: 'elapsed',
+    })
+    const people = (warned.data.data?.people ?? []) as { name: string }[]
+    expect(people.map((p) => p.name)).toContain('Chiamaka Eze')
+    expect(await auditFor(t, k.orgId, 'payroll_run.recalculated', december.id)).toHaveLength(0)
+    const tooShort = await recalc(december, 'ok')
+    expect(tooShort.status).toBe(400)
+  })
+
+  it('goes on with a reason, recorded with the figures on the run’s audit event', async () => {
+    const done = await recalc(december, 'Clock-ins start next week; shares checked by hand')
+    expect(done.status).toBe(200)
+    december = done.data
+    const [event] = await auditFor(t, k.orgId, 'payroll_run.recalculated', december.id)
+    expect(event?.reason).toBe('Clock-ins start next week; shares checked by hand')
+    expect(event?.after).toMatchObject({ attendanceShort: { counted: 0, basis: 'elapsed' } })
+  })
+
+  it('with Rosters & attendance off, checks typed days against the days so far', async () => {
+    await switchFeature(t.db, k.orgId, {
+      feature: 'rosters_attendance',
+      to: 'off',
+      reason: 'Attendance tests',
+    })
+    // Nothing typed: salaried sharers count the month employed, so nothing is short.
+    const assumed = await recalc(december)
+    expect(assumed.status).toBe(200)
+    let r = assumed.data
+    for (const name of ['Chiamaka Eze', 'Grace Akpan', 'Kemi Adebayo']) {
+      const typed = await setDays(hr, r, name, 1)
+      expect(typed.status).toBe(200)
+      r = typed.data
+    }
+    const warned = await recalc(r)
+    expect(warned.data.data).toMatchObject({ code: 'ATTENDANCE_SHORT', basis: 'elapsed' })
   })
 })

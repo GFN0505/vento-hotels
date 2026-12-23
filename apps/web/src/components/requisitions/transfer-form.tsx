@@ -1,6 +1,8 @@
 // New transfer (spec: stage-5-requisitions.md, "User flow" 4): from one of this hotel's stores, to
 // another store here or at another hotel of the same company, with the items and quantities; Send
-// with the sender's PIN. The stock leaves the store at once and reads On the way until received.
+// with the sender's PIN. Each line says what the store holds; too much is refused before the PIN is
+// asked for (D39), and the server checks again. The stock leaves the store at once and reads On the
+// way until received.
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { newId, sendTransferSchema } from '@vento/shared'
@@ -11,7 +13,7 @@ import { LeaveConfirm } from '@/components/hotels/leave-confirm'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { Field } from '@/components/ui/field'
+import { Field, recheckFields } from '@/components/ui/field'
 import { PageHeader } from '@/components/ui/page-header'
 import { SelectField } from '@/components/ui/select-field'
 import { api, orpc } from '@/lib/api'
@@ -20,6 +22,7 @@ import { useOnline } from '@/offline/connection'
 import { quantityOf } from './format'
 import { type ItemLine, ItemLines } from './item-lines'
 import { PinConfirm } from './pin-confirm'
+import { checkableLines, useStockCheck } from './use-stock-check'
 
 type Form = { fromStoreId: string; toStoreId: string; note: string; lines: ItemLine[] }
 
@@ -68,20 +71,46 @@ export function TransferForm({ propertyId }: { propertyId: string }) {
   const [asking, setAsking] = useState(false)
   const [done, setDone] = useState(false)
   const options = useQuery(orpc.transfers.options.queryOptions({ input: { propertyId } }))
+  const stock = useStockCheck(form.fromStoreId, form.lines)
+  const [checking, setChecking] = useState(false)
   const set = (change: Partial<Form>) => setForm((f) => ({ ...f, ...change }))
   const dirty = !done && JSON.stringify(form) !== JSON.stringify(EMPTY)
 
-  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const focusFirst = () =>
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLElement>(`#${CSS.escape(formId)} [aria-invalid="true"]`)?.focus(),
+    )
+  const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    // Held now: React clears currentTarget once the handler awaits.
+    const formElement = event.currentTarget
     const found = check(form)
     setProblems(found)
-    if (Object.keys(found).length > 0) {
-      requestAnimationFrame(() =>
-        document
-          .querySelector<HTMLElement>(`#${CSS.escape(formId)} [aria-invalid="true"]`)
-          ?.focus(),
-      )
+    if (Object.keys(found).length > 0) return focusFirst()
+    // D39: the store must hold what is sent before anyone types a PIN; read it fresh now.
+    setChecking(true)
+    try {
+      const held = await api.requisitions.checkStock({
+        storeId: form.fromStoreId,
+        lines: checkableLines(form.lines),
+      })
+      const short: Record<string, string> = {}
+      form.lines.forEach((l, i) => {
+        if (held.lines.find((h) => h.storeItemId === l.storeItemId)?.short) {
+          short[`lines.${i}.quantity`] =
+            'More than the store has. Send less, or count the store first.'
+        }
+      })
+      if (Object.keys(short).length > 0) {
+        setProblems(short)
+        recheckFields(formElement)
+        return focusFirst()
+      }
+    } catch (error) {
+      setProblems({ form: problemMessage(error) })
       return
+    } finally {
+      setChecking(false)
     }
     setAsking(true)
   }
@@ -108,7 +137,17 @@ export function TransferForm({ propertyId }: { propertyId: string }) {
         Transfers
       </Link>
       <PageHeader title="New transfer" description={data.hotelName} />
-      <form id={formId} onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
+      <form
+        id={formId}
+        onSubmit={(event) => void onSubmit(event)}
+        noValidate
+        className="flex flex-col gap-5"
+      >
+        {problems.form ? (
+          <p role="alert" className="rounded-sm bg-ro-bg px-3 py-2 text-ro">
+            {problems.form}
+          </p>
+        ) : null}
         <Card className="flex flex-col gap-4 p-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <SelectField
@@ -161,6 +200,8 @@ export function TransferForm({ propertyId }: { propertyId: string }) {
             }
             onAdd={() => set({ lines: [...form.lines, blank()] })}
             onRemove={(key) => set({ lines: form.lines.filter((l) => l.key !== key) })}
+            stock={stock}
+            storeName={from?.name ?? 'store'}
           />
           <p className="text-sm text-text-2">
             It leaves the store when you send it and reads On the way until the other store receives
@@ -177,6 +218,7 @@ export function TransferForm({ propertyId }: { propertyId: string }) {
             size="lg"
             className="max-lg:h-11"
             disabled={!online}
+            loading={checking}
           >
             <Send className="size-4" aria-hidden="true" />
             Send

@@ -1,8 +1,9 @@
 // New bill / Edit draft (spec: stage-5-suppliers-bills, "User flow" 2–3): supplier, hotel (its
 // company follows), the supplier's invoice number, bill date and due date (bill date + 30 days unless
-// changed), lines (account, department, description, amount) and input VAT. Save draft, or Approve
-// when the total is within the person's bill.approve limit, or Submit for approval to someone whose
-// limit covers it ("Over your ₦500,000.00 limit. A GM, finance or the owner approves it.").
+// changed), lines (account, department, description, amount) and input VAT. Save draft, then
+// Submit for approval to someone whose limit covers it ("You raised this bill, so someone else
+// approves it."), or, for the owner within their limit, Approve (self-approved; D42, decision 0041).
+// A supplier invoice number already on one of its bills warns as soon as it's typed (D43).
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import {
@@ -22,13 +23,15 @@ import { useGuardedClose } from '@/components/corporate/use-guarded-close'
 import { useProperty } from '@/components/shell/property-context'
 import { Button } from '@/components/ui/button'
 import { Combobox } from '@/components/ui/combobox'
-import { Field } from '@/components/ui/field'
+import { Field, recheckFields } from '@/components/ui/field'
 import { SelectField } from '@/components/ui/select-field'
 import { Sheet } from '@/components/ui/sheet'
 import { api, orpc } from '@/lib/api'
 import { problemMessage } from '@/lib/errors'
+import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
-import { amountOf, naira, overLimitLine, withinLimit } from './format'
+import { amountOf, approvalLine, naira, withinLimit } from './format'
+import { takenWords, useBillNumberTaken } from './use-bill-number'
 
 type Line = {
   key: string
@@ -137,8 +140,16 @@ export function BillSheet({ bill, onClose }: { bill?: BillDetail; onClose: () =>
     form.lines.map((l) => ({ amount: amountOf(l.amount) ?? '0' })),
     amountOf(form.inputVat) ?? '0',
   )
-  const limit = options.data?.myLimit ?? '0.00'
-  const canApprove = withinLimit(limit, totals.total)
+  // null is no limit at all (the owner's default), not "can't approve" (D42).
+  const limit = options.data ? options.data.myLimit : '0.00'
+  const owner = useMe().role === 'owner'
+  // Nobody approves a bill they entered; the owner self-approves (D42). Someone else's draft is
+  // approved here if its page says the reader may.
+  const canApprove =
+    withinLimit(limit, totals.total) && (owner || Boolean(bill?.can.approve && !bill.enteredByMe))
+  const taken = useBillNumberTaken(form.supplierId, form.supplierInvoiceNumber, bill?.id)
+  const supplierName =
+    suppliers.data?.items.find((s) => s.id === form.supplierId)?.name ?? 'This supplier'
   const approvers = useQuery({
     ...orpc.bills.approvers.queryOptions({
       input: { propertyId: form.propertyId, total: totals.total },
@@ -197,6 +208,7 @@ export function BillSheet({ bill, onClose }: { bill?: BillDetail; onClose: () =>
 
   function submit(action: Action) {
     const found = check({ ...form, billDate, dueDate })
+    recheckFields(document.getElementById(formId) as HTMLFormElement | null)
     if (action === 'submit' && !approver) found.approver = 'Pick who approves it'
     setProblems(found)
     setFailure(undefined)
@@ -297,6 +309,13 @@ export function BillSheet({ bill, onClose }: { bill?: BillDetail; onClose: () =>
             autoComplete="off"
             placeholder="e.g. INV-2041"
             error={problems.supplierInvoiceNumber}
+            hint={
+              taken ? (
+                <span className="font-medium text-am" role="status">
+                  {takenWords(supplierName, taken.supplierInvoiceNumber)}
+                </span>
+              ) : undefined
+            }
             onChange={(event) => set({ supplierInvoiceNumber: event.target.value })}
             className="num max-lg:h-11"
           />
@@ -437,9 +456,16 @@ export function BillSheet({ bill, onClose }: { bill?: BillDetail; onClose: () =>
             <dd>{naira(totals.total)}</dd>
           </div>
         </dl>
+        {canApprove && owner ? (
+          <p className="rounded-sm bg-surface-2 px-3 py-2 text-sm text-text-2">
+            {approvalLine({ limit, total: totals.total, owner, own: true })}
+          </p>
+        ) : null}
         {!canApprove && options.data ? (
           <div className="flex flex-col gap-3">
-            <p className="rounded-sm bg-am-bg px-3 py-2 text-sm text-am">{overLimitLine(limit)}</p>
+            <p className="rounded-sm bg-am-bg px-3 py-2 text-sm text-am">
+              {approvalLine({ limit, total: totals.total, owner, own: !bill || bill.enteredByMe })}
+            </p>
             <SelectField
               label="Approver"
               value={approver}

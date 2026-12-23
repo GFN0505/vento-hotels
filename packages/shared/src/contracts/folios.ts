@@ -721,4 +721,6 @@ export const enterMarketRateSchema = z.object({
   rateDate: calendarDateSchema,
   rate: fxRateValueSchema,
   reason: folioReasonSchema,
+  // D51: finance checked a rate far from the CBN rate (FX_MARKET_FAR) and saves it anyway.
+  confirmedFar: z.boolean().default(false),
 })

@@ -333,6 +333,8 @@ export const fxSummarySchema = z.object({
   // Today in Lagos: the default rate date, and the latest one allowed.
   today: calendarDateSchema,
   canEnter: z.boolean(),
+  // D51: a market rate further than this (±%) from the CBN rate asks to check it.
+  marketTolerancePercent: z.number().int(),
   currencies: z.array(
     z.object({
       currency: fxCurrencySchema,

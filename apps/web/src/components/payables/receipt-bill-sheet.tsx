@@ -19,13 +19,15 @@ import { toast } from 'sonner'
 import { useGuardedClose } from '@/components/corporate/use-guarded-close'
 import { useProperty } from '@/components/shell/property-context'
 import { Button } from '@/components/ui/button'
+import { recheckFields } from '@/components/ui/field'
 import { Sheet } from '@/components/ui/sheet'
 import { api, orpc } from '@/lib/api'
 import { problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
-import { amountOf, naira, withinLimit } from './format'
+import { amountOf, approvalLine, naira, withinLimit } from './format'
 import { ReceiptBillFields, type ReceiptForm } from './receipt-bill-fields'
+import { takenWords, useBillNumberTaken } from './use-bill-number'
 
 type Receipt = Pick<UnbilledReceipt, 'id' | 'number' | 'value'> & {
   lines: { id: string; name: string; quantity: string; purchaseUnit: string; value: string }[]
@@ -75,11 +77,18 @@ export function ReceiptBillSheet({ bill, onClose }: { bill?: BillDetail; onClose
     amountOf(form.inputVat) ?? '0',
   )
   const above = receipt ? dec(totals.subtotal).minus(receipt.value) : dec('0')
-  const limit = options.data?.myLimit ?? '0.00'
-  // Above what was received, someone else approves it, even within the enterer's own limit; the
-  // owner approves their own (decision 0041).
+  // null is no limit at all (the owner's default), not "can't approve" (D42).
+  const limit = options.data ? options.data.myLimit : '0.00'
+  // Nobody approves a bill they entered, above what was received or not; the owner approves their
+  // own (D42, decision 0041). Someone else's draft follows what its page allows.
   const owner = useMe().role === 'owner'
-  const canApprove = withinLimit(limit, totals.total) && (owner || !above.greaterThan(0))
+  const canApprove =
+    withinLimit(limit, totals.total) && (owner || Boolean(bill?.can.approve && !bill.enteredByMe))
+  // D43: the supplier already has a bill with this invoice number.
+  const picked = unbilled.data?.items.find((r) => r.id === form.receiptId)
+  const supplierId = bill?.supplierId ?? picked?.supplierId ?? ''
+  const supplierName = bill?.supplierName ?? picked?.supplierName ?? 'This supplier'
+  const taken = useBillNumberTaken(supplierId, form.supplierInvoiceNumber, bill?.id)
   const approvers = useQuery({
     ...orpc.bills.approvers.queryOptions({ input: { propertyId, total: totals.total } }),
     enabled: !canApprove && Boolean(receipt) && totals.total !== '0.00',
@@ -147,6 +156,7 @@ export function ReceiptBillSheet({ bill, onClose }: { bill?: BillDetail; onClose
     if (form.inputVat.trim() && amountOf(form.inputVat) === undefined)
       found.inputVat = 'An amount, 0 or more'
     if (action === 'submit' && !approver) found.approver = 'Pick who approves it'
+    recheckFields(document.getElementById(formId) as HTMLFormElement | null)
     setProblems(found)
     setFailure(undefined)
     if (Object.keys(found).length > 0) {
@@ -216,6 +226,7 @@ export function ReceiptBillSheet({ bill, onClose }: { bill?: BillDetail; onClose
         above={above.greaterThan(0) ? aboveReceivedWords(toAmount(above)) : undefined}
         problems={problems}
         failure={failure}
+        taken={taken ? takenWords(supplierName, taken.supplierInvoiceNumber) : undefined}
         approval={
           canApprove || !receipt
             ? undefined
@@ -225,7 +236,12 @@ export function ReceiptBillSheet({ bill, onClose }: { bill?: BillDetail; onClose
                 loading: approvers.isPending,
                 approvers: approvers.data?.approvers ?? [],
                 withoutPin: approvers.data?.withoutPin ?? [],
-                limit,
+                line: approvalLine({
+                  limit,
+                  total: totals.total,
+                  owner,
+                  own: !bill || bill.enteredByMe,
+                }),
               }
         }
         onSubmit={onSubmit}

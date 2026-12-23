@@ -407,6 +407,11 @@ function Notices({ bill }: { bill: BillDetail }) {
           Waiting for {bill.approval.approverName} to approve it in their approvals inbox.
         </p>
       ) : null}
+      {bill.status === 'draft' && bill.enteredByMe && bill.can.submit && !bill.can.approve ? (
+        <p className="rounded-lg bg-surface-2 px-4 py-3 text-text-2">
+          You raised this bill, so someone else approves it.
+        </p>
+      ) : null}
       {bill.declined && bill.status === 'draft' ? (
         <p className="rounded-lg bg-ro-bg px-4 py-3 text-ro">
           Declined by {bill.declined.byName}: {bill.declined.comment}
@@ -491,6 +496,7 @@ function Payments({
 }
 
 function SubmitDialog({ bill, onClose }: { bill: BillDetail; onClose: () => void }) {
+  const owner = useMe().role === 'owner'
   const client = useQueryClient()
   const [approver, setApprover] = useState('')
   const [tried, setTried] = useState(false)
@@ -514,7 +520,11 @@ function SubmitDialog({ bill, onClose }: { bill: BillDetail; onClose: () => void
       open
       onClose={onClose}
       title={`Submit ${bill.supplierInvoiceNumber} for approval?`}
-      description={overLimitLine(bill.myLimit)}
+      description={
+        bill.enteredByMe && !owner
+          ? 'You raised this bill, so someone else approves it.'
+          : overLimitLine(bill.myLimit)
+      }
       footer={
         <>
           <Button onClick={onClose} disabled={submit.isPending}>
