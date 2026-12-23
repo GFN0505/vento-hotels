@@ -7,7 +7,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { describe, expect, it } from 'vitest'
 import { ASK_VENTO_TOOLS } from '../../ask-vento/tools.ts'
 import type { CreateMessage } from '../assistant/anthropic.ts'
-import { AnthropicAskVentoModel, ASK_VENTO_MODEL } from './anthropic.ts'
+import { ANSWER_FORMAT, AnthropicAskVentoModel, ASK_VENTO_MODEL, replyOf } from './anthropic.ts'
 import { type AskVentoRequest, AskVentoUnavailable, type ToolHandler } from './provider.ts'
 
 type Params = Parameters<CreateMessage>[0]
@@ -86,7 +86,7 @@ describe('Anthropic Ask Vento adapter', () => {
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
       thinking: { type: 'adaptive' },
-      output_config: { effort: 'medium' },
+      output_config: { effort: 'medium', format: ANSWER_FORMAT },
       tool_choice: { type: 'auto' },
       system: [
         { type: 'text', text: REQUEST.instructions, cache_control: { type: 'ephemeral' } },
@@ -94,15 +94,43 @@ describe('Anthropic Ask Vento adapter', () => {
       ],
       messages: [{ role: 'user', content: 'How did we do yesterday?' }],
     })
-    expect(params?.tools?.map((tool) => ('name' in tool ? tool.name : ''))).toEqual([
-      'room_figures',
-      'revenue_breakdown',
-      'bookings_ahead',
-      'discounts_and_voids',
-      'company_balances',
-      'today_at_hotel',
-    ])
+    expect(params?.tools?.map((tool) => ('name' in tool ? tool.name : ''))).toEqual(
+      ASK_VENTO_TOOLS.map((tool) => tool.name),
+    )
+    expect(params?.tools).toHaveLength(16)
     for (const tool of params?.tools ?? []) expect(tool).toMatchObject({ strict: true })
+  })
+
+  it('keeps every strict schema within the grammar limits of Claude 5.5 models', () => {
+    // At most 20 strict tools, 24 optional and 16 union-typed parameters in one request: these
+    // schemas use none of either, so adding a tool never reaches the limits.
+    expect(ASK_VENTO_TOOLS.length).toBeLessThanOrEqual(20)
+    const schemas = [...ASK_VENTO_TOOLS.map((tool) => tool.inputSchema), ANSWER_FORMAT.schema]
+    for (const schema of schemas) {
+      const { properties, required } = schema as {
+        properties: Record<string, { type: unknown }>
+        required: string[]
+      }
+      expect(required.sort()).toEqual(Object.keys(properties).sort())
+      for (const property of Object.values(properties)) {
+        expect(Array.isArray(property.type)).toBe(false)
+      }
+    }
+  })
+
+  it('reads the answer and up to two suggestions from the JSON reply', async () => {
+    const json = JSON.stringify({
+      answer: 'January has 18% of room nights booked.',
+      suggestions: ['Offer a corporate rate.', 'Push midweek on WhatsApp.', 'A third one.'],
+    })
+    const { create } = stub([text(json)])
+    expect(await run(create)).toMatchObject({
+      kind: 'text',
+      text: 'January has 18% of room nights booked.',
+      suggestions: ['Offer a corporate rate.', 'Push midweek on WhatsApp.'],
+    })
+    expect(replyOf('Just words.')).toEqual({ text: 'Just words.', suggestions: [] })
+    expect(replyOf('{"suggestions":["x"]}')).toEqual({ text: '', suggestions: [] })
   })
 
   it('asks Haiku 5.5 without fallbacks when the server picks it', async () => {

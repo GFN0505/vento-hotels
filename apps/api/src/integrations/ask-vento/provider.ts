@@ -25,8 +25,11 @@ export type AskVentoRequest = {
   tools: readonly AssistantToolSpec[]
 }
 
-export type AskVentoReply = { usage: AssistantUsage; model: string } & (
-  | { kind: 'text'; text: string }
+export type AskVentoReply = {
+  usage: AssistantUsage
+  model: string
+} & ( // The figures in words, and up to two suggestions kept apart from them (brick 1e).
+  | { kind: 'text'; text: string; suggestions: string[] }
   // A refusal its fallback didn't rescue, a cut-off reply, or tools past the round limit.
   | { kind: 'refused' | 'too_long' | 'too_many_rounds' }
 )

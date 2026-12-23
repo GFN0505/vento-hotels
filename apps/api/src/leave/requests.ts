@@ -99,10 +99,12 @@ function rowView(access: Access, own: string | null, r: RequestRow, person: Pers
   }
 }
 
+// `overlapping` (Ask Vento's staff tool): only leave that touches those days, filtered in the query.
 export async function listLeave(
   db: Reader,
   access: Access,
   raw: LeaveListInput,
+  overlapping?: { from: string; to: string },
 ): Promise<LeaveList> {
   requireRead(access)
   const input = leaveListInputSchema.parse(raw)
@@ -123,7 +125,12 @@ export async function listLeave(
         )
       : undefined,
   )
-  const where = input.show ? and(atHotel, eq(leaveRequests.status, input.show)) : atHotel
+  const where = and(
+    atHotel,
+    input.show ? eq(leaveRequests.status, input.show) : undefined,
+    overlapping ? lte(leaveRequests.firstDay, overlapping.to) : undefined,
+    overlapping ? gte(leaveRequests.lastDay, overlapping.from) : undefined,
+  )
   const [total] = await db.select({ n: count() }).from(leaveRequests).where(where)
   const [pending] = await db
     .select({ n: count() })

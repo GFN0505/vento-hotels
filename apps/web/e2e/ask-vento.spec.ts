@@ -2,7 +2,8 @@
 // key). Adaeze (owner) asks "Who owes us money?" from her Home's box, gets the answer on /ask with a
 // button to Corporate accounts, asks the follow-up "And last month?" in the same conversation, sees
 // it in her recent questions as 2 questions, starts a New question, and a question no tool covers
-// gets the plain "can't answer" reply. Offline, the box says it needs the internet. Desktop and phone.
+// gets the plain "can't answer" reply, and "How can I fill January?" gives a Suggestion apart from
+// the figures (stage-6-ask-vento-whole-hotel.md). Offline, the box says it needs the internet. Desktop and phone.
 import { expect, test } from '@playwright/test'
 import { seedDemoGroup, signIn } from './support'
 
@@ -41,6 +42,13 @@ test('the owner asks from Home and reads the answer with a link', async ({
   await page.getByLabel('Ask about your hotels').fill('What will the weather be tomorrow?')
   await page.getByRole('button', { name: 'Ask', exact: true }).click()
   await expect(answer.getByText(/^I can't answer that from Vento yet\./)).toBeVisible()
+
+  // Advice: the figures, then a quieter Suggestion block that names them.
+  await page.getByLabel('Ask a follow-up').fill('How can I fill January?')
+  await page.getByRole('button', { name: 'Ask', exact: true }).click()
+  const suggestion = answer.getByRole('complementary', { name: 'Suggestion' })
+  await expect(suggestion.getByText(/^With \d+ of \d+ room nights booked/)).toBeVisible()
+  await expect(suggestion.getByText('A suggestion from Vento — check before acting.')).toBeVisible()
 
   await page.goto('/ask')
   await recent.getByRole('button', { name: /^Who owes us money\?/ }).click()

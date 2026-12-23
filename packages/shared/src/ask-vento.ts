@@ -1,6 +1,7 @@
 // Ask Vento (specs: docs/specs/stage-6-ask-vento.md and stage-6-ask-vento-follow-ups.md, decision
 // 0045): the owner or GM asks about their hotels in plain words and gets a short answer from
-// Vento's own figures, with follow-ups in a conversation. Its rules, its fixed replies and the
+// Vento's own figures, with follow-ups in a conversation and, since brick 1e
+// (stage-6-ask-vento-whole-hotel.md), the whole hotel and up to two suggestions. Its rules, its fixed replies and the
 // shapes the API and the web share. The daily limit's default lives here; each group's limit is
 // configuration (group_settings.ask_vento_daily_questions).
 import { z } from 'zod'
@@ -29,10 +30,13 @@ export const ASK_VENTO_SAMPLES = [
 ] as const
 
 export const ASK_VENTO_CANT_ANSWER =
-  "I can't answer that from Vento yet. I can tell you about room figures, revenue, bookings ahead, discounts and voids, money companies owe, and today at a hotel."
+  "I can't answer that from Vento yet. I can tell you about rooms, revenue and bookings, housekeeping and maintenance, the restaurant and bar, stores, money and night audit, staff, approvals and the day's exceptions."
 export const ASK_VENTO_NO_ACCESS = "You don't have access to that hotel."
 export const ASK_VENTO_UNAVAILABLE = "Vento couldn't answer just now. Try again."
 export const ASK_VENTO_OFFLINE = 'Ask Vento needs the internet.'
+// Suggestions under an answer (brick 1e): at most two, each a sentence or two.
+export const ASK_VENTO_MAX_SUGGESTIONS = 2
+export const ASK_VENTO_SUGGESTION_NOTE = 'A suggestion from Vento — check before acting.'
 export const ASK_VENTO_STARTING_FRESH = "That's 10 questions on this. Starting fresh."
 export const ASK_VENTO_OLD_CONVERSATION =
   'That conversation is from an earlier day. Ask a new question.'
@@ -51,7 +55,28 @@ export const ASK_VENTO_OUTCOMES = [
 export type AskVentoOutcome = (typeof ASK_VENTO_OUTCOMES)[number]
 
 // The pages an answer can link to. A link names the hotel to show (null: All hotels).
-export const ASK_VENTO_PAGES = ['/analytics', '/leakage', '/corporate', '/front-desk'] as const
+export const ASK_VENTO_PAGES = [
+  '/analytics',
+  '/leakage',
+  '/corporate',
+  '/front-desk',
+  '/reservations',
+  '/rates/calendar',
+  '/housekeeping',
+  '/maintenance',
+  '/pos',
+  '/stores',
+  '/stores/requisitions',
+  '/stores/orders',
+  '/reports',
+  '/finance/bills',
+  '/cash/matching',
+  '/night-audit',
+  '/attendance',
+  '/leave',
+  '/employees/payroll',
+  '/approvals',
+] as const
 export type AskVentoPage = (typeof ASK_VENTO_PAGES)[number]
 
 export const askVentoLinkSchema = z.object({
@@ -82,6 +107,8 @@ export const askVentoAnswerSchema = z.object({
   question: z.string(),
   answer: z.string(),
   links: z.array(askVentoLinkSchema),
+  // Advice under the figures, never figures of its own (brick 1e); empty before it.
+  suggestions: z.array(z.string()),
   outcome: z.enum(ASK_VENTO_OUTCOMES),
   propertyId: idSchema.nullable(),
   askedAt: z.string(),
