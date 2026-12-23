@@ -1,24 +1,26 @@
 // The bill (spec: docs/specs/stage-3-bills-and-payments.md, design #11 POSPay): what the guests owe,
-// what the total includes, Print bill (the first print bills the check; every later one says REPRINT
+// what the total includes (service charge, VAT and consumption tax as Includes lines, D10), Print bill (the first print bills the check; every later one says REPRINT
 // · copy n), Split, Merge, and Take payment for a cashier. Everything works from the tablet's own
 // copy of the check, so it prints and queues offline.
 import {
   billTitle,
   INCLUDES_WORDS,
+  includesLineWords,
   METHOD_WORDS,
   owedOf,
   owedWords,
   type PosCheck,
+  type PosMenu,
   totalWords,
 } from '@vento/shared'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { useMe } from '@/lib/me'
 import { printBill } from './bill-print'
 import { MergeDialog } from './merge-dialog'
-import { lineDetail, type ShownFloor } from './order-model'
+import { billTaxes, lineDetail, type ShownFloor } from './order-model'
 import { PaySheet } from './pay-sheet'
 import { RoomSheet } from './room-sheet'
 import { SplitDialog } from './split-dialog'
@@ -27,6 +29,7 @@ import type { PosCommands } from './use-pos'
 type Props = {
   floor: ShownFloor
   check: PosCheck
+  menu: PosMenu
   place: string
   timeZone: string
   propertyId: string
@@ -34,12 +37,24 @@ type Props = {
   onClose: () => void
 }
 
-export function BillSheet({ floor, check, place, timeZone, propertyId, commands, onClose }: Props) {
+export function BillSheet({
+  floor,
+  check: given,
+  menu,
+  place,
+  timeZone,
+  propertyId,
+  commands,
+  onClose,
+}: Props) {
   const [next, setNext] = useState<'split' | 'merge' | 'pay' | 'room'>()
+  const includesId = useId()
   const can = useMe().can
   const canPay = can('payment.take')
   const canRoom = can('pos.post_to_room')
   const where = { outlet: floor.outlet.name, place, timeZone }
+  // The check with what its total includes: the server's once billed, else worked out here.
+  const check = { ...given, taxes: billTaxes(given, menu, floor.outlet.pricesIncludeTaxes) }
   const part = check.payments.length > 0
   const billed = check.status === 'billed'
 
@@ -120,25 +135,27 @@ export function BillSheet({ floor, check, place, timeZone, propertyId, commands,
           ))}
         </ul>
         <div className="num mt-3 flex flex-col gap-1 border-t border-border pt-3">
-          {check.taxes ? (
-            <>
-              <span className="flex justify-between text-sm text-text-2">
-                <span>Before taxes</span>
-                <span>{totalWords(check.taxes.net)}</span>
-              </span>
-              {check.taxes.lines.map((line) => (
-                <span key={line.name} className="flex justify-between text-sm text-text-2">
-                  <span>{line.name}</span>
-                  <span>{totalWords(line.amount)}</span>
-                </span>
-              ))}
-            </>
-          ) : null}
           <span className="flex justify-between text-lg font-semibold">
             <span>Total</span>
             <span>{totalWords(check.total)}</span>
           </span>
-          <span className="text-sm text-text-3">{INCLUDES_WORDS}</span>
+          {check.taxes?.lines.length ? (
+            <div className="flex flex-col gap-1 text-sm text-text-2">
+              <span id={includesId} className="text-text-3">
+                Includes
+              </span>
+              <dl aria-labelledby={includesId} className="flex flex-col gap-1">
+                {check.taxes.lines.map((line) => (
+                  <div key={line.taxId ?? line.name} className="flex justify-between gap-3">
+                    <dt>{includesLineWords(line)}</dt>
+                    <dd>{totalWords(line.amount)}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          ) : (
+            <span className="text-sm text-text-3">{INCLUDES_WORDS}</span>
+          )}
         </div>
         {part ? (
           <ul className="num mt-3 flex flex-col gap-1 border-t border-border pt-3 text-sm">

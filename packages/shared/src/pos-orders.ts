@@ -15,7 +15,7 @@ export const POS_NOTE_MAX = 60
 // A check of more than 200 lines is a mistake or a banquet (banquets come with events).
 export const POS_MAX_LINES = 200
 export const POS_MAX_OPEN_CHECKS_PER_TABLE = 50
-// A table open this long with nothing sent shows amber on the map.
+// A table seated this long shows amber on the map and counts as "Waiting over 25 min" (D9).
 export const POS_WAITING_MINUTES = 25
 // The table map and the check refresh this often online.
 export const POS_REFRESH_MS = 15_000
@@ -88,8 +88,15 @@ export type PosCheckPayment = z.infer<typeof posCheckPaymentSchema>
 export const posCheckTaxesSchema = z.object({
   net: z.string(),
   // taxId from Stage 5 brick 2, so the ledger finds the tax's account even after a rename; older
-  // bills have only the name.
-  lines: z.array(z.object({ taxId: z.string().optional(), name: z.string(), amount: z.string() })),
+  // bills have only the name. ratePercent since the test fixes (D10): "VAT 7.5%" on the bill.
+  lines: z.array(
+    z.object({
+      taxId: z.string().optional(),
+      name: z.string(),
+      ratePercent: z.string().optional(),
+      amount: z.string(),
+    }),
+  ),
   rounding: z.string(),
 })
 export type PosCheckTaxes = z.infer<typeof posCheckTaxesSchema>
@@ -435,13 +442,17 @@ export const seatedWords = (
 
 export type TableState = 'free' | 'seated' | 'waiting'
 
-// Amber when the newest check has been open over 25 minutes with nothing sent.
+// Amber when a check on the table has been open over 25 minutes (D9: the legend's "Waiting over
+// 25 min" counts every such table, sent or not, so the floor sees who has sat longest).
 export function tableState(checks: readonly PosCheck[], now: number): TableState {
-  const [latest] = checks
-  if (!latest) return 'free'
-  const sent = latest.lines.some((line) => line.status === 'sent')
-  return !sent && minutesSince(latest.openedAt, now) > POS_WAITING_MINUTES ? 'waiting' : 'seated'
+  if (checks.length === 0) return 'free'
+  return checks.some((check) => minutesSince(check.openedAt, now) > POS_WAITING_MINUTES)
+    ? 'waiting'
+    : 'seated'
 }
+
+// "Waiting over 25 min", from the threshold.
+export const WAITING_WORDS = `Waiting over ${POS_WAITING_MINUTES} min`
 
 // The bottom of the check: all-in outlets show a total, exclusive ones a subtotal.
 export function totalLabel(pricesIncludeTaxes: boolean): string {

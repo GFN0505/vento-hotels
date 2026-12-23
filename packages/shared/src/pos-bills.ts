@@ -5,7 +5,16 @@
 import { z } from 'zod'
 import { idSchema } from './ids.ts'
 import { dec, formatMoney, toAmount } from './money.ts'
-import { type PosCheck, posCheckSchema, posCommand } from './pos-orders.ts'
+import type { MenuTaxCategory } from './pos.ts'
+import {
+  POS_MAX_COVERS,
+  type PosCheck,
+  type PosCheckLine,
+  type PosCheckTaxes,
+  posCheckSchema,
+  posCommand,
+} from './pos-orders.ts'
+import { type TaxRuleInForce, taxLines } from './taxes.ts'
 
 export const POS_MAX_SPLIT_PARTS = 9
 export const POS_MAX_PAYMENT_LINES = 3
@@ -127,8 +136,100 @@ export const billTitle = (check: Pick<PosCheck, 'number' | 'billCopies'>) =>
 export const owedWords = (check: Pick<PosCheck, 'total' | 'payments'>) =>
   `${formatMoney({ amount: owedOf(check), currency: 'NGN' })} left to pay`
 
-// What the bill and the receipt say the total includes.
+// What the bill and the receipt say the total includes, when the hotel's taxes aren't known.
 export const INCLUDES_WORDS = 'Total includes taxes and service charge'
+
+// "VAT 7.5%": an includes line's label, with its rate when the bill has it (older bills don't).
+export const includesLineWords = (line: { name: string; ratePercent?: string | undefined }) =>
+  line.ratePercent ? `${line.name} ${dec(line.ratePercent).toString()}%` : line.name
+
+// What an all-in check's total includes: the lines grouped by tax category, each group backed out
+// through the one tax calculation (`taxLines`, as folios and Post charge), then summed by tax in
+// bill order (service charge, VAT, state taxes). Each group's lines are rounded once, half-up;
+// whatever kobo is left goes on rounding, so net + lines + rounding = the total. The server freezes
+// this at Print bill; the tablet works out the same thing from its saved menu and rules, offline too.
+export function checkTaxes(
+  lines: readonly { total: string; category: MenuTaxCategory }[],
+  rules: readonly TaxRuleInForce[],
+): PosCheckTaxes {
+  const groups = new Map<MenuTaxCategory, ReturnType<typeof dec>>()
+  for (const line of lines) {
+    groups.set(line.category, (groups.get(line.category) ?? dec('0')).plus(line.total))
+  }
+  let net = dec('0')
+  let rounding = dec('0')
+  // By tax, keeping its name and rate: the ledger posts each to the tax's account (Stage 5 brick 2).
+  const named = new Map<
+    string,
+    { name: string; ratePercent: string; amount: ReturnType<typeof dec> }
+  >()
+  for (const [category, total] of groups) {
+    if (total.isZero()) continue
+    const breakdown = taxLines({
+      amount: toAmount(total),
+      currency: 'NGN',
+      pricing: 'inclusive',
+      category,
+      rules,
+    })
+    net = net.plus(breakdown.net)
+    rounding = rounding.plus(breakdown.rounding)
+    for (const line of breakdown.lines) {
+      const seen = named.get(line.taxId)
+      named.set(line.taxId, {
+        name: line.name,
+        ratePercent: line.ratePercent,
+        amount: (seen?.amount ?? dec('0')).plus(line.amount),
+      })
+    }
+  }
+  // In the rules' order, which is bill order.
+  const order = rules.map((rule) => rule.taxId)
+  return {
+    net: toAmount(net),
+    lines: [...named]
+      .sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))
+      .map(([taxId, line]) => ({
+        taxId,
+        name: line.name,
+        ratePercent: line.ratePercent,
+        amount: toAmount(line.amount),
+      })),
+    rounding: toAmount(rounding),
+  }
+}
+
+// Covers after a split (D56): covers are people, and people move with their seats. A part takes
+// one cover for each seat whose items all move to it; the original keeps the rest, at least one for
+// each seat still on it. A part of shared items only has no covers of its own (0), so the checks'
+// covers always add up to the check's, and a merge (`mergedCovers`) puts them back as they were.
+export function splitCovers(
+  check: Pick<PosCheck, 'covers'> & { lines: readonly Pick<PosCheckLine, 'id' | 'seat'>[] },
+  parts: readonly { lineIds: readonly string[] }[],
+): { stays: number; parts: number[] } {
+  const moved = new Set(parts.flatMap((part) => part.lineIds))
+  const staying = new Set(
+    check.lines.flatMap((line) => (moved.has(line.id) || line.seat === null ? [] : [line.seat])),
+  )
+  // A seat split between checks stays with the original, where its guest is counted.
+  const wholly = (part: { lineIds: readonly string[] }) => {
+    const own = new Set(part.lineIds)
+    const seats = new Set(
+      check.lines.flatMap((line) => (own.has(line.id) && line.seat !== null ? [line.seat] : [])),
+    )
+    return [...seats].filter((seat) => !staying.has(seat)).length
+  }
+  let left = Math.max(0, check.covers - staying.size)
+  const given = parts.map((part) => {
+    const covers = Math.min(wholly(part), left)
+    left -= covers
+    return covers
+  })
+  return { stays: check.covers - given.reduce((sum, n) => sum + n, 0), parts: given }
+}
+
+// Covers after a merge: both checks' covers together (never more than a check can hold).
+export const mergedCovers = (a: number, b: number) => Math.min(POS_MAX_COVERS, a + b)
 
 // Change on cash handed over, shown on the Pay sheet: never recorded.
 export const changeDue = (tendered: string, owed: string) =>

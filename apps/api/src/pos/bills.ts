@@ -7,16 +7,16 @@ import { ORPCError } from '@orpc/server'
 import {
   type BillInput,
   billInputSchema,
-  dec,
+  checkTaxes,
+  type MenuTaxCategory,
   type MergeInput,
+  mergedCovers,
   mergeInputSchema,
-  POS_MAX_COVERS,
   type PosCheck,
   type PosChecks,
   type SplitInput,
+  splitCovers,
   splitInputSchema,
-  taxLines,
-  toAmount,
 } from '@vento/shared'
 import { and, eq, inArray, ne } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
@@ -102,7 +102,8 @@ async function hasPayments(tx: Tx, checkId: string) {
   return Boolean(row)
 }
 
-// What the all-in total includes: each tax category's lines backed out by the rules in force.
+// What the all-in total includes: each tax category's lines backed out by the rules in force on the
+// business date (`checkTaxes`, the same calculation the tablet shows before the bill prints).
 async function taxesFor(
   tx: Tx,
   access: Access,
@@ -121,42 +122,11 @@ async function taxesFor(
       await loadHotel(tx, access, hotel.id),
       hotel.businessDate,
     )
-    const groups = new Map<string, ReturnType<typeof dec>>()
-    for (const line of lines) {
-      groups.set(line.category, (groups.get(line.category) ?? dec('0')).plus(line.total))
-    }
-    let net = dec('0')
-    let rounding = dec('0')
-    // By tax, keeping its name: the ledger posts each to the tax's account (Stage 5 brick 2).
-    const named = new Map<string, { name: string; amount: ReturnType<typeof dec> }>()
-    for (const [category, total] of groups) {
-      if (total.isZero()) continue
-      const breakdown = taxLines({
-        amount: toAmount(total),
-        currency: 'NGN',
-        pricing: 'inclusive',
-        category: category as 'food' | 'beverage' | 'exempt',
-        rules,
-      })
-      net = net.plus(breakdown.net)
-      rounding = rounding.plus(breakdown.rounding)
-      for (const line of breakdown.lines) {
-        const seen = named.get(line.taxId)
-        named.set(line.taxId, {
-          name: line.name,
-          amount: (seen?.amount ?? dec('0')).plus(line.amount),
-        })
-      }
-    }
-    return {
-      net: toAmount(net),
-      lines: [...named].map(([taxId, line]) => ({
-        taxId,
-        name: line.name,
-        amount: toAmount(line.amount),
-      })),
-      rounding: toAmount(rounding),
-    }
+    // The column is text; the menu only stores food, beverage or exempt.
+    return checkTaxes(
+      lines.map((line) => ({ total: line.total, category: line.category as MenuTaxCategory })),
+      rules,
+    )
   } catch (error) {
     if (!(error instanceof ORPCError) || error.status >= 500) throw error
     // Taxes not set up: the bill still prints, saying only that the total includes them.
@@ -234,8 +204,11 @@ export async function split(db: Db, access: Access, input: SplitInput): Promise<
       if (taken) throw idReused()
     }
     const at = happenedAt(ask.occurredAt)
-    const made: { id: string; number: number; lines: number }[] = []
-    for (const part of ask.parts) {
+    // Covers move with their seats (D56), so the checks still add up to the table's covers.
+    const covers = splitCovers({ covers: check.covers, lines: own }, ask.parts)
+    const made: { id: string; number: number; lines: number; covers: number }[] = []
+    for (const [index, part] of ask.parts.entries()) {
+      const partCovers = covers.parts[index] ?? 0
       const number = await takeNumber(tx, scope, 'check')
       await tx.insert(posChecks).values({
         id: part.id,
@@ -248,7 +221,7 @@ export async function split(db: Db, access: Access, input: SplitInput): Promise<
         roomNumber: check.roomNumber,
         roomGuestName: check.roomGuestName,
         number,
-        covers: 1,
+        covers: partCovers,
         serverMemberId: check.serverMemberId,
         serverName: check.serverName,
         businessDate: check.businessDate,
@@ -260,16 +233,16 @@ export async function split(db: Db, access: Access, input: SplitInput): Promise<
         .update(posCheckLines)
         .set({ checkId: part.id })
         .where(inArray(posCheckLines.id, part.lineIds))
-      made.push({ id: part.id, number, lines: part.lineIds.length })
+      made.push({ id: part.id, number, lines: part.lineIds.length, covers: partCovers })
     }
     await tx
       .update(posChecks)
-      .set({ status: 'open', billedAt: null, billCopies: 0, taxes: null })
+      .set({ status: 'open', billedAt: null, billCopies: 0, taxes: null, covers: covers.stays })
       .where(eq(posChecks.id, check.id))
     await remember(tx, scope, check.id, ask.idempotencyKey, 'split')
     await audit(tx, access, hotel, check.id, 'split', {
-      before: { number: check.number, status: check.status },
-      after: { number: check.number, newChecks: made },
+      before: { number: check.number, status: check.status, covers: check.covers },
+      after: { number: check.number, covers: covers.stays, newChecks: made },
     })
     return answer(tx, scope, [check.id, ...made.map((row) => row.id)])
   })
@@ -323,7 +296,7 @@ export async function merge(db: Db, access: Access, input: MergeInput): Promise<
         billedAt: null,
         billCopies: 0,
         taxes: null,
-        covers: Math.min(POS_MAX_COVERS, target.covers + from.covers),
+        covers: mergedCovers(target.covers, from.covers),
       })
       .where(eq(posChecks.id, target.id))
     await tx
@@ -332,8 +305,13 @@ export async function merge(db: Db, access: Access, input: MergeInput): Promise<
       .where(eq(posChecks.id, from.id))
     await remember(tx, scope, target.id, ask.idempotencyKey, 'merge')
     await audit(tx, access, hotel, target.id, 'merged', {
-      before: { number: target.number },
-      after: { number: target.number, mergedNumber: from.number, lines: moved.length },
+      before: { number: target.number, covers: target.covers, mergedCovers: from.covers },
+      after: {
+        number: target.number,
+        mergedNumber: from.number,
+        lines: moved.length,
+        covers: mergedCovers(target.covers, from.covers),
+      },
     })
     return answer(tx, scope, [target.id, from.id])
   })

@@ -403,7 +403,12 @@ export const posChecks = pgTable(
     taxes: jsonb().$type<{
       net: string
       // taxId since Stage 5 brick 2 (the ledger's account lookup); older bills carry the name only.
-      lines: { taxId?: string; name: string; amount: string }[]
+      lines: {
+        taxId?: string | undefined
+        name: string
+        ratePercent?: string | undefined
+        amount: string
+      }[]
       rounding: string
     }>(),
     paidAt: timestamptz(),
@@ -443,7 +448,8 @@ export const posChecks = pgTable(
     index().on(t.roomStayId),
     index().on(t.serverMemberId),
     index().on(t.openedByDeviceId),
-    check('pos_checks_covers', sql`${t.covers} between 1 and 20`),
+    // 0 only for a split's check of shared items, whose guests are counted on another (D56).
+    check('pos_checks_covers', sql`${t.covers} between 0 and 20`),
     // A table or a room, never both or neither; a room comes with its stay, number and guest.
     check(
       'pos_checks_place',

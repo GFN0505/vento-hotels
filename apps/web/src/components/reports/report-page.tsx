@@ -6,7 +6,7 @@
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { addDays, REPORTS, type ReportKey, type ReportView } from '@vento/shared'
+import { addDays, inSentence, REPORTS, type ReportKey, type ReportView } from '@vento/shared'
 import { ArrowLeft, Download, Printer, WifiOff } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { FinanceTabs } from '@/components/payables/finance-tabs'
@@ -68,7 +68,7 @@ export function ReportPage({
   const { scope } = useProperty()
   if (me.isPending || !scope) return <ReportSkeleton />
   if (!REPORTS[report].readers.some(me.can)) {
-    return <NoAccess what={`the ${label.toLowerCase()} report`} ask="Ask your GM." />
+    return <NoAccess what={`the ${inSentence(label)} report`} ask="Ask your GM." />
   }
   if (scope.kind === 'all') {
     return (

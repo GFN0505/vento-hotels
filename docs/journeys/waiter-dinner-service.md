@@ -28,7 +28,7 @@
 
 1. **PIN sign-in and table map (18:20).**
    - *Does:* Emeka taps his avatar on the Calabash tablet and enters his PIN.
-   - *Sees:* the lock screen names the tablet's outlet ("Calabash restaurant · Kora Victoria Island · POS-VI-03"); after the PIN, the Calabash table map: 16 tables across main hall, terrace and private room, free in neutral ("Free · 4"), seated in blue with covers, minutes and the running total, amber when open over 25 minutes with nothing sent.
+   - *Sees:* the lock screen names the tablet's outlet ("Calabash restaurant · Kora Victoria Island · POS-VI-03"); after the PIN, the Calabash table map: 16 tables across main hall, terrace and private room, free in neutral ("Free · 4"), seated in blue with covers, minutes and the running total, amber once seated over 25 minutes, counted in the legend's "Waiting over 25 min" (test fixes D9). A tap on a seated table opens its order straight away; pointing at it (or a long press on the tablet) shows its check beside the map (steps-to-cut 3).
    - *Behind the scenes:* POS-VI-03's home outlet is Calabash (Stage 3 brick 2); PIN check (offline against the cached hash is a later brick: today the PIN needs a connection); `member.signed_in` audit event with device. Halima opened her cashier shift at 18:00 with a ₦20,000 float.
 
 2. **Table 4 orders (19:05).**
@@ -57,8 +57,8 @@
    - *Behind the scenes:* the order is a check with the room and her stay instead of a table, taken from the tablet's saved in-house list (offline too) and re-checked by the server. It posts to her Folio A as "Room service · Room 308 · Check n", one posting per category with tax lines. Had it still been open at night audit, it would be listed as "Room service · Room 308" and block Run like any bill.
 
 6. **Split and pay table 4 (20:15).**
-   - *Does:* Emeka taps **Split → By seat**: seats 1–2 (2× Jollof, 2× Star) and seat 3 (Suya, Pepper soup, 1× Star). He prints both bills and brings them to Halima.
-   - *Sees:* two bills, each with the tax lines inside its total:
+   - *Does:* Emeka taps **Bill** › **Split**, ticks seat 3's items (Suya, Pepper soup, 1× Star) and taps **Move 3 to a new check**, so seats 1–2 (2× Jollof, 2× Star) stay together (**Split by seat** would give seat 2 its own check too). He prints both bills and brings them to Halima.
+   - *Sees:* the covers move with the seats: Bill A keeps 2 covers and Bill B has 1, still 3 at the table (merged back, they would be 3 again, not 4; test fixes D56). Two bills, each with the tax lines inside its total, listed under **Includes** with their rates ("Service charge 10%", "VAT 7.5%", "Lagos consumption tax 5%"; D10), on the screen before the bill prints as well as on paper:
 
      | | Bill A (seats 1–2) | Bill B (seat 3) |
      |---|---|---|
