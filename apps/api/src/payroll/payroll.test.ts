@@ -31,6 +31,7 @@ import { readXlsx } from '../imports/xlsx.ts'
 import { accountsOf, PINS } from '../ledger/testing.ts'
 import { companyExceptionsOf } from '../owner-report/exceptions.ts'
 import { type Coded, type KoraPayables, koraPayables } from '../payables/testing.ts'
+import { CHECK_BEFORE_RESENDING } from '../providers/email.ts'
 import { limitTo, type Person, person } from '../tenancy/testing.ts'
 import { createTestApp } from '../test/harness.ts'
 import { sendPayslip } from './send.ts'
@@ -694,6 +695,32 @@ describe.skipIf(!url)('payroll runs', { timeout: 300_000 }, () => {
       totalsOnly(event?.after, paid.data)
       const [exported] = await auditFor(t, k.orgId, 'payroll_run.exported', run.id)
       totalsOnly(exported?.after, paid.data)
+    })
+
+    it('never sends a ZeptoMail payslip again after a worker died mid-send', async () => {
+      const [row] = await t.db
+        .select()
+        .from(payslipEmails)
+        .where(and(eq(payslipEmails.runId, run.id), eq(payslipEmails.organizationId, k.orgId)))
+      if (!row) throw new Error('no payslip email')
+      const before = t.email.sent.length
+      t.email.idempotent = false
+      try {
+        await t.db
+          .update(payslipEmails)
+          .set({ status: 'queued', sendingAt: new Date(Date.now() - 3 * 60_000) })
+          .where(eq(payslipEmails.id, row.id))
+        expect(await sendPayslip({ db: t.db, email: t.email }, row.id)).toBe('failed')
+        const [after] = await t.db.select().from(payslipEmails).where(eq(payslipEmails.id, row.id))
+        expect(after).toMatchObject({ reason: CHECK_BEFORE_RESENDING, sendingAt: null })
+        expect(t.email.sent.length).toBe(before)
+      } finally {
+        t.email.idempotent = true
+        await t.db
+          .update(payslipEmails)
+          .set({ status: row.status, reason: row.reason, failedAt: row.failedAt })
+          .where(eq(payslipEmails.id, row.id))
+      }
     })
 
     it('draws a payslip with each deduction and its rate, and prints the others', async () => {

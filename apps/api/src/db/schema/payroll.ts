@@ -388,6 +388,8 @@ export const payslipEmails = pgTable(
     recipient: text().notNull(),
     status: payslipEmailStatusEnum().notNull().default('queued'),
     attempts: integer().notNull().default(0),
+    // As on city_ledger_messages: set just before the provider call, cleared on every outcome.
+    sendingAt: timestamptz(),
     providerMessageId: text(),
     sentAt: timestamptz(),
     failedAt: timestamptz(),

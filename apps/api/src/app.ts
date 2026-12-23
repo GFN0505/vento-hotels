@@ -18,6 +18,7 @@ import {
   termiiWebhook,
   whatsappVerify,
   whatsappWebhook,
+  zeptomailWebhook,
 } from './guest-messages/webhooks.ts'
 import { channelWebhook } from './integrations/channels/webhook.ts'
 import { paystackWebhook } from './integrations/paystack/webhook.ts'
@@ -113,7 +114,7 @@ export function createApp(deps: AppDeps) {
     }),
   )
 
-  // Guest messages (Stage 4 brick 3): delivery events from Resend, Termii and Meta, each checked
+  // Guest messages (Stage 4 brick 3): delivery events from ZeptoMail (decision 0049), Resend, Termii and Meta, each checked
   // against its signature; and the review email's opt-out page (the signed link is the only key).
   const messageDeps = { db: deps.db, messages: deps.messages, queue: deps.payments.queue }
   const webhookLimit = bodyLimit({
@@ -121,6 +122,7 @@ export function createApp(deps: AppDeps) {
     onError: (c) => c.json({ ok: false }, 413),
   })
   app.post('/webhooks/messages/resend', webhookLimit, resendWebhook(messageDeps))
+  app.post('/webhooks/messages/zeptomail', webhookLimit, zeptomailWebhook(messageDeps))
   app.post('/webhooks/messages/termii', webhookLimit, termiiWebhook(messageDeps))
   app.get('/webhooks/messages/whatsapp', whatsappVerify(messageDeps))
   app.post('/webhooks/messages/whatsapp', webhookLimit, whatsappWebhook(messageDeps))

@@ -5,6 +5,7 @@ Everything about Vento Hotels that isn't code lives in `docs/`. If you're new, r
 | Document | What it answers | Owner (agent) | Update when |
 |---|---|---|---|
 | [PRODUCT.md](PRODUCT.md) | What we're building, for whom, the ten modules, the release plan by stage | product-manager | Scope or stages change (owner approves) |
+| [IMPROVEMENTS.md](IMPROVEMENTS.md) | Ideas the owner has agreed are worth building, not yet scheduled; a demo script | product-manager | An idea is agreed, or picked into a stage (then it moves to a spec) |
 | [DOMAIN.md](DOMAIN.md) | Vocabulary, statuses, permissions matrix and limits, business rules, open questions | product-manager, architect | A new term, status, rule or limit appears |
 | [journeys/](journeys/README.md) | Step-by-step walkthroughs on the demo hotel group, starting with [00-golden-thread](journeys/00-golden-thread.md); each becomes an e2e test and a help article | product-manager (writes), tester (tests) | A flow is added or changes |
 | [specs/](specs/README.md) | One spec per feature, per stage: problem, flow, acceptance criteria | product-manager | Before building any feature |

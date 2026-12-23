@@ -527,6 +527,9 @@ export const cityLedgerMessages = pgTable(
     providerMessageId: text(),
     reason: text(),
     attempts: integer().notNull().default(0),
+    // Set just before the provider call and cleared on every outcome (decision 0049): a retry that
+    // finds it set may have sent already.
+    sendingAt: timestamptz(),
     sentAt: timestamptz(),
     deliveredAt: timestamptz(),
     failedAt: timestamptz(),
