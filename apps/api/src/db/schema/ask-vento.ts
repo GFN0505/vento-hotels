@@ -47,6 +47,8 @@ export const askVentoQuestions = pgTable(
     answer: text().notNull(),
     // [{ label, to, search, propertyId }] built from the tools' results, never from the model.
     links: jsonb().notNull().default(sql`'[]'::jsonb`),
+    // Up to two suggestions the model wrote under the figures (brick 1e); none before it.
+    suggestions: text().array().notNull().default(sql`'{}'`),
     // Tool names in call order (their figures are not kept).
     tools: text().array().notNull().default(sql`'{}'`),
     model: text().notNull(),

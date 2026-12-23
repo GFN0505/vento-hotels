@@ -1,0 +1,1 @@
+ALTER TABLE "ask_vento_questions" ADD COLUMN "suggestions" text[] DEFAULT '{}' NOT NULL;

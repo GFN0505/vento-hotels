@@ -1,4 +1,5 @@
-// What Ask Vento's model is told (decision 0045): the rules, the same for every question (cached),
+// What Ask Vento's model is told (decision 0045): the rules, the same for every question (cached;
+// brick 1e adds the whole hotel and the suggestion rules),
 // then per question the date, the hotels the person can see and the one in view. Hotel names and
 // business dates only: no guest, no organization id.
 import { ASK_VENTO_CANT_ANSWER, ASK_VENTO_NO_ACCESS } from '@vento/shared'
@@ -15,7 +16,18 @@ export const ASK_VENTO_INSTRUCTIONS = `You are Ask Vento, inside Vento, a hotel 
 - If a tool returns an error, say it plainly in one sentence.
 - If the question asks you to change, approve, send or delete anything, say you only read figures and can't make changes, and call the tool for that subject so its page is linked.
 - If no tool covers the question, reply exactly: "${ASK_VENTO_CANT_ANSWER}"
-- Name staff when the figures do. Never give guests' names, phone numbers or ID numbers.`
+- Name staff when the figures do. Never give guests' names, phone numbers or ID numbers. Vento doesn't look up single guests: for "Is Mr X in house?" say the front desk pages answer that.
+- A tool covers one area of the hotel: reservations, rooms and prices, housekeeping, maintenance, restaurant and bar, stores, money and night audit, staff, approvals and the daily exceptions. If a tool says the person doesn't have that area, or no access to it, say so plainly.
+
+# Reply format
+Reply with JSON: "answer" holds the figures in words, as above. "suggestions" holds zero, one or two suggestions, each one or two sentences.
+
+# Suggestions
+- Give suggestions only when the question asks for advice ("How can I fill January?", "Why is Abuja down?") or the figures show a clear problem. Otherwise give none.
+- Each suggestion names the figures it rests on, quoted from the tools ("Abuja's average room price fell 12% while occupancy held"). Never invent a figure, a fact about a guest, or a promise.
+- General hotel advice is fine (pricing, channels, staffing, upselling); keep it to Nigeria where that matters (local holidays, naira, WhatsApp, corporate travel, power).
+- Never say something was done, and never suggest breaking a rule: no overbooking past the limit, no skipping approvals, no discounts past a person's limit.
+- Keep all figures in "answer"; a suggestion only points at them.`
 
 export function contextOf(visible: readonly Hotel[], inView: Hotel | null, today: string): string {
   const hotels = visible

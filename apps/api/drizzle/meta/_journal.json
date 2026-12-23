@@ -670,8 +670,15 @@
     {
       "idx": 95,
       "version": "7",
-      "when": 1798044794306,
-      "tag": "0095_bill_numbers_and_market_rate_check",
+      "when": 1798045337550,
+      "tag": "0095_ask_vento_suggestions",
+      "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1798048321650,
+      "tag": "0096_bill_numbers_and_market_rate_check",
       "breakpoints": true
     }
   ]

@@ -1,6 +1,8 @@
-// Ask Vento's six read-only tools (spec: "What it can answer"), as the model sees them, and the
-// handler Vento runs for each call. No tool takes an organization: the organization and the hotels
-// come from the sign-in. A hotel is given by name and looked up among the hotels the person can
+// Ask Vento's read-only tools (spec: "What it can answer"; brick 1e adds one per area of the hotel,
+// in tools/), as the model sees them, and the handler Vento runs for each call. Every input is
+// required and none is nullable ("" means none), so the strict schemas stay within the grammar
+// limits on Claude 5.5 models (24 optional and 16 union-typed parameters in a request). No tool
+// takes an organization: the organization and the hotels come from the sign-in. A hotel is given by name and looked up among the hotels the person can
 // see. Inputs are checked with zod; a refusal by a service (a permission the person lacks) goes back
 // to the model as an error to explain, never as figures.
 
@@ -12,12 +14,24 @@ import { bookingsAhead, revenueBreakdown, roomFigures } from './figures.ts'
 import { companyBalances, discountsAndVoids, LEAKAGE_KINDS, todayAtHotel } from './money.ts'
 import { ASK_PERIODS, periodOf, ScopeProblem, scopeOf } from './scope.ts'
 import type { ToolContext, ToolOutput } from './tool-context.ts'
+import { approvalsWaiting } from './tools/approvals.ts'
+import { roomsAndPrices } from './tools/availability.ts'
+import { dailyExceptions } from './tools/exceptions.ts'
+import { moneyAndAudit } from './tools/finance.ts'
+import { housekeepingNow } from './tools/housekeeping.ts'
+import { maintenanceJobs } from './tools/maintenance.ts'
+import { staffToday } from './tools/people.ts'
+import { restaurantAndBar } from './tools/pos.ts'
+import { reservationsSummary } from './tools/reservations.ts'
+import { storesAndOrders } from './tools/stores.ts'
 
+// "" (what the model sends for none) and null (older callers) both mean none.
+const none = (value: string | null) => (value === '' || value === null ? null : value)
 const dateText = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .union([z.literal(''), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)])
   .nullable()
-const hotelInput = z.object({ hotel: z.string().max(120).nullable() })
+  .transform(none)
+const hotelInput = z.object({ hotel: z.string().max(120).nullable().transform(none) })
 const periodInput = hotelInput.extend({
   period: z.enum(ASK_PERIODS),
   from: dateText,
@@ -26,19 +40,24 @@ const periodInput = hotelInput.extend({
 const booksInput = hotelInput.extend({
   nights: z.union([z.literal(7), z.literal(30), z.literal(90)]),
 })
-const leakageInput = periodInput.extend({ kinds: z.array(z.enum(LEAKAGE_KINDS)).nullable() })
+const leakageInput = periodInput.extend({
+  kinds: z
+    .array(z.enum(LEAKAGE_KINDS))
+    .nullable()
+    .transform((kinds) => (kinds && kinds.length > 0 ? kinds : null)),
+})
 
 const hotel = {
-  type: ['string', 'null'],
+  type: 'string',
   description:
-    'A hotel name from the list of hotels this person can see, "All hotels", or null for the hotel in view.',
+    'A hotel name from the list of hotels this person can see, "All hotels", or "" for the hotel in view.',
 }
 const period = {
   type: 'string',
   enum: [...ASK_PERIODS],
   description: 'A named period in business dates, or "dates" with from and to.',
 }
-const date = { type: ['string', 'null'], description: 'YYYY-MM-DD, only with period "dates"' }
+const date = { type: 'string', description: 'YYYY-MM-DD with period "dates", otherwise ""' }
 const periodProperties = { hotel, period, from: date, to: date }
 const strict = (properties: Record<string, unknown>) => ({
   type: 'object',
@@ -67,13 +86,13 @@ export const ASK_VENTO_TOOLS: readonly AskVentoToolSpec[] = [
   {
     name: 'discounts_and_voids',
     description:
-      'Discounts, voids, comps, rates lowered and refunds: totals by kind, by staff member and by hotel, the largest with their reasons. Up to three months.',
+      'Discounts, voids, comps, rates lowered and refunds: totals by kind, by staff member and by hotel, and the largest. Up to three months.',
     inputSchema: strict({
       ...periodProperties,
       kinds: {
-        type: ['array', 'null'],
+        type: 'array',
         items: { type: 'string', enum: [...LEAKAGE_KINDS] },
-        description: 'Only these kinds; null for all',
+        description: 'Only these kinds; [] for all',
       },
     }),
   },
@@ -89,6 +108,66 @@ export const ASK_VENTO_TOOLS: readonly AskVentoToolSpec[] = [
       "Today's arrivals, departures, rooms in house and rooms out of order at each hotel.",
     inputSchema: strict({ hotel }),
   },
+  // The whole hotel (brick 1e).
+  {
+    name: 'reservations_summary',
+    description:
+      'New bookings, cancellations and no-shows in a period by channel, average stay (nights) and average booking lead time (days).',
+    inputSchema: strict(periodProperties),
+  },
+  {
+    name: 'rooms_and_prices',
+    description:
+      "Rooms left per room type for each of the next 14 nights, and tonight's price per room type and rate plan.",
+    inputSchema: strict({ hotel }),
+  },
+  {
+    name: 'housekeeping_now',
+    description:
+      'Rooms clean, dirty, inspected and out of order now; each room out of order with its reason and since when; rooms done by each attendant today.',
+    inputSchema: strict({ hotel }),
+  },
+  {
+    name: 'maintenance_jobs',
+    description:
+      'Open maintenance jobs by priority and age, the oldest open first, and jobs closed in the period.',
+    inputSchema: strict(periodProperties),
+  },
+  {
+    name: 'restaurant_and_bar',
+    description:
+      'Food and drink revenue before taxes on closed days (as the Revenue report: restaurant and bar bills charged to rooms, food charged at the desk, breakfast in room rates); restaurant and bar bills settled in a period by outlet before taxes, best and worst sellers, bills open now and room-service orders.',
+    inputSchema: strict(periodProperties),
+  },
+  {
+    name: 'stores_and_orders',
+    description:
+      'Stock items below their reorder level, stock value by store, requisitions waiting to approve or issue, and purchase orders due.',
+    inputSchema: strict({ hotel }),
+  },
+  {
+    name: 'money_and_audit',
+    description:
+      'Money in by payment method for a period, supplier bills to pay and when due, payments not yet matched to the bank, and the days night audit has or has not closed.',
+    inputSchema: strict(periodProperties),
+  },
+  {
+    name: 'staff_today',
+    description:
+      "Staff on the roster today and on duty now, staff on leave this week, and the last payroll's total cost per company.",
+    inputSchema: strict({ hotel }),
+  },
+  {
+    name: 'approvals_waiting',
+    description: 'Requests waiting for this person to approve, by kind, oldest first.',
+    inputSchema: strict({ hotel }),
+  },
+  {
+    name: 'daily_exceptions',
+    description:
+      "The owner's daily report's exceptions for a day (up to a week): counts and naira by kind (cash differences, reprints, voids, …), late check-outs charged and room moves.",
+    inputSchema: strict(periodProperties),
+  },
 ]
 
 type Run = (ctx: ToolContext, input: unknown) => Promise<ToolOutput>
@@ -99,6 +178,20 @@ const datesOf = (
   scope: ReturnType<typeof scoped>,
   i: z.output<typeof periodInput>,
 ) => periodOf(scope.hotels, i.period, { from: i.from, to: i.to }, ctx.today)
+
+type Scoped = ReturnType<typeof scoped>
+type Period = ReturnType<typeof datesOf>
+const withHotel =
+  (tool: (ctx: ToolContext, scope: Scoped) => Promise<ToolOutput>): Run =>
+  async (ctx, raw) =>
+    tool(ctx, scoped(ctx, hotelInput.parse(raw).hotel))
+const withPeriod =
+  (tool: (ctx: ToolContext, scope: Scoped, period: Period) => Promise<ToolOutput>): Run =>
+  async (ctx, raw) => {
+    const input = periodInput.parse(raw)
+    const scope = scoped(ctx, input.hotel)
+    return tool(ctx, scope, datesOf(ctx, scope, input))
+  }
 
 const RUNS: Record<string, Run> = {
   room_figures: async (ctx, raw) => {
@@ -123,6 +216,16 @@ const RUNS: Record<string, Run> = {
   company_balances: async (ctx, raw) =>
     companyBalances(ctx, scoped(ctx, hotelInput.parse(raw).hotel)),
   today_at_hotel: async (ctx, raw) => todayAtHotel(ctx, scoped(ctx, hotelInput.parse(raw).hotel)),
+  reservations_summary: withPeriod(reservationsSummary),
+  rooms_and_prices: withHotel(roomsAndPrices),
+  housekeeping_now: withHotel(housekeepingNow),
+  maintenance_jobs: withPeriod(maintenanceJobs),
+  restaurant_and_bar: withPeriod(restaurantAndBar),
+  stores_and_orders: withHotel(storesAndOrders),
+  money_and_audit: withPeriod(moneyAndAudit),
+  staff_today: withHotel(staffToday),
+  approvals_waiting: withHotel(approvalsWaiting),
+  daily_exceptions: withPeriod(dailyExceptions),
 }
 
 export type ToolState = { used: string[]; links: AskVentoLink[] }

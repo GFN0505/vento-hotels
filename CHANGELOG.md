@@ -4,6 +4,7 @@ User-visible changes, newest first, written for customers. Format: [Keep a Chang
 
 ## [Unreleased]
 ### Changed
+- **Ask Vento knows the whole hotel, and suggests.** Ask about reservations, rooms left and tonight's prices, housekeeping and rooms out of order, maintenance jobs, restaurant and bar sales, stock running low, money in, supplier bills and night audit, staff on duty and on leave, approvals waiting for you and the day's exceptions. Each answer covers only the parts of Vento your group has and you can see. Ask for advice ("How can I fill January?") and the answer can end with one or two suggestions under **Suggestion**, each naming the figures it rests on: "A suggestion from Vento — check before acting."
 - **Follow-up questions in Ask Vento.** After an answer, ask the next thing without repeating the hotel or the dates ("And last month?"). A conversation holds up to 10 questions, each counting toward your day's questions; **New question** starts over. **Your recent questions** now lists your conversations, and one from today can be carried on.
 - **Ask Vento answers faster.** It now runs on a quicker model: answers come back in about four seconds, with the same figures.
 - **Room figures in plain words.** ADR, RevPAR and TRevPAR now read **Average room price**, **Room revenue per room** and **Total revenue per room** in Analytics, night audit, the owner's daily report, the manager's flash and the owner's morning message. The short code stays in small text under each name, and each Analytics tile says how it's worked out.

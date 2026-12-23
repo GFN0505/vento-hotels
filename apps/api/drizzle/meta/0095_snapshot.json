@@ -1,5 +1,5 @@
 {
-  "id": "58a7ada3-8ff4-4e4f-839d-dbd36d740ab0",
+  "id": "f07715da-5ba6-421f-bf96-88a5c29e349c",
   "prevId": "85d96436-08e6-4c34-9465-2fbd484714d4",
   "version": "7",
   "dialect": "postgresql",
@@ -653,6 +653,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'[]'::jsonb"
+        },
+        "suggestions": {
+          "name": "suggestions",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
         },
         "tools": {
           "name": "tools",
@@ -10914,13 +10921,6 @@
           "notNull": true,
           "default": 40
         },
-        "market_rate_tolerance_percent": {
-          "name": "market_rate_tolerance_percent",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 20
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -10975,10 +10975,6 @@
         "group_settings_ask_vento_daily_questions": {
           "name": "group_settings_ask_vento_daily_questions",
           "value": "\"group_settings\".\"ask_vento_daily_questions\" between 1 and 500"
-        },
-        "group_settings_market_rate_tolerance": {
-          "name": "group_settings_market_rate_tolerance",
-          "value": "\"group_settings\".\"market_rate_tolerance_percent\" between 1 and 100"
         }
       },
       "isRLSEnabled": false
@@ -26277,7 +26273,7 @@
               "nulls": "last"
             },
             {
-              "expression": "lower(regexp_replace(\"supplier_invoice_number\", '[ \\t\\n\\r\\f\\v]', '', 'g'))",
+              "expression": "lower(\"supplier_invoice_number\")",
               "asc": true,
               "isExpression": true,
               "nulls": "last"

@@ -9,6 +9,7 @@ import { ORPCError } from '@orpc/server'
 import {
   ASK_VENTO_CANT_ANSWER,
   ASK_VENTO_DAILY_QUESTIONS_DEFAULT,
+  ASK_VENTO_MAX_SUGGESTIONS,
   ASK_VENTO_OLD_CONVERSATION,
   ASK_VENTO_RULES,
   ASK_VENTO_UNAVAILABLE,
@@ -110,25 +111,32 @@ async function runModel(
   }
 }
 
-type Ending = { outcome: AskVentoOutcome; answer: string; links: AskVentoLink[] }
+type Ending = {
+  outcome: AskVentoOutcome
+  answer: string
+  links: AskVentoLink[]
+  suggestions: string[]
+}
 
 function endingOf(reply: AskVentoReply | AskVentoUnavailable, state: ToolState): Ending {
   const plain = (outcome: AskVentoOutcome): Ending => ({
     outcome,
     answer: ASK_VENTO_UNAVAILABLE,
     links: [],
+    suggestions: [],
   })
   if (reply instanceof AskVentoUnavailable)
     return plain(reply.kind === 'timeout' ? 'timeout' : 'error')
   if (reply.kind !== 'text') return plain('refused')
   if (!reply.text) return plain('error')
   if (reply.text.startsWith(ASK_VENTO_CANT_ANSWER.slice(0, 30))) {
-    return { outcome: 'cant_answer', answer: ASK_VENTO_CANT_ANSWER, links: [] }
+    return { outcome: 'cant_answer', answer: ASK_VENTO_CANT_ANSWER, links: [], suggestions: [] }
   }
   return {
     outcome: 'answered',
     answer: reply.text,
     links: state.links.slice(0, ASK_VENTO_RULES.maxLinks),
+    suggestions: reply.suggestions.slice(0, ASK_VENTO_MAX_SUGGESTIONS),
   }
 }
 
@@ -141,6 +149,7 @@ const answerOf = (row: Row): AskVentoAnswer => ({
   question: row.question,
   answer: row.answer,
   links: row.links as AskVentoLink[],
+  suggestions: row.suggestions,
   // Recent and conversations leave pending rows out; a pending row is never answered from.
   outcome: row.outcome === 'pending' ? 'error' : row.outcome,
   propertyId: row.propertyId,
@@ -280,6 +289,7 @@ async function finish(
       .set({
         answer: end.answer,
         links: end.links,
+        suggestions: end.suggestions,
         tools: end.tools,
         model: end.model,
         inputTokens: end.usage?.inputTokens ?? 0,
@@ -359,6 +369,7 @@ export async function askVento(
       outcome: 'error',
       answer: ASK_VENTO_UNAVAILABLE,
       links: [],
+      suggestions: [],
       tools: state.used,
       model: modelName,
       usage: null,

@@ -144,6 +144,7 @@ describe.skipIf(!url)('Ask Vento', { timeout: 120_000 }, () => {
       seen = JSON.stringify(output)
       return {
         kind: 'text',
+        suggestions: [],
         text: 'Tunde Bello: ₦15,000.00.',
         usage: { inputTokens: 1, outputTokens: 1 },
         model: 'mock',
@@ -196,6 +197,25 @@ describe.skipIf(!url)('Ask Vento', { timeout: 120_000 }, () => {
     expect(theirs.data.items.map((i) => i.conversationId)).not.toContain(res.data.id)
   })
 
+  it('gives a suggestion apart from the figures, stores it and shows it again', async () => {
+    const res = await ask(k.owner.cookie, 'How can I fill January?')
+    expect(res.data.outcome).toBe('answered')
+    expect(res.data.answer).toContain('room nights booked')
+    expect(res.data.suggestions).toHaveLength(1)
+    // The suggestion names the figure it rests on, as the tool gave it.
+    expect(res.data.suggestions[0]).toMatch(/^With \d+ of \d+ room nights booked/)
+    const [row] = await t.db
+      .select({ suggestions: askVentoQuestions.suggestions })
+      .from(askVentoQuestions)
+      .where(eq(askVentoQuestions.id, res.data.id))
+    expect(row?.suggestions).toEqual(res.data.suggestions)
+    const again = await read(k.owner.cookie, res.data.conversationId)
+    expect(again.data.questions.at(-1)?.suggestions).toEqual(res.data.suggestions)
+    // Questions without advice, and those stored before suggestions, have none.
+    const plain = await ask(k.owner.cookie, 'How did we do yesterday?')
+    expect(plain.data.suggestions).toEqual([])
+  })
+
   it('keeps a GM limited to Victoria Island out of Ikeja GRA', async () => {
     expect((await ask(k.gm.cookie, 'How did we do yesterday?', k.ikeja.id)).status).toBe(404)
     const all = await ask(k.gm.cookie, 'How did we do yesterday?')
@@ -213,6 +233,7 @@ describe.skipIf(!url)('Ask Vento', { timeout: 120_000 }, () => {
       ).output
       return {
         kind: 'text',
+        suggestions: [],
         text: "You don't have access to that hotel.",
         usage: { inputTokens: 1, outputTokens: 1 },
         model: 'mock',
@@ -344,6 +365,7 @@ describe.skipIf(!url)('Ask Vento', { timeout: 120_000 }, () => {
       await new Promise((resolve) => setTimeout(resolve, 100))
       return {
         kind: 'text',
+        suggestions: [],
         text: 'Done.',
         usage: { inputTokens: 1, outputTokens: 1 },
         model: 'mock',
