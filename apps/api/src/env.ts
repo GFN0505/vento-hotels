@@ -92,7 +92,7 @@ const envSchema = infraEnvSchema.extend({
     .string()
     .trim()
     .regex(/^claude-[a-z0-9.-]+$/, 'A Claude model id, e.g. claude-haiku-5-5')
-    .default('claude-opus-5-5'),
+    .default('claude-haiku-5-5'),
   // Channel manager (Stage 4 brick 4, decision 0039): Channex's API, the sandbox unless set to
   // production (https://app.channex.io/api/v1). Keys are per hotel, sealed in the database.
   CHANNEX_BASE_URL: z.url().default('https://staging.channex.io/api/v1'),

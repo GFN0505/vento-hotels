@@ -69,9 +69,14 @@ const use = {
 const text = (words: string, stop = 'end_turn') => message([{ type: 'text', text: words }], stop)
 
 describe('Anthropic Ask Vento adapter', () => {
+  it('defaults to Haiku 5.5 (decision 0046)', () => {
+    expect(ASK_VENTO_MODEL).toBe('claude-haiku-5-5')
+  })
+
   it('asks Opus 5.5 with strict tools, cached rules, adaptive thinking and fallbacks', async () => {
     const { create, calls } = stub([text('Occupancy 78.4%.')])
-    const reply = await run(create)
+    const reply = await run(create, undefined, 'claude-opus-5-5')
+    // The model the stubbed response reports.
     expect(reply).toMatchObject({ kind: 'text', text: 'Occupancy 78.4%.', model: ASK_VENTO_MODEL })
     expect(reply.usage).toEqual({ inputTokens: 1000, outputTokens: 30 })
     const [params] = calls
