@@ -74,8 +74,13 @@ const envSchema = infraEnvSchema.extend({
   RESEND_WEBHOOK_SECRET: z.string().trim().min(1).optional(),
   // Decision 0049: ZeptoMail wins over Resend when its key is set. The key may carry its
   // "Zoho-enczapikey " prefix or not; the from address falls back to MESSAGES_EMAIL_FROM.
-  ZEPTOMAIL_API_KEY: blankAsUnset(z.string().trim().min(1)),
-  ZEPTOMAIL_API_URL: blankAsUnset(z.url()),
+  ZEPTOMAIL_API_KEY: blankAsUnset(
+    z
+      .string()
+      .trim()
+      .refine((key) => key.replace(/^zoho-enczapikey\b/i, '').trim().length > 0),
+  ),
+  ZEPTOMAIL_API_URL: blankAsUnset(z.url({ protocol: /^https$/ })),
   ZEPTOMAIL_FROM_ADDRESS: blankAsUnset(z.email()),
   ZEPTOMAIL_FROM_NAME: blankAsUnset(z.string().trim().min(1)),
   // The Authentication Key set on the ZeptoMail Agent's Webhooks tab; it signs every webhook.
@@ -185,4 +190,17 @@ export function privateStorageSettings(env: Env): S3Settings | undefined {
   const settings = storageSettings(env)
   if (!settings) return undefined
   return { ...settings, bucket: env.S3_PRIVATE_BUCKET ?? `${settings.bucket}-private` }
+}
+
+// Half a ZeptoMail setup still starts (decision 0049), with a warning naming what's missing.
+export function zeptoMailWarnings(env: Env): string[] {
+  if (!env.ZEPTOMAIL_API_KEY) return []
+  return [
+    ...(env.ZEPTOMAIL_FROM_ADDRESS
+      ? []
+      : ['ZEPTOMAIL_FROM_ADDRESS is not set: email goes from MESSAGES_EMAIL_FROM']),
+    ...(env.ZEPTOMAIL_WEBHOOK_KEY
+      ? []
+      : ['ZEPTOMAIL_WEBHOOK_KEY is not set: ZeptoMail delivery updates are refused']),
+  ]
 }

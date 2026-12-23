@@ -745,6 +745,41 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
       })
     })
 
+    it('maps each message in a ZeptoMail batch from its own object: a bounce and an open', async () => {
+      const ids: string[] = []
+      for (const [i, address] of ['ada.batch1@example.com', 'ada.batch2@example.com'].entries()) {
+        const booked = await bookGuest(addDays(today, 84 + i), { email: address })
+        await sendDue(deps)
+        ids.push(
+          (await rowsOf(booked.id)).find((r) => r.channel === 'email')?.providerMessageId ?? '',
+        )
+      }
+      const body = JSON.stringify({
+        event_name: ['hardbounce', 'email_open'],
+        event_message: [
+          {
+            request_id: ids[0],
+            event_data: [{ object: 'hardbounce', details: [{ reason: 'No such user' }] }],
+          },
+          { request_id: ids[1], event_data: [{ object: 'email_open', details: [{}] }] },
+        ],
+      })
+      const s = encodeURIComponent(
+        createHmac('sha256', 'test-zeptomail-key').update(body).digest('base64'),
+      )
+      const posted = await t.app.request('/webhooks/messages/zeptomail', {
+        method: 'POST',
+        headers: { 'producer-signature': `ts=${Date.now()}; s=${s}; s-algorithm=HmacSHA256` },
+        body,
+      })
+      expect(posted.status).toBe(200)
+      expect(await statusOf('email', ids[0] ?? '')).toMatchObject({
+        status: 'failed',
+        reason: 'Email bounced',
+      })
+      expect((await statusOf('email', ids[1] ?? ''))?.status).toBe('read')
+    })
+
     it('checks Termii’s signature and records "Number not reachable"', async () => {
       const body = JSON.stringify({ message_id: smsId, status: 'Message Failed', type: 'sms' })
       const sign = (secret: string) => createHmac('sha512', secret).update(body).digest('hex')

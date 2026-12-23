@@ -256,6 +256,7 @@ const zeptoDetail = z
     diagnostic_message: z.string().optional(),
   })
   .passthrough()
+// The event's own name; "softbounce"/"hardbounce", "email_open", "fbl_complaint" in the docs.
 const zeptoData = z
   .object({
     object: z.string().optional(),
@@ -301,13 +302,18 @@ export function zeptomailWebhook(deps: MessageDeps) {
     }
     const parsed = zeptoSchema.safeParse(safeJson(raw))
     if (!parsed.success) return c.json({ ok: false }, 400)
+    // Each message's event comes from its own data; the batch's event_name only when the batch
+    // has exactly one, so a bounce and an open in one call never borrow each other's name.
     const names = asList(parsed.data.event_name)
+    const batchEvent = names.length === 1 ? zeptoEvent(names[0] ?? '') : null
     for (const message of asList(parsed.data.event_message)) {
       if (!message.request_id) continue
       const data = asList(message.event_data)
-      const event = [...data.map((d) => d.object ?? ''), ...names]
-        .map(zeptoEvent)
-        .find((e) => e !== null)
+      // A message that names its object is judged by it alone (a soft bounce stays ignored).
+      const objects = data.flatMap((d) => (d.object ? [d.object] : []))
+      const event = objects.length
+        ? (objects.map(zeptoEvent).find((e) => e !== null) ?? null)
+        : batchEvent
       if (!event) continue
       const reason = data.flatMap((d) => asList(d.details)).find((d) => d.reason)?.reason
       await applyEmailEvent(deps, message.request_id, event, reason)

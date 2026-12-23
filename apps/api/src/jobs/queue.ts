@@ -38,7 +38,8 @@ import { sweepRequests } from '../paystack/checks.ts'
 import type { PaymentSettings, PaystackDeps } from '../paystack/context.ts'
 import { processEvent, RetryLater } from '../paystack/events.ts'
 import { syncSettlements } from '../paystack/settlements.ts'
-import type { EmailMessage, EmailProvider } from '../providers/email.ts'
+import { type EmailMessage, type EmailProvider, mayHaveGone } from '../providers/email.ts'
+import { ProviderRejected } from '../providers/messaging.ts'
 import type { StorageProvider } from '../providers/storage.ts'
 import { alertLateChecks } from '../room-checks/late.ts'
 import { purgeUnconfirmedUploads } from '../tenancy/logo.ts'
@@ -332,13 +333,7 @@ export async function startJobs(options: {
     { pollingIntervalSeconds: 0.5 },
     async ([job]) => {
       if (!job) return
-      const message = emailSchema.parse(job.data)
-      try {
-        await options.email.send(message)
-      } catch (error) {
-        logger.warn({ job: job.id }, 'Email not sent; it will be retried')
-        throw error
-      }
+      await deliverEmailJob(options.email, emailSchema.parse(job.data), job.id)
     },
   )
   await boss.work('system.heartbeat', async () => {
@@ -665,6 +660,32 @@ function listenForChanges(databaseUrl: string, queue: JobQueue): { stop: () => P
 }
 
 // Sends email through the queue, so a provider hiccup is retried instead of losing the email.
+// One `email.send` job. A refusal (4xx) won't change on a retry, and with a provider that has no
+// idempotency key (ZeptoMail, decision 0049) an unknown outcome may already have reached the
+// person: both are logged once and the job ends. Anything else is thrown for pg-boss to retry.
+// Never the recipient or the body in the log.
+export async function deliverEmailJob(
+  provider: EmailProvider,
+  message: EmailMessage,
+  jobId: string,
+): Promise<void> {
+  try {
+    await provider.send(message)
+  } catch (error) {
+    if (error instanceof ProviderRejected) {
+      // Not the provider's words: they can quote the address.
+      logger.warn({ job: jobId }, 'Email refused by the provider; not retried')
+      return
+    }
+    if (mayHaveGone(error, provider)) {
+      logger.warn({ job: jobId }, 'Email may have been sent; not retried')
+      return
+    }
+    logger.warn({ job: jobId }, 'Email not sent; it will be retried')
+    throw error
+  }
+}
+
 export class QueuedEmailProvider implements EmailProvider {
   readonly queue: JobQueue
 

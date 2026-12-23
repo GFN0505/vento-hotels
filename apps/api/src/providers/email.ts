@@ -159,6 +159,22 @@ export const CHECK_BEFORE_RESENDING = 'Check before sending again'
 export const mayHaveGone = (error: unknown, provider: EmailProvider): boolean =>
   error instanceof DeliveryUnknown && !provider.idempotent
 
+// A job retried over a row that an earlier attempt marked "sending" (just before the provider
+// call): the earlier worker died mid-send or is still running. An idempotent provider sends again
+// safely; otherwise a fresh mark is a worker still sending (try later) and a stale one may have
+// gone (fail it, a person decides). The send itself times out after 15 seconds.
+export const SENDING_MARK_STALE_MS = 2 * 60_000
+
+export function afterEarlierMark(
+  sendingAt: Date | null,
+  provider: EmailProvider,
+  options: { final?: boolean | undefined; now?: number } = {},
+): 'send' | 'busy' | 'may_have_gone' {
+  if (!sendingAt || provider.idempotent) return 'send'
+  const age = (options.now ?? Date.now()) - sendingAt.getTime()
+  return age < SENDING_MARK_STALE_MS && !options.final ? 'busy' : 'may_have_gone'
+}
+
 export class DeliveryUnknown extends Error {
   constructor(reason: string) {
     super(reason)
@@ -206,6 +222,8 @@ function zeptoReason(body: ZeptoAnswer): string {
   )
 }
 
+const GATEWAY_ERRORS = new Set([502, 503, 504])
+
 export class ZeptoMailEmailProvider implements EmailProvider {
   readonly idempotent = false
   readonly apiKey: string
@@ -246,6 +264,7 @@ export class ZeptoMailEmailProvider implements EmailProvider {
           subject: message.subject,
           textbody: message.text,
           ...(message.replyTo ? { reply_to: [{ address: message.replyTo }] } : {}),
+          // No length limit in ZeptoMail's docs; ours are a UUID with at most ":resend-n".
           ...(message.idempotencyKey ? { client_reference: message.idempotencyKey } : {}),
           ...(message.attachments?.length
             ? {
@@ -270,6 +289,10 @@ export class ZeptoMailEmailProvider implements EmailProvider {
     if (response.ok) throw new DeliveryUnknown('ZeptoMail accepted the email without an id')
     if (response.status >= 400 && response.status < 500 && response.status !== 429) {
       throw new ProviderRejected(zeptoReason(body))
+    }
+    // A gateway answering for ZeptoMail: the request may have reached it all the same.
+    if (GATEWAY_ERRORS.has(response.status)) {
+      throw new DeliveryUnknown(`ZeptoMail's gateway answered ${response.status}`)
     }
     throw new Error(`ZeptoMail answered ${response.status}`)
   }

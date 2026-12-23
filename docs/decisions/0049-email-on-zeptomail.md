@@ -15,5 +15,7 @@ The owner already sends Vento ERP's email through Zoho ZeptoMail and wants one e
 - The Resend adapter stays in the code as a fallback. ZeptoMail wins when both keys are set; neither set means the console or folder locally, and a refusal on servers, as before.
 
 ## Consequences
-- ZeptoMail has no idempotency key, so a retried job must not send twice: the message ledger's own status guards the retry.
+- ZeptoMail has no idempotency key, so a retried job must not send twice: the message ledger's own status guards the retry. Guest messages, city ledger letters and payslips mark a row as sending just before the call; a retry that finds a stale mark, or a send whose outcome is unknown, fails it "Check before sending again" for a person to decide.
+- A timeout, a dropped connection and a 502, 503 or 504 (a gateway answering for ZeptoMail) count as unknown outcomes, never retried. A 429 and any other 5xx are retried. A 4xx is a refusal.
+- The webhook signature (`producer-signature`: `ts`, `s`, `s-algorithm`) and its `ts` in milliseconds follow the docs, which show no full sample; check both against the first real ZeptoMail webhook on staging.
 - ZeptoMail's current API docs are the source of truth for the request shape, attachments and webhook signing when the adapter is built.

@@ -4,7 +4,13 @@ import { createApp } from './app.ts'
 import { createAuth } from './auth/auth.ts'
 import type { ChannelSettings } from './channels/context.ts'
 import { createDatabase } from './db/client.ts'
-import { demoPaymentsAllowed, loadEnv, privateStorageSettings, storageSettings } from './env.ts'
+import {
+  demoPaymentsAllowed,
+  loadEnv,
+  privateStorageSettings,
+  storageSettings,
+  zeptoMailWarnings,
+} from './env.ts'
 import type { MessagingSettings } from './guest-messages/context.ts'
 import { AnthropicAskVentoModel } from './integrations/ask-vento/anthropic.ts'
 import { MockAskVentoModel } from './integrations/ask-vento/mock.ts'
@@ -61,6 +67,7 @@ if (storage && env.DEPLOY_ENV === 'local') {
 }
 // ZeptoMail wherever its key is set (decision 0049), else Resend (decision 0039); locally without
 // either, the console or a folder; on a server, a refusal.
+for (const warning of zeptoMailWarnings(env)) logger.warn(warning)
 const emailFrom = (env.ZEPTOMAIL_API_KEY && env.ZEPTOMAIL_FROM_ADDRESS) || env.MESSAGES_EMAIL_FROM
 const deliver = env.ZEPTOMAIL_API_KEY
   ? new ZeptoMailEmailProvider({

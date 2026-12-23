@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { loadEnv } from './env.ts'
+import { loadEnv, zeptoMailWarnings } from './env.ts'
 
 const base = {
   DATABASE_URL: 'postgres://u:p@localhost:5433/db',
@@ -86,5 +86,39 @@ describe('PROVIDER_SECRETS_KEY', () => {
     expect(() => loadEnv({ ...bare, GUEST_DATA_KEY: key, PROVIDER_SECRETS_KEY: 'short' })).toThrow(
       'PROVIDER_SECRETS_KEY',
     )
+  })
+})
+
+describe('ZeptoMail settings', () => {
+  it('takes an https send URL only, and a key with something after its prefix', () => {
+    expect(() =>
+      loadEnv({ ...base, ZEPTOMAIL_API_URL: 'http://cpaas.example.test/v1.1/email' }),
+    ).toThrow(/ZEPTOMAIL_API_URL is not valid/)
+    expect(
+      loadEnv({ ...base, ZEPTOMAIL_API_URL: 'https://cpaas.example.test/v1.1/email' })
+        .ZEPTOMAIL_API_URL,
+    ).toBe('https://cpaas.example.test/v1.1/email')
+    expect(() => loadEnv({ ...base, ZEPTOMAIL_API_KEY: 'Zoho-enczapikey ' })).toThrow(
+      /ZEPTOMAIL_API_KEY is not valid/,
+    )
+    expect(loadEnv({ ...base, ZEPTOMAIL_API_KEY: 'fake-bare-key' }).ZEPTOMAIL_API_KEY).toBe(
+      'fake-bare-key',
+    )
+    expect(loadEnv({ ...base, ZEPTOMAIL_API_URL: '' }).ZEPTOMAIL_API_URL).toBeUndefined()
+  })
+
+  it('warns when the key is set without a from address or a webhook key', () => {
+    expect(zeptoMailWarnings(loadEnv(base))).toEqual([])
+    expect(zeptoMailWarnings(loadEnv({ ...base, ZEPTOMAIL_API_KEY: 'fake-key' }))).toHaveLength(2)
+    expect(
+      zeptoMailWarnings(
+        loadEnv({
+          ...base,
+          ZEPTOMAIL_API_KEY: 'fake-key',
+          ZEPTOMAIL_FROM_ADDRESS: 'bookings@mail.example.test',
+          ZEPTOMAIL_WEBHOOK_KEY: 'fake-webhook-key',
+        }),
+      ),
+    ).toEqual([])
   })
 })

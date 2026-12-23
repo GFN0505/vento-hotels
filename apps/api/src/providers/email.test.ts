@@ -86,7 +86,7 @@ describe('ZeptoMail email provider', () => {
     await expect(
       provider(legacy.fetch).send({ to: 'a@x.test', subject: 'S', text: 'T' }),
     ).rejects.toBeInstanceOf(ProviderRejected)
-    for (const status of [429, 503]) {
+    for (const status of [429, 500]) {
       const down = stub(status, {})
       const error = await provider(down.fetch)
         .send({ to: 'a@x.test', subject: 'S', text: 'T' })
@@ -108,6 +108,15 @@ describe('ZeptoMail email provider', () => {
     await expect(
       provider(noId.fetch).send({ to: 'a@x.test', subject: 'S', text: 'T' }),
     ).rejects.toBeInstanceOf(DeliveryUnknown)
+  })
+
+  it('treats a 502, 503 or 504 from a gateway as an unknown outcome, never retried', async () => {
+    for (const status of [502, 503, 504]) {
+      const gateway = stub(status, {})
+      await expect(
+        provider(gateway.fetch).send({ to: 'a@x.test', subject: 'S', text: 'T' }),
+      ).rejects.toBeInstanceOf(DeliveryUnknown)
+    }
   })
 
   it('adds the Zoho-enczapikey prefix to a bare key, and keeps one already there', () => {

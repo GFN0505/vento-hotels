@@ -12,7 +12,12 @@ import { payrollRunLines, payrollRuns, payslipEmails } from '../db/schema/payrol
 import { renderPayslips } from '../documents/payslip.ts'
 import { companyById } from '../ledger/context.ts'
 import { logger } from '../observability/log.ts'
-import { CHECK_BEFORE_RESENDING, type EmailProvider, mayHaveGone } from '../providers/email.ts'
+import {
+  afterEarlierMark,
+  CHECK_BEFORE_RESENDING,
+  type EmailProvider,
+  mayHaveGone,
+} from '../providers/email.ts'
 import { ProviderRejected } from '../providers/messaging.ts'
 import { payslipData } from './files.ts'
 
@@ -27,7 +32,7 @@ const stillQueued = (id: string) =>
 async function fail(db: Database, row: Row, reason: string) {
   await db
     .update(payslipEmails)
-    .set({ status: 'failed', reason, failedAt: new Date() })
+    .set({ status: 'failed', reason, failedAt: new Date(), sendingAt: null })
     .where(stillQueued(row.id))
 }
 
@@ -48,6 +53,12 @@ export async function sendPayslip(
       .where(eq(payslipEmails.id, emailId))
     return done?.status ?? null
   }
+  const earlier = afterEarlierMark(row.sendingAt, deps.email, { final: options.final })
+  if (earlier === 'busy') throw new Error('Payslip still being sent by another worker')
+  if (earlier === 'may_have_gone') {
+    await fail(deps.db, row, CHECK_BEFORE_RESENDING)
+    return 'failed'
+  }
   const [run] = await deps.db.select().from(payrollRuns).where(eq(payrollRuns.id, row.runId))
   const [line] = await deps.db
     .select()
@@ -61,6 +72,7 @@ export async function sendPayslip(
   const [person] = await deps.db.select().from(employees).where(eq(employees.id, line.employeeId))
   const data = payslipData(company, run, line, person)
   const firstName = line.fullName.split(' ')[0] ?? line.fullName
+  await deps.db.update(payslipEmails).set({ sendingAt: new Date() }).where(stillQueued(row.id))
   let providerId: string
   try {
     const sent = await deps.email.send({
@@ -108,12 +120,20 @@ export async function sendPayslip(
       await fail(deps.db, row, UNREACHABLE)
       return 'failed'
     }
+    // Not sent (the provider said so): the next try may send.
+    await deps.db.update(payslipEmails).set({ sendingAt: null }).where(stillQueued(row.id))
     throw error
   }
   await deps.db.transaction(async (tx) => {
     const [updated] = await tx
       .update(payslipEmails)
-      .set({ status: 'sent', providerMessageId: providerId, sentAt: new Date(), reason: null })
+      .set({
+        status: 'sent',
+        providerMessageId: providerId,
+        sentAt: new Date(),
+        reason: null,
+        sendingAt: null,
+      })
       .where(stillQueued(row.id))
       .returning({ id: payslipEmails.id })
     if (!updated) return
