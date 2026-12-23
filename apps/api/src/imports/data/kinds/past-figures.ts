@@ -25,11 +25,11 @@ const h = (key: string) => headerOf('past_figures', key)
 const naira = (amount: string) => formatMoney({ amount, currency: 'NGN' })
 
 // The first date Vento's own closes cover: its go-live, or tonight's business date before it.
-async function goLiveOf(db: Reader, propertyId: string): Promise<string> {
+async function goLiveOf(db: Reader, organizationId: string, propertyId: string): Promise<string> {
   const [row] = await db
     .select({ liveSince: properties.liveSince, businessDate: properties.businessDate })
     .from(properties)
-    .where(eq(properties.id, propertyId))
+    .where(and(eq(properties.organizationId, organizationId), eq(properties.id, propertyId)))
   if (!row) throw new ORPCError('NOT_FOUND', { message: 'Hotel not found' })
   return row.liveSince ?? row.businessDate
 }
@@ -50,7 +50,7 @@ function amountCell(text: string, required: boolean): { value: string } | { mess
 
 export const pastFiguresKind: Kind<PastFiguresRow> = {
   async check({ db, access, hotel }, rows) {
-    const goLive = await goLiveOf(db, hotel.id)
+    const goLive = await goLiveOf(db, access.organizationId, hotel.id)
     const existing = new Set(
       (
         await db
@@ -127,7 +127,7 @@ export const pastFiguresKind: Kind<PastFiguresRow> = {
 
   async apply({ tx, access, hotel, jobId }, row) {
     // Go-live may have come since the preview: a date it now covers is refused, never stored.
-    const goLive = await goLiveOf(tx, hotel.id)
+    const goLive = await goLiveOf(tx, access.organizationId, hotel.id)
     if (row.date >= goLive) {
       throw new ORPCError('CONFLICT', {
         message: `${hotel.name} went live on ${longDay(goLive)}: Vento's own closes cover this date`,

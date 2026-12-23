@@ -276,6 +276,7 @@ function trendOf(
 // "Channels from go-live, 1 Oct 2026." when past figures are in the period or its comparison.
 async function channelsNoteOf(
   db: Reader,
+  organizationId: string,
   propertyId: string | null,
   now: Sum,
   before: Sum | null,
@@ -285,7 +286,7 @@ async function channelsNoteOf(
   const [hotel] = await db
     .select({ liveSince: properties.liveSince })
     .from(properties)
-    .where(eq(properties.id, propertyId))
+    .where(and(eq(properties.organizationId, organizationId), eq(properties.id, propertyId)))
   return hotel?.liveSince
     ? `Channels from go-live, ${longDay(hotel.liveSince)}.`
     : 'Channels from go-live.'
@@ -388,7 +389,7 @@ export async function analyticsOverview(
     },
     departments: departmentsOf(now, before),
     channels: channelsOf(now, before),
-    channelsNote: await channelsNoteOf(db, input.propertyId, now, before),
+    channelsNote: await channelsNoteOf(db, access.organizationId, input.propertyId, now, before),
     hotels,
     notes,
   }

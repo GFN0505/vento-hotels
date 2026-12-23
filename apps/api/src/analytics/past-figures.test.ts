@@ -17,6 +17,7 @@ import {
 } from '@vento/shared'
 import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { auditFor } from '../approvals/testing.ts'
 import { type KoraCityLedger, koraCityLedger } from '../city-ledger/testing.ts'
 import { pastFigures } from '../db/schema/analytics.ts'
 import { dayCloses } from '../db/schema/night-audit.ts'
@@ -178,6 +179,9 @@ describe.skipIf(!url)('past figures', { timeout: 180_000 }, () => {
     const stored = await t.db.select().from(pastFigures).where(eq(pastFigures.importJobId, jobId))
     expect(stored).toHaveLength(4)
     expect(stored.every((r) => r.organizationId === k.orgId && r.propertyId === k.vi.id)).toBe(true)
+    const audited = await auditFor(t, k.orgId, 'data_import.applied', jobId)
+    expect(audited).toHaveLength(1)
+    expect(audited[0]?.after).toMatchObject({ kind: 'past_figures', applied: 4 })
   })
 
   it('leaves a date that already has past figures as it is', async () => {
@@ -239,6 +243,60 @@ describe.skipIf(!url)('past figures', { timeout: 180_000 }, () => {
     expect((await rpc(t, ikejaGm.cookie, 'dataImport/get', { jobId })).status).toBe(404)
   })
 
+  it("reads past days only within the member's hotels and group", async () => {
+    // A GM limited to Ikeja GRA: All hotels is Ikeja alone, with none of Victoria Island's days.
+    const ikejaGm = await person(t, k.orgId, 'Bola Ojo', 'general_manager')
+    await limitTo(t, k.owner, ikejaGm, [k.ikeja.id])
+    const theirs = (await overview(ikejaGm, { propertyId: null })).data
+    expect(theirs.hotels?.map((h) => h.id)).toEqual([k.ikeja.id])
+    const [ikejaClose] = await t.db
+      .select()
+      .from(dayCloses)
+      .where(eq(dayCloses.propertyId, k.ikeja.id))
+    if (!ikejaClose) throw new Error('no Ikeja close')
+    const ikejaDay = dayOfClose(
+      ikejaClose.propertyId,
+      ikejaClose.businessDate,
+      ikejaClose.figures as DayCloseFigures,
+    )
+    expect(theirs.kpis.revenue.value).toBe(ikejaDay.revenue)
+    expect(theirs.rooms.occupied).toBe(ikejaDay.occupied)
+    expect(theirs.comparison?.hasFigures).toBe(false)
+    expect(theirs.channelsNote).toBeNull()
+    // Another group's owner sees none of Kora's past days.
+    const outsider = await person(t, k.otherOrgId, 'Other Owner', 'owner')
+    await switchFeature(t.db, k.otherOrgId, { feature: 'analytics', to: 'on', reason: 'Test' })
+    const other = await overview(outsider, { propertyId: null })
+    expect(other.status).toBe(200)
+    expect(other.data.hotels?.some((h) => h.id === k.vi.id || h.id === k.ikeja.id) ?? false).toBe(
+      false,
+    )
+    expect(other.data.kpis.revenue.value).toBe('0.00')
+    expect(other.data.channelsNote).toBeNull()
+  })
+
+  it('refuses at apply a date go-live has reached since the preview, storing nothing', async () => {
+    const date = addDays(D, -20)
+    const job = await upload(k.gm, file([day(date)]))
+    expect(job.data.counts).toMatchObject({ ready: 1, problems: 0 })
+    // Go-live moves back to that date between the preview and Import.
+    await setHotel(t, k.vi.id, { liveSince: date })
+    try {
+      const done = await apply(k.gm, job.data.id)
+      expect(done.data).toMatchObject({ status: 'applied', counts: { applied: 0, conflicts: 1 } })
+      expect(done.data.conflicts[0]?.message).toMatch(
+        /went live on .+: Vento's own closes cover this date/,
+      )
+      const stored = await t.db
+        .select()
+        .from(pastFigures)
+        .where(eq(pastFigures.importJobId, job.data.id))
+      expect(stored).toHaveLength(0)
+    } finally {
+      await setHotel(t, k.vi.id, { liveSince: D })
+    }
+  })
+
   it('undoes within 24 hours, taking the days out of Analytics', async () => {
     const plan = await rpc<DataImportUndoPlan>(t, k.gm.cookie, 'dataImport/undoPlan', { jobId })
     expect(plan.data).toMatchObject({ removed: 4, kept: [], money: null })
@@ -248,6 +306,10 @@ describe.skipIf(!url)('past figures', { timeout: 180_000 }, () => {
       reason: 'Wrong hotel in the old export',
     })
     expect(undone.data.status).toBe('undone')
+    const audited = await auditFor(t, k.orgId, 'data_import.undone', jobId)
+    expect(audited).toHaveLength(1)
+    expect(audited[0]).toMatchObject({ reason: 'Wrong hotel in the old export' })
+    expect(audited[0]?.after).toMatchObject({ kind: 'past_figures', removed: 4 })
     const left = await t.db
       .select()
       .from(pastFigures)
