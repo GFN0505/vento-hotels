@@ -68,12 +68,14 @@ test.describe('desktop', () => {
       await sheet.getByRole('button', { name: 'Continue to guest' }).click()
       await expect(sheet.getByLabel('First name')).toBeVisible({ timeout: 1_000 })
     }).toPass({ timeout: 15_000 })
-    // From the chat: Ada's WhatsApp name and number, source WhatsApp.
+    // From the chat: Ada's WhatsApp name, source WhatsApp.
     await expect(sheet.getByLabel('First name')).toHaveValue('Ada')
     await expect(sheet.getByLabel('Last name')).toHaveValue('Okafor')
-    await expect(sheet.getByRole('textbox', { name: 'Phone', exact: true })).toHaveValue(
-      /8095510423$/,
-    )
+    // The number stays on the server (D45): the field is empty and says the chat's is used.
+    await expect(sheet.getByRole('textbox', { name: 'Phone', exact: true })).toHaveValue('')
+    await expect(
+      sheet.getByText("Leave empty to use the chat's number, +234 809 ••• 0423"),
+    ).toBeVisible()
     await sheet.getByRole('button', { name: 'Continue to review' }).click()
     await sheet.getByRole('button', { name: /^Book · ₦/ }).click()
     await expect(sheet).toBeHidden()

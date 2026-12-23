@@ -41,7 +41,8 @@ export const agentRowSchema = z.object({
   id: idSchema,
   name: z.string(),
   contactName: z.string().nullable(),
-  phone: z.string().nullable(),
+  // Masked (D45): travelAgents.contact shows it in full, audited.
+  maskedPhone: z.string().nullable(),
   commissionPercent: z.string().nullable(),
   linkedPlans: z.number().int(),
   // Bookings at the hotels the reader may read (all statuses).
@@ -85,7 +86,9 @@ export const agentDetailSchema = z.object({
   id: idSchema,
   name: z.string(),
   contactName: z.string().nullable(),
-  phone: z.string().nullable(),
+  // Masked (D45): travelAgents.contact shows it in full, audited. The edit sheet leaves the
+  // phone blank to keep it.
+  maskedPhone: z.string().nullable(),
   email: z.string().nullable(),
   iataNumber: z.string().nullable(),
   commissionPercent: z.string().nullable(),
@@ -163,6 +166,10 @@ export const travelAgentsContract = {
       .input(z.object({ q: z.string().trim().max(120), propertyId: idSchema.optional() }))
       .output(z.object({ items: z.array(agentSearchItemSchema) })),
     get: oc.input(z.object({ agentId: idSchema })).output(agentDetailSchema),
+    // Show: the agency's full phone (D45), audited as travel_agent.contact_viewed.
+    contact: oc
+      .input(z.object({ agentId: idSchema }))
+      .output(z.object({ phone: z.string().nullable() })),
     bookings: oc.input(agentBookingsInputSchema).output(agentBookingsSchema),
     create: oc.input(createAgentSchema).output(agentDetailSchema),
     update: oc.input(updateAgentSchema).output(agentDetailSchema),

@@ -8,6 +8,8 @@ import { endReasonSchema, penaltyKindSchema, penaltyStatusSchema } from '../chan
 import { reservationChannelSchema } from '../channel-bookings.ts'
 import { calendarDateSchema } from '../dates.ts'
 import {
+  CONTACT_MESSAGE,
+  chatGuestFieldsSchema,
   guestCorrectionsSchema,
   guestFieldsSchema,
   guestMatchSchema,
@@ -302,12 +304,20 @@ export const guestChoiceSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('new'), fields: guestFieldsSchema }),
 ])
 
+// A booking's guest: a picked or new one, or the guest of the chat it is booked from, whose phone
+// the server takes from the conversation (fix brief D45: the chat's number never reaches the
+// device in full).
+export const bookingGuestSchema = z.discriminatedUnion('kind', [
+  ...guestChoiceSchema.options,
+  z.object({ kind: z.literal('chat'), fields: chatGuestFieldsSchema }),
+])
+
 export const createReservationSchema = z
   .object({
     // Made when the sheet opened: pressing twice, or a retry after a timeout, returns the same booking.
     idempotencyKey: z.uuidv7(),
     ...hotel,
-    guest: guestChoiceSchema,
+    guest: bookingGuestSchema,
     source: deskSourceSchema,
     notes: z.string().trim().max(NOTES_MAX, 'Use 500 characters or fewer').optional(),
     // Booked from a guest inbox chat (Stage 4 brick 6): source WhatsApp; the chat gets a "Booked"
@@ -356,6 +366,10 @@ export const createReservationSchema = z
   .refine((input) => !input.agentReference || input.travelAgentId, {
     message: 'Pick the travel agent this reference is from',
     path: ['agentReference'],
+  })
+  .refine((input) => input.guest.kind !== 'chat' || Boolean(input.conversationId), {
+    message: CONTACT_MESSAGE,
+    path: ['guest', 'fields', 'phone'],
   })
 export type CreateReservationInput = z.input<typeof createReservationSchema>
 
@@ -496,8 +510,12 @@ export const reservationDetailSchema = z.object({
     title: z.string().nullable(),
     firstName: z.string(),
     lastName: z.string(),
-    phone: z.string().nullable(),
-    email: z.string().nullable(),
+    // Masked (NDPA 2023, D45): the full values leave the server only through
+    // reservations.guestContact, a click that is checked and audited.
+    maskedPhone: z.string().nullable(),
+    maskedEmail: z.string().nullable(),
+    // reservation.manage (the people who correct a guest's details), as on the guest's profile.
+    canShowContact: z.boolean(),
     nationality: z.string(),
     // Stage 4 brick 9: VIP, and the blacklist's reason (a warning; null when not blacklisted).
     vip: z.boolean(),
@@ -604,6 +622,10 @@ export const reservationsContract = {
     create: oc.input(createReservationSchema).output(createdReservationSchema),
     list: oc.input(listReservationsSchema).output(pageSchema(reservationRowSchema)),
     get: oc.input(z.object({ id: idSchema })).output(reservationDetailSchema),
+    // Show: the booked guest's full phone and email (D45), audited as guest.contact_viewed.
+    guestContact: oc
+      .input(z.object({ id: idSchema }))
+      .output(z.object({ phone: z.string().nullable(), email: z.string().nullable() })),
   },
   guests: {
     search: oc.input(guestSearchInputSchema).output(z.array(guestMatchSchema)),

@@ -17,6 +17,7 @@ import { guests, stayNights, stays } from '../../db/schema/reservations.ts'
 import { rooms, roomTypes } from '../../db/schema/rooms.ts'
 import type { Reader } from '../../folios/context.ts'
 import { folioSummaries } from '../../folios/views.ts'
+import { maskedContact } from '../../guests/profiles/context.ts'
 import { type Access, can } from '../../tenancy/access.ts'
 import { loadForChange, reservationHotel, versionOf } from '../change/load.ts'
 import { readBookingHotel, requireReservationRead } from '../context.ts'
@@ -151,8 +152,8 @@ export async function getGroup(
     departure: r.departure,
     contact: {
       name: guestName(loaded.guest),
-      phone: contact[0]?.phone ?? null,
-      email: contact[0]?.email ?? null,
+      // Masked (D45): the lead's reservation page has Show.
+      ...maskedContact(contact[0] ?? { phone: null, email: null }),
     },
     corporate: corporate
       ? { id: corporate.id, name: corporate.name, number: formatAccountNumber(corporate.number) }

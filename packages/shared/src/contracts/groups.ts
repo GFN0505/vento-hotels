@@ -102,10 +102,11 @@ export const groupViewSchema = z.object({
   property: z.object({ id: idSchema, name: z.string(), businessDate: calendarDateSchema }),
   arrival: calendarDateSchema,
   departure: calendarDateSchema,
+  // Masked (NDPA 2023, D45); the lead guest's reservation page has Show.
   contact: z.object({
     name: z.string(),
-    phone: z.string().nullable(),
-    email: z.string().nullable(),
+    maskedPhone: z.string().nullable(),
+    maskedEmail: z.string().nullable(),
   }),
   corporate: z.object({ id: idSchema, name: z.string(), number: z.string() }).nullable(),
   bookedByName: z.string(),

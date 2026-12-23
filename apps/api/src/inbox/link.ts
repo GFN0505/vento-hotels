@@ -11,6 +11,22 @@ import type { Tx } from '../reservations/context.ts'
 import { type Access, requirePermission } from '../tenancy/access.ts'
 import { ANSWER_ONLY, chatNotFound, conversationOf } from './context.ts'
 
+// The chat's own number, for a guest booked from it (fix brief D45): the device only ever has it
+// masked, so the server copies it from the conversation. The same checks as the chat's "Booked"
+// line: the module, `inbox.answer`, the chat in the member's group and hotels, at the booking's
+// hotel.
+export async function chatGuestPhone(
+  tx: Tx,
+  access: Access,
+  chat: { conversationId: string; propertyId: string },
+): Promise<string | null> {
+  if (!access.features.includes('booking_engine')) throw chatNotFound()
+  requirePermission(access, 'inbox.answer', ANSWER_ONLY)
+  const row = await conversationOf(tx, access, chat.conversationId)
+  if (row.propertyId !== chat.propertyId) throw chatNotFound()
+  return row.guestPhone
+}
+
 export async function linkBookingToChat(
   tx: Tx,
   access: Access,

@@ -384,9 +384,9 @@ export const conversationSchema = z.object({
   propertyId: idSchema,
   hotelName: z.string(),
   channel: z.enum(CONVERSATION_CHANNELS),
-  // E.164: the person answering writes to it, and a booking from the chat fills it in. Null on
-  // Instagram, which gives no number.
-  phone: z.string().nullable(),
+  // The chat's number, masked (fix brief D45): replies go to it from the server, and a booking from
+  // the chat takes it from the conversation. Null on Instagram, which gives no number.
+  maskedPhone: z.string().nullable(),
   // The name the guest set on WhatsApp or Instagram, if any.
   whatsappName: z.string().nullable(),
   // Instagram: the guest's @username, without the @.

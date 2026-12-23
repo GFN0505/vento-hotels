@@ -2,8 +2,10 @@
 // booking engine and OTAs later) goes through bookInTx, in one transaction, in the lock order of
 // locks.ts. Nothing is visible until it commits.
 import { createHash } from 'node:crypto'
+import { ORPCError } from '@orpc/server'
 import {
   addDays,
+  CONTACT_MESSAGE,
   type CreateReservationInput,
   createReservationSchema,
   DISCOUNT_REASON_LABELS,
@@ -43,7 +45,7 @@ import { rooms, roomTypes } from '../db/schema/rooms.ts'
 import { rulesByNight } from '../finance/taxes.ts'
 import { queueMessages } from '../guest-messages/queue.ts'
 import { blacklistReasonOf, requireNotBlocked } from '../guests/profiles/blacklist.ts'
-import { linkBookingToChat } from '../inbox/link.ts'
+import { chatGuestPhone, linkBookingToChat } from '../inbox/link.ts'
 import { requireNotClosing } from '../night-audit/guard.ts'
 import { notifyInEvent } from '../notifications/notify.ts'
 import { lockHotelRatesShared } from '../rates/context.ts'
@@ -450,7 +452,7 @@ export async function bookInTx(
 
   // Step 6: the guest; step 7: the number.
   const reservationId = newId()
-  const guest = await resolveGuest(tx, access, input.guest as GuestChoice, {
+  const guest = await resolveGuest(tx, access, await chatGuestOf(tx, access, input, hotel.id), {
     reservationId,
     propertyId: hotel.id,
     businessDate,
@@ -825,6 +827,28 @@ export async function bookInTx(
     await queueMessages(tx, { reservationId, kind: 'confirmation' })
   }
   return { id: reservationId, number, sitePay, over }
+}
+
+// A guest booked from a chat (kind 'chat') gets the conversation's number, which the device
+// never has in full (fix brief D45); a number typed in the sheet is sent as a new guest instead.
+async function chatGuestOf(
+  tx: Tx,
+  access: Access,
+  input: {
+    guest: z.output<typeof createReservationSchema>['guest']
+    conversationId?: string | undefined
+  },
+  propertyId: string,
+): Promise<GuestChoice> {
+  if (input.guest.kind !== 'chat') return input.guest as GuestChoice
+  const phone = input.conversationId
+    ? await chatGuestPhone(tx, access, { conversationId: input.conversationId, propertyId })
+    : null
+  const fields = { ...input.guest.fields, ...(phone ? { phone } : {}) }
+  if (!fields.phone && !fields.email) {
+    throw new ORPCError('BAD_REQUEST', { message: CONTACT_MESSAGE, data: { field: 'phone' } })
+  }
+  return { kind: 'new', fields }
 }
 
 export async function createReservation(

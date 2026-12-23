@@ -61,6 +61,7 @@
    - *Does:* Ms Sarah Collins calls for 9–12 Dec. Chiamaka opens New reservation, picks the dates and 1 adult, sees Deluxe King "7 · 5 · 3" and Junior Suite "Sold out 11 Dec", picks Bed & breakfast, finds no match for Collins, adds her (British, phone), and books.
    - *Sees:* ₦504,000.00* for 3 nights, deposit due ₦168,000.00* by 27 Nov, ≈ £258.46 at ₦1,950/£; reservation VI-2611-0483; she copies the confirmation into WhatsApp with Zenith Bank 0123454471 and the reference.
    - *Behind the scenes:* one transaction locks Deluxe King for 9, 10 and 11 Dec, checks the overbooking limit (0), adds one booked room per night, stores the plan price and terms; audit events `guest.created`, `reservation.created`. About 75 seconds.
+   - *Later:* the reservation's Guest card shows her phone masked (+44 770 ••• 0123). To call her back Chiamaka clicks **Show**; the phone and email appear and the Activity reads "Guest's phone and email shown" (`guest.contact_viewed`, fix brief D45).
 
 6b. **10:36 Discount over her limit.**
    - *Does:* Mr Kola Bankole, a repeat guest, calls for the same Deluxe King, Bed & breakfast, 9–12 Dec, and asks for 15%. Chiamaka sets 15% with reason Repeat guest; on Review the button reads Ask for approval · 15%. Tunde comes to the desk, taps his name and enters his PIN, then Approve 15% and book.

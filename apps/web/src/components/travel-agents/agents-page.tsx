@@ -242,7 +242,7 @@ function AgentsTable({ rows, dimmed }: { rows: readonly AgentRow[]; dimmed: bool
               </Link>
             </td>
             <td className={cn(TD, 'text-sm text-text-2 max-md:basis-full')}>
-              {[row.contactName, row.phone].filter(Boolean).join(' · ') || '—'}
+              {[row.contactName, row.maskedPhone].filter(Boolean).join(' · ') || '—'}
             </td>
             <td className={cn(TD, 'num text-sm text-text-2')}>
               {formatCommission(row.commissionPercent) ?? '—'}

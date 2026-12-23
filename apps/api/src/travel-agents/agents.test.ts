@@ -127,7 +127,7 @@ describe.skipIf(!url)('travel agents', { timeout: 120_000 }, () => {
       })
       expect(made.status, JSON.stringify(made.data)).toBe(200)
       expect(made.data).toMatchObject({
-        phone: '+2348034564567',
+        maskedPhone: '+234 803 ••• 4567',
         iataNumber: '8612345',
         commissionPercent: '12.50',
         archived: false,
@@ -138,6 +138,54 @@ describe.skipIf(!url)('travel agents', { timeout: 120_000 }, () => {
         phone: '+234 803 ••• 4567',
         email: 'd•••@harmattan.example',
       })
+    })
+
+    it('masks the phone in the list and detail, and Show returns it, uncached and audited', async () => {
+      const agent = await newAgent({ phone: '0809 555 0143' })
+      const listed = await rpc<AgentList>(t, k.frontDesk.cookie, 'travelAgents/list', {
+        q: agent.name,
+      })
+      expect(listed.data.items.map((r) => r.maskedPhone)).toEqual(['+234 809 ••• 0143'])
+      const detail = await rpc<AgentDetail>(t, k.frontDesk.cookie, 'travelAgents/get', {
+        agentId: agent.id,
+      })
+      for (const body of [JSON.stringify(listed.data), JSON.stringify(detail.data)]) {
+        expect(body).not.toContain('8095550143')
+      }
+      const response = await t.call('/rpc/travelAgents/contact', {
+        cookie: k.frontDesk.cookie,
+        body: { json: { agentId: agent.id } },
+      })
+      expect(response.status).toBe(200)
+      expect(response.headers.get('cache-control')).toBe('no-store')
+      expect(((await response.json()) as { json: { phone: string } }).json.phone).toBe(
+        '+2348095550143',
+      )
+      const [event] = await auditFor(t, k.orgId, 'travel_agent.contact_viewed', agent.id)
+      expect(event?.actorMemberId).toBe(k.frontDesk.memberId)
+      expect(event?.after).toMatchObject({ phone: '+234 809 ••• 0143' })
+      // Someone who can't read agents is refused; another group's agent is "not found".
+      expect(
+        (await rpc(t, k.waiter.cookie, 'travelAgents/contact', { agentId: agent.id })).status,
+      ).toBe(403)
+      const [theirs] = await t.db
+        .insert(travelAgents)
+        .values({
+          organizationId: k.otherOrgId,
+          name: 'Their Contact Ltd',
+          phone: '+2348095550199',
+        })
+        .returning({ id: travelAgents.id })
+      const foreign = await rpc(t, k.owner.cookie, 'travelAgents/contact', { agentId: theirs?.id })
+      expect(foreign.status).toBe(404)
+      expect(await auditFor(t, k.orgId, 'travel_agent.contact_viewed', agent.id)).toHaveLength(1)
+      // An edit without a phone keeps it (the sheet never holds the number on file).
+      const edited = await rpc<AgentDetail>(t, k.sales.cookie, 'travelAgents/update', {
+        agentId: agent.id,
+        version: detail.data.version,
+        notes: 'Kept phone',
+      })
+      expect(edited.data.maskedPhone).toBe('+234 809 ••• 0143')
     })
 
     it('refuses a duplicate name among active agents, whatever the capitals', async () => {

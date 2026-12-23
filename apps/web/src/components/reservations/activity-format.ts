@@ -20,6 +20,7 @@ const TITLES: Record<string, string> = {
   'stay.room_assigned': 'Room assigned',
   'stay.room_moved': 'Room moved',
   'stay.room_unassigned': 'Room removed',
+  'guest.contact_viewed': "Guest's phone and email shown",
 }
 
 const when = new Intl.DateTimeFormat('en-GB', {

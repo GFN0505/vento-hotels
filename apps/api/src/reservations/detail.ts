@@ -11,6 +11,8 @@ import {
   formatMoney,
   formatPercent,
   formatRateDate,
+  maskEmail,
+  maskPhone,
   nightLines,
   nightTaxes,
   type ReservationDetail,
@@ -42,6 +44,7 @@ import {
   requireReservationRead,
 } from './context.ts'
 import { reservationNotFound } from './errors.ts'
+import { canShowGuestContact } from './guest-contact.ts'
 import { segmentsForStays } from './in-house.ts'
 import { paidSql } from './paid.ts'
 
@@ -217,6 +220,8 @@ function activityLine(event: {
     }
     case 'guest.created':
       return { title: 'Guest added', detail: null }
+    case 'guest.contact_viewed':
+      return { title: "Guest's phone and email shown", detail: null }
     case 'guest.changed':
       return {
         title: 'Guest details corrected',
@@ -617,8 +622,9 @@ export async function getReservation(
       title: guest.title,
       firstName: guest.firstName,
       lastName: guest.lastName,
-      phone: guest.phone,
-      email: guest.email,
+      maskedPhone: guest.phone ? maskPhone(guest.phone) : null,
+      maskedEmail: guest.email ? maskEmail(guest.email) : null,
+      canShowContact: canShowGuestContact(access),
       nationality: guest.nationality,
       vip: guest.vip,
       blacklistReason: guest.blacklisted ? guest.blacklistReason : null,

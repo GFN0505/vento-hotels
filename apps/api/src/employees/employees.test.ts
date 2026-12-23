@@ -151,6 +151,23 @@ describe.skipIf(!url)('employees', { timeout: 240_000 }, () => {
         expect(seen.data.pay).toBeNull()
         expect(seen.data.bankMasked).toEqual({ bankName: 'GTBank', last4: '4471' })
         expect(seen.data.onFile).toEqual({ taxId: true, pension: true, nhf: false })
+        // D54: the phone is masked; Show gives it to any reader, the account only with pay rights.
+        expect(seen.data.maskedPhone).toBe('+234 803 ••• 0142')
+        const phone = await t.rpc<{ value: string }>(k.gm.cookie, 'employees/reveal', {
+          employeeId: made.data.id,
+          which: 'phone',
+        })
+        expect(phone.status).toBe(200)
+        expect(phone.data.value).toBe('+2348035550142')
+        const account = await t.rpc(k.gm.cookie, 'employees/reveal', {
+          employeeId: made.data.id,
+          which: 'account',
+        })
+        expect(account.status).toBe(403)
+        expect(await auditFor(t, k.orgId, 'employee.bank_viewed', made.data.id)).toHaveLength(0)
+        const [looked] = await auditFor(t, k.orgId, 'employee.phone_viewed', made.data.id)
+        expect(looked?.actorMemberId).toBe(k.gm.memberId)
+        expect(JSON.stringify(looked?.after)).not.toContain('8035550142')
         const listed = await t.rpc<EmployeeList>(k.gm.cookie, 'employees/list', {})
         expect(listed.data.items.some((r) => r.id === made.data.id)).toBe(true)
         for (const shown of [JSON.stringify(seen.data), JSON.stringify(listed.data)]) {
@@ -188,7 +205,13 @@ describe.skipIf(!url)('employees', { timeout: 240_000 }, () => {
       }
       // Finance sees pay but doesn't change employees.
       const finance = await get(k.finance, made.data.id)
-      expect(finance.data.pay?.bank?.accountNumber).toBe('0123454471')
+      // Pay readers get the last 4 digits too (D54); the whole number is behind Show.
+      expect(finance.data.pay?.bank).toEqual({
+        bankName: 'GTBank',
+        last4: '4471',
+        accountName: 'Grace Obi',
+      })
+      expect(JSON.stringify(finance.data)).not.toContain('0123454471')
       const pay = await t.rpc(k.finance.cookie, 'employees/changeBank', {
         employeeId: made.data.id,
         version: made.data.version,
@@ -211,6 +234,111 @@ describe.skipIf(!url)('employees', { timeout: 240_000 }, () => {
       })
       expect(missing.data.items.every((r) => r.missingBank)).toBe(true)
       expect(missing.data.items.some((r) => r.fullName === 'Sani Musa')).toBe(true)
+    })
+  })
+
+  describe('masked details and Show (D54)', () => {
+    it('masks the phone and account, and Show returns them, uncached and audited', async () => {
+      const made = await add(hr)
+      expect(made.data.maskedPhone).toBe('+234 803 ••• 0142')
+      expect(made.data.pay?.bank?.last4).toBe('4471')
+      expect(JSON.stringify(made.data)).not.toContain('0123454471')
+      expect(JSON.stringify(made.data)).not.toContain('8035550142')
+      const response = await t.call('/rpc/employees/reveal', {
+        cookie: hr.cookie,
+        body: { json: { employeeId: made.data.id, which: 'account' } },
+      })
+      expect(response.status).toBe(200)
+      expect(response.headers.get('cache-control')).toBe('no-store')
+      expect(((await response.json()) as { json: { value: string } }).json.value).toBe('0123454471')
+      const [event] = await auditFor(t, k.orgId, 'employee.bank_viewed', made.data.id)
+      expect(event?.actorMemberId).toBe(hr.memberId)
+      expect(event?.after).toMatchObject({ bankName: 'GTBank', last4: '4471' })
+      expect(JSON.stringify(event?.after)).not.toContain('0123454471')
+    })
+
+    it('answers not found to another hotel and another group, recording nothing', async () => {
+      const ikejaOnly = await add(hr, { propertyIds: [k.ikeja.id] })
+      for (const who of [viHr, k.other]) {
+        for (const which of ['phone', 'account']) {
+          const refused = await t.rpc(who.cookie, 'employees/reveal', {
+            employeeId: ikejaOnly.data.id,
+            which,
+          })
+          expect(refused.status).toBe(404)
+        }
+      }
+      const unknown = await t.rpc(hr.cookie, 'employees/reveal', {
+        employeeId: newId(),
+        which: 'phone',
+      })
+      expect(unknown.status).toBe(404)
+      expect(await auditFor(t, k.orgId, 'employee.phone_viewed', ikejaOnly.data.id)).toHaveLength(0)
+      expect(await auditFor(t, k.orgId, 'employee.bank_viewed', ikejaOnly.data.id)).toHaveLength(0)
+    })
+
+    it('shows the account only to someone at every hotel of the employee, the phone at any', async () => {
+      const both = await add(hr, { propertyIds: [k.vi.id, k.ikeja.id] })
+      const phone = await t.rpc<{ value: string }>(viHr.cookie, 'employees/reveal', {
+        employeeId: both.data.id,
+        which: 'phone',
+      })
+      expect(phone.status).toBe(200)
+      const account = await t.rpc(viHr.cookie, 'employees/reveal', {
+        employeeId: both.data.id,
+        which: 'account',
+      })
+      expect(account.status).toBe(403)
+      expect(await auditFor(t, k.orgId, 'employee.bank_viewed', both.data.id)).toHaveLength(0)
+      const all = await t.rpc(hr.cookie, 'employees/reveal', {
+        employeeId: both.data.id,
+        which: 'account',
+      })
+      expect(all.status).toBe(200)
+    })
+
+    it('keeps full contact details out of the change audit', async () => {
+      const made = await add(hr, { email: 'grace.obi@example.com' })
+      const saved = await t.rpc<Emp>(hr.cookie, 'employees/update', {
+        employeeId: made.data.id,
+        version: made.data.version,
+        fullName: 'Grace Obi',
+        phone: '0809 555 0177',
+        email: 'grace.o@example.com',
+        entityId: k.hospitality.id,
+        propertyIds: [k.vi.id],
+        department: 'rooms',
+        jobTitle: 'Room attendant',
+        startDate: '2025-10-10',
+      })
+      expect(saved.status).toBe(200)
+      const [changed] = await auditFor(t, k.orgId, 'employee.changed', made.data.id)
+      const row = JSON.stringify([changed?.before, changed?.after])
+      for (const full of ['8035550142', '8095550177', 'grace.obi@', 'grace.o@']) {
+        expect(row).not.toContain(full)
+      }
+      expect(changed?.before).toMatchObject({
+        phone: '+234 803 ••• 0142',
+        email: 'g•••@example.com',
+      })
+      expect(changed?.after).toMatchObject({ phone: '+234 809 ••• 0177' })
+    })
+
+    it('keeps the phone when an edit leaves it blank', async () => {
+      const made = await add(hr)
+      const saved = await t.rpc<Emp>(hr.cookie, 'employees/update', {
+        employeeId: made.data.id,
+        version: made.data.version,
+        fullName: 'Grace Obi',
+        phone: '',
+        entityId: k.hospitality.id,
+        propertyIds: [k.vi.id],
+        department: 'rooms',
+        jobTitle: 'Supervisor',
+        startDate: '2025-10-10',
+      })
+      expect(saved.status).toBe(200)
+      expect(saved.data.maskedPhone).toBe('+234 803 ••• 0142')
     })
   })
 

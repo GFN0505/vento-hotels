@@ -53,6 +53,10 @@ test('Yetunde adds a cleaner and changes her bank account; a GM without pay righ
   await expectAccessible(page)
   await bank.getByRole('button', { name: 'Change bank account' }).click()
   await expect(page.getByText('Bank account changed')).toBeVisible()
+  // Masked even for HR (D54); Show asks the API, which checks and audits it.
+  await expect(page.getByText('Opay · ••••7441 · Esther Bassey')).toBeVisible()
+  await expect(page.getByText('9900077441')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Show account number' }).click()
   await expect(page.getByText('Opay · 9900077441 · Esther Bassey')).toBeVisible()
   const profile = page.url()
 
@@ -76,6 +80,7 @@ test('Yetunde adds a cleaner and changes her bank account; a GM without pay righ
   await expect(page.getByText('Opay ••••7441')).toBeVisible()
   await expect(page.getByText('Hidden').first()).toBeVisible()
   await expect(page.getByText('9900077441')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Show account number' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Change bank account' })).toHaveCount(0)
   await expectAccessible(page)
 })
