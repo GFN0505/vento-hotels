@@ -1,6 +1,8 @@
+import { checkTaxes, newId, type TaxRuleInForce } from '@vento/shared'
 import { describe, expect, it } from 'vitest'
 import {
   afterAnswer,
+  billReprintMessage,
   canDiscard,
   canRetry,
   discardItem,
@@ -229,5 +231,54 @@ describe('outbox', () => {
     }
     expect(canDiscard(payment)).toBe(false)
     expect(discardItem([payment], 'pay', 'grace')).toEqual([payment])
+  })
+})
+
+// D10: a bill printed offline from the tablet's saved rules, synced after night audit changed them.
+describe('a bill printed with other tax rates than the server used', () => {
+  const rule = (
+    kind: TaxRuleInForce['kind'],
+    name: string,
+    ratePercent: string,
+  ): TaxRuleInForce => ({
+    taxId: newId(),
+    rateId: newId(),
+    kind,
+    name,
+    ratePercent,
+    categories: ['food', 'beverage'],
+    base: 'net',
+  })
+  const vat = rule('vat', 'VAT', '7.5')
+  const lines = [{ total: '24500.00', category: 'food' as const }]
+  const printed = checkTaxes(lines, [rule('service_charge', 'Service charge', '10'), vat])
+  const label = 'Table 4 · Bill 42'
+
+  it('asks for a reprint when the server froze other lines', () => {
+    const server = checkTaxes(lines, [rule('service_charge', 'Service charge', '12.5'), vat])
+    expect(billReprintMessage({ label, printedTaxes: printed }, { taxes: server })).toBe(
+      "Table 4 · Bill 42: the printed bill's taxes differ from Vento's, as the tax rates changed. Open the check and tap Print again so the guest has the right bill.",
+    )
+    // The queue keeps it for a person to read (Changed meanwhile, OK clears it).
+    const queued = {
+      kind: 'pos.check.bill',
+      input: { propertyId: newId(), idempotencyKey: 'bill', occurredAt: '', checkId: newId() },
+      memberId: 'emeka',
+      outletId: newId(),
+      label,
+      printedTaxes: printed,
+      state: 'waiting',
+    } as Queued
+    const [after] = afterAnswer([queued], 'bill', {
+      outcome: 'attention',
+      problem: 'kept',
+      message: 'x',
+    })
+    expect(after).toMatchObject({ state: 'attention', problem: 'kept' })
+  })
+
+  it('stays quiet when the lines match, or for a bill saved before the comparison', () => {
+    expect(billReprintMessage({ label, printedTaxes: printed }, { taxes: printed })).toBeNull()
+    expect(billReprintMessage({ label }, { taxes: printed })).toBeNull()
   })
 })

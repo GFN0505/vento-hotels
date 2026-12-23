@@ -95,6 +95,7 @@ docs/help/
 | [Read the owner's daily report](reports/read-the-owners-daily-report.md) | `owner-morning.md` steps 1–4 | written |
 | [Put your menu on guests' phones](restaurant-and-bar/put-your-menu-on-guests-phones.md) | `waiter-dinner-service.md` step 2 (with dish photos, brick 2c) | written |
 | [Take a room-service order](restaurant-and-bar/take-a-room-service-order.md) | `waiter-dinner-service.md` step 5b | written |
+| [Serve a table and split the bill](restaurant-and-bar/serve-a-table-and-split-the-bill.md) | `waiter-dinner-service.md` steps 2, 3 and 6 | written |
 | [Answer guest chats on WhatsApp](guests-and-sales/answer-guest-chats-on-whatsapp.md) | direct-booking, front-desk-morning | written |
 | [Answer guest chats on Instagram](guests-and-sales/answer-guest-chats-on-instagram.md) | direct-booking | written |
 | [Let the booking assistant answer guests](guests-and-sales/let-the-booking-assistant-answer-guests.md) | direct-booking | written |

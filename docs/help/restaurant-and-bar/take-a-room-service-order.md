@@ -7,7 +7,7 @@ When a guest calls the kitchen from their room, take the order on the restaurant
 3. Tap **Open order**, add the dishes and drinks, and tap **Send**. The kitchen and bar tickets read "Room service · Room 502".
 4. When the tray goes up, tap **Bill**. Take payment at the door, or tap **Post to room**: the room is already filled in. The guest signs the printed bill.
 
-Each open order shows its room, the guest, how many items, the total and how long ago it was taken; it turns amber after 25 minutes with nothing sent. Open room-service orders stop the night audit like any open bill.
+Each open order shows its room, the guest, how many items, the total and how long ago it was taken; it turns amber once it has been open over 25 minutes. Open room-service orders stop the night audit like any open bill.
 
 It works with no connection: the tablet uses its saved list of in-house guests, and Vento checks the guest is still in the room when it syncs. If they have left, the order shows in the sync queue for you to sort out.
 

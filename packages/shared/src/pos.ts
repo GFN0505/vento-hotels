@@ -9,6 +9,7 @@ import { idSchema } from './ids.ts'
 import { amountSchema, dec } from './money.ts'
 import { pageQuerySchema, pageSchema } from './pagination.ts'
 import { formatNaira } from './rates.ts'
+import { taxRuleInForceSchema } from './taxes.ts'
 
 // Room service (brick 6b, stage-3-room-service.md) has no tables: its orders are taken against a
 // room with a guest in house.
@@ -196,6 +197,13 @@ export const posMenuSchema = z.object({
   categories: z.array(z.object({ id: idSchema, name: z.string() })),
   // No photos: they are for the guests' menu, never the tablet (brick 2c).
   items: z.array(menuItemSchema.omit({ archived: true, photoUrl: true })),
+  // The tax rules in force on the hotel's business date (test fixes D10), kept with the menu on the
+  // tablet so the bill lists what its total includes before it prints, offline too. Null when the
+  // hotel's taxes aren't set up: the bill then says only that taxes are included.
+  taxRules: z.array(taxRuleInForceSchema).nullable().default(null),
+  // The business date those rules are for: when the floor's business date moves on (night audit),
+  // the tablet fetches the menu again so its bills use the new day's rules.
+  taxRulesDate: z.string().nullable().default(null),
 })
 export type PosMenu = z.infer<typeof posMenuSchema>
 

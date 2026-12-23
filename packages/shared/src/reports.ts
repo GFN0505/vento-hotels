@@ -239,3 +239,8 @@ export const reportFeature = (key: ReportKey): Feature => REPORTS[key].feature ?
 
 // The first day of a date's month: the default start of a period, and the flash's month to date.
 export const monthStart = (date: string) => `${date.slice(0, 8)}01`
+
+// A label mid-sentence: "the trial balance report", but "the P&L report" (D58). Lower case only
+// when the label's other letters are already lower case, so abbreviations keep their capitals.
+export const inSentence = (label: string) =>
+  /[A-Z]/.test(label.slice(1)) ? label : label.charAt(0).toLowerCase() + label.slice(1)

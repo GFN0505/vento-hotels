@@ -6,15 +6,19 @@
 import {
   COMP_LABELS,
   type CompReason,
+  checkTaxes,
   checkTotal,
   linePrice,
+  type MenuTaxCategory,
   type ModifierGroup,
+  mergedCovers,
   owedOf,
   type PosCheck,
   type PosCheckLine,
   type PosFloor,
   type PosMenu,
   reasonWords,
+  splitCovers,
 } from '@vento/shared'
 import type { PosCommand, Queued } from '@/offline/outbox-rules'
 
@@ -156,15 +160,17 @@ export function shownFloor(floor: PosFloor, queue: readonly Queued[]): ShownFloo
         if (!source) break
         const parts = item.input.parts
         const moved = new Set(parts.flatMap((part) => part.lineIds))
+        // Covers move with their seats, as the server does (D56).
+        const covers = splitCovers(source, parts)
         for (const part of parts) savedHere.add(part.id)
         const made = parts.map(
-          (part): PosCheck =>
+          (part, index): PosCheck =>
             withLines(
               {
                 ...source,
                 id: part.id,
                 number: 0,
-                covers: 1,
+                covers: covers.parts[index] ?? 0,
                 openedAt: item.input.occurredAt,
                 ...noBill(),
               },
@@ -173,7 +179,7 @@ export function shownFloor(floor: PosFloor, queue: readonly Queued[]): ShownFloo
         )
         change(source.id, (check) =>
           withLines(
-            { ...check, status: 'open', taxes: null },
+            { ...check, status: 'open', taxes: null, covers: covers.stays },
             check.lines.filter((line) => !moved.has(line.id)),
           ),
         )
@@ -185,7 +191,15 @@ export function shownFloor(floor: PosFloor, queue: readonly Queued[]): ShownFloo
         if (!from) break
         checks = checks.filter((check) => check.id !== from.id)
         change(item.input.checkId, (check) =>
-          withLines({ ...check, status: 'open', taxes: null }, [...check.lines, ...from.lines]),
+          withLines(
+            {
+              ...check,
+              status: 'open',
+              taxes: null,
+              covers: mergedCovers(check.covers, from.covers),
+            },
+            [...check.lines, ...from.lines],
+          ),
         )
         break
       }
@@ -309,6 +323,30 @@ export function lineGroups(lines: readonly PosCheckLine[]) {
       .sort(([a], [b]) => b.localeCompare(a))
       .map(([, group]) => ({ at: group[0]?.sentAt ?? '', lines: group })),
   }
+}
+
+// What the bill says the total includes (D10): the server's breakdown once the bill printed, or
+// else the same calculation from the saved menu's tax categories and the rules in force it came
+// with, so the dialog and an offline print list service charge, VAT and consumption tax too. Null
+// when the hotel's taxes aren't known (not set up, or an outlet whose prices exclude taxes).
+export function billTaxes(
+  check: Pick<PosCheck, 'taxes' | 'lines'>,
+  menu: Pick<PosMenu, 'items' | 'taxRules'>,
+  pricesIncludeTaxes: boolean,
+): PosCheck['taxes'] {
+  if (check.taxes) return check.taxes
+  if (!pricesIncludeTaxes || !menu.taxRules) return null
+  const category = new Map<string, MenuTaxCategory>(
+    menu.items.map((item) => [item.id, item.taxCategory]),
+  )
+  const lines: { total: string; category: MenuTaxCategory }[] = []
+  for (const line of check.lines) {
+    const found = category.get(line.itemId)
+    // An item gone from the saved menu: nothing to go on, so say only that taxes are included.
+    if (!found) return null
+    lines.push({ total: line.lineTotal, category: found })
+  }
+  return checkTaxes(lines, menu.taxRules)
 }
 
 // What a line says under its name: seat, options and the note.

@@ -15,7 +15,9 @@ export const POS_NOTE_MAX = 60
 // A check of more than 200 lines is a mistake or a banquet (banquets come with events).
 export const POS_MAX_LINES = 200
 export const POS_MAX_OPEN_CHECKS_PER_TABLE = 50
-// A table open this long with nothing sent shows amber on the map.
+// A table with nothing sent for this long (since it was seated or its last Send) shows amber on
+// the map and counts as "Waiting over 25 min" (D9, owner 23 Dec 2026); a room-service order, once
+// open this long.
 export const POS_WAITING_MINUTES = 25
 // The table map and the check refresh this often online.
 export const POS_REFRESH_MS = 15_000
@@ -88,8 +90,15 @@ export type PosCheckPayment = z.infer<typeof posCheckPaymentSchema>
 export const posCheckTaxesSchema = z.object({
   net: z.string(),
   // taxId from Stage 5 brick 2, so the ledger finds the tax's account even after a rename; older
-  // bills have only the name.
-  lines: z.array(z.object({ taxId: z.string().optional(), name: z.string(), amount: z.string() })),
+  // bills have only the name. ratePercent since the test fixes (D10): "VAT 7.5%" on the bill.
+  lines: z.array(
+    z.object({
+      taxId: z.string().optional(),
+      name: z.string(),
+      ratePercent: z.string().optional(),
+      amount: z.string(),
+    }),
+  ),
   rounding: z.string(),
 })
 export type PosCheckTaxes = z.infer<typeof posCheckTaxesSchema>
@@ -141,6 +150,8 @@ export const posFloorSchema = z.object({
   tables: z.array(tableSchema),
   // Open checks at the outlet, most recent first.
   checks: z.array(posCheckSchema),
+  // The hotel's business date now, so the tablet knows when its saved tax rules are a day old.
+  businessDate: z.string().nullable().default(null),
 })
 export type PosFloor = z.infer<typeof posFloorSchema>
 
@@ -435,13 +446,30 @@ export const seatedWords = (
 
 export type TableState = 'free' | 'seated' | 'waiting'
 
-// Amber when the newest check has been open over 25 minutes with nothing sent.
-export function tableState(checks: readonly PosCheck[], now: number): TableState {
-  const [latest] = checks
-  if (!latest) return 'free'
-  const sent = latest.lines.some((line) => line.status === 'sent')
-  return !sent && minutesSince(latest.openedAt, now) > POS_WAITING_MINUTES ? 'waiting' : 'seated'
+// When a check last moved on: its last Send, or when it was opened if nothing was sent yet.
+export function lastActivity(check: Pick<PosCheck, 'openedAt' | 'lines'>): string {
+  return check.lines.reduce(
+    (latest, line) => (line.sentAt && line.sentAt > latest ? line.sentAt : latest),
+    check.openedAt,
+  )
 }
+
+// Amber when a check on the table has had nothing sent for over 25 minutes since it was seated or
+// since its last Send, whichever is later (D9, owner 23 Dec 2026): a table whose food just went to
+// the kitchen isn't waiting; one that hasn't ordered again in 25 minutes is.
+export function tableState(checks: readonly PosCheck[], now: number): TableState {
+  if (checks.length === 0) return 'free'
+  return checks.some((check) => minutesSince(lastActivity(check), now) > POS_WAITING_MINUTES)
+    ? 'waiting'
+    : 'seated'
+}
+
+// A room-service order is waiting once it has been open over 25 minutes (owner, 23 Dec 2026).
+export const roomOrderWaiting = (check: Pick<PosCheck, 'openedAt'>, now: number) =>
+  minutesSince(check.openedAt, now) > POS_WAITING_MINUTES
+
+// "Waiting over 25 min", from the threshold.
+export const WAITING_WORDS = `Waiting over ${POS_WAITING_MINUTES} min`
 
 // The bottom of the check: all-in outlets show a total, exclusive ones a subtotal.
 export function totalLabel(pricesIncludeTaxes: boolean): string {

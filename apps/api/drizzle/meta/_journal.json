@@ -694,6 +694,13 @@
       "when": 1798055511267,
       "tag": "0098_email_sending_marks",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1798064274552,
+      "tag": "0099_pos_split_covers",
+      "breakpoints": true
     }
   ]
 }
