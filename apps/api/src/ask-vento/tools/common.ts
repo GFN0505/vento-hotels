@@ -2,6 +2,8 @@
 // switch and the person's read permission for it), the cap on lists, and the link to a page. The
 // tools give counts, money and staff names only: never a guest's name, phone, email or ID, nor any
 // text staff typed (reasons, notes, titles).
+
+import { ORPCError } from '@orpc/server'
 import {
   ASK_VENTO_RULES,
   type AskVentoLink,
@@ -90,3 +92,19 @@ export async function inBatches<T, R>(
 // The ids of the hotels in scope with these names (for hotelLink's `withItems`).
 export const idsNamed = (scope: Scope, names: readonly string[]) =>
   scope.hotels.filter((h) => names.includes(h.name)).map((h) => h.id)
+
+// A page's own guard (reused, never copied): its refusal becomes "You don't have access to …".
+export function guard(access: Access, area: string, check: (access: Access) => void): void {
+  if (!passes(access, check)) throw new ScopeProblem(`You don't have access to ${area}.`)
+}
+
+// The same guard as a yes or no, for a tool that answers part by part.
+export function passes(access: Access, check: (access: Access) => void): boolean {
+  try {
+    check(access)
+    return true
+  } catch (error) {
+    if (error instanceof ORPCError) return false
+    throw error
+  }
+}

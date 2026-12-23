@@ -44,6 +44,10 @@ const TOOLS: { name: string; features: Feature[]; input: Record<string, unknown>
   { name: 'money_and_audit', features: ['front_desk', 'finance'], input: period },
   { name: 'staff_today', features: ['hr_payroll'], input: { hotel: '' } },
   { name: 'daily_exceptions', features: ['front_desk'], input: today },
+  { name: 'room_checks', features: ['front_desk'], input: period },
+  { name: 'tax_owed', features: ['finance'], input: period },
+  { name: 'companies_and_agents', features: ['front_desk', 'guests_sales'], input: period },
+  { name: 'power_and_generator', features: ['housekeeping'], input: period },
 ]
 const FEATURES: Feature[] = [
   'front_desk',
@@ -55,6 +59,7 @@ const FEATURES: Feature[] = [
   'rosters_attendance',
   'analytics',
   'ask_vento',
+  'guests_sales',
 ]
 
 describe.skipIf(!url)('Ask Vento whole-hotel tools', { timeout: 120_000 }, () => {
@@ -269,6 +274,30 @@ describe.skipIf(!url)('Ask Vento whole-hotel tools', { timeout: 120_000 }, () =>
     ])
     const stores = await run(owner, 'stores_and_orders', { hotel: 'All hotels' }, null)
     expect(stores.links.map((l) => l.propertyId)).toEqual([k.vi.id])
+  })
+
+  it('keeps a GM limited to Victoria Island out of Ikeja GRA in the room checks and power log', async () => {
+    for (const name of ['room_checks', 'power_and_generator']) {
+      const ikeja = await run(gm, name, { ...period, hotel: 'Kora Ikeja GRA' }, null)
+      expect(ikeja.isError, name).toBe(true)
+      const all = await run(gm, name, { ...period, hotel: 'All hotels' }, null)
+      const hotels = (all.output as { hotels: { hotel: string }[] }).hotels
+      expect(
+        hotels.map((h) => h.hotel),
+        name,
+      ).toEqual(['Kora Victoria Island'])
+    }
+    // Companies run on the GM's hotels; tax returns are per company, and Tunde sees one hotel of it.
+    const companies = await run(
+      gm,
+      'companies_and_agents',
+      { ...period, hotel: 'All hotels' },
+      null,
+    )
+    expect(companies.isError).toBeUndefined()
+    expect(companies.links.every((l) => l.propertyId === null)).toBe(true)
+    const tax = await run(gm, 'tax_owed', { ...period, hotel: 'All hotels' }, null)
+    expect(tax.isError).toBe(true)
   })
 
   it('keeps a GM limited to Victoria Island out of Ikeja GRA', async () => {

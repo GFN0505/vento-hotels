@@ -27,6 +27,8 @@ export const ASK_VENTO_MODEL = 'claude-haiku-5-5'
 const MAX_TOKENS = 16000
 
 // The final reply's shape. maxItems isn't enforced by the API; the 2 is checked after parsing.
+export const MAX_STRICT_TOOLS = 20
+
 export const ANSWER_FORMAT = {
   type: 'json_schema',
   schema: {
@@ -61,11 +63,13 @@ export function requestOf(
       { type: 'text', text: request.instructions, cache_control: { type: 'ephemeral' } },
       { type: 'text', text: request.context },
     ],
-    tools: request.tools.map((tool) => ({
+    // At most 20 strict tools a request on Claude 5.5 models; any after them go without (their
+    // inputs are checked by zod in Vento either way).
+    tools: request.tools.map((tool, index) => ({
       name: tool.name,
       description: tool.description,
       input_schema: tool.inputSchema as Anthropic.Beta.Messages.BetaTool.InputSchema,
-      strict: true,
+      strict: index < MAX_STRICT_TOOLS,
     })),
     tool_choice: { type: 'auto' },
     messages,

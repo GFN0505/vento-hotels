@@ -16,14 +16,19 @@ import { ASK_PERIODS, periodOf, ScopeProblem, scopeOf } from './scope.ts'
 import type { ToolContext, ToolOutput } from './tool-context.ts'
 import { approvalsWaiting } from './tools/approvals.ts'
 import { roomsAndPrices } from './tools/availability.ts'
+import { companiesAndAgents } from './tools/companies.ts'
 import { dailyExceptions } from './tools/exceptions.ts'
 import { moneyAndAudit } from './tools/finance.ts'
 import { housekeepingNow } from './tools/housekeeping.ts'
 import { maintenanceJobs } from './tools/maintenance.ts'
 import { staffToday } from './tools/people.ts'
 import { restaurantAndBar } from './tools/pos.ts'
+import { powerAndGenerator } from './tools/power.ts'
+import { profitAndLossOf } from './tools/profit.ts'
 import { reservationsSummary } from './tools/reservations.ts'
+import { roomChecksFound } from './tools/room-checks.ts'
 import { storesAndOrders } from './tools/stores.ts'
+import { taxOwed } from './tools/tax.ts'
 
 // "" (what the model sends for none) and null (older callers) both mean none.
 const none = (value: string | null) => (value === '' || value === null ? null : value)
@@ -158,15 +163,46 @@ export const ASK_VENTO_TOOLS: readonly AskVentoToolSpec[] = [
     inputSchema: strict({ hotel }),
   },
   {
-    name: 'approvals_waiting',
-    description: 'Requests waiting for this person to approve, by kind, oldest first.',
-    inputSchema: strict({ hotel }),
-  },
-  {
     name: 'daily_exceptions',
     description:
       "The owner's daily report's exceptions for a day (up to a week): counts and naira by kind (cash differences, reprints, voids, …), late check-outs charged and room moves.",
     inputSchema: strict(periodProperties),
+  },
+  {
+    name: 'profit_and_loss',
+    description:
+      'Sales, costs and profit (earned and incurred, not cash) for a period, by hotel and in total, with the same dates last year, from the books as the Finance overview reads them. notComplete lists why the figures are not the final profit yet (books posted only to a date, sales in Suspense, no wages or no cost of food posted): say so with the figure.',
+    inputSchema: strict(periodProperties),
+  },
+  {
+    name: 'room_checks',
+    description:
+      "Sleepers (vacant at the front desk, found occupied) and skippers (the reverse) found by room checks in a period by hotel, open or resolved, the open ones oldest first, and today's floor checks sent and late.",
+    inputSchema: strict(periodProperties),
+  },
+  {
+    name: 'tax_owed',
+    description:
+      "Each tax return for the month of the period's last day (VAT, consumption tax, service charge, WHT and the rest), per company: amount due, filed or paid status, what is left and the due date.",
+    inputSchema: strict(periodProperties),
+  },
+  {
+    name: 'companies_and_agents',
+    description:
+      "The companies and travel agents that brought the most room nights and room revenue before taxes in a period, with each agent's commission %.",
+    inputSchema: strict(periodProperties),
+  },
+  {
+    name: 'power_and_generator',
+    description:
+      'Grid, generator and solar for a period by hotel from the power log, with diesel used and bought and what the diesel bought cost.',
+    inputSchema: strict(periodProperties),
+  },
+  // Past the 20 strict tools a request may carry: its one input is checked by zod alone.
+  {
+    name: 'approvals_waiting',
+    description: 'Requests waiting for this person to approve, by kind, oldest first.',
+    inputSchema: strict({ hotel }),
   },
 ]
 
@@ -226,6 +262,11 @@ const RUNS: Record<string, Run> = {
   staff_today: withHotel(staffToday),
   approvals_waiting: withHotel(approvalsWaiting),
   daily_exceptions: withPeriod(dailyExceptions),
+  profit_and_loss: withPeriod(profitAndLossOf),
+  room_checks: withPeriod(roomChecksFound),
+  tax_owed: withPeriod(taxOwed),
+  companies_and_agents: withPeriod(companiesAndAgents),
+  power_and_generator: withPeriod(powerAndGenerator),
 }
 
 export type ToolState = { used: string[]; links: AskVentoLink[] }

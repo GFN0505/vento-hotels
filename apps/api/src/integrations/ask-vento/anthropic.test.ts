@@ -7,7 +7,13 @@ import Anthropic from '@anthropic-ai/sdk'
 import { describe, expect, it } from 'vitest'
 import { ASK_VENTO_TOOLS } from '../../ask-vento/tools.ts'
 import type { CreateMessage } from '../assistant/anthropic.ts'
-import { ANSWER_FORMAT, AnthropicAskVentoModel, ASK_VENTO_MODEL, replyOf } from './anthropic.ts'
+import {
+  ANSWER_FORMAT,
+  AnthropicAskVentoModel,
+  ASK_VENTO_MODEL,
+  MAX_STRICT_TOOLS,
+  replyOf,
+} from './anthropic.ts'
 import { type AskVentoRequest, AskVentoUnavailable, type ToolHandler } from './provider.ts'
 
 type Params = Parameters<CreateMessage>[0]
@@ -97,14 +103,15 @@ describe('Anthropic Ask Vento adapter', () => {
     expect(params?.tools?.map((tool) => ('name' in tool ? tool.name : ''))).toEqual(
       ASK_VENTO_TOOLS.map((tool) => tool.name),
     )
-    expect(params?.tools).toHaveLength(16)
-    for (const tool of params?.tools ?? []) expect(tool).toMatchObject({ strict: true })
+    expect(params?.tools).toHaveLength(21)
+    const strict = (params?.tools ?? []).filter((tool) => 'strict' in tool && tool.strict)
+    expect(strict).toHaveLength(MAX_STRICT_TOOLS)
+    expect(params?.tools?.at(-1)).toMatchObject({ name: 'approvals_waiting', strict: false })
   })
 
   it('keeps every strict schema within the grammar limits of Claude 5.5 models', () => {
     // At most 20 strict tools, 24 optional and 16 union-typed parameters in one request: these
     // schemas use none of either, so adding a tool never reaches the limits.
-    expect(ASK_VENTO_TOOLS.length).toBeLessThanOrEqual(20)
     const schemas = [...ASK_VENTO_TOOLS.map((tool) => tool.inputSchema), ANSWER_FORMAT.schema]
     for (const schema of schemas) {
       const { properties, required } = schema as {
