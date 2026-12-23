@@ -20,13 +20,12 @@ import {
   defaultDueDate,
   formatMoney,
   formatRateDate,
-  invoiceNumberKey,
   LEDGER_DEPARTMENT_LABELS,
   newId,
   type UpdateBillInput,
   updateBillSchema,
 } from '@vento/shared'
-import { and, asc, eq, inArray } from 'drizzle-orm'
+import { and, asc, eq, inArray, ne } from 'drizzle-orm'
 import {
   ownerSelfApproves,
   recordSelfApproval,
@@ -37,7 +36,13 @@ import type { Database } from '../db/client.ts'
 import { isUniqueViolation, violatedConstraint } from '../db/errors.ts'
 import { approvals } from '../db/schema/approvals.ts'
 import { ledgerAccounts } from '../db/schema/ledger.ts'
-import { billLines, billPayments, bills, suppliers } from '../db/schema/payables.ts'
+import {
+  billLines,
+  billPayments,
+  bills,
+  invoiceNumberKeySql,
+  suppliers,
+} from '../db/schema/payables.ts'
 import { ensureChart } from '../ledger/chart.ts'
 import type { Company } from '../ledger/context.ts'
 import { requireJournalDate } from '../ledger/journals.ts'
@@ -207,21 +212,27 @@ async function cleanBill(
   }
 }
 
-// The supplier's bill (not void) with this invoice number, capitals and spaces aside (D43).
+// The supplier's bill (not void) with this invoice number, capitals and spaces aside (D43), read
+// with the unique index's own expression.
 async function sameNumber(
   db: Pick<Database, 'select'>,
   supplierId: string,
   invoice: string,
   exceptId?: string,
 ) {
-  const rows = await db
+  const [row] = await db
     .select({ id: bills.id, number: bills.supplierInvoiceNumber, status: bills.status })
     .from(bills)
-    .where(eq(bills.supplierId, supplierId))
-  const key = invoiceNumberKey(invoice)
-  return rows.find(
-    (r) => r.status !== 'void' && r.id !== exceptId && invoiceNumberKey(r.number) === key,
-  )
+    .where(
+      and(
+        eq(bills.supplierId, supplierId),
+        ne(bills.status, 'void'),
+        exceptId ? ne(bills.id, exceptId) : undefined,
+        eq(invoiceNumberKeySql(bills.supplierInvoiceNumber), invoiceNumberKeySql(invoice)),
+      ),
+    )
+    .limit(1)
+  return row
 }
 
 export async function numberTaken(

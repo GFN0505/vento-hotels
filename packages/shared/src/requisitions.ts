@@ -181,8 +181,8 @@ export const stockCheckResultSchema = z.object({
   lines: z.array(
     z.object({
       storeItemId: idSchema,
-      // Null for someone whose counts are blind (they see only `short`).
-      onHand: z.string().nullable(),
+      // Only those who see quantities may ask (STOCK_VALUE_READERS); blind counters are refused.
+      onHand: z.string(),
       // More is asked than the store holds now.
       short: z.boolean(),
     }),

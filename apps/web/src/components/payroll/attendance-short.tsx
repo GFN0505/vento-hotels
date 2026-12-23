@@ -63,8 +63,8 @@ export function AttendanceShortDialog({
         <ul className="flex flex-col gap-1 rounded-md bg-surface-2 px-4 py-3 text-sm">
           {short.people.map((p) => (
             <li key={p.name} className="num flex justify-between gap-3">
-              <span>{p.name}</span>
-              <span className="text-text-2">{`${p.days} of ${p.expected}`}</span>
+              <span className="min-w-0 break-words">{p.name}</span>
+              <span className="shrink-0 text-text-2">{`${p.days} of ${p.expected}`}</span>
             </li>
           ))}
         </ul>

@@ -114,7 +114,15 @@ describe('marketRateGap', () => {
     expect(marketRateGap('1600', '1920', 20)).toEqual({ far: false, percent: '20', above: true })
     expect(marketRateGap('1600', '1921', 20)).toMatchObject({ far: true, above: true })
     expect(marketRateGap('1600', '1279', 20)).toMatchObject({ far: true, above: false })
-    expect(marketRateGap('1600', '1280', 20).far).toBe(false)
+    expect(marketRateGap('1600', '1280', 20)?.far).toBe(false)
+  })
+
+  it('compares nothing with a zero, negative or invalid rate', () => {
+    expect(marketRateGap('0', '1600', 20)).toBeNull()
+    expect(marketRateGap('-1', '1600', 20)).toBeNull()
+    expect(marketRateGap('abc', '1600', 20)).toBeNull()
+    expect(marketRateGap('1600', '', 20)).toBeNull()
+    expect(marketRateGap('1600', '0', 20)).toBeNull()
   })
 
   it('says how far, which way and the tolerance', () => {

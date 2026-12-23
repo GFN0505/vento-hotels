@@ -112,13 +112,28 @@ export function fxCheckMessage(
 // group's setting (group_settings.market_rate_tolerance_percent); this is only its default.
 export const MARKET_RATE_TOLERANCE_PERCENT_DEFAULT = 20
 
-// How far the market rate sits from the CBN rate, in whole percent, and whether it's outside ±tolerance.
+// A positive finite rate as a Decimal, or null for "", "abc", 0, negatives and NaN.
+function positiveRate(value: string): Decimal | null {
+  try {
+    const rate = dec(value)
+    return rate.isFinite() && rate.greaterThan(0) ? rate : null
+  } catch {
+    return null
+  }
+}
+
+// How far the market rate sits from the CBN rate, in whole percent, and whether it's outside
+// ±tolerance. Null when either rate isn't a positive number, so nothing is compared with (or
+// divided by) zero or a typo; the caller treats it as "no CBN rate to compare with".
 export function marketRateGap(
   official: string,
   market: string,
   tolerancePercent: number,
-): { far: boolean; percent: string; above: boolean } {
-  const change = dec(market).dividedBy(official).minus(1).times(100)
+): { far: boolean; percent: string; above: boolean } | null {
+  const base = positiveRate(official)
+  const rate = positiveRate(market)
+  if (!base || !rate) return null
+  const change = rate.dividedBy(base).minus(1).times(100)
   return {
     far: change.abs().greaterThan(tolerancePercent),
     percent: change.abs().toDecimalPlaces(0).toString(),
@@ -135,5 +150,6 @@ export function marketRateFarMessage(
 ): string {
   const gap = marketRateGap(official.rate, market, tolerancePercent)
   const day = dateLabel(official.date).replace(/ \d{4}$/, '')
+  if (!gap) return `Check the figure: it can't be compared with the CBN ${currency} rate.`
   return `${nairaRate(market)} is ${gap.percent}% ${gap.above ? 'above' : 'below'} the CBN ${currency} rate (${nairaRate(official.rate)} on ${day}). Check the figure: it's more than ${tolerancePercent}% away.`
 }

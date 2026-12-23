@@ -33,7 +33,7 @@
    - *Does:* **Stores › Transfers › New transfer**. From **Main store**, To **Kora Ikeja GRA · Main store**, 2 bags of rice and 48 cans of malt. **Send** and his PIN.
    - *Sees:* "TR-VI-0001 sent" and the transfer reading **On the way**. Kunle's **Stores and the ledger** reads "Stores ₦… (₦175,200.00 on the way) · ledger ₦…" and still agrees.
    - *Record:* `transfer_out` movements (−2 bags at ₦78,000.0000, −48 cans at ₦400.0000) and, between hotels, the Send journal (source `stock_transfer`): Dr 1310 by Ikeja ₦156,000.00, Cr 1310 by Victoria Island; Dr 1320 by Ikeja ₦19,200.00, Cr 1320 by Victoria Island; audit `transfer.sent`.
-   - *If wrong:* more than the store holds is said on the line before any PIN is asked ("More than the store has. Send less, or count the store first."), without the count, and refused again on the server before the PIN is read. Another company's stores aren't offered ("Transfers between companies aren't in Vento yet"). **Cancel transfer** at Victoria Island with a reason, before it is received, puts the stock back and reverses the journal.
+   - *If wrong:* Musa counts blind, so nothing is checked before his PIN (an answer there would tell him what the store holds); after it, too much is refused ("Not enough Rice (50kg bag) in the Main store. Send less, or count the store first."). For Tunde, who sees stock, too much is said on the line before any PIN is asked ("More than the store has. Send less, or count the store first."). Another company's stores aren't offered ("Transfers between companies aren't in Vento yet"). **Cancel transfer** at Victoria Island with a reason, before it is received, puts the stock back and reverses the journal.
 
 5. **Adaeze receives it at Ikeja, two cans short.**
    - *Does:* **Stores › Transfers**, Show **To receive here**, TR-VI-0001, **Receive**. Rice: **All 2**. Malt: types 46, and **Reason for the difference** appears: "Two cans crushed in the bus". **Receive** and her PIN.
@@ -43,5 +43,5 @@
 
 ## Controls
 - **Three people:** raiser, approver and issuer differ; the approver uses a PIN and a personal sign-in.
-- **Blind on hand:** the storekeeper and heads of department never see quantities on hand, cost or values; only the GM, finance and the owner do. A blind raiser or sender is told only that a line is more than the store has.
+- **Blind on hand:** the storekeeper and heads of department never see quantities on hand, cost or values; only the GM, finance and the owner do. A blind raiser sees only that a line of a raised requisition is more than the store has; blind counters get no stock check as they type or before their PIN.
 - **Exception:** `transfer_short`; the books move with the stock (issue, send and short journals with `finance` on), so Stores and the ledger keep agreeing.

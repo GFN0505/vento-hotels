@@ -28,7 +28,7 @@ function farWarning(summary: FxSummary, currency: FxCurrency, typed: string): st
   const official = summary.currencies.find((c) => c.currency === currency)?.latest
   if (!parsed.success || !official) return undefined
   const tolerance = summary.marketTolerancePercent
-  if (!marketRateGap(official.rate, parsed.data, tolerance).far) return undefined
+  if (!marketRateGap(official.rate, parsed.data, tolerance)?.far) return undefined
   return marketRateFarMessage(
     currency,
     parsed.data,

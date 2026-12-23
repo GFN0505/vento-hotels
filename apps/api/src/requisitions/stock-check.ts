@@ -1,15 +1,16 @@
 // What a store holds for the lines someone is asking for (a requisition, D35) or sending (a
 // transfer, D39), read before anyone is asked for a PIN. It changes nothing; Send and Issue check
-// again under the store's lock. Someone whose counts are blind (a storekeeper, a housekeeping
-// supervisor: brick 9's rule) is told only which lines are short, never the quantity on hand, so
-// the warning can't be used to read a store before counting it.
+// again under the store's lock. Only those who see quantities (STOCK_VALUE_READERS) may ask: for
+// someone whose counts are blind (a storekeeper, a housekeeping supervisor: brick 9's rule) even a
+// short/not short answer to any quantity they like would give the count away by halving, so they
+// are refused; they see "short" only on the lines of a requisition actually raised.
 import { dec, type StockCheckInput, type StockCheckResult, stockCheckSchema } from '@vento/shared'
 import { eq, inArray } from 'drizzle-orm'
 import { storeItems, stores } from '../db/schema/stores.ts'
 import { loadStore, onHandOf, seesQuantities } from '../stores/context.ts'
 import { type Access, can, requireFeature } from '../tenancy/access.ts'
 import type { Reader } from './context.ts'
-import { noPermission, RAISE_ONLY } from './errors.ts'
+import { blindCount, noPermission, RAISE_ONLY } from './errors.ts'
 
 const CHECKERS = [
   'requisition.raise',
@@ -42,6 +43,7 @@ export async function checkStock(
 ): Promise<StockCheckResult> {
   requireFeature(access, 'inventory')
   if (!CHECKERS.some((p) => can(access, p))) throw noPermission(RAISE_ONLY)
+  if (!seesQuantities(access)) throw blindCount()
   const input = stockCheckSchema.parse(raw)
   const store = await loadStore(db, access, input.storeId)
   const held = await onHandFor(
@@ -49,13 +51,12 @@ export async function checkStock(
     store.id,
     input.lines.map((l) => l.storeItemId),
   )
-  const shows = seesQuantities(access)
   return {
     lines: input.lines.map((l) => {
       const onHand = held.get(l.storeItemId) ?? '0'
       return {
         storeItemId: l.storeItemId,
-        onHand: shows ? dec(onHand).toFixed(3) : null,
+        onHand: dec(onHand).toFixed(3),
         short: dec(l.quantity).greaterThan(onHand),
       }
     }),

@@ -5,9 +5,12 @@
 //   problem is showing, so the message disappears the moment it's fixed. It doesn't run when they
 //   tap a button or link: a message appearing then would push the button away mid-tap, and the
 //   submit check covers it anyway.
-// - An `error` from submitting shows until the person edits the field, and again on the next
-//   submit or `recheckFields` even when it's the same words (D36: "Enter a quantity" for a blank
-//   field, then again for −2, has to show the second time too).
+// - An `error` from submitting shows until the person edits the field, and again after the next
+//   check even when it's the same words (D36: a blank quantity, then blank again, has to show the
+//   second time too). A check is a submit whose handler sets the form's state in the same tick, or
+//   `recheckFields` (for a check that awaits something first). An error left over from before the
+//   edit never flashes back on submit: after an edit it shows again only once the form has said,
+//   by rendering in the submit's own tick or with `recheckFields`, that it's still wrong.
 // - Password fields (`revealable`) have a show/hide button and warn when Caps Lock is on.
 // - Text is 16px on phones, so iPhones don't zoom into the field on focus.
 import { Eye, EyeOff } from 'lucide-react'
@@ -18,12 +21,16 @@ import {
   type InputHTMLAttributes,
   type KeyboardEvent,
   type ReactNode,
+  type Ref,
+  useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react'
 import { cn } from '@/lib/cn'
+import { mergeRefs, reshowsError } from './field-logic'
 
 // True when focus is going to another text field, not to a button, a link or nowhere.
 export function movingToAnotherField(event: FocusEvent<HTMLElement>): boolean {
@@ -77,6 +84,8 @@ type FieldProps = InputHTMLAttributes<HTMLInputElement> & {
   suffix?: string
   // The label is read by screen readers only (e.g. a price in a table row that names it).
   hideLabel?: boolean
+  // The input element, for a caller that focuses or measures it; merged with the Field's own.
+  ref?: Ref<HTMLInputElement>
 }
 
 export function Field({
@@ -97,6 +106,7 @@ export function Field({
   onKeyDown,
   onKeyUp,
   'aria-describedby': describedBy,
+  ref,
   ...props
 }: FieldProps) {
   const generated = useId()
@@ -107,27 +117,45 @@ export function Field({
   const [capsLock, setCapsLock] = useState(false)
   const [touched, setTouched] = useState(false)
   const [liveError, setLiveError] = useState<string>()
-  const [editedSinceError, setEditedSinceError] = useState(false)
+  const [hidden, setHidden] = useState(false)
+  const armed = useRef(false)
 
   // A new submit error shows again, even if the field was edited before.
   useEffect(() => {
-    if (error) setEditedSinceError(false)
+    if (error) setHidden(false)
   }, [error])
-  // So does the same error from another submit: the form says when it was checked again.
-  const inputRef = useRef<HTMLInputElement>(null)
+  // So does the same error once the form checked it again (see the header).
+  const inputRef = useRef<HTMLInputElement | null>(null)
+  const setRef = useCallback(
+    (node: HTMLInputElement | null) => mergeRefs(inputRef, ref)(node),
+    [ref],
+  )
   useEffect(() => {
     const form = inputRef.current?.form
     if (!form) return
-    const again = () => setEditedSinceError(false)
-    form.addEventListener('submit', again)
-    form.addEventListener(CHECKED, again)
+    const submitted = () => {
+      armed.current = true
+      setTimeout(() => {
+        armed.current = false
+      }, 0)
+    }
+    const checked = () => setHidden(false)
+    form.addEventListener('submit', submitted)
+    form.addEventListener(CHECKED, checked)
     return () => {
-      form.removeEventListener('submit', again)
-      form.removeEventListener(CHECKED, again)
+      form.removeEventListener('submit', submitted)
+      form.removeEventListener(CHECKED, checked)
     }
   }, [])
+  // Before paint, so a re-shown error never flickers.
+  useLayoutEffect(() => {
+    if (reshowsError({ hidden, armed: armed.current, error: Boolean(error) })) {
+      armed.current = false
+      setHidden(false)
+    }
+  })
 
-  const shown = error && !editedSinceError ? error : touched ? liveError : undefined
+  const shown = error && !hidden ? error : touched ? liveError : undefined
 
   function handleBlur(event: FocusEvent<HTMLInputElement>) {
     setCapsLock(false)
@@ -139,7 +167,7 @@ export function Field({
   }
 
   function handleChange(event: ChangeEvent<HTMLInputElement>) {
-    setEditedSinceError(true)
+    setHidden(true)
     if (validate && (touched || error)) {
       setTouched(true)
       setLiveError(validate(event.currentTarget.value))
@@ -154,7 +182,6 @@ export function Field({
   const message = shown ?? success ?? hint
   const input = (
     <Input
-      ref={inputRef}
       id={inputId}
       type={revealable && revealed ? 'text' : type}
       aria-invalid={shown ? true : undefined}
@@ -175,6 +202,8 @@ export function Field({
         onKeyUp?.(event)
       }}
       {...props}
+      // After the spread, so a caller's ref is merged with the Field's, never replacing it.
+      ref={setRef}
     />
   )
 

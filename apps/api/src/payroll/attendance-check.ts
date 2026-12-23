@@ -10,15 +10,11 @@
 // no service charge to share.
 
 import { ORPCError } from '@orpc/server'
-import {
-  calendarDateIn,
-  DEFAULT_TIME_ZONE,
-  dec,
-  SERVICE_CHARGE_ATTENDANCE_MIN_PERCENT,
-} from '@vento/shared'
-import { and, count, eq, gte, inArray, lte } from 'drizzle-orm'
+import { dec, SERVICE_CHARGE_ATTENDANCE_MIN_PERCENT } from '@vento/shared'
+import { and, count, eq, gte, inArray, lte, max } from 'drizzle-orm'
 import type { employees } from '../db/schema/employees.ts'
 import { rosterShifts, rosters } from '../db/schema/rosters.ts'
+import { properties } from '../db/schema/tenancy.ts'
 import { daysEmployed } from './calc.ts'
 import { monthBounds, type RunRow, type Tx } from './context.ts'
 import { daysFor, poolInputs } from './service-charge.ts'
@@ -63,18 +59,43 @@ async function rosteredShifts(
   return new Map(rows.map((r) => [r.employeeId, Number(r.n)]))
 }
 
+// "Today" for the run: the latest business date of the company's hotels with service charge to
+// share (business dates, not the wall clock: a hotel's day ends at its night audit, in its time zone).
+async function sharingBusinessDate(
+  tx: Pick<Tx, 'select'>,
+  run: RunRow,
+  propertyIds: string[],
+): Promise<string | null> {
+  const [row] = await tx
+    .select({ date: max(properties.businessDate) })
+    .from(properties)
+    .where(
+      and(
+        eq(properties.organizationId, run.organizationId),
+        eq(properties.entityId, run.entityId),
+        inArray(properties.id, propertyIds),
+      ),
+    )
+  return row?.date ?? null
+}
+
 // How much of the expected days the sharers' days cover, or null when there's nothing to share.
 export async function attendanceCoverage(
   tx: Tx,
   run: RunRow,
   people: readonly EmployeeRow[],
   attendance: boolean,
-  today = calendarDateIn(DEFAULT_TIME_ZONE),
 ): Promise<AttendanceCoverage | null> {
   const sharers = people.filter((p) => p.serviceChargeEligible)
   if (sharers.length === 0) return null
-  const pools = await poolInputs(tx, run)
-  if (!pools.some((p) => dec(p.collected).greaterThan(0))) return null
+  const pools = (await poolInputs(tx, run)).filter((p) => dec(p.collected).greaterThan(0))
+  if (pools.length === 0) return null
+  const today = await sharingBusinessDate(
+    tx,
+    run,
+    pools.map((p) => p.propertyId),
+  )
+  if (!today) return null
   const { first, last } = monthBounds(run.month)
   // biome-ignore lint/complexity/useMathMinMax: ISO date strings, not numbers.
   const through = today < last ? today : last
@@ -135,7 +156,11 @@ export async function requireAttendanceCovered(
   people: readonly EmployeeRow[],
   attendance: boolean,
   reason: string | undefined,
-): Promise<{ attendanceShort: Omit<AttendanceCoverage, 'people'> & { people: number } } | null> {
+): Promise<{
+  attendanceShort: Omit<AttendanceCoverage, 'people'> & { people: number }
+  exception: 'service_charge_attendance_short'
+  entityId: string
+} | null> {
   const coverage = await attendanceCoverage(tx, run, people, attendance)
   if (!coverageShort(coverage)) return null
   if (!reason) throw attendanceShortError(coverage)
@@ -146,5 +171,8 @@ export async function requireAttendanceCovered(
       basis: coverage.basis,
       people: coverage.people.length,
     },
+    // On the company section of the owner's daily report, so an override never passes unseen.
+    exception: 'service_charge_attendance_short',
+    entityId: run.entityId,
   }
 }

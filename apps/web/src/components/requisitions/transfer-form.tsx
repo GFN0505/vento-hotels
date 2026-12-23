@@ -22,7 +22,7 @@ import { useOnline } from '@/offline/connection'
 import { quantityOf } from './format'
 import { type ItemLine, ItemLines } from './item-lines'
 import { PinConfirm } from './pin-confirm'
-import { checkableLines, useStockCheck } from './use-stock-check'
+import { checkableLines, useSeesStock, useStockCheck } from './use-stock-check'
 
 type Form = { fromStoreId: string; toStoreId: string; note: string; lines: ItemLine[] }
 
@@ -72,6 +72,7 @@ export function TransferForm({ propertyId }: { propertyId: string }) {
   const [done, setDone] = useState(false)
   const options = useQuery(orpc.transfers.options.queryOptions({ input: { propertyId } }))
   const stock = useStockCheck(form.fromStoreId, form.lines)
+  const seesStock = useSeesStock()
   const [checking, setChecking] = useState(false)
   const set = (change: Partial<Form>) => setForm((f) => ({ ...f, ...change }))
   const dirty = !done && JSON.stringify(form) !== JSON.stringify(EMPTY)
@@ -87,6 +88,8 @@ export function TransferForm({ propertyId }: { propertyId: string }) {
     const found = check(form)
     setProblems(found)
     if (Object.keys(found).length > 0) return focusFirst()
+    // Counts are blind for this person: the store is checked after their PIN, on Send.
+    if (!seesStock) return setAsking(true)
     // D39: the store must hold what is sent before anyone types a PIN; read it fresh now.
     setChecking(true)
     try {

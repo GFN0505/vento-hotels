@@ -10,6 +10,7 @@ import {
   type ExceptionType,
   formatMoney,
   formatRateDate,
+  monthLabel,
   PAYMENT_METHOD_INFO,
   type PaymentMethod,
   REVERSE_REASON_LABELS,
@@ -577,6 +578,21 @@ export function describe(type: ExceptionType, row: EventRow): Out {
         approvedBy: null,
         amount: str(a.amount),
       }
+    // D34: "December payroll · Kora Hospitality Ltd · days worked 12 of 230 rostered days".
+    case 'service_charge_attendance_short': {
+      const short = obj(a.attendanceShort)
+      const counted = typeof short.counted === 'number' ? short.counted : null
+      const expected = typeof short.expected === 'number' ? short.expected : null
+      const of = short.basis === 'roster' ? 'rostered days' : 'days so far'
+      return {
+        ...base,
+        title: join(
+          str(a.month) && `${monthLabel(String(a.month), false)} payroll`,
+          str(a.companyName),
+          counted !== null && expected !== null && `days worked ${counted} of ${expected} ${of}`,
+        ),
+      }
+    }
     default:
       return {
         ...base,

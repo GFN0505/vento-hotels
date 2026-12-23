@@ -30,11 +30,11 @@ Source: manual end-to-end test of the local dev build (localhost:5180, Vite + Ta
 
 **Brick 2 as built (decision 0047):**
 - **D42/D35:** bills and orders are asked of someone else within the raiser's limit too (`OWN_BILL_NEEDS_ANOTHER`); the owner's own are self-approved and listed on the owner's report. The owner's limit (none) no longer reads "You can't approve bills".
-- **D35:** each requisition line shows on hand and warns when the ask is more than the store holds. A storekeeper or housekeeping supervisor (blind counts) sees only "More than the … has". It's a warning; Issue still refuses more than on hand. The owner's own requisition is still self-approved (0041).
+- **D35:** each requisition line shows on hand and warns when the ask is more than the store holds. A storekeeper or housekeeping supervisor (blind counts) gets no check as they type and sees only "More than the … has" on a raised requisition's lines (review: trying quantities would give the count away). It's a warning; Issue still refuses more than on hand. The owner's own requisition is still self-approved (0041).
 - **D43:** the same supplier and invoice number, ignoring capitals and spaces, is warned as it is typed and still **refused** on save (unique index), rather than allowed with a reason. Allowing a second bill with the same number would let a duplicate invoice be paid twice, so the existing block stays.
-- **D34:** service charge is held back for a reason when days worked are under 50% of the roster's shifts (or days employed so far with no roster).
+- **D34:** service charge is held back for a reason when days worked are under 50% of the roster's shifts (or days employed up to the hotels' business date with no roster); an override is listed on the owner's daily report.
 - **D51:** a market rate more than the group's tolerance (default ±20%, `group_settings.market_rate_tolerance_percent`) from the CBN rate needs **Save anyway**.
-- **D36/D38/D39/D37:** every field error shows at once when the person acts, including a repeated one; Send checks stock before the PIN; the requisition page says who approves or issues instead.
+- **D36/D38/D39/D37:** every field error shows at once when the person acts, including a repeated one; Send checks stock before the PIN for those who see stock (blind counters after it); the requisition page says who approves or issues instead.
 
 Note: the local demo data was changed during testing (test bookings, payments, a PO, a requisition, a payroll draft). Reset the seed before reproducing count-related bugs.
 

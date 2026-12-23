@@ -21,6 +21,7 @@ import { payrollRunLines, payrollRunPools, payrollRuns } from '../db/schema/payr
 import { switchFeature } from '../features/switches.ts'
 import { setHotel } from '../finance/testing.ts'
 import { accountsOf, PINS, post } from '../ledger/testing.ts'
+import { companyExceptionsOf } from '../owner-report/exceptions.ts'
 import { type Coded, type KoraPayables, koraPayables } from '../payables/testing.ts'
 import { limitTo, type Person, person } from '../tenancy/testing.ts'
 import { createTestApp } from '../test/harness.ts'
@@ -460,7 +461,31 @@ describe.skipIf(!url)('service charge and casual staff', { timeout: 300_000 }, (
     december = done.data
     const [event] = await auditFor(t, k.orgId, 'payroll_run.recalculated', december.id)
     expect(event?.reason).toBe('Clock-ins start next week; shares checked by hand')
-    expect(event?.after).toMatchObject({ attendanceShort: { counted: 0, basis: 'elapsed' } })
+    expect(event?.after).toMatchObject({
+      attendanceShort: { counted: 0, basis: 'elapsed' },
+      exception: 'service_charge_attendance_short',
+      entityId: k.hospitality.id,
+    })
+    // On the company section of the owner's daily report, once, with who and why; not another's.
+    const groups = await companyExceptionsOf(t.db, k.orgId, k.hospitality.id, {
+      after: null,
+      upTo: new Date(),
+    })
+    const short = groups.find((g) => g.type === 'service_charge_attendance_short')
+    expect(short?.label).toBe('Service charge shared on short attendance')
+    expect(short?.items).toHaveLength(1)
+    expect(short?.items[0]).toMatchObject({
+      by: 'Yetunde Ogunleye',
+      reason: 'Clock-ins start next week; shares checked by hand',
+    })
+    expect(short?.items[0]?.title).toMatch(
+      /^December payroll · Kora Hospitality Ltd · days worked 0 of \d+ days so far$/,
+    )
+    const other = await companyExceptionsOf(t.db, k.otherOrgId, k.hospitality.id, {
+      after: null,
+      upTo: new Date(),
+    })
+    expect(other).toEqual([])
   })
 
   it('with Rosters & attendance off, checks typed days against the days so far', async () => {

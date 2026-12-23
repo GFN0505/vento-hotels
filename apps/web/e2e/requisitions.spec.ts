@@ -30,6 +30,19 @@ test.describe('phone', () => {
 
     const tunde = page
     await signedIn(tunde, 'tunde', domain)
+    // D39: Tunde sees what stores hold, so sending more than that is said before any PIN is asked.
+    // (Musa counts blind: his store is checked after his PIN, so trying quantities tells him nothing.)
+    await tunde.goto('/stores/transfers/new')
+    await expect(tunde.getByRole('heading', { name: 'New transfer', level: 1 })).toBeVisible()
+    await tunde.getByLabel('From').selectOption({ label: 'Main store' })
+    await tunde.getByLabel('To', { exact: true }).selectOption({ label: 'Kitchen store' })
+    await tunde.getByLabel('Item').selectOption({ label: 'Rice (50kg bag)' })
+    await tunde.getByLabel('Quantity').fill('9999')
+    await tunde.getByRole('button', { name: 'Send', exact: true }).click()
+    await expect(
+      tunde.getByText('More than the store has. Send less, or count the store first.'),
+    ).toBeVisible()
+    await expect(tunde.getByRole('dialog', { name: 'Send' })).toHaveCount(0)
     await tunde.goto('/stores/requisitions/new')
     await expect(tunde.getByRole('heading', { name: 'New requisition', level: 1 })).toBeVisible()
     await expectAccessible(tunde)
@@ -102,13 +115,6 @@ test.describe('phone', () => {
       .getByLabel('To', { exact: true })
       .selectOption({ label: 'Kora Ikeja GRA · Main store' })
     await musa.getByLabel('Item').selectOption({ label: 'Rice (50kg bag)' })
-    // D39: more than the store holds is said before the PIN is asked, without the count.
-    await musa.getByLabel('Quantity').fill('9999')
-    await musa.getByRole('button', { name: 'Send', exact: true }).click()
-    await expect(
-      musa.getByText('More than the store has. Send less, or count the store first.'),
-    ).toBeVisible()
-    await expect(musa.getByRole('dialog', { name: 'Send' })).toHaveCount(0)
     await musa.getByLabel('Quantity').fill('1')
     await musa.getByRole('button', { name: 'Send', exact: true }).click()
     const send = musa.getByRole('dialog', { name: 'Send' })

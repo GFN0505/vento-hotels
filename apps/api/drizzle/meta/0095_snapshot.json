@@ -1,5 +1,5 @@
 {
-  "id": "3cf60386-3ea5-4d8c-8d02-b53a99e2cb9b",
+  "id": "58a7ada3-8ff4-4e4f-839d-dbd36d740ab0",
   "prevId": "85d96436-08e6-4c34-9465-2fbd484714d4",
   "version": "7",
   "dialect": "postgresql",
@@ -26277,7 +26277,7 @@
               "nulls": "last"
             },
             {
-              "expression": "lower(regexp_replace(\"supplier_invoice_number\", '[[:space:]]', '', 'g'))",
+              "expression": "lower(regexp_replace(\"supplier_invoice_number\", '[ \\t\\n\\r\\f\\v]', '', 'g'))",
               "asc": true,
               "isExpression": true,
               "nulls": "last"
