@@ -67,6 +67,10 @@ export const EXCEPTION_TYPES = [
   // Decision 0041: each action the owner completed with no second person (kind, reference, hotel,
   // amount). A journal's is company-only, in the company section.
   'owner_self_approved',
+  // Stage 6 test fixes (D34): a payroll run prepared or recalculated with a reason although days
+  // worked cover under half of what was expected, so its service charge shares are on short
+  // attendance; company-only.
+  'service_charge_attendance_short',
 ] as const
 export type ExceptionType = (typeof EXCEPTION_TYPES)[number]
 
@@ -131,6 +135,10 @@ export const EXCEPTION_LABELS: Record<ExceptionType, { one: string; many: string
   },
   attendance_corrected: { one: 'Attendance corrected', many: 'Attendance corrected' },
   owner_self_approved: { one: 'Self-approved by the owner', many: 'Self-approved by the owner' },
+  service_charge_attendance_short: {
+    one: 'Service charge shared on short attendance',
+    many: 'Service charge shared on short attendance',
+  },
 }
 
 export const exceptionLabel = (type: ExceptionType, count: number) =>

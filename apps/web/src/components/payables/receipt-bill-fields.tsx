@@ -5,7 +5,7 @@ import type { FormEvent } from 'react'
 import { Field } from '@/components/ui/field'
 import { SelectField } from '@/components/ui/select-field'
 import { unitsWords } from '../purchase-orders/format'
-import { naira, overLimitLine, shortDate } from './format'
+import { naira, shortDate } from './format'
 
 export type ReceiptForm = {
   receiptId: string
@@ -31,7 +31,8 @@ type Approval = {
   loading: boolean
   approvers: readonly { memberId: string; name: string; role: string }[]
   withoutPin: readonly string[]
-  limit: string
+  // Who approves it and why (D42).
+  line: string
 }
 
 type Props = {
@@ -52,6 +53,8 @@ type Props = {
   above: string | undefined
   problems: Record<string, string>
   failure: string | undefined
+  // D43: the supplier already has a bill with this invoice number.
+  taken?: string | undefined
   approval: Approval | undefined
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
 }
@@ -109,6 +112,13 @@ export function ReceiptBillFields(props: Props) {
           autoComplete="off"
           placeholder="e.g. BFF-2211"
           error={problems.supplierInvoiceNumber}
+          hint={
+            props.taken ? (
+              <span className="font-medium text-am" role="status">
+                {props.taken}
+              </span>
+            ) : undefined
+          }
           onChange={(event) => onForm({ supplierInvoiceNumber: event.target.value })}
           className="num max-lg:h-11"
         />
@@ -204,9 +214,7 @@ export function ReceiptBillFields(props: Props) {
       {approval ? (
         <div className="flex flex-col gap-3">
           {props.above ? null : (
-            <p className="rounded-sm bg-am-bg px-3 py-2 text-sm text-am">
-              {overLimitLine(approval.limit)}
-            </p>
+            <p className="rounded-sm bg-am-bg px-3 py-2 text-sm text-am">{approval.line}</p>
           )}
           <SelectField
             label="Approver"

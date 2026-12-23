@@ -29,6 +29,13 @@ export const TRANSFER_RECEIVE_ONLY =
   'Only the storekeeper, the F&B manager and the GM receive transfers.'
 
 export const noPermission = (message: string) => make('FORBIDDEN', 'FORBIDDEN', message)
+// D35/D39 review: a blind counter can't probe what a store holds.
+export const blindCount = () =>
+  make(
+    'FORBIDDEN',
+    'STOCK_BLIND',
+    "Stock on hand isn't shown to you: counts are blind for your role.",
+  )
 export const personalSignIn = () =>
   make('FORBIDDEN', 'PERSONAL_SIGN_IN', 'Sign in with your own email and password to approve.')
 

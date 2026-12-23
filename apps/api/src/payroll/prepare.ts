@@ -12,8 +12,8 @@ import {
   type PayrollRunDetail,
   type PreparePayrollRunInput,
   preparePayrollRunSchema,
+  recalculatePayrollRunSchema,
   removePayrollLineSchema,
-  runVersionSchema,
   type SetPayrollDaysInput,
   setPayrollDaysSchema,
 } from '@vento/shared'
@@ -25,6 +25,7 @@ import { payrollRunAdjustments, payrollRunDays, payrollRuns } from '../db/schema
 import { ensurePayrollSetup } from '../employees/setup.ts'
 import { lockedThrough } from '../ledger/periods.ts'
 import type { Access } from '../tenancy/access.ts'
+import { requireAttendanceCovered } from './attendance-check.ts'
 import { daysIn } from './calc.ts'
 import {
   companyFor,
@@ -126,13 +127,22 @@ export async function prepareRun(
         })
         .returning()
       if (!made) throw new Error('Insert returned nothing')
+      // D34: refused (and rolled back) when attendance looks incomplete and no reason is given.
+      const short = await requireAttendanceCovered(
+        tx,
+        made,
+        await inMonth(tx, made),
+        usesAttendance(access),
+        input.attendanceReason,
+      )
       await workLines(tx, made, usesAttendance(access))
       const run = await reread(tx, made.id)
       await recordAudit(tx, access, {
         action: 'payroll_run.prepared',
         entityType: 'payroll_run',
         entityId: run.id,
-        after: { companyName: company.name, month: run.month, ...totalsOf(run) },
+        reason: short ? (input.attendanceReason ?? null) : null,
+        after: { companyName: company.name, month: run.month, ...totalsOf(run), ...short },
       })
       return run.id
     })
@@ -178,21 +188,29 @@ async function changed(tx: Tx, access: Access, run: RunRow) {
 export async function recalculateRun(
   db: Db,
   access: Access,
-  raw: z.input<typeof runVersionSchema>,
+  raw: z.input<typeof recalculatePayrollRunSchema>,
 ): Promise<PayrollRunDetail> {
   requirePrepare(access)
-  const input = runVersionSchema.parse(raw)
+  const input = recalculatePayrollRunSchema.parse(raw)
   await ensurePayrollSetup(db, access.organizationId)
   await db.transaction(async (tx) => {
     const { run, company } = await lockDraft(tx, access, input.runId, input.version)
+    const short = await requireAttendanceCovered(
+      tx,
+      run,
+      await inMonth(tx, run),
+      usesAttendance(access),
+      input.attendanceReason,
+    )
     await workLines(tx, run, usesAttendance(access))
     const after = await changed(tx, access, run)
     await recordAudit(tx, access, {
       action: 'payroll_run.recalculated',
       entityType: 'payroll_run',
       entityId: run.id,
+      reason: short ? (input.attendanceReason ?? null) : null,
       before: totalsOf(run),
-      after: { companyName: company.name, month: run.month, ...totalsOf(after) },
+      after: { companyName: company.name, month: run.month, ...totalsOf(after), ...short },
     })
   })
   return runView(db, access, input.runId)

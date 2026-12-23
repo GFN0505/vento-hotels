@@ -30,18 +30,36 @@ test.describe('phone', () => {
 
     const tunde = page
     await signedIn(tunde, 'tunde', domain)
+    // D39: Tunde sees what stores hold, so sending more than that is said before any PIN is asked.
+    // (Musa counts blind: his store is checked after his PIN, so trying quantities tells him nothing.)
+    await tunde.goto('/stores/transfers/new')
+    await expect(tunde.getByRole('heading', { name: 'New transfer', level: 1 })).toBeVisible()
+    await tunde.getByLabel('From').selectOption({ label: 'Main store' })
+    await tunde.getByLabel('To', { exact: true }).selectOption({ label: 'Kitchen store' })
+    await tunde.getByLabel('Item').selectOption({ label: 'Rice (50kg bag)' })
+    await tunde.getByLabel('Quantity').fill('9999')
+    await tunde.getByRole('button', { name: 'Send', exact: true }).click()
+    await expect(
+      tunde.getByText('More than the store has. Send less, or count the store first.'),
+    ).toBeVisible()
+    await expect(tunde.getByRole('dialog', { name: 'Send' })).toHaveCount(0)
     await tunde.goto('/stores/requisitions/new')
     await expect(tunde.getByRole('heading', { name: 'New requisition', level: 1 })).toBeVisible()
     await expectAccessible(tunde)
     await tunde.getByLabel('Store').selectOption({ label: 'Kitchen store' })
     await tunde.getByLabel('For', { exact: true }).selectOption({ label: 'Kitchen' })
     await tunde.getByLabel('Item').selectOption({ label: 'Tilapia (whole)' })
+    // D35: what the store holds, and a warning when the ask is more than that.
+    await tunde.getByLabel('Quantity').fill('999')
+    await expect(tunde.getByText(/^More than the Kitchen store has: .* on hand\.$/)).toBeVisible()
     await tunde.getByLabel('Quantity').fill('2')
+    await expect(tunde.getByText(/ on hand$/).first()).toBeVisible()
     await tunde.getByRole('button', { name: 'Submit' }).click()
     await expect(tunde.getByText('RQ-VI-0004 sent for approval')).toBeVisible()
     const url = tunde.url()
     // Tunde raised it: he can't approve it.
     await expect(tunde.getByRole('button', { name: 'Approve' })).toHaveCount(0)
+    await expect(tunde.getByText(/^Raised by you, so someone else approves it/)).toBeVisible()
 
     const femi = page
     await signedIn(femi, 'femi', domain)

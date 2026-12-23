@@ -5,11 +5,17 @@ import { Camera } from 'lucide-react'
 import { useState } from 'react'
 import { FaultPhotoProblem, prepareFaultPhoto } from '@/components/maintenance/fault-photo'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/cn'
 import type { ReceivePhoto } from './use-receive-draft'
 
-type Props = { photo: ReceivePhoto | undefined; onPhoto: (photo: ReceivePhoto | undefined) => void }
+type Props = {
+  photo: ReceivePhoto | undefined
+  // From Receive, with the other missing items (D38).
+  error?: string | undefined
+  onPhoto: (photo: ReceivePhoto | undefined) => void
+}
 
-export function DeliveryPhoto({ photo, onPhoto }: Props) {
+export function DeliveryPhoto({ photo, error, onPhoto }: Props) {
   const [problem, setProblem] = useState<string>()
   const [busy, setBusy] = useState(false)
   const choose = async (file: File | undefined) => {
@@ -29,13 +35,19 @@ export function DeliveryPhoto({ photo, onPhoto }: Props) {
     }
   }
   const picker = (label: string) => (
-    <label className="inline-flex h-12 cursor-pointer items-center gap-2 self-start rounded-sm border border-border-strong bg-surface px-4 font-medium hover:bg-surface-2 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring">
+    <label
+      className={cn(
+        'inline-flex h-12 cursor-pointer items-center gap-2 self-start rounded-sm border border-border-strong bg-surface px-4 font-medium hover:bg-surface-2 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring',
+        error && !photo && 'border-ro-dot ring-3 ring-ro-bg',
+      )}
+    >
       <Camera className="size-4" aria-hidden="true" />
       {busy ? 'Preparing photo…' : label}
       <input
         type="file"
         accept="image/*"
         capture="environment"
+        aria-invalid={error && !photo ? true : undefined}
         className="sr-only"
         disabled={busy}
         onChange={(event) => {
@@ -66,7 +78,11 @@ export function DeliveryPhoto({ photo, onPhoto }: Props) {
         picker('Take photo')
       )}
       <p className="text-sm text-text-2" aria-live="polite">
-        {problem ? <span className="text-ro">{problem}</span> : 'Required. Kept private.'}
+        {problem || error ? (
+          <span className="text-ro">{problem ?? error}</span>
+        ) : (
+          'Required. Kept private.'
+        )}
       </p>
     </div>
   )

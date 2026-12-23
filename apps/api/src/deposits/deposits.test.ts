@@ -1,11 +1,13 @@
 // Deposits, penalties on the folio, forfeits, the walk-in's Payment card, early check-out and market
 // FX rates (spec: stage-1-folios-and-payments.md, "Tests"), through the real HTTP flow. Kora
 // Victoria Island on 25 Nov 2026: arrivals from 26 Nov are past their free cancellation.
-import { addDays, type DepositsList, newId } from '@vento/shared'
+import { addDays, type DepositsList, dec, newId } from '@vento/shared'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { auditFor } from '../approvals/testing.ts'
+import { groupSettings } from '../db/schema/exceptions.ts'
 import { penalties } from '../db/schema/reservations.ts'
+import { fxRateFor } from '../finance/fx-rates.ts'
 import {
   charge,
   folioOf,
@@ -204,6 +206,44 @@ describe.skipIf(!url)('deposits, penalties and walk-ins', () => {
     )
     expect(out.data.message ?? '').toBe('')
     expect(out.data).toMatchObject({ early: true, nightsPosted: 1 })
+  })
+
+  // D51 (stage-6 test fixes): a market rate far from the CBN rate (a typo, a missing digit) is
+  // refused until finance confirms it; how far is the group's setting (20% unless changed).
+  it('asks finance to confirm a market rate beyond the group’s tolerance, and audits the gap', async () => {
+    const official = await fxRateFor(t.db, k.orgId, 'USD', DAY)
+    if (!official) throw new Error('no CBN rate')
+    const at = (factor: string) => dec(official.rate).times(factor).toFixed(2)
+    const enter = (rate: string, confirmedFar?: boolean) =>
+      rpc(t, k.finance.cookie, 'fxRates/enterMarket', {
+        currency: 'USD',
+        rateDate: DAY,
+        rate,
+        reason: 'Bank quoted the parallel rate',
+        confirmedFar,
+      })
+    const far = await enter(at('1.25'))
+    expect(far.status).toBe(409)
+    expect(far.data.data).toMatchObject({ code: 'FX_MARKET_FAR', tolerancePercent: 20 })
+    expect(far.data.message).toContain('25%')
+    expect((await enter(at('0.75'))).data.data?.code).toBe('FX_MARKET_FAR')
+    const confirmed = await enter(at('1.25'), true)
+    expect(confirmed.status).toBe(200)
+    const [event] = await auditFor(t, k.orgId, 'fx_rate.entered')
+    expect(event?.after).toMatchObject({ tolerancePercent: 20, confirmedFar: true })
+    // The group's tolerance is configuration: at 30%, 25% above passes unasked.
+    await t.db
+      .insert(groupSettings)
+      .values({ id: newId(), organizationId: k.orgId, marketRateTolerancePercent: 30 })
+      .onConflictDoUpdate({
+        target: groupSettings.organizationId,
+        set: { marketRateTolerancePercent: 30 },
+      })
+    expect((await enter(at('1.25'))).status).toBe(200)
+    await t.db
+      .update(groupSettings)
+      .set({ marketRateTolerancePercent: 20 })
+      .where(eq(groupSettings.organizationId, k.orgId))
   })
 
   it('lets finance enter a market rate, and a payment use it with a reason', async () => {

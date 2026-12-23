@@ -17,7 +17,7 @@ import { api, orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { errorCode, problemMessage } from '@/lib/errors'
 import { useOnline } from '@/offline/connection'
-import { naira, plain, requisitionBadge, shortDate } from './format'
+import { naira, plain, raisedByYouLine, requisitionBadge, shortDate, stockWords } from './format'
 import { PinConfirm } from './pin-confirm'
 import type { RequisitionSearch } from './search'
 
@@ -220,6 +220,12 @@ function View({ r, search, onSearch }: { r: RequisitionDetail } & Omit<Props, 'r
         <ul className="divide-y divide-border">
           {r.lines.map((line) => {
             const left = Number(line.toIssue) > 0
+            // D35: what the store holds, beside what is still to issue.
+            const held = stockWords(
+              { onHand: line.onHand, short: line.short },
+              line.issueUnit,
+              r.storeName,
+            )
             return (
               <li
                 key={line.id}
@@ -237,6 +243,11 @@ function View({ r, search, onSearch }: { r: RequisitionDetail } & Omit<Props, 'r
                   >
                     {left ? `${plain(line.toIssue)} to issue` : 'nothing to issue'}
                   </span>
+                  {held ? (
+                    <span className={cn('block', held.short ? 'font-medium text-am' : undefined)}>
+                      {held.text}
+                    </span>
+                  ) : null}
                 </span>
               </li>
             )
@@ -322,7 +333,11 @@ function View({ r, search, onSearch }: { r: RequisitionDetail } & Omit<Props, 'r
 function Facts({ r }: { r: RequisitionDetail }) {
   const facts = [
     r.declined ? `Declined by ${r.declined.byName}: “${r.declined.comment}”` : null,
-    r.status === 'submitted' ? 'Waiting for the GM, or the F&B manager for kitchen and bar.' : null,
+    // D37: say why the reader's own requisition waits for someone else.
+    raisedByYouLine(r) ??
+      (r.status === 'submitted'
+        ? 'Waiting for the GM, or the F&B manager for kitchen and bar.'
+        : null),
     r.approvedByName ? `Approved by ${r.approvedByName}` : null,
     r.nothingMore ? 'Issued · nothing more to come' : null,
     r.cancelled ? `Cancelled by ${r.cancelled.byName}: ${r.cancelled.reason}` : null,

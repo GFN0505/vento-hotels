@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { amountOf, billBadge, countLine, overLimitLine, signedNaira, withinLimit } from './format'
+import {
+  amountOf,
+  approvalLine,
+  billBadge,
+  countLine,
+  overLimitLine,
+  signedNaira,
+  withinLimit,
+} from './format'
 
 describe('payables words', () => {
   it('reads an open bill past its due date as Overdue', () => {
@@ -37,5 +45,20 @@ describe('payables words', () => {
     expect(amountOf('₦1,250')).toBe('1250.00')
     expect(amountOf('12.345')).toBeUndefined()
     expect(amountOf('abc')).toBeUndefined()
+  })
+})
+
+// D42 (stage-6 test fixes): nobody approves their own bill; the owner self-approves.
+describe('approvalLine', () => {
+  it('tells the enterer someone else approves, and the owner it is self-approved', () => {
+    expect(approvalLine({ limit: '500000.00', total: '1000.00', owner: false, own: true })).toBe(
+      'You raised this bill, so someone else approves it.',
+    )
+    expect(approvalLine({ limit: null, total: '1000.00', owner: true, own: true })).toMatch(
+      /^As the owner, you approve it yourself/,
+    )
+    expect(approvalLine({ limit: '0.00', total: '1000.00', owner: false, own: false })).toBe(
+      "You can't approve bills. A GM, finance or the owner approves it.",
+    )
   })
 })

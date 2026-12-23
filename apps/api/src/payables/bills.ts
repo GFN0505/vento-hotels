@@ -2,14 +2,17 @@
 // storekeeper (`bill.enter`) at a hotel they work at, for that hotel's company. `draft →
 // pending_approval → approved → part_paid → paid`, or `void`. Approving posts the bill's journal
 // (Dr each line's account by hotel and department, Dr input VAT, Cr accounts payable) dated the bill
-// date. Whoever has `bill.approve` with a limit covering the total approves directly; above the
-// enterer's own limit, Submit for approval asks one approver in the inbox (approval kind `bill`,
-// waits 30 days like a journal; never the enterer; limit and state re-checked at the yes).
+// date. Nobody approves a bill they entered (stage-6 test fixes, D42), except the owner, whose own is
+// self-approved (decision 0041). Anyone else with `bill.approve` and a limit covering the total
+// approves directly; otherwise Submit for approval asks one approver in the inbox (approval kind
+// `bill`, waits 30 days like a journal; never the enterer; limit and state re-checked at the yes).
 import { createHash } from 'node:crypto'
 import { ORPCError } from '@orpc/server'
 import {
   type BillFields,
+  type BillNumberCheckInput,
   billFieldsSchema,
+  billNumberCheckSchema,
   billTotals,
   type CreateBillInput,
   createBillSchema,
@@ -22,14 +25,24 @@ import {
   type UpdateBillInput,
   updateBillSchema,
 } from '@vento/shared'
-import { and, asc, eq, inArray } from 'drizzle-orm'
-import { ownerSelfApproves, selfApprovedMark } from '../approvals/owner-self-approval.ts'
+import { and, asc, eq, inArray, ne } from 'drizzle-orm'
+import {
+  ownerSelfApproves,
+  recordSelfApproval,
+  selfApprovedMark,
+} from '../approvals/owner-self-approval.ts'
 import { recordAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { isUniqueViolation, violatedConstraint } from '../db/errors.ts'
 import { approvals } from '../db/schema/approvals.ts'
 import { ledgerAccounts } from '../db/schema/ledger.ts'
-import { billLines, billPayments, bills, suppliers } from '../db/schema/payables.ts'
+import {
+  billLines,
+  billPayments,
+  bills,
+  invoiceNumberKeySql,
+  suppliers,
+} from '../db/schema/payables.ts'
 import { ensureChart } from '../ledger/chart.ts'
 import type { Company } from '../ledger/context.ts'
 import { requireJournalDate } from '../ledger/journals.ts'
@@ -57,6 +70,7 @@ import {
   keyReused,
   noPermission,
   overOrderNeedsAnother,
+  ownBillNeedsAnother,
   supplierArchived,
   supplierNotFound,
 } from './errors.ts'
@@ -198,6 +212,29 @@ async function cleanBill(
   }
 }
 
+// The supplier's bill (not void) with this invoice number, capitals and spaces aside (D43), read
+// with the unique index's own expression.
+async function sameNumber(
+  db: Pick<Database, 'select'>,
+  supplierId: string,
+  invoice: string,
+  exceptId?: string,
+) {
+  const [row] = await db
+    .select({ id: bills.id, number: bills.supplierInvoiceNumber, status: bills.status })
+    .from(bills)
+    .where(
+      and(
+        eq(bills.supplierId, supplierId),
+        ne(bills.status, 'void'),
+        exceptId ? ne(bills.id, exceptId) : undefined,
+        eq(invoiceNumberKeySql(bills.supplierInvoiceNumber), invoiceNumberKeySql(invoice)),
+      ),
+    )
+    .limit(1)
+  return row
+}
+
 export async function numberTaken(
   db: Pick<Database, 'select'>,
   supplierId: string,
@@ -205,15 +242,31 @@ export async function numberTaken(
   invoice: string,
   exceptId?: string,
 ) {
-  const rows = await db
-    .select({ id: bills.id, number: bills.supplierInvoiceNumber, status: bills.status })
-    .from(bills)
-    .where(eq(bills.supplierId, supplierId))
-  const taken = rows.find(
-    (r) =>
-      r.status !== 'void' && r.id !== exceptId && r.number.toLowerCase() === invoice.toLowerCase(),
-  )
+  const taken = await sameNumber(db, supplierId, invoice, exceptId)
   return taken ? billNumberTaken(supplierName, taken.number, taken.id) : null
+}
+
+// bills.numberTaken: the warning as the invoice number is typed (the save refuses it again).
+export async function checkBillNumber(
+  db: Pick<Database, 'select'>,
+  access: Access,
+  raw: BillNumberCheckInput,
+) {
+  requireEnter(access)
+  const input = billNumberCheckSchema.parse(raw)
+  const [supplier] = await db
+    .select({ id: suppliers.id })
+    .from(suppliers)
+    .where(
+      and(eq(suppliers.id, input.supplierId), eq(suppliers.organizationId, access.organizationId)),
+    )
+  if (!supplier) throw supplierNotFound()
+  const taken = await sameNumber(db, supplier.id, input.supplierInvoiceNumber, input.billId)
+  return {
+    taken: taken
+      ? { billId: taken.id, supplierInvoiceNumber: taken.number, status: taken.status }
+      : null,
+  }
 }
 
 async function writeLines(tx: Tx, access: Access, bill: BillRow, lines: BillFields['lines']) {
@@ -567,16 +620,28 @@ async function postApproval(
         : {}),
       // Above what was received at the ordered price: on the owner's report (brick 10).
       ...(overOrder ? { exception: 'bill_over_order', liveProperty: hotel.live, overOrder } : {}),
-      // Decision 0041: the owner's own is self-approved; this line already says who approved it,
-      // so it gets no separate "Self-approved by the owner" line.
-      ...(overOrder && approver.selfApproved ? selfApprovedMark : {}),
+      // Decision 0041: the owner's own is self-approved. Above what was received, this line
+      // already says who approved it, so it gets no separate "Self-approved by the owner" line.
+      ...(approver.selfApproved ? selfApprovedMark : {}),
     },
   })
+  if (approver.selfApproved && !overOrder) {
+    await recordSelfApproval(tx, access, {
+      kind: 'bill',
+      kindLabel: 'Bill',
+      entityType: 'bill',
+      entityId: bill.id,
+      reference: `${supplier.name} · ${bill.supplierInvoiceNumber}`,
+      amount: dec(bill.total).toFixed(2),
+      hotel: { id: hotel.id, name: hotel.name, businessDate: hotel.businessDate, live: hotel.live },
+    })
+  }
   if (receipt) await closeOrderIfBilled(tx, access, receipt.orderId)
   return saved
 }
 
-// Approve directly: anyone with bill.approve whose limit covers the total (the enterer too).
+// Approve directly: anyone with bill.approve whose limit covers the total, except the person who
+// entered it; the owner approves their own, self-approved (decision 0041, D42).
 export async function approveBill(
   db: Database,
   access: Access,
@@ -587,12 +652,14 @@ export async function approveBill(
   if (!withinLimit(access, current.total)) {
     throw approvalRequired(approveLimitOf(access) ?? '0.00', dec(current.total).toFixed(2))
   }
-  // Above what was received: never approved by the person who entered it (bill_over_order).
-  const over = await billOverOrder(db, current)
-  const own = over !== null && current.enteredByMemberId === access.memberId
+  const own = current.enteredByMemberId === access.memberId
   // Decision 0041: the owner approves their own, self-approved.
   const selfApproved = own && ownerSelfApproves(access)
-  if (over && own && !selfApproved) throw overOrderNeedsAnother(over)
+  if (own && !selfApproved) {
+    // Above what was received says so (bill_over_order); any other bill, the plain rule.
+    const over = await billOverOrder(db, current)
+    throw over ? overOrderNeedsAnother(over) : ownBillNeedsAnother()
+  }
   const where = await loadBillHotel(db, access, current.propertyId)
   await ensureChart(db, access.organizationId, where.company)
   const bill = await db.transaction(async (tx) => {
@@ -634,11 +701,12 @@ export async function submitBill(
       .where(eq(approvals.id, current.approvalId))
     if (asked?.key === input.idempotencyKey) return billView(db, access, current)
   }
-  // A bill above what was received goes to another approver even within the enterer's limit.
-  // The owner never asks (decision 0041): their bill above what was received is approved directly.
+  // Someone else approves the enterer's own bill (D42), and a bill above what was received, even
+  // within the submitter's limit. The owner never asks (decision 0041): they approve directly.
+  const own = current.enteredByMemberId === access.memberId
   if (
     withinLimit(access, current.total) &&
-    (ownerSelfApproves(access) || !(await billOverOrder(db, current)))
+    (ownerSelfApproves(access) || (!own && !(await billOverOrder(db, current))))
   )
     throw noPermission('This bill is within your limit: approve it yourself.')
   const where = await loadBillHotel(db, access, current.propertyId)

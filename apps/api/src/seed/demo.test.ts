@@ -2390,11 +2390,21 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     const next = list.data.next
     expect(next?.companyName).toBe('Kora Hospitality Ltd')
     expect(next?.words).toBe(`Prepare ${monthLabel(next?.month ?? '', false)}`)
-    const run = await t.rpc<PayrollRunDetail>(cookie, 'payrollRuns/prepare', {
-      entityId: next?.entityId,
-      month: next?.month,
-      idempotencyKey: newId(),
-    })
+    // D34: the demo's clock-ins cover only the last few days of a month rostered from its start,
+    // so Prepare warns before sharing service charge (early in a month they may cover enough),
+    // and goes on with a reason.
+    const prepare = (attendanceReason?: string) =>
+      t.rpc<PayrollRunDetail & { data?: { code?: string; basis?: string } }>(
+        cookie,
+        'payrollRuns/prepare',
+        { entityId: next?.entityId, month: next?.month, idempotencyKey: newId(), attendanceReason },
+      )
+    const first = await prepare()
+    if (first.status !== 200) {
+      expect(first.status).toBe(409)
+      expect(first.data.data).toMatchObject({ code: 'ATTENDANCE_SHORT', basis: 'roster' })
+    }
+    const run = first.status === 200 ? first : await prepare('Clock-ins only started at go-live')
     expect(run.status).toBe(200)
     // All 25, the 3 casuals included (brick 15); every rule in force checked, the service charge
     // share's too, so it can be approved. Victoria Island's pool is shared by attendance days.

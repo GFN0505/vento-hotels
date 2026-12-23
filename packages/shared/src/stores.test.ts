@@ -1,6 +1,6 @@
 // Stage 5 brick 9: how big a stock count is, and the count's input rules.
 import { describe, expect, it } from 'vitest'
-import { countSizes, submitStockCountSchema } from './stores.ts'
+import { countSizes, quantityProblem, quantitySchema, submitStockCountSchema } from './stores.ts'
 
 describe('countSizes', () => {
   it('takes the shortages when overages would net them under the limit', () => {
@@ -36,5 +36,19 @@ describe('submitStockCountSchema', () => {
     })
     expect(parsed.success).toBe(false)
     expect(JSON.stringify(parsed.error?.issues)).toContain('Each item can be counted once.')
+  })
+})
+
+// D36 (stage-6 test fixes): each wrong quantity says what is wrong with it.
+describe('quantityProblem', () => {
+  it('names the problem, and accepts up to 3 decimal places', () => {
+    expect(quantityProblem('2.125')).toBeUndefined()
+    expect(quantityProblem('')).toBe('Enter a quantity')
+    expect(quantityProblem('-2')).toBe("A quantity can't be below 0")
+    expect(quantityProblem('1.2345')).toBe('Use up to 3 decimal places')
+    expect(quantitySchema.safeParse(' -2 ').error?.issues[0]?.message).toBe(
+      "A quantity can't be below 0",
+    )
+    expect(quantitySchema.safeParse('1.5').data).toBe('1.500')
   })
 })

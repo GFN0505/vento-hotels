@@ -132,11 +132,22 @@ export const listPayrollRunsSchema = pageQuerySchema.extend({
 })
 export type ListPayrollRunsInput = z.input<typeof listPayrollRunsSchema>
 
+// D34: service charge is shared by days worked, so Prepare and Recalculate stop when the days
+// counted cover less than this share of the days expected (rostered shifts, or the days elapsed in
+// the month while employed when there's no roster), unless a reason is given. A check on the
+// figures, not a statutory value.
+export const SERVICE_CHARGE_ATTENDANCE_MIN_PERCENT = 50
+
+// The reason to share service charge on attendance that looks incomplete (ATTENDANCE_SHORT).
+const attendanceReason = reason.optional()
+
 export const preparePayrollRunSchema = z.object({
   entityId: idSchema,
   month: monthSchema,
   idempotencyKey: idSchema,
+  attendanceReason,
 })
+export const recalculatePayrollRunSchema = runVersionSchema.extend({ attendanceReason })
 export type PreparePayrollRunInput = z.input<typeof preparePayrollRunSchema>
 
 export const addPayrollLineSchema = runVersionSchema.extend({

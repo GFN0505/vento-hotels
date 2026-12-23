@@ -5,6 +5,8 @@ import {
   fxEquivalent,
   fxRateJump,
   fxRateValueSchema,
+  marketRateFarMessage,
+  marketRateGap,
   nairaRate,
 } from './fx.ts'
 
@@ -102,6 +104,30 @@ describe('FX rate values and the typo guard', () => {
     )
     expect(fxCheckMessage('USD', '1458', { rate: '1620', date: '2026-11-24' })).toBe(
       '₦1,458.00 is 10% below the last USD rate (₦1,620.00 on 24 Nov). Check the figure.',
+    )
+  })
+})
+
+// D51 (stage-6 test fixes): a market rate far from the CBN rate is checked before it is saved.
+describe('marketRateGap', () => {
+  it('is far only beyond the tolerance, either way', () => {
+    expect(marketRateGap('1600', '1920', 20)).toEqual({ far: false, percent: '20', above: true })
+    expect(marketRateGap('1600', '1921', 20)).toMatchObject({ far: true, above: true })
+    expect(marketRateGap('1600', '1279', 20)).toMatchObject({ far: true, above: false })
+    expect(marketRateGap('1600', '1280', 20)?.far).toBe(false)
+  })
+
+  it('compares nothing with a zero, negative or invalid rate', () => {
+    expect(marketRateGap('0', '1600', 20)).toBeNull()
+    expect(marketRateGap('-1', '1600', 20)).toBeNull()
+    expect(marketRateGap('abc', '1600', 20)).toBeNull()
+    expect(marketRateGap('1600', '', 20)).toBeNull()
+    expect(marketRateGap('1600', '0', 20)).toBeNull()
+  })
+
+  it('says how far, which way and the tolerance', () => {
+    expect(marketRateFarMessage('USD', '16000', { rate: '1600', date: '2026-12-22' }, 20)).toBe(
+      "₦16,000.00 is 900% above the CBN USD rate (₦1,600.00 on 22 Dec). Check the figure: it's more than 20% away.",
     )
   })
 })

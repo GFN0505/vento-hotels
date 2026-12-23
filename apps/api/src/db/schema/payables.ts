@@ -3,7 +3,7 @@
 // its hotels; its payments and the petty cash entries are append-only (the migration's triggers),
 // a correction is a reversing row linked to the original. WHT rates are dated configuration:
 // Vento's templates (seeded by migration, To verify) copied into each group's rules on first use.
-import { sql } from 'drizzle-orm'
+import { type SQLWrapper, sql } from 'drizzle-orm'
 import {
   type AnyPgColumn,
   boolean,
@@ -201,6 +201,12 @@ export const suppliers = pgTable(
   ],
 )
 
+// D43: an invoice number as the unique index compares it (lower case, whitespace removed). The
+// same expression in the index and in queries, so a lookup uses the index and agrees with it; the
+// explicit whitespace class matches invoiceNumberKey in @vento/shared.
+export const invoiceNumberKeySql = (value: SQLWrapper | string) =>
+  sql`lower(regexp_replace(${value}, '[ \\t\\n\\r\\f\\v]', '', 'g'))`
+
 export const bills = pgTable(
   'bills',
   {
@@ -271,9 +277,11 @@ export const bills = pgTable(
     }).onDelete('restrict'),
     unique('bills_entity_id_id_unique').on(t.entityId, t.id),
     unique('bills_idempotency_unique').on(t.organizationId, t.idempotencyKey),
-    // The supplier's invoice number once among its bills that aren't void, whatever the capitals.
+    // The supplier's invoice number once among its bills that aren't void, whatever the capitals
+    // and spaces (D43; invoiceNumberKey in @vento/shared is the same rule, with the same explicit
+    // whitespace class, so the app's check and the index never disagree).
     uniqueIndex('bills_invoice_number_unique')
-      .on(t.supplierId, sql`lower(${t.supplierInvoiceNumber})`)
+      .on(t.supplierId, invoiceNumberKeySql(t.supplierInvoiceNumber))
       .where(sql`${t.status} <> 'void'`),
     check('bills_currency', sql`${t.currency} = 'NGN'`),
     check('bills_due', sql`${t.dueDate} >= ${t.billDate}`),

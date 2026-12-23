@@ -28,6 +28,8 @@ Once the hotel is live, adding or changing an account or terminal asks for a rea
 ## Enter today's FX rates
 Go to **Settings** › **FX rates**. Open the CBN rates page from the link, type the naira rate for each currency (blanks are fine) and click **Save rates**. If a rate is more than 10% away from the last one, Vento asks you to check it; click **Save anyway** if it's right. To fix a rate already saved for the day, save the new one and give a reason; the old one stays in the history.
 
+Finance can also enter a **market rate** for a day, with a reason, for a guest who pays at the parallel rate. If it's more than 20% away from that day's CBN rate ("₦99,999.00 is 6073% above the CBN USD rate (₦1,620.00 on 22 Dec)…"), Vento asks you to check the figure; click **Save anyway** if it's right. The gap is kept on the rate's history. The 20% is a setting for your group; the Vento team can change it.
+
 ## Offline
 These pages need a connection to change anything. Offline they show what was saved on your device, and bills keep using the rules saved on each device.
 

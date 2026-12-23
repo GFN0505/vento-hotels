@@ -1,7 +1,8 @@
 // Suppliers, bills and petty cash (spec: docs/specs/stage-5-suppliers-bills.md, "Tests"), on the
-// demo group. Kunle (finance, ₦5,000,000.00 limit) enters a Bariga Fresh Fish bill at Victoria Island
-// and approves it, records its payment from Zenith with 2% WHT and sees it Paid; Tunde (GM) records a
-// petty cash expense. Desktop and phone.
+// demo group. Kunle (finance, ₦5,000,000.00 limit) starts a bill and is told someone else approves
+// what he enters (D42); Adaeze (owner) enters a Bariga Fresh Fish bill at Victoria Island and
+// approves it herself (self-approved); Kunle records its payment from Zenith with 2% WHT and sees it
+// Paid; Tunde (GM) records a petty cash expense. Desktop and phone.
 import { expect, type Page, test } from '@playwright/test'
 import { choose, seedDemoGroup, signIn } from './support'
 
@@ -19,23 +20,40 @@ for (const phone of [false, true]) {
   test.describe(phone ? 'phone' : 'desktop', () => {
     test.skip(({ isMobile }) => isMobile !== phone, 'Each screen size has its own run.')
 
-    test('Kunle enters, approves and pays a bill with WHT; Tunde records a petty cash expense', async ({
+    test('Adaeze enters and approves a bill, Kunle pays it with WHT; Tunde records a petty cash expense', async ({
       page,
     }, testInfo) => {
       test.setTimeout(180_000)
       const domain = seedDemoGroup(`bills-${testInfo.project.name}`, PASSWORD)
-      await signedIn(page, 'kunle', domain)
+      const newBill = async (invoice: string) => {
+        await page.goto('/finance/bills')
+        await expect(page.getByRole('heading', { name: 'Bills', level: 1 })).toBeVisible()
+        await page.getByRole('button', { name: /New bill/ }).click()
+        const sheet = page.getByRole('dialog', { name: 'New bill' })
+        await choose(sheet, 'Supplier', 'Bariga Fresh Fish Ltd')
+        await sheet.getByLabel("Supplier's invoice number").fill(invoice)
+        await choose(sheet, 'Account', '5110 Cost of food')
+        await sheet.getByLabel('Description').fill('Catfish for the pepper soup')
+        await sheet.getByLabel('Amount').fill('200000')
+        await expect(sheet.getByText('₦200,000.00').last()).toBeVisible()
+        return sheet
+      }
 
-      await page.goto('/finance/bills')
-      await expect(page.getByRole('heading', { name: 'Bills', level: 1 })).toBeVisible()
-      await page.getByRole('button', { name: /New bill/ }).click()
-      const sheet = page.getByRole('dialog', { name: 'New bill' })
-      await choose(sheet, 'Supplier', 'Bariga Fresh Fish Ltd')
-      await sheet.getByLabel("Supplier's invoice number").fill('INV-3001')
-      await choose(sheet, 'Account', '5110 Cost of food')
-      await sheet.getByLabel('Description').fill('Catfish for the pepper soup')
-      await sheet.getByLabel('Amount').fill('200000')
-      await expect(sheet.getByText('₦200,000.00').last()).toBeVisible()
+      // Kunle may approve ₦200,000.00, but not a bill he entered himself.
+      await signedIn(page, 'kunle', domain)
+      const his = await newBill('INV-3002')
+      await expect(
+        his.getByText('You raised this bill, so someone else approves it.'),
+      ).toBeVisible()
+      await expect(his.getByRole('button', { name: 'Approve', exact: true })).toHaveCount(0)
+      // INV-2041 is taken (spaces and capitals aside): said as it is typed.
+      await his.getByLabel("Supplier's invoice number").fill('inv-2041')
+      await expect(his.getByText(/already has bill INV-2041/)).toBeVisible()
+
+      await page.context().clearCookies()
+      await signedIn(page, 'adaeze', domain)
+      const sheet = await newBill('INV-3001')
+      await expect(sheet.getByText(/As the owner, you approve it yourself/)).toBeVisible()
       await sheet.getByRole('button', { name: 'Approve', exact: true }).click()
       await expect(page.getByText('Bill approved and posted')).toBeVisible()
       await expect(
@@ -43,6 +61,10 @@ for (const phone of [false, true]) {
       ).toBeVisible()
       await expect(page.getByText('Approved', { exact: true }).first()).toBeVisible()
 
+      const url = page.url()
+      await page.context().clearCookies()
+      await signedIn(page, 'kunle', domain)
+      await page.goto(url)
       await page.getByRole('button', { name: 'Record payment' }).click()
       const pay = page.getByRole('dialog', { name: 'Record payment · INV-3001' })
       await pay.getByLabel('Paid from').selectOption({ index: 1 })

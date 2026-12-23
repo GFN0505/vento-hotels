@@ -97,10 +97,22 @@ const QUANTITY = /^\d{1,11}(\.\d{1,3})?$/
 // numeric(14,4): a rate per issue unit.
 const UNIT_COST = /^\d{1,10}(\.\d{1,4})?$/
 
+// The words say what is wrong with what was typed (D36): blank, below 0, or too many decimals.
+export function quantityProblem(value: string): string | undefined {
+  if (QUANTITY.test(value)) return undefined
+  if (value === '') return 'Enter a quantity'
+  if (/^-\d/.test(value)) return "A quantity can't be below 0"
+  if (/^\d+\.\d{4,}$/.test(value)) return 'Use up to 3 decimal places'
+  return 'Enter a quantity with up to 3 decimal places'
+}
+
 export const quantitySchema = z
   .string()
   .trim()
-  .regex(QUANTITY, 'Enter a quantity with up to 3 decimal places')
+  .superRefine((value, ctx) => {
+    const problem = quantityProblem(value)
+    if (problem) ctx.addIssue({ code: 'custom', message: problem })
+  })
   .transform((value) => dec(value).toFixed(3))
 
 export const unitCostSchema = z

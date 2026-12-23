@@ -216,6 +216,22 @@ export const billLineInputSchema = z.object({
 })
 export type BillLineInput = z.input<typeof billLineInputSchema>
 
+// D43: a supplier's invoice number is the same whatever its capitals and spaces ("inv 2041" is
+// INV2041), so a bill entered twice is caught before it's paid twice. The database index uses the
+// same rule (lower, whitespace removed), with the same explicit whitespace class: \s would also
+// strip Unicode spaces the database keeps.
+export const invoiceNumberKey = (invoice: string): string =>
+  invoice.replace(/[ \t\n\r\f\v]+/g, '').toLowerCase()
+
+// Asked as the invoice number is typed: is it already on one of this supplier's bills?
+export const billNumberCheckSchema = z.object({
+  supplierId: idSchema,
+  supplierInvoiceNumber: z.string().trim().min(1).max(INVOICE_NUMBER_MAX),
+  // The draft being edited, which may keep its own number.
+  billId: idSchema.optional(),
+})
+export type BillNumberCheckInput = z.input<typeof billNumberCheckSchema>
+
 export const billFieldsSchema = z
   .object({
     supplierId: idSchema,

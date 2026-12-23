@@ -220,6 +220,7 @@ import { exportRegister } from './reports/register.ts'
 import { getReport } from './reports/service.ts'
 import * as rqIssue from './requisitions/issue.ts'
 import * as rqRequisitions from './requisitions/requisitions.ts'
+import * as rqStockCheck from './requisitions/stock-check.ts'
 import * as rqTransfers from './requisitions/transfers.ts'
 import * as rqView from './requisitions/view.ts'
 import { assignRoom } from './reservations/assign/assign.ts'
@@ -2023,6 +2024,9 @@ export const router = base.router({
     issue: inOrganization.requisitions.issue.handler(({ context, input }) =>
       rqIssue.issueStock(context.db, context.access, input),
     ),
+    checkStock: inOrganization.requisitions.checkStock.handler(({ context, input }) =>
+      rqStockCheck.checkStock(context.db, context.access, input),
+    ),
   },
   transfers: {
     list: inOrganization.transfers.list.handler(({ context, input }) =>
@@ -2225,6 +2229,9 @@ export const router = base.router({
     ),
     update: inOrganization.bills.update.handler(({ context, input }) =>
       payBills.updateBill(context.db, context.access, input),
+    ),
+    numberTaken: inOrganization.bills.numberTaken.handler(({ context, input }) =>
+      payBills.checkBillNumber(context.db, context.access, input),
     ),
     // Stage 5 brick 10: bills against a goods received note.
     receipts: inOrganization.bills.receipts.handler(({ context, input }) =>

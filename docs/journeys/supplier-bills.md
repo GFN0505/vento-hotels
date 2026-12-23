@@ -7,7 +7,7 @@
 - **Device:** Kunle on the finance office PC, Tunde on his laptop and phone.
 - **Stage:** 5, brick 6 (`specs/stage-5-suppliers-bills.md`). Purchase orders and receiving come with brick 10; matching the payments to the bank's debits is in `bank-reconciliation.md` (brick 7).
 - **Screens:** Finance › Suppliers, Bills, a bill, Petty cash (built as plain pages under Finance from #45's pattern; Finance's tabs are Overview, Bills, Suppliers, Petty cash and the Accounting menu since the finance home brick), the approvals inbox, Reports › What we owe. Adaeze sees the totals on Finance › Overview (**We owe**, `owner-morning.md` step 7b).
-- **Demo seed:** Bariga Fresh Fish Ltd (TIN, supply of goods) and Mainland Diesel Supply Ltd (no TIN yet). At Victoria Island: Bariga's INV-2041 for ₦425,000.00 **Paid** from Zenith with ₦8,500.00 WHT, Bariga's INV-2033 for ₦180,000.00 approved by Tunde and now **Overdue**, and Mainland's MDS-0412 for ₦850,000.00 **Waiting for approval** (Tunde entered it, over his limit, and asked Kunle). Victoria Island's petty cash: a ₦100,000.00 float topped up from Zenith, a ₦12,000.00 plumber and ₦8,500.00 of printer paper paid by Tunde (₦79,500.00 in the tin).
+- **Demo seed:** Bariga Fresh Fish Ltd (TIN, supply of goods) and Mainland Diesel Supply Ltd (no TIN yet). At Victoria Island: Bariga's INV-2041 for ₦425,000.00 entered by Tunde, approved by Kunle and **Paid** from Zenith with ₦8,500.00 WHT, Bariga's INV-2033 for ₦180,000.00 entered by Kunle, approved by Tunde and now **Overdue** (nobody approves a bill they entered), and Mainland's MDS-0412 for ₦850,000.00 **Waiting for approval** (Tunde entered it, over his limit, and asked Kunle). Victoria Island's petty cash: a ₦100,000.00 float topped up from Zenith, a ₦12,000.00 plumber and ₦8,500.00 of printer paper paid by Tunde (₦79,500.00 in the tin).
 
 ## The walkthrough
 
@@ -16,10 +16,12 @@
    - *Sees:* "Bariga Fresh Fish Ltd added"; the list shows "Nothing owed".
    - *Behind the scenes:* `supplier.created`. Suppliers are group-wide.
 
-2. **Kunle enters and approves a bill.**
-   - *Does:* picks Kora Victoria Island in the top bar, **Finance › Bills** › **New bill**: Bariga, invoice INV-3001, the bill date (today's business date), due 30 days later, one line 5110 Cost of food · Food · "Catfish for the pepper soup" · ₦200,000.00. **Approve**.
-   - *Sees:* "Bill approved and posted", the bill's page with **Approved**, "Still to pay ₦200,000.00" and its journal number.
-   - *Behind the scenes:* one journal, source `bill`, in Kora Hospitality Ltd's ledger dated the bill date: Dr 5110 (Victoria Island, Food) ₦200,000.00, Cr 2010 Accounts payable. `bill.created` and `bill.approved`.
+2. **Kunle starts a bill; Adaeze enters and approves one.**
+   - *Does:* Kunle picks Kora Victoria Island in the top bar, **Finance › Bills** › **New bill**: Bariga, one line 5110 Cost of food · ₦200,000.00, within his ₦5,000,000.00 limit. He types invoice **inv-2041**.
+   - *Sees:* "You raised this bill, so someone else approves it." and **Submit for approval**, no **Approve**. Under the invoice number: "Bariga Fresh Fish Ltd already has bill INV-2041. Check it isn't the same invoice before you go on."
+   - *Does:* Adaeze (owner) enters the same bill as INV-3001, the bill date (today's business date), due 30 days later, one line 5110 Cost of food · Food · "Catfish for the pepper soup" · ₦200,000.00. **Approve**.
+   - *Sees:* "As the owner, you approve it yourself. It's marked self-approved on your daily report." Then "Bill approved and posted", the bill's page with **Approved**, "Still to pay ₦200,000.00" and its journal number.
+   - *Behind the scenes:* one journal, source `bill`, in Kora Hospitality Ltd's ledger dated the bill date: Dr 5110 (Victoria Island, Food) ₦200,000.00, Cr 2010 Accounts payable. `bill.created`, `bill.approved` (`selfApproved: true`) and `approval.self_approved` for the owner's daily report. Kunle's Approve would be refused on the server too (`OWN_BILL_NEEDS_ANOTHER`).
 
 3. **Tunde's diesel bill goes to Kunle.**
    - *Does:* Tunde enters Mainland's MDS-0412 for ₦850,000.00 (6430 Diesel · Utilities). The sheet says "Over your ₦500,000.00 limit. A GM, finance or the owner approves it." He picks Kunle and **Submit for approval**.
@@ -46,7 +48,7 @@
    - *Sees:* Victoria Island's suppliers by how overdue: Bariga's INV-2033 in 1–30 days, Mainland's diesel not yet due once approved.
 
 ## Edge cases
-- The same invoice number twice for a supplier: "Bariga Fresh Fish Ltd already has bill INV-2041."
+- The same invoice number twice for a supplier, whatever the capitals and spaces ("INV 2041" is "inv2041"): warned as it is typed and refused on save, "Bariga Fresh Fish Ltd already has bill INV-2041."
 - A payment above what's still to pay, before the bill date or in a locked month: refused with the reason. A bill with a payment can't be voided: "Reverse the payment first".
 - A supplier's bank changed once it has bills: a `setup_changed` exception on every live hotel's report and an email to the owners, "Bank details changed for Bariga Fresh Fish Ltd".
 - An expense that would take the tin below ₦0.00 is refused. Petty cash not set up: finance sees **Set up petty cash for this hotel**, others "Ask finance to set it up".

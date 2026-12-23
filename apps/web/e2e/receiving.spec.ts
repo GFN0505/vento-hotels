@@ -38,13 +38,15 @@ test.describe('phone', () => {
     await page.getByRole('button', { name: 'Receive' }).click()
 
     await expect(page.getByRole('heading', { name: 'Receive PO-VI-0001', level: 1 })).toBeVisible()
-    // Nothing typed and no photo: refused in the spec's words.
+    // Nothing typed and no photo: both said at once, each beside its place (D38).
     await page.getByRole('button', { name: 'Receive', exact: true }).click()
+    await expect(page.getByText('Check the 2 things marked in red.')).toBeVisible()
     await expect(page.getByText('Enter what arrived on at least one line.')).toBeVisible()
+    await expect(page.getByText('Take a photo of the delivery note.')).toBeVisible()
     await page.getByRole('button', { name: 'All 3' }).click()
     await expect(page.getByLabel(/^Received now/).first()).toHaveValue('3')
     await page.getByRole('button', { name: 'Receive', exact: true }).click()
-    await expect(page.getByText('Take a photo of the delivery note.')).toBeVisible()
+    await expect(page.getByText('Take a photo of the delivery note.').first()).toBeVisible()
     await page.locator('input[type=file]').setInputFiles(PHOTO)
     await expect(page.getByRole('img', { name: 'The delivery note' })).toBeVisible()
     await page.getByLabel(/delivery note number/).fill('BFF-DN-4502')

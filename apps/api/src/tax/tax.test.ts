@@ -180,7 +180,7 @@ describe.skipIf(!url)('tax returns', { timeout: 240_000 }, () => {
     })
     let bill = await enterBill(
       t,
-      k.finance,
+      k.owner,
       billInput(k, bariga.id, 'INV-2041', [{ account: '5110', amount: '100000' }], {
         billDate: '2026-10-08',
         inputVat: '7500',
@@ -207,7 +207,7 @@ describe.skipIf(!url)('tax returns', { timeout: 240_000 }, () => {
     })
     let fee = await enterBill(
       t,
-      k.finance,
+      k.owner,
       billInput(k, ada.id, 'ADA-7', [{ account: '6150', amount: '40000' }], {
         billDate: '2026-10-09',
       }),

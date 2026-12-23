@@ -30,7 +30,7 @@ import { stockTransferLines, stockTransfers } from '../db/schema/requisitions.ts
 import { stockMovements, storeItems, stores } from '../db/schema/stores.ts'
 import { entities, properties } from '../db/schema/tenancy.ts'
 import { takeNumber } from '../purchase-orders/context.ts'
-import { loadStore, type StoreRow } from '../stores/context.ts'
+import { loadStore, type StoreRow, seesQuantities } from '../stores/context.ts'
 import { checkPin } from '../stores/count.ts'
 import type { Access } from '../tenancy/access.ts'
 import {
@@ -63,6 +63,7 @@ import {
   transferSameStore,
 } from './errors.ts'
 import { costJournalLines, moveJournalLines, postStockJournal, revaluationLines } from './ledger.ts'
+import { onHandFor } from './stock-check.ts'
 import { transferView } from './view.ts'
 
 const finance = (access: Access) => access.features.includes('finance')
@@ -143,6 +144,23 @@ export async function sendTransfer(
   )
   for (const f of found) {
     if (f.problem) throw itemNotInStore(f.problem === 'archived' ? f.item?.name : undefined)
+  }
+  // D39: for those who see quantities, too much is refused before the PIN is checked (and again
+  // under the lock below), so a wrong quantity never costs a PIN try. A blind counter gets no
+  // answer before the PIN: refused or not, it would tell them what the store holds without a PIN
+  // try spent; they hear about it only from the check under the lock, after their PIN.
+  if (seesQuantities(access)) {
+    const held = await onHandFor(
+      db,
+      peek.id,
+      input.lines.map((l) => l.storeItemId),
+    )
+    for (const l of input.lines) {
+      if (dec(l.quantity).greaterThan(held.get(l.storeItemId) ?? '0')) {
+        const name = found.find((f) => f.id === l.storeItemId)?.item?.name ?? 'that item'
+        throw notEnoughStock(name, peek.name, 'Send')
+      }
+    }
   }
   await checkPin(db, access, peek, input.pin, 'Transfer')
   const id = newId()

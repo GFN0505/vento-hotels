@@ -33,6 +33,7 @@ import {
 import { stockItems, storeItems, stores } from '../db/schema/stores.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import { loadOrderHotel } from '../purchase-orders/context.ts'
+import { seesQuantities } from '../stores/context.ts'
 import { type Access, can } from '../tenancy/access.ts'
 import {
   findRequisition,
@@ -48,6 +49,7 @@ import {
   seesValues,
   worksAt,
 } from './context.ts'
+import { onHandFor } from './stock-check.ts'
 
 const shown = (access: Access, value: string) => (seesValues(access) ? toAmount(value) : null)
 
@@ -173,6 +175,15 @@ export async function requisitionView(
   const issued = await issuedByLine(db, row.id)
   const nothingIssued = [...issued.values()].every((q) => dec(q).isZero())
   const done = row.status === 'issued' || row.status === 'cancelled'
+  // D35: what the store holds now, beside what is asked (blind counters see only "short").
+  const held = done
+    ? new Map<string, string>()
+    : await onHandFor(
+        db,
+        row.storeId,
+        lines.map((l) => l.storeItemId),
+      )
+  const shows = seesQuantities(access)
   return {
     id: row.id,
     number: row.number,
@@ -186,6 +197,7 @@ export async function requisitionView(
     note: row.note,
     requestDate: row.requestDate,
     raisedByName: row.raisedByName,
+    raisedByMe: row.raisedByMemberId === access.memberId,
     approvedByName: row.approvedAt ? row.approvedByName : null,
     declined:
       row.status === 'draft' && row.declinedByName && row.declineComment
@@ -198,6 +210,8 @@ export async function requisitionView(
     nothingMore: row.nothingMore,
     lines: lines.map((l) => {
       const got = issued.get(l.id) ?? '0.000'
+      const left = done ? '0.000' : toIssue(l.quantity, got)
+      const onHand = held.get(l.storeItemId) ?? '0'
       return {
         id: l.id,
         storeItemId: l.storeItemId,
@@ -205,7 +219,9 @@ export async function requisitionView(
         issueUnit: l.issueUnit,
         asked: dec(l.quantity).toFixed(3),
         issued: got,
-        toIssue: done ? '0.000' : toIssue(l.quantity, got),
+        toIssue: left,
+        onHand: shows && !done ? dec(onHand).toFixed(3) : null,
+        short: !done && dec(left).greaterThan(onHand),
       }
     }),
     issues: await issuesOf(db, access, row.id),

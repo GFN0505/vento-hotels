@@ -35,6 +35,9 @@ export const groupSettings = pgTable(
     lostItemRetentionDays: integer().notNull().default(90),
     // Stage 6 brick 1c: questions each person may ask Ask Vento per day (ASK_VENTO_DAILY_QUESTIONS_*).
     askVentoDailyQuestions: integer().notNull().default(40),
+    // Stage 6 test fixes (D51): how far (±%) a market FX rate may sit from the CBN rate before
+    // finance is asked to check it (MARKET_RATE_TOLERANCE_PERCENT_DEFAULT).
+    marketRateTolerancePercent: integer().notNull().default(20),
     ...timestamps,
   },
   (t) => [
@@ -47,6 +50,10 @@ export const groupSettings = pgTable(
     check(
       'group_settings_ask_vento_daily_questions',
       sql`${t.askVentoDailyQuestions} between 1 and 500`,
+    ),
+    check(
+      'group_settings_market_rate_tolerance',
+      sql`${t.marketRateTolerancePercent} between 1 and 100`,
     ),
   ],
 )

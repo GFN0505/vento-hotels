@@ -40,9 +40,23 @@ for (const phone of [false, true]) {
       const prepare = page.getByRole('button', { name: /^Prepare / })
       await prepare.waitFor()
       await expectAccessible(page)
+      const words = (await prepare.textContent()) ?? ''
       await prepare.click()
 
-      await expect(page.getByRole('heading', { name: /^Payroll · /, level: 1 })).toBeVisible()
+      // D34: the demo's clock-ins start at go-live, so attendance usually covers far fewer days
+      // than the roster; Yetunde is warned before service charge is shared, and goes on with a
+      // reason (early in a month they may cover enough, and nothing is asked).
+      const run = page.getByRole('heading', { name: /^Payroll · /, level: 1 })
+      const warned = page.getByRole('dialog', { name: 'Attendance looks incomplete' })
+      await expect(run.or(warned)).toBeVisible()
+      if (await warned.isVisible()) {
+        await expect(warned.getByText(/^Days worked cover \d+ of \d+ rostered days/)).toBeVisible()
+        await warned
+          .getByLabel('Why share service charge on these days?')
+          .fill('Clock-ins only started at go-live')
+        await warned.getByRole('button', { name: words.trim() }).click()
+      }
+      await expect(run).toBeVisible()
       await expect(page.getByText('Draft', { exact: true })).toBeVisible()
       // The 22 salaried staff and the 3 casuals, paid by the day they worked (brick 15).
       await expect(page.getByRole('heading', { name: 'Totals · 25 staff' })).toBeVisible()

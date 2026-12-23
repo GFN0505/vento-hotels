@@ -481,20 +481,9 @@ function requireNeeded(access: Access, evaluated: Evaluated) {
   if (evaluated.kind === 'manual_journal') return
   // Every credit note too (plan ⚑ 9).
   if (evaluated.kind === 'credit_note') return
-  // A bill is asked only above the enterer's own bill.approve limit (plan ⚑ 10), or when it is
-  // above what its goods received note holds at the ordered price (bill_over_order, brick 10).
-  if (evaluated.kind === 'bill') {
-    if (evaluated.over) return
-    if (!overLimit(evaluated.value, evaluated.requesterLimit)) throw notNeeded(evaluated.value)
-    return
-  }
-  // An order is asked above the raiser's own purchase_order.approve limit, or always when they
-  // have none (the storekeeper), whatever its total.
-  if (evaluated.kind === 'purchase_order') {
-    if (!can(access, 'purchase_order.approve')) return
-    if (!overLimit(evaluated.value, evaluated.requesterLimit)) throw notNeeded(evaluated.value)
-    return
-  }
+  // Nobody approves their own bill or order (stage-6 test fixes, D42), so both are asked whatever
+  // the requester's own limit; the owner, who approves their own, never gets here (above).
+  if (evaluated.kind === 'bill' || evaluated.kind === 'purchase_order') return
   // Every payroll run needs a second person, unless the owner sends it (approved at once there).
   if (evaluated.kind === 'payroll_run') return
   // A count waits for approval only above the hotel's count limit, decided by Submit count.

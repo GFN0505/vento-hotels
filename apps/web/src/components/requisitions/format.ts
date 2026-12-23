@@ -37,3 +37,37 @@ export const plain = (quantity: string) => String(Number(quantity))
 // Typed quantities stay on the phone until they are issued or received (spec: "Offline").
 export const issueDraftKey = (requisitionId: string) => `vento:issue:${requisitionId}`
 export const receiveTransferKey = (transferId: string) => `vento:transfer:${transferId}`
+
+// D35/D39: what the line says about the store, under its quantity. The number on hand only for
+// those who see quantities (counts are blind for the rest, so they only hear it's too much).
+export function stockWords(
+  stock: { onHand: string | null; short: boolean } | undefined,
+  unit: string,
+  storeName: string,
+): { text: string; short: boolean } | undefined {
+  if (!stock) return undefined
+  const held = stock.onHand === null ? null : `${plain(stock.onHand)} ${unit}`
+  if (stock.short) {
+    return {
+      text: held
+        ? `More than the ${storeName} has: ${held} on hand.`
+        : `More than the ${storeName} has.`,
+      short: true,
+    }
+  }
+  return held ? { text: `${held} on hand`, short: false } : undefined
+}
+
+// D37: why the reader can't take the next step on their own requisition.
+export function raisedByYouLine(r: {
+  raisedByMe: boolean
+  status: RequisitionStatus
+  can: { approve: boolean; issue: boolean }
+}): string | null {
+  if (!r.raisedByMe) return null
+  if (r.status === 'submitted' && !r.can.approve) {
+    return 'Raised by you, so someone else approves it: the GM, or the F&B manager for kitchen and bar.'
+  }
+  if (r.status === 'approved' && !r.can.issue) return 'Raised by you, so someone else issues it.'
+  return null
+}

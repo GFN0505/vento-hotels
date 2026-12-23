@@ -11,6 +11,7 @@ import { amountSchema } from '../money.ts'
 import { pageQuerySchema, pageSchema } from '../pagination.ts'
 import {
   billFieldsSchema,
+  billNumberCheckSchema,
   billStatusSchema,
   PETTY_CASH_ENTRY_KINDS,
   payablesReasonSchema,
@@ -180,6 +181,8 @@ export const billPaymentSchema = z.object({
 export type BillPayment = z.infer<typeof billPaymentSchema>
 
 export const billDetailSchema = billRowSchema.extend({
+  // The reader entered it: someone else approves it, unless the reader is the owner (D42).
+  enteredByMe: z.boolean(),
   subtotal: z.string(),
   inputVat: z.string(),
   lines: z.array(billLineSchema),
@@ -467,6 +470,14 @@ export const payablesContract = {
       .output(z.object({ approvers: z.array(approverSchema), withoutPin: z.array(z.string()) })),
     create: oc.input(createBillSchema).output(billDetailSchema),
     update: oc.input(updateBillSchema).output(billDetailSchema),
+    // D43: the supplier already has a bill with this invoice number (not void).
+    numberTaken: oc.input(billNumberCheckSchema).output(
+      z.object({
+        taken: z
+          .object({ billId: idSchema, supplierInvoiceNumber: z.string(), status: billStatusSchema })
+          .nullable(),
+      }),
+    ),
     receipts: oc
       .input(z.object({ propertyId: idSchema }))
       .output(z.object({ items: z.array(unbilledReceiptSchema) })),

@@ -181,7 +181,7 @@ describe.skipIf(!url)('suppliers, bills and petty cash', { timeout: 240_000 }, (
     it('finance approves within the limit; the journal posts Dr lines and VAT, Cr payables', async () => {
       const bill = await enterBill(
         t,
-        k.finance,
+        k.owner,
         billInput(
           k,
           bariga.id,
@@ -323,7 +323,7 @@ describe.skipIf(!url)('suppliers, bills and petty cash', { timeout: 240_000 }, (
       expect(voided.data.status).toBe('void')
       const posted = await enterBill(
         t,
-        k.finance,
+        k.owner,
         billInput(k, bariga.id, 'INV-2071', [{ account: '5110', amount: '3000' }]),
       )
       await approveBill(t, k.finance, posted)
@@ -351,7 +351,7 @@ describe.skipIf(!url)('suppliers, bills and petty cash', { timeout: 240_000 }, (
     beforeAll(async () => {
       fish = await enterBill(
         t,
-        k.finance,
+        k.owner,
         billInput(k, bariga.id, 'INV-3000', [{ account: '5110', amount: '850000' }]),
       )
       fish = (await approveBill(t, k.finance, fish)).data
@@ -443,7 +443,7 @@ describe.skipIf(!url)('suppliers, bills and petty cash', { timeout: 240_000 }, (
     it('without a TIN, WHT is at the higher rate; lowered only with a reason', async () => {
       const bill = await enterBill(
         t,
-        k.finance,
+        k.owner,
         billInput(k, diesel.id, 'MDS-0200', [{ account: '6430', amount: '200000' }]),
       )
       await approveBill(t, k.finance, bill)
@@ -468,7 +468,7 @@ describe.skipIf(!url)('suppliers, bills and petty cash', { timeout: 240_000 }, (
     it('refuses a payment dated in a locked month', async () => {
       const october = await enterBill(
         t,
-        k.finance,
+        k.owner,
         billInput(k, bariga.id, 'INV-OCT', [{ account: '5110', amount: '10000' }], {
           billDate: '2026-10-20',
         }),
@@ -706,7 +706,7 @@ describe.skipIf(!url)('suppliers, bills and petty cash', { timeout: 240_000 }, (
       (await t.rpc<PettyCashView>(k.finance.cookie, 'pettyCash/get', { propertyId })).data.pettyCash
         ?.balance
     const approvedBill = async (invoice: string, amount: string, propertyId = k.vi.id) => {
-      const made = await enterBill(t, k.finance, {
+      const made = await enterBill(t, k.owner, {
         ...billInput(k, bariga.id, invoice, [{ account: '5110', amount }]),
         propertyId,
       })
@@ -982,6 +982,96 @@ describe.skipIf(!url)('suppliers, bills and petty cash', { timeout: 240_000 }, (
       })
       expect(job.status).toBe(200)
       expect(job.data.counts.problems).toBe(1)
+    })
+  })
+
+  describe('who approves a bill, and twin numbers (stage-6 test fixes)', () => {
+    // D42 (stage-6 test fixes): nobody approves a bill they entered, within their limit or not;
+    // the owner approves their own, marked self-approved and listed on the owner's report.
+    it('never lets the enterer approve their own bill within their limit: someone else is asked', async () => {
+      const bill = await enterBill(
+        t,
+        k.finance,
+        billInput(k, bariga.id, 'INV-2090', [{ account: '5110', amount: '2000' }]),
+      )
+      expect(bill.enteredByMe).toBe(true)
+      expect(bill.can).toMatchObject({ approve: false, submit: true })
+      const direct = await approveBill(t, k.finance, bill)
+      expect(direct.status).toBe(403)
+      expect(direct.data.data?.code).toBe('OWN_BILL_NEEDS_ANOTHER')
+      expect(direct.data.message).toBe(
+        'You raised this bill, so someone else approves it. Submit it for approval.',
+      )
+      const asked = await t.rpc<BillDetail & Coded>(k.finance.cookie, 'bills/submit', {
+        billId: bill.id,
+        approverMemberId: k.gm.memberId,
+        idempotencyKey: newId(),
+      })
+      expect(asked.status).toBe(200)
+      expect(asked.data.status).toBe('pending_approval')
+      // Another member with the limit approves it directly.
+      const other = await enterBill(
+        t,
+        k.gm,
+        billInput(k, bariga.id, 'INV-2091', [{ account: '5110', amount: '2000' }]),
+      )
+      const theirs = await t.rpc<BillDetail>(k.finance.cookie, 'bills/get', { billId: other.id })
+      expect(theirs.data).toMatchObject({ enteredByMe: false, can: { approve: true } })
+      expect((await approveBill(t, k.finance, theirs.data)).status).toBe(200)
+    })
+
+    it('approves the owner’s own bill at once, self-approved and on the owner’s report', async () => {
+      const bill = await enterBill(
+        t,
+        k.owner,
+        billInput(k, bariga.id, 'INV-2092', [{ account: '5110', amount: '3000' }]),
+      )
+      expect(bill.can).toMatchObject({ approve: true })
+      const done = await approveBill(t, k.owner, bill)
+      expect(done.status).toBe(200)
+      expect(done.data.status).toBe('approved')
+      const [approved] = await auditFor(t, k.orgId, 'bill.approved', bill.id)
+      expect(approved?.after).toMatchObject({ selfApproved: true })
+      const [listed] = await auditFor(t, k.orgId, 'approval.self_approved', bill.id)
+      expect(listed?.after).toMatchObject({ kind: 'bill', exception: 'owner_self_approved' })
+    })
+
+    // D43: the same supplier and invoice number, whatever the capitals and spaces.
+    it('finds a bill number already used, ignoring capitals and spaces, and refuses it', async () => {
+      const check = (supplierInvoiceNumber: string, supplierId = bariga.id) =>
+        t.rpc<{ taken: { supplierInvoiceNumber: string } | null } & Coded>(
+          k.gm.cookie,
+          'bills/numberTaken',
+          { supplierId, supplierInvoiceNumber },
+        )
+      expect((await check(' inv-2041 ')).data.taken).toMatchObject({
+        supplierInvoiceNumber: 'INV-2041',
+      })
+      expect((await check('INV-9999')).data.taken).toBeNull()
+      expect((await check('INV-2041', diesel.id)).data.taken).toBeNull()
+      const twin = await t.rpc<Coded>(
+        k.gm.cookie,
+        'bills/create',
+        billInput(k, bariga.id, 'inv - 2041', [{ account: '5110', amount: '7000' }]),
+      )
+      expect(twin.status).toBe(409)
+      // Another group never learns this group's numbers.
+      const outsider = await t.rpc<Coded>(k.other.cookie, 'bills/numberTaken', {
+        supplierId: bariga.id,
+        supplierInvoiceNumber: 'INV-2041',
+      })
+      expect(outsider.status).toBe(404)
+    })
+
+    it('the database refuses a twin number that differs only in spaces and capitals', async () => {
+      const [row] = await t.db
+        .select()
+        .from(bills)
+        .where(eq(bills.supplierInvoiceNumber, 'INV-2041'))
+      if (!row) throw new Error('no INV-2041')
+      await expect(
+        t.db.insert(bills).values({ ...row, id: newId(), supplierInvoiceNumber: 'inv- 2041' }),
+      ).rejects.toThrow()
     })
   })
 

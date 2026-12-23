@@ -2,8 +2,9 @@
 // made up, through the same services the screens use (so every journal, approval and audit event is
 // real):
 // - Bariga Fresh Fish Ltd (TIN, supply of goods) and Mainland Diesel Supply Ltd (no TIN yet);
-// - at Victoria Island: Bariga's INV-2041 Paid by Kunle from Zenith with 2% WHT deducted, Bariga's
-//   INV-2033 approved by Tunde and now overdue, and Mainland's ₦850,000.00 MDS-0412 that Tunde
+// - at Victoria Island: Bariga's INV-2041 entered by Tunde, approved and Paid by Kunle from Zenith
+//   with 2% WHT deducted, Bariga's INV-2033 entered by Kunle, approved by Tunde and now overdue
+//   (nobody approves a bill they entered, D42), and Mainland's ₦850,000.00 MDS-0412 that Tunde
 //   entered above his ₦500,000.00 limit, waiting for Kunle;
 // - Victoria Island petty cash: a ₦100,000.00 float topped up from Zenith, and two of Tunde's
 //   expenses (a plumber, printer paper).
@@ -120,7 +121,7 @@ export async function seedSuppliersBills(tx: Tx, context: SuppliersSeedContext):
 
   // Paid with WHT: fish for the restaurant, paid from Zenith four days later.
   const fishDate = addDays(since, 1)
-  const paid = await bill(kunle, bariga.id, 'INV-2041', fishDate, addDays(fishDate, 14), {
+  const paid = await bill(tunde, bariga.id, 'INV-2041', fishDate, addDays(fishDate, 14), {
     account: '5110',
     department: 'food',
     description: 'Croaker and prawns for the restaurant',
@@ -138,7 +139,7 @@ export async function seedSuppliersBills(tx: Tx, context: SuppliersSeedContext):
   })
 
   // Overdue: an earlier fish bill, due a week after it came in, approved by Tunde.
-  const overdue = await bill(tunde, bariga.id, 'INV-2033', since, addDays(since, 7), {
+  const overdue = await bill(kunle, bariga.id, 'INV-2033', since, addDays(since, 7), {
     account: '5110',
     department: 'food',
     description: 'Fresh fish, week 1',

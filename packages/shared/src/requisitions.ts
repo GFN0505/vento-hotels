@@ -167,6 +167,29 @@ export const listRequisitionsSchema = z.object({
 })
 export type ListRequisitionsInput = z.input<typeof listRequisitionsSchema>
 
+// D35/D39: what a store holds for the lines being asked or sent, before anyone is asked for a PIN.
+// The server checks it again under the store's lock on Send and Issue.
+export const stockCheckSchema = z.object({
+  storeId: idSchema,
+  lines: z
+    .array(z.object({ storeItemId: idSchema, quantity: quantitySchema }))
+    .min(1)
+    .max(50),
+})
+export type StockCheckInput = z.input<typeof stockCheckSchema>
+export const stockCheckResultSchema = z.object({
+  lines: z.array(
+    z.object({
+      storeItemId: idSchema,
+      // Only those who see quantities may ask (STOCK_VALUE_READERS); blind counters are refused.
+      onHand: z.string(),
+      // More is asked than the store holds now.
+      short: z.boolean(),
+    }),
+  ),
+})
+export type StockCheckResult = z.infer<typeof stockCheckResultSchema>
+
 export const sendTransferSchema = z.object({
   fromStoreId: idSchema,
   toStoreId: idSchema,
@@ -230,6 +253,10 @@ export const requisitionLineSchema = z.object({
   asked: z.string(),
   issued: z.string(),
   toIssue: z.string(),
+  // D35: the store's quantity on hand now (null when the reader's counts are blind), and whether
+  // what is still to issue is more than that.
+  onHand: z.string().nullable(),
+  short: z.boolean(),
 })
 export type RequisitionLine = z.infer<typeof requisitionLineSchema>
 
@@ -265,6 +292,8 @@ export const requisitionDetailSchema = z.object({
   note: z.string().nullable(),
   requestDate: calendarDateSchema,
   raisedByName: z.string(),
+  // D37: the reader raised it, so someone else approves and issues it (the owner self-approves).
+  raisedByMe: z.boolean(),
   approvedByName: z.string().nullable(),
   declined: z.object({ byName: z.string(), comment: z.string() }).nullable(),
   cancelled: z.object({ byName: z.string(), reason: z.string() }).nullable(),

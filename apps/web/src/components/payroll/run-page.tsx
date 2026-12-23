@@ -19,6 +19,7 @@ import { cn } from '@/lib/cn'
 import { problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
+import { type AttendanceShort, AttendanceShortDialog, attendanceShortOf } from './attendance-short'
 import { approvedWords, longDate, STATUS_TONES } from './format'
 import { AddLineDialog, DaysDialog, DiscardDialog, PaidDialog } from './run-dialogs'
 import { Adjustments, Changes, Checks, Lines, ServiceCharge, Totals } from './run-parts'
@@ -105,13 +106,21 @@ function Actions({
   onDialog: (dialog: Dialog) => void
 }) {
   const saved = useRunSaved()
+  const [short, setShort] = useState<AttendanceShort | null>(null)
   const recalculate = useMutation({
-    mutationFn: () => api.payrollRuns.recalculate({ runId: run.id, version: run.version }),
+    mutationFn: (attendanceReason?: string) =>
+      api.payrollRuns.recalculate({ runId: run.id, version: run.version, attendanceReason }),
     onSuccess: () => {
+      setShort(null)
       saved()
       toast.success('Recalculated')
     },
-    onError: (error) => toast.error(problemMessage(error)),
+    onError: (error) => {
+      // D34: attendance looks incomplete; ask before sharing service charge.
+      const found = attendanceShortOf(error)
+      if (found) return setShort(found)
+      if (!short) toast.error(problemMessage(error))
+    },
   })
   const submit = useMutation({
     mutationFn: () =>
@@ -144,11 +153,25 @@ function Actions({
             className={button}
             disabled={!online}
             loading={recalculate.isPending}
-            onClick={() => recalculate.mutate()}
+            onClick={() => recalculate.mutate(undefined)}
           >
             <RefreshCw className="size-4" aria-hidden="true" />
             Recalculate
           </Button>
+          {short ? (
+            <AttendanceShortDialog
+              short={short}
+              confirmLabel="Recalculate"
+              pending={recalculate.isPending}
+              error={
+                recalculate.error && !attendanceShortOf(recalculate.error)
+                  ? problemMessage(recalculate.error)
+                  : undefined
+              }
+              onClose={() => setShort(null)}
+              onConfirm={(reason) => recalculate.mutate(reason)}
+            />
+          ) : null}
           <Button size="lg" className={button} disabled={!online} onClick={() => onDialog('line')}>
             Add a one-off line
           </Button>
