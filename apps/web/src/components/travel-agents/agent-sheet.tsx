@@ -51,7 +51,8 @@ const OPTIONAL = FIELDS.filter((f) => f !== 'name') as Exclude<keyof Form, 'name
 const formOf = (agent?: AgentDetail): Form => ({
   name: agent?.name ?? '',
   contactName: agent?.contactName ?? '',
-  phone: agent?.phone ?? '',
+  // Never the number on file (D45): blank keeps it.
+  phone: '',
   email: agent?.email ?? '',
   iataNumber: agent?.iataNumber ?? '',
   commissionPercent: agent?.commissionPercent ? String(Number(agent.commissionPercent)) : '',
@@ -100,6 +101,11 @@ function updateInput(
     input.billsToAccountId = billsTo?.id ?? null
   if (form.name.trim() !== agent.name) input.name = form.name.trim()
   for (const field of OPTIONAL) {
+    if (field === 'phone') {
+      // The phone isn't pre-filled (it's masked), so only a typed one changes it.
+      if (form.phone.trim()) input.phone = form.phone.trim()
+      continue
+    }
     if (stored(field, form[field]) !== (agent[field] ?? null))
       input[field] = form[field].trim() || null
   }
@@ -245,6 +251,7 @@ export function AgentSheet({ agent, onClose }: { agent?: AgentDetail; onClose: (
             maxLength={30}
             autoComplete="off"
             placeholder="+234 809 555 0143"
+            hint={agent?.maskedPhone ? `Leave blank to keep ${agent.maskedPhone}` : undefined}
             error={problems.phone}
             validate={fieldProblem('phone')}
             onChange={(event) => set({ phone: event.target.value })}

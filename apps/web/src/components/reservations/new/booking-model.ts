@@ -202,7 +202,7 @@ export function draftFromRequest(detail: ApprovalDetail, scopeKey: string): Draf
         }
       : undefined,
     guest:
-      guest.kind === 'new'
+      guest.kind !== 'existing'
         ? {
             picked: undefined,
             title: guest.fields.title ?? '',
@@ -211,6 +211,8 @@ export function draftFromRequest(detail: ApprovalDetail, scopeKey: string): Draf
             phone: guest.fields.phone ?? '',
             email: guest.fields.email ?? '',
             nationality: guest.fields.nationality,
+            // The chat's number stays on the server; the booking still uses it.
+            ...(guest.kind === 'chat' ? { chatPhone: 'On file' } : {}),
           }
         : {
             // The record's contact details stay on the server; corrections typed before are kept.
@@ -273,6 +275,8 @@ export function guestProblems(guest: GuestDraft): Problems {
     const key = String(issue.path[0] ?? 'form')
     if (!problems[key]) problems[key] = issue.message
   }
+  // The chat's number is used when no phone or email is typed.
+  if (!guest.picked && guest.chatPhone && problems.phone === CONTACT_MESSAGE) delete problems.phone
   const picked = guest.picked
   if (
     picked &&
@@ -323,7 +327,9 @@ export function createInput(
     propertyId,
     guest: draft.guest.picked
       ? { kind: 'existing', id: draft.guest.picked.id, corrections: guestCorrections(draft.guest) }
-      : { kind: 'new', fields: guest },
+      : draft.guest.chatPhone && !draft.guest.phone.trim()
+        ? { kind: 'chat', fields: guest }
+        : { kind: 'new', fields: guest },
     source: draft.source,
     ...(draft.agent
       ? {

@@ -192,7 +192,7 @@ export async function conversationView(
     propertyId: row.propertyId,
     hotelName: extra?.hotelName ?? '',
     channel: row.channel,
-    phone: row.guestPhone,
+    maskedPhone: row.guestPhone ? maskPhone(row.guestPhone) : null,
     whatsappName: row.whatsappName ?? row.instagramName,
     instagramUsername: row.instagramUsername,
     guestName: guestDisplayName({

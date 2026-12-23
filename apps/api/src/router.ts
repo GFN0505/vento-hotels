@@ -39,6 +39,7 @@ import { BACKGROUND_PROCEDURES, guardDeviceSession } from './devices/session-gua
 import { creditNoteLink, invoiceLink, statementLink } from './documents/city-ledger-links.ts'
 import { printRegistrationCard } from './documents/service.ts'
 import * as employeePay from './employees/pay.ts'
+import { revealEmployee } from './employees/reveal.ts'
 import * as payrollSetup from './employees/setup.ts'
 import * as employeeView from './employees/view.ts'
 import * as employeeWrite from './employees/write.ts'
@@ -243,6 +244,7 @@ import { createGroup } from './reservations/group/book.ts'
 import { nameRooms } from './reservations/group/names.ts'
 import { getGroup } from './reservations/group/read.ts'
 import { settleMaster } from './reservations/group/settle.ts'
+import { reservationGuestContact } from './reservations/guest-contact.ts'
 import { searchGuests } from './reservations/guests.ts'
 import { listReservations } from './reservations/list.ts'
 import { quoteReservation } from './reservations/quote.ts'
@@ -713,6 +715,11 @@ export const router = base.router({
     get: inOrganization.reservations.get.handler(({ context, input }) =>
       getReservation(context.db, context.access, input.id),
     ),
+    guestContact: inOrganization.reservations.guestContact.handler(({ context, input }) => {
+      // Show is a click, not a way to read the guest book one by one.
+      context.limiter.take(`contact-show:${context.access.memberId}`, 120, 3600)
+      return reservationGuestContact(context.db, context.access, input, context.resHeaders)
+    }),
     quoteChange: inOrganization.reservations.quoteChange.handler(({ context, input }) =>
       quoteChange(context.db, context.access, input),
     ),
@@ -1231,9 +1238,10 @@ export const router = base.router({
     stays: inOrganization.guests.stays.handler(({ context, input }) =>
       guestProfile.guestStays(context.db, context.access, input),
     ),
-    contact: inOrganization.guests.contact.handler(({ context, input }) =>
-      guestProfile.guestContact(context.db, context.access, input),
-    ),
+    contact: inOrganization.guests.contact.handler(({ context, input }) => {
+      context.limiter.take(`contact-show:${context.access.memberId}`, 120, 3600)
+      return guestProfile.guestContact(context.db, context.access, input, context.resHeaders)
+    }),
     update: inOrganization.guests.update.handler(({ context, input }) =>
       guestEdit.updateGuest(context.db, context.access, input),
     ),
@@ -1735,6 +1743,10 @@ export const router = base.router({
     get: inOrganization.travelAgents.get.handler(({ context, input }) =>
       agentsRead.getAgent(context.db, context.access, input),
     ),
+    contact: inOrganization.travelAgents.contact.handler(({ context, input }) => {
+      context.limiter.take(`contact-show:${context.access.memberId}`, 120, 3600)
+      return agentsRead.agentContact(context.db, context.access, input, context.resHeaders)
+    }),
     bookings: inOrganization.travelAgents.bookings.handler(({ context, input }) =>
       agentsRead.agentBookings(context.db, context.access, input),
     ),
@@ -2059,6 +2071,10 @@ export const router = base.router({
     get: inOrganization.employees.get.handler(({ context, input }) =>
       employeeView.employeeView(context.db, context.access, input.employeeId),
     ),
+    reveal: inOrganization.employees.reveal.handler(({ context, input }) => {
+      context.limiter.take(`employee-reveal:${context.access.memberId}`, 120, 3600)
+      return revealEmployee(context.db, context.access, input, context.resHeaders)
+    }),
     options: inOrganization.employees.options.handler(({ context, input }) =>
       employeeView.employeeOptions(context.db, context.access, input),
     ),

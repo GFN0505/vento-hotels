@@ -11,6 +11,8 @@ import {
   type LedgerDepartment,
   linkMemberSchema,
   markLeftSchema,
+  maskEmail,
+  maskPhone,
   payAmountSchema,
   type UpdateEmployeeInput,
   updateEmployeeSchema,
@@ -316,6 +318,11 @@ const PERSONAL = [
   'startDate',
   'stateOfResidence',
 ] as const
+function personalShown(key: (typeof PERSONAL)[number], value: unknown): unknown {
+  if (key === 'phone' && typeof value === 'string') return maskPhone(value)
+  if (key === 'email' && typeof value === 'string') return maskEmail(value)
+  return value
+}
 const STATUTORY = ['taxId', 'pfa', 'pensionNumber', 'nhfNumber'] as const
 type Statutory = (typeof STATUTORY)[number]
 const SEALED = {
@@ -390,7 +397,8 @@ export async function updateEmployee(
     }
     const changedPersonal = PERSONAL.filter((key) => before[key] !== saved[key])
     const pick = (r: EmployeeRow) => ({
-      ...Object.fromEntries(changedPersonal.map((key) => [key, r[key]])),
+      // Contact details masked, never in full (D54, NDPA 2023).
+      ...Object.fromEntries(changedPersonal.map((key) => [key, personalShown(key, r[key])])),
       ...Object.fromEntries(changedStatutory.map((key) => [key, statutoryOf(r, key).shown])),
     })
     await recordAudit(tx, access, {

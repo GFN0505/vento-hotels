@@ -10,6 +10,7 @@ import {
   addDays,
   type Conversation,
   type InboxList,
+  maskPhone,
   newId,
   type QuickReplies,
 } from '@vento/shared'
@@ -18,7 +19,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { auditFor } from '../approvals/testing.ts'
 import { guestMessageSettings } from '../db/schema/guest-messages.ts'
 import { conversationMessages, conversations, deletedChatMessages } from '../db/schema/inbox.ts'
-import { reservations } from '../db/schema/reservations.ts'
+import { guests, reservations } from '../db/schema/reservations.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import { switchFeature } from '../features/switches.ts'
 import { book, DAY, type KoraBooking, koraBooking } from '../reservations/testing.ts'
@@ -573,6 +574,46 @@ describe.skipIf(!url)('guest inbox', { timeout: 120_000 }, () => {
         reservation: { id: booked.data.id, number: booked.data.number },
       })
       expect(view.data.guest?.id).toBe(reservation?.guestId)
+    })
+
+    it('masks the chat number and books with it from the server (D45)', async () => {
+      const chat = await newChat()
+      const full = chat.guestPhone ?? ''
+      const view = await open(k.frontDesk.cookie, chat.id)
+      expect(view.data.maskedPhone).toBe(maskPhone(full))
+      expect(JSON.stringify(view.data)).not.toContain(full.slice(1))
+      const stay = {
+        roomTypeId: k.types.dlk.id,
+        ratePlanId: k.bar.id,
+        arrival: addDays(DAY, 33),
+        departure: addDays(DAY, 34),
+      }
+      const fields = { firstName: 'Ifeoma', lastName: 'Chukwu', nationality: 'NG' }
+      // Without the chat, a guest with no phone or email is refused.
+      const alone = await book(t, k.frontDesk.cookie, k.vi.id, [stay], {
+        source: 'whatsapp',
+        guest: { kind: 'chat', fields } as never,
+      })
+      expect(alone.status).toBe(400)
+      const booked = await book(t, k.frontDesk.cookie, k.vi.id, [stay], {
+        source: 'whatsapp',
+        conversationId: chat.id,
+        guest: { kind: 'chat', fields } as never,
+      })
+      expect(booked.status, JSON.stringify(booked.data)).toBe(200)
+      const [row] = await t.db
+        .select({ phone: guests.phone })
+        .from(reservations)
+        .innerJoin(guests, eq(guests.id, reservations.guestId))
+        .where(eq(reservations.id, booked.data.id))
+      expect(row?.phone).toBe(full)
+      // Another hotel's member can't take the number through a chat they can't open.
+      const elsewhere = await book(t, ikejaGm.cookie, k.ikeja.id, [stay], {
+        source: 'whatsapp',
+        conversationId: chat.id,
+        guest: { kind: 'chat', fields } as never,
+      })
+      expect(elsewhere.status).not.toBe(200)
     })
   })
 

@@ -43,7 +43,7 @@ export const percentOf = (priced: PricedStay) =>
   priced.discount ? priced.discount.percent.toDecimalPlaces(4, Decimal.ROUND_UP).toString() : '0'
 
 async function guestName(db: Reader, access: Access, guest: Action['booking']['guest']) {
-  if (guest.kind === 'new') return `${guest.fields.firstName} ${guest.fields.lastName}`.trim()
+  if (guest.kind !== 'existing') return `${guest.fields.firstName} ${guest.fields.lastName}`.trim()
   const [row] = await db
     .select({ firstName: guests.firstName, lastName: guests.lastName })
     .from(guests)

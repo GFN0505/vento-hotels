@@ -22,7 +22,7 @@ export function ChatBooking({ chat, onClose }: { chat: Conversation; onClose: ()
       businessDate: hotel?.businessDate ?? new Date().toISOString().slice(0, 10),
       guest: chat.guest ?? undefined,
       ...splitName(chat.whatsappName),
-      phone: chat.phone ?? '',
+      maskedPhone: chat.maskedPhone,
     }),
     [
       chat.id,
@@ -30,7 +30,7 @@ export function ChatBooking({ chat, onClose }: { chat: Conversation; onClose: ()
       chat.propertyId,
       chat.guest,
       chat.whatsappName,
-      chat.phone,
+      chat.maskedPhone,
       hotel?.businessDate,
     ],
   )

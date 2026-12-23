@@ -239,8 +239,11 @@ export async function guestContact(
   db: Database,
   access: Access,
   input: { id: string },
+  resHeaders?: Headers,
 ): Promise<{ phone: string | null; email: string | null }> {
   requireGuestEdit(access)
+  // Never kept by a browser, a proxy or the service worker.
+  resHeaders?.set('cache-control', 'no-store')
   return db.transaction(async (tx) => {
     const found = await activeGuestId(tx, access, input.id)
     const [row] = await tx

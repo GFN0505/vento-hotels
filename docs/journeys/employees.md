@@ -24,7 +24,8 @@
 
 3. **She changes Peter's bank account.**
    - *Does:* Peter Eko's profile, **Change bank account**: GTBank, 9900012210, Peter Eko, reason "Peter opened a salary account; letter from GTBank on file". **Change bank account**.
-   - *Sees:* "Bank account changed" and the new account on his profile.
+   - *Sees:* "Bank account changed" and the new account on his profile as **GTBank · ••••2210 · Peter Eko**. **Show** (account number) reads 9900012210 to check it against the letter; his phone is masked the same way (+234 803 ••• 0142) with its own **Show** (fix brief D54).
+   - *Record:* each Show writes `employee.bank_viewed` (bank and last 4 digits) or `employee.phone_viewed` (masked phone), never the whole value, and the answer is never cached.
    - *Record:* in one transaction, the employee row (version + 1) and audit `employee.bank_changed` with the reason, the old and new bank and last 4 digits only, and `exception: 'employee_bank_changed'` for Kora Hospitality Ltd (no hotel).
    - *If wrong:* a reason is needed; the same account is refused ("That is the account already on file."); a leaver's bank can't change; someone changed Peter meanwhile: "Someone changed this employee while you were editing. Reload to see their changes."
 
@@ -45,7 +46,7 @@
    - *Record:* none; the company section reads `employee_bank_changed` events between the last two day closes.
 
 ## Controls
-- **Pay is need-to-know:** without `employee.pay_view` the API never returns pay, bank or the statutory numbers: the bank and last 4 digits, "Hidden" and "On file".
+- **Pay is need-to-know:** without `employee.pay_view` the API never returns pay, bank or the statutory numbers: the bank and last 4 digits, "Hidden" and "On file". With it, the account number is still the last 4 digits until Show; without it there is no Show for the account (a GM given `employee.manage` can Show a phone only). Edit details leaves the phone blank: "Leave blank to keep +234 803 ••• 0142".
 - **Bank changes are seen:** every bank change on an active employee is an exception on the owner's report, with a reason; audit and logs never hold a full account number, tax ID or pension number.
 - **Scoping:** an employee belongs to one company; a member sees them at one of their hotels and changes them only with all of them.
 
@@ -54,8 +55,8 @@
 - Go-live import of 25 people with year to date: one file, one pass.
 
 ## Becomes tests
-- `apps/api/src/employees/employees.test.ts`: add, edit, leave, archive; dated pay; masking; the bank exception only for active employees and never at creation; member link; rule versions and Mark as checked; the import with year to date, a skipped duplicate, undo and a replay; property scoping and another group; two bank changes at once.
-- `apps/web/e2e/employees.spec.ts`: Yetunde adds a cleaner and changes her bank account; a GM given `employee.manage` without `employee.pay_view` sees it masked.
+- `apps/api/src/employees/employees.test.ts`: add, edit, leave, archive; dated pay; masking and Show (phone for readers, account only with pay rights, audited, uncached, another hotel and group "not found"); the bank exception only for active employees and never at creation; member link; rule versions and Mark as checked; the import with year to date, a skipped duplicate, undo and a replay; property scoping and another group; two bank changes at once.
+- `apps/web/e2e/employees.spec.ts`: Yetunde adds a cleaner and changes her bank account; Show reveals the account; a GM given `employee.manage` without `employee.pay_view` sees it masked, with no Show.
 
 ## Open questions
 - None for this brick. Payroll runs, payslips and the service charge share arrive in bricks 13 and 15.

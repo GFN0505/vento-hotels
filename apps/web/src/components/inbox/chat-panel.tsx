@@ -15,7 +15,7 @@ import { useChat } from './use-chat'
 // "+234 803 555 0101 · 2 stays, last 2026-10-12 · Kora Victoria Island", or on Instagram
 // "@tolu.travels · New guest · Kora Victoria Island".
 function subtitle(chat: Conversation): string {
-  const contact = chat.phone ?? (chat.instagramUsername ? `@${chat.instagramUsername}` : null)
+  const contact = chat.maskedPhone ?? (chat.instagramUsername ? `@${chat.instagramUsername}` : null)
   const guest = chat.guest
     ? `${chat.guest.stays === 0 ? 'No stays yet' : `${chat.guest.stays} ${chat.guest.stays === 1 ? 'stay' : 'stays'}`}${chat.guest.lastStay ? `, last ${chat.guest.lastStay}` : ''}`
     : 'New guest'

@@ -255,7 +255,9 @@ export function StepGuest({ draft, problems, showErrors }: Props) {
           hint={
             guest.picked?.maskedPhone
               ? `Leave empty to keep ${guest.picked.maskedPhone}, or type a new number`
-              : 'With country code for foreign numbers, e.g. +44 7700 900123'
+              : guest.chatPhone
+                ? `Leave empty to use the chat's number, ${guest.chatPhone}`
+                : 'With country code for foreign numbers, e.g. +44 7700 900123'
           }
           error={shown('phone')}
           onChange={(event) => setGuest({ phone: event.target.value })}

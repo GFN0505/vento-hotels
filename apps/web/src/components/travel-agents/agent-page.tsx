@@ -26,12 +26,13 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Field } from '@/components/ui/field'
+import { MaskedValue, useReveal } from '@/components/ui/masked-value'
 import { PageHeader } from '@/components/ui/page-header'
 import { Pagination } from '@/components/ui/pagination'
 import { ScrollRegion } from '@/components/ui/scroll-region'
 import { SelectField } from '@/components/ui/select-field'
 import { StatusBadge } from '@/components/ui/status-badge'
-import { orpc } from '@/lib/api'
+import { api, orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { useMe } from '@/lib/me'
 import { keepWithinHotel, scopeName, scopePropertyId } from '@/lib/scope'
@@ -137,23 +138,37 @@ export function AgentPage({ agentId, search, onSearch }: Props) {
   )
 }
 
-// "Bisi Lawal · +234 809 555 0143 · IATA 86123452"
+// "Bisi Lawal · IATA 86123452" (the phone is in Details, masked with Show: D45)
 function detailsLine(agent: AgentDetail): string {
-  return [
-    agent.contactName,
-    agent.phone ? formatPhone(agent.phone) : null,
-    agent.iataNumber ? `IATA ${agent.iataNumber}` : null,
-  ]
+  return [agent.contactName, agent.iataNumber ? `IATA ${agent.iataNumber}` : null]
     .filter(Boolean)
     .join(' · ')
 }
 
 function AboutCard({ agent }: { agent: AgentDetail }) {
   const commission = formatCommission(agent.commissionPercent)
+  const contact = useReveal(() => api.travelAgents.contact({ agentId: agent.id }))
   return (
     <Card className="flex flex-col gap-3 p-5">
       <h2 className="font-semibold">Details</h2>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+        <dt className="text-text-3">Phone</dt>
+        <dd className="flex">
+          <MaskedValue
+            masked={agent.maskedPhone ?? '—'}
+            shown={
+              contact.value
+                ? contact.value.phone
+                  ? formatPhone(contact.value.phone)
+                  : '—'
+                : undefined
+            }
+            canShow={Boolean(agent.maskedPhone)}
+            pending={contact.pending}
+            onShow={contact.show}
+            label="Show phone"
+          />
+        </dd>
         <dt className="text-text-3">Commission</dt>
         <dd className="num">{commission ? `${commission} (for your records)` : 'Not set'}</dd>
         <dt className="text-text-3">Email</dt>

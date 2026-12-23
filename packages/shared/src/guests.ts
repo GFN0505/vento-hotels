@@ -162,6 +162,10 @@ const guestShape = {
 const hasContact = (guest: { phone?: string | undefined; email?: string | undefined }) =>
   Boolean(guest.phone || guest.email)
 
+// The fields without the contact rule: a guest booked from a WhatsApp chat, whose number the
+// server takes from the conversation (the device only has it masked, D45).
+export const chatGuestFieldsSchema = z.object(guestShape)
+
 export const guestFieldsSchema = z
   .object(guestShape)
   .refine(hasContact, { message: CONTACT_MESSAGE, path: ['phone'] })

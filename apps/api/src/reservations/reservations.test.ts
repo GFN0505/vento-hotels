@@ -191,7 +191,7 @@ describe.skipIf(!url)('availability and new reservations', () => {
         depositDue: { amount: '168000.00' },
         bookedByName: 'Chiamaka Eze',
         notes: 'Quiet room, late arrival around 22:00.',
-        guest: { firstName: 'Sarah', phone: '+447700900123', nationality: 'GB' },
+        guest: { firstName: 'Sarah', maskedPhone: '+44 770 ••• 0123', nationality: 'GB' },
       })
       expect(result.data.activity.map((entry) => entry.title)).toContain('Reservation created')
     })
@@ -479,9 +479,10 @@ describe.skipIf(!url)('availability and new reservations', () => {
       expect(created?.after).toMatchObject({ phone: '+44 770 ••• 0123' })
       expect(JSON.stringify(guestEvents)).not.toContain('900123')
       const view = await detail(k.frontDesk.cookie, result.data.id)
+      // Masked on the page (D45); Show (reservations.guestContact) has the whole values.
       expect(view.data.guest).toMatchObject({
-        phone: '+447700900123',
-        email: 'sarah.collins@example.com',
+        maskedPhone: '+44 770 ••• 0123',
+        maskedEmail: 's•••@example.com',
       })
     })
   })

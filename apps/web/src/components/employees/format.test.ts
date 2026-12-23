@@ -15,9 +15,11 @@ describe('employee words', () => {
     expect(bankLine({ ...base, bankMasked: null })).toBe('Missing bank details')
     const full = {
       ...base,
-      pay: { bank: { bankName: 'GTBank', accountNumber: '9900012210', accountName: 'Peter Eko' } },
+      pay: { bank: { bankName: 'GTBank', last4: '2210', accountName: 'Peter Eko' } },
     } as unknown as EmployeeDetail
-    expect(bankLine(full)).toBe('GTBank · 9900012210 · Peter Eko')
+    // Masked for pay readers too (D54) until Show answers with the whole number.
+    expect(bankLine(full)).toBe('GTBank · ••••2210 · Peter Eko')
+    expect(bankLine(full, '9900012210')).toBe('GTBank · 9900012210 · Peter Eko')
   })
 
   it('reads casual pay, statutory numbers and the monthly total', () => {

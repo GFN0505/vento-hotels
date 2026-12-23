@@ -28,3 +28,5 @@ On their profile, **Change bank account**, type the new bank, account number and
 
 ## Who sees what
 Without **See employees' pay**, pay reads **Hidden**, bank accounts show the bank and last 4 digits, and pension and tax numbers show **On file**.
+
+Phones show masked, like `+234 803 ••• 0142`, and account numbers show their last 4 digits, even with **See employees' pay**. Click **Show** beside one to see it in full: anyone who sees employees can show a phone, and only people with **See employees' pay** can show an account number. Each Show is recorded with your name. When you edit someone's details, leave the phone blank to keep the one on file.
