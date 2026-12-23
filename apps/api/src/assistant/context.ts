@@ -1,5 +1,5 @@
 // Who may set up the booking assistant (Stage 4 brick 8): Set up booking assistant (assistant.setup)
-// at the hotel, a personal sign-in, behind the booking_engine switch (decision 0021). What the
+// at the hotel, a personal sign-in, behind the booking_engine and booking_assistant switches (decision 0021). What the
 // assistant needs from the server is brick 3's messaging settings (the hotel's WhatsApp and
 // Instagram, the public address for links) plus the model.
 import { and, eq } from 'drizzle-orm'
@@ -23,6 +23,8 @@ export const SETUP_ONLY = 'Only a GM or the owner can set up the booking assista
 
 export function requireAssistantSetup(access: Access): void {
   requireFeature(access, 'booking_engine')
+  // A paid add-on, off by default (owner, 23 Dec 2026): off, nothing here can turn it on.
+  requireFeature(access, 'booking_assistant')
   requirePermission(access, 'assistant.setup', SETUP_ONLY)
 }
 

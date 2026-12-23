@@ -78,9 +78,21 @@ const envSchema = infraEnvSchema.extend({
     .string()
     .regex(/^v\d+\.\d+$/)
     .default('v23.0'),
-  // Booking assistant (Stage 4 brick 8): Claude through Anthropic's API. Unset: the mock assistant
-  // on local and test servers, and "Not available on this server" elsewhere.
+  // Booking assistant (Stage 4 brick 8) and Ask Vento (Stage 6 brick 1c): Claude through Anthropic's
+  // API. Unset: the scripted mocks on local and test servers, and neither answers elsewhere.
   ANTHROPIC_API_KEY: z.string().trim().min(1).optional(),
+  // Which Claude model each AI feature asks (owner, 23 Dec 2026: compare Haiku 5.5 for cost). Opus
+  // and Sonnet get server-side refusal fallbacks; Haiku has none. Recorded on each turn and question.
+  ASSISTANT_MODEL: z
+    .string()
+    .trim()
+    .regex(/^claude-[a-z0-9.-]+$/, 'A Claude model id, e.g. claude-haiku-5-5')
+    .default('claude-sonnet-5-5'),
+  ASK_VENTO_MODEL: z
+    .string()
+    .trim()
+    .regex(/^claude-[a-z0-9.-]+$/, 'A Claude model id, e.g. claude-haiku-5-5')
+    .default('claude-opus-5-5'),
   // Channel manager (Stage 4 brick 4, decision 0039): Channex's API, the sandbox unless set to
   // production (https://app.channex.io/api/v1). Keys are per hotel, sealed in the database.
   CHANNEX_BASE_URL: z.url().default('https://staging.channex.io/api/v1'),

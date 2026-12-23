@@ -140,7 +140,7 @@ function folded(sum: Sum): Map<string, ReturnType<typeof dec>> {
   return out
 }
 
-function departmentsOf(now: Sum, before: Sum | null): AnalyticsDepartment[] {
+export function departmentsOf(now: Sum, before: Sum | null): AnalyticsDepartment[] {
   const fold = now.pastDays > 0 || (before?.pastDays ?? 0) > 0
   const mine = fold ? folded(now) : now.departments
   const theirs = before ? (fold ? folded(before) : before.departments) : null
@@ -173,7 +173,7 @@ function departmentsOf(now: Sum, before: Sum | null): AnalyticsDepartment[] {
   return list
 }
 
-function channelsOf(now: Sum, before: Sum | null): AnalyticsChannel[] {
+export function channelsOf(now: Sum, before: Sum | null): AnalyticsChannel[] {
   const sorted = [...now.channels.entries()].sort((a, b) =>
     b[1].roomRevenue.comparedTo(a[1].roomRevenue),
   )

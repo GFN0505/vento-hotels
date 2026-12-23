@@ -5,6 +5,7 @@ import { contract } from '@vento/shared'
 import { analyticsOnTheBooks } from './analytics/on-the-books.ts'
 import { analyticsOverview } from './analytics/overview.ts'
 import * as approvals from './approvals/service.ts'
+import { askVento, recentQuestions } from './ask-vento/ask.ts'
 import { letAssistantAnswer } from './assistant/hand-back.ts'
 import { getAssistant, recentAnswers, saveAssistant } from './assistant/settings.ts'
 import type { Auth } from './auth/auth.ts'
@@ -98,6 +99,7 @@ import * as inboxHandling from './inbox/handling.ts'
 import { listConversations, unreadCount } from './inbox/list.ts'
 import * as quickReplies from './inbox/quick-replies.ts'
 import * as inboxSend from './inbox/send.ts'
+import type { AskVentoModel } from './integrations/ask-vento/provider.ts'
 import * as leaveBalances from './leave/balances.ts'
 import * as leaveEntitlements from './leave/entitlements.ts'
 import * as leaveRequests from './leave/requests.ts'
@@ -305,6 +307,8 @@ export type AppDeps = {
   messages: MessagingSettings
   // Channel manager (Stage 4 brick 4): Channex and Demo channels.
   channels: ChannelSettings
+  // Ask Vento (Stage 6 brick 1c): Claude with a key, the scripted mock locally; unset elsewhere.
+  askVento?: AskVentoModel | undefined
 }
 export type RequestContext = AppDeps & { headers: Headers; resHeaders?: Headers }
 
@@ -2276,6 +2280,14 @@ export const router = base.router({
     ),
     onTheBooks: inOrganization.analytics.onTheBooks.handler(({ context, input }) =>
       analyticsOnTheBooks(context.db, context.access, input),
+    ),
+  },
+  askVento: {
+    ask: inOrganization.askVento.ask.handler(({ context, input }) =>
+      askVento({ db: context.db, model: context.askVento }, context.access, input),
+    ),
+    recent: inOrganization.askVento.recent.handler(({ context, input }) =>
+      recentQuestions(context.db, context.access, input),
     ),
   },
   pettyCash: {

@@ -29,6 +29,7 @@ import {
   properties,
 } from '../db/schema/tenancy.ts'
 import { makeOfflineKey } from '../devices/offline-key.ts'
+import { switchFeature } from '../features/switches.ts'
 import type { StorageProvider } from '../providers/storage.ts'
 import { seedAllocationCreditNotes } from './allocation-credit-notes.ts'
 import { seedAnalyticsHistory, seedForwardBookings } from './analytics.ts'
@@ -984,6 +985,13 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       deviceId: deviceIds.get('HR-VI-01') ?? '',
       deviceName: 'HR-VI-01',
       businessDate,
+    })
+    // Ask Vento: a paid add-on inside Executive analytics, off by default; on for the demo group
+    // (stage-6-ask-vento.md).
+    await switchFeature(tx as unknown as Database, organizationId, {
+      feature: 'ask_vento',
+      to: 'on',
+      reason: 'Demo: Ask Vento for the walkthrough',
     })
     // Service charge: who shares Victoria Island's pool, the share's tax rule checked by Kunle
     // (stage-5-service-charge.md).

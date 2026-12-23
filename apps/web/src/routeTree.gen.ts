@@ -22,6 +22,7 @@ import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppSectionRouteImport } from './routes/_app/$section'
 import { Route as AppAnalyticsRouteImport } from './routes/_app/analytics'
 import { Route as AppApprovalsRouteImport } from './routes/_app/approvals'
+import { Route as AppAskRouteImport } from './routes/_app/ask'
 import { Route as AppAttendanceRouteImport } from './routes/_app/attendance'
 import { Route as AppCashRouteImport } from './routes/_app/cash'
 import { Route as AppCorporateRouteImport } from './routes/_app/corporate'
@@ -194,6 +195,11 @@ const AppAnalyticsRoute = AppAnalyticsRouteImport.update({
 const AppApprovalsRoute = AppApprovalsRouteImport.update({
   id: '/approvals',
   path: '/approvals',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAskRoute = AppAskRouteImport.update({
+  id: '/ask',
+  path: '/ask',
   getParentRoute: () => AppRoute,
 } as any)
 const AppAttendanceRoute = AppAttendanceRouteImport.update({
@@ -770,6 +776,7 @@ export interface FileRoutesByFullPath {
   '/$section': typeof AppSectionRoute
   '/analytics': typeof AppAnalyticsRoute
   '/approvals': typeof AppApprovalsRoute
+  '/ask': typeof AppAskRoute
   '/attendance': typeof AppAttendanceRoute
   '/cash': typeof AppCashRouteWithChildren
   '/corporate': typeof AppCorporateRouteWithChildren
@@ -892,6 +899,7 @@ export interface FileRoutesByTo {
   '/$section': typeof AppSectionRoute
   '/analytics': typeof AppAnalyticsRoute
   '/approvals': typeof AppApprovalsRoute
+  '/ask': typeof AppAskRoute
   '/attendance': typeof AppAttendanceRoute
   '/front-desk': typeof AppFrontDeskRoute
   '/housekeeping': typeof AppHousekeepingRoute
@@ -1005,6 +1013,7 @@ export interface FileRoutesById {
   '/_app/$section': typeof AppSectionRoute
   '/_app/analytics': typeof AppAnalyticsRoute
   '/_app/approvals': typeof AppApprovalsRoute
+  '/_app/ask': typeof AppAskRoute
   '/_app/attendance': typeof AppAttendanceRoute
   '/_app/cash': typeof AppCashRouteWithChildren
   '/_app/corporate': typeof AppCorporateRouteWithChildren
@@ -1131,6 +1140,7 @@ export interface FileRouteTypes {
     | '/$section'
     | '/analytics'
     | '/approvals'
+    | '/ask'
     | '/attendance'
     | '/cash'
     | '/corporate'
@@ -1253,6 +1263,7 @@ export interface FileRouteTypes {
     | '/$section'
     | '/analytics'
     | '/approvals'
+    | '/ask'
     | '/attendance'
     | '/front-desk'
     | '/housekeeping'
@@ -1365,6 +1376,7 @@ export interface FileRouteTypes {
     | '/_app/$section'
     | '/_app/analytics'
     | '/_app/approvals'
+    | '/_app/ask'
     | '/_app/attendance'
     | '/_app/cash'
     | '/_app/corporate'
@@ -1581,6 +1593,13 @@ declare module '@tanstack/react-router' {
       path: '/approvals'
       fullPath: '/approvals'
       preLoaderRoute: typeof AppApprovalsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/ask': {
+      id: '/_app/ask'
+      path: '/ask'
+      fullPath: '/ask'
+      preLoaderRoute: typeof AppAskRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/attendance': {
@@ -2629,6 +2648,7 @@ interface AppRouteChildren {
   AppSectionRoute: typeof AppSectionRoute
   AppAnalyticsRoute: typeof AppAnalyticsRoute
   AppApprovalsRoute: typeof AppApprovalsRoute
+  AppAskRoute: typeof AppAskRoute
   AppAttendanceRoute: typeof AppAttendanceRoute
   AppCashRoute: typeof AppCashRouteWithChildren
   AppCorporateRoute: typeof AppCorporateRouteWithChildren
@@ -2668,6 +2688,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppSectionRoute: AppSectionRoute,
   AppAnalyticsRoute: AppAnalyticsRoute,
   AppApprovalsRoute: AppApprovalsRoute,
+  AppAskRoute: AppAskRoute,
   AppAttendanceRoute: AppAttendanceRoute,
   AppCashRoute: AppCashRouteWithChildren,
   AppCorporateRoute: AppCorporateRouteWithChildren,

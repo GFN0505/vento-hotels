@@ -96,6 +96,27 @@ describe('Anthropic booking assistant adapter', () => {
     ])
   })
 
+  it('asks Haiku 5.5 without fallbacks when the server picks it, and records it', async () => {
+    const { create, calls } = stub([message([{ type: 'text', text: 'Hello!' }], 'end_turn')])
+    const haiku = new AnthropicAssistantModel(create, 'claude-haiku-5-5')
+    expect(haiku.name).toBe('claude-haiku-5-5')
+    await haiku.reply(REQUEST, async () => ({ output: {} }), {
+      signal: new AbortController().signal,
+      maxRounds: 4,
+    })
+    expect(calls[0]).toMatchObject({ model: 'claude-haiku-5-5', thinking: { type: 'adaptive' } })
+    expect(calls[0]).not.toHaveProperty('betas')
+    expect(calls[0]).not.toHaveProperty('fallbacks')
+    const refused = stub([message([{ type: 'text', text: 'partial' }], 'refusal')])
+    expect(
+      await new AnthropicAssistantModel(refused.create, 'claude-haiku-5-5').reply(
+        REQUEST,
+        async () => ({ output: {} }),
+        { signal: new AbortController().signal, maxRounds: 4 },
+      ),
+    ).toMatchObject({ kind: 'refused' })
+  })
+
   it('runs the tools and sends their results back with the thinking unchanged', async () => {
     const thinking = { type: 'thinking', thinking: 'Check dates.', signature: 'sig' }
     const use = {

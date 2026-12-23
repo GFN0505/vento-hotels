@@ -17,6 +17,8 @@
 @source not "./components/rosters";
 /* Analytics (Stage 6 brick 1) too. */
 @source not "./components/analytics";
+/* Ask Vento (Stage 6 brick 1c) too. */
+@source not "./components/ask-vento";
 /* Every role's Home (Stage 5 role homes) too. */
 @source not "./components/role-home";
 

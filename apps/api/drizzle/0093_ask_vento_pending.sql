@@ -1,0 +1,1 @@
+ALTER TYPE "public"."ask_vento_outcome" ADD VALUE 'pending' BEFORE 'answered';

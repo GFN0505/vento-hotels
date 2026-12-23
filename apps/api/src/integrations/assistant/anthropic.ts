@@ -13,10 +13,17 @@ import {
   type ToolHandler,
 } from './provider.ts'
 
+// The default; servers may pick another with ASSISTANT_MODEL (env.ts), e.g. Haiku 5.5 to cut cost.
 export const ASSISTANT_MODEL = 'claude-sonnet-5-5'
 // Room for adaptive thinking and a short reply; the reply itself is held to 600 characters.
 const MAX_TOKENS = 8000
 const FALLBACK_BETA = 'server-side-fallback-2026-07-01'
+
+// Server-side refusal fallbacks exist for Opus and Sonnet only; Haiku is asked without them, and a
+// refusal there stays a plain refusal.
+export function fallbacksFor(model: string): Pick<CreateParams, 'betas' | 'fallbacks'> {
+  return /opus|sonnet/i.test(model) ? { betas: [FALLBACK_BETA], fallbacks: 'default' } : {}
+}
 
 type CreateParams = Anthropic.Beta.Messages.MessageCreateParamsNonStreaming
 type Message = Anthropic.Beta.Messages.BetaMessage
@@ -45,12 +52,15 @@ export function messagesOf(history: AssistantRequest['history']): MessageParam[]
   }))
 }
 
-export function requestOf(request: AssistantRequest, messages: MessageParam[]): CreateParams {
+export function requestOf(
+  request: AssistantRequest,
+  messages: MessageParam[],
+  model: string = ASSISTANT_MODEL,
+): CreateParams {
   return {
-    model: ASSISTANT_MODEL,
+    model,
     max_tokens: MAX_TOKENS,
-    betas: [FALLBACK_BETA],
-    fallbacks: 'default',
+    ...fallbacksFor(model),
     thinking: { type: 'adaptive' },
     output_config: { effort: 'low' },
     // The rules and hotel facts first, cached; then what changes per turn.
@@ -105,11 +115,12 @@ export function failureOf(error: unknown, signal: AbortSignal): AssistantUnavail
 }
 
 export class AnthropicAssistantModel implements AssistantModel {
-  readonly name = ASSISTANT_MODEL
+  readonly name: string
   readonly #create: CreateMessage
 
-  constructor(create: CreateMessage) {
+  constructor(create: CreateMessage, model: string = ASSISTANT_MODEL) {
     this.#create = create
+    this.name = model
   }
 
   async reply(
@@ -119,11 +130,13 @@ export class AnthropicAssistantModel implements AssistantModel {
   ): Promise<AssistantReply> {
     const messages = messagesOf(request.history)
     let usage: AssistantUsage = { inputTokens: 0, outputTokens: 0 }
-    let model: string = ASSISTANT_MODEL
+    let model: string = this.name
     for (let round = 0; round < options.maxRounds; round++) {
       let response: Message
       try {
-        response = await this.#create(requestOf(request, messages), { signal: options.signal })
+        response = await this.#create(requestOf(request, messages, this.name), {
+          signal: options.signal,
+        })
       } catch (error) {
         throw failureOf(error, options.signal)
       }

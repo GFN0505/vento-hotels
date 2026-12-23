@@ -6,6 +6,8 @@ import type { ChannelSettings } from './channels/context.ts'
 import { createDatabase } from './db/client.ts'
 import { demoPaymentsAllowed, loadEnv, privateStorageSettings, storageSettings } from './env.ts'
 import type { MessagingSettings } from './guest-messages/context.ts'
+import { AnthropicAskVentoModel } from './integrations/ask-vento/anthropic.ts'
+import { MockAskVentoModel } from './integrations/ask-vento/mock.ts'
 import { AnthropicAssistantModel, sdkCreate } from './integrations/assistant/anthropic.ts'
 import { MockAssistantModel } from './integrations/assistant/mock.ts'
 import { ChannexProvider } from './integrations/channels/channex/client.ts'
@@ -94,7 +96,7 @@ const messages: MessagingSettings = {
   allFeatures: env.VENTO_ALL_FEATURES,
   // Booking assistant (Stage 4 brick 8): Claude with a key; the scripted mock on local servers.
   assistant: env.ANTHROPIC_API_KEY
-    ? new AnthropicAssistantModel(sdkCreate(env.ANTHROPIC_API_KEY))
+    ? new AnthropicAssistantModel(sdkCreate(env.ANTHROPIC_API_KEY), env.ASSISTANT_MODEL)
     : demoAllowed
       ? new MockAssistantModel()
       : undefined,
@@ -150,6 +152,12 @@ const app = createApp({
   payments: { ...payments, queue: jobs?.queue },
   messages,
   channels,
+  // Ask Vento (Stage 6 brick 1c): Claude (ASK_VENTO_MODEL) with a key; the scripted mock on local servers.
+  askVento: env.ANTHROPIC_API_KEY
+    ? new AnthropicAskVentoModel(sdkCreate(env.ANTHROPIC_API_KEY), env.ASK_VENTO_MODEL)
+    : demoAllowed
+      ? new MockAskVentoModel()
+      : undefined,
   checkHealth: healthCheck({
     databaseUrl: env.DATABASE_URL,
     s3Endpoint: env.S3_ENDPOINT,

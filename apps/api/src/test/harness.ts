@@ -6,6 +6,7 @@ import { createAuth } from '../auth/auth.ts'
 import type { ChannelSettings } from '../channels/context.ts'
 import { createDatabase } from '../db/client.ts'
 import type { MessagingSettings } from '../guest-messages/context.ts'
+import { MockAskVentoModel } from '../integrations/ask-vento/mock.ts'
 import { MockAssistantModel } from '../integrations/assistant/mock.ts'
 import { ChannexProvider } from '../integrations/channels/channex/client.ts'
 import { DemoChannelsProvider } from '../integrations/channels/mock/provider.ts'
@@ -59,6 +60,8 @@ export function createTestApp(
   const demoInstagram = new MemoryInstagramProvider()
   // Stage 4 brick 8: the scripted assistant, never Anthropic's API.
   const assistant = new MockAssistantModel()
+  // Stage 6 brick 1c: the scripted Ask Vento model, never Anthropic's API.
+  const askVento = new MockAskVentoModel()
   const messages: MessagingSettings = {
     email,
     sms,
@@ -116,6 +119,7 @@ export function createTestApp(
     payments,
     messages,
     channels,
+    askVento,
     // Night audit opens at any hour here; its tests pass their own clock for the 23:00 rule.
     nightAuditAnyTime: true,
   })
@@ -217,6 +221,7 @@ export function createTestApp(
     instagram,
     demoInstagram,
     assistant,
+    askVento,
     close: database.close,
     call,
     signUp,

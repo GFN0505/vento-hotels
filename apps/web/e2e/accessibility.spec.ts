@@ -2198,6 +2198,20 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByText(/^Kora Victoria Island · /).waitFor()
       await expectAccessible(page)
     })
+    test('ask vento, with an answer and recent questions, has no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(`a11y-ask-${theme}-${testInfo.project.name}`, 'Demo-pass-42!')
+      await signIn(page, `adaeze@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.getByRole('region', { name: 'Ask Vento' }).waitFor()
+      await expectAccessible(page)
+      await page.goto('/ask?q=Who%20owes%20us%20money%3F')
+      await page.getByRole('button', { name: 'Open Corporate accounts, owing' }).waitFor()
+      await expectAccessible(page)
+    })
     test('finance overview and its Accounting menu have no accessibility problems', async ({
       page,
     }, testInfo) => {

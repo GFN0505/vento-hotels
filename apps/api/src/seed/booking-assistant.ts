@@ -13,6 +13,7 @@ import type { Database } from '../db/client.ts'
 import { assistantSettings } from '../db/schema/assistant.ts'
 import { conversationMessages, conversations } from '../db/schema/inbox.ts'
 import { properties } from '../db/schema/tenancy.ts'
+import { switchFeature } from '../features/switches.ts'
 import type { MessagingSettings } from '../guest-messages/context.ts'
 import { MockAssistantModel } from '../integrations/assistant/mock.ts'
 import { MemoryEmailProvider } from '../providers/email.ts'
@@ -58,6 +59,12 @@ function demoMessages(): MessagingSettings {
 
 export async function seedBookingAssistant(db: Database, context: Context): Promise<string[]> {
   const { organizationId, vi } = context
+  // A paid add-on, off by default: on for the demo group.
+  await switchFeature(db, organizationId, {
+    feature: 'booking_assistant',
+    to: 'on',
+    reason: 'Demo: the booking assistant for the walkthrough',
+  })
   const now = Date.now()
   const at = (minutesAgo: number) => new Date(now - minutesAgo * 60_000)
   const kemi = DEMO_INSTAGRAM_GUESTS[2]

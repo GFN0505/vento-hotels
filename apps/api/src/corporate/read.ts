@@ -288,17 +288,18 @@ export async function listAccounts(
   }
 }
 
-// What the accounts owing in view add up to (the Finance overview's Owed to us): the list's Owes
-// segment, summed, without paging. The caller checks the reader may see figures.
-export async function owedInView(
+// Every account owing in view, unpaged, with what it owes and its ageing (the list's Owes segment):
+// Ask Vento's money owed and, added up, the Finance overview's Owed to us. The caller checks the
+// reader may see figures.
+export async function owingAccounts(
   db: Reader,
   access: Access,
   propertyId: string | undefined,
-): Promise<{ total: string; overdue: string }> {
+): Promise<{ id: string; name: string; balance: string; ageing: Ageing }[]> {
   const view = await viewOf(db, access, propertyId)
   const hotel = view.hotel ? atHotel(view) : null
   const candidates = await db
-    .select({ id: corporateAccounts.id })
+    .select({ id: corporateAccounts.id, name: corporateAccounts.name })
     .from(corporateAccounts)
     .where(
       and(
@@ -313,10 +314,21 @@ export async function owedInView(
     candidates.map((c) => c.id),
     { entityIds: [...view.entityIds] },
   )
-  const owing = candidates
-    .map((c) => figuresOf(view, ledgers.get(c.id)))
-    .filter((mine) => mine.some((f) => dec(f.balance).greaterThan(0)))
-    .map((mine) => totals(mine))
+  return candidates.flatMap((c) => {
+    const mine = figuresOf(view, ledgers.get(c.id))
+    if (!mine.some((f) => dec(f.balance).greaterThan(0))) return []
+    return [{ id: c.id, name: c.name, ...totals(mine) }]
+  })
+}
+
+// What the accounts owing in view add up to (the Finance overview's Owed to us): the list's Owes
+// segment, summed, without paging. The caller checks the reader may see figures.
+export async function owedInView(
+  db: Reader,
+  access: Access,
+  propertyId: string | undefined,
+): Promise<{ total: string; overdue: string }> {
+  const owing = await owingAccounts(db, access, propertyId)
   return {
     total: toAmount(owing.reduce((sum, o) => sum.plus(o.balance), dec('0'))),
     overdue: toAmount(owing.reduce((sum, o) => sum.plus(o.ageing.pastTerms), dec('0'))),

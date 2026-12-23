@@ -57,5 +57,6 @@ Things still undecided stay under *Open questions* in `docs/DOMAIN.md` until the
 | [0042](0042-clock-in-pin-offline.md) | Clock-in PINs are checked by Vento online and by the device only offline; offline clock times are marked, refused while the PIN is locked, capped at 24 hours; the residual 4-digit risk | accepted |
 | [0043](0043-private-repository.md) | The repository is private; the no-secrets and fictional-data rules stay | superseded by 0044 |
 | [0044](0044-public-repository-again.md) | The repository is public again: private CI was too slow and too costly | accepted |
+| [0045](0045-ask-vento.md) | Ask Vento: Claude over Vento's read-only tools, links from tool results, a per-person daily limit; a paid add-on, off by default | accepted |
 
 Template: [0000-template.md](0000-template.md)

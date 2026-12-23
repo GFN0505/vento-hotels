@@ -2,7 +2,7 @@
 
 - **Status:** built (Stage 4 brick 8, 13 Dec 2026)
 - **Stage:** 4 (brick 8 of `stage-4-plan.md`)
-- **Module:** Booking Engine & Channel Manager
+- **Module:** Booking Engine & Channel Manager (sub-feature `booking_assistant`, off by default; a paid add-on the Vento team switches on per group (decision 0021), added 23 Dec 2026. Off: the settings tab is hidden, saving is refused with "This isn't switched on for your group", and the assistant answers no chat even where a hotel turned it on earlier. The model is the server setting `ASSISTANT_MODEL`, default `claude-sonnet-5-5`.)
 - **Walkthroughs:** `docs/journeys/direct-booking.md` (a chat answered by the assistant that ends in a booking link, and one handed to staff); golden thread "Stage 4 is done when" line on the assistant
 - **Screens:** none designed. **Booking assistant** settings (a short page under Rates & channels: switch, "what to know" text, daily cap, sample chats); the Guest inbox (bricks 6–7) shows the assistant's messages, an "Assistant is answering" state and **Take over**. Patterns recorded in `docs/design/CHANGES.md`.
 - **Decisions:** 0039 (a Claude model through the Anthropic API behind an `AssistantModel` interface; conversations kept 12 months, deleted on request), 0021 (`booking_engine` switch), 0011 (providers behind interfaces with a mock).
