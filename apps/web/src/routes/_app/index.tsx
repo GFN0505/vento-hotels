@@ -178,7 +178,6 @@ function Home() {
         />
         <SetupChecklist />
         {askBox}
-        {askBox}
         {showStrip && role ? (
           <>
             <GroupFigures heading="Across the group" />
@@ -234,6 +233,7 @@ function Home() {
         }
       />
       <SetupChecklist />
+      {askBox}
       {focus && current && role ? (
         <Suspense fallback={<FiguresLoading heading={focus.today(current.name)} />}>
           {live === 'housekeeping' ? (

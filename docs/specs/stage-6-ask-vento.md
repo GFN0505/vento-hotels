@@ -43,9 +43,9 @@ Where `ANTHROPIC_API_KEY` isn't set (tests, local, demos), a scripted model answ
 - Works at 375px, dark mode, keyboard; the answer region is `aria-live="polite"`.
 
 ## Built as
-- Permission `analytics.view` (the Analytics permission). Tools: `room_figures`, `revenue_breakdown`, `bookings_ahead`, `discounts_and_voids` (up to three months; a discount's naira is its room price below the plan), `company_balances`, `today_at_hotel`; each keeps the person's own permissions (no leakage view: no discounts; no city ledger figures: no balances).
+- Permission `analytics.view` (the Analytics permission). Tools: `room_figures`, `revenue_breakdown`, `bookings_ahead`, `discounts_and_voids` (up to three months; a discount's naira is its room price below the plan; the model gets the kind, people, hotel, date and naira, never the reason staff typed), `company_balances` (every company owing, however many), `today_at_hotel`; each keeps the person's own permissions (no leakage view: no discounts; no city ledger figures: no balances).
 - The model is a server setting, `ASK_VENTO_MODEL` (default `claude-opus-5-5`), recorded on each question; Haiku is asked without server-side fallbacks.
-- The daily limit is `group_settings.ask_vento_daily_questions` (default 40), counted per person per Lagos day. A question asked over the limit is refused (429) and not stored.
+- The daily limit is `group_settings.ask_vento_daily_questions` (default 40), counted per person per Lagos day. A question asked over the limit is refused (429) and not stored. Each question first takes its place as a `pending` row under a per-person lock, so questions sent at the same moment can't pass the limit together; the answer, a failure or the time limit then replaces it, and Recent leaves pending rows out. A hotel name that is empty or fits more than one hotel isn't guessed: the model asks which, and dates must be real days.
 
 ## Out of scope
 Charts in answers, follow-up conversation memory (each question stands alone), voice, WhatsApp questions, any writes.

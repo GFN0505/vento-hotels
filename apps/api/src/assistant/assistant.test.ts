@@ -744,6 +744,14 @@ describe.skipIf(!url)('booking assistant', { timeout: 120_000 }, () => {
         expect(save.data.message).toBe(
           "This isn't switched on for your group. Ask Vento if you'd like to use it.",
         )
+        // Nor can the desk hand the chat back to it.
+        const back = await rpc(k.frontDesk.cookie, 'inbox/letAssistantAnswer', {
+          conversationId: chat.id,
+        })
+        expect(back.status).toBe(403)
+        expect(
+          await auditFor(t, k.orgId, 'conversation.handed_back_to_assistant', chat.id),
+        ).toEqual([])
       } finally {
         await switchFeature(t.db, k.orgId, {
           feature: 'booking_assistant',

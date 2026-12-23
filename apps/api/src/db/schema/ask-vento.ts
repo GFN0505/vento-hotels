@@ -17,7 +17,10 @@ import { id, timestamps } from '../columns.ts'
 import { members, organizations } from './auth.ts'
 import { properties } from './tenancy.ts'
 
+// `pending`: the slot is reserved for the daily limit while the model answers; every other outcome
+// replaces it when the question ends.
 export const askVentoOutcomeEnum = pgEnum('ask_vento_outcome', [
+  'pending',
   'answered',
   'cant_answer',
   'refused',

@@ -10,17 +10,21 @@ import {
   type AskVentoAnswer,
   type AskVentoRecent,
 } from '@vento/shared'
-import { and, eq } from 'drizzle-orm'
+import { and, count, eq } from 'drizzle-orm'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { addAccount } from '../city-ledger/testing.ts'
 import { pastFigures } from '../db/schema/analytics.ts'
 import { askVentoQuestions } from '../db/schema/ask-vento.ts'
+import { cityLedgerInvoices } from '../db/schema/city-ledger.ts'
 import { groupSettings } from '../db/schema/exceptions.ts'
 import { auditEvents } from '../db/schema/governance.ts'
+import { properties } from '../db/schema/tenancy.ts'
 import { switchFeature } from '../features/switches.ts'
 import { type KoraFinance, koraFinance, setHotel } from '../finance/testing.ts'
 import { loadAccess } from '../tenancy/access.ts'
 import { createTestApp } from '../test/harness.ts'
 import { askVento } from './ask.ts'
+import { companyBalances } from './money.ts'
 
 const url = process.env.TEST_DATABASE_URL
 const TONIGHT = '2026-12-10'
@@ -65,6 +69,7 @@ describe.skipIf(!url)('Ask Vento', { timeout: 120_000 }, () => {
       actorName: 'Tunde Bello',
       action: 'stay.discounted',
       entityType: 'stay',
+      reason: 'Friend of the manager, room 204',
       propertyId: k.vi.id,
       businessDate: '2026-12-05',
       after: {
@@ -117,6 +122,9 @@ describe.skipIf(!url)('Ask Vento', { timeout: 120_000 }, () => {
     expect(res.data.outcome).toBe('answered')
     expect(seen).toContain('"name":"Tunde Bello","count":1,"amount":"₦15,000.00"')
     expect(seen).not.toContain('Ngozi')
+    // Staff-typed reasons stay at Vento; the model sees the kind only.
+    expect(seen).not.toContain('Friend of the manager')
+    expect(seen).not.toContain('"reason"')
     expect(res.data.links[0]).toMatchObject({ to: '/leakage', propertyId: k.vi.id })
   })
 
@@ -236,6 +244,91 @@ describe.skipIf(!url)('Ask Vento', { timeout: 120_000 }, () => {
       expect((await ask(k.owner.cookie, 'How did we do yesterday?')).status).toBe(403)
     } finally {
       await switchFeature(t.db, k.orgId, { feature: 'ask_vento', to: 'on', reason: 'Tests' })
+    }
+  })
+  it('adds up every company owing, past the first 100', async () => {
+    const owner = await loadAccess(t.db, k.otherOrgId, { id: k.other.userId, name: 'Other Owner' })
+    if (!owner) throw new Error('no access')
+    const [entity] = await t.db
+      .select({ entityId: properties.entityId })
+      .from(properties)
+      .where(eq(properties.id, k.otherHotel.id))
+    if (!entity) throw new Error('no company')
+    for (let i = 1; i <= 105; i++) {
+      const account = await addAccount(t, k.otherOrgId, {
+        name: `Company ${String(i).padStart(3, '0')} Ltd`,
+      })
+      await t.db.insert(cityLedgerInvoices).values({
+        organizationId: k.otherOrgId,
+        entityId: entity.entityId,
+        propertyId: k.otherHotel.id,
+        accountId: account.id,
+        kind: 'opening',
+        numberText: `OT/${i}`,
+        legacyNumber: `OT/${i}`,
+        issueDate: '2026-11-01',
+        dueDate: '2026-12-01',
+        termsDays: 30,
+        amount: `${i * 1000}.00`,
+        byMemberId: k.other.memberId,
+        byName: 'Other Owner',
+        businessDate: '2026-11-01',
+      })
+    }
+    const { output } = await companyBalances(
+      { db: t.db, access: owner, visible: [], inView: null, today: TONIGHT },
+      { hotels: [], propertyId: null, name: 'all your hotels' },
+    )
+    // ₦1,000 + ₦2,000 + … + ₦105,000, and the largest is the 105th.
+    expect(output).toMatchObject({ companiesOwing: 105, totalOwed: '₦5,565,000.00' })
+    const top = (output as { companies: { company: string; owes: string }[] }).companies
+    expect(top).toHaveLength(10)
+    expect(top[0]).toEqual(
+      expect.objectContaining({ company: 'Company 105 Ltd', owes: '₦105,000.00' }),
+    )
+  })
+
+  it('lets exactly one of several asks at the same moment take the last place in the limit', async () => {
+    const access = await loadAccess(t.db, k.orgId, { id: k.gm.userId, name: 'Tunde Bello' })
+    if (!access) throw new Error('no access')
+    const [asked] = await t.db
+      .select({ n: count() })
+      .from(askVentoQuestions)
+      .where(eq(askVentoQuestions.memberId, k.gm.memberId))
+    const limit = (asked?.n ?? 0) + 1
+    await t.db
+      .insert(groupSettings)
+      .values({ organizationId: k.orgId, askVentoDailyQuestions: limit })
+      .onConflictDoUpdate({
+        target: groupSettings.organizationId,
+        set: { askVentoDailyQuestions: limit },
+      })
+    // A slow model, so every ask has passed the check before any answer is stored.
+    t.askVento.script = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      return {
+        kind: 'text',
+        text: 'Done.',
+        usage: { inputTokens: 1, outputTokens: 1 },
+        model: 'mock',
+      }
+    }
+    try {
+      const results = await Promise.all(
+        Array.from({ length: 4 }, () => ask(k.gm.cookie, 'How did we do yesterday?')),
+      )
+      expect(results.map((r) => r.status).sort()).toEqual([200, 429, 429, 429])
+      const rows = await t.db
+        .select({ outcome: askVentoQuestions.outcome })
+        .from(askVentoQuestions)
+        .where(eq(askVentoQuestions.memberId, k.gm.memberId))
+      expect(rows).toHaveLength(limit)
+      expect(rows.some((r) => r.outcome === 'pending')).toBe(false)
+    } finally {
+      await t.db
+        .update(groupSettings)
+        .set({ askVentoDailyQuestions: 40 })
+        .where(eq(groupSettings.organizationId, k.orgId))
     }
   })
 })

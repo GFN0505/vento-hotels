@@ -55,12 +55,31 @@ export function scopeOf(
   if (named === null || named.trim() === '') return inView ? one(inView) : all()
   const wanted = plain(named)
   if (/^(all|all hotels|the group|group|every hotel)$/.test(wanted)) return all()
-  const found =
-    visible.find((h) => h.id === named.trim()) ??
-    visible.find((h) => plain(h.name) === wanted) ??
-    visible.find((h) => plain(h.name).includes(wanted) || wanted.includes(plain(h.name)))
-  if (!found) throw new ScopeProblem("You don't have access to that hotel.")
-  return one(found)
+  const byId = visible.find((h) => h.id === named.trim())
+  if (byId) return one(byId)
+  // Punctuation alone would match every hotel by "includes".
+  if (wanted === '') throw new ScopeProblem('Name the hotel, or ask about all your hotels.')
+  const exact = visible.find((h) => plain(h.name) === wanted)
+  if (exact) return one(exact)
+  const found = visible.filter(
+    (h) => plain(h.name).includes(wanted) || wanted.includes(plain(h.name)),
+  )
+  const [only, ...others] = found
+  if (!only) throw new ScopeProblem("You don't have access to that hotel.")
+  if (others.length > 0) {
+    // Never pick one: the person says which.
+    throw new ScopeProblem(
+      `More than one hotel matches: ${found.map((h) => h.name).join(', ')}. Ask which one they mean.`,
+    )
+  }
+  return one(only)
+}
+
+// 2026-02-30 has the right shape but isn't a day: it must survive a round trip through a date.
+const realDate = (text: string): boolean => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false
+  const day = new Date(`${text}T00:00:00Z`)
+  return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === text
 }
 
 export type Period = DateRange & { label: string; analytics: AnalyticsPeriod | null }
@@ -89,7 +108,10 @@ export function periodOf(
   }
   if (period === 'dates') {
     const { from, to } = dates
-    if (!from || !to || from > to) throw new ScopeProblem('Give a start date on or before the end.')
+    if (!from || !to || !realDate(from) || !realDate(to)) {
+      throw new ScopeProblem('Give real dates, like 2026-12-01.')
+    }
+    if (from > to) throw new ScopeProblem('Give a start date on or before the end.')
     if (nightsBetween(from, to) >= MAX_DAYS) throw new ScopeProblem('Ask for a year or less.')
     return { from, to, label: datesLabel({ from, to }, true), analytics: null }
   }

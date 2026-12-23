@@ -1,8 +1,8 @@
-// askVento.ask and askVento.recent (spec: docs/specs/stage-6-ask-vento.md). One question: the
-// person's daily limit (group configuration, default 40), then the model over the read-only tools
-// within 45 seconds, then the question, answer, links, tools, model and tokens stored with the
-// audit event `ask_vento.asked` (never the question's words) in one transaction. Recent lists only
-// the asker's own questions.
+// askVento.ask and askVento.recent (spec: docs/specs/stage-6-ask-vento.md). One question: a slot
+// in the person's daily limit (group configuration, default 40) reserved as a pending row under a
+// lock, then the model over the read-only tools within 45 seconds, then the answer, links, tools,
+// model and tokens written to that row with the audit event `ask_vento.asked` (never the question's
+// words) in one transaction. Recent lists only the asker's own, finished questions.
 import { ORPCError } from '@orpc/server'
 import {
   ASK_VENTO_CANT_ANSWER,
@@ -22,7 +22,7 @@ import {
   DEFAULT_TIME_ZONE,
   pageOffset,
 } from '@vento/shared'
-import { and, count, desc, eq, sql } from 'drizzle-orm'
+import { and, count, desc, eq, ne, sql } from 'drizzle-orm'
 import { hotelsInView, requireAnalytics } from '../analytics/view.ts'
 import { recordAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
@@ -130,10 +130,91 @@ const answerOf = (row: Row): AskVentoAnswer => ({
   question: row.question,
   answer: row.answer,
   links: row.links as AskVentoLink[],
-  outcome: row.outcome,
+  // Recent leaves pending rows out; a pending row is never answered from.
+  outcome: row.outcome === 'pending' ? 'error' : row.outcome,
   propertyId: row.propertyId,
   askedAt: row.createdAt.toISOString(),
 })
+
+type Reserve = { question: string; propertyId: string | null; model: string; today: string }
+
+// Holds the person's place in today's limit before the model runs: one person's asks queue on an
+// advisory lock for the count and the pending row, so parallel asks can't all pass the check.
+async function reserve(db: Database, access: Access, slot: Reserve): Promise<string> {
+  return db.transaction(async (tx) => {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${`ask_vento:${access.organizationId}:${access.memberId}`}, 0))`,
+    )
+    const limit = await dailyLimitOf(tx, access.organizationId)
+    if ((await askedToday(tx, access, slot.today)) >= limit) {
+      throw new ORPCError('TOO_MANY_REQUESTS', {
+        message: askVentoLimitReached(limit),
+        data: { code: 'DAILY_LIMIT' },
+      })
+    }
+    const [row] = await tx
+      .insert(askVentoQuestions)
+      .values({
+        organizationId: access.organizationId,
+        memberId: access.memberId,
+        propertyId: slot.propertyId,
+        question: slot.question,
+        answer: '',
+        model: slot.model,
+        outcome: 'pending',
+      })
+      .returning({ id: askVentoQuestions.id })
+    if (!row) throw new Error('Ask Vento question not reserved')
+    return row.id
+  })
+}
+
+type Finish = Ending & {
+  tools: string[]
+  model: string
+  usage: { inputTokens: number; outputTokens: number } | null
+}
+
+// The answer, or the plain message after a failure or the time limit, replaces the pending row,
+// with the audit event in the same transaction.
+async function finish(
+  db: Database,
+  access: Access,
+  id: string,
+  propertyId: string | null,
+  end: Finish,
+) {
+  return db.transaction(async (tx) => {
+    const [stored] = await tx
+      .update(askVentoQuestions)
+      .set({
+        answer: end.answer,
+        links: end.links,
+        tools: end.tools,
+        model: end.model,
+        inputTokens: end.usage?.inputTokens ?? 0,
+        outputTokens: end.usage?.outputTokens ?? 0,
+        outcome: end.outcome,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(askVentoQuestions.id, id),
+          eq(askVentoQuestions.organizationId, access.organizationId),
+        ),
+      )
+      .returning()
+    if (!stored) throw new Error('Ask Vento question not stored')
+    await recordAudit(tx, access, {
+      action: 'ask_vento.asked',
+      entityType: 'ask_vento_question',
+      entityId: stored.id,
+      propertyId,
+      after: { tools: end.tools, outcome: end.outcome, model: end.model },
+    })
+    return stored
+  })
+}
 
 export async function askVento(
   deps: AskVentoDeps,
@@ -148,56 +229,47 @@ export async function askVento(
   const { live, notLive } = await hotelsInView(db, access, null)
   const visible = [...live, ...notLive].sort((a, b) => a.name.localeCompare(b.name))
   const inView = visible.find((h) => h.id === input.propertyId) ?? null
+  const propertyId = inView?.id ?? null
   const today = calendarDateIn(DEFAULT_TIME_ZONE)
-  const limit = await dailyLimitOf(db, access.organizationId)
-  if ((await askedToday(db, access, today)) >= limit) {
-    throw new ORPCError('TOO_MANY_REQUESTS', {
-      message: askVentoLimitReached(limit),
-      data: { code: 'DAILY_LIMIT' },
-    })
-  }
-  const state: ToolState = { used: [], links: [] }
-  const handler = toolHandler({ db, access, visible, inView, today }, state)
-  const request = {
-    instructions: ASK_VENTO_INSTRUCTIONS,
-    context: contextOf(visible, inView, today),
+  const modelName = deps.model?.name ?? 'none'
+  const id = await reserve(db, access, {
     question: input.question,
-    tools: ASK_VENTO_TOOLS,
-  }
-  const reply = await runModel(deps, (model, signal) =>
-    model.answer(request, handler, { signal, maxRounds: ASK_VENTO_RULES.maxRounds }),
-  )
-  const ending = endingOf(reply, state)
-  const usage = reply instanceof AskVentoUnavailable ? null : reply.usage
-  const model = reply instanceof AskVentoUnavailable ? (deps.model?.name ?? 'none') : reply.model
-  const row = await db.transaction(async (tx) => {
-    const [stored] = await tx
-      .insert(askVentoQuestions)
-      .values({
-        organizationId: access.organizationId,
-        memberId: access.memberId,
-        propertyId: inView?.id ?? null,
-        question: input.question,
-        answer: ending.answer,
-        links: ending.links,
-        tools: state.used,
-        model,
-        inputTokens: usage?.inputTokens ?? 0,
-        outputTokens: usage?.outputTokens ?? 0,
-        outcome: ending.outcome,
-      })
-      .returning()
-    if (!stored) throw new Error('Ask Vento question not stored')
-    await recordAudit(tx, access, {
-      action: 'ask_vento.asked',
-      entityType: 'ask_vento_question',
-      entityId: stored.id,
-      propertyId: inView?.id ?? null,
-      after: { tools: state.used, outcome: ending.outcome, model },
-    })
-    return stored
+    propertyId,
+    model: modelName,
+    today,
   })
-  return answerOf(row)
+  const state: ToolState = { used: [], links: [] }
+  try {
+    const handler = toolHandler({ db, access, visible, inView, today }, state)
+    const request = {
+      instructions: ASK_VENTO_INSTRUCTIONS,
+      context: contextOf(visible, inView, today),
+      question: input.question,
+      tools: ASK_VENTO_TOOLS,
+    }
+    const reply = await runModel(deps, (model, signal) =>
+      model.answer(request, handler, { signal, maxRounds: ASK_VENTO_RULES.maxRounds }),
+    )
+    const failed = reply instanceof AskVentoUnavailable
+    const row = await finish(db, access, id, propertyId, {
+      ...endingOf(reply, state),
+      tools: state.used,
+      model: failed ? modelName : reply.model,
+      usage: failed ? null : reply.usage,
+    })
+    return answerOf(row)
+  } catch (error) {
+    // Never leave the slot pending: it ends as an error, and the error goes on up.
+    await finish(db, access, id, propertyId, {
+      outcome: 'error',
+      answer: ASK_VENTO_UNAVAILABLE,
+      links: [],
+      tools: state.used,
+      model: modelName,
+      usage: null,
+    }).catch((e: unknown) => reportError(e, 'ask_vento.finish'))
+    throw error
+  }
 }
 
 export async function recentQuestions(
@@ -210,6 +282,7 @@ export async function recentQuestions(
   const mine = and(
     eq(askVentoQuestions.organizationId, access.organizationId),
     eq(askVentoQuestions.memberId, access.memberId),
+    ne(askVentoQuestions.outcome, 'pending'),
   )
   const [rows, [total]] = await Promise.all([
     db

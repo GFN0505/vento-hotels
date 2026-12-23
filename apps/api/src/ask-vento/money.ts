@@ -5,7 +5,8 @@
 // names are given; guest names, phones and ID numbers never are.
 import { addDays, dec, type ExceptionType, nightsBetween, shortDay, toAmount } from '@vento/shared'
 import { sql } from 'drizzle-orm'
-import { listAccounts } from '../corporate/read.ts'
+import { owingAccounts } from '../corporate/read.ts'
+import { requireCorporateRead, seesFigures } from '../corporate/scope.ts'
 import { frontDeskDay } from '../front-desk/home-counts.ts'
 import { exceptionsOf } from '../owner-report/exceptions.ts'
 import { requireOwnerReport } from '../owner-report/read.ts'
@@ -43,7 +44,6 @@ type Line = {
   date: string
   by: string
   approvedBy: string | null
-  reason: string | null
   amount: string
 }
 
@@ -95,7 +95,6 @@ async function linesOf(
             date,
             by: item.by ?? 'Not recorded',
             approvedBy: item.approvedBy,
-            reason: item.reason,
             amount: item.amount ?? '0.00',
           })
         }
@@ -144,7 +143,6 @@ export async function discountsAndVoids(
       amount: naira(l.amount),
       by: l.by,
       approvedBy: l.approvedBy,
-      reason: l.reason,
       hotel: l.hotel,
       date: l.date,
     }))
@@ -174,31 +172,28 @@ export async function discountsAndVoids(
 }
 
 export async function companyBalances(ctx: ToolContext, scope: Scope): Promise<ToolOutput> {
-  const list = await listAccounts(ctx.db, ctx.access, {
-    ...(scope.propertyId ? { propertyId: scope.propertyId } : {}),
-    segment: 'owes',
-    pageSize: 100,
-  })
-  if (!list.canSeeFigures) {
+  requireCorporateRead(ctx.access)
+  if (!seesFigures(ctx.access)) {
     throw new ScopeProblem("You don't see what companies owe. Ask the owner.")
   }
-  const rows = list.items
-    .flatMap((row) => (row.figures ? [{ name: row.name, figures: row.figures }] : []))
-    .sort((a, b) => dec(b.figures.balance).comparedTo(a.figures.balance))
-  const sum = (pick: (f: (typeof rows)[number]['figures']) => string) =>
-    naira(toAmount(rows.reduce((total, r) => total.plus(pick(r.figures)), dec('0'))))
+  // Every account owing, never a page of them, so the totals and the largest are right.
+  const rows = (await owingAccounts(ctx.db, ctx.access, scope.propertyId ?? undefined)).sort(
+    (a, b) => dec(b.balance).comparedTo(a.balance) || a.name.localeCompare(b.name),
+  )
+  const sum = (pick: (row: (typeof rows)[number]) => string) =>
+    naira(toAmount(rows.reduce((total, r) => total.plus(pick(r)), dec('0'))))
   return {
     output: {
       hotels: scope.name,
-      companiesOwing: list.total,
-      totalOwed: sum((f) => f.balance),
-      pastTheirTerms: sum((f) => f.ageing.pastTerms),
-      over90Days: sum((f) => f.ageing.d90),
+      companiesOwing: rows.length,
+      totalOwed: sum((r) => r.balance),
+      pastTheirTerms: sum((r) => r.ageing.pastTerms),
+      over90Days: sum((r) => r.ageing.d90),
       companies: rows.slice(0, 10).map((r) => ({
         company: r.name,
-        owes: naira(r.figures.balance),
-        pastTheirTerms: naira(r.figures.ageing.pastTerms),
-        over90Days: naira(r.figures.ageing.d90),
+        owes: naira(r.balance),
+        pastTheirTerms: naira(r.ageing.pastTerms),
+        over90Days: naira(r.ageing.d90),
       })),
     },
     links: [

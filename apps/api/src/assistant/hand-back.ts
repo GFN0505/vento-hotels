@@ -10,7 +10,7 @@ import { conversations } from '../db/schema/inbox.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import { conversationOf, type InboxDeps, requireInbox } from '../inbox/context.ts'
 import { conversationView, memberName } from '../inbox/view.ts'
-import type { Access } from '../tenancy/access.ts'
+import { type Access, requireFeature } from '../tenancy/access.ts'
 import { assistantOf } from './context.ts'
 
 export async function letAssistantAnswer(
@@ -19,6 +19,8 @@ export async function letAssistantAnswer(
   input: { conversationId: string },
 ): Promise<Conversation> {
   requireInbox(access)
+  // The booking assistant is its own paid switch: off, a chat can't be handed back to it.
+  requireFeature(access, 'booking_assistant')
   const ask = conversationIdSchema.parse(input)
   await deps.db.transaction(async (tx) => {
     const row = await conversationOf(tx, access, ask.conversationId, { lock: true })
