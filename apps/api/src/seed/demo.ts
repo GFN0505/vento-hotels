@@ -32,6 +32,7 @@ import {
 import { makeOfflineKey } from '../devices/offline-key.ts'
 import { switchFeature } from '../features/switches.ts'
 import type { StorageProvider } from '../providers/storage.ts'
+import { chooseEmailSender } from '../tenancy/email-sender.ts'
 import { seedAllocationCreditNotes } from './allocation-credit-notes.ts'
 import { seedAnalyticsHistory, seedForwardBookings } from './analytics.ts'
 import { seedApprovals } from './approvals.ts'
@@ -292,6 +293,8 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         entityId: companyIds[hotel.company],
         name: hotel.name,
         bookingPrefix: hotel.prefix,
+        // kora-victoria-island; -2 for a second demo group in the same database (browser tests).
+        emailSender: await chooseEmailSender(tx, hotel.name),
         addressLine1: hotel.street,
         area: hotel.area,
         lga: hotel.lga,

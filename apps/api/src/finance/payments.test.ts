@@ -243,6 +243,11 @@ describe.skipIf(!url)('payment setup', () => {
     })
     const mail = t.email.lastTo(k.owner.email)
     expect(mail?.subject).toBe('Guest transfer account changed at Kora Victoria Island')
+    // About one hotel: its name and own address (decision 0049).
+    expect(mail).toMatchObject({
+      fromName: 'Kora Victoria Island',
+      fromLocalPart: expect.stringMatching(/^kora-victoria-island(-\d+)?$/),
+    })
     expect(mail?.text).toContain("Kunle Ade changed the account Kora Victoria Island's guests")
     expect(mail?.text).toContain('→ Access Bank ••••0398. Reason: Moving deposits to Access.')
     await setHotel(t, k.vi.id, { liveSince: null })

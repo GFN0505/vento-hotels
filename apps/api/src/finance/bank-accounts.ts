@@ -22,6 +22,7 @@ import { entities } from '../db/schema/tenancy.ts'
 import { logger } from '../observability/log.ts'
 import type { EmailProvider } from '../providers/email.ts'
 import { type Access, can } from '../tenancy/access.ts'
+import { fromHotel, hotelSender } from '../tenancy/email-sender.ts'
 import { staleVersion } from '../tenancy/errors.ts'
 import { lastChangeBy } from '../tenancy/last-change.ts'
 import {
@@ -280,6 +281,8 @@ async function notifyOwners(deps: Deps, access: Access, notices: TransferNotice[
   for (const notice of notices) {
     const { hotel } = notice
     const link = `${deps.webOrigin}/settings/payments?hotel=${hotel.id}`
+    // About one hotel, so from its name and own address (decision 0049).
+    const sender = await hotelSender(deps.db, access.organizationId, hotel.id)
     const text = `${access.userName} changed the account ${hotel.name}'s guests pay transfers into, at ${clockIn(hotel.timeZone)} on ${dateLabel(hotel.businessDate)}: ${notice.before ?? 'none'} → ${notice.after ?? 'none'}. Reason: ${notice.reason ?? 'none given'}. See Payments: ${link}`
     for (const { email } of recipients) {
       try {
@@ -287,6 +290,7 @@ async function notifyOwners(deps: Deps, access: Access, notices: TransferNotice[
           to: email,
           subject: `Guest transfer account changed at ${hotel.name}`,
           text,
+          ...(sender ? fromHotel(sender) : {}),
         })
       } catch (error) {
         // The change is saved and audited; the morning report still shows it.

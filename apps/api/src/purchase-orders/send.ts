@@ -5,7 +5,6 @@ import { dec, type PurchaseOrderStatus, quantityText, toAmount } from '@vento/sh
 import { and, eq } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
-import { bookingSites } from '../db/schema/booking-site.ts'
 import { suppliers } from '../db/schema/payables.ts'
 import { purchaseOrders } from '../db/schema/purchase-orders.ts'
 import { stores } from '../db/schema/stores.ts'
@@ -98,21 +97,21 @@ export async function orderPdfData(
   }
 }
 
-// The order's hotel's booking-site slug, its own sending address (decision 0049); none keeps the
-// shared one. Read in this group only, from the order, never from input.
-async function senderSlug(db: Reader, organizationId: string, orderId: string) {
+// The order's hotel's own sender (decision 0049), booking site or not. Read in this group only,
+// from the order, never from input.
+async function senderOf(db: Reader, organizationId: string, orderId: string) {
   const [row] = await db
-    .select({ slug: bookingSites.slug })
+    .select({ sender: properties.emailSender })
     .from(purchaseOrders)
     .innerJoin(
-      bookingSites,
+      properties,
       and(
-        eq(bookingSites.organizationId, purchaseOrders.organizationId),
-        eq(bookingSites.propertyId, purchaseOrders.propertyId),
+        eq(properties.organizationId, purchaseOrders.organizationId),
+        eq(properties.id, purchaseOrders.propertyId),
       ),
     )
     .where(and(eq(purchaseOrders.id, orderId), eq(purchaseOrders.organizationId, organizationId)))
-  return row?.slug ?? null
+  return row?.sender ?? null
 }
 
 function emailText(data: PurchaseOrderData): string {
@@ -142,14 +141,14 @@ async function emailOrder(
     )
   if (supplier?.archivedAt) throw supplierArchived(supplier.name)
   if (!supplier?.email) throw supplierNoEmail(data.supplier.name)
-  const slug = await senderSlug(tx, access.organizationId, order.id)
+  const sender = await senderOf(tx, access.organizationId, order.id)
   try {
     await email.send({
       to: supplier.email,
       subject: `Purchase order ${data.number} from ${data.hotel.name}`,
       text: emailText(data),
       fromName: data.hotel.name,
-      ...(slug ? { fromLocalPart: slug } : {}),
+      ...(sender ? { fromLocalPart: sender } : {}),
       attachments: [{ filename: `${data.number}.pdf`, content: await renderPurchaseOrder(data) }],
     })
   } catch (error) {

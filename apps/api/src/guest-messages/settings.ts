@@ -62,6 +62,7 @@ export async function hotelOf(db: Reader, access: Access, propertyId: string) {
       area: properties.area,
       state: properties.state,
       checkInTime: properties.checkInTime,
+      emailSender: properties.emailSender,
     })
     .from(properties)
     .where(and(eq(properties.id, propertyId), propertyScope(access)))
@@ -621,7 +622,7 @@ export async function sendTestMessage(
     hotelSettings(deps.db, access.organizationId, hotel.id),
     templatesOf(deps.db, access, hotel.id),
     deps.db
-      .select({ phone: bookingSites.phone, slug: bookingSites.slug })
+      .select({ phone: bookingSites.phone })
       .from(bookingSites)
       .where(
         and(
@@ -648,7 +649,7 @@ export async function sendTestMessage(
       texts: { ...texts, emailSubject: `[Test] ${texts.emailSubject}` },
       settings,
       hotelName: hotel.name,
-      fromLocalPart: site[0]?.slug ?? null,
+      fromLocalPart: hotel.emailSender,
       email,
       phone: null,
       messageId: null,

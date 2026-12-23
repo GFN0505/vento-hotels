@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { DeliveryUnknown, type EmailMessage, type EmailProvider } from '../providers/email.ts'
 import { ProviderRejected } from '../providers/messaging.ts'
-import { deliverEmailJob } from './queue.ts'
+import { deliverEmailJob, queuedEmail } from './queue.ts'
 
 const message: EmailMessage = { to: 'a@example.test', subject: 'Confirm', text: 'link' }
 
@@ -36,5 +36,31 @@ describe('email.send job', () => {
   it('throws an outage for pg-boss to retry', async () => {
     const outage = new Error('ZeptoMail answered 500')
     await expect(deliverEmailJob(failing(outage, false), message, 'job-4')).rejects.toBe(outage)
+  })
+
+  it('keeps a hotel email’s name, sender and reply-to through the queue', () => {
+    const data = {
+      to: 'owner@example.test',
+      subject: 'Guest transfer account changed at Kora Victoria Island',
+      text: 'Kunle Ade changed the account…',
+      fromName: 'Kora Victoria Island',
+      fromLocalPart: 'kora-victoria-island',
+      replyTo: 'frontdesk@kora.example',
+      idempotencyKey: 'dropped',
+    }
+    expect(queuedEmail(data)).toEqual({
+      to: data.to,
+      subject: data.subject,
+      text: data.text,
+      fromName: 'Kora Victoria Island',
+      fromLocalPart: 'kora-victoria-island',
+      replyTo: 'frontdesk@kora.example',
+    })
+    // A job queued before senders were carried still sends, from the shared address.
+    expect(queuedEmail({ to: data.to, subject: data.subject, text: data.text })).toEqual({
+      to: data.to,
+      subject: data.subject,
+      text: data.text,
+    })
   })
 })

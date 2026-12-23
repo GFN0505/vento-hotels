@@ -51,6 +51,14 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
   let k: KoraFolios
   let ikejaGm: Person
   const slug = `kora-msg-${newId().slice(-8)}`
+  // Each hotel's own sender (decision 0049), chosen when it was added.
+  const senderOf = async (propertyId: string) => {
+    const [row] = await t.db
+      .select({ sender: properties.emailSender })
+      .from(properties)
+      .where(eq(properties.id, propertyId))
+    return row?.sender
+  }
   const today = calendarDateIn('Africa/Lagos')
   let phoneSeq = 1000
 
@@ -239,7 +247,8 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
       expect(t.email.sent.at(-1)).toMatchObject({
         to: k.gm.email,
         fromName: 'Kora Victoria Island',
-        fromLocalPart: slug,
+        // Its own sender, kept when its booking-site link was set later (not the slug).
+        fromLocalPart: await senderOf(k.vi.id),
         replyTo: 'frontdesk@kora.example',
       })
       expect(t.email.sent.some((m) => m.to === 'someone.else@example.com')).toBe(false)
@@ -250,7 +259,7 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
       expect(t.email.sent.length).toBe(before + 5)
     })
 
-    it('sends from the shared address for a hotel with no booking site', async () => {
+    it('sends from the hotel’s own address when it has no booking site', async () => {
       const sent = await t.rpc<SendTestResult>(ikejaGm.cookie, 'guestMessages/sendTest', {
         propertyId: k.ikeja.id,
         kind: 'confirmation',
@@ -258,7 +267,8 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
       expect(sent.data).toEqual({ sent: ['email'], problems: [] })
       const email = t.email.lastTo(ikejaGm.email)
       expect(email?.fromName).toBe(k.ikeja.name)
-      expect(email?.fromLocalPart).toBeUndefined()
+      expect(email?.fromLocalPart).toBe(await senderOf(k.ikeja.id))
+      expect(email?.fromLocalPart).toMatch(/^kora-ikeja-gra(-\d+)?$/)
     })
   })
 
@@ -280,8 +290,9 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
       expect(wa[0]?.parameters[0]).toBe('Kora Victoria Island')
       const email = t.email.lastTo('ada.desk@example.com')
       expect(email?.subject).toContain('is confirmed')
-      // From the hotel's own address: its booking-site slug on the sending domain.
-      expect(email?.fromLocalPart).toBe(slug)
+      // From the hotel's own address on the sending domain, not its booking-site slug.
+      expect(email?.fromLocalPart).toBe(await senderOf(k.vi.id))
+      expect(email?.fromLocalPart).not.toBe(slug)
       expect(email?.text).toContain(booked.number)
       // No manage link on a desk booking: that line is left out, not sent empty.
       expect(email?.text).not.toContain('Manage your booking')
