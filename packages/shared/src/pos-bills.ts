@@ -200,8 +200,8 @@ export function checkTaxes(
 }
 
 // Covers after a split (D56): covers are people, and people move with their seats. A part takes
-// one cover for each seat whose items all move to it; the original keeps the rest, at least one for
-// each seat still on it. A part of shared items only has no covers of its own (0), so the checks'
+// one cover for each seat whose items all move to it; the original keeps the rest, at least one
+// (and one for each seat still on it). A part of shared items only has no covers of its own (0), so the checks'
 // covers always add up to the check's, and a merge (`mergedCovers`) puts them back as they were.
 export function splitCovers(
   check: Pick<PosCheck, 'covers'> & { lines: readonly Pick<PosCheckLine, 'id' | 'seat'>[] },
@@ -219,13 +219,22 @@ export function splitCovers(
     )
     return [...seats].filter((seat) => !staying.has(seat)).length
   }
-  let left = Math.max(0, check.covers - staying.size)
+  // The original keeps at least one cover (and one per seat still on it), as far as it has them.
+  let left = Math.max(0, check.covers - Math.max(1, staying.size))
   const given = parts.map((part) => {
     const covers = Math.min(wholly(part), left)
     left -= covers
     return covers
   })
   return { stays: check.covers - given.reduce((sum, n) => sum + n, 0), parts: given }
+}
+
+// Whether two breakdowns of a bill say the same thing: what a tablet printed offline against what the
+// server froze when the bill synced (the rules can change at night audit in between).
+export function sameTaxes(a: PosCheckTaxes | null, b: PosCheckTaxes | null): boolean {
+  if (!a || !b) return a === b
+  const lines = (t: PosCheckTaxes) => t.lines.map((line) => `${line.name}=${line.amount}`).join('|')
+  return a.net === b.net && a.rounding === b.rounding && lines(a) === lines(b)
 }
 
 // Covers after a merge: both checks' covers together (never more than a check can hold).

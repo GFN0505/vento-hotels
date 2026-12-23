@@ -201,6 +201,9 @@ export const posMenuSchema = z.object({
   // tablet so the bill lists what its total includes before it prints, offline too. Null when the
   // hotel's taxes aren't set up: the bill then says only that taxes are included.
   taxRules: z.array(taxRuleInForceSchema).nullable().default(null),
+  // The business date those rules are for: when the floor's business date moves on (night audit),
+  // the tablet fetches the menu again so its bills use the new day's rules.
+  taxRulesDate: z.string().nullable().default(null),
 })
 export type PosMenu = z.infer<typeof posMenuSchema>
 

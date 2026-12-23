@@ -6,6 +6,7 @@
 // on one table (two tablets offline) open a list of both, most recent first.
 import {
   clockOf,
+  itemsWords,
   POS_MAX_COVERS,
   type PosCheck,
   type PosTable,
@@ -17,7 +18,7 @@ import {
   WAITING_WORDS,
 } from '@vento/shared'
 import { Minus, Plus } from 'lucide-react'
-import { type PointerEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { type MouseEvent, type PointerEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { cn } from '@/lib/cn'
@@ -44,26 +45,39 @@ function useNow() {
 const LONG_PRESS_MS = 500
 
 // A long press on a touch screen: `onLong` after LONG_PRESS_MS unless the finger lifts or moves
-// off; the tap that ends it is then swallowed (`swallow`), so the order doesn't open as well.
+// off; the tap that ends it is then swallowed (`swallow`), so the order doesn't open as well. A
+// press that is called off (finger moved, scroll) clears it, and a keyboard Enter is never
+// swallowed, so nothing stale eats a later tap or key.
 function useLongPress(onLong: (tableId: string) => void) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const fired = useRef(false)
-  const cancel = () => clearTimeout(timer.current)
+  const pressing = useRef(false)
   // Leaving the map mid-press drops the timer.
   useEffect(() => () => clearTimeout(timer.current), [])
   return {
     start: (event: PointerEvent, tableId: string) => {
       fired.current = false
       if (event.pointerType === 'mouse') return
-      cancel()
+      pressing.current = true
+      clearTimeout(timer.current)
       timer.current = setTimeout(() => {
         fired.current = true
         onLong(tableId)
       }, LONG_PRESS_MS)
     },
-    cancel,
-    swallow: () => {
-      const was = fired.current
+    // The finger lifted: the tap that follows is the end of the press.
+    release: () => {
+      pressing.current = false
+      clearTimeout(timer.current)
+    },
+    // Called off while still down (moved off, scrolled): nothing to swallow afterwards.
+    cancel: () => {
+      clearTimeout(timer.current)
+      if (pressing.current) fired.current = false
+      pressing.current = false
+    },
+    swallow: (event: MouseEvent) => {
+      const was = fired.current && event.detail !== 0
       fired.current = false
       return was
     },
@@ -71,6 +85,23 @@ function useLongPress(onLong: (tableId: string) => void) {
 }
 
 const wide = () => window.matchMedia('(min-width: 1024px)').matches
+
+const summaryId = (tableId: string) => `table-${tableId}-check`
+
+// "Check 42 · 3 covers · Emeka Nwosu · opened 19:05 · 4 items · ₦74,000.00. Tap to open the order."
+function checkSummary(checks: readonly PosCheck[]): string {
+  const [latest] = checks
+  if (!latest) return ''
+  if (checks.length > 1) return `${checks.length} checks. Tap to list them.`
+  return `${[
+    latest.number ? `Check ${latest.number}` : 'Saved on this device',
+    `${latest.covers} ${latest.covers === 1 ? 'cover' : 'covers'}`,
+    latest.serverName,
+    `opened ${clockOf(latest.openedAt)}`,
+    itemsWords(latest),
+    totalWords(latest.total),
+  ].join(' · ')}. Tap to open the order.`
+}
 
 export function TableMap({ floor, commands, onOpen }: Props) {
   const now = useNow()
@@ -131,10 +162,18 @@ export function TableMap({ floor, commands, onOpen }: Props) {
                     : `Free · ${row.table.seats}`
                   return (
                     <li key={row.table.id}>
+                      {/* What the side panel shows, for screen readers on every screen size. */}
+                      {latest ? (
+                        <span id={summaryId(row.table.id)} className="sr-only">
+                          {checkSummary(row.checks)}
+                        </span>
+                      ) : null}
                       <button
                         type="button"
-                        onClick={() => {
-                          if (press.swallow()) return
+                        aria-describedby={latest ? summaryId(row.table.id) : undefined}
+                        aria-current={latest && selected === row.table.id ? 'true' : undefined}
+                        onClick={(event) => {
+                          if (press.swallow(event)) return
                           if (!latest) setOpening(row.table)
                           else if (row.checks.length === 1) onOpen(latest.id)
                           else setListing(row.table.id)
@@ -149,7 +188,7 @@ export function TableMap({ floor, commands, onOpen }: Props) {
                         onPointerDown={(event) => {
                           if (latest) press.start(event, row.table.id)
                         }}
-                        onPointerUp={press.cancel}
+                        onPointerUp={press.release}
                         onPointerLeave={press.cancel}
                         onPointerCancel={press.cancel}
                         // A long press shows the check, not the browser's menu.
@@ -180,6 +219,7 @@ export function TableMap({ floor, commands, onOpen }: Props) {
       </div>
       <aside
         aria-label="Selected table"
+        aria-live="polite"
         className="border-border bg-surface max-lg:hidden lg:flex lg:flex-col lg:border-l"
       >
         {chosen ? (

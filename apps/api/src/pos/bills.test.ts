@@ -3,7 +3,15 @@
 // counted and an exception; a split's checks add up to the original to the kobo; a merge closes one
 // check; a cashier on her open shift takes cash, a POS terminal's RRN or a transfer (Not confirmed),
 // a waiter can't, a resend changes nothing, a check with a payment can't be changed.
-import { checkTaxes, dec, newId, type PosCheck, type PosChecks, type PosMenu } from '@vento/shared'
+import {
+  checkTaxes,
+  dec,
+  newId,
+  type PosCheck,
+  type PosChecks,
+  type PosFloor,
+  type PosMenu,
+} from '@vento/shared'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { auditFor } from '../approvals/testing.ts'
 import { switchFeature } from '../features/switches.ts'
@@ -401,6 +409,13 @@ describe.skipIf(!url)('bills, splits and payments', () => {
   // the bill the server freezes, with each tax's rate.
   it("lists the bill's includes lines from the menu's rules as the server bills them", async () => {
     expect(menu.taxRules?.map((rule) => rule.kind)).toEqual(['service_charge', 'vat', 'state_tax'])
+    // The rules are for the business date the floor reports, so the tablet sees when they're stale.
+    const floor = await call<PosFloor>(emeka, 'pos/floor', {
+      propertyId: k.vi.id,
+      outletId: outlet().id,
+    })
+    expect(menu.taxRulesDate).toBeTruthy()
+    expect(floor.data.businessDate).toBe(menu.taxRulesDate)
     const c = await check('13')
     const billed = await billIt(emeka, c.id)
     const lines = billed.data.lines.map((line) => ({

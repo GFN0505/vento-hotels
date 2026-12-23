@@ -390,5 +390,6 @@ export async function getPosMenu(
     categories,
     items: items.map(({ archived: _, photoUrl: __, ...item }) => item),
     taxRules,
+    taxRulesDate: hotel.businessDate,
   }
 }

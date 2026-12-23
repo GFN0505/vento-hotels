@@ -13,7 +13,7 @@ import {
   type PosInHouseRoom,
   roomLineWords,
   roomOrders,
-  tableState,
+  roomOrderWaiting,
   totalWords,
   WAITING_WORDS,
 } from '@vento/shared'
@@ -105,7 +105,7 @@ function OrderRow({ check, now, onOpen }: { check: PosCheck; now: number; onOpen
   const minutes = minutesSince(check.openedAt, now)
   const unsent = check.lines.some((line) => line.status === 'new')
   // Amber, as on the table map, when it has been open over 25 minutes.
-  const waiting = tableState([check], now) === 'waiting'
+  const waiting = roomOrderWaiting(check, now)
   return (
     <button
       type="button"

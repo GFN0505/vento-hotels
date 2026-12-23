@@ -28,7 +28,7 @@
 
 1. **PIN sign-in and table map (18:20).**
    - *Does:* Emeka taps his avatar on the Calabash tablet and enters his PIN.
-   - *Sees:* the lock screen names the tablet's outlet ("Calabash restaurant · Kora Victoria Island · POS-VI-03"); after the PIN, the Calabash table map: 16 tables across main hall, terrace and private room, free in neutral ("Free · 4"), seated in blue with covers, minutes and the running total, amber once seated over 25 minutes, counted in the legend's "Waiting over 25 min" (test fixes D9). A tap on a seated table opens its order straight away; pointing at it (or a long press on the tablet) shows its check beside the map (steps-to-cut 3).
+   - *Sees:* the lock screen names the tablet's outlet ("Calabash restaurant · Kora Victoria Island · POS-VI-03"); after the PIN, the Calabash table map: 16 tables across main hall, terrace and private room, free in neutral ("Free · 4"), seated in blue with covers, minutes and the running total, amber when nothing has been sent for 25 minutes since seating or the last Send, counted in the legend's "Waiting over 25 min" (test fixes D9, owner 23 Dec 2026). A tap on a seated table opens its order straight away; pointing at it (or a long press on the tablet) shows its check beside the map (steps-to-cut 3).
    - *Behind the scenes:* POS-VI-03's home outlet is Calabash (Stage 3 brick 2); PIN check (offline against the cached hash is a later brick: today the PIN needs a connection); `member.signed_in` audit event with device. Halima opened her cashier shift at 18:00 with a ₦20,000 float.
 
 2. **Table 4 orders (19:05).**

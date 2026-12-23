@@ -230,6 +230,7 @@ export async function getFloor(
     },
     tables: tables.get(outlet.id) ?? [],
     checks: await checkViews(db, rows),
+    businessDate: hotel.businessDate,
   }
 }
 

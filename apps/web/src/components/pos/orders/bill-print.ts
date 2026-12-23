@@ -6,6 +6,7 @@
 import {
   billTitle,
   clockOf,
+  dec,
   INCLUDES_WORDS,
   includesLineWords,
   METHOD_WORDS,
@@ -42,15 +43,24 @@ function body(check: PosCheck, where: Where, kind: Kind, room?: Room): string {
       return `<div class="r"><span>${line.quantity} × ${esc(line.name)}</span><span>${totalWords(line.lineTotal)}</span></div>${under.join('')}`
     })
     .join('')
-  // Under the total: "Includes" with service charge, VAT and consumption tax, each with its rate
-  // (D10), or one line saying taxes are included when the hotel's taxes aren't known.
-  const includes = check.taxes?.lines.length
-    ? `<div class="s">Includes</div>${check.taxes.lines
+  // Before taxes over the total, and under it "Includes" with service charge, VAT and consumption
+  // tax, each with its rate, and any rounding kobo, so the lines add up to the total (D10); or one
+  // line saying taxes are included when the hotel's taxes aren't known.
+  const taxes = check.taxes?.lines.length ? check.taxes : null
+  const net = taxes
+    ? `<div class="r s"><span>Before taxes</span><span>${totalWords(taxes.net)}</span></div>`
+    : ''
+  const includes = taxes
+    ? `<div class="s">Includes</div>${taxes.lines
         .map(
           (line) =>
             `<div class="r s"><span>${esc(includesLineWords(line))}</span><span>${totalWords(line.amount)}</span></div>`,
         )
-        .join('')}`
+        .join('')}${
+        dec(taxes.rounding).isZero()
+          ? ''
+          : `<div class="r s"><span>Rounding</span><span>${totalWords(taxes.rounding)}</span></div>`
+      }`
     : `<div class="s">${INCLUDES_WORDS}</div>`
   const paid =
     kind === 'receipt'
@@ -76,7 +86,7 @@ function body(check: PosCheck, where: Where, kind: Kind, room?: Room): string {
       : ''
   return `<section><div class="c"><strong>${esc(where.outlet)}</strong><span>${esc(title)}</span></div>
 <div class="r s"><span>${esc(where.place)}${check.room ? '' : ` · ${check.covers} ${check.covers === 1 ? 'cover' : 'covers'}`}</span><span>${when(check.billedAt ?? check.openedAt, where.timeZone)}</span></div>
-<div class="r s"><span>${esc(check.serverName)}</span><span>${clockOf(check.openedAt, where.timeZone)}</span></div><hr>${lines}<hr>
+<div class="r s"><span>${esc(check.serverName)}</span><span>${clockOf(check.openedAt, where.timeZone)}</span></div><hr>${lines}<hr>${net}
 <div class="r b"><span>Total</span><span>${totalWords(check.total)}</span></div>${includes}${paid}${charge}</section>`
 }
 

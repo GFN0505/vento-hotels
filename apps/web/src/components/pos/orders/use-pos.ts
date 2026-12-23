@@ -210,11 +210,13 @@ export function usePosCommands(where: Where) {
       [put, propertyId, serverName],
     ),
     // Brick 5. The first bill makes the check billed; every later one is a reprint ("copy 2").
+    // `check.taxes` is what the tablet prints, kept to compare with the server's when it syncs.
     bill: useCallback(
       (check: PosCheck, place: string) =>
         put({
           kind: 'pos.check.bill',
           input: { ...stamp(propertyId), checkId: check.id },
+          printedTaxes: check.taxes,
           label: `${place} · ${billTitle(check)}`,
         }),
       [put, propertyId],

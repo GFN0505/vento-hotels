@@ -48,6 +48,7 @@ const floor: PosFloor = {
   },
   tables: [{ id: tableId, area: 'Main hall', name: '4', seats: 4, shape: 'square' }],
   checks: [],
+  businessDate: '2026-11-25',
 }
 const at = '2026-11-25T18:05:00.000Z'
 const base = { memberId: 'm', label: 'x', outletId, state: 'waiting' as const }

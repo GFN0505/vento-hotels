@@ -4,6 +4,7 @@
 // copy of the check, so it prints and queues offline.
 import {
   billTitle,
+  dec,
   INCLUDES_WORDS,
   includesLineWords,
   METHOD_WORDS,
@@ -135,6 +136,13 @@ export function BillSheet({
           ))}
         </ul>
         <div className="num mt-3 flex flex-col gap-1 border-t border-border pt-3">
+          {/* Before taxes + the includes lines (+ rounding) = the total: the bill ties out. */}
+          {check.taxes?.lines.length ? (
+            <span className="flex justify-between text-sm text-text-2">
+              <span>Before taxes</span>
+              <span>{totalWords(check.taxes.net)}</span>
+            </span>
+          ) : null}
           <span className="flex justify-between text-lg font-semibold">
             <span>Total</span>
             <span>{totalWords(check.total)}</span>
@@ -151,6 +159,12 @@ export function BillSheet({
                     <dd>{totalWords(line.amount)}</dd>
                   </div>
                 ))}
+                {dec(check.taxes.rounding).isZero() ? null : (
+                  <div className="flex justify-between gap-3">
+                    <dt>Rounding</dt>
+                    <dd>{totalWords(check.taxes.rounding)}</dd>
+                  </div>
+                )}
               </dl>
             </div>
           ) : (
