@@ -2,7 +2,7 @@
 // date: per week), this period solid and the comparison dotted, aligned by day of the period. Days
 // without a close are gaps. The figure shown is in the URL (?chart=revpar). A table with every
 // point stands in for the drawing for screen readers.
-import type { AnalyticsOverview } from '@vento/shared'
+import { type AnalyticsOverview, ROOM_FIGURES } from '@vento/shared'
 import { Segmented } from '@/components/ui/segmented'
 import { percent, pointDate, wholeNaira } from './model'
 import { Bone, Section } from './states'
@@ -16,7 +16,7 @@ type Props = {
 
 const METRICS = [
   { value: 'occupancy', label: 'Occupancy' },
-  { value: 'revpar', label: 'RevPAR' },
+  { value: 'revpar', label: ROOM_FIGURES.revpar.name },
 ] as const
 
 export function TrendSection({ data, metric, onMetric }: Props) {
@@ -80,17 +80,20 @@ function TrendTable({ data }: { data: AnalyticsOverview }) {
     // Wrapped: a table ignores its own 1px width, so the clipping box is a div.
     <div className="sr-only">
       <table>
-        <caption>Occupancy and RevPAR {unit === 'week' ? 'by week' : 'by night'}</caption>
+        <caption>
+          Occupancy and {ROOM_FIGURES.revpar.name.toLowerCase()}{' '}
+          {unit === 'week' ? 'by week' : 'by night'}
+        </caption>
         <thead>
           <tr>
             <th scope="col">Date</th>
             <th scope="col">Occupancy</th>
-            <th scope="col">RevPAR</th>
+            <th scope="col">{ROOM_FIGURES.revpar.name}</th>
             {data.comparison ? (
               <>
                 <th scope="col">Compared date</th>
                 <th scope="col">Occupancy then</th>
-                <th scope="col">RevPAR then</th>
+                <th scope="col">{ROOM_FIGURES.revpar.name} then</th>
               </>
             ) : null}
           </tr>

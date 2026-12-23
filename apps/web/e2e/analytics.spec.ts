@@ -41,8 +41,17 @@ for (const phone of [false, true]) {
       await expect(page.getByText("Figures run to last night's audit.")).toBeVisible()
       const tiles = page.getByRole('list', { name: 'Key figures' })
       await expect(tiles.getByRole('listitem')).toHaveCount(5)
-      for (const label of ['Occupancy', 'ADR', 'RevPAR', 'TRevPAR', 'Revenue']) {
+      for (const label of [
+        'Occupancy',
+        'Average room price',
+        'Room revenue per room',
+        'Total revenue per room',
+        'Revenue',
+      ]) {
         await expect(tiles.getByText(label, { exact: true })).toBeVisible()
+      }
+      for (const code of ['ADR', 'RevPAR', 'TRevPAR']) {
+        await expect(tiles.getByText(code, { exact: true })).toBeVisible()
       }
       await expect(tiles.getByText(/^₦[\d,.]+[mk]?$/).first()).toBeVisible()
       await expect(page.getByRole('heading', { name: 'Hotels', level: 2 })).toBeVisible()

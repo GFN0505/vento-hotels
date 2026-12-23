@@ -11,7 +11,7 @@ WhatsApp comes once a WhatsApp provider is chosen.
 Open **Leakage** in the menu (under Back office). Pick a hotel if **All hotels** is selected: each hotel has its own report. It opens on the hotel's last closed day; use the arrows or the date to go back through earlier closed days.
 
 At the top:
-- **Occupancy**, **ADR**, **RevPAR** and **Revenue** (before taxes);
+- **Occupancy**, **Average room price** (ADR: room revenue ÷ rooms sold), **Room revenue per room** (RevPAR: room revenue ÷ all rooms, sold or not) and **Revenue** (before taxes);
 - **Revenue** by department, and **Cash collected** by payment method, with anything charged to company accounts and any refunds.
 
 Then the **exceptions**, one card per type: discounts, rates lowered for tonight, voids and corrections, refunds, penalties waived, Pay later and Not covered, reversed check-ins and check-outs, credit limits exceeded, market FX rates, cash variances and shifts closed for someone else, unmatched payments, lines set aside, matches undone, quick turns, rooms out of order or added and removed, and setup changes. Each line says what happened, who did it, the reason and the approver, with the amount. Tap a line about a booking to open the reservation (its **Audit trail** shows every step); tap a payment line to open **Cash › Matching**.

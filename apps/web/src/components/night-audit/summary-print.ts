@@ -9,6 +9,7 @@ import {
   dec,
   differenceWords,
   formatRateDate,
+  ROOM_FIGURES,
 } from '@vento/shared'
 import { naira } from './model'
 import { closedAtLabel, methodLabel } from './run-model'
@@ -38,8 +39,8 @@ export function summaryHtml(data: DayClosePrint): string {
     row('Out of order', `${r.outOfOrder}`),
     row('Occupied', `${r.occupied}`),
     row('Occupancy', `${r.occupancyPercent}%`),
-    row('ADR', naira(r.adr)),
-    row('RevPAR', naira(r.revpar)),
+    row(`${ROOM_FIGURES.adr.name} (${ROOM_FIGURES.adr.code})`, naira(r.adr)),
+    row(`${ROOM_FIGURES.revpar.name} (${ROOM_FIGURES.revpar.code})`, naira(r.revpar)),
     row('Arrivals · departures', `${r.arrivals} · ${r.departures}`),
   ].join('')
   const revenue = f.revenue

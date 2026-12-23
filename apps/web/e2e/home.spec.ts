@@ -49,7 +49,9 @@ test('the owner sees the group, opens a hotel, and goes back to all hotels', asy
       .getByRole('region', { name: 'Each hotel today' })
       .getByRole('button', { name: /^Kora Victoria Island/ }),
   ).toBeVisible()
-  await expect(page.getByText(/^(ADR|RevPAR|Revenue this month)$/)).toHaveCount(0)
+  await expect(
+    page.getByText(/^(ADR|RevPAR|Average room price|Room revenue per room|Revenue this month)$/),
+  ).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Exceptions yesterday' })).toBeVisible()
   await expect(page.getByText(/^All 4 hotels · business date \d+ \w+$/)).toBeVisible()
   await expect(page.getByRole('link', { name: 'Open Leakage' })).toBeVisible()
@@ -227,6 +229,8 @@ test('each role sees its own work on Home', async ({ page }) => {
     await signIn(page, `${who}@${domain}`, PASSWORD)
     await expect(page.getByRole('heading', { name: heading })).toBeVisible()
     await expect(page.getByRole('link', { name: hero })).toBeVisible()
-    await expect(page.getByText(/^(ADR|RevPAR|Expected in drawer)/)).toHaveCount(0)
+    await expect(
+      page.getByText(/^(ADR|RevPAR|Average room price|Room revenue per room|Expected in drawer)/),
+    ).toHaveCount(0)
   }
 })
