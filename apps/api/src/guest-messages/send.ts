@@ -235,6 +235,8 @@ export type Target = {
   hotelName: string
   // The hotel's own sender (properties.email_sender): it sends as <sender>@<sending domain>.
   fromLocalPart: string
+  // The hotel's own-domain address when the Vento team has set one (white-label), else null.
+  fromAddress: string | null
   email: string | null
   phone: string | null
   // The message's id: the email's idempotency key and its opt-out link (none for a test).
@@ -255,6 +257,7 @@ export function targetOf(
     settings: facts.settings,
     hotelName: facts.hotel.name,
     fromLocalPart: facts.hotel.emailSender,
+    fromAddress: facts.hotel.emailFromAddress,
     email: facts.guest.email,
     phone: facts.guest.phone,
     messageId: row.id,
@@ -285,6 +288,7 @@ export async function deliver(
       text,
       fromName: target.hotelName,
       fromLocalPart: target.fromLocalPart,
+      ...(target.fromAddress ? { fromAddress: target.fromAddress } : {}),
       ...(settings?.replyTo ? { replyTo: settings.replyTo } : {}),
       ...(target.messageId ? { idempotencyKey: emailKey(target.messageId, target.resends) } : {}),
     })

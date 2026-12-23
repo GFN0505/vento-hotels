@@ -67,7 +67,7 @@ export async function chooseEmailSender(tx: Tx, name: string): Promise<string> {
   return firstFreeSender(base, new Set(rows.map((row) => row.sender)))
 }
 
-export type HotelSender = { name: string; emailSender: string }
+export type HotelSender = { name: string; emailSender: string; emailFromAddress: string | null }
 
 // The hotel's name and sender for an email about it, read in this group only.
 export async function hotelSender(
@@ -76,14 +76,22 @@ export async function hotelSender(
   propertyId: string,
 ): Promise<HotelSender | null> {
   const [row] = await db
-    .select({ name: properties.name, emailSender: properties.emailSender })
+    .select({
+      name: properties.name,
+      emailSender: properties.emailSender,
+      emailFromAddress: properties.emailFromAddress,
+    })
     .from(properties)
     .where(and(eq(properties.organizationId, organizationId), eq(properties.id, propertyId)))
   return row ?? null
 }
 
-// What an email about one hotel carries: its name and its own address.
-export const fromHotel = (hotel: HotelSender) => ({
+// What an email about one hotel carries: its name and its own address, on its own domain when
+// the Vento team has set one (white-label).
+export const fromHotel = (
+  hotel: HotelSender,
+): { fromName: string; fromLocalPart: string; fromAddress?: string } => ({
   fromName: hotel.name,
   fromLocalPart: hotel.emailSender,
+  ...(hotel.emailFromAddress ? { fromAddress: hotel.emailFromAddress } : {}),
 })

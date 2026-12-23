@@ -39,7 +39,7 @@ import { optOutLink } from './opt-out.ts'
 import { queueMessages } from './queue.ts'
 import { redactOld, scheduleDue } from './schedule.ts'
 import { CHECK_BEFORE_RESENDING, sendDue } from './send.ts'
-import { setSmsSender } from './sender.ts'
+import { setEmailSender, setSmsSender } from './sender.ts'
 
 const url = process.env.TEST_DATABASE_URL
 const TOKEN = 'EAAG-kora-vi-token-7f3a'
@@ -269,6 +269,62 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
       expect(email?.fromName).toBe(k.ikeja.name)
       expect(email?.fromLocalPart).toBe(await senderOf(k.ikeja.id))
       expect(email?.fromLocalPart).toMatch(/^kora-ikeja-gra(-\d+)?$/)
+      expect(email?.fromAddress).toBeUndefined()
+    })
+
+    it('sends from the hotel’s own domain once the Vento team sets it, and back with default', async () => {
+      const sendTest = async () => {
+        const sent = await t.rpc<SendTestResult>(ikejaGm.cookie, 'guestMessages/sendTest', {
+          propertyId: k.ikeja.id,
+          kind: 'confirmation',
+        })
+        expect(sent.data).toEqual({ sent: ['email'], problems: [] })
+        return t.email.lastTo(ikejaGm.email)
+      }
+      const reason = 'Domain verified in ZeptoMail'
+      await expect(
+        setEmailSender(t.db, k.orgId, { hotel: 'Nowhere', address: 'a@b.com', reason }),
+      ).rejects.toThrow('No hotel "Nowhere" in this group')
+      await expect(
+        setEmailSender(t.db, k.orgId, { hotel: k.ikeja.id, address: 'not an address', reason }),
+      ).rejects.toThrow('An email address on the hotel’s own domain')
+      // Found by name, whatever the capitals, as sms-sender finds it.
+      const set = await setEmailSender(t.db, k.orgId, {
+        hotel: k.ikeja.name.toUpperCase(),
+        address: 'Ikeja@KoraHotels.example.test',
+        reason,
+      })
+      expect(set).toEqual({
+        hotel: k.ikeja.name,
+        address: 'ikeja@korahotels.example.test',
+        sender: await senderOf(k.ikeja.id),
+      })
+      const [event] = await auditFor(t, k.orgId, 'property.email_sender_changed', k.ikeja.id)
+      expect(event).toMatchObject({
+        actorName: 'Vento team',
+        propertyId: k.ikeja.id,
+        before: { emailFromAddress: null },
+        after: { emailFromAddress: 'ikeja@korahotels.example.test' },
+        reason,
+      })
+      expect(await sendTest()).toMatchObject({
+        fromName: k.ikeja.name,
+        fromAddress: 'ikeja@korahotels.example.test',
+      })
+      const cleared = await setEmailSender(t.db, k.orgId, {
+        hotel: k.ikeja.id,
+        address: 'default',
+        reason: 'Hotel left its domain',
+      })
+      expect(cleared.address).toBeNull()
+      const events = await auditFor(t, k.orgId, 'property.email_sender_changed', k.ikeja.id)
+      expect(events.map((e) => e.after)).toContainEqual({ emailFromAddress: null })
+      expect(events.map((e) => e.before)).toContainEqual({
+        emailFromAddress: 'ikeja@korahotels.example.test',
+      })
+      const back = await sendTest()
+      expect(back?.fromAddress).toBeUndefined()
+      expect(back?.fromLocalPart).toBe(await senderOf(k.ikeja.id))
     })
   })
 

@@ -14,6 +14,7 @@ import { type PurchaseOrderData, renderPurchaseOrder } from '../documents/purcha
 import { logger } from '../observability/log.ts'
 import type { EmailProvider } from '../providers/email.ts'
 import type { Access } from '../tenancy/access.ts'
+import { fromHotel } from '../tenancy/email-sender.ts'
 import {
   findOrder,
   loadOrderHotel,
@@ -101,7 +102,11 @@ export async function orderPdfData(
 // from the order, never from input.
 async function senderOf(db: Reader, organizationId: string, orderId: string) {
   const [row] = await db
-    .select({ sender: properties.emailSender })
+    .select({
+      name: properties.name,
+      emailSender: properties.emailSender,
+      emailFromAddress: properties.emailFromAddress,
+    })
     .from(purchaseOrders)
     .innerJoin(
       properties,
@@ -111,7 +116,7 @@ async function senderOf(db: Reader, organizationId: string, orderId: string) {
       ),
     )
     .where(and(eq(purchaseOrders.id, orderId), eq(purchaseOrders.organizationId, organizationId)))
-  return row?.sender ?? null
+  return row ?? null
 }
 
 function emailText(data: PurchaseOrderData): string {
@@ -148,7 +153,7 @@ async function emailOrder(
       subject: `Purchase order ${data.number} from ${data.hotel.name}`,
       text: emailText(data),
       fromName: data.hotel.name,
-      ...(sender ? { fromLocalPart: sender } : {}),
+      ...(sender ? fromHotel(sender) : {}),
       attachments: [{ filename: `${data.number}.pdf`, content: await renderPurchaseOrder(data) }],
     })
   } catch (error) {

@@ -55,6 +55,7 @@ export async function loadFacts(db: Reader, reservationId: string) {
         checkInTime: properties.checkInTime,
         // The hotel's own sending address (decision 0049), booking site or not.
         emailSender: properties.emailSender,
+        emailFromAddress: properties.emailFromAddress,
       },
       sitePhone: bookingSites.phone,
       manageToken: siteBookings.manageToken,

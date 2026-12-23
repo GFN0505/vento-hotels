@@ -52,16 +52,18 @@ const emailSchema = z.object({
   text: z.string(),
   fromName: z.string().optional(),
   fromLocalPart: z.string().optional(),
+  fromAddress: z.string().optional(),
   replyTo: z.string().optional(),
 })
 
 // The job's data as a message, leaving out the sender fields it doesn't carry.
 export function queuedEmail(data: unknown): EmailMessage {
-  const { fromName, fromLocalPart, replyTo, ...message } = emailSchema.parse(data)
+  const { fromName, fromLocalPart, fromAddress, replyTo, ...message } = emailSchema.parse(data)
   return {
     ...message,
     ...(fromName ? { fromName } : {}),
     ...(fromLocalPart ? { fromLocalPart } : {}),
+    ...(fromAddress ? { fromAddress } : {}),
     ...(replyTo ? { replyTo } : {}),
   }
 }

@@ -7,7 +7,7 @@ import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { properties } from '../db/schema/tenancy.ts'
 import { createTestApp } from '../test/harness.ts'
-import { emailSenderFrom, firstFreeSender } from './email-sender.ts'
+import { emailSenderFrom, firstFreeSender, fromHotel } from './email-sender.ts'
 import { type Kora, koraGroup } from './testing.ts'
 
 const url = process.env.TEST_DATABASE_URL
@@ -22,6 +22,19 @@ describe('the sender rule', () => {
     expect(emailSenderFrom('K')).toBe('k-hotel')
     expect(emailSenderFrom('No Reply')).toBe('no-reply-hotel')
     expect(emailSenderFrom('Support')).toBe('support-hotel')
+  })
+
+  it('puts the hotel’s own domain on its emails when the Vento team set one', () => {
+    const hotel = { name: 'Kora Ikeja GRA', emailSender: 'kora-ikeja-gra', emailFromAddress: null }
+    expect(fromHotel(hotel)).toEqual({
+      fromName: 'Kora Ikeja GRA',
+      fromLocalPart: 'kora-ikeja-gra',
+    })
+    expect(fromHotel({ ...hotel, emailFromAddress: 'ikeja@korahotels.com' })).toEqual({
+      fromName: 'Kora Ikeja GRA',
+      fromLocalPart: 'kora-ikeja-gra',
+      fromAddress: 'ikeja@korahotels.com',
+    })
   })
 
   it('adds -2, -3 when the sender is taken', () => {

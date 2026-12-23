@@ -76,6 +76,40 @@ describe('ZeptoMail email provider', () => {
     })
   })
 
+  it('sends from the hotel’s own domain when it has one (white-label)', async () => {
+    const { calls, fetch } = stub(201, accepted)
+    await provider(fetch).send({
+      to: 'a@example.test',
+      subject: 'Hi',
+      text: 'Hi',
+      fromName: 'Kora Victoria Island',
+      fromLocalPart: 'kora-victoria-island',
+      fromAddress: 'reservations@korahotels.example.test',
+      replyTo: 'vi@kora.example.test',
+    })
+    const body = JSON.parse(String(calls[0]?.init.body))
+    expect(body.from).toEqual({
+      address: 'reservations@korahotels.example.test',
+      name: 'Kora Victoria Island',
+    })
+    expect(body.reply_to).toEqual([{ address: 'vi@kora.example.test' }])
+  })
+
+  it('fails with ZeptoMail’s reason when the hotel’s domain isn’t verified', async () => {
+    const { fetch } = stub(400, {
+      error: { details: [{ message: 'Sender address not verified' }] },
+    })
+    await expect(
+      provider(fetch).send({
+        to: 'a@example.test',
+        subject: 'Hi',
+        text: 'Hi',
+        fromLocalPart: 'kora-victoria-island',
+        fromAddress: 'reservations@korahotels.example.test',
+      }),
+    ).rejects.toThrow(new ProviderRejected('Sender address not verified'))
+  })
+
   it('keeps the configured address when the local part is malformed', async () => {
     const { calls, fetch } = stub(201, accepted)
     await provider(fetch).send({
@@ -182,6 +216,17 @@ describe('sending address', () => {
     expect(fromAddressFor('bookings@ventohotels.com', localPart)).toBe('bookings@ventohotels.com')
   })
 
+  it('prefers a valid own-domain address and ignores a malformed one', () => {
+    const shared = 'no-reply@ventohotels.com'
+    expect(fromAddressFor(shared, 'kora-vi', 'reservations@korahotels.com')).toBe(
+      'reservations@korahotels.com',
+    )
+    expect(fromAddressFor(shared, 'kora-vi', 'a@b.com\r\nBcc: x@y.com')).toBe(
+      'kora-vi@ventohotels.com',
+    )
+    expect(fromAddressFor(shared, 'kora-vi', 'Kora <a@b.com>')).toBe('kora-vi@ventohotels.com')
+  })
+
   it('sends Resend email from the hotel’s own address', async () => {
     const bodies: unknown[] = []
     const original = globalThis.fetch
@@ -202,9 +247,18 @@ describe('sending address', () => {
         fromName: 'Kora Ikeja',
         fromLocalPart: 'kora-ikeja',
       })
+      await resend.send({
+        to: 'a@example.test',
+        subject: 'Hi',
+        text: 'Hi',
+        fromName: 'Kora Ikeja',
+        fromLocalPart: 'kora-ikeja',
+        fromAddress: 'ikeja@korahotels.example.test',
+      })
     } finally {
       globalThis.fetch = original
     }
     expect(bodies[0]).toMatchObject({ from: 'Kora Ikeja <kora-ikeja@mail.example.test>' })
+    expect(bodies[1]).toMatchObject({ from: 'Kora Ikeja <ikeja@korahotels.example.test>' })
   })
 })

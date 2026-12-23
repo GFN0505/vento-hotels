@@ -45,6 +45,7 @@ describe('email.send job', () => {
       text: 'Kunle Ade changed the account…',
       fromName: 'Kora Victoria Island',
       fromLocalPart: 'kora-victoria-island',
+      fromAddress: 'reservations@korahotels.example',
       replyTo: 'frontdesk@kora.example',
       idempotencyKey: 'dropped',
     }
@@ -54,6 +55,7 @@ describe('email.send job', () => {
       text: data.text,
       fromName: 'Kora Victoria Island',
       fromLocalPart: 'kora-victoria-island',
+      fromAddress: 'reservations@korahotels.example',
       replyTo: 'frontdesk@kora.example',
     })
     // A job queued before senders were carried still sends, from the shared address.

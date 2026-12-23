@@ -63,6 +63,7 @@ export async function hotelOf(db: Reader, access: Access, propertyId: string) {
       state: properties.state,
       checkInTime: properties.checkInTime,
       emailSender: properties.emailSender,
+      emailFromAddress: properties.emailFromAddress,
     })
     .from(properties)
     .where(and(eq(properties.id, propertyId), propertyScope(access)))
@@ -650,6 +651,7 @@ export async function sendTestMessage(
       settings,
       hotelName: hotel.name,
       fromLocalPart: hotel.emailSender,
+      fromAddress: hotel.emailFromAddress,
       email,
       phone: null,
       messageId: null,

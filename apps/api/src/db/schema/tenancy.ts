@@ -92,6 +92,10 @@ export const properties = pgTable(
     // Unique across every group, and kept when the hotel is renamed or its booking-site link
     // changes, so the address guests know never moves. A booking-site slug's shape.
     emailSender: text().notNull(),
+    // White-label sender (decision 0049): a full address on the hotel's own domain, verified in
+    // ZeptoMail, e.g. reservations@korahotels.com. Set only by the Vento team (`pnpm features
+    // email-sender`); null sends as emailSender on the shared domain.
+    emailFromAddress: text(),
     addressLine1: text(),
     area: text(),
     lga: text(),
@@ -140,6 +144,10 @@ export const properties = pgTable(
     check(
       'properties_email_sender_format',
       sql`${t.emailSender} ~ '^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$'`,
+    ),
+    check(
+      'properties_email_from_address_format',
+      sql`${t.emailFromAddress} is null or ${t.emailFromAddress} ~ '^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$'`,
     ),
     check('properties_booking_prefix_format', sql`${t.bookingPrefix} ~ '^[A-Z]{2,4}$'`),
     check('properties_room_check_times', sql`cardinality(${t.roomCheckTimes}) between 1 and 6`),
