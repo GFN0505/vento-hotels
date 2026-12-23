@@ -11,6 +11,7 @@ The owner already sends Vento ERP's email through Zoho ZeptoMail and wants one e
 - **ZeptoMail** behind `EmailProvider` on servers, set by `ZEPTOMAIL_API_KEY`, `ZEPTOMAIL_API_URL`, `ZEPTOMAIL_FROM_ADDRESS` and `ZEPTOMAIL_FROM_NAME` (the same names Vento ERP uses). The key lives only in the server's `.env` or secret store, never in the repo.
 - Vento Hotels may share Vento ERP's ZeptoMail key and sending domain (the owner's choice). Then the two products share one sender reputation and one monthly quota, and a key rotated for one must be updated in both.
 - Guest messages keep the hotel's name as sender name and its email as reply-to.
+- Each hotel sends from its own address: its booking-site slug on the sending domain (Kora Victoria Island <kora-victoria-island@ventohotels.com>), the domain being that of `ZEPTOMAIL_FROM_ADDRESS`. Slugs are unique across every group, so two hotels never share an address. A hotel with no booking site, company letters (statements, reminders, payslips), sign-in, invites and system emails use the shared address. Applies to guest messages and purchase orders.
 - Delivery updates (delivered, bounced, complaints) come from ZeptoMail's webhooks, verified, into the same message ledger Resend's webhook fed.
 - The Resend adapter stays in the code as a fallback. ZeptoMail wins when both keys are set; neither set means the console or folder locally, and a refusal on servers, as before.
 

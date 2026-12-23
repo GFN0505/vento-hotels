@@ -11,11 +11,26 @@ export type EmailMessage = {
   text: string
   // "Kora Victoria Island" in "Kora Victoria Island <bookings@…>"; the platform's name otherwise.
   fromName?: string
+  // "kora-victoria-island" sends as kora-victoria-island@<the sending domain>: a hotel's
+  // booking-site slug, unique across every group. Missing or malformed, the configured address.
+  fromLocalPart?: string
   replyTo?: string
   // Resend drops a second send with the same key within 24 hours (a retried job). ZeptoMail has no
   // such key: it only carries it as client_reference, so callers guard retries themselves.
   idempotencyKey?: string
   attachments?: EmailAttachment[]
+}
+
+// Lowercase letters, digits and inner hyphens, 3 to 60 long: a booking-site slug's shape, and
+// nothing that could change the address's domain or break the header.
+export const FROM_LOCAL_PART = /^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$/
+
+// The address an email goes from: the local part on the configured address's domain when it's
+// valid, the configured address unchanged otherwise.
+export function fromAddressFor(configured: string, localPart: string | undefined): string {
+  const at = configured.lastIndexOf('@')
+  if (!localPart || !FROM_LOCAL_PART.test(localPart) || at < 1) return configured
+  return `${localPart}${configured.slice(at)}`
 }
 
 // "statement-CL-0001.pdf (48 KB)": what the console and file providers note instead of the bytes.
@@ -46,7 +61,8 @@ export class ConsoleEmailProvider implements EmailProvider {
   async send(message: EmailMessage): Promise<void> {
     const attached = attachmentNote(message.attachments)
     const files = attached.length ? `\n📎 ${attached.join(', ')}` : ''
-    console.log(`✉ To ${message.to}: ${message.subject}\n${message.text}${files}\n`)
+    const from = message.fromLocalPart ? ` from ${message.fromLocalPart}@…` : ''
+    console.log(`✉ To ${message.to}${from}: ${message.subject}\n${message.text}${files}\n`)
   }
 }
 
@@ -125,7 +141,7 @@ export class ResendEmailProvider implements EmailProvider {
         ...(message.idempotencyKey ? { 'idempotency-key': message.idempotencyKey } : {}),
       },
       body: JSON.stringify({
-        from: `${name} <${this.fromAddress}>`,
+        from: `${name} <${fromAddressFor(this.fromAddress, message.fromLocalPart)}>`,
         to: [message.to],
         subject: message.subject,
         text: message.text,
@@ -259,7 +275,7 @@ export class ZeptoMailEmailProvider implements EmailProvider {
           accept: 'application/json',
         },
         body: JSON.stringify({
-          from: { address: this.fromAddress, name },
+          from: { address: fromAddressFor(this.fromAddress, message.fromLocalPart), name },
           to: [{ email_address: { address: message.to } }],
           subject: message.subject,
           textbody: message.text,
