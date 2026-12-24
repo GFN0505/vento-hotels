@@ -4,6 +4,7 @@ import { RPCHandler } from '@orpc/server/fetch'
 import { ResponseHeadersPlugin } from '@orpc/server/plugins'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
+import { type AdminDeps, adminRouter } from './admin/router.ts'
 import { bookingSiteRoutes } from './booking-site/http.ts'
 import {
   creditNoteResponse,
@@ -28,7 +29,9 @@ import { guestMenuPhotoResponse, guestMenuResponse } from './pos/guest-menu-http
 import { purchaseOrderResponse } from './purchase-orders/send.ts'
 import { type AppDeps, router } from './router.ts'
 
-export function createApp(deps: AppDeps) {
+// `admin` (decision 0050): the Vento admin's sign-in and procedures, on their own paths. Left out,
+// those paths don't exist.
+export function createApp(deps: AppDeps & { admin?: AdminDeps | undefined }) {
   const app = new Hono()
   app.use(requestLog())
   // Anything unexpected: reported with the request id, and a plain answer with no details.
@@ -59,6 +62,41 @@ export function createApp(deps: AppDeps) {
   })
 
   app.on(['GET', 'POST'], '/api/auth/*', (c) => deps.auth.handler(c.req.raw))
+
+  // The Vento admin (decision 0050): its own sign-in and its own router, never the hotel one. In
+  // production Caddy routes these paths only on the admin host.
+  const admin = deps.admin
+  if (admin) {
+    app.on(['GET', 'POST'], '/api/admin-auth/*', (c) => admin.auth.handler(c.req.raw))
+    const adminRpc = new RPCHandler(adminRouter, {
+      clientInterceptors: [
+        async ({ next }) => {
+          try {
+            return await next()
+          } catch (error) {
+            if (!(error instanceof ORPCError) || error.status >= 500)
+              reportError(error, 'admin-rpc')
+            throw error
+          }
+        },
+      ],
+    })
+    // Only the admin's own page may call it: cookies are SameSite=Lax, and other pages on the same
+    // site (the hotel app, booking site, guest menu) could otherwise post with the staff cookie.
+    app.use('/admin-rpc/*', async (c, next) => {
+      if (c.req.method !== 'GET' && c.req.header('origin') !== admin.origin) return c.json({}, 403)
+      await next()
+    })
+    app.use('/admin-rpc/*', bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.json({}, 413) }))
+    app.use('/admin-rpc/*', async (c, next) => {
+      const { matched, response } = await adminRpc.handle(c.req.raw, {
+        prefix: '/admin-rpc',
+        context: { ...admin, headers: c.req.raw.headers },
+      })
+      if (matched) return c.newResponse(response.body, response)
+      await next()
+    })
+  }
 
   // The registration card PDF behind its 5-minute signed link (no session needed: the link is the
   // permission, bound to the group, hotel and stay).

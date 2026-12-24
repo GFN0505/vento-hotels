@@ -729,6 +729,13 @@
       "when": 1798103674391,
       "tag": "0103_conversations_waiting_index",
       "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1798105652797,
+      "tag": "0104_vento_admin",
+      "breakpoints": true
     }
   ]
 }

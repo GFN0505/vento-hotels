@@ -14,7 +14,8 @@
     },
     "dev": {
       "cache": false,
-      "persistent": true
+      "persistent": true,
+      "passThroughEnv": ["API_PORT", "ADMIN_PORT", "VITE_API_PROXY"]
     }
   }
 }

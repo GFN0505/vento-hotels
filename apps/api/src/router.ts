@@ -321,6 +321,10 @@ const base = implement(contract).$context<RequestContext>()
 const authed = base.use(async ({ context, next, path }) => {
   const result = await context.auth.api.getSession({ headers: context.headers })
   if (!result) throw new ORPCError('UNAUTHORIZED', { message: 'Sign in to continue' })
+  // A Vento admin session (decision 0050) is never a hotel sign-in, whatever cookie carried it.
+  if ((result.session as { adminActiveAt?: unknown }).adminActiveAt) {
+    throw new ORPCError('UNAUTHORIZED', { message: 'Sign in to continue' })
+  }
   // PIN sessions on shared devices: idle time, shift length and device cookie, checked here.
   const { deviceId } = result.session as { deviceId?: string | null }
   if (deviceId) {

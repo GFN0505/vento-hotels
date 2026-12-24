@@ -16,6 +16,7 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "e2e": "pnpm --filter @vento/web e2e",
+    "e2e:admin": "pnpm --filter @vento/admin e2e",
     "db:up": "docker compose up -d --wait",
     "db:generate": "pnpm --filter @vento/api db:generate",
     "db:migrate": "pnpm --filter @vento/api db:migrate && pnpm --filter @vento/api db:migrate:test",
@@ -24,7 +25,8 @@
     "db:reset": "docker compose down --volumes && docker compose up -d --wait",
     "db:status": "pnpm --filter @vento/api infra:check",
     "db:studio": "pnpm --filter @vento/api db:studio",
-    "features": "node --env-file-if-exists=.env apps/api/src/features/cli.ts"
+    "features": "node --env-file-if-exists=.env apps/api/src/features/cli.ts",
+    "staff": "node --env-file-if-exists=.env apps/api/src/admin/cli.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.6",

@@ -50,6 +50,9 @@ export const sessions = pgTable(
     // Last request in a PIN session: the server signs it out after the device's idle time, even
     // if the browser never got the chance (power or internet cut, reload).
     deviceActiveAt: timestamptz(),
+    // Set only on Vento admin sessions (decision 0050): its last request, for the 30-minute idle
+    // limit. Null on every hotel session, so a hotel session can never pass as an admin one.
+    adminActiveAt: timestamptz(),
     createdAt: created(),
     updatedAt: updated(),
   },

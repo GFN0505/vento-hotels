@@ -11,6 +11,14 @@ export const VENTO_TEAM = 'Vento team'
 
 export class SwitchError extends Error {}
 
+// Who made a change and what else to write in its transaction (decision 0050): the admin app names
+// the staff member and adds a platform activity row; the command line leaves both out.
+type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
+export type SwitchedBy = {
+  actorName: string
+  also: (tx: Tx, change: { before: unknown; after: unknown; propertyId?: string }) => Promise<void>
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 // A group by its slug (as in Better Auth) or id.
@@ -68,6 +76,7 @@ export async function switchFeature(
   db: Database,
   groupId: string,
   input: { feature: string; to: 'on' | 'off' | 'reset'; reason: string },
+  by?: SwitchedBy,
 ): Promise<void> {
   if (!isFeature(input.feature)) {
     throw new SwitchError(`Unknown feature "${input.feature}". Known: ${FEATURE_KEYS.join(', ')}`)
@@ -98,6 +107,10 @@ export async function switchFeature(
           set: { enabled, reason, updatedAt: new Date() },
         })
     }
+    const change = {
+      before: { feature, switch: before ? (before.enabled ? 'on' : 'off') : 'default' },
+      after: { feature, switch: input.to === 'reset' ? 'default' : input.to },
+    }
     await recordSystemAudit(
       tx,
       groupId,
@@ -105,11 +118,11 @@ export async function switchFeature(
         action: input.to === 'reset' ? 'feature.reset' : `feature.switched_${input.to}`,
         entityType: 'feature',
         entityId: null,
-        before: { feature, switch: before ? (before.enabled ? 'on' : 'off') : 'default' },
-        after: { feature, switch: input.to === 'reset' ? 'default' : input.to },
+        ...change,
         reason,
       },
-      VENTO_TEAM,
+      by?.actorName ?? VENTO_TEAM,
     )
+    await by?.also(tx, change)
   })
 }

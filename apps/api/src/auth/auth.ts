@@ -23,6 +23,7 @@ import { adminAc, memberAc, ownerAc } from 'better-auth/plugins/organization/acc
 import { twoFactor } from 'better-auth/plugins/two-factor'
 import { and, eq, like, ne } from 'drizzle-orm'
 import { z } from 'zod'
+import { activeStaffByEmail } from '../admin/staff.ts'
 import { recordAudit, recordSystemAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import {
@@ -173,6 +174,16 @@ export function createAuth(deps: {
             })
           }
         }
+        // Vento staff belong to no hotel group: they sign in to the admin app only (decision 0050).
+        if (ctx.request && ctx.path === '/sign-in/email') {
+          const raw = (ctx.body as { email?: unknown } | undefined)?.email
+          if (typeof raw === 'string' && (await activeStaffByEmail(db, raw.trim().toLowerCase()))) {
+            throw new APIError('UNAUTHORIZED', {
+              code: 'INVALID_EMAIL_OR_PASSWORD',
+              message: 'Invalid email or password',
+            })
+          }
+        }
         const body = (ctx.body ?? {}) as { password?: unknown; newPassword?: unknown }
         const password = PASSWORD_PATHS[ctx.path]
         if (!password) return
@@ -214,6 +225,8 @@ export function createAuth(deps: {
       additionalFields: {
         deviceId: { type: 'string', required: false, input: false },
         deviceActiveAt: { type: 'date', required: false, input: false },
+        // Set only on Vento admin sessions (decision 0050); the hotel router refuses those.
+        adminActiveAt: { type: 'date', required: false, input: false },
       },
     },
     emailAndPassword: {
