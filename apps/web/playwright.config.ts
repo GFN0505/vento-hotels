@@ -30,7 +30,9 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
-  use: { baseURL: WEB_URL, trace: 'retain-on-failure' },
+  // Origin on every request: the API refuses /rpc writes from anywhere but the app's own pages
+  // (http/same-origin.ts), and Playwright's request.post sends none. Browsers send it themselves.
+  use: { baseURL: WEB_URL, trace: 'retain-on-failure', extraHTTPHeaders: { origin: WEB_URL } },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
     { name: 'mobile', use: { ...devices['Pixel 7'] } },

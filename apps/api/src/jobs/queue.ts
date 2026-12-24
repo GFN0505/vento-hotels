@@ -229,8 +229,15 @@ const QUEUES: Record<JobName, Parameters<PgBoss['createQueue']>[1]> = {
     expireInSeconds: 5 * 60,
     deleteAfterSeconds: 24 * 60 * 60,
   },
-  // A minute's check (D50); the next run catches anything this one missed.
-  'assistant.no_reply': { retryLimit: 0, expireInSeconds: 60, deleteAfterSeconds: 60 * 60 },
+  // A minute's check (D50). A failed run is tried again twice, 5 then 10 seconds later, so one
+  // database hiccup doesn't leave guests waiting; each chat is handed over at most once anyway.
+  'assistant.no_reply': {
+    retryLimit: 2,
+    retryDelay: 5,
+    retryBackoff: true,
+    expireInSeconds: 60,
+    deleteAfterSeconds: 60 * 60,
+  },
   // Never retried: a guest never gets a late duplicate; a failure hands the chat over instead.
   // The model has 30 seconds; the job expires a little after.
   'assistant.reply': {

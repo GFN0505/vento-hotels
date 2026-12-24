@@ -63,7 +63,13 @@ export function ProblemsPage() {
                     ) : null}
                   </td>
                   <td className={`${td} max-w-[360px] break-words text-text-2`}>
-                    {row.error ?? 'No reason given'}
+                    {row.reason}
+                    {row.error ? (
+                      <details className="mt-1 text-[12px] text-text-3">
+                        <summary className="cursor-pointer text-text-2">Details</summary>
+                        <code className="mt-1 block break-words">{row.error}</code>
+                      </details>
+                    ) : null}
                   </td>
                   <td className={`${td} num text-right`}>{row.tries ?? '—'}</td>
                 </tr>

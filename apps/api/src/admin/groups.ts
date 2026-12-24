@@ -1,5 +1,6 @@
 // Groups and their hotels for the admin (decision 0050): facts only (names, counts, dates, the
-// owner's name and email, switches and senders), never guests, money or other members.
+// owner's name and email, switches and senders), never guests, money or other members. Search
+// matches the group's name, link name and owner's email, and its hotels' names and codes.
 import { ORPCError } from '@orpc/server'
 import { DEFAULT_SMS_SENDER, FEATURES, type PageQuery, pageOffset, toPage } from '@vento/shared'
 import type { GroupDetail, GroupRow } from '@vento/shared/admin'
@@ -24,9 +25,11 @@ export async function listGroups(db: Database, query: PageQuery & { q?: string |
   const text = query.q?.trim().toLowerCase()
   const pattern = text ? `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : undefined
   const where = pattern
-    ? sql`(lower(${organizations.name}) like ${pattern} or lower(${organizations.slug}) like ${pattern} or lower(coalesce(${ownerEmailOf}, '')) like ${pattern})`
+    ? sql`(lower(${organizations.name}) like ${pattern} or lower(${organizations.slug}) like ${pattern} or lower(coalesce(${ownerEmailOf}, '')) like ${pattern}
+      or exists (select 1 from ${properties} p where p.organization_id = ${organizations}.id
+        and (lower(p.name) like ${pattern} or lower(p.booking_prefix) like ${pattern})))`
     : undefined
-  const [rows, [total]] = await Promise.all([
+  const [rows, [total], [all]] = await Promise.all([
     db
       .select({
         id: organizations.id,
@@ -44,6 +47,7 @@ export async function listGroups(db: Database, query: PageQuery & { q?: string |
       .limit(query.pageSize)
       .offset(pageOffset(query)),
     db.select({ n: count() }).from(organizations).where(where),
+    db.select({ n: count() }).from(organizations),
   ])
   const items: GroupRow[] = await Promise.all(
     rows.map(async (row) => ({
@@ -52,7 +56,8 @@ export async function listGroups(db: Database, query: PageQuery & { q?: string |
       modulesOn: (await listGroupFeatures(db, row.id)).filter((f) => f.on).length,
     })),
   )
-  return toPage(items, total?.n ?? 0, query)
+  // Every group on Vento, so a search that finds none still shows how many there are.
+  return { ...toPage(items, total?.n ?? 0, query), allGroups: all?.n ?? 0 }
 }
 
 const missing = () => new ORPCError('NOT_FOUND', { message: 'No such hotel group.' })

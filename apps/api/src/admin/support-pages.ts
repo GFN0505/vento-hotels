@@ -6,10 +6,13 @@ import {
   DEFAULT_SMS_SENDER,
   type Permission,
   type PermissionRule,
+  toAmount,
 } from '@vento/shared'
 import type { SupportSettings } from '@vento/shared/admin'
-import { and, count, eq, isNull } from 'drizzle-orm'
+import { and, count, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { countOpenAtHotel } from '../approvals/service.ts'
 import type { Database } from '../db/client.ts'
+import { folioPostings, folios } from '../db/schema/folios.ts'
 import { guestMessageSettings } from '../db/schema/guest-messages.ts'
 import { rooms, roomTypes } from '../db/schema/rooms.ts'
 import { properties } from '../db/schema/tenancy.ts'
@@ -52,7 +55,12 @@ async function supportAccess(
 
 export async function supportHome(deps: SupportDeps, staff: ActiveStaff, viewId: string) {
   const { access, propertyId } = await supportAccess(deps, staff, viewId)
-  return maskForSupport(await homeHotel(deps.db, access, { propertyId }))
+  const [home, approvals] = await Promise.all([
+    homeHotel(deps.db, access, { propertyId }),
+    countOpenAtHotel(deps.db, access.organizationId, propertyId),
+  ])
+  // The hotel's own count is "waiting for you"; support is no member, so it sees all of them.
+  return maskForSupport({ ...home, approvals })
 }
 
 export async function supportReservations(
@@ -70,7 +78,29 @@ export async function supportReservations(
   return maskForSupport(page)
 }
 
-// Bills: the stays in house now, with what each owes (total, paid).
+// What each reservation's folios hold now: every posting, charges less payments, as the night
+// audit sums a stay's balance.
+async function folioBalances(db: Database, organizationId: string, reservationIds: string[]) {
+  if (reservationIds.length === 0) return new Map<string, string>()
+  const rows = await db
+    .select({
+      reservationId: folios.reservationId,
+      balance: sql<string>`coalesce(sum(${folioPostings.gross}), 0)::numeric(14,2)::text`,
+    })
+    .from(folioPostings)
+    .innerJoin(folios, eq(folios.id, folioPostings.folioId))
+    .where(
+      and(
+        eq(folios.organizationId, organizationId),
+        eq(folioPostings.organizationId, organizationId),
+        inArray(folios.reservationId, reservationIds),
+      ),
+    )
+    .groupBy(folios.reservationId)
+  return new Map(rows.map((row) => [row.reservationId, row.balance]))
+}
+
+// Bills: the stays in house now, with what each owes on its folios (total, paid, balance).
 export async function supportBills(
   deps: SupportDeps,
   staff: ActiveStaff,
@@ -84,7 +114,15 @@ export async function supportBills(
     page: input.page,
     pageSize: input.pageSize,
   })
-  return maskForSupport(page)
+  const balances = await folioBalances(
+    deps.db,
+    access.organizationId,
+    page.items.map((row) => row.id),
+  )
+  return maskForSupport({
+    ...page,
+    items: page.items.map((row) => ({ ...row, balance: toAmount(balances.get(row.id) ?? '0') })),
+  })
 }
 
 export async function supportRooms(
