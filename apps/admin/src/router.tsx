@@ -3,6 +3,7 @@
 import { Shell } from '@admin/components/shell'
 import { loadMe } from '@admin/lib/me'
 import { ActivityPage } from '@admin/pages/activity'
+import { AskVentoUsagePage, GroupAskVentoUsagePage } from '@admin/pages/ask-vento-usage'
 import { GroupPage } from '@admin/pages/group'
 import { GroupsPage } from '@admin/pages/groups'
 import { JoinPage } from '@admin/pages/join'
@@ -20,6 +21,7 @@ import {
   Outlet,
   redirect,
 } from '@tanstack/react-router'
+import { usagePeriodSchema } from '@vento/shared/admin'
 import { z } from 'zod'
 
 type Context = { queryClient: QueryClient }
@@ -83,6 +85,19 @@ const group = createRoute({
   path: '/groups/$groupId',
   component: GroupPage,
 })
+const usageSearch = pageSearch.extend({ period: usagePeriodSchema.optional() })
+const askVentoUsage = createRoute({
+  getParentRoute: () => staff,
+  path: '/ask-vento',
+  validateSearch: usageSearch,
+  component: AskVentoUsagePage,
+})
+const groupAskVentoUsage = createRoute({
+  getParentRoute: () => staff,
+  path: '/groups/$groupId/ask-vento',
+  validateSearch: usageSearch,
+  component: GroupAskVentoUsagePage,
+})
 const problems = createRoute({
   getParentRoute: () => staff,
   path: '/problems',
@@ -111,7 +126,16 @@ const routeTree = root.addChildren([
   signIn,
   join,
   twoStep,
-  staff.addChildren([groups, group, problems, activity, team, support]),
+  staff.addChildren([
+    groups,
+    group,
+    groupAskVentoUsage,
+    askVentoUsage,
+    problems,
+    activity,
+    team,
+    support,
+  ]),
 ])
 
 export function createAdminRouter(queryClient: QueryClient) {

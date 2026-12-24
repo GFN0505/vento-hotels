@@ -230,6 +230,7 @@ const app = createApp({
     webOrigin: env.WEB_ORIGIN,
     verifiedDomains: parseDomains(env.EMAIL_VERIFIED_DOMAINS),
     sendingDomain: emailDomain(emailFrom),
+    usdNgnRate: env.ADMIN_USD_NGN_RATE,
   },
   db: database.db,
   auth,
