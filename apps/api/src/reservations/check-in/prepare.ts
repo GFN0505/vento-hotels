@@ -25,6 +25,7 @@ import { loadForChange, termsOf } from '../change/load.ts'
 import { loadBookingHotel, type Reader } from '../context.ts'
 import { stayCover } from '../cover/cover.ts'
 import { requireCheckIn } from './check-in.ts'
+import { isEarlyCheckIn } from './early.ts'
 import { checkInProblem } from './rules.ts'
 
 // The guest's latest registration in the group, for a returning guest, with an ID document that can
@@ -168,12 +169,6 @@ export async function prepareCheckIn(
   const problem = checkInProblem(stay, loaded.reservation.status, hotel)
   // Brick 13b: is it covered (read without locks; the check-in works it out again under them).
   const cover = problem ? null : (await stayCover(db, access, hotel, stay)).view
-  const now = new Intl.DateTimeFormat('en-GB', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-    timeZone: hotel.timeZone,
-  }).format(new Date())
   return {
     stay: {
       id: stay.id,
@@ -221,7 +216,7 @@ export async function prepareCheckIn(
     },
     previous,
     blocked: problem?.message ?? null,
-    early: now < hotel.checkInTime,
+    early: isEarlyCheckIn(new Date(), hotel.timeZone, stay.arrival, hotel.checkInTime),
     can: {
       changeRoom: can(access, 'room.move'),
       skipIdDocument: can(access, 'guest.id_skip'),

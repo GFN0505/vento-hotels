@@ -38,6 +38,7 @@ import {
   naira,
   takeLabel,
 } from './format'
+import { addsUpTo } from './line-model'
 import { takenWords } from './methods'
 import {
   firstProblem,
@@ -282,7 +283,10 @@ export function TakePaymentDialog(props: Props) {
         onKeyDown={(event) => {
           if (event.shiftKey && event.key === 'A' && lines.length < 3 && options.data) {
             event.preventDefault()
-            setLines([...lines, nextLine(lines, options.data, target, online)])
+            setLines([
+              ...lines,
+              nextLine(lines, options.data, addsUpTo(props.deposit, target), online),
+            ])
           }
         }}
       >
@@ -339,6 +343,7 @@ export function TakePaymentDialog(props: Props) {
               options={options.data}
               balance={props.balance}
               target={target}
+              fillTo={addsUpTo(props.deposit, target)}
               lines={lines}
               onChange={setLines}
               problems={problems}

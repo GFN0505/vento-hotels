@@ -25,3 +25,9 @@ export function roomStepAction(input: RoomStepInput): RoomStepAction {
   if (input.goAhead) return { kind: 'check_in' }
   return input.canTake ? { kind: 'take' } : { kind: 'pay_later' }
 }
+
+// The side panel's Ask for Pay later: what's missing for the check-in stops it too (retest R-1:
+// the ₦280,000.00 Pay later was approved, then "Pick a room first.").
+export function payLaterGate(action: RoomStepAction): RoomStepAction {
+  return action.kind === 'fix' ? action : { kind: 'pay_later' }
+}

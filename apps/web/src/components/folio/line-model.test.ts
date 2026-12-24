@@ -13,7 +13,14 @@ import {
   priceProblem,
   takeLabel,
 } from './format'
-import { firstProblem, lineProblems, linesProblems, nextLine, toInput } from './line-model'
+import {
+  addsUpTo,
+  firstProblem,
+  lineProblems,
+  linesProblems,
+  nextLine,
+  toInput,
+} from './line-model'
 
 const options = {
   hotel: { id: 'h', name: 'Kora Victoria Island', businessDate: '2026-12-23' },
@@ -208,6 +215,22 @@ describe('a second method (steps-to-cut 4)', () => {
     expect(leftFor([line({ amount: '150000', credit: '10000.00' })], options, '140000.00')).toBe(
       '0.00',
     )
+  })
+})
+
+// Retest R-2: ₦1,000.00 by POS on a deposit with ₦1,872.26 due and ₦217,872.26 left on the stay;
+// Add method filled in ₦216,872.26, the whole stay, not the ₦872.26 left of the deposit.
+describe('a second method on a deposit', () => {
+  it('fills in what is left of the deposit due, not the stay', () => {
+    const target = addsUpTo({ due: '1872.26', stayLeft: '217872.26' }, '217872.26')
+    expect(target).toBe('1872.26')
+    const first = line({ tender: 'pos_terminal', amount: '1000' })
+    expect(nextLine([first], options, target, true).amount).toBe('872.26')
+  })
+
+  it('fills in the stay once the deposit is met, and the balance on a plain payment', () => {
+    expect(addsUpTo({ due: '0.00', stayLeft: '217872.26' }, '217872.26')).toBe('217872.26')
+    expect(addsUpTo(undefined, '140000.00')).toBe('140000.00')
   })
 })
 

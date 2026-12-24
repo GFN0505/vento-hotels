@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { roomStepAction } from './check-in-gate'
+import { payLaterGate, roomStepAction } from './check-in-gate'
 
 const ready = {
   photoProblem: undefined,
@@ -44,5 +44,20 @@ describe('the Room step button', () => {
     expect(roomStepAction(ready)).toEqual({ kind: 'take' })
     expect(roomStepAction({ ...ready, canTake: false })).toEqual({ kind: 'pay_later' })
     expect(roomStepAction({ ...ready, goAhead: true })).toEqual({ kind: 'check_in' })
+  })
+
+  // Retest R-1: the side panel's Pay later approved ₦280,000.00 with no room, then said
+  // "Pick a room first."
+  it('checks the room before the side panel opens Pay later', () => {
+    expect(payLaterGate(roomStepAction({ ...ready, roomId: undefined }))).toEqual({
+      kind: 'fix',
+      step: 'room',
+      message: 'Pick a room first.',
+    })
+    expect(payLaterGate(roomStepAction(ready))).toEqual({ kind: 'pay_later' })
+    expect(payLaterGate(roomStepAction({ ...ready, problemCount: 1 }))).toMatchObject({
+      kind: 'fix',
+      step: 'registration',
+    })
   })
 })

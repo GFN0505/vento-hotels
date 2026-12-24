@@ -49,6 +49,8 @@ type Props = {
   balance: string
   // What the payment is for when it isn't the balance (the stay still to pay; a deposit's stay).
   target?: string | undefined
+  // What Add method fills in toward (a deposit's still due); the target when not given.
+  fillTo?: string | undefined
   lines: Line[]
   onChange: (lines: Line[]) => void
   problems: Record<string, LineProblems | undefined>
@@ -59,6 +61,7 @@ export function PaymentLines({
   options,
   balance,
   target = balance,
+  fillTo = target,
   lines,
   onChange,
   problems,
@@ -339,7 +342,7 @@ export function PaymentLines({
           className="self-start max-lg:h-11"
           disabled={disabled}
           aria-keyshortcuts="Shift+A"
-          onClick={() => onChange([...lines, nextLine(lines, options, target, online)])}
+          onClick={() => onChange([...lines, nextLine(lines, options, fillTo, online)])}
         >
           <Plus className="size-4" aria-hidden="true" />
           Add method

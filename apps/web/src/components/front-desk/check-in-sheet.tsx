@@ -48,7 +48,7 @@ import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
 import { enqueue } from '@/offline/outbox'
 import { seal } from '@/offline/sealed'
-import { type RoomStepAction, roomStepAction } from './check-in-gate'
+import { payLaterGate, type RoomStepAction, roomStepAction } from './check-in-gate'
 import { IdPhoto, type IdPhotoChoice } from './id-photo'
 import { type PayLater, PayLaterDialog, usePayLaterWait } from './pay-later'
 import { printPdf, printPreferred, rememberPrint } from './print-card'
@@ -748,7 +748,15 @@ export function CheckInSheet({
                 waiting={wait.waiting}
                 canPayLater={Boolean(data?.can.payLater)}
                 {...(cover ? { onAskConfirm: setConfirming } : {})}
-                {...(cover ? { onPayLater: () => setAskingPayLater(true) } : {})}
+                {...(cover
+                  ? {
+                      // The ID, registration and room are checked first, as for the primary:
+                      // "Pay later and check in" can't approve a check-in that can't happen (R-1).
+                      onPayLater: () => {
+                        if (!stopAt(payLaterGate(gate))) setAskingPayLater(true)
+                      },
+                    }
+                  : {})}
                 {...(canTake
                   ? {
                       // The block's own Take payment only takes it; the primary also checks in.

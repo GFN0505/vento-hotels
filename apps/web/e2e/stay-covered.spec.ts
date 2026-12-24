@@ -104,6 +104,35 @@ test.describe('desktop', () => {
     await expect(page.getByText('Pay later', { exact: true }).first()).toBeVisible()
   })
 
+  // Retest R-1: in the check-in sheet, one's own "Pay later and check in" approved the Pay later
+  // and then waited for another press (and with no room, said "Pick a room first." only after).
+  test('Tunde checks Mrs Adebayo in on his own Pay later in one press', async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(150_000)
+    const domain = seedDemoGroup(`covered-own-in-${testInfo.project.name}`, PASSWORD)
+    await signedIn(page, 'tunde', domain)
+    await page.goto('/front-desk')
+    await page.getByRole('button', { name: 'Check in Funmilayo Adebayo' }).click()
+    const sheet = page.getByRole('dialog', { name: 'Check in · Funmilayo Adebayo' })
+    await sheet.getByTestId('id-upload').setInputFiles(ID_CARD)
+    await sheet.getByRole('button', { name: 'Continue to registration' }).click()
+    await sheet.getByLabel('ID type').selectOption('nin')
+    await sheet.getByLabel('NIN number').fill('12345678409')
+    await sheet.getByLabel('Home address').fill('3 Awolowo Road')
+    await sheet.getByLabel('Town or city').fill('Ikoyi')
+    await sheet.getByRole('button', { name: 'Continue to room' }).click()
+    await sheet.getByRole('radio').first().check()
+    const block = sheet.getByRole('region', { name: 'Stay covered' })
+    await block.getByRole('button', { name: 'Ask for Pay later' }).click()
+    const reason = page.getByRole('dialog', { name: /^Pay later ₦[\d,.]+\?$/ })
+    await reason.getByRole('button', { name: 'Pays at check-out' }).click()
+    await reason.getByRole('button', { name: 'Pay later and check in' }).click()
+    await expect(page.getByText(/^Funmilayo Adebayo checked in to \d+/)).toBeVisible({
+      timeout: 15_000,
+    })
+  })
+
   test('a walk-in paying part in cash goes ahead on Pay later approved by Tunde', async ({
     page,
     browser,
