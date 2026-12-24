@@ -79,7 +79,11 @@ export function EmployeePage({ employeeId, dialog, onDialog }: Props) {
               ? problemMessage(query.error)
               : NEEDS_CONNECTION}
         </p>
-        <LoadError onRetry={() => query.refetch()} retrying={query.isFetching} />
+        <LoadError
+          subject="this employee"
+          onRetry={() => query.refetch()}
+          retrying={query.isFetching}
+        />
       </div>
     )
   }

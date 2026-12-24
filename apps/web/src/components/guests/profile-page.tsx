@@ -68,7 +68,11 @@ export function ProfilePage({ guestId }: { guestId: string }) {
     return (
       <div className="flex flex-col gap-2">
         <p className="font-medium">Couldn't load this guest.</p>
-        <LoadError onRetry={() => query.refetch()} retrying={query.isFetching} />
+        <LoadError
+          subject="this guest"
+          onRetry={() => query.refetch()}
+          retrying={query.isFetching}
+        />
       </div>
     )
   }

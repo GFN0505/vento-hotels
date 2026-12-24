@@ -6,7 +6,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
 import { SelectField } from '@/components/ui/select-field'
-import { naira, priceOf, quantityOf } from './format'
+import { naira, priceOf, quantityOf, unitsWords } from './format'
 
 export type FormLine = { key: string; storeItemId: string; quantity: string; price: string }
 type Item = OrderOptions['stores'][number]['items'][number]
@@ -66,7 +66,7 @@ export function OrderLines({ lines, items, problems, onLine, onAdd, onRemove }: 
                 {...(item ? { suffix: item.purchaseUnit } : {})}
                 hint={
                   item && item.perPurchase !== '1.000'
-                    ? `1 ${item.purchaseUnit} = ${Number(item.perPurchase)} ${item.issueUnit}`
+                    ? `1 ${item.purchaseUnit} = ${unitsWords(item.perPurchase, item.issueUnit)}`
                     : undefined
                 }
                 error={problems[`lines.${index}.quantity`]}

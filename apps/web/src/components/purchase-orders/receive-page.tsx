@@ -44,7 +44,11 @@ export function ReceivePage({ orderId }: { orderId: string }) {
       <div className="flex flex-col gap-3">
         <p className="font-medium">{problemMessage(order.error)}</p>
         {errorCode(order.error) ? null : (
-          <LoadError onRetry={() => order.refetch()} retrying={order.isFetching} />
+          <LoadError
+            subject="this order"
+            onRetry={() => order.refetch()}
+            retrying={order.isFetching}
+          />
         )}
       </div>
     )

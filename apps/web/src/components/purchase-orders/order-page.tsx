@@ -52,7 +52,11 @@ export function OrderPage({ orderId, search, onSearch }: Props) {
         ) : (
           <>
             <p className="font-medium">Couldn't load the order.</p>
-            <LoadError onRetry={() => order.refetch()} retrying={order.isFetching} />
+            <LoadError
+              subject="this order"
+              onRetry={() => order.refetch()}
+              retrying={order.isFetching}
+            />
           </>
         )}
       </div>

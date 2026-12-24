@@ -1,6 +1,7 @@
 // One bank account's reconciliation (Stage 5 brick 7). The month lives in the URL.
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { ReconciliationPage } from '@/components/bank/reconciliation-page'
+import { knownIds } from '@/lib/known-id'
 
 // Hand-written rather than zod: route options load with the first page (bundle-budget.json).
 function readSearch(search: Record<string, unknown>): { month?: string | undefined } {
@@ -11,6 +12,7 @@ function readSearch(search: Record<string, unknown>): { month?: string | undefin
 }
 
 export const Route = createFileRoute('/_app/finance/bank/$accountId')({
+  beforeLoad: ({ params }) => knownIds(params.accountId),
   staticData: { title: 'Bank' },
   validateSearch: readSearch,
   component: ReconciliationRoute,

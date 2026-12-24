@@ -161,6 +161,9 @@ describe('chart model', () => {
     expect(barText(mensah, 80)).toEqual({ name: 'Mensah D.', sub: '' })
     expect(barText(mensah, 60)).toEqual({ name: 'Mensah', sub: '' })
     expect(barText(mensah, 30)).toEqual({ name: 'DM', sub: '' })
+    // An arrival icon and the resize handle take 26px of an 80px bar (round 2, N11).
+    expect(barText(mensah, 80, 26)).toEqual({ name: 'Mensah', sub: '' })
+    expect(barText(mensah, 106, 26)).toEqual({ name: 'Mensah D.', sub: '' })
   })
 
   it('says who is in each room tonight and counts the night', () => {

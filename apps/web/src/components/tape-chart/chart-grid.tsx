@@ -966,12 +966,14 @@ function Bar(p: RowProps & { stay: ChartStay; top: number }) {
   const typeName = p.chart.roomTypes.find((t) => t.id === stay.roomTypeId)?.name ?? ''
   const room = p.chart.rooms.find((r) => r.id === stay.roomId)
   const width = span.span * p.colW - 4
-  const text = barText(stay, width)
   const time = barTime(stay, p.business)
   const arrivingToday = stay.arrival === p.business
   const lifted = p.dragging?.stay.id === stay.id
   const draggable = p.canDrag && stay.movable
   const extendable = p.canExtend && stay.movable && !span.clippedEnd
+  // Each icon is 14px plus the 4px gap; the handle takes 8px more than the bar's own padding.
+  const icons = [span.clippedStart, arrivingToday, stay.overbooked || stay.channel, span.clippedEnd]
+  const text = barText(stay, width, icons.filter(Boolean).length * 18 + (extendable ? 8 : 0))
   return (
     <button
       type="button"
@@ -985,6 +987,8 @@ function Bar(p: RowProps & { stay: ChartStay; top: number }) {
       }}
       className={cn(
         'group absolute z-[1] flex h-8 items-center gap-1 overflow-hidden rounded-[7px] border px-[7px] text-left text-[12px] font-medium whitespace-nowrap',
+        // Room for the resize handle, so it never sits on the name.
+        extendable && 'pr-4',
         'transition-[box-shadow,opacity] hover:shadow-[0_2px_8px_-2px_color-mix(in_srgb,var(--brand)_40%,transparent)]',
         // Over tonight: solid (the occupied look); later: a tint with a brand edge; before: muted.
         time === 'in_house' && 'border-house bg-house text-white',
@@ -1007,8 +1011,8 @@ function Bar(p: RowProps & { stay: ChartStay; top: number }) {
       ) : stay.channel ? (
         <Globe className="size-3.5 flex-none" aria-hidden="true" />
       ) : null}
-      <span className="font-semibold">{text.name}</span>
-      {text.sub ? <span className="font-normal">{text.sub}</span> : null}
+      <span className="min-w-0 truncate font-semibold">{text.name}</span>
+      {text.sub ? <span className="flex-none font-normal">{text.sub}</span> : null}
       {span.clippedEnd ? (
         <ChevronRight className="ml-auto size-3.5 flex-none" aria-hidden="true" />
       ) : null}

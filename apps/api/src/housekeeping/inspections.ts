@@ -21,6 +21,7 @@ import { isArrivalToCome } from '../front-desk/arrivals.ts'
 import { loadBookingHotel } from '../reservations/context.ts'
 import { type Access, requireFeature, requirePermission } from '../tenancy/access.ts'
 import { occupancyByRoom } from './board.ts'
+import { carryOverClean } from './carry-over.ts'
 import { checklistsFor } from './checklists.ts'
 import { INSPECT_ONLY } from './inspect.ts'
 
@@ -30,7 +31,7 @@ const inspector = alias(members, 'inspector')
 const inspectorUser = alias(users, 'inspector_user')
 
 export async function getInspections(
-  db: Pick<Database, 'select'>,
+  db: Pick<Database, 'select' | 'transaction'>,
   access: Access,
   input: BoardInput,
 ): Promise<Inspections> {
@@ -40,6 +41,8 @@ export async function getInspections(
   const hotel = await loadBookingHotel(db, access, ask.propertyId)
   const scope = { organizationId: access.organizationId, propertyId: hotel.id }
   const D = hotel.businessDate
+  // Every room clean and not inspected is on the list (round 2, D49), not only this shift's Done.
+  await carryOverClean(db, access, hotel)
   const rows = await db
     .select({
       id: assignments.id,
@@ -72,6 +75,9 @@ export async function getInspections(
         eq(assignments.propertyId, scope.propertyId),
         eq(assignments.businessDate, D),
         isNull(rooms.archivedAt),
+        // Done but dirty again since (a check-out after the clean): nothing to inspect yet, as the
+        // board and Home count it (isDueForInspection).
+        sql`not (${assignments.status} = 'done' and ${rooms.housekeepingStatus} <> 'clean')`,
         or(
           inArray(assignments.status, ['done', 'inspected', 'reclean']),
           // Restarted after a fail: still worth seeing under Sent back.

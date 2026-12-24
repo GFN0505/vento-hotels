@@ -18,6 +18,7 @@ const TITLES: Record<string, string> = {
   'room.unassigned': 'Unassigned',
   'room.cleaning_started': 'Cleaning started',
   'room.cleaning_done': 'Cleaning done',
+  'room.inspection_queued': 'Put on Inspections',
   'room.do_not_disturb': 'Do not disturb',
 }
 
@@ -119,6 +120,11 @@ export function describe(event: AuditEventView): HistoryLine {
       ]
         .filter(Boolean)
         .join(' · '),
+    ]
+  } else if (event.action === 'room.inspection_queued') {
+    // "Cleaned by Grace Akpan · put on Inspections when it was read"
+    changes = [
+      `Cleaned by ${typeof after.cleanedByName === 'string' ? after.cleanedByName : 'someone'} · put on Inspections when it was read`,
     ]
   } else if (event.action === 'room.out_of_order') {
     changes = [

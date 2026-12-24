@@ -64,7 +64,13 @@ export function StorePage({ storeId }: { storeId: string }) {
         <p className="font-medium">
           {missing ? "We couldn't find that store" : "Couldn't load the store."}
         </p>
-        {missing ? null : <LoadError onRetry={() => store.refetch()} retrying={store.isFetching} />}
+        {missing ? null : (
+          <LoadError
+            subject="this store"
+            onRetry={() => store.refetch()}
+            retrying={store.isFetching}
+          />
+        )}
       </div>
     )
   }

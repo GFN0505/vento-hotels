@@ -3,8 +3,10 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { EmployeePage } from '@/components/employees/employee-page'
 import { readEmployeeSearch } from '@/components/employees/search'
+import { knownIds } from '@/lib/known-id'
 
 export const Route = createFileRoute('/_app/employees/$employeeId')({
+  beforeLoad: ({ params }) => knownIds(params.employeeId),
   staticData: { title: 'Employee' },
   validateSearch: readEmployeeSearch,
   component: EmployeeRoute,

@@ -46,7 +46,7 @@ import {
   saveState,
 } from './change-model'
 import { AUDIT_LINE, FigureBox, Pills, useDialogLeaveGuard, WaiveField } from './change-parts'
-import { dateLabel, naira } from './format'
+import { dateLabel, naira, penaltyKindWords } from './format'
 
 type Props = {
   detail: ReservationDetail
@@ -76,6 +76,11 @@ export function ModifyDialog({ detail, onClose, departure: prefill, source }: Pr
   const online = useOnline()
   const stay = detail.stays[0]
   const tz = detail.property.timeZone
+  // Booked after the free-cancellation deadline: never free (round 2, N7).
+  const booked =
+    stay?.cancellation.kind === 'free_until'
+      ? { at: detail.bookedAt, penalty: penaltyKindWords(stay.cancellation) }
+      : undefined
   const key = useRef(newId())
   const [arrival, setArrival] = useState(stay?.arrival ?? '')
   const [departure, setDeparture] = useState(prefill ?? stay?.departure ?? '')
@@ -559,7 +564,9 @@ export function ModifyDialog({ detail, onClose, departure: prefill, source }: Pr
 
           {q ? (
             <p className="num text-sm text-text-3">
-              {[depositLine(q, tz), deadlineLine(q, tz)].filter(Boolean).join(' · ')}
+              {[depositLine(q, tz), deadlineLine(q, tz, undefined, booked)]
+                .filter(Boolean)
+                .join(' · ')}
             </p>
           ) : null}
           {waiting ? (

@@ -8,6 +8,7 @@ import {
   dec,
   formatQuantity,
   formatRateDate,
+  housekeepingCounts,
   type PowerLog,
   rangeLabel,
   type WorkOrderBoard,
@@ -28,6 +29,7 @@ export function arrivalRooms(board: Board) {
   return { rooms: rooms.length, ready: rooms.length - notReady.length, notReady }
 }
 
+// Dirty rooms still to clean: out of order ones wait for maintenance, not an attendant.
 const dirtyRooms = (board: Board) =>
   board.rooms.filter((room) => room.status === 'dirty' && !room.outOfOrder)
 
@@ -41,8 +43,11 @@ export function discrepanciesOf(items: readonly { roomNumber: string }[]): OpenD
 
 export function supervisorTiles(board: Board, discrepancies: OpenDiscrepancies | null): Tile[] {
   const arrivals = arrivalRooms(board)
-  const dirty = dirtyRooms(board)
-  const unassigned = dirty.filter((room) => !room.assignment).length
+  // The board's own counts (round 2, N6 and D49): the Dirty chip and Clean, not inspected.
+  const counted = housekeepingCounts(board.rooms)
+  const toClean = dirtyRooms(board)
+  const unassigned = toClean.filter((room) => !room.assignment).length
+  const dirtyOutOfOrder = counted.dirty - toClean.length
   const outOfOrder = board.rooms.filter((room) => room.outOfOrder).length
   const tiles: Tile[] = [
     {
@@ -64,20 +69,25 @@ export function supervisorTiles(board: Board, discrepancies: OpenDiscrepancies |
     {
       key: 'dirty',
       label: 'Dirty rooms',
-      value: String(dirty.length),
-      context: unassigned > 0 ? `${unassigned} not assigned` : 'All assigned',
+      value: String(counted.dirty),
+      context: [
+        unassigned > 0 ? `${unassigned} not assigned` : 'All assigned',
+        dirtyOutOfOrder > 0 ? `${dirtyOutOfOrder} out of order` : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
       tone: unassigned > 0 ? 'amber' : 'blue',
       to: '/housekeeping',
       search: { show: 'dirty' },
     },
   ]
   if (board.can.inspect) {
-    const due = board.rooms.filter((room) => room.assignment?.status === 'done').length
+    const due = counted.toInspect
     tiles.push({
       key: 'inspections',
       label: 'Inspections due',
       value: String(due),
-      context: due === 0 ? 'None waiting' : 'Done, waiting for inspection',
+      context: due === 0 ? 'None waiting' : 'Clean, not inspected',
       tone: due === 0 ? 'emerald' : 'blue',
       to: '/inspections',
     })

@@ -11,6 +11,26 @@ export type InspectionSection = 'to_inspect' | 'sent_back' | 'inspected'
 export const inspectionSection = (room: Pick<InspectionRoom, 'status'>): InspectionSection =>
   room.status === 'done' ? 'to_inspect' : room.status === 'inspected' ? 'inspected' : 'sent_back'
 
+// Round 2 (D49, N6): the board, the supervisor's Home and Inspections count rooms from their status,
+// with one rule each. Dirty is every dirty room (out of order too: it is still dirty). Due for
+// inspection is a room clean and not inspected that nobody is cleaning again: no assignment this
+// shift (marked clean before, or on an earlier shift; Inspections records one when it reads) or
+// one an attendant marked done.
+type CountedRoom = { status: string; assignment: { status: string } | null }
+
+export const isDueForInspection = (room: CountedRoom) =>
+  room.status === 'clean' && (room.assignment === null || room.assignment.status === 'done')
+
+export function housekeepingCounts(rooms: readonly CountedRoom[]) {
+  let dirty = 0
+  let toInspect = 0
+  for (const room of rooms) {
+    if (room.status === 'dirty') dirty += 1
+    if (isDueForInspection(room)) toInspect += 1
+  }
+  return { dirty, toInspect }
+}
+
 const RANK: Record<InspectionSection, number> = { to_inspect: 0, sent_back: 1, inspected: 2 }
 
 // To inspect: an arrival today first, then the longest waiting. The rest: the latest first.

@@ -94,7 +94,11 @@ function CountSheetPage({
       <div className="flex flex-col gap-3">
         <p className="font-medium">{problemMessage(sheet.error)}</p>
         {errorCode(sheet.error) ? null : (
-          <LoadError onRetry={() => sheet.refetch()} retrying={sheet.isFetching} />
+          <LoadError
+            subject="this count"
+            onRetry={() => sheet.refetch()}
+            retrying={sheet.isFetching}
+          />
         )}
       </div>
     )
@@ -324,7 +328,11 @@ function CountResult({ storeId, countId }: { storeId: string; countId: string })
       <div className="flex flex-col gap-3">
         <p className="font-medium">{problemMessage(count.error)}</p>
         {errorCode(count.error) ? null : (
-          <LoadError onRetry={() => count.refetch()} retrying={count.isFetching} />
+          <LoadError
+            subject="this count"
+            onRetry={() => count.refetch()}
+            retrying={count.isFetching}
+          />
         )}
       </div>
     )

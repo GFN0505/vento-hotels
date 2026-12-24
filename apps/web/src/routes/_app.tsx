@@ -5,6 +5,7 @@ import { createFileRoute, Outlet, redirect, useRouterState } from '@tanstack/rea
 import { useState } from 'react'
 import { HotelChange } from '@/components/shell/hotel-change'
 import { useHotelGoneRefresh, useHotelLink } from '@/components/shell/hotel-link'
+import { InAppNotFound } from '@/components/shell/not-found'
 import { OfflineBanner } from '@/components/shell/offline-banner'
 import { PreviewBanner } from '@/components/shell/preview-banner'
 import { PropertyProvider } from '@/components/shell/property-context'
@@ -46,6 +47,7 @@ export const Route = createFileRoute('/_app')({
   validateSearch: (search: Record<string, unknown>): { hotel?: string | undefined } =>
     typeof search.hotel === 'string' && search.hotel ? { hotel: search.hotel.slice(0, 40) } : {},
   component: AppLayout,
+  notFoundComponent: InAppNotFound,
 })
 
 function AppLayout() {

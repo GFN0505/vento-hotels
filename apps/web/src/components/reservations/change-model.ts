@@ -137,14 +137,19 @@ export function depositLine(quote: ChangeQuote, timeZone: string): string | null
   return `Deposit due ${naira(after.amount)} by ${by}${quote.after.depositChanged ? '' : ' (unchanged)'}`
 }
 
-// "Free cancellation until 7 Dec 2026, 14:00", or that it has ended.
+// "Free cancellation until 7 Dec 2026, 14:00", or that it has ended. Booked after the deadline
+// (round 2, N7): "No free cancellation · cancelling charges first night".
 export function deadlineLine(
   quote: ChangeQuote,
   timeZone: string,
   now = new Date(),
+  booked?: { at: string; penalty: string },
 ): string | null {
   const deadline = quote.after.deadline
   if (!deadline) return 'Non-refundable'
+  if (booked && Date.parse(deadline) <= Date.parse(booked.at)) {
+    return `No free cancellation · cancelling charges ${booked.penalty}`
+  }
   const at = instantLabel(deadline, timeZone)
   return Date.parse(deadline) <= now.getTime()
     ? `Free cancellation ended ${at}`

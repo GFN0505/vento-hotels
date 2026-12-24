@@ -22,28 +22,30 @@ export function CompaniesTable({ companies, dimmed, onOpen, onRestore, canWrite 
   return (
     <table
       className={cn(
-        'w-full table-fixed border-separate border-spacing-0 text-left transition-opacity max-md:block',
+        // Auto layout (round 2, N10): the short columns size to their content and Hotels takes
+        // what's left, cut with an ellipsis; fixed widths left it nothing in a narrow card.
+        'w-full border-separate border-spacing-0 text-left transition-opacity whitespace-nowrap max-md:block',
         dimmed && 'opacity-60',
       )}
     >
       <thead className="max-md:sr-only">
         <tr>
-          <th scope="col" className={cn(TH, 'w-[26%] min-w-48 pl-5')}>
+          <th scope="col" className={cn(TH, 'pl-5')}>
             Company
           </th>
-          <th scope="col" className={cn(TH, 'w-32')}>
+          <th scope="col" className={TH}>
             RC number
           </th>
-          <th scope="col" className={cn(TH, 'w-36')}>
+          <th scope="col" className={TH}>
             TIN
           </th>
-          <th scope="col" className={cn(TH, 'w-16')}>
+          <th scope="col" className={TH}>
             VAT
           </th>
-          <th scope="col" className={TH}>
+          <th scope="col" className={cn(TH, 'w-full')}>
             Hotels
           </th>
-          <th scope="col" className={cn(TH, 'w-44')}>
+          <th scope="col" className={TH}>
             Status
           </th>
           <th scope="col" className={cn(TH, 'w-12 pr-5')}>
@@ -70,7 +72,7 @@ export function CompaniesTable({ companies, dimmed, onOpen, onRestore, canWrite 
                   }}
                   className="flex min-h-11 w-full min-w-0 items-center gap-2 text-left font-medium group-hover/row:text-pri-ink md:min-h-0"
                 >
-                  <span className="truncate" title={company.name}>
+                  <span className="truncate md:max-w-48" title={company.name}>
                     {company.name}
                   </span>
                   <ChevronRight
@@ -96,9 +98,12 @@ export function CompaniesTable({ companies, dimmed, onOpen, onRestore, canWrite 
                   ) : null}
                 </Small>
               </td>
-              <td className={cn(TD, 'text-text-2 max-md:basis-full')}>
-                {/* Lines break between hotels, never inside a name. */}
-                <span className="block min-w-0">
+              <td
+                className={cn(TD, 'w-full max-w-0 text-text-2 max-md:max-w-full max-md:basis-full')}
+              >
+                {/* On phones lines break between hotels, never inside a name; wider, one line cut
+                    with an ellipsis, the whole list in its tooltip. */}
+                <span className="block min-w-0 truncate max-md:whitespace-normal" title={hotels}>
                   {hotels.split(', ').map((name, index, all) => (
                     <span key={name} className="whitespace-nowrap">
                       {name}

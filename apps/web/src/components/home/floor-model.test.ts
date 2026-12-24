@@ -62,9 +62,11 @@ describe("the housekeeping supervisor's Home (stage-2-housekeeping-homes.md)", (
   const rooms = [
     room('402', { occupancy: 'arrival' }),
     room('502', { occupancy: 'arrival', status: 'dirty', assignment: assigned('pending') }),
-    room('503', { occupancy: 'arrival', outOfOrder: OOO }),
+    room('503', { occupancy: 'arrival', status: 'dirty', outOfOrder: OOO }),
     room('404', { status: 'dirty' }),
     room('405', { status: 'clean', assignment: assigned('done') }),
+    // Being cleaned again: clean, but not due for inspection until it's done.
+    room('406', { status: 'clean', assignment: assigned('pending') }),
   ]
 
   it('counts arrival rooms ready and not as the board does', () => {
@@ -84,8 +86,10 @@ describe("the housekeeping supervisor's Home (stage-2-housekeeping-homes.md)", (
         '/housekeeping',
         { show: 'arrival' },
       ],
-      ['Dirty rooms', '2', '1 not assigned', '/housekeeping', { show: 'dirty' }],
-      ['Inspections due', '1', 'Done, waiting for inspection', '/inspections', undefined],
+      // Every dirty room, as the board's Dirty chip counts them (round 2, N6).
+      ['Dirty rooms', '3', '1 not assigned · 1 out of order', '/housekeeping', { show: 'dirty' }],
+      // 405 done, and 402 clean with no assignment this shift (round 2, D49); not 406.
+      ['Inspections due', '2', 'Clean, not inspected', '/inspections', undefined],
       ['Out of order', '1', 'Tonight · 1 room', '/housekeeping', { show: 'out_of_order' }],
       ['Discrepancies open', '2', 'Room 406', '/leakage', undefined],
     ])

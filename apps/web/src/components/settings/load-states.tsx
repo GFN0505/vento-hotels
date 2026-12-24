@@ -68,7 +68,21 @@ export function FormSkeleton() {
   )
 }
 
-export function LoadError({ onRetry, retrying }: { onRetry: () => void; retrying: boolean }) {
+export const SETTINGS_KEPT = 'Nothing was changed. Your last saved settings are still in force.'
+
+// A failed load, named for what didn't load (round 2, N3): "Couldn't load this bill". Settings
+// pages add that the saved settings still apply.
+export function LoadError({
+  onRetry,
+  retrying,
+  subject = 'this page',
+  note = 'Nothing was changed. Check the connection and try again.',
+}: {
+  onRetry: () => void
+  retrying: boolean
+  subject?: string
+  note?: string
+}) {
   return (
     <div
       role="alert"
@@ -77,10 +91,8 @@ export function LoadError({ onRetry, retrying }: { onRetry: () => void; retrying
       <span className="grid size-11 place-items-center rounded-xl bg-ro-bg text-ro ring-1 ring-border">
         <AlertTriangle className="size-5" aria-hidden="true" strokeWidth={1.8} />
       </span>
-      <p className="text-[15px] font-semibold">Couldn't load settings</p>
-      <p className="max-w-sm text-text-2">
-        Nothing was changed. Your last saved settings are still in force.
-      </p>
+      <p className="text-[15px] font-semibold">Couldn't load {subject}</p>
+      <p className="max-w-sm text-text-2">{note}</p>
       <Button onClick={onRetry} loading={retrying} className="max-lg:h-11">
         Try again
       </Button>

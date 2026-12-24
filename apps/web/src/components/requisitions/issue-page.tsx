@@ -17,7 +17,7 @@ import { PageHeader } from '@/components/ui/page-header'
 import { api, orpc } from '@/lib/api'
 import { errorCode, problemMessage } from '@/lib/errors'
 import { useOnline } from '@/offline/connection'
-import { issueDraftKey, plain, quantityOf, shortDate } from './format'
+import { issueDraftKey, plain, quantityOf, shortDate, unitsWords } from './format'
 import { PinConfirm } from './pin-confirm'
 import { QuantityLine } from './quantity-line'
 import { useTyped } from './use-typed'
@@ -42,7 +42,11 @@ export function IssuePage({ requisitionId }: { requisitionId: string }) {
       <div className="flex flex-col gap-3">
         <p className="font-medium">{problemMessage(requisition.error)}</p>
         {errorCode(requisition.error) ? null : (
-          <LoadError onRetry={() => requisition.refetch()} retrying={requisition.isFetching} />
+          <LoadError
+            subject="this requisition"
+            onRetry={() => requisition.refetch()}
+            retrying={requisition.isFetching}
+          />
         )}
       </div>
     )
@@ -107,7 +111,7 @@ export function IssuePage({ requisitionId }: { requisitionId: string }) {
               id={line.id}
               name={line.name}
               facts={[
-                `Asked ${plain(line.asked)} ${line.issueUnit}`,
+                `Asked ${unitsWords(line.asked, line.issueUnit)}`,
                 `issued ${plain(line.issued)}`,
               ].join(' · ')}
               label="Issue now"

@@ -4,8 +4,10 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useCallback } from 'react'
 import { OrderPage } from '@/components/purchase-orders/order-page'
 import { type OrderSearch, readOrderSearch } from '@/components/purchase-orders/search'
+import { knownIds } from '@/lib/known-id'
 
 export const Route = createFileRoute('/_app/stores/orders/$orderId/')({
+  beforeLoad: ({ params }) => knownIds(params.orderId),
   staticData: { title: 'Purchase order' },
   validateSearch: readOrderSearch,
   component: OrderRoute,

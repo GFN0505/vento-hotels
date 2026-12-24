@@ -3,6 +3,7 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useCallback } from 'react'
 import { ReservationDetailPage } from '@/components/reservations/reservation-detail-page'
+import { knownIds } from '@/lib/known-id'
 
 // Hand-written rather than zod: route options load with the first page (bundle-budget.json).
 function readSearch(search: Record<string, unknown>): { take?: 'deposit' | undefined } {
@@ -10,6 +11,7 @@ function readSearch(search: Record<string, unknown>): { take?: 'deposit' | undef
 }
 
 export const Route = createFileRoute('/_app/reservations/$reservationId')({
+  beforeLoad: ({ params }) => knownIds(params.reservationId),
   staticData: { title: 'Reservation' },
   validateSearch: readSearch,
   component: ReservationRoute,

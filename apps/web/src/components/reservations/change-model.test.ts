@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   availabilityLine,
   cancellationText,
+  deadlineLine,
   endBanner,
   endButton,
   endSubtitle,
@@ -310,5 +311,27 @@ describe('the banner and the copied cancellation', () => {
     expect(cancellationText({ ...detail, penalties: [] })).toMatch(
       /is cancelled\. There is no charge\./,
     )
+  })
+})
+
+describe('the Modify deadline line (round 2, N7)', () => {
+  const late = quote({
+    after: {
+      deposit: null,
+      depositChanged: false,
+      deadline: '2026-12-07T13:00:00.000Z',
+      penalty: '205800.00',
+    },
+  })
+  const now = new Date('2026-12-08T10:00:00Z')
+  it('says there was never free cancellation for a booking made after the deadline', () => {
+    expect(
+      deadlineLine(late, TZ, now, { at: '2026-12-08T09:00:00.000Z', penalty: 'first night' }),
+    ).toBe('No free cancellation · cancelling charges first night')
+  })
+  it('says it ended for a booking made before it', () => {
+    expect(
+      deadlineLine(late, TZ, now, { at: '2026-12-01T09:00:00.000Z', penalty: 'first night' }),
+    ).toBe('Free cancellation ended 7 Dec 2026, 14:00')
   })
 })

@@ -31,6 +31,7 @@ import {
 } from 'react'
 import { cn } from '@/lib/cn'
 import { mergeRefs, reshowsError } from './field-logic'
+import { usePrefixPad } from './use-prefix-pad'
 
 // True when focus is going to another text field, not to a button, a link or nowhere.
 export function movingToAnotherField(event: FocusEvent<HTMLElement>): boolean {
@@ -108,8 +109,10 @@ export function Field({
   onKeyUp,
   'aria-describedby': describedBy,
   ref,
+  style,
   ...props
 }: FieldProps) {
+  const prefixPad = usePrefixPad()
   const generated = useId()
   const inputId = id ?? generated
   const messageId = `${inputId}-message`
@@ -120,6 +123,9 @@ export function Field({
   const [liveError, setLiveError] = useState<string>()
   const [hidden, setHidden] = useState(false)
   const armed = useRef(false)
+  // Typed in at least once: an empty field passed through on the way elsewhere waits for submit
+  // (round 2, N5: "Enter your email" showed on sign-in before anything was typed).
+  const edited = useRef(false)
 
   // A new submit error shows again, even if the field was edited before.
   useEffect(() => {
@@ -160,7 +166,7 @@ export function Field({
 
   function handleBlur(event: FocusEvent<HTMLInputElement>) {
     setCapsLock(false)
-    if (movingToAnotherField(event)) {
+    if (movingToAnotherField(event) && (edited.current || event.currentTarget.value !== '')) {
       setTouched(true)
       if (validate) setLiveError(validate(event.currentTarget.value))
     }
@@ -168,6 +174,7 @@ export function Field({
   }
 
   function handleChange(event: ChangeEvent<HTMLInputElement>) {
+    edited.current = true
     setHidden(true)
     if (validate && (touched || error)) {
       setTouched(true)
@@ -192,6 +199,7 @@ export function Field({
           .join(' ') || undefined
       }
       className={cn(revealable && 'pr-12 lg:pr-10', prefix && 'pl-7', suffix && 'pr-20', className)}
+      style={prefix && prefixPad.pad ? { paddingLeft: prefixPad.pad, ...style } : style}
       onBlur={handleBlur}
       onChange={handleChange}
       onKeyDown={(event) => {
@@ -220,6 +228,7 @@ export function Field({
         <div className="relative">
           {prefix ? (
             <span
+              ref={prefixPad.measure}
               aria-hidden="true"
               className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-text-3"
             >

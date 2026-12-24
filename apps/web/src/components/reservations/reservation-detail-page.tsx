@@ -942,7 +942,7 @@ function DepositCard({
         ) : null}
         {stay ? (
           <p className="num rounded-sm bg-surface-2 px-3 py-2 text-sm text-text-2">
-            {cancellingNowLine(stay.cancellation, tz)}
+            {cancellingNowLine(stay.cancellation, tz, undefined, data.bookedAt)}
           </p>
         ) : null}
       </div>

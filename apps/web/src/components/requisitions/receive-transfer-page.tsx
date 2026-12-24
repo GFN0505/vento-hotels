@@ -17,7 +17,7 @@ import { PageHeader } from '@/components/ui/page-header'
 import { api, orpc } from '@/lib/api'
 import { errorCode, problemMessage } from '@/lib/errors'
 import { useOnline } from '@/offline/connection'
-import { plain, quantityOf, receiveTransferKey, shortDate } from './format'
+import { plain, quantityOf, receiveTransferKey, shortDate, unitsWords } from './format'
 import { PinConfirm } from './pin-confirm'
 import { QuantityLine } from './quantity-line'
 import { useTyped } from './use-typed'
@@ -42,7 +42,11 @@ export function ReceiveTransferPage({ transferId }: { transferId: string }) {
       <div className="flex flex-col gap-3">
         <p className="font-medium">{problemMessage(transfer.error)}</p>
         {errorCode(transfer.error) ? null : (
-          <LoadError onRetry={() => transfer.refetch()} retrying={transfer.isFetching} />
+          <LoadError
+            subject="this transfer"
+            onRetry={() => transfer.refetch()}
+            retrying={transfer.isFetching}
+          />
         )}
       </div>
     )
@@ -104,7 +108,7 @@ export function ReceiveTransferPage({ transferId }: { transferId: string }) {
                 key={line.id}
                 id={line.id}
                 name={line.name}
-                facts={`Sent ${plain(line.sent)} ${line.issueUnit}`}
+                facts={`Sent ${unitsWords(line.sent, line.issueUnit)}`}
                 label="Received"
                 note={
                   less && q !== undefined

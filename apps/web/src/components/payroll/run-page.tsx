@@ -45,7 +45,7 @@ export function RunPage({ runId }: { runId: string }) {
       <div className="flex flex-col gap-2">
         <p className="font-medium">Couldn't load this run.</p>
         <p className="text-text-2">{problemMessage(run.error)}</p>
-        <LoadError onRetry={() => run.refetch()} retrying={run.isFetching} />
+        <LoadError subject="this payroll" onRetry={() => run.refetch()} retrying={run.isFetching} />
       </div>
     )
   }

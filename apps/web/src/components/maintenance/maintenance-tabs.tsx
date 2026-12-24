@@ -26,7 +26,7 @@ export function MaintenanceTabs() {
               to={tab.to}
               activeOptions={{ exact: true, includeSearch: false }}
               className={cn(
-                'flex h-11 items-center border-b-2 border-transparent px-3 font-medium whitespace-nowrap text-text-2 hover:text-text lg:h-10',
+                'flex h-11 items-center border-b-2 border-transparent px-3 font-medium whitespace-nowrap text-text-2 outline-offset-[-2px] hover:text-text lg:h-10',
                 'data-[status=active]:border-pri data-[status=active]:text-text',
               )}
             >

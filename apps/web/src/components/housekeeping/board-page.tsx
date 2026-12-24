@@ -13,6 +13,7 @@ import {
   type AssignmentStatus,
   type Board,
   formatRateDate,
+  isDueForInspection,
   lateWords,
   OOO_REASON_LABELS,
   type Property,
@@ -790,10 +791,11 @@ function RoomCard({
         </span>
       </div>
       <div className="flex flex-col border-t border-border pt-1.5">
-        {board.can.inspect && room.assignment?.status === 'done' ? (
+        {/* Clean and not inspected, with or without this shift's assignment (round 2, D49). */}
+        {board.can.inspect && isDueForInspection(room) ? (
           <Link
             to="/inspections"
-            search={{ room: room.assignment.id }}
+            search={room.assignment ? { room: room.assignment.id } : {}}
             className={item}
             data-autofocus
           >

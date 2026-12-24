@@ -10,11 +10,12 @@ import type {
   NightAuditState,
   WorkOrderBoard,
 } from '@vento/shared'
-import { addDays, newId } from '@vento/shared'
+import { addDays, housekeepingCounts, newId } from '@vento/shared'
 import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { auditFor } from '../approvals/testing.ts'
 import { assignments } from '../db/schema/housekeeping.ts'
+import { rooms } from '../db/schema/rooms.ts'
 import { switchFeature } from '../features/switches.ts'
 import { setHotel } from '../finance/testing.ts'
 import { type KoraFolios, koraFolios } from '../folios/testing.ts'
@@ -267,5 +268,62 @@ describe.skipIf(!url)('shared counts', { timeout: 120_000 }, () => {
         to: 'pending',
       }),
     )
+  })
+
+  it('counts dirty and to inspect from room status the same on the board, Home and Inspections (round 2, D49, N6)', async () => {
+    const target = room(4)
+    // Marked clean from the tape chart's room menu (not the board): no assignment this shift, as
+    // a room cleaned before the D49 fix or on a shift night audit has closed.
+    ok(await setStatus(t, k.gm.cookie, k.vi.id, target.id, 'clean'), 'clean')
+    // Dirty and out of order tonight: still dirty everywhere.
+    ok(await setStatus(t, k.gm.cookie, k.vi.id, room(5).id, 'dirty'), 'dirty')
+    const read = async () =>
+      ok(
+        await rpc<Board>(t, grace.cookie, 'housekeeping/board', { propertyId: k.vi.id }),
+        'housekeeping/board',
+      )
+    const before = await read()
+    expect(before.rooms.find((r) => r.id === target.id)).toMatchObject({
+      status: 'clean',
+      assignment: null,
+    })
+    const queue = ok(
+      await rpc<Inspections>(t, grace.cookie, 'housekeeping/inspections', { propertyId: k.vi.id }),
+      'housekeeping/inspections',
+    )
+    // On Inspections, done by whoever marked it clean, and recorded once.
+    expect(queue.rooms.find((r) => r.roomId === target.id)).toMatchObject({
+      status: 'done',
+      attendant: { id: k.gm.memberId },
+    })
+    const after = await read()
+    const counted = housekeepingCounts(after.rooms)
+    expect(counted).toEqual(housekeepingCounts(before.rooms))
+    expect(counted.toInspect).toBe(queue.rooms.filter((r) => r.status === 'done').length)
+    const stored = await t.db
+      .select({ status: rooms.housekeepingStatus })
+      .from(rooms)
+      .where(eq(rooms.propertyId, k.vi.id))
+    expect(counted.dirty).toBe(stored.filter((r) => r.status === 'dirty').length)
+    expect(after.rooms.find((r) => r.id === room(5).id)).toMatchObject({ status: 'dirty' })
+    // A second read adds nothing.
+    await rpc(t, grace.cookie, 'housekeeping/inspections', { propertyId: k.vi.id })
+    const made = await t.db
+      .select({ id: assignments.id })
+      .from(assignments)
+      .where(and(eq(assignments.roomId, target.id), eq(assignments.businessDate, D)))
+    expect(made).toHaveLength(1)
+    // The inspector passes it like any other.
+    ok(
+      await rpc(t, grace.cookie, 'housekeeping/inspect', {
+        idempotencyKey: newId(),
+        propertyId: k.vi.id,
+        assignmentId: made[0]?.id,
+        result: 'pass',
+        occurredAt: new Date().toISOString(),
+      }),
+      'inspect',
+    )
+    expect(housekeepingCounts((await read()).rooms).toInspect).toBe(counted.toInspect - 1)
   })
 })
