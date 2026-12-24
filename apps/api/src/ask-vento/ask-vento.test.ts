@@ -7,6 +7,7 @@
 // asker's own conversations from today, up to 10 questions, with the earlier words as history.
 import {
   ASK_VENTO_CANT_ANSWER,
+  ASK_VENTO_NO_HELP,
   ASK_VENTO_OLD_CONVERSATION,
   ASK_VENTO_UNAVAILABLE,
   type AskVentoAsked,
@@ -506,5 +507,20 @@ describe.skipIf(!url)('Ask Vento', { timeout: 120_000 }, () => {
         and(eq(auditEvents.action, 'ask_vento.asked'), eq(auditEvents.entityId, howTo.data.id)),
       )
     expect(event?.after).toMatchObject({ tools: ['vento_help'], outcome: 'answered' })
+  })
+
+  it('shows no page buttons when the model finds no help article that fits', async () => {
+    t.askVento.script = async (_request, tools) => {
+      await tools('vento_help', { query: 'run night audit' })
+      return {
+        kind: 'text',
+        suggestions: [],
+        text: ASK_VENTO_NO_HELP,
+        usage: { inputTokens: 1, outputTokens: 1 },
+        model: 'mock',
+      }
+    }
+    const res = await ask(k.owner.cookie, 'How do I bake bread for breakfast?')
+    expect(res.data).toMatchObject({ answer: ASK_VENTO_NO_HELP, links: [], outcome: 'answered' })
   })
 })

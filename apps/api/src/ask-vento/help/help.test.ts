@@ -143,9 +143,10 @@ describe('help articles', () => {
     const paths = (q: string) => searchHelp(index, q).map((m) => m.article.path)
     expect(paths('move a guest to another room')[0]).toBe('reservations/use-the-tape-chart')
     expect(paths('run night audit')[0]).toBe('front-desk/run-the-night-audit')
-    expect(paths('add a staff member')).toEqual(
-      expect.arrayContaining(['hr-and-payroll/employees', 'getting-started/invite-your-team']),
-    )
+    expect(paths('add a staff member')[0]).toBe('hr-and-payroll/employees')
+    expect(paths('invite someone to Vento')[0]).toBe('getting-started/invite-your-team')
+    // Common words alone ("guest") don't make an article about the question.
+    expect(paths('guest app')).toEqual([])
     expect(paths('check in a guest')[0]).toBe('reservations/check-in-a-guest')
     expect(paths('take a room service order')[0]).toBe(
       'restaurant-and-bar/take-a-room-service-order',

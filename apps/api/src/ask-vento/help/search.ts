@@ -104,7 +104,11 @@ export type Match = { article: HelpArticle; score: number; sections: HelpSection
 
 // Below this share of the question's weight found in an article, it isn't about the question.
 const MIN_COVER = 0.45
+// …and at least this share in its title or headings.
+const MIN_NAMED = 0.4
 const MAX_ARTICLES = 3
+// Articles well behind the best one are about something else.
+const RELATIVE = 0.6
 
 // Words weigh by how rare they are across the whole help centre.
 export function searchHelp(index: readonly Indexed[], query: string): Match[] {
@@ -117,6 +121,8 @@ export function searchHelp(index: readonly Indexed[], query: string): Match[] {
   const scored = index.map((entry) => {
     let score = 0
     let found = 0
+    // An article about the question names its main words in its title or a heading.
+    let named = 0
     for (const w of words) {
       const value = weight(w)
       const where = entry.title.has(w)
@@ -128,6 +134,7 @@ export function searchHelp(index: readonly Indexed[], query: string): Match[] {
             : 0
       score += value * where
       if (where > 0 && asked.has(w)) found += value
+      if (where > 1 && asked.has(w)) named += value
     }
     const sectionScore = (s: Indexed['sections'][number]) =>
       words.reduce((sum, w) => sum + weight(w) * (s.heading.has(w) ? 2 : s.text.has(w) ? 1 : 0), 0)
@@ -145,12 +152,13 @@ export function searchHelp(index: readonly Indexed[], query: string): Match[] {
     const best = ranked.slice(0, 2).map((r) => r.s.section)
     // Keep the article's order, so steps read as written.
     const sections = entry.article.sections.filter((s) => best.includes(s))
-    return { article: entry.article, score, cover: askedWeight ? found / askedWeight : 0, sections }
+    const cover = askedWeight && named >= askedWeight * MIN_NAMED ? found / askedWeight : 0
+    return { article: entry.article, score, cover, sections }
   })
   const fits = scored.filter((m) => m.cover >= MIN_COVER).sort((a, b) => b.score - a.score)
   const top = fits[0]?.score ?? 0
   return fits
-    .filter((m) => m.score >= top * 0.5)
+    .filter((m) => m.score >= top * RELATIVE)
     .slice(0, MAX_ARTICLES)
     .map(({ article, score, sections }) => ({ article, score, sections }))
 }
