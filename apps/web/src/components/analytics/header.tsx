@@ -44,9 +44,8 @@ export function HeaderLines({
 }
 
 // Its words go in the app's one offline banner (D28), which has the only clock.
-export function Offline(_: { at: number }) {
-  useOfflineNote('Changing the period needs a connection.')
-  return null
+export function usePeriodOffline(savedAt: number) {
+  useOfflineNote('Changing the period needs a connection.', { savedAt })
 }
 
 export function NoFigures({ canRunAudit }: { canRunAudit: boolean }) {

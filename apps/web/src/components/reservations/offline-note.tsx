@@ -4,11 +4,11 @@
 import { useOfflineNote } from '@/components/shell/offline-banner'
 
 // The words go in the app's one offline banner (D28), which has the only clock.
-export function ReservationsOffline({ searching }: { savedAt: number; searching?: boolean }) {
+export function useReservationsOffline(savedAt: number, searching = false) {
   useOfflineNote(
     searching
       ? 'Search needs a connection.'
       : 'New bookings need a connection to check live availability.',
+    { savedAt },
   )
-  return null
 }

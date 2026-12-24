@@ -8,6 +8,7 @@
 //   screens' reads (spec: docs/specs/stage-2-housekeeping-homes.md), with what needs attention there.
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
+import { calendarDateIn } from '@vento/shared'
 import { Building2, Layers } from 'lucide-react'
 import { lazy, Suspense } from 'react'
 import { attentionItems, NeedsAttention } from '@/components/home/attention'
@@ -63,6 +64,12 @@ function greeting(): string {
   )
   return hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
 }
+
+// "23 Dec" from a stay or business date (a calendar day, so no time zone shift).
+const dayMonth = (iso: string) =>
+  new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(
+    new Date(iso),
+  )
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
@@ -131,13 +138,16 @@ function Home() {
     }),
   ]
 
-  const date = new Intl.DateTimeFormat('en-GB', {
+  const today = new Intl.DateTimeFormat('en-GB', {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
     year: 'numeric',
     timeZone: 'Africa/Lagos',
   }).format(new Date())
+  // Before night audit runs the hotel is still on yesterday, so the banner shows both dates.
+  const behind = current && !groupView && current.businessDate !== calendarDateIn(current.timeZone)
+  const date = behind ? `${today} · Business date ${dayMonth(current.businessDate)}` : today
   const title = `${greeting()}${firstName ? `, ${firstName}` : ''}`
 
   // The shell moves focus to the greeting and says what's shown when the view changes

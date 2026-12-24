@@ -31,7 +31,7 @@ import { type KoraBooking, koraBooking } from '../reservations/testing.ts'
 import { createType } from '../rooms/testing.ts'
 import { limitTo, type Person, person } from '../tenancy/testing.ts'
 import { createTestApp } from '../test/harness.ts'
-import { handOverUnanswered } from './no-reply.ts'
+import { handOverUnanswered, waitingChats } from './no-reply.ts'
 import { replyToChat } from './reply.ts'
 
 const url = process.env.TEST_DATABASE_URL
@@ -831,6 +831,49 @@ describe.skipIf(!url)('booking assistant', { timeout: 120_000 }, () => {
       } finally {
         await set(10)
       }
+    })
+
+    it('leaves a guest message over a day old alone', async () => {
+      const { chat } = await newChat('Are you open for new year?')
+      await t.db
+        .update(conversations)
+        .set({ lastInboundAt: new Date(Date.now() - 25 * 60 * 60_000) })
+        .where(eq(conversations.id, chat.id))
+      await sweep(11)
+      const [row] = await t.db.select().from(conversations).where(eq(conversations.id, chat.id))
+      expect(row?.assistantHandedOverAt).toBeNull()
+    })
+
+    it('leaves chats with people while the add-on is switched off', async () => {
+      const { chat } = await newChat('Is there parking?')
+      await switchFeature(t.db, k.orgId, {
+        feature: 'booking_assistant',
+        to: 'off',
+        reason: 'Tests',
+      })
+      try {
+        expect(await sweep(11)).toBe(0)
+        const [row] = await t.db.select().from(conversations).where(eq(conversations.id, chat.id))
+        expect(row?.assistantHandedOverAt).toBeNull()
+      } finally {
+        await switchFeature(t.db, k.orgId, {
+          feature: 'booking_assistant',
+          to: 'on',
+          reason: 'Tests',
+        })
+      }
+    })
+
+    it('looks at the longest wait first', async () => {
+      const first = await newChat('Do you take dollars?')
+      const second = await newChat('Can I check in early?')
+      await t.db
+        .update(conversations)
+        .set({ lastInboundAt: new Date(Date.now() - 60 * 60_000) })
+        .where(eq(conversations.id, second.chat.id))
+      const ids = (await waitingChats(t.db, later(11), k.orgId)).map((chat) => chat.id)
+      expect(ids.indexOf(second.chat.id)).toBeGreaterThanOrEqual(0)
+      expect(ids.indexOf(second.chat.id)).toBeLessThan(ids.indexOf(first.chat.id))
     })
   })
 

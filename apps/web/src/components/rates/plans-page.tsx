@@ -14,7 +14,7 @@ import { PlansList } from './plans-list'
 import { useRatesOverview } from './queries'
 import { RatesHotel } from './rates-hotel'
 import { RatesSkeleton } from './skeletons'
-import { NoRoomsYet, RatesLoadError, RatesOffline } from './states'
+import { NoRoomsYet, RatesLoadError, useRatesOffline } from './states'
 
 type Props = { archived: boolean; onArchived: (archived: boolean) => void }
 
@@ -29,6 +29,7 @@ export function PlansPage(props: Props) {
 function HotelPlans({ hotel, archived, onArchived }: Props & { hotel: Property }) {
   const online = useOnline()
   const overview = useRatesOverview(hotel.id)
+  useRatesOffline(overview.dataUpdatedAt)
   if (overview.isPending) return <RatesSkeleton title="Rate plans" />
   if (overview.isError) {
     return (
@@ -53,7 +54,6 @@ function HotelPlans({ hotel, archived, onArchived }: Props & { hotel: Property }
     if (o.canEdit) {
       return (
         <div className="flex flex-col gap-4">
-          <RatesOffline updatedAt={overview.dataUpdatedAt} />
           <FirstRate overview={o} />
         </div>
       )
@@ -99,7 +99,6 @@ function HotelPlans({ hotel, archived, onArchived }: Props & { hotel: Property }
           ) : null
         }
       />
-      <RatesOffline />
       {o.canEdit ? null : <p className="-mt-2 text-text-2">You can read rates. {ASK}</p>}
       <Unpriced overview={o} canWrite={canWrite} />
       <PlansList

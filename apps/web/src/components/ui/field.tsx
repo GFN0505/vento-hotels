@@ -55,7 +55,8 @@ export function Input({ className, ...props }: ComponentProps<'input'>) {
   return (
     <input
       className={cn(
-        'h-9 w-full rounded-sm border border-input bg-surface px-2.5 text-base text-text placeholder:text-text-3 max-sm:text-[16px]',
+        // 44px for a finger (phones and touch tablets), 36px with a mouse; 16px text stops iOS zooming in.
+        'h-11 w-full rounded-sm border border-input bg-surface px-2.5 text-[16px] text-text placeholder:text-text-3 pointer-fine:h-9 pointer-fine:text-base',
         'focus:border-ring focus-visible:outline-none focus:ring-3 focus:ring-pri-line',
         'aria-invalid:border-ro-dot aria-invalid:ring-3 aria-invalid:ring-ro-bg',
         'disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-text-2',

@@ -6,7 +6,7 @@ import { DATA_IMPORT_KIND_INFO, DATA_IMPORT_KINDS, type DataImportJob } from '@v
 import { Building2 } from 'lucide-react'
 import { useState } from 'react'
 import { RowsSkeleton } from '@/components/settings/load-states'
-import { SettingsOffline } from '@/components/settings/offline-note'
+import { useSettingsOffline } from '@/components/settings/offline-note'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -76,6 +76,7 @@ function HotelImport({
   hotelName: string
   kinds: (typeof DATA_IMPORT_KINDS)[number][]
 }) {
+  useSettingsOffline(IMPORTS_OFFLINE)
   const [job, setJob] = useState<DataImportJob>()
   const client = useQueryClient()
   // Applied or undone: Recent imports (and the pages the rows went to) read afresh.
@@ -85,7 +86,6 @@ function HotelImport({
   }
   return (
     <div className="flex flex-col gap-5">
-      <SettingsOffline note={IMPORTS_OFFLINE} />
       <PageHeader
         title={
           job ? `Import ${DATA_IMPORT_KIND_INFO[job.kind].label.toLowerCase()}` : 'Data import'

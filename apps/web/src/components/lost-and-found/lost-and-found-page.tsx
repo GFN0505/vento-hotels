@@ -34,7 +34,6 @@ import { orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
-import { useOnline } from '@/offline/connection'
 import { type LostItemCommand, useOutbox } from '@/offline/outbox'
 import { ItemPanel } from './item-panel'
 import { foundWords } from './model'
@@ -92,7 +91,6 @@ function HotelItems({
   onPage,
   onItem,
 }: Props & { hotel: Property; memberId: string | undefined; canLog: boolean }) {
-  const online = useOnline()
   const outbox = useOutbox()
   const [logging, setLogging] = useState(false)
   const query = useQuery({
@@ -102,6 +100,10 @@ function HotelItems({
     refetchInterval: REFRESH_MS,
     placeholderData: (previous) => previous,
   })
+  useOfflineNote(
+    "Found items you log are saved on this device and sent when you're back; changing an item needs a connection.",
+    { savedAt: query.dataUpdatedAt },
+  )
   const data = query.data
   // Saved on this device and not sent yet: on top of Held, page 1.
   const saved =
@@ -242,7 +244,6 @@ function HotelItems({
 
   return (
     <div className="flex flex-col gap-4">
-      <Offline online={online} savedAt={query.dataUpdatedAt} />
       {header}
       {chips}
       {body}
@@ -397,14 +398,6 @@ function Table({
       </tbody>
     </table>
   )
-}
-
-// Its words go in the app's one offline banner (D28), which has the only clock.
-function Offline(_: { online: boolean; savedAt: number }) {
-  useOfflineNote(
-    "Found items you log are saved on this device and sent when you're back; changing an item needs a connection.",
-  )
-  return null
 }
 
 function ListSkeleton() {

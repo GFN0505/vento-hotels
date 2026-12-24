@@ -7,7 +7,7 @@ import { Building2, Plus, Receipt } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { RowsSkeleton } from '@/components/settings/load-states'
-import { NEEDS_CONNECTION, SettingsOffline } from '@/components/settings/offline-note'
+import { NEEDS_CONNECTION, useSettingsOffline } from '@/components/settings/offline-note'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -69,6 +69,7 @@ export function TaxesPage() {
 type Sheet = { kind: 'schedule'; tax: TaxView } | { kind: 'add' }
 
 function HotelTaxes({ propertyId }: { propertyId: string }) {
+  useSettingsOffline(TAXES_OFFLINE)
   const online = useOnline()
   const client = useQueryClient()
   const query = useQuery(orpc.taxes.get.queryOptions({ input: { propertyId } }))
@@ -118,7 +119,6 @@ function HotelTaxes({ propertyId }: { propertyId: string }) {
   if (!setup.setUp) {
     return (
       <div className="flex flex-col gap-5">
-        <SettingsOffline note={TAXES_OFFLINE} />
         <PageHeader title="Taxes and charges" description={description} />
         <SetUpEmpty
           setup={setup}
@@ -132,7 +132,6 @@ function HotelTaxes({ propertyId }: { propertyId: string }) {
 
   return (
     <div className="flex flex-col gap-5">
-      <SettingsOffline note={TAXES_OFFLINE} />
       <PageHeader
         title="Taxes and charges"
         description={description}

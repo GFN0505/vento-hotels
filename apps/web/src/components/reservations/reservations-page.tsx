@@ -19,7 +19,7 @@ import { orpc } from '@/lib/api'
 import { useMe } from '@/lib/me'
 import { keepWithinHotel, scopeName, scopePropertyId } from '@/lib/scope'
 import { useOnline } from '@/offline/connection'
-import { ReservationsOffline } from './offline-note'
+import { useReservationsOffline } from './offline-note'
 import {
   hasFilters,
   NEEDS_LIVE,
@@ -80,6 +80,7 @@ export function ReservationsPage({ search, onSearch }: Props) {
     enabled: canRead && scope !== undefined,
     placeholderData: keepWithinHotel(propertyId),
   })
+  useReservationsOffline(list.dataUpdatedAt, Boolean(search.q))
   const archived = scope?.kind === 'hotel' && scope.hotel.status === 'archived'
   const showNew = canBook && !archived
   const openNew = () => onSearch({ sheet: 'new' }, { push: true })
@@ -107,7 +108,6 @@ export function ReservationsPage({ search, onSearch }: Props) {
 
   return (
     <div className="flex flex-col gap-5">
-      <ReservationsOffline savedAt={list.dataUpdatedAt} searching={Boolean(search.q)} />
       <PageHeader
         title="Reservations"
         description={

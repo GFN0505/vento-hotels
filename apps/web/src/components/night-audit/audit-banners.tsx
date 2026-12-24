@@ -7,9 +7,8 @@ import { useOfflineNote } from '@/components/shell/offline-banner'
 import { behindLine, opensLine } from './model'
 
 // The words go in the app's one offline banner (D28), which has the only clock.
-export function AuditOffline(_: { savedAt: number }) {
-  useOfflineNote('Running, resuming and closing shifts need a connection.')
-  return null
+export function useAuditOffline(savedAt: number) {
+  useOfflineNote('Running, resuming and closing shifts need a connection.', { savedAt })
 }
 
 export function AuditTiming({ state }: { state: NightAuditState }) {

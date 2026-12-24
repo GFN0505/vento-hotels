@@ -157,6 +157,10 @@ function HotelBoard({
     refetchOnWindowFocus: true,
     placeholderData: (previous) => (previous?.hotel.id === hotel.id ? previous : undefined),
   })
+  useOfflineNote(
+    "Mark clean and Mark dirty still work and sync when you're back; History needs a connection.",
+    { savedAt: query.dataUpdatedAt },
+  )
   const { mark } = useBoardMarks(hotel.id, memberId)
   const { assign } = useAssign(hotel.id)
   const [selecting, setSelecting] = useState(false)
@@ -298,7 +302,6 @@ function HotelBoard({
 
   return (
     <div className="flex flex-col gap-4">
-      <BoardOffline savedAt={query.dataUpdatedAt} />
       {header}
       {attention.length ? (
         <ul aria-label="Changes that need a look" className="flex flex-col gap-1.5">
@@ -845,14 +848,6 @@ function Legend() {
       </span>
     </p>
   )
-}
-
-// The words go in the app's one offline banner (D28), which has the only clock.
-function BoardOffline(_: { savedAt: number }) {
-  useOfflineNote(
-    "Mark clean and Mark dirty still work and sync when you're back; History needs a connection.",
-  )
-  return null
 }
 
 function BoardSkeleton() {

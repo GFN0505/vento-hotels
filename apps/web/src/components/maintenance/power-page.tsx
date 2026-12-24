@@ -24,7 +24,6 @@ import { orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
-import { useOnline } from '@/offline/connection'
 import { type PowerLogCommand, type Queued, useOutbox } from '@/offline/outbox'
 import {
   dayLabel,
@@ -77,8 +76,11 @@ function HotelPower({
   propertyId: string
   memberId: string | undefined
 }) {
-  const online = useOnline()
   const query = useQuery(orpc.powerLog.get.queryOptions({ input: { propertyId } }))
+  useOfflineNote(
+    "Readings logged on a phone are saved on it and sent when you're back; on a computer, saving needs a connection.",
+    { savedAt: query.dataUpdatedAt },
+  )
   const outbox = useOutbox()
   const [editing, setEditing] = useState<Editing>()
   const [targeting, setTargeting] = useState(false)
@@ -142,7 +144,6 @@ function HotelPower({
 
   return (
     <div className="flex flex-col gap-4">
-      <PowerOffline online={online} savedAt={query.dataUpdatedAt} />
       {header}
       {body}
       <Suspense fallback={null}>
@@ -459,14 +460,6 @@ function Generators({
       )}
     </Card>
   )
-}
-
-// The words go in the app's one offline banner (D28), which has the only clock.
-function PowerOffline(_: { online: boolean; savedAt: number }) {
-  useOfflineNote(
-    "Readings logged on a phone are saved on it and sent when you're back; on a computer, saving needs a connection.",
-  )
-  return null
 }
 
 function PowerSkeleton() {

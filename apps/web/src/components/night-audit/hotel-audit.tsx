@@ -11,7 +11,7 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { PageHeader } from '@/components/ui/page-header'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { useOnline } from '@/offline/connection'
-import { AuditOffline, AuditTiming } from './audit-banners'
+import { AuditTiming, useAuditOffline } from './audit-banners'
 import { AuditFixes, type Fix } from './audit-fixes'
 import { AuditSkeleton, WizardFrame } from './audit-skeleton'
 import { AuditSteps } from './audit-steps'
@@ -33,6 +33,7 @@ type Props = { hotel: Property; search: AuditSearch; onSearch: OnAuditSearch }
 export function HotelAudit({ hotel, search, onSearch }: Props) {
   const online = useOnline()
   const audit = useAuditState(hotel.id)
+  useAuditOffline(audit.query.dataUpdatedAt)
   const data = audit.query.data
   const run = useRun(data, audit)
   const [fix, setFix] = useState<Fix | null>(null)
@@ -92,7 +93,6 @@ export function HotelAudit({ hotel, search, onSearch }: Props) {
 
   return (
     <div className="flex flex-col gap-5">
-      <AuditOffline savedAt={audit.query.dataUpdatedAt} />
       <PageHeader
         title={
           closed

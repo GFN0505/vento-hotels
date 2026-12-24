@@ -18,7 +18,7 @@ import {
 import { AlertTriangle, Pencil, Plus, Store } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
 import { RowsSkeleton } from '@/components/settings/load-states'
-import { SettingsOffline } from '@/components/settings/offline-note'
+import { useSettingsOffline } from '@/components/settings/offline-note'
 import { TD, TH } from '@/components/settings/table-styles'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
@@ -70,6 +70,7 @@ type Editing =
   | { kind: 'station'; station: Station | undefined }
 
 function HotelOutlets({ propertyId }: { propertyId: string }) {
+  useSettingsOffline(MENU_OFFLINE)
   const online = useOnline()
   const setup = useQuery(orpc.pos.setup.queryOptions({ input: { propertyId } }))
   const [editing, setEditing] = useState<Editing>()
@@ -79,7 +80,6 @@ function HotelOutlets({ propertyId }: { propertyId: string }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <SettingsOffline note={MENU_OFFLINE} />
       <PageHeader
         title="Outlets and tables"
         actions={

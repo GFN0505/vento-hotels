@@ -6,10 +6,9 @@ export const NEEDS_CONNECTION = 'Needs a connection'
 
 // `note` replaces the usual line, e.g. the taxes pages' "Bills keep using the rules saved on each
 // device." The words go in the app's one offline banner (D28), which has the only clock.
-export function SettingsOffline({ note }: { note?: string } = {}) {
+export function useSettingsOffline(note?: string) {
   useOfflineNote(
     note ??
       'Settings are read-only while offline. Changes need a connection so every device gets them.',
   )
-  return null
 }

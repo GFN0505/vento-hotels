@@ -8,7 +8,6 @@ export const clock = (at: number) =>
   )
 
 // Its words go in the app's one offline banner (D28), which has the only clock.
-export function CorporateOffline(_: { savedAt: number }) {
-  useOfflineNote('Changes, receipts and statements need a connection.')
-  return null
+export function useCorporateOffline(savedAt: number) {
+  useOfflineNote('Changes, receipts and statements need a connection.', { savedAt })
 }

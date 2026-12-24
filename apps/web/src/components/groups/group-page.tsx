@@ -44,7 +44,7 @@ import {
   statusTone,
   stayRange,
 } from '../reservations/format'
-import { ReservationsOffline } from '../reservations/offline-note'
+import { useReservationsOffline } from '../reservations/offline-note'
 import { AddNamesSheet } from './add-names-sheet'
 import { NameRoomDialog } from './name-room-dialog'
 
@@ -67,6 +67,7 @@ const ROOM_STATUS: Record<GroupRoom['status'], { label: string; tone: Tone }> = 
 
 export function GroupPage({ detail }: { detail: ReservationDetail }) {
   const group = useQuery(orpc.groups.get.queryOptions({ input: { reservationId: detail.id } }))
+  useReservationsOffline(group.dataUpdatedAt)
   useScopedTitle(group.data?.groupName ?? detail.group ?? 'Group')
   const [open, setOpen] = useState<Open>(null)
   const [pill, setPill] = useState<Pill>('all')
@@ -95,7 +96,6 @@ export function GroupPage({ detail }: { detail: ReservationDetail }) {
   const shown = pill === 'unnamed' ? unnamed : g.rooms
   return (
     <div className="flex flex-col gap-4">
-      <ReservationsOffline savedAt={group.dataUpdatedAt} />
       <Crumbs number={g.number} />
       <Header group={g} unnamed={unnamed.length} onNames={() => setOpen({ kind: 'names' })} />
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">

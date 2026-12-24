@@ -4,25 +4,35 @@
 // the guest waiting for hours. Every minute (the assistant.no_reply job) a chat whose newest guest
 // message has waited past the hotel's handOverAfterMinutes with no turn taken for it is handed over
 // with the reason no_reply: unread for staff, a system line in the chat, and an audit event. The
-// guest isn't messaged: whatever stopped the reply may stop that message too.
-import { handoverLine } from '@vento/shared'
-import { and, eq, isNull, lt, sql } from 'drizzle-orm'
+// guest isn't messaged: whatever stopped the reply may stop that message too. Only chats the
+// assistant would answer count (its add-on on, the booking site up, the reply window open), and
+// only guest messages from the last day, so turning this on doesn't flood the team with old chats.
+import { chatWindow, handoverLine } from '@vento/shared'
+import { and, asc, eq, gt, isNull, lt, sql } from 'drizzle-orm'
 import { recordSystemAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { assistantSettings } from '../db/schema/assistant.ts'
 import { conversationMessages, conversations } from '../db/schema/inbox.ts'
 import { properties } from '../db/schema/tenancy.ts'
+import { loadFeatures } from '../tenancy/access.ts'
+import { siteSlugOf } from './context.ts'
 import { waitingMessage } from './reply.ts'
 
 // The audit trail's actor for Vento's own checks.
 const ACTOR = 'Vento'
+const DAY = 24 * 60 * 60_000
 
-// Chats the check looks at: the hotel's assistant on, nobody handling the chat, not handed over,
-// and the guest's message older than the hotel's time. Whether it's still unanswered is checked
-// per chat, under its lock.
-async function candidates(db: Database, now: Date, organizationId: string | undefined) {
+// Chats the check looks at (exported for its ordering test): the hotel's assistant on, nobody handling the chat, not handed over,
+// and the guest's message older than the hotel's time but under a day old. Oldest first, so a
+// backlog over the limit hands over the longest wait first. Whether it's still unanswered is
+// checked per chat, under its lock (index conversations_waiting_idx).
+export async function waitingChats(db: Database, now: Date, organizationId: string | undefined) {
   return db
-    .select({ id: conversations.id, minutes: assistantSettings.handOverAfterMinutes })
+    .select({
+      id: conversations.id,
+      organizationId: conversations.organizationId,
+      minutes: assistantSettings.handOverAfterMinutes,
+    })
     .from(conversations)
     .innerJoin(
       assistantSettings,
@@ -42,8 +52,10 @@ async function candidates(db: Database, now: Date, organizationId: string | unde
           conversations.lastInboundAt,
           sql`${now.toISOString()}::timestamptz - make_interval(mins => ${assistantSettings.handOverAfterMinutes})`,
         ),
+        gt(conversations.lastInboundAt, new Date(now.getTime() - DAY)),
       ),
     )
+    .orderBy(asc(conversations.lastInboundAt))
     .limit(200)
 }
 
@@ -57,6 +69,9 @@ async function handOver(db: Database, conversationId: string, minutes: number, n
       .for('update')
     if (!row || row.handlerMemberId || row.assistantHandedOverAt || !row.lastInboundAt) return false
     if (now.getTime() - row.lastInboundAt.getTime() < minutes * 60_000) return false
+    // Where the assistant wouldn't answer, the chat isn't its to hand over (reply.ts).
+    if (chatWindow(row.channel, row.lastInboundAt, now) !== 'open') return false
+    if (!(await siteSlugOf(tx, row.organizationId, row.propertyId))) return false
     const waiting = await waitingMessage(tx, row)
     if (!waiting) return false
     await tx.insert(conversationMessages).values({
@@ -105,12 +120,20 @@ async function handOver(db: Database, conversationId: string, minutes: number, n
 // clock and group (other suites share the test database).
 export async function handOverUnanswered(
   db: Database,
-  options: { now?: Date; organizationId?: string } = {},
+  options: { now?: Date; organizationId?: string; allFeatures?: boolean | undefined } = {},
 ): Promise<number> {
   const now = options.now ?? new Date()
+  // The add-on's own switch, once per group: while it's off the hotel's chats stay with people.
+  const assistantOn = new Map<string, boolean>()
   let handed = 0
-  for (const chat of await candidates(db, now, options.organizationId)) {
-    if (await handOver(db, chat.id, chat.minutes, now)) handed++
+  for (const chat of await waitingChats(db, now, options.organizationId)) {
+    let on = assistantOn.get(chat.organizationId)
+    if (on === undefined) {
+      const features = await loadFeatures(db, chat.organizationId, options.allFeatures ?? false)
+      on = features.includes('booking_assistant')
+      assistantOn.set(chat.organizationId, on)
+    }
+    if (on && (await handOver(db, chat.id, chat.minutes, now))) handed++
   }
   return handed
 }

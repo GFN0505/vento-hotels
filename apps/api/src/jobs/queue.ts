@@ -229,9 +229,10 @@ const QUEUES: Record<JobName, Parameters<PgBoss['createQueue']>[1]> = {
     expireInSeconds: 5 * 60,
     deleteAfterSeconds: 24 * 60 * 60,
   },
+  // A minute's check (D50); the next run catches anything this one missed.
+  'assistant.no_reply': { retryLimit: 0, expireInSeconds: 60, deleteAfterSeconds: 60 * 60 },
   // Never retried: a guest never gets a late duplicate; a failure hands the chat over instead.
   // The model has 30 seconds; the job expires a little after.
-  'assistant.no_reply': { retryLimit: 0, expireInSeconds: 60, deleteAfterSeconds: 60 * 60 },
   'assistant.reply': {
     policy: 'short',
     retryLimit: 0,
@@ -549,7 +550,7 @@ export async function startJobs(options: {
       await replyToChat({ db, messages: deps.messages, queue }, conversationId)
     })
     await boss.work('assistant.no_reply', async () => {
-      const handed = await handOverUnanswered(db)
+      const handed = await handOverUnanswered(db, { allFeatures: deps.messages.allFeatures })
       if (handed > 0) logger.info({ handed }, 'Unanswered chats handed to the team')
     })
     await boss.schedule('assistant.no_reply', ASSISTANT_NO_REPLY_EVERY)

@@ -18,7 +18,7 @@ import { AlertTriangle, List, Plus } from 'lucide-react'
 import { Fragment, lazy, type ReactNode, Suspense, useState } from 'react'
 import { toast } from 'sonner'
 import { RowsSkeleton } from '@/components/settings/load-states'
-import { SettingsOffline } from '@/components/settings/offline-note'
+import { useSettingsOffline } from '@/components/settings/offline-note'
 import { TD, TH } from '@/components/settings/table-styles'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
@@ -66,6 +66,7 @@ export function MenuPage() {
 type Editing = MenuItem | 'new'
 
 function HotelMenu({ propertyId }: { propertyId: string }) {
+  useSettingsOffline(MENU_OFFLINE)
   const online = useOnline()
   const queryClient = useQueryClient()
   const [show, setShow] = useState<ItemShow>('all')
@@ -207,7 +208,6 @@ function HotelMenu({ propertyId }: { propertyId: string }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <SettingsOffline note={MENU_OFFLINE} />
       {header}
       {data && (data.items > 0 || show !== 'all') ? (
         <Filters show={show} unavailable={data.unavailable} onShow={pick} />

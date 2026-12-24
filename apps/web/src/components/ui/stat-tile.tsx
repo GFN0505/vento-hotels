@@ -65,14 +65,12 @@ export function StatTile({
       ) : (
         <span
           className={cn(
-            'num font-semibold tracking-[-0.02em]',
+            'num leading-none font-semibold tracking-[-0.02em]',
             // Exact naira with kobo in the tens of millions (₦17,913,563.91) was clipped in a
             // quarter-width tile at 1314px (D30), so long figures take a size that fits.
             typeof value === 'string' && value.length > LONG_FIGURE
               ? 'text-[22px]'
               : 'text-[24px] sm:text-[28px]',
-            // After the size, or cn() drops it.
-            'leading-none',
           )}
         >
           {value}

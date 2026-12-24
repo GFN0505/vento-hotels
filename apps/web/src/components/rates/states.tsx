@@ -10,17 +10,12 @@ import { useMe } from '@/lib/me'
 
 // "Rate plans and rates are read-only offline.", in the app's one offline banner (D28), which has
 // the only clock.
-export function RatesOffline({
-  roomsLeft = false,
-}: {
-  updatedAt?: number | undefined
-  // The rate calendar: its rooms left are as of the last update too.
-  roomsLeft?: boolean
-} = {}) {
+// `roomsLeft`: the rate calendar, whose rooms left are as of the last update too.
+export function useRatesOffline(savedAt?: number, roomsLeft = false) {
   useOfflineNote(
     `Rate plans and rates are read-only offline.${roomsLeft ? ' Rooms left may have changed since.' : ''}`,
+    { savedAt },
   )
-  return null
 }
 
 export function RatesLoadError({

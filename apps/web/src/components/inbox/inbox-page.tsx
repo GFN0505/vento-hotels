@@ -49,6 +49,9 @@ export function InboxPage({ search, onSearch }: { search: InboxSearch; onSearch:
     refetchInterval: online ? 15_000 : false,
   })
   const data = list.data
+  useOfflineNote(data ? 'Replies need a connection.' : "Chats show again when you're back.", {
+    savedAt: list.dataUpdatedAt,
+  })
   const where = scope ? scopeName(scope) : ''
   const connected = data?.hotels.some((hotel) => hotel.connected) ?? true
   const showList = wide || !search.chat
@@ -59,7 +62,6 @@ export function InboxPage({ search, onSearch }: { search: InboxSearch; onSearch:
 
   return (
     <div className="flex flex-col gap-5">
-      {!online ? <OfflineBanner loaded={Boolean(data)} /> : null}
       <PageHeader
         title="Guest inbox"
         description={`WhatsApp and Instagram chats with guests · ${where}`}
@@ -107,12 +109,6 @@ export function InboxPage({ search, onSearch }: { search: InboxSearch; onSearch:
       )}
     </div>
   )
-}
-
-// Its words go in the app's one offline banner (D28), which has the only clock.
-function OfflineBanner({ loaded }: { loaded: boolean }) {
-  useOfflineNote(loaded ? 'Replies need a connection.' : "Chats show again when you're back.")
-  return null
 }
 
 function NotConnected({ canSetUp, where }: { canSetUp: boolean; where: string }) {

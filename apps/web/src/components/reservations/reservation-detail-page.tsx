@@ -74,7 +74,7 @@ import {
   taxLabel,
 } from './format'
 import { ModifyDialog } from './modify-dialog'
-import { ReservationsOffline } from './offline-note'
+import { useReservationsOffline } from './offline-note'
 import { PenaltyCard } from './penalty-card'
 import { useCountries } from './use-countries'
 
@@ -96,6 +96,7 @@ export function ReservationDetailPage({
     refetchInterval: (query) =>
       query.state.data?.penalties.some((p) => p.request?.status === 'pending') ? 5000 : false,
   })
+  useReservationsOffline(detail.dataUpdatedAt)
   useScopedTitle(detail.data ? detail.data.number : 'Reservation')
   const [auditing, setAuditing] = useState(false)
   const [open, setOpen] = useState<Open>(null)
@@ -150,7 +151,6 @@ export function ReservationDetailPage({
   if (data.group) return <GroupPage detail={data} />
   return (
     <div className="flex flex-col gap-4">
-      <ReservationsOffline savedAt={detail.dataUpdatedAt} />
       <Crumbs number={data.number} />
       <Header data={data} onAudit={() => setAuditing(true)} onOpen={setOpen} />
       {/* Activity sits beside the nights only on wide screens, so the nights table never clips. */}

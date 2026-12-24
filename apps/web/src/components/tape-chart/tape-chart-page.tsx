@@ -159,6 +159,10 @@ function HotelTapeChart({ hotel, memberId }: { hotel: Property; memberId: string
     refetchOnWindowFocus: true,
     placeholderData: (previous) => (previous?.hotel.id === hotel.id ? previous : undefined),
   })
+  useOfflineNote(
+    "Mark clean and Mark dirty still work and sync when you're back; moving rooms and out of order need a connection.",
+    { savedAt: chart.dataUpdatedAt },
+  )
   const data = chart.data
   const actions = useChartActions(data, memberId)
   const outbox = useOutbox()
@@ -325,7 +329,6 @@ function HotelTapeChart({ hotel, memberId }: { hotel: Property; memberId: string
 
   return (
     <div className="flex flex-col gap-4">
-      <ChartOffline savedAt={chart.dataUpdatedAt} />
       {header}
       {attention.length ? (
         <ul aria-label="Changes that need a look" className="flex flex-col gap-1.5">
@@ -736,14 +739,6 @@ function Toolbar({
       </div>
     </div>
   )
-}
-
-// The words go in the app's one offline banner (D28), which has the only clock.
-function ChartOffline(_: { savedAt: number }) {
-  useOfflineNote(
-    "Mark clean and Mark dirty still work and sync when you're back; moving rooms and out of order need a connection.",
-  )
-  return null
 }
 
 function ChartSkeleton() {

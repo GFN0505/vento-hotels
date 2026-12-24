@@ -1431,7 +1431,7 @@ for (const theme of ['light', 'dark'] as const) {
       // Mrs Dubois: Folio B and the voided minibar shown.
       await page.goto('/front-desk')
       await page.getByRole('tab', { name: /^In house/ }).click()
-      await page.getByPlaceholder('Find guest, room, booking').fill('Dubois')
+      await page.getByPlaceholder('Guest, room or booking').fill('Dubois')
       await page.getByRole('link', { name: 'Claire Dubois', exact: true }).click()
       await page.getByRole('link', { name: 'Folio', exact: true }).click()
       await page.getByRole('button', { name: /^Show voids/ }).click()
@@ -1481,7 +1481,7 @@ for (const theme of ['light', 'dark'] as const) {
       // Mrs Dubois' Folio B: the seed's expired request.
       await page.goto('/front-desk')
       await page.getByRole('tab', { name: /^In house/ }).click()
-      await page.getByPlaceholder('Find guest, room, booking').fill('Dubois')
+      await page.getByPlaceholder('Guest, room or booking').fill('Dubois')
       await page.getByRole('link', { name: 'Claire Dubois', exact: true }).click()
       await page.getByRole('link', { name: 'Folio', exact: true }).click()
       await page
@@ -1581,7 +1581,7 @@ for (const theme of ['light', 'dark'] as const) {
       // Reveal on Mrs Dubois' registration.
       await page.goto('/front-desk')
       await page.getByRole('tab', { name: /^In house/ }).click()
-      await page.getByPlaceholder('Find guest, room, booking').fill('Dubois')
+      await page.getByPlaceholder('Guest, room or booking').fill('Dubois')
       await page.getByRole('link', { name: 'Claire Dubois', exact: true }).click()
       await page.getByRole('heading', { name: /^Registration/ }).waitFor()
       await expectAccessible(page)

@@ -24,7 +24,7 @@ import { Segmented } from '@/components/ui/segmented'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { orpc } from '@/lib/api'
 import { useMe } from '@/lib/me'
-import { CashOffline } from './cash-offline'
+import { useCashOffline } from './cash-offline'
 import { naira, openedClosed, rowDifference, STATUS_TONE, shiftLabel } from './format'
 import { RUN_SHIFT_ONLY } from './my-shift-page'
 import { ShiftSheet } from './shift-sheet'
@@ -95,12 +95,12 @@ function HotelShifts({
     pageSize: PAGE_SIZE,
   }
   const list = useQuery(orpc.cash.shifts.list.queryOptions({ input }))
+  useCashOffline(list.dataUpdatedAt)
   const filtered = Boolean(search.segment || search.from || search.to)
   const title = all ? 'Shifts' : 'Your shifts'
 
   return (
     <div className="flex flex-col gap-5">
-      <CashOffline savedAt={list.dataUpdatedAt} what="the shifts" />
       <PageHeader
         title={title}
         description={

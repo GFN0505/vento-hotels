@@ -206,9 +206,14 @@ function AssistantForm({ settings }: { settings: AssistantSettings }) {
               min={1}
               max={ASSISTANT_RULES.handOverAfterMax}
               value={form.handOverAfterMinutes}
-              readOnly={!canWrite}
+              // Only the assistant's own chats are handed over, so while it's off there's nothing to time.
+              readOnly={!canWrite || !form.on}
               error={errors.handOverAfterMinutes}
-              hint="A guest message with no answer by then goes to your team."
+              hint={
+                form.on
+                  ? `A guest message with no answer after ${form.handOverAfterMinutes || ASSISTANT_RULES.handOverAfterDefault} minutes goes to your team.`
+                  : 'Turn the assistant on to change this. While it’s off, every chat is with your team.'
+              }
               onChange={(event) => set({ handOverAfterMinutes: event.currentTarget.value })}
             />
           </div>
