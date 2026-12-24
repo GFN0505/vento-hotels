@@ -64,5 +64,6 @@ Things still undecided stay under *Open questions* in `docs/DOMAIN.md` until the
 | [0049](0049-email-on-zeptomail.md) | Email on ZeptoMail (replaces Resend from 0039), the same keys as Vento ERP, and it may share their key and sending domain | accepted |
 | [0050](0050-vento-admin-app.md) | The Vento admin is its own app at admin.ventohotels.com: staff by invitation with required two-step, switches with a reason, failed sends and jobs, an append-only activity trail, masked read-only support views | accepted |
 | [0051](0051-admin-two-step-skippable-locally.md) | The admin's two-step can be skipped on a local machine only (`ADMIN_SKIP_TWO_STEP`); servers refuse it, so staging and production still require it | accepted |
+| [0052](0052-suspension-and-owner-help.md) | The admin suspends a group by reading it as "no features" plus a GROUP_SUSPENDED check in the hotel middleware, and helps owners sign in (two-step off, reset link, email change), each with a reason, audit and an email | accepted |
 
 Template: [0000-template.md](0000-template.md)

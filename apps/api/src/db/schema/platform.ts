@@ -1,6 +1,6 @@
 // The Vento admin's own tables (decision 0050): Vento staff, their invitations, the platform
-// activity trail and read-only support views. Platform-level by design: no NOT NULL
-// organizationId, and never read by a hotel procedure (only the admin router reads them).
+// activity trail, read-only support views and group suspensions (decision 0052). Platform-level by
+// design: hotels never write them; only a suspension is read on the hotel side, to refuse it.
 import { sql } from 'drizzle-orm'
 import {
   index,
@@ -116,3 +116,18 @@ export const supportViews = pgTable(
   },
   (t) => [index('support_views_open_index').on(t.staffId).where(sql`${t.closedAt} is null`)],
 )
+
+// A suspended group (decision 0052): one row while suspended, deleted on reactivation. Its history
+// is in the group's audit log and the platform activity trail.
+export const groupSuspensions = pgTable('group_suspensions', {
+  organizationId: uuid()
+    .primaryKey()
+    .references(() => organizations.id, { onDelete: 'restrict' }),
+  suspendedAt: timestamptz().notNull().defaultNow(),
+  reason: text().notNull(),
+  staffId: uuid()
+    .notNull()
+    .references(() => staffAccounts.id, { onDelete: 'restrict' }),
+  staffName: text().notNull(),
+  ...timestamps,
+})

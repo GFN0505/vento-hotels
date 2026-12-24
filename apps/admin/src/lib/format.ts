@@ -44,6 +44,11 @@ const ACTIONS: Record<string, string> = {
   'email_sender.changed': 'Changed the email sender',
   'support.view_opened': 'Opened a read-only support view',
   'support.view_closed': 'Closed a support view',
+  'group.suspended': 'Suspended the group',
+  'group.reactivated': 'Reactivated the group',
+  'user.two_step_turned_off': "Turned off an owner's two-step",
+  'user.password_reset_sent': 'Sent an owner a password reset link',
+  'user.email_changed': "Changed an owner's sign-in email",
 }
 export function actionWords(action: string, after: unknown): string {
   const words = ACTIONS[action] ?? action

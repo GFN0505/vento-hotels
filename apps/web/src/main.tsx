@@ -1,7 +1,8 @@
-import { QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createRouter, RouterProvider } from '@tanstack/react-router'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { errorCode, errorData } from './lib/errors'
 import { startErrorTracking } from './observability/errors'
 import { markReachable, markUnreachable } from './offline/connection'
 import { keepSaving, restore } from './offline/saved-data'
@@ -9,12 +10,24 @@ import { neverReached } from './offline/unreachable'
 import { routeTree } from './routeTree.gen'
 import './styles.css'
 
+// Vento has suspended the group (decision 0052): every answer says so, so any one of them sends
+// the person to the Account paused page.
+function pausedCheck(error: unknown) {
+  if (errorCode(error) !== 'GROUP_SUSPENDED' || window.location.pathname === '/paused') return
+  const group = errorData(error).groupName
+  void router.navigate({ to: '/paused', search: typeof group === 'string' ? { group } : {} })
+}
+
 const queryClient = new QueryClient({
   // Every answer from Vento proves it can be reached; a request that never got there proves not.
   queryCache: new QueryCache({
     onSuccess: markReachable,
-    onError: (error) => (neverReached(error) ? markUnreachable() : markReachable()),
+    onError: (error) => {
+      pausedCheck(error)
+      return neverReached(error) ? markUnreachable() : markReachable()
+    },
   }),
+  mutationCache: new MutationCache({ onError: pausedCheck }),
   defaultOptions: {
     queries: {
       staleTime: 30_000,

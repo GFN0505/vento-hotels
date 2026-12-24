@@ -4,6 +4,7 @@
 import { LoadError, Loading, PageTitle, Table, td, th } from '@admin/components/page'
 import { api, orpc, problemText } from '@admin/lib/api'
 import { actionWords, dateTime, day } from '@admin/lib/format'
+import { GroupStatus, Owners } from '@admin/pages/group-status'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router'
 import type { GroupDetail, GroupFeature, GroupHotel } from '@vento/shared/admin'
@@ -62,8 +63,10 @@ function GroupView({ group }: { group: GroupDetail }) {
         }
       />
       <div className="flex flex-col gap-8">
+        <GroupStatus group={group} />
         <Hotels group={group} />
         <Features group={group} />
+        <Owners group={group} />
         <RecentChanges group={group} />
       </div>
       <SupportDialog

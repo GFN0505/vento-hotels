@@ -283,6 +283,7 @@ import * as logo from './tenancy/logo.ts'
 import * as hotels from './tenancy/properties.ts'
 import * as hotelArchive from './tenancy/property-archive.ts'
 import * as tenancy from './tenancy/service.ts'
+import { refuseIfSuspended } from './tenancy/suspension.ts'
 import * as agents from './travel-agents/agents.ts'
 import * as agentPlans from './travel-agents/plans.ts'
 import * as agentsRead from './travel-agents/read.ts'
@@ -344,6 +345,7 @@ const inOrganization = authed.use(async ({ context, next }) => {
   if (!organizationId) {
     throw new ORPCError('FORBIDDEN', { message: 'Choose an organization first' })
   }
+  await refuseIfSuspended(context.db, organizationId)
   const access = await loadAccess(context.db, organizationId, context.user, {
     allFeatures: context.allFeatures ?? false,
     deviceId: (context.session as { deviceId?: string | null }).deviceId ?? null,

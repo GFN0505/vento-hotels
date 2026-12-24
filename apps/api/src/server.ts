@@ -215,6 +215,8 @@ const app = createApp({
     origin: env.ADMIN_ORIGIN,
     allFeatures: env.VENTO_ALL_FEATURES,
     skipTwoStep: env.ADMIN_SKIP_TWO_STEP,
+    hotelAuth: auth,
+    webOrigin: env.WEB_ORIGIN,
   },
   db: database.db,
   auth,

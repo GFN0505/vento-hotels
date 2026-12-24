@@ -21,6 +21,7 @@ import { members } from '../db/schema/auth.ts'
 import { organizationFeatures, permissionOverrides } from '../db/schema/governance.ts'
 import { devices, memberProperties, properties } from '../db/schema/tenancy.ts'
 import { hotelArchived, hotelNotFound } from './errors.ts'
+import { isSuspended } from './suspension.ts'
 
 export type Access = {
   organizationId: string
@@ -136,6 +137,9 @@ export async function loadFeatures(
   organizationId: string,
   allOn = false,
 ): Promise<Feature[]> {
+  // A suspended group has nothing on, whatever its switches or VENTO_ALL_FEATURES say (decision
+  // 0052): every module-gated path (booking sites, messages, channels, menus) stops with it.
+  if (await isSuspended(db, organizationId)) return []
   if (allOn) return featuresOn(new Map(), true)
   const rows = await db
     .select({ feature: organizationFeatures.feature, enabled: organizationFeatures.enabled })
