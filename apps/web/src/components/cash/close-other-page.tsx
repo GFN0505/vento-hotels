@@ -16,7 +16,7 @@ import { PageHeader } from '@/components/ui/page-header'
 import { orpc } from '@/lib/api'
 import { problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
-import { CashOffline } from './cash-offline'
+import { useCashOffline } from './cash-offline'
 import { CloseStep } from './close-step'
 import { CountStep } from './count-step'
 import { ReasonField } from './reason-field'
@@ -121,6 +121,7 @@ function ForShift({
   onBack: () => void
   backLabel: string
 }) {
+  useCashOffline()
   const fieldId = useId()
   const [reason, setReason] = useState('')
   const [problem, setProblem] = useState<string>()
@@ -157,7 +158,6 @@ function ForShift({
 
   return (
     <div className="flex flex-col gap-5">
-      <CashOffline savedAt={0} what={`${first}'s shift`} />
       {shift.status === 'open' ? (
         <CountStep shift={shift} onCounted={onCounted} onBack={onBack} forOther={forOther} />
       ) : shift.status === 'counted' ? (

@@ -2,12 +2,14 @@
 // selected hotel or All hotels, for owners and GMs who aren't accountants. This month so far against
 // the same days last month (Sales, Costs, Profit), then Cash and what's Owed, each opening
 // the page behind it. Read only and online only: offline, the last loaded figures stay on screen.
+
 import { useQuery } from '@tanstack/react-query'
 import { Navigate } from '@tanstack/react-router'
 import type { FinanceOverview } from '@vento/shared'
-import { AlertTriangle, WifiOff } from 'lucide-react'
+import { AlertTriangle } from 'lucide-react'
 import { FinanceTabs, useFinanceTabs } from '@/components/payables/finance-tabs'
 import { RowsSkeleton } from '@/components/settings/load-states'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
 import { NoAccess } from '@/components/team/no-access'
@@ -16,7 +18,6 @@ import { PageHeader } from '@/components/ui/page-header'
 import { orpc } from '@/lib/api'
 import { useMe } from '@/lib/me'
 import { keepWithinHotel, scopePropertyId } from '@/lib/scope'
-import { useOnline } from '@/offline/connection'
 import { comparedLine, periodLine, profitLink } from './model'
 import { ResultsCard } from './results'
 import { CashBand, OwedBand, type Shown } from './tiles'
@@ -39,7 +40,8 @@ export function OverviewPage() {
 
 function Overview() {
   const me = useMe()
-  const online = useOnline()
+  // The app's one offline banner says what this page can't do offline (D28).
+  useOfflineNote('The figures are as last loaded.')
   const { scope } = useProperty()
   const propertyId = scopePropertyId(scope)
   const query = useQuery({
@@ -66,12 +68,6 @@ function Overview() {
           )
         }
       />
-      {!online ? (
-        <p className="flex items-center gap-2 rounded-lg bg-am-bg px-4 py-3 text-am">
-          <WifiOff className="size-4 flex-none" aria-hidden="true" />
-          You're offline. Showing the figures as last loaded.
-        </p>
-      ) : null}
       {query.isError && !data ? (
         <Failed onRetry={() => void query.refetch()} retrying={query.isFetching} />
       ) : (

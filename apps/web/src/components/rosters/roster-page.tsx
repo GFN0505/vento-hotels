@@ -3,6 +3,7 @@
 // keeps a draft; Publish to staff makes it the week clock-ins are checked against. Changes after
 // publishing save the same way and are recorded, each one, in the audit trail. Copy last week fills
 // an empty week. Shift times and the late grace sit behind Shift times, for HR and the GM.
+
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   addDays,
@@ -23,10 +24,11 @@ import {
   shiftShort,
   weekStartOf,
 } from '@vento/shared'
-import { ChevronLeft, ChevronRight, CircleCheck, Clock3, Copy, Info, WifiOff } from 'lucide-react'
+import { ChevronLeft, ChevronRight, CircleCheck, Clock3, Copy, Info } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -102,6 +104,8 @@ type HotelProps = {
 
 function HotelRoster({ propertyId, hotelName, today, week, department, onSearch }: HotelProps) {
   const online = useOnline()
+  // The app's one offline banner says what this page can't do offline (D28).
+  useOfflineNote('The roster shows as last loaded; changes need a connection.')
   const queryClient = useQueryClient()
   const input = { propertyId, department, weekStart: week }
   const roster = useQuery({
@@ -251,12 +255,6 @@ function HotelRoster({ propertyId, hotelName, today, week, department, onSearch 
           ) : null}
         </fieldset>
       </div>
-      {!online ? (
-        <p className="rs-note is-amber">
-          <WifiOff aria-hidden="true" />
-          <span>Offline. The roster shows as last loaded; changes need a connection.</span>
-        </p>
-      ) : null}
       {data?.roster?.status === 'published' ? (
         <p className="rs-note">
           <Info aria-hidden="true" />

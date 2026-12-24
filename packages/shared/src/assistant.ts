@@ -20,6 +20,10 @@ export const ASSISTANT_RULES = {
   // Model calls per turn: a reply needs at most a quote, a link and the answer.
   maxRounds: 4,
   timeoutMs: 30_000,
+  // A guest message with no answer after this many minutes is handed to the team (D50), unless the
+  // hotel sets another; the most a hotel can set.
+  handOverAfterDefault: 10,
+  handOverAfterMax: 120,
   // Several quick messages from a guest get one answer this many seconds after the last.
   debounceSeconds: 5,
   // Recent answers on the settings page.
@@ -44,6 +48,8 @@ export const HANDOVER_REASONS = [
   'not_text',
   'price_check',
   'error',
+  // Vento's own check: a guest message waited past the hotel's time with no answer (D50).
+  'no_reply',
 ] as const
 export type HandoverReason = (typeof HANDOVER_REASONS)[number]
 export const MODEL_HANDOVER_REASONS = [
@@ -67,6 +73,7 @@ export const HANDOVER_REASON_WORDS: Record<HandoverReason, string> = {
   not_text: 'not text',
   price_check: 'price not confirmed',
   error: 'couldn’t answer',
+  no_reply: 'no answer in time',
 }
 
 // "discount and group", "discount, complaint and group".
@@ -125,6 +132,12 @@ export const saveAssistantInputSchema = z.object({
       ASSISTANT_RULES.dailyCapMax,
       `Use ${ASSISTANT_RULES.dailyCapMax.toLocaleString('en-GB')} or fewer`,
     ),
+  handOverAfterMinutes: z.coerce
+    .number({ error: 'Enter a number of minutes' })
+    .int('Use whole minutes')
+    .min(1, 'Allow at least 1 minute')
+    .max(ASSISTANT_RULES.handOverAfterMax, `Use ${ASSISTANT_RULES.handOverAfterMax} or fewer`)
+    .default(ASSISTANT_RULES.handOverAfterDefault),
 })
 export type SaveAssistantInput = z.input<typeof saveAssistantInputSchema>
 
@@ -138,6 +151,8 @@ export const assistantSettingsSchema = z.object({
   on: z.boolean(),
   whatToKnow: z.string(),
   dailyCap: z.number().int(),
+  // Minutes a guest's message may wait for an answer before the chat goes to the team.
+  handOverAfterMinutes: z.number().int(),
   // Whether this server can run the assistant at all (a key, or the mock on local servers).
   available: z.boolean(),
   // The booking site must be on: the assistant's links go there.

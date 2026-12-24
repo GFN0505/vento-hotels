@@ -1,0 +1,1 @@
+CREATE INDEX "conversations_waiting_idx" ON "conversations" USING btree ("last_inbound_at") WHERE "conversations"."handler_member_id" is null and "conversations"."assistant_handed_over_at" is null and "conversations"."last_direction" = 'in';

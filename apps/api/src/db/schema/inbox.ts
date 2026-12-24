@@ -52,6 +52,7 @@ export const handoverReasonEnum = pgEnum('assistant_handover_reason', [
   'not_text',
   'price_check',
   'error',
+  'no_reply',
 ])
 
 const timestamptz = () => timestamp({ withTimezone: true, mode: 'date' })
@@ -122,6 +123,12 @@ export const conversations = pgTable(
     index('conversations_list_index').on(t.organizationId, t.propertyId, t.lastMessageAt),
     index().on(t.handlerMemberId),
     index('conversations_retention_index').on(t.lastMessageAt),
+    // The minute's check for unanswered guests (assistant/no-reply.ts): only chats waiting on us.
+    index('conversations_waiting_idx')
+      .on(t.lastInboundAt)
+      .where(
+        sql`${t.handlerMemberId} is null and ${t.assistantHandedOverAt} is null and ${t.lastDirection} = 'in'`,
+      ),
     check('conversations_phone_e164', sql`${t.guestPhone} ~ '^\\+[1-9][0-9]{7,14}$'`),
     // Each channel's own key, and only it (compared as text: the enum value is new in this
     // migration's transaction).

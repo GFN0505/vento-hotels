@@ -60,7 +60,7 @@ function HotelAssistant({ hotel }: { hotel: Property }) {
   return <AssistantForm key={settings.dataUpdatedAt} settings={settings.data} />
 }
 
-type Form = { on: boolean; whatToKnow: string; dailyCap: string }
+type Form = { on: boolean; whatToKnow: string; dailyCap: string; handOverAfterMinutes: string }
 
 function AssistantForm({ settings }: { settings: AssistantSettings }) {
   const online = useOnline()
@@ -69,6 +69,7 @@ function AssistantForm({ settings }: { settings: AssistantSettings }) {
     on: settings.on,
     whatToKnow: settings.whatToKnow,
     dailyCap: String(settings.dailyCap),
+    handOverAfterMinutes: String(settings.handOverAfterMinutes),
   })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }))
@@ -100,6 +101,7 @@ function AssistantForm({ settings }: { settings: AssistantSettings }) {
       on: form.on,
       whatToKnow: form.whatToKnow,
       dailyCap: form.dailyCap,
+      handOverAfterMinutes: form.handOverAfterMinutes,
     }
     const parsed = saveAssistantInputSchema.safeParse(input)
     if (!parsed.success) {
@@ -196,6 +198,23 @@ function AssistantForm({ settings }: { settings: AssistantSettings }) {
               error={errors.dailyCap}
               hint={`Assistant messages a day. Then chats go to your team. Today: ${settings.usedToday}.`}
               onChange={(event) => set({ dailyCap: event.currentTarget.value })}
+            />
+            <Field
+              label="Hand over after (minutes)"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={ASSISTANT_RULES.handOverAfterMax}
+              value={form.handOverAfterMinutes}
+              // Only the assistant's own chats are handed over, so while it's off there's nothing to time.
+              readOnly={!canWrite || !form.on}
+              error={errors.handOverAfterMinutes}
+              hint={
+                form.on
+                  ? `A guest message with no answer after ${form.handOverAfterMinutes || ASSISTANT_RULES.handOverAfterDefault} minutes goes to your team.`
+                  : 'Turn the assistant on to change this. While it’s off, every chat is with your team.'
+              }
+              onChange={(event) => set({ handOverAfterMinutes: event.currentTarget.value })}
             />
           </div>
         </Card>

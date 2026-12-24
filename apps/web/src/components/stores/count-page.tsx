@@ -3,6 +3,7 @@
 // PIN confirms it is the counter. Uncounted items are left out, not counted as zero. Then the result:
 // per item expected, counted, difference and value, the total, and whether it posted or waits for
 // approval (which the counter, or whoever sets up stores, can cancel with a reason).
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import {
@@ -15,10 +16,11 @@ import {
   STOCK_CATEGORIES,
   STOCK_CATEGORY_LABELS,
 } from '@vento/shared'
-import { ChevronLeft, ClipboardList, WifiOff } from 'lucide-react'
+import { ChevronLeft, ClipboardList } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -77,6 +79,8 @@ function CountSheetPage({
   onCount: (countId: string) => void
 }) {
   const online = useOnline()
+  // The app's one offline banner says what this page can't do offline (D28).
+  useOfflineNote("Keep counting; submit once you're back online.")
   const sheet = useQuery(orpc.stores.countSheet.queryOptions({ input: { storeId } }))
   const [typed, setTyped] = useState<Record<string, string>>({})
   const [problems, setProblems] = useState<Record<string, string>>({})
@@ -115,12 +119,6 @@ function CountSheetPage({
         title={`Count ${data.storeName}`}
         description={`${data.hotelName} · Type what is on the shelf. Leave an item empty to skip it.`}
       />
-      {!online ? (
-        <p className="flex items-center gap-2 rounded-lg bg-am-bg px-4 py-3 text-am">
-          <WifiOff className="size-4 flex-none" aria-hidden="true" />
-          You're offline. Keep counting; submit once you're back online.
-        </p>
-      ) : null}
       {data.waiting ? (
         <p role="status" className="rounded-lg bg-am-bg px-4 py-3 text-am">
           This store has a count waiting for approval. It needs an answer, or cancelling, before the

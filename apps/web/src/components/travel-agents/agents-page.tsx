@@ -2,15 +2,17 @@
 // list). The group's agencies, the same whichever hotel is chosen; the bookings count covers the
 // hotels the member may read. Active and Archived, search and page live in the URL; New travel agent
 // (N) for corporate.manage. Needs a connection to change anything.
+
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { type AgentRow, formatCommission } from '@vento/shared'
-import { ChevronRight, Plane, Plus, Search, SearchX, WifiOff } from 'lucide-react'
+import { ChevronRight, Plane, Plus, Search, SearchX } from 'lucide-react'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { CORPORATE_READ, typing } from '@/components/corporate/permissions'
 import { GuestsTabs } from '@/components/guests/guests-tabs'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
 import { TD, TH } from '@/components/settings/table-styles'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
 import { NoAccess } from '@/components/team/no-access'
 import { Button } from '@/components/ui/button'
@@ -40,6 +42,8 @@ export function AgentsPage({ search, onSearch }: Props) {
   useScopedTitle('Travel agents', { groupWide: true })
   const me = useMe()
   const online = useOnline()
+  // The app's one offline banner says what this page can't do offline (D28).
+  useOfflineNote('Changes need a connection.')
   const canRead = CORPORATE_READ.some((p) => me.can(p))
   const page = search.page ?? 1
   const list = useQuery({
@@ -105,12 +109,6 @@ export function AgentsPage({ search, onSearch }: Props) {
           ) : undefined
         }
       />
-      {!online ? (
-        <p className="flex items-center gap-2 rounded-lg bg-am-bg px-4 py-3 text-am">
-          <WifiOff className="size-4 flex-none" aria-hidden="true" />
-          You're offline. Showing travel agents as last loaded; changes need a connection.
-        </p>
-      ) : null}
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border px-4 py-3">
           <Segmented

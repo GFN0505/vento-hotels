@@ -2,6 +2,7 @@
 // the chosen hotel or every hotel the member works at. Due this week and Overdue on top; All,
 // Waiting, To pay, Paid and Void; search by supplier or invoice number; a row opens the bill. New
 // bill (N) for bill.enter. Needs a connection to change anything.
+
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { type BillList, type BillRow, billDueWords } from '@vento/shared'
@@ -13,12 +14,12 @@ import {
   ReceiptText,
   SearchX,
   Siren,
-  WifiOff,
 } from 'lucide-react'
 import { lazy, Suspense, useEffect } from 'react'
 import { typing } from '@/components/corporate/permissions'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
 import { TD, TH } from '@/components/settings/table-styles'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
 import { NoAccess } from '@/components/team/no-access'
@@ -61,6 +62,8 @@ export function BillsPage({ search, onSearch }: Props) {
   useScopedTitle('Bills')
   const me = useMe()
   const online = useOnline()
+  // The app's one offline banner says what this page can't do offline (D28).
+  useOfflineNote('Changes need a connection.')
   const { scope } = useProperty()
   const canRead = me.can('bill.enter') || me.can('bill.approve') || me.can('bill.pay')
   const page = search.page ?? 1
@@ -146,12 +149,6 @@ export function BillsPage({ search, onSearch }: Props) {
           ) : undefined
         }
       />
-      {!online ? (
-        <p className="flex items-center gap-2 rounded-lg bg-am-bg px-4 py-3 text-am">
-          <WifiOff className="size-4 flex-none" aria-hidden="true" />
-          You're offline. Showing bills as last loaded; changes need a connection.
-        </p>
-      ) : null}
       <Tiles data={data} />
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border px-4 py-3">

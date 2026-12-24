@@ -6,7 +6,7 @@ import { Building, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { PAGE_SIZE } from '@/components/hotels/queries'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
-import { NEEDS_CONNECTION, SettingsOffline } from '@/components/settings/offline-note'
+import { NEEDS_CONNECTION, useSettingsOffline } from '@/components/settings/offline-note'
 import { type Show, StatusChips } from '@/components/settings/status-chips'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -37,6 +37,7 @@ type Props = {
 }
 
 export function CompaniesPage({ search, onSearch }: Props) {
+  useSettingsOffline()
   const me = useMe()
   const online = useOnline()
   const { scope, canSeeAll } = useProperty()
@@ -79,7 +80,6 @@ export function CompaniesPage({ search, onSearch }: Props) {
 
   return (
     <div className="flex flex-col gap-5">
-      <SettingsOffline />
       <PageHeader
         title="Companies"
         description={description}

@@ -2,6 +2,7 @@
 // and how many are at or below their reorder level; a count waiting for approval; the hotel's count
 // approval limit; and, for finance, "Stores ₦… · ledger ₦… · difference ₦…" per stock account.
 // Someone who only counts sees names and item counts, never a value (the count is blind).
+
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import {
@@ -21,10 +22,10 @@ import {
   Plus,
   Scale,
   Truck,
-  WifiOff,
 } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -57,6 +58,8 @@ export function StoresPage() {
   useScopedTitle('Stores')
   const me = useMe()
   const online = useOnline()
+  // The app's one offline banner says what this page can't do offline (D28).
+  useOfflineNote('Counts and changes need a connection.')
   const navigate = useNavigate()
   const { scope } = useProperty()
   const [dialog, setDialog] = useState<'store' | 'limit'>()
@@ -145,12 +148,6 @@ export function StoresPage() {
           </>
         }
       />
-      {!online ? (
-        <p className="flex items-center gap-2 rounded-lg bg-am-bg px-4 py-3 text-am">
-          <WifiOff className="size-4 flex-none" aria-hidden="true" />
-          You're offline. Showing stores as last loaded; counts and changes need a connection.
-        </p>
-      ) : null}
       {view.isPending ? (
         <RowsSkeleton rows={4} label="Loading stores" />
       ) : !data ? (

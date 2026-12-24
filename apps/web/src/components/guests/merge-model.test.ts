@@ -1,6 +1,6 @@
 import type { MergeSide } from '@vento/shared'
 import { describe, expect, it } from 'vitest'
-import { mergeFieldsFor, mergeFieldValue } from './merge-model'
+import { defaultChoices, mergeFieldsFor, mergeFieldValue, profileChoiceLabel } from './merge-model'
 
 const side = (patch: Partial<MergeSide>): MergeSide => ({
   id: '01930000-0000-7000-8000-000000000001',
@@ -48,5 +48,44 @@ describe('merge choices', () => {
       email: 'kept',
       nationality: 'other',
     })
+  })
+})
+
+describe('merge defaults (D48)', () => {
+  it("starts on the other profile's email when the kept one has none", () => {
+    const a = side({ maskedEmail: null })
+    const b = side({ maskedEmail: 'a•••@guest.example' })
+    expect(defaultChoices(a, b, 'a')).toMatchObject({ email: 'b', phone: 'a', names: 'a' })
+  })
+
+  it("keeps the kept profile's value when both have one", () => {
+    const a = side({ maskedEmail: 'x•••@guest.example' })
+    const b = side({ maskedEmail: 'a•••@guest.example' })
+    expect(defaultChoices(a, b, 'b').email).toBe('b')
+  })
+})
+
+describe('profile to keep labels (D48)', () => {
+  it('shows only the name when the names differ', () => {
+    expect(profileChoiceLabel(side({ firstName: 'Kwame' }), side({}))).toBe('Kwame Owusu')
+  })
+
+  it('tells same-named profiles apart by their last stay', () => {
+    const stayed = side({
+      lastStay: {
+        hotelName: 'Kora Victoria Island',
+        arrival: '2026-12-20',
+        departure: '2026-12-23',
+      },
+    })
+    expect(profileChoiceLabel(stayed, side({}))).toBe('Ama Owusu · last stay 20 Dec 2026')
+    expect(profileChoiceLabel(side({}), stayed)).toBe('Ama Owusu · no stays')
+  })
+
+  it('falls back to the contact, then to when the profile was added', () => {
+    const withEmail = side({ maskedEmail: 'a•••@guest.example' })
+    expect(profileChoiceLabel(withEmail, side({}))).toBe('Ama Owusu · with phone and email')
+    const later = side({ since: '2026-11-01T15:30:00.000Z' })
+    expect(profileChoiceLabel(later, side({}))).toBe('Ama Owusu · added 1 Nov 2026, 16:30')
   })
 })

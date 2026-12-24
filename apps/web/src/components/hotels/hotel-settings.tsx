@@ -7,7 +7,7 @@ import { useRouteContext } from '@tanstack/react-router'
 import type { Property } from '@vento/shared'
 import { ChevronLeft, Info, MapPin, Plus } from 'lucide-react'
 import { type ReactNode, useEffect, useRef } from 'react'
-import { NEEDS_CONNECTION, SettingsOffline } from '@/components/settings/offline-note'
+import { NEEDS_CONNECTION, useSettingsOffline } from '@/components/settings/offline-note'
 import { useProperty } from '@/components/shell/property-context'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -38,6 +38,7 @@ export function HotelSettings({
   hotel: Property
   onAdd?: (() => void) | undefined
 }) {
+  useSettingsOffline()
   usePageTitle(`Hotel settings · ${hotel.name}`)
   const me = useMe()
   const online = useOnline()
@@ -76,7 +77,6 @@ export function HotelSettings({
 
   return (
     <div className="flex flex-col gap-5">
-      <SettingsOffline />
       {canSeeAll || onAdd ? (
         <div className="-mb-2 flex flex-wrap items-center justify-between gap-2">
           {canSeeAll ? (

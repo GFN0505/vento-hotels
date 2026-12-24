@@ -31,6 +31,7 @@ import { type KoraBooking, koraBooking } from '../reservations/testing.ts'
 import { createType } from '../rooms/testing.ts'
 import { limitTo, type Person, person } from '../tenancy/testing.ts'
 import { createTestApp } from '../test/harness.ts'
+import { handOverUnanswered, waitingChats } from './no-reply.ts'
 import { replyToChat } from './reply.ts'
 
 const url = process.env.TEST_DATABASE_URL
@@ -193,8 +194,13 @@ describe.skipIf(!url)('booking assistant', { timeout: 120_000 }, () => {
       const [on] = await auditFor(t, k.orgId, 'assistant.turned_on', k.vi.id)
       expect(on).toBeTruthy()
       const [changed] = await auditFor(t, k.orgId, 'assistant.settings_changed', k.vi.id)
-      expect(changed?.before).toEqual({ whatToKnowLength: 0, dailyCap: 300 })
-      expect(changed?.after).toMatchObject({ dailyCap: 300 })
+      expect(changed?.before).toEqual({
+        whatToKnowLength: 0,
+        dailyCap: 300,
+        handOverAfterMinutes: 10,
+      })
+      expect(changed?.after).toMatchObject({ dailyCap: 300, handOverAfterMinutes: 10 })
+      expect(saved.data.handOverAfterMinutes).toBe(10)
       expect(JSON.stringify(changed)).not.toContain('Parking')
     })
 
@@ -773,6 +779,101 @@ describe.skipIf(!url)('booking assistant', { timeout: 120_000 }, () => {
           reason: 'Tests',
         })
       }
+    })
+  })
+
+  describe('no answer in time (D50)', () => {
+    const later = (minutes: number) => new Date(Date.now() + minutes * 60_000)
+    const sweep = (minutes: number) =>
+      handOverUnanswered(t.db, { now: later(minutes), organizationId: k.orgId })
+
+    it("hands a guest's unanswered message to the team after the hotel's time", async () => {
+      const { chat } = await newChat('Hello, is the pool open today?')
+      expect(await sweep(5)).toBe(0)
+      expect(await sweep(11)).toBeGreaterThanOrEqual(1)
+      const [row] = await t.db.select().from(conversations).where(eq(conversations.id, chat.id))
+      expect(row).toMatchObject({ assistantReasons: ['no_reply'], handlerMemberId: null })
+      expect(row?.assistantHandedOverAt).not.toBeNull()
+      expect(row?.unread).toBeGreaterThan(0)
+      const lines = await messagesOf(chat.id)
+      expect(lines.at(-1)).toMatchObject({
+        direction: 'system',
+        body: 'Handed over by the assistant · no answer in time',
+      })
+      const [event] = await auditFor(t, k.orgId, 'conversation.handed_over_no_reply', chat.id)
+      expect(event).toMatchObject({ actorName: 'Vento', propertyId: k.vi.id })
+      // Handed over: the assistant stays quiet, and the next check leaves it alone.
+      expect(await turn(chat.id)).toBeNull()
+      expect(await sweep(11)).toBe(0)
+      const view = await rpc<Conversation>(k.gm.cookie, 'inbox/open', { conversationId: chat.id })
+      expect(view.data.assistant).toMatchObject({ answering: false })
+    })
+
+    it('leaves an answered message alone and uses the time the hotel set', async () => {
+      const answered = await newChat(ask())
+      await turn(answered.chat.id)
+      const set = (handOverAfterMinutes: number) =>
+        t.db
+          .update(assistantSettings)
+          .set({ handOverAfterMinutes })
+          .where(eq(assistantSettings.propertyId, k.vi.id))
+      await set(2)
+      try {
+        const { chat } = await newChat('Do you have a gym?')
+        await sweep(3)
+        const [row] = await t.db.select().from(conversations).where(eq(conversations.id, chat.id))
+        expect(row?.assistantReasons).toEqual(['no_reply'])
+        const [kept] = await t.db
+          .select()
+          .from(conversations)
+          .where(eq(conversations.id, answered.chat.id))
+        expect(kept?.assistantReasons ?? []).not.toContain('no_reply')
+      } finally {
+        await set(10)
+      }
+    })
+
+    it('leaves a guest message over a day old alone', async () => {
+      const { chat } = await newChat('Are you open for new year?')
+      await t.db
+        .update(conversations)
+        .set({ lastInboundAt: new Date(Date.now() - 25 * 60 * 60_000) })
+        .where(eq(conversations.id, chat.id))
+      await sweep(11)
+      const [row] = await t.db.select().from(conversations).where(eq(conversations.id, chat.id))
+      expect(row?.assistantHandedOverAt).toBeNull()
+    })
+
+    it('leaves chats with people while the add-on is switched off', async () => {
+      const { chat } = await newChat('Is there parking?')
+      await switchFeature(t.db, k.orgId, {
+        feature: 'booking_assistant',
+        to: 'off',
+        reason: 'Tests',
+      })
+      try {
+        expect(await sweep(11)).toBe(0)
+        const [row] = await t.db.select().from(conversations).where(eq(conversations.id, chat.id))
+        expect(row?.assistantHandedOverAt).toBeNull()
+      } finally {
+        await switchFeature(t.db, k.orgId, {
+          feature: 'booking_assistant',
+          to: 'on',
+          reason: 'Tests',
+        })
+      }
+    })
+
+    it('looks at the longest wait first', async () => {
+      const first = await newChat('Do you take dollars?')
+      const second = await newChat('Can I check in early?')
+      await t.db
+        .update(conversations)
+        .set({ lastInboundAt: new Date(Date.now() - 60 * 60_000) })
+        .where(eq(conversations.id, second.chat.id))
+      const ids = (await waitingChats(t.db, later(11), k.orgId)).map((chat) => chat.id)
+      expect(ids.indexOf(second.chat.id)).toBeGreaterThanOrEqual(0)
+      expect(ids.indexOf(second.chat.id)).toBeLessThan(ids.indexOf(first.chat.id))
     })
   })
 

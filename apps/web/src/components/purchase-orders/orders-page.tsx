@@ -1,13 +1,15 @@
 // Stores › Purchase orders (spec: stage-5-purchase-orders.md, "Pages"): the chosen hotel's orders,
 // newest first, filtered by status and paged by the server. A row opens the order; New order (N)
 // for whoever raises orders. Needs a connection to change anything.
+
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { expectedWords, type PurchaseOrderRow, type PurchaseOrderStatus } from '@vento/shared'
-import { ChevronLeft, ChevronRight, Plus, SearchX, Truck, WifiOff } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus, SearchX, Truck } from 'lucide-react'
 import { useEffect } from 'react'
 import { typing } from '@/components/corporate/permissions'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -40,6 +42,8 @@ export function OrdersPage({ search, onSearch }: Props) {
   useScopedTitle('Purchase orders')
   const me = useMe()
   const online = useOnline()
+  // The app's one offline banner says what this page can't do offline (D28).
+  useOfflineNote('Receiving and changes need a connection.')
   const navigate = useNavigate()
   const { scope } = useProperty()
   const canRead = READERS.some((p) => me.can(p))
@@ -112,12 +116,6 @@ export function OrdersPage({ search, onSearch }: Props) {
           ) : undefined
         }
       />
-      {!online ? (
-        <p className="flex items-center gap-2 rounded-lg bg-am-bg px-4 py-3 text-am">
-          <WifiOff className="size-4 flex-none" aria-hidden="true" />
-          You're offline. Showing orders as last loaded; receiving and changes need a connection.
-        </p>
-      ) : null}
       <Card className="overflow-hidden">
         <div className="border-b border-border px-4 py-3 sm:max-w-xs">
           <SelectField

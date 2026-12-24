@@ -1,12 +1,14 @@
 // One requisition (spec: stage-5-requisitions.md, "Pages"): the store, department and who raised
 // and approved it, its lines with Asked, Issued and To issue, and its issues. The actions are the
 // ones the person may take now: Edit and Submit a draft, Approve (PIN) or Decline, Cancel, Issue.
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { REQUISITION_DEPARTMENT_LABELS, type RequisitionDetail } from '@vento/shared'
-import { Ban, Check, ChevronLeft, PackageCheck, Pencil, Send, WifiOff } from 'lucide-react'
+import { Ban, Check, ChevronLeft, PackageCheck, Pencil, Send } from 'lucide-react'
 import { toast } from 'sonner'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -68,6 +70,8 @@ function BackLink() {
 
 function View({ r, search, onSearch }: { r: RequisitionDetail } & Omit<Props, 'requisitionId'>) {
   const online = useOnline()
+  // The app's one offline banner says what this page can't do offline (D28).
+  useOfflineNote('Changes need a connection.')
   const navigate = useNavigate()
   const client = useQueryClient()
   const badge = requisitionBadge(r.status)
@@ -208,12 +212,6 @@ function View({ r, search, onSearch }: { r: RequisitionDetail } & Omit<Props, 'r
           </>
         }
       />
-      {!online ? (
-        <p className="flex items-center gap-2 rounded-lg bg-am-bg px-4 py-3 text-am">
-          <WifiOff className="size-4 flex-none" aria-hidden="true" />
-          You're offline. Showing the requisition as last loaded; changes need a connection.
-        </p>
-      ) : null}
       <Facts r={r} />
       <Card className="overflow-hidden">
         <h2 className="border-b border-border px-5 py-3 font-semibold">Lines</h2>

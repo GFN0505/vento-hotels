@@ -6,7 +6,7 @@ The guest's phone and email show masked on the reservation, like `+234 803 •�
 
 ## Change dates, room type or guests
 1. Find the reservation (search by name, phone or number) and open it.
-2. Click **Modify** (or press **M**).
+2. Click **Modify** (or press **E**, as on the tape chart).
 3. Change **Arrive**, **Leave**, **Room type** or the number of guests. Within a moment the box shows each new night "at today's rate", the taxes, and the stay total before and after (₦504,000.00 → ₦672,000.00), and whether the room type is free on the new nights.
 4. Click **Save · +₦168,000.00**. The reservation and its Activity show the change.
 

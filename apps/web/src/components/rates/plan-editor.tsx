@@ -23,7 +23,7 @@ import { CHANGE_DENIED, NEEDS_CONNECTION } from './format'
 import { BackToPlans } from './plan-editor-page'
 import { PlanBadges } from './plan-row'
 import { ownPricesFromPreview, previewRows } from './preview-model'
-import { RatesOffline } from './states'
+import { useRatesOffline } from './states'
 import { usePlanForm } from './use-plan-form'
 
 type Props = {
@@ -37,6 +37,7 @@ type Props = {
 const FORM_ID = 'plan-form'
 
 export function PlanEditor({ overview, plan, copy, plans, addRoomTypes }: Props) {
+  useRatesOffline()
   const online = useOnline()
   const state = usePlanForm({ overview, plan, copy, addRoomTypes })
   const { base, form, problems } = state
@@ -142,7 +143,6 @@ export function PlanEditor({ overview, plan, copy, plans, addRoomTypes }: Props)
           ) : null
         }
       />
-      <RatesOffline />
       {canEdit ? null : (
         <p className="-mt-2 flex items-start gap-2 text-text-2">
           <Info className="mt-0.5 size-4 flex-none text-text-3" aria-hidden="true" />

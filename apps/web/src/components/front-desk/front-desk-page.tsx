@@ -4,6 +4,7 @@
 // (J/K, ↵, C, M, W, N, A/D/H, /, ⌘P, ?) and Print list; cards on phones. Refreshed on focus and
 // every 30 seconds while visible. Offline it shows the last load (kept through PIN locks on the
 // desk PC, decision 0029), and an arrival already in a room can still be checked in.
+
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useRouteContext } from '@tanstack/react-router'
 import {
@@ -44,6 +45,7 @@ import {
 } from 'react'
 import { toast } from 'sonner'
 import { RoomMoveDialog } from '@/components/rooms/room-move-dialog'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -59,13 +61,13 @@ import { cn } from '@/lib/cn'
 import { problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
 import { useMediaQuery } from '@/lib/media'
-import { offlineSince, useOnline } from '@/offline/connection'
+import { useOnline } from '@/offline/connection'
 import { useOutbox } from '@/offline/outbox'
 import { isDeskList } from '@/offline/saved-data'
 import { FaultMark } from '../maintenance/fault-mark'
 import { CheckInSheet, type CheckInTarget } from './check-in-sheet'
 import { printList } from './print-list'
-import { readinessOf, stayWords } from './rows'
+import { readinessOf, stayParts, stayWords } from './rows'
 
 const BookingSheet = lazy(() =>
   import('@/components/reservations/new/booking-sheet').then((m) => ({ default: m.BookingSheet })),
@@ -176,6 +178,8 @@ function HotelFrontDesk({
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [cursor, setCursor] = useState(0)
+  // The J/K row is only marked once someone uses J or K (D59 review): on a mouse it was noise.
+  const [keyed, setKeyed] = useState(false)
   const [open, setOpen] = useState<Open>(null)
   const [showChecked, setShowChecked] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -209,6 +213,10 @@ function HotelFrontDesk({
     refetchInterval: 30_000,
     refetchOnWindowFocus: true,
     placeholderData: (previous) => (previous?.hotel.id === hotel.id ? previous : undefined),
+  })
+  useOfflineNote('Check-ins save on this computer and sync later.', {
+    savedAt: list.dataUpdatedAt,
+    asOf: 'Room readiness',
   })
   // Tomorrow's arrivals, kept on the desk PC for a power cut (decision 0029).
   useQuery({
@@ -336,8 +344,10 @@ function HotelFrontDesk({
         event.preventDefault()
         searchRef.current?.focus()
       } else if (lower === 'j') {
+        setKeyed(true)
         setCursor((c) => Math.min(c + 1, Math.max(0, primaryRows.length - 1)))
       } else if (lower === 'k') {
+        setKeyed(true)
         setCursor((c) => Math.max(0, c - 1))
       } else if (key === 'Enter' && selected) {
         void navigate({
@@ -459,7 +469,6 @@ function HotelFrontDesk({
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <DeskOffline savedAt={list.dataUpdatedAt} />
       {header}
       {!online && canWalkIn ? (
         <p id="walk-in-why" className="text-sm text-text-3">
@@ -505,7 +514,7 @@ function HotelFrontDesk({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <label className="relative flex items-center">
-            <span className="sr-only">Find guest, room, booking</span>
+            <span className="sr-only">Find a guest, room or booking</span>
             <Search
               className="pointer-events-none absolute left-2.5 size-4 text-text-3"
               aria-hidden="true"
@@ -519,7 +528,7 @@ function HotelFrontDesk({
                 setPage(1)
                 setCursor(0)
               }}
-              placeholder="Find guest, room, booking"
+              placeholder="Guest, room or booking"
               aria-keyshortcuts="/"
               className="h-11 w-64 max-w-full rounded-sm border border-input bg-surface pr-8 pl-8 text-[16px] lg:h-8 lg:text-[15px]"
             />
@@ -608,6 +617,7 @@ function HotelFrontDesk({
           showChecked={showChecked}
           onToggleChecked={() => setShowChecked((v) => !v)}
           cursor={cursor}
+          keyed={keyed}
           pending={pending}
           online={online}
           filtered={Boolean(search) || pill !== 'all'}
@@ -749,6 +759,8 @@ type BodyProps = {
   showChecked: boolean
   onToggleChecked: () => void
   cursor: number
+  // J or K was pressed: the cursor row shows (it also shows while focus is in the table).
+  keyed: boolean
   pending: ReadonlySet<string>
   online: boolean
   filtered: boolean
@@ -893,7 +905,9 @@ function ListBody(props: BodyProps) {
   )
 }
 
-function GuestCell({ row }: { row: FrontDeskRow }) {
+// `planLine`: Arrivals and the phone cards put the rate plan on a line of its own, so a cut-off one isn't hidden from
+// touch users, who have no hover title.
+function GuestCell({ row, planLine = false }: { row: FrontDeskRow; planLine?: boolean }) {
   return (
     <div className="flex min-w-0 flex-col">
       <span className="flex min-w-0 items-center gap-2">
@@ -915,10 +929,15 @@ function GuestCell({ row }: { row: FrontDeskRow }) {
           </span>
         ) : null}
       </span>
-      <span className="num truncate text-sm text-text-3">
+      <span
+        className="num truncate text-sm text-text-3"
+        title={`${row.group ? `${row.group} · ` : ''}${row.number}${planLine ? '' : ` · ${row.planName}`}`}
+      >
         {row.group ? `${row.group} · ` : ''}
-        {row.number} · {row.planName}
+        {row.number}
+        {planLine ? '' : ` · ${row.planName}`}
       </span>
+      {planLine ? <span className="text-sm text-text-3">{row.planName}</span> : null}
     </div>
   )
 }
@@ -1167,9 +1186,27 @@ function FolioLink({ row }: { row: FrontDeskRow }) {
 }
 
 function Table({ rows, ...props }: BodyProps & { rows: FrontDeskRow[] }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [focused, setFocused] = useState(false)
+  // Focus anywhere in the table (Tab onto a guest's link) shows the cursor row too.
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const into = () => setFocused(true)
+    const out = (event: FocusEvent) => {
+      if (!el.contains(event.relatedTarget as Node | null)) setFocused(false)
+    }
+    el.addEventListener('focusin', into)
+    el.addEventListener('focusout', out)
+    return () => {
+      el.removeEventListener('focusin', into)
+      el.removeEventListener('focusout', out)
+    }
+  }, [])
+  const marked = props.keyed || focused
   const bd = props.data.hotel.businessDate
   return (
-    <div className="relative overflow-x-auto">
+    <div ref={box} className="relative overflow-x-auto">
       <table className="w-full text-left">
         <thead className="bg-surface-2/60 text-xs font-semibold tracking-wide text-text-3 uppercase">
           <tr>
@@ -1200,12 +1237,18 @@ function Table({ rows, ...props }: BodyProps & { rows: FrontDeskRow[] }) {
             <tr
               key={row.stayId}
               aria-selected={index === props.cursor}
-              className={cn(index === props.cursor && 'bg-pri-soft/40')}
+              // The J/K row: a brand outline (over 3:1 in both themes) on a light tint that keeps the
+              // muted text over 4.5:1 (D59).
+              className={cn(
+                marked &&
+                  index === props.cursor &&
+                  'bg-pri-soft/50 outline-2 -outline-offset-2 outline-ring',
+              )}
             >
               {props.tab === 'arrivals' ? (
                 <>
-                  <td className="max-w-[280px] px-4 py-2.5">
-                    <GuestCell row={row} />
+                  <td className="w-3/5 max-w-0 min-w-40 px-4 py-2.5">
+                    <GuestCell row={row} planLine />
                   </td>
                   <td className="num px-4 py-2.5 whitespace-nowrap">
                     {row.room ? (
@@ -1229,10 +1272,11 @@ function Table({ rows, ...props }: BodyProps & { rows: FrontDeskRow[] }) {
                     </span>
                   </td>
                   <td className="num px-4 py-2.5 text-sm whitespace-nowrap text-text-2">
-                    {stayWords(row)}
+                    <StayCell row={row} />
                   </td>
-                  <td className="px-4 py-2.5 text-sm text-text-2">
-                    <span className="block max-w-[220px] truncate" title={row.notes ?? undefined}>
+                  {/* Guest and notes share what's left and truncate, so the table fits 1280px (D11). */}
+                  <td className="w-2/5 max-w-0 min-w-24 px-4 py-2.5 text-sm text-text-2">
+                    <span className="block truncate" title={row.notes ?? undefined}>
                       {row.notes ?? '–'}
                     </span>
                   </td>
@@ -1244,7 +1288,8 @@ function Table({ rows, ...props }: BodyProps & { rows: FrontDeskRow[] }) {
                     <span className="font-normal text-text-3">· {row.roomTypeName}</span>
                     {row.room?.fault ? <FaultMark fault={row.room.fault} className="ml-1" /> : null}
                   </td>
-                  <td className="max-w-[280px] px-4 py-2.5">
+                  {/* The guest takes what's left and truncates (title on hover), so it fits (D11). */}
+                  <td className="w-full max-w-0 min-w-40 px-4 py-2.5">
                     <GuestCell row={row} />
                   </td>
                   <td
@@ -1262,7 +1307,7 @@ function Table({ rows, ...props }: BodyProps & { rows: FrontDeskRow[] }) {
                         : ''}
                   </td>
                   <td className="num px-4 py-2.5 text-sm whitespace-nowrap text-text-2">
-                    {stayWords(row)}
+                    <StayCell row={row} />
                   </td>
                   <td className="px-4 py-2.5">
                     <Flags
@@ -1274,7 +1319,9 @@ function Table({ rows, ...props }: BodyProps & { rows: FrontDeskRow[] }) {
                   </td>
                 </>
               )}
-              <td className="px-4 py-2.5 text-right">
+              {/* Stays in view when the table scrolls sideways (1024px), so Check in and Room move
+                  don't scroll away. */}
+              <td className="sticky right-0 bg-surface px-4 py-2.5 text-right">
                 <RowAction row={row} props={props} />
               </td>
             </tr>
@@ -1285,13 +1332,23 @@ function Table({ rows, ...props }: BodyProps & { rows: FrontDeskRow[] }) {
   )
 }
 
+function StayCell({ row }: { row: FrontDeskRow }) {
+  const [dates, length] = stayParts(row)
+  return (
+    <>
+      <span className="block">{dates}</span>
+      <span className="block text-text-3">{length}</span>
+    </>
+  )
+}
+
 function Cards({ rows, ...props }: BodyProps & { rows: FrontDeskRow[] }) {
   return (
     <ul className="divide-y divide-border">
       {rows.map((row) => (
         <li key={row.stayId} className="flex flex-col gap-2 px-4 py-3">
           <div className="flex items-start justify-between gap-3">
-            <GuestCell row={row} />
+            <GuestCell row={row} planLine />
             <span className="num inline-flex flex-none items-center gap-1.5 text-right font-semibold">
               {row.room?.fault ? <FaultMark fault={row.room.fault} /> : null}
               {row.room?.number ?? (
@@ -1346,21 +1403,6 @@ function Shortcuts({ onClose }: { onClose: () => void }) {
         ))}
       </dl>
     </Dialog>
-  )
-}
-
-function DeskOffline({ savedAt }: { savedAt: number }) {
-  const online = useOnline()
-  if (online) return null
-  const since = offlineSince()
-  const clock = (at: number) =>
-    new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(at)
-  return (
-    <div role="status" className="rounded-lg border border-border bg-am-bg px-4 py-2.5 text-am">
-      <span className="font-semibold">{since ? `Offline since ${clock(since)}.` : 'Offline.'}</span>{' '}
-      Check-ins save on this computer and sync later.
-      {savedAt ? ` Room readiness is as of ${clock(savedAt)}. Last updated ${clock(savedAt)}.` : ''}
-    </div>
   )
 }
 

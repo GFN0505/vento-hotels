@@ -22,7 +22,7 @@ import { useMe } from '@/lib/me'
 import { keepWithinHotel, scopeName, scopePropertyId } from '@/lib/scope'
 import { useOnline } from '@/offline/connection'
 import { AccountsTable } from './accounts-table'
-import { CorporateOffline } from './corporate-offline'
+import { useCorporateOffline } from './corporate-offline'
 import { CORPORATE_READ, typing } from './permissions'
 import type { AccountsSearch, OnSearch } from './search'
 import { ListSkeleton, LoadProblem } from './states'
@@ -62,6 +62,7 @@ export function AccountsPage({ search, onSearch }: Props) {
     enabled: canRead && scope !== undefined,
     placeholderData: keepWithinHotel(propertyId),
   })
+  useCorporateOffline(list.dataUpdatedAt)
   const canCreate = list.data?.can.create ?? me.can('corporate.manage')
   const openNew = () => onSearch({ sheet: 'new' }, { push: true })
 
@@ -92,7 +93,6 @@ export function AccountsPage({ search, onSearch }: Props) {
 
   return (
     <div className="flex flex-col gap-5">
-      <CorporateOffline savedAt={list.dataUpdatedAt} />
       <PageHeader
         title="Corporate accounts"
         description={

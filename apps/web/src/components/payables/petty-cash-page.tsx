@@ -2,15 +2,17 @@
 // the tin, the float, the last count, and every movement (top ups, expenses, bills paid from it,
 // counts). New expense and Count cash for petty_cash.spend; Top up and Set up for bill.pay. The count
 // is compared with the balance on the page; it isn't blind.
+
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import {
   LEDGER_DEPARTMENT_LABELS,
   PETTY_CASH_ENTRY_LABELS,
   type PettyCashEntry,
 } from '@vento/shared'
-import { Coins, HandCoins, Paperclip, Plus, Scale, Wallet, WifiOff } from 'lucide-react'
+import { Coins, HandCoins, Paperclip, Plus, Scale, Wallet } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -45,6 +47,8 @@ export function PettyCashPage({ search, onSearch }: Props) {
   useScopedTitle('Petty cash')
   const me = useMe()
   const online = useOnline()
+  // The app's one offline banner says what this page can't do offline (D28).
+  useOfflineNote('Changes need a connection.')
   const { scope } = useProperty()
   const canRead = me.can('petty_cash.spend') || me.can('bill.pay')
   const propertyId = scope?.kind === 'hotel' ? scope.hotel.id : undefined
@@ -132,12 +136,6 @@ export function PettyCashPage({ search, onSearch }: Props) {
           ) : undefined
         }
       />
-      {!online ? (
-        <p className="flex items-center gap-2 rounded-lg bg-am-bg px-4 py-3 text-am">
-          <WifiOff className="size-4 flex-none" aria-hidden="true" />
-          You're offline. Showing petty cash as last loaded; changes need a connection.
-        </p>
-      ) : null}
       {view.isPending ? (
         <RowsSkeleton rows={4} label="Loading petty cash" />
       ) : !data ? (

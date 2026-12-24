@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { Property } from '@vento/shared'
 import { Building2, Plus } from 'lucide-react'
 import { FormSkeleton } from '@/components/settings/load-states'
-import { SettingsOffline } from '@/components/settings/offline-note'
+import { useSettingsOffline } from '@/components/settings/offline-note'
 import { useProperty } from '@/components/shell/property-context'
 import { NoAccess } from '@/components/team/no-access'
 import { Button } from '@/components/ui/button'
@@ -24,6 +24,7 @@ import { QuickTurnSetting } from './quick-turn-setting'
 type Props = { search: HotelsSearch; onSearch: OnHotelsSearch }
 
 export function HotelsPage({ search, onSearch }: Props) {
+  useSettingsOffline()
   const me = useMe()
   const online = useOnline()
   const { current, allHotels, canSeeAll, select } = useProperty()
@@ -53,7 +54,6 @@ export function HotelsPage({ search, onSearch }: Props) {
     <>
       {list ? (
         <div className="flex flex-col gap-5">
-          <SettingsOffline />
           <HotelsList
             search={search}
             onSearch={onSearch}

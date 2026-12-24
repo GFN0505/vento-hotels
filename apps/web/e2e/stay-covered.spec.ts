@@ -100,7 +100,7 @@ test.describe('desktop', () => {
     await sheet.getByRole('button', { name: /^Check in to / }).click()
     await expect(page.getByText(/^Funmilayo Adebayo checked in to \d+/)).toBeVisible()
     await page.getByRole('tab', { name: /^In house/ }).click()
-    await page.getByPlaceholder('Find guest, room, booking').fill('Adebayo')
+    await page.getByPlaceholder('Guest, room or booking').fill('Adebayo')
     await expect(page.getByText('Pay later', { exact: true }).first()).toBeVisible()
   })
 

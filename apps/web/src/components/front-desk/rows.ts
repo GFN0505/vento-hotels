@@ -27,9 +27,20 @@ export function readinessOf(row: Pick<FrontDeskRow, 'readiness' | 'readinessText
 export function stayWords(
   row: Pick<FrontDeskRow, 'arrival' | 'departure' | 'nights' | 'adults' | 'children'>,
 ): string {
+  return stayParts(row).join(' · ')
+}
+
+// The same as two lines for the desk's table, so the Stay column stays narrow enough for the
+// whole table to fit a 1280px window (D11): ["25–27 Nov", "2 nights · 2 adults, 1 child"].
+export function stayParts(
+  row: Pick<FrontDeskRow, 'arrival' | 'departure' | 'nights' | 'adults' | 'children'>,
+): [string, string] {
   const party = [
     `${row.adults} ${row.adults === 1 ? 'adult' : 'adults'}`,
     ...(row.children ? [`${row.children} ${row.children === 1 ? 'child' : 'children'}`] : []),
   ].join(', ')
-  return `${rangeLabel(row.arrival, row.departure)} · ${row.nights === 1 ? '1 night' : `${row.nights} nights`} · ${party}`
+  return [
+    rangeLabel(row.arrival, row.departure),
+    `${row.nights === 1 ? '1 night' : `${row.nights} nights`} · ${party}`,
+  ]
 }

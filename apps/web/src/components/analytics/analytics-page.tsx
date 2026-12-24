@@ -16,7 +16,7 @@ import { keepWithinHotel, scopeName, scopePropertyId } from '@/lib/scope'
 import { useOnline } from '@/offline/connection'
 import { Breakdowns } from './breakdowns'
 import { Controls } from './controls'
-import { HeaderLines, NoFigures, Offline } from './header'
+import { HeaderLines, NoFigures, usePeriodOffline } from './header'
 import { HotelsSection } from './hotels'
 import { KpiTiles } from './kpi-tiles'
 import { effectiveCompare } from './model'
@@ -62,6 +62,7 @@ function Overview({ search, onSearch }: Props) {
     enabled: Boolean(scope),
     placeholderData: keepWithinHotel(propertyId),
   })
+  usePeriodOffline(query.dataUpdatedAt)
   const data = query.data
   const failed = query.isError && !data
   const empty = data?.hasFigures === false
@@ -78,7 +79,6 @@ function Overview({ search, onSearch }: Props) {
           )
         }
       />
-      {!online ? <Offline at={query.dataUpdatedAt} /> : null}
       {empty ? null : (
         <Controls
           period={period}

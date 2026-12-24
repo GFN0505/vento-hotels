@@ -127,7 +127,7 @@ test("a save made after someone else's asks to reload, and offline is read-only"
 
   await context.setOffline(true)
   await page.evaluate(() => window.dispatchEvent(new Event('offline')))
-  await expect(page.getByText(/^Offline since \d\d:\d\d\./)).toBeVisible()
+  await expect(page.getByText("You're offline.", { exact: true })).toBeVisible()
   await expect(page.getByText('Needs a connection').first()).toBeVisible()
   await expect(page.getByLabel('Check-in from')).not.toBeEditable()
   await expect(page.getByRole('button', { name: 'Add a hotel' })).toBeDisabled()

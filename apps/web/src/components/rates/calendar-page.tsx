@@ -26,7 +26,7 @@ import { LiveBadge } from './plans-page'
 import { calendarQuery, plansQuery, useRatesOverview } from './queries'
 import { RatesHotel } from './rates-hotel'
 import { RatesSkeleton } from './skeletons'
-import { NoRoomsYet, RatesLoadError, RatesOffline } from './states'
+import { NoRoomsYet, RatesLoadError, useRatesOffline } from './states'
 import { useCellEditing } from './use-cell-editing'
 import { useRateDates } from './use-rate-dates'
 
@@ -64,6 +64,7 @@ function HotelCalendar({ hotel, search, onSearch }: Props & { hotel: Property })
     enabled: Boolean(from),
     placeholderData: keepPreviousData,
   })
+  useRatesOffline(calendar.dataUpdatedAt, true)
   const rateDates = useRateDates()
   const editing = useCellEditing(rateDates)
   const [selected, setSelected] = useState<CellRef>()
@@ -154,7 +155,6 @@ function HotelCalendar({ hotel, search, onSearch }: Props & { hotel: Property })
       />
       {o.canEdit ? null : <p className="-mt-2 text-text-2">{CHANGE_DENIED_SHORT}</p>}
       <ChannelStatusLine propertyId={o.property.id} />
-      <RatesOffline updatedAt={calendar.dataUpdatedAt} roomsLeft />
       <CalendarToolbar
         overview={o}
         search={search}

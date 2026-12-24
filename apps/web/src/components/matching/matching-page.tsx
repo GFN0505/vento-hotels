@@ -19,7 +19,7 @@ import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
 import { ImportSheet } from './import-sheet'
 import { MatchSheet } from './match-sheet'
-import { MatchingOffline } from './matching-offline'
+import { useMatchingOffline } from './matching-offline'
 import { MatchingSkeleton, MatchingTiles } from './matching-tiles'
 import type { MatchingSearch, Segment } from './search'
 import { SegmentList } from './segment-list'
@@ -84,6 +84,7 @@ function HotelMatching({
   search: MatchingSearch
   onSearch: (patch: MatchingSearch) => void
 }) {
+  useMatchingOffline()
   const online = useOnline()
   const [opened, setOpened] = useState<Opened>()
   const [leaving, setLeaving] = useState<() => void>()
@@ -137,7 +138,6 @@ function HotelMatching({
           ) : null
         }
       />
-      <MatchingOffline />
       <MatchingTiles summary={data} />
       <SegmentTabs
         segment={segment}

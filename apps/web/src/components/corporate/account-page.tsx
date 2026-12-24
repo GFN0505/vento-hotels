@@ -17,7 +17,7 @@ import { useOnline } from '@/offline/connection'
 import { AccountHeader } from './account-header'
 import { AccountsRail } from './accounts-rail'
 import { AgeingCard, ContactCard } from './ageing-card'
-import { CorporateOffline, clock } from './corporate-offline'
+import { clock, useCorporateOffline } from './corporate-offline'
 import { InvoicesTable } from './invoices-table'
 import { NegotiatedRates } from './negotiated-rates'
 import { CORPORATE_READ } from './permissions'
@@ -65,6 +65,7 @@ export function AccountPage({ accountId, search, onSearch }: Props) {
     placeholderData: (previous, previousQuery) =>
       previous?.id === accountId ? keepWithinHotel(propertyId)(previous, previousQuery) : undefined,
   })
+  useCorporateOffline(query.dataUpdatedAt)
   const account = query.data
   useScopedTitle(account ? `${account.name} · Corporate accounts` : 'Corporate account')
 
@@ -166,7 +167,6 @@ export function AccountPage({ accountId, search, onSearch }: Props) {
 
   return (
     <div className="flex flex-col gap-4">
-      <CorporateOffline savedAt={query.dataUpdatedAt} />
       <nav aria-label="Breadcrumb" className="text-sm text-text-3">
         <Link to="/corporate" className="hover:text-text">
           Corporate accounts

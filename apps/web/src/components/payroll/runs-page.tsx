@@ -1,13 +1,15 @@
 // Payroll (design #16; spec: stage-5-payroll-run.md, "User flow" 1): a company's runs by month with
 // status and net, for the company of the hotel the switch picks (All hotels: every company the
 // member reaches whole). Prepare <month> in one click, the company and month prefilled.
+
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { NEEDS_CONNECTION_PAYROLL, newId, PAYROLL_READERS, type PayrollRunRow } from '@vento/shared'
-import { ChevronRight, Plus, Wallet, WifiOff } from 'lucide-react'
+import { ChevronRight, Plus, Wallet } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
 import { NoAccess } from '@/components/team/no-access'
@@ -32,6 +34,8 @@ export function RunsPage({ page = 1, onPage }: Props) {
   useScopedTitle('Payroll')
   const me = useMe()
   const online = useOnline()
+  // The app's one offline banner says what this page can't do offline (D28).
+  useOfflineNote(NEEDS_CONNECTION_PAYROLL)
   const navigate = useNavigate()
   const { scope } = useProperty()
   const canRead = PAYROLL_READERS.some((p) => me.can(p)) && me.can('employee.pay_view')
@@ -95,12 +99,6 @@ export function RunsPage({ page = 1, onPage }: Props) {
           ) : undefined
         }
       />
-      {!online ? (
-        <p className="flex items-center gap-2 rounded-lg bg-am-bg px-4 py-3 text-am">
-          <WifiOff className="size-4 flex-none" aria-hidden="true" />
-          {NEEDS_CONNECTION_PAYROLL}
-        </p>
-      ) : null}
       {scope?.kind === 'all' && data?.can.prepare ? (
         <p className="text-sm text-text-2">Pick a hotel to prepare its company's next run.</p>
       ) : null}

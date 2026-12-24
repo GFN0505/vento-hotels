@@ -9,6 +9,7 @@ The booking assistant is a paid add-on, off until the Vento team switches it on 
 2. Read the two examples under **How it answers**: one ends in a booking link, the other is handed to the team.
 3. Write **What guests should know**: parking, airport pickup and its price, pool and gym hours, directions, anything guests often ask. The assistant also knows your hotel's name, address, phone, check-in and check-out times, cancellation words from the booking site, room types and what each rate plan includes.
 4. Set the **Daily limit** (300 messages a day unless you change it). Once it's reached, chats wait for your team as before and you get a notification: "Assistant reached today's limit". It starts again on the next business date.
+5. Set **Hand over after** (10 minutes unless you change it, up to 120). If the assistant hasn't answered a guest's message by then, for any reason, the chat goes to your team: it shows as unread with "Handed over by the assistant · no answer in time". Reply yourself, or use **Let the assistant answer** to give it back. Only messages from the last day are handed over this way. While the assistant is off, this setting is read-only.
 5. Tick **Let the assistant answer guests** and click **Save changes**.
 
 The booking site must be on first: if it's off the box says "Turn on the booking site first." If you see "Not available on this server", ask the Vento team.

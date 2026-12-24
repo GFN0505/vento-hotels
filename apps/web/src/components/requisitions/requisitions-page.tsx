@@ -1,6 +1,7 @@
 // Stores › Requisitions (spec: stage-5-requisitions.md, "Pages"): the chosen hotel's requisitions,
 // newest first, filtered by status (To approve, To issue) and paged by the server. A row opens the
 // requisition; New requisition (N) for whoever raises them. Needs a connection to change anything.
+
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import {
@@ -9,10 +10,11 @@ import {
   type RequisitionRow,
   type RequisitionStatus,
 } from '@vento/shared'
-import { ChevronRight, ClipboardList, Plus, SearchX, WifiOff } from 'lucide-react'
+import { ChevronRight, ClipboardList, Plus, SearchX } from 'lucide-react'
 import { useEffect } from 'react'
 import { typing } from '@/components/corporate/permissions'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -43,6 +45,8 @@ export function RequisitionsPage({ search, onSearch }: Props) {
   useScopedTitle('Requisitions')
   const me = useMe()
   const online = useOnline()
+  // The app's one offline banner says what this page can't do offline (D28).
+  useOfflineNote('Issuing and changes need a connection.')
   const navigate = useNavigate()
   const { scope } = useProperty()
   const canRead = REQUISITION_READERS.some((p) => me.can(p))
@@ -115,13 +119,6 @@ export function RequisitionsPage({ search, onSearch }: Props) {
           ) : undefined
         }
       />
-      {!online ? (
-        <p className="flex items-center gap-2 rounded-lg bg-am-bg px-4 py-3 text-am">
-          <WifiOff className="size-4 flex-none" aria-hidden="true" />
-          You're offline. Showing requisitions as last loaded; issuing and changes need a
-          connection.
-        </p>
-      ) : null}
       <Card className="overflow-hidden">
         <div className="border-b border-border px-4 py-3 sm:max-w-xs">
           <SelectField

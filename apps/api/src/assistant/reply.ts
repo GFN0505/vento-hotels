@@ -50,7 +50,7 @@ type Reader = Pick<Database, 'select'>
 // The guest's message waiting for an answer: the newest in the chat, with nobody at the hotel
 // having written after it and no turn taken for it yet. In the order Vento stored them: Meta's
 // times are whole seconds, so a guest's quick reply can carry a time before the assistant's.
-async function waitingMessage(db: Reader, chat: Chat) {
+export async function waitingMessage(db: Reader, chat: Chat) {
   const [latest] = await db
     .select({
       id: conversationMessages.id,
