@@ -10,7 +10,7 @@
 //   or already passed this year but more than ASSISTANT_NEXT_YEAR_ASK_DAYS away next year (20 Dec,
 //   asked on 23 Dec), the guest is asked; if they come round soon (5 Jan, asked on 23 Dec), the
 //   dates are used and the reply must say the year.
-import { nightsBetween } from './dates.ts'
+import { addDays, nightsBetween } from './dates.ts'
 
 // Past this many days ahead, day-and-month dates that passed this year are asked about, not assumed.
 export const ASSISTANT_NEXT_YEAR_ASK_DAYS = 183
@@ -37,11 +37,23 @@ export type StayYearCheck =
   // `note` tells the model what to do; `question` is how the guest can be asked.
   | { kind: 'ask'; note: string; question: string }
 
-const withYear = (date: string, year: number) => `${year}${date.slice(4)}`
+// The same day and month in `year`, as a real date: 29 Feb in a year without one is 28 Feb.
+function withYear(date: string, year: number): string {
+  const month = Number(date.slice(5, 7))
+  const last = new Date(Date.UTC(year, month, 0)).getUTCDate()
+  const day = Math.min(Number(date.slice(8, 10)), last)
+  return `${year}-${date.slice(5, 7)}-${String(day).padStart(2, '0')}`
+}
 
-// Whether the guest wrote the year (or "next year") themselves.
-const namesYear = (text: string, year: string) =>
-  new RegExp(`\\b${year}\\b`).test(text) || (/\bnext year\b/i.test(text) && year !== '')
+// The stay moved to arrive in `year`, keeping its nights (so the departure is always real too).
+function stayInYear(arrival: string, departure: string, year: number) {
+  const from = withYear(arrival, year)
+  return { arrival: from, departure: addDays(from, nightsBetween(arrival, departure)) }
+}
+
+// Whether the guest wrote the year themselves, or "next year" for the year after today's.
+const namesYear = (text: string, year: number, todayYear: number) =>
+  new RegExp(`\\b${year}\\b`).test(text) || (year === todayYear + 1 && /\bnext year\b/i.test(text))
 
 export function stayYearCheck(input: {
   arrival: string
@@ -53,11 +65,10 @@ export function stayYearCheck(input: {
   const words = stayDatesWords(arrival, departure)
   const year = Number(today.slice(0, 4))
   if (arrival < today) {
-    const next = Number(arrival.slice(0, 4)) + 1
-    const later = stayDatesWords(
-      withYear(arrival, next),
-      withYear(departure, Number(departure.slice(0, 4)) + 1),
-    )
+    // The next time those days come round, counted from today, not from the year the model chose.
+    const soonest = withYear(arrival, year) < today ? year + 1 : year
+    const moved = stayInYear(arrival, departure, soonest)
+    const later = stayDatesWords(moved.arrival, moved.departure)
     return {
       kind: 'ask',
       note: `${words} has already passed. Don't check prices or send a link: ask the guest which dates they mean.`,
@@ -72,12 +83,10 @@ export function stayYearCheck(input: {
     words,
     note: `These dates are in ${arrivalYear}. Write the dates with the year in your reply: ${words}.`,
   }
-  if (namesYear(input.guestText, String(arrivalYear))) return sayYear
+  if (namesYear(input.guestText, arrivalYear, year)) return sayYear
   const shift = arrivalYear - year
-  const thisYear = stayDatesWords(
-    withYear(arrival, year),
-    withYear(departure, Number(departure.slice(0, 4)) - shift),
-  )
+  const inThisYear = stayInYear(arrival, departure, year)
+  const thisYear = stayDatesWords(inThisYear.arrival, inThisYear.departure)
   if (shift === 1 && withYear(arrival, year) < today) {
     if (nightsBetween(today, arrival) <= ASSISTANT_NEXT_YEAR_ASK_DAYS) return sayYear
     return {

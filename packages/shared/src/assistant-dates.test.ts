@@ -47,6 +47,40 @@ describe('the assistant’s dates (N12)', () => {
     expect(check('2027-12-20', '2027-12-22', '20 to 22 Dec next year').kind).toBe('say_year')
   })
 
+  it('suggests the next time passed dates come round from today, not the model’s year + 1', () => {
+    // The model chose 2025: the suggestion is 2027, the next 20–22 Dec after 23 Dec 2026.
+    expect(check('2025-12-20', '2025-12-22')).toMatchObject({
+      question: '20–22 Dec 2025 has passed. Did you mean 20–22 Dec 2027?',
+    })
+    // Earlier today's year but still to come later this year would be this year: 25 Dec 2025 → 2026.
+    expect(check('2025-12-25', '2025-12-27')).toMatchObject({
+      question: '25–27 Dec 2025 has passed. Did you mean 25–27 Dec 2026?',
+    })
+  })
+
+  it('takes "next year" only for the year after today’s', () => {
+    expect(check('2028-12-20', '2028-12-22', '20 to 22 Dec next year').kind).toBe('ask')
+    expect(check('2027-12-20', '2027-12-22', '20 to 22 Dec next year').kind).toBe('say_year')
+  })
+
+  it('builds real dates around 29 Feb', () => {
+    // 29 Feb 2028 asked on 10 Jan 2027 without a year: this year's equivalent is 28 Feb, a real date.
+    expect(
+      stayYearCheck({
+        arrival: '2028-02-29',
+        departure: '2028-03-02',
+        today: '2027-01-10',
+        guestText: '29 Feb to 2 Mar',
+      }),
+    ).toMatchObject({
+      kind: 'ask',
+      question: 'Did you mean 28 Feb–2 Mar 2027 or 29 Feb–2 Mar 2028?',
+    })
+    expect(check('2024-02-29', '2024-03-02')).toMatchObject({
+      question: '29 Feb–2 Mar 2024 has passed. Did you mean 28 Feb–2 Mar 2027?',
+    })
+  })
+
   it('asks which year when the model moved dates still to come into next year', () => {
     expect(check('2027-12-28', '2027-12-30')).toMatchObject({
       kind: 'ask',

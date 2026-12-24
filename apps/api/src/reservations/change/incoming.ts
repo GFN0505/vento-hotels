@@ -172,7 +172,13 @@ export async function moveIncoming(
   await tx
     .update(stays)
     .set({ roomId: to.id, version: incoming.version + 1, updatedAt: new Date() })
-    .where(eq(stays.id, incoming.stayId))
+    .where(
+      and(
+        eq(stays.id, incoming.stayId),
+        eq(stays.organizationId, scope.organizationId),
+        eq(stays.propertyId, scope.propertyId),
+      ),
+    )
   return { incoming, from: kept, to }
 }
 

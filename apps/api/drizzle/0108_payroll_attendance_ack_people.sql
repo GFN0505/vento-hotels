@@ -1,0 +1,1 @@
+ALTER TABLE "payroll_runs" ADD COLUMN "attendance_ack_people_hash" text;

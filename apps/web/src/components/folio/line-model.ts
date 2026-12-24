@@ -74,14 +74,22 @@ export function toInput(
       ? 'cash'
       : (line.tender as 'bank_transfer' | 'pos_terminal')
     const applied = line.tender === 'cash' ? figures?.[index]?.appliedNgn : undefined
-    // Round 2 N1: foreign cash says what it pays on the folio; the server gives the rest as change.
-    const cover = method === 'cash' && currency !== 'NGN' ? figures?.[index]?.appliedNgn : undefined
+    // Round 2 N1: foreign cash says what it pays on the folio, and the server gives the rest as
+    // change; only Keep as credit, chosen by the person, keeps it all on the folio.
+    const foreign = method === 'cash' && currency !== 'NGN' ? figures?.[index] : undefined
+    const kept =
+      foreign !== undefined &&
+      dec(foreign.excessNgn).greaterThan(0) &&
+      line.credit === foreign.excessNgn
+    const cover =
+      foreign && !kept && dec(foreign.appliedNgn).greaterThan(0) ? foreign.appliedNgn : undefined
     return {
       id: line.id,
       method,
       currency,
       amount: applied ?? toAmount(clean(line.amount) || '0'),
       ...(cover ? { coverNgn: cover } : {}),
+      ...(kept ? { keepAsCredit: true } : {}),
       ...(method === 'pos_terminal'
         ? { posTerminalId: line.terminalId, reference: line.reference }
         : {}),

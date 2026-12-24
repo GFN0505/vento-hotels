@@ -137,7 +137,12 @@ export async function prepareRun(
         { memberId: access.memberId, name: access.userName },
       )
       await workLines(tx, made, usesAttendance(access))
-      await tx.update(payrollRuns).set(short.ack).where(eq(payrollRuns.id, made.id))
+      await tx
+        .update(payrollRuns)
+        .set(short.ack)
+        .where(
+          and(eq(payrollRuns.id, made.id), eq(payrollRuns.organizationId, access.organizationId)),
+        )
       const run = await reread(tx, made.id)
       await recordAudit(tx, access, {
         action: 'payroll_run.prepared',
@@ -206,7 +211,10 @@ export async function recalculateRun(
       { memberId: access.memberId, name: access.userName },
     )
     await workLines(tx, run, usesAttendance(access))
-    await tx.update(payrollRuns).set(short.ack).where(eq(payrollRuns.id, run.id))
+    await tx
+      .update(payrollRuns)
+      .set(short.ack)
+      .where(and(eq(payrollRuns.id, run.id), eq(payrollRuns.organizationId, access.organizationId)))
     const after = await changed(tx, access, run)
     await recordAudit(tx, access, {
       action: 'payroll_run.recalculated',

@@ -12,6 +12,7 @@
 // the warning whenever its figures are short (a draft made before the check too), and Send for
 // approval is refused (ATTENDANCE_NOT_ACKNOWLEDGED) until it is acknowledged at those figures.
 
+import { createHash } from 'node:crypto'
 import { ORPCError } from '@orpc/server'
 import {
   dec,
@@ -36,6 +37,17 @@ export type AttendanceCoverage = {
   // Days came from Attendance (Rosters & attendance on).
   fromAttendance: boolean
   people: { name: string; days: number; expected: number }[]
+  // Round 2 D34 review: who is short and by how much, so an acknowledgement given for one set of
+  // people never holds for another with the same totals.
+  shortHash: string
+}
+
+// SHA-256 of the short people (employee id, days, expected), in id order.
+export function shortPeopleHash(rows: readonly { id: string; days: number; expected: number }[]) {
+  const lines = [...rows]
+    .sort((a, b) => a.id.localeCompare(b.id))
+    .map((r) => `${r.id}:${r.days}:${r.expected}`)
+  return createHash('sha256').update(lines.join('\n')).digest('hex')
 }
 
 // Published shifts per employee from `first` to `through`, across the group's hotels.
@@ -125,14 +137,18 @@ export async function attendanceCoverage(
     const expected =
       basis === 'roster' ? (rostered.get(p.id) ?? 0) : daysEmployed({ first, last: through }, p)
     const worked = days.get(p.id)?.days ?? 0
-    return { name: p.fullName, days: Math.min(worked, expected), expected }
+    return { id: p.id, name: p.fullName, days: Math.min(worked, expected), expected }
   })
+  const short = rows.filter(
+    (r) => r.days * 100 < r.expected * SERVICE_CHARGE_ATTENDANCE_MIN_PERCENT,
+  )
   return {
     counted: rows.reduce((sum, r) => sum + r.days, 0),
     expected: rows.reduce((sum, r) => sum + r.expected, 0),
     basis,
     fromAttendance: attendance,
-    people: rows.filter((r) => r.days * 100 < r.expected * SERVICE_CHARGE_ATTENDANCE_MIN_PERCENT),
+    people: short.map(({ name, days: worked, expected }) => ({ name, days: worked, expected })),
+    shortHash: shortPeopleHash(short),
   }
 }
 
@@ -179,6 +195,7 @@ export type AttendanceAck = {
   attendanceAckAt: Date | null
   attendanceAckCounted: number | null
   attendanceAckExpected: number | null
+  attendanceAckPeopleHash: string | null
 }
 
 const NO_ACK: AttendanceAck = {
@@ -188,13 +205,15 @@ const NO_ACK: AttendanceAck = {
   attendanceAckAt: null,
   attendanceAckCounted: null,
   attendanceAckExpected: null,
+  attendanceAckPeopleHash: null,
 }
 
 // The run's acknowledgement still stands for these figures.
 export const ackHolds = (run: AttendanceAck, c: AttendanceCoverage): boolean =>
   run.attendanceAckReason !== null &&
   run.attendanceAckCounted === c.counted &&
-  run.attendanceAckExpected === c.expected
+  run.attendanceAckExpected === c.expected &&
+  run.attendanceAckPeopleHash === c.shortHash
 
 // The check, in the run's transaction: refused without a reason (unless the run already holds an
 // acknowledgement for these same figures), else what the audit records and what the run keeps.
@@ -208,7 +227,9 @@ export async function requireAttendanceCovered(
 ): Promise<{
   ack: AttendanceAck
   audit: {
-    attendanceShort: Omit<AttendanceCoverage, 'people' | 'fromAttendance'> & { people: number }
+    attendanceShort: Omit<AttendanceCoverage, 'people' | 'fromAttendance' | 'shortHash'> & {
+      people: number
+    }
     exception: 'service_charge_attendance_short'
     entityId: string
   } | null
@@ -226,6 +247,7 @@ export async function requireAttendanceCovered(
       attendanceAckAt: new Date(),
       attendanceAckCounted: coverage.counted,
       attendanceAckExpected: coverage.expected,
+      attendanceAckPeopleHash: coverage.shortHash,
     },
     audit: {
       attendanceShort: {
@@ -248,6 +270,7 @@ const ackOf = (run: AttendanceAck): AttendanceAck => ({
   attendanceAckAt: run.attendanceAckAt,
   attendanceAckCounted: run.attendanceAckCounted,
   attendanceAckExpected: run.attendanceAckExpected,
+  attendanceAckPeopleHash: run.attendanceAckPeopleHash,
 })
 
 // Send for approval (round 2 D34): a run whose figures are short goes only once the warning was
@@ -258,9 +281,18 @@ export async function requireAttendanceAcknowledged(
   run: RunRow,
   people: readonly EmployeeRow[],
   attendance: boolean,
-): Promise<void> {
+): Promise<{ byName: string | null; at: string | null; counted: number; expected: number } | null> {
   const coverage = await attendanceCoverage(tx, run, people, attendance)
-  if (!coverageShort(coverage) || ackHolds(run, coverage)) return
+  if (!coverageShort(coverage)) return null
+  // Acknowledged at these figures: who and when go on the submitted audit event.
+  if (ackHolds(run, coverage)) {
+    return {
+      byName: run.attendanceAckByName,
+      at: run.attendanceAckAt?.toISOString() ?? null,
+      counted: coverage.counted,
+      expected: coverage.expected,
+    }
+  }
   const short = attendanceShortError(coverage)
   throw new ORPCError('CONFLICT', {
     message: `Attendance looks incomplete: days worked cover ${coverage.counted} of ${coverage.expected} ${basisWords(coverage)} for the people sharing service charge. Check Attendance, or acknowledge the warning with a reason, before sending for approval.`,

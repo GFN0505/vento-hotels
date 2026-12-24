@@ -145,3 +145,18 @@ Round 1's brief is `docs/specs/stage-6-test-fixes.md`.
 
   Next year's dates soon to come, or a year the guest named, are quoted, and the reply must say the year or it goes to the team (`unsure`). The mock assistant follows the same rule. Tests: `assistant-dates.test.ts`, `assistant.test.ts` (N12).
 - **Assistant hand-over timing: not a bug.** Tolu's last message was at 10:29 UTC on 23 Dec. She was handed over at 08:39 UTC on 24 Dec, the minute the dev server first ran the `assistant.no_reply` schedule (brick 7). It has run every minute since. The tester's times don't match the server's in either UTC or WAT.
+
+### Brick A review fixes
+
+- **N1:** the server no longer takes `coverNgn` as what is owed. It applies the least of the cover, what is still due on its own figures (the balance plus nights still to post on this folio, less earlier lines in the same step) and the notes' worth. The rest is change, taken out of the shift's expected naira cash.
+  - Only `keepAsCredit`, sent when the person picks Keep as credit, keeps it all.
+  - With nothing due before the payment (a deposit or an advance), it all goes on the folio as before.
+  - A cover of ₦0.00 is refused. A line left with nothing to pay is refused (`NOTHING_LEFT_TO_PAY`).
+  - `payment.taken` records `coverNgn` and `keepAsCredit`.
+  - Tests in `folios.test.ts`: a cover above what is due, a cover above the notes' worth, ₦0.00, a stale replay, two foreign lines, nothing left, kept as credit, and the shift's expected cash with a cover.
+- **D34:** the acknowledgement holds only for the same people short by the same days. A SHA-256 is kept in `payroll_runs.attendance_ack_people_hash` (migration 0108). `payroll_run.submitted` carries `attendanceAck`.
+- **N12:**
+  - "next year" counts only for the year after today's.
+  - Dates that passed are offered again for the next time they come round from today.
+  - 29 Feb becomes 28 Feb in a year without one.
+- **N2:** the arriving stay's update is scoped by organization and hotel, and the payroll run updates by organization. A race test covers two extensions whose arriving bookings both want the one free room.

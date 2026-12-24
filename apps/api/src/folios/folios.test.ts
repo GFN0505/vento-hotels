@@ -4,6 +4,7 @@
 import {
   type AuditEventView,
   addDays,
+  Decimal,
   dec,
   type FolioPage,
   newId,
@@ -230,21 +231,119 @@ describe.skipIf(!url)('folios and payments', () => {
 
     // Round 2 N1: the desk measures foreign cash against the amount due (with nights still to
     // post, more than the posted balance) and says what the line pays; the rest is change.
-    it('pays foreign cash up to what the desk says it covers, the rest as change', async () => {
-      const g = await guest(1, 3)
-      await charge(t, k.frontDesk, g.stay.id, { unitGross: '10000' })
-      // $10 = ₦16,200 at ₦1,620: ₦15,000 due at check-out on a ₦10,000 balance.
-      const taken = await take(t, k.frontDesk, g.stay.id, [
-        { method: 'cash', currency: 'USD', amount: '10', coverNgn: '15000.00' },
-      ])
-      expect(taken.status).toBe(200)
-      expect(taken.data.payments[0]).toMatchObject({ amountNgn: '15000.00', changeNgn: '1200.00' })
-      expect(taken.data.balance).toBe('-5000.00')
-      // Kept as credit (cover = all of it), and never more than the notes are worth.
-      const kept = await take(t, k.frontDesk, g.stay.id, [
-        { method: 'cash', currency: 'USD', amount: '10', coverNgn: '99999.00' },
-      ])
-      expect(kept.data.payments[0]).toMatchObject({ amountNgn: '16200.00', changeNgn: '0.00' })
+    // Round 2 N1: foreign cash pays what the desk says it covers, never more than is due on the
+    // server's own figures (the balance plus the nights still to post), and credit only by choice.
+    describe('foreign cash against the amount due', () => {
+      const dueOf = async (stayId: string) =>
+        (await folioOf(t, k.frontDesk, stayId)).data.dueAtCheckOut
+      const audited = async (paymentId: string) =>
+        (
+          await t.db.execute<{ after: Record<string, unknown> }>(
+            sql`select after from audit_events where action = 'payment.taken' and after->>'paymentId' = ${paymentId}`,
+          )
+        ).rows[0]?.after
+
+      it('pays up to the cover, the rest as change, and records the cover', async () => {
+        const g = await guest(1, 3)
+        await charge(t, k.frontDesk, g.stay.id, { unitGross: '10000' })
+        // $10 = ₦16,200 at ₦1,620; the desk says it covers ₦15,000 (within what is due).
+        const taken = await take(t, k.frontDesk, g.stay.id, [
+          { method: 'cash', currency: 'USD', amount: '10', coverNgn: '15000.00' },
+        ])
+        expect(taken.status).toBe(200)
+        expect(taken.data.payments[0]).toMatchObject({
+          amountNgn: '15000.00',
+          changeNgn: '1200.00',
+        })
+        expect(taken.data.balance).toBe('-5000.00')
+        expect(await audited(taken.data.payments[0]?.id ?? '')).toMatchObject({
+          coverNgn: '15000.00',
+          keepAsCredit: false,
+          changeNgn: '1200.00',
+        })
+      })
+
+      it('never applies a cover above what is due: the extra is change, not credit', async () => {
+        const g = await guest(1, 3)
+        const due = await dueOf(g.stay.id)
+        const taken = await take(t, k.frontDesk, g.stay.id, [
+          { method: 'cash', currency: 'USD', amount: '1000', coverNgn: '9999999.00' },
+        ])
+        expect(taken.status).toBe(200)
+        expect(taken.data.payments[0]?.amountNgn).toBe(due)
+        expect(taken.data.payments[0]?.changeNgn).toBe(toAmount(dec('1620000').minus(due)))
+        expect(await dueOf(g.stay.id)).toBe('0.00')
+      })
+
+      it('never applies more than the notes are worth', async () => {
+        const g = await guest(1, 3)
+        const taken = await take(t, k.frontDesk, g.stay.id, [
+          { method: 'cash', currency: 'USD', amount: '10', coverNgn: '50000.00' },
+        ])
+        expect(taken.data.payments[0]).toMatchObject({ amountNgn: '16200.00', changeNgn: '0.00' })
+      })
+
+      it('refuses a cover of ₦0.00', async () => {
+        const g = await guest(1, 3)
+        const taken = await take(t, k.frontDesk, g.stay.id, [
+          { method: 'cash', currency: 'USD', amount: '10', coverNgn: '0.00' },
+        ])
+        expect(taken.status).toBe(400)
+      })
+
+      it('gives change on a replay whose cover went stale after the balance dropped', async () => {
+        const g = await guest(1, 3)
+        const due = await dueOf(g.stay.id)
+        // Another payment lands first; the device's line still says it covers the old amount due.
+        await take(t, k.frontDesk, g.stay.id, [
+          { method: 'cash', amount: toAmount(dec(due).minus('10000')) },
+        ])
+        const late = await take(t, k.frontDesk, g.stay.id, [
+          { method: 'cash', currency: 'USD', amount: '10', coverNgn: due },
+        ])
+        expect(late.status).toBe(200)
+        expect(late.data.payments[0]).toMatchObject({ amountNgn: '10000.00', changeNgn: '6200.00' })
+        expect(await dueOf(g.stay.id)).toBe('0.00')
+      })
+
+      it('measures two foreign lines in one step against what is left after the first', async () => {
+        const g = await guest(1, 3)
+        const due = dec(await dueOf(g.stay.id))
+        const first = toAmount(due.minus('5000'))
+        const notes = due.dividedBy('1620').toDecimalPlaces(0, Decimal.ROUND_UP).toFixed(0)
+        const both = await take(t, k.frontDesk, g.stay.id, [
+          { method: 'cash', currency: 'USD', amount: notes, coverNgn: first },
+          { method: 'cash', currency: 'USD', amount: '10', coverNgn: toAmount(due) },
+        ])
+        expect(both.status).toBe(200)
+        expect(both.data.payments[0]?.amountNgn).toBe(first)
+        expect(both.data.payments[1]).toMatchObject({ amountNgn: '5000.00', changeNgn: '11200.00' })
+      })
+
+      it('refuses a second foreign line left with nothing to pay, and takes neither', async () => {
+        const g = await guest(1, 3)
+        const due = await dueOf(g.stay.id)
+        const notes = dec(due).dividedBy('1620').toDecimalPlaces(0, Decimal.ROUND_UP).toFixed(0)
+        const none = await take(t, k.frontDesk, g.stay.id, [
+          { method: 'cash', currency: 'USD', amount: notes, coverNgn: due },
+          { method: 'cash', currency: 'USD', amount: '10', coverNgn: due },
+        ])
+        expect(none.status).toBe(409)
+        expect((none.data as { data?: { code?: string } }).data?.code).toBe('NOTHING_LEFT_TO_PAY')
+        expect(await dueOf(g.stay.id)).toBe(due)
+      })
+
+      it('keeps it all as credit only when the person chose it, and says so on the audit', async () => {
+        const g = await guest(1, 3)
+        const due = dec(await dueOf(g.stay.id))
+        const notes = due.dividedBy('1620').toDecimalPlaces(0, Decimal.ROUND_UP).plus(10).toFixed(0)
+        const kept = await take(t, k.frontDesk, g.stay.id, [
+          { method: 'cash', currency: 'USD', amount: notes, keepAsCredit: true },
+        ])
+        const worth = toAmount(dec(notes).times('1620'))
+        expect(kept.data.payments[0]).toMatchObject({ amountNgn: worth, changeNgn: '0.00' })
+        expect(await audited(kept.data.payments[0]?.id ?? '')).toMatchObject({ keepAsCredit: true })
+      })
     })
 
     it('is idempotent: a resend returns the first payment', async () => {
@@ -583,7 +682,8 @@ describe.skipIf(!url)('folios and payments', () => {
       await charge(t, k.frontDesk, g.stay.id, { unitGross: '10000' })
       await take(t, halima, g.stay.id, [
         { method: 'cash', amount: '4000' },
-        { method: 'cash', currency: 'USD', amount: '10' },
+        // Round 2 N1: the desk's cover; the change still comes out of the drawer's naira.
+        { method: 'cash', currency: 'USD', amount: '10', coverNgn: '6000.00' },
       ])
       const [counted] = [
         await submit(

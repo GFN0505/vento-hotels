@@ -177,7 +177,14 @@ describe('one amount due, the same overpayment choice in every currency (N1)', (
     const figures = linesFigures([kept], options, balance, due)
     expect(figures[0]).toMatchObject({ appliedNgn: '615000.00', changeNgn: '0.00' })
     expect(over(kept)).toBeUndefined()
-    expect(toInput([kept], figures)[0]).toMatchObject({ coverNgn: '615000.00' })
+    const input = toInput([kept], figures)[0]
+    expect(input).toMatchObject({ keepAsCredit: true })
+    expect(input?.coverNgn).toBeUndefined()
+    // Give change sends no credit flag: the server can't make credit from it.
+    const usd = line({ tender: 'cash_USD', amount: '400', change: '88000.00' })
+    expect(
+      toInput([usd], linesFigures([usd], options, balance, due))[0]?.keepAsCredit,
+    ).toBeUndefined()
   })
 
   it('treats the cent rounded up by the converted default as change, not an overpayment', () => {

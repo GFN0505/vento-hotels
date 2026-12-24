@@ -560,7 +560,29 @@ describe.skipIf(!url)('service charge and casual staff', { timeout: 300_000 }, (
     expect((await submit(page.data)).data.data?.code).toBe('ATTENDANCE_NOT_ACKNOWLEDGED')
     const acknowledged = await recalc(page.data, 'Typed days checked with the duty manager')
     expect(acknowledged.status).toBe(200)
-    const sent = await submit(acknowledged.data)
-    expect(sent.data.data?.code).not.toBe('ATTENDANCE_NOT_ACKNOWLEDGED')
+    // Round 2 review: the same totals over different people are other figures, and ask again.
+    let moved = (await setDays(hr, acknowledged.data, 'Chiamaka Eze', 2)).data
+    moved = (await setDays(hr, moved, 'Grace Akpan', 0)).data
+    const same = await view(moved)
+    expect(same.data.attendance).toMatchObject({
+      counted: page.data.attendance?.counted,
+      expected: page.data.attendance?.expected,
+      acknowledged: null,
+    })
+    expect((await recalc(moved)).data.data?.code).toBe('ATTENDANCE_SHORT')
+    const again = await recalc(moved, 'Days moved between two people, checked')
+    expect(again.status).toBe(200)
+    const sent = await submit(again.data)
+    expect(sent.status).toBe(200)
+    // Who acknowledged it, when and at what figures, on the submitted event.
+    const [submitted] = await auditFor(t, k.orgId, 'payroll_run.submitted', again.data.id)
+    expect(submitted?.after).toMatchObject({
+      attendanceAck: {
+        byName: 'Yetunde Ogunleye',
+        at: expect.any(String),
+        counted: page.data.attendance?.counted,
+        expected: page.data.attendance?.expected,
+      },
+    })
   })
 })

@@ -167,4 +167,46 @@ describe.skipIf(!url)('extending an in-house guest whose room is booked next', (
     )
     expect(inRoomOne).toHaveLength(1)
   })
+
+  it('lets only one of two extensions moving their arriving bookings to the same room through', async () => {
+    day = addDays(day, 7)
+    await setHotel(t, k.vi.id, { businessDate: day })
+    // Two guests in house tonight (rooms 0 and 2), each with a booking arriving in their room
+    // tomorrow; rooms 3–5 are taken, so room 1 is the only one either arriving booking can use.
+    const extension = async (index: number) => {
+      const guest = await inHouse(t, k, day, index, 1)
+      await take(t, k.frontDesk, guest.stay.id, [{ method: 'cash', amount: '1000000' }])
+      const incoming = await booking(addDays(day, 1), addDays(day, 3), index)
+      const stay = (await detailOf(t, k.frontDesk.cookie, guest.id)).stays[0]
+      if (!stay) throw new Error('no stay')
+      const fields = fieldsOf(
+        { ...guest, stay },
+        { departure: addDays(day, 2), discount: { mode: 'keep' } },
+      )
+      return {
+        guest,
+        incoming,
+        fields,
+        quoted: (await quoteChange(t, k.frontDesk.cookie, fields)).data,
+      }
+    }
+    const a = await extension(0)
+    const b = await extension(2)
+    for (const index of [3, 4, 5]) await booking(addDays(day, 1), addDays(day, 3), index)
+    expect(a.quoted.room?.incoming?.toRoom?.id).toBe(room(1).id)
+    const results = await Promise.all(
+      [a, b].map((x) =>
+        save(x.fields, x.quoted, {
+          moveIncoming: { stayId: x.incoming.stay.id, roomId: room(1).id },
+        }),
+      ),
+    )
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409])
+    const moved = [await roomOf(a.incoming.id), await roomOf(b.incoming.id)]
+    expect(moved.filter((n) => n === room(1).number)).toHaveLength(1)
+    // The guest whose save lost keeps their room and their departure; nobody is unassigned.
+    expect(await roomOf(a.guest.id)).toBe(room(0).number)
+    expect(await roomOf(b.guest.id)).toBe(room(2).number)
+    expect(moved).not.toContain(null)
+  })
 })

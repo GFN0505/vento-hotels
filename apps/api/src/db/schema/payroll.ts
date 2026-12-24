@@ -140,6 +140,8 @@ export const payrollRuns = pgTable(
     attendanceAckAt: timestamptz(),
     attendanceAckCounted: integer(),
     attendanceAckExpected: integer(),
+    // Round 2 D34 review: SHA-256 of the short people and their days the acknowledgement was given on.
+    attendanceAckPeopleHash: text(),
     version: integer().notNull().default(1),
     idempotencyKey: uuid().notNull(),
     ...timestamps,
