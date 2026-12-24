@@ -86,7 +86,8 @@ export const assignments = pgTable(
     index().on(t.organizationId, t.propertyId, t.businessDate),
     index().on(t.attendantMemberId, t.businessDate),
     index().on(t.inspectedByMemberId),
-    check('assignments_credits', sql`${t.credits} > 0`),
+    // 0 only for a room carried onto Inspections (round 2): nobody cleaned it this shift.
+    check('assignments_credits', sql`${t.credits} >= 0`),
     check('assignments_fail_count', sql`${t.failCount} >= 0`),
   ],
 )

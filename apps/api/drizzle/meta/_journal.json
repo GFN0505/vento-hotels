@@ -764,6 +764,13 @@
       "when": 1798127839291,
       "tag": "0108_payroll_attendance_ack_people",
       "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1798130939717,
+      "tag": "0109_assignment_credits_zero",
+      "breakpoints": true
     }
   ]
 }

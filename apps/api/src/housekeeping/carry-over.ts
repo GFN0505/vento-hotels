@@ -1,11 +1,11 @@
 // Round 2 (D49): Inspections is worked out from room status. A room clean and not inspected with no
 // assignment this shift (marked clean before the D49 fix, or cleaned on a shift night audit has
 // since closed) gets one when Inspections is read, done by whoever marked it clean, at that time,
-// so the inspector can pass it or send it back like any other. Backfilled on read rather than by a
+// so the inspector can pass it or send it back like any other. Audited as `room.inspection_queued`, with no cleaning credits. Backfilled on read rather than by a
 // one-off step because the second cause recurs every business date. One transaction under the
 // shift lock assigning takes, and the shift's unique room key makes a second reader's insert a
-// no-op. Recorded by the marker, as Mark clean on the board does (queue-clean.ts), so the board
-// leaves it off any attendant's load and Mark dirty takes it off Inspections again.
+// no-op. Recorded by the marker, as Mark clean on the board does (queue-clean.ts), so Mark dirty
+// takes it off Inspections again.
 import { and, eq, isNotNull, isNull } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
@@ -26,6 +26,7 @@ function uncarried(db: Reader, access: Access, hotel: Hotel) {
         id: rooms.id,
         number: rooms.number,
         by: rooms.housekeepingStatusByMemberId,
+        byName: rooms.housekeepingStatusByName,
         at: rooms.housekeepingStatusAt,
         credits: roomTypes.cleaningCredits,
       })
@@ -77,7 +78,9 @@ export async function carryOverClean(
           businessDate: hotel.businessDate,
           roomId: room.id,
           attendantMemberId: by,
-          credits: room.credits,
+          // Nobody cleaned it this shift: no credits, so no attendant's load or board total counts
+          // the room twice, or once more each night it waits.
+          credits: '0.0',
           assignedByMemberId: by,
           assignedAt: now,
           status: 'done',
@@ -86,8 +89,10 @@ export async function carryOverClean(
         .onConflictDoNothing()
         .returning({ id: assignments.id })
       if (!made) continue
+      // Its own action, so cleaning counts by person and by date stay those of real cleans. The
+      // actor is whoever's read put it on the list, marked as such; the cleaner is in `after`.
       await recordAudit(tx, access, {
-        action: 'room.cleaning_done',
+        action: 'room.inspection_queued',
         entityType: 'room',
         entityId: room.id,
         propertyId: hotel.id,
@@ -96,11 +101,10 @@ export async function carryOverClean(
         after: {
           number: room.number,
           assignmentStatus: 'done',
-          occurredAt: cleanedAt.toISOString(),
-          markedClean: true,
-          // Put on Inspections when it was read, not by the person reading it.
-          carriedOver: true,
-          markedByMemberId: by,
+          cleanedAt: cleanedAt.toISOString(),
+          cleanedByMemberId: by,
+          cleanedByName: room.byName,
+          queuedOn: 'inspections_read',
         },
       })
     }
