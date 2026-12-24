@@ -10,7 +10,8 @@
   },
   "exports": {
     ".": "./src/index.ts",
-    "./countries": "./src/countries.ts"
+    "./countries": "./src/countries.ts",
+    "./admin": "./src/admin/index.ts"
   },
   "dependencies": {
     "@orpc/contract": "1.16.2",

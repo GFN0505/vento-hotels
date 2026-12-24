@@ -117,6 +117,8 @@ jobs:
           - { set: journeys, shard: 2, of: 4 }
           - { set: journeys, shard: 3, of: 4 }
           - { set: journeys, shard: 4, of: 4 }
+          # The Vento admin app's own scans (decision 0050): its own API and app, a few minutes.
+          - { set: admin, shard: 1, of: 1 }
     # Same images and ports as docker-compose.yml, so tests run against the same services as locally.
     services:
       postgres:
@@ -176,7 +178,9 @@ jobs:
       - name: End-to-end and accessibility tests (desktop and phone, light and dark)
         # The accessibility set is accessibility.spec.ts; the journeys set is every other file.
         run: |
-          if [ "${{ matrix.set }}" = accessibility ]; then
+          if [ "${{ matrix.set }}" = admin ]; then
+            pnpm e2e:admin
+          elif [ "${{ matrix.set }}" = accessibility ]; then
             pnpm e2e accessibility.spec --shard=${{ matrix.shard }}/${{ matrix.of }}
           else
             pnpm e2e --grep-invert accessibility.spec --shard=${{ matrix.shard }}/${{ matrix.of }}
@@ -187,5 +191,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report-${{ matrix.set }}-${{ matrix.shard }}
-          path: apps/web/playwright-report
+          path: apps/${{ matrix.set == 'admin' && 'admin' || 'web' }}/playwright-report
           retention-days: 7

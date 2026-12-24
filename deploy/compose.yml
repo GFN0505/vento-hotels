@@ -17,6 +17,7 @@ services:
       - "443:443/udp"
     environment:
       DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
+      ADMIN_DOMAIN: ${ADMIN_DOMAIN:?Set ADMIN_DOMAIN in .env}
     volumes:
       - caddy-data:/data
       - caddy-config:/config
@@ -34,6 +35,7 @@ services:
       DATABASE_URL: postgres://vento:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/vento
       BETTER_AUTH_URL: https://${DOMAIN}
       WEB_ORIGIN: https://${DOMAIN}
+      ADMIN_ORIGIN: https://${ADMIN_DOMAIN}
     healthcheck:
       test:
         [

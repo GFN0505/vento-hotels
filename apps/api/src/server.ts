@@ -1,5 +1,6 @@
 // Starts the API: `pnpm dev` (watch mode) or `pnpm --filter @vento/api start`.
 import { serve } from '@hono/node-server'
+import { createAdminAuth } from './admin/auth.ts'
 import { createApp } from './app.ts'
 import { createAuth } from './auth/auth.ts'
 import type { ChannelSettings } from './channels/context.ts'
@@ -197,7 +198,22 @@ const auth = createAuth({
   email,
   limiter,
 })
+const adminAuth = createAdminAuth({
+  db: database.db,
+  settings: {
+    secret: env.BETTER_AUTH_SECRET,
+    origin: env.ADMIN_ORIGIN,
+    rateLimit: env.NODE_ENV !== 'test',
+  },
+})
 const app = createApp({
+  admin: {
+    db: database.db,
+    auth: adminAuth,
+    email,
+    origin: env.ADMIN_ORIGIN,
+    allFeatures: env.VENTO_ALL_FEATURES,
+  },
   db: database.db,
   auth,
   email,

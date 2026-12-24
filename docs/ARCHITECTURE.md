@@ -22,6 +22,10 @@ apps/
       db/schema/             auth.ts (Better Auth), tenancy.ts, governance.ts          (bricks 5–12); rooms.ts, finance.ts (Stage 1)
       db/migrate.ts          applies migrations as a release step, never on app start (brick 4)
       auth/auth.ts           Better Auth: email + password, organizations, two-step, /api/auth/* (bricks 5, 12)
+      admin/                 the Vento admin's server (decision 0050): its own Better Auth at /api/admin-auth/*
+                             (auth.ts), its router at /admin-rpc/* (router.ts), staff and invitations, the
+                             activity trail, switches through the CLI's operations, problems, support views
+                             and their masking; `pnpm staff` (cli.ts)
       tenancy/access.ts      loadAccess, scopeToProperties, requirePermission, requireWithinLimit (bricks 5–6)
       tenancy/service.ts     the member's organization, Home's setup counts           (bricks 5, 15)
       home/summary.ts        Home's figures, one read-only summary per role: home.desk, home.hotel,
@@ -355,6 +359,10 @@ apps/
       test/harness.ts        signs real people in for tests through Better Auth        (brick 5)
       pdf/                   @react-pdf/renderer documents                            (Stage 1)
     drizzle/                 generated SQL migrations, committed (0000–0028)          (bricks 4–12, Stage 1)
+  admin/                     the Vento admin, the Vento team's own Vite + React app on its own address
+                             (admin.ventohotels.com, local port 5181): sign-in with required two-step,
+                             groups, switches, problems, activity, team, read-only support views; reuses
+                             the hotel app's UI kit and tokens by path, never the other way (Stage 6, decision 0050)
   web/                       Vite + React 19 SPA
     src/
       routes/                sign-in, get-started, setup, forgot/reset password, join, lock, _app (shell): Home, module pages, settings (bricks 7–12)
@@ -525,6 +533,7 @@ packages/
       features.ts            the feature catalog (decision 0021)                       (brick 9)
       devices.ts, pin.ts     device kinds and idle times; the PIN rule                 (brick 10)
       contracts/             the oRPC contract: system, tenancy, governance, team, devices (bricks 4–10), rooms, rates, finance (Stage 1)
+      admin/                 the Vento admin's own contract, only at `@vento/shared/admin`, never the root (decision 0050)
 deploy/                      images, compose.yml, Caddyfile, backups, server bootstrap (brick 18)
 ```
 New modules from Stage 1 add their own folder in `apps/api/src/` (service, router, tests next to them) and their schemas and contract in `packages/shared/src/`, following the `add-module` skill.
@@ -551,6 +560,14 @@ New modules from Stage 1 add their own folder in `apps/api/src/` (service, route
 **The channel booking webhook** (Stage 4 brick 5) is `POST /webhooks/channels/:token` in `app.ts`, no session, body up to 256 KB: the token (created at Channex Connect, sealed, its SHA-256 the lookup) picks the hotel's connection, so the group and hotel never come from the body. Channex's `booking` event only names a revision, so the route queues `channels.ingest` for that hotel and answers 200 (at most 120 calls a minute per connection through the API's rate limiter, else 429; the job is a pg-boss singleton per hotel for 10 seconds, so a burst of webhooks is one pull); the revisions are fetched, stored and worked by the job (an unknown token gets 404). Without the webhook the 5-minute pull still brings bookings in.
 
 **Paystack's webhook** (brick 11b) is the one route outside `/rpc` that takes money in: `POST /webhooks/paystack/:token` in `app.ts`, no session, the raw body (up to 1 MB) read before parsing. The token picks the connection and its key; the signature (`x-paystack-signature`, HMAC-SHA512 of the raw body, timing-safe, the previous key also for 7 days after Change key) is checked, the event stored in `provider_events` (unique per connection, type and transaction id) and handed to the `paystack.event` job; Paystack gets 200 within milliseconds (500 if storing fails, so Paystack retries; a duplicate whose first copy was never worked is queued again). The token is part of the URL, so request logs and error reports carry `/webhooks/paystack/:token` instead (`observability/redact.ts`), and Caddy and the dev proxy send `/webhooks/*` to the API like `/api` and `/rpc`. A call to Paystack and its one retry share a 6-second budget, so the server always answers (an account, or failed) before the desk falls back at 8 seconds. The job and the server's checks both call `recordProviderPayment` (`paystack/record.ts`), which calls Verify Transaction first and records only a verified success, in brick 10's lock order plus the request last: the reservation, the request's shift FOR SHARE, the folio, the request FOR UPDATE.
+
+## The Vento admin
+*Built in Stage 6 ([spec](specs/stage-6-vento-admin.md), decision 0050).*
+- **Its own app, address and API.** `apps/admin` is a separate Vite app, served by Caddy on `ADMIN_DOMAIN` (local port 5181). Its API is `/api/admin-auth/*` (a second Better Auth instance on the same tables, cookie prefix `vento-admin`) and `/admin-rpc/*` (its own oRPC handler and contract, `@vento/shared/admin`). Caddy answers both with 404 on the hotel address and sends nothing else to the API from the admin address. The hotel app never imports admin code (`apps/web/src/no-admin-code.test.ts`).
+- **Who gets in.** Only active Vento staff (`staff_accounts`): every admin procedure except `me` and the invitation pages goes through `staffOnly`, which answers NOT_FOUND unless the session is an admin session (`sessions.admin_active_at`), the person is active staff, two-step is on and the session hasn't been idle 30 minutes (12 hours at most). The admin's sign-in refuses everyone else as a wrong password; two-step can't be turned off and there's no "trust this device"; verifying a code ends the person's other admin sessions. Staff belong to no group. The hotel app refuses admin sessions and staff emails at its own sign-in.
+- **Writes.** Switches call the same operations as `pnpm features` (`features/switches.ts`, `guest-messages/sender.ts`) with the staff member named in the group's audit log ("Name (Vento)") and a `platform_activity` row in the same transaction. `platform_activity` is append-only (a trigger). Platform tables have no NOT NULL `organizationId` by design.
+- **Support views.** Opening one (a hotel of the group, a reason, 60 minutes) writes platform activity and a group audit event. Its pages call the hotel's own read services (`homeHotel`, `listReservations`, `listRooms`) with an owner access confined to that hotel and no member, then pass the answer through `maskForSupport` (phones, emails and ID numbers masked by key; links to files and photos removed). There are no write procedures for a view; an ended view answers NOT_FOUND with `SUPPORT_VIEW_ENDED`.
+- **Problems** read failed guest messages, city ledger emails and payslip emails, and failed pg-boss jobs, from the last 7 days, with errors cut to a first line and personal data masked.
 
 ## Hotel switch
 *Built: the switch and All hotels (`components/shell/property-context.tsx`, Stage 0 role homes), the leave guard (`useLeaveGuard`), and pages that follow it: Home, Hotels, Companies, Rooms. Stage 1 brick 1b ([spec](specs/stage-1-hotel-switch-scope.md)): `members.list`, `invitations.list`, `devices.list` and `entities.list` take `propertyId`, Home counts invites per hotel, and the client below is built: `useScope`/`scope` in `property-context.tsx`, the eyebrow in `PageHeader`, `useScopedTitle` (`components/shell/use-scoped-title.ts`), `?hotel=` in `components/shell/hotel-link.tsx`, the hotel-change reset in `components/shell/hotel-change.tsx`, the shared `PickHotel` in `components/shell/`, and the pure rules (link resolution, `keepWithinHotel` for `placeholderData`) in `lib/scope.ts`.*

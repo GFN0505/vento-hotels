@@ -1,0 +1,31 @@
+/* The Vento admin's styles: the hotel app's design tokens, so both look like one product. */
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "../../web/src/tokens.css";
+/* The hotel app's UI kit this app uses (Tailwind only scans this app by default). */
+@source "../../web/src/components/ui";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    font-feature-settings: "cv11", "ss01";
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13px;
+    line-height: 20px;
+    margin: 0;
+  }
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum", "cv11";
+  }
+}

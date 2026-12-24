@@ -8,7 +8,7 @@ import { recordSystemAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { guestMessageSettings } from '../db/schema/guest-messages.ts'
 import { properties } from '../db/schema/tenancy.ts'
-import { SwitchError, VENTO_TEAM } from '../features/switches.ts'
+import { SwitchError, type SwitchedBy, VENTO_TEAM } from '../features/switches.ts'
 import { FROM_ADDRESS } from '../providers/email.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -47,6 +47,7 @@ export async function setSmsSender(
   db: Database,
   groupId: string,
   input: { hotel: string; sender: string; reason: string },
+  by?: SwitchedBy,
 ): Promise<{ hotel: string; sender: string }> {
   const reason = reasonOf(input.reason)
   const sender = input.sender === 'default' ? DEFAULT_SMS_SENDER : input.sender.trim()
@@ -80,8 +81,13 @@ export async function setSmsSender(
         after: { smsSenderId: sender },
         reason,
       },
-      VENTO_TEAM,
+      by?.actorName ?? VENTO_TEAM,
     )
+    await by?.also(tx, {
+      before: { smsSenderId: before?.sender ?? DEFAULT_SMS_SENDER },
+      after: { smsSenderId: sender },
+      propertyId: hotel.id,
+    })
   })
   return { hotel: hotel.name, sender }
 }
@@ -93,6 +99,7 @@ export async function setEmailSender(
   db: Database,
   groupId: string,
   input: { hotel: string; address: string; reason: string },
+  by?: SwitchedBy,
 ): Promise<{ hotel: string; address: string | null; sender: string }> {
   const reason = reasonOf(input.reason)
   const address = input.address === 'default' ? null : input.address.trim().toLowerCase()
@@ -124,8 +131,13 @@ export async function setEmailSender(
         after: { emailFromAddress: address },
         reason,
       },
-      VENTO_TEAM,
+      by?.actorName ?? VENTO_TEAM,
     )
+    await by?.also(tx, {
+      before: { emailFromAddress: before?.address ?? null },
+      after: { emailFromAddress: address },
+      propertyId: hotel.id,
+    })
     return { hotel: hotel.name, address, sender: before?.sender ?? '' }
   })
 }
