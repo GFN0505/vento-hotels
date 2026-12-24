@@ -261,6 +261,21 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     expect(byName['Kora Port Harcourt']).toMatchObject({ lga: 'Obio-Akpor', state: 'Rivers' })
   })
 
+  it('gives every hotel its own email sender, booking site or not', async () => {
+    const [org] = await t.db
+      .select({ id: organizations.id })
+      .from(organizations)
+      .where(eq(organizations.slug, options.slug))
+    const found = await t.db.execute<{ name: string; email_sender: string }>(sql`
+      select name, email_sender from properties where organization_id = ${org?.id ?? ''}`)
+    const senders = Object.fromEntries(found.rows.map((r) => [r.name, r.email_sender]))
+    // A test's own copy of the group: the name plus the group's id.
+    const own = (org?.id ?? '').slice(-8)
+    expect(senders['Kora Victoria Island']).toBe(`kora-victoria-island-${own}`)
+    expect(senders['Kora Ikeja GRA']).toBe(`kora-ikeja-gra-${own}`)
+    expect(new Set(Object.values(senders)).size).toBe(found.rows.length)
+  })
+
   it('keeps the GM of Victoria Island to Victoria Island', async () => {
     const cookie = await signInAs(`tunde@${options.emailDomain}`)
     const hotels = await t.rpc<{ items: Property[] }>(cookie, 'properties/list', {})

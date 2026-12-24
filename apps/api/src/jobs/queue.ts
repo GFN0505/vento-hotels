@@ -44,7 +44,29 @@ import type { StorageProvider } from '../providers/storage.ts'
 import { alertLateChecks } from '../room-checks/late.ts'
 import { purgeUnconfirmedUploads } from '../tenancy/logo.ts'
 
-const emailSchema = z.object({ to: z.string(), subject: z.string(), text: z.string() })
+// A hotel's email keeps its name and own address through the queue (decision 0049); older jobs
+// without them still parse.
+const emailSchema = z.object({
+  to: z.string(),
+  subject: z.string(),
+  text: z.string(),
+  fromName: z.string().optional(),
+  fromLocalPart: z.string().optional(),
+  fromAddress: z.string().optional(),
+  replyTo: z.string().optional(),
+})
+
+// The job's data as a message, leaving out the sender fields it doesn't carry.
+export function queuedEmail(data: unknown): EmailMessage {
+  const { fromName, fromLocalPart, fromAddress, replyTo, ...message } = emailSchema.parse(data)
+  return {
+    ...message,
+    ...(fromName ? { fromName } : {}),
+    ...(fromLocalPart ? { fromLocalPart } : {}),
+    ...(fromAddress ? { fromAddress } : {}),
+    ...(replyTo ? { replyTo } : {}),
+  }
+}
 
 export const JOB_DATA = {
   'email.send': emailSchema,
@@ -333,7 +355,7 @@ export async function startJobs(options: {
     { pollingIntervalSeconds: 0.5 },
     async ([job]) => {
       if (!job) return
-      await deliverEmailJob(options.email, emailSchema.parse(job.data), job.id)
+      await deliverEmailJob(options.email, queuedEmail(job.data), job.id)
     },
   )
   await boss.work('system.heartbeat', async () => {

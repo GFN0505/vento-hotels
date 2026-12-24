@@ -14,6 +14,10 @@ export type EmailMessage = {
   // "kora-victoria-island" sends as kora-victoria-island@<the sending domain>: a hotel's
   // booking-site slug, unique across every group. Missing or malformed, the configured address.
   fromLocalPart?: string
+  // White-label: a full address on the hotel's own domain (reservations@korahotels.com), set by
+  // the Vento team once ZeptoMail has verified that domain. Wins over fromLocalPart when valid; a
+  // domain the provider refuses fails the email with its reason, never falling back silently.
+  fromAddress?: string
   replyTo?: string
   // Resend drops a second send with the same key within 24 hours (a retried job). ZeptoMail has no
   // such key: it only carries it as client_reference, so callers guard retries themselves.
@@ -25,9 +29,17 @@ export type EmailMessage = {
 // nothing that could change the address's domain or break the header.
 export const FROM_LOCAL_PART = /^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$/
 
-// The address an email goes from: the local part on the configured address's domain when it's
-// valid, the configured address unchanged otherwise.
-export function fromAddressFor(configured: string, localPart: string | undefined): string {
+// A plain address with nothing that could add a header or a second recipient.
+export const FROM_ADDRESS = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i
+
+// The address an email goes from: the hotel's own full address when it's valid, else the local
+// part on the configured address's domain when that's valid, else the configured address.
+export function fromAddressFor(
+  configured: string,
+  localPart: string | undefined,
+  fullAddress?: string,
+): string {
+  if (fullAddress && FROM_ADDRESS.test(fullAddress)) return fullAddress
   const at = configured.lastIndexOf('@')
   if (!localPart || !FROM_LOCAL_PART.test(localPart) || at < 1) return configured
   return `${localPart}${configured.slice(at)}`
@@ -57,11 +69,53 @@ export class NoEmailProvider implements EmailProvider {
   }
 }
 
+// "a@x.com, B@y.com" → a set of lowercased exact addresses; blank → empty.
+export function allowListOf(value: string | undefined): ReadonlySet<string> {
+  return new Set(
+    (value ?? '')
+      .split(',')
+      .map((address) => address.trim().toLowerCase())
+      .filter(Boolean),
+  )
+}
+
+// On a local server with a real provider's key in .env (owner, 23 Dec 2026): only the addresses
+// in EMAIL_LOCAL_ALLOW get a real email; every other one goes where it would without a key (the
+// outbox folder or the console). Logs only that it was held, with the subject.
+export class LocalAllowListEmailProvider implements EmailProvider {
+  readonly real: EmailProvider
+  readonly fallback: EmailProvider
+  readonly allowed: ReadonlySet<string>
+
+  constructor(real: EmailProvider, fallback: EmailProvider, allowed: ReadonlySet<string>) {
+    this.real = real
+    this.fallback = fallback
+    this.allowed = allowed
+  }
+
+  // Retry rules follow the real provider: it is the one whose outcome can be unknown.
+  get idempotent(): boolean {
+    return this.real.idempotent === true
+  }
+
+  // biome-ignore lint/suspicious/noConfusingVoidType: the same return as EmailProvider.send.
+  async send(message: EmailMessage): Promise<SentEmail | undefined | void> {
+    if (this.allowed.has(message.to.trim().toLowerCase())) return this.real.send(message)
+    const { logger } = await import('../observability/log.ts')
+    logger.info({ subject: message.subject }, 'Email held locally')
+    return this.fallback.send(message)
+  }
+}
+
 export class ConsoleEmailProvider implements EmailProvider {
   async send(message: EmailMessage): Promise<void> {
     const attached = attachmentNote(message.attachments)
     const files = attached.length ? `\n📎 ${attached.join(', ')}` : ''
-    const from = message.fromLocalPart ? ` from ${message.fromLocalPart}@…` : ''
+    const from = message.fromAddress
+      ? ` from ${message.fromAddress}`
+      : message.fromLocalPart
+        ? ` from ${message.fromLocalPart}@…`
+        : ''
     console.log(`✉ To ${message.to}${from}: ${message.subject}\n${message.text}${files}\n`)
   }
 }
@@ -141,7 +195,7 @@ export class ResendEmailProvider implements EmailProvider {
         ...(message.idempotencyKey ? { 'idempotency-key': message.idempotencyKey } : {}),
       },
       body: JSON.stringify({
-        from: `${name} <${fromAddressFor(this.fromAddress, message.fromLocalPart)}>`,
+        from: `${name} <${fromAddressFor(this.fromAddress, message.fromLocalPart, message.fromAddress)}>`,
         to: [message.to],
         subject: message.subject,
         text: message.text,
@@ -275,7 +329,10 @@ export class ZeptoMailEmailProvider implements EmailProvider {
           accept: 'application/json',
         },
         body: JSON.stringify({
-          from: { address: fromAddressFor(this.fromAddress, message.fromLocalPart), name },
+          from: {
+            address: fromAddressFor(this.fromAddress, message.fromLocalPart, message.fromAddress),
+            name,
+          },
           to: [{ email_address: { address: message.to } }],
           subject: message.subject,
           textbody: message.text,

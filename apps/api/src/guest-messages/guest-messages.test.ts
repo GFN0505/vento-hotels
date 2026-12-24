@@ -39,7 +39,7 @@ import { optOutLink } from './opt-out.ts'
 import { queueMessages } from './queue.ts'
 import { redactOld, scheduleDue } from './schedule.ts'
 import { CHECK_BEFORE_RESENDING, sendDue } from './send.ts'
-import { setSmsSender } from './sender.ts'
+import { setEmailSender, setSmsSender } from './sender.ts'
 
 const url = process.env.TEST_DATABASE_URL
 const TOKEN = 'EAAG-kora-vi-token-7f3a'
@@ -51,6 +51,14 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
   let k: KoraFolios
   let ikejaGm: Person
   const slug = `kora-msg-${newId().slice(-8)}`
+  // Each hotel's own sender (decision 0049), chosen when it was added.
+  const senderOf = async (propertyId: string) => {
+    const [row] = await t.db
+      .select({ sender: properties.emailSender })
+      .from(properties)
+      .where(eq(properties.id, propertyId))
+    return row?.sender
+  }
   const today = calendarDateIn('Africa/Lagos')
   let phoneSeq = 1000
 
@@ -239,7 +247,8 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
       expect(t.email.sent.at(-1)).toMatchObject({
         to: k.gm.email,
         fromName: 'Kora Victoria Island',
-        fromLocalPart: slug,
+        // Its own sender, kept when its booking-site link was set later (not the slug).
+        fromLocalPart: await senderOf(k.vi.id),
         replyTo: 'frontdesk@kora.example',
       })
       expect(t.email.sent.some((m) => m.to === 'someone.else@example.com')).toBe(false)
@@ -250,7 +259,7 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
       expect(t.email.sent.length).toBe(before + 5)
     })
 
-    it('sends from the shared address for a hotel with no booking site', async () => {
+    it('sends from the hotel’s own address when it has no booking site', async () => {
       const sent = await t.rpc<SendTestResult>(ikejaGm.cookie, 'guestMessages/sendTest', {
         propertyId: k.ikeja.id,
         kind: 'confirmation',
@@ -258,7 +267,93 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
       expect(sent.data).toEqual({ sent: ['email'], problems: [] })
       const email = t.email.lastTo(ikejaGm.email)
       expect(email?.fromName).toBe(k.ikeja.name)
-      expect(email?.fromLocalPart).toBeUndefined()
+      expect(email?.fromLocalPart).toBe(await senderOf(k.ikeja.id))
+      expect(email?.fromLocalPart).toMatch(/^kora-ikeja-gra(-\d+)?$/)
+      expect(email?.fromAddress).toBeUndefined()
+    })
+
+    it('finds the hotel for sms-sender and email-sender by its whole name, never a pattern', async () => {
+      const reason = 'Domain verified in ZeptoMail'
+      await expect(
+        setEmailSender(t.db, k.orgId, { hotel: 'Kora%', address: 'a@b.com', reason }),
+      ).rejects.toThrow('No hotel "Kora%" in this group')
+      await expect(
+        setSmsSender(t.db, k.orgId, { hotel: 'kora_ikeja gra', sender: 'KoraIK', reason }),
+      ).rejects.toThrow('No hotel "kora_ikeja gra" in this group')
+      // A hotel named like another's booking prefix: refused, not guessed.
+      const [ph] = await t.db
+        .select({ name: properties.name })
+        .from(properties)
+        .where(eq(properties.id, k.ph.id))
+      await t.db.update(properties).set({ name: 'Vi' }).where(eq(properties.id, k.ph.id))
+      try {
+        await expect(
+          setSmsSender(t.db, k.orgId, { hotel: 'vi', sender: 'KoraVI', reason }),
+        ).rejects.toThrow('"vi" matches more than one hotel. Use its id.')
+        await expect(
+          setEmailSender(t.db, k.orgId, { hotel: 'VI', address: 'a@b.com', reason }),
+        ).rejects.toThrow('matches more than one hotel')
+      } finally {
+        await t.db
+          .update(properties)
+          .set({ name: ph?.name ?? 'Kora Port Harcourt' })
+          .where(eq(properties.id, k.ph.id))
+      }
+    })
+
+    it('sends from the hotel’s own domain once the Vento team sets it, and back with default', async () => {
+      const sendTest = async () => {
+        const sent = await t.rpc<SendTestResult>(ikejaGm.cookie, 'guestMessages/sendTest', {
+          propertyId: k.ikeja.id,
+          kind: 'confirmation',
+        })
+        expect(sent.data).toEqual({ sent: ['email'], problems: [] })
+        return t.email.lastTo(ikejaGm.email)
+      }
+      const reason = 'Domain verified in ZeptoMail'
+      await expect(
+        setEmailSender(t.db, k.orgId, { hotel: 'Nowhere', address: 'a@b.com', reason }),
+      ).rejects.toThrow('No hotel "Nowhere" in this group')
+      await expect(
+        setEmailSender(t.db, k.orgId, { hotel: k.ikeja.id, address: 'not an address', reason }),
+      ).rejects.toThrow('An email address on the hotel’s own domain')
+      // Found by name, whatever the capitals, as sms-sender finds it.
+      const set = await setEmailSender(t.db, k.orgId, {
+        hotel: k.ikeja.name.toUpperCase(),
+        address: 'Ikeja@KoraHotels.example.test',
+        reason,
+      })
+      expect(set).toEqual({
+        hotel: k.ikeja.name,
+        address: 'ikeja@korahotels.example.test',
+        sender: await senderOf(k.ikeja.id),
+      })
+      const [event] = await auditFor(t, k.orgId, 'property.email_sender_changed', k.ikeja.id)
+      expect(event).toMatchObject({
+        actorName: 'Vento team',
+        propertyId: k.ikeja.id,
+        before: { emailFromAddress: null },
+        after: { emailFromAddress: 'ikeja@korahotels.example.test' },
+        reason,
+      })
+      expect(await sendTest()).toMatchObject({
+        fromName: k.ikeja.name,
+        fromAddress: 'ikeja@korahotels.example.test',
+      })
+      const cleared = await setEmailSender(t.db, k.orgId, {
+        hotel: k.ikeja.id,
+        address: 'default',
+        reason: 'Hotel left its domain',
+      })
+      expect(cleared.address).toBeNull()
+      const events = await auditFor(t, k.orgId, 'property.email_sender_changed', k.ikeja.id)
+      expect(events.map((e) => e.after)).toContainEqual({ emailFromAddress: null })
+      expect(events.map((e) => e.before)).toContainEqual({
+        emailFromAddress: 'ikeja@korahotels.example.test',
+      })
+      const back = await sendTest()
+      expect(back?.fromAddress).toBeUndefined()
+      expect(back?.fromLocalPart).toBe(await senderOf(k.ikeja.id))
     })
   })
 
@@ -280,8 +375,9 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
       expect(wa[0]?.parameters[0]).toBe('Kora Victoria Island')
       const email = t.email.lastTo('ada.desk@example.com')
       expect(email?.subject).toContain('is confirmed')
-      // From the hotel's own address: its booking-site slug on the sending domain.
-      expect(email?.fromLocalPart).toBe(slug)
+      // From the hotel's own address on the sending domain, not its booking-site slug.
+      expect(email?.fromLocalPart).toBe(await senderOf(k.vi.id))
+      expect(email?.fromLocalPart).not.toBe(slug)
       expect(email?.text).toContain(booked.number)
       // No manage link on a desk booking: that line is left out, not sent empty.
       expect(email?.text).not.toContain('Manage your booking')

@@ -218,6 +218,13 @@ describe.skipIf(!url)('night audit runs', () => {
       businessDate: D,
       reason: 'not_balanced',
     })
+    // The owner's email is about this hotel, so it comes from its name and own address.
+    const mail = t.email.lastTo(k.owner.email)
+    expect(mail?.subject).toContain('at Kora Victoria Island stopped')
+    expect(mail).toMatchObject({
+      fromName: 'Kora Victoria Island',
+      fromLocalPart: expect.stringMatching(/^kora-victoria-island(-\d+)?$/),
+    })
     const [defect] = await t.db
       .select({ id: folioPostings.id })
       .from(folioPostings)

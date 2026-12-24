@@ -1,5 +1,6 @@
 // SMS behind an interface (decision 0011): Termii on servers (decision 0039), in memory locally and
 // in tests. Numbers are E.164 here; Termii takes them without the "+".
+import { normalizePhone } from '@vento/shared'
 import { ProviderRejected } from './messaging.ts'
 
 export type SmsMessage = { to: string; from: string; text: string }
@@ -72,5 +73,35 @@ export class MemorySmsProvider implements SmsProvider {
     const id = `mem-sms-${this.sent.length + 1}-${Date.now()}`
     this.sent.push({ ...message, id })
     return { id }
+  }
+}
+
+// "0803 456 4567, +44 7700 900123" → their E.164 forms; blank or unreadable entries are left out.
+export function smsAllowListOf(value: string | undefined): ReadonlySet<string> {
+  const numbers = (value ?? '').split(',').map((entry) => normalizePhone(entry))
+  return new Set(numbers.filter((n): n is string => n !== null))
+}
+
+// On a local server with a Termii key in .env (owner, 23 Dec 2026): only the numbers in
+// SMS_LOCAL_ALLOW get a real SMS, compared as E.164; every other one goes where it would without a
+// key (memory). Logs only that it was held, never the number or the text.
+export class LocalAllowListSmsProvider implements SmsProvider {
+  readonly ready = true
+  readonly real: SmsProvider
+  readonly fallback: SmsProvider
+  readonly allowed: ReadonlySet<string>
+
+  constructor(real: SmsProvider, fallback: SmsProvider, allowed: ReadonlySet<string>) {
+    this.real = real
+    this.fallback = fallback
+    this.allowed = allowed
+  }
+
+  async send(message: SmsMessage): Promise<{ id: string }> {
+    const to = normalizePhone(message.to)
+    if (to && this.allowed.has(to)) return this.real.send(message)
+    const { logger } = await import('../observability/log.ts')
+    logger.info('SMS held locally')
+    return this.fallback.send(message)
   }
 }

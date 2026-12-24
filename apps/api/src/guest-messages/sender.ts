@@ -1,39 +1,59 @@
 // A hotel's SMS sender ID (spec: Channels): set by the Vento team once Termii has registered it for
 // the hotel, never typed by the hotel ("Vento" until then). `pnpm features sms-sender`; audited as
-// the Vento team.
+// the Vento team. Its white-label email address likewise (`pnpm features email-sender`, decision
+// 0049), once ZeptoMail has verified the hotel's own domain.
 import { DEFAULT_SMS_SENDER, SMS_SENDER_ID } from '@vento/shared'
-import { and, eq, ilike, or, type SQL } from 'drizzle-orm'
+import { and, eq, or, type SQL, sql } from 'drizzle-orm'
 import { recordSystemAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { guestMessageSettings } from '../db/schema/guest-messages.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import { SwitchError, VENTO_TEAM } from '../features/switches.ts'
+import { FROM_ADDRESS } from '../providers/email.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-// <hotel> is its id, its booking prefix (VI) or its name; <sender> "default" goes back to Vento.
+// <hotel> is its id, its booking prefix (VI) or its exact name in any capitals, in this group
+// only. A name is compared whole, never as a pattern ("Kora%" matches nothing), and one that
+// matches two hotels (a prefix of one, the name of another) is refused rather than guessed.
+async function groupHotel(db: Database, groupId: string, ref: string) {
+  const match: SQL | undefined = UUID.test(ref)
+    ? eq(properties.id, ref)
+    : or(
+        eq(properties.bookingPrefix, ref.toUpperCase()),
+        sql`lower(${properties.name}) = lower(${ref})`,
+      )
+  const hotels = await db
+    .select({ id: properties.id, name: properties.name })
+    .from(properties)
+    .where(and(eq(properties.organizationId, groupId), match))
+    .limit(2)
+  if (hotels.length > 1) {
+    throw new SwitchError(`"${ref}" matches more than one hotel. Use its id.`)
+  }
+  const [hotel] = hotels
+  if (!hotel) throw new SwitchError(`No hotel "${ref}" in this group`)
+  return hotel
+}
+
+function reasonOf(text: string): string {
+  const reason = text.trim()
+  if (reason.length < 3) throw new SwitchError('Give a reason with --reason "…"')
+  return reason
+}
+
+// <sender> "default" goes back to Vento.
 export async function setSmsSender(
   db: Database,
   groupId: string,
   input: { hotel: string; sender: string; reason: string },
 ): Promise<{ hotel: string; sender: string }> {
-  const reason = input.reason.trim()
-  if (reason.length < 3) throw new SwitchError('Give a reason with --reason "…"')
+  const reason = reasonOf(input.reason)
   const sender = input.sender === 'default' ? DEFAULT_SMS_SENDER : input.sender.trim()
   if (!SMS_SENDER_ID.test(sender)) {
     throw new SwitchError('A sender ID is 3 to 11 letters, digits or spaces, as Termii registered')
   }
-  const match: SQL | undefined = UUID.test(input.hotel)
-    ? eq(properties.id, input.hotel)
-    : or(
-        eq(properties.bookingPrefix, input.hotel.toUpperCase()),
-        ilike(properties.name, input.hotel),
-      )
-  const [hotel] = await db
-    .select({ id: properties.id, name: properties.name })
-    .from(properties)
-    .where(and(eq(properties.organizationId, groupId), match))
-  if (!hotel) throw new SwitchError(`No hotel "${input.hotel}" in this group`)
+  const hotel = await groupHotel(db, groupId, input.hotel)
   await db.transaction(async (tx) => {
     const [before] = await tx
       .select({ id: guestMessageSettings.id, sender: guestMessageSettings.smsSenderId })
@@ -64,4 +84,48 @@ export async function setSmsSender(
     )
   })
   return { hotel: hotel.name, sender }
+}
+
+// <address> is a full address on the hotel's own domain, already verified in ZeptoMail; "default"
+// goes back to the hotel's sender on the shared domain. Nothing checks the domain here: a domain
+// ZeptoMail hasn't verified fails each email with ZeptoMail's reason.
+export async function setEmailSender(
+  db: Database,
+  groupId: string,
+  input: { hotel: string; address: string; reason: string },
+): Promise<{ hotel: string; address: string | null; sender: string }> {
+  const reason = reasonOf(input.reason)
+  const address = input.address === 'default' ? null : input.address.trim().toLowerCase()
+  if (address !== null && !FROM_ADDRESS.test(address)) {
+    throw new SwitchError(
+      'An email address on the hotel’s own domain, e.g. reservations@korahotels.com',
+    )
+  }
+  const hotel = await groupHotel(db, groupId, input.hotel)
+  return db.transaction(async (tx) => {
+    const [before] = await tx
+      .select({ address: properties.emailFromAddress, sender: properties.emailSender })
+      .from(properties)
+      .where(and(eq(properties.organizationId, groupId), eq(properties.id, hotel.id)))
+      .for('update')
+    await tx
+      .update(properties)
+      .set({ emailFromAddress: address, updatedAt: new Date() })
+      .where(and(eq(properties.organizationId, groupId), eq(properties.id, hotel.id)))
+    await recordSystemAudit(
+      tx,
+      groupId,
+      {
+        action: 'property.email_sender_changed',
+        entityType: 'property',
+        entityId: hotel.id,
+        propertyId: hotel.id,
+        before: { emailFromAddress: before?.address ?? null },
+        after: { emailFromAddress: address },
+        reason,
+      },
+      VENTO_TEAM,
+    )
+    return { hotel: hotel.name, address, sender: before?.sender ?? '' }
+  })
 }
