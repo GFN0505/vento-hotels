@@ -13,6 +13,8 @@ export function sameOriginOnly(
     if (c.req.method === 'GET' || c.req.method === 'HEAD' || c.req.method === 'OPTIONS') {
       return next()
     }
+    // No Origin is refused too: browsers always send one on a POST, and nothing but Vento's own
+    // pages (and tests that set it) calls these endpoints; a script would need a session anyway.
     const site = c.req.header('sec-fetch-site')
     if (c.req.header('origin') !== origin || (site && site !== 'same-origin')) {
       return c.json({ message: 'Requests come only from Vento’s own pages.' }, 403)
