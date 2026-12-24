@@ -176,11 +176,10 @@ export const guests = pgTable(
     // Stage 4 brick 3: the guest asked for no review requests (STOP, or the email's link). Service
     // messages (confirmation, pre-arrival) still go.
     reviewRequestsOptedOutAt: timestamptz(),
-    // For search: names and email in one lower-case string (trigram index). Not the phone
-    // (privacy gaps): it is matched on its whole number or last 7+ digits only (phoneSearchKey).
-    search: text()
-      .notNull()
-      .generatedAlwaysAs(sql`lower(first_name || ' ' || last_name || ' ' || coalesce(email, ''))`),
+    // For search: the names in one lower-case string (trigram index). Not the phone or email
+    // (privacy gaps): a phone matches on its whole number or last 7+ digits (phoneSearchKey), an
+    // email only as the whole address (emailSearchKey, the lower(email) index below).
+    search: text().notNull().generatedAlwaysAs(sql`lower(first_name || ' ' || last_name)`),
     archivedAt: archivedAt(),
     ...timestamps,
   },

@@ -18,6 +18,7 @@ import type { Database } from '../../db/client.ts'
 import { guestRegistrations } from '../../db/schema/front-desk.ts'
 import { guestBlacklistEvents, guestNotes } from '../../db/schema/guest-profiles.ts'
 import { guests } from '../../db/schema/reservations.ts'
+import { takeReveal } from '../../privacy/reveal-limit.ts'
 import { guestNotFound } from '../../reservations/errors.ts'
 import { type Access, can } from '../../tenancy/access.ts'
 import { activeGuestId, maskedContact, requireGuestEdit, requireGuestRead } from './context.ts'
@@ -242,6 +243,8 @@ export async function guestContact(
   resHeaders?: Headers,
 ): Promise<{ phone: string | null; email: string | null }> {
   requireGuestEdit(access)
+  // Counted after the permission check: a refused permission doesn't use up a try.
+  await takeReveal(db, access)
   // Never kept by a browser, a proxy or the service worker.
   resHeaders?.set('cache-control', 'no-store')
   return db.transaction(async (tx) => {

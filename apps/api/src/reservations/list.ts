@@ -30,7 +30,7 @@ import type { Database } from '../db/client.ts'
 import { guests, penalties, reservations, stays } from '../db/schema/reservations.ts'
 import { roomTypes } from '../db/schema/rooms.ts'
 import { properties } from '../db/schema/tenancy.ts'
-import { phoneMatch } from '../privacy/phone-search.ts'
+import { emailMatch, phoneMatch } from '../privacy/phone-search.ts'
 import { containsPattern } from '../team/rules.ts'
 import { type Access, requireListableHotel, scopeToProperties } from '../tenancy/access.ts'
 import { requireReservationRead } from './context.ts'
@@ -50,6 +50,9 @@ function searchFilter(q: string | undefined): SQL | undefined {
     return or(sql`${reservations.number} like ${`%${digits}`}`, phoneMatch(guests.phone, text))
   }
   if (text.length < 3) return undefined
+  // A guest's email only as the whole address (privacy gaps).
+  const byEmail = emailMatch(guests.email, text)
+  if (byEmail) return byEmail
   return sql`(${guests.search} like ${containsPattern(text)} or lower(${reservations.number}) like ${containsPattern(text)} or lower(coalesce(${reservations.groupName}, '')) like ${containsPattern(text)})`
 }
 

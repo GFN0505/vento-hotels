@@ -8,6 +8,7 @@ import { type EmployeeRevealField, maskPhone, type revealEmployeeSchema } from '
 import type { z } from 'zod'
 import { recordAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
+import { takeReveal } from '../privacy/reveal-limit.ts'
 import { type Access, can } from '../tenancy/access.ts'
 import { type EmployeeRow, findEmployee, requireRead, worksAt } from './context.ts'
 import { allHotelsNeeded, employeeNotFound, noPermission, PAY_ONLY } from './errors.ts'
@@ -47,7 +48,7 @@ function auditOf(row: EmployeeRow, which: EmployeeRevealField, value: string) {
 }
 
 export async function revealEmployee(
-  db: Pick<Database, 'select' | 'insert'>,
+  db: Pick<Database, 'select' | 'insert' | 'delete'>,
   access: Access,
   input: z.output<typeof revealEmployeeSchema>,
   resHeaders?: Headers,
@@ -55,6 +56,8 @@ export async function revealEmployee(
   requireRead(access)
   const payDetail = input.which !== 'phone'
   if (payDetail && !can(access, 'employee.pay_view')) throw noPermission(PAY_ONLY)
+  // Counted after the permission check: a refused permission doesn't use up a try.
+  await takeReveal(db, access)
   const { row, hotelIds } = await findEmployee(db, access, input.employeeId)
   // Pay details, like a bank change, need every one of the employee's hotels; the phone, any one.
   if (payDetail && !hotelIds.every((id) => worksAt(access, id))) {

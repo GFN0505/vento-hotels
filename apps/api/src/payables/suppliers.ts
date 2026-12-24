@@ -26,6 +26,7 @@ import { members, users } from '../db/schema/auth.ts'
 import { bills, suppliers } from '../db/schema/payables.ts'
 import { groupHotels } from '../finance/context.ts'
 import { logger } from '../observability/log.ts'
+import { takeReveal } from '../privacy/reveal-limit.ts'
 import type { EmailProvider } from '../providers/email.ts'
 import { type Access, can, scopeToProperties } from '../tenancy/access.ts'
 import { requirePayables, type Tx } from './context.ts'
@@ -173,13 +174,15 @@ const canShowBank = (access: Access): boolean =>
   can(access, 'bill.pay') || can(access, 'finance.setup')
 
 export async function revealSupplier(
-  db: Pick<Database, 'select' | 'insert'>,
+  db: Pick<Database, 'select' | 'insert' | 'delete'>,
   access: Access,
   input: { supplierId: string; which: 'phone' | 'account' },
   resHeaders?: Headers,
 ): Promise<{ value: string }> {
   requireRead(access)
   if (input.which === 'account' && !canShowBank(access)) throw noPermission(SHOW_BANK_ONLY)
+  // Counted after the permission check: a refused permission doesn't use up a try.
+  await takeReveal(db, access)
   const row = await findRow(db, access, input.supplierId)
   const value = input.which === 'phone' ? row.phone : row.accountNumber
   if (!value) throw supplierNotFound()

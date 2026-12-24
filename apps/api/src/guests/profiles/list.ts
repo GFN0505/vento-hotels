@@ -14,7 +14,7 @@ import {
 import { type SQL, sql } from 'drizzle-orm'
 import type { z } from 'zod'
 import type { Database } from '../../db/client.ts'
-import { phoneMatch } from '../../privacy/phone-search.ts'
+import { emailMatch, phoneMatch } from '../../privacy/phone-search.ts'
 import { containsPattern } from '../../team/rules.ts'
 import type { Access } from '../../tenancy/access.ts'
 import { maskedContact, requireGuestRead } from './context.ts'
@@ -86,9 +86,10 @@ function searchWhere(q: string | undefined): SQL {
   const text = q?.trim().toLowerCase() ?? ''
   if (text.length === 0) return sql`true`
   const byText = sql`g.search like ${containsPattern(text)}`
-  // A phone by its whole number or last 7+ digits only, as guest search does (privacy gaps).
-  const byPhone = phoneMatch(sql`g.phone`, text)
-  return byPhone ? sql`(${byText} or ${byPhone})` : byText
+  // A phone by its whole number or last 7+ digits, an email by the whole address, as guest search
+  // does (privacy gaps).
+  const byContact = phoneMatch(sql`g.phone`, text) ?? emailMatch(sql`g.email`, text)
+  return byContact ? sql`(${byText} or ${byContact})` : byText
 }
 
 export async function listGuests(

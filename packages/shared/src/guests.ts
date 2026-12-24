@@ -111,7 +111,8 @@ export function formatPhone(e164: string): string {
 // Spaces, dashes, brackets and the +234 or 0 prefix are ignored. Returns the digits the stored
 // number must end with, or null when the text isn't a phone search.
 export const PHONE_SEARCH_MIN_DIGITS = 7
-export const PHONE_SEARCH_HELP = 'Search a phone by the whole number or its last 7 digits or more.'
+export const PHONE_SEARCH_HELP =
+  'Search a phone by the whole number or its last 7 digits or more, or an email by the whole address.'
 export function phoneSearchKey(text: string): string | null {
   const trimmed = text.trim()
   if (!/^[\d\s+\-().]+$/.test(trimmed)) return null
@@ -124,6 +125,14 @@ export function phoneSearchKey(text: string): string | null {
       ? digits.slice(1)
       : digits
   return key.length >= PHONE_SEARCH_MIN_DIGITS ? key : null
+}
+
+// Email search (privacy gaps): only a whole address, ignoring capitals, so part of a masked email
+// ("s•••@example.com") can't be worked out a letter at a time. Returns the lower-case address, or
+// null when the text isn't one.
+export function emailSearchKey(text: string): string | null {
+  const trimmed = text.trim().toLowerCase()
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed) ? trimmed : null
 }
 
 // "+234 803 ••• 4567": enough to tell two guests apart in a list, not enough to read out.

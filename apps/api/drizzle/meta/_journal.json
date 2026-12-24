@@ -736,6 +736,13 @@
       "when": 1798105652797,
       "tag": "0104_vento_admin",
       "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1798108239427,
+      "tag": "0105_privacy_gaps",
+      "breakpoints": true
     }
   ]
 }

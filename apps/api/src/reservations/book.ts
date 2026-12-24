@@ -156,6 +156,8 @@ export type Booked = {
   sitePay?: { kind: 'deposit' | 'full'; amount: string } | null
   // A channel's booking taken past the limit: the nights it is short (Stage 4 brick 5).
   over?: OverNight[]
+  // A picked guest's typed phone or email kept as on file, for lack of guest.edit (privacy gaps).
+  contactKept?: ('phone' | 'email')[]
 }
 
 function requestHash(input: CreateInput): string {
@@ -826,7 +828,13 @@ export async function bookInTx(
   if (input.source !== 'imported' && input.source !== 'walk_in' && !options.site && !channel) {
     await queueMessages(tx, { reservationId, kind: 'confirmation' })
   }
-  return { id: reservationId, number, sitePay, over }
+  return {
+    id: reservationId,
+    number,
+    sitePay,
+    over,
+    ...(guest.kept?.length ? { contactKept: guest.kept } : {}),
+  }
 }
 
 // A guest booked from a chat (kind 'chat') gets the conversation's number, which the device

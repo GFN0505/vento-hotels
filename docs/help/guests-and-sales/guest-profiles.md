@@ -4,12 +4,12 @@ Every guest has one profile across your hotels. Open **Guests** to find a guest,
 
 ## Find a guest
 1. Open **Guests** (under Guests & sales). The list shows every guest of the group, the latest stay first.
-2. Type a name, phone or email in the search. Search a phone by the whole number or its last 7 digits or more; part of a number finds nothing. Phones and emails show masked, like `+234 803 ••• 4567`.
+2. Type a name, phone or email in the search. Search a phone by the whole number or its last 7 digits or more, and an email by the whole address; part of either finds nothing. Searches by phone or email are limited to 30 an hour (10 in any 10 minutes) per person and 150 an hour for the group; name searches aren't. Phones and emails show masked, like `+234 803 ••• 4567`.
 3. Use **All**, **VIP**, **Blacklisted** or **Possible duplicates** to narrow the list.
 4. Click a guest to open the profile. From a reservation, click the guest's name.
 
 ## What a profile shows
-- **Details**: title, name, nationality and the masked phone and email. **Show** reveals them if you manage reservations. If you can see IDs at check-in, you also see "ID on file" with the masked number.
+- **Details**: title, name, nationality and the masked phone and email. **Show** reveals them if you manage reservations. You can Show up to 120 details an hour (60 in any 10 minutes). If you can see IDs at check-in, you also see "ID on file" with the masked number.
 - **Stays** at the hotels you work at, newest first, each linking to its reservation, bookings to come included. The number of stays, the list's **Last stay** and **Total spent** count only stays that happened (checked in or out), at those hotels only. **Guest since** is the guest's first stay, or the day the profile was made if that's earlier.
 - **Preferences**: short tags such as "High floor" or "Extra pillows", up to 20. Type one and click **Add**; click × to remove it.
 - **Notes**: dated, with who wrote them. Notes can't be edited; you can **Archive** your own.

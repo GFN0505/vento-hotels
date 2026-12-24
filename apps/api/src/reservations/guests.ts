@@ -14,7 +14,7 @@ import {
 import { and, desc, eq, isNull, or, sql } from 'drizzle-orm'
 import type { AuditEvent } from '../audit/record.ts'
 import { guests } from '../db/schema/reservations.ts'
-import { phoneMatch } from '../privacy/phone-search.ts'
+import { emailMatch, phoneMatch } from '../privacy/phone-search.ts'
 import { containsPattern } from '../team/rules.ts'
 import { type Access, can } from '../tenancy/access.ts'
 import { type Reader, requireReservationManage, type Tx } from './context.ts'
@@ -58,8 +58,9 @@ export async function searchGuests(
         isNull(guests.archivedAt),
         or(
           sql`${guests.search} like ${containsPattern(text)}`,
-          // The whole number or its last 7+ digits only (privacy gaps).
+          // The whole number or its last 7+ digits, the whole email address (privacy gaps).
           phoneMatch(guests.phone, text),
+          emailMatch(guests.email, text),
         ),
       ),
     )
@@ -102,7 +103,7 @@ export async function resolveGuest(
   access: Access,
   choice: GuestChoice,
   context: Context,
-): Promise<{ id: string; name: string; events: AuditEvent[] }> {
+): Promise<{ id: string; name: string; events: AuditEvent[]; kept?: ('phone' | 'email')[] }> {
   const at = { propertyId: context.propertyId, businessDate: context.businessDate }
   if (choice.kind === 'new') {
     const values = fieldsOf(choice.fields)
@@ -150,16 +151,21 @@ export async function resolveGuest(
   const contactAllowed = can(access, 'guest.edit')
   const before: Record<string, unknown> = {}
   const after: Record<string, unknown> = {}
+  const kept: ('phone' | 'email')[] = []
   for (const [key, value] of Object.entries(choice.corrections)) {
     const field = key as keyof typeof current
-    if (!contactAllowed && CONTACT_FIELDS.has(key)) continue
-    if (value !== undefined && value !== current[field]) {
+    const differs = value !== undefined && value !== current[field]
+    if (!contactAllowed && CONTACT_FIELDS.has(key)) {
+      if (differs) kept.push(key as 'phone' | 'email')
+      continue
+    }
+    if (differs) {
       before[key] = current[field]
       after[key] = value
     }
   }
   if (Object.keys(after).length === 0) {
-    return { id: current.id, name: guestName(current), events: [] }
+    return { id: current.id, name: guestName(current), events: [], kept }
   }
   const next = { ...current, ...after } as typeof current
   if (!next.phone && !next.email) {
@@ -169,6 +175,7 @@ export async function resolveGuest(
   return {
     id: current.id,
     name: guestName(next),
+    kept,
     events: [
       {
         action: 'guest.changed',

@@ -58,6 +58,7 @@ import { guests, stays } from '../db/schema/reservations.ts'
 import { entities } from '../db/schema/tenancy.ts'
 import type { Reader } from '../folios/context.ts'
 import { shortAccount } from '../matching/pool.ts'
+import { takeReveal } from '../privacy/reveal-limit.ts'
 import { type Access, can } from '../tenancy/access.ts'
 import { accountNotFound } from './errors.ts'
 import { exposureOf, exposures } from './exposure.ts'
@@ -539,12 +540,14 @@ export const getAccount = accountDetail
 // readers and hotels as the account page; another group's or an unseen account is "not found").
 // Audited with the masked number only and never cached.
 export async function accountContact(
-  db: Reader & Pick<Database, 'insert'>,
+  db: Reader & Pick<Database, 'insert' | 'delete'>,
   access: Access,
   input: { accountId: string },
   resHeaders?: Headers,
 ): Promise<{ phone: string | null }> {
   requireCorporateRead(access)
+  // Counted after the permission check: a refused permission doesn't use up a try.
+  await takeReveal(db, access)
   const view = await viewOf(db, access, undefined)
   const account = await visibleAccount(db, access, view, input.accountId)
   await recordAudit(db, access, {

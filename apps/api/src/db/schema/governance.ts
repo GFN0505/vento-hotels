@@ -56,9 +56,11 @@ export const auditEvents = pgTable(
   ],
 )
 
-// How many Show reveals (a whole phone, account, tax or pension number) a member asked for in one
-// clock hour, so the limit holds across restarts and API instances (privacy gaps). One row per
-// member per hour; rows over a day old are cleared by the next reveal of anyone in the group.
+// Privacy counters (privacy gaps): how many Show reveals (a whole phone, account, tax or pension
+// number) and phone or email searches a member made in one window, so the limits hold across
+// restarts and API instances. One row per member, kind and window (`kind` names the counter and its
+// window length, e.g. `reveal_hour`, `phone_search_10m`); rows over a day old are cleared by the
+// group's next first-of-a-window count.
 export const revealCounts = pgTable(
   'reveal_counts',
   {
@@ -67,13 +69,15 @@ export const revealCounts = pgTable(
       .notNull()
       .references(() => organizations.id, { onDelete: 'cascade' }),
     memberId: uuid().notNull(),
+    kind: text().notNull(),
     windowStart: timestamp({ withTimezone: true, mode: 'date' }).notNull(),
     used: integer().notNull().default(0),
     ...timestamps,
   },
   (t) => [
-    uniqueIndex().on(t.organizationId, t.memberId, t.windowStart),
-    index().on(t.organizationId, t.windowStart),
+    uniqueIndex().on(t.organizationId, t.memberId, t.kind, t.windowStart),
+    // The group's own cap sums one kind and window across members.
+    index().on(t.organizationId, t.kind, t.windowStart),
   ],
 )
 

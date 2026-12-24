@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  emailSearchKey,
   formatPhone,
   guestCorrectionsSchema,
   guestFieldsSchema,
@@ -76,5 +77,14 @@ describe('masking and corrections', () => {
     expect(guestCorrectionsSchema.parse({ phone: '0803 456 4567', email: '' })).toEqual({
       phone: '+2348034564567',
     })
+  })
+})
+
+describe('email search (privacy gaps)', () => {
+  it('takes only a whole address, in lower case', () => {
+    expect(emailSearchKey(' Ada.Obi@Example.com ')).toBe('ada.obi@example.com')
+    for (const part of ['s', '@example.com', 'ada.obi', 'ada@example', 'ada obi@example.com']) {
+      expect(emailSearchKey(part)).toBeNull()
+    }
   })
 })

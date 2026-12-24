@@ -373,7 +373,13 @@ export const createReservationSchema = z
   })
 export type CreateReservationInput = z.input<typeof createReservationSchema>
 
-export const createdReservationSchema = z.object({ id: idSchema, number: z.string() })
+export const createdReservationSchema = z.object({
+  id: idSchema,
+  number: z.string(),
+  // A picked guest's typed phone or email that was kept as on file, for lack of guest.edit
+  // (privacy gaps), so the sheet can say so.
+  contactKept: z.array(z.enum(['phone', 'email'])).optional(),
+})
 
 // --- List -------------------------------------------------------------------------------------------
 

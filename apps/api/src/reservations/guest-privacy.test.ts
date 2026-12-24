@@ -8,8 +8,9 @@
 // - another group's guest is never found.
 import type { GuestMatch, Page, ReservationRow } from '@vento/shared'
 import { eq } from 'drizzle-orm'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { auditFor } from '../approvals/testing.ts'
+import { revealCounts } from '../db/schema/governance.ts'
 import { guests } from '../db/schema/reservations.ts'
 import { switchFeature } from '../features/switches.ts'
 import type { Person } from '../tenancy/testing.ts'
@@ -70,6 +71,10 @@ describe.skipIf(!url)('guest privacy', { timeout: 120_000 }, () => {
     })
     guestId = detail.data.guest.id
   })
+  // Phone and email searches are counted (privacy/search-limit.ts): each test starts fresh.
+  beforeEach(async () => {
+    await t.db.delete(revealCounts).where(eq(revealCounts.organizationId, k.orgId))
+  })
 
   describe('phone search', () => {
     it('finds the guest by the whole number in any usual form, or its last 7+ digits', async () => {
@@ -117,6 +122,41 @@ describe.skipIf(!url)('guest privacy', { timeout: 120_000 }, () => {
     })
   })
 
+  describe('email search', () => {
+    it('finds the guest only by the whole address, ignoring capitals', async () => {
+      expect(await found(k.frontDesk, 'zainab.privacy@example.com')).toBe(true)
+      expect(await found(k.frontDesk, 'Zainab.Privacy@Example.COM')).toBe(true)
+    })
+
+    it('never finds them by part of the address', async () => {
+      for (const q of ['@example.com', 'zainab.privacy', 'privacy@example', 'ab.priv']) {
+        expect(await found(k.frontDesk, q)).toBe(false)
+      }
+      // "s" is only in her email, not her name: the guest list doesn't find her by it.
+      const one = await t.rpc<Page<{ id: string }>>(k.frontDesk.cookie, 'guests/list', { q: 's' })
+      expect(one.data.items?.some((row) => row.id === guestId) ?? false).toBe(false)
+    })
+
+    it('applies the same rule to the reservations list and the guest list', async () => {
+      const inList = async (q: string) =>
+        (
+          await t.rpc<Page<ReservationRow>>(k.frontDesk.cookie, 'reservations/list', {
+            propertyId: k.vi.id,
+            q,
+            view: 'all',
+          })
+        ).data.items.some((row) => row.id === reservationId)
+      const inGuests = async (q: string) =>
+        (
+          await t.rpc<Page<{ id: string }>>(k.frontDesk.cookie, 'guests/list', { q })
+        ).data.items.some((row) => row.id === guestId)
+      expect(await inList('zainab.privacy@example.com')).toBe(true)
+      expect(await inList('@example.com')).toBe(false)
+      expect(await inGuests('zainab.privacy@example.com')).toBe(true)
+      expect(await inGuests('@example.com')).toBe(false)
+    })
+  })
+
   describe("a picked guest's contact", () => {
     it('keeps the phone and email on file when a booking-only role types others', async () => {
       // Sade (revenue manager) takes bookings but has no guest.edit.
@@ -128,6 +168,8 @@ describe.skipIf(!url)('guest privacy', { timeout: 120_000 }, () => {
         },
       })
       expect(made.status).toBe(200)
+      // The sheet is told, so it can say the typed ones weren't used.
+      expect((made.data as { contactKept?: string[] }).contactKept).toEqual(['phone', 'email'])
       expect(await stored()).toEqual({
         phone: '+2348034564567',
         email: 'zainab.privacy@example.com',
