@@ -140,4 +140,42 @@ test.describe('desktop', () => {
     await page.getByRole('button', { name: 'Check in to 302 · Pay later approved' }).click()
     await expect(page.getByText('Emeka Okoro checked in to 302')).toBeVisible()
   })
+
+  // Bug report P1-5: on one's own Pay later permission, "Pay later and check in to 302" only gave
+  // the Pay later; the guest needed a second press to be checked in.
+  test('Tunde takes part in cash and checks a walk-in in on his own Pay later in one press', async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(150_000)
+    const domain = seedDemoGroup(`covered-own-${testInfo.project.name}`, PASSWORD)
+    await signedIn(page, 'tunde', domain)
+    // His own shift on Desk 2 (₦20,000.00 float), so the cash goes on it.
+    await page.goto('/cash')
+    await page.getByRole('heading', { name: 'Open cashier shift' }).waitFor()
+    await page.getByLabel('Notes of ₦1,000').fill('20')
+    await page.getByRole('button', { name: /^Open shift · / }).click()
+    await expect(page.getByRole('heading', { name: /^Cashier shift \d+ · / })).toBeVisible()
+    await page.goto('/walk-in')
+    await page.getByRole('button', { name: /^Standard Queen/ }).click()
+    await expect(page.getByRole('button', { name: /^Check in to 302/ })).toBeVisible()
+    await page.getByLabel('Phone · finds returning guests').fill('0803 412 7791')
+    await page.getByLabel('First name').fill('Ada')
+    await page.getByLabel('Last name').fill('Nwosu')
+    await page.getByLabel('ID type').selectOption('nin')
+    await page.getByLabel('NIN number').fill('23456789013')
+    await page.getByLabel('Home address').fill('3 Awolowo Road')
+    await page.getByLabel('Town or city').fill('Ikoyi')
+    await page.getByTestId('id-upload').setInputFiles(ID_CARD)
+    await page.getByLabel('Amount', { exact: true }).first().fill('50000')
+    await page.getByLabel('Amount', { exact: true }).first().blur()
+    await expect(page.getByText(/^₦[\d,.]+ not covered yet$/)).toBeVisible()
+    const minStay = page.getByLabel('Reason for booking through the min stay')
+    if (await minStay.isVisible()) await minStay.fill('Walk-in for one night')
+    await page.getByRole('button', { name: 'Ask for Pay later' }).click()
+    const dialog = page.getByRole('dialog', { name: /^Pay later ₦[\d,.]+\?$/ })
+    await expect(dialog.getByText(/^₦50,000\.00 taken now · ₦[\d,.]+ paid later\./)).toBeVisible()
+    await dialog.getByRole('button', { name: 'Pays at check-out' }).click()
+    await dialog.getByRole('button', { name: 'Pay later and check in to 302' }).click()
+    await expect(page.getByText('Ada Nwosu checked in to 302')).toBeVisible({ timeout: 15_000 })
+  })
 })

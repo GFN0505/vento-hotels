@@ -348,8 +348,13 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
     }
   }
 
-  async function checkIn() {
+  // `given`: Pay later just given on the person's own permission, before its state has rendered.
+  // "Pay later and check in" does both in one press (bug report P1-5); nothing is kept if the
+  // check-in fails, since the Pay later, the part payment and the check-in are one server call.
+  async function checkIn(given?: PayLater) {
     if (saving) return
+    const later = given ?? payLater
+    const laterCovers = Boolean(later && dec(later.amount).greaterThanOrEqualTo(notCovered))
     setSubmitted(true)
     if (!online) return setFailure('Walk-ins need a connection to check live availability.')
     if (!typeId || !room) return setFailure('Pick a room type first.')
@@ -381,7 +386,9 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
       }
     }
     // Not covered: Pay later first (spec flow D).
-    if (needsPayLater) return setAskingPayLater(true)
+    if (total && !dec(notCovered).isZero() && !laterCovers) {
+      return setAskingPayLater(true)
+    }
     const requestId = paystackRequestId.current
     const input = booking()
     if (!input) return
@@ -421,11 +428,11 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
                 },
               }
             : { payment: { lines: paymentInput(payLines, payFigures) } }),
-        ...(payLater && !dec(notCovered).isZero()
+        ...(later && !dec(notCovered).isZero()
           ? {
               payLater: {
-                reason: payLater.reason,
-                ...(payLater.approvalId ? { approvalId: payLater.approvalId } : {}),
+                reason: later.reason,
+                ...(later.approvalId ? { approvalId: later.approvalId } : {}),
               },
             }
           : {}),
@@ -1085,6 +1092,7 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
           amount={notCovered}
           own={me.can('stay.pay_later')}
           ownLabel={`Pay later and check in to ${room?.number ?? ''}`}
+          takenNow={takesPayment ? toAmount(brought) : undefined}
           timeZone={hotel.timeZone}
           actionFor={(reason) => ({
             kind: 'pay_later',
@@ -1102,7 +1110,9 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
           })}
           onGiven={(given) => {
             setAskingPayLater(false)
-            setPayLater(given)
+            // A manager's yes waits for Check in; your own Pay later checks in now (P1-5).
+            if (given.approvalId) setPayLater(given)
+            else void checkIn(given)
           }}
           onSent={(view, reason) => {
             setAskingPayLater(false)

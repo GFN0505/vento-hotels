@@ -18,6 +18,7 @@ import { ScrollRegion } from '@/components/ui/scroll-region'
 import { orpc } from '@/lib/api'
 import { useMe } from '@/lib/me'
 import { keepWithinHotel, scopeName, scopePropertyId } from '@/lib/scope'
+import { shortcutBlocked } from '@/lib/shortcuts'
 import { useOnline } from '@/offline/connection'
 import { useReservationsOffline } from './offline-note'
 import {
@@ -46,11 +47,6 @@ const GroupBookingSheet = lazy(() =>
 const READERS = ['reservation.manage', 'night_audit.run', 'leakage.view'] as const
 
 type Props = { search: ReservationsSearch; onSearch: OnReservationsSearch }
-
-// Typing a letter in a field never opens the sheet.
-const typing = (target: EventTarget | null) =>
-  target instanceof HTMLElement &&
-  (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
 
 export function ReservationsPage({ search, onSearch }: Props) {
   const me = useMe()
@@ -88,8 +84,7 @@ export function ReservationsPage({ search, onSearch }: Props) {
   useEffect(() => {
     if (!showNew || !online) return
     const onKey = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== 'n' || event.metaKey || event.ctrlKey || event.altKey) return
-      if (typing(event.target) || search.sheet) return
+      if (event.key.toLowerCase() !== 'n' || shortcutBlocked(event) || search.sheet) return
       event.preventDefault()
       onSearch({ sheet: 'new' }, { push: true })
     }

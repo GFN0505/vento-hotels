@@ -163,8 +163,12 @@ export const paymentRequestViewSchema = z.object({
   hotelName: z.string(),
   roomNumber: z.string().nullable(),
   timeZone: z.string(),
-  // Folio balance now (for "Balance ₦1,900.00").
+  // Folio balance now (room nights post nightly, so before check-out it's often zero or credit).
   balance: amount,
+  // What is left to pay on the booking: its stay total less what it has been paid, as the
+  // reservation page shows it (negative when paid over). Bug report P1-1: the paid message used the
+  // folio balance and said "Balance ₦0.00" with most of the stay still owed.
+  stayLeft: amount,
 })
 export type PaymentRequestView = z.infer<typeof paymentRequestViewSchema>
 

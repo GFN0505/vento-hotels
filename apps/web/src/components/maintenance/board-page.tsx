@@ -28,6 +28,7 @@ import { orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
+import { shortcutBlocked } from '@/lib/shortcuts'
 import {
   AREA_FILTER_LABELS,
   AREA_FILTERS,
@@ -121,9 +122,7 @@ function HotelBoard({
   useEffect(() => {
     if (!canReport || !memberId) return
     const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null
-      if (event.key !== 'n' || event.metaKey || event.ctrlKey || event.altKey) return
-      if (target?.closest('input, textarea, select, [contenteditable], dialog')) return
+      if (event.key !== 'n' || shortcutBlocked(event)) return
       event.preventDefault()
       setReporting(true)
     }
