@@ -5,6 +5,7 @@ import { LoadError, Loading, PageTitle, Table, td, th } from '@admin/components/
 import { api, orpc, problemText } from '@admin/lib/api'
 import { actionWords, dateTime, day } from '@admin/lib/format'
 import { GroupStatus, Owners } from '@admin/pages/group-status'
+import { ORPCError } from '@orpc/client'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router'
 import { DEFAULT_SMS_SENDER, FREE_MAIL_MESSAGE, isFreeMail } from '@vento/shared'
@@ -228,8 +229,19 @@ function SenderDialog({
       await queryClient.invalidateQueries({ queryKey: orpc.groups.key() })
       onClose()
     },
-    // The answer is about what's in the field, so it shows there, where the eye is.
-    onError: (failure) => (sms ? setError : setFieldError)(problemText(failure)),
+    // An answer about the address (refused domain, personal mail) shows under the field; anything
+    // else (nothing changed, no connection, the default ticked so there's no field) in the banner.
+    onError: (failure, input) => {
+      const text = problemText(failure)
+      const aboutAddress =
+        !sms &&
+        input.value !== 'default' &&
+        failure instanceof ORPCError &&
+        failure.code === 'BAD_REQUEST' &&
+        !text.includes('Nothing changed')
+      if (aboutAddress) setFieldError(text)
+      else setError(text)
+    },
   })
 
   function submit(event: FormEvent<HTMLFormElement>, useDefault = false) {
