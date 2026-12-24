@@ -4,7 +4,7 @@
 // supplier.manage; a row opens its edit sheet. Needs a connection to change anything.
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { type Supplier, WHT_CATEGORY_LABELS } from '@vento/shared'
+import { formatPhone, type Supplier, WHT_CATEGORY_LABELS } from '@vento/shared'
 import { Plus, SearchX, Truck } from 'lucide-react'
 import { lazy, Suspense, useEffect } from 'react'
 import { typing } from '@/components/corporate/permissions'
@@ -16,17 +16,18 @@ import { NoAccess } from '@/components/team/no-access'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { EmptyState } from '@/components/ui/empty-state'
+import { MaskedValue, useReveal } from '@/components/ui/masked-value'
 import { PageHeader } from '@/components/ui/page-header'
 import { Pagination } from '@/components/ui/pagination'
 import { ScrollRegion } from '@/components/ui/scroll-region'
 import { Segmented } from '@/components/ui/segmented'
 import { StatusBadge } from '@/components/ui/status-badge'
-import { orpc } from '@/lib/api'
+import { api, orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
 import { FinanceTabs } from './finance-tabs'
-import { maskAccount, naira } from './format'
+import { naira } from './format'
 import type { OnSearch, SuppliersSearch } from './search'
 import { SearchBox } from './search-box'
 
@@ -186,6 +187,7 @@ export function SuppliersPage({ search, onSearch }: Props) {
             <SuppliersTable
               rows={data.items}
               dimmed={list.isPlaceholderData}
+              showBank={data.can.showBank}
               onOpen={canManage ? (id) => onSearch({ sheet: id }, { push: true }) : undefined}
             />
           </ScrollRegion>
@@ -215,10 +217,12 @@ export function SuppliersPage({ search, onSearch }: Props) {
 function SuppliersTable({
   rows,
   dimmed,
+  showBank,
   onOpen,
 }: {
   rows: readonly Supplier[]
   dimmed: boolean
+  showBank: boolean
   onOpen: ((id: string) => void) | undefined
 }) {
   return (
@@ -271,13 +275,13 @@ function SuppliersTable({
               </span>
             </td>
             <td className={cn(TD, 'text-sm text-text-2 max-md:basis-full')}>
-              {[row.contactName, row.phone].filter(Boolean).join(' · ') || '—'}
+              <SupplierContact supplier={row} />
             </td>
             <td className={cn(TD, 'text-sm text-text-2')}>
               {WHT_CATEGORY_LABELS[row.whtCategory]}
             </td>
             <td className={cn(TD, 'num text-sm text-text-2')}>
-              {row.bankName ? `${row.bankName} ${maskAccount(row.accountNumber)}` : '—'}
+              <SupplierBank supplier={row} canShow={showBank} />
             </td>
             <td className={cn(TD, 'num pr-5 text-right text-sm whitespace-nowrap')}>
               {row.openBills > 0 ? (
@@ -295,5 +299,54 @@ function SuppliersTable({
         ))}
       </tbody>
     </table>
+  )
+}
+
+// The contact's phone is masked (privacy gaps); Show asks the API for it, checked and audited.
+function SupplierContact({ supplier }: { supplier: Supplier }) {
+  const phone = useReveal(
+    () => api.suppliers.reveal({ supplierId: supplier.id, which: 'phone' }),
+    supplier.version,
+  )
+  if (!supplier.contactName && !supplier.maskedPhone) return <>—</>
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-1.5">
+      {supplier.contactName ? <span>{supplier.contactName}</span> : null}
+      {supplier.contactName && supplier.maskedPhone ? <span aria-hidden="true">·</span> : null}
+      {supplier.maskedPhone ? (
+        <MaskedValue
+          masked={supplier.maskedPhone}
+          shown={phone.value ? formatPhone(phone.value.value) : undefined}
+          canShow
+          pending={phone.pending}
+          onShow={phone.show}
+          label={`Show ${supplier.name}'s phone`}
+        />
+      ) : null}
+    </span>
+  )
+}
+
+// The account number shows its last 4; finance and whoever pays bills can Show it (privacy gaps).
+function SupplierBank({ supplier, canShow }: { supplier: Supplier; canShow: boolean }) {
+  const account = useReveal(
+    () => api.suppliers.reveal({ supplierId: supplier.id, which: 'account' }),
+    supplier.version,
+  )
+  if (!supplier.bankName) return <>—</>
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-1.5">
+      <span>{supplier.bankName}</span>
+      {supplier.accountLast4 ? (
+        <MaskedValue
+          masked={`••••${supplier.accountLast4}`}
+          shown={account.value?.value}
+          canShow={canShow}
+          pending={account.pending}
+          onShow={account.show}
+          label={`Show ${supplier.name}'s account number`}
+        />
+      ) : null}
+    </span>
   )
 }

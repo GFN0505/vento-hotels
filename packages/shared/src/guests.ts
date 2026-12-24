@@ -106,6 +106,26 @@ export function formatPhone(e164: string): string {
   return `+${code} ${national.slice(0, 4)} ${national.slice(4)}`.trim()
 }
 
+// Phone search (privacy gaps, NDPA 2023): only the whole number or its last 7 or more digits,
+// never any part of it, so a masked number can't be worked out by searching a digit at a time.
+// Spaces, dashes, brackets and the +234 or 0 prefix are ignored. Returns the digits the stored
+// number must end with, or null when the text isn't a phone search.
+export const PHONE_SEARCH_MIN_DIGITS = 7
+export const PHONE_SEARCH_HELP = 'Search a phone by the whole number or its last 7 digits or more.'
+export function phoneSearchKey(text: string): string | null {
+  const trimmed = text.trim()
+  if (!/^[\d\s+\-().]+$/.test(trimmed)) return null
+  const digits = trimmed.replace(/\D/g, '')
+  // "0803 456 4567" is +234 803 456 4567 and "00 44…" is +44…: their national part ends the stored
+  // number. Any other 0 is a digit of the number ("0900123", the last 7 of +44 7700 900123).
+  const key = digits.startsWith('00')
+    ? digits.slice(2)
+    : /^0\d{10}$/.test(digits)
+      ? digits.slice(1)
+      : digits
+  return key.length >= PHONE_SEARCH_MIN_DIGITS ? key : null
+}
+
 // "+234 803 ••• 4567": enough to tell two guests apart in a list, not enough to read out.
 export function maskPhone(e164: string): string {
   const { code, national } = split(e164)

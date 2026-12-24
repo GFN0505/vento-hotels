@@ -7,6 +7,7 @@ import {
   bankAccountLabel,
   type ListSuppliersInput,
   listSuppliersSchema,
+  maskPhone,
   pageOffset,
   SUPPLIER_READERS,
   type Supplier,
@@ -29,6 +30,9 @@ import type { EmailProvider } from '../providers/email.ts'
 import { type Access, can, scopeToProperties } from '../tenancy/access.ts'
 import { requirePayables, type Tx } from './context.ts'
 import {
+  accountNumberNeeded,
+  noPermission,
+  SHOW_BANK_ONLY,
   SUPPLIERS_ONLY,
   supplierArchived,
   supplierChanged,
@@ -77,11 +81,12 @@ function toView(row: Row, owed?: { owed: string; openBills: number }): Supplier 
     tin: row.tin,
     rcNumber: row.rcNumber,
     contactName: row.contactName,
-    phone: row.phone,
+    // Masked (privacy gaps); suppliers.reveal shows them in full, audited.
+    maskedPhone: row.phone ? maskPhone(row.phone) : null,
     email: row.email,
     address: row.address,
     bankName: row.bankName,
-    accountNumber: row.accountNumber,
+    accountLast4: row.accountNumber ? row.accountNumber.slice(-4) : null,
     accountName: row.accountName,
     whtCategory: row.whtCategory,
     payeeType: row.payeeType,
@@ -132,7 +137,7 @@ export async function listSuppliers(
       input,
     ),
     none: !any,
-    can: { manage: can(access, 'supplier.manage') },
+    can: { manage: can(access, 'supplier.manage'), showBank: canShowBank(access) },
   }
 }
 
@@ -159,6 +164,36 @@ export async function getSupplier(db: Database, access: Access, id: string): Pro
   requireRead(access)
   const row = await findRow(db, access, id)
   return toView(row, (await owedOf(db, access, [row.id])).get(row.id))
+}
+
+// Show (privacy gaps): a supplier's whole phone, for anyone who reads suppliers, or account
+// number, for whoever pays bills or sets up finance (`bill.pay`, `finance.setup`). Each look is
+// audited with the masked value only and never cached.
+const canShowBank = (access: Access): boolean =>
+  can(access, 'bill.pay') || can(access, 'finance.setup')
+
+export async function revealSupplier(
+  db: Pick<Database, 'select' | 'insert'>,
+  access: Access,
+  input: { supplierId: string; which: 'phone' | 'account' },
+  resHeaders?: Headers,
+): Promise<{ value: string }> {
+  requireRead(access)
+  if (input.which === 'account' && !canShowBank(access)) throw noPermission(SHOW_BANK_ONLY)
+  const row = await findRow(db, access, input.supplierId)
+  const value = input.which === 'phone' ? row.phone : row.accountNumber
+  if (!value) throw supplierNotFound()
+  await recordAudit(db, access, {
+    action: input.which === 'phone' ? 'supplier.phone_viewed' : 'supplier.bank_viewed',
+    entityType: 'supplier',
+    entityId: row.id,
+    after:
+      input.which === 'phone'
+        ? { name: row.name, phone: maskPhone(value) }
+        : { name: row.name, bankName: row.bankName, last4: value.slice(-4) },
+  })
+  resHeaders?.set('cache-control', 'no-store')
+  return { value }
 }
 
 // The supplier an active bill or expense may name (archived ones can't be picked).
@@ -198,9 +233,10 @@ const fieldsOfRow = (row: Row): ReturnType<typeof fieldsOf> => ({
   payeeType: row.payeeType,
 })
 
-// What the audit events keep: the bank account masked to its last 4 digits.
+// What the audit events keep: the bank account masked to its last 4 digits and the phone masked.
 const audited = (row: ReturnType<typeof fieldsOf>) => ({
   ...row,
+  phone: row.phone ? maskPhone(row.phone) : null,
   accountNumber: row.accountNumber ? `••••${row.accountNumber.slice(-4)}` : null,
 })
 const bankOf = (row: Pick<Row, 'bankName' | 'accountNumber'>) =>
@@ -265,6 +301,19 @@ export async function createSupplier(
 
 type BankNotice = { name: string; before: string | null; after: string | null }
 
+// The edit form never holds the phone or account number on file (privacy gaps): left blank, they
+// stay. The account number stays only while the supplier keeps bank details; clearing the bank
+// and account name removes it too.
+function keepOnFile(
+  fields: ReturnType<typeof fieldsOf>,
+  current: Row,
+): ReturnType<typeof fieldsOf> {
+  const keepsBank = Boolean(fields.bankName || fields.accountName)
+  const accountNumber = fields.accountNumber ?? (keepsBank ? current.accountNumber : null)
+  if (keepsBank && !accountNumber) throw accountNumberNeeded()
+  return { ...fields, phone: fields.phone ?? current.phone, accountNumber }
+}
+
 export async function updateSupplier(
   deps: SupplierDeps,
   access: Access,
@@ -283,7 +332,7 @@ export async function updateSupplier(
         const taken = await nameTaken(tx, access, input.name)
         if (taken) throw taken
       }
-      const fields = fieldsOf(input)
+      const fields = keepOnFile(fieldsOf(input), current)
       const before = fieldsOfRow(current)
       const changed = (Object.keys(fields) as (keyof typeof fields)[]).filter(
         (key) => fields[key] !== before[key],

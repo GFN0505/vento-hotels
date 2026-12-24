@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm'
 import {
   boolean,
   index,
+  integer,
   jsonb,
   pgTable,
   text,
@@ -52,6 +53,27 @@ export const auditEvents = pgTable(
     index('audit_events_business_date_idx')
       .on(t.organizationId, t.businessDate)
       .where(sql`${t.businessDate} is not null`),
+  ],
+)
+
+// How many Show reveals (a whole phone, account, tax or pension number) a member asked for in one
+// clock hour, so the limit holds across restarts and API instances (privacy gaps). One row per
+// member per hour; rows over a day old are cleared by the next reveal of anyone in the group.
+export const revealCounts = pgTable(
+  'reveal_counts',
+  {
+    id: id(),
+    organizationId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    memberId: uuid().notNull(),
+    windowStart: timestamp({ withTimezone: true, mode: 'date' }).notNull(),
+    used: integer().notNull().default(0),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex().on(t.organizationId, t.memberId, t.windowStart),
+    index().on(t.organizationId, t.windowStart),
   ],
 )
 

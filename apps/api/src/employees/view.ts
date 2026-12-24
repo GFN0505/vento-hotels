@@ -40,6 +40,7 @@ import {
   payComponents,
 } from '../db/schema/employees.ts'
 import { entities, properties } from '../db/schema/tenancy.ts'
+import { phoneMatch } from '../privacy/phone-search.ts'
 import { type Access, can, requireListableHotel } from '../tenancy/access.ts'
 import {
   type Db,
@@ -51,7 +52,7 @@ import {
   seesPay,
   worksAt,
 } from './context.ts'
-import { open } from './sealed.ts'
+import { maskedCipher } from './sealed.ts'
 import { componentsOf, ensurePayrollSetup } from './setup.ts'
 
 const likeOf = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
@@ -110,7 +111,8 @@ export async function listEmployees(
           ilike(employees.fullName, likeOf(input.search)),
           ilike(employees.staffNumber, likeOf(input.search)),
           ilike(employees.jobTitle, likeOf(input.search)),
-          ilike(employees.phone, likeOf(input.search.replace(/^0/, ''))),
+          // The whole number or its last 7+ digits only: the phone is masked (privacy gaps).
+          phoneMatch(employees.phone, input.search),
         )
       : undefined,
   )
@@ -292,10 +294,11 @@ async function payOf(db: Reader, row: EmployeeRow): Promise<EmployeePay> {
             accountName: row.accountName,
           }
         : null,
-    taxId: open(row.taxIdCipher),
+    // Last 4 only (privacy gaps): employees.reveal shows each in full, audited.
+    maskedTaxId: maskedCipher(row.taxIdCipher),
     pfa: row.pfa,
-    pensionNumber: open(row.pensionNumberCipher),
-    nhfNumber: open(row.nhfNumberCipher),
+    maskedPensionNumber: maskedCipher(row.pensionNumberCipher),
+    maskedNhfNumber: maskedCipher(row.nhfNumberCipher),
   }
 }
 

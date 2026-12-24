@@ -8,7 +8,9 @@
 3. **WHT category** (for example Supply of goods) and **Payee type** (company or individual). Without a TIN, WHT is at the higher rate.
 4. **Add supplier**.
 
-Suppliers are shared by every hotel in the group. Changing a supplier's bank once it has bills is shown on the owner's daily report and emailed to the owners ("Bank details changed for Bariga Fresh Fish Ltd"), so a redirected payment never goes unnoticed. **Archive supplier** (with a reason) stops new bills; what's owed can still be paid.
+Suppliers are shared by every hotel in the group. Changing a supplier's bank once it has bills is shown on the owner's daily report and emailed to the owners ("Bank details changed for Bariga Fresh Fish Ltd"), so a redirected payment never goes unnoticed.
+
+The list shows a supplier's phone masked (`+234 802 ••• 0199`) and only the last 4 digits of their account number. Click **Show** to see it in full: anyone who sees suppliers can show a phone; only finance and people who record bill payments can show an account number. Each Show is recorded with your name. When you edit a supplier, the phone and account number start blank: leave them blank to keep the ones on file, or type new ones. To remove a supplier's bank, clear the bank and the account name too. **Archive supplier** (with a reason) stops new bills; what's owed can still be paid.
 
 ## Enter a bill
 1. Pick the hotel in the top bar, then **Finance › Bills** › **New bill** (N).

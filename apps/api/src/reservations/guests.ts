@@ -14,8 +14,9 @@ import {
 import { and, desc, eq, isNull, or, sql } from 'drizzle-orm'
 import type { AuditEvent } from '../audit/record.ts'
 import { guests } from '../db/schema/reservations.ts'
+import { phoneMatch } from '../privacy/phone-search.ts'
 import { containsPattern } from '../team/rules.ts'
-import type { Access } from '../tenancy/access.ts'
+import { type Access, can } from '../tenancy/access.ts'
 import { type Reader, requireReservationManage, type Tx } from './context.ts'
 import { guestNotFound } from './errors.ts'
 
@@ -48,9 +49,6 @@ export async function searchGuests(
 ): Promise<GuestMatch[]> {
   requireReservationManage(access)
   const text = input.q.trim().toLowerCase()
-  const digits = text.replace(/\D/g, '')
-  // "0803 456" finds +234803456…: a leading 0 stands for the Nigerian code.
-  const phoneDigits = digits.startsWith('0') ? `234${digits.slice(1)}` : digits
   const rows = await db
     .select(searchColumns)
     .from(guests)
@@ -60,9 +58,8 @@ export async function searchGuests(
         isNull(guests.archivedAt),
         or(
           sql`${guests.search} like ${containsPattern(text)}`,
-          phoneDigits.length >= 3
-            ? sql`regexp_replace(coalesce(${guests.phone}, ''), '\\D', '', 'g') like ${containsPattern(phoneDigits)}`
-            : undefined,
+          // The whole number or its last 7+ digits only (privacy gaps).
+          phoneMatch(guests.phone, text),
         ),
       ),
     )
@@ -78,6 +75,8 @@ export async function searchGuests(
 }
 
 type Context = { reservationId: string; propertyId: string; businessDate: string }
+
+const CONTACT_FIELDS = new Set(['phone', 'email'])
 
 // What audit events keep of a guest's contact details: masked, never in full.
 function masked(values: Record<string, unknown>) {
@@ -145,11 +144,15 @@ export async function resolveGuest(
     .for('update')
   if (!current) throw guestNotFound()
   if (!choice.corrections) return { id: current.id, name: guestName(current), events: [] }
-  // Only fields typed are corrections; an empty field keeps what the record holds.
+  // Only fields typed are corrections; an empty field keeps what the record holds. A different
+  // phone or email needs `guest.edit` (privacy gaps): without it the booking keeps the ones on
+  // file, so someone who only takes bookings can't redirect a guest's messages.
+  const contactAllowed = can(access, 'guest.edit')
   const before: Record<string, unknown> = {}
   const after: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(choice.corrections)) {
     const field = key as keyof typeof current
+    if (!contactAllowed && CONTACT_FIELDS.has(key)) continue
     if (value !== undefined && value !== current[field]) {
       before[key] = current[field]
       after[key] = value

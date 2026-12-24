@@ -15,8 +15,8 @@ import { guestNotes } from '../../db/schema/guest-profiles.ts'
 import { guests } from '../../db/schema/reservations.ts'
 import type { Tx } from '../../reservations/context.ts'
 import { guestNotFound } from '../../reservations/errors.ts'
-import type { Access } from '../../tenancy/access.ts'
-import { activeGuestId, maskedValues, requireGuestEdit } from './context.ts'
+import { type Access, can } from '../../tenancy/access.ts'
+import { activeGuestId, CONTACT_EDIT_ONLY, maskedValues, requireGuestEdit } from './context.ts'
 import { readProfile } from './profile.ts'
 
 // The active guest's row, locked for this transaction.
@@ -70,6 +70,10 @@ export async function updateGuest(
       }
     }
     if (Object.keys(after).length === 0) return
+    // A guest's phone and email: `guest.edit` (privacy gaps), the same rule as while booking.
+    if (('phone' in after || 'email' in after) && !can(access, 'guest.edit')) {
+      throw new ORPCError('FORBIDDEN', { message: CONTACT_EDIT_ONLY })
+    }
     const next = { ...guest, ...after }
     if (!next.phone && !next.email) {
       throw new ORPCError('BAD_REQUEST', { message: CONTACT_MESSAGE, data: { field: 'phone' } })

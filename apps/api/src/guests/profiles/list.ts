@@ -14,6 +14,7 @@ import {
 import { type SQL, sql } from 'drizzle-orm'
 import type { z } from 'zod'
 import type { Database } from '../../db/client.ts'
+import { phoneMatch } from '../../privacy/phone-search.ts'
 import { containsPattern } from '../../team/rules.ts'
 import type { Access } from '../../tenancy/access.ts'
 import { maskedContact, requireGuestRead } from './context.ts'
@@ -84,12 +85,10 @@ function lastStayJoin(access: Access): SQL {
 function searchWhere(q: string | undefined): SQL {
   const text = q?.trim().toLowerCase() ?? ''
   if (text.length === 0) return sql`true`
-  const digits = text.replace(/\D/g, '')
-  // "0803 456" finds +234803456…, as guest search does.
-  const phoneDigits = digits.startsWith('0') ? `234${digits.slice(1)}` : digits
   const byText = sql`g.search like ${containsPattern(text)}`
-  if (phoneDigits.length < 3) return byText
-  return sql`(${byText} or regexp_replace(coalesce(g.phone, ''), '\\D', '', 'g') like ${containsPattern(phoneDigits)})`
+  // A phone by its whole number or last 7+ digits only, as guest search does (privacy gaps).
+  const byPhone = phoneMatch(sql`g.phone`, text)
+  return byPhone ? sql`(${byText} or ${byPhone})` : byText
 }
 
 export async function listGuests(

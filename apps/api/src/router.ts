@@ -206,6 +206,7 @@ import * as posRoom from './pos/room.ts'
 import { getPowerLog } from './power-log/read.ts'
 import { savePowerLog } from './power-log/save.ts'
 import { archiveGenerator, saveGenerator, setPowerTarget } from './power-log/setup.ts'
+import { takeReveal } from './privacy/reveal-limit.ts'
 import type { EmailProvider } from './providers/email.ts'
 import type { StorageProvider } from './providers/storage.ts'
 import * as poOrders from './purchase-orders/orders.ts'
@@ -715,9 +716,10 @@ export const router = base.router({
     get: inOrganization.reservations.get.handler(({ context, input }) =>
       getReservation(context.db, context.access, input.id),
     ),
-    guestContact: inOrganization.reservations.guestContact.handler(({ context, input }) => {
-      // Show is a click, not a way to read the guest book one by one.
-      context.limiter.take(`contact-show:${context.access.memberId}`, 120, 3600)
+    // Show is a click, not a way to read the guest book one by one: every Show counts against the
+    // member's hourly limit, kept in Postgres (privacy gaps).
+    guestContact: inOrganization.reservations.guestContact.handler(async ({ context, input }) => {
+      await takeReveal(context.db, context.access)
       return reservationGuestContact(context.db, context.access, input, context.resHeaders)
     }),
     quoteChange: inOrganization.reservations.quoteChange.handler(({ context, input }) =>
@@ -1238,8 +1240,8 @@ export const router = base.router({
     stays: inOrganization.guests.stays.handler(({ context, input }) =>
       guestProfile.guestStays(context.db, context.access, input),
     ),
-    contact: inOrganization.guests.contact.handler(({ context, input }) => {
-      context.limiter.take(`contact-show:${context.access.memberId}`, 120, 3600)
+    contact: inOrganization.guests.contact.handler(async ({ context, input }) => {
+      await takeReveal(context.db, context.access)
       return guestProfile.guestContact(context.db, context.access, input, context.resHeaders)
     }),
     update: inOrganization.guests.update.handler(({ context, input }) =>
@@ -1702,6 +1704,10 @@ export const router = base.router({
     get: inOrganization.corporate.get.handler(({ context, input }) =>
       corporateRead.getAccount(context.db, context.access, input),
     ),
+    contact: inOrganization.corporate.contact.handler(async ({ context, input }) => {
+      await takeReveal(context.db, context.access)
+      return corporateRead.accountContact(context.db, context.access, input, context.resHeaders)
+    }),
     invoices: inOrganization.corporate.invoices.handler(({ context, input }) =>
       corporateRead.listInvoices(context.db, context.access, input),
     ),
@@ -1743,8 +1749,8 @@ export const router = base.router({
     get: inOrganization.travelAgents.get.handler(({ context, input }) =>
       agentsRead.getAgent(context.db, context.access, input),
     ),
-    contact: inOrganization.travelAgents.contact.handler(({ context, input }) => {
-      context.limiter.take(`contact-show:${context.access.memberId}`, 120, 3600)
+    contact: inOrganization.travelAgents.contact.handler(async ({ context, input }) => {
+      await takeReveal(context.db, context.access)
       return agentsRead.agentContact(context.db, context.access, input, context.resHeaders)
     }),
     bookings: inOrganization.travelAgents.bookings.handler(({ context, input }) =>
@@ -1833,6 +1839,10 @@ export const router = base.router({
     get: inOrganization.suppliers.get.handler(({ context, input }) =>
       suppliers.getSupplier(context.db, context.access, input.supplierId),
     ),
+    reveal: inOrganization.suppliers.reveal.handler(async ({ context, input }) => {
+      await takeReveal(context.db, context.access)
+      return suppliers.revealSupplier(context.db, context.access, input, context.resHeaders)
+    }),
     create: inOrganization.suppliers.create.handler(({ context, input }) =>
       suppliers.createSupplier(context.db, context.access, input),
     ),
@@ -2071,8 +2081,8 @@ export const router = base.router({
     get: inOrganization.employees.get.handler(({ context, input }) =>
       employeeView.employeeView(context.db, context.access, input.employeeId),
     ),
-    reveal: inOrganization.employees.reveal.handler(({ context, input }) => {
-      context.limiter.take(`employee-reveal:${context.access.memberId}`, 120, 3600)
+    reveal: inOrganization.employees.reveal.handler(async ({ context, input }) => {
+      await takeReveal(context.db, context.access)
       return revealEmployee(context.db, context.access, input, context.resHeaders)
     }),
     options: inOrganization.employees.options.handler(({ context, input }) =>

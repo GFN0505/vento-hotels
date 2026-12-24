@@ -227,7 +227,12 @@ export function AccountSheet({ account, onClose }: Props) {
             value={form.contactPhone}
             maxLength={30}
             autoComplete="off"
-            placeholder="+234 809 441 0021"
+            placeholder={account?.maskedContactPhone ? undefined : '+234 809 441 0021'}
+            hint={
+              account?.maskedContactPhone
+                ? `Leave blank to keep ${account.maskedContactPhone}`
+                : undefined
+            }
             disabled={readOnly}
             error={problems.contactPhone}
             validate={F.fieldProblem('contactPhone')}

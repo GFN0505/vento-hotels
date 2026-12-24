@@ -160,7 +160,8 @@ describe.skipIf(!url)('guest inbox', { timeout: 120_000 }, () => {
       const chat = await chatOf(from)
       expect(chat).toMatchObject({ unread: 1, whatsappName: 'Ada Okafor', guestId: null })
       expect(await messagesOf(chat.id)).toHaveLength(1)
-      const page = await list(k.frontDesk.cookie, { propertyId: k.vi.id, search: from.slice(-4) })
+      // The last 7 digits find it; fewer don't (privacy gaps).
+      const page = await list(k.frontDesk.cookie, { propertyId: k.vi.id, search: from.slice(-7) })
       expect(page.data.items[0]).toMatchObject({
         guestName: 'Ada Okafor',
         unread: 1,

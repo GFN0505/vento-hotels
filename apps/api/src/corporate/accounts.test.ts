@@ -73,7 +73,7 @@ describe.skipIf(!url)('corporate accounts', { timeout: 120_000 }, () => {
         paysFor: 'room_nights',
         creditLimit: '0.00',
         paymentTermsDays: 30,
-        contactPhone: '+2348094410021',
+        maskedContactPhone: '+234 809 ••• 0021',
         credit: { status: 'rates_only' },
       })
       const [created] = await auditFor(t, k.orgId, 'corporate_account.created', first.id)
@@ -393,6 +393,69 @@ describe.skipIf(!url)('corporate accounts', { timeout: 120_000 }, () => {
     })
   })
 
+  describe('the contact phone (privacy gaps)', () => {
+    let lumen: AccountDetail
+    beforeAll(async () => {
+      lumen = await newAccount(t, k.sales, {
+        contactName: 'Olumide Bassey',
+        contactPhone: '0809 441 7788',
+      })
+    })
+
+    it('opens the account with the phone masked only', async () => {
+      const detail = await get(k.sales.cookie, lumen.id)
+      expect(detail.data.maskedContactPhone).toBe('+234 809 ••• 7788')
+      expect(JSON.stringify(detail.data)).not.toContain('8094417788')
+    })
+
+    it('shows it in full to whoever can open the account, uncached and audited masked', async () => {
+      const response = await t.call('/rpc/corporate/contact', {
+        cookie: k.sales.cookie,
+        body: { json: { accountId: lumen.id } },
+      })
+      expect(response.status).toBe(200)
+      expect(response.headers.get('cache-control')).toBe('no-store')
+      expect(((await response.json()) as { json: { phone: string } }).json.phone).toBe(
+        '+2348094417788',
+      )
+      const [event] = await auditFor(t, k.orgId, 'corporate_account.contact_viewed', lumen.id)
+      expect(event?.actorMemberId).toBe(k.sales.memberId)
+      expect(event?.after).toMatchObject({ phone: '+234 809 ••• 7788' })
+      expect(JSON.stringify(event?.after)).not.toContain('8094417788')
+    })
+
+    it("answers not found for another group's account and an unknown one", async () => {
+      for (const accountId of [k.theirs.id, newId()]) {
+        const refused = await rpc(t, k.owner.cookie, 'corporate/contact', { accountId })
+        expect(refused.status).toBe(404)
+      }
+      expect(await auditFor(t, k.orgId, 'corporate_account.contact_viewed', k.theirs.id)).toEqual(
+        [],
+      )
+    })
+
+    it('keeps the phone when an edit leaves it out, and audits a new one masked', async () => {
+      const renamed = await rpc<AccountDetail>(t, k.sales.cookie, 'corporate/update', {
+        accountId: lumen.id,
+        version: lumen.version,
+        contactName: 'Olumide B.',
+      })
+      expect(renamed.data.maskedContactPhone).toBe('+234 809 ••• 7788')
+      const changed = await rpc<AccountDetail>(t, k.sales.cookie, 'corporate/update', {
+        accountId: lumen.id,
+        version: renamed.data.version,
+        contactPhone: '0809 441 9900',
+      })
+      expect(changed.data.maskedContactPhone).toBe('+234 809 ••• 9900')
+      const trail = JSON.stringify(
+        await auditFor(t, k.orgId, 'corporate_account.changed', lumen.id),
+      )
+      expect(trail).toContain('+234 809 ••• 9900')
+      expect(trail).not.toContain('8094419900')
+      expect(trail).not.toContain('8094417788')
+    })
+  })
+
   describe('property scoping', () => {
     let acme: AccountDetail
     let halden: AccountDetail
@@ -495,6 +558,14 @@ describe.skipIf(!url)('corporate accounts', { timeout: 120_000 }, () => {
       expect(over.data.items.map((i) => i.id)).toContain(halden.id)
       const owes = await list(k.owner.cookie, { segment: 'owes', propertyId: k.vi.id })
       expect(owes.data.items.map((i) => i.id)).not.toContain(halden.id)
+    })
+
+    it("refuses Show on Halden's contact to Tunde, who can't open it (privacy gaps)", async () => {
+      const refused = await rpc(t, k.gm.cookie, 'corporate/contact', { accountId: halden.id })
+      expect(refused.status).toBe(404)
+      expect(
+        await auditFor(t, k.orgId, 'corporate_account.contact_viewed', halden.id),
+      ).toHaveLength(0)
     })
 
     // Owner, 15 Dec 2026: every opening invoice names a hotel, so the hotels add up to All hotels.

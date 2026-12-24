@@ -1,6 +1,6 @@
 # Keep your employees, their pay and bank details
 
-**Employees** lists everyone on your payroll at the hotel you've picked (or the whole group), whether or not they sign in to Vento, with their job, department, hotel, start date and status. Filter by department, company or **Missing bank details**, search by name, staff number, job or phone, and see the headcount by hotel underneath. Adding and changing employees needs **Manage employees** (HR); seeing and changing pay, bank, pension and tax details needs **See employees' pay** (HR and finance). Everything here needs your own sign-in and a connection.
+**Employees** lists everyone on your payroll at the hotel you've picked (or the whole group), whether or not they sign in to Vento, with their job, department, hotel, start date and status. Filter by department, company or **Missing bank details**, search by name, staff number, job or phone (the whole number or its last 7 digits or more), and see the headcount by hotel underneath. Adding and changing employees needs **Manage employees** (HR); seeing and changing pay, bank, pension and tax details needs **See employees' pay** (HR and finance). Everything here needs your own sign-in and a connection.
 
 ## Add an employee
 1. **Add employee** (or press N).
@@ -29,4 +29,4 @@ On their profile, **Change bank account**, type the new bank, account number and
 ## Who sees what
 Without **See employees' pay**, pay reads **Hidden**, bank accounts show the bank and last 4 digits, and pension and tax numbers show **On file**.
 
-Phones show masked, like `+234 803 ••• 0142`, and account numbers show their last 4 digits, even with **See employees' pay**. Click **Show** beside one to see it in full: anyone who sees employees can show a phone, and only people with **See employees' pay** can show an account number. Each Show is recorded with your name. When you edit someone's details, leave the phone blank to keep the one on file.
+Phones show masked, like `+234 803 ••• 0142`, and account numbers, tax IDs, pension and NHF numbers show their last 4 digits (`••••0001`), even with **See employees' pay**. Click **Show** beside one to see it in full: anyone who sees employees can show a phone; an account, tax, pension or NHF number needs **See employees' pay** and access to every hotel the employee works at. Each Show is recorded with your name. Everyone can use Show up to 120 times an hour across Vento. When you edit someone's details, leave the phone blank to keep the one on file.

@@ -7,6 +7,8 @@ import {
   GUEST_TITLES,
   type GuestMatch,
   NOTES_MAX,
+  PHONE_SEARCH_HELP,
+  phoneSearchKey,
   SOURCE_LABELS,
 } from '@vento/shared'
 import { Search, UserRound } from 'lucide-react'
@@ -18,11 +20,15 @@ import { Field, Input } from '@/components/ui/field'
 import { Segmented } from '@/components/ui/segmented'
 import { orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
+import { useMe } from '@/lib/me'
 import { useCountries } from '../use-countries'
 import { type Draft, EMPTY_GUEST, updateDraft } from './booking-draft'
 import type { Problems } from './booking-model'
 
 export const GUEST_FORM_ID = 'booking-guest'
+
+// Digits typed that are too few to search a phone by (privacy gaps: whole number or last 7+).
+const partialPhone = (q: string) => /^[\d\s+()-]+$/.test(q) && !phoneSearchKey(q)
 
 type Props = { draft: Draft; problems: Problems; showErrors: boolean }
 
@@ -35,6 +41,10 @@ export function StepGuest({ draft, problems, showErrors }: Props) {
   const titlesId = useId()
   const listId = useId()
   const guest = draft.guest
+  const me = useMe()
+  // A known guest's phone and email change only with `guest.edit` (privacy gaps); the API ignores
+  // a typed one without it, so the fields say where to change them instead.
+  const lockedContact = Boolean(guest.picked) && !me.can('guest.edit')
   const { properties } = useProperty()
   const blockedAt = useBlockedAt(
     properties.find((p) => p.id === draft.hotelId),
@@ -149,7 +159,9 @@ export function StepGuest({ draft, problems, showErrors }: Props) {
               : search.data === undefined
                 ? ''
                 : matches.length === 0
-                  ? `No guest matches “${q}”. Add them below.`
+                  ? partialPhone(q)
+                    ? PHONE_SEARCH_HELP
+                    : `No guest matches “${q}”. Add them below.`
                   : `${matches.length} ${matches.length === 1 ? 'guest' : 'guests'} found`}
         </p>
         <div
@@ -199,7 +211,7 @@ export function StepGuest({ draft, problems, showErrors }: Props) {
         {guest.picked ? (
           <p className="flex flex-wrap items-center gap-x-2 text-sm text-text-2">
             Booking for {guest.picked.firstName} {guest.picked.lastName}, already a guest of the
-            group. Changes you type update their record.
+            group. {lockedContact ? 'Name changes' : 'Changes'} you type update their record.
             <button
               type="button"
               className="inline-flex min-h-11 items-center font-medium text-pri-ink hover:underline lg:min-h-0"
@@ -252,12 +264,15 @@ export function StepGuest({ draft, problems, showErrors }: Props) {
           value={guest.phone}
           maxLength={30}
           autoComplete="off"
+          disabled={lockedContact}
           hint={
-            guest.picked?.maskedPhone
-              ? `Leave empty to keep ${guest.picked.maskedPhone}, or type a new number`
-              : guest.chatPhone
-                ? `Leave empty to use the chat's number, ${guest.chatPhone}`
-                : 'With country code for foreign numbers, e.g. +44 7700 900123'
+            lockedContact
+              ? `${guest.picked?.maskedPhone ? `Keeps ${guest.picked.maskedPhone}. ` : ''}To change their phone, edit the guest.`
+              : guest.picked?.maskedPhone
+                ? `Leave empty to keep ${guest.picked.maskedPhone}, or type a new number`
+                : guest.chatPhone
+                  ? `Leave empty to use the chat's number, ${guest.chatPhone}`
+                  : 'With country code for foreign numbers, e.g. +44 7700 900123'
           }
           error={shown('phone')}
           onChange={(event) => setGuest({ phone: event.target.value })}
@@ -266,10 +281,13 @@ export function StepGuest({ draft, problems, showErrors }: Props) {
         <Field
           label="Email"
           type="email"
+          disabled={lockedContact}
           hint={
-            guest.picked?.maskedEmail
-              ? `Leave empty to keep ${guest.picked.maskedEmail}`
-              : undefined
+            lockedContact
+              ? `${guest.picked?.maskedEmail ? `Keeps ${guest.picked.maskedEmail}. ` : ''}To change their email, edit the guest.`
+              : guest.picked?.maskedEmail
+                ? `Leave empty to keep ${guest.picked.maskedEmail}`
+                : undefined
           }
           value={guest.email}
           maxLength={254}

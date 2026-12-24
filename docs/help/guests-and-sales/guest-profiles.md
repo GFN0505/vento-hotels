@@ -4,7 +4,7 @@ Every guest has one profile across your hotels. Open **Guests** to find a guest,
 
 ## Find a guest
 1. Open **Guests** (under Guests & sales). The list shows every guest of the group, the latest stay first.
-2. Type a name, phone or email in the search. Phones and emails show masked, like `+234 803 ••• 4567`.
+2. Type a name, phone or email in the search. Search a phone by the whole number or its last 7 digits or more; part of a number finds nothing. Phones and emails show masked, like `+234 803 ••• 4567`.
 3. Use **All**, **VIP**, **Blacklisted** or **Possible duplicates** to narrow the list.
 4. Click a guest to open the profile. From a reservation, click the guest's name.
 
@@ -15,7 +15,7 @@ Every guest has one profile across your hotels. Open **Guests** to find a guest,
 - **Notes**: dated, with who wrote them. Notes can't be edited; you can **Archive** your own.
 - **VIP**: tick **VIP guest**.
 
-Click **Edit** to correct a name, title, nationality, phone or email. Leave phone or email empty to keep what's on file.
+Click **Edit** to correct a name, title, nationality, phone or email. Leave phone or email empty to keep what's on file. Changing a phone or email needs **Change a guest's phone or email** (front desk, GMs and the owner by default); without it those two fields are locked. The change is recorded with the old and new values masked.
 
 ## Blacklist a guest (GMs)
 1. Open the profile and click **Blacklist**.

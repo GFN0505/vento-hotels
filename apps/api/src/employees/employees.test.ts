@@ -342,6 +342,105 @@ describe.skipIf(!url)('employees', { timeout: 240_000 }, () => {
     })
   })
 
+  describe('tax, pension and NHF numbers (privacy gaps)', () => {
+    it('masks them to the last 4 for pay readers, with nothing whole in the answer', async () => {
+      const made = await add(hr, { nhfNumber: 'NHF/2210/4471' })
+      expect(made.data.pay).toMatchObject({
+        maskedTaxId: '••••0001',
+        maskedPensionNumber: '••••5678',
+        maskedNhfNumber: '••••4471',
+      })
+      const body = JSON.stringify((await get(hr, made.data.id)).data)
+      for (const whole of ['21847390-0001', 'PEN100012345678', 'NHF/2210/4471']) {
+        expect(body).not.toContain(whole)
+      }
+    })
+
+    it('shows each one in full, uncached, and audits the look masked', async () => {
+      const made = await add(hr, { nhfNumber: 'NHF/2210/4471' })
+      const cases = [
+        ['taxId', '21847390-0001', '••••0001'],
+        ['pensionNumber', 'PEN100012345678', '••••5678'],
+        ['nhfNumber', 'NHF/2210/4471', '••••4471'],
+      ] as const
+      for (const [which, whole, masked] of cases) {
+        const response = await t.call('/rpc/employees/reveal', {
+          cookie: hr.cookie,
+          body: { json: { employeeId: made.data.id, which } },
+        })
+        expect(response.status).toBe(200)
+        expect(response.headers.get('cache-control')).toBe('no-store')
+        expect(((await response.json()) as { json: { value: string } }).json.value).toBe(whole)
+        const events = await auditFor(t, k.orgId, 'employee.statutory_viewed', made.data.id)
+        const event = events.find((e) => (e.after as { field?: string }).field === which)
+        expect(event?.actorMemberId).toBe(hr.memberId)
+        expect(event?.after).toMatchObject({ name: 'Grace Obi', field: which, masked })
+        expect(JSON.stringify(event?.after)).not.toContain(whole)
+      }
+    })
+
+    it('needs pay view and every one of the employee’s hotels, else records nothing', async () => {
+      const both = await add(hr, { propertyIds: [k.vi.id, k.ikeja.id] })
+      // Bisi works at Victoria Island only: refused, like the account number.
+      const partial = await t.rpc(viHr.cookie, 'employees/reveal', {
+        employeeId: both.data.id,
+        which: 'taxId',
+      })
+      expect(partial.status).toBe(403)
+      // Another group and an unknown id: not found.
+      for (const [who, id] of [
+        [k.other, both.data.id],
+        [hr, newId()],
+      ] as const) {
+        const refused = await t.rpc(who.cookie, 'employees/reveal', {
+          employeeId: id,
+          which: 'pensionNumber',
+        })
+        expect(refused.status).toBe(404)
+      }
+      expect(await auditFor(t, k.orgId, 'employee.statutory_viewed', both.data.id)).toHaveLength(0)
+    })
+
+    it('refuses a reader without pay view', async () => {
+      const made = await add(hr)
+      await t.rpc(k.owner.cookie, 'permissions/set', {
+        role: 'general_manager',
+        permission: 'employee.manage',
+        allowed: true,
+        reason: 'GMs keep their staff list',
+      })
+      try {
+        const refused = await t.rpc(k.gm.cookie, 'employees/reveal', {
+          employeeId: made.data.id,
+          which: 'taxId',
+        })
+        expect(refused.status).toBe(403)
+        expect(await auditFor(t, k.orgId, 'employee.statutory_viewed', made.data.id)).toHaveLength(
+          0,
+        )
+      } finally {
+        await t.rpc(k.owner.cookie, 'permissions/set', {
+          role: 'general_manager',
+          permission: 'employee.manage',
+          allowed: false,
+          reason: 'Back to the default',
+        })
+      }
+    })
+
+    it('finds an employee by the whole phone or its last 7 digits, never by a part', async () => {
+      const made = await add(hr, { fullName: 'Kelechi Search', phone: '0806 555 7123' })
+      const search = async (text: string) =>
+        (await t.rpc<EmployeeList>(hr.cookie, 'employees/list', { search: text })).data.items.some(
+          (e) => e.id === made.data.id,
+        )
+      for (const text of ['0806 555 7123', '+234 806 555 7123', '5557123']) {
+        expect(await search(text)).toBe(true)
+      }
+      for (const text of ['555712', '806555', '0806']) expect(await search(text)).toBe(false)
+    })
+  })
+
   describe('changes', () => {
     it('edits personal details with a version, and refuses a stale one', async () => {
       const made = await add(hr)

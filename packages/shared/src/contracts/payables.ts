@@ -19,6 +19,7 @@ import {
   paymentSourceSchema,
   receiptBillFieldsSchema,
   receiptPhotoSchema,
+  supplierEditSchema,
   supplierFieldsSchema,
   whtCategorySchema,
 } from '../payables.ts'
@@ -68,11 +69,13 @@ export const supplierSchema = z.object({
   tin: z.string().nullable(),
   rcNumber: z.string().nullable(),
   contactName: z.string().nullable(),
-  phone: z.string().nullable(),
+  // Masked (privacy gaps): suppliers.reveal shows the phone (any supplier reader) or the account
+  // number (bill.pay or finance.setup) in full, audited.
+  maskedPhone: z.string().nullable(),
   email: z.string().nullable(),
   address: z.string().nullable(),
   bankName: z.string().nullable(),
-  accountNumber: z.string().nullable(),
+  accountLast4: z.string().nullable(),
   accountName: z.string().nullable(),
   whtCategory: whtCategorySchema,
   payeeType: payeeTypeSchema,
@@ -94,11 +97,17 @@ export type ListSuppliersInput = z.input<typeof listSuppliersSchema>
 export const supplierListSchema = pageSchema(supplierSchema).extend({
   // The group has no supplier at all (the first empty state).
   none: z.boolean(),
-  can: z.object({ manage: z.boolean() }),
+  can: z.object({ manage: z.boolean(), showBank: z.boolean() }),
 })
 export type SupplierList = z.infer<typeof supplierListSchema>
 
-export const updateSupplierSchema = supplierFieldsSchema.and(
+export const SUPPLIER_REVEAL_FIELDS = ['phone', 'account'] as const
+export const revealSupplierSchema = z.object({
+  supplierId: idSchema,
+  which: z.enum(SUPPLIER_REVEAL_FIELDS),
+})
+
+export const updateSupplierSchema = supplierEditSchema.and(
   z.object({ supplierId: idSchema, version: z.number().int().min(1) }),
 )
 export type UpdateSupplierInput = z.input<typeof updateSupplierSchema>
@@ -456,6 +465,9 @@ export const payablesContract = {
   suppliers: {
     list: oc.input(listSuppliersSchema).output(supplierListSchema),
     get: oc.input(z.object({ supplierId: idSchema })).output(supplierSchema),
+    // Show (privacy gaps): one whole value, never cached, audited as supplier.phone_viewed or
+    // supplier.bank_viewed with the masked value.
+    reveal: oc.input(revealSupplierSchema).output(z.object({ value: z.string() })),
     create: oc.input(supplierFieldsSchema).output(supplierSchema),
     update: oc.input(updateSupplierSchema).output(supplierSchema),
     archive: oc.input(supplierReasonSchema).output(supplierSchema),

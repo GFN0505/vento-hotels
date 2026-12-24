@@ -7,7 +7,7 @@ Sales, revenue managers, GMs, finance and the owner create and edit accounts and
 ## Add an account
 1. **New corporate account**.
 2. Type the **Name**, and the **TIN** and **RC number** if you have them. A company needs its TIN before it can have credit, because every invoice carries it.
-3. **Billing address** (printed under Bill to on invoices), **Contact name**, **Contact phone** and **Billing email**.
+3. **Billing address** (printed under Bill to on invoices), **Contact name**, **Contact phone** and **Billing email**. The account page shows the contact phone masked (`+234 809 ••• 0021`); click **Show** to see it and call, which is recorded with your name. When you edit the account, the phone starts blank: leave it blank to keep the one on file.
 4. **Pays for:** **Room nights** (the room and any breakfast in the rate; extras stay with the guest), **Everything**, or **Nothing (rates only)**. This is what new bookings for the company send to its folio.
 5. **Add corporate account**. The toast gives its account number: "Lumen Events Ltd added · CL-0004". The account number is the reference the company uses when it pays.
 
