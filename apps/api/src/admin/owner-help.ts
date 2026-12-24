@@ -3,11 +3,18 @@
 // log ("{name} (Vento)") and the platform trail with the reason, and emails the owner: these could
 // take over an account, so the owner always hears what Vento did.
 import { ORPCError } from '@orpc/server'
-import { and, eq, isNull, ne, sql } from 'drizzle-orm'
+import { and, eq, isNull, like, ne, sql } from 'drizzle-orm'
 import { recordSystemAudit } from '../audit/record.ts'
 import type { Auth } from '../auth/auth.ts'
 import type { Database } from '../db/client.ts'
-import { members, organizations, sessions, twoFactors, users } from '../db/schema/auth.ts'
+import {
+  members,
+  organizations,
+  sessions,
+  twoFactors,
+  users,
+  verifications,
+} from '../db/schema/auth.ts'
 import { staffAccounts } from '../db/schema/platform.ts'
 import type { EmailProvider } from '../providers/email.ts'
 import { auditName, recordActivity } from './activity.ts'
@@ -112,16 +119,16 @@ export async function sendOwnerPasswordReset(
     throw new ORPCError('INTERNAL_SERVER_ERROR', { message: 'Reset emails are not set up here.' })
   }
   const owner = await ownerOf(deps.db, input)
+  // The hotel app's own reset email and link (30 minutes, design 24); recorded once it has gone.
+  await deps.hotelAuth.api.requestPasswordReset({
+    body: { email: owner.email, redirectTo: `${deps.webOrigin}/reset-password` },
+  })
   await deps.db.transaction((tx) =>
     record(tx, staff, input, 'user.password_reset_sent', {
       before: null,
       after: { email: owner.email },
     }),
   )
-  // The hotel app's own reset email and link (30 minutes, design 24).
-  await deps.hotelAuth.api.requestPasswordReset({
-    body: { email: owner.email, redirectTo: `${deps.webOrigin}/reset-password` },
-  })
   return { ok: true as const }
 }
 
@@ -159,6 +166,15 @@ export async function changeOwnerEmail(
       .set({ email, emailVerified: false, updatedAt: new Date() })
       .where(eq(users.id, owner.userId))
     await endHotelSessions(tx, owner.userId)
+    // A reset link sent to the old address stops working with it.
+    await tx
+      .delete(verifications)
+      .where(
+        and(
+          like(verifications.identifier, 'reset-password:%'),
+          eq(verifications.value, owner.userId),
+        ),
+      )
     await record(tx, staff, input, 'user.email_changed', {
       before: { email: owner.email },
       after: { email },
@@ -170,8 +186,13 @@ export async function changeOwnerEmail(
     text: `${staff.name} at Vento changed the sign-in email on your account to ${email} (${input.reason}). From now on, sign in with ${email}.\nIf you didn't ask for this, call Vento at once.`,
   })
   // The hotel app's own confirmation email to the new address: sign-in needs a confirmed email.
-  await deps.hotelAuth.api.sendVerificationEmail({
-    body: { email, callbackURL: `${deps.webOrigin}/` },
-  })
-  return { email }
+  // The change is saved either way; a failed send is said, and "Send reset link" or the sign-in
+  // page's "send it again" can follow.
+  const confirmationSent = await deps.hotelAuth.api
+    .sendVerificationEmail({ body: { email, callbackURL: `${deps.webOrigin}/` } })
+    .then(
+      () => true,
+      () => false,
+    )
+  return { email, confirmationSent }
 }

@@ -10,7 +10,8 @@ Before the first paying hotel, Vento needs to pause a group that stops paying or
 - **Suspension is a row in `group_suspensions`.** While it exists:
   - `loadFeatures` answers "no features" for the group, beating every switch and `VENTO_ALL_FEATURES`. Everything already gated by modules stops with no new checks: booking sites, guest messages, the assistant, channel pushes, OTA ingest (held as "needs a look"), POS menus and reminders.
   - The hotel middleware refuses every procedure with `GROUP_SUSPENDED`, and the hotel app shows an Account paused page.
-  - Paystack webhooks are still recorded.
+  - Paystack webhooks are still recorded, and WhatsApp and Instagram messages from guests are still kept (unanswered).
+  - Invitation links to the group are refused.
   - Reactivating deletes the row.
 - **Owner help** is three single actions from the admin: turn off two-step, send a reset link, change the sign-in email. They are for owners of that group only, each with a reason, a group audit event, platform activity and an email to the owner. The last two use the hotel app's own Better Auth emails, so links and expiry stay the same.
 

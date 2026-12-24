@@ -1,5 +1,6 @@
 // Account paused (decision 0052): where every page lands while Vento has suspended the group. The
-// API refuses everything with GROUP_SUSPENDED; nothing is deleted, so this page only says so.
+// API refuses everything with GROUP_SUSPENDED; nothing is deleted, so this page only says so. No
+// group name from the address: anyone could put words there and have them shown as Vento's.
 import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import { AuthCard } from '@/components/auth-card'
@@ -8,14 +9,11 @@ import { authClient } from '@/lib/auth'
 import { usePageTitle } from '@/lib/title'
 
 export const Route = createFileRoute('/paused')({
-  validateSearch: (search: Record<string, unknown>): { group?: string } =>
-    typeof search.group === 'string' && search.group ? { group: search.group.slice(0, 80) } : {},
   component: Paused,
 })
 
 function Paused() {
   usePageTitle('Account paused')
-  const { group } = Route.useSearch()
   const [pending, setPending] = useState(false)
   async function signOut() {
     setPending(true)
@@ -25,7 +23,7 @@ function Paused() {
   }
   return (
     <AuthCard
-      title={group ? `${group}'s Vento account is paused` : 'Your Vento account is paused'}
+      title="Your Vento account is paused"
       subtitle="Your data is safe: nothing has been deleted."
     >
       <div className="flex flex-col gap-4">

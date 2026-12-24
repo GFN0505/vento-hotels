@@ -21,6 +21,8 @@ export async function isSuspended(
 
 // The hotel middleware's answer for a suspended group; the hotel app shows its Account paused page.
 export async function refuseIfSuspended(db: Pick<Database, 'select'>, organizationId: string) {
+  // The common case is one primary-key lookup; the group's name is read only when suspended.
+  if (!(await isSuspended(db, organizationId))) return
   const [row] = await db
     .select({ name: organizations.name })
     .from(groupSuspensions)

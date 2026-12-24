@@ -15,6 +15,7 @@ import { conversationMessages, conversations, deletedChatMessages } from '../db/
 import { guests } from '../db/schema/reservations.ts'
 import { normalPhone } from '../guest-messages/opt-out.ts'
 import { loadFeatures } from '../tenancy/access.ts'
+import { isSuspended } from '../tenancy/suspension.ts'
 
 export type InboundMessage = {
   // Meta's message id ("wamid…").
@@ -248,7 +249,10 @@ export async function ingestMessages(
   options: { allFeatures?: boolean; now?: Date } = {},
 ): Promise<string[]> {
   const features = await loadFeatures(db, hotel.organizationId, options.allFeatures)
-  if (!features.includes('booking_engine')) return []
+  // A suspended group (decision 0052) still keeps what guests write, for its staff to read once
+  // it's back; nobody answers meanwhile (no conversation ids go back to the assistant).
+  const paused = await isSuspended(db, hotel.organizationId)
+  if (!paused && !features.includes('booking_engine')) return []
   const now = options.now ?? new Date()
   const touched: string[] = []
   for (const message of messages) {
@@ -283,5 +287,5 @@ export async function ingestMessages(
     )
     if (stored) touched.push(stored.id)
   }
-  return touched
+  return paused ? [] : touched
 }

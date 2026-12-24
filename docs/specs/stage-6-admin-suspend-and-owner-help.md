@@ -21,11 +21,12 @@ Both actions open a reason dialog (at least 3 characters).
 
 **While a group is suspended:**
 - **Hotel staff:** every hotel procedure answers FORBIDDEN with `data.code = 'GROUP_SUSPENDED'`. This covers sign-in sessions, PIN devices, kitchen displays and the clock.
-  - They can still sign in. The hotel app then shows the **Account paused** page: "{Group}'s Vento account is paused", "Your data is safe. Call Vento to switch it back on.", and **Sign out**.
+  - They can still sign in. The hotel app then shows the **Account paused** page: "Your Vento account is paused", "Your data is safe: nothing has been deleted.", a line saying to call Vento, and **Sign out**. The page never takes a group name from its address, so nobody can make it show their own words as Vento's.
+  - Invitation links to the group are refused, so nobody joins it while it's paused.
 - **Everything gated by modules stops.** The group's features read as none, whatever its switches say or `VENTO_ALL_FEATURES`. That covers:
   - booking sites and manage-booking links (not found);
   - guest messages (skipped, "switched off");
-  - booking assistant and inbox replies;
+  - booking assistant and inbox replies. WhatsApp and Instagram messages from guests are still kept, for staff to read once the group is back on, but nobody answers them meanwhile;
   - channel pushes;
   - OTA bookings, which are held as "needs a look", not lost;
   - POS guest menus;
@@ -53,7 +54,8 @@ Both actions open a reason dialog (at least 3 characters).
    - Nothing else changes until they use it.
 3. **Change sign-in email.**
    - The new address must be valid, unused by any other account and not a Vento staff email.
-   - What changes: their email changes and is marked unconfirmed, and all their hotel sessions end.
+   - What changes: their email changes and is marked unconfirmed, all their hotel sessions end, and any reset link sent to the old address stops working.
+   - If the confirmation email doesn't go out, the change is still saved and the admin says so; **Send reset link** can follow.
    - The new address gets the hotel app's confirmation email.
    - The old address gets: "Vento changed the sign-in email on your account to {new}. If you didn't ask for this, call Vento."
 

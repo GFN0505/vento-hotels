@@ -296,7 +296,9 @@ export const adminContract = {
   owners: {
     turnOffTwoStep: oc.input(ownerHelpSchema).output(z.object({ ok: z.literal(true) })),
     sendPasswordReset: oc.input(ownerHelpSchema).output(z.object({ ok: z.literal(true) })),
-    changeEmail: oc.input(changeOwnerEmailSchema).output(z.object({ email: z.string() })),
+    changeEmail: oc
+      .input(changeOwnerEmailSchema)
+      .output(z.object({ email: z.string(), confirmationSent: z.boolean() })),
   },
   switches: {
     feature: oc.input(switchFeatureSchema).output(z.object({ ok: z.literal(true) })),

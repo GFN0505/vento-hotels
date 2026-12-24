@@ -28,6 +28,7 @@ import {
   requireListableHotel,
   requirePermission,
 } from '../tenancy/access.ts'
+import { refuseIfSuspended } from '../tenancy/suspension.ts'
 import {
   grantableAccess,
   invitedTo,
@@ -554,6 +555,8 @@ export async function joinWithInvitation(
   // Check the link before the (deliberately slow) password hashing, so junk requests stay cheap.
   const found = await inviteByToken(db, input.token)
   if (!found || !isLive(found)) throw unusable(found?.inviterName ?? null)
+  // Nobody joins a group Vento has suspended (decision 0052).
+  await refuseIfSuspended(db, found.organizationId)
   const passwordHash = await hashPassword(input.password)
   try {
     return await db.transaction(async (tx) => {
@@ -601,6 +604,7 @@ export async function acceptInvitation(
 ): Promise<{ organizationId: string }> {
   return db.transaction(async (tx) => {
     const invite = await lockLiveInvite(tx, token)
+    await refuseIfSuspended(tx, invite.organizationId)
     if (invite.email.toLowerCase() !== user.email.toLowerCase()) {
       throw new ORPCError('FORBIDDEN', {
         message: `This invite is for ${invite.email}. Sign out, then open the link again.`,

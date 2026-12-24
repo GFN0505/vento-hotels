@@ -2,7 +2,7 @@ import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@ta
 import { createRouter, RouterProvider } from '@tanstack/react-router'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { errorCode, errorData } from './lib/errors'
+import { errorCode } from './lib/errors'
 import { startErrorTracking } from './observability/errors'
 import { markReachable, markUnreachable } from './offline/connection'
 import { keepSaving, restore } from './offline/saved-data'
@@ -14,8 +14,7 @@ import './styles.css'
 // the person to the Account paused page.
 function pausedCheck(error: unknown) {
   if (errorCode(error) !== 'GROUP_SUSPENDED' || window.location.pathname === '/paused') return
-  const group = errorData(error).groupName
-  void router.navigate({ to: '/paused', search: typeof group === 'string' ? { group } : {} })
+  void router.navigate({ to: '/paused' })
 }
 
 const queryClient = new QueryClient({

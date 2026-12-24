@@ -2,9 +2,9 @@
 // reach it, staff sign-in with required two-step, switches that name the person, support views.
 import { type AuditEventView, newId } from '@vento/shared'
 import { adminContract } from '@vento/shared/admin'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, like } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { sessions, twoFactors, users } from '../db/schema/auth.ts'
+import { sessions, twoFactors, users, verifications } from '../db/schema/auth.ts'
 import { auditEvents, organizationFeatures } from '../db/schema/governance.ts'
 import { platformActivity, staffAccounts, supportViews } from '../db/schema/platform.ts'
 import { seedStaff } from '../seed/staff.ts'
@@ -466,10 +466,31 @@ describe.skipIf(!url)('Vento admin', () => {
     const taken = await local.adminRpc(help, 'owners/changeEmail', {
       organizationId: kora.orgId,
       userId: kora.owner.userId,
-      email: kora.outsider.email,
+      email: kora.outsider.email.toUpperCase(),
       reason: 'New address',
     })
     expect(taken.status).toBe(400)
+    // Nor a Vento staff email, whatever its capitals.
+    const staffAddress = await local.adminRpc<{ email: string }>(help, 'me')
+    const asStaff = await local.adminRpc(help, 'owners/changeEmail', {
+      organizationId: kora.orgId,
+      userId: kora.owner.userId,
+      email: (staffAddress.data.email ?? '').toUpperCase(),
+      reason: 'New address',
+    })
+    expect(asStaff.status).toBe(400)
+    // The reset link sent in the previous test is still waiting.
+    const pending = () =>
+      local.db
+        .select({ id: verifications.id })
+        .from(verifications)
+        .where(
+          and(
+            like(verifications.identifier, 'reset-password:%'),
+            eq(verifications.value, kora.owner.userId),
+          ),
+        )
+    expect((await pending()).length).toBeGreaterThan(0)
     const next = `adaeze.${newId().slice(-6)}@kora-new.test`
     const done = await local.adminRpc<{ email: string }>(help, 'owners/changeEmail', {
       organizationId: kora.orgId,
@@ -478,7 +499,9 @@ describe.skipIf(!url)('Vento admin', () => {
       reason: 'Old mailbox closed',
     })
     expect(done.status).toBe(200)
-    expect(done.data.email).toBe(next)
+    expect(done.data).toEqual({ email: next, confirmationSent: true })
+    // The old address's reset link stops working with it.
+    expect(await pending()).toEqual([])
     const [owner] = await t.db.select().from(users).where(eq(users.id, kora.owner.userId))
     expect(owner).toMatchObject({ email: next, emailVerified: false })
     expect(local.email.lastTo(kora.owner.email)?.text).toContain(next)

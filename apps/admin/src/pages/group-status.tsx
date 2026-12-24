@@ -213,7 +213,13 @@ function ChangeEmailDialog({
     mutationFn: (input: { email: string; reason: string }) =>
       api.owners.changeEmail({ organizationId: group.id, userId: owner.userId, ...input }),
     onSuccess: async (result) => {
-      toast.success(`Sign-in email changed. A confirmation went to ${result.email}`)
+      if (result.confirmationSent) {
+        toast.success(`Sign-in email changed. A confirmation went to ${result.email}`)
+      } else {
+        toast.warning(
+          `Sign-in email changed, but the confirmation to ${result.email} didn't go out. Use Send reset link, or ask them to request one on the sign-in page.`,
+        )
+      }
       await done()
       onClose()
     },

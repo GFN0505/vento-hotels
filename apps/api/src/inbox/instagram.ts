@@ -21,6 +21,7 @@ import { logger } from '../observability/log.ts'
 import { openSecret } from '../paystack/secrets.ts'
 import type { InstagramCredentials } from '../providers/instagram.ts'
 import { loadFeatures } from '../tenancy/access.ts'
+import { isSuspended } from '../tenancy/suspension.ts'
 import type { InboxDeps } from './context.ts'
 import { type InboxHotel, pastRetention, storeMessage, whenOf } from './ingest.ts'
 
@@ -230,7 +231,10 @@ export async function ingestInstagram(
   } = {},
 ): Promise<string[]> {
   const features = await loadFeatures(deps.db, hotel.organizationId, options.allFeatures)
-  if (!features.includes('booking_engine')) return []
+  // A suspended group (decision 0052) still keeps what guests write, for its staff to read once
+  // it's back; nobody answers meanwhile (no conversation ids go back to the assistant).
+  const paused = await isSuspended(deps.db, hotel.organizationId)
+  if (!paused && !features.includes('booking_engine')) return []
   const now = options.now ?? new Date()
   const touched: string[] = []
   const created: string[] = []
@@ -273,5 +277,5 @@ export async function ingestInstagram(
       wait: options.waitForProfiles ?? false,
     })
   }
-  return touched
+  return paused ? [] : touched
 }

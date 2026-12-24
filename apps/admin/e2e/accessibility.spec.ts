@@ -79,7 +79,10 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(page.getByRole('dialog')).toContainText('Nothing is deleted')
       await expectAccessible(page)
       await page.keyboard.press('Escape')
-      await page.getByRole('button', { name: /^Change email for/ }).first().click()
+      await page
+        .getByRole('button', { name: /^Change email for/ })
+        .first()
+        .click()
       await expect(page.getByLabel('New sign-in email')).toBeVisible()
       await expectAccessible(page)
       await page.keyboard.press('Escape')
