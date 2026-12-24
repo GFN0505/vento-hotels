@@ -152,6 +152,9 @@ describe.skipIf(!url)('Paystack at the desk', { timeout: 120_000 }, () => {
       expect(t.email.lastTo(k.owner.email)?.text).toContain(
         "Kora Hospitality Ltd's Paystack account was changed by Kunle Ade",
       )
+      // A security alert: from Vento on the shared address, not the hotel (decision 0049).
+      expect(t.email.lastTo(k.owner.email)?.fromName).toBeUndefined()
+      expect(t.email.lastTo(k.owner.email)?.fromLocalPart).toBeUndefined()
       const again = await connect(t, k)
       expect(again.data.data?.code).toBe('PAYSTACK_ALREADY_CONNECTED')
     })

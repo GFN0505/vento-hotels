@@ -1,6 +1,7 @@
 import { rmSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, devices } from '@playwright/test'
+import { stripRealProviderKeys } from '../api/src/test/real-providers.ts'
 
 // Browser tests run their own API and web app on separate ports, against the test database, so they
 // never touch your development data or a running `pnpm dev`.
@@ -9,6 +10,8 @@ try {
 } catch {
   // CI provides the variables directly.
 }
+// Browser tests never send a real email or SMS or call Claude, whatever .env holds (owner).
+stripRealProviderKeys(process.env)
 
 const API_PORT = 3100
 const WEB_PORT = 5174
@@ -40,6 +43,8 @@ export default defineConfig({
       timeout: 30_000,
       env: {
         NODE_ENV: 'test',
+        // A local server: any real provider is held by the local allow lists, belt and braces.
+        DEPLOY_ENV: 'local',
         API_PORT: String(API_PORT),
         DATABASE_URL: testDatabase,
         S3_ENDPOINT: process.env.S3_ENDPOINT ?? 'http://localhost:9100',

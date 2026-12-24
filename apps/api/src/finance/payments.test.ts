@@ -243,6 +243,9 @@ describe.skipIf(!url)('payment setup', () => {
     })
     const mail = t.email.lastTo(k.owner.email)
     expect(mail?.subject).toBe('Guest transfer account changed at Kora Victoria Island')
+    // A security alert: from Vento on the shared address, not the hotel (decision 0049).
+    expect(mail?.fromName).toBeUndefined()
+    expect(mail?.fromLocalPart).toBeUndefined()
     expect(mail?.text).toContain("Kunle Ade changed the account Kora Victoria Island's guests")
     expect(mail?.text).toContain('→ Access Bank ••••0398. Reason: Moving deposits to Access.')
     await setHotel(t, k.vi.id, { liveSince: null })

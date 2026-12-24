@@ -23,15 +23,25 @@ import { flushErrorTracking, reportError, startErrorTracking } from './observabi
 import { logger } from './observability/log.ts'
 import { refuseDemoConnections } from './paystack/startup.ts'
 import {
+  allowListOf,
   ConsoleEmailProvider,
+  type EmailProvider,
   FileEmailProvider,
+  LocalAllowListEmailProvider,
   NoEmailProvider,
   ResendEmailProvider,
   ZeptoMailEmailProvider,
 } from './providers/email.ts'
 import { MemoryInstagramProvider, MetaInstagramProvider } from './providers/instagram.ts'
 import { createPaymentProviders } from './providers/payment-providers.ts'
-import { MemorySmsProvider, NoSmsProvider, TermiiSmsProvider } from './providers/sms.ts'
+import {
+  LocalAllowListSmsProvider,
+  MemorySmsProvider,
+  NoSmsProvider,
+  type SmsProvider,
+  smsAllowListOf,
+  TermiiSmsProvider,
+} from './providers/sms.ts'
 import { S3StorageProvider } from './providers/storage.ts'
 import { MemoryWhatsAppProvider, MetaWhatsAppProvider } from './providers/whatsapp.ts'
 import { RateLimiter } from './rate-limit.ts'
@@ -69,7 +79,12 @@ if (storage && env.DEPLOY_ENV === 'local') {
 // either, the console or a folder; on a server, a refusal.
 for (const warning of zeptoMailWarnings(env)) logger.warn(warning)
 const emailFrom = (env.ZEPTOMAIL_API_KEY && env.ZEPTOMAIL_FROM_ADDRESS) || env.MESSAGES_EMAIL_FROM
-const deliver = env.ZEPTOMAIL_API_KEY
+// Without a real provider (or held by the local allow list): a folder or the console locally.
+const localEmail = (): EmailProvider =>
+  env.EMAIL_OUTBOX_DIR && env.NODE_ENV !== 'production'
+    ? new FileEmailProvider(env.EMAIL_OUTBOX_DIR)
+    : new ConsoleEmailProvider()
+const realEmail: EmailProvider | undefined = env.ZEPTOMAIL_API_KEY
   ? new ZeptoMailEmailProvider({
       apiKey: env.ZEPTOMAIL_API_KEY,
       apiUrl: env.ZEPTOMAIL_API_URL,
@@ -78,21 +93,47 @@ const deliver = env.ZEPTOMAIL_API_KEY
     })
   : env.RESEND_API_KEY
     ? new ResendEmailProvider({ apiKey: env.RESEND_API_KEY, fromAddress: env.MESSAGES_EMAIL_FROM })
-    : env.DEPLOY_ENV !== 'local'
-      ? new NoEmailProvider()
-      : env.EMAIL_OUTBOX_DIR && env.NODE_ENV !== 'production'
-        ? new FileEmailProvider(env.EMAIL_OUTBOX_DIR)
-        : new ConsoleEmailProvider()
+    : undefined
+// Locally a real key sends only to EMAIL_LOCAL_ALLOW (owner: real email only when he asks or
+// tries it himself); staging and production send to everyone.
+// A production build that still says local would hold every guest's email and SMS: say so.
+if (
+  env.NODE_ENV === 'production' &&
+  env.DEPLOY_ENV === 'local' &&
+  (realEmail || env.TERMII_API_KEY)
+) {
+  logger.warn(
+    'NODE_ENV is production but DEPLOY_ENV is local: real email and SMS go only to EMAIL_LOCAL_ALLOW and SMS_LOCAL_ALLOW. Set DEPLOY_ENV on servers.',
+  )
+}
+const deliver: EmailProvider = realEmail
+  ? env.DEPLOY_ENV === 'local'
+    ? new LocalAllowListEmailProvider(realEmail, localEmail(), allowListOf(env.EMAIL_LOCAL_ALLOW))
+    : realEmail
+  : env.DEPLOY_ENV !== 'local'
+    ? new NoEmailProvider()
+    : localEmail()
+// Locally a Termii key texts only SMS_LOCAL_ALLOW; staging and production text everyone.
+function localSms(real: SmsProvider): SmsProvider {
+  if (env.DEPLOY_ENV !== 'local') return real
+  return new LocalAllowListSmsProvider(
+    real,
+    new MemorySmsProvider(),
+    smsAllowListOf(env.SMS_LOCAL_ALLOW),
+  )
+}
 // Guest messages (Stage 4 brick 3): Termii and Meta on servers; locally without keys, Demo
 // providers in memory so nothing reaches a real guest.
 const messages: MessagingSettings = {
   email: deliver,
   sms: env.TERMII_API_KEY
-    ? new TermiiSmsProvider({
-        apiKey: env.TERMII_API_KEY,
-        baseUrl: env.TERMII_BASE_URL,
-        channel: env.TERMII_CHANNEL,
-      })
+    ? localSms(
+        new TermiiSmsProvider({
+          apiKey: env.TERMII_API_KEY,
+          baseUrl: env.TERMII_BASE_URL,
+          channel: env.TERMII_CHANNEL,
+        }),
+      )
     : demoAllowed
       ? new MemorySmsProvider()
       : new NoSmsProvider(),

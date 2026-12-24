@@ -23,6 +23,7 @@ import { matchingSettings } from '../db/schema/matching.ts'
 import { reservations } from '../db/schema/reservations.ts'
 import { entities, memberProperties, properties } from '../db/schema/tenancy.ts'
 import { type Access, can, propertyScope, requirePermission } from './access.ts'
+import { chooseEmailSender } from './email-sender.ts'
 import {
   bookingPrefixLocked,
   bookingPrefixTaken,
@@ -150,6 +151,7 @@ export async function createProperty(
       const id = newId()
       const businessDate = calendarDateIn(input.timeZone)
       const bookingPrefix = await choosePrefix(tx, access, input)
+      const emailSender = await chooseEmailSender(tx, input.name)
       const [row] = await tx
         .insert(properties)
         .values({
@@ -158,6 +160,7 @@ export async function createProperty(
           entityId: entity.id,
           name: input.name,
           bookingPrefix,
+          emailSender,
           addressLine1: input.addressLine1 ?? null,
           area: input.area ?? null,
           lga: input.lga ?? null,
@@ -191,6 +194,7 @@ export async function createProperty(
         after: {
           name: input.name,
           bookingPrefix,
+          emailSender,
           entityId: entity.id,
           entityName: entity.name,
           addressLine1: input.addressLine1 ?? null,

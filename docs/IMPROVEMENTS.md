@@ -12,9 +12,6 @@ Ideas the owner has agreed are worth building, not yet scheduled. Nothing here i
 - **Shift handover note.** The outgoing front desk or cashier leaves a short note ("Room 304 owes ₦20k, promised by noon"); the next person sees it first on their Home.
 - **No-show protection.** An unpaid booking gets a WhatsApp deposit link automatically, and a reminder the day before arrival.
 
-## Email (23 Dec 2026)
-- **White-label sender.** A hotel sends from its own domain (e.g. `reservations@korahotels.com`) instead of ventohotels.com. The Vento team adds and verifies the hotel's domain in ZeptoMail (the hotel adds the DNS records), then sets that hotel's sender with a team-only command like `pnpm features sms-sender`. Hotels without a verified domain keep `<booking-site slug>@ventohotels.com` (decision 0049). Build when the first hotel asks.
-
 ## Ask Vento (23 Dec 2026)
 - **Four more lookups:** deposits due or kept from no-shows; WhatsApp and Instagram chats waiting for a reply; channel sync failures; minibar charges and lost-and-found items not yet claimed. Ask Vento sends at most 16 strict tools a request (decision 0046's follow-up, PR 142), so these join existing tools as parts.
 - **Booking assistant on Haiku.** Test the guest booking assistant on Haiku 5.5 the way Ask Vento was tested (decision 0046) before changing its default from Sonnet 5.5.

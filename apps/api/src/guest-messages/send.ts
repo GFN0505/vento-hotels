@@ -233,8 +233,10 @@ export type Target = {
   texts: ReturnType<typeof templateTexts>
   settings: MessageFacts['settings']
   hotelName: string
-  // The hotel's booking-site slug, sent as its own address; null keeps the shared one.
-  fromLocalPart: string | null
+  // The hotel's own sender (properties.email_sender): it sends as <sender>@<sending domain>.
+  fromLocalPart: string
+  // The hotel's own-domain address when the Vento team has set one (white-label), else null.
+  fromAddress: string | null
   email: string | null
   phone: string | null
   // The message's id: the email's idempotency key and its opt-out link (none for a test).
@@ -254,7 +256,8 @@ export function targetOf(
     texts: templateTexts(facts, row.kind),
     settings: facts.settings,
     hotelName: facts.hotel.name,
-    fromLocalPart: facts.siteSlug,
+    fromLocalPart: facts.hotel.emailSender,
+    fromAddress: facts.hotel.emailFromAddress,
     email: facts.guest.email,
     phone: facts.guest.phone,
     messageId: row.id,
@@ -284,7 +287,8 @@ export async function deliver(
       subject,
       text,
       fromName: target.hotelName,
-      ...(target.fromLocalPart ? { fromLocalPart: target.fromLocalPart } : {}),
+      fromLocalPart: target.fromLocalPart,
+      ...(target.fromAddress ? { fromAddress: target.fromAddress } : {}),
       ...(settings?.replyTo ? { replyTo: settings.replyTo } : {}),
       ...(target.messageId ? { idempotencyKey: emailKey(target.messageId, target.resends) } : {}),
     })

@@ -1,5 +1,5 @@
 {
-  "id": "5d2a9e1f-834a-463f-a7f6-c175c19dfd84",
+  "id": "c30d051f-632b-426d-98fa-7d98cd493da9",
   "prevId": "1bdf078d-24c1-4b08-8f2e-c85e453f589c",
   "version": "7",
   "dialect": "postgresql",
@@ -900,13 +900,6 @@
           "notNull": true,
           "default": 300
         },
-        "hand_over_after_minutes": {
-          "name": "hand_over_after_minutes",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 10
-        },
         "updated_by_member_id": {
           "name": "updated_by_member_id",
           "type": "uuid",
@@ -1029,10 +1022,6 @@
         "assistant_settings_cap": {
           "name": "assistant_settings_cap",
           "value": "\"assistant_settings\".\"daily_cap\" between 1 and 5000"
-        },
-        "assistant_settings_hand_over": {
-          "name": "assistant_settings_hand_over",
-          "value": "\"assistant_settings\".\"hand_over_after_minutes\" between 1 and 120"
         }
       },
       "isRLSEnabled": false
@@ -49146,6 +49135,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "email_sender": {
+          "name": "email_sender",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
         "address_line1": {
           "name": "address_line1",
           "type": "text",
@@ -49337,6 +49332,21 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "properties_email_sender_unique": {
+          "name": "properties_email_sender_unique",
+          "columns": [
+            {
+              "expression": "email_sender",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -49420,6 +49430,10 @@
       },
       "policies": {},
       "checkConstraints": {
+        "properties_email_sender_format": {
+          "name": "properties_email_sender_format",
+          "value": "\"properties\".\"email_sender\" ~ '^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$'"
+        },
         "properties_booking_prefix_format": {
           "name": "properties_booking_prefix_format",
           "value": "\"properties\".\"booking_prefix\" ~ '^[A-Z]{2,4}$'"
@@ -50459,8 +50473,7 @@
         "other",
         "not_text",
         "price_check",
-        "error",
-        "no_reply"
+        "error"
       ]
     },
     "public.leave_status": {

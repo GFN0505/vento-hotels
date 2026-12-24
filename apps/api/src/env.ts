@@ -21,6 +21,13 @@ const envSchema = infraEnvSchema.extend({
   WEB_ORIGIN: z.url().default('http://localhost:5180'),
   // Local development and browser tests only: save emails as files here instead of printing them.
   EMAIL_OUTBOX_DIR: z.string().optional(),
+  // Local servers only: with a real email provider's key set, the only addresses (comma-separated,
+  // exact, any capitals) that get a real email. Everything else goes to the outbox or the console;
+  // blank sends nothing for real. Ignored on staging and production.
+  EMAIL_LOCAL_ALLOW: z.string().optional(),
+  // The same for SMS with a Termii key: the only numbers (comma-separated, any common form such as
+  // 0803 456 4567 or +234…, compared as E.164) that get a real SMS locally.
+  SMS_LOCAL_ALLOW: z.string().optional(),
   // Development and browser tests only: every module on, released or not (decision 0021).
   // Background jobs (pg-boss) in this process. Off for processes that only serve requests.
   JOBS_ENABLED: z

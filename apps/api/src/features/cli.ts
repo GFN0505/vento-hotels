@@ -2,16 +2,18 @@
 //   pnpm features list <group>
 //   pnpm features on|off|reset <group> <feature> --reason "Pilot from 1 Dec"
 //   pnpm features sms-sender <group> <hotel> <sender ID|default> --reason "Registered with Termii"
+//   pnpm features email-sender <group> <hotel> <address|default> --reason "Domain verified"
 // <group> is the group's slug or id. Needs DATABASE_URL (from .env, or set for the environment).
 import { createDatabase } from '../db/client.ts'
-import { setSmsSender } from '../guest-messages/sender.ts'
+import { setEmailSender, setSmsSender } from '../guest-messages/sender.ts'
 import { sendJobOnce } from '../jobs/queue.ts'
 import { findGroup, listGroupFeatures, SwitchError, switchFeature } from './switches.ts'
 
 const USAGE = `Usage:
   pnpm features list <group>
   pnpm features on|off|reset <group> <feature> --reason "why"
-  pnpm features sms-sender <group> <hotel> <sender ID|default> --reason "why"`
+  pnpm features sms-sender <group> <hotel> <sender ID|default> --reason "why"
+  pnpm features email-sender <group> <hotel> <address|default> --reason "why"`
 
 function option(args: string[], name: string): string {
   const at = args.indexOf(name)
@@ -35,6 +37,26 @@ async function main(args: string[]) {
         reason: option(args, '--reason'),
       })
       console.log(`✓ ${set.hotel} sends SMS as "${set.sender}"`)
+      return
+    }
+    if (command === 'email-sender') {
+      const [, , hotel, address] = args
+      if (!hotel || !address) throw new SwitchError(USAGE)
+      const set = await setEmailSender(db, group.id, {
+        hotel,
+        address,
+        reason: option(args, '--reason'),
+      })
+      console.log(
+        set.address
+          ? `✓ ${set.hotel} sends email as ${set.address}`
+          : `✓ ${set.hotel} sends email as ${set.sender}@<sending domain>`,
+      )
+      if (set.address) {
+        console.log(
+          `  Its domain must be verified in ZeptoMail first, or every email from ${set.hotel} fails with ZeptoMail's reason.`,
+        )
+      }
       return
     }
     if (command !== 'list') {

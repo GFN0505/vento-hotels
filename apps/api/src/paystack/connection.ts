@@ -165,6 +165,7 @@ async function notifyOwners(deps: PaystackDeps, access: Access, hotel: Hotel, no
     notice.what === 'disconnected'
       ? `${notice.company}'s Paystack account was disconnected by ${access.userName} at ${clockIn(hotel.timeZone)}. The desk now records transfers with a reference. If you didn't expect this, call ${first} now.`
       : `${notice.company}'s Paystack account was changed by ${access.userName} at ${clockIn(hotel.timeZone)}. Guests' transfers now go to the Paystack account of '${notice.businessName}'. If you didn't expect this, call ${first} now.`
+  // A security alert: from Vento on the shared address, never the hotel (owner, decision 0049).
   for (const { email } of recipients) {
     try {
       await deps.email.send({

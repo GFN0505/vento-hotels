@@ -88,6 +88,14 @@ export const properties = pgTable(
     // 2–4 capital letters, unique in the group, used in reservation numbers (VI-2611-0483).
     // Editable until the hotel's first reservation.
     bookingPrefix: text().notNull(),
+    // The hotel's own email sender (decision 0049): it sends as <emailSender>@<sending domain>.
+    // Unique across every group, and kept when the hotel is renamed or its booking-site link
+    // changes, so the address guests know never moves. A booking-site slug's shape.
+    emailSender: text().notNull(),
+    // White-label sender (decision 0049): a full address on the hotel's own domain, verified in
+    // ZeptoMail, e.g. reservations@korahotels.com. Set only by the Vento team (`pnpm features
+    // email-sender`); null sends as emailSender on the shared domain.
+    emailFromAddress: text(),
     addressLine1: text(),
     area: text(),
     lga: text(),
@@ -131,6 +139,15 @@ export const properties = pgTable(
     unique('properties_organization_id_booking_prefix_unique').on(
       t.organizationId,
       t.bookingPrefix,
+    ),
+    uniqueIndex('properties_email_sender_unique').on(t.emailSender),
+    check(
+      'properties_email_sender_format',
+      sql`${t.emailSender} ~ '^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$'`,
+    ),
+    check(
+      'properties_email_from_address_format',
+      sql`${t.emailFromAddress} is null or ${t.emailFromAddress} ~ '^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$'`,
     ),
     check('properties_booking_prefix_format', sql`${t.bookingPrefix} ~ '^[A-Z]{2,4}$'`),
     check('properties_room_check_times', sql`cardinality(${t.roomCheckTimes}) between 1 and 6`),

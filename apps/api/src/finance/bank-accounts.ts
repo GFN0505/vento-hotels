@@ -280,6 +280,7 @@ async function notifyOwners(deps: Deps, access: Access, notices: TransferNotice[
   for (const notice of notices) {
     const { hotel } = notice
     const link = `${deps.webOrigin}/settings/payments?hotel=${hotel.id}`
+    // A security alert: from Vento on the shared address, never the hotel (owner, decision 0049).
     const text = `${access.userName} changed the account ${hotel.name}'s guests pay transfers into, at ${clockIn(hotel.timeZone)} on ${dateLabel(hotel.businessDate)}: ${notice.before ?? 'none'} → ${notice.after ?? 'none'}. Reason: ${notice.reason ?? 'none given'}. See Payments: ${link}`
     for (const { email } of recipients) {
       try {
