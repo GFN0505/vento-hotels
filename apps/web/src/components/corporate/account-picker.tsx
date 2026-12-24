@@ -172,7 +172,7 @@ export function AccountPicker(props: Props) {
                 )}
               >
                 <span className="font-medium">
-                  {row.picked.name} <span className="num text-text-3">· {row.picked.number}</span>
+                  {row.picked.name} <span className="num text-text-2">· {row.picked.number}</span>
                 </span>
                 <span className="text-sm text-text-2">
                   {row.group === 'Suggested' ? `Suggested · ${row.line}` : row.line}

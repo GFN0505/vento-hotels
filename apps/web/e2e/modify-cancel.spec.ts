@@ -69,6 +69,8 @@ test('extends a stay by a night, then moves it to another room type', async ({
 test('E opens Modify on the reservation page, as on the tape chart (D31)', async ({
   page,
 }, testInfo) => {
+  // Seeding a whole demo group takes most of the default 30 s on CI.
+  test.setTimeout(90_000)
   test.skip(testInfo.project.name === 'mobile', 'Keyboard shortcuts are for desktop')
   const domain = seedDemoGroup(`mod-key-${testInfo.project.name}`, PASSWORD)
   await signedIn(page, 'chiamaka', domain)
