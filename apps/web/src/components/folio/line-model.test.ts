@@ -57,12 +57,19 @@ describe('switching currency (D1)', () => {
   it('asks before giving far more change than is owed ($140,000 typed for ₦140,000)', () => {
     const typo = line({ tender: 'cash_USD', amount: '140000' })
     const [f] = linesFigures([typo], options, '140000.00')
-    expect(f).toMatchObject({ worthNgn: '226800000.00', changeNgn: '226660000.00' })
-    expect(f && farAbove(f)).toBe(true)
+    expect(f).toMatchObject({ worthNgn: '226800000.00', excessNgn: '226660000.00' })
     expect(problemsOf([typo], '140000.00')[typo.id]?.amount).toBe(
+      'Give the extra back as change, or keep it as credit.',
+    )
+    // Give change (the button names ₦226,660,000.00) confirms the change it gives.
+    const given = { ...typo, change: '226660000.00' }
+    const [g] = linesFigures([given], options, '140000.00')
+    expect(g).toMatchObject({ appliedNgn: '140000.00', changeNgn: '226660000.00' })
+    expect(g && farAbove(g)).toBe(true)
+    expect(problemsOf([given], '140000.00')[given.id]?.amount).toBe(
       'Check the amount, or confirm the change to give.',
     )
-    const confirmed = { ...typo, bigChange: '226660000.00' }
+    const confirmed = { ...given, bigChange: '226660000.00' }
     expect(problemsOf([confirmed], '140000.00')[confirmed.id]).toEqual({})
   })
 })
@@ -120,6 +127,69 @@ describe('every problem on its own field, all at once (D18)', () => {
   it('names the market rate reason on its field', () => {
     const fx = line({ tender: 'cash_USD', amount: '10', market: true })
     expect(lineProblems(fx, undefined).marketReason).toBe('Say why the market rate is used.')
+  })
+})
+
+// Round 2 N1: one amount due (with a night still to post: ₦560,000 on a ₦420,000 balance) for the
+// header, the first line, the overpayment note and the footer, and the same choice in every currency.
+describe('one amount due, the same overpayment choice in every currency (N1)', () => {
+  const balance = '420000.00'
+  const due = '560000.00'
+  const over = (l: Line) => linesProblems([l], options, balance, due, true)[l.id]?.amount
+
+  it('says the amount due and the night still to post in the header and footer', () => {
+    expect(dialogSubtitle(balance, due, undefined, 1)).toBe(
+      '₦560,000.00 due at check-out, incl. 1 night still to post',
+    )
+    expect(dialogSubtitle(balance, '700000.00', undefined, 2)).toBe(
+      '₦700,000.00 due at check-out, incl. 2 nights still to post',
+    )
+    expect(dialogSubtitle(balance, balance)).toBe('balance ₦420,000.00')
+    const [f] = linesFigures([line({ amount: '560000' })], options, balance, due)
+    expect(f).toMatchObject({ appliedNgn: '560000.00', excessNgn: '0.00' })
+    expect(afterWords('0.00', false, true)).toBe('Left to pay ₦0.00')
+    expect(afterWords('-40000.00', false, true)).toBe('Credit after ₦40,000.00')
+  })
+
+  it('measures naira, US$ and £ cash over the amount due alike, and asks before change or credit', () => {
+    const naira = line({ amount: '600000' })
+    const usd = line({ tender: 'cash_USD', amount: '400' }) // ₦648,000 at ₦1,620
+    const gbp = line({ tender: 'cash_GBP', amount: '300' }) // ₦615,000 at ₦2,050
+    const excess = [naira, usd, gbp].map(
+      (l) => linesFigures([l], options, balance, due)[0]?.excessNgn,
+    )
+    expect(excess).toEqual(['40000.00', '88000.00', '55000.00'])
+    for (const l of [naira, usd, gbp]) {
+      expect(over(l)).toBe('Give the extra back as change, or keep it as credit.')
+    }
+  })
+
+  it('gives foreign change against the amount due, never the posted balance, once chosen', () => {
+    const usd = line({ tender: 'cash_USD', amount: '400', change: '88000.00' })
+    const figures = linesFigures([usd], options, balance, due)
+    expect(figures[0]).toMatchObject({ appliedNgn: '560000.00', changeNgn: '88000.00' })
+    expect(over(usd)).toBeUndefined()
+    expect(toInput([usd], figures)[0]).toMatchObject({ currency: 'USD', coverNgn: '560000.00' })
+  })
+
+  it('keeps foreign cash over the amount due as credit only when chosen', () => {
+    const kept = line({ tender: 'cash_GBP', amount: '300', credit: '55000.00' })
+    const figures = linesFigures([kept], options, balance, due)
+    expect(figures[0]).toMatchObject({ appliedNgn: '615000.00', changeNgn: '0.00' })
+    expect(over(kept)).toBeUndefined()
+    expect(toInput([kept], figures)[0]).toMatchObject({ coverNgn: '615000.00' })
+  })
+
+  it('treats the cent rounded up by the converted default as change, not an overpayment', () => {
+    // ₦560,000 ÷ 1,620 = $345.679…, shown as $345.68: ₦1.60 over, given back without asking.
+    const usd = line({ tender: 'cash_USD', amount: amountFor('cash_USD', due, options) })
+    const figures = linesFigures([usd], options, balance, due)
+    expect(figures[0]).toMatchObject({
+      appliedNgn: '560000.00',
+      changeNgn: '1.60',
+      excessNgn: '0.00',
+    })
+    expect(over(usd)).toBeUndefined()
   })
 })
 

@@ -332,6 +332,25 @@ export const payrollChangesSchema = z.object({
 })
 export type PayrollChanges = z.infer<typeof payrollChangesSchema>
 
+// Round 2 D34: an open run whose days worked look incomplete, worked out when the run is read:
+// who is furthest short (the first ten) and the acknowledgement, if one was given at these figures.
+// Send for approval is refused until it is acknowledged.
+export const payrollAttendanceWarningSchema = z.object({
+  message: z.string(),
+  counted: z.number().int(),
+  expected: z.number().int(),
+  basis: z.enum(['roster', 'elapsed']),
+  // Days come from Attendance (Rosters & attendance on), so the warning links there.
+  fromAttendance: z.boolean(),
+  people: z.array(z.object({ name: z.string(), days: z.string(), expected: z.string() })),
+  // Everyone short, of whom `people` lists the first ten.
+  peopleShort: z.number().int(),
+  acknowledged: z
+    .object({ reason: z.string(), byName: z.string(), at: z.iso.datetime() })
+    .nullable(),
+})
+export type PayrollAttendanceWarning = z.infer<typeof payrollAttendanceWarningSchema>
+
 export const payrollRunDetailSchema = z.object({
   id: idSchema,
   version: z.number().int(),
@@ -362,6 +381,7 @@ export const payrollRunDetailSchema = z.object({
   held: z.object({ count: z.number().int(), amount: z.string() }),
   // Statutory rules the run uses that nobody has checked: approval waits for them.
   toVerify: z.array(z.string()),
+  attendance: payrollAttendanceWarningSchema.nullable(),
   // Brick 15: each hotel's pool, and where days worked come from on this run.
   serviceCharge: z.object({
     daysFrom: z.enum(['attendance', 'typed']),

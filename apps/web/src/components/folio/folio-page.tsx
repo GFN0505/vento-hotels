@@ -321,6 +321,9 @@ function Folio({
               folio.letter === stay.roomNightsFolio ? data.unposted.total : '0',
             ),
           )}
+          unpostedNights={
+            folio.letter === stay.roomNightsFolio ? data.unposted.nights.length : undefined
+          }
           title={`Take payment · Folio ${folio.letter}`}
           context={`${stay.guestName}${stay.roomNumber ? ` · ${stay.roomNumber}` : ''}`}
           onClose={() => setOpen(null)}

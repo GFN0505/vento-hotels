@@ -52,6 +52,16 @@ export function saveState(
       hint: `Sold out ${dateLabel(soldOut.date, false)}`,
     }
   }
+  // Round 2 N2: an in-house guest's room isn't free on a new night and nobody can move out of it.
+  const room = quote.room
+  if (room?.inHouse && !room.free && !room.incoming?.toRoom) {
+    return {
+      label: 'Save',
+      action: 'save',
+      disabled: true,
+      hint: `Room ${room.number} isn't free${room.blockedOn ? ` on ${dateLabel(room.blockedOn, false)}` : ''}`,
+    }
+  }
   if (quote.discount && !quote.discount.within) {
     return {
       label: `Ask for approval · ${quote.discount.percent}%`,

@@ -226,7 +226,9 @@ export function ExtendPopover({
               {q.room.blockedBy && q.room.blockedBy !== 'Out of order'
                 ? ` (${q.room.blockedBy})`
                 : ''}
-              . Move the stay to a free room first, or extend in Modify and leave it unassigned.
+              {stay.status === 'checked_in'
+                ? `. ${stay.guestName} keeps the room: open Modify, where the booking in the way can move to another room.`
+                : '. Move the stay to a free room first, or extend in Modify and leave it unassigned.'}
             </p>
           ) : notCovered ? (
             <p className="num text-sm text-am">

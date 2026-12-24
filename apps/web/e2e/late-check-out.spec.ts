@@ -49,4 +49,17 @@ test('flags a guest past check-out and charges or extends from the row', async (
   await page.keyboard.press('Escape')
   await expect(modify).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Check out Kwame Asante' })).toBeEnabled()
+
+  // Round 2 N2: Adewale Johnson's Room 405 is booked from tomorrow (Nwosu U.). He is never
+  // unassigned: he keeps the room and the arriving booking moves, said by name.
+  await page.getByRole('button', { name: 'Extend Adewale Johnson' }).click()
+  await expect(modify).toBeVisible()
+  await expect(
+    modify.getByText(
+      /^Room 405 is booked from .+ \(Nwosu U\.\)\. Nwosu U\. moves to \d+, so Adewale Johnson keeps Room 405\.$/,
+    ),
+  ).toBeVisible()
+  await expect(modify.getByText(/will be unassigned/)).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(modify).toHaveCount(0)
 })

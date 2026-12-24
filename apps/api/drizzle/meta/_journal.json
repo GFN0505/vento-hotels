@@ -750,6 +750,13 @@
       "when": 1798114625650,
       "tag": "0106_group_suspensions",
       "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1798124007396,
+      "tag": "0107_payroll_attendance_ack",
+      "breakpoints": true
     }
   ]
 }

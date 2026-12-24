@@ -23,8 +23,9 @@ import {
 } from './errors.ts'
 
 export type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
-export type Reader = Pick<Database, 'select' | 'execute'>
-export type Db = Pick<Database, 'select' | 'execute' | 'transaction'>
+// selectDistinctOn: the attendance check reads days worked (rosters/work-days.ts) in the run's view.
+export type Reader = Pick<Database, 'select' | 'selectDistinctOn' | 'execute'>
+export type Db = Pick<Database, 'select' | 'selectDistinctOn' | 'execute' | 'transaction'>
 export type RunRow = typeof payrollRuns.$inferSelect
 
 function needs(access: Access, permissions: readonly Permission[], message: string): void {

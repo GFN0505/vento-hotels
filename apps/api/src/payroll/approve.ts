@@ -22,6 +22,7 @@ import { recordAudit, recordSystemAudit } from '../audit/record.ts'
 import { payrollRuns } from '../db/schema/payroll.ts'
 import type { Company } from '../ledger/context.ts'
 import { type Access, can } from '../tenancy/access.ts'
+import { requireAttendanceAcknowledged } from './attendance-check.ts'
 import {
   type Db,
   lockRun,
@@ -38,7 +39,7 @@ import { writeRemittanceRows } from './remittances.ts'
 import { ruleBook, toVerifyWords } from './rules.ts'
 import { usesAttendance } from './service-charge.ts'
 import { runView } from './view.ts'
-import { rulesUsed } from './work.ts'
+import { inMonth, rulesUsed } from './work.ts'
 
 export const RUN_PERMISSION = 'payroll.approve' as const
 
@@ -148,6 +149,9 @@ export async function submitRun(
     if (run.status !== 'draft') throw runLocked(run.status)
     await requireInOrder(tx, run)
     await requireFresh(tx, run)
+    // Round 2 D34: never sent with the attendance warning unacknowledged (asked before the shares'
+    // freshness: acknowledging recalculates them too).
+    await requireAttendanceAcknowledged(tx, run, await inMonth(tx, run), usesAttendance(access))
     await requireSharesFresh(tx, run, usesAttendance(access))
     const now = new Date()
     await tx

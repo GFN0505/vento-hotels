@@ -65,6 +65,7 @@ import { addBooked, capacityOf, leftOn, lockInventory, type Scope } from '../loc
 import { settleOverbooked } from '../overbooked.ts'
 import { discountLimitOf } from '../pricing.ts'
 import { changePriceChanged, modifyDiscountOverLimit, nothingChanged } from './errors.ts'
+import { incomingMovedEvent } from './incoming.ts'
 import { loadForChange, requireVersion, termsOf } from './load.ts'
 import { recordPenalty, resolveWaiver } from './penalty.ts'
 import { givenPercent, type PricedChange, priceChange } from './price-change.ts'
@@ -614,6 +615,18 @@ export async function modifyInTx(
     source: input.source,
   })
   if (moved) events.push(moved)
+  // Round 2 N2: the arriving booking moved so the in-house guest keeps their room.
+  if (room.incoming) {
+    events.push(
+      incomingMovedEvent(room.incoming, {
+        propertyId: hotel.id,
+        businessDate: hotel.businessDate,
+        changeId,
+        forReservationNumber: loaded.reservation.number,
+        forGuestName: guestName,
+      }),
+    )
+  }
   if (priced.given) {
     const discounted = priced.nights.filter(
       (n) =>

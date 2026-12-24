@@ -228,6 +228,25 @@ describe.skipIf(!url)('folios and payments', () => {
       expect(reused.data.message).toContain(g.number)
     })
 
+    // Round 2 N1: the desk measures foreign cash against the amount due (with nights still to
+    // post, more than the posted balance) and says what the line pays; the rest is change.
+    it('pays foreign cash up to what the desk says it covers, the rest as change', async () => {
+      const g = await guest(1, 3)
+      await charge(t, k.frontDesk, g.stay.id, { unitGross: '10000' })
+      // $10 = ₦16,200 at ₦1,620: ₦15,000 due at check-out on a ₦10,000 balance.
+      const taken = await take(t, k.frontDesk, g.stay.id, [
+        { method: 'cash', currency: 'USD', amount: '10', coverNgn: '15000.00' },
+      ])
+      expect(taken.status).toBe(200)
+      expect(taken.data.payments[0]).toMatchObject({ amountNgn: '15000.00', changeNgn: '1200.00' })
+      expect(taken.data.balance).toBe('-5000.00')
+      // Kept as credit (cover = all of it), and never more than the notes are worth.
+      const kept = await take(t, k.frontDesk, g.stay.id, [
+        { method: 'cash', currency: 'USD', amount: '10', coverNgn: '99999.00' },
+      ])
+      expect(kept.data.payments[0]).toMatchObject({ amountNgn: '16200.00', changeNgn: '0.00' })
+    })
+
     it('is idempotent: a resend returns the first payment', async () => {
       const g = await guest(2, 3)
       const body = {

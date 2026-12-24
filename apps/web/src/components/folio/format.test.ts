@@ -37,13 +37,21 @@ const line = (patch: Partial<Line>): Line => ({
 })
 
 describe('the payment dialog', () => {
-  it('gives change in naira for foreign cash over the balance, and names what it takes', () => {
-    const lines = [line({ tender: 'cash_USD', amount: '10' })]
+  it('gives change in naira for foreign cash over the balance once chosen, and names what it takes', () => {
+    // Round 2 N1: asked first, as naira is; the extra is flagged until Give change or Keep as credit.
+    const asked = linesFigures([line({ tender: 'cash_USD', amount: '10' })], options, '14500')
+    expect(asked[0]).toMatchObject({
+      appliedNgn: '16200.00',
+      changeNgn: '0.00',
+      excessNgn: '1700.00',
+    })
+    const lines = [line({ tender: 'cash_USD', amount: '10', change: '1700.00' })]
     const figures = linesFigures(lines, options, '14500')
     expect(figures[0]).toMatchObject({
       appliedNgn: '14500.00',
       changeNgn: '1700.00',
       worthNgn: '16200.00',
+      excessNgn: '0.00',
     })
     expect(takeLabel(lines, figures)).toBe('Take $10.00 · give ₦1,700.00 change')
   })

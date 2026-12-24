@@ -337,8 +337,9 @@ export function PaymentLines({
   )
 }
 
-// Fix brief D3 and D1: a payment over what is owed says so, and the person picks: the extra back as
-// change (naira cash), kept as credit on the folio, or (foreign cash far above) the change confirmed.
+// Fix brief D3 and D1: a payment over what is due says so, and the person picks: the extra back as
+// change or kept as credit on the folio. Round 2 N1: the same for cash in every currency, against
+// the same amount due, with nothing picked until the person picks (never credit by accident).
 // Nothing owed at all (an advance for extras) only says where the money goes.
 function OverNote({
   line,
@@ -353,8 +354,32 @@ function OverNote({
 }) {
   const excess = figures.excessNgn
   const owed = figures.owedNgn
+  const cash = line.tender.startsWith('cash')
+  const foreign = currencyOf(line.tender) !== 'NGN'
+  // Foreign cash given back as change: said, with the other choice one tap away.
+  if (foreign && line.change && line.change === figures.changeNgn) {
+    return (
+      <div role="status" className="flex flex-col gap-2 rounded-sm bg-surface-2 px-3 py-2 text-sm">
+        <span className="num">
+          {naira(figures.changeNgn)} over the {naira(owed)} due goes back as change.
+        </span>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="self-start max-lg:h-11"
+          disabled={disabled}
+          onClick={() => onPut({ change: undefined, bigChange: undefined, credit: line.change })}
+        >
+          Keep {naira(figures.changeNgn)} as credit instead
+        </Button>
+      </div>
+    )
+  }
   if (dec(excess).greaterThan(0)) {
     const kept = line.credit === excess
+    const giveChange = foreign
+      ? { change: excess, bigChange: excess, credit: undefined }
+      : { tendered: clean(line.amount), amount: owed, credit: undefined }
     return (
       <div
         role="status"
@@ -362,18 +387,16 @@ function OverNote({
       >
         <span className="num">
           {kept
-            ? `${naira(excess)} more than the ${naira(owed)} owed stays as credit on the folio.`
-            : `${tenderShown(line)} is ${naira(excess)} more than the ${naira(owed)} owed.`}
+            ? `${naira(excess)} more than the ${naira(owed)} due stays as credit on the folio.`
+            : `${tenderShown(line)} is ${naira(excess)} more than the ${naira(owed)} due.`}
         </span>
         <span className="flex flex-wrap gap-2">
-          {line.tender === 'cash' && !kept ? (
+          {cash && !kept ? (
             <Button
               size="sm"
               className="max-lg:h-11"
               disabled={disabled}
-              onClick={() =>
-                onPut({ tendered: clean(line.amount), amount: owed, credit: undefined })
-              }
+              onClick={() => onPut(giveChange)}
             >
               Give {naira(excess)} change
             </Button>

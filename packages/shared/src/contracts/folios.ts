@@ -380,6 +380,15 @@ export const paymentLineSchema = z.object({
   senderName: z.string().trim().max(80).optional(),
   fxSource: fxSourceSchema.default('cbn'),
   marketReason: z.string().trim().max(200).optional(),
+  // Round 2 N1: foreign cash only, the naira this line is meant to pay on the folio; what the notes
+  // are worth above it (at the server's rate) is change. The desk sends what is due (or, when the
+  // person chose Keep as credit, all of it), so foreign cash over what is due is never credit by
+  // accident and never change the person didn't choose. Left out (a payment queued before this):
+  // the folio's balance, as before.
+  coverNgn: amountSchema
+    .refine((value) => !value.startsWith('-'), 'Enter an amount of ₦0.00 or more.')
+    .refine((value) => value.length <= 13, 'That amount is too large. Check it.')
+    .optional(),
 })
 export type PaymentLineInput = z.input<typeof paymentLineSchema>
 

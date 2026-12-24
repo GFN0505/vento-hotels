@@ -4,6 +4,7 @@
 // problem) calls hand_over; dates call check_availability and build_booking_link and quote only
 // what the tool returned; anything else asks for dates. Tests may set `script` to play anything
 // else (an invented price, a refusal, an error, a slow reply).
+import { stayDatesWords } from '@vento/shared'
 import { FACTS_HEADING } from './prompt-parts.ts'
 import type { AssistantModel, AssistantReply, AssistantRequest, ToolHandler } from './provider.ts'
 
@@ -142,7 +143,16 @@ async function play(request: AssistantRequest, tools: ToolHandler): Promise<Assi
     const party = { ...dates, adults, children: 0 }
     const quoted = await tools('check_availability', { ...party, rooms: null })
     if (quoted.stop) return { kind: 'stopped', usage: USAGE, model: 'mock' }
-    const words = quoteWords(quoted.output as Quote, adults)
+    // Round 2 N12: dates that passed, or a year the guest didn't say: ask, as the tool says.
+    const asked = (quoted.output as { question?: string }).question
+    if (asked) return done(`${asked} Tell me the dates and I will check what is free.`)
+    const year = (quoted.output as { year?: string }).year
+    const quotedWords = quoteWords(quoted.output as Quote, adults)
+    // Another year's dates: said with the year, as the tool asks.
+    const words =
+      quotedWords && year
+        ? `${stayDatesWords(dates.arrival, dates.departure)}. ${quotedWords}`
+        : quotedWords
     if (!words) {
       return done(
         'Sorry, we have no rooms free for those dates. Shall I pass this chat to the team to help?',

@@ -172,7 +172,13 @@ async function prepare(
       if (!line.marketReason?.trim()) throw marketReasonRequired()
       fx = { rate: market.rate, source: 'market', date: market.date, cbnRate: cbn.rate }
     }
-    const worked = foreignCash({ amount: line.amount, rate: fx.rate, owed: context.owed })
+    // Round 2 N1: what the desk said this line pays (what is due, or all of it kept as credit);
+    // never more than the notes are worth, at this server's rate (foreignCash caps it).
+    const worked = foreignCash({
+      amount: line.amount,
+      rate: fx.rate,
+      owed: line.coverNgn ?? context.owed,
+    })
     return {
       ...base,
       currency,

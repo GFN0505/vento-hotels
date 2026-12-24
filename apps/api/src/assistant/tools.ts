@@ -14,6 +14,7 @@ import {
   MODEL_HANDOVER_REASONS,
   SITE_MAX_ROOMS,
   type SiteRooms,
+  stayYearCheck,
 } from '@vento/shared'
 import { and, eq, isNull } from 'drizzle-orm'
 import { z } from 'zod'
@@ -113,6 +114,9 @@ export type TurnState = {
   amounts: Set<string>
   urls: Set<string>
   numbers: Set<string>
+  // Round 2 N12: years other than the hotel's this year that a quote or link used: the reply must
+  // say each one.
+  years: Set<string>
 }
 
 export const newTurnState = (): TurnState => ({
@@ -121,6 +125,7 @@ export const newTurnState = (): TurnState => ({
   amounts: new Set(),
   urls: new Set(),
   numbers: new Set(),
+  years: new Set(),
 })
 
 const remember = (state: TurnState, input: z.output<typeof partyInput>) => {
@@ -134,6 +139,10 @@ type ToolContext = {
   loaded: LoadedSite
   conversation: { id: string; channel: ConversationChannel }
   publicBaseUrl: string
+  // Round 2 N12: the hotel's date (arrivalWindow's first day) and what the guest wrote since the
+  // hotel's last message, to check the year the model chose.
+  today: string
+  guestText: string
 }
 
 // The quote as the model reads it: per room type, rooms left and each plan's all-in total.
@@ -240,6 +249,22 @@ export function toolHandler(context: ToolContext, state: TurnState): ToolHandler
     state.calls.push({ name, input, output })
     return Promise.resolve({ output, stop: true })
   }
+  // Round 2 N12: dates that passed, or another year the guest didn't name, are asked about before
+  // anything is priced or linked; another year the guest did name is used, and must be said.
+  const yearCheck = (name: string, input: unknown, dates: z.output<typeof partyInput>) => {
+    const check = stayYearCheck({ ...dates, today: context.today, guestText: context.guestText })
+    if (check.kind === 'ask') {
+      remember(state, dates)
+      // The reply may name this year or the next as it asks ("Did you mean 20–22 Dec 2027?").
+      const year = Number(context.today.slice(0, 4))
+      state.numbers.add(String(year)).add(String(year + 1))
+      const output = { checked: false, askGuest: check.note, question: check.question }
+      state.calls.push({ name, input, output })
+      return { stop: { output } }
+    }
+    if (check.kind === 'say_year') state.years.add(check.year)
+    return { note: check.kind === 'say_year' ? check.note : null }
+  }
   return async (name, input) => {
     if (name === 'hand_over') {
       const parsed = handOverInput.safeParse(input)
@@ -253,11 +278,13 @@ export function toolHandler(context: ToolContext, state: TurnState): ToolHandler
       if (wanted > Math.min(SITE_MAX_ROOMS, ASSISTANT_RULES.maxRooms)) {
         return handOver(name, input, 'group')
       }
+      const year = yearCheck(name, input, parsed.data)
+      if (year.stop) return year.stop
       remember(state, parsed.data)
       try {
         // As the site sells on a server that takes payments: the hotel's own payment setting.
         const rooms = await roomsOnSite(context.db, context.loaded, parsed.data, true)
-        const output = quoteOf(rooms, wanted)
+        const output = { ...quoteOf(rooms, wanted), ...(year.note ? { year: year.note } : {}) }
         for (const type of output.roomTypes) {
           for (const plan of type.plans) state.amounts.add(plan.total)
         }
@@ -273,6 +300,8 @@ export function toolHandler(context: ToolContext, state: TurnState): ToolHandler
       if (!parsed.success) return handOver(name, input, 'unsure')
       // A room type or plan the hotel's site doesn't sell (another hotel's, made up): refused.
       if (!(await onThisSite(context, parsed.data))) return handOver(name, input, 'unsure')
+      const year = yearCheck(name, input, parsed.data)
+      if (year.stop) return year.stop
       try {
         requireSiteDates(context.loaded, parsed.data)
       } catch (error) {
@@ -281,6 +310,7 @@ export function toolHandler(context: ToolContext, state: TurnState): ToolHandler
       }
       const output = {
         url: linkFor(context, parsed.data, await chatRef(context.db, context.conversation.id)),
+        ...(year.note ? { year: year.note } : {}),
       }
       remember(state, parsed.data)
       state.urls.add(output.url)

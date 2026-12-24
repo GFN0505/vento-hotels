@@ -134,15 +134,17 @@ export async function prepareRun(
         await inMonth(tx, made),
         usesAttendance(access),
         input.attendanceReason,
+        { memberId: access.memberId, name: access.userName },
       )
       await workLines(tx, made, usesAttendance(access))
+      await tx.update(payrollRuns).set(short.ack).where(eq(payrollRuns.id, made.id))
       const run = await reread(tx, made.id)
       await recordAudit(tx, access, {
         action: 'payroll_run.prepared',
         entityType: 'payroll_run',
         entityId: run.id,
-        reason: short ? (input.attendanceReason ?? null) : null,
-        after: { companyName: company.name, month: run.month, ...totalsOf(run), ...short },
+        reason: short.audit ? (input.attendanceReason ?? null) : null,
+        after: { companyName: company.name, month: run.month, ...totalsOf(run), ...short.audit },
       })
       return run.id
     })
@@ -201,16 +203,24 @@ export async function recalculateRun(
       await inMonth(tx, run),
       usesAttendance(access),
       input.attendanceReason,
+      { memberId: access.memberId, name: access.userName },
     )
     await workLines(tx, run, usesAttendance(access))
+    await tx.update(payrollRuns).set(short.ack).where(eq(payrollRuns.id, run.id))
     const after = await changed(tx, access, run)
     await recordAudit(tx, access, {
       action: 'payroll_run.recalculated',
       entityType: 'payroll_run',
       entityId: run.id,
-      reason: short ? (input.attendanceReason ?? null) : null,
+      reason: short.audit ? (input.attendanceReason ?? null) : null,
       before: totalsOf(run),
-      after: { companyName: company.name, month: run.month, ...totalsOf(after), ...short },
+      after: {
+        companyName: company.name,
+        month: run.month,
+        ...totalsOf(after),
+        ...short.audit,
+        ...(short.audit ? {} : { attendanceAcknowledged: short.ack.attendanceAckReason !== null }),
+      },
     })
   })
   return runView(db, access, input.runId)
