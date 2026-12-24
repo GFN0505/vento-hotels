@@ -136,6 +136,12 @@ const envSchema = infraEnvSchema.extend({
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),
+  // The Vento admin without its required two-step sign-in (decisions 0050, 0051): local machines
+  // only, so the owner can try it with a password alone. Refused on staging and production.
+  ADMIN_SKIP_TWO_STEP: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
 })
 
 export type Env = z.infer<typeof envSchema>
@@ -159,6 +165,12 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
     result.data.NIGHT_AUDIT_ANY_TIME
   ) {
     throw new MissingSettingError('NIGHT_AUDIT_ANY_TIME', 'must be off in production')
+  }
+  if (
+    result.data.ADMIN_SKIP_TWO_STEP &&
+    (result.data.DEPLOY_ENV !== 'local' || result.data.NODE_ENV === 'production')
+  ) {
+    throw new MissingSettingError('ADMIN_SKIP_TWO_STEP', 'is only allowed on a local machine')
   }
   // The fixed development key only by explicit opt-in, never by a default (crypto.ts).
   if (!result.data.GUEST_DATA_KEY && !devGuestKeyAllowed(source)) {

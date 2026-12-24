@@ -6,6 +6,7 @@ import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { sessions } from '../db/schema/auth.ts'
 import { platformActivity, staffAccounts, supportViews } from '../db/schema/platform.ts'
+import { seedStaff } from '../seed/staff.ts'
 import { koraGroup } from '../tenancy/testing.ts'
 import { ADMIN_ORIGIN, createTestApp, PASSWORD } from '../test/harness.ts'
 import { secretFromUri, totpCode } from '../test/totp.ts'
@@ -276,5 +277,40 @@ describe.skipIf(!url)('Vento admin', () => {
     })
     expect(change.status).toBe(401)
     expect((await t.adminRpc<{ state: string }>(staffCookie, 'me')).data.state).toBe('signed_out')
+  })
+
+  // ADMIN_SKIP_TWO_STEP on a local machine (decision 0051): a password alone, even for someone with
+  // two-step set up. Last: it adds a staff member, and bootstrap needs none.
+  it('lets staff in with a password alone when two-step is skipped on a local machine', async () => {
+    const local = createTestApp(url ?? '', { adminSkipTwoStep: true })
+    try {
+      const address = `skip.${newId().slice(-8)}@vento.test`
+      await seedStaff(local.db, {
+        email: address,
+        password: PASSWORD,
+        authSecret: 'test-only-secret-that-is-at-least-32-characters',
+      })
+      const signIn = await local.call('/api/admin-auth/sign-in/email', {
+        origin: ADMIN_ORIGIN,
+        body: { email: address, password: PASSWORD },
+      })
+      expect(signIn.status).toBe(200)
+      expect(((await signIn.json()) as { twoFactorRedirect?: boolean }).twoFactorRedirect).toBe(
+        undefined,
+      )
+      const cookie = local.cookieFrom(signIn)
+      expect((await local.adminRpc<{ state: string }>(cookie, 'me')).data.state).toBe('ready')
+      expect((await local.adminRpc(cookie, 'groups/list', {})).status).toBe(200)
+      // The same person on an ordinary server is still asked for a code.
+      const strict = await t.call('/api/admin-auth/sign-in/email', {
+        origin: ADMIN_ORIGIN,
+        body: { email: address, password: PASSWORD },
+      })
+      expect(((await strict.json()) as { twoFactorRedirect?: boolean }).twoFactorRedirect).toBe(
+        true,
+      )
+    } finally {
+      await local.close()
+    }
   })
 })

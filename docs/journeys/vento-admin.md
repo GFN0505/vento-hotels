@@ -5,10 +5,10 @@
 - **Goal:** the Vento team looks after hotel groups without a database command: switches modules and senders with a reason, sees what failed overnight, and looks at a hotel read-only when its owner asks for help.
 - **Device:** a Vento laptop, at admin.ventohotels.com (locally http://localhost:5181).
 - **Stage:** 6 (`specs/stage-6-vento-admin.md`, decision 0050).
-- **Demo seed:** Seyi (`seyi@vento.example`, `DEMO_PASSWORD`), two-step already set up with the development key `pnpm db:seed` prints (add it to an authenticator app). Kora's two failed guest messages this morning at Victoria Island. All made up.
+- **Demo seed:** Seyi (`seyi@vento.example`, `DEMO_PASSWORD`), two-step already set up with the development key `pnpm db:seed` prints (add it to an authenticator app); on a local machine with `ADMIN_SKIP_TWO_STEP=true` no code is asked. Kora's two failed guest messages this morning at Victoria Island. All made up.
 
 ## The walkthrough
-1. **Seyi signs in.** Email and password, then the 6-digit code from the authenticator app. There's no "remember this computer": a code every time. Left alone for 30 minutes, the admin signs Seyi out and says why.
+1. **Seyi signs in.** Email and password, then the 6-digit code from the authenticator app. There's no "remember this computer": a code every time. On a local machine with `ADMIN_SKIP_TWO_STEP=true` (the `.env.example` default) the code step is skipped. Left alone for 30 minutes, the admin signs Seyi out and says why.
 2. **Groups.** One line per group: owner, hotels, modules on, when it joined. A red line above says "2 failed sends or jobs in the last 24 hours". Search finds a group by name, link name or owner's email.
 3. **Kora Hotels Group.** The four hotels with their SMS sender (Kora at Victoria Island, Vento at the others) and email sender; every module and add-on with On or Off and why (released, switched on or off for this group, or not released yet). An add-on switched on for the group says when it waits for its module.
 4. **A switch.** Seyi clicks **Switch on** for Finance, gives the reason "Pilot go-live for Kora" and confirms. Finance shows **On · Switched on for this group · Pilot go-live for Kora**. **Recent Vento changes** lists it, and Kora's own audit log shows it by "Seyi Bankole (Vento)". **Back to default** undoes it, with a reason too. SMS and email senders change the same way (**Change**, the new value, a reason), with the same rules as `pnpm features`.

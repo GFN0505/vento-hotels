@@ -46,6 +46,8 @@ export default defineConfig({
         BETTER_AUTH_URL: 'http://localhost:5174',
         WEB_ORIGIN: 'http://localhost:5174',
         ADMIN_ORIGIN: ADMIN_URL,
+        // The scans cover the two-step code step, whatever the local .env says.
+        ADMIN_SKIP_TWO_STEP: 'false',
         EMAIL_OUTBOX_DIR: '.data/e2e-outbox',
         VENTO_ALL_FEATURES: 'true',
         ALLOW_DEV_GUEST_DATA_KEY: 'true',
