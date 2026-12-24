@@ -743,6 +743,13 @@
       "when": 1798108239427,
       "tag": "0105_privacy_gaps",
       "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1798114625650,
+      "tag": "0106_group_suspensions",
+      "breakpoints": true
     }
   ]
 }

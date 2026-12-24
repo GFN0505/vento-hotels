@@ -126,6 +126,8 @@ export function createTestApp(
       origin: ADMIN_ORIGIN,
       allFeatures: false,
       skipTwoStep: options.adminSkipTwoStep ?? false,
+      hotelAuth: auth,
+      webOrigin: 'http://localhost:5180',
     },
     db: database.db,
     auth,

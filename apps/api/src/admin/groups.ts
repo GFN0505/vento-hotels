@@ -3,10 +3,11 @@
 import { ORPCError } from '@orpc/server'
 import { DEFAULT_SMS_SENDER, FEATURES, type PageQuery, pageOffset, toPage } from '@vento/shared'
 import type { GroupDetail, GroupRow } from '@vento/shared/admin'
-import { asc, count, desc, eq, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, sql } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
 import { members, organizations, users } from '../db/schema/auth.ts'
 import { guestMessageSettings } from '../db/schema/guest-messages.ts'
+import { groupSuspensions } from '../db/schema/platform.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import { listGroupFeatures } from '../features/switches.ts'
 import { listActivity } from './activity.ts'
@@ -35,6 +36,7 @@ export async function listGroups(db: Database, query: PageQuery & { q?: string |
         ownerName: ownerOf,
         ownerEmail: ownerEmailOf,
         hotels: sql<number>`(select count(*)::int from ${properties} p where p.organization_id = ${organizations}.id and p.archived_at is null)`,
+        suspended: sql<boolean>`exists (select 1 from ${groupSuspensions} s where s.organization_id = ${organizations}.id)`,
       })
       .from(organizations)
       .where(where)
@@ -72,7 +74,7 @@ export async function getGroup(
     .from(organizations)
     .where(eq(organizations.id, id))
   if (!group) throw missing()
-  const [hotels, features, activity] = await Promise.all([
+  const [hotels, features, activity, suspension, owners] = await Promise.all([
     db
       .select({
         id: properties.id,
@@ -91,6 +93,27 @@ export async function getGroup(
       .orderBy(asc(properties.archivedAt), asc(properties.name)),
     listGroupFeatures(db, id),
     listActivity(db, { organizationId: id, page: 1, pageSize: 10 }),
+    db
+      .select({
+        at: groupSuspensions.suspendedAt,
+        staffName: groupSuspensions.staffName,
+        reason: groupSuspensions.reason,
+      })
+      .from(groupSuspensions)
+      .where(eq(groupSuspensions.organizationId, id)),
+    // Every owner, for "Help an owner sign in" (decision 0052): name, email, two-step, nothing more.
+    db
+      .select({
+        userId: users.id,
+        name: users.name,
+        email: users.email,
+        emailConfirmed: users.emailVerified,
+        twoStep: users.twoFactorEnabled,
+      })
+      .from(members)
+      .innerJoin(users, eq(users.id, members.userId))
+      .where(and(eq(members.organizationId, id), eq(members.role, 'owner')))
+      .orderBy(asc(members.createdAt)),
   ])
   return {
     ...group,
@@ -104,6 +127,8 @@ export async function getGroup(
       const module = (FEATURES[f.feature] as { module?: keyof typeof FEATURES }).module
       return { ...f, addOnOf: module ? FEATURES[module].label : null }
     }),
+    suspension: suspension[0] ? { ...suspension[0], at: suspension[0].at.toISOString() } : null,
+    owners: owners.map((owner) => ({ ...owner, twoStep: Boolean(owner.twoStep) })),
     recentActivity: activity.items,
     everythingOnHere,
   }

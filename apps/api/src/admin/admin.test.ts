@@ -2,12 +2,13 @@
 // reach it, staff sign-in with required two-step, switches that name the person, support views.
 import { type AuditEventView, newId } from '@vento/shared'
 import { adminContract } from '@vento/shared/admin'
-import { eq } from 'drizzle-orm'
+import { and, eq, like } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { sessions } from '../db/schema/auth.ts'
-import { organizationFeatures } from '../db/schema/governance.ts'
+import { sessions, twoFactors, users, verifications } from '../db/schema/auth.ts'
+import { auditEvents, organizationFeatures } from '../db/schema/governance.ts'
 import { platformActivity, staffAccounts, supportViews } from '../db/schema/platform.ts'
 import { seedStaff } from '../seed/staff.ts'
+import { loadFeatures } from '../tenancy/access.ts'
 import { koraGroup } from '../tenancy/testing.ts'
 import { ADMIN_ORIGIN, createTestApp, PASSWORD } from '../test/harness.ts'
 import { secretFromUri, totpCode } from '../test/totp.ts'
@@ -330,6 +331,199 @@ describe.skipIf(!url)('Vento admin', () => {
     })
     expect(change.status).toBe(401)
     expect((await t.adminRpc<{ state: string }>(staffCookie, 'me')).data.state).toBe('signed_out')
+  })
+
+  // Suspension and owner help (decision 0052). Late: they end the owner's sessions and change
+  // their email.
+  // A second staff member, signed in where two-step is skipped: the first one's session has gone
+  // idle by now. Each app keeps its own sent emails.
+  const local = createTestApp(url ?? '', { adminSkipTwoStep: true })
+  afterAll(() => local.close())
+  let help = ''
+  it('signs in a second staff member for the help tests', async () => {
+    const address = `help.${newId().slice(-8)}@vento.test`
+    await seedStaff(local.db, {
+      email: address,
+      password: PASSWORD,
+      authSecret: 'test-only-secret-that-is-at-least-32-characters',
+      twoStep: false,
+    })
+    const signIn = await local.call('/api/admin-auth/sign-in/email', {
+      origin: ADMIN_ORIGIN,
+      body: { email: address, password: PASSWORD },
+    })
+    help = local.cookieFrom(signIn)
+    expect((await local.adminRpc<{ state: string }>(help, 'me')).data.state).toBe('ready')
+  })
+
+  const eventsFor = (action: string) =>
+    t.db
+      .select({ actorName: auditEvents.actorName, reason: auditEvents.reason })
+      .from(auditEvents)
+      .where(and(eq(auditEvents.organizationId, kora.orgId), eq(auditEvents.action, action)))
+
+  it('suspends a group: hotel calls are refused, modules read as none, and the owner is told', async () => {
+    const sent = local.email.sent.length
+    const done = await local.adminRpc(help, 'groups/suspend', {
+      organizationId: kora.orgId,
+      reason: 'Unpaid since November',
+    })
+    expect(done.status).toBe(200)
+    const refused = await t.rpc<{ data?: { code?: string } }>(
+      kora.owner.cookie,
+      'organization/current',
+    )
+    expect(refused.status).toBe(403)
+    expect(refused.data.data?.code).toBe('GROUP_SUSPENDED')
+    // Every module-gated path reads this: booking sites, messages, channels, menus.
+    expect(await loadFeatures(t.db, kora.orgId, true)).toEqual([])
+    // Another group carries on.
+    expect((await t.rpc(kora.outsider.cookie, 'organization/current')).status).toBe(200)
+    expect(await eventsFor('group.suspended')).toEqual([
+      { actorName: 'Seyi Bankole (Vento)', reason: 'Unpaid since November' },
+    ])
+    const mail = local.email.sent.slice(sent)
+    expect(mail.map((m) => m.to)).toEqual([kora.owner.email])
+    expect(mail[0]?.subject).toMatch(/paused/)
+    // The list and the page say so.
+    const detail = await local.adminRpc<{ suspension: { reason: string } | null }>(
+      help,
+      'groups/get',
+      {
+        id: kora.orgId,
+      },
+    )
+    expect(detail.data.suspension?.reason).toBe('Unpaid since November')
+    const again = await local.adminRpc(help, 'groups/suspend', {
+      organizationId: kora.orgId,
+      reason: 'Twice',
+    })
+    expect(again.status).toBe(400)
+  })
+
+  it('reactivates it: everything comes back as it was', async () => {
+    const done = await local.adminRpc(help, 'groups/reactivate', {
+      organizationId: kora.orgId,
+      reason: 'Paid in full',
+    })
+    expect(done.status).toBe(200)
+    expect((await t.rpc(kora.owner.cookie, 'organization/current')).status).toBe(200)
+    expect((await loadFeatures(t.db, kora.orgId, true)).length).toBeGreaterThan(0)
+    expect(await eventsFor('group.reactivated')).toHaveLength(1)
+    const activity = await t.db
+      .select({ action: platformActivity.action })
+      .from(platformActivity)
+      .where(eq(platformActivity.organizationId, kora.orgId))
+    expect(activity.map((a) => a.action)).toEqual(
+      expect.arrayContaining(['group.suspended', 'group.reactivated']),
+    )
+    const again = await local.adminRpc(help, 'groups/reactivate', {
+      organizationId: kora.orgId,
+      reason: 'Twice',
+    })
+    expect(again.status).toBe(400)
+  })
+
+  it('turns off an owner’s two-step, ends their sessions and emails them', async () => {
+    await t.db.insert(twoFactors).values({
+      id: newId(),
+      userId: kora.owner.userId,
+      secret: 'encrypted-secret',
+      backupCodes: 'encrypted-codes',
+    })
+    await t.db.update(users).set({ twoFactorEnabled: true }).where(eq(users.id, kora.owner.userId))
+    const done = await local.adminRpc(help, 'owners/turnOffTwoStep', {
+      organizationId: kora.orgId,
+      userId: kora.owner.userId,
+      reason: 'Lost her phone, called from the office line',
+    })
+    expect(done.status).toBe(200)
+    const [owner] = await t.db.select().from(users).where(eq(users.id, kora.owner.userId))
+    expect(owner?.twoFactorEnabled).toBe(false)
+    expect(
+      await t.db.select().from(twoFactors).where(eq(twoFactors.userId, kora.owner.userId)),
+    ).toEqual([])
+    expect(
+      await t.db.select().from(sessions).where(eq(sessions.userId, kora.owner.userId)),
+    ).toEqual([])
+    expect((await t.rpc(kora.owner.cookie, 'organization/current')).status).toBe(401)
+    expect(local.email.lastTo(kora.owner.email)?.subject).toMatch(/two-step/)
+    expect(await eventsFor('user.two_step_turned_off')).toHaveLength(1)
+  })
+
+  it('sends the hotel app’s reset link to the owner', async () => {
+    const done = await local.adminRpc(help, 'owners/sendPasswordReset', {
+      organizationId: kora.orgId,
+      userId: kora.owner.userId,
+      reason: 'Forgot the password',
+    })
+    expect(done.status).toBe(200)
+    expect(local.email.lastTo(kora.owner.email)?.text).toMatch(/reset-password/)
+    expect(await eventsFor('user.password_reset_sent')).toHaveLength(1)
+  })
+
+  it('changes the owner’s sign-in email: confirmation to the new address, notice to the old', async () => {
+    const taken = await local.adminRpc(help, 'owners/changeEmail', {
+      organizationId: kora.orgId,
+      userId: kora.owner.userId,
+      email: kora.outsider.email.toUpperCase(),
+      reason: 'New address',
+    })
+    expect(taken.status).toBe(400)
+    // Nor a Vento staff email, whatever its capitals.
+    const staffAddress = await local.adminRpc<{ email: string }>(help, 'me')
+    const asStaff = await local.adminRpc(help, 'owners/changeEmail', {
+      organizationId: kora.orgId,
+      userId: kora.owner.userId,
+      email: (staffAddress.data.email ?? '').toUpperCase(),
+      reason: 'New address',
+    })
+    expect(asStaff.status).toBe(400)
+    // The reset link sent in the previous test is still waiting.
+    const pending = () =>
+      local.db
+        .select({ id: verifications.id })
+        .from(verifications)
+        .where(
+          and(
+            like(verifications.identifier, 'reset-password:%'),
+            eq(verifications.value, kora.owner.userId),
+          ),
+        )
+    expect((await pending()).length).toBeGreaterThan(0)
+    const next = `adaeze.${newId().slice(-6)}@kora-new.test`
+    const done = await local.adminRpc<{ email: string }>(help, 'owners/changeEmail', {
+      organizationId: kora.orgId,
+      userId: kora.owner.userId,
+      email: next.toUpperCase(),
+      reason: 'Old mailbox closed',
+    })
+    expect(done.status).toBe(200)
+    expect(done.data).toEqual({ email: next, confirmationSent: true })
+    // The old address's reset link stops working with it.
+    expect(await pending()).toEqual([])
+    const [owner] = await t.db.select().from(users).where(eq(users.id, kora.owner.userId))
+    expect(owner).toMatchObject({ email: next, emailVerified: false })
+    expect(local.email.lastTo(kora.owner.email)?.text).toContain(next)
+    expect(local.email.lastTo(next)?.subject).toMatch(/Confirm/)
+    expect(await eventsFor('user.email_changed')).toHaveLength(1)
+  })
+
+  it('helps owners of that group only, and never from a hotel session', async () => {
+    const asks = [
+      { organizationId: kora.orgId, userId: kora.gm.userId, reason: 'Not an owner' },
+      { organizationId: kora.orgId, userId: kora.outsider.userId, reason: 'Other group' },
+      { organizationId: kora.otherOrgId, userId: kora.owner.userId, reason: 'Wrong group' },
+    ]
+    for (const input of asks) {
+      expect((await local.adminRpc(help, 'owners/sendPasswordReset', input)).status).toBe(404)
+    }
+    const fromHotel = await t.adminRpc(kora.outsider.cookie, 'owners/sendPasswordReset', {
+      organizationId: kora.otherOrgId,
+      userId: kora.outsider.userId,
+      reason: 'From the hotel side',
+    })
+    expect(fromHotel.status).toBe(404)
   })
 
   // ADMIN_SKIP_TWO_STEP on a local machine (decision 0051): a password alone, even for someone with

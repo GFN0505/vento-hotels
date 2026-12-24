@@ -15,6 +15,7 @@ import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as GetStartedRouteImport } from './routes/get-started'
 import { Route as KitchenRouteImport } from './routes/kitchen'
 import { Route as LockRouteImport } from './routes/lock'
+import { Route as PausedRouteImport } from './routes/paused'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as SignInRouteImport } from './routes/sign-in'
@@ -160,6 +161,11 @@ const KitchenRoute = KitchenRouteImport.update({
 const LockRoute = LockRouteImport.update({
   id: '/lock',
   path: '/lock',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PausedRoute = PausedRouteImport.update({
+  id: '/paused',
+  path: '/paused',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
@@ -770,6 +776,7 @@ export interface FileRoutesByFullPath {
   '/get-started': typeof GetStartedRoute
   '/kitchen': typeof KitchenRoute
   '/lock': typeof LockRoute
+  '/paused': typeof PausedRoute
   '/reset-password': typeof ResetPasswordRoute
   '/setup': typeof SetupRoute
   '/sign-in': typeof SignInRoute
@@ -893,6 +900,7 @@ export interface FileRoutesByTo {
   '/get-started': typeof GetStartedRoute
   '/kitchen': typeof KitchenRoute
   '/lock': typeof LockRoute
+  '/paused': typeof PausedRoute
   '/reset-password': typeof ResetPasswordRoute
   '/setup': typeof SetupRoute
   '/sign-in': typeof SignInRoute
@@ -1007,6 +1015,7 @@ export interface FileRoutesById {
   '/get-started': typeof GetStartedRoute
   '/kitchen': typeof KitchenRoute
   '/lock': typeof LockRoute
+  '/paused': typeof PausedRoute
   '/reset-password': typeof ResetPasswordRoute
   '/setup': typeof SetupRoute
   '/sign-in': typeof SignInRoute
@@ -1134,6 +1143,7 @@ export interface FileRouteTypes {
     | '/get-started'
     | '/kitchen'
     | '/lock'
+    | '/paused'
     | '/reset-password'
     | '/setup'
     | '/sign-in'
@@ -1257,6 +1267,7 @@ export interface FileRouteTypes {
     | '/get-started'
     | '/kitchen'
     | '/lock'
+    | '/paused'
     | '/reset-password'
     | '/setup'
     | '/sign-in'
@@ -1370,6 +1381,7 @@ export interface FileRouteTypes {
     | '/get-started'
     | '/kitchen'
     | '/lock'
+    | '/paused'
     | '/reset-password'
     | '/setup'
     | '/sign-in'
@@ -1496,6 +1508,7 @@ export interface RootRouteChildren {
   GetStartedRoute: typeof GetStartedRoute
   KitchenRoute: typeof KitchenRoute
   LockRoute: typeof LockRoute
+  PausedRoute: typeof PausedRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SetupRoute: typeof SetupRoute
   SignInRoute: typeof SignInRoute
@@ -1544,6 +1557,13 @@ declare module '@tanstack/react-router' {
       path: '/lock'
       fullPath: '/lock'
       preLoaderRoute: typeof LockRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/paused': {
+      id: '/paused'
+      path: '/paused'
+      fullPath: '/paused'
+      preLoaderRoute: typeof PausedRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reset-password': {
@@ -2733,6 +2753,7 @@ const rootRouteChildren: RootRouteChildren = {
   GetStartedRoute: GetStartedRoute,
   KitchenRoute: KitchenRoute,
   LockRoute: LockRoute,
+  PausedRoute: PausedRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SetupRoute: SetupRoute,
   SignInRoute: SignInRoute,

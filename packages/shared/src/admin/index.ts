@@ -88,6 +88,7 @@ export const groupRowSchema = z.object({
   ownerEmail: z.string().nullable(),
   hotels: z.number().int(),
   modulesOn: z.number().int(),
+  suspended: z.boolean(),
   createdAt: z.iso.datetime(),
 })
 export type GroupRow = z.infer<typeof groupRowSchema>
@@ -135,6 +136,23 @@ export const activityRowSchema = z.object({
 })
 export type ActivityRow = z.infer<typeof activityRowSchema>
 
+// Decision 0052: a suspended group shows who suspended it, when and why.
+export const groupSuspensionSchema = z.object({
+  at: z.iso.datetime(),
+  staffName: z.string(),
+  reason: z.string(),
+})
+
+// The group's owners, for "Help an owner sign in" (decision 0052).
+export const groupOwnerSchema = z.object({
+  userId: idSchema,
+  name: z.string(),
+  email: z.string(),
+  emailConfirmed: z.boolean(),
+  twoStep: z.boolean(),
+})
+export type GroupOwner = z.infer<typeof groupOwnerSchema>
+
 export const groupDetailSchema = z.object({
   id: idSchema,
   name: z.string(),
@@ -144,6 +162,8 @@ export const groupDetailSchema = z.object({
   ownerEmail: z.string().nullable(),
   hotels: z.array(groupHotelSchema),
   features: z.array(groupFeatureSchema),
+  suspension: groupSuspensionSchema.nullable(),
+  owners: z.array(groupOwnerSchema),
   recentActivity: z.array(activityRowSchema),
   // True only where VENTO_ALL_FEATURES is set (local machines): hotels there see every module
   // whatever the switches say.
@@ -156,6 +176,21 @@ export const switchFeatureSchema = z.object({
   feature: featureSchema,
   to: z.enum(['on', 'off', 'reset']),
   reason: adminReasonSchema,
+})
+
+export const groupStatusChangeSchema = z.object({
+  organizationId: idSchema,
+  reason: adminReasonSchema,
+})
+
+export const ownerHelpSchema = z.object({
+  organizationId: idSchema,
+  userId: idSchema,
+  reason: adminReasonSchema,
+})
+
+export const changeOwnerEmailSchema = ownerHelpSchema.extend({
+  email: z.string().trim().toLowerCase().pipe(z.email('Enter an email like name@example.com')),
 })
 
 // The group page's bulk selection: the chosen features all switched the same way, one reason.
@@ -255,6 +290,15 @@ export const adminContract = {
   groups: {
     list: oc.input(listGroupsSchema).output(groupsPageSchema),
     get: oc.input(z.object({ id: idSchema })).output(groupDetailSchema),
+    suspend: oc.input(groupStatusChangeSchema).output(z.object({ ok: z.literal(true) })),
+    reactivate: oc.input(groupStatusChangeSchema).output(z.object({ ok: z.literal(true) })),
+  },
+  owners: {
+    turnOffTwoStep: oc.input(ownerHelpSchema).output(z.object({ ok: z.literal(true) })),
+    sendPasswordReset: oc.input(ownerHelpSchema).output(z.object({ ok: z.literal(true) })),
+    changeEmail: oc
+      .input(changeOwnerEmailSchema)
+      .output(z.object({ email: z.string(), confirmationSent: z.boolean() })),
   },
   switches: {
     feature: oc.input(switchFeatureSchema).output(z.object({ ok: z.literal(true) })),

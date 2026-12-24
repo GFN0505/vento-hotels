@@ -5,12 +5,14 @@
 import { implement, ORPCError } from '@orpc/server'
 import { ADMIN_IDLE_MINUTES, adminContract } from '@vento/shared/admin'
 import { eq } from 'drizzle-orm'
+import type { Auth } from '../auth/auth.ts'
 import type { Database } from '../db/client.ts'
 import { sessions } from '../db/schema/auth.ts'
 import type { EmailProvider } from '../providers/email.ts'
 import { listActivity } from './activity.ts'
 import type { AdminAuth } from './auth.ts'
 import { getGroup, listGroups } from './groups.ts'
+import { changeOwnerEmail, sendOwnerPasswordReset, turnOffOwnerTwoStep } from './owner-help.ts'
 import { failedLastDay, listProblems } from './problems.ts'
 import {
   type ActiveStaff,
@@ -35,6 +37,7 @@ import {
   leaveSupportView,
   openSupportView,
 } from './support-views.ts'
+import { reactivateGroup, suspendGroup } from './suspension.ts'
 import {
   setEmailSenderFor,
   setSmsSenderFor,
@@ -51,6 +54,9 @@ export type AdminDeps = {
   allFeatures: boolean
   // Local machines only (ADMIN_SKIP_TWO_STEP, decision 0051): staff get in without two-step.
   skipTwoStep?: boolean
+  // The hotel app's sign-in and address, for an owner's reset and confirmation emails (0052).
+  hotelAuth?: Auth | undefined
+  webOrigin?: string | undefined
 }
 export type AdminContext = AdminDeps & { headers: Headers }
 
@@ -135,6 +141,23 @@ export const adminRouter = base.router({
     })),
     get: staffOnly.groups.get.handler(({ context, input }) =>
       getGroup(context.db, input.id, context.allFeatures),
+    ),
+    suspend: staffOnly.groups.suspend.handler(({ context, input }) =>
+      suspendGroup(context, context.staff, input),
+    ),
+    reactivate: staffOnly.groups.reactivate.handler(({ context, input }) =>
+      reactivateGroup(context, context.staff, input),
+    ),
+  },
+  owners: {
+    turnOffTwoStep: staffOnly.owners.turnOffTwoStep.handler(({ context, input }) =>
+      turnOffOwnerTwoStep(context, context.staff, input),
+    ),
+    sendPasswordReset: staffOnly.owners.sendPasswordReset.handler(({ context, input }) =>
+      sendOwnerPasswordReset(context, context.staff, input),
+    ),
+    changeEmail: staffOnly.owners.changeEmail.handler(({ context, input }) =>
+      changeOwnerEmail(context, context.staff, input),
     ),
   },
   switches: {

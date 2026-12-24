@@ -35,6 +35,7 @@ const PUBLIC_PAGES = [
   '/a-page-that-does-not-exist',
   '/join/an-invite-link-that-does-not-work',
   '/lock',
+  '/paused',
 ]
 
 for (const theme of ['light', 'dark'] as const) {

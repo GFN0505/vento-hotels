@@ -10,6 +10,7 @@ import { type FormEvent, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/field'
 import { Pagination } from '@/components/ui/pagination'
+import { StatusBadge } from '@/components/ui/status-badge'
 
 const route = getRouteApi('/staff/')
 
@@ -103,6 +104,11 @@ export function GroupsPage() {
                     >
                       {group.name}
                     </Link>
+                    {group.suspended ? (
+                      <StatusBadge tone="amber" className="ml-2">
+                        Suspended
+                      </StatusBadge>
+                    ) : null}
                     <div className="text-[12px] text-text-3">{group.slug}</div>
                   </td>
                   <td className={td}>
