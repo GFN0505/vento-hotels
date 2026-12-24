@@ -122,3 +122,22 @@ describe('ZeptoMail settings', () => {
     ).toEqual([])
   })
 })
+
+describe('ADMIN_SKIP_TWO_STEP', () => {
+  it('is off unless set, and can be on for a local machine', () => {
+    expect(loadEnv(base).ADMIN_SKIP_TWO_STEP).toBe(false)
+    expect(loadEnv({ ...base, ADMIN_SKIP_TWO_STEP: 'true' }).ADMIN_SKIP_TWO_STEP).toBe(true)
+  })
+
+  it('stops the API on staging, on production and in a production build', () => {
+    for (const where of [
+      { DEPLOY_ENV: 'staging' },
+      { DEPLOY_ENV: 'production' },
+      { NODE_ENV: 'production' },
+    ]) {
+      expect(() => loadEnv({ ...base, ...where, ADMIN_SKIP_TWO_STEP: 'true' })).toThrow(
+        'ADMIN_SKIP_TWO_STEP',
+      )
+    }
+  })
+})

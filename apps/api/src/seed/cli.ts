@@ -48,7 +48,10 @@ async function main() {
       const staff = await seedStaff(db, { password, authSecret })
       console.log(
         staff.status === 'created'
-          ? `✓ Vento admin (http://localhost:5181): ${staff.email} with DEMO_PASSWORD; two-step code from an authenticator app set up with the key ${DEMO_TOTP_SECRET}
+          ? process.env.ADMIN_SKIP_TWO_STEP === 'true'
+            ? `✓ Vento admin (http://localhost:5181): ${staff.email} with DEMO_PASSWORD (no two-step code on this machine: ADMIN_SKIP_TWO_STEP)
+`
+            : `✓ Vento admin (http://localhost:5181): ${staff.email} with DEMO_PASSWORD; two-step code from an authenticator app set up with the key ${DEMO_TOTP_SECRET}
   (or open ${demoTotpUri()})
 `
           : `✓ Vento admin: ${staff.email} is already there.

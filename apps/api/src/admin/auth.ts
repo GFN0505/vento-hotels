@@ -20,6 +20,9 @@ export type AdminAuthSettings = {
   // The admin app's address (ADMIN_ORIGIN): http://localhost:5181, https://admin.ventohotels.com.
   origin: string
   rateLimit?: boolean
+  // Local machines only (ADMIN_SKIP_TWO_STEP, decision 0051): no two-step at all, so sign-in never
+  // asks for a code, even for someone who has set one up.
+  skipTwoStep?: boolean
 }
 
 // The only endpoints open over HTTP. Everything else (sign-up, reset by email, changing the
@@ -152,15 +155,17 @@ export function createAdminAuth(deps: { db: Database; settings: AdminAuthSetting
           )
       }),
     },
-    plugins: [
-      twoFactor({
-        issuer: 'Vento admin',
-        // Trusted computers are never set (stripped above); kept short in case one slips through.
-        trustDeviceMaxAge: 60,
-        accountLockout: { enabled: true, maxFailedAttempts: 5, durationSeconds: 15 * 60 },
-        backupCodeOptions: { customBackupCodesGenerate: readableBackupCodes },
-      }),
-    ],
+    plugins: settings.skipTwoStep
+      ? []
+      : [
+          twoFactor({
+            issuer: 'Vento admin',
+            // Trusted computers are never set (stripped above); kept short in case one slips through.
+            trustDeviceMaxAge: 60,
+            accountLockout: { enabled: true, maxFailedAttempts: 5, durationSeconds: 15 * 60 },
+            backupCodeOptions: { customBackupCodesGenerate: readableBackupCodes },
+          }),
+        ],
   })
 }
 
