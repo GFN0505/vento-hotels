@@ -1115,6 +1115,28 @@ export async function countWaiting(
   return { waiting: row?.value ?? 0 }
 }
 
+// Every approval still open at one hotel, whoever it waits on: the Vento support view's figure
+// (decision 0050), which no member's "waiting for you" filter would give. Same "open" as above.
+export async function countOpenAtHotel(
+  db: Database,
+  organizationId: string,
+  propertyId: string,
+  now: Date = new Date(),
+): Promise<number> {
+  const [row] = await db
+    .select({ value: count() })
+    .from(approvals)
+    .innerJoin(properties, eq(properties.id, approvals.propertyId))
+    .where(
+      and(
+        eq(approvals.organizationId, organizationId),
+        eq(approvals.propertyId, propertyId),
+        openNow(now),
+      ),
+    )
+  return row?.value ?? 0
+}
+
 // --- Answering ------------------------------------------------------------------------------------
 
 // Answering follows the kind's module: journals are behind finance, the rest behind front desk.

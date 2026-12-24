@@ -1,4 +1,5 @@
 // The HTTP app: /health for monitors, /api/auth/* for sign-in (Better Auth), /rpc for the typed API.
+
 import { ORPCError } from '@orpc/server'
 import { RPCHandler } from '@orpc/server/fetch'
 import { ResponseHeadersPlugin } from '@orpc/server/plugins'
@@ -21,6 +22,7 @@ import {
   whatsappWebhook,
   zeptomailWebhook,
 } from './guest-messages/webhooks.ts'
+import { sameOriginOnly } from './http/same-origin.ts'
 import { channelWebhook } from './integrations/channels/webhook.ts'
 import { paystackWebhook } from './integrations/paystack/webhook.ts'
 import { reportError } from './observability/errors.ts'
@@ -81,12 +83,8 @@ export function createApp(deps: AppDeps & { admin?: AdminDeps | undefined }) {
         },
       ],
     })
-    // Only the admin's own page may call it: cookies are SameSite=Lax, and other pages on the same
-    // site (the hotel app, booking site, guest menu) could otherwise post with the staff cookie.
-    app.use('/admin-rpc/*', async (c, next) => {
-      if (c.req.method !== 'GET' && c.req.header('origin') !== admin.origin) return c.json({}, 403)
-      await next()
-    })
+    // Only the admin's own page may call it, and only with JSON (http/same-origin.ts).
+    app.use('/admin-rpc/*', sameOriginOnly(admin.origin))
     app.use('/admin-rpc/*', bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.json({}, 413) }))
     app.use('/admin-rpc/*', async (c, next) => {
       const { matched, response } = await adminRpc.handle(c.req.raw, {
@@ -198,6 +196,8 @@ export function createApp(deps: AppDeps & { admin?: AdminDeps | undefined }) {
       onError: (c) => c.json({ message: 'Photos can be up to 1 MB.' }, 413),
     }),
   )
+  // Only the hotel app's own pages may call it: JSON, or a file on an upload path.
+  app.use('/rpc/*', sameOriginOnly(deps.webOrigin, { multipart: (path) => UPLOADS.has(path) }))
   app.use('/rpc/*', async (c, next) => {
     if (UPLOADS.has(c.req.path) || c.req.path === MENU_PHOTO) return next()
     return bodyLimit({

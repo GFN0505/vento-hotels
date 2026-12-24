@@ -96,6 +96,8 @@ export type GroupRow = z.infer<typeof groupRowSchema>
 export const groupsPageSchema = pageSchema(groupRowSchema).extend({
   // Failed sends and jobs in the last 24 hours, for the Problems link.
   failedLastDay: z.number().int(),
+  // Every group on Vento, whatever the search.
+  allGroups: z.number().int(),
 })
 
 export const groupFeatureSchema = z.object({
@@ -225,7 +227,10 @@ export const problemRowSchema = z.object({
   what: z.string(),
   groupName: z.string().nullable(),
   hotelName: z.string().nullable(),
-  // The provider's reason or the error's first line, masked; never a text, recipient or payload.
+  // In plain words, for the Problems table.
+  reason: z.string(),
+  // The technical detail behind "Details": the provider's reason or the error's first line, masked;
+  // never a text, recipient or payload.
   error: z.string().nullable(),
   tries: z.number().int().nullable(),
   at: z.iso.datetime(),
@@ -235,6 +240,11 @@ export type ProblemRow = z.infer<typeof problemRowSchema>
 export const listActivitySchema = pageQuerySchema.extend({ organizationId: idSchema.optional() })
 
 // --- Support view --------------------------------------------------------------------------------
+
+// A stay in house with what its folios say it owes now: every charge posted, extras included,
+// less what's been paid. The same sum as the night audit's balance.
+export const supportBillRowSchema = reservationRowSchema.extend({ balance: z.string() })
+export type SupportBillRow = z.infer<typeof supportBillRowSchema>
 
 export const openSupportViewSchema = z.object({
   organizationId: idSchema,
@@ -333,7 +343,7 @@ export const adminContract = {
     home: oc.input(inView).output(homeHotelSchema),
     reservations: oc.input(supportReservationsSchema).output(pageSchema(reservationRowSchema)),
     rooms: oc.input(supportPageSchema).output(pageSchema(roomViewSchema)),
-    bills: oc.input(supportPageSchema).output(pageSchema(reservationRowSchema)),
+    bills: oc.input(supportPageSchema).output(pageSchema(supportBillRowSchema)),
     settings: oc.input(inView).output(supportSettingsSchema),
   },
 }

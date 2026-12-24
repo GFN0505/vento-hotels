@@ -235,7 +235,7 @@ function ReservationsTab({ viewId, bills }: { viewId: string; bills: boolean }) 
               <td className={`${td} num text-right`}>{naira(row.paid)}</td>
               {bills ? (
                 <td className={`${td} num text-right`}>
-                  {naira(String(Number(row.total) - Number(row.paid)))}
+                  {'balance' in row && typeof row.balance === 'string' ? naira(row.balance) : '—'}
                 </td>
               ) : null}
             </tr>

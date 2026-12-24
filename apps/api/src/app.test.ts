@@ -94,7 +94,7 @@ describe('/rpc', () => {
   it('serves system.health over HTTP', async () => {
     const response = await createApp(deps(healthy)).request('/rpc/system/health', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', origin: 'http://localhost:5180' },
       body: '{}',
     })
     expect(response.status).toBe(200)
@@ -103,6 +103,8 @@ describe('/rpc', () => {
   it('answers 404 for unknown routes', async () => {
     const response = await createApp(deps(healthy)).request('/rpc/nothing/here', {
       method: 'POST',
+      headers: { 'content-type': 'application/json', origin: 'http://localhost:5180' },
+      body: '{}',
     })
     expect(response.status).toBe(404)
   })

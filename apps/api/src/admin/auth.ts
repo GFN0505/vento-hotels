@@ -68,8 +68,14 @@ export function createAdminAuth(deps: { db: Database; settings: AdminAuthSetting
       },
     }),
     // A different cookie from the hotel app's: locally both run on localhost, where cookies ignore
-    // the port, and a hotel sign-in must never stand in for an admin one.
-    advanced: { cookiePrefix: 'vento-admin', database: { generateId: () => newId() } },
+    // the port, and a hotel sign-in must never stand in for an admin one. SameSite=Strict: nothing
+    // links into the admin, so no other site's page ever needs to arrive with the staff cookie.
+    // Secure comes with an https origin (Better Auth sets it from baseURL); HttpOnly always.
+    advanced: {
+      cookiePrefix: 'vento-admin',
+      defaultCookieAttributes: { sameSite: 'strict', httpOnly: true },
+      database: { generateId: () => newId() },
+    },
     rateLimit: {
       enabled: settings.rateLimit ?? true,
       window: 60,

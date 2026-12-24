@@ -272,6 +272,30 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
       expect(email?.fromAddress).toBeUndefined()
     })
 
+    it('refuses personal mail services and a save that changes nothing (A1, A7)', async () => {
+      const reason = 'Domain verified in ZeptoMail'
+      const hotel = k.ikeja.id
+      await expect(
+        setEmailSender(t.db, k.orgId, { hotel, address: 'reservations@gmail.com', reason }),
+      ).rejects.toThrow('gmail.com is a personal mail service')
+      await setEmailSender(t.db, k.orgId, { hotel, address: 'stay@korahotels.com', reason })
+      try {
+        await expect(
+          setEmailSender(t.db, k.orgId, { hotel, address: 'Stay@KoraHotels.com', reason }),
+        ).rejects.toThrow('Nothing changed')
+      } finally {
+        await setEmailSender(t.db, k.orgId, { hotel, address: 'default', reason })
+      }
+      await setSmsSender(t.db, k.orgId, { hotel, sender: 'KoraTest', reason })
+      try {
+        await expect(
+          setSmsSender(t.db, k.orgId, { hotel, sender: 'KoraTest', reason }),
+        ).rejects.toThrow('Nothing changed')
+      } finally {
+        await setSmsSender(t.db, k.orgId, { hotel, sender: 'default', reason })
+      }
+    })
+
     it('finds the hotel for sms-sender and email-sender by its whole name, never a pattern', async () => {
       const reason = 'Domain verified in ZeptoMail'
       await expect(
