@@ -10,10 +10,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router'
 import { DEFAULT_SMS_SENDER, FREE_MAIL_MESSAGE, isFreeMail } from '@vento/shared'
 import type { GroupDetail, GroupFeature, GroupHotel } from '@vento/shared/admin'
-import { ArrowLeft, Eye } from 'lucide-react'
+import { ArrowLeft, Eye, Sparkles } from 'lucide-react'
 import { type FormEvent, useId, useState } from 'react'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog } from '@/components/ui/dialog'
@@ -62,14 +62,24 @@ function GroupView({ group }: { group: GroupDetail }) {
           </>
         }
         actions={
-          <Button
-            variant="primary"
-            onClick={() => setSupportOpen(true)}
-            disabled={liveHotels.length === 0}
-          >
-            <Eye className="size-4" aria-hidden="true" />
-            Open support view
-          </Button>
+          <>
+            <Link
+              to="/groups/$groupId/ask-vento"
+              params={{ groupId: group.id }}
+              className={buttonVariants()}
+            >
+              <Sparkles className="size-4" aria-hidden="true" />
+              Ask Vento usage
+            </Link>
+            <Button
+              variant="primary"
+              onClick={() => setSupportOpen(true)}
+              disabled={liveHotels.length === 0}
+            >
+              <Eye className="size-4" aria-hidden="true" />
+              Open support view
+            </Button>
+          </>
         }
       />
       <div className="flex flex-col gap-8">

@@ -36,6 +36,7 @@ import { demoEmailSender } from '../tenancy/email-sender.ts'
 import { seedAllocationCreditNotes } from './allocation-credit-notes.ts'
 import { seedAnalyticsHistory, seedForwardBookings } from './analytics.ts'
 import { seedApprovals } from './approvals.ts'
+import { seedAskVentoUsage } from './ask-vento-usage.ts'
 import { seedBankReconciliation } from './bank-reconciliation.ts'
 import { seedBookingAssistant } from './booking-assistant.ts'
 import { seedBookingSite, writeSitePhotos } from './booking-site.ts'
@@ -753,6 +754,16 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       tunde: await accessFor(tx, booking, who('tunde')),
     })
 
+    // A month of Ask Vento questions for the Vento admin's usage page (stage-6-vento-admin.md).
+    const onAskVento = await seedAskVentoUsage(tx, {
+      organizationId,
+      people: {
+        adaeze: who('adaeze').memberId,
+        tunde: who('tunde').memberId,
+        kunle: who('kunle').memberId,
+      },
+    })
+
     // Victoria Island's Calabash restaurant and Pool bar, their tables, the stations and the menu
     // at all-in prices (stage-3-outlets-and-menus.md).
     const onPos = await seedPos(tx, {
@@ -1050,6 +1061,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onMinibar,
         ...onLostAndFound,
         ...onPower,
+        ...onAskVento,
         ...onPos,
         ...onKitchen,
         ...onVoids,

@@ -93,6 +93,14 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
       await page.keyboard.press('Escape')
 
+      // The group's Ask Vento usage, over 30 days so the demo's busiest people show.
+      await page.getByRole('main').getByRole('link', { name: 'Ask Vento usage' }).click()
+      await page.getByText('30 days').click()
+      await expect(page.getByRole('table', { name: 'Busiest people' })).toBeVisible()
+      await expectAccessible(page)
+      await page.goBack()
+      await page.goBack()
+
       await page.getByRole('button', { name: 'Open support view' }).click()
       await expectAccessible(page)
       await page.getByLabel('Reason').fill('Accessibility check')
@@ -107,7 +115,7 @@ for (const theme of ['light', 'dark'] as const) {
         await expectAccessible(page)
       }
 
-      for (const path of ['/problems', '/activity', '/team']) {
+      for (const path of ['/ask-vento?period=30d', '/problems', '/activity', '/team']) {
         await page.goto(path)
         await page.waitForLoadState('networkidle')
         await expectAccessible(page)

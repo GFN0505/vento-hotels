@@ -771,6 +771,13 @@
       "when": 1798130939717,
       "tag": "0109_assignment_credits_zero",
       "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1798134304049,
+      "tag": "0110_ask_vento_usage_indexes",
+      "breakpoints": true
     }
   ]
 }
