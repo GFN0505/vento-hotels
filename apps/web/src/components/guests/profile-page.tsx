@@ -2,15 +2,17 @@
 // for people who correct details), VIP and Blacklisted, the stays at every hotel the member may see
 // with what was spent, preferences and notes. Group data, the same under any hotel; it needs a
 // connection. A merged profile's link opens the kept one.
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { formatPhone, GUEST_READERS, type GuestProfile } from '@vento/shared'
-import { Eye, Pencil, ShieldAlert, ShieldCheck, WifiOff } from 'lucide-react'
+import { Eye, Pencil, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { dateLabel, initials, naira } from '@/components/reservations/format'
 import { useCountries } from '@/components/reservations/use-countries'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { NoAccess } from '@/components/team/no-access'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -74,6 +76,8 @@ export function ProfilePage({ guestId }: { guestId: string }) {
 }
 
 function Profile({ profile, online }: { profile: GuestProfile; online: boolean }) {
+  // The app's one offline banner says what this page can't do offline (D28).
+  useOfflineNote('Changes to this profile need a connection.')
   const queryClient = useQueryClient()
   const countries = useCountries()
   const [editing, setEditing] = useState(false)
@@ -117,12 +121,6 @@ function Profile({ profile, online }: { profile: GuestProfile; online: boolean }
 
   return (
     <div className="flex flex-col gap-5">
-      {!online ? (
-        <p className="flex items-center gap-2 rounded-lg bg-am-bg px-4 py-3 text-am">
-          <WifiOff className="size-4 flex-none" aria-hidden="true" />
-          You're offline. Changes to this profile need a connection.
-        </p>
-      ) : null}
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-start justify-between gap-4 px-5 py-5">
           <div className="flex min-w-0 items-start gap-3.5">

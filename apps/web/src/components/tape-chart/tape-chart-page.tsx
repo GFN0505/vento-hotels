@@ -3,6 +3,7 @@
 // what was open. Desktop and tablet get the grid; phones the one-night day list. Refreshed on focus
 // and every 30 seconds while visible, and at once after any change made here. Offline it shows the
 // last load; Mark clean / Mark dirty still work through the outbox, everything else says why not.
+
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
@@ -33,6 +34,7 @@ import { CheckInSheet } from '@/components/front-desk/check-in-sheet'
 import { OutOfOrderDialog } from '@/components/rooms/out-of-order-dialog'
 import { RoomHistory } from '@/components/rooms/room-history'
 import { RoomMoveDialog } from '@/components/rooms/room-move-dialog'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -45,7 +47,7 @@ import { cn } from '@/lib/cn'
 import { problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
 import { useMediaQuery } from '@/lib/media'
-import { offlineSince, useOnline } from '@/offline/connection'
+import { useOnline } from '@/offline/connection'
 import { dismiss, useOutbox } from '@/offline/outbox'
 import { ChartGrid, type StatusOverlay } from './chart-grid'
 import {
@@ -736,19 +738,12 @@ function Toolbar({
   )
 }
 
-function ChartOffline({ savedAt }: { savedAt: number }) {
-  const online = useOnline()
-  if (online) return null
-  const since = offlineSince()
-  const clock = (at: number) =>
-    new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(at)
-  return (
-    <div role="status" className="rounded-lg border border-border bg-am-bg px-4 py-2.5 text-am">
-      <span className="font-semibold">{since ? `Offline since ${clock(since)}.` : 'Offline.'}</span>{' '}
-      {savedAt ? `Last updated ${clock(savedAt)}. ` : ''}Mark clean and Mark dirty still work and
-      sync when you're back; moving rooms and out of order need a connection.
-    </div>
+// The words go in the app's one offline banner (D28), which has the only clock.
+function ChartOffline(_: { savedAt: number }) {
+  useOfflineNote(
+    "Mark clean and Mark dirty still work and sync when you're back; moving rooms and out of order need a connection.",
   )
+  return null
 }
 
 function ChartSkeleton() {

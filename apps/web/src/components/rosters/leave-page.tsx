@@ -2,6 +2,7 @@
 // department or HR enters it for the employee (staff never enter their own), HR or the GM approves
 // or declines it (never what they entered), and approving takes the person off the roster on those
 // days. Entitlements keeps the company's days a year per type, never below the law's minimums.
+
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
@@ -19,10 +20,11 @@ import {
   leaveSpanWords,
   newId,
 } from '@vento/shared'
-import { CalendarCheck, CalendarRange, Hourglass, Plus, Settings2, WifiOff } from 'lucide-react'
+import { CalendarCheck, CalendarRange, Hourglass, Plus, Settings2 } from 'lucide-react'
 import { type FormEvent, useId, useState } from 'react'
 import { toast } from 'sonner'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -109,6 +111,8 @@ function HotelLeave({
   onSearch: (next: LeaveSearch) => void
 }) {
   const online = useOnline()
+  // The app's one offline banner says what this page can't do offline (D28).
+  useOfflineNote('Entering and approving leave need a connection.')
   const page = search.page ?? 1
   const list = useQuery({
     ...orpc.leave.list.queryOptions({
@@ -167,14 +171,6 @@ function HotelLeave({
           </>
         }
       />
-      {!online ? (
-        <p className="rs-note is-amber">
-          <WifiOff aria-hidden="true" />
-          <span>
-            Offline. Leave shows as last loaded; entering and approving need a connection.
-          </span>
-        </p>
-      ) : null}
       <div className="rs-tiles">
         <StatTile
           icon={Hourglass}

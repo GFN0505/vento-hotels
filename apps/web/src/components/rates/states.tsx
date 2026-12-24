@@ -1,44 +1,26 @@
 // The rates pages' shared states: offline (read-only, nothing queued), a load error with retry,
 // and the hotel with no rooms yet.
+
 import { Link } from '@tanstack/react-router'
-import { AlertTriangle, BedDouble, WifiOff } from 'lucide-react'
+import { AlertTriangle, BedDouble } from 'lucide-react'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { useMe } from '@/lib/me'
-import { offlineSince, useOnline } from '@/offline/connection'
 
-function clock(at: number): string {
-  return new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(at)
-}
-
-// "Offline since 17:32. Rate plans and rates are read-only offline."
+// "Rate plans and rates are read-only offline.", in the app's one offline banner (D28), which has
+// the only clock.
 export function RatesOffline({
-  updatedAt,
   roomsLeft = false,
 }: {
   updatedAt?: number | undefined
   // The rate calendar: its rooms left are as of the last update too.
   roomsLeft?: boolean
 } = {}) {
-  const online = useOnline()
-  if (online) return null
-  const since = offlineSince()
-  return (
-    <div
-      role="status"
-      className="flex items-start gap-2.5 rounded-lg border border-border bg-am-bg px-4 py-2.5 text-am"
-    >
-      <WifiOff className="mt-0.5 size-4 flex-none" aria-hidden="true" />
-      <p>
-        <span className="font-semibold">
-          {since ? `Offline since ${clock(since)}.` : 'Offline.'}
-        </span>{' '}
-        Rate plans and rates are read-only offline.
-        {updatedAt ? ` Last updated ${clock(updatedAt)}.` : ''}
-        {roomsLeft ? ' Rooms left may have changed since.' : ''}
-      </p>
-    </div>
+  useOfflineNote(
+    `Rate plans and rates are read-only offline.${roomsLeft ? ' Rooms left may have changed since.' : ''}`,
   )
+  return null
 }
 
 export function RatesLoadError({

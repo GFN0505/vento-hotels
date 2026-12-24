@@ -43,7 +43,10 @@ export function SelectField({
         aria-describedby={message ? hintId : undefined}
         aria-invalid={shown ? true : undefined}
         className={cn(
-          'h-11 w-full rounded-sm border border-input bg-surface px-2.5 text-[16px] text-text lg:text-[15px]',
+          // The same height and text as Field on a computer, so a select and a text field side by
+          // side line up (check-in registration had 44px selects beside 36px fields); taller on
+          // phones and tablets for touch.
+          'h-11 w-full rounded-sm border border-input bg-surface px-2.5 text-[16px] text-text lg:h-9 lg:text-base',
           'focus:border-ring focus-visible:outline-none focus:ring-3 focus:ring-pri-line',
           'aria-invalid:border-ro-dot aria-invalid:ring-3 aria-invalid:ring-ro-bg',
           'disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-text-2',

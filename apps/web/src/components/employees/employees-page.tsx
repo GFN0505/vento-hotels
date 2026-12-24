@@ -2,6 +2,7 @@
 // payroll for the hotel switch, member or not: name, job and department, hotel, started and status,
 // filtered by department, company and Missing bank details, searched by name, staff number, job or
 // phone and paged by the server. Headcount by hotel underneath. Add employee (N) and Import for HR.
+
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import {
@@ -11,10 +12,11 @@ import {
   LEDGER_DEPARTMENTS,
   PAYROLL_READERS,
 } from '@vento/shared'
-import { ChevronRight, IdCard, Plus, SearchX, Upload, Wallet, WifiOff } from 'lucide-react'
+import { ChevronRight, IdCard, Plus, SearchX, Upload, Wallet } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { typing } from '@/components/corporate/permissions'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
 import { NoAccess } from '@/components/team/no-access'
@@ -55,6 +57,8 @@ export function EmployeesPage({ search, onSearch }: Props) {
   useScopedTitle('Employees')
   const me = useMe()
   const online = useOnline()
+  // The app's one offline banner says what this page can't do offline (D28).
+  useOfflineNote(NEEDS_CONNECTION)
   const navigate = useNavigate()
   const { scope } = useProperty()
   const canRead = EMPLOYEE_READERS.some((p) => me.can(p))
@@ -169,12 +173,6 @@ export function EmployeesPage({ search, onSearch }: Props) {
           ) : undefined
         }
       />
-      {!online ? (
-        <p className="flex items-center gap-2 rounded-lg bg-am-bg px-4 py-3 text-am">
-          <WifiOff className="size-4 flex-none" aria-hidden="true" />
-          {NEEDS_CONNECTION}
-        </p>
-      ) : null}
       <Card className="overflow-hidden">
         <div className="grid gap-3 border-b border-border px-4 py-3 sm:grid-cols-2 lg:grid-cols-4">
           <Field

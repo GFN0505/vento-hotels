@@ -2,13 +2,15 @@
 // company's ledger, for a member who works at every hotel of it. Tabs Journals, Chart of accounts,
 // Mapping and Months; Trial balance opens the report viewer; New journal (N) for journal.post. The
 // ledger needs a connection: offline it shows what was loaded and changes wait.
+
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { Landmark, Plus, Rows3, WifiOff } from 'lucide-react'
+import { Landmark, Plus, Rows3 } from 'lucide-react'
 import { lazy, Suspense, useEffect } from 'react'
 import { typing } from '@/components/corporate/permissions'
 import { FinanceTabs } from '@/components/payables/finance-tabs'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
 import { NoAccess } from '@/components/team/no-access'
 import { Button } from '@/components/ui/button'
@@ -63,6 +65,8 @@ export function LedgerPage({ search, onSearch }: Props) {
   useScopedTitle('Ledger', { groupWide: true })
   const me = useMe()
   const online = useOnline()
+  // The app's one offline banner says what this page can't do offline (D28).
+  useOfflineNote('Changes need a connection.')
   const canRead = me.can('ledger.view')
   const overview = useQuery({
     ...orpc.ledger.overview.queryOptions({ input: {} }),
@@ -201,12 +205,6 @@ export function LedgerPage({ search, onSearch }: Props) {
         })}
       </nav>
       <p className="-mt-2 text-sm text-text-2">{TABS.find((each) => each.tab === tab)?.about}</p>
-      {!online ? (
-        <p className="flex items-center gap-2 rounded-lg bg-am-bg px-4 py-3 text-am">
-          <WifiOff className="size-4 flex-none" aria-hidden="true" />
-          You're offline. Showing the ledger as last loaded; changes need a connection.
-        </p>
-      ) : null}
       {tab === 'journals' ? (
         <JournalsTab company={company} can={can} search={search} onSearch={onSearch} />
       ) : tab === 'accounts' ? (

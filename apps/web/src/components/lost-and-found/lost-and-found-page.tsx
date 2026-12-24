@@ -4,6 +4,7 @@
 // "403 · Housekeeping office, shelf B", "LF-1182 · Kept · 89 days left"); desktop a table (Ref, Item,
 // Found, By, Status, Kept until). A card or row opens its side panel. Items saved on this device and
 // not sent yet show on top of Held. Offline it reads the last copy and logging still works.
+
 import { useQuery } from '@tanstack/react-query'
 import {
   formatRateDate,
@@ -19,6 +20,7 @@ import {
 import { AlertTriangle, Camera, PackageSearch, Plus } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
 import { TD, TH } from '@/components/settings/table-styles'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -32,7 +34,7 @@ import { orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
-import { offlineSince, useOnline } from '@/offline/connection'
+import { useOnline } from '@/offline/connection'
 import { type LostItemCommand, useOutbox } from '@/offline/outbox'
 import { ItemPanel } from './item-panel'
 import { foundWords } from './model'
@@ -397,18 +399,12 @@ function Table({
   )
 }
 
-function Offline({ online, savedAt }: { online: boolean; savedAt: number }) {
-  if (online) return null
-  const since = offlineSince()
-  const clock = (at: number) =>
-    new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(at)
-  return (
-    <div role="status" className="rounded-lg border border-border bg-am-bg px-4 py-2.5 text-am">
-      <span className="font-semibold">{since ? `Offline since ${clock(since)}.` : 'Offline.'}</span>{' '}
-      {savedAt ? `Items as of ${clock(savedAt)}. ` : ''}Found items you log are saved on this device
-      and sent when you're back; changing an item needs a connection.
-    </div>
+// Its words go in the app's one offline banner (D28), which has the only clock.
+function Offline(_: { online: boolean; savedAt: number }) {
+  useOfflineNote(
+    "Found items you log are saved on this device and sent when you're back; changing an item needs a connection.",
   )
+  return null
 }
 
 function ListSkeleton() {

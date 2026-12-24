@@ -61,7 +61,7 @@ test('shows what waits and what needs you, discards with a confirm, and clears w
   await expect(waiting.getByRole('listitem')).toHaveCount(1)
   await expect(waiting).toContainText('1102 marked clean')
   await expect(waiting).toContainText('Room status')
-  await expect(page.getByText(/^Offline since \d\d:\d\d\./)).toBeVisible()
+  await expect(page.getByText("You're offline.", { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Sync now' })).toBeDisabled()
 
   // A check-in Vento refused, and a change someone else left on this device.

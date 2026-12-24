@@ -66,6 +66,26 @@ test('extends a stay by a night, then moves it to another room type', async ({
   await dialog.getByRole('button', { name: /^Cancel/ }).click()
 })
 
+test('E opens Modify on the reservation page, as on the tape chart (D31)', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'Keyboard shortcuts are for desktop')
+  const domain = seedDemoGroup(`mod-key-${testInfo.project.name}`, PASSWORD)
+  await signedIn(page, 'chiamaka', domain)
+  await open(page, 'Nkechi Ude')
+  await expect(page.getByRole('button', { name: /^Modify/ })).toHaveAttribute(
+    'aria-keyshortcuts',
+    'E',
+  )
+  await page.keyboard.press('e')
+  const dialog = page.getByRole('dialog', { name: /^Modify reservation · VI-/ })
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: /^Cancel/ }).click()
+  await expect(dialog).toBeHidden()
+  await page.keyboard.press('m')
+  await expect(page.getByRole('dialog', { name: /^(Room move|Assign room)/ })).toBeVisible()
+})
+
 test('shows a room type sold out on a new night and keeps it from being picked', async ({
   page,
 }, testInfo) => {

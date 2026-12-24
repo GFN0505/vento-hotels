@@ -1,12 +1,14 @@
 // Issue (spec: stage-5-requisitions.md, "User flow" 3), phone first: each line with Asked, already
 // Issued and an empty Issue now box in its issue unit; "Nothing more to come" closes it with less;
 // then Issue with the storekeeper's PIN. What was typed stays on the phone until it is issued.
+
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { ChevronLeft, PackageCheck, WifiOff } from 'lucide-react'
+import { ChevronLeft, PackageCheck } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -22,6 +24,8 @@ import { useTyped } from './use-typed'
 
 export function IssuePage({ requisitionId }: { requisitionId: string }) {
   const online = useOnline()
+  // The app's one offline banner says what this page can't do offline (D28).
+  useOfflineNote("What you type stays on this device; issue once you're back online.")
   const navigate = useNavigate()
   const client = useQueryClient()
   const requisition = useQuery(orpc.requisitions.get.queryOptions({ input: { requisitionId } }))
@@ -94,12 +98,6 @@ export function IssuePage({ requisitionId }: { requisitionId: string }) {
         title={`Issue ${r.number}`}
         description={`${r.storeName} · for ${r.raisedByName} · asked ${shortDate(r.requestDate)}`}
       />
-      {!online ? (
-        <p className="flex items-center gap-2 rounded-lg bg-am-bg px-4 py-3 text-am">
-          <WifiOff className="size-4 flex-none" aria-hidden="true" />
-          You're offline. What you type stays on this device; issue once you're back online.
-        </p>
-      ) : null}
       <Card className="overflow-hidden">
         <h2 className="border-b border-border px-5 py-3 font-semibold">What you're issuing</h2>
         <ul className="divide-y divide-border">

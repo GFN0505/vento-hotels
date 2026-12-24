@@ -32,6 +32,11 @@ async function mergeAmas(page: Page) {
   await page.goto('/guests?view=duplicates')
   await page.getByRole('link', { name: 'Compare Ms Ama Owusu and Ms Ama Owusu' }).click()
   await expect(page.getByRole('heading', { name: 'Merge guests', level: 1 })).toBeVisible()
+  // D48: the email the kept profile lacks comes from the other, the two same-named profiles are
+  // told apart, and nationality is the country's name.
+  await expect(page.getByRole('radio', { name: /^a•••@/ })).toBeChecked()
+  await expect(page.getByRole('radio', { name: /^Ms Ama Owusu · / })).toHaveCount(2)
+  await expect(page.getByText('Ghana').first()).toBeVisible()
   await page.getByRole('button', { name: 'Merge', exact: true }).click()
   const confirm = page.getByRole('dialog', { name: 'Merge into one profile?' })
   await expect(

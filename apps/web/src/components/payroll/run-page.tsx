@@ -2,14 +2,16 @@
 // beside last month's, the checks (held pay, rules To verify), the service charge pools (brick 15,
 // stage-5-service-charge.md), what changed since the previous run,
 // one line per employee, one-off lines, and the actions the status and the member's rights allow.
+
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { NEEDS_CONNECTION_PAYROLL, newId, type PayrollRunDetail } from '@vento/shared'
-import { Download, FileSpreadsheet, Printer, RefreshCw, Send, WifiOff } from 'lucide-react'
+import { Download, FileSpreadsheet, Printer, RefreshCw, Send } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { saveFile } from '@/components/data-import/format'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { PageHeader } from '@/components/ui/page-header'
@@ -30,6 +32,8 @@ type Dialog = 'line' | 'discard' | 'paid'
 export function RunPage({ runId }: { runId: string }) {
   const me = useMe()
   const online = useOnline()
+  // The app's one offline banner says what this page can't do offline (D28).
+  useOfflineNote(NEEDS_CONNECTION_PAYROLL)
   const run = useQuery({ ...orpc.payrollRuns.get.queryOptions({ input: { runId } }) })
   useScopedTitle(run.data ? `Payroll · ${run.data.monthLabel}` : 'Payroll')
   const [dialog, setDialog] = useState<Dialog>()
@@ -54,12 +58,6 @@ export function RunPage({ runId }: { runId: string }) {
         description={byLine(data, me.role === 'owner')}
         actions={<Actions run={data} online={online} onDialog={setDialog} />}
       />
-      {!online ? (
-        <p className="flex items-center gap-2 rounded-lg bg-am-bg px-4 py-3 text-am">
-          <WifiOff className="size-4 flex-none" aria-hidden="true" />
-          {NEEDS_CONNECTION_PAYROLL}
-        </p>
-      ) : null}
       {data.sentBack && data.status === 'draft' ? (
         <p role="status" className="rounded-lg bg-am-bg px-4 py-3 text-am">
           Sent back by {data.sentBack.byName}: “{data.sentBack.reason}”

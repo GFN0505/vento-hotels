@@ -50,6 +50,9 @@ export function AgentPicker({ propertyId, value, onChange, hint, disabled }: Pro
     placeholderData: (previous) => previous,
   })
   const rows = search.data?.items ?? []
+  // As the account picker: once the results are for what's typed, Enter picks the top match (D60).
+  const settled = Boolean(q) && q === text.trim() && !search.isPlaceholderData && !search.isFetching
+  const current = active >= 0 ? active : settled && rows.length > 0 ? 0 : -1
   const choose = (item: AgentSearchItem) => {
     onChange(item)
     setText('')
@@ -62,10 +65,10 @@ export function AgentPicker({ propertyId, value, onChange, hint, disabled }: Pro
       setOpen(true)
       if (rows.length === 0) return
       const step = event.key === 'ArrowDown' ? 1 : -1
-      setActive((at) => (at + step + rows.length) % rows.length)
-    } else if (event.key === 'Enter' && open && active >= 0) {
+      setActive((current + step + rows.length) % rows.length)
+    } else if (event.key === 'Enter' && open && current >= 0) {
       event.preventDefault()
-      const row = rows[active]
+      const row = rows[current]
       if (row) choose(row)
     } else if (event.key === 'Escape' && open) {
       event.preventDefault()
@@ -110,7 +113,7 @@ export function AgentPicker({ propertyId, value, onChange, hint, disabled }: Pro
             aria-autocomplete="list"
             aria-expanded={expanded}
             aria-controls={listId}
-            aria-activedescendant={expanded && active >= 0 ? optionId(active) : undefined}
+            aria-activedescendant={expanded && current >= 0 ? optionId(current) : undefined}
             aria-describedby={hint ? `${id}-message` : undefined}
             placeholder="Agency name"
             value={text}
@@ -140,12 +143,12 @@ export function AgentPicker({ propertyId, value, onChange, hint, disabled }: Pro
                 id={optionId(index)}
                 role="option"
                 tabIndex={-1}
-                aria-selected={index === active}
+                aria-selected={index === current}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => choose(row)}
                 className={cn(
                   'flex cursor-pointer flex-col rounded-sm px-2.5 py-2',
-                  index === active ? 'bg-pri-soft' : 'hover:bg-surface-2',
+                  index === current ? 'bg-pri-soft' : 'hover:bg-surface-2',
                 )}
               >
                 <span className="font-medium">{row.name}</span>

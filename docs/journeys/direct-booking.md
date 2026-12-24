@@ -17,7 +17,7 @@
 
 2. **Ada picks dates (her phone).**
    - *Does:* opens the link, picks check-in and check-out, 2 adults, **See rooms**.
-   - *Sees:* the hotel's name over its cover photo, check-in and check-out times, then each room type with its photo and text, "Only 2 left" when 3 or fewer, and each plan's total for the stay with VAT and taxes included ("₦300,000 for 2 nights") and its cancellation in one line ("Free cancellation until Tue 1 Dec, 14:00"). A type with no rooms left says "Sold out for these dates". On a night with a minimum stay, Best available says "Minimum 3 nights" instead of a Book button.
+   - *Sees:* the hotel's name over its cover photo, check-in and check-out times, then each room type with its photo and text, "Only 2 left" when 3 or fewer, and each plan's total for the stay with taxes and service charge included ("₦300,000 for 2 nights") and its cancellation in one line ("Free cancellation until Tue 1 Dec, 14:00"). A type with no rooms left says "Sold out for these dates". On a night with a minimum stay, Best available says "Minimum 3 nights" instead of a Book button.
    - *Behind the scenes:* rooms left come from the same `room_type_inventory` as the desk, never counting the overbooking limit; prices from the same quote service as New reservation.
 
 3. **Ada books.**

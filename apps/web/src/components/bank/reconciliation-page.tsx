@@ -3,6 +3,7 @@
 // statement, less lines Vento records after the month, against the ledger balance; the difference;
 // the statement lines not yet in Vento; Sign off (one click and the PIN) when nothing stands in the
 // way, else why not. A signed month shows the figures as they were signed.
+
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
@@ -11,10 +12,11 @@ import {
   type ReconciliationLine,
   type ReconciliationView,
 } from '@vento/shared'
-import { ArrowLeft, Landmark, PenLine, ShieldCheck, WifiOff } from 'lucide-react'
+import { ArrowLeft, Landmark, PenLine, ShieldCheck } from 'lucide-react'
 import { lazy, type ReactNode, Suspense, useState } from 'react'
 import { FinanceTabs } from '@/components/payables/finance-tabs'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
 import { NoAccess } from '@/components/team/no-access'
 import { Button } from '@/components/ui/button'
@@ -41,6 +43,8 @@ export function ReconciliationPage({ accountId, month, onMonth }: Props) {
   useScopedTitle('Bank')
   const me = useMe()
   const online = useOnline()
+  // The app's one offline banner says what this page can't do offline (D28).
+  useOfflineNote('Reconciling needs a connection.')
   const [dialog, setDialog] = useState<'closing' | 'sign'>()
   const allowed = me.can('bank.reconcile')
   const view = useQuery({
@@ -133,12 +137,6 @@ export function ReconciliationPage({ accountId, month, onMonth }: Props) {
           </>
         }
       />
-      {!online ? (
-        <p className="flex items-center gap-2 rounded-lg bg-am-bg px-4 py-3 text-am">
-          <WifiOff className="size-4 flex-none" aria-hidden="true" />
-          You're offline. Reconciling needs a connection.
-        </p>
-      ) : null}
       {data.signed ? (
         <p className="rounded-lg bg-em-bg px-4 py-3 font-medium text-em">
           {signedLine(data.signed)}. {monthLabel(data.month)} is locked as signed.

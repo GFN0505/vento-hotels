@@ -52,8 +52,10 @@ export function WelcomeBanner({ date, title, subtitle, aside, compact }: Welcome
           <h1
             tabIndex={-1}
             className={cn(
-              'auth-rise leading-[1.08] font-semibold tracking-[-0.025em] focus:outline-none',
-              compact ? 'text-2xl' : 'text-[clamp(28px,4.2vw,46px)]',
+              'auth-rise font-semibold tracking-[-0.025em] focus:outline-none',
+              // The line height comes after the size: cn() drops a leading-* placed before a
+              // text-* size, which left a 46px greeting on a 20px line, crowding the date (D33).
+              compact ? 'text-2xl leading-tight' : 'text-[clamp(28px,4.2vw,46px)] leading-tight',
             )}
             style={{ animationDelay: '80ms' }}
           >

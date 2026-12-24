@@ -3,6 +3,7 @@
 // cost and value; Count; and the store's recent counts. Setting up adds items, levels and opening
 // stock. Without quantity visibility (GM, finance, owner have it; the storekeeper doesn't) a member
 // sees names, units, levels and the Below reorder level flag, never a quantity or value.
+
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import {
@@ -14,17 +15,10 @@ import {
   STORE_KIND_LABELS,
   type StoreLine,
 } from '@vento/shared'
-import {
-  ChevronLeft,
-  ClipboardList,
-  Package,
-  Plus,
-  TriangleAlert,
-  Truck,
-  WifiOff,
-} from 'lucide-react'
+import { ChevronLeft, ClipboardList, Package, Plus, TriangleAlert, Truck } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -52,6 +46,8 @@ type Open = { kind: 'add' } | { kind: 'levels' | 'opening'; line: StoreLine }
 
 export function StorePage({ storeId }: { storeId: string }) {
   const online = useOnline()
+  // The app's one offline banner says what this page can't do offline (D28).
+  useOfflineNote('Counts need a connection.')
   const navigate = useNavigate()
   const me = useMe()
   const [open, setOpen] = useState<Open>()
@@ -110,12 +106,6 @@ export function StorePage({ storeId }: { storeId: string }) {
           </>
         }
       />
-      {!online ? (
-        <p className="flex items-center gap-2 rounded-lg bg-am-bg px-4 py-3 text-am">
-          <WifiOff className="size-4 flex-none" aria-hidden="true" />
-          You're offline. Showing the store as last loaded; counts need a connection.
-        </p>
-      ) : null}
       {shows ? (
         <div className="grid gap-3 sm:grid-cols-3">
           <StatTile

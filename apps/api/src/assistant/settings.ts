@@ -51,6 +51,7 @@ async function view(
     on: settings.on,
     whatToKnow: settings.whatToKnow,
     dailyCap: settings.dailyCap,
+    handOverAfterMinutes: settings.handOverAfterMinutes,
     available: Boolean(deps.messages.assistant),
     siteOn: Boolean(slug),
     usedToday: used,
@@ -94,11 +95,17 @@ export async function saveAssistant(
         ),
       )
       .for('update')
-    const was = before ?? { on: false, whatToKnow: '', dailyCap: ASSISTANT_RULES.dailyCapDefault }
+    const was = before ?? {
+      on: false,
+      whatToKnow: '',
+      dailyCap: ASSISTANT_RULES.dailyCapDefault,
+      handOverAfterMinutes: ASSISTANT_RULES.handOverAfterDefault,
+    }
     const values = {
       on: ask.on,
       whatToKnow: ask.whatToKnow,
       dailyCap: ask.dailyCap,
+      handOverAfterMinutes: ask.handOverAfterMinutes,
       updatedByMemberId: personOf(access),
       updatedAt: new Date(),
     }
@@ -124,12 +131,24 @@ export async function saveAssistant(
         after: { on: ask.on },
       })
     }
-    if (was.whatToKnow !== ask.whatToKnow || was.dailyCap !== ask.dailyCap) {
+    if (
+      was.whatToKnow !== ask.whatToKnow ||
+      was.dailyCap !== ask.dailyCap ||
+      was.handOverAfterMinutes !== ask.handOverAfterMinutes
+    ) {
       await recordAudit(tx, access, {
         ...event,
         action: 'assistant.settings_changed',
-        before: { whatToKnowLength: was.whatToKnow.length, dailyCap: was.dailyCap },
-        after: { whatToKnowLength: ask.whatToKnow.length, dailyCap: ask.dailyCap },
+        before: {
+          whatToKnowLength: was.whatToKnow.length,
+          dailyCap: was.dailyCap,
+          handOverAfterMinutes: was.handOverAfterMinutes,
+        },
+        after: {
+          whatToKnowLength: ask.whatToKnow.length,
+          dailyCap: ask.dailyCap,
+          handOverAfterMinutes: ask.handOverAfterMinutes,
+        },
       })
     }
   })

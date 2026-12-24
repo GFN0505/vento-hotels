@@ -3,11 +3,13 @@
 // this month against the target, diesel used over 7 days, grid hours a day, the tank level), the
 // last 7 business dates as a table (day cards on a phone) with the deliveries under it, and the
 // hotel's generators. Log today's readings, or a day's Edit, opens the sheet.
+
 import { useQuery } from '@tanstack/react-query'
 import { formatQuantity, type Generator, type PowerLog, type PowerLogDay } from '@vento/shared'
 import { AlertTriangle, Fuel, Gauge, Pencil, Plus, Sun, Zap } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
 import { TD, TH } from '@/components/settings/table-styles'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -22,7 +24,7 @@ import { orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
-import { offlineSince, useOnline } from '@/offline/connection'
+import { useOnline } from '@/offline/connection'
 import { type PowerLogCommand, type Queued, useOutbox } from '@/offline/outbox'
 import {
   dayLabel,
@@ -459,18 +461,12 @@ function Generators({
   )
 }
 
-function PowerOffline({ online, savedAt }: { online: boolean; savedAt: number }) {
-  if (online) return null
-  const since = offlineSince()
-  const clock = (at: number) =>
-    new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(at)
-  return (
-    <div role="status" className="rounded-lg border border-border bg-am-bg px-4 py-2.5 text-am">
-      <span className="font-semibold">{since ? `Offline since ${clock(since)}.` : 'Offline.'}</span>{' '}
-      {savedAt ? `Last updated ${clock(savedAt)}. ` : ''}Readings logged on a phone are saved on it
-      and sent when you're back; on a computer, saving needs a connection.
-    </div>
+// The words go in the app's one offline banner (D28), which has the only clock.
+function PowerOffline(_: { online: boolean; savedAt: number }) {
+  useOfflineNote(
+    "Readings logged on a phone are saved on it and sent when you're back; on a computer, saving needs a connection.",
   )
+  return null
 }
 
 function PowerSkeleton() {

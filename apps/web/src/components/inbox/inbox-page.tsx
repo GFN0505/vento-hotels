@@ -3,13 +3,15 @@
 // desktop, the list or the chat on a phone. Follows the hotel switch; All hotels lists the chats of
 // every hotel the person answers, each row naming its hotel. Read every 15 seconds (no sockets).
 // Offline, what loaded stays on screen read-only and sending waits for the connection.
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import type { ConversationChannel, InboxHotel } from '@vento/shared'
-import { MessageCircle, WifiOff } from 'lucide-react'
+import { MessageCircle } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { LoadError } from '@/components/settings/load-states'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
 import { Button } from '@/components/ui/button'
@@ -19,11 +21,10 @@ import { orpc } from '@/lib/api'
 import { problemMessage } from '@/lib/errors'
 import { useMediaQuery } from '@/lib/media'
 import { keepWithinHotel, scopeName, scopePropertyId } from '@/lib/scope'
-import { offlineSince, useOnline } from '@/offline/connection'
+import { useOnline } from '@/offline/connection'
 import { CHANNEL_NAMES } from './channel'
 import { ChatPanel } from './chat-panel'
 import { ConversationList } from './conversation-list'
-import { clockOf } from './format'
 import { INBOX_PAGE_SIZE, type InboxSearch, type OnInboxSearch } from './search'
 
 export function InboxPage({ search, onSearch }: { search: InboxSearch; onSearch: OnInboxSearch }) {
@@ -108,27 +109,10 @@ export function InboxPage({ search, onSearch }: { search: InboxSearch; onSearch:
   )
 }
 
+// Its words go in the app's one offline banner (D28), which has the only clock.
 function OfflineBanner({ loaded }: { loaded: boolean }) {
-  const since = offlineSince()
-  const at = since ? clockOf(new Date(since).toISOString()) : undefined
-  return (
-    <div
-      role="status"
-      className="flex items-start gap-2.5 rounded-lg border border-border bg-am-bg px-4 py-2.5 text-am"
-    >
-      <WifiOff className="mt-0.5 size-4 flex-none" aria-hidden="true" />
-      <p>
-        {loaded ? (
-          <>
-            <span className="font-semibold">{at ? `Offline since ${at}.` : 'Offline.'}</span>{' '}
-            Showing the chats that loaded before. Replies need a connection.
-          </>
-        ) : (
-          "You're offline. Chats show again when you're back."
-        )}
-      </p>
-    </div>
-  )
+  useOfflineNote(loaded ? 'Replies need a connection.' : "Chats show again when you're back.")
+  return null
 }
 
 function NotConnected({ canSetUp, where }: { canSetUp: boolean; where: string }) {

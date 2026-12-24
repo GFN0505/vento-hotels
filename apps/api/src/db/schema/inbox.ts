@@ -52,6 +52,7 @@ export const handoverReasonEnum = pgEnum('assistant_handover_reason', [
   'not_text',
   'price_check',
   'error',
+  'no_reply',
 ])
 
 const timestamptz = () => timestamp({ withTimezone: true, mode: 'date' })

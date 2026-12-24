@@ -8,6 +8,7 @@ import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { z } from 'zod'
 import { expireApprovals } from '../approvals/expire.ts'
+import { handOverUnanswered } from '../assistant/no-reply.ts'
 import { replyToChat } from '../assistant/reply.ts'
 import { releaseUnpaidHolds } from '../booking-site/release.ts'
 import { CHANNELS_NOTIFY } from '../channels/changes.ts'
@@ -86,6 +87,8 @@ export const JOB_DATA = {
   // Stage 4 brick 8: the booking assistant's turn in one chat, debounced per chat after a guest's
   // message.
   'assistant.reply': z.object({ conversationId: z.uuid() }),
+  // D50: chats whose guest message waited past the hotel's time with no answer, handed to the team.
+  'assistant.no_reply': z.object({}),
   // Stage 5 brick 2: one hotel's closed business date into its company's ledger, queued after the
   // roll commits (one per hotel and date); and the backfill of every closed date not yet posted,
   // for a group (finance switched on) or one company (a month reopened).
@@ -206,6 +209,7 @@ const QUEUES: Record<JobName, Parameters<PgBoss['createQueue']>[1]> = {
   },
   // Never retried: a guest never gets a late duplicate; a failure hands the chat over instead.
   // The model has 30 seconds; the job expires a little after.
+  'assistant.no_reply': { retryLimit: 0, expireInSeconds: 60, deleteAfterSeconds: 60 * 60 },
   'assistant.reply': {
     policy: 'short',
     retryLimit: 0,
@@ -274,6 +278,8 @@ const FOLLOW_CALENDAR_EVERY = '*/15 * * * *'
 const OWNER_REPORT_SWEEP_EVERY = '*/15 * * * *'
 // Stage 2 brick 8: a check is late 30 minutes after its time; told within 5 minutes of that.
 const ROOM_CHECKS_LATE_EVERY = '*/5 * * * *'
+// D50: unanswered guest messages checked every minute (hotels set their wait in whole minutes).
+const ASSISTANT_NO_REPLY_EVERY = '* * * * *'
 // Stage 4 brick 3: due messages every minute; the NDPA clean-up at 03:45 UTC.
 const GUEST_MESSAGES_EVERY = '* * * * *'
 const GUEST_MESSAGES_PURGE_AT = '45 3 * * *'
@@ -520,6 +526,11 @@ export async function startJobs(options: {
       const { conversationId } = JOB_DATA['assistant.reply'].parse(job.data)
       await replyToChat({ db, messages: deps.messages, queue }, conversationId)
     })
+    await boss.work('assistant.no_reply', async () => {
+      const handed = await handOverUnanswered(db)
+      if (handed > 0) logger.info({ handed }, 'Unanswered chats handed to the team')
+    })
+    await boss.schedule('assistant.no_reply', ASSISTANT_NO_REPLY_EVERY)
   }
   let listener: { stop: () => Promise<void> } | undefined
   if (db && options.channels) {

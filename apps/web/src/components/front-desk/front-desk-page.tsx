@@ -4,6 +4,7 @@
 // (J/K, ↵, C, M, W, N, A/D/H, /, ⌘P, ?) and Print list; cards on phones. Refreshed on focus and
 // every 30 seconds while visible. Offline it shows the last load (kept through PIN locks on the
 // desk PC, decision 0029), and an arrival already in a room can still be checked in.
+
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useRouteContext } from '@tanstack/react-router'
 import {
@@ -44,6 +45,7 @@ import {
 } from 'react'
 import { toast } from 'sonner'
 import { RoomMoveDialog } from '@/components/rooms/room-move-dialog'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -59,13 +61,13 @@ import { cn } from '@/lib/cn'
 import { problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
 import { useMediaQuery } from '@/lib/media'
-import { offlineSince, useOnline } from '@/offline/connection'
+import { useOnline } from '@/offline/connection'
 import { useOutbox } from '@/offline/outbox'
 import { isDeskList } from '@/offline/saved-data'
 import { FaultMark } from '../maintenance/fault-mark'
 import { CheckInSheet, type CheckInTarget } from './check-in-sheet'
 import { printList } from './print-list'
-import { readinessOf, stayWords } from './rows'
+import { readinessOf, stayParts, stayWords } from './rows'
 
 const BookingSheet = lazy(() =>
   import('@/components/reservations/new/booking-sheet').then((m) => ({ default: m.BookingSheet })),
@@ -915,7 +917,10 @@ function GuestCell({ row }: { row: FrontDeskRow }) {
           </span>
         ) : null}
       </span>
-      <span className="num truncate text-sm text-text-3">
+      <span
+        className="num truncate text-sm text-text-3"
+        title={`${row.group ? `${row.group} · ` : ''}${row.number} · ${row.planName}`}
+      >
         {row.group ? `${row.group} · ` : ''}
         {row.number} · {row.planName}
       </span>
@@ -1200,11 +1205,15 @@ function Table({ rows, ...props }: BodyProps & { rows: FrontDeskRow[] }) {
             <tr
               key={row.stayId}
               aria-selected={index === props.cursor}
-              className={cn(index === props.cursor && 'bg-pri-soft/40')}
+              // The J/K row: a brand outline (over 3:1 in both themes) on a light tint that keeps the
+              // muted text over 4.5:1 (D59).
+              className={cn(
+                index === props.cursor && 'bg-pri-soft/50 outline-2 -outline-offset-2 outline-ring',
+              )}
             >
               {props.tab === 'arrivals' ? (
                 <>
-                  <td className="max-w-[280px] px-4 py-2.5">
+                  <td className="w-3/5 max-w-0 min-w-40 px-4 py-2.5">
                     <GuestCell row={row} />
                   </td>
                   <td className="num px-4 py-2.5 whitespace-nowrap">
@@ -1229,10 +1238,11 @@ function Table({ rows, ...props }: BodyProps & { rows: FrontDeskRow[] }) {
                     </span>
                   </td>
                   <td className="num px-4 py-2.5 text-sm whitespace-nowrap text-text-2">
-                    {stayWords(row)}
+                    <StayCell row={row} />
                   </td>
-                  <td className="px-4 py-2.5 text-sm text-text-2">
-                    <span className="block max-w-[220px] truncate" title={row.notes ?? undefined}>
+                  {/* Guest and notes share what's left and truncate, so the table fits 1280px (D11). */}
+                  <td className="w-2/5 max-w-0 min-w-24 px-4 py-2.5 text-sm text-text-2">
+                    <span className="block truncate" title={row.notes ?? undefined}>
                       {row.notes ?? '–'}
                     </span>
                   </td>
@@ -1244,7 +1254,8 @@ function Table({ rows, ...props }: BodyProps & { rows: FrontDeskRow[] }) {
                     <span className="font-normal text-text-3">· {row.roomTypeName}</span>
                     {row.room?.fault ? <FaultMark fault={row.room.fault} className="ml-1" /> : null}
                   </td>
-                  <td className="max-w-[280px] px-4 py-2.5">
+                  {/* The guest takes what's left and truncates (title on hover), so it fits (D11). */}
+                  <td className="w-full max-w-0 min-w-40 px-4 py-2.5">
                     <GuestCell row={row} />
                   </td>
                   <td
@@ -1262,7 +1273,7 @@ function Table({ rows, ...props }: BodyProps & { rows: FrontDeskRow[] }) {
                         : ''}
                   </td>
                   <td className="num px-4 py-2.5 text-sm whitespace-nowrap text-text-2">
-                    {stayWords(row)}
+                    <StayCell row={row} />
                   </td>
                   <td className="px-4 py-2.5">
                     <Flags
@@ -1282,6 +1293,16 @@ function Table({ rows, ...props }: BodyProps & { rows: FrontDeskRow[] }) {
         </tbody>
       </table>
     </div>
+  )
+}
+
+function StayCell({ row }: { row: FrontDeskRow }) {
+  const [dates, length] = stayParts(row)
+  return (
+    <>
+      <span className="block">{dates}</span>
+      <span className="block text-text-3">{length}</span>
+    </>
   )
 }
 
@@ -1349,19 +1370,10 @@ function Shortcuts({ onClose }: { onClose: () => void }) {
   )
 }
 
-function DeskOffline({ savedAt }: { savedAt: number }) {
-  const online = useOnline()
-  if (online) return null
-  const since = offlineSince()
-  const clock = (at: number) =>
-    new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(at)
-  return (
-    <div role="status" className="rounded-lg border border-border bg-am-bg px-4 py-2.5 text-am">
-      <span className="font-semibold">{since ? `Offline since ${clock(since)}.` : 'Offline.'}</span>{' '}
-      Check-ins save on this computer and sync later.
-      {savedAt ? ` Room readiness is as of ${clock(savedAt)}. Last updated ${clock(savedAt)}.` : ''}
-    </div>
-  )
+// The words go in the app's one offline banner (D28), which has the only clock.
+function DeskOffline(_: { savedAt: number }) {
+  useOfflineNote('Check-ins save on this computer and sync later.')
+  return null
 }
 
 function ListSkeleton() {

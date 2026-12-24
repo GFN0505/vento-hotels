@@ -2005,6 +2005,10 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByRole('link', { name: 'Compare Ms Ama Owusu and Ms Ama Owusu' }).click()
       await page.getByRole('heading', { name: 'Merge guests', level: 1 }).waitFor()
       await expectAccessible(page)
+      // Opened without two profiles: the page still has its heading (D33).
+      await page.goto('/guests/merge')
+      await page.getByRole('heading', { name: 'Merge guests', level: 1 }).waitFor()
+      await expectAccessible(page)
       await page.goto('/guests?q=Bankole&view=blacklisted')
       await page.getByRole('link', { name: /Mr Segun Bankole/ }).click()
       await page.getByRole('heading', { name: 'Mr Segun Bankole', level: 1 }).waitFor()

@@ -2,6 +2,7 @@
 // one per person, the same whichever hotel is chosen. Search by name, phone or email (masked as
 // everywhere); All, VIP, Blacklisted and Possible duplicates; the page in the URL. Needs a
 // connection: profiles are group data, not kept on the device.
+
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link, Navigate } from '@tanstack/react-router'
 import {
@@ -10,11 +11,12 @@ import {
   GUEST_READERS,
   type GuestListRow,
 } from '@vento/shared'
-import { ChevronRight, CopyCheck, Search, SearchX, Users, WifiOff } from 'lucide-react'
+import { ChevronRight, CopyCheck, Search, SearchX, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { CORPORATE_READ } from '@/components/corporate/permissions'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
 import { TD, TH } from '@/components/settings/table-styles'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
 import { NoAccess } from '@/components/team/no-access'
 import { Button } from '@/components/ui/button'
@@ -29,7 +31,6 @@ import { StatusBadge } from '@/components/ui/status-badge'
 import { orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { useMe } from '@/lib/me'
-import { useOnline } from '@/offline/connection'
 import { contactLine, duplicatesLabel, fullName, lastStayLine, staysLabel } from './format'
 import { GuestsTabs } from './guests-tabs'
 import type { GuestsSearch, GuestView, OnGuestsSearch } from './search'
@@ -45,7 +46,8 @@ export function GuestsPage({
 }) {
   useScopedTitle('Guests', { groupWide: true })
   const me = useMe()
-  const online = useOnline()
+  // The app's one offline banner says what this page can't do offline (D28).
+  useOfflineNote('Guest profiles need a connection.')
   const canRead = GUEST_READERS.some((p) => me.can(p))
   const view: GuestView = search.view ?? 'all'
   const page = search.page ?? 1
@@ -93,12 +95,6 @@ export function GuestsPage({
               : undefined
         }
       />
-      {!online ? (
-        <p className="flex items-center gap-2 rounded-lg bg-am-bg px-4 py-3 text-am">
-          <WifiOff className="size-4 flex-none" aria-hidden="true" />
-          You're offline. Guest profiles need a connection.
-        </p>
-      ) : null}
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border px-4 py-3">
           <Segmented

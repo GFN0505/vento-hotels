@@ -2,6 +2,7 @@
 // the agency's details, its linked plans, and its bookings at the hotels the member may read,
 // newest first, with the count and room nights over the filters. The bookings follow the hotel
 // switch; status and arrival dates are filters in the URL. Edit and archive for corporate.manage.
+
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
@@ -12,13 +13,14 @@ import {
   RESERVATION_STATUSES,
   STATUS_LABELS,
 } from '@vento/shared'
-import { ArrowLeft, CalendarX, ChevronRight, Pencil, Tag, WifiOff } from 'lucide-react'
+import { ArrowLeft, CalendarX, ChevronRight, Pencil, Tag } from 'lucide-react'
 import { lazy, Suspense } from 'react'
 import { CORPORATE_READ } from '@/components/corporate/permissions'
 import { LoadProblem } from '@/components/corporate/states'
 import { naira, statusLabel, statusTone, stayLine } from '@/components/reservations/format'
 import { RowsSkeleton } from '@/components/settings/load-states'
 import { TD, TH } from '@/components/settings/table-styles'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
 import { NoAccess } from '@/components/team/no-access'
@@ -49,6 +51,8 @@ type Props = { agentId: string; search: AgentSearch; onSearch: OnSearch<AgentSea
 export function AgentPage({ agentId, search, onSearch }: Props) {
   const me = useMe()
   const online = useOnline()
+  // The app's one offline banner says what this page can't do offline (D28).
+  useOfflineNote('Changes need a connection.')
   const { scope } = useProperty()
   const propertyId = scopePropertyId(scope)
   const canRead = CORPORATE_READ.some((p) => me.can(p))
@@ -78,12 +82,6 @@ export function AgentPage({ agentId, search, onSearch }: Props) {
         <ArrowLeft className="size-4" aria-hidden="true" />
         Travel agents
       </Link>
-      {!online ? (
-        <p className="flex items-center gap-2 rounded-lg bg-am-bg px-4 py-3 text-am">
-          <WifiOff className="size-4 flex-none" aria-hidden="true" />
-          You're offline. Showing this agent as last loaded; changes need a connection.
-        </p>
-      ) : null}
       {query.isPending ? (
         <RowsSkeleton rows={4} label="Loading the travel agent" />
       ) : !agent ? (

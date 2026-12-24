@@ -3,13 +3,15 @@
 // Delivery note photo (required) and the supplier's delivery note number; a reason when more came
 // than is still to come; then Receive with the receiver's PIN. The price is the ordered price: it
 // isn't changed at the gate. What was typed stays on the phone until it is received.
+
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { dec, lineValue, RECEIVABLE_STATUSES, toAmount } from '@vento/shared'
-import { ChevronLeft, PackageCheck, WifiOff } from 'lucide-react'
+import { ChevronLeft, PackageCheck } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -26,6 +28,8 @@ import { useReceiveDraft } from './use-receive-draft'
 
 export function ReceivePage({ orderId }: { orderId: string }) {
   const online = useOnline()
+  // The app's one offline banner says what this page can't do offline (D28).
+  useOfflineNote("What you type stays on this device; receive once you're back online.")
   const navigate = useNavigate()
   const order = useQuery(orpc.purchaseOrders.get.queryOptions({ input: { orderId } }))
   const { draft, update, clear } = useReceiveDraft(orderId)
@@ -107,12 +111,6 @@ export function ReceivePage({ orderId }: { orderId: string }) {
         title={`Receive ${data.number}`}
         description={`${data.supplier.name} · ${data.storeName} · ordered ${shortDate(data.orderDate)} by ${data.raisedByName}`}
       />
-      {!online ? (
-        <p className="flex items-center gap-2 rounded-lg bg-am-bg px-4 py-3 text-am">
-          <WifiOff className="size-4 flex-none" aria-hidden="true" />
-          You're offline. What you type stays on this device; receive once you're back online.
-        </p>
-      ) : null}
       <Card className="overflow-hidden">
         <h2 className="border-b border-border px-5 py-3 font-semibold">What arrived</h2>
         {problems.lines ? (

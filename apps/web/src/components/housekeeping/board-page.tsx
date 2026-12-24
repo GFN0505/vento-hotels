@@ -6,6 +6,7 @@
 // chip and "Attendants on shift" beside the board. Brick 7 (stage-2-work-orders.md): a wrench on
 // rooms with a work order not resolved yet, and Report a fault on the room card. Brick 8
 // (stage-2-room-checks.md): "10:00 room check not done · floor 4" for supervisors and GMs.
+
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
@@ -32,6 +33,7 @@ import {
 } from 'lucide-react'
 import { lazy, Suspense, useMemo, useState } from 'react'
 import { RoomHistory } from '@/components/rooms/room-history'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -44,7 +46,7 @@ import { orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
-import { offlineSince, useOnline } from '@/offline/connection'
+import { useOnline } from '@/offline/connection'
 import { dismiss, useOutbox } from '@/offline/outbox'
 import { FaultMark, RefusedFaults } from '../maintenance/fault-mark'
 import { AssignControls } from './assign-controls'
@@ -845,19 +847,12 @@ function Legend() {
   )
 }
 
-function BoardOffline({ savedAt }: { savedAt: number }) {
-  const online = useOnline()
-  if (online) return null
-  const since = offlineSince()
-  const clock = (at: number) =>
-    new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(at)
-  return (
-    <div role="status" className="rounded-lg border border-border bg-am-bg px-4 py-2.5 text-am">
-      <span className="font-semibold">{since ? `Offline since ${clock(since)}.` : 'Offline.'}</span>{' '}
-      {savedAt ? `Last updated ${clock(savedAt)}. ` : ''}Mark clean and Mark dirty still work and
-      sync when you're back; History needs a connection.
-    </div>
+// The words go in the app's one offline banner (D28), which has the only clock.
+function BoardOffline(_: { savedAt: number }) {
+  useOfflineNote(
+    "Mark clean and Mark dirty still work and sync when you're back; History needs a connection.",
   )
+  return null
 }
 
 function BoardSkeleton() {

@@ -7,9 +7,10 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { addDays, inSentence, REPORTS, type ReportKey, type ReportView } from '@vento/shared'
-import { ArrowLeft, Download, Printer, WifiOff } from 'lucide-react'
+import { ArrowLeft, Download, Printer } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { FinanceTabs } from '@/components/payables/finance-tabs'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -22,7 +23,7 @@ import { orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { errorCode, problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
-import { offlineSince, useOnline } from '@/offline/connection'
+import { useOnline } from '@/offline/connection'
 import { REPORT_ICONS } from './catalogue-page'
 import { cellText, coverLabel, downloadCsv, figureWidth, pnlSummary } from './format'
 import { LedgerAbout, LedgerFilters } from './ledger-filters'
@@ -139,6 +140,12 @@ function HotelReport({
   })
   const view = query.data
   const isRegister = report === 'register'
+  // The app's one offline banner says when the report was saved (D28).
+  useOfflineNote(
+    isRegister
+      ? 'Exporting the register needs a connection so it can be recorded.'
+      : 'Print and Excel still work.',
+  )
   const print = () => {
     if (!view) return
     if (isRegister) setExporting('print')
@@ -184,23 +191,6 @@ function HotelReport({
         }
       />
       {REPORTS[report].dating === 'month' ? <LedgerAbout report={report} /> : null}
-      {!online && view ? (
-        <div
-          role="status"
-          className="flex items-start gap-2.5 rounded-lg border border-border bg-am-bg px-4 py-2.5 text-am"
-        >
-          <WifiOff className="mt-0.5 size-4 flex-none" aria-hidden="true" />
-          <p>
-            <span className="font-semibold">
-              {offlineSince() ? `Offline since ${clock(offlineSince() ?? 0)}.` : 'Offline.'}
-            </span>{' '}
-            Showing the report as loaded at {clock(query.dataUpdatedAt)}.{' '}
-            {isRegister
-              ? 'Exporting the register needs a connection so it can be recorded.'
-              : 'Print and Excel still work.'}
-          </p>
-        </div>
-      ) : null}
       <Filters report={report} view={view} search={search} onSearch={onSearch} />
       {query.isPending ? (
         <ReportSkeleton bodyOnly />

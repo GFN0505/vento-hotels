@@ -1,12 +1,14 @@
 // The lines under Analytics' title, the offline note and the empty group (spec: stage-6-analytics,
 // "UI copy"): where and when the figures are from, hotels whose audit is behind, and what fills the
 // page before the first night audit.
+
 import { Link } from '@tanstack/react-router'
 import type { AnalyticsOverview } from '@vento/shared'
-import { ChartColumn, Info, WifiOff } from 'lucide-react'
+import { ChartColumn, Info } from 'lucide-react'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { buttonVariants } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
-import { headerLine, loadedAt, noteLines } from './model'
+import { headerLine, noteLines } from './model'
 
 export function HeaderLines({
   data,
@@ -41,13 +43,10 @@ export function HeaderLines({
   )
 }
 
-export function Offline({ at }: { at: number }) {
-  return (
-    <p className="an-offline" role="status">
-      <WifiOff aria-hidden="true" />
-      {at > 0 ? `You're offline. Figures as of ${loadedAt(at)}.` : "You're offline."}
-    </p>
-  )
+// Its words go in the app's one offline banner (D28), which has the only clock.
+export function Offline(_: { at: number }) {
+  useOfflineNote('Changing the period needs a connection.')
+  return null
 }
 
 export function NoFigures({ canRunAudit }: { canRunAudit: boolean }) {
