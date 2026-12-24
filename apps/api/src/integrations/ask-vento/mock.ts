@@ -2,10 +2,11 @@
 // follow-up "And last month?", "Which rooms are out of order?" and "Any stock running low?" by
 // calling the same tools Claude would, so the figures are real; "How can I fill January?" gets
 // bookings ahead with a fixed suggestion built from them (brick 1e); anything else gets the "can't
-// answer" reply. Tests, local development and the demo need no
-// key. Tests may set `script` to play anything else (a refusal, a slow answer, a tool call with
+// answer" reply. Brick 1f: "Do we have …?" and "Can I use …?" are answered from the context's
+// switched-on lines alone, and "How do I …?" from the help tool's first article. Tests, local
+// development and the demo need no key. Tests may set `script` to play anything else (a refusal, a slow answer, a tool call with
 // another hotel).
-import { ASK_VENTO_CANT_ANSWER } from '@vento/shared'
+import { ASK_VENTO_CANT_ANSWER, ASK_VENTO_NO_HELP } from '@vento/shared'
 import type {
   AskVentoModel,
   AskVentoOptions,
@@ -161,8 +162,70 @@ async function fillJanuary(tools: ToolHandler): Promise<{ text: string; suggesti
   }
 }
 
+// "How can I fill January?" asks for advice, not steps.
+const HOW_TO = /^\s*how (do|should) (i|we)\b|^\s*how to\b/i
+const AVAILABILITY = /^\s*(do we have|have we got|can (i|we) use|is .+ switched on)\b/i
+
+const keyWords = (text: string) =>
+  text
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .filter((w) => w.length > 3)
+    .map((w) => w.replace(/s$/, ''))
+
+// The module the question names, among the context's lines (the most words in common wins).
+function moduleNamed(question: string, labels: readonly string[]): string | null {
+  const asked = new Set(keyWords(question))
+  let best: { label: string; hits: number } | null = null
+  for (const label of labels) {
+    const hits = keyWords(label).filter((w) => asked.has(w)).length
+    if (hits > 0 && (!best || hits > best.hits)) best = { label, hits }
+  }
+  return best?.label ?? null
+}
+
+const lineOf = (context: string, name: string) =>
+  (new RegExp(`^${name}: (.*)\\.$`, 'm').exec(context)?.[1] ?? '')
+    .split(', ')
+    .filter((label) => label && label !== 'none')
+
+// From the context only: no tool decides whether a module is on.
+async function availability(request: AskVentoRequest, tools: ToolHandler): Promise<string> {
+  const on = lineOf(request.context, 'Switched on for this group')
+  const off = lineOf(request.context, 'Not switched on')
+  const named = moduleNamed(request.question, [...on, ...off])
+  if (!named) return ASK_VENTO_CANT_ANSWER
+  if (off.includes(named)) {
+    return `No, ${named} isn't switched on for your group. The Vento team can switch it on.`
+  }
+  // Only for the page link under the answer.
+  await tools('vento_help', { query: named })
+  return `Yes, ${named} is switched on for your group.`
+}
+
+type Help = {
+  articles: { title: string; steps: string }[]
+  notForThisPerson?: { title: string; why: string }[]
+}
+
+async function howTo(request: AskVentoRequest, tools: ToolHandler): Promise<string> {
+  const query = request.question.replace(HOW_TO, '').replace(/\?\s*$/, '')
+  const { output } = await tools('vento_help', { query })
+  if (isProblem(output)) return output.error
+  const help = output as Help
+  const [first] = help.articles
+  const [hidden] = help.notForThisPerson ?? []
+  if (!first) return hidden ? `${hidden.title}: ${hidden.why}.` : ASK_VENTO_NO_HELP
+  const steps = first.steps.split('\n').filter(Boolean).slice(0, 3).join(' ')
+  return `${first.title}. ${steps}`
+}
+
 async function play(request: AskVentoRequest, tools: ToolHandler): Promise<AskVentoReply> {
   const q = request.question
+  if (HOW_TO.test(q) || AVAILABILITY.test(q)) {
+    const text = HOW_TO.test(q) ? await howTo(request, tools) : await availability(request, tools)
+    return { kind: 'text', text, suggestions: [], usage: USAGE, model: 'mock' }
+  }
   if (/fill january/i.test(q)) {
     return { kind: 'text', ...(await fillJanuary(tools)), usage: USAGE, model: 'mock' }
   }

@@ -7,6 +7,7 @@
 // asker's own conversations from today, up to 10 questions, with the earlier words as history.
 import {
   ASK_VENTO_CANT_ANSWER,
+  ASK_VENTO_NO_HELP,
   ASK_VENTO_OLD_CONVERSATION,
   ASK_VENTO_UNAVAILABLE,
   type AskVentoAsked,
@@ -29,6 +30,7 @@ import { loadAccess } from '../tenancy/access.ts'
 import { createTestApp } from '../test/harness.ts'
 import { askVento } from './ask.ts'
 import { companyBalances } from './money.ts'
+import { ventoLines } from './prompt.ts'
 
 const url = process.env.TEST_DATABASE_URL
 const TONIGHT = '2026-12-10'
@@ -472,5 +474,53 @@ describe.skipIf(!url)('Ask Vento', { timeout: 120_000 }, () => {
         false,
       )
     })
+  })
+
+  it('answers what is switched on from the context alone, and a how-to from help with its page', async () => {
+    const off = await ask(k.owner.cookie, 'Do we have payroll?')
+    expect(off.data.answer).toBe(
+      "No, HR & payroll isn't switched on for your group. The Vento team can switch it on.",
+    )
+    // The model is told this group's switches and the owner's areas, nothing about anyone else.
+    const access = await loadAccess(t.db, k.orgId, { id: k.owner.userId, name: 'Adaeze Okafor' })
+    if (!access) throw new Error('no access')
+    expect(t.askVento.requests.at(-1)?.context).toContain(ventoLines(access))
+    await switchFeature(t.db, k.orgId, { feature: 'hr_payroll', to: 'on', reason: 'Tests' })
+    try {
+      const on = await ask(k.owner.cookie, 'Do we have payroll?')
+      expect(on.data.answer).toBe('Yes, HR & payroll is switched on for your group.')
+    } finally {
+      await switchFeature(t.db, k.orgId, { feature: 'hr_payroll', to: 'reset', reason: 'Tests' })
+    }
+    const howTo = await ask(k.owner.cookie, 'How do I run the night audit?', k.vi.id)
+    expect(howTo.data.answer).toMatch(/^Run the night audit\./)
+    expect(howTo.data.links).toContainEqual({
+      label: 'Night audit',
+      to: '/night-audit',
+      search: {},
+      propertyId: k.vi.id,
+    })
+    const [event] = await t.db
+      .select()
+      .from(auditEvents)
+      .where(
+        and(eq(auditEvents.action, 'ask_vento.asked'), eq(auditEvents.entityId, howTo.data.id)),
+      )
+    expect(event?.after).toMatchObject({ tools: ['vento_help'], outcome: 'answered' })
+  })
+
+  it('shows no page buttons when the model finds no help article that fits', async () => {
+    t.askVento.script = async (_request, tools) => {
+      await tools('vento_help', { query: 'run night audit' })
+      return {
+        kind: 'text',
+        suggestions: [],
+        text: ASK_VENTO_NO_HELP,
+        usage: { inputTokens: 1, outputTokens: 1 },
+        model: 'mock',
+      }
+    }
+    const res = await ask(k.owner.cookie, 'How do I bake bread for breakfast?')
+    expect(res.data).toMatchObject({ answer: ASK_VENTO_NO_HELP, links: [], outcome: 'answered' })
   })
 })

@@ -3,7 +3,8 @@
 // required and none is nullable ("" means none), so the strict schemas stay within the grammar
 // limits on Claude 5.5 models (24 optional and 16 union-typed parameters in a request), and there
 // are at most 16 tools (MAX_STRICT_TOOLS: past that the API refuses the grammar as too large), so
-// some tools answer for more than one page (withParts). No tool
+// some tools answer for more than one page (withParts), and the revenue breakdown sits inside room
+// figures so that help (vento_help, brick 1f) has a tool of its own. No tool
 // takes an organization: the organization and the hotels come from the sign-in. A hotel is given by name and looked up among the hotels the person can
 // see. Inputs are checked with zod; a refusal by a service (a permission the person lacks) goes back
 // to the model as an error to explain, never as figures.
@@ -12,7 +13,8 @@ import { ORPCError } from '@orpc/server'
 import type { AskVentoLink } from '@vento/shared'
 import { z } from 'zod'
 import type { AskVentoToolSpec, ToolHandler } from '../integrations/ask-vento/provider.ts'
-import { bookingsAhead, revenueBreakdown, roomFigures } from './figures.ts'
+import { bookingsAhead, roomFigures } from './figures.ts'
+import { ventoHelp } from './help/tool.ts'
 import { companyBalances, discountsAndVoids, LEAKAGE_KINDS, todayAtHotel } from './money.ts'
 import { ASK_PERIODS, periodOf, ScopeProblem, scopeOf } from './scope.ts'
 import type { ToolContext, ToolOutput } from './tool-context.ts'
@@ -77,12 +79,7 @@ export const ASK_VENTO_TOOLS: readonly AskVentoToolSpec[] = [
   {
     name: 'room_figures',
     description:
-      'Occupancy, rooms sold, room revenue, average room price (ADR), room revenue per room (RevPAR), total revenue per room (TRevPAR) and total revenue from closed days, with the same dates last year.',
-    inputSchema: strict(periodProperties),
-  },
-  {
-    name: 'revenue_breakdown',
-    description: 'Revenue by department (rooms, food, drink, …) and room revenue by channel.',
+      'Occupancy, rooms sold, room revenue, average room price (ADR), room revenue per room (RevPAR), total revenue per room (TRevPAR) and total revenue from closed days, with the same dates last year. breakdown: revenue by department (rooms, food, drink, …) and room revenue by channel.',
     inputSchema: strict(periodProperties),
   },
   {
@@ -176,6 +173,18 @@ export const ASK_VENTO_TOOLS: readonly AskVentoToolSpec[] = [
       "The companies and travel agents that brought the most room nights, bookings and room revenue before taxes in a period, with each agent's commission %. owedOnCityLedger: what companies owe on the city ledger now, how much is past their terms or over 90 days.",
     inputSchema: strict(periodProperties),
   },
+  // How to do things in Vento (brick 1f): the help centre's articles, no figures.
+  {
+    name: 'vento_help',
+    description:
+      "Vento's help articles for how-to questions (\"How do I move a guest to another room?\"): the two or three that best match, among those this person may use, each with its title, its help centre section, the steps and the page. notForThisPerson: better matches they can't use (module not switched on, or their role doesn't open it), titles only.",
+    inputSchema: strict({
+      query: {
+        type: 'string',
+        description: 'The task in a few words, e.g. "move a guest to another room" or "payroll".',
+      },
+    }),
+  },
 ]
 
 type Run = (ctx: ToolContext, input: unknown) => Promise<ToolOutput>
@@ -247,16 +256,9 @@ function withParts(main: Run, added: Record<string, Run>): Run {
 }
 
 const RUNS: Record<string, Run> = {
-  room_figures: async (ctx, raw) => {
-    const input = periodInput.parse(raw)
-    const scope = scoped(ctx, input.hotel)
-    return roomFigures(ctx, scope, datesOf(ctx, scope, input))
-  },
-  revenue_breakdown: async (ctx, raw) => {
-    const input = periodInput.parse(raw)
-    const scope = scoped(ctx, input.hotel)
-    return revenueBreakdown(ctx, scope, datesOf(ctx, scope, input))
-  },
+  // The revenue breakdown joined room figures (brick 1f) to free a tool for help: same dates,
+  // same Analytics page, one read.
+  room_figures: withPeriod(roomFigures),
   bookings_ahead: async (ctx, raw) => {
     const input = booksInput.parse(raw)
     return bookingsAhead(ctx, scoped(ctx, input.hotel), input.nights)
@@ -287,6 +289,7 @@ const RUNS: Record<string, Run> = {
   companies_and_agents: withParts(withPeriod(companiesAndAgents), {
     owedOnCityLedger: withHotel(companyBalances),
   }),
+  vento_help: ventoHelp,
 }
 
 export type ToolState = { used: string[]; links: AskVentoLink[] }

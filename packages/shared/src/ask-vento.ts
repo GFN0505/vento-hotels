@@ -30,7 +30,9 @@ export const ASK_VENTO_SAMPLES = [
 ] as const
 
 export const ASK_VENTO_CANT_ANSWER =
-  "I can't answer that from Vento yet. I can tell you about rooms, revenue and bookings, housekeeping and maintenance, the restaurant and bar, stores, money, profit, tax and night audit, companies and travel agents, room checks, power and diesel, staff, approvals and the day's exceptions."
+  "I can't answer that from Vento yet. I can tell you about rooms, revenue and bookings, housekeeping and maintenance, the restaurant and bar, stores, money, profit, tax and night audit, companies and travel agents, room checks, power and diesel, staff, approvals, the day's exceptions, and how to do things in Vento."
+// A "How do I…?" with no help article this person may use (brick 1f): never made-up steps.
+export const ASK_VENTO_NO_HELP = "Vento's help doesn't cover that yet, so I won't guess the steps."
 export const ASK_VENTO_NO_ACCESS = "You don't have access to that hotel."
 export const ASK_VENTO_UNAVAILABLE = "Vento couldn't answer just now. Try again."
 export const ASK_VENTO_OFFLINE = 'Ask Vento needs the internet.'
@@ -54,7 +56,8 @@ export const ASK_VENTO_OUTCOMES = [
 ] as const
 export type AskVentoOutcome = (typeof ASK_VENTO_OUTCOMES)[number]
 
-// The pages an answer can link to. A link names the hotel to show (null: All hotels).
+// The pages an answer can link to. A link names the hotel to show (null: All hotels; absent: the
+// switch stays as it is).
 export const ASK_VENTO_PAGES = [
   '/analytics',
   '/leakage',
@@ -80,6 +83,35 @@ export const ASK_VENTO_PAGES = [
   '/finance/tax',
   '/guests/agents',
   '/maintenance/power',
+  // Help articles' pages and the modules a person can open (Ask Vento's help, brick 1f).
+  '/tape-chart',
+  '/cash',
+  '/cash/deposits',
+  '/cash/close-other',
+  '/guests',
+  '/inbox',
+  '/rates',
+  '/rates/rooms',
+  '/rates/assistant',
+  '/my-rooms',
+  '/inspections',
+  '/room-checks',
+  '/lost-and-found',
+  '/restaurant',
+  '/restaurant/outlets',
+  '/employees',
+  '/roster',
+  '/ask',
+  '/finance/accounting',
+  '/finance/bank',
+  '/settings/hotels',
+  '/settings/companies',
+  '/settings/members',
+  '/settings/devices',
+  '/settings/taxes',
+  '/settings/payments',
+  '/settings/import',
+  '/settings/permissions',
 ] as const
 export type AskVentoPage = (typeof ASK_VENTO_PAGES)[number]
 
@@ -87,7 +119,8 @@ export const askVentoLinkSchema = z.object({
   label: z.string(),
   to: z.enum(ASK_VENTO_PAGES),
   search: z.record(z.string(), z.string()),
-  propertyId: idSchema.nullable(),
+  // Absent on a group page (Settings, guests): the hotel switch stays as it is.
+  propertyId: idSchema.nullable().optional(),
 })
 export type AskVentoLink = z.infer<typeof askVentoLinkSchema>
 

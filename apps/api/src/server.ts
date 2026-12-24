@@ -4,6 +4,7 @@ import { serve } from '@hono/node-server'
 import { emailDomain, parseDomains } from '@vento/shared'
 import { createAdminAuth } from './admin/auth.ts'
 import { createApp } from './app.ts'
+import { HELP_DIR, helpArticles } from './ask-vento/help/articles.ts'
 import { createAuth } from './auth/auth.ts'
 import type { ChannelSettings } from './channels/context.ts'
 import { createDatabase } from './db/client.ts'
@@ -72,6 +73,13 @@ const storage = s3 ? new S3StorageProvider(s3) : undefined
 const privateS3 = privateStorageSettings(env)
 const privateStorage = privateS3 ? new S3StorageProvider(privateS3) : undefined
 if (!storage) logger.warn('No storage settings (S3_*): uploads are switched off')
+// Ask Vento's how-to answers read the help centre, shipped beside the source (deploy/api.Dockerfile).
+if ((await helpArticles()).length === 0) {
+  const missing = `No help articles in ${HELP_DIR}: Ask Vento can't answer how-to questions`
+  // On a server the image lost docs/help: Sentry, not only the log.
+  if (env.DEPLOY_ENV !== 'local') reportError(new Error(missing), 'ask_vento.help')
+  else logger.warn(missing)
+}
 // Locally the bucket is created on first start, with CORS for the web app on any localhost port.
 if (storage && env.DEPLOY_ENV === 'local') {
   await storage.prepareLocalBucket().catch((error: unknown) => reportError(error, 'storage setup'))

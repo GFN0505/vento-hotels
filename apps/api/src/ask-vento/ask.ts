@@ -10,6 +10,7 @@ import {
   ASK_VENTO_CANT_ANSWER,
   ASK_VENTO_DAILY_QUESTIONS_DEFAULT,
   ASK_VENTO_MAX_SUGGESTIONS,
+  ASK_VENTO_NO_HELP,
   ASK_VENTO_OLD_CONVERSATION,
   ASK_VENTO_RULES,
   ASK_VENTO_UNAVAILABLE,
@@ -131,6 +132,10 @@ function endingOf(reply: AskVentoReply | AskVentoUnavailable, state: ToolState):
   if (!reply.text) return plain('error')
   if (reply.text.startsWith(ASK_VENTO_CANT_ANSWER.slice(0, 30))) {
     return { outcome: 'cant_answer', answer: ASK_VENTO_CANT_ANSWER, links: [], suggestions: [] }
+  }
+  // No help article: the pages of the near misses it looked at would only mislead.
+  if (reply.text.startsWith(ASK_VENTO_NO_HELP.slice(0, 30))) {
+    return { outcome: 'answered', answer: reply.text, links: [], suggestions: [] }
   }
   return {
     outcome: 'answered',
@@ -347,7 +352,7 @@ export async function askVento(
     const handler = toolHandler({ db, access, visible, inView, today }, state)
     const request = {
       instructions: ASK_VENTO_INSTRUCTIONS,
-      context: contextOf(visible, inView, today),
+      context: contextOf(visible, inView, today, access),
       history: slot.history,
       question: input.question,
       tools: ASK_VENTO_TOOLS,

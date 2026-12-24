@@ -50,6 +50,28 @@ function kpiWords(sum: ReturnType<typeof sumDays>) {
   }
 }
 
+type Sums = Awaited<ReturnType<typeof sums>>['now']
+
+// Revenue by department and room revenue by channel, from the same closed days.
+function breakdownOf(now: Sums) {
+  return {
+    totalRevenue: naira(toAmount(now.revenue)),
+    departments: departmentsOf(now, null).map((d) => ({
+      department: d.label,
+      revenue: naira(d.amount),
+      sharePercent: percent(d.share),
+    })),
+    channels: channelsOf(now, null).map((c) => ({
+      channel: c.label,
+      roomNights: c.nights,
+      roomRevenue: naira(c.roomRevenue),
+      sharePercent: percent(c.share),
+    })),
+  }
+}
+
+// Room figures with the revenue breakdown under `breakdown` (one tool since brick 1f, so help has a
+// tool of its own), from one read of the closed days.
 export async function roomFigures(
   ctx: ToolContext,
   scope: Scope,
@@ -72,34 +94,7 @@ export async function roomFigures(
         : {}),
       ...(now.days > 0 ? kpiWords(now) : {}),
       lastYear: before ? { from: lastYear.from, to: lastYear.to, ...kpiWords(before) } : null,
-    },
-    links: [analyticsLink(scope, period)],
-  }
-}
-
-export async function revenueBreakdown(
-  ctx: ToolContext,
-  scope: Scope,
-  period: Period,
-): Promise<ToolOutput> {
-  const { now } = await sums(ctx, scope, period)
-  return {
-    output: {
-      hotels: scope.name,
-      dates: period.label,
-      hasFigures: now.days > 0,
-      totalRevenue: naira(toAmount(now.revenue)),
-      departments: departmentsOf(now, null).map((d) => ({
-        department: d.label,
-        revenue: naira(d.amount),
-        sharePercent: percent(d.share),
-      })),
-      channels: channelsOf(now, null).map((c) => ({
-        channel: c.label,
-        roomNights: c.nights,
-        roomRevenue: naira(c.roomRevenue),
-        sharePercent: percent(c.share),
-      })),
+      breakdown: now.days > 0 ? breakdownOf(now) : null,
     },
     links: [analyticsLink(scope, period)],
   }

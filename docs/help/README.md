@@ -9,6 +9,7 @@ The in-app help centre and contextual help, written for hotel staff and guests (
 - Say what works offline and what waits for the connection, where it matters.
 - Say when an action needs a manager's approval or a reason, and who can give it.
 - Each article ends with "Related" links to the next likely task.
+- Ask Vento answers "How do I…?" from these articles. A new article gets a line in `apps/api/src/ask-vento/help/catalog.ts` naming the part of Vento it belongs to, so it is shown only to people whose group has that module and whose role opens it (a test fails until it's there). Write the steps under `##` headings named for the task ("Move a guest who is in house"): Ask Vento finds and quotes them by heading.
 
 ## Structure
 ```
