@@ -56,7 +56,8 @@ export const ASK_VENTO_OUTCOMES = [
 ] as const
 export type AskVentoOutcome = (typeof ASK_VENTO_OUTCOMES)[number]
 
-// The pages an answer can link to. A link names the hotel to show (null: All hotels).
+// The pages an answer can link to. A link names the hotel to show (null: All hotels; absent: the
+// switch stays as it is).
 export const ASK_VENTO_PAGES = [
   '/analytics',
   '/leakage',
@@ -86,6 +87,7 @@ export const ASK_VENTO_PAGES = [
   '/tape-chart',
   '/cash',
   '/cash/deposits',
+  '/cash/close-other',
   '/guests',
   '/inbox',
   '/rates',
@@ -117,7 +119,8 @@ export const askVentoLinkSchema = z.object({
   label: z.string(),
   to: z.enum(ASK_VENTO_PAGES),
   search: z.record(z.string(), z.string()),
-  propertyId: idSchema.nullable(),
+  // Absent on a group page (Settings, guests): the hotel switch stays as it is.
+  propertyId: idSchema.nullable().optional(),
 })
 export type AskVentoLink = z.infer<typeof askVentoLinkSchema>
 

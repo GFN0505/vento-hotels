@@ -75,7 +75,10 @@ const privateStorage = privateS3 ? new S3StorageProvider(privateS3) : undefined
 if (!storage) logger.warn('No storage settings (S3_*): uploads are switched off')
 // Ask Vento's how-to answers read the help centre, shipped beside the source (deploy/api.Dockerfile).
 if ((await helpArticles()).length === 0) {
-  logger.warn(`No help articles in ${HELP_DIR}: Ask Vento can't answer how-to questions`)
+  const missing = `No help articles in ${HELP_DIR}: Ask Vento can't answer how-to questions`
+  // On a server the image lost docs/help: Sentry, not only the log.
+  if (env.DEPLOY_ENV !== 'local') reportError(new Error(missing), 'ask_vento.help')
+  else logger.warn(missing)
 }
 // Locally the bucket is created on first start, with CORS for the web app on any localhost port.
 if (storage && env.DEPLOY_ENV === 'local') {

@@ -21,13 +21,15 @@ const areaOf = (article: HelpArticle): Area | undefined => {
 }
 
 function whyNot(ctx: ToolContext, area: Area): string {
-  return area.feature && !ctx.access.features.includes(area.feature)
+  return area.features.length > 0 && !area.features.some((f) => ctx.access.features.includes(f))
     ? 'not switched on for this group'
     : "this person's role doesn't open it"
 }
 
 export function linkOf(ctx: ToolContext, area: Area): AskVentoLink | null {
   if (!area.page) return null
+  // A group page leaves the hotel switch as it is; a hotel's page opens on the hotel in view.
+  if (area.group) return { label: area.label, to: area.page, search: {} }
   return { label: area.label, to: area.page, search: {}, propertyId: ctx.inView?.id ?? null }
 }
 
@@ -66,7 +68,7 @@ export async function ventoHelp(ctx: ToolContext, raw: unknown): Promise<ToolOut
         page: areaOf(m.article)?.page ? areaOf(m.article)?.label : null,
         steps: stepsOf(m),
       })),
-      ...(matches.length === 0 ? { note: NO_ARTICLE } : {}),
+      ...(matches.length === 0 && elsewhere.length === 0 ? { note: NO_ARTICLE } : {}),
       // Better matches this person can't use: titles only.
       ...(elsewhere.length > 0
         ? {

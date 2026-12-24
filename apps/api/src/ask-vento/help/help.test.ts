@@ -278,3 +278,49 @@ describe('the scripted model', () => {
     expect((await ask(owner, 'How do I bake a cake?')).text).toBe(ASK_VENTO_NO_HELP)
   })
 })
+
+describe('who sees which article', () => {
+  const titles = (output: HelpOutput) => output.articles.map((a) => a.title)
+
+  it('gives no import steps when neither front desk nor HR & payroll is on', async () => {
+    const neither = await help(accessOf('owner', ['analytics', 'ask_vento']), 'import my data')
+    expect(titles(neither.output)).not.toContain('Import your data from your old system')
+    expect(neither.output.notForThisPerson?.[0]).toEqual({
+      title: 'Import your data from your old system',
+      why: 'not switched on for this group',
+    })
+    expect(neither.output.note).toBeUndefined()
+    const hrOnly = await help(accessOf('owner', ['hr_payroll']), 'import my data')
+    expect(titles(hrOnly.output)[0]).toBe('Import your data from your old system')
+  })
+
+  it('keeps a page shut to a role that opens its module', async () => {
+    // The front desk opens Cash but not closing someone else's shift.
+    const { output } = await help(desk, 'close a shift for someone else')
+    expect(titles(output)).not.toContain('Close a shift for someone else')
+    expect(output.notForThisPerson).toContainEqual({
+      title: 'Close a shift for someone else',
+      why: "this person's role doesn't open it",
+    })
+    const gm = await help(accessOf('general_manager'), 'close a shift for someone else')
+    expect(gm.links[0]?.to).toBe('/cash/close-other')
+  })
+
+  it('gives an article for everyone even when a module it mentions is off', async () => {
+    const { output } = await help(accessOf('owner', ['analytics']), 'internet drops')
+    expect(titles(output)[0]).toBe('When the internet or power drops')
+  })
+
+  it('links a group page without moving the hotel switch', async () => {
+    const { links } = await help(owner, 'invite your team')
+    expect(links[0]).toEqual({
+      label: 'Settings › Members and roles',
+      to: '/settings/members',
+      search: {},
+    })
+  })
+
+  it('reads the help centre from docs/help', () => {
+    expect(HELP_DIR.endsWith('docs/help/')).toBe(true)
+  })
+})

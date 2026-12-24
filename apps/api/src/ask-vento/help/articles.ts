@@ -4,8 +4,9 @@
 // image copies docs/help beside the source, deploy/api.Dockerfile). Markdown is flattened to plain
 // words: no links, images or bold, as the answer is plain text and Vento adds the page buttons.
 import { readdir, readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { logger } from '../../observability/log.ts'
 import { HELP_FOLDERS } from './catalog.ts'
 
 export type HelpSection = { heading: string; text: string }
@@ -58,18 +59,28 @@ export function parseArticle(path: string, markdown: string): HelpArticle {
   }
 }
 
+// One article, or null for a file that can't be read or has no title: skipped, never a failure
+// of the whole help centre.
+async function readOne(dir: string, file: string): Promise<HelpArticle | null> {
+  const path = relative(dir, file).split(sep).join('/').replace(/\.md$/, '')
+  try {
+    const markdown = await readFile(file, 'utf8')
+    if (!/^# /m.test(markdown)) throw new Error('no title')
+    return parseArticle(path, markdown)
+  } catch (error) {
+    logger.warn({ article: path, err: error }, 'Help article skipped')
+    return null
+  }
+}
+
 async function readAll(dir: string): Promise<HelpArticle[]> {
   const entries = await readdir(dir, { recursive: true, withFileTypes: true }).catch(() => [])
   const files = entries
     .filter((e) => e.isFile() && e.name.endsWith('.md') && e.name !== 'README.md')
     .map((e) => join(e.parentPath, e.name))
     .sort()
-  return Promise.all(
-    files.map(async (file) => {
-      const path = file.slice(dir.length).replace(/^\/+/, '').replace(/\.md$/, '')
-      return parseArticle(path, await readFile(file, 'utf8'))
-    }),
-  )
+  const read = await Promise.all(files.map((file) => readOne(dir, file)))
+  return read.filter((a): a is HelpArticle => a !== null)
 }
 
 let loaded: Promise<HelpArticle[]> | null = null

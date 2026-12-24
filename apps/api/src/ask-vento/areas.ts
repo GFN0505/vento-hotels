@@ -23,12 +23,15 @@ export type Area = {
   label: string
   // Where its help articles link; null for help with no page of its own.
   page: AskVentoPage | null
-  // The module switch it sits behind; none for the platform (Settings, signing in).
-  feature: Feature | null
+  // The module switches it sits behind, any of them on (Data import: front desk or HR & payroll,
+  // as the web's Settings); [] for the platform (Settings, signing in).
+  features: readonly Feature[]
   // Anyone with any of these opens it; [] for everyone in the group.
   needs: readonly Permission[]
   // On the menu, so listed in the "can open" line; the rest only gate help articles.
   menu: boolean
+  // A page for the whole group (Settings, guests), so its link keeps the hotel switch as it is.
+  group?: true
 }
 
 const menu = (
@@ -36,13 +39,20 @@ const menu = (
   page: AskVentoPage,
   feature: Feature,
   needs: readonly Permission[],
-): Area => ({ label, page, feature, needs, menu: true })
+): Area => ({ label, page, features: [feature], needs, menu: true })
 const inside = (
   label: string,
   page: AskVentoPage | null,
-  feature: Feature | null,
+  feature: Feature | readonly Feature[] | null,
   needs: readonly Permission[],
-): Area => ({ label, page, feature, needs, menu: false })
+): Area => ({
+  label,
+  page,
+  features: feature === null ? [] : typeof feature === 'string' ? [feature] : feature,
+  needs,
+  menu: false,
+})
+const forGroup = (area: Area): Area => ({ ...area, group: true })
 
 const REPORT_READERS: readonly Permission[] = [
   ...RESERVATION_READERS,
@@ -71,12 +81,14 @@ export const AREAS = {
     'corporate.manage',
     'city_ledger.settle',
   ]),
-  guests: menu('Guests & sales', '/guests', 'guests_sales', [
-    ...RESERVATION_READERS,
-    'guest_messages.setup',
-    'corporate.manage',
-    'city_ledger.settle',
-  ]),
+  guests: forGroup(
+    menu('Guests & sales', '/guests', 'guests_sales', [
+      ...RESERVATION_READERS,
+      'guest_messages.setup',
+      'corporate.manage',
+      'city_ledger.settle',
+    ]),
+  ),
   inbox: menu('Guest inbox', '/inbox', 'booking_engine', ['inbox.answer']),
   rates: menu('Rates & channels', '/rates', 'front_desk', [
     'rooms.setup',
@@ -131,16 +143,18 @@ export const AREAS = {
     'cashier_shift.operate',
     'leakage.view',
   ]),
-  close_other_shift: inside('Cash', '/cash', 'front_desk', ['cashier_shift.close_other']),
+  close_other_shift: inside(
+    'Cash › Close a shift for someone else',
+    '/cash/close-other',
+    'front_desk',
+    ['cashier_shift.close_other'],
+  ),
   matching: inside('Cash › Matching', '/cash/matching', 'front_desk', ['payment.match']),
   city_ledger: inside('Corporate accounts', '/corporate', 'front_desk', CITY_LEDGER_READERS),
   guest_register: inside('Reports', '/reports', 'front_desk', ['guest_register.export']),
   rooms_setup: inside('Rates & channels › Rooms', '/rates/rooms', 'front_desk', ['rooms.setup']),
-  travel_agents: inside(
-    'Guests & sales › Travel agents',
-    '/guests/agents',
-    'guests_sales',
-    CORPORATE_READERS,
+  travel_agents: forGroup(
+    inside('Guests & sales › Travel agents', '/guests/agents', 'guests_sales', CORPORATE_READERS),
   ),
   booking_assistant: inside(
     'Rates & channels › Booking assistant',
@@ -184,33 +198,52 @@ export const AREAS = {
   // Clocking in is everyone's, once rosters are on.
   clock_in: inside('Roster', '/roster', 'rosters_attendance', []),
   // Settings.
-  settings_hotels: inside('Settings › Hotels', '/settings/hotels', null, [
-    'setup.manage',
-    'property.operating_times',
-  ]),
-  settings_companies: inside('Settings › Companies', '/settings/companies', null, [
-    'setup.manage',
-    'city_ledger.remind',
-  ]),
-  settings_members: inside('Settings › Members and roles', '/settings/members', null, [
-    'setup.manage',
-  ]),
-  settings_devices: inside('Settings › Devices', '/settings/devices', null, ['setup.manage']),
-  settings_taxes: inside('Settings › Taxes and charges', '/settings/taxes', 'front_desk', [
-    'finance.setup',
-    'rates.edit',
-    'rooms.setup',
-  ]),
-  settings_payments: inside('Settings › Payments', '/settings/payments', 'front_desk', [
-    'finance.setup',
-    'rooms.setup',
-    'fx.enter',
-  ]),
-  settings_import: inside('Settings › Data import', '/settings/import', null, ['data.import']),
-  settings_permissions: inside('Settings › Permissions and limits', '/settings/permissions', null, [
-    'setup.manage',
-    'permissions.manage',
-  ]),
+  settings_hotels: forGroup(
+    inside('Settings › Hotels', '/settings/hotels', null, [
+      'setup.manage',
+      'property.operating_times',
+    ]),
+  ),
+  settings_companies: forGroup(
+    inside('Settings › Companies', '/settings/companies', null, [
+      'setup.manage',
+      'city_ledger.remind',
+    ]),
+  ),
+  settings_members: forGroup(
+    inside('Settings › Members and roles', '/settings/members', null, ['setup.manage']),
+  ),
+  settings_devices: forGroup(
+    inside('Settings › Devices', '/settings/devices', null, ['setup.manage']),
+  ),
+  settings_taxes: forGroup(
+    inside('Settings › Taxes and charges', '/settings/taxes', 'front_desk', [
+      'finance.setup',
+      'rates.edit',
+      'rooms.setup',
+    ]),
+  ),
+  settings_payments: forGroup(
+    inside('Settings › Payments', '/settings/payments', 'front_desk', [
+      'finance.setup',
+      'rooms.setup',
+      'fx.enter',
+    ]),
+  ),
+  settings_import: forGroup(
+    inside(
+      'Settings › Data import',
+      '/settings/import',
+      ['front_desk', 'hr_payroll'],
+      ['data.import'],
+    ),
+  ),
+  settings_permissions: forGroup(
+    inside('Settings › Permissions and limits', '/settings/permissions', null, [
+      'setup.manage',
+      'permissions.manage',
+    ]),
+  ),
   // Signing in, switching hotels, working offline.
   everyone: inside('Vento', null, null, []),
 } as const satisfies Record<string, Area>
@@ -220,7 +253,9 @@ export type AreaKey = keyof typeof AREAS
 // The group's switch first, then the role, as the menu does: owners and group admins open every
 // module that's on.
 export function opens(access: Access, area: Area): boolean {
-  if (area.feature && !access.features.includes(area.feature)) return false
+  if (area.features.length > 0 && !area.features.some((f) => access.features.includes(f))) {
+    return false
+  }
   if (isGroupAdmin(access.role) || area.needs.length === 0) return true
   return area.needs.some((key) => can(access, key))
 }
