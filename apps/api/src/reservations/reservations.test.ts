@@ -129,7 +129,12 @@ describe.skipIf(!url)('availability and new reservations', () => {
       })
       expect(ten.data.totals.total).toBe('453600.00')
       expect(ten.data.deposit?.amount).toBe('151200.00')
-      expect(ten.data.discount).toEqual({ percent: '10', limit: '12.00', within: true })
+      expect(ten.data.discount).toEqual({
+        percent: '10',
+        limit: '12.00',
+        within: true,
+        amountOff: null,
+      })
       const fifteen = await quote(t, k.frontDesk.cookie, k.vi.id, {
         ...walk,
         discount: { kind: 'percent', value: '15', reason: 'repeat_guest' },

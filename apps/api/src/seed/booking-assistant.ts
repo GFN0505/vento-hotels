@@ -2,7 +2,7 @@
 // Kora Victoria Island: on with the mock model, a "What guests should know" text and a daily limit
 // of 300. Two chats answered by the real assistant turn (the mock model, the booking site's live
 // quote, Demo WhatsApp and Demo Instagram, so nothing leaves the machine): Chinedu on WhatsApp
-// asking about 20–22 Dec, answered with prices and a booking link; @kemi.weekends on Instagram
+// asking about the 10th to 12th of next month, answered with prices and a booking link; @kemi.weekends on Instagram
 // asking for a discount for a wedding party, handed over, unread and with no handler. Runs after the
 // group is saved, since a turn writes in its own transactions as it does on a server.
 import { ASSISTANT_RULES } from '@vento/shared'
@@ -20,6 +20,14 @@ import { MemoryEmailProvider } from '../providers/email.ts'
 import { DEMO_INSTAGRAM_GUESTS, MemoryInstagramProvider } from '../providers/instagram.ts'
 import { MemorySmsProvider } from '../providers/sms.ts'
 import { MemoryWhatsAppProvider } from '../providers/whatsapp.ts'
+
+// Always a stay ahead with prices loaded: the 10th to 12th of next month (a fixed "20–22 Dec" went
+// into the past and the demo chat stopped quoting a price).
+const STAY_ASKED = (() => {
+  const now = new Date()
+  const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 10))
+  return `10–12 ${next.toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' })}`
+})()
 
 export const DEMO_WHAT_TO_KNOW = [
   'Parking: free and guarded, about 40 cars, in front of the hotel.',
@@ -104,7 +112,7 @@ export async function seedBookingAssistant(db: Database, context: Context): Prom
       },
     })
 
-    const ask = 'Hi, do you have a room for 20–22 Dec? 2 adults. Is breakfast included?'
+    const ask = `Hi, do you have a room for ${STAY_ASKED}? 2 adults. Is breakfast included?`
     const [whatsapp] = await tx
       .insert(conversations)
       .values({
@@ -171,6 +179,6 @@ export async function seedBookingAssistant(db: Database, context: Context): Prom
   const quoted = await replyToChat(deps, chats.whatsapp)
   const handed = await replyToChat(deps, chats.instagram)
   return [
-    `Booking assistant on at Kora Victoria Island (mock model, Rates & channels › Booking assistant): Chinedu Okeke on WhatsApp asked about 20–22 Dec and got ${quoted?.outcome === 'answered' ? 'live prices and a booking link' : 'an answer'}; @kemi.weekends on Instagram asked for a discount for a wedding and was ${handed?.outcome === 'handed_over' ? 'handed over (unread, no handler)' : 'answered'}. Send a demo message in Guest inbox to see it answer`,
+    `Booking assistant on at Kora Victoria Island (mock model, Rates & channels › Booking assistant): Chinedu Okeke on WhatsApp asked about ${STAY_ASKED} and got ${quoted?.outcome === 'answered' ? 'live prices and a booking link' : 'an answer'}; @kemi.weekends on Instagram asked for a discount for a wedding and was ${handed?.outcome === 'handed_over' ? 'handed over (unread, no handler)' : 'answered'}. Send a demo message in Guest inbox to see it answer`,
   ]
 }
