@@ -117,10 +117,12 @@ test('front desk takes a phone booking with a discount within her limit, and fin
   await expect(
     page.getByText('Plan price ₦168,000.00 · 10% discount', { exact: false }),
   ).toBeVisible()
-  // Her phone is masked on the page (D45); Show asks the API, which checks and audits it.
-  await expect(page.getByText('+44 770 ••• 0123')).toBeVisible()
-  await page.getByRole('button', { name: 'Show phone' }).click()
-  await expect(page.getByText('+44 7700 900123')).toBeVisible()
+  // Her phone is masked on the page (D45); Show asks the API, which checks and audits it. Scoped to
+  // the page: on a phone the closing booking sheet still holds the masked number for a moment.
+  const main = page.getByRole('main')
+  await expect(main.getByText('+44 770 ••• 0123')).toBeVisible()
+  await main.getByRole('button', { name: 'Show phone' }).click()
+  await expect(main.getByText('+44 7700 900123')).toBeVisible()
   const number =
     (
       await page
