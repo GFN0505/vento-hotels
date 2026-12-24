@@ -4,6 +4,7 @@ User-visible changes, newest first, written for customers. Format: [Keep a Chang
 
 ## [Unreleased]
 ### Changed
+- **The owner can inspect a room they marked clean themselves.** Anyone else still can't pass their own work. The owner's pass or send-back is marked self-approved and listed on the owner's daily report.
 - **Phone numbers stay private when you search.** Find a guest, booking, employee or chat by phone with the whole number or its last 7 digits or more (0803 456 4567, +234 803 456 4567 or 456 4567). Part of a number no longer finds anyone, so a hidden number can't be worked out by searching. Emails are found only by the whole address. Searching by phone or email is limited to 30 an hour (10 in any 10 minutes) per person and 150 an hour for the group; searching by name isn't limited.
 - **Only people who can edit guests change their phone or email.** A new permission, **Change a guest's phone or email**, is on for front desk, GMs and the owner. Without it, picking a known guest in a booking keeps their phone and email on file, and the fields say "To change their phone, edit the guest." Every change is recorded with the old and new values hidden.
 - **Tax, pension and NHF numbers are hidden until you click Show.** On an employee's page they show their last 4 digits, like the bank account. **Show** needs **See employees' pay** and access to every hotel they work at, and each look is recorded with your name.

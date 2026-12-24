@@ -323,6 +323,25 @@ describe.skipIf(!url)('inspections', () => {
     expect((await inspect(k.gm as Person, 5, 'pass')).data.status).toBe('inspected')
   })
 
+  it('lets the owner pass a room they marked clean, marked self-approved (D41)', async () => {
+    const owner = k.owner as Person
+    // Owners aren't attendants: their own work is a room they marked clean from the board.
+    expect((await setStatus(t, owner.cookie, k.vi.id, room(0).id, 'clean')).status).toBe(200)
+    const theirs = (await list(owner)).rooms.find((r) => r.roomId === room(0).id)
+    expect(theirs?.own).toBe(false)
+    const passed = await rpc<InspectResult>(t, owner.cookie, 'housekeeping/inspect', {
+      idempotencyKey: newId(),
+      propertyId: k.vi.id,
+      assignmentId: theirs?.assignmentId,
+      result: 'pass',
+      occurredAt: new Date().toISOString(),
+    })
+    expect(passed.data.status).toBe('inspected')
+    const [event] = await auditFor(t, k.orgId, 'room.inspection_passed', room(0).id)
+    expect(event?.after).toMatchObject({ selfApproved: true })
+    expect(await auditFor(t, k.orgId, 'approval.self_approved', room(0).id)).toHaveLength(1)
+  })
+
   it('is for supervisors and GMs, at their hotel, in their group, behind the switch', async () => {
     await progress(blessing, 3, 'done')
     const before = await t.db
