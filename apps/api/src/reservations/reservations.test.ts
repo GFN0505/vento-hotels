@@ -4,7 +4,7 @@ import type { AuditEventView, Page, ReservationDetail, ReservationRow } from '@v
 import { newId } from '@vento/shared'
 import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { roomTypeInventory } from '../db/schema/reservations.ts'
+import { roomTypeInventory, stays } from '../db/schema/reservations.ts'
 import { switchFeature } from '../features/switches.ts'
 import { events, setHotel } from '../finance/testing.ts'
 import { limitTo } from '../tenancy/testing.ts'
@@ -322,6 +322,41 @@ describe.skipIf(!url)('availability and new reservations', () => {
         })
         expect(result.data.data?.code).toBe(code)
       }
+    })
+
+    // Stage 6: an amount off the whole stay; its % (amount over the plan total) meets the limit.
+    it('books ₦20,000 off the stay within the 12% limit and stores the amount', async () => {
+      const result = await book(t, k.frontDesk.cookie, k.vi.id, [
+        { ...stay(), discount: { kind: 'amount', value: '20,000', reason: 'repeat_guest' } },
+      ])
+      expect(result.status).toBe(200)
+      const [row] = await t.db
+        .select({ amount: stays.discountAmount, percent: stays.discountPercent })
+        .from(stays)
+        .where(eq(stays.reservationId, result.data.id))
+      expect(row).toEqual({ amount: '20000.00', percent: '11.9048' })
+      const found = (await events(t, k.owner, {
+        entityType: 'reservation',
+        entityId: result.data.id,
+      })) as AuditEventView[]
+      const discount = found.find((event) => event.action === 'stay.discount_applied')
+      expect(discount?.after).toMatchObject({ kind: 'amount', amountOff: '20000.00' })
+      const view = await detail(k.owner.cookie, result.data.id)
+      expect(view.data.stays[0]?.discount).toMatchObject({ amountOff: '20000.00' })
+      expect(view.data.stays[0]?.nights.map((night) => night.soldPrice)).toEqual(['148000.00'])
+    })
+
+    it('asks for approval over the limit and refuses the whole stay', async () => {
+      const over = await book(t, k.frontDesk.cookie, k.vi.id, [
+        { ...stay(), discount: { kind: 'amount', value: '21000', reason: 'repeat_guest' } },
+      ])
+      expect(over.status).toBe(403)
+      expect(over.data.data).toMatchObject({ code: 'DISCOUNT_OVER_LIMIT', requested: '12.5' })
+      const whole = await quote(t, k.owner.cookie, k.vi.id, {
+        ...stay(),
+        discount: { kind: 'amount', value: '168000', reason: 'long_stay' },
+      })
+      expect(whole.data.data?.code).toBe('DISCOUNT_OVER_TOTAL')
     })
   })
 

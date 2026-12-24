@@ -17,6 +17,7 @@ import {
   cancellationLine,
   dayLabel,
   depositBasis,
+  discountWords,
   mealLabel,
   naira,
   stayLine,
@@ -137,7 +138,7 @@ export function StepReview({ draft, quote, hotel, showErrors }: Props) {
 
       {discount && quote.discount ? (
         <p className="num rounded-sm bg-am-bg px-3 py-2 text-sm text-am">
-          {quote.discount.percent}% off {quote.terms.planName} ·{' '}
+          {discountWords(quote.discount.percent, quote.discount.amountOff, quote.terms.planName)} ·{' '}
           {discount.reason ? DISCOUNT_REASON_LABELS[discount.reason] : ''}
           {discount.reasonText ? ` · “${discount.reasonText}”` : ''}. Recorded with your name.
         </p>

@@ -37,7 +37,7 @@ import { type Access, can } from '../../tenancy/access.ts'
 import type { BookingHotel } from '../context.ts'
 import { discountProblem } from '../errors.ts'
 import { nightsFrom } from '../in-house.ts'
-import { discountLimitOf } from '../pricing.ts'
+import { discountLimitOf, PROBLEM_CODES } from '../pricing.ts'
 import { planArchivedForNewNights, planDoesntSellType } from './errors.ts'
 import { type Loaded, type NightRow, type StayRow, termsOf } from './load.ts'
 
@@ -82,6 +82,7 @@ export type PricedChange = {
   discountAfter: {
     percent: string
     rate: string | null
+    amount: string | null
     reason: DiscountInput['reason']
     reasonText: string | null
     note: string | null
@@ -95,12 +96,19 @@ export type PricedChange = {
   hash: string
 }
 
+// What is off the plan price over ALL the stay's nights after the change (an in-house guest's past
+// nights, kept nights and new nights: `planned` holds all three), so a carried amount-off discount
+// always agrees with its stored % (schema: stays.discountAmount).
+const amountOffNow = (nights: readonly Pick<ChangedNight, 'planPrice' | 'soldPrice'>[]) =>
+  toAmount(nights.reduce((sum, n) => sum.plus(dec(n.planPrice).minus(n.soldPrice)), dec('0')))
+
 const mealWords = (stay: StayRow) => {
   const terms = termsOf(stay)
   return { name: terms.planName, mealPlan: terms.mealPlan, mealAllocation: terms.mealAllocation }
 }
 
-// The stay's discount as a %: a rate-per-night discount carries as the % it was on its first night.
+// The stay's discount as a %: a rate-per-night discount carries as the % it was on its first night;
+// an amount off the stay as its stored % of the plan total.
 export function existingPercent(stay: StayRow, nights: NightRow[]): Decimal | null {
   if (!stay.discountPercent) return null
   if (!stay.discountRate) return dec(stay.discountPercent)
@@ -116,13 +124,10 @@ function requireDiscount(
 ) {
   const applied = applyDiscount(nights, discount)
   if (!applied.ok) {
-    const code =
-      applied.problem === 'ABOVE_PLAN'
-        ? 'DISCOUNT_ABOVE_PLAN'
-        : applied.problem === 'ZERO'
-          ? 'DISCOUNT_ZERO'
-          : 'DISCOUNT_BELOW_MEAL'
-    throw discountProblem(code, discountProblemMessage(applied.problem, mealWords(stay)))
+    throw discountProblem(
+      PROBLEM_CODES[applied.problem],
+      discountProblemMessage(applied.problem, mealWords(stay)),
+    )
   }
   return applied
 }
@@ -324,6 +329,7 @@ export async function priceChange(
       ? {
           percent: given.percent.toDecimalPlaces(4).toString(),
           rate: null,
+          amount: null,
           reason: 'upgrade',
           reasonText: null,
           note: input.keepBookedPrice?.note || null,
@@ -334,6 +340,7 @@ export async function priceChange(
         ? {
             percent: (given?.percent ?? dec('0')).toDecimalPlaces(4).toString(),
             rate: mode.discount.kind === 'rate' ? mode.discount.value : null,
+            amount: mode.discount.kind === 'amount' ? mode.discount.value : null,
             reason: mode.discount.reason,
             reasonText: mode.discount.reasonText ?? null,
             note: mode.discount.note ?? null,
@@ -344,6 +351,9 @@ export async function priceChange(
           ? {
               percent: stay.discountPercent,
               rate: stay.discountRate,
+              // As typed while the nights stay as booked; otherwise what is off now over every night
+              // of the stay, past ones included (`nights` starts with them).
+              amount: stay.discountAmount ? amountOffNow(nights) : null,
               reason: stay.discountReason,
               reasonText: stay.discountReasonText,
               note: stay.discountNote,

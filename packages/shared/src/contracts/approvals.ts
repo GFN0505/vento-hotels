@@ -65,6 +65,8 @@ export const approvalSubjectSchema = z.object({
   percent: z.string(),
   // Off the plan price over the whole stay, on the plan's basis (all-in by default, decision 0032).
   discountTotal: z.string(),
+  // The amount off the whole stay as typed, when the discount was given as one (stage 6).
+  amountOff: z.string().nullable().optional(),
   totalBefore: z.string(),
   totalAfter: z.string(),
   depositAfter: z.string().nullable(),

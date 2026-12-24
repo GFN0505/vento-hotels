@@ -61,8 +61,11 @@ export function describeReservationEvent(event: AuditEventView): AuditLine {
   } else if (event.action === 'stay.discount_applied') {
     const nights = Array.isArray(after.nights) ? (after.nights as Fields[]) : []
     const first = nights[0]
+    const percent = `${formatPercent(String(after.percent ?? '0'))}%`
     changes.push(
-      `${formatPercent(String(after.percent ?? '0'))}%${first ? ` · ${naira(first.planPrice)} → ${naira(first.soldPrice)} a night` : ''}`,
+      typeof after.amountOff === 'string'
+        ? `${naira(after.amountOff)} off the stay · ${percent}`
+        : `${percent}${first ? ` · ${naira(first.planPrice)} → ${naira(first.soldPrice)} a night` : ''}`,
     )
     if (after.limit) changes.push(`Limit at the time: ${formatPercent(String(after.limit))}%`)
     if (typeof after.approverName === 'string') {

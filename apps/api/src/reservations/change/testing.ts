@@ -1,7 +1,9 @@
 // Test helpers for modify, cancel and no-show: drive the procedures as the dialogs do (quote first,
 // then save with the hash and version shown).
 import type { ChangeQuote, EndQuote, ReservationDetail } from '@vento/shared'
-import { newId } from '@vento/shared'
+import { dec, newId, toAmount } from '@vento/shared'
+import { eq } from 'drizzle-orm'
+import { stayNights, stays } from '../../db/schema/reservations.ts'
 import type { createTestApp } from '../../test/harness.ts'
 import { book, type Problem, type StayAsk } from '../testing.ts'
 
@@ -109,4 +111,26 @@ export async function noShow(
     version: quoted.data.version,
     ...extra,
   })
+}
+
+// An amount-off discount as stored, beside what the stay's nights actually take off the plan price
+// over every night (past ones included) and that as a % of the plan total, to 4 places.
+export async function amountOffAgreement(t: TestApp, stayId: string) {
+  const [stay] = await t.db
+    .select({ amount: stays.discountAmount, percent: stays.discountPercent })
+    .from(stays)
+    .where(eq(stays.id, stayId))
+  const nights = await t.db
+    .select({ plan: stayNights.planPrice, sold: stayNights.soldPrice })
+    .from(stayNights)
+    .where(eq(stayNights.stayId, stayId))
+  const plan = nights.reduce((sum, n) => sum.plus(n.plan), dec('0'))
+  const off = nights.reduce((sum, n) => sum.plus(dec(n.plan).minus(n.sold)), dec('0'))
+  return {
+    amount: stay?.amount ?? null,
+    percent: stay?.percent ?? null,
+    nights: nights.length,
+    off: toAmount(off),
+    offPercent: plan.isZero() ? null : off.dividedBy(plan).times(100).toFixed(4),
+  }
 }

@@ -54,7 +54,7 @@ export const discountOverLimit = (requested: string, limit: string) =>
   })
 
 export const discountProblem = (
-  code: 'DISCOUNT_ABOVE_PLAN' | 'DISCOUNT_ZERO' | 'DISCOUNT_BELOW_MEAL',
+  code: 'DISCOUNT_ABOVE_PLAN' | 'DISCOUNT_ZERO' | 'DISCOUNT_BELOW_MEAL' | 'DISCOUNT_OVER_TOTAL',
   message: string,
 ) => bad(code, message, { field: 'discount' })
 

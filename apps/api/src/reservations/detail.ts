@@ -187,8 +187,12 @@ function activityLine(
             : ' on the new nights'
           : ' on every night'
         : ''
+      const percent = `${formatPercent(String(after.percent ?? '0'))}%`
       return {
-        title: `Discount ${formatPercent(String(after.percent ?? '0'))}%${onNew}`,
+        title:
+          typeof after.amountOff === 'string'
+            ? `${naira(after.amountOff)} off the stay (${percent})${onNew}`
+            : `Discount ${percent}${onNew}`,
         detail: parts.filter(Boolean).join(' · ') || null,
       }
     }
@@ -485,6 +489,7 @@ export async function getReservation(
         stay.discountPercent && stay.discountReason
           ? {
               percent: formatPercent(stay.discountPercent),
+              amountOff: stay.discountAmount,
               reason: stay.discountReason as DiscountReason,
               reasonText: stay.discountReasonText,
               note: stay.discountNote,

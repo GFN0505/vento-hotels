@@ -412,6 +412,9 @@ export const stays = pgTable(
     discountPercent: numeric({ precision: 7, scale: 4, mode: 'string' }),
     // A typed rate per night, when the discount was given as a rate.
     discountRate: amount(),
+    // A typed amount off the whole stay (in the stay's currency), when the discount was given as
+    // one; discountPercent is then that amount over the stay's plan total.
+    discountAmount: amount(),
     discountReason: discountReasonEnum(),
     discountReasonText: text(),
     discountNote: text(),
@@ -493,6 +496,11 @@ export const stays = pgTable(
     check(
       'stays_discount_reason',
       sql`(${t.discountPercent} is null) = (${t.discountReason} is null)`,
+    ),
+    // A rate per night or an amount off the stay, never both, and only with a discount.
+    check(
+      'stays_discount_amount',
+      sql`${t.discountAmount} is null or (${t.discountAmount} > 0 and ${t.discountRate} is null and ${t.discountPercent} is not null)`,
     ),
     // A checked-in stay always has a room and who checked it in.
     check(

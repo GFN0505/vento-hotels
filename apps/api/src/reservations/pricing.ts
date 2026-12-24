@@ -56,9 +56,10 @@ export type PricedStay = {
   hash: string
 }
 
-const PROBLEM_CODES: Record<DiscountProblem, Parameters<typeof discountProblem>[0]> = {
+export const PROBLEM_CODES: Record<DiscountProblem, Parameters<typeof discountProblem>[0]> = {
   ABOVE_PLAN: 'DISCOUNT_ABOVE_PLAN',
   ZERO: 'DISCOUNT_ZERO',
+  OVER_TOTAL: 'DISCOUNT_OVER_TOTAL',
   BELOW_MEAL: 'DISCOUNT_BELOW_MEAL',
 }
 
@@ -191,6 +192,7 @@ export function discountCheck(access: Access, priced: PricedStay): StayQuoteView
   const limit = can(access, 'stay.rate_override') ? discountLimitOf(access) : '0'
   return {
     percent: formatPercent(priced.discount.percent),
+    amountOff: priced.discount.input.kind === 'amount' ? priced.discount.input.value : null,
     limit,
     within: can(access, 'stay.rate_override') && !overLimit(priced.discount.percent, limit),
   }
