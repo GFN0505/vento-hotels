@@ -6,8 +6,10 @@ import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
 import { orpc } from '@/lib/api'
 import { problemMessage } from '@/lib/errors'
+import { knownIds } from '@/lib/known-id'
 
 export const Route = createFileRoute('/_app/stores/requisitions/$requisitionId/edit')({
+  beforeLoad: ({ params }) => knownIds(params.requisitionId),
   staticData: { title: 'Edit requisition' },
   component: EditRequisitionRoute,
 })

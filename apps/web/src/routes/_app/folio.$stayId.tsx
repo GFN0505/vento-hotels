@@ -3,6 +3,7 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { FeatureGate } from '@/components/feature-gate'
 import { FolioPage, type FolioSearch } from '@/components/folio/folio-page'
+import { knownIds } from '@/lib/known-id'
 
 // Hand-written rather than zod: route options load with the first page (bundle-budget.json).
 function readSearch(search: Record<string, unknown>): FolioSearch {
@@ -13,6 +14,7 @@ function readSearch(search: Record<string, unknown>): FolioSearch {
 }
 
 export const Route = createFileRoute('/_app/folio/$stayId')({
+  beforeLoad: ({ params }) => knownIds(params.stayId),
   staticData: { title: 'Folio' },
   validateSearch: readSearch,
   component: FolioRoute,

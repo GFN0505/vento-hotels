@@ -19,7 +19,7 @@ import { StatusBadge } from '@/components/ui/status-badge'
 import { api, orpc } from '@/lib/api'
 import { errorCode, problemMessage } from '@/lib/errors'
 import { useOnline } from '@/offline/connection'
-import { naira, plain, shortDate, transferBadge } from './format'
+import { naira, plain, shortDate, transferBadge, unitsWords } from './format'
 
 export function TransferPage({ transferId }: { transferId: string }) {
   const transfer = useQuery({
@@ -39,7 +39,11 @@ export function TransferPage({ transferId }: { transferId: string }) {
         ) : (
           <>
             <p className="font-medium">Couldn't load the transfer.</p>
-            <LoadError onRetry={() => transfer.refetch()} retrying={transfer.isFetching} />
+            <LoadError
+              subject="this transfer"
+              onRetry={() => transfer.refetch()}
+              retrying={transfer.isFetching}
+            />
           </>
         )}
       </div>
@@ -154,7 +158,7 @@ function View({ t }: { t: TransferDetail }) {
                 <span className="font-medium">{line.name}</span>
                 <span className="num text-sm text-text-2">
                   {[
-                    `Sent ${plain(line.sent)} ${line.issueUnit}`,
+                    `Sent ${unitsWords(line.sent, line.issueUnit)}`,
                     line.received === null ? 'on the way' : `received ${plain(line.received)}`,
                     line.sentValue ? naira(line.sentValue) : null,
                   ]

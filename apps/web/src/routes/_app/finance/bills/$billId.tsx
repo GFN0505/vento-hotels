@@ -4,8 +4,10 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useCallback } from 'react'
 import { BillPage } from '@/components/payables/bill-page'
 import { type BillSearch, type OnSearch, readBillSearch } from '@/components/payables/search'
+import { knownIds } from '@/lib/known-id'
 
 export const Route = createFileRoute('/_app/finance/bills/$billId')({
+  beforeLoad: ({ params }) => knownIds(params.billId),
   staticData: { title: 'Bill' },
   // Hand-written rather than zod: route options load with the first page (bundle-budget.json).
   validateSearch: readBillSearch,

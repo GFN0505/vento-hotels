@@ -4,8 +4,10 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useCallback } from 'react'
 import { AgentPage } from '@/components/travel-agents/agent-page'
 import { type AgentSearch, type OnSearch, readAgentSearch } from '@/components/travel-agents/search'
+import { knownIds } from '@/lib/known-id'
 
 export const Route = createFileRoute('/_app/guests/agents/$agentId')({
+  beforeLoad: ({ params }) => knownIds(params.agentId),
   staticData: { title: 'Travel agent' },
   // Hand-written rather than zod: route options load with the first page (bundle-budget.json).
   validateSearch: readAgentSearch,

@@ -207,6 +207,11 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByRole('button', { name: 'Kora Hospitality Ltd' }).click()
       await page.getByRole('dialog', { name: 'Kora Hospitality Ltd' }).waitFor()
       await expectAccessible(page)
+      // Round 2, N5: an address that isn't a page, signed in, says so inside the app.
+      await page.keyboard.press('Escape')
+      await page.goto('/housekeeping/inspect')
+      await page.getByRole('heading', { name: 'Page not found', level: 1 }).waitFor()
+      await expectAccessible(page)
     })
 
     test('taxes and charges, payments and FX rates, with their sheets, have no accessibility problems', async ({

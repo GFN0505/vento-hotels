@@ -7,7 +7,7 @@ import { monthLabel, type TaxMonthView, type TaxReturnCard } from '@vento/shared
 import { Receipt } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
 import { FinanceTabs } from '@/components/payables/finance-tabs'
-import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
+import { LoadError, RowsSkeleton, SETTINGS_KEPT } from '@/components/settings/load-states'
 import { useOfflineNote } from '@/components/shell/offline-banner'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -92,7 +92,12 @@ export function TaxPage({ company, month, onSearch }: Props) {
       ) : !data ? (
         <div className="flex flex-col gap-2">
           <p className="font-medium">{problemMessage(view.error)}</p>
-          <LoadError onRetry={() => view.refetch()} retrying={view.isFetching} />
+          <LoadError
+            subject="settings"
+            note={SETTINGS_KEPT}
+            onRetry={() => view.refetch()}
+            retrying={view.isFetching}
+          />
         </div>
       ) : (
         <>

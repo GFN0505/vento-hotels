@@ -4,6 +4,7 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useCallback } from 'react'
 import { AccountPage } from '@/components/corporate/account-page'
 import { ACCOUNT_SHEETS, type AccountSearch, type OnSearch } from '@/components/corporate/search'
+import { knownIds } from '@/lib/known-id'
 
 const pageOf = (value: unknown) => {
   const page = Number(value)
@@ -25,6 +26,7 @@ function readSearch(search: Record<string, unknown>): AccountSearch {
 }
 
 export const Route = createFileRoute('/_app/corporate/$accountId')({
+  beforeLoad: ({ params }) => knownIds(params.accountId),
   staticData: { title: 'Corporate account' },
   validateSearch: readSearch,
   component: AccountRoute,

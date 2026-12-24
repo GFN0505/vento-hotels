@@ -2,6 +2,8 @@
 
 Source: retest of the local dev build (localhost:5180), 24 Dec 2026, signed in as Adaeze Okafor (Owner), Kora Victoria Island, business date 23 Dec 2026.
 
+**Status: done.** Bricks A and B are built (see "as built" at the end).
+
 53 of the 58 round-1 defects are fixed. This brief covers what is left: 1 open defect, 2 partly fixed, 1 not retested, and 12 new issues.
 
 ## Bricks (one branch and PR each, in this order)
@@ -160,3 +162,22 @@ Round 1's brief is `docs/specs/stage-6-test-fixes.md`.
   - Dates that passed are offered again for the next time they come round from today.
   - 29 Feb becomes 28 Feb in a year without one.
 - **N2:** the arriving stay's update is scoped by organization and hotel, and the payroll run updates by organization. A race test covers two extensions whose arriving bookings both want the one free room.
+
+## Brick B as built (`stage-6/fix-round2-layout`)
+
+- **D49 and N6: fixed, worked out from room status.** One rule in `packages/shared/src/inspections.ts`: `isDueForInspection` (clean, and no assignment this shift or one an attendant marked done) and `housekeepingCounts` (dirty is every dirty room, out of order too). The board's chips, the supervisor Home's **Dirty rooms** and **Inspections due**, and the board card's **Inspect** use it.
+  - Reproduced on the dev data: 4 rooms clean, not inspected, 1 on Inspections (303 and 408 marked clean by Grace Akpan and 309 by Adaeze Okafor, none with an assignment this shift); Home's Dirty 39 against the board's 40 (503 is dirty and out of order, which Home left out). Home's line now adds "· 1 out of order".
+  - Inspections needs assignment rows, so they're **backfilled on read** (`apps/api/src/housekeeping/carry-over.ts`), not by a one-off step: the cause recurs every business date, as assignments belong to one shift and a room cleaned and not inspected before night audit had none on the next. Reading Inspections gives each clean room without this shift's assignment one, done by whoever last marked it clean at that time, under the shift lock, `on conflict do nothing`, audited `room.cleaning_done` with `carriedOver: true`. A room whose marker no longer works here isn't carried (rare: the member row was deleted). Inspections no longer lists a done room that is dirty again.
+  - Tests: `apps/api/src/front-desk/shared-counts.test.ts` ("counts dirty and to inspect from room status the same …"), `apps/web/src/components/home/floor-model.test.ts`.
+- **N9: fixed.** `Field` measures its prefix and pads the input from its width (`ui/use-prefix-pad.ts`), so ₦, $, £, +₦ and /book/ never sit under the value; the hand-built ₦ fields on the cash count already pad for one character. The tab strips (Rates & channels, Finance, Cash, Restaurant, Maintenance, Guest messages) scroll sideways, which clipped the ring outside the tab; it is now drawn inside (`outline-offset-[-2px]`).
+- **N10: fixed.** Settings › Companies uses automatic table layout: short columns size to their content, Hotels takes the rest, one line cut with an ellipsis and the list in its tooltip, wrapping on phones.
+- **N11: fixed.** Bar names truncate with an ellipsis; the bar keeps 16px on the right for the extend handle, and `barText` subtracts the icons and handle before choosing "Mensah D.", "Mensah" or initials.
+- **N3: fixed.** `LoadError` takes `subject` ("this bill", "this store", "this order", "this requisition", "this transfer", "this payslip", "this payroll", "this employee", "this guest", "this journal", "this count"); lists say "Couldn't load this page"; Hotels, Companies and Taxes keep the settings wording. Not reproduced in the browser (it needs a failed load); the wording was in the shared component.
+- **N4: fixed.** Requisitions, transfers, purchase-order lines and Items use `unitsWords` (purchase orders' plural helper).
+- **N5: fixed.** Reproduced: `/housekeeping/inspect` showed the root "Page not found" card, which is drawn on the sign-in layout, so it looked like sign-in; `/reservations/nope` showed "Input validation failed". The signed-in layout now has its own not-found page in the app shell, and record routes throw not found for an address without an id (`lib/known-id.ts`). A signed-out visitor to an unknown deep link goes to sign in, as single-segment ones already did. Sign-in: reproduced by leaving the empty email field for the password one. `Field` now checks a field on leaving only once it has been typed in or has a value, for every form; submit still checks everything.
+- **N7: fixed.** The deposit card and Modify compare the free-cancellation deadline with when the booking was made: before it, "No free cancellation · cancelling charges first night, ₦175,000.00." (Modify: without the amount). Seen on VI-2612-0921 (booked 21 Dec after the 14:00 deadline for 23 Dec).
+- **N8: fixed.** The banner registers itself (`shell/banner-edge.ts`); the toast stack sits 8px below its bottom edge while it is on screen.
+- **D52: confirmed.** 80 rooms with the contact filled: "A group has up to 50 rooms" shows under the room lines, scrolled to and focused. With the contact empty, focus goes to the first contact field, which is first on the form.
+- **Session length: not a bug, not changed.** "Keep me signed in" keeps a session 30 days, refreshed daily while used. Unticked, the cookie lasts until the browser closes and the server ends the session 24 hours after sign-in (Better Auth's default for those sessions; the dev rows show it isn't extended by use); that is the likely sign-out mid-testing. Sessions are rows in Postgres and the secret is `BETTER_AUTH_SECRET` from `.env`, with no cookie cache, so restarting the dev server signs no one out; a brief API outage while it restarts is treated as offline, not signed out (`lib/session.ts`). `pnpm db:reset` or a re-seed does sign everyone out. The admin app uses its own cookie prefix (`vento-admin`), so signing in there doesn't affect the hotel app.
+- **Speed budget:** main was already over the first-page CSS budget after brick A (17,951 bytes gzip against 17,920); this brick adds one rule net (`max-md:whitespace-normal`, while `w-[26%]` went). The budget is raised to 17.6 KB.
+

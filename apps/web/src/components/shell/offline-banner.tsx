@@ -9,6 +9,7 @@ import { useMe } from '@/lib/me'
 import { offlineSince, useOnline } from '@/offline/connection'
 import { useOutbox } from '@/offline/outbox'
 import { lastSavedAt } from '@/offline/saved-data'
+import { setOfflineBanner } from './banner-edge'
 
 function savedTime(at: number): string {
   const sameDay = new Date(at).toDateString() === new Date().toDateString()
@@ -81,6 +82,10 @@ export function OfflineBanner() {
   const since = offlineSince()
   return (
     <div
+      ref={(element) => {
+        setOfflineBanner(element)
+        return () => setOfflineBanner(null)
+      }}
       role="status"
       className="flex items-start gap-3 border-b border-am-dot/30 bg-am-bg px-4 py-2.5 text-sm text-am lg:items-center lg:px-6"
     >

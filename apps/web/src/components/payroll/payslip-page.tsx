@@ -32,7 +32,11 @@ export function PayslipPage({ runId, lineId }: { runId: string; lineId: string }
       <div className="flex flex-col gap-2">
         <p className="font-medium">Couldn't load this payslip.</p>
         <p className="text-text-2">{problemMessage(slip.error)}</p>
-        <LoadError onRetry={() => slip.refetch()} retrying={slip.isFetching} />
+        <LoadError
+          subject="this payslip"
+          onRetry={() => slip.refetch()}
+          retrying={slip.isFetching}
+        />
       </div>
     )
   }

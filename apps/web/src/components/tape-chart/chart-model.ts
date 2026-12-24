@@ -205,11 +205,16 @@ export function roomFreeFor(
 // "Mensah D." with "· 3 nights" when there is room; the surname only below 2 nights wide.
 // What fits on a bar `width` pixels wide (12px text, about 6.6px a character): "Mensah D. · 3
 // nights", "Mensah D.", "Mensah", then initials "DM". Never a cut-off name; the full name is in the
-// tooltip and the accessible name.
+// tooltip and the accessible name. `reserved` is what the bar's icons and resize handle take
+// (round 2, N11: a short bar's name ran under them); the bar also cuts with an ellipsis.
 const CHAR_PX = 6.6
 const BAR_PADDING = 14
-export function barText(stay: ChartStay, width: number): { name: string; sub: string } {
-  const room = width - BAR_PADDING
+export function barText(
+  stay: ChartStay,
+  width: number,
+  reserved = 0,
+): { name: string; sub: string } {
+  const room = width - BAR_PADDING - reserved
   const fits = (text: string) => text.length * CHAR_PX <= room
   const nights = nightsBetween(stay.arrival, stay.departure)
   const sub = `· ${nights === 1 ? '1 night' : `${nights} nights`}`

@@ -4,8 +4,10 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useCallback } from 'react'
 import { RequisitionPage } from '@/components/requisitions/requisition-page'
 import { type RequisitionSearch, readRequisitionSearch } from '@/components/requisitions/search'
+import { knownIds } from '@/lib/known-id'
 
 export const Route = createFileRoute('/_app/stores/requisitions/$requisitionId/')({
+  beforeLoad: ({ params }) => knownIds(params.requisitionId),
   staticData: { title: 'Requisition' },
   validateSearch: readRequisitionSearch,
   component: RequisitionRoute,

@@ -158,6 +158,16 @@ type Cancellation =
       percent: string | null
     }
 
+// What a late cancellation charges, without the amount: "first night", "20% of the stay".
+export const penaltyKindWords = (
+  c: Pick<Extract<Cancellation, { kind: 'free_until' }>, 'penaltyKind' | 'percent'>,
+) =>
+  c.penaltyKind === 'first_night'
+    ? 'first night'
+    : c.penaltyKind === 'full_stay'
+      ? 'the full stay'
+      : `${formatPercent(c.percent ?? '0')}% of the stay`
+
 const penaltyWords = (c: Extract<Cancellation, { kind: 'free_until' }>) =>
   c.penaltyKind === 'first_night'
     ? `first night, ${naira(c.penalty)}`
@@ -179,9 +189,19 @@ export function cancellationLine(c: Cancellation, timeZone: string, now = new Da
 // The detail's line: "Cancelling now is free until 7 Dec 2026, 14:00. After that: first night, ₦205,800.00."
 // Once the deadline has passed, the line says so: "Free cancellation ended 7 Dec 2026, 14:00.
 // Cancelling now charges first night, ₦205,800.00."
-export function cancellingNowLine(c: Cancellation, timeZone: string, now = new Date()): string {
+// Booked after the deadline had passed (a same-day booking, round 2, N7): it was never free, so no
+// "ended" date: "No free cancellation · cancelling charges first night, ₦205,800.00."
+export function cancellingNowLine(
+  c: Cancellation,
+  timeZone: string,
+  now = new Date(),
+  bookedAt?: string,
+): string {
   if (c.kind === 'non_refundable') return 'Non-refundable: the full stay is charged if cancelled.'
   const deadline = instantLabel(c.deadline, timeZone)
+  if (bookedAt && Date.parse(c.deadline) <= Date.parse(bookedAt)) {
+    return `No free cancellation · cancelling charges ${penaltyWords(c)}.`
+  }
   if (Date.parse(c.deadline) <= now.getTime()) {
     return `Free cancellation ended ${deadline}. Cancelling now charges ${penaltyWords(c)}.`
   }

@@ -19,7 +19,15 @@ import { api, orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { errorCode, problemMessage } from '@/lib/errors'
 import { useOnline } from '@/offline/connection'
-import { naira, plain, raisedByYouLine, requisitionBadge, shortDate, stockWords } from './format'
+import {
+  naira,
+  plain,
+  raisedByYouLine,
+  requisitionBadge,
+  shortDate,
+  stockWords,
+  unitsWords,
+} from './format'
 import { PinConfirm } from './pin-confirm'
 import type { RequisitionSearch } from './search'
 
@@ -47,7 +55,11 @@ export function RequisitionPage({ requisitionId, search, onSearch }: Props) {
         ) : (
           <>
             <p className="font-medium">Couldn't load the requisition.</p>
-            <LoadError onRetry={() => requisition.refetch()} retrying={requisition.isFetching} />
+            <LoadError
+              subject="this requisition"
+              onRetry={() => requisition.refetch()}
+              retrying={requisition.isFetching}
+            />
           </>
         )}
       </div>
@@ -232,7 +244,7 @@ function View({ r, search, onSearch }: { r: RequisitionDetail } & Omit<Props, 'r
                 <span className="font-medium">{line.name}</span>
                 <span className="num text-sm text-text-2">
                   {[
-                    `Asked ${plain(line.asked)} ${line.issueUnit}`,
+                    `Asked ${unitsWords(line.asked, line.issueUnit)}`,
                     `issued ${plain(line.issued)}`,
                   ].join(' · ')}
                   {' · '}
@@ -269,7 +281,7 @@ function View({ r, search, onSearch }: { r: RequisitionDetail } & Omit<Props, 'r
                 <span className="num text-sm text-text-2">
                   {[
                     issue.lines
-                      .map((l) => `${plain(l.quantity)} ${l.issueUnit} ${l.name.toLowerCase()}`)
+                      .map((l) => `${unitsWords(l.quantity, l.issueUnit)} ${l.name.toLowerCase()}`)
                       .join(', '),
                     issue.nothingMore ? 'nothing more to come' : null,
                     issue.journalNumber ? `Journal ${issue.journalNumber}` : null,

@@ -43,6 +43,15 @@ describe('stock and raiser lines', () => {
     expect(stockWords({ onHand: null, short: false }, 'kg', 'Kitchen store')).toBeUndefined()
   })
 
+  it('says units in the plural, as purchase orders do (round 2, N4)', () => {
+    expect(stockWords({ onHand: '20.000', short: true }, 'crate', 'Kitchen store')?.text).toBe(
+      'More than the Kitchen store has: 20 crates on hand.',
+    )
+    expect(stockWords({ onHand: '1.000', short: false }, 'bag', 'Kitchen store')?.text).toBe(
+      '1 bag on hand',
+    )
+  })
+
   it('tells the raiser someone else approves and issues it', () => {
     const can = { approve: false, issue: false }
     expect(raisedByYouLine({ raisedByMe: true, status: 'submitted', can })).toMatch(

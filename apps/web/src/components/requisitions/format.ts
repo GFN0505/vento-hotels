@@ -2,7 +2,10 @@
 // are tested without a browser.
 import type { RequisitionStatus, TransferStatus } from '@vento/shared'
 
+import { unitsWords } from '../purchase-orders/format'
+
 export { naira, quantityOf, shortDate } from '../stores/format'
+export { unitsWords }
 
 type Tone = 'emerald' | 'amber' | 'blue' | 'slate' | 'rose'
 
@@ -46,7 +49,7 @@ export function stockWords(
   storeName: string,
 ): { text: string; short: boolean } | undefined {
   if (!stock) return undefined
-  const held = stock.onHand === null ? null : `${plain(stock.onHand)} ${unit}`
+  const held = stock.onHand === null ? null : unitsWords(stock.onHand, unit)
   if (stock.short) {
     return {
       text: held

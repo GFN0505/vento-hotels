@@ -50,7 +50,11 @@ export function JournalDetailCard({ journalId, company, canPost, onEdit, onOpen 
     return (
       <Card className="flex flex-col gap-2 p-4">
         <p className="font-medium">Couldn't load this journal.</p>
-        <LoadError onRetry={() => query.refetch()} retrying={query.isFetching} />
+        <LoadError
+          subject="this journal"
+          onRetry={() => query.refetch()}
+          retrying={query.isFetching}
+        />
       </Card>
     )
   }

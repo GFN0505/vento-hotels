@@ -5,7 +5,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import type { Property } from '@vento/shared'
 import { Building2, Search } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
-import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
+import { LoadError, RowsSkeleton, SETTINGS_KEPT } from '@/components/settings/load-states'
 import { type Show, StatusChips } from '@/components/settings/status-chips'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -68,7 +68,12 @@ export function HotelsList({ search, onSearch, onOpen, addButton, online }: Prop
           <RowsSkeleton rows={4} label="Loading hotels" />
         ) : list.isError && !list.data ? (
           <div className="p-4">
-            <LoadError onRetry={() => list.refetch()} retrying={list.isFetching} />
+            <LoadError
+              subject="settings"
+              note={SETTINGS_KEPT}
+              onRetry={() => list.refetch()}
+              retrying={list.isFetching}
+            />
           </div>
         ) : list.data.items.length === 0 ? (
           <EmptyState

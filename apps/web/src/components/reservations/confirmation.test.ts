@@ -211,6 +211,16 @@ describe('cancelling now', () => {
       'Free cancellation ended 7 Dec 2026, 14:00. Cancelling now charges first night, ₦205,800.00.',
     )
   })
+  it('never says it ended when the booking was made after the deadline (round 2, N7)', () => {
+    const now = new Date('2026-12-08T10:00:00Z')
+    expect(cancellingNowLine(c, 'Africa/Lagos', now, '2026-12-08T09:00:00.000Z')).toBe(
+      'No free cancellation · cancelling charges first night, ₦205,800.00.',
+    )
+    // Booked before it: the window was real, and ended.
+    expect(cancellingNowLine(c, 'Africa/Lagos', now, '2026-12-01T09:00:00.000Z')).toMatch(
+      /^Free cancellation ended 7 Dec 2026, 14:00\./,
+    )
+  })
 })
 
 // Fix brief D5: a same-day arrival's free-cancellation deadline has already passed.

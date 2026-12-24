@@ -7,6 +7,7 @@ import { STOCK_CATEGORY_LABELS, type StockItem } from '@vento/shared'
 import { ChevronLeft, Package, Plus } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
 import { SearchBox } from '@/components/payables/search-box'
+import { unitsWords } from '@/components/purchase-orders/format'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
 import { NoAccess } from '@/components/team/no-access'
@@ -116,7 +117,7 @@ export function ItemsPage({ search, onSearch }: Props) {
                   <span className="block text-sm text-text-2">
                     {[
                       STOCK_CATEGORY_LABELS[item.category],
-                      `${Number(item.perPurchase)} ${item.issueUnit} in a ${item.purchaseUnit}`,
+                      `${unitsWords(item.perPurchase, item.issueUnit)} in a ${item.purchaseUnit}`,
                       `${item.stores} ${item.stores === 1 ? 'store' : 'stores'}`,
                       item.archived ? 'Archived' : null,
                     ]

@@ -72,7 +72,11 @@ export function BillPage({ billId, search, onSearch }: Props) {
         ) : (
           <>
             <p className="font-medium">Couldn't load the bill.</p>
-            <LoadError onRetry={() => bill.refetch()} retrying={bill.isFetching} />
+            <LoadError
+              subject="this bill"
+              onRetry={() => bill.refetch()}
+              retrying={bill.isFetching}
+            />
           </>
         )}
       </div>

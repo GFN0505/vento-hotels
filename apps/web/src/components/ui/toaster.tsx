@@ -10,6 +10,7 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Toaster } from 'sonner'
+import { watchBannerEdge } from '../shell/banner-edge'
 import { onModalsChange, topModal } from './modal-stack'
 
 export const TOAST_MS = 5_000
@@ -55,6 +56,10 @@ function place(): void {
 
 export function AppToaster() {
   const [closeAt, setCloseAt] = useState<number | null>(null)
+  // Below the offline banner while it shows (round 2, N8).
+  const [bannerAt, setBannerAt] = useState(0)
+  useEffect(() => watchBannerEdge((bottom) => setBannerAt(Math.ceil(bottom))), [])
+  const under = (base: number) => (bannerAt > 0 ? Math.max(base, bannerAt + GAP) : base)
 
   useEffect(() => {
     // A centred dialog moves when its content grows or shrinks (a payment confirms), and its Close
@@ -81,8 +86,8 @@ export function AppToaster() {
       position="top-right"
       closeButton
       duration={TOAST_MS}
-      offset={{ top: toastTop(TOP, closeAt), right: 24 }}
-      mobileOffset={{ top: toastTop(PHONE_TOP, closeAt), left: 12, right: 12 }}
+      offset={{ top: toastTop(under(TOP), closeAt), right: 24 }}
+      mobileOffset={{ top: toastTop(under(PHONE_TOP), closeAt), left: 12, right: 12 }}
     />,
     hostElement(),
   )
