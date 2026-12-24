@@ -12,6 +12,8 @@ export const healthSchema = z.object({
   checks: z.object({
     database: serviceCheckSchema,
     storage: serviceCheckSchema,
+    // Every migration this code expects is applied; absent where it isn't checked (tests).
+    migrations: serviceCheckSchema.optional(),
     // Background jobs: absent where workers don't run (e.g. tests).
     jobs: serviceCheckSchema.optional(),
   }),

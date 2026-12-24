@@ -14,7 +14,7 @@ import { koraGroup } from '../tenancy/testing.ts'
 import { ADMIN_ORIGIN, createTestApp, PASSWORD, WEB_ORIGIN } from '../test/harness.ts'
 import { secretFromUri, totpCode } from '../test/totp.ts'
 import { maskForSupport } from './mask.ts'
-import { plainReason } from './problems.ts'
+import { fullError, plainReason } from './problems.ts'
 import { bootstrapInvite, inviteStaff } from './staff.ts'
 
 const url = process.env.TEST_DATABASE_URL
@@ -340,6 +340,16 @@ describe.skipIf(!url)('Vento admin', () => {
     )
     expect(plainReason('job', 'job expired', null)).toBe('It took too long and was stopped.')
     expect(plainReason('job', 'boom', null)).toMatch(/details say where/)
+    // Details: the cause first, the whole query, never its parameters.
+    const query = `Failed query: select "conversations"."id", "assistant_settings"."hand_over_after_minutes" from "conversations" inner join "assistant_settings" on x = y\nparams: 2026-12-24,ada@guest.example`
+    const details = fullError(
+      query,
+      'column assistant_settings.hand_over_after_minutes does not exist',
+    )
+    expect(details).toMatch(/^column assistant_settings\.hand_over_after_minutes does not exist/)
+    expect(details).toContain('inner join "assistant_settings" on x = y')
+    expect(details).not.toContain('params')
+    expect(details).not.toContain('ada@')
     expect(plainReason('guest_message', 'Number not on WhatsApp', null)).toBe(
       'Refused by the provider: Number not on WhatsApp',
     )
@@ -367,13 +377,20 @@ describe.skipIf(!url)('Vento admin', () => {
     const support = await t.adminRpc<{ approvals: number }>(staffCookie, 'support/home', { viewId })
     expect(support.data.approvals).toBe(await countOpenAtHotel(t.db, kora.orgId, kora.vi.id))
     // Bills: a balance from the folios, as money.
-    const bills = await t.adminRpc<{ items: { balance: string }[] }>(staffCookie, 'support/bills', {
-      viewId,
-      page: 1,
-      pageSize: 5,
-    })
+    const bills = await t.adminRpc<{ items: { balance: string; charged: string }[] }>(
+      staffCookie,
+      'support/bills',
+      {
+        viewId,
+        page: 1,
+        pageSize: 5,
+      },
+    )
     expect(bills.status).toBe(200)
-    for (const row of bills.data.items) expect(row.balance).toMatch(/^-?\d+\.\d{2}$/)
+    for (const row of bills.data.items) {
+      expect(row.balance).toMatch(/^-?\d+\.\d{2}$/)
+      expect(row.charged).toMatch(/^-?\d+\.\d{2}$/)
+    }
     expect((await t.adminRpc(staffCookie, 'support/settings', { viewId })).status).toBe(200)
     const log = await t.rpc<{ items: AuditEventView[] }>(kora.owner.cookie, 'audit/list', {})
     expect(log.data.items.find((e) => e.action === 'support.view_opened')?.reason).toBe(

@@ -214,7 +214,8 @@ function ReservationsTab({ viewId, bills }: { viewId: string; bills: boolean }) 
             <th className={th}>Stay</th>
             <th className={th}>Room type</th>
             <th className={th}>Status</th>
-            <th className={`${th} text-right`}>Total</th>
+            <th className={`${th} text-right`}>{bills ? 'Room total' : 'Total'}</th>
+            {bills ? <th className={`${th} text-right`}>Charged so far</th> : null}
             <th className={`${th} text-right`}>Paid</th>
             {bills ? <th className={`${th} text-right`}>Balance</th> : null}
           </tr>
@@ -232,6 +233,11 @@ function ReservationsTab({ viewId, bills }: { viewId: string; bills: boolean }) 
                 <StatusBadge tone={STATUS_TONE[row.status]}>{sentence(row.status)}</StatusBadge>
               </td>
               <td className={`${td} num text-right`}>{naira(row.total)}</td>
+              {bills ? (
+                <td className={`${td} num text-right`}>
+                  {'charged' in row && typeof row.charged === 'string' ? naira(row.charged) : '—'}
+                </td>
+              ) : null}
               <td className={`${td} num text-right`}>{naira(row.paid)}</td>
               {bills ? (
                 <td className={`${td} num text-right`}>

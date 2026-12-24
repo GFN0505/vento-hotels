@@ -1,5 +1,7 @@
 // Starts the API: `pnpm dev` (watch mode) or `pnpm --filter @vento/api start`.
+
 import { serve } from '@hono/node-server'
+import { emailDomain, parseDomains } from '@vento/shared'
 import { createAdminAuth } from './admin/auth.ts'
 import { createApp } from './app.ts'
 import { createAuth } from './auth/auth.ts'
@@ -47,6 +49,7 @@ import { S3StorageProvider } from './providers/storage.ts'
 import { MemoryWhatsAppProvider, MetaWhatsAppProvider } from './providers/whatsapp.ts'
 import { RateLimiter } from './rate-limit.ts'
 import { healthCheck } from './system/health.ts'
+import { checkMigrations } from './system/migrations.ts'
 
 const env = loadEnv()
 if (env.LOG_LEVEL) logger.level = env.LOG_LEVEL
@@ -217,6 +220,8 @@ const app = createApp({
     skipTwoStep: env.ADMIN_SKIP_TWO_STEP,
     hotelAuth: auth,
     webOrigin: env.WEB_ORIGIN,
+    verifiedDomains: parseDomains(env.EMAIL_VERIFIED_DOMAINS),
+    sendingDomain: emailDomain(emailFrom),
   },
   db: database.db,
   auth,
@@ -241,7 +246,15 @@ const app = createApp({
     databaseUrl: env.DATABASE_URL,
     s3Endpoint: env.S3_ENDPOINT,
     jobs,
+    migrations: () => checkMigrations(env.DATABASE_URL),
   }),
+})
+
+// Loudly, at start: code ahead of its database fails query by query, as a "column does not exist"
+// in a job hours later. /health stays degraded until it's migrated.
+void checkMigrations(env.DATABASE_URL).then((result) => {
+  if (!result.ok)
+    logger.error({ migrations: result.error }, `Database behind the code: ${result.error}`)
 })
 
 const server = serve({ fetch: app.fetch, port: env.API_PORT }, (info) => {

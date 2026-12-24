@@ -9,15 +9,26 @@ import type { Database } from '../db/client.ts'
 
 const WINDOW = sql`now() - interval '7 days'`
 
-// Emails, phone numbers and long link tokens out of an error's first line; at most 140 characters.
-export function safeError(text: string | null): string | null {
-  if (!text) return null
-  const first = text.split('\n')[0] ?? ''
-  return first
+const mask = (text: string) =>
+  text
     .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '•••@•••')
     .replace(/\+?\d[\d\s-]{7,}\d/g, '•••')
     .replace(/[A-Za-z0-9_-]{24,}/g, '•••')
-    .slice(0, 140)
+
+// Emails, phone numbers and long link tokens out of an error's first line; at most 140 characters.
+export function safeError(text: string | null): string | null {
+  if (!text) return null
+  return mask(text.split('\n')[0] ?? '').slice(0, 140)
+}
+
+// The whole error for "Details": the cause's own reason first (Postgres's "column … does not
+// exist"), then the message. A failed query's parameters are cut off, since they can hold a
+// guest's details; what's left is masked like the first line. At most 4,000 characters.
+export function fullError(message: string | null, cause: string | null): string | null {
+  const parts = [cause, message]
+    .filter((part): part is string => Boolean(part))
+    .map((part) => mask(part.replace(/\nparams:[\s\S]*$/, '').replace(/\s+params:\s[\s\S]*$/, '')))
+  return parts.length ? [...new Set(parts)].join('\n\n').slice(0, 4000) : null
 }
 
 // A job's error in plain words, from its Postgres or Node error code where there is one.
@@ -72,26 +83,27 @@ type Raw = {
   error: string | null
   tries: number | null
   code: string | null
+  cause: string | null
   at: Date | string
 }
 
 function failedSends() {
   return sql`
     select m.id::text, 'guest_message' as kind, m.kind::text as detail, m.channel::text as channel,
-      o.name as group_name, p.name as hotel_name, m.reason as error, m.attempts as tries, null as code,
+      o.name as group_name, p.name as hotel_name, m.reason as error, m.attempts as tries, null as code, null as cause,
       coalesce(m.failed_at, m.updated_at) as at
     from guest_messages m
     join organizations o on o.id = m.organization_id
     join properties p on p.id = m.property_id
     where m.status = 'failed' and coalesce(m.failed_at, m.updated_at) > ${WINDOW}
     union all
-    select c.id::text, 'statement_email', c.kind::text, 'email', o.name, null, c.reason, c.attempts, null,
+    select c.id::text, 'statement_email', c.kind::text, 'email', o.name, null, c.reason, c.attempts, null, null,
       coalesce(c.failed_at, c.updated_at)
     from city_ledger_messages c
     join organizations o on o.id = c.organization_id
     where c.status = 'failed' and coalesce(c.failed_at, c.updated_at) > ${WINDOW}
     union all
-    select s.id::text, 'payslip_email', 'payslip', 'email', o.name, null, s.reason, s.attempts, null,
+    select s.id::text, 'payslip_email', 'payslip', 'email', o.name, null, s.reason, s.attempts, null, null,
       coalesce(s.failed_at, s.updated_at)
     from payslip_emails s
     join organizations o on o.id = s.organization_id
@@ -102,7 +114,7 @@ function failedSends() {
 function failedJobs() {
   return sql`
     select j.id::text, 'job', j.name, null, o.name, null, j.output->>'message', j.retry_count + 1,
-      coalesce(j.output->'cause'->>'code', j.output->>'code'),
+      coalesce(j.output->'cause'->>'code', j.output->>'code'), j.output->'cause'->>'message',
       coalesce(j.completed_on, j.created_on)
     from pgboss.job j
     left join organizations o on o.id::text = (j.data->>'organizationId')
@@ -132,7 +144,7 @@ export async function listProblems(db: Database, query: PageQuery) {
     groupName: row.group_name,
     hotelName: row.hotel_name,
     reason: plainReason(row.kind, safeError(row.error), row.code),
-    error: safeError(row.error),
+    error: row.kind === 'job' ? fullError(row.error, row.cause) : safeError(row.error),
     tries: row.tries,
     at: new Date(row.at).toISOString(),
   }))

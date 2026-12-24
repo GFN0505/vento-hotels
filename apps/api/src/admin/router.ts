@@ -57,6 +57,10 @@ export type AdminDeps = {
   // The hotel app's sign-in and address, for an owner's reset and confirmation emails (0052).
   hotelAuth?: Auth | undefined
   webOrigin?: string | undefined
+  // Hotel domains ZeptoMail has verified (EMAIL_VERIFIED_DOMAINS).
+  verifiedDomains?: ReadonlySet<string> | undefined
+  // The shared domain hotels send from by default, to show their whole address.
+  sendingDomain?: string | undefined
 }
 export type AdminContext = AdminDeps & { headers: Headers }
 
@@ -140,7 +144,10 @@ export const adminRouter = base.router({
       failedLastDay: await failedLastDay(context.db),
     })),
     get: staffOnly.groups.get.handler(({ context, input }) =>
-      getGroup(context.db, input.id, context.allFeatures),
+      getGroup(context.db, input.id, context.allFeatures, {
+        verifiedDomains: context.verifiedDomains ?? new Set(),
+        sendingDomain: context.sendingDomain ?? null,
+      }),
     ),
     suspend: staffOnly.groups.suspend.handler(({ context, input }) =>
       suspendGroup(context, context.staff, input),
@@ -171,7 +178,7 @@ export const adminRouter = base.router({
       setSmsSenderFor(context.db, context.staff, input),
     ),
     emailSender: staffOnly.switches.emailSender.handler(({ context, input }) =>
-      setEmailSenderFor(context.db, context.staff, input),
+      setEmailSenderFor(context.db, context.staff, input, context.verifiedDomains ?? new Set()),
     ),
   },
   problems: {

@@ -98,6 +98,7 @@ export async function setEmailSenderFor(
   db: Database,
   staff: ActiveStaff,
   input: { organizationId: string; propertyId: string; address: string; reason: string },
+  verifiedDomains: ReadonlySet<string>,
 ) {
   return asBadRequest(async () => {
     const group = await findGroup(db, input.organizationId)
@@ -105,6 +106,7 @@ export async function setEmailSenderFor(
       db,
       group.id,
       { hotel: input.propertyId, address: input.address, reason: input.reason },
+      verifiedDomains,
       byStaff(staff, 'email_sender.changed', group.id, input.reason),
     )
     return { address: set.address }

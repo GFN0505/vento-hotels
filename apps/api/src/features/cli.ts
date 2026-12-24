@@ -4,6 +4,7 @@
 //   pnpm features sms-sender <group> <hotel> <sender ID|default> --reason "Registered with Termii"
 //   pnpm features email-sender <group> <hotel> <address|default> --reason "Domain verified"
 // <group> is the group's slug or id. Needs DATABASE_URL (from .env, or set for the environment).
+import { parseDomains } from '@vento/shared'
 import { createDatabase } from '../db/client.ts'
 import { setEmailSender, setSmsSender } from '../guest-messages/sender.ts'
 import { sendJobOnce } from '../jobs/queue.ts'
@@ -42,21 +43,17 @@ async function main(args: string[]) {
     if (command === 'email-sender') {
       const [, , hotel, address] = args
       if (!hotel || !address) throw new SwitchError(USAGE)
-      const set = await setEmailSender(db, group.id, {
-        hotel,
-        address,
-        reason: option(args, '--reason'),
-      })
+      const set = await setEmailSender(
+        db,
+        group.id,
+        { hotel, address, reason: option(args, '--reason') },
+        parseDomains(process.env.EMAIL_VERIFIED_DOMAINS),
+      )
       console.log(
         set.address
           ? `✓ ${set.hotel} sends email as ${set.address}`
           : `✓ ${set.hotel} sends email as ${set.sender}@<sending domain>`,
       )
-      if (set.address) {
-        console.log(
-          `  Its domain must be verified in ZeptoMail first, or every email from ${set.hotel} fails with ZeptoMail's reason.`,
-        )
-      }
       return
     }
     if (command !== 'list') {
