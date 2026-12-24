@@ -6,6 +6,7 @@ import { analyticsOnTheBooks } from './analytics/on-the-books.ts'
 import { analyticsOverview } from './analytics/overview.ts'
 import * as approvals from './approvals/service.ts'
 import { askVento, conversation, recentQuestions } from './ask-vento/ask.ts'
+import type { SupportContact } from './ask-vento/help/about.ts'
 import { letAssistantAnswer } from './assistant/hand-back.ts'
 import { getAssistant, recentAnswers, saveAssistant } from './assistant/settings.ts'
 import type { Auth } from './auth/auth.ts'
@@ -315,6 +316,8 @@ export type AppDeps = {
   channels: ChannelSettings
   // Ask Vento (Stage 6 brick 1c): Claude with a key, the scripted mock locally; unset elsewhere.
   askVento?: AskVentoModel | undefined
+  // Vento's support contact for Ask Vento's "how do I reach Vento?" (brick 1g).
+  askVentoSupport?: SupportContact | undefined
 }
 export type RequestContext = AppDeps & { headers: Headers; resHeaders?: Headers }
 
@@ -2331,7 +2334,11 @@ export const router = base.router({
   },
   askVento: {
     ask: inOrganization.askVento.ask.handler(({ context, input }) =>
-      askVento({ db: context.db, model: context.askVento }, context.access, input),
+      askVento(
+        { db: context.db, model: context.askVento, support: context.askVentoSupport },
+        context.access,
+        input,
+      ),
     ),
     conversation: inOrganization.askVento.conversation.handler(({ context, input }) =>
       conversation(context.db, context.access, input),

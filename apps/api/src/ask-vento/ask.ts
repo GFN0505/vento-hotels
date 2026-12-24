@@ -46,6 +46,7 @@ import {
 } from '../integrations/ask-vento/provider.ts'
 import { reportError } from '../observability/errors.ts'
 import { type Access, requireFeature } from '../tenancy/access.ts'
+import type { SupportContact } from './help/about.ts'
 import { ASK_VENTO_INSTRUCTIONS, contextOf } from './prompt.ts'
 import { ASK_VENTO_TOOLS, type ToolState, toolHandler } from './tools.ts'
 
@@ -54,6 +55,8 @@ export type AskVentoDeps = {
   // Unset on a server with no key and no demo: every question gets the plain message.
   model: AskVentoModel | undefined
   timeoutMs?: number
+  // VENTO_SUPPORT_EMAIL and VENTO_SUPPORT_WHATSAPP (brick 1g): what "how do I contact Vento?" says.
+  support?: SupportContact | undefined
 }
 
 export function requireAskVento(access: Access): void {
@@ -349,7 +352,10 @@ export async function askVento(
     const { live, notLive } = await hotelsInView(db, access, null)
     const visible = [...live, ...notLive].sort((a, b) => a.name.localeCompare(b.name))
     const inView = visible.find((h) => h.id === slot.propertyId) ?? null
-    const handler = toolHandler({ db, access, visible, inView, today }, state)
+    const handler = toolHandler(
+      { db, access, visible, inView, today, support: deps.support },
+      state,
+    )
     const request = {
       instructions: ASK_VENTO_INSTRUCTIONS,
       context: contextOf(visible, inView, today, access),

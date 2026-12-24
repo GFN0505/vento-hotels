@@ -4,7 +4,7 @@
 // the model already written as ₦ with two decimals: the model never adds anything up.
 import { dec, formatMoney, lastYearRange, toAmount } from '@vento/shared'
 import { kpisOf, sumDays } from '../analytics/days.ts'
-import { analyticsOnTheBooks } from '../analytics/on-the-books.ts'
+import { type BooksWindowNights, onTheBooksFor } from '../analytics/on-the-books.ts'
 import { channelsOf, daysIn, departmentsOf } from '../analytics/overview.ts'
 import type { Period, Scope } from './scope.ts'
 import type { ToolContext, ToolOutput } from './tool-context.ts'
@@ -100,37 +100,66 @@ export async function roomFigures(
   }
 }
 
+type BooksWindow = Awaited<ReturnType<typeof onTheBooksFor>>['windows'][number]
+
+// This year against the same nights a year earlier as the books stood then (pace): occupancy in
+// points and room revenue in percent, worked out here so the model never subtracts.
+function paceOf(w: BooksWindow) {
+  const ly = w.lastYear
+  if (!ly) return null
+  const points =
+    w.occupancy !== null && ly.occupancy !== null
+      ? dec(w.occupancy).minus(ly.occupancy).toFixed(1)
+      : null
+  const revenueChange = dec(ly.roomRevenue).isZero()
+    ? null
+    : dec(w.roomRevenue).minus(ly.roomRevenue).div(ly.roomRevenue).times(100).toFixed(1)
+  return {
+    roomNightsBooked: ly.booked,
+    occupancy: percent(ly.occupancy),
+    roomRevenue: naira(ly.roomRevenue),
+    occupancyPointsAhead: points,
+    roomRevenueChangePercent: revenueChange === null ? null : `${revenueChange}%`,
+  }
+}
+
+const windowWords = (w: BooksWindow) => ({
+  nights: w.nights,
+  roomNightsBooked: w.booked,
+  roomNightsAvailable: w.available,
+  occupancy: percent(w.occupancy),
+  roomRevenue: naira(w.roomRevenue),
+  averageRoomPrice: naira(w.adr),
+  sameTimeLastYear: paceOf(w),
+})
+
+// Brick 1g: the asked window, and the forward look (30, 60 and 90 nights against the same point
+// last year) on every call, from the Analytics page's own books.
 export async function bookingsAhead(
   ctx: ToolContext,
   scope: Scope,
-  nights: 7 | 30 | 90,
+  nights: BooksWindowNights,
 ): Promise<ToolOutput> {
-  const books = await analyticsOnTheBooks(ctx.db, ctx.access, { propertyId: scope.propertyId })
-  const window = books.windows.find((w) => w.nights === nights)
-  const first = books.nightly.slice(0, nights)
-  const booked = window?.booked ?? first.reduce((n, d) => n + d.booked, 0)
-  const available = window?.available ?? first.reduce((n, d) => n + d.available, 0)
-  const occupancy =
-    window?.occupancy ??
-    (available ? dec(String(booked)).div(available).times(100).toFixed(1) : null)
+  const books = await onTheBooksFor(
+    ctx.db,
+    ctx.access,
+    { propertyId: scope.propertyId },
+    [...new Set<BooksWindowNights>([nights, 30, 60, 90])].sort((a, b) => a - b),
+  )
+  const asked = books.windows.find((w) => w.nights === nights)
+  const kept = books.windows.some((w) => w.lastYear)
   return {
     output: {
       hotels: scope.name,
       fromTonight: books.from,
-      nights,
       hasHotels: books.hasHotels,
-      roomNightsBooked: booked,
-      roomNightsAvailable: available,
-      occupancy: percent(occupancy),
-      roomRevenue: window ? naira(window.roomRevenue) : null,
-      averageRoomPrice: window ? naira(window.adr) : null,
-      sameTimeLastYear: window?.lastYear
-        ? {
-            roomNightsBooked: window.lastYear.booked,
-            occupancy: percent(window.lastYear.occupancy),
-            roomRevenue: naira(window.lastYear.roomRevenue),
-          }
-        : null,
+      ...(asked ? windowWords(asked) : { nights }),
+      forwardLook: books.windows.filter((w) => w.nights !== 7).map(windowWords),
+      lastYearNote: kept
+        ? 'Last year is kept for the next 30 and 90 nights only, so 60 nights has none.'
+        : books.keptFrom
+          ? `Vento kept the books from ${books.keptFrom}: the same time last year shows a year after that.`
+          : 'No books from a year ago yet: the same time last year shows once a year of night audits has kept them.',
     },
     links: [
       {

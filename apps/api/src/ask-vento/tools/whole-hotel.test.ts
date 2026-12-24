@@ -42,7 +42,12 @@ type Tool = { name: string; part?: string; features: Feature[]; input: Record<st
 const TOOLS: Tool[] = [
   { name: 'reservations_summary', features: ['front_desk'], input: period },
   { name: 'rooms_and_prices', features: ['front_desk'], input: { hotel: '' } },
-  { name: 'housekeeping_now', features: ['housekeeping'], input: { hotel: '' } },
+  {
+    name: 'today_at_hotel',
+    part: 'housekeeping',
+    features: ['housekeeping'],
+    input: { hotel: '' },
+  },
   { name: 'maintenance_jobs', features: ['housekeeping'], input: period },
   { name: 'restaurant_and_bar', features: ['restaurant_pos'], input: period },
   { name: 'stores_and_orders', features: ['inventory'], input: { hotel: '' } },
@@ -324,10 +329,13 @@ describe.skipIf(!url)('Ask Vento whole-hotel tools', { timeout: 120_000 }, () =>
   })
 
   it('links All hotels to the hotels that have the items, not the first hotel', async () => {
-    const { links } = await run(owner, 'housekeeping_now', { hotel: 'All hotels' }, null)
-    expect(links.map((l) => l.label)).toEqual([
+    const { links } = await run(owner, 'today_at_hotel', { hotel: 'All hotels' }, null)
+    expect(links.map((l) => l.label)).toContain(
       'Open Housekeeping, out of order, Kora Victoria Island',
-    ])
+    )
+    expect(links.map((l) => l.label)).not.toContain(
+      'Open Housekeeping, out of order, Kora Ikeja GRA',
+    )
     const stores = await run(owner, 'stores_and_orders', { hotel: 'All hotels' }, null)
     expect(stores.links.map((l) => l.propertyId)).toEqual([k.vi.id])
   })
@@ -433,11 +441,14 @@ describe.skipIf(!url)('Ask Vento whole-hotel tools', { timeout: 120_000 }, () =>
   })
 
   it('keeps a GM limited to Victoria Island out of Ikeja GRA', async () => {
-    for (const name of ['housekeeping_now', 'rooms_and_prices']) {
-      const ikeja = await run(gm, name, { hotel: 'Kora Ikeja GRA' }, null)
-      expect(ikeja.isError, name).toBe(true)
-      const all = await run(gm, name, { hotel: 'All hotels' }, null)
-      const hotels = (all.output as { hotels: { hotel: string }[] }).hotels
+    for (const tool of [
+      { name: 'today_at_hotel', part: 'housekeeping' },
+      { name: 'rooms_and_prices' },
+    ]) {
+      const ikeja = await run(gm, tool.name, { hotel: 'Kora Ikeja GRA' }, null)
+      expect(ikeja.isError, tool.name).toBe(true)
+      const all = await run(gm, tool.name, { hotel: 'All hotels' }, null)
+      const hotels = (partOf(all.output, tool) as { hotels: { hotel: string }[] }).hotels
       expect(hotels.map((h) => h.hotel)).toEqual(['Kora Victoria Island'])
     }
   })
@@ -473,9 +484,9 @@ describe.skipIf(!url)('Ask Vento whole-hotel tools', { timeout: 120_000 }, () =>
   })
 
   it('lists the 10 rooms out of order longest first and says 2 more', async () => {
-    const { output } = await run(owner, 'housekeeping_now', { hotel: 'Kora Victoria Island' }, null)
+    const { output } = await run(owner, 'today_at_hotel', { hotel: 'Kora Victoria Island' }, null)
     const [vi] = (
-      output as {
+      partOf(output, { part: 'housekeeping' }) as {
         hotels: {
           outOfOrder: number
           outOfOrderRooms: { since: string }[]

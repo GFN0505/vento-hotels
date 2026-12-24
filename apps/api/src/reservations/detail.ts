@@ -234,7 +234,9 @@ function activityLine(event: {
   }
 }
 
-async function activity(db: Reader, access: Access, id: string) {
+// The reservation page's Activity (also Ask Vento's "who changed this?", brick 1g): newest first,
+// up to 50. The caller has checked the reservation is in the person's group and hotels.
+export async function reservationActivity(db: Reader, access: Access, id: string) {
   const rows = await db
     .select({
       id: auditEvents.id,
@@ -633,7 +635,7 @@ export async function getReservation(
     stays: staysView,
     taxesSetUp: rules !== null,
     transferAccount: await transferAccount(db, hotel),
-    activity: await activity(db, access, reservation.id),
+    activity: await reservationActivity(db, access, reservation.id),
     canAudit: can(access, 'audit.view'),
   }
 }

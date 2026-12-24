@@ -22,6 +22,8 @@ COPY apps/api/src apps/api/src
 COPY apps/api/drizzle apps/api/drizzle
 # Ask Vento's how-to answers read the help centre's articles at start.
 COPY docs/help docs/help
+# …and "What's new in Vento?" reads the changelog.
+COPY CHANGELOG.md CHANGELOG.md
 WORKDIR /app/apps/api
 USER node
 EXPOSE 3010

@@ -4,6 +4,7 @@ import type { AskVentoLink } from '@vento/shared'
 import type { Database } from '../db/client.ts'
 import type { Hotel } from '../finance/context.ts'
 import type { Access } from '../tenancy/access.ts'
+import type { SupportContact } from './help/about.ts'
 
 export type ToolContext = {
   // The whole-hotel tools call page services that take the full database (reads only).
@@ -12,6 +13,8 @@ export type ToolContext = {
   visible: Hotel[]
   inView: Hotel | null
   today: string
+  // Vento's own support contact, from the server's settings (brick 1g); unset in most tests.
+  support?: SupportContact | undefined
 }
 
 // What the model reads, and the pages that show it (kept by Vento for the answer's buttons; the

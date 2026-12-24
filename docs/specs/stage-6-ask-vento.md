@@ -4,7 +4,7 @@
 - **Stage:** 6, brick 1c (owner, 23 Dec 2026). Depends on Analytics (`stage-6-analytics.md`), the owner's daily report (`stage-5-owner-report.md`) and the city ledger.
 - **Module:** Executive Analytics (sub-feature `ask_vento`, off by default; a paid add-on the Vento team switches on per group (decision 0021))
 - **Decision:** 0045 (read-only tools), 0046 (Haiku 5.5)
-- **Since:** brick 1f adds what the group has switched on and how-to answers from the help centre (below).
+- **Since:** brick 1f adds what the group has switched on and how-to answers from the help centre; brick 1g adds deposits, guest chats, channel sync, minibar, lost and found, the booking site, the forward look, who changed a booking or bill, and Vento itself (below).
 - **Screens:** an **Ask Vento** box at the top of the owner's and GM's Home; the page **Ask Vento** (`/ask`) with the answer and the person's last 20 questions.
 
 ## Problem
@@ -56,5 +56,29 @@ The owner asked for two more kinds of question.
 - **16 tools still.** To give help a tool of its own, the revenue breakdown (formerly `revenue_breakdown`) is now the `breakdown` part of `room_figures`: the same dates, the same Analytics page, from one read. Help as a part of an existing tool would have run that tool's figures on every how-to (and help on every figures question), and its query has nothing to do with a hotel or dates.
 - Without a key, the scripted model answers "Do we have …?" and "Can I use …?" from the context lines alone, and "How do I …?" from the help tool's first article.
 
+## More lookups (brick 1g, 24 Dec 2026)
+The owner listed what Ask Vento couldn't answer yet and asked for all of it, except two kept out on purpose and confirmed again: **one guest** ("Has Chidi stayed before?") and **one person's pay**. No guest's personal details reach the model, so the model says the front desk and guest pages answer those, and that the payroll pages answer pay.
+
+Still **16 tools**. Each lookup joins a tool as a part (`withParts`) with its page's own switch and guard, except one new tool, `record_history`, which needs a number as input: to free its slot, **housekeeping** (formerly `housekeeping_now`) is now the `housekeeping` part of `today_at_hotel` (both are the rooms now, and both count rooms out of order).
+
+| Ask | Tool and part | Gate (as the page) | What the model gets |
+|---|---|---|---|
+| Deposits and no-shows | `reservations_summary` › `deposits` | front desk switch; deposits due and no-shows for reservation readers (Reservations, Deposit due), held and kept for folio readers (Deposits page, `listDeposits`) | per hotel: deposits still due (naira, bookings) and past their due time, with the longest wait in hours; no-shows in the period with no-show penalties charged, waived and still to charge; deposits held now and waiting for a refund or forfeit; deposits kept as revenue (the `deposit_forfeited` charge, by business date) after a no-show or a cancellation |
+| Guest chats waiting | `today_at_hotel` › `guestChats` | booking engine switch, `requireInbox` | per hotel and channel: chats whose last message is the guest's, how many nobody handles, how many the assistant handed over, the longest wait in hours. No message, preview, name, number or handle |
+| Channel sync | `rooms_and_prices` › `channelSync` | booking engine switch, `requireChannelsRead` (sync log); OTA bookings for `requireChannelsEdit` (Incoming) | the Rate calendar's channel line from `channelStatus` (up to date, sending, failing, not connected, nothing mapped) and the last success; updates failed, retrying and waiting in 7 days; the error's kind in plain words (the provider's message is sorted, never passed on); OTA bookings needing a look or overbooked in 7 days. No guest from an OTA booking |
+| Minibar | `restaurant_and_bar` › `minibar` | housekeeping switch, Revenue report readers (like the restaurant's sales); late charges for `requireLate` | minibar charged to rooms (charge code `minibar`, by business date, before and after taxes), rooms charged, and late charges after check-out open, collected or written off |
+| Lost and found | `today_at_hotel` › `lostAndFound` | housekeeping switch, the page's `requireRead` | items stored, found in rooms or elsewhere, ID documents, owners contacted, the oldest in days, and items due (past keep-until or ID documents) by each hotel's business date. Vento keeps no kind of item beyond ID documents; the description is never given |
+| Booking site | `room_figures` › `bookingSite` | booking engine switch, Analytics | the site's room nights and room revenue on closed days against every channel (Analytics' channel sums), and bookings made on the site against all bookings (reservation readers). **Vento doesn't count site visits**: `visits` is null and the output says there is no conversion rate |
+| Forward look | `bookings_ahead` (now 7, 30, 60 or 90 nights) › `forwardLook` | Analytics | the next 30, 60 and 90 nights (room nights, occupancy, room revenue, average room price) from the Analytics page's own books (`onTheBooksFor`, which the page's `analyticsOnTheBooks` now calls with 30 and 90), with the same nights last year as the books stood then, occupancy points ahead and room revenue change. Last year's books are kept at each close for 30 and 90 nights only, so 60 has none, and the output says so |
+| Who changed this? | `record_history` (`reference`, `hotel`) | a booking: reservation readers (its Activity on the reservation page, `reservationActivity`); a folio (by number) or a restaurant bill (by number at one hotel): `audit.view` (its history is the audit trail, `listAudit`) | newest first, 10 and how many more: when (hotel's time), what, the staff member and the reason. Fields about a guest (names, phone, email, ID, address, payer, references, notes) are left out of what changed, and the booking's guests' names become "the guest" in reasons and notes. A number from another group or a hotel the person can't see is "No booking or bill with that number at the hotels you can see." |
+| What's new in Vento | `vento_help` with `topic: whats_new` | none (Vento's own) | the newest section of `CHANGELOG.md` (read once like the help articles; `deploy/api.Dockerfile` copies it), up to 8 entries as title and first sentence, and how many more |
+| Contact Vento, and the subscription | `vento_help` with `topic: support` | none | `VENTO_SUPPORT_EMAIL` and `VENTO_SUPPORT_WHATSAPP` (server settings, empty by default; with neither, "Contact the Vento team who set up your group."), and that the plan, price and invoices aren't in Vento yet, so support answers them (no billing yet; the owner chose this on 24 Dec 2026) |
+
+`vento_help` takes `topic` (`how_to`, `whats_new`, `support`); a call without it is a how-to.
+
+**Forecasts.** The model never predicts demand. "What if I drop prices 10% in January?" gets a plain sentence that Vento doesn't predict how guests respond, then the figures that bear on it (bookings ahead against last year, the average room price, the channels) and, when asked for advice, a suggestion resting on them.
+
+Links added: **Channels** (`/rates/channels`) and **Booking site** (`/rates/booking-site`); deposits link to **Reservations** with Deposit due and to **Deposits**, chats to **Guest inbox**, lost items to **Lost and found**, the minibar to **Reports**, and a booking's history to **Reservations** searched by its number. Lists of hotels stop at 10.
+
 ## Out of scope
-Charts in answers, voice, WhatsApp questions, any writes. Searching help by meaning (embeddings), and articles for guests.
+Charts in answers, voice, WhatsApp questions, any writes. Searching help by meaning (embeddings), and articles for guests. One guest's history and one person's pay (NDPA; owner, 24 Dec 2026). Forecasts and "what if" models. Counting booking site visits.

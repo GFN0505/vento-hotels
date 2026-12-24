@@ -15,15 +15,21 @@ The owner, GMs and finance (anyone who can see Analytics). The box is on the own
 You can ask about:
 - room figures: occupancy, rooms sold, room revenue, average room price, revenue per room, total revenue, with last year,
 - revenue by department and by channel,
-- bookings ahead for the next 7, 30 or 90 nights,
+- bookings ahead for the next 7, 30, 60 or 90 nights, and the next 30, 60 and 90 nights against the same point last year ("Are we ahead of last year for the next 90 days?"; last year is kept for 30 and 90 nights only, from a year after your first night audits),
+- your booking site: room nights, room revenue and bookings from your own site against every channel ("How is our booking site doing this month?"). Vento doesn't count visits to the site, so there's no conversion rate,
 - discounts, voids, comps, rates lowered and refunds, by person and by hotel (up to three months at a time; the reasons staff typed stay on the Leakage page),
 - what companies owe and how much is past their terms,
 - today at a hotel: arrivals, departures, in house and rooms out of order,
 - reservations: new bookings, cancellations and no-shows by channel, average stay and how far ahead guests book,
+- deposits and no-shows: deposits still due and how many are past their due time, no-shows with the penalties charged or waived, deposits held now, and deposits kept after a no-show or a cancellation ("Which deposits are overdue?", "How much did we keep from no-shows last month?"),
 - rooms left per room type for the next 14 nights, and tonight's price per room type and rate plan,
+- the channel manager: whether updates to the OTAs are up to date or failing, the last time they went through, what kind of error stopped them, and OTA bookings that need a look ("Is Booking.com getting our prices?"),
+- guest chats: WhatsApp and Instagram chats waiting for a reply at each hotel, how many nobody is handling, and the longest wait ("Are any guests waiting for a reply?"); never the messages or who sent them,
 - housekeeping: rooms clean, dirty, inspected and out of order (with the reason and since when), and rooms done by each attendant today,
+- lost and found: items not yet claimed, the oldest, how many are ID documents, and how many are due to return or dispose ("What's in lost and found?"); never the description or whose it was,
 - maintenance: open jobs by priority and age, the oldest, and jobs closed,
 - the restaurant and bar: food and drink revenue before taxes (as the Revenue report), bills settled by outlet, best and worst sellers, bills open now and room-service orders (owner, GM and finance),
+- the minibar: what was charged to rooms in a period, and minibar charges for guests who had already left, open, collected or written off ("How much minibar did we sell last week?"),
 - stores: items below their reorder level, stock value by store, requisitions waiting and purchase orders due,
 - money: money in by payment method, supplier bills to pay and when, payments not matched, and the days night audit closed,
 - staff: who is rostered and on duty today, who is on leave this week (names, and how many of each kind of leave, never side by side), and the last payroll's total cost,
@@ -33,7 +39,8 @@ You can ask about:
 - room checks: sleepers and skippers found, open or resolved, and today's checks sent and late,
 - tax: each return for a month per company (a return covers all the company's hotels), with what's due, filed or paid, and the due date,
 - the companies and travel agents that brought the most room nights and bookings, with each agent's commission % (room revenue too for those who see the city ledger's figures),
-- power: grid, generator and solar hours, and diesel used, bought and what it cost, from the power log.
+- power: grid, generator and solar hours, and diesel used, bought and what it cost, from the power log,
+- who changed a booking or a bill: "Who changed booking VI-2611-0405?", "Who voided the payment on folio VI-2611-0405-A?" or "Who changed bill 1042 at Victoria Island?" give its history, newest first, with when, the staff member and the reason. A booking's history needs access to reservations; a bill's needs the audit log, as in the app. Guest details are left out.
 
 Each one needs that part of Vento switched on for your group and your permission to see its page; otherwise Ask Vento says "You don't have housekeeping in Vento." or "You don't have access to housekeeping." Long lists stop at 10 and say how many more.
 
@@ -55,14 +62,20 @@ Ask how to do something:
 
 Ask Vento answers in a few short steps taken from the help article, with a button to the page where it's done. It only uses articles for parts of Vento your group has and your role opens: someone at the front desk who asks how to run payroll is told their role doesn't open payroll, with no steps. If no article covers it: "Vento's help doesn't cover that yet, so I won't guess the steps."
 
+## About Vento itself
+- "What's new in Vento?" names the latest changes, from Vento's list of changes.
+- "How do I contact Vento?" gives the Vento support team's email or WhatsApp.
+- Vento doesn't show your group's plan, price or invoices yet: ask "How much is our subscription?" and Ask Vento points you to Vento support.
+
 ## Suggestions
 Ask for advice ("How can I fill January?", "Why is Ikeja behind?"), or ask about figures that show a clear problem, and the answer can end with one or two suggestions, in their own block headed **Suggestion** with "A suggestion from Vento — check before acting." Each suggestion names the figures it rests on. They're general hotel advice from your figures: Vento never says it has done something, and never suggests going past an overbooking limit or skipping an approval. Questions asked before suggestions came in have none.
 
 ## What it won't do
 - It only reads. Ask it to approve or change something and it says so, and points you to the page where that's done.
+- It doesn't forecast. Ask "What if I drop prices 10% in January?" and it says plainly that Vento doesn't predict how guests will respond, then gives the figures that bear on it (bookings ahead against last year, the average room price, the channels) and, if you ask for advice, a suggestion from them.
 - For anything else it says "I can't answer that from Vento yet." and lists what it can answer.
 - A hotel you can't see: "You don't have access to that hotel."
-- It never shows guests' names, phone numbers or ID numbers, and doesn't look up one guest (use the front desk pages for that). Staff are named, as on the owner's daily report; notes and reasons staff typed stay on their pages.
+- It never shows guests' names, phone numbers or ID numbers, and doesn't look up one guest ("Has Chidi stayed before?": use the front desk and guest pages for that). It never says what one person earns; it can say who's on leave. Staff are named, as on the owner's daily report; notes and reasons staff typed stay on their pages.
 
 ## Ask a follow-up
 After an answer, the box reads "Ask a follow-up…". Ask the next thing without repeating the hotel or the dates, for example "And last month?" after "How did we do yesterday?". Vento looks at the figures again for each follow-up.

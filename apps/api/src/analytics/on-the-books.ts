@@ -100,6 +100,23 @@ export async function analyticsOnTheBooks(
   access: Access,
   raw: AnalyticsOnTheBooksInput,
 ): Promise<AnalyticsOnTheBooks> {
+  const books = await onTheBooksFor(db, access, raw, [30, 90])
+  return {
+    ...books,
+    windows: books.windows.map((w) => ({ ...w, nights: w.nights === 30 ? 30 : 90 })),
+  }
+}
+
+// Nights ahead Ask Vento reads (its forward look, brick 1g): any of 7, 30, 60 and 90 from the same
+// books. Last year's books were kept at each close for 30 and 90 nights only, so 7 and 60 have none.
+export type BooksWindowNights = 7 | 30 | 60 | 90
+
+export async function onTheBooksFor(
+  db: Reader,
+  access: Access,
+  raw: AnalyticsOnTheBooksInput,
+  windowNights: readonly BooksWindowNights[],
+) {
   requireAnalytics(access)
   const input = analyticsOnTheBooksInputSchema.parse(raw)
   const { live } = await hotelsInView(db, access, input.propertyId)
@@ -149,7 +166,7 @@ export async function analyticsOnTheBooks(
         keptFromOf(db, access.organizationId, ids),
       ])
     : [null, null]
-  const windows = ([30, 90] as const).map((nights) => {
+  const windows = windowNights.map((nights) => {
     const now = each.flatMap((list) => list.slice(0, nights))
     return {
       nights,
@@ -158,9 +175,10 @@ export async function analyticsOnTheBooks(
         now.reduce((n, b) => n + b.available, 0),
         now.reduce((sum, b) => sum.plus(b.roomRevenue), dec('0')),
       ),
-      lastYear: lastYear
-        ? sumWindows(lastYear.map((b) => (nights === 30 ? b.next30 : b.next90)))
-        : null,
+      lastYear:
+        lastYear && (nights === 30 || nights === 90)
+          ? sumWindows(lastYear.map((b) => (nights === 30 ? b.next30 : b.next90)))
+          : null,
     }
   })
   return {
