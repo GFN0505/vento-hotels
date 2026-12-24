@@ -12,6 +12,7 @@ import {
 } from '@vento/shared'
 import { and, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
+import { ownerSelfApproves } from '../approvals/owner-self-approval.ts'
 import type { Database } from '../db/client.ts'
 import { members, users } from '../db/schema/auth.ts'
 import { assignments } from '../db/schema/housekeeping.ts'
@@ -143,7 +144,8 @@ export async function getInspections(
               note: row.failNote,
             }
           : null,
-      own: row.attendantId === access.memberId,
+      // The owner may pass their own work (D41), so it isn't held back for someone else.
+      own: row.attendantId === access.memberId && !ownerSelfApproves(access),
     }
   })
   return {

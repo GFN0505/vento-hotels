@@ -14,6 +14,11 @@ import {
 } from '@vento/shared'
 import { and, eq, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
+import {
+  ownerSelfApproves,
+  recordSelfApproval,
+  selfApprovedMark,
+} from '../approvals/owner-self-approval.ts'
 import { recordAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { isUniqueViolation, violatedConstraint } from '../db/errors.ts'
@@ -129,8 +134,11 @@ async function inspectInTx(tx: Tx, access: Access, ask: Ask): Promise<InspectRes
     .where(where)
     .for('update', { of: assignments })
   if (!row) throw new ORPCError('NOT_FOUND', { message: "We couldn't find that room." })
-  // Nobody passes their own work.
-  if (row.attendantId === access.memberId) {
+  // Nobody passes their own work, except the owner (D41: the owner never waits for a second
+  // person); theirs is marked self-approved and listed on the owner's report.
+  const ownWork = row.attendantId === access.memberId
+  const ownerOwn = ownWork && ownerSelfApproves(access)
+  if (ownWork && !ownerOwn) {
     throw new ORPCError('FORBIDDEN', {
       message: `You cleaned ${row.number}. Another supervisor or the GM inspects it.`,
       data: { code: 'OWN_ROOM' },
@@ -216,6 +224,7 @@ async function inspectInTx(tx: Tx, access: Access, ask: Ask): Promise<InspectRes
         assignmentStatus: pass ? 'inspected' : 'reclean',
         occurredAt: at.toISOString(),
         syncedAt: late ? now.toISOString() : null,
+        ...(ownerOwn ? selfApprovedMark : {}),
         ...(pass
           ? {}
           : {
@@ -225,8 +234,24 @@ async function inspectInTx(tx: Tx, access: Access, ask: Ask): Promise<InspectRes
             }),
       },
     })
+    if (ownerOwn) {
+      await recordSelfApproval(tx, access, {
+        kind: 'room_inspection',
+        kindLabel: 'Room inspection',
+        entityType: 'room',
+        entityId: row.roomId,
+        reference: `Room ${row.number}`,
+        amount: null,
+        hotel: {
+          id: hotel.id,
+          name: hotel.name,
+          businessDate: hotel.businessDate,
+          live: hotel.live,
+        },
+      })
+    }
     // Stage 2 brick 6: the attendant sees it in her bell, once per send-back.
-    if (!pass) {
+    if (!pass && !ownWork) {
       await notifyInEvent(tx, {
         organizationId: access.organizationId,
         propertyId: hotel.id,
