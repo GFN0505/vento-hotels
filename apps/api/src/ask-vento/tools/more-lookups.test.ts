@@ -19,12 +19,14 @@ import { switchFeature } from '../../features/switches.ts'
 import { MAX_STRICT_TOOLS } from '../../integrations/ask-vento/anthropic.ts'
 import { book, DAY, type KoraBooking, koraBooking } from '../../reservations/testing.ts'
 import { type Access, loadAccess } from '../../tenancy/access.ts'
+import { limitTo, person } from '../../tenancy/testing.ts'
 import { createTestApp } from '../../test/harness.ts'
+import { paceOf } from '../figures.ts'
 import { CHANGELOG_FILE, changelog, parseChangelog, WHATS_NEW_CAP } from '../help/about.ts'
 import { ASK_VENTO_TOOLS, type ToolState, toolHandler } from '../tools.ts'
 import { NO_VISITS } from './booking-site.ts'
 import { errorKindOf } from './channel-sync.ts'
-import { changesOf, withoutNames } from './history.ts'
+import { changesOf, namePieces, redacted } from './history.ts'
 
 const url = process.env.TEST_DATABASE_URL
 const GUEST = 'Collins'
@@ -64,26 +66,75 @@ describe('Ask Vento tools stay within the strict limit', () => {
 })
 
 describe('Ask Vento helpers that keep guests out', () => {
-  it('takes guest fields out of what changed and names out of reasons', () => {
+  it('shows values only for non-personal fields, and any other field as changed', () => {
     const lines = changesOf(
-      { amount: '5000.00', payerName: 'Sarah Collins', status: 'open' },
-      { amount: '0.00', guestPhone: '+447700900123', status: 'void', approverName: 'Tunde Bello' },
-      ['Sarah Collins', 'Collins'],
+      { amount: '5000.00', payerName: 'Sarah Collins', status: 'open', folio: 'Folio B' },
+      {
+        amount: '0.00',
+        guestPhone: '+447700900123',
+        status: 'void',
+        folio: 'Folio B · Lumen Events Ltd',
+      },
+      namePieces(['Sarah Collins']),
     )
     expect(lines).toEqual([
       'amount: 5000.00 → 0.00',
+      'payerName changed',
       'status: open → void',
-      'approverName: Tunde Bello',
+      'folio changed',
+      'guestPhone changed',
     ])
-    expect(withoutNames('Ms Collins paid twice', ['Collins'])).toBe('Ms the guest paid twice')
+    expect(JSON.stringify(lines)).not.toMatch(/Collins|Lumen|7700/)
+  })
+
+  it("takes the linked guests' names, numbers, emails and handles out of reasons", () => {
+    const names = namePieces(['Sarah Collins', 'Adebayo Ogun-Bello', 'Jo Li'])
+    expect(names).toEqual(['Sarah', 'Collins', 'Adebayo', 'Ogun', 'Bello'])
+    expect(
+      redacted('Collins called from 0803 456 4567, sarah@mail.com, @sarahc; Bello paid', names),
+    ).toBe('the guest called from [number], [email], [handle]; the guest paid')
+    // Whole words only: "Bellona" and room 4012 stay; the cut is about 80 characters.
+    expect(redacted('Bellona booked room 4012', names)).toBe('Bellona booked room 4012')
+    expect(redacted('x'.repeat(200), names)?.length).toBeLessThanOrEqual(80)
   })
 
   it("sorts the channel manager's message into a kind, never passing it on", () => {
     expect(errorKindOf('401 Unauthorized: bad key for Collins')).toBe(
       "the channel manager refused the hotel's API key",
     )
+    // Mapping first, even when the message also names a key or a status.
+    expect(errorKindOf('HTTP 403: room type not found for this token')).toBe(
+      "a room type or rate plan isn't mapped right",
+    )
+    // A number in the words isn't a status code.
+    expect(errorKindOf('Rejected 500 rooms of availability')).toBe(
+      'the channel manager refused the update',
+    )
+    expect(errorKindOf('status: 503')).toBe("the channel manager couldn't be reached")
     expect(errorKindOf('Request timed out')).toBe("the channel manager couldn't be reached")
     expect(errorKindOf(null)).toBeNull()
+  })
+
+  it('gives pace in percentage points of occupancy and percent of room revenue', () => {
+    const pace = paceOf({
+      occupancy: '42.5',
+      roomRevenue: '1100000.00',
+      lastYear: {
+        booked: 30,
+        available: 100,
+        occupancy: '40.0',
+        roomRevenue: '1000000.00',
+        adr: '33333.33',
+      },
+    })
+    expect(pace).toEqual({
+      roomNightsBooked: 30,
+      occupancy: '40.0%',
+      roomRevenue: '₦1,000,000.00',
+      occupancyAhead: '+2.5 percentage points',
+      roomRevenueChangePercent: '10.0%',
+    })
+    expect(paceOf({ occupancy: '1', roomRevenue: '0.00', lastYear: null })).toBeNull()
   })
 
   it("reads the changelog's newest section, title and first sentence", async () => {
@@ -497,7 +548,7 @@ describe.skipIf(!url)('Ask Vento added lookups', { timeout: 180_000 }, () => {
       events: [
         {
           what: 'Payment voided',
-          changes: ['amount: 5000.00 → 0.00'],
+          changes: ['amount: 5000.00 → 0.00', 'payerName changed', 'guestPhone changed'],
           reason: 'the guest paid twice',
           by: 'Chiamaka Eze',
         },
@@ -512,7 +563,32 @@ describe.skipIf(!url)('Ask Vento added lookups', { timeout: 180_000 }, () => {
       null,
     )
     expect(theirs.isError).toBe(true)
-    expect(errorOf(theirs.output)).toMatch(/audit trail/)
+    expect(errorOf(theirs.output)).toMatch(/audit log/)
+  })
+
+  it('checks the permission before the number, so real and made-up numbers answer alike', async () => {
+    const barred = noRules(owner)
+    const real = await run(barred, 'record_history', { reference: number, hotel: '' }, null)
+    const fake = await run(barred, 'record_history', { reference: 'VI-0000-9999', hotel: '' }, null)
+    expect(real.isError).toBe(true)
+    expect(real.output).toEqual(fake.output)
+  })
+
+  it("leaves housekeeping's button off a today answer with nothing out of order or dirty", async () => {
+    const ikeja = await run(owner, 'today_at_hotel', { hotel: 'Kora Ikeja GRA' }, null)
+    expect(ikeja.links.map((l) => l.to)).not.toContain('/housekeeping')
+    const vi = await run(owner, 'today_at_hotel', hotelOnly, k.vi.id)
+    expect(vi.links.map((l) => l.to)).toContain('/front-desk')
+  })
+
+  it('gives a housekeeping-only member the housekeeping part beside a plain front desk reason', async () => {
+    const ngozi = await person(t, k.orgId, 'Ngozi Obi', 'housekeeping_supervisor')
+    await limitTo(t, k.owner, ngozi, [k.vi.id])
+    const supervisor = await signIn(k.orgId, ngozi.userId, 'Ngozi Obi')
+    const { output, isError } = await run(supervisor, 'today_at_hotel', hotelOnly, k.vi.id)
+    expect(isError).toBeUndefined()
+    expect(errorOf(output)).toBe("You don't have access to the front desk.")
+    expect(partOf(output, 'housekeeping')).toMatchObject({ hotels: [expect.anything()] })
   })
 
   it("never finds another group's booking, nor one at a hotel the GM can't see", async () => {
@@ -538,6 +614,28 @@ describe.skipIf(!url)('Ask Vento added lookups', { timeout: 180_000 }, () => {
     expect(ahead.nights).toBe(60)
     expect(ahead.forwardLook.map((w) => w.nights)).toEqual([30, 60, 90])
     expect(ahead.lastYearNote).toMatch(/last year/)
+  })
+
+  it('says "more than" once a booking has over 50 changes, and points to the bill for money', async () => {
+    await t.db.insert(auditEvents).values(
+      Array.from({ length: 45 }, (_, i) => ({
+        organizationId: k.orgId,
+        propertyId: k.vi.id,
+        actorName: 'Tunde Bello',
+        action: 'reservation.modified',
+        entityType: 'reservation',
+        entityId: reservationId,
+        before: {},
+        after: {},
+        createdAt: new Date(Date.now() - (100 + i) * 60_000),
+      })),
+    )
+    const { output } = await run(owner, 'record_history', { reference: number, hotel: '' }, null)
+    expect(output).toMatchObject({
+      more: 'more than 40',
+      capped: expect.stringMatching(/more than 50/),
+      note: expect.stringMatching(/Payments, voids and refunds are on the bill/),
+    })
   })
 
   it("gives what's new, capped, and the support contact, or the Vento team without one", async () => {

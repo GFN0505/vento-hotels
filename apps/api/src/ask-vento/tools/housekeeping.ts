@@ -68,6 +68,8 @@ export async function housekeepingNow(ctx: ToolContext, scope: Scope): Promise<T
   const withOut = hotels.filter((h) => h.outOfOrder > 0).map((h) => h.hotel)
   return {
     output: { hotels },
+    // Nothing out of order or dirty: as a part of today at the hotel, no Housekeeping button.
+    empty: hotels.every((h) => h.outOfOrder === 0 && h.dirty === 0),
     links: hotelLink(
       'Open Housekeeping, out of order',
       '/housekeeping',

@@ -103,8 +103,9 @@ export async function roomFigures(
 type BooksWindow = Awaited<ReturnType<typeof onTheBooksFor>>['windows'][number]
 
 // This year against the same nights a year earlier as the books stood then (pace): occupancy in
-// points and room revenue in percent, worked out here so the model never subtracts.
-function paceOf(w: BooksWindow) {
+// percentage points and room revenue in percent, worked out here so the model never subtracts
+// (exported for its test).
+export function paceOf(w: Pick<BooksWindow, 'occupancy' | 'roomRevenue' | 'lastYear'>) {
   const ly = w.lastYear
   if (!ly) return null
   const points =
@@ -118,7 +119,9 @@ function paceOf(w: BooksWindow) {
     roomNightsBooked: ly.booked,
     occupancy: percent(ly.occupancy),
     roomRevenue: naira(ly.roomRevenue),
-    occupancyPointsAhead: points,
+    // Occupancy this year less last year's, in percentage points (never a percent of it).
+    occupancyAhead:
+      points === null ? null : `${points.startsWith('-') ? '' : '+'}${points} percentage points`,
     roomRevenueChangePercent: revenueChange === null ? null : `${revenueChange}%`,
   }
 }

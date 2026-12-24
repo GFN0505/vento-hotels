@@ -29,16 +29,24 @@ const STATE = {
 export function errorKindOf(message: string | null): string | null {
   if (!message) return null
   if (message === PUSH_WENT_WRONG) return 'something went wrong inside Vento'
-  if (/unauthori[sz]ed|forbidden|api.?key|\b40[13]\b|token/i.test(message)) {
+  // An HTTP status only where it reads as one: at the start, or after "HTTP" or "status".
+  const status = /^(?:HTTP\s*)?(\d{3})\b|\b(?:HTTP|status)\s*:?\s*(\d{3})\b/i.exec(message)
+  const code = status?.[1] ?? status?.[2] ?? ''
+  // Mapping first: "Room type not found" or a 404 is the mapping, whatever else it says.
+  if (code === '404' || /mapp|not found|room type|rate plan/i.test(message)) {
+    return "a room type or rate plan isn't mapped right"
+  }
+  if (['401', '403'].includes(code) || /unauthori[sz]ed|forbidden|api.?key|token/i.test(message)) {
     return "the channel manager refused the hotel's API key"
   }
-  if (/rate.?limit|too many|\b429\b/i.test(message))
+  if (code === '429' || /rate.?limit|too many requests/i.test(message)) {
     return 'the channel manager asked Vento to slow down'
-  if (/time.?out|timed out|unavailable|\b5\d\d\b|network|ECONN|fetch failed/i.test(message)) {
-    return "the channel manager couldn't be reached"
   }
-  if (/mapp|not found|\b404\b|room type|rate plan/i.test(message)) {
-    return "a room type or rate plan isn't mapped right"
+  if (
+    /^5\d\d$/.test(code) ||
+    /time.?out|timed out|unavailable|network|ECONN|fetch failed/i.test(message)
+  ) {
+    return "the channel manager couldn't be reached"
   }
   return 'the channel manager refused the update'
 }
