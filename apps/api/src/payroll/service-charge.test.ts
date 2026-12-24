@@ -455,6 +455,40 @@ describe.skipIf(!url)('service charge and casual staff', { timeout: 300_000 }, (
     expect(tooShort.status).toBe(400)
   })
 
+  // Round 2 D34: the draft above was prepared before the pool was there (as the demo's December
+  // was prepared before the check existed); its page still shows the warning, by name.
+  const view = (r: PayrollRunDetail) =>
+    t.rpc<PayrollRunDetail>(hr.cookie, 'payrollRuns/get', { runId: r.id })
+  const submit = (r: PayrollRunDetail) =>
+    t.rpc<Run & { data?: Record<string, unknown> }>(hr.cookie, 'payrollRuns/submit', {
+      runId: r.id,
+      version: r.version,
+      idempotencyKey: newId(),
+    })
+
+  it('shows the warning on a draft prepared before attendance was short, naming the people', async () => {
+    const page = await view(december)
+    expect(page.data.attendance).toMatchObject({
+      counted: 0,
+      basis: 'elapsed',
+      fromAttendance: true,
+      acknowledged: null,
+    })
+    expect(page.data.attendance?.people.map((p) => p.name)).toContain('Chiamaka Eze')
+    expect(page.data.attendance?.peopleShort).toBeGreaterThanOrEqual(
+      page.data.attendance?.people.length ?? 0,
+    )
+  })
+
+  it('refuses Send for approval until the warning is acknowledged, on the server', async () => {
+    const refused = await submit(december)
+    expect(refused.status).toBe(409)
+    expect(refused.data.data).toMatchObject({ code: 'ATTENDANCE_NOT_ACKNOWLEDGED', counted: 0 })
+    expect(refused.data.message).toMatch(/acknowledge the warning with a reason/)
+    expect(await auditFor(t, k.orgId, 'payroll_run.submitted', december.id)).toHaveLength(0)
+    expect((await view(december)).data.status).toBe('draft')
+  })
+
   it('goes on with a reason, recorded with the figures on the run’s audit event', async () => {
     const done = await recalc(december, 'Clock-ins start next week; shares checked by hand')
     expect(done.status).toBe(200)
@@ -488,6 +522,20 @@ describe.skipIf(!url)('service charge and casual staff', { timeout: 300_000 }, (
     expect(other).toEqual([])
   })
 
+  it('keeps the acknowledgement on the run for the figures it was given on', async () => {
+    const page = await view(december)
+    expect(page.data.attendance?.acknowledged).toMatchObject({
+      reason: 'Clock-ins start next week; shares checked by hand',
+      byName: 'Yetunde Ogunleye',
+    })
+    // The same figures again: no second ask, and no second exception.
+    const again = await recalc(december)
+    expect(again.status).toBe(200)
+    december = again.data
+    const events = await auditFor(t, k.orgId, 'payroll_run.recalculated', december.id)
+    expect(events.filter((e) => (e.after as Record<string, unknown>).exception)).toHaveLength(1)
+  })
+
   it('with Rosters & attendance off, checks typed days against the days so far', async () => {
     await switchFeature(t.db, k.orgId, {
       feature: 'rosters_attendance',
@@ -505,5 +553,36 @@ describe.skipIf(!url)('service charge and casual staff', { timeout: 300_000 }, (
     }
     const warned = await recalc(r)
     expect(warned.data.data).toMatchObject({ code: 'ATTENDANCE_SHORT', basis: 'elapsed' })
+    // Round 2 D34: other figures than the ones acknowledged ask again, Send for approval too.
+    const page = await view(r)
+    expect(page.data.attendance?.acknowledged).toBeNull()
+    expect(page.data.attendance?.fromAttendance).toBe(false)
+    expect((await submit(page.data)).data.data?.code).toBe('ATTENDANCE_NOT_ACKNOWLEDGED')
+    const acknowledged = await recalc(page.data, 'Typed days checked with the duty manager')
+    expect(acknowledged.status).toBe(200)
+    // Round 2 review: the same totals over different people are other figures, and ask again.
+    let moved = (await setDays(hr, acknowledged.data, 'Chiamaka Eze', 2)).data
+    moved = (await setDays(hr, moved, 'Grace Akpan', 0)).data
+    const same = await view(moved)
+    expect(same.data.attendance).toMatchObject({
+      counted: page.data.attendance?.counted,
+      expected: page.data.attendance?.expected,
+      acknowledged: null,
+    })
+    expect((await recalc(moved)).data.data?.code).toBe('ATTENDANCE_SHORT')
+    const again = await recalc(moved, 'Days moved between two people, checked')
+    expect(again.status).toBe(200)
+    const sent = await submit(again.data)
+    expect(sent.status).toBe(200)
+    // Who acknowledged it, when and at what figures, on the submitted event.
+    const [submitted] = await auditFor(t, k.orgId, 'payroll_run.submitted', again.data.id)
+    expect(submitted?.after).toMatchObject({
+      attendanceAck: {
+        byName: 'Yetunde Ogunleye',
+        at: expect.any(String),
+        counted: page.data.attendance?.counted,
+        expected: page.data.attendance?.expected,
+      },
+    })
   })
 })

@@ -16,6 +16,7 @@ import {
   roomConflict,
 } from '../assign/room-check.ts'
 import type { Tx } from '../context.ts'
+import { type MovedIncoming, moveIncoming } from './incoming.ts'
 import type { StayRow } from './load.ts'
 import type { ChangeFields } from './price-change.ts'
 import { requireAskedRoom, targetRoomOf, unassignReason } from './room.ts'
@@ -28,12 +29,15 @@ export type SettledRoom = {
   asked: boolean
   // Why a room the stay had was dropped: another type, or busy on a new night.
   unassigned: 'modify_type_change' | 'modify_not_free' | 'manual' | null
+  // Round 2 N2: the arriving booking moved out of an in-house guest's room so they keep it.
+  incoming: MovedIncoming | null
 }
 
-// "Room 502 is booked from 28 Nov (Kalu E.). Move the stay to a free room first."
+// "Room 502 is booked from 28 Nov (Kalu E.). Move Kalu E. to another room first, or keep the
+// departure." The in-house guest stays where they are (round 2 N2).
 const inHouseRoomBusy = (room: RoomRow, conflict: { date: string; guestShort: string }) =>
   new ORPCError('CONFLICT', {
-    message: `Room ${room.number} is booked from ${formatRateDate(conflict.date, false)} (${conflict.guestShort}). Move the stay to a free room first.`,
+    message: `Room ${room.number} is booked from ${formatRateDate(conflict.date, false)} (${conflict.guestShort}). Move ${conflict.guestShort} to another room first, or keep the departure.`,
     data: { code: 'ROOM_TAKEN', roomId: room.id, number: room.number, date: conflict.date },
   })
 
@@ -51,10 +55,24 @@ export async function settleRoom(
   const target = targetRoomOf(stay, input)
   if (!target) {
     const reason = input.roomId === null && stay.roomId ? 'manual' : unassignReason(stay, input)
-    return { before, after: null, asked: input.roomId !== undefined, unassigned: reason }
+    return {
+      before,
+      after: null,
+      asked: input.roomId !== undefined,
+      unassigned: reason,
+      incoming: null,
+    }
   }
-  const room = (await lockRoomsForStay(tx, scope, [target.id])).get(target.id)
-  if (!room) return { before, after: null, asked: target.asked, unassigned: null }
+  // Round 2 N2: an in-house guest keeping their room, with the arriving booking to move out of it:
+  // both rooms locked together, in id order.
+  const moving = stay.status === 'checked_in' && !target.asked ? input.moveIncoming : undefined
+  const locked = await lockRoomsForStay(
+    tx,
+    scope,
+    moving ? [target.id, moving.roomId] : [target.id],
+  )
+  const room = locked.get(target.id)
+  if (!room) return { before, after: null, asked: target.asked, unassigned: null, incoming: null }
   if (target.asked) requireAskedRoom(room, input)
   // A room of another type (the Room move flow): only when the booked type has none free.
   if (target.asked && room.roomTypeId !== stay.roomTypeId) {
@@ -62,11 +80,17 @@ export async function settleRoom(
       throw bookedTypeFree(stay.roomTypeName)
     }
   }
-  const conflict = await roomConflict(tx, room.id, from, input.departure, {
+  let conflict = await roomConflict(tx, room.id, from, input.departure, {
     stay: stay.id,
   })
+  let incoming: MovedIncoming | null = null
+  const to = moving ? locked.get(moving.roomId) : undefined
+  if (moving && to && conflict?.kind === 'stay' && conflict.stayId === moving.stayId) {
+    incoming = await moveIncoming(tx, scope, room, to, moving.stayId)
+    conflict = await roomConflict(tx, room.id, from, input.departure, { stay: stay.id })
+  }
   if (!conflict && !room.archived) {
-    return { before, after: room, asked: target.asked, unassigned: null }
+    return { before, after: room, asked: target.asked, unassigned: null, incoming }
   }
   // An in-house guest is never left without a room: the change is refused instead.
   if (target.asked || stay.status === 'checked_in') {
@@ -76,7 +100,7 @@ export async function settleRoom(
     if (room.archived) throw roomRemoved(room.number)
     if (conflict) throw conflictError(room, conflict)
   }
-  return { before, after: null, asked: false, unassigned: 'modify_not_free' }
+  return { before, after: null, asked: false, unassigned: 'modify_not_free', incoming: null }
 }
 
 const roomOf = (room: RoomRow | null) =>

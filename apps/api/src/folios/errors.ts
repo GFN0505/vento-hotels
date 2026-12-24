@@ -133,6 +133,15 @@ export const referenceUsed = (
     { field: 'reference' },
   )
 
+// Round 2 N1: foreign cash over an amount due already paid: it would all be change.
+export const nothingLeftToPay = () =>
+  make(
+    'CONFLICT',
+    'NOTHING_LEFT_TO_PAY',
+    'Nothing is left to pay on this folio. Remove this line, or keep the amount as credit.',
+    { field: 'amount' },
+  )
+
 export const referenceInvalid = (message: string) =>
   make('BAD_REQUEST', 'REFERENCE_INVALID', message, { field: 'reference' })
 

@@ -13,6 +13,7 @@ import {
   roomConflict,
 } from '../assign/room-check.ts'
 import type { Reader } from '../context.ts'
+import { suggestIncomingMove } from './incoming.ts'
 import type { StayRow } from './load.ts'
 import type { ChangeFields } from './price-change.ts'
 
@@ -64,6 +65,12 @@ export async function quoteRoom(
   const conflict = await roomConflict(db, room.id, from, input.departure, {
     stay: stay.id,
   })
+  const inHouse = stay.status === 'checked_in' && !target.asked
+  // Round 2 N2: the in-house guest keeps the room; the arriving booking can move instead.
+  const incoming =
+    inHouse && conflict?.kind === 'stay'
+      ? await suggestIncomingMove(db, scope, conflict.stayId, room)
+      : null
   return {
     room: {
       id: room.id,
@@ -72,6 +79,8 @@ export async function quoteRoom(
       blockedOn: conflict?.date ?? null,
       blockedBy: blockedWords(conflict),
       asked: target.asked,
+      inHouse,
+      incoming,
     },
     roomBefore,
   }

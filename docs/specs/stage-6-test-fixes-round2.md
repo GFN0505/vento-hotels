@@ -1,0 +1,162 @@
+# Vento Hotels: fix brief, round 2
+
+Source: retest of the local dev build (localhost:5180), 24 Dec 2026, signed in as Adaeze Okafor (Owner), Kora Victoria Island, business date 23 Dec 2026.
+
+53 of the 58 round-1 defects are fixed. This brief covers what is left: 1 open defect, 2 partly fixed, 1 not retested, and 12 new issues.
+
+## Bricks (one branch and PR each, in this order)
+
+| # | Branch | Items |
+| --- | --- | --- |
+| A | `stage-6/fix-round2-money` | D34, N1, N2, N12; confirm D46 (after N2) and the assistant hand-over timing |
+| B | `stage-6/fix-round2-layout` | D49, N6, N9, N10, N11, N3, N4, N5, N7, N8; confirm D52 and session length |
+
+Round 1's brief is `docs/specs/stage-6-test-fixes.md`.
+
+## How to use this brief
+
+- Work in the order below. Each item says what happens, how to reproduce it, and what done looks like.
+- Reproduce each item before changing code. If you can't reproduce it, say so and skip it rather than guessing.
+- Add or extend a test for each fix where the project has tests for that area.
+- Don't undo round-1 fixes. In particular, keep these as they are:
+  - **Currency:** US$ and £ convert at the CBN rate.
+  - **Payment checks:** tendered and overpayment checks, and the Paystack Refund instead of Void.
+  - **Privacy:** phone, email and bank masking.
+  - **Rates:** rate Undo.
+  - **Restaurant bill:** the tax lines.
+- The local data was changed during testing. Reset the seed before chasing count problems.
+
+---
+
+## Priority 1: money and data
+
+### D34 · Payroll · Medium · still open: service charge shared on incomplete attendance
+
+- **What happens:** the December 2026 payroll draft shares ₦16,121,797.12 of service charge "by points × days worked". Attendance shows 1 day worked for each of the 8 eligible staff, so Chiamaka Eze (front desk) gets ₦1,343,483.11 for one day. The roster shows about five shifts a week for the same people. There's no warning, even after Recalculate.
+- **Reproduce:** Employees › Payroll › December 2026 (draft) › Recalculate › read the Checks panel and the employee lines.
+- **Done when:** Prepare and Recalculate show a blocking or acknowledge-to-continue warning when the attendance days for the period are far below the rostered days or the days elapsed. For example, fewer than 50% of rostered shifts, or every eligible person on 1 day. The warning names the people affected and links to Attendance. Sending for approval needs the warning acknowledged.
+
+### N1 · Payments · Medium: one dialog uses two amounts owed
+
+- **What happens:** for an in-house guest with nights still to post, the Take payment dialog defaults the amount to the stay total including unposted nights (₦560,000). The overpayment warning measures against that figure ("₦600,000 is ₦40,000 more than the ₦560,000 owed"). The header ("balance ₦420,000") and the footer ("Credit after ₦180,000") measure against the posted balance. Also:
+  - Excess cash in naira becomes a credit by default.
+  - Excess cash in US$ or £ is shown as change to give.
+- **Reproduce:** Lukman Abiodun, VI-2612-0955, room 309, Folio A › Take payment.
+  1. Check the default amount, the header and the footer.
+  2. Enter ₦600,000 and read the warning.
+  3. Switch to Cash US$ and read the note under the amount.
+- **Done when:**
+  - The dialog uses one "amount due" everywhere: header, default amount, overpayment warning and footer. If unposted nights are included, label it ("₦560,000 due at check-out, incl. 1 night still to post").
+  - Overpayment handling is the same for every currency: show the "Give change / Keep as credit" choice, with the same default for all.
+
+### N2 · Front desk · Medium: Extend unassigns an occupied room
+
+- **What happens:** extending an in-house guest by one night, when their room is booked for that night, says "Room 405 isn't free on 23 Dec (Nwosu U.). The booking will be unassigned." Saving would take the guest out of the room they're sleeping in.
+- **Reproduce:** Front desk › Departures › Adewale Johnson (405) › Extend. The same happens for Kehinde Afolayan (407). Don't save.
+- **Done when:** an in-house guest is never unassigned. Do one of these:
+  - Keep the guest in their room and offer to move the incoming booking (Nwosu U.) to another free room of the same type.
+  - Offer a room move for the guest for the extra night.
+  - Block the extension and explain why.
+
+  Whichever you choose, the message must say plainly which guest moves.
+
+### N12 · Booking assistant · Medium: past dates silently moved to next year
+
+- **What happens:** on 23 Dec 2026 a guest (Chinedu Okeke, WhatsApp) asked "do you have a room for 20–22 Dec?". The assistant's `check_availability` and `build_booking_link` calls used arrival 2027-12-20 and departure 2027-12-22, and the reply quoted prices and a link with no mention of 2027.
+- **Reproduce:** Rates & channels › Booking assistant › Recent answers › Chinedu Okeke › Details. Or Guest inbox › Send a demo message asking for dates earlier this month.
+- **Done when:** when a guest gives day and month dates that have already passed this year, the assistant asks which dates they mean, or states the year in its reply ("20–22 Dec 2027 — those dates have passed this year"). It never builds a link for a different year without saying so. Add a test for the date-resolution helper.
+
+---
+
+## Priority 2: partly fixed
+
+### D49 · Housekeeping · Low: older clean rooms missing from Inspections
+
+- **What happens:** rooms marked clean from the board now go to Inspections, which is fixed. Rooms marked clean before the fix still show as "Clean, not inspected" on the board but are not in the Inspections queue. The supervisor Home card says "Inspections due 0" while the board shows 3 or 4 clean, not inspected.
+- **Done when:**
+  - Inspections and the Home card are worked out from room status (clean, not inspected), not only from Done events.
+  - Or a one-off backfill queues existing clean, not inspected rooms.
+  - The board count, the Home card and the Inspections page agree.
+
+### N6 · Housekeeping · Low: dirty counts disagree
+
+- **What happens:** at the same moment, the Housekeeping supervisor Home card showed "Dirty rooms 40" and the board showed "Dirty 41".
+- **Done when:** both use the same selector. Check alongside D49, as it may be the same cause.
+
+---
+
+## Priority 3: layout and copy
+
+| ID | Where | What happens | Done when |
+| --- | --- | --- | --- |
+| N9 | Rates & channels › Booking site › Link field | The "/book/" prefix is absolutely positioned and about 40px wide, but the input has `padding-left: 28px`, so the slug draws on top of it ("/bokora-victoria-island"). The selected "Booking site" tab also shows its focus ring as two vertical bars, which looks clipped. | The input's left padding is set from the prefix width, or the prefix is a separate element beside the input. Check every input with a text prefix (₦, $, £, /book/) the same way. The tab's focus ring is drawn fully. |
+| N10 | Settings › Companies table | The Hotels and Status columns overlap. The headers render as "HOTELSSTATUS", and the "Active" badge sits on top of the hotel list ("Kora Ike… ora Victoria Island"). | Give the columns widths that fit, truncate the hotel list with an ellipsis or wrap it, and add a gap between the header cells. |
+| N11 | Tape chart, short bars | On 1–2 night bars the guest name is hard-clipped with no ellipsis ("Nwachukwu", "Ogunleye"), and the resize/drag handle sits on top of the name. | Use `text-overflow: ellipsis` on bar labels and reserve padding for the handle so it never covers text. |
+| N3 | Bill and store detail error state | A failed load on a bill or store page says "Couldn't load settings… your last saved settings are still in force". | The shared error component takes the subject ("Couldn't load this bill" / "Couldn't load this store") and drops the settings wording. |
+| N4 | Stores stock warnings | "More than the Kitchen store has: 20 crate on hand", "8 bag on hand". | Plural units ("20 crates", "8 bags"), via the same pluralise helper used elsewhere. |
+| N5 | Routing and sign-in | Unknown addresses under /housekeeping (e.g. /housekeeping/inspect) show the sign-in page while signed in. Other unknown paths show "Page not found". The sign-in page shows "Enter your email" before anything is typed. | Unknown paths always show "Page not found" when signed in. Sign-in errors appear only after Sign in is pressed or the field is left. |
+| N7 | Reservation › Deposit card, same-day booking | A booking made on 24 Dec for a 23 Dec arrival says "Free cancellation ended 21 Dec 2026, 14:00" on the deposit card and in Modify. The booking flow correctly said "No free cancellation". | When the deadline was before the booking was made, say "No free cancellation · cancelling charges first night" instead of an "ended" date. |
+| N8 | Offline mode | The "Saved on this device" toast covers the end of the offline banner text. | Toasts sit below the banner, or the banner text wraps clear of the toast area. |
+
+---
+
+## Not retested, please confirm
+
+- **D52, group booking validation:** "A group has up to 50 rooms" should show next to the field, and the page should scroll to it and focus it.
+- **D46, Extend and room move refresh:** after an Extend (once N2 is fixed) and after a room move, Departures and Activity should update straight away, with no navigation needed.
+- **Booking assistant handover timing:** the setting says "Hand over after 10 minutes", but Tolu Adeyemi's message from 13:29 was handed over at 03:39 the next day. Check that the timeout runs on schedule.
+- **Session length:** I was signed out once in the middle of testing with nothing in the console or network log. Confirm the session timeout is what you intend, and that a dev-server restart doesn't sign users out.
+
+---
+
+## Retest checklist after fixes
+
+- **N1:** Take payment on an in-house folio with unposted nights shows one amount due throughout, in ₦, US$ and £, with the same change/credit choice for each.
+- **N2:** Extend a guest whose room is booked for the next night. They stay in their room or get a clear move offer, and nobody is silently unassigned.
+- **N12:** ask the assistant for dates earlier this month. It asks or states the year.
+- **D34:** recalculate the December payroll. A warning appears, names the people affected, and must be acknowledged before sending for approval.
+- **D49 and N6:** board, supervisor Home and Inspections all show the same counts.
+- **N9–N11:** check the Booking site link field, Settings › Companies, and short bars on the tape chart at 1280, 1366 and 1440 widths, light and dark.
+- **N3, N4, N5, N7, N8:** check each copy and routing fix on screen.
+- **No regressions:**
+  - US$ conversion at the CBN rate.
+  - Short-tendered block.
+  - Deposit refreshes Paid.
+  - Masked phones and bank numbers.
+  - Rate Undo.
+  - Restaurant bill tax lines.
+  - Expired-passport reason.
+  - Duplicate invoice warning.
+  - City ledger allocation to the named invoice.
+
+---
+
+## Brick A as built (`stage-6/fix-round2-money`)
+
+- **D34: fixed.** The dev December draft was prepared by the seed before the attendance check landed and was never recalculated, so its page showed nothing. Recalculating it now does stop (10 of 65 rostered days). A draft's page now works out the warning live (`run.attendance`). Checks shows it with the people furthest short, **Open Attendance** when days come from Attendance, and **Acknowledge**, which recalculates with the reason. The acknowledgement is kept on the run with its figures (migration 0107: `payroll_runs.attendance_ack_*`). A Recalculate on the same figures doesn't ask or log a second exception. On other figures it asks again. `submit` refuses an unacknowledged short run with `ATTENDANCE_NOT_ACKNOWLEDGED`. Tests: `apps/api/src/payroll/service-charge.test.ts` (D34 round 2).
+- **N1: fixed.** Take payment uses one amount due: the folio's balance, or with nights still to post, the amount due at check-out. The subtitle says so ("… due at check-out, incl. 1 night still to post"). The first line, the over-payment note ("… more than the ₦X due.") and the footer ("Left to pay …") all use it. **Give change** / **Keep as credit** is asked for cash in every currency, and nothing is chosen until the person picks. Foreign cash sends `coverNgn` (what it pays on the folio). The server applies at most that, at its own rate, and gives the rest as change. Over by less than a cent's worth (the round-up of the conversion) counts as change without asking. Tests: `format.test.ts`, `line-model.test.ts`, `folios.test.ts` ("pays foreign cash up to what the desk says it covers"), and `e2e/check-out.spec.ts`.
+- **N2: fixed, the incoming booking moves.** The server already refused to unassign an in-house guest; only the quote and dialog said "will be unassigned". The quote now offers the arriving booking a free room of its own type (its floor first, then by number). The dialog names who moves ("Nwosu U. moves to 401, so Adewale Johnson keeps Room 405."). Save sends `moveIncoming`, and both moves happen in one transaction under both rooms' locks and the arriving stay's row lock, audited `stay.room_moved` on the arriving booking. With no free room, Save is disabled and the dialog says why. Tests: `apps/api/src/reservations/change/in-house-extend.test.ts` (including two desks racing), and `e2e/late-check-out.spec.ts`.
+- **D46: confirmed in code only.** Modify and Room move invalidate the stay keys, which cover Departures and the reservation's Activity card. Not checked in a browser.
+- **N12: fixed.** `stayYearCheck` (`packages/shared/src/assistant-dates.ts`) runs in `check_availability` and `build_booking_link`. It asks rather than quotes when:
+  - the dates have passed;
+  - the model moved a day and month that passed this year into next year without the guest naming the year;
+  - the model used next year for dates still to come this year;
+  - the dates are more than 183 days into next year.
+
+  Next year's dates soon to come, or a year the guest named, are quoted, and the reply must say the year or it goes to the team (`unsure`). The mock assistant follows the same rule. Tests: `assistant-dates.test.ts`, `assistant.test.ts` (N12).
+- **Assistant hand-over timing: not a bug.** Tolu's last message was at 10:29 UTC on 23 Dec. She was handed over at 08:39 UTC on 24 Dec, the minute the dev server first ran the `assistant.no_reply` schedule (brick 7). It has run every minute since. The tester's times don't match the server's in either UTC or WAT.
+
+### Brick A review fixes
+
+- **N1:** the server no longer takes `coverNgn` as what is owed. It applies the least of the cover, what is still due on its own figures (the balance plus nights still to post on this folio, less earlier lines in the same step) and the notes' worth. The rest is change, taken out of the shift's expected naira cash.
+  - Only `keepAsCredit`, sent when the person picks Keep as credit, keeps it all.
+  - With nothing due before the payment (a deposit or an advance), it all goes on the folio as before.
+  - A cover of ₦0.00 is refused. A line left with nothing to pay is refused (`NOTHING_LEFT_TO_PAY`).
+  - `payment.taken` records `coverNgn` and `keepAsCredit`.
+  - Tests in `folios.test.ts`: a cover above what is due, a cover above the notes' worth, ₦0.00, a stale replay, two foreign lines, nothing left, kept as credit, and the shift's expected cash with a cover.
+- **D34:** the acknowledgement holds only for the same people short by the same days. A SHA-256 is kept in `payroll_runs.attendance_ack_people_hash` (migration 0108). `payroll_run.submitted` carries `attendanceAck`.
+- **N12:**
+  - "next year" counts only for the year after today's.
+  - Dates that passed are offered again for the next time they come round from today.
+  - 29 Feb becomes 28 Feb in a year without one.
+- **N2:** the arriving stay's update is scoped by organization and hotel, and the payroll run updates by organization. A race test covers two extensions whose arriving bookings both want the one free room.

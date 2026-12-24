@@ -126,6 +126,11 @@ export function ModifyDialog({ detail, onClose, departure: prefill, source }: Pr
   const q = quote.isError ? undefined : quote.data
   const canWaive = Boolean(q?.canWaive)
   const state = saveState(q, { waive, canWaive, online })
+  // Round 2 N2: the arriving booking moves out of the in-house guest's room, as the quote says.
+  const incoming = q?.room?.inHouse && !q.room.free ? q.room.incoming : null
+  const moveIncoming = incoming?.toRoom
+    ? { stayId: incoming.stayId, roomId: incoming.toRoom.id }
+    : undefined
   const modify = useMutation({
     mutationFn: (extra: {
       approvalId?: string
@@ -136,6 +141,7 @@ export function ModifyDialog({ detail, onClose, departure: prefill, source }: Pr
         idempotencyKey: key.current,
         ...fields,
         changeHash: q?.changeHash ?? '',
+        ...(moveIncoming ? { moveIncoming } : {}),
         ...(restrictionReason.trim() ? { restrictionReason: restrictionReason.trim() } : {}),
         ...(extra.approvalId ? { approvalId: extra.approvalId } : {}),
         ...(extra.waive ? { waive: extra.waive } : {}),
@@ -434,7 +440,9 @@ export function ModifyDialog({ detail, onClose, departure: prefill, source }: Pr
               {available.text}
             </p>
           ) : null}
-          {q ? <RoomLine quote={q} /> : null}
+          {q ? (
+            <RoomLine quote={q} guestName={`${detail.guest.firstName} ${detail.guest.lastName}`} />
+          ) : null}
 
           {q && overLimitLine(q) ? (
             <div className="flex flex-col gap-2 rounded-sm bg-am-bg px-3 py-2 text-am">
@@ -693,8 +701,10 @@ function Counter({
 }
 
 // The room after the change (brick 7): "Room 502 is free on the new nights." / "Room 502 isn't
-// free on 28 Nov (Kalu E.). The booking will be unassigned."
-function RoomLine({ quote }: { quote: ChangeQuote }) {
+// free on 28 Nov (Kalu E.). The booking will be unassigned." Round 2 N2: an in-house guest is never
+// unassigned: "Room 405 is booked from 23 Dec (Nwosu U.). Nwosu U. moves to 412, so Adewale
+// Johnson keeps Room 405.", or, with no room to move them to, why the change can't be saved.
+function RoomLine({ quote, guestName }: { quote: ChangeQuote; guestName: string }) {
   const room = quote.room ?? null
   const before = quote.roomBefore ?? null
   if (!room && before) {
@@ -707,10 +717,28 @@ function RoomLine({ quote }: { quote: ChangeQuote }) {
   if (!room) return null
   if (room.free)
     return <p className="text-sm text-em">Room {room.number} is free on the new nights.</p>
+  const when = room.blockedOn ? dateLabel(room.blockedOn, false) : 'a new night'
+  if (room.inHouse) {
+    const incoming = room.incoming
+    if (incoming?.toRoom) {
+      return (
+        <p className="text-sm text-am" role="status">
+          Room {room.number} is booked from {when} ({incoming.guestShort}). {incoming.guestShort}{' '}
+          moves to {incoming.toRoom.number}, so {guestName} keeps Room {room.number}.
+        </p>
+      )
+    }
+    return (
+      <p className="text-sm text-ro" role="status">
+        {incoming
+          ? `Room ${room.number} is booked from ${when} (${incoming.guestShort}) and no other ${quote.roomTypeName} is free for their stay. ${guestName} stays in Room ${room.number}, so this can't be saved. Move ${incoming.guestShort} to another room type first, or keep the departure.`
+          : `Room ${room.number} isn't free on ${when}${room.blockedBy ? ` (${room.blockedBy})` : ''}. ${guestName} stays in Room ${room.number}, so this can't be saved. Keep the departure, or move the guest first.`}
+      </p>
+    )
+  }
   return (
     <p className="text-sm text-am">
-      Room {room.number} isn't free on{' '}
-      {room.blockedOn ? dateLabel(room.blockedOn, false) : 'a new night'}
+      Room {room.number} isn't free on {when}
       {room.blockedBy ? ` (${room.blockedBy})` : ''}. The booking will be unassigned.
     </p>
   )

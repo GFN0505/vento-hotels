@@ -68,7 +68,7 @@ test('checks out with the transfer confirmed by a manager and a split-free POS p
   await take.getByRole('radio', { name: 'Cash ₦' }).check()
   await expect(take.getByLabel('Amount', { exact: true })).toHaveValue(owed)
   await take.getByLabel('Amount', { exact: true }).fill('500000')
-  await expect(take.getByText(/more than the .* owed\.$/)).toBeVisible()
+  await expect(take.getByText(/more than the .* due\.$/)).toBeVisible()
   // D18: a short RRN is flagged on the RRN, with every other problem at once.
   await take.getByRole('radio', { name: 'POS terminal' }).check()
   await expect(take.getByLabel('Amount', { exact: true })).toHaveValue('500000')

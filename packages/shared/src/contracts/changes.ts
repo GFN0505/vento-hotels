@@ -58,6 +58,10 @@ export const changeFieldsSchema = z.object({
   keepBookedPrice: z
     .object({ note: z.string().trim().max(200, 'Use 200 characters or fewer').optional() })
     .optional(),
+  // Round 2 N2: an in-house guest keeps their room on new nights booked by an arriving guest, who
+  // moves to `roomId` (a free room of their own type, from the quote's room.incoming) in the same
+  // save. Ignored unless the stay is in house and keeps its room.
+  moveIncoming: z.object({ stayId: idSchema, roomId: idSchema }).optional(),
 })
 
 export const quoteChangeInputSchema = changeFieldsSchema.refine(afterArrival, departureIssue)
@@ -177,8 +181,21 @@ export const changeQuoteSchema = z.object({
       // The first night it isn't free and why ("Kalu E.", or out of order).
       blockedOn: calendarDateSchema.nullable(),
       blockedBy: z.string().nullable(),
-      // Asked for (roomId given): saving is refused when not free. Kept: unassigned instead.
+      // Asked for (roomId given): saving is refused when not free. Kept: unassigned instead,
+      // except an in-house guest's room, which is never unassigned (round 2 N2).
       asked: z.boolean(),
+      // In house: the stay keeps the room, so the change can't be saved while it isn't free.
+      inHouse: z.boolean(),
+      // Round 2 N2: the arriving booking in the in-house guest's room on a new night, and the free
+      // room of its type it moves to on Save (null: none free, so the change can't be saved).
+      incoming: z
+        .object({
+          stayId: idSchema,
+          reservationNumber: z.string(),
+          guestShort: z.string(),
+          toRoom: z.object({ id: idSchema, number: z.string() }).nullable(),
+        })
+        .nullable(),
     })
     .nullable(),
   // The room the stay has now, when the change leaves it unassigned or moves it.

@@ -17,6 +17,7 @@ import { Card } from '@/components/ui/card'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { api } from '@/lib/api'
 import { problemMessage } from '@/lib/errors'
+import { AttendanceCheck } from './attendance-short'
 import { changeGroups, changesTitle, deductionLine, heldWords, naira, shareLine } from './format'
 import { useRunSaved } from './use-run-saved'
 
@@ -68,10 +69,11 @@ export function Totals({ run }: { run: PayrollRunDetail }) {
 
 export function Checks({ run }: { run: PayrollRunDetail }) {
   const held = heldWords(run.held)
-  if (!held && run.toVerify.length === 0) return null
+  if (!held && run.toVerify.length === 0 && !run.attendance) return null
   return (
     <Section title="Checks">
       <ul className="divide-y divide-border">
+        {run.attendance ? <AttendanceCheck run={run} warning={run.attendance} /> : null}
         {run.toVerify.length > 0 ? (
           <li className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 px-5 py-2">
             <span className="grow text-am">

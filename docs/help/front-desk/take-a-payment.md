@@ -11,7 +11,7 @@ Every naira you take lands on your open cashier shift with its reference, so it'
    - **Bank transfer:** the **Session reference** from the guest's receipt or the bank alert, and optionally the sender's name. It's **Not confirmed** until a manager checks it reached the account.
    - **POS terminal:** the terminal and the 12-digit **RRN** from the slip. Keep the slip in the drawer for your count.
 4. Paying with two methods? **Add method** (Shift+A), up to three: the new method starts with what's still owed. The dialog shows what you're paying and the balance after.
-5. More than what's owed? Vento says so under the amount and asks: **Give ₦60,000.00 change** (cash) or **Keep ₦60,000.00 as credit**. Foreign cash worth far more than what's owed asks you to check the amount or confirm the change. Nothing becomes credit unless you choose it.
+5. More than what's due? Vento says so under the amount and asks: **Give ₦60,000.00 change** (cash, in naira, US$, £ or €) or **Keep ₦60,000.00 as credit**. With nights still to post, what's due is what the guest will owe at check-out, and the dialog says so ("₦560,000.00 due at check-out, incl. 1 night still to post"); the amount, the warning and the footer all use it. Foreign cash worth far more than what's due asks you to check the amount or confirm the change. Nothing becomes credit unless you choose it.
 6. Press the button, which names what you take: **Take ₦14,500.00 by POS**, **Take $10.00 · give ₦1,700.00 change**.
 
 ## If Vento refuses

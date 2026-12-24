@@ -1,9 +1,9 @@
 // Words and figures for folios, payments and check-out, as the spec's UI copy writes them. Pure, so
 // they are tested without a browser; amounts through @vento/shared's decimal helpers.
 import {
+  type Decimal,
   dec,
   type FxCurrency,
-  foreignCash,
   foreignToCover,
   formatFxRate,
   formatMoney,
@@ -105,6 +105,9 @@ export type Line = {
   // for, so a changed amount asks again.
   credit?: string | undefined
   bigChange?: string | undefined
+  // Round 2 N1: for foreign cash, the extra over what is due the person chose to give back as change
+  // (naira cash does it with Tendered). Held with its amount, like `credit`.
+  change?: string | undefined
 }
 
 const isAmount = (value: string) => /^\d{1,12}(\.\d{1,2})?$/.test(value.replace(/,/g, '').trim())
@@ -123,10 +126,11 @@ export type LineFigures = {
   excessNgn: string
 }
 
-// What a line pays on the folio in naira (foreign cash at the rate, never more than the balance),
-// the change the drawer gives back in naira, and what goes over what is owed. `owedBalance` is the
-// folio's balance left (the server works foreign change on it); `owedTarget` is what this payment
-// is for (the balance, the stay still to pay, or the deposit's stay).
+// What a line pays on the folio in naira, the change the drawer gives back in naira, and what goes
+// over what is due. `owedBalance` is the folio's balance left; `owedTarget` is what this payment is
+// for (the amount due: the balance, or with nights still to post what is due at check-out; for a
+// deposit, the stay still to pay). Round 2 N1: every currency measures against the amount due, and
+// cash over it in any currency asks the same: Give change or Keep as credit.
 export function lineFigures(
   line: Line,
   options: PaymentOptions | undefined,
@@ -172,13 +176,24 @@ export function lineFigures(
       excessNgn: '0.00',
     }
   }
-  const worked = foreignCash({ amount, rate: rate.rate, owed: owedBalance })
-  return {
-    ...worked,
+  const worth = dec(toAmount(dec(amount).times(rate.rate)))
+  const extra = worth.minus(target)
+  const figures = (applied: Decimal, change: Decimal, excess: Decimal): LineFigures => ({
+    appliedNgn: toAmount(applied),
+    changeNgn: toAmount(change),
     rate: { ...rate, currency },
+    worthNgn: toAmount(worth),
     owedNgn: toAmount(target),
-    excessNgn: over(worked.appliedNgn),
-  }
+    excessNgn: toAmount(excess),
+  })
+  const zero = dec('0')
+  // Nothing due (a deposit or an advance), or no more than is due: it all goes on the folio.
+  if (!target.greaterThan(0) || !extra.greaterThan(0)) return figures(worth, zero, zero)
+  // Under one cent's worth over: the rounding up in foreignToCover, given back as change.
+  if (extra.lessThan(dec(rate.rate).times('0.01'))) return figures(target, extra, zero)
+  if (line.change === toAmount(extra)) return figures(target, extra, zero)
+  // Kept as credit, or not chosen yet (asked, like naira): all of it, with the extra flagged.
+  return figures(worth, zero, extra)
 }
 
 // The lines in order, each against what is still owed after the ones before it. `target` is what
@@ -348,11 +363,15 @@ export function balanceText(
 
 export const signed = (amount: string) => formatMoney({ amount, currency: 'NGN' })
 
-// "balance ₦14,500.00", "deposit due ₦140,000.00 · ₦280,000.00 left on the stay", "nothing owed".
+// What the dialog says is due (round 2 N1: one amount everywhere, the header, the first line's
+// amount, the overpayment note and the footer): "balance ₦14,500.00", "₦560,000.00 due at
+// check-out, incl. 1 night still to post", "deposit due ₦140,000.00 · ₦280,000.00 left on the
+// stay", "credit ₦38,000.00", "nothing owed".
 export function dialogSubtitle(
   balance: string,
   target: string,
   deposit?: { due: string; stayLeft: string },
+  unpostedNights = 0,
 ): string {
   if (deposit) {
     const due = dec(deposit.due).greaterThan(0)
@@ -360,22 +379,28 @@ export function dialogSubtitle(
       : 'deposit paid'
     return `${due} · ${naira(toAmount(dec(deposit.stayLeft)))} left on the stay`
   }
+  if (dec(target).greaterThan(balance) && dec(target).greaterThan(0)) {
+    const nights = unpostedNights === 1 ? '1 night' : `${unpostedNights} nights`
+    return unpostedNights > 0
+      ? `${naira(target)} due at check-out, incl. ${nights} still to post`
+      : `${naira(target)} due at check-out`
+  }
   if (dec(balance).greaterThan(0)) return `balance ${naira(balance)}`
   if (dec(balance).isNegative()) return `credit ${naira(toAmount(dec(balance).abs()))}`
-  return dec(target).greaterThan(0) ? `${naira(target)} due at check-out` : 'nothing owed'
+  return 'nothing owed'
 }
 
-// The footer's "after": the folio's balance, or for a deposit what the stay still owes.
-export function afterWords(after: string, deposit: boolean): string {
+// The footer's "after", against the same amount due: what is left to pay, or the credit; for a
+// deposit, what the stay still owes. `due` says the amount includes nights still to post.
+export function afterWords(after: string, deposit: boolean, due = false): string {
   const value = dec(after)
   if (deposit) {
     return value.isNegative()
       ? `${naira(toAmount(value.abs()))} over the stay`
       : `${naira(after)} left on the stay`
   }
-  return value.isNegative()
-    ? `Credit after ${naira(toAmount(value.abs()))}`
-    : `Balance after ${naira(after)}`
+  if (value.isNegative()) return `Credit after ${naira(toAmount(value.abs()))}`
+  return due ? `Left to pay ${naira(after)}` : `Balance after ${naira(after)}`
 }
 
 // Fix brief D23: a zero, negative or malformed price says so on the field, on leaving it and on

@@ -5,7 +5,7 @@ A guest leaves when every one of their folios is at ₦0.00. Open **Front desk �
 ## Still in after check-out time
 Once the hotel's check-out time has passed (Settings › Hotels, 12:00 unless your hotel changed it), a guest due out today who is still checked in turns amber on Departures: **Past 12:00**. The Departures heading and the Tonight strip say how many ("2 past check-out"). The row offers three things:
 - **Check out** when they're leaving.
-- **Extend** to keep them another night: the reservation's Modify opens at one more night with the new price; if the extra night isn't paid for, it asks for a payment or Pay later as usual.
+- **Extend** to keep them another night: the reservation's Modify opens at one more night with the new price; if the extra night isn't paid for, it asks for a payment or Pay later as usual. If their room is booked by an arriving guest for that night, they keep it: the dialog says who moves where ("Nwosu U. moves to 401, so Adewale Johnson keeps Room 405.") and Save moves the arriving booking too. If no room of that type is free for the arriving guest, it can't be saved and says why.
 - **Charge late check-out** to bill a late departure: Post charge opens with **Late check-out** chosen and the price filled in from your hotel's rule: half the last night's room rate until 18:00, a full night after ("Half a night at ₦140,000.00, leaving by 18:00"). Change the price if you agreed another with the guest.
 
 Vento never charges late check-out by itself. Guests still in after midnight stay amber until night audit, which asks you to check them out or extend them first.

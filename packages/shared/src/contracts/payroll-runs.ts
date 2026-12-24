@@ -54,6 +54,7 @@ export const PAYROLL_ERROR_CODES = [
   'DAYS_TOO_MANY',
   'HOTEL_NOT_FOUND',
   'ATTENDANCE_SHORT',
+  'ATTENDANCE_NOT_ACKNOWLEDGED',
 ] as const
 export type PayrollErrorCode = (typeof PAYROLL_ERROR_CODES)[number]
 

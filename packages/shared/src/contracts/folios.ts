@@ -18,7 +18,7 @@ import {
 } from '../folios.ts'
 import { fxCurrencySchema, fxRateValueSchema, fxSourceSchema } from '../fx.ts'
 import { idSchema } from '../ids.ts'
-import { amountSchema } from '../money.ts'
+import { amountSchema, dec } from '../money.ts'
 import { pageSchema } from '../pagination.ts'
 import { FEE_PAYERS, PROVIDER_MODES } from '../paystack.ts'
 import { taxBreakdownSchema } from '../taxes.ts'
@@ -41,6 +41,7 @@ export const FOLIO_ERROR_CODES = [
   'REFERENCE_USED',
   'REFERENCE_INVALID',
   'TERMINAL_ARCHIVED',
+  'NOTHING_LEFT_TO_PAY',
   'METHOD_OFF',
   'FX_RATE_MISSING',
   'MARKET_REASON_REQUIRED',
@@ -380,6 +381,16 @@ export const paymentLineSchema = z.object({
   senderName: z.string().trim().max(80).optional(),
   fxSource: fxSourceSchema.default('cbn'),
   marketReason: z.string().trim().max(200).optional(),
+  // Round 2 N1: foreign cash only, the naira this line is meant to pay on the folio; what the notes
+  // are worth above it (at the server's rate) is change. The server never applies more than is due
+  // on its own figures, so this can't make credit. Left out (a payment queued before this): the
+  // folio's balance, as before.
+  coverNgn: amountSchema
+    .refine((value) => dec(value).greaterThan(0), 'Enter an amount over ₦0.00.')
+    .refine((value) => value.length <= 13, 'That amount is too large. Check it.')
+    .optional(),
+  // Set only by the person choosing Keep as credit: all the notes are worth stays on the folio.
+  keepAsCredit: z.boolean().optional(),
 })
 export type PaymentLineInput = z.input<typeof paymentLineSchema>
 

@@ -60,6 +60,9 @@ type Props = {
   // Take deposit (fix brief D17): the deposit still due and what is left to pay on the whole stay,
   // so the dialog says "deposit due", not "settled", and what the stay owes after.
   deposit?: { due: string; stayLeft: string } | undefined
+  // Round 2 N1: room nights still to post that `suggested` includes (what is due at check-out),
+  // so the dialog says so wherever it shows the amount due.
+  unpostedNights?: number | undefined
   // Where Open cashier shift comes back to once the shift is open (steps-to-cut 2).
   returnTo?: string | undefined
   title: string
@@ -104,7 +107,11 @@ export function TakePaymentDialog(props: Props) {
     : toAmount(Decimal.max(dec(props.balance), dec(clean(props.suggested) || '0')))
   const figures = linesFigures(lines, options.data, props.balance, target)
   const paying = toAmount(figures.reduce((sum, f) => sum.plus(f.appliedNgn), dec('0')))
-  const after = toAmount(dec(props.deposit ? target : props.balance).minus(paying))
+  // Round 2 N1: one amount due for the header, the first line, the overpayment note and the footer.
+  const includesUnposted = !props.deposit && dec(target).greaterThan(props.balance)
+  const after = toAmount(
+    dec(props.deposit || includesUnposted ? target : props.balance).minus(paying),
+  )
   const shift = options.data?.shift
 
   const showPaystack = async (line: Line) => {
@@ -248,12 +255,12 @@ export function TakePaymentDialog(props: Props) {
       open
       onClose={props.onClose}
       title={props.title}
-      description={`${props.context} · ${dialogSubtitle(props.balance, target, props.deposit)}`}
+      description={`${props.context} · ${dialogSubtitle(props.balance, target, props.deposit, props.unpostedNights)}`}
       className="max-w-[640px]"
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-2">
           <span className="num text-sm text-text-2">
-            Paying {naira(paying)} · {afterWords(after, Boolean(props.deposit))}
+            Paying {naira(paying)} · {afterWords(after, Boolean(props.deposit), includesUnposted)}
           </span>
           <span className="flex gap-2">
             <Button className="max-lg:h-11" onClick={props.onClose}>

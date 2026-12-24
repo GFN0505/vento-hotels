@@ -579,6 +579,50 @@ describe.skipIf(!url)('booking assistant', { timeout: 120_000 }, () => {
       expect(await turn(long.chat.id)).toEqual({ outcome: 'handed_over', reasons: ['group'] })
     })
 
+    // Round 2 N12: dates that passed are asked about, never quoted or linked for another year.
+    it('asks which dates the guest means when the dates have passed, quoting nothing', async () => {
+      const { chat } = await newChat(`A room for ${day(-3)} to ${day(-1)}, 2 adults?`)
+      const result = await turn(chat.id)
+      expect(result).toEqual({ outcome: 'answered', reasons: [] })
+      const [reply] = await assistantMessages(chat.id)
+      expect(reply?.body).toMatch(/has passed\. Did you mean .+\?/)
+      expect(reply?.body).not.toMatch(/https?:\/\//)
+      expect(reply?.body).not.toContain('₦')
+      const [record] = await turnsOf(chat.id)
+      const calls = (record?.tools ?? []) as { name: string; output: { checked?: boolean } }[]
+      expect(calls.map((c) => c.name)).toEqual(['check_availability'])
+      expect(calls[0]?.output.checked).toBe(false)
+    })
+
+    it('hands over a quote for another year that doesn’t say the year', async () => {
+      const next = String(Number(today.slice(0, 4)) + 1)
+      const arrival = `${next}-01-05`
+      const { chat } = await newChat(`Any room for 5 to 7 Jan ${next}?`)
+      const play = (withYear: boolean) => {
+        t.assistant.script = async (_request, tools) => {
+          const party = { arrival, departure: `${next}-01-07`, adults: 2, children: 0 }
+          const quoted = await tools('check_availability', { ...party, rooms: null })
+          const output = quoted.output as {
+            year?: string
+            roomTypes: { plans: { totalText: string }[] }[]
+          }
+          expect(output.year).toContain(next)
+          const price = output.roomTypes[0]?.plans[0]?.totalText ?? ''
+          return {
+            kind: 'text',
+            text: `Deluxe King for 5–7 Jan${withYear ? ` ${next}` : ''}: ${price}, all taxes included.`,
+            usage: USAGE,
+            model: 'mock',
+          }
+        }
+      }
+      play(false)
+      expect(await turn(chat.id)).toEqual({ outcome: 'handed_over', reasons: ['unsure'] })
+      const said = await newChat(`Any room for 5 to 7 Jan ${next}?`)
+      play(true)
+      expect(await turn(said.chat.id)).toEqual({ outcome: 'answered', reasons: [] })
+    })
+
     it('blocks a price no tool gave, and hands over', async () => {
       const { chat } = await newChat('How much is the Deluxe King?')
       t.assistant.script = async () => ({

@@ -131,6 +131,17 @@ export const payrollRuns = pgTable(
     discardedAt: timestamptz(),
     discardedByName: text(),
     discardReason: text(),
+    // Round 2 D34: service charge shared on attendance that looks incomplete, acknowledged with a
+    // reason, for the figures it was acknowledged on (days counted of days expected). Sending for
+    // approval is refused while the run's figures are short and not acknowledged at those figures.
+    attendanceAckReason: text(),
+    attendanceAckByMemberId: uuid(),
+    attendanceAckByName: text(),
+    attendanceAckAt: timestamptz(),
+    attendanceAckCounted: integer(),
+    attendanceAckExpected: integer(),
+    // Round 2 D34 review: SHA-256 of the short people and their days the acknowledgement was given on.
+    attendanceAckPeopleHash: text(),
     version: integer().notNull().default(1),
     idempotencyKey: uuid().notNull(),
     ...timestamps,

@@ -18,12 +18,13 @@ import {
   numbersIn,
   phonesIn,
   type ReplyAllowed,
+  replyNamesYears,
   replyProblem,
   urlsIn,
   utf8Bytes,
 } from '@vento/shared'
 import { and, count, desc, eq, inArray } from 'drizzle-orm'
-import { loadSite } from '../booking-site/access.ts'
+import { arrivalWindow, loadSite } from '../booking-site/access.ts'
 import type { Database } from '../db/client.ts'
 import { isUniqueViolation } from '../db/errors.ts'
 import { assistantSettings, assistantTurns } from '../db/schema/assistant.ts'
@@ -184,6 +185,8 @@ export function decide(reply: AssistantReply, state: TurnState, facts: string): 
   const text = reply.text.trim()
   if (!text) return failed('empty')
   if (text.length > ASSISTANT_RULES.replyMax) return handedOver(['unsure'])
+  // Round 2 N12: a quote or link for another year's dates says the year, or goes to the team.
+  if (!replyNamesYears(text, state.years)) return handedOver(['unsure'])
   const problem = replyProblem(text, allowedBy(state, facts))
   if (problem === 'unsure') return handedOver(['unsure'])
   if (problem === 'price_check') {
@@ -408,6 +411,8 @@ export async function replyToChat(
         loaded,
         conversation: { id: chat.id, channel: chat.channel },
         publicBaseUrl: deps.messages.publicBaseUrl,
+        today: arrivalWindow(loaded.hotel).first,
+        guestText: guestWords(history),
       },
       state,
     )

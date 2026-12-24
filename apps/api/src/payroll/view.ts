@@ -36,13 +36,14 @@ import { entities, properties } from '../db/schema/tenancy.ts'
 import { type Company, companyById, worksAtEvery } from '../ledger/context.ts'
 import { shortAccount } from '../matching/pool.ts'
 import { type Access, can } from '../tenancy/access.ts'
+import { attendanceWarning } from './attendance-check.ts'
 import { findRun, monthBounds, type Reader, type RunRow, requireRead } from './context.ts'
 import { companyNotFound } from './errors.ts'
 import { currentMonth } from './prepare.ts'
 import { ruleBook, toVerifyWords } from './rules.ts'
 import { usesAttendance } from './service-charge.ts'
 import { slipStatus } from './slips.ts'
-import { rulesUsed } from './work.ts'
+import { inMonth, rulesUsed } from './work.ts'
 
 type LineRow = typeof payrollRunLines.$inferSelect
 
@@ -419,6 +420,11 @@ export async function runView(
   const toVerify = open
     ? toVerifyWords(await ruleBook(db, run.organizationId, run.periodEnd), await rulesUsed(db, run))
     : []
+  // Round 2 D34: the attendance warning, worked out now for a draft (whenever it was prepared).
+  const attendance =
+    run.status === 'draft'
+      ? await attendanceWarning(db, run, await inMonth(db, run), usesAttendance(access))
+      : null
   // Left off the bank schedule: missing bank details, or nothing to pay.
   const held = lines.filter((l) => !bankWords(l) || !dec(l.net).greaterThan(0))
   const banks = await companyBanks(db, access, company.id)
@@ -494,6 +500,7 @@ export async function runView(
     })),
     held: { count: held.length, amount: toAmount(held.reduce((t, l) => t.plus(l.net), dec('0'))) },
     toVerify,
+    attendance,
     serviceCharge: {
       daysFrom: daysFrom ? 'attendance' : 'typed',
       pools: pools.map((p) => ({ ...p, words: poolWords(p) })),

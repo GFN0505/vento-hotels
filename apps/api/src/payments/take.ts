@@ -6,6 +6,7 @@
 // a payment can't land on a shift being counted), the folios (2d). Works from an offline outbox: the
 // key and the payment ids are the device's, and the server re-checks everything.
 import {
+  Decimal,
   dec,
   type FolioLetter,
   FX_CURRENCIES,
@@ -14,6 +15,7 @@ import {
   maskReference,
   type PaymentLineInput,
   type paymentLineSchema,
+  routedLetter,
   rrnSchema,
   type Taken,
   type TakePaymentInput,
@@ -52,6 +54,7 @@ import {
   marketReasonRequired,
   methodOff,
   noOpenShift,
+  nothingLeftToPay,
   pickTerminal,
   referenceInvalid,
   referenceUsed,
@@ -61,9 +64,11 @@ import {
   terminalArchived,
 } from '../folios/errors.ts'
 import { folioFor, liveOf, requireOpenFolio, requireOpenStay } from '../folios/post.ts'
+import { unpostedFor } from '../folios/read.ts'
 import { paymentViews } from '../folios/views.ts'
 import { writePaymentPosting } from '../folios/write.ts'
 import { matchAfterPayments } from '../matching/run.ts'
+import type { StoredTerms } from '../reservations/change/load.ts'
 import type { Access } from '../tenancy/access.ts'
 
 type Line = z.output<typeof paymentLineSchema>
@@ -125,12 +130,45 @@ async function cbnRate(db: Reader, access: Access, currency: FxCurrency, busines
   return rate
 }
 
+// Round 2 N1: what a foreign cash line puts on the folio, and the change in naira. Credit only when
+// the person chose Keep as credit, or when nothing was due before this payment (a deposit or an
+// advance, as before). Otherwise what the desk says it covers, never more than is still due on this
+// server's figures, so a forged cover, a stale replay or a second line over the same amount due
+// gives the extra back as change rather than making credit. A line queued before coverNgn existed
+// pays against the balance, as it always did.
+export function foreignCashOnFolio(
+  line: Pick<Line, 'amount' | 'coverNgn' | 'keepAsCredit'>,
+  rate: string,
+  context: { owed: string; due: string; dueBefore: string },
+): { appliedNgn: string; changeNgn: string } {
+  if (line.coverNgn === undefined && !line.keepAsCredit) {
+    const legacy = foreignCash({ amount: line.amount, rate, owed: context.owed })
+    return { appliedNgn: legacy.appliedNgn, changeNgn: legacy.changeNgn }
+  }
+  const worth = dec(toAmount(dec(line.amount).times(rate)))
+  if (line.keepAsCredit || !dec(context.dueBefore).greaterThan(0)) {
+    return { appliedNgn: toAmount(worth), changeNgn: '0.00' }
+  }
+  const cap = Decimal.min(dec(line.coverNgn ?? context.owed), dec(context.due), worth)
+  if (!cap.greaterThan(0)) throw nothingLeftToPay()
+  return { appliedNgn: toAmount(cap), changeNgn: toAmount(worth.minus(cap)) }
+}
+
 // Works out one line against what is still owed, on the server's rates and settings.
 async function prepare(
   tx: Tx,
   access: Access,
   money: MoneyStay,
-  context: { shift: ShiftRow; owed: string; settings: Awaited<ReturnType<typeof methodSettings>> },
+  context: {
+    shift: ShiftRow
+    owed: string
+    // What is due on this folio at check-out (its balance plus the room nights still to post when
+    // they post here), less the lines before this one.
+    due: string
+    // What was due before the first line: nothing (a deposit or an advance) keeps it all as credit.
+    dueBefore: string
+    settings: Awaited<ReturnType<typeof methodSettings>>
+  },
   line: Line,
 ): Promise<Prepared> {
   const { hotel } = money
@@ -172,7 +210,7 @@ async function prepare(
       if (!line.marketReason?.trim()) throw marketReasonRequired()
       fx = { rate: market.rate, source: 'market', date: market.date, cbnRate: cbn.rate }
     }
-    const worked = foreignCash({ amount: line.amount, rate: fx.rate, owed: context.owed })
+    const worked = foreignCashOnFolio(line, fx.rate, context)
     return {
       ...base,
       currency,
@@ -297,6 +335,18 @@ export function visibleUse<T extends { propertyId: string }>(
 
 export type TakeMeta = { occurredAt: Date; deviceBusinessDate: string; walkIn?: boolean }
 
+const isForeignCash = (line: Line) => line.method === 'cash' && line.currency !== 'NGN'
+
+// The room nights still to post, when they post to this folio (never the group's master folio:
+// nothing of it is the guest's to pay), as the folio page's "due at check-out" counts them.
+async function nightsDueOn(tx: Tx, access: Access, money: MoneyStay, folio: FolioRow) {
+  const letter = routedLetter(money.stay.routing, money.loaded.reservation.masterFolio)
+  if (letter === 'M' || letter !== folio.letter) return '0.00'
+  const { stay } = money
+  const terms = stay.terms as StoredTerms
+  return (await unpostedFor(tx, access, money.hotel, { ...stay, terms })).total
+}
+
 // The lines on a folio the caller has held (2, 2b): takes the shift (2c), then the folio (2d).
 export async function takeInTx(
   tx: Tx,
@@ -312,6 +362,10 @@ export async function takeInTx(
   requireOpenFolio(folio, hotel.timeZone)
   const settings = await methodSettings(tx, hotel.id)
   let owed = dec(await balanceOf(tx, folio.id))
+  let due = lines.some(isForeignCash)
+    ? owed.plus(await nightsDueOn(tx, access, money, folio))
+    : owed
+  const dueBefore = toAmount(due)
   const where = { propertyId: hotel.id, businessDate: hotel.businessDate }
   const events: AuditEvent[] = []
   const ids: string[] = []
@@ -328,7 +382,7 @@ export async function takeInTx(
       tx,
       access,
       money,
-      { shift, owed: toAmount(owed), settings },
+      { shift, owed: toAmount(owed), due: toAmount(due), dueBefore, settings },
       line,
     )
     await claimReference(tx, access, prepared, line.id)
@@ -368,6 +422,7 @@ export async function takeInTx(
       reference: prepared.reference,
     })
     owed = owed.minus(prepared.amountNgn)
+    due = due.minus(prepared.amountNgn)
     ids.push(line.id)
     const market = prepared.fx?.source === 'market'
     events.push({
@@ -392,6 +447,10 @@ export async function takeInTx(
         cbnRate: prepared.fx?.cbnRate ?? null,
         amountNgn: prepared.amountNgn,
         changeNgn: prepared.changeNgn,
+        // Round 2 N1: what the desk said a foreign cash line covers, and whether it chose credit.
+        ...(isForeignCash(line)
+          ? { coverNgn: line.coverNgn ?? null, keepAsCredit: line.keepAsCredit ?? false }
+          : {}),
         terminal: prepared.terminal,
         reference: prepared.reference ? maskReference(prepared.reference) : null,
         shiftId: shift.id,
