@@ -1,6 +1,6 @@
 // The booking sheet's rules that don't need React: whether each step can continue, the discount
 // check on the device (the server checks again inside the booking), the linked Discount / Rate per
-// night fields, what goes to the API, and which step a refusal belongs to.
+// night / Amount off stay fields, what goes to the API, and which step a refusal belongs to.
 import {
   type AccountSearchItem,
   type ApprovalDetail,
@@ -65,6 +65,7 @@ export function discountInput(discount: DiscountDraft | undefined): DiscountInpu
   const value = discount.value.replaceAll(',', '').trim()
   if (discount.kind === 'percent' && !/^\d{1,2}(\.\d{1,2})?$/.test(value)) return undefined
   if (discount.kind === 'rate' && !/^\d{1,9}(\.\d{1,2})?$/.test(value)) return undefined
+  if (discount.kind === 'amount' && !/^\d{1,10}(\.\d{1,2})?$/.test(value)) return undefined
   return {
     kind: discount.kind,
     value: discount.kind === 'percent' ? dec(value).toString() : toAmount(value),
@@ -73,6 +74,12 @@ export function discountInput(discount: DiscountDraft | undefined): DiscountInpu
     ...(discount.note.trim() ? { note: discount.note.trim() } : {}),
   }
 }
+
+const EMPTY_VALUE = {
+  percent: 'Enter the discount',
+  rate: 'Enter the rate per night',
+  amount: 'Enter the amount off the stay',
+} as const
 
 // What's wrong with the discount on the device: its value against the plan prices and the
 // member's limit, then the reason. Undefined when it can be booked.
@@ -85,11 +92,15 @@ export function discountProblems(
   const problems: Problems = {}
   const value = discount.value.replaceAll(',', '').trim()
   if (!value) {
-    problems.value = discount.kind === 'percent' ? 'Enter the discount' : 'Enter the rate per night'
+    problems.value = EMPTY_VALUE[discount.kind]
   } else if (discount.kind === 'percent' && !/^\d{1,2}(\.\d{1,2})?$/.test(value)) {
     problems.value = 'Enter a discount like 10 or 12.5'
   } else if (discount.kind === 'rate' && !/^\d{1,9}(\.\d{1,2})?$/.test(value)) {
     problems.value = 'Enter the rate per night, like 151200'
+  } else if (discount.kind === 'amount' && !/^\d{1,10}(\.\d{1,2})?$/.test(value)) {
+    problems.value = 'Enter the amount off the stay, like 20000'
+  } else if (discount.kind === 'amount' && dec(value).isZero()) {
+    problems.value = 'Enter an amount above ₦0'
   } else if (!limit.canDiscount) {
     problems.value = "You can't give discounts. Ask a manager to make this booking."
   } else if (quote) {
@@ -255,6 +266,73 @@ export function percentFromRate(rate: string, planPrice: string): string {
   return off.isNegative() ? '' : dec(off.toFixed(2)).toString()
 }
 
+// Amount off the stay (stage 6) is linked to the % through the stay's plan total, exactly; to the
+// rate per night only when every night has the same plan price (otherwise the rate is left blank:
+// one rate wouldn't be what the amount gives each night).
+const planTotalOf = (planPrices: readonly string[]) =>
+  planPrices.reduce((sum, price) => sum.plus(price), dec('0'))
+const cleanNumber = (value: string) => value.replaceAll(',', '').trim()
+const shown = (amount: string) => amount.replace(/\.00$/, '')
+
+export type LinkedFields = { percent: string; rate: string; amount: string }
+
+// The three Change rate fields from the one typed in; `planPrices` are the stay's nights in order.
+export function linkedFields(
+  kind: DiscountDraft['kind'],
+  value: string,
+  planPrices: readonly string[],
+): LinkedFields {
+  const first = planPrices[0] ?? '0'
+  if (kind === 'percent') {
+    return {
+      percent: value,
+      rate: rateFromPercent(value, first),
+      amount: amountFromPercent(value, planPrices),
+    }
+  }
+  if (kind === 'rate') {
+    return {
+      percent: percentFromRate(value, first),
+      rate: value,
+      amount: amountFromRate(value, planPrices),
+    }
+  }
+  return {
+    percent: percentFromAmount(value, planPrices),
+    rate: rateFromAmount(value, planPrices),
+    amount: value,
+  }
+}
+
+export function amountFromPercent(percent: string, planPrices: readonly string[]): string {
+  if (!/^\d{1,2}(\.\d{1,2})?$/.test(percent.trim())) return ''
+  return shown(toAmount(planTotalOf(planPrices).times(percent.trim()).dividedBy(100)))
+}
+
+export function percentFromAmount(amount: string, planPrices: readonly string[]): string {
+  const value = cleanNumber(amount)
+  const total = planTotalOf(planPrices)
+  if (!/^\d{1,10}(\.\d{1,2})?$/.test(value) || total.isZero()) return ''
+  const off = dec(value).dividedBy(total).times(100)
+  return off.greaterThanOrEqualTo(100) ? '' : dec(off.toFixed(2)).toString()
+}
+
+export function amountFromRate(rate: string, planPrices: readonly string[]): string {
+  const value = cleanNumber(rate)
+  if (!/^\d{1,9}(\.\d{1,2})?$/.test(value)) return ''
+  const off = planTotalOf(planPrices).minus(dec(value).times(planPrices.length))
+  return off.greaterThan(0) ? shown(toAmount(off)) : ''
+}
+
+export function rateFromAmount(amount: string, planPrices: readonly string[]): string {
+  const value = cleanNumber(amount)
+  const first = planPrices[0]
+  if (!/^\d{1,10}(\.\d{1,2})?$/.test(value) || first === undefined) return ''
+  if (planPrices.some((price) => !dec(price).equals(first))) return ''
+  const rate = dec(first).minus(dec(value).dividedBy(planPrices.length))
+  return rate.greaterThan(0) ? shown(toAmount(rate)) : ''
+}
+
 export function guestInput(guest: GuestDraft) {
   return {
     title: guest.title,
@@ -385,6 +463,7 @@ export function stepFor(code: string | undefined): Draft['step'] {
     case 'DISCOUNT_ABOVE_PLAN':
     case 'DISCOUNT_ZERO':
     case 'DISCOUNT_BELOW_MEAL':
+    case 'DISCOUNT_OVER_TOTAL':
     case 'TAXES_NOT_SET_UP':
       return 2
     default:

@@ -106,6 +106,7 @@ export async function evaluateStayDiscount(
     varies: priced.nights.some((night) => night.soldPrice !== first?.soldPrice),
     percent: formatPercent(percentOf(priced)),
     discountTotal: toAmount(off),
+    amountOff: stay.discount.kind === 'amount' ? stay.discount.value : null,
     totalBefore: before.totals.total,
     totalAfter: priced.totals.total,
     depositAfter: priced.deposit?.amount ?? null,

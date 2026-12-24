@@ -34,7 +34,18 @@ export function reasonLine(subject: Pick<ApprovalSubject, 'reason' | 'reasonText
 }
 
 // The prompt's figures: plan price, the discount a night, the new rate and the stay total.
+// An amount off the whole stay shows as "₦20,000.00 off the stay" with the totals before and after.
 export function subjectFigures(subject: ApprovalSubject) {
+  if (subject.amountOff) {
+    return [
+      { label: `Discount ${subject.percent}%`, value: `${naira(subject.amountOff)} off the stay` },
+      {
+        label: 'Stay total incl. taxes',
+        value: `${naira(subject.totalBefore)} → ${naira(subject.totalAfter)}`,
+        strong: true,
+      },
+    ]
+  }
   const off = toAmount(dec(subject.planPrice).minus(subject.newPrice))
   const aNight = subject.varies ? 'first night' : 'a night'
   return [
@@ -54,7 +65,9 @@ export function subjectFigures(subject: ApprovalSubject) {
 export const promptTitle = (subject: ApprovalSubject) =>
   subject.reason === 'upgrade' && subject.fromRoomTypeName
     ? `Upgrade at the booked price for ${subject.guestName} · ${subject.fromRoomTypeName} → ${subject.roomTypeName}, ${subject.percent}% below the ${subject.roomTypeName} price`
-    : `Discount ${subject.percent}% on ${subject.roomTypeName} · ${subject.planName}`
+    : subject.amountOff
+      ? `${naira(subject.amountOff)} off ${subject.roomTypeName} · ${subject.planName} (${subject.percent}%)`
+      : `Discount ${subject.percent}% on ${subject.roomTypeName} · ${subject.planName}`
 
 // "Chiamaka's limit is 12%. Asked at 10:36 on FD-VI-01."
 export function promptMeta(subject: ApprovalSubject, askedAt: Date, timeZone: string) {
@@ -182,7 +195,9 @@ export const rowTitle = (view: Pick<ApprovalView, 'subject'>) =>
                       : `${FOLIO_WORDS[view.subject.folioAction]} ${naira(view.subject.amount)} · ${view.subject.reservationNumber}`
       : isWaiverSubject(view.subject)
         ? `Waive ${naira(view.subject.penalty.amount)} · ${view.subject.reservationNumber}`
-        : `Discount ${view.subject.percent}% · ${view.subject.guestName}`
+        : view.subject.amountOff
+          ? `${naira(view.subject.amountOff)} off · ${view.subject.guestName}`
+          : `Discount ${view.subject.percent}% · ${view.subject.guestName}`
 export const rowAmount = (view: Pick<ApprovalView, 'subject'>) =>
   isCashSubject(view.subject)
     ? naira(view.subject.difference)

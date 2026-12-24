@@ -46,6 +46,7 @@ export const RESERVATION_ERROR_CODES = [
   'DISCOUNT_ABOVE_PLAN',
   'DISCOUNT_ZERO',
   'DISCOUNT_BELOW_MEAL',
+  'DISCOUNT_OVER_TOTAL',
   'RESTRICTION_REASON_REQUIRED', // data: { kind, date }
   'PLAN_CORPORATE_ONLY',
   // Brick 12: booking with a corporate account.
@@ -274,6 +275,8 @@ export const stayQuoteSchema = z.object({
   discount: z
     .object({
       percent: z.string(),
+      // The amount off the whole stay, when the discount is given as one (stage 6).
+      amountOff: z.string().nullable().optional(),
       limit: z.string().nullable(),
       within: z.boolean(),
     })
@@ -577,6 +580,8 @@ export const reservationDetailSchema = z.object({
       discount: z
         .object({
           percent: z.string(),
+          // The amount off the whole stay, when it was given as one (stage 6).
+          amountOff: z.string().nullable().optional(),
           reason: discountReasonSchema,
           reasonText: z.string().nullable(),
           note: z.string().nullable(),

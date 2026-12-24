@@ -9,8 +9,9 @@ import { setHotel } from '../../finance/testing.ts'
 import { inHouse, type KoraFolios, koraFolios, openShift, take } from '../../folios/testing.ts'
 import { assign } from '../../tape-chart/testing.ts'
 import { createTestApp } from '../../test/harness.ts'
+import { checkIn } from '../check-in/testing.ts'
 import { DAY } from '../testing.ts'
-import { bookStay, detailOf, fieldsOf, quoteChange, rpc } from './testing.ts'
+import { amountOffAgreement, bookStay, detailOf, fieldsOf, quoteChange, rpc } from './testing.ts'
 
 const url = process.env.TEST_DATABASE_URL
 
@@ -208,5 +209,41 @@ describe.skipIf(!url)('extending an in-house guest whose room is booked next', (
     expect(await roomOf(a.guest.id)).toBe(room(0).number)
     expect(await roomOf(b.guest.id)).toBe(room(2).number)
     expect(moved).not.toContain(null)
+  })
+
+  // Stage 6: an amount off the stay, extended after a night already stayed. The stored amount is
+  // what every night takes off, the past one included, and still agrees with the stored %.
+  it('keeps an amount-off discount whole across past, kept and new nights', async () => {
+    day = addDays(day, 7)
+    await setHotel(t, k.vi.id, { businessDate: day })
+    // Best available ₦150,000.00 a night × 5, ₦75,000 off: 10%, ₦135,000.00 a night.
+    const made = await bookStay(t, k.frontDesk.cookie, k.vi.id, {
+      roomTypeId: k.types.dlk.id,
+      ratePlanId: k.bar.id,
+      arrival: day,
+      departure: addDays(day, 5),
+      discount: { kind: 'amount', value: '75000', reason: 'long_stay' },
+    })
+    const checked = await checkIn(t, k.gm.cookie, made.stay, room(5).id, { businessDate: day })
+    expect(checked.status).toBe(200)
+    await take(t, k.frontDesk, made.stay.id, [{ method: 'cash', amount: '2000000' }])
+    // Night audit moved the business date on: the first night is in the past.
+    await setHotel(t, k.vi.id, { businessDate: addDays(day, 1) })
+    const stay = (await detailOf(t, k.frontDesk.cookie, made.id)).stays[0]
+    if (!stay) throw new Error('no stay')
+    const fields = fieldsOf(
+      { ...made, stay },
+      { departure: addDays(day, 6), discount: { mode: 'keep' } },
+    )
+    const quoted = await quoteChange(t, k.frontDesk.cookie, fields)
+    expect(quoted.status).toBe(200)
+    expect((await save(fields, quoted.data)).status).toBe(200)
+    expect(await amountOffAgreement(t, made.stay.id)).toEqual({
+      amount: '90000.00',
+      percent: '10.0000',
+      nights: 6,
+      off: '90000.00',
+      offPercent: '10.0000',
+    })
   })
 })

@@ -124,20 +124,40 @@ const rateValue = z
   .transform((value) => value.replaceAll(',', ''))
   .pipe(z.string().regex(/^\d{1,9}(\.\d{1,2})?$/, 'Enter the rate per night, like 151200'))
 
-// A discount as typed: % off the plan price on every night, or one rate per night. Reason
-// required (text for Other); the note is optional.
+const AMOUNT_PATTERN = /^\d{1,10}(\.\d{1,2})?$/
+const amountValue = z
+  .string()
+  .trim()
+  .transform((value) => value.replaceAll(',', ''))
+  .pipe(
+    z
+      .string()
+      .regex(AMOUNT_PATTERN, 'Enter the amount off the stay, like 20000')
+      // Only a well-formed amount is read as a number (zod runs every check).
+      .refine(
+        (value) => !AMOUNT_PATTERN.test(value) || dec(value).greaterThan(0),
+        'Enter an amount above ₦0',
+      ),
+  )
+
+const DISCOUNT_VALUES = { percent: percentValue, rate: rateValue, amount: amountValue } as const
+
+// A discount as typed: % off the plan price on every night, one rate per night, or an amount off
+// the whole stay (spread over the nights in proportion to their plan prices). Reason required
+// (text for Other); the note is optional.
+export const discountKindSchema = z.enum(['percent', 'rate', 'amount'])
+export type DiscountKind = z.infer<typeof discountKindSchema>
+
 export const discountInputSchema = z
   .object({
-    kind: z.enum(['percent', 'rate']),
+    kind: discountKindSchema,
     value: z.string(),
     reason: discountReasonSchema,
     reasonText: z.string().trim().max(200).optional(),
     note: z.string().trim().max(500).optional(),
   })
   .superRefine((discount, ctx) => {
-    const parsed = (discount.kind === 'percent' ? percentValue : rateValue).safeParse(
-      discount.value,
-    )
+    const parsed = DISCOUNT_VALUES[discount.kind].safeParse(discount.value)
     if (!parsed.success) {
       ctx.addIssue({
         code: 'custom',
@@ -154,11 +174,12 @@ export const discountInputSchema = z
     value:
       discount.kind === 'percent'
         ? dec(discount.value).toString()
-        : toAmount(rateValue.parse(discount.value)),
+        : toAmount(DISCOUNT_VALUES[discount.kind].parse(discount.value)),
   }))
 export type DiscountInput = z.infer<typeof discountInputSchema>
 
-export type DiscountProblem = 'ABOVE_PLAN' | 'ZERO' | 'BELOW_MEAL'
+// OVER_TOTAL: an amount off that is the whole stay's plan price or more.
+export type DiscountProblem = 'ABOVE_PLAN' | 'ZERO' | 'BELOW_MEAL' | 'OVER_TOTAL'
 
 export type PricedNight = {
   date: CalendarDate
@@ -181,7 +202,8 @@ export type DiscountResult =
 
 // Applies a discount to the room price of every night (not the extra adult charge). A % keeps the
 // sold price as plan × (1 − %), rounded once, half-up, to the kobo; a rate is the same every night
-// and its % is measured per night against the plan price.
+// and its % is measured per night against the plan price; an amount is spread by spreadAmount and
+// its % is the amount over the stay's plan total.
 export function applyDiscount(
   nights: readonly PricedNight[],
   discount: Pick<DiscountInput, 'kind' | 'value'> | null,
@@ -193,27 +215,59 @@ export function applyDiscount(
       percent: dec('0'),
     }
   }
+  const spread = discount.kind === 'amount' ? spreadAmount(nights, discount.value) : null
+  if (spread && !spread.ok) return spread
   const sold: DiscountedNight[] = []
-  let percent = dec('0')
-  for (const night of nights) {
+  let percent = spread?.percent ?? dec('0')
+  for (const [index, night] of nights.entries()) {
     const plan = dec(night.planPrice)
     const price =
       discount.kind === 'percent'
         ? dec(toAmount(plan.times(dec('100').minus(discount.value)).dividedBy(100)))
-        : dec(discount.value)
+        : discount.kind === 'rate'
+          ? dec(discount.value)
+          : plan.minus(spread?.offs[index] ?? '0')
     if (price.lessThanOrEqualTo(0)) return { ok: false, problem: 'ZERO', date: night.date }
     if (price.greaterThan(plan)) return { ok: false, problem: 'ABOVE_PLAN', date: night.date }
     if (price.lessThan(night.mealAllocation)) {
       return { ok: false, problem: 'BELOW_MEAL', date: night.date }
     }
-    const off =
-      discount.kind === 'percent'
-        ? dec(discount.value)
-        : plan.minus(price).dividedBy(plan).times(100)
-    if (off.greaterThan(percent)) percent = off
+    if (discount.kind !== 'amount') {
+      const off =
+        discount.kind === 'percent'
+          ? dec(discount.value)
+          : plan.minus(price).dividedBy(plan).times(100)
+      if (off.greaterThan(percent)) percent = off
+    }
     sold.push({ ...night, soldPrice: toAmount(price) })
   }
   return { ok: true, nights: sold, percent }
+}
+
+// An amount off the whole stay, per night in proportion to each night's plan price, each rounded
+// once, half-up, to the kobo; the last night takes the remainder so the nights add up to exactly
+// the plan total less the amount. Refused when the amount is the whole stay or more.
+export function spreadAmount(
+  nights: readonly Pick<PricedNight, 'date' | 'planPrice'>[],
+  amount: string,
+):
+  | { ok: true; offs: string[]; percent: Decimal }
+  | { ok: false; problem: DiscountProblem; date: CalendarDate } {
+  const total = nights.reduce((sum, night) => sum.plus(night.planPrice), dec('0'))
+  const off = dec(amount)
+  const last = nights.at(-1)
+  if (!last) return { ok: true, offs: [], percent: dec('0') }
+  if (off.greaterThanOrEqualTo(total)) return { ok: false, problem: 'OVER_TOTAL', date: last.date }
+  let given = dec('0')
+  const offs = nights.map((night, index) => {
+    const share =
+      index === nights.length - 1
+        ? off.minus(given)
+        : dec(toAmount(off.times(night.planPrice).dividedBy(total)))
+    given = given.plus(share)
+    return toAmount(share)
+  })
+  return { ok: true, offs, percent: off.dividedBy(total).times(100) }
 }
 
 // Over the member's limit? `limit` null means no limit (owner, group admin).
@@ -241,6 +295,9 @@ export function discountProblemMessage(
 ): string {
   if (problem === 'ABOVE_PLAN') return 'To charge more, pick another plan.'
   if (problem === 'ZERO') return 'A free night is a comp. Comps come with folios.'
+  if (problem === 'OVER_TOTAL') {
+    return "That's the whole stay or more. A free stay is a comp. Comps come with folios."
+  }
   return `${plan.name}'s ${MEAL_WORDS[plan.mealPlan]} part is ${naira(plan.mealAllocation ?? '0')} a night, so the rate can't go below it.`
 }
 

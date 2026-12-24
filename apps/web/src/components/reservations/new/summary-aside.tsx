@@ -1,11 +1,12 @@
 // The summary beside steps 2–4 (design: NewReservation's aside): nights, the room part, tax lines in
 // bill order, total, deposit due, cancellation and, for a foreign guest, the equivalent in their
-// currency. On Room & rate it also holds Change rate: Discount and Rate per night, linked, with a
-// reason (spec: "Discounts").
+// currency. On Room & rate it also holds Change rate: Discount, Rate per night and Amount off stay,
+// linked, with a reason (spec: "Discounts"; stage-6-stay-amount-off.md).
 import type { UseQueryResult } from '@tanstack/react-query'
 import {
   DISCOUNT_REASON_LABELS,
   DISCOUNT_REASONS,
+  type DiscountKind,
   type DiscountReason,
   type Property,
   type StayQuote,
@@ -14,9 +15,17 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
 import { cn } from '@/lib/cn'
-import { cancellationLine, dayLabel, depositBasis, naira, stayLine, taxLabel } from '../format'
+import {
+  cancellationLine,
+  dayLabel,
+  depositBasis,
+  discountWords,
+  naira,
+  stayLine,
+  taxLabel,
+} from '../format'
 import { type Draft, updateDraft } from './booking-draft'
-import { overLimitNotice, type Problems, percentFromRate, rateFromPercent } from './booking-model'
+import { type LinkedFields, linkedFields, overLimitNotice, type Problems } from './booking-model'
 
 type Props = {
   draft: Draft
@@ -204,23 +213,18 @@ function ChangeRate({
   problems: Problems
 }) {
   const [open, setOpen] = useState(Boolean(draft.discount))
-  const planPrice = quote.nights[0]?.planPrice ?? '0'
+  const planPrices = quote.nights.map((night) => night.planPrice)
   const discount = draft.discount
-  // The two fields as typed; the one not being typed in follows.
-  const [typed, setTyped] = useState<{ percent: string; rate: string }>(() => ({
-    percent:
-      discount?.kind === 'percent'
-        ? discount.value
-        : discount
-          ? percentFromRate(discount.value, planPrice)
-          : '',
-    rate:
-      discount?.kind === 'rate'
-        ? discount.value
-        : discount
-          ? rateFromPercent(discount.value, planPrice)
-          : '',
-  }))
+  // The three fields as typed; the ones not being typed in follow.
+  const [typed, setTyped] = useState<LinkedFields>(() =>
+    discount
+      ? linkedFields(discount.kind, discount.value, planPrices)
+      : { percent: '', rate: '', amount: '' },
+  )
+  const type = (kind: DiscountKind, value: string) => {
+    setTyped(linkedFields(kind, value, planPrices))
+    set({ kind, value })
+  }
   if (!limits.canDiscount && !discount) return null
   if (!open) {
     return (
@@ -254,11 +258,7 @@ function ChangeRate({
           value={typed.percent}
           aria-invalid={problems.value && base.kind === 'percent' ? true : undefined}
           aria-describedby={problems.value ? 'discount-problem' : undefined}
-          onChange={(event) => {
-            const percent = event.target.value
-            setTyped({ percent, rate: rateFromPercent(percent, planPrice) })
-            set({ kind: 'percent', value: percent })
-          }}
+          onChange={(event) => type('percent', event.target.value)}
           className="max-lg:h-11"
         />
         <Field
@@ -268,13 +268,22 @@ function ChangeRate({
           value={typed.rate}
           aria-invalid={problems.value && base.kind === 'rate' ? true : undefined}
           aria-describedby={problems.value ? 'discount-problem' : undefined}
-          onChange={(event) => {
-            const rate = event.target.value
-            setTyped({ rate, percent: percentFromRate(rate, planPrice) })
-            set({ kind: 'rate', value: rate })
-          }}
+          onChange={(event) => type('rate', event.target.value)}
           className="max-lg:h-11"
         />
+        <div className="col-span-2">
+          <Field
+            label="Amount off stay"
+            id="discount-amount"
+            inputMode="decimal"
+            prefix="₦"
+            value={typed.amount}
+            aria-invalid={problems.value && base.kind === 'amount' ? true : undefined}
+            aria-describedby={problems.value ? 'discount-problem' : undefined}
+            onChange={(event) => type('amount', event.target.value)}
+            className="max-lg:h-11"
+          />
+        </div>
       </div>
       {problems.value && base.value.trim() ? (
         <p id="discount-problem" role="alert" className="text-sm text-ro">
@@ -337,8 +346,9 @@ function ChangeRate({
       </p>
       {changed && first ? (
         <p className="num text-sm font-medium">
-          {naira(first.planPrice)} → {naira(first.soldPrice)} a night ·{' '}
-          {quote.discount?.percent ?? ''}% off {quote.terms.planName}
+          {quote.discount?.amountOff
+            ? discountWords(quote.discount.percent, quote.discount.amountOff, quote.terms.planName)
+            : `${naira(first.planPrice)} → ${naira(first.soldPrice)} a night · ${discountWords(quote.discount?.percent ?? '', null, quote.terms.planName)}`}
         </p>
       ) : null}
       <Button
@@ -346,7 +356,7 @@ function ChangeRate({
         className="self-start max-lg:h-11"
         onClick={() => {
           updateDraft({ discount: undefined })
-          setTyped({ percent: '', rate: '' })
+          setTyped({ percent: '', rate: '', amount: '' })
           setOpen(false)
         }}
       >

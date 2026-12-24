@@ -2,7 +2,7 @@
 
 When a guest asks for more off than your limit allows, a manager with a higher limit can approve it, at your desk with their PIN or from their own phone. You book it yourself once they say yes. Both names, the reason and the device are kept for the owner.
 
-Your limit is set per role in **Permissions and limits** (front desk 10% by default, revenue managers 25%, GMs 50%, the owner any). A manager can approve up to their own limit, only at a hotel they work at, and never their own discount.
+Your limit is set per role in **Permissions and limits** (front desk 10% by default, revenue managers 25%, GMs 50%, the owner any). A manager can approve up to their own limit, only at a hotel they work at, and never their own discount. An amount off the stay (say ₦20,000) counts as its % of the stay's price, and the manager sees "₦20,000.00 off the stay" with the total before and after.
 
 ## Ask at the desk (the manager is nearby)
 1. In **New reservation**, on **Room & rate**, click **Change rate** and type the discount with a reason. Over your limit, Vento says "15% is over your 12% discount limit. A manager with a higher limit can approve it when you book." and you can carry on.

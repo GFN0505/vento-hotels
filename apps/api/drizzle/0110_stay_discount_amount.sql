@@ -1,0 +1,2 @@
+ALTER TABLE "stays" ADD COLUMN "discount_amount" numeric(14, 2);--> statement-breakpoint
+ALTER TABLE "stays" ADD CONSTRAINT "stays_discount_amount" CHECK ("stays"."discount_amount" is null or ("stays"."discount_amount" > 0 and "stays"."discount_rate" is null and "stays"."discount_percent" is not null));

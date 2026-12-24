@@ -49,3 +49,4 @@ A spec that is dropped is deleted, with the reason in the commit message.
 | [Room status board](stage-2-room-status-board.md) | 2 | Housekeeping & Maintenance | room-attendant-shift, night-audit | built |
 | [Stage 4 plan: distribution and guests bricks](stage-4-plan.md) | 4 | Booking Engine & Channel Manager, Guests & Sales | golden thread, guest-stay | approved (owner, 8 Dec 2026) |
 | [Past figures: last year before go-live](stage-6-past-figures.md) | 6 | Executive Analytics | going-live | built |
+| [Amount off the stay](stage-6-stay-amount-off.md) | 6 | Reservations & front desk | none | built |

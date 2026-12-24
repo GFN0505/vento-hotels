@@ -8,6 +8,7 @@ import {
   type AgentSearchItem,
   DESK_SOURCES,
   type DeskSource,
+  type DiscountKind,
   type DiscountReason,
   type GuestMatch,
   newId,
@@ -30,7 +31,7 @@ export type GuestDraft = {
 }
 
 export type DiscountDraft = {
-  kind: 'percent' | 'rate'
+  kind: DiscountKind
   value: string
   reason: DiscountReason | undefined
   reasonText: string

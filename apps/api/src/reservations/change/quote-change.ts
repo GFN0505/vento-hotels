@@ -187,7 +187,10 @@ export async function quoteChange(
     breakAlreadyAllowed: priced.breakAlreadyAllowed,
     discount: changeDiscountCheck(access, priced),
     existingDiscount: priced.existingPercent
-      ? { percent: priced.existingPercent.toDecimalPlaces(2).toString() }
+      ? {
+          percent: priced.existingPercent.toDecimalPlaces(2).toString(),
+          amountOff: priced.stay.discountAmount,
+        }
       : null,
     fx: await foreignEquivalent(db, access, hotel, loaded.guest.nationality, priced.totals.total),
     canWaive: can(access, 'penalty.waive'),

@@ -171,9 +171,11 @@ export function ApprovalDetailCard({ view }: { view: ApprovalDetail }) {
               <Item label="Limit">
                 {s.requesterLimit}% · {s.requesterRole || roleLabel('front_desk').toLowerCase()}
               </Item>
-              <Item label="Rate">
+              <Item label={s.amountOff ? 'Discount' : 'Rate'}>
                 <span className="num">
-                  {naira(s.planPrice)} → {naira(s.newPrice)} {s.varies ? 'first night' : 'a night'}
+                  {s.amountOff
+                    ? `${naira(s.amountOff)} off the stay · ${s.percent}%`
+                    : `${naira(s.planPrice)} → ${naira(s.newPrice)} ${s.varies ? 'first night' : 'a night'}`}
                 </span>
               </Item>
               <Item label="Stay total incl. taxes">
