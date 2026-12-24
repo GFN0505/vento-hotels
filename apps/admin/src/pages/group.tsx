@@ -8,10 +8,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router'
 import type { GroupDetail, GroupFeature, GroupHotel } from '@vento/shared/admin'
 import { ArrowLeft, Eye } from 'lucide-react'
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useId, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/field'
 import { ReasonDialog } from '@/components/ui/reason-dialog'
@@ -299,6 +300,8 @@ function SenderForm({
 // --- Modules and add-ons ------------------------------------------------------------------------
 
 type Change = { feature: GroupFeature; to: 'on' | 'off' | 'reset' }
+// The bulk bar's change: every selected feature switched the same way, with one reason.
+type BulkChange = { features: GroupFeature[]; to: 'on' | 'off' }
 
 const WHY: Record<GroupFeature['why'], string> = {
   released: 'On for every group',
@@ -307,10 +310,20 @@ const WHY: Record<GroupFeature['why'], string> = {
   'switched off': 'Switched off for this group',
 }
 
+const plural = (count: number) => (count === 1 ? '1 module' : `${count} modules`)
+
 function Features({ group }: { group: GroupDetail }) {
   const queryClient = useQueryClient()
   const [change, setChange] = useState<Change>()
+  const [bulk, setBulk] = useState<BulkChange>()
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+  const ids = useId()
   const [error, setError] = useState<string>()
+  const done = async () => {
+    await queryClient.invalidateQueries({ queryKey: orpc.groups.key() })
+    setChange(undefined)
+    setBulk(undefined)
+  }
   const save = useMutation({
     mutationFn: (input: Change & { reason: string }) =>
       api.switches.feature({
@@ -325,11 +338,39 @@ function Features({ group }: { group: GroupDetail }) {
           ? `${input.feature.label} is back to the default for ${group.name}`
           : `${input.feature.label} switched ${input.to} for ${group.name}`,
       )
-      await queryClient.invalidateQueries({ queryKey: orpc.groups.key() })
-      setChange(undefined)
+      await done()
     },
     onError: (failure) => setError(problemText(failure)),
   })
+  const saveBulk = useMutation({
+    mutationFn: (input: BulkChange & { reason: string }) =>
+      api.switches.features({
+        organizationId: group.id,
+        features: input.features.map((feature) => feature.feature),
+        to: input.to,
+        reason: input.reason,
+      }),
+    onSuccess: async (_, input) => {
+      toast.success(`${plural(input.features.length)} switched ${input.to} for ${group.name}`)
+      setSelected(new Set())
+      await done()
+    },
+    onError: (failure) => setError(problemText(failure)),
+  })
+
+  const chosen = group.features.filter((feature) => selected.has(feature.feature))
+  const allChosen = chosen.length === group.features.length
+  const toggle = (key: string) =>
+    setSelected((now) => {
+      const next = new Set(now)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  const openBulk = (to: 'on' | 'off') => {
+    setError(undefined)
+    setBulk({ features: chosen, to })
+  }
 
   return (
     <Section title="Modules and add-ons">
@@ -340,25 +381,69 @@ function Features({ group }: { group: GroupDetail }) {
         </p>
       ) : null}
       <Card className="divide-y divide-border p-0">
+        <div className="flex min-h-12 flex-wrap items-center justify-between gap-3 bg-surface-2 px-4 py-2">
+          <label
+            htmlFor={`${ids}-all`}
+            className="flex cursor-pointer items-center gap-3 py-1 font-medium"
+          >
+            <Checkbox
+              id={`${ids}-all`}
+              checked={allChosen}
+              ref={(input) => {
+                if (input) input.indeterminate = chosen.length > 0 && !allChosen
+              }}
+              onChange={() =>
+                setSelected(
+                  allChosen ? new Set() : new Set(group.features.map((feature) => feature.feature)),
+                )
+              }
+            />
+            {chosen.length === 0 ? 'Select all' : `${plural(chosen.length)} selected`}
+          </label>
+          {chosen.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" onClick={() => openBulk('on')}>
+                Switch on
+              </Button>
+              <Button size="sm" onClick={() => openBulk('off')}>
+                Switch off
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
+                Clear
+              </Button>
+            </div>
+          ) : null}
+        </div>
         {group.features.map((feature) => (
           <div
             key={feature.feature}
             className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
           >
-            <div className="flex min-w-0 flex-col gap-0.5">
-              <span className="flex flex-wrap items-center gap-2 font-medium">
-                {feature.label}
-                {feature.addOnOf ? (
-                  <StatusBadge tone="blue">Add-on · {feature.addOnOf}</StatusBadge>
-                ) : null}
+            <label
+              htmlFor={`${ids}-${feature.feature}`}
+              className="flex min-w-0 cursor-pointer items-start gap-3"
+            >
+              <Checkbox
+                id={`${ids}-${feature.feature}`}
+                className="mt-1"
+                checked={selected.has(feature.feature)}
+                onChange={() => toggle(feature.feature)}
+              />
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="flex flex-wrap items-center gap-2 font-medium">
+                  {feature.label}
+                  {feature.addOnOf ? (
+                    <StatusBadge tone="blue">Add-on · {feature.addOnOf}</StatusBadge>
+                  ) : null}
+                </span>
+                <span className="text-[12px] text-text-2">
+                  {feature.why === 'switched on' && !feature.on && feature.addOnOf
+                    ? `Switched on for this group, but waits for ${feature.addOnOf} to be on`
+                    : WHY[feature.why]}
+                  {feature.reason ? ` · ${feature.reason}` : ''}
+                </span>
               </span>
-              <span className="text-[12px] text-text-2">
-                {feature.why === 'switched on' && !feature.on && feature.addOnOf
-                  ? `Switched on for this group, but waits for ${feature.addOnOf} to be on`
-                  : WHY[feature.why]}
-                {feature.reason ? ` · ${feature.reason}` : ''}
-              </span>
-            </div>
+            </label>
             <div className="flex items-center gap-2">
               <StatusBadge tone={feature.on ? 'emerald' : 'slate'}>
                 {feature.on ? 'On' : 'Off'}
@@ -420,6 +505,27 @@ function Features({ group }: { group: GroupDetail }) {
         error={error}
         onConfirm={(reason) => change && save.mutate({ ...change, reason })}
         onClose={() => setChange(undefined)}
+      />
+      <ReasonDialog
+        open={bulk !== undefined}
+        title={bulk ? `Switch ${bulk.to} ${plural(bulk.features.length)} for ${group.name}?` : ''}
+        description={
+          bulk
+            ? `${bulk.features.map((feature) => feature.label).join(', ')}. ${
+                bulk.to === 'off'
+                  ? 'Its members stop seeing them. Their data is kept.'
+                  : 'Its members see them on their next page. Nothing else changes.'
+              }`
+            : ''
+        }
+        label="Reason"
+        hint={REASON_HINT}
+        confirmLabel={bulk ? `Switch ${bulk.to} ${plural(bulk.features.length)}` : ''}
+        destructive={bulk?.to === 'off'}
+        pending={saveBulk.isPending}
+        error={error}
+        onConfirm={(reason) => bulk && saveBulk.mutate({ ...bulk, reason })}
+        onClose={() => setBulk(undefined)}
       />
     </Section>
   )

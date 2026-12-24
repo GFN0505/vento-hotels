@@ -158,6 +158,14 @@ export const switchFeatureSchema = z.object({
   reason: adminReasonSchema,
 })
 
+// The group page's bulk selection: the chosen features all switched the same way, one reason.
+export const switchFeaturesSchema = z.object({
+  organizationId: idSchema,
+  features: z.array(featureSchema).min(1),
+  to: z.enum(['on', 'off', 'reset']),
+  reason: adminReasonSchema,
+})
+
 // "default" goes back to Vento's own sender, as on the command line.
 export const setSmsSenderSchema = z.object({
   organizationId: idSchema,
@@ -250,6 +258,9 @@ export const adminContract = {
   },
   switches: {
     feature: oc.input(switchFeatureSchema).output(z.object({ ok: z.literal(true) })),
+    features: oc
+      .input(switchFeaturesSchema)
+      .output(z.object({ ok: z.literal(true), count: z.number().int() })),
     smsSender: oc.input(setSmsSenderSchema).output(z.object({ sender: z.string() })),
     emailSender: oc
       .input(setEmailSenderSchema)

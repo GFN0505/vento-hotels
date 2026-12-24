@@ -84,12 +84,39 @@ export async function switchFeature(
   const reason = input.reason.trim()
   if (reason.length < 3) throw new SwitchError('Give a reason with --reason "…"')
   const feature = input.feature
+  await db.transaction((tx) => switchOne(tx, groupId, { feature, to: input.to, reason }, by))
+}
+
+// Several switches at once (the admin's bulk selection): one reason, one transaction, so either
+// every chosen feature changes or none does. Each still gets its own audit event and activity row.
+export async function switchFeatures(
+  db: Database,
+  groupId: string,
+  input: { features: readonly Feature[]; to: 'on' | 'off' | 'reset'; reason: string },
+  by?: SwitchedBy,
+): Promise<void> {
+  const reason = input.reason.trim()
+  if (reason.length < 3) throw new SwitchError('Give a reason with --reason "…"')
+  const features = [...new Set(input.features)]
+  if (features.length === 0) throw new SwitchError('Choose at least one feature')
+  await db.transaction(async (tx) => {
+    for (const feature of features)
+      await switchOne(tx, groupId, { feature, to: input.to, reason }, by)
+  })
+}
+
+async function switchOne(
+  tx: Tx,
+  groupId: string,
+  input: { feature: Feature; to: 'on' | 'off' | 'reset'; reason: string },
+  by?: SwitchedBy,
+): Promise<void> {
+  const { feature, reason } = input
   const where = and(
     eq(organizationFeatures.organizationId, groupId),
     eq(organizationFeatures.feature, feature),
   )
-
-  await db.transaction(async (tx) => {
+  {
     const [before] = await tx
       .select({ enabled: organizationFeatures.enabled })
       .from(organizationFeatures)
@@ -124,5 +151,5 @@ export async function switchFeature(
       by?.actorName ?? VENTO_TEAM,
     )
     await by?.also(tx, change)
-  })
+  }
 }

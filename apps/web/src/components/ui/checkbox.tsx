@@ -1,13 +1,11 @@
 // Checkbox matching `.check` in the designs: 16px, 4px corners, violet with a white tick when on.
-// A real <input type="checkbox">, so keyboard, forms and screen readers work as usual.
+// A real <input type="checkbox">, so keyboard, forms and screen readers work as usual; takes a ref
+// (React 19), e.g. to show a select-all box as part-selected.
 import { Check } from 'lucide-react'
-import type { InputHTMLAttributes } from 'react'
+import type { ComponentProps } from 'react'
 import { cn } from '@/lib/cn'
 
-export function Checkbox({
-  className,
-  ...props
-}: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>) {
+export function Checkbox({ className, ...props }: Omit<ComponentProps<'input'>, 'type'>) {
   return (
     <span className={cn('relative inline-grid size-4 flex-none place-items-center', className)}>
       <input

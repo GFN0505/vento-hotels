@@ -66,6 +66,14 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByRole('button', { name: 'Switch on Finance' }).click()
       await expectAccessible(page)
       await page.keyboard.press('Escape')
+      // Bulk selection: everything chosen, then the one-reason dialog for all of them.
+      await page.getByLabel('Select all').check()
+      await expect(page.getByText('13 modules selected')).toBeVisible()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: 'Switch off', exact: true }).click()
+      await expect(page.getByRole('dialog')).toContainText('Switch off 13 modules')
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
       await page
         .getByRole('button', { name: /^Change SMS sender for/ })
         .first()

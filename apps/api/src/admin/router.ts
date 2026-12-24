@@ -35,7 +35,12 @@ import {
   leaveSupportView,
   openSupportView,
 } from './support-views.ts'
-import { setEmailSenderFor, setSmsSenderFor, switchFeatureFor } from './switches.ts'
+import {
+  setEmailSenderFor,
+  setSmsSenderFor,
+  switchFeatureFor,
+  switchFeaturesFor,
+} from './switches.ts'
 
 export type AdminDeps = {
   db: Database
@@ -135,6 +140,9 @@ export const adminRouter = base.router({
   switches: {
     feature: staffOnly.switches.feature.handler(({ context, input }) =>
       switchFeatureFor(context.db, context.staff, input),
+    ),
+    features: staffOnly.switches.features.handler(({ context, input }) =>
+      switchFeaturesFor(context.db, context.staff, input),
     ),
     smsSender: staffOnly.switches.smsSender.handler(({ context, input }) =>
       setSmsSenderFor(context.db, context.staff, input),

@@ -5,6 +5,7 @@ import { adminContract } from '@vento/shared/admin'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { sessions } from '../db/schema/auth.ts'
+import { organizationFeatures } from '../db/schema/governance.ts'
 import { platformActivity, staffAccounts, supportViews } from '../db/schema/platform.ts'
 import { seedStaff } from '../seed/staff.ts'
 import { koraGroup } from '../tenancy/testing.ts'
@@ -178,6 +179,58 @@ describe.skipIf(!url)('Vento admin', () => {
     })
     expect(bad.status).toBe(400)
     expect(bad.data.message).toMatch(/3 to 11/)
+  })
+
+  it('switches several modules at once with one reason, all or none', async () => {
+    const both = await t.adminRpc<{ count: number }>(staffCookie, 'switches/features', {
+      organizationId: kora.orgId,
+      features: ['housekeeping', 'inventory', 'housekeeping'],
+      to: 'off',
+      reason: 'Paused while they review the price',
+    })
+    expect(both.status).toBe(200)
+    expect(both.data.count).toBe(2)
+    const rows = await t.db
+      .select({ feature: organizationFeatures.feature, enabled: organizationFeatures.enabled })
+      .from(organizationFeatures)
+      .where(eq(organizationFeatures.organizationId, kora.orgId))
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        { feature: 'housekeeping', enabled: false },
+        { feature: 'inventory', enabled: false },
+      ]),
+    )
+    // One audit event per module, each naming the staff member and the shared reason.
+    const log = await t.rpc<{ items: AuditEventView[] }>(kora.owner.cookie, 'audit/list', {})
+    const offs = log.data.items.filter(
+      (e) =>
+        e.action === 'feature.switched_off' && e.reason === 'Paused while they review the price',
+    )
+    expect(offs).toHaveLength(2)
+    expect(offs.every((e) => e.actorName === 'Seyi Bankole (Vento)')).toBe(true)
+    // An empty choice or a missing reason changes nothing.
+    const empty = await t.adminRpc(staffCookie, 'switches/features', {
+      organizationId: kora.orgId,
+      features: [],
+      to: 'on',
+      reason: 'Nothing chosen',
+    })
+    expect(empty.status).toBe(400)
+    const noReason = await t.adminRpc(staffCookie, 'switches/features', {
+      organizationId: kora.orgId,
+      features: ['housekeeping'],
+      to: 'on',
+      reason: '',
+    })
+    expect(noReason.status).toBe(400)
+    // Hotel staff can't reach it.
+    const asHotel = await t.adminRpc(kora.owner.cookie, 'switches/features', {
+      organizationId: kora.orgId,
+      features: ['housekeeping'],
+      to: 'on',
+      reason: 'Trying from the hotel side',
+    })
+    expect(asHotel.status).toBe(404)
   })
 
   it('opens a read-only support view, audited, and refuses another group’s hotel', async () => {

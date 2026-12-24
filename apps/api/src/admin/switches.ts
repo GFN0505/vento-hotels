@@ -3,7 +3,7 @@
 import { ORPCError } from '@orpc/server'
 import type { Feature } from '@vento/shared'
 import type { Database } from '../db/client.ts'
-import { findGroup, SwitchError, switchFeature } from '../features/switches.ts'
+import { findGroup, SwitchError, switchFeature, switchFeatures } from '../features/switches.ts'
 import { setEmailSender, setSmsSender } from '../guest-messages/sender.ts'
 import { auditName, recordActivity } from './activity.ts'
 import type { ActiveStaff } from './staff.ts'
@@ -51,6 +51,29 @@ export async function switchFeatureFor(
       byStaff(staff, action, group.id, input.reason),
     )
     return { ok: true as const }
+  })
+}
+
+export async function switchFeaturesFor(
+  db: Database,
+  staff: ActiveStaff,
+  input: {
+    organizationId: string
+    features: Feature[]
+    to: 'on' | 'off' | 'reset'
+    reason: string
+  },
+) {
+  return asBadRequest(async () => {
+    const group = await findGroup(db, input.organizationId)
+    const action = input.to === 'reset' ? 'feature.reset' : `feature.switched_${input.to}`
+    await switchFeatures(
+      db,
+      group.id,
+      { features: input.features, to: input.to, reason: input.reason },
+      byStaff(staff, action, group.id, input.reason),
+    )
+    return { ok: true as const, count: new Set(input.features).size }
   })
 }
 
