@@ -242,13 +242,13 @@ test.describe('phone', () => {
     const due = await okaforToCover(page)
     await page.getByRole('button', { name: 'Check in Ngozi Okafor' }).click()
     const sheet = page.getByRole('dialog', { name: 'Check in · Ngozi Okafor' })
-    // Brick 13b: the rest to cover, by POS, then the check-in (4 taps).
+    // Brick 13b: the rest to cover, by POS, and the check-in follows.
     await sheet.getByRole('button', { name: `Take ${due}` }).click()
     const take = page.getByRole('dialog', { name: 'Take payment · Folio A' })
     await take.getByRole('radio', { name: 'POS terminal' }).check()
     await take.getByLabel('RRN').fill('412038877403')
     await take.getByRole('button', { name: `Take ${due} by POS` }).click()
-    await sheet.getByRole('button', { name: /^Check in to 404/ }).click()
+    // The payment covers the stay, so the sheet checks her in by itself (no second tap).
     await expect(page.getByText('Ngozi Okafor checked in to 404')).toBeVisible()
     const width = await page.evaluate(() => document.documentElement.scrollWidth)
     expect(width).toBeLessThanOrEqual(page.viewportSize()?.width ?? 412)

@@ -41,7 +41,7 @@ test('the owner asks the GM about the quick turn, then marks it reviewed', async
   await panel.getByRole('button', { name: 'Ask Tunde' }).click()
   await expect(page.getByText('Note sent to Tunde Bello')).toBeVisible()
   await expect(panel.getByText(/^Adaeze Okafor to Tunde · \d\d:\d\d$/)).toBeVisible()
-  await panel.getByRole('button', { name: 'Close' }).click()
+  await panel.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(page.getByText(/^Asked Tunde · \d\d:\d\d$/)).toBeVisible()
 
   // Tunde's bell has it; its link opens the exception's panel on Leakage.
@@ -67,6 +67,6 @@ test('the owner asks the GM about the quick turn, then marks it reviewed', async
   await panel.getByRole('button', { name: 'Mark reviewed' }).click()
   await expect(page.getByText('Marked reviewed')).toBeVisible()
   await expect(panel.getByRole('button', { name: 'Reopen' })).toBeVisible()
-  await panel.getByRole('button', { name: 'Close' }).click()
+  await panel.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(page.getByText(/^Reviewed by Adaeze · \d\d:\d\d$/)).toBeVisible()
 })
