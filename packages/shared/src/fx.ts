@@ -31,7 +31,11 @@ export const fxRateValueSchema = z
   .pipe(
     z
       .string()
-      .regex(/^\d{1,9}(\.\d{1,4})?$/, 'Enter the naira rate, like 1620 or 1620.50')
+      // abort: the next check turns the text into a decimal, which throws on "" or "abc".
+      .regex(/^\d{1,9}(\.\d{1,4})?$/, {
+        error: 'Enter the naira rate, like 1620 or 1620.50',
+        abort: true,
+      })
       .refine((value) => dec(value).greaterThan(0), 'Enter a rate above 0'),
   )
   .transform((value) => dec(value).toFixed(4))

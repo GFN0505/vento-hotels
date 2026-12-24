@@ -726,6 +726,9 @@ test.describe
         entityId: company?.id,
         month,
         idempotencyKey: newId(),
+        // D34: the demo's clock-ins cover fewer days than the roster, so the run goes on with a
+        // reason, as a payroll officer would (the guard itself is tested in the API).
+        attendanceReason: 'Clock-ins only started at go-live',
       })
       const pool = run.serviceCharge.pools.find((p) => p.hotelName === 'Kora Victoria Island')
       expect(Math.round(Number(pool?.collected) * 100)).toBeGreaterThanOrEqual(stay)

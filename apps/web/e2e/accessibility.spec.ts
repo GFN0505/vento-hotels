@@ -2323,9 +2323,9 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByRole('heading', { name: 'Payments' }).waitFor()
       await expectAccessible(page)
       await page.goto('/finance/suppliers')
-      await page.getByRole('button', { name: 'Mainland Diesel Supply Ltd' }).waitFor()
+      await page.getByRole('button', { name: 'Mainland Diesel Supply Ltd', exact: true }).waitFor()
       await expectAccessible(page)
-      await page.getByRole('button', { name: 'Bariga Fresh Fish Ltd' }).click()
+      await page.getByRole('button', { name: 'Bariga Fresh Fish Ltd', exact: true }).click()
       await page.getByRole('dialog', { name: 'Edit Bariga Fresh Fish Ltd' }).waitFor()
       await expectAccessible(page)
       await page.keyboard.press('Escape')
@@ -2611,8 +2611,21 @@ for (const theme of ['light', 'dark'] as const) {
       const prepare = page.getByRole('button', { name: /^Prepare / })
       await prepare.waitFor()
       await expectAccessible(page)
+      const words = ((await prepare.textContent()) ?? '').trim()
       await prepare.click()
-      await page.getByRole('heading', { name: /^Totals · \d+ staff$/ }).waitFor()
+      // D34: the demo's attendance covers fewer days than the roster, so the run asks for a reason
+      // (early in a month it may cover enough, and nothing is asked).
+      const warned = page.getByRole('dialog', { name: 'Attendance looks incomplete' })
+      const totals = page.getByRole('heading', { name: /^Totals · \d+ staff$/ })
+      await totals.or(warned).waitFor()
+      if (await warned.isVisible()) {
+        await expectAccessible(page)
+        await warned
+          .getByLabel('Why share service charge on these days?')
+          .fill('Clock-ins only started at go-live')
+        await warned.getByRole('button', { name: words }).click()
+      }
+      await totals.waitFor()
       await expectAccessible(page)
       await page.getByRole('button', { name: 'Send for approval' }).click()
       await page.getByText('Approved by you (owner)', { exact: false }).waitFor()

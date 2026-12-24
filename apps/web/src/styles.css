@@ -241,3 +241,10 @@
     animation: none;
   }
 }
+
+/* The toast's Close button is 20px in the library's own styles, under WCAG 2.2's 24px target
+   minimum (axe: target-size). Unlayered, with the library's own selector, and later than it. */
+[data-sonner-toast][data-styled="true"] [data-close-button] {
+  width: 24px;
+  height: 24px;
+}

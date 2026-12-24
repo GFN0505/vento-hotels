@@ -131,7 +131,8 @@ test('front desk takes a phone booking with a discount within her limit, and fin
         .textContent()
     )?.trim() ?? ''
 
-  for (const q of ['collins', number.slice(-4), '+44 7700']) {
+  // Phones match on the whole number or its last 7 digits, never a part (privacy gaps).
+  for (const q of ['collins', number.slice(-4), '+44 7700 900123', '0900123']) {
     await page.goto(`/reservations?view=all&q=${encodeURIComponent(q)}`)
     await expect(page.getByRole('link', { name: 'Sarah Collins' })).toBeVisible()
   }

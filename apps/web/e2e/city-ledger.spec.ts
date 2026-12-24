@@ -62,6 +62,8 @@ async function openAjibolaCheckOut(page: Page, payMinibar: boolean): Promise<Loc
 test('Enter picks the top corporate account match without an arrow key first (D60)', async ({
   page,
 }, testInfo) => {
+  // Seeding a whole demo group takes most of the default 30 s on CI.
+  test.setTimeout(90_000)
   const domain = seedDemoGroup(`cl-enter-${testInfo.project.name}`, PASSWORD)
   await signedIn(page, 'chiamaka', domain)
   await page.goto('/reservations?sheet=new')

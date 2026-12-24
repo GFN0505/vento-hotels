@@ -57,14 +57,21 @@ export function AppToaster() {
   const [closeAt, setCloseAt] = useState<number | null>(null)
 
   useEffect(() => {
+    // A centred dialog moves when its content grows or shrinks (a payment confirms), and its Close
+    // button with it, so the stack follows the dialog's size too.
+    const resized = new ResizeObserver(() => setCloseAt(closeBottom()))
     const update = () => {
       place()
       setCloseAt(closeBottom())
+      resized.disconnect()
+      const dialog = topModal()
+      if (dialog) resized.observe(dialog)
     }
     update()
     const stop = onModalsChange(update)
     return () => {
       stop()
+      resized.disconnect()
       host?.remove()
     }
   }, [])

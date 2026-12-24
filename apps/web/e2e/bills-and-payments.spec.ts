@@ -144,7 +144,8 @@ test.describe('desktop', () => {
     await offPay.getByText('Transfer', { exact: true }).click()
     await offPay.getByLabel('Session reference').fill('100004261208154432')
     await offPay.getByRole('button', { name: 'Take ₦6,000.00' }).click()
-    await expect(page.getByText('Paid. Receipt printed.')).toBeVisible()
+    // The first payment's toast may still be showing; this is the newest one.
+    await expect(page.getByText('Paid. Receipt printed.').last()).toBeVisible()
     await context.setOffline(false)
     await expect(offlineBanner(page)).toHaveCount(0)
     await expect(page.getByRole('button', { name: /^Table 5 Free/ })).toBeVisible({
