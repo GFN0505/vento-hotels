@@ -698,15 +698,22 @@
     {
       "idx": 99,
       "version": "7",
-      "when": 1798059233502,
-      "tag": "0099_hotel_email_sender",
+      "when": 1798064274552,
+      "tag": "0099_pos_split_covers",
       "breakpoints": true
     },
     {
       "idx": 100,
       "version": "7",
-      "when": 1798060017720,
-      "tag": "0100_hotel_email_from_address",
+      "when": 1798096559784,
+      "tag": "0100_hotel_email_sender",
+      "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1798096563397,
+      "tag": "0101_hotel_email_from_address",
       "breakpoints": true
     }
   ]

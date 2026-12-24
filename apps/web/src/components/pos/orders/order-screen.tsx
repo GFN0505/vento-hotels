@@ -264,6 +264,7 @@ export function OrderScreen({ floor, check, menu, commands, propertyId, userName
           propertyId={propertyId}
           userName={userName}
           timeZone={timeZone}
+          menu={menu}
           onOfflineSend={(lines, sendKey, kind) =>
             setOfflineSend({
               sendKey,
@@ -315,6 +316,7 @@ function CheckPanel({
   className,
   floor,
   check,
+  menu,
   place,
   commands,
   propertyId,
@@ -325,6 +327,7 @@ function CheckPanel({
   className?: string
   floor: ShownFloor
   check: PosCheck
+  menu: PosMenu
   place: string
   commands: PosCommands
   propertyId: string
@@ -451,6 +454,7 @@ function CheckPanel({
           <BillSheet
             floor={floor}
             check={check}
+            menu={menu}
             place={place}
             timeZone={timeZone}
             propertyId={propertyId}

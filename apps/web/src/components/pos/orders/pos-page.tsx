@@ -8,7 +8,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useRouteContext, useSearch } from '@tanstack/react-router'
 import { POS_REFRESH_MS, type PosMenu } from '@vento/shared'
 import { AlertTriangle } from 'lucide-react'
-import { useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -74,6 +74,9 @@ function HotelPos({ propertyId }: { propertyId: string }) {
   const search = useSearch({ from: '/_app/pos' })
   const device = useQuery(orpc.pos.thisDevice.queryOptions())
   const menu = useQuery(orpc.pos.menu.queryOptions({ input: { propertyId } }))
+  const { refetch: refetchMenu } = menu
+  // One fetch at a time: a refetch already on its way isn't restarted.
+  const staleMenu = useCallback(() => void refetchMenu({ cancelRefetch: false }), [refetchMenu])
   if (device.isPending || menu.isPending) return <PosLoading />
   if (menu.isError || !menu.data) return <PosError onRetry={() => void menu.refetch()} />
   const outlets = menu.data.outlets
@@ -105,17 +108,26 @@ function HotelPos({ propertyId }: { propertyId: string }) {
     }
     return <PickOutlet outlets={outlets} />
   }
-  return <Workspace propertyId={propertyId} outletId={outletId} menu={menu.data} />
+  return (
+    <Workspace
+      propertyId={propertyId}
+      outletId={outletId}
+      menu={menu.data}
+      onStaleMenu={staleMenu}
+    />
+  )
 }
 
 function Workspace({
   propertyId,
   outletId,
   menu,
+  onStaleMenu,
 }: {
   propertyId: string
   outletId: string
   menu: PosMenu
+  onStaleMenu: () => void
 }) {
   const me = useMe()
   const { user } = useRouteContext({ from: '/_app' })
@@ -138,6 +150,14 @@ function Workspace({
     serverName: user.name,
   })
   useEffect(() => remember(outletId), [outletId])
+  // Night audit moved the business date on: fetch the menu again for the new day's tax rules, so
+  // bills printed from here on use them (D10). Offline, the saved rules are the best there is.
+  const businessDate = floor.data?.businessDate
+  useEffect(() => {
+    if (online && businessDate && menu.taxRulesDate && businessDate !== menu.taxRulesDate) {
+      onStaleMenu()
+    }
+  }, [online, businessDate, menu.taxRulesDate, onStaleMenu])
   const outlet = menu.outlets.find((row) => row.id === outletId)
   const check = checkId ? shown?.checks.find((row) => row.id === checkId) : undefined
 

@@ -1,4 +1,5 @@
 // The outbox's rules, kept apart so they're tested without a browser (outbox.ts).
+
 import type {
   AddLinesInput,
   BillInput,
@@ -25,6 +26,7 @@ import type {
   VoidSentInput,
   VoidUnsentInput,
 } from '@vento/shared'
+import { type PosCheck, type PosCheckTaxes, sameTaxes } from '@vento/shared'
 
 export type RoomStatusCommand = {
   kind: 'rooms.setStatus'
@@ -170,7 +172,8 @@ export type PosCommand = PosBase &
     | { kind: 'pos.check.voidSent'; input: VoidSentInput }
     | { kind: 'pos.check.comp'; input: CompInput; compedBy: string }
     // Brick 5: the bill (and each reprint), a split or merge, and a payment on the cashier's shift.
-    | { kind: 'pos.check.bill'; input: BillInput }
+    // The tax lines the tablet printed on the first print (D10), to compare with the server's.
+    | { kind: 'pos.check.bill'; input: BillInput; printedTaxes?: PosCheckTaxes | null }
     | { kind: 'pos.check.split'; input: SplitInput }
     | { kind: 'pos.check.merge'; input: MergeInput }
     | { kind: 'pos.check.pay'; input: PayInput; byName: string }
@@ -212,6 +215,19 @@ export const waitingPayments = (list: readonly Queued[], shiftId: string) =>
   list.filter(
     (item) => item.kind === 'payments.take' && item.state === 'waiting' && item.shiftId === shiftId,
   ).length
+
+// A bill printed from the tablet's saved rules that the server, when it synced, worked out with
+// other rules (night audit changed the day's rates in between): the paper is wrong, so the sync
+// queue asks for a reprint (D10). Kept, not refused: the bill is billed with the server's lines.
+export function billReprintMessage(
+  command: { label: string; printedTaxes?: PosCheckTaxes | null | undefined },
+  check: Pick<PosCheck, 'taxes'>,
+): string | null {
+  if (command.printedTaxes === undefined || sameTaxes(command.printedTaxes, check.taxes)) {
+    return null
+  }
+  return `${command.label}: the printed bill's taxes differ from Vento's, as the tax rates changed. Open the check and tap Print again so the guest has the right bill.`
+}
 
 // Why a change needs a person (the sync queue reads it): Vento kept a later change instead (it is
 // in the history, nothing is lost), Vento refused it, or it was never sent (a check-in whose sealed

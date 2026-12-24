@@ -10,7 +10,7 @@ type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
 type Reader = Pick<Database, 'select'>
 
 // Role and shared addresses on the sending domain are never a hotel's (a hotel called "Support"
-// becomes support-hotel). Migration 0099 holds the same list.
+// becomes support-hotel). Migration 0100 holds the same list.
 export const RESERVED_EMAIL_SENDERS: readonly string[] = [
   'no-reply',
   'noreply',

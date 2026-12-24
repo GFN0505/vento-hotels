@@ -1,6 +1,6 @@
 {
-  "id": "3a0e8866-036e-4d08-b534-bb0fb8ceb687",
-  "prevId": "085422e3-5113-4e21-8d29-c11dd5fde83f",
+  "id": "c30d051f-632b-426d-98fa-7d98cd493da9",
+  "prevId": "1bdf078d-24c1-4b08-8f2e-c85e453f589c",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -32700,7 +32700,7 @@
       "checkConstraints": {
         "pos_checks_covers": {
           "name": "pos_checks_covers",
-          "value": "\"pos_checks\".\"covers\" between 1 and 20"
+          "value": "\"pos_checks\".\"covers\" between 0 and 20"
         },
         "pos_checks_place": {
           "name": "pos_checks_place",
@@ -49141,12 +49141,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "email_from_address": {
-          "name": "email_from_address",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "address_line1": {
           "name": "address_line1",
           "type": "text",
@@ -49439,10 +49433,6 @@
         "properties_email_sender_format": {
           "name": "properties_email_sender_format",
           "value": "\"properties\".\"email_sender\" ~ '^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$'"
-        },
-        "properties_email_from_address_format": {
-          "name": "properties_email_from_address_format",
-          "value": "\"properties\".\"email_from_address\" is null or \"properties\".\"email_from_address\" ~ '^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$'"
         },
         "properties_booking_prefix_format": {
           "name": "properties_booking_prefix_format",

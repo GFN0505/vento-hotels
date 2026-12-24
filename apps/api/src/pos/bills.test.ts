@@ -3,7 +3,15 @@
 // counted and an exception; a split's checks add up to the original to the kobo; a merge closes one
 // check; a cashier on her open shift takes cash, a POS terminal's RRN or a transfer (Not confirmed),
 // a waiter can't, a resend changes nothing, a check with a payment can't be changed.
-import { dec, newId, type PosCheck, type PosChecks, type PosMenu } from '@vento/shared'
+import {
+  checkTaxes,
+  dec,
+  newId,
+  type PosCheck,
+  type PosChecks,
+  type PosFloor,
+  type PosMenu,
+} from '@vento/shared'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { auditFor } from '../approvals/testing.ts'
 import { switchFeature } from '../features/switches.ts'
@@ -303,6 +311,123 @@ describe.skipIf(!url)('bills, splits and payments', () => {
     })
     expect(transfer.status).toBe(200)
     expect(transfer.data.payments[0]).toMatchObject({ method: 'bank_transfer', notConfirmed: true })
+  })
+
+  // D56: 3 covers split by seat, then merged back, are 3 covers, not 4.
+  it('moves covers with a seat split and puts them back on merge, both audited', async () => {
+    const id = newId()
+    await call(emeka, 'pos/check/open', {
+      ...stamp(),
+      id,
+      outletId: outlet().id,
+      tableId: outlet().tables.find((row) => row.name === '11')?.id,
+      covers: 3,
+    })
+    const seat = (n: number, item: string) => ({
+      id: newId(),
+      itemId: itemId(item),
+      seat: n,
+      quantity: 1,
+    })
+    const lines = [seat(1, 'Chapman'), seat(2, 'Star lager'), seat(3, 'Jollof rice with chicken')]
+    await call(emeka, 'pos/check/addLines', { ...stamp(), checkId: id, lines })
+    const [two, three] = [newId(), newId()]
+    const split = await call<PosChecks>(emeka, 'pos/check/split', {
+      ...stamp(),
+      checkId: id,
+      parts: [
+        { id: two, lineIds: [lines[1]?.id ?? ''] },
+        { id: three, lineIds: [lines[2]?.id ?? ''] },
+      ],
+    })
+    expect(split.status).toBe(200)
+    const covers = (checkId: string, from: PosChecks) =>
+      from.checks.find((row) => row.id === checkId)?.covers
+    expect([covers(id, split.data), covers(two, split.data), covers(three, split.data)]).toEqual([
+      1, 1, 1,
+    ])
+    const splitEvents = await auditFor(t, k.orgId, 'pos_check.split', id)
+    expect(splitEvents[0]?.before).toMatchObject({ covers: 3 })
+    expect(splitEvents[0]?.after).toMatchObject({
+      covers: 1,
+      newChecks: [{ covers: 1 }, { covers: 1 }],
+    })
+    // Merged back one at a time: 2, then 3 again.
+    const once = await call<PosChecks>(emeka, 'pos/check/merge', {
+      ...stamp(),
+      checkId: id,
+      fromCheckId: two,
+    })
+    expect(covers(id, once.data)).toBe(2)
+    const back = await call<PosChecks>(emeka, 'pos/check/merge', {
+      ...stamp(),
+      checkId: id,
+      fromCheckId: three,
+    })
+    expect(covers(id, back.data)).toBe(3)
+    const merges = await auditFor(t, k.orgId, 'pos_check.merged', id)
+    expect(merges.map((event) => event.after)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ covers: 2 }),
+        expect.objectContaining({ covers: 3 }),
+      ]),
+    )
+  })
+
+  it('gives a part of shared items only no covers of its own, so the covers still add up', async () => {
+    const id = newId()
+    await call(emeka, 'pos/check/open', {
+      ...stamp(),
+      id,
+      outletId: outlet().id,
+      tableId: outlet().tables.find((row) => row.name === '12')?.id,
+      covers: 1,
+    })
+    const [mine, shared] = [newId(), newId()]
+    await call(emeka, 'pos/check/addLines', {
+      ...stamp(),
+      checkId: id,
+      lines: [
+        { id: mine, itemId: itemId('Chapman'), seat: 1, quantity: 1 },
+        { id: shared, itemId: itemId('Star lager'), seat: null, quantity: 1 },
+      ],
+    })
+    const part = newId()
+    const split = await call<PosChecks>(emeka, 'pos/check/split', {
+      ...stamp(),
+      checkId: id,
+      parts: [{ id: part, lineIds: [shared] }],
+    })
+    expect(split.status).toBe(200)
+    expect(split.data.checks.map((row) => [row.id === id, row.covers]).sort()).toEqual([
+      [false, 0],
+      [true, 1],
+    ])
+  })
+
+  // D10: the tablet's menu carries the rules in force, and the same calculation on them gives
+  // the bill the server freezes, with each tax's rate.
+  it("lists the bill's includes lines from the menu's rules as the server bills them", async () => {
+    expect(menu.taxRules?.map((rule) => rule.kind)).toEqual(['service_charge', 'vat', 'state_tax'])
+    // The rules are for the business date the floor reports, so the tablet sees when they're stale.
+    const floor = await call<PosFloor>(emeka, 'pos/floor', {
+      propertyId: k.vi.id,
+      outletId: outlet().id,
+    })
+    expect(menu.taxRulesDate).toBeTruthy()
+    expect(floor.data.businessDate).toBe(menu.taxRulesDate)
+    const c = await check('13')
+    const billed = await billIt(emeka, c.id)
+    const lines = billed.data.lines.map((line) => ({
+      total: line.lineTotal,
+      category: menu.items.find((item) => item.id === line.itemId)?.taxCategory ?? 'exempt',
+    }))
+    expect(checkTaxes(lines, menu.taxRules ?? [])).toEqual(billed.data.taxes)
+    expect(billed.data.taxes?.lines.map((line) => [line.name, line.ratePercent])).toEqual([
+      ['Service charge', '10'],
+      ['VAT', '7.5'],
+      ['Lagos consumption tax', '5'],
+    ])
   })
 
   it("keeps another group's checks out of reach", async () => {

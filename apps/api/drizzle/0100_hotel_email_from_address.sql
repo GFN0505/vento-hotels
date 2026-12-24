@@ -1,2 +1,0 @@
-ALTER TABLE "properties" ADD COLUMN "email_from_address" text;--> statement-breakpoint
-ALTER TABLE "properties" ADD CONSTRAINT "properties_email_from_address_format" CHECK ("properties"."email_from_address" is null or "properties"."email_from_address" ~ '^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$');

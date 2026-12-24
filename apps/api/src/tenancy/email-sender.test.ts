@@ -1,4 +1,4 @@
-// Every hotel's own email sender (decision 0049): the naming rule, migration 0099's backfill, and
+// Every hotel's own email sender (decision 0049): the naming rule, migration 0100's backfill, and
 // new hotels across groups against the real test database.
 import { readFileSync } from 'node:fs'
 import type { Property } from '@vento/shared'
@@ -50,7 +50,7 @@ async function backfill(
   hotels: { id: number; name: string; slug?: string }[],
 ): Promise<Record<number, string>> {
   const migration = readFileSync(
-    new URL('../../drizzle/0099_hotel_email_sender.sql', import.meta.url),
+    new URL('../../drizzle/0100_hotel_email_sender.sql', import.meta.url),
     'utf8',
   )
   const block = migration.slice(migration.indexOf('DO $$'), migration.indexOf('END $$;') + 7)

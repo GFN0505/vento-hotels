@@ -317,9 +317,11 @@ async function taxCheck(db: Reader, access: Access, hotel: BookingHotel, first: 
     }
   }
   const rules = await rulesInForceFor(db, access, hotel, hotel.businessDate)
+  // Only the generic "service charge" goes lower case mid-sentence: VAT and a state's tax keep
+  // their capitals ("Lagos consumption tax", D32).
   const words = rules.map(
     (r) =>
-      `${r.name.toLowerCase().startsWith('vat') ? r.name : r.name.charAt(0).toLowerCase() + r.name.slice(1)} ${r.ratePercent}%`,
+      `${r.kind === 'service_charge' ? r.name.charAt(0).toLowerCase() + r.name.slice(1) : r.name} ${r.ratePercent}%`,
   )
   return { blocks: null, inForce: words.length ? words.join(', ') : 'none' }
 }

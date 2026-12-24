@@ -41,6 +41,7 @@ import { isConnectionProblem } from '@/lib/errors'
 import { isOnline, markReachable, markUnreachable, onReachabilityChange } from './connection'
 import {
   afterAnswer,
+  billReprintMessage,
   type CheckInCommand,
   type Command,
   discardItem,
@@ -351,6 +352,12 @@ export function useOutboxRunner(memberId: string | undefined) {
               (data) => data && floorWithCheck(data, check),
             )
           }
+          // A bill printed with other tax lines than the server's: the sync queue asks for a reprint.
+          const reprint =
+            command.kind === 'pos.check.bill' && checks[0]
+              ? billReprintMessage(command, checks[0])
+              : null
+          if (reprint) return { outcome: 'superseded', message: reprint }
           return { outcome: 'applied', message: null }
         }
         if (command.kind === 'print.ticket') {

@@ -2,6 +2,8 @@
 // frame (outlets, stations, categories and counts), its items a page at a time, an outlet's tables,
 // and the whole menu as a POS device keeps it for offline selling. Archived rows never show, except
 // archived items when asked for; prices at an archived outlet are left out.
+
+import { ORPCError } from '@orpc/server'
 import {
   type ItemsInput,
   type ItemsPage,
@@ -33,6 +35,7 @@ import {
   posStations,
   posTables,
 } from '../db/schema/pos.ts'
+import { rulesInForceFor } from '../finance/taxes.ts'
 import { loadBookingHotel, type Reader } from '../reservations/context.ts'
 import type { Access } from '../tenancy/access.ts'
 import { canSetUp, notFound, requireMenuRead, requireSetupRead, type Scope } from './context.ts'
@@ -365,6 +368,14 @@ export async function getPosMenu(
     db,
     rows.map((row) => row.item),
   )
+  // The bill's includes lines on the tablet (D10). No taxes page permission needed: what a bill says
+  // it includes is printed for the guest anyway.
+  const taxRules = await rulesInForceFor(db, access, hotel, hotel.businessDate).catch(
+    (error: unknown) => {
+      if (error instanceof ORPCError && error.status < 500) return null
+      throw error
+    },
+  )
   return {
     hotel: { id: hotel.id, name: hotel.name },
     outlets: outlets.map((row) => {
@@ -378,5 +389,7 @@ export async function getPosMenu(
     stations,
     categories,
     items: items.map(({ archived: _, photoUrl: __, ...item }) => item),
+    taxRules,
+    taxRulesDate: hotel.businessDate,
   }
 }

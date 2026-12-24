@@ -81,7 +81,10 @@ test.describe('desktop', () => {
     // The bill, printed twice: the second is a reprint.
     await check(page).getByRole('button', { name: 'Bill', exact: true }).click()
     const bill = page.getByRole('dialog', { name: 'Bill · Table 4' })
-    await expect(bill.getByText('Total includes taxes and service charge')).toBeVisible()
+    // What the total includes, as lines with their rates, before the bill prints (D10).
+    for (const line of ['Service charge 10%', 'VAT 7.5%', 'Lagos consumption tax 5%']) {
+      await expect(bill.getByText(line, { exact: true })).toBeVisible()
+    }
     await bill.getByRole('button', { name: 'Print bill' }).click()
     await bill.getByRole('button', { name: 'Print again' }).click()
     await expect(bill.getByText(/REPRINT · copy 2/)).toBeVisible({ timeout: 20_000 })
@@ -97,9 +100,10 @@ test.describe('desktop', () => {
       timeout: 20_000,
     })
 
-    // Back together: open one check, Merge picks the other.
+    // Back together: a tap on the table lists its two checks; open one, Merge picks the other.
     await page.getByRole('button', { name: /^Table 4 2 checks/ }).click()
     await page
+      .getByRole('dialog', { name: 'Table 4 · 2 checks' })
       .getByRole('button', { name: /^Open order/ })
       .first()
       .click()

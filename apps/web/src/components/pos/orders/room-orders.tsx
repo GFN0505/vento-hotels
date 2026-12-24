@@ -13,8 +13,9 @@ import {
   type PosInHouseRoom,
   roomLineWords,
   roomOrders,
-  tableState,
+  roomOrderWaiting,
   totalWords,
+  WAITING_WORDS,
 } from '@vento/shared'
 import { BellRing, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -103,8 +104,8 @@ const DOT = <span className="sr-only"> · </span>
 function OrderRow({ check, now, onOpen }: { check: PosCheck; now: number; onOpen: () => void }) {
   const minutes = minutesSince(check.openedAt, now)
   const unsent = check.lines.some((line) => line.status === 'new')
-  // Amber, as on the table map, when it has waited over 25 minutes with nothing sent.
-  const waiting = tableState([check], now) === 'waiting'
+  // Amber, as on the table map, when it has been open over 25 minutes.
+  const waiting = roomOrderWaiting(check, now)
   return (
     <button
       type="button"
@@ -136,7 +137,7 @@ function OrderRow({ check, now, onOpen }: { check: PosCheck; now: number; onOpen
           {check.status === 'billed' ? <StatusBadge tone="blue">Billed</StatusBadge> : null}
           {unsent && !waiting ? <StatusBadge tone="amber">Not sent</StatusBadge> : null}
           <span className="num text-sm text-text-2">
-            {waiting ? 'Waiting over 25 min' : `${minutes} min`}
+            {waiting ? WAITING_WORDS : `${minutes} min`}
           </span>
         </span>
       </span>

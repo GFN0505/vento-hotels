@@ -1,7 +1,7 @@
 // Split a check (spec: docs/specs/stage-3-bills-and-payments.md): tap the items that go to a new
 // check, or split by seat so every seat but the first gets its own. Shared items stay. The new
 // checks have their own bill and add up to this one to the kobo.
-import { newId, type PosCheck, seatsOf, seatWords, totalWords } from '@vento/shared'
+import { newId, type PosCheck, seatsOf, totalWords } from '@vento/shared'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -83,9 +83,8 @@ export function SplitDialog({ check, place, commands, onClose, onDone }: Props) 
                 <span className="block">
                   {line.quantity} × {line.name}
                 </span>
-                <span className="block text-sm text-text-3">
-                  {line.seat !== null ? seatWords(line.seat) : 'Shared'} · {lineDetail(line)}
-                </span>
+                {/* lineDetail starts with the seat (or Shared): once, not "Seat 1 · Seat 1" (D58). */}
+                <span className="block text-sm text-text-3">{lineDetail(line)}</span>
               </span>
               <span className="num">{totalWords(line.lineTotal)}</span>
             </label>

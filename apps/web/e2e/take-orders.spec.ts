@@ -128,9 +128,13 @@ test.describe('desktop', () => {
     await expect(
       page.getByRole('button', { name: /^Table 4 3 · \d+ min · ₦74,000$/ }),
     ).toBeVisible()
-    await page.getByRole('button', { name: /^Table 4 / }).click()
+    // Pointing at it shows its check beside the map; a tap opens the order (steps-to-cut 3).
+    await page.getByRole('button', { name: /^Table 4 / }).hover()
     const panel = page.getByRole('complementary', { name: 'Selected table' })
     await expect(panel.getByText(/3 covers · Emeka Nwosu · opened/)).toBeVisible()
+    await page.getByRole('button', { name: /^Table 4 / }).click()
+    await expect(page.getByRole('heading', { name: 'Table 4' })).toBeVisible()
+    await page.getByRole('button', { name: 'Back to tables' }).click()
 
     // Table 12: Grilled tilapia with Fried plantain, Extra pepper and No onions, and a Chapman.
     await page.getByRole('button', { name: 'Table 12 Free · 2' }).click()
