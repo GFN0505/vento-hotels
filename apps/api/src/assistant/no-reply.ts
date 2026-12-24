@@ -5,8 +5,9 @@
 // message has waited past the hotel's handOverAfterMinutes with no turn taken for it is handed over
 // with the reason no_reply: unread for staff, a system line in the chat, and an audit event. The
 // guest isn't messaged: whatever stopped the reply may stop that message too. Only chats the
-// assistant would answer count (its add-on on, the booking site up, the reply window open), and
-// only guest messages from the last day, so turning this on doesn't flood the team with old chats.
+// assistant is shown answering count (its add-on on, the reply window open). A booking site that
+// was turned off later still hands over: that is one of the ways a reply never comes. Only guest
+// messages from the last day count, so turning this on doesn't flood the team with old chats.
 import { chatWindow, handoverLine } from '@vento/shared'
 import { and, asc, eq, gt, isNull, lt, sql } from 'drizzle-orm'
 import { recordSystemAudit } from '../audit/record.ts'
@@ -15,7 +16,6 @@ import { assistantSettings } from '../db/schema/assistant.ts'
 import { conversationMessages, conversations } from '../db/schema/inbox.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import { loadFeatures } from '../tenancy/access.ts'
-import { siteSlugOf } from './context.ts'
 import { waitingMessage } from './reply.ts'
 
 // The audit trail's actor for Vento's own checks.
@@ -71,7 +71,6 @@ async function handOver(db: Database, conversationId: string, minutes: number, n
     if (now.getTime() - row.lastInboundAt.getTime() < minutes * 60_000) return false
     // Where the assistant wouldn't answer, the chat isn't its to hand over (reply.ts).
     if (chatWindow(row.channel, row.lastInboundAt, now) !== 'open') return false
-    if (!(await siteSlugOf(tx, row.organizationId, row.propertyId))) return false
     const waiting = await waitingMessage(tx, row)
     if (!waiting) return false
     await tx.insert(conversationMessages).values({
