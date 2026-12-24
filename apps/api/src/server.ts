@@ -251,6 +251,10 @@ const app = createApp({
     : demoAllowed
       ? new MockAskVentoModel()
       : undefined,
+  askVentoSupport: {
+    email: env.VENTO_SUPPORT_EMAIL ?? null,
+    whatsapp: env.VENTO_SUPPORT_WHATSAPP ?? null,
+  },
   checkHealth: healthCheck({
     databaseUrl: env.DATABASE_URL,
     s3Endpoint: env.S3_ENDPOINT,

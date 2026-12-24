@@ -108,12 +108,16 @@ const approvedBy = (after: Record<string, unknown>) =>
     : null
 
 // One line per event for the Activity card.
-function activityLine(event: {
-  action: string
-  reason: string | null
-  before?: unknown
-  after: unknown
-}): {
+function activityLine(
+  event: {
+    action: string
+    reason: string | null
+    before?: unknown
+    after: unknown
+  },
+  // Ask Vento leaves out the note typed on a cancel or no-show (it can name anyone).
+  withNotes = true,
+): {
   title: string
   detail: string | null
 } {
@@ -134,7 +138,7 @@ function activityLine(event: {
         detail: [
           typeof after.reasonLabel === 'string' ? after.reasonLabel : null,
           cost,
-          typeof after.note === 'string' && after.note ? `“${after.note}”` : null,
+          withNotes && typeof after.note === 'string' && after.note ? `“${after.note}”` : null,
         ]
           .filter(Boolean)
           .join(' · '),
@@ -234,7 +238,16 @@ function activityLine(event: {
   }
 }
 
-async function activity(db: Reader, access: Access, id: string) {
+// The reservation page's Activity (also Ask Vento's "who changed this?", brick 1g): newest first,
+// up to 50. The caller has checked the reservation is in the person's group and hotels.
+export const ACTIVITY_CAP = 50
+
+export async function reservationActivity(
+  db: Reader,
+  access: Access,
+  id: string,
+  options: { withNotes?: boolean } = {},
+) {
   const rows = await db
     .select({
       id: auditEvents.id,
@@ -271,11 +284,11 @@ async function activity(db: Reader, access: Access, id: string) {
       ),
     )
     .orderBy(desc(auditEvents.createdAt), desc(auditEvents.id))
-    .limit(50)
+    .limit(ACTIVITY_CAP)
   return rows.map((row) => ({
     id: row.id,
     action: row.action,
-    ...activityLine(row),
+    ...activityLine(row, options.withNotes ?? true),
     actorName: row.actorName,
     at: row.at.toISOString(),
   }))
@@ -633,7 +646,7 @@ export async function getReservation(
     stays: staysView,
     taxesSetUp: rules !== null,
     transferAccount: await transferAccount(db, hotel),
-    activity: await activity(db, access, reservation.id),
+    activity: await reservationActivity(db, access, reservation.id),
     canAudit: can(access, 'audit.view'),
   }
 }

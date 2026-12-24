@@ -234,6 +234,9 @@ export type SeedOptions = {
   // db:seed`, so the owner's demo is rich; off for tests that don't need it, whose many seeds would
   // each pay several seconds for it. Off, only dates with activity are closed, as before brick 1.
   analyticsHistory?: boolean
+  // A month of Ask Vento questions for the Vento admin's usage page. Default: the development demo
+  // only, since a browser test's owner expects her own Ask Vento history to start empty.
+  askVentoHistory?: boolean
 }
 
 export type SeedResult =
@@ -755,14 +758,17 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
     })
 
     // A month of Ask Vento questions for the Vento admin's usage page (stage-6-vento-admin.md).
-    const onAskVento = await seedAskVentoUsage(tx, {
-      organizationId,
-      people: {
-        adaeze: who('adaeze').memberId,
-        tunde: who('tunde').memberId,
-        kunle: who('kunle').memberId,
-      },
-    })
+    const onAskVento =
+      (options.askVentoHistory ?? !options.slug)
+        ? await seedAskVentoUsage(tx, {
+            organizationId,
+            people: {
+              adaeze: who('adaeze').memberId,
+              tunde: who('tunde').memberId,
+              kunle: who('kunle').memberId,
+            },
+          })
+        : []
 
     // Victoria Island's Calabash restaurant and Pool bar, their tables, the stations and the menu
     // at all-in prices (stage-3-outlets-and-menus.md).

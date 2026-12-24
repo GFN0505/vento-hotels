@@ -13,7 +13,6 @@ Ideas the owner has agreed are worth building, not yet scheduled. Nothing here i
 - **No-show protection.** An unpaid booking gets a WhatsApp deposit link automatically, and a reminder the day before arrival.
 
 ## Ask Vento (23 Dec 2026)
-- **Four more lookups:** deposits due or kept from no-shows; WhatsApp and Instagram chats waiting for a reply; channel sync failures; minibar charges and lost-and-found items not yet claimed. Ask Vento sends at most 16 strict tools a request (decision 0046's follow-up, PR 142), so these join existing tools as parts.
 - **Booking assistant on Haiku.** Test the guest booking assistant on Haiku 5.5 the way Ask Vento was tested (decision 0046) before changing its default from Sonnet 5.5.
 
 ## Demo script (not features: show these in every sales demo)

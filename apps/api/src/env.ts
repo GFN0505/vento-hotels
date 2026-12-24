@@ -122,6 +122,21 @@ const envSchema = infraEnvSchema.extend({
     .trim()
     .regex(/^claude-[a-z0-9.-]+$/, 'A Claude model id, e.g. claude-haiku-5-5')
     .default('claude-haiku-5-5'),
+  // Vento's own support contact, as Ask Vento gives it (brick 1g): "how do I contact Vento?" and
+  // questions on the group's plan, price or invoices (no billing in Vento yet). Empty: "Contact the
+  // Vento team".
+  VENTO_SUPPORT_EMAIL: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z.email().optional(),
+  ),
+  VENTO_SUPPORT_WHATSAPP: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z
+      .string()
+      .trim()
+      .regex(/^\+[1-9][0-9]{7,14}$/, 'A phone number with its country code, e.g. +2348031234567')
+      .optional(),
+  ),
   // Channel manager (Stage 4 brick 4, decision 0039): Channex's API, the sandbox unless set to
   // production (https://app.channex.io/api/v1). Keys are per hotel, sealed in the database.
   CHANNEX_BASE_URL: z.url().default('https://staging.channex.io/api/v1'),
