@@ -5,9 +5,10 @@ import { LoadError, Loading, PageTitle, Table, td, th } from '@admin/components/
 import { api, orpc, problemText } from '@admin/lib/api'
 import { actionWords, dateTime, day } from '@admin/lib/format'
 import { GroupStatus, Owners } from '@admin/pages/group-status'
+import { ORPCError } from '@orpc/client'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router'
-import { DEFAULT_SMS_SENDER } from '@vento/shared'
+import { DEFAULT_SMS_SENDER, FREE_MAIL_MESSAGE, isFreeMail } from '@vento/shared'
 import type { GroupDetail, GroupFeature, GroupHotel } from '@vento/shared/admin'
 import { ArrowLeft, Eye } from 'lucide-react'
 import { type FormEvent, useId, useState } from 'react'
@@ -149,9 +150,20 @@ function Hotels({ group }: { group: GroupDetail }) {
               <td className={td}>
                 <div className="flex items-center justify-between gap-2">
                   <span className="min-w-0 break-all">
-                    {hotel.emailFromAddress ?? (
+                    {hotel.emailFromAddress ? (
                       <>
-                        <span className="whitespace-nowrap">{hotel.emailSender}@…</span>
+                        {hotel.emailFromAddress}
+                        <span className="mt-1 block">
+                          {hotel.emailVerified ? (
+                            <StatusBadge tone="emerald">Verified</StatusBadge>
+                          ) : (
+                            <StatusBadge tone="rose">Not verified · emails fail</StatusBadge>
+                          )}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        {hotel.sharedAddress ?? `${hotel.emailSender}@…`}
                         <span className="block text-[12px] text-text-3">Shared Vento domain</span>
                       </>
                     )}
@@ -217,7 +229,19 @@ function SenderDialog({
       await queryClient.invalidateQueries({ queryKey: orpc.groups.key() })
       onClose()
     },
-    onError: (failure) => setError(problemText(failure)),
+    // An answer about the address (refused domain, personal mail) shows under the field; anything
+    // else (nothing changed, no connection, the default ticked so there's no field) in the banner.
+    onError: (failure, input) => {
+      const text = problemText(failure)
+      const aboutAddress =
+        !sms &&
+        input.value !== 'default' &&
+        failure instanceof ORPCError &&
+        failure.code === 'BAD_REQUEST' &&
+        !text.includes('Nothing changed')
+      if (aboutAddress) setFieldError(text)
+      else setError(text)
+    },
   })
 
   function submit(event: FormEvent<HTMLFormElement>, useDefault = false) {
@@ -229,6 +253,7 @@ function SenderDialog({
     if (!sms && !useDefault && !EMAIL.test(value)) {
       return setFieldError('Enter a full address, like reservations@korahotels.com.')
     }
+    if (!sms && !useDefault && isFreeMail(value)) return setFieldError(FREE_MAIL_MESSAGE)
     setFieldError(undefined)
     if (reason.length < 3) return setError('Add a reason so the activity says why.')
     setError(undefined)

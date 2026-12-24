@@ -12,6 +12,7 @@ import {
   type GuestMessageRow,
   type GuestMessageSettings,
   newId,
+  parseDomains,
   type SendTestResult,
   type SiteConfirmed,
 } from '@vento/shared'
@@ -40,6 +41,9 @@ import { queueMessages } from './queue.ts'
 import { redactOld, scheduleDue } from './schedule.ts'
 import { CHECK_BEFORE_RESENDING, sendDue } from './send.ts'
 import { setEmailSender, setSmsSender } from './sender.ts'
+
+// Domains listed as verified in ZeptoMail for these tests (EMAIL_VERIFIED_DOMAINS).
+const VERIFIED = parseDomains('korahotels.com, b.com, korahotels.example.test')
 
 const url = process.env.TEST_DATABASE_URL
 const TOKEN = 'EAAG-kora-vi-token-7f3a'
@@ -276,15 +280,38 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
       const reason = 'Domain verified in ZeptoMail'
       const hotel = k.ikeja.id
       await expect(
-        setEmailSender(t.db, k.orgId, { hotel, address: 'reservations@gmail.com', reason }),
-      ).rejects.toThrow('gmail.com is a personal mail service')
-      await setEmailSender(t.db, k.orgId, { hotel, address: 'stay@korahotels.com', reason })
+        setEmailSender(
+          t.db,
+          k.orgId,
+          { hotel, address: 'reservations@gmail.com', reason },
+          VERIFIED,
+        ),
+      ).rejects.toThrow("Personal mail domains can't send for a hotel")
+      await expect(
+        setEmailSender(
+          t.db,
+          k.orgId,
+          { hotel, address: 'stay@unverified.example', reason },
+          VERIFIED,
+        ),
+      ).rejects.toThrow("unverified.example isn't verified in ZeptoMail yet")
+      await setEmailSender(
+        t.db,
+        k.orgId,
+        { hotel, address: 'stay@korahotels.com', reason },
+        VERIFIED,
+      )
       try {
         await expect(
-          setEmailSender(t.db, k.orgId, { hotel, address: 'Stay@KoraHotels.com', reason }),
+          setEmailSender(
+            t.db,
+            k.orgId,
+            { hotel, address: 'Stay@KoraHotels.com', reason },
+            VERIFIED,
+          ),
         ).rejects.toThrow('Nothing changed')
       } finally {
-        await setEmailSender(t.db, k.orgId, { hotel, address: 'default', reason })
+        await setEmailSender(t.db, k.orgId, { hotel, address: 'default', reason }, VERIFIED)
       }
       await setSmsSender(t.db, k.orgId, { hotel, sender: 'KoraTest', reason })
       try {
@@ -299,7 +326,7 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
     it('finds the hotel for sms-sender and email-sender by its whole name, never a pattern', async () => {
       const reason = 'Domain verified in ZeptoMail'
       await expect(
-        setEmailSender(t.db, k.orgId, { hotel: 'Kora%', address: 'a@b.com', reason }),
+        setEmailSender(t.db, k.orgId, { hotel: 'Kora%', address: 'a@b.com', reason }, VERIFIED),
       ).rejects.toThrow('No hotel "Kora%" in this group')
       await expect(
         setSmsSender(t.db, k.orgId, { hotel: 'kora_ikeja gra', sender: 'KoraIK', reason }),
@@ -315,7 +342,7 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
           setSmsSender(t.db, k.orgId, { hotel: 'vi', sender: 'KoraVI', reason }),
         ).rejects.toThrow('"vi" matches more than one hotel. Use its id.')
         await expect(
-          setEmailSender(t.db, k.orgId, { hotel: 'VI', address: 'a@b.com', reason }),
+          setEmailSender(t.db, k.orgId, { hotel: 'VI', address: 'a@b.com', reason }, VERIFIED),
         ).rejects.toThrow('matches more than one hotel')
       } finally {
         await t.db
@@ -336,17 +363,27 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
       }
       const reason = 'Domain verified in ZeptoMail'
       await expect(
-        setEmailSender(t.db, k.orgId, { hotel: 'Nowhere', address: 'a@b.com', reason }),
+        setEmailSender(t.db, k.orgId, { hotel: 'Nowhere', address: 'a@b.com', reason }, VERIFIED),
       ).rejects.toThrow('No hotel "Nowhere" in this group')
       await expect(
-        setEmailSender(t.db, k.orgId, { hotel: k.ikeja.id, address: 'not an address', reason }),
+        setEmailSender(
+          t.db,
+          k.orgId,
+          { hotel: k.ikeja.id, address: 'not an address', reason },
+          VERIFIED,
+        ),
       ).rejects.toThrow('An email address on the hotel’s own domain')
       // Found by name, whatever the capitals, as sms-sender finds it.
-      const set = await setEmailSender(t.db, k.orgId, {
-        hotel: k.ikeja.name.toUpperCase(),
-        address: 'Ikeja@KoraHotels.example.test',
-        reason,
-      })
+      const set = await setEmailSender(
+        t.db,
+        k.orgId,
+        {
+          hotel: k.ikeja.name.toUpperCase(),
+          address: 'Ikeja@KoraHotels.example.test',
+          reason,
+        },
+        VERIFIED,
+      )
       expect(set).toEqual({
         hotel: k.ikeja.name,
         address: 'ikeja@korahotels.example.test',
@@ -364,11 +401,16 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
         fromName: k.ikeja.name,
         fromAddress: 'ikeja@korahotels.example.test',
       })
-      const cleared = await setEmailSender(t.db, k.orgId, {
-        hotel: k.ikeja.id,
-        address: 'default',
-        reason: 'Hotel left its domain',
-      })
+      const cleared = await setEmailSender(
+        t.db,
+        k.orgId,
+        {
+          hotel: k.ikeja.id,
+          address: 'default',
+          reason: 'Hotel left its domain',
+        },
+        VERIFIED,
+      )
       expect(cleared.address).toBeNull()
       const events = await auditFor(t, k.orgId, 'property.email_sender_changed', k.ikeja.id)
       expect(events.map((e) => e.after)).toContainEqual({ emailFromAddress: null })

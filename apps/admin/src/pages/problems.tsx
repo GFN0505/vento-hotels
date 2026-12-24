@@ -67,7 +67,9 @@ export function ProblemsPage() {
                     {row.error ? (
                       <details className="mt-1 text-[12px] text-text-3">
                         <summary className="cursor-pointer text-text-2">Details</summary>
-                        <code className="mt-1 block break-words">{row.error}</code>
+                        <pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-sm bg-surface-2 p-2 font-mono text-[12px]">
+                          {row.error}
+                        </pre>
                       </details>
                     ) : null}
                   </td>

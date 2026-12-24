@@ -81,11 +81,12 @@ export async function supportReservations(
 // What each reservation's folios hold now: every posting, charges less payments, as the night
 // audit sums a stay's balance.
 async function folioBalances(db: Database, organizationId: string, reservationIds: string[]) {
-  if (reservationIds.length === 0) return new Map<string, string>()
+  if (reservationIds.length === 0) return new Map<string, { balance: string; charged: string }>()
   const rows = await db
     .select({
       reservationId: folios.reservationId,
       balance: sql<string>`coalesce(sum(${folioPostings.gross}), 0)::numeric(14,2)::text`,
+      charged: sql<string>`coalesce(sum(${folioPostings.gross}) filter (where ${folioPostings.chargeCode} is not null), 0)::numeric(14,2)::text`,
     })
     .from(folioPostings)
     .innerJoin(folios, eq(folios.id, folioPostings.folioId))
@@ -97,7 +98,7 @@ async function folioBalances(db: Database, organizationId: string, reservationId
       ),
     )
     .groupBy(folios.reservationId)
-  return new Map(rows.map((row) => [row.reservationId, row.balance]))
+  return new Map(rows.map((row) => [row.reservationId, row]))
 }
 
 // Bills: the stays in house now, with what each owes on its folios (total, paid, balance).
@@ -121,7 +122,14 @@ export async function supportBills(
   )
   return maskForSupport({
     ...page,
-    items: page.items.map((row) => ({ ...row, balance: toAmount(balances.get(row.id) ?? '0') })),
+    items: page.items.map((row) => {
+      const folio = balances.get(row.id)
+      return {
+        ...row,
+        charged: toAmount(folio?.charged ?? '0'),
+        balance: toAmount(folio?.balance ?? '0'),
+      }
+    }),
   })
 }
 

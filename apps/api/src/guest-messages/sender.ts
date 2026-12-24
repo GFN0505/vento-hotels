@@ -2,7 +2,13 @@
 // the hotel, never typed by the hotel ("Vento" until then). `pnpm features sms-sender`; audited as
 // the Vento team. Its white-label email address likewise (`pnpm features email-sender`, decision
 // 0049), once ZeptoMail has verified the hotel's own domain.
-import { DEFAULT_SMS_SENDER, SMS_SENDER_ID } from '@vento/shared'
+import {
+  DEFAULT_SMS_SENDER,
+  emailDomain,
+  FREE_MAIL_MESSAGE,
+  isFreeMail,
+  SMS_SENDER_ID,
+} from '@vento/shared'
 import { and, eq, or, type SQL, sql } from 'drizzle-orm'
 import { recordSystemAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
@@ -10,31 +16,6 @@ import { guestMessageSettings } from '../db/schema/guest-messages.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import { SwitchError, type SwitchedBy, VENTO_TEAM } from '../features/switches.ts'
 import { FROM_ADDRESS } from '../providers/email.ts'
-
-// Personal mailboxes: a hotel can't verify these in ZeptoMail, so every email from them would fail.
-const FREE_MAIL = new Set([
-  'gmail.com',
-  'googlemail.com',
-  'yahoo.com',
-  'yahoo.co.uk',
-  'ymail.com',
-  'rocketmail.com',
-  'outlook.com',
-  'hotmail.com',
-  'hotmail.co.uk',
-  'live.com',
-  'msn.com',
-  'icloud.com',
-  'me.com',
-  'aol.com',
-  'proton.me',
-  'protonmail.com',
-  'gmx.com',
-  'mail.com',
-  'zoho.com',
-  'yandex.com',
-])
-export const isFreeMail = (address: string) => FREE_MAIL.has(address.split('@')[1] ?? '')
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -121,13 +102,14 @@ export async function setSmsSender(
 }
 
 // <address> is a full address on the hotel's own domain, already verified in ZeptoMail; "default"
-// goes back to the hotel's sender on the shared domain. Personal mail services are refused; whether
-// ZeptoMail has verified the domain isn't checked yet (that needs Zoho OAuth keys), so an
-// unverified domain still fails each email with ZeptoMail's reason.
+// goes back to the hotel's sender on the shared domain. Personal mail services are refused, and so
+// is a domain not in `verifiedDomains` (EMAIL_VERIFIED_DOMAINS): the Vento team lists a domain
+// there once ZeptoMail has verified it. Asking ZeptoMail itself needs Zoho OAuth keys (later).
 export async function setEmailSender(
   db: Database,
   groupId: string,
   input: { hotel: string; address: string; reason: string },
+  verifiedDomains: ReadonlySet<string>,
   by?: SwitchedBy,
 ): Promise<{ hotel: string; address: string | null; sender: string }> {
   const reason = reasonOf(input.reason)
@@ -137,9 +119,10 @@ export async function setEmailSender(
       'An email address on the hotel’s own domain, e.g. reservations@korahotels.com',
     )
   }
-  if (address !== null && isFreeMail(address)) {
+  if (address !== null && isFreeMail(address)) throw new SwitchError(FREE_MAIL_MESSAGE)
+  if (address !== null && !verifiedDomains.has(emailDomain(address))) {
     throw new SwitchError(
-      `${address.split('@')[1]} is a personal mail service, which ZeptoMail can't send from. Use an address on the hotel's own domain.`,
+      `${emailDomain(address)} isn't verified in ZeptoMail yet, so every email from it would fail. Verify the domain in ZeptoMail and add it to EMAIL_VERIFIED_DOMAINS first.`,
     )
   }
   const hotel = await groupHotel(db, groupId, input.hotel)

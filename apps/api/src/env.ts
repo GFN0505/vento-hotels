@@ -27,6 +27,9 @@ const envSchema = infraEnvSchema.extend({
   // exact, any capitals) that get a real email. Everything else goes to the outbox or the console;
   // blank sends nothing for real. Ignored on staging and production.
   EMAIL_LOCAL_ALLOW: z.string().optional(),
+  // Hotel domains ZeptoMail has verified (comma-separated), listed by the Vento team after
+  // verifying each one. A hotel's own email sender can only be set on one of these.
+  EMAIL_VERIFIED_DOMAINS: z.string().optional(),
   // The same for SMS with a Termii key: the only numbers (comma-separated, any common form such as
   // 0803 456 4567 or +234…, compared as E.164) that get a real SMS locally.
   SMS_LOCAL_ALLOW: z.string().optional(),

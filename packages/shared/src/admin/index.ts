@@ -121,7 +121,11 @@ export const groupHotelSchema = z.object({
   smsSender: z.string(),
   // The hotel's own address (decision 0049), or null when it sends from the shared domain.
   emailFromAddress: z.string().nullable(),
+  // Whether that address's domain is listed as verified in ZeptoMail; null on the shared domain.
+  emailVerified: z.boolean().nullable(),
   emailSender: z.string(),
+  // Its whole address on the shared domain, e.g. kora-abuja@mail.vento.ng (null if unknown).
+  sharedAddress: z.string().nullable(),
 })
 export type GroupHotel = z.infer<typeof groupHotelSchema>
 
@@ -229,8 +233,8 @@ export const problemRowSchema = z.object({
   hotelName: z.string().nullable(),
   // In plain words, for the Problems table.
   reason: z.string(),
-  // The technical detail behind "Details": the provider's reason or the error's first line, masked;
-  // never a text, recipient or payload.
+  // The technical detail behind "Details": a provider's reason, or a job's whole error (its cause
+  // first, a query's parameters cut off), masked; never a text, recipient or payload.
   error: z.string().nullable(),
   tries: z.number().int().nullable(),
   at: z.iso.datetime(),
@@ -241,9 +245,14 @@ export const listActivitySchema = pageQuerySchema.extend({ organizationId: idSch
 
 // --- Support view --------------------------------------------------------------------------------
 
-// A stay in house with what its folios say it owes now: every charge posted, extras included,
-// less what's been paid. The same sum as the night audit's balance.
-export const supportBillRowSchema = reservationRowSchema.extend({ balance: z.string() })
+// A stay in house with what its folios say: charged so far (room nights and extras), and the
+// balance (charged less paid), the same sum as the night audit's balance. `total` stays the booked
+// room total.
+export const supportBillRowSchema = reservationRowSchema.extend({
+  // Everything charged to its folios so far, room nights and extras.
+  charged: z.string(),
+  balance: z.string(),
+})
 export type SupportBillRow = z.infer<typeof supportBillRowSchema>
 
 export const openSupportViewSchema = z.object({

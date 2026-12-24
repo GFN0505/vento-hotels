@@ -299,6 +299,44 @@ const optionalText = (max: number) =>
 export const SMS_SENDER_ID = /^[A-Za-z0-9 ]{3,11}$/
 export const DEFAULT_SMS_SENDER = 'Vento'
 
+// Personal mailboxes: a hotel can't verify these in ZeptoMail, so every email from them would fail.
+const FREE_MAIL = new Set([
+  'gmail.com',
+  'googlemail.com',
+  'yahoo.com',
+  'yahoo.co.uk',
+  'ymail.com',
+  'rocketmail.com',
+  'outlook.com',
+  'hotmail.com',
+  'hotmail.co.uk',
+  'live.com',
+  'msn.com',
+  'icloud.com',
+  'me.com',
+  'aol.com',
+  'proton.me',
+  'protonmail.com',
+  'gmx.com',
+  'mail.com',
+  'zoho.com',
+  'yandex.com',
+])
+export const emailDomain = (address: string) => address.trim().toLowerCase().split('@')[1] ?? ''
+export const isFreeMail = (address: string) => FREE_MAIL.has(emailDomain(address))
+export const FREE_MAIL_MESSAGE =
+  "Use an address on the hotel's own domain. Personal mail domains can't send for a hotel."
+
+// Domains ZeptoMail has verified, as the Vento team lists them (EMAIL_VERIFIED_DOMAINS):
+// comma-separated, any capitals.
+export const parseDomains = (text: string | undefined): ReadonlySet<string> =>
+  new Set(
+    (text ?? '')
+      .split(',')
+      .map((domain) => domain.trim().toLowerCase())
+      .filter(Boolean),
+  )
+
 // The SMS sender ID isn't here: the Vento team sets it once Termii has registered it
 // (`pnpm features sms-sender`); the page shows it.
 export const saveGuestMessageChannelsSchema = z.object({

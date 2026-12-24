@@ -2,7 +2,14 @@
 // owner's name and email, switches and senders), never guests, money or other members. Search
 // matches the group's name, link name and owner's email, and its hotels' names and codes.
 import { ORPCError } from '@orpc/server'
-import { DEFAULT_SMS_SENDER, FEATURES, type PageQuery, pageOffset, toPage } from '@vento/shared'
+import {
+  DEFAULT_SMS_SENDER,
+  emailDomain,
+  FEATURES,
+  type PageQuery,
+  pageOffset,
+  toPage,
+} from '@vento/shared'
 import type { GroupDetail, GroupRow } from '@vento/shared/admin'
 import { and, asc, count, desc, eq, sql } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
@@ -66,6 +73,7 @@ export async function getGroup(
   db: Database,
   id: string,
   everythingOnHere: boolean,
+  email: { verifiedDomains: ReadonlySet<string>; sendingDomain: string | null },
 ): Promise<GroupDetail> {
   const [group] = await db
     .select({
@@ -124,6 +132,10 @@ export async function getGroup(
     ...group,
     createdAt: group.createdAt.toISOString(),
     hotels: hotels.map(({ archivedAt, smsSender, ...hotel }) => ({
+      emailVerified: hotel.emailFromAddress
+        ? email.verifiedDomains.has(emailDomain(hotel.emailFromAddress))
+        : null,
+      sharedAddress: email.sendingDomain ? `${hotel.emailSender}@${email.sendingDomain}` : null,
       ...hotel,
       archived: archivedAt !== null,
       smsSender: smsSender ?? DEFAULT_SMS_SENDER,
