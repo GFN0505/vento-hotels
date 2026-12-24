@@ -1,12 +1,14 @@
 // Receive a transfer (spec: stage-5-requisitions.md, "User flow" 5), phone first: each line with
 // what was sent and an empty Received box; a reason when anything is short; then Receive with the
 // receiver's PIN. What was typed stays on the phone until it is received.
+
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { ChevronLeft, PackageCheck, WifiOff } from 'lucide-react'
+import { ChevronLeft, PackageCheck } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -22,6 +24,8 @@ import { useTyped } from './use-typed'
 
 export function ReceiveTransferPage({ transferId }: { transferId: string }) {
   const online = useOnline()
+  // The app's one offline banner says what this page can't do offline (D28).
+  useOfflineNote("What you type stays on this device; receive once you're back online.")
   const navigate = useNavigate()
   const client = useQueryClient()
   const transfer = useQuery(orpc.transfers.get.queryOptions({ input: { transferId } }))
@@ -90,12 +94,6 @@ export function ReceiveTransferPage({ transferId }: { transferId: string }) {
         title={`Receive ${t.number}`}
         description={`From ${t.betweenHotels ? `${t.from.hotelName} · ` : ''}${t.from.storeName} · sent ${shortDate(t.sentBusinessDate)} by ${t.sentByName}`}
       />
-      {!online ? (
-        <p className="flex items-center gap-2 rounded-lg bg-am-bg px-4 py-3 text-am">
-          <WifiOff className="size-4 flex-none" aria-hidden="true" />
-          You're offline. What you type stays on this device; receive once you're back online.
-        </p>
-      ) : null}
       <Card className="overflow-hidden">
         <h2 className="border-b border-border px-5 py-3 font-semibold">What arrived</h2>
         <ul className="divide-y divide-border">

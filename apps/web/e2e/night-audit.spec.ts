@@ -215,7 +215,7 @@ test('keeps running on the server when the device goes offline mid-run, and catc
 
   await context.setOffline(true)
   await expect(
-    page.getByText(/Running, resuming and closing shifts need a connection\.$/),
+    page.getByText(/Running, resuming and closing shifts need a connection\./),
   ).toBeVisible({ timeout: 15_000 })
   await expect(visible(page, /^(Run night audit for |Resume)/)).toHaveCount(0)
 

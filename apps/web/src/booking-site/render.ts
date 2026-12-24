@@ -89,7 +89,7 @@ export function renderSearch(hotel: SiteHotel, search: Search, error = ''): stri
   return `${renderHero(hotel)}
 <section aria-labelledby="dates-h" class="relative z-10 mx-4 -mt-6 ${CARD} p-4 sm:p-5">
 <h1 id="dates-h" class="serif text-[22px] leading-7 font-medium">Find a room</h1>
-<p class="mt-1 text-[14px] text-text-2">Prices include VAT and taxes.</p>
+<p class="mt-1 text-[14px] text-text-2">Prices include taxes and service charge.</p>
 <form data-search novalidate class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
 <label class="flex flex-col gap-1"><span class="${LABEL}">Check-in</span>
 <input class="${FIELD} num" type="date" name="arrival" required value="${esc(search.arrival)}" min="${esc(hotel.firstArrival)}" max="${esc(hotel.lastArrival)}" /></label>
@@ -142,7 +142,7 @@ function planRow(type: SiteRoomType, plan: SitePlan, nights: number): string {
 </div>
 <div class="flex flex-col items-end text-right">
 <span class="num text-[18px] font-semibold">${esc(plan.totalText)}</span>
-<span class="text-[12px] text-text-2">for ${plural(nights, 'night')} · includes VAT and taxes</span>
+<span class="text-[12px] text-text-2">for ${plural(nights, 'night')} · includes taxes and service charge</span>
 <span class="text-[12px] font-medium text-text-2">${esc(payWhen(plan))}</span>
 </div>
 ${action}
@@ -160,7 +160,7 @@ function payWhen(plan: SitePlan): string {
 // The checkout's payment lines and button, redrawn when the number of rooms changes.
 export function payLines(pay: SitePay | null, nonRefundable: boolean): string {
   if (!pay)
-    return '<p class="text-[12px] text-text-2">Includes VAT and taxes. Pay at the hotel on arrival.</p>'
+    return '<p class="text-[12px] text-text-2">Includes taxes and service charge. Pay at the hotel on arrival.</p>'
   const now =
     pay.kind === 'deposit'
       ? `Pay ${pay.nowText} now (deposit) · ${pay.laterText} at the hotel`
@@ -172,7 +172,7 @@ export function payLines(pay: SitePay | null, nonRefundable: boolean): string {
       ? `<p class="num text-[14px] text-text-2">Paystack fee ${esc(pay.feeText)}</p>`
       : ''
   return `<p class="num font-semibold">${esc(now)}</p>${fee}
-<p class="text-[12px] text-text-2">Includes VAT and taxes. Card, bank transfer or USSD on Paystack's secure page. Unpaid bookings are released after 30 minutes.</p>`
+<p class="text-[12px] text-text-2">Includes taxes and service charge. Card, bank transfer or USSD on Paystack's secure page. Unpaid bookings are released after 30 minutes.</p>`
 }
 
 export const confirmLabel = (pay: SitePay | null) =>
@@ -229,7 +229,7 @@ export function renderRooms(
   }
   return `${header}${alert}
 <h1 class="mx-4 mt-5 serif text-[24px] leading-8 font-medium">Choose your room</h1>
-<p class="mx-4 text-[14px] text-text-2">Totals for your whole stay, per room, with VAT and taxes.</p>
+<p class="mx-4 text-[14px] text-text-2">Totals for your whole stay, per room, with taxes and service charge.</p>
 <ul class="mx-4 mt-4 flex flex-col gap-4">${rooms.roomTypes.map((type) => roomCard(type, rooms.nights)).join('')}</ul>`
 }
 

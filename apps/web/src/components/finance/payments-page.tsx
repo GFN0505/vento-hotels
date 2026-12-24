@@ -6,7 +6,7 @@ import type { BankAccountView, DrawerView, PaymentSetup, PosTerminalView } from 
 import { Building2 } from 'lucide-react'
 import { useState } from 'react'
 import { RowsSkeleton } from '@/components/settings/load-states'
-import { SettingsOffline } from '@/components/settings/offline-note'
+import { useSettingsOffline } from '@/components/settings/offline-note'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -73,6 +73,7 @@ export type PaymentSheet =
   | { kind: 'drawer'; drawer?: DrawerView }
 
 function HotelPayments({ propertyId }: { propertyId: string }) {
+  useSettingsOffline(TAXES_OFFLINE)
   const online = useOnline()
   const client = useQueryClient()
   const query = useQuery(orpc.paymentMethods.get.queryOptions({ input: { propertyId } }))
@@ -114,7 +115,6 @@ function HotelPayments({ propertyId }: { propertyId: string }) {
   const canWrite = setup.canEdit && online
   return (
     <div className="flex flex-col gap-5">
-      <SettingsOffline note={TAXES_OFFLINE} />
       <PageHeader
         title="Payments"
         description={`${setup.property.name} · what the desk can take, where guests transfer to, and the hotel's POS terminals`}

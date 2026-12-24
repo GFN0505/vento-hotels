@@ -15,6 +15,9 @@ const TONES = {
   slate: 'bg-sl-bg text-sl',
 } as const
 
+// "₦9,999,999.99" fits a tile at 28px; anything longer drops a size.
+const LONG_FIGURE = 13
+
 type StatTileProps = {
   icon: LucideIcon
   label: string
@@ -60,7 +63,16 @@ export function StatTile({
       {value === undefined ? (
         <span aria-hidden="true" className="h-7 w-16 animate-pulse rounded-sm bg-surface-2" />
       ) : (
-        <span className="num text-[24px] leading-none font-semibold tracking-[-0.02em] sm:text-[28px]">
+        <span
+          className={cn(
+            'num leading-none font-semibold tracking-[-0.02em]',
+            // Exact naira with kobo in the tens of millions (₦17,913,563.91) was clipped in a
+            // quarter-width tile at 1314px (D30), so long figures take a size that fits.
+            typeof value === 'string' && value.length > LONG_FIGURE
+              ? 'text-[22px]'
+              : 'text-[24px] sm:text-[28px]',
+          )}
+        >
           {value}
         </span>
       )}

@@ -3,6 +3,7 @@
 // what was open. Desktop and tablet get the grid; phones the one-night day list. Refreshed on focus
 // and every 30 seconds while visible, and at once after any change made here. Offline it shows the
 // last load; Mark clean / Mark dirty still work through the outbox, everything else says why not.
+
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
@@ -33,6 +34,7 @@ import { CheckInSheet } from '@/components/front-desk/check-in-sheet'
 import { OutOfOrderDialog } from '@/components/rooms/out-of-order-dialog'
 import { RoomHistory } from '@/components/rooms/room-history'
 import { RoomMoveDialog } from '@/components/rooms/room-move-dialog'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -45,7 +47,7 @@ import { cn } from '@/lib/cn'
 import { problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
 import { useMediaQuery } from '@/lib/media'
-import { offlineSince, useOnline } from '@/offline/connection'
+import { useOnline } from '@/offline/connection'
 import { dismiss, useOutbox } from '@/offline/outbox'
 import { ChartGrid, type StatusOverlay } from './chart-grid'
 import {
@@ -157,6 +159,10 @@ function HotelTapeChart({ hotel, memberId }: { hotel: Property; memberId: string
     refetchOnWindowFocus: true,
     placeholderData: (previous) => (previous?.hotel.id === hotel.id ? previous : undefined),
   })
+  useOfflineNote(
+    "Mark clean and Mark dirty still work and sync when you're back; moving rooms and out of order need a connection.",
+    { savedAt: chart.dataUpdatedAt },
+  )
   const data = chart.data
   const actions = useChartActions(data, memberId)
   const outbox = useOutbox()
@@ -323,7 +329,6 @@ function HotelTapeChart({ hotel, memberId }: { hotel: Property; memberId: string
 
   return (
     <div className="flex flex-col gap-4">
-      <ChartOffline savedAt={chart.dataUpdatedAt} />
       {header}
       {attention.length ? (
         <ul aria-label="Changes that need a look" className="flex flex-col gap-1.5">
@@ -732,21 +737,6 @@ function Toolbar({
           Dirty
         </span>
       </div>
-    </div>
-  )
-}
-
-function ChartOffline({ savedAt }: { savedAt: number }) {
-  const online = useOnline()
-  if (online) return null
-  const since = offlineSince()
-  const clock = (at: number) =>
-    new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(at)
-  return (
-    <div role="status" className="rounded-lg border border-border bg-am-bg px-4 py-2.5 text-am">
-      <span className="font-semibold">{since ? `Offline since ${clock(since)}.` : 'Offline.'}</span>{' '}
-      {savedAt ? `Last updated ${clock(savedAt)}. ` : ''}Mark clean and Mark dirty still work and
-      sync when you're back; moving rooms and out of order need a connection.
     </div>
   )
 }

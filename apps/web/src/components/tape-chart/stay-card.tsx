@@ -128,14 +128,19 @@ export function StayCard({
           </Button>
         ) : null}
         {canMove ? (
-          <Button className="max-lg:h-11" disabled={!online} onClick={onMove}>
+          <Button className="max-lg:h-11" disabled={!online} aria-keyshortcuts="M" onClick={onMove}>
             <ArrowLeftRight className="size-4" aria-hidden="true" />
             {room ? 'Room move' : 'Assign room'}
             <kbd className="ml-1 text-xs text-text-3 max-lg:hidden">M</kbd>
           </Button>
         ) : null}
         {canModify ? (
-          <Button className="max-lg:h-11" disabled={!online} onClick={onModify}>
+          <Button
+            className="max-lg:h-11"
+            disabled={!online}
+            aria-keyshortcuts="E"
+            onClick={onModify}
+          >
             <Pencil className="size-4" aria-hidden="true" />
             Modify
             <kbd className="ml-1 text-xs text-text-3 max-lg:hidden">E</kbd>

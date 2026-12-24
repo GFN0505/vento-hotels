@@ -1,13 +1,15 @@
 // One transfer (spec: stage-5-requisitions.md, "Pages"): from where to where, who sent and received
 // it, its lines with Sent, Received and Short, and, for finance, the values and journals. Receive at
 // the receiving hotel; Cancel at the sending one while it is on the way.
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import type { TransferDetail } from '@vento/shared'
-import { Ban, ChevronLeft, PackageCheck, WifiOff } from 'lucide-react'
+import { Ban, ChevronLeft, PackageCheck } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -60,6 +62,8 @@ function BackLink() {
 
 function View({ t }: { t: TransferDetail }) {
   const online = useOnline()
+  // The app's one offline banner says what this page can't do offline (D28).
+  useOfflineNote('Receiving needs a connection.')
   const navigate = useNavigate()
   const client = useQueryClient()
   const [cancelling, setCancelling] = useState(false)
@@ -132,12 +136,6 @@ function View({ t }: { t: TransferDetail }) {
           </>
         }
       />
-      {!online ? (
-        <p className="flex items-center gap-2 rounded-lg bg-am-bg px-4 py-3 text-am">
-          <WifiOff className="size-4 flex-none" aria-hidden="true" />
-          You're offline. Showing the transfer as last loaded; receiving needs a connection.
-        </p>
-      ) : null}
       <ul className="flex flex-col gap-1 text-sm text-text-2">
         {facts.map((fact) => (
           <li key={fact}>{fact}</li>

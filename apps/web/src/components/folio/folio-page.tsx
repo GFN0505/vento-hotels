@@ -4,6 +4,7 @@
 // with each charge's breakdown, payments indented with their shift and confirmation, reversed pairs
 // behind Show voids, and the totals over every posting. P posts a charge, T takes a payment, O
 // checks out. Offline it shows the last copy and only Take payment works.
+
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { dec, type FolioLetter, formatRateDate, toAmount } from '@vento/shared'
@@ -11,6 +12,7 @@ import { AlertTriangle, LogOut } from 'lucide-react'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { AuditSheet } from '@/components/audit/audit-sheet'
 import { PaystackRequestPanel } from '@/components/paystack/request-panel'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -22,7 +24,7 @@ import { orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { problemMessage } from '@/lib/errors'
 import { useMediaQuery } from '@/lib/media'
-import { offlineSince, useOnline } from '@/offline/connection'
+import { useOnline } from '@/offline/connection'
 import { useOutbox } from '@/offline/outbox'
 import { ConfirmTransferDialog } from './confirm-transfer-dialog'
 import { Actions } from './folio-actions'
@@ -78,6 +80,8 @@ function Folio({
   onSearch: (p: FolioSearch) => void
 }) {
   const online = useOnline()
+  // The app's one offline banner says when the folio was saved (D28).
+  useOfflineNote('Payments save on this computer and sync later.')
   const phone = useMediaQuery('(max-width: 767px)')
   const client = useQueryClient()
   const letter = search.letter ?? 'A'
@@ -184,17 +188,6 @@ function Folio({
 
   return (
     <div className={cn('flex flex-col gap-4', phone && 'pb-20')}>
-      {!online ? (
-        <p role="status" className="rounded-sm bg-am-bg px-3 py-2 text-sm text-am">
-          Offline since {offlineSince() ?? 'a moment ago'}. Payments save on this computer and sync
-          later. Balances are as of{' '}
-          {new Date(query.dataUpdatedAt).toLocaleTimeString('en-GB', {
-            hour: '2-digit',
-            minute: '2-digit',
-          })}
-          .
-        </p>
-      ) : null}
       <nav aria-label="Breadcrumb" className="text-sm text-text-3">
         <Link to="/front-desk" className="hover:text-text">
           Front desk

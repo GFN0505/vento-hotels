@@ -32,9 +32,10 @@ export type HotelAssistant = {
   on: boolean
   whatToKnow: string
   dailyCap: number
+  handOverAfterMinutes: number
 }
 
-const OFF: HotelAssistant = { on: false, whatToKnow: '', dailyCap: 300 }
+const OFF: HotelAssistant = { on: false, whatToKnow: '', dailyCap: 300, handOverAfterMinutes: 10 }
 
 // The hotel's settings, or the defaults (off) before anyone saved them.
 export async function assistantOf(
@@ -47,6 +48,7 @@ export async function assistantOf(
       on: assistantSettings.on,
       whatToKnow: assistantSettings.whatToKnow,
       dailyCap: assistantSettings.dailyCap,
+      handOverAfterMinutes: assistantSettings.handOverAfterMinutes,
     })
     .from(assistantSettings)
     .where(

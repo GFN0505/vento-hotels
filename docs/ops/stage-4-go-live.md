@@ -14,7 +14,7 @@ Stage 4 lets a hotel sell beyond its front desk: on its own booking site, on OTA
   - a cover photo, and a photo and two lines per room type
   - which rate plans show on the site (corporate-only plans never do)
 - **Payment choice per hotel:** Pay at the hotel, a deposit (first night or a percentage), or full payment through Paystack. Deposit and full payment need the hotel's company connected to Paystack in **Settings › Payments**.
-- **Guest:** picks dates and sees the rooms left with all-in prices ("includes VAT and taxes"). They book with their name and phone, and pay on Paystack (card, transfer or USSD) if the hotel asks for money up front.
+- **Guest:** picks dates and sees the rooms left with all-in prices ("includes taxes and service charge"). They book with their name and phone, and pay on Paystack (card, transfer or USSD) if the hotel asks for money up front.
   - An unpaid booking holds its rooms for 30 minutes, then releases them.
   - Paystack's webhook is the only proof of payment.
   - The guest gets a private **Manage booking** link and can cancel while it's still free under the plan's policy.

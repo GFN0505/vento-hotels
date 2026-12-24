@@ -59,6 +59,23 @@ async function openAjibolaCheckOut(page: Page, payMinibar: boolean): Promise<Loc
   return sheet
 }
 
+test('Enter picks the top corporate account match without an arrow key first (D60)', async ({
+  page,
+}, testInfo) => {
+  const domain = seedDemoGroup(`cl-enter-${testInfo.project.name}`, PASSWORD)
+  await signedIn(page, 'chiamaka', domain)
+  await page.goto('/reservations?sheet=new')
+  const sheet = page.getByRole('dialog', { name: 'New reservation' })
+  const field = sheet.getByRole('combobox', { name: 'Corporate account' })
+  await field.fill('acme energy')
+  await expect(sheet.getByRole('option', { name: /^Acme Energy Ltd · CL-0001/ })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  await field.press('Enter')
+  await expect(sheet.getByText('pays for room nights · credit available')).toBeVisible()
+})
+
 test('books for Acme Energy Ltd with its plans first and bills the room nights to it', async ({
   page,
 }, testInfo) => {
@@ -365,8 +382,11 @@ test('offline, the account page stays readable and every change waits with its r
   await page.getByRole('heading', { name: 'Acme Energy Ltd', level: 1 }).waitFor()
   await page.getByRole('heading', { name: 'Negotiated rates' }).waitFor()
   await context.setOffline(true)
+  // One banner (D28): the app's, with the page's rule in it.
   await expect(
-    page.getByText(/Showing corporate accounts as of \d\d:\d\d\. Changes, receipts and statements/),
+    page
+      .getByRole('status')
+      .filter({ hasText: 'Changes, receipts and statements need a connection.' }),
   ).toBeVisible()
   for (const name of ['Statement', 'Edit', 'Credit and terms', 'Receive payment']) {
     const button = page.getByRole('button', { name, exact: true }).first()

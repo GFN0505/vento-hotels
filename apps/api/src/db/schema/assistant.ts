@@ -50,6 +50,8 @@ export const assistantSettings = pgTable(
     on: boolean().notNull().default(false),
     whatToKnow: text().notNull().default(''),
     dailyCap: integer().notNull().default(300),
+    // D50: minutes a guest's message may wait with no answer before the chat goes to the team.
+    handOverAfterMinutes: integer().notNull().default(10),
     updatedByMemberId: uuid().references(() => members.id, { onDelete: 'set null' }),
     ...timestamps,
   },
@@ -60,6 +62,7 @@ export const assistantSettings = pgTable(
     index().on(t.updatedByMemberId),
     check('assistant_settings_text', sql`char_length(${t.whatToKnow}) <= 4000`),
     check('assistant_settings_cap', sql`${t.dailyCap} between 1 and 5000`),
+    check('assistant_settings_hand_over', sql`${t.handOverAfterMinutes} between 1 and 120`),
   ],
 )
 

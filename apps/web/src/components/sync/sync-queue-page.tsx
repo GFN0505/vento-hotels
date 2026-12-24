@@ -9,7 +9,7 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { PageHeader } from '@/components/ui/page-header'
 import { StatTile } from '@/components/ui/stat-tile'
 import { useMe } from '@/lib/me'
-import { offlineSince, useOnline } from '@/offline/connection'
+import { useOnline } from '@/offline/connection'
 import {
   dismiss,
   flush,
@@ -38,7 +38,6 @@ export function SyncQueuePage() {
   const device = me.data?.device?.name
   const loading = !ready || !me.data
   const empty = !view.attention.length && !view.waiting.length
-  const since = offlineSince()
 
   const header = (
     <PageHeader
@@ -88,7 +87,6 @@ export function SyncQueuePage() {
       {header}
       {!online ? (
         <p id="sync-needs-connection" className="text-text-2">
-          {since ? <span className="num font-semibold">Offline since {clock(since)}. </span> : null}
           {view.waiting.length
             ? `${plural(view.waiting.length, 'change')} saved on this device ${view.waiting.length === 1 ? 'syncs' : 'sync'} by itself when the connection is back.`
             : 'Changes you make offline wait here and sync by themselves when the connection is back.'}{' '}

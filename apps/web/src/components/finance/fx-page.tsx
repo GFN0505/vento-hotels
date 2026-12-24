@@ -16,7 +16,7 @@ import { type FormEvent, useId, useState } from 'react'
 import { toast } from 'sonner'
 import { dateLabel } from '@/components/hotels/format'
 import { RowsSkeleton } from '@/components/settings/load-states'
-import { NEEDS_CONNECTION, SettingsOffline } from '@/components/settings/offline-note'
+import { NEEDS_CONNECTION, useSettingsOffline } from '@/components/settings/offline-note'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
 import { NoAccess } from '@/components/team/no-access'
 import { Button } from '@/components/ui/button'
@@ -37,6 +37,7 @@ import { MarketRateCard } from './market-rate-card'
 const CBN_RATES = 'https://www.cbn.gov.ng/rates/ExchRateByCurrency.html'
 
 export function FxRatesPage() {
+  useSettingsOffline('FX rates are read-only offline.')
   useScopedTitle('FX rates')
   const me = useMe()
   const summary = useQuery({
@@ -50,7 +51,6 @@ export function FxRatesPage() {
   const group = me.data?.organization.name ?? ''
   return (
     <div className="flex flex-col gap-5">
-      <SettingsOffline note="FX rates are read-only offline." />
       <PageHeader
         scope="group-wide"
         title="FX rates"

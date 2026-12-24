@@ -1,11 +1,13 @@
 // Stores › Transfers (spec: stage-5-requisitions.md, "Pages"): stock sent from and to the chosen
 // hotel's stores, newest first; To receive here first for the receiving storekeeper. A row opens
 // the transfer; New transfer for whoever sends stock.
+
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { TRANSFER_READERS, type TransferRow } from '@vento/shared'
-import { ArrowLeftRight, ChevronRight, Plus, SearchX, WifiOff } from 'lucide-react'
+import { ArrowLeftRight, ChevronRight, Plus, SearchX } from 'lucide-react'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -36,6 +38,8 @@ export function TransfersPage({ search, onSearch }: Props) {
   useScopedTitle('Transfers')
   const me = useMe()
   const online = useOnline()
+  // The app's one offline banner says what this page can't do offline (D28).
+  useOfflineNote('Sending and receiving need a connection.')
   const navigate = useNavigate()
   const { scope } = useProperty()
   const canRead = TRANSFER_READERS.some((p) => me.can(p))
@@ -92,12 +96,6 @@ export function TransfersPage({ search, onSearch }: Props) {
           ) : undefined
         }
       />
-      {!online ? (
-        <p className="flex items-center gap-2 rounded-lg bg-am-bg px-4 py-3 text-am">
-          <WifiOff className="size-4 flex-none" aria-hidden="true" />
-          You're offline. Showing transfers as last loaded; sending and receiving need a connection.
-        </p>
-      ) : null}
       <Card className="overflow-hidden">
         <div className="border-b border-border px-4 py-3 sm:max-w-xs">
           <SelectField

@@ -100,7 +100,9 @@ test('check-out waits for a connection', async ({ page, context }, testInfo) => 
   await page.getByRole('link', { name: 'Folio of Kwame Asante' }).first().click()
   await expect(page.getByRole('heading', { name: 'Kwame Asante', level: 1 })).toBeVisible()
   await context.setOffline(true)
-  await expect(page.getByText(/^Offline since/).first()).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText("You're offline.", { exact: true })).toBeVisible({
+    timeout: 15_000,
+  })
   await expect(page.getByRole('button', { name: 'Check out' }).first()).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Take payment' }).first()).toBeEnabled()
   await context.setOffline(false)

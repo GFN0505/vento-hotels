@@ -74,7 +74,7 @@ import {
   taxLabel,
 } from './format'
 import { ModifyDialog } from './modify-dialog'
-import { ReservationsOffline } from './offline-note'
+import { useReservationsOffline } from './offline-note'
 import { PenaltyCard } from './penalty-card'
 import { useCountries } from './use-countries'
 
@@ -96,26 +96,35 @@ export function ReservationDetailPage({
     refetchInterval: (query) =>
       query.state.data?.penalties.some((p) => p.request?.status === 'pending') ? 5000 : false,
   })
+  useReservationsOffline(detail.dataUpdatedAt)
   useScopedTitle(detail.data ? detail.data.number : 'Reservation')
   const [auditing, setAuditing] = useState(false)
   const [open, setOpen] = useState<Open>(null)
   const online = useOnline()
   // A group's page has no Modify of its own (its rooms change one by one).
   const canModify = Boolean(detail.data?.actions.modify) && !detail.data?.group
-  // M opens Modify (UX standard: keyboard first), unless typing or a dialog is open.
+  // E opens Modify and M opens Room move, as on the tape chart's bar (D31: Modify was M here and E
+  // there; M already meant Room move on the chart and the front desk), unless typing or in a dialog.
+  const canMove = Boolean(detail.data?.actions.roomMove && detail.data.stays[0])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'm' && event.key !== 'M') return
+      const key = event.key.toLowerCase()
+      if (key !== 'e' && key !== 'm') return
       if (event.metaKey || event.ctrlKey || event.altKey) return
       const target = event.target as HTMLElement | null
       if (target?.closest('input, textarea, select, [contenteditable="true"], dialog')) return
-      if (!canModify || !online || open) return
-      event.preventDefault()
-      setOpen('modify')
+      if (!online || open) return
+      if (key === 'e' && canModify) {
+        event.preventDefault()
+        setOpen('modify')
+      } else if (key === 'm' && canMove) {
+        event.preventDefault()
+        setOpen('room')
+      }
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [canModify, online, open])
+  }, [canModify, canMove, online, open])
 
   if (detail.isPending) return <FormSkeleton />
   if (detail.isError && !detail.data) {
@@ -142,7 +151,6 @@ export function ReservationDetailPage({
   if (data.group) return <GroupPage detail={data} />
   return (
     <div className="flex flex-col gap-4">
-      <ReservationsOffline savedAt={detail.dataUpdatedAt} />
       <Crumbs number={data.number} />
       <Header data={data} onAudit={() => setAuditing(true)} onOpen={setOpen} />
       {/* Activity sits beside the nights only on wide screens, so the nights table never clips. */}
@@ -363,9 +371,15 @@ function Header({
               </Button>
             ) : null}
             {data.actions.roomMove && stay ? (
-              <Button className="max-lg:h-11" disabled={!online} onClick={() => onOpen('room')}>
+              <Button
+                className="max-lg:h-11"
+                disabled={!online}
+                aria-keyshortcuts="M"
+                onClick={() => onOpen('room')}
+              >
                 <ArrowLeftRight className="size-4" aria-hidden="true" />
                 {stay.room ? 'Room move' : 'Assign room'}
+                <kbd className="ml-1 text-xs text-text-3 max-lg:hidden">M</kbd>
               </Button>
             ) : null}
             {data.actions.checkIn ? (
@@ -375,10 +389,15 @@ function Header({
               </Button>
             ) : null}
             {data.actions.modify ? (
-              <Button className="max-lg:h-11" disabled={!online} onClick={() => onOpen('modify')}>
+              <Button
+                className="max-lg:h-11"
+                disabled={!online}
+                aria-keyshortcuts="E"
+                onClick={() => onOpen('modify')}
+              >
                 <Pencil className="size-4" aria-hidden="true" />
                 Modify
-                <kbd className="ml-1 text-xs text-text-3 max-lg:hidden">M</kbd>
+                <kbd className="ml-1 text-xs text-text-3 max-lg:hidden">E</kbd>
               </Button>
             ) : null}
             <Button

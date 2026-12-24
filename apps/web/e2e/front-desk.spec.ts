@@ -89,7 +89,7 @@ test.describe('desktop', () => {
 
     // In house: he is there, with his card number on the reservation.
     await page.getByRole('tab', { name: /^In house/ }).click()
-    await page.getByPlaceholder('Find guest, room, booking').fill('Mensah')
+    await page.getByPlaceholder('Guest, room or booking').fill('Mensah')
     await expect(page.getByRole('link', { name: 'Daniel Mensah', exact: true })).toBeVisible()
     await page.getByRole('link', { name: 'Daniel Mensah', exact: true }).click()
     await expect(page.getByRole('heading', { name: /^Registration/ })).toBeVisible()
@@ -169,7 +169,7 @@ test.describe('desktop', () => {
     await signedIn(page, 'tunde', domain)
     await frontDesk(page)
     await page.getByRole('tab', { name: /^In house/ }).click()
-    await page.getByPlaceholder('Find guest, room, booking').fill('Dubois')
+    await page.getByPlaceholder('Guest, room or booking').fill('Dubois')
     await page.getByRole('link', { name: 'Claire Dubois', exact: true }).click()
     await page.getByRole('heading', { name: /^Registration/ }).waitFor()
     await page.getByRole('button', { name: 'Reveal' }).first().click()
@@ -211,7 +211,7 @@ test.describe('desktop', () => {
     await expect(page.getByText('Bisi Lawal checked in · Will sync')).toBeVisible()
     await context.setOffline(false)
     await page.getByRole('tab', { name: /^In house/ }).click()
-    await page.getByPlaceholder('Find guest, room, booking').fill('Lawal')
+    await page.getByPlaceholder('Guest, room or booking').fill('Lawal')
     await expect(page.getByRole('link', { name: 'Bisi Lawal', exact: true })).toBeVisible({
       timeout: 40_000,
     })

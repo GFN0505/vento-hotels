@@ -1,12 +1,14 @@
 // Finance › Tax (spec: stage-5-tax-returns.md; design #15 Tax summary, built as a plain tab): one
 // company's returns for a month, each a card with its figures, due date and state, and WHT suffered as
 // a list. A hotel picked in the switch shows its company; All hotels, the company picked here.
+
 import { useQuery } from '@tanstack/react-query'
 import { monthLabel, type TaxMonthView, type TaxReturnCard } from '@vento/shared'
-import { Receipt, WifiOff } from 'lucide-react'
+import { Receipt } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
 import { FinanceTabs } from '@/components/payables/finance-tabs'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
 import { NoAccess } from '@/components/team/no-access'
@@ -42,6 +44,8 @@ export function TaxPage({ company, month, onSearch }: Props) {
   useScopedTitle('Tax')
   const me = useMe()
   const online = useOnline()
+  // The app's one offline banner says what this page can't do offline (D28).
+  useOfflineNote('Filing and payments need a connection.')
   const { scope } = useProperty()
   const [dialog, setDialog] = useState<TaxDialog>()
   const allowed = me.can('tax.remit') || me.can('ledger.view')
@@ -83,12 +87,6 @@ export function TaxPage({ company, month, onSearch }: Props) {
           ) : null
         }
       />
-      {!online ? (
-        <p className="flex items-center gap-2 rounded-lg bg-am-bg px-4 py-3 text-am">
-          <WifiOff className="size-4 flex-none" aria-hidden="true" />
-          You're offline. Filing and payments need a connection.
-        </p>
-      ) : null}
       {view.isPending ? (
         <RowsSkeleton rows={6} label="Loading tax returns" />
       ) : !data ? (

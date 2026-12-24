@@ -1,9 +1,11 @@
 // Leakage (design #20; spec: docs/specs/stage-1-owner-report.md): the owner's daily report on
 // screen. A hotel page: with All hotels it asks for one. The numbers come first, then the
 // exceptions grouped by type. The date moves through the hotel's closed business dates.
+
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { addDays, type OwnerReport } from '@vento/shared'
-import { CalendarClock, ChevronLeft, ChevronRight, RotateCw, WifiOff } from 'lucide-react'
+import { CalendarClock, ChevronLeft, ChevronRight, RotateCw } from 'lucide-react'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -16,7 +18,7 @@ import { orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { errorCode, problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
-import { offlineSince, useOnline } from '@/offline/connection'
+import { useOnline } from '@/offline/connection'
 import { clock, longDate, noReportOf, plural, subtitleOf } from './model'
 import { OpenDiscrepancies } from './open-discrepancies'
 import { ReportBody, ReportSkeleton } from './report-body'
@@ -50,6 +52,8 @@ export function LeakagePage({ date, onDate }: Props) {
 
 function HotelReport({ propertyId, date, onDate }: Props & { propertyId: string }) {
   const online = useOnline()
+  // The app's one offline banner says when the report was saved (D28).
+  useOfflineNote('The report is as last loaded.')
   const query = useQuery({
     ...orpc.ownerReport.get.queryOptions({ input: { propertyId, date } }),
     placeholderData: keepPreviousData,
@@ -76,15 +80,6 @@ function HotelReport({ propertyId, date, onDate }: Props & { propertyId: string 
         propertyId={propertyId}
         timeZone={report?.hotel.timeZone ?? 'Africa/Lagos'}
       />
-      {!online && report ? (
-        <p className="flex items-center gap-2 rounded-md bg-am-bg px-3 py-2 text-sm text-am">
-          <WifiOff className="size-4 flex-none" aria-hidden="true" />
-          Offline since{' '}
-          {clock(new Date(offlineSince() ?? Date.now()).toISOString(), report.hotel.timeZone)}.
-          Showing the report as loaded at{' '}
-          {clock(new Date(query.dataUpdatedAt).toISOString(), report.hotel.timeZone)}.
-        </p>
-      ) : null}
       {online && query.isError && report ? (
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md bg-surface-2 px-3 py-2 text-sm text-text-2">
           Couldn't refresh. Showing the report as loaded at{' '}

@@ -16,7 +16,7 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { PageHeader } from '@/components/ui/page-header'
 import { orpc } from '@/lib/api'
 import { useMe } from '@/lib/me'
-import { CashOffline } from './cash-offline'
+import { useCashOffline } from './cash-offline'
 import { CloseStep } from './close-step'
 import { CountStep } from './count-step'
 import { naira } from './format'
@@ -53,6 +53,7 @@ function HotelShift({ propertyId, back }: { propertyId: string; back?: string | 
   const client = useQueryClient()
   const router = useRouter()
   const query = useQuery(orpc.cash.myShift.queryOptions({ input: { propertyId } }))
+  useCashOffline(query.dataUpdatedAt)
   const [step, setStep] = useState<Step>('card')
   const [closed, setClosed] = useState<ShiftView>()
   const key = orpc.cash.myShift.queryKey({ input: { propertyId } })
@@ -86,7 +87,6 @@ function HotelShift({ propertyId, back }: { propertyId: string; back?: string | 
 
   return (
     <div className="flex flex-col gap-5">
-      <CashOffline savedAt={query.dataUpdatedAt} />
       {data.hotel.archived ? (
         <>
           <PageHeader title="Cash" />

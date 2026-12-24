@@ -2,6 +2,7 @@
 // hotel, everyone rostered or who clocked in, with their shift, clock-in and out and whether they
 // were on time, late, absent, not rostered or still to come. Late and absent first. HR and the GM
 // correct a day with a reason (never their own), which shows on the owner's report.
+
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
@@ -16,10 +17,11 @@ import {
   ROSTER_READERS,
   rosterDepartmentLabel,
 } from '@vento/shared'
-import { CalendarRange, Clock, TriangleAlert, UserCheck, UserX, WifiOff } from 'lucide-react'
+import { CalendarRange, Clock, TriangleAlert, UserCheck, UserX } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -37,7 +39,6 @@ import { StatusBadge } from '@/components/ui/status-badge'
 import { api, orpc } from '@/lib/api'
 import { problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
-import { useOnline } from '@/offline/connection'
 import './rosters.css'
 
 export type AttendanceSearch = {
@@ -113,7 +114,8 @@ function HotelAttendance({
   search: AttendanceSearch
   onSearch: (next: AttendanceSearch) => void
 }) {
-  const online = useOnline()
+  // The app's one offline banner says what this page can't do offline (D28).
+  useOfflineNote('Clock-ins from devices arrive when they sync.')
   const page = search.page ?? 1
   const list = useQuery({
     ...orpc.attendance.day.queryOptions({
@@ -158,12 +160,6 @@ function HotelAttendance({
         <Button onClick={() => setDate(addDays(date, -1))}>Previous day</Button>
         {date !== today ? <Button onClick={() => setDate(today)}>Today</Button> : null}
       </div>
-      {!online ? (
-        <p className="rs-note is-amber">
-          <WifiOff aria-hidden="true" />
-          <span>Offline. Clock-ins from devices arrive when they sync.</span>
-        </p>
-      ) : null}
       <div className="rs-tiles">
         <StatTile
           icon={CalendarRange}

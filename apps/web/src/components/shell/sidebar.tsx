@@ -125,6 +125,20 @@ export function Sidebar({ groupName, groups, showSettings, onNavigate }: Sidebar
     observer.observe(el)
     return () => observer.disconnect()
   }, [update])
+  // The current menu is always in sight, above the fade: on a short window an item near the bottom
+  // (Finance at 1348×896) was scrolled out of view or under the fade and looked disabled.
+  useEffect(() => {
+    const el = scroller.current
+    const item = el?.querySelector<HTMLElement>('[aria-current="page"]')
+    if (!el || !item || active === undefined) return
+    const fade = 32
+    const top = item.offsetTop - el.offsetTop
+    const bottom = top + item.offsetHeight
+    if (bottom > el.scrollTop + el.clientHeight - fade)
+      el.scrollTop = bottom - el.clientHeight + fade
+    else if (top < el.scrollTop) el.scrollTop = top
+    update()
+  }, [active, update])
   return (
     <nav
       aria-label="Main"

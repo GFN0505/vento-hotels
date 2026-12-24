@@ -43,7 +43,9 @@ export function SelectField({
         aria-describedby={message ? hintId : undefined}
         aria-invalid={shown ? true : undefined}
         className={cn(
-          'h-11 w-full rounded-sm border border-input bg-surface px-2.5 text-[16px] text-text lg:text-[15px]',
+          // Field's height rule, so a select and a text field side by side line up: 44px for a
+          // finger, 36px with a mouse.
+          'h-11 w-full rounded-sm border border-input bg-surface px-2.5 text-[16px] text-text pointer-fine:h-9 pointer-fine:text-base',
           'focus:border-ring focus-visible:outline-none focus:ring-3 focus:ring-pri-line',
           'aria-invalid:border-ro-dot aria-invalid:ring-3 aria-invalid:ring-ro-bg',
           'disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-text-2',

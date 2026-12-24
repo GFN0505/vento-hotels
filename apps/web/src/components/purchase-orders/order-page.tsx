@@ -2,13 +2,15 @@
 // lines with Ordered, Received and To come, and its receipts with their delivery note photo and
 // bill. The actions are the ones the person may take now: Edit and Submit a draft, Send, Receive,
 // Cancel order and Close order.
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { expectedWords, newId, type PurchaseOrderDetail } from '@vento/shared'
-import { Ban, ChevronLeft, Clock, PackageCheck, Pencil, Send, Truck, WifiOff } from 'lucide-react'
+import { Ban, ChevronLeft, Clock, PackageCheck, Pencil, Send, Truck } from 'lucide-react'
 import { lazy, Suspense } from 'react'
 import { toast } from 'sonner'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
 import { Button } from '@/components/ui/button'
 import { PageHeader } from '@/components/ui/page-header'
@@ -77,6 +79,8 @@ function OrderView({
   onSearch,
 }: { order: PurchaseOrderDetail } & Omit<Props, 'orderId'>) {
   const online = useOnline()
+  // The app's one offline banner says what this page can't do offline (D28).
+  useOfflineNote('Receiving needs a connection.')
   const navigate = useNavigate()
   const client = useQueryClient()
   const badge = orderBadge(order.status)
@@ -208,12 +212,6 @@ function OrderView({
           </>
         }
       />
-      {!online ? (
-        <p className="flex items-center gap-2 rounded-lg bg-am-bg px-4 py-3 text-am">
-          <WifiOff className="size-4 flex-none" aria-hidden="true" />
-          You're offline. Showing the order as last loaded; receiving needs a connection.
-        </p>
-      ) : null}
       <Standing order={order} />
       <OrderLinesCard order={order} />
       <ReceiptsCard order={order} />

@@ -3,6 +3,7 @@
 // with what it holds, how it was paid and how old it is. Upcoming bookings open; cancelled and
 // no-show ones need a decision: Refund or forfeit. Server-paginated, 50 a page; no export here
 // (brick 15's report).
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { type DepositRow, formatRateDate, newId } from '@vento/shared'
@@ -12,6 +13,7 @@ import { toast } from 'sonner'
 import { naira } from '@/components/folio/format'
 import { ReasonPills } from '@/components/folio/reason-pills'
 import { RefundDialog } from '@/components/folio/refund-dialog'
+import { useOfflineNote } from '@/components/shell/offline-banner'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -77,6 +79,8 @@ function HotelDeposits({
   onSearch: (patch: DepositsSearch) => void
 }) {
   const online = useOnline()
+  // The app's one offline banner says what this page can't do offline (D28).
+  useOfflineNote('Refunds and forfeits need a connection.')
   const [deciding, setDeciding] = useState<DepositRow>()
   const [refunding, setRefunding] = useState<DepositRow>()
   const [forfeiting, setForfeiting] = useState<DepositRow>()
@@ -115,11 +119,6 @@ function HotelDeposits({
         title="Deposits held"
         description={`${data.hotel.name} · money received for stays not yet started · not revenue until applied`}
       />
-      {!online ? (
-        <p role="status" className="rounded-sm bg-am-bg px-3 py-2 text-sm text-am">
-          Offline. Deposits held as last loaded; refunds and forfeits need a connection.
-        </p>
-      ) : null}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatTile
           icon={PiggyBank}

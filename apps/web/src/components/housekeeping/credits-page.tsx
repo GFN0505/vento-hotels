@@ -8,7 +8,7 @@ import { BedDouble } from 'lucide-react'
 import { useId } from 'react'
 import { toast } from 'sonner'
 import { RowsSkeleton } from '@/components/settings/load-states'
-import { SettingsOffline } from '@/components/settings/offline-note'
+import { useSettingsOffline } from '@/components/settings/offline-note'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -51,13 +51,13 @@ export function HousekeepingSettingsPage() {
 }
 
 function HotelCredits({ hotel }: { hotel: Property }) {
+  useSettingsOffline()
   const online = useOnline()
   const query = useQuery(
     orpc.housekeeping.credits.queryOptions({ input: { propertyId: hotel.id } }),
   )
   return (
     <div className="flex flex-col gap-5">
-      <SettingsOffline />
       <PageHeader
         title="Housekeeping"
         description={`${hotel.name} · room credits and checklists per room type, room check times, minibar prices and how long found items are kept`}

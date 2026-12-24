@@ -23,7 +23,7 @@ async function asanteFolio(page: Page) {
 async function duboisFolio(page: Page) {
   await page.goto('/front-desk')
   await page.getByRole('tab', { name: /^In house/ }).click()
-  await page.getByPlaceholder('Find guest, room, booking').fill('Dubois')
+  await page.getByPlaceholder('Guest, room or booking').fill('Dubois')
   await page.getByRole('link', { name: 'Claire Dubois', exact: true }).click()
   await page.getByRole('link', { name: 'Folio', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Claire Dubois', level: 1 })).toBeVisible()

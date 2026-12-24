@@ -4,8 +4,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { MERGE_FIELDS, type MergeField, type MergeSide } from '@vento/shared'
+import { countryOf } from '@vento/shared/countries'
 import { ArrowLeft, GitMerge } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { naira } from '@/components/reservations/format'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
@@ -24,7 +25,13 @@ import { usePageTitle } from '@/lib/title'
 import { useOnline } from '@/offline/connection'
 import { contactLine, fullName, lastStayLine, staysLabel } from './format'
 import { GuestsTabs } from './guests-tabs'
-import { mergeFieldsFor, mergeFieldValue, type Side } from './merge-model'
+import {
+  defaultChoices,
+  mergeFieldsFor,
+  mergeFieldValue,
+  profileChoiceLabel,
+  type Side,
+} from './merge-model'
 
 const FIELD_LABELS: Record<MergeField, string> = {
   title: 'Title',
@@ -32,6 +39,15 @@ const FIELD_LABELS: Record<MergeField, string> = {
   phone: 'Phone',
   email: 'Email',
   nationality: 'Nationality',
+}
+
+// "Ghana", not "GH" (D48); an unknown code shows as it is.
+const countryName = (code: string) => countryOf(code)?.name ?? code
+
+function fieldLabel(side: MergeSide, field: MergeField): string {
+  const value = mergeFieldValue(side, field)
+  if (!value) return 'None'
+  return field === 'nationality' ? countryName(value) : value
 }
 
 export function MergePage({ a, b }: { a: string | undefined; b: string | undefined }) {
@@ -53,50 +69,51 @@ export function MergePage({ a, b }: { a: string | undefined; b: string | undefin
     <Link
       to="/guests"
       search={{ view: 'duplicates' }}
-      className="inline-flex min-h-11 items-center gap-1.5 font-medium text-pri-ink hover:underline lg:min-h-0"
+      className="inline-flex min-h-11 w-fit items-center gap-1.5 font-medium text-pri-ink hover:underline lg:min-h-0"
     >
       <ArrowLeft className="size-4" aria-hidden="true" />
       Possible duplicates
     </Link>
   )
-  if (!a || !b || a === b) {
-    return (
-      <div className="flex flex-col gap-4">
-        {back}
+  // The heading shows in every state, so the page always has its h1 (D33).
+  return (
+    <div className="flex flex-col gap-5">
+      <GuestsTabs />
+      {back}
+      <PageHeader
+        scope="group-wide"
+        title="Merge guests"
+        description="Choose the profile to keep and the details it keeps. The other profile is archived and points to it."
+      />
+      {!a || !b || a === b ? (
         <EmptyState icon={GitMerge} className="border-dashed shadow-none">
           Pick two profiles from Possible duplicates to compare them.
         </EmptyState>
-      </div>
-    )
-  }
-  if (compare.isPending) return <RowsSkeleton rows={5} label="Loading the two profiles" />
-  if (!compare.data) {
-    return (
-      <div className="flex flex-col gap-3">
-        {back}
-        <p role="alert" className="font-medium">
-          {problemMessage(compare.error)}
-        </p>
-        <LoadError onRetry={() => compare.refetch()} retrying={compare.isFetching} />
-      </div>
-    )
-  }
-  return <Compare sides={compare.data} back={back} />
+      ) : compare.isPending ? (
+        <RowsSkeleton rows={5} label="Loading the two profiles" />
+      ) : !compare.data ? (
+        <div className="flex flex-col gap-3">
+          <p role="alert" className="font-medium">
+            {problemMessage(compare.error)}
+          </p>
+          <LoadError onRetry={() => compare.refetch()} retrying={compare.isFetching} />
+        </div>
+      ) : (
+        <Compare sides={compare.data} />
+      )}
+    </div>
+  )
 }
 
-function Compare({ sides, back }: { sides: { a: MergeSide; b: MergeSide }; back: ReactNode }) {
+function Compare({ sides }: { sides: { a: MergeSide; b: MergeSide } }) {
   const online = useOnline()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   // The profile with more stays is kept unless chosen otherwise: fewer stays move.
   const [kept, setKept] = useState<Side>(sides.b.stays > sides.a.stays ? 'b' : 'a')
-  const [chosen, setChosen] = useState<Record<MergeField, Side>>(() => ({
-    title: kept,
-    names: kept,
-    phone: kept,
-    email: kept,
-    nationality: kept,
-  }))
+  const [chosen, setChosen] = useState<Record<MergeField, Side>>(() =>
+    defaultChoices(sides.a, sides.b, kept),
+  )
   const [confirming, setConfirming] = useState(false)
   const keptSide = sides[kept]
   const otherSide = sides[kept === 'a' ? 'b' : 'a']
@@ -119,18 +136,11 @@ function Compare({ sides, back }: { sides: { a: MergeSide; b: MergeSide }; back:
   )
   const pickKept = (next: Side) => {
     setKept(next)
-    setChosen({ title: next, names: next, phone: next, email: next, nationality: next })
+    setChosen(defaultChoices(sides.a, sides.b, next))
   }
 
   return (
-    <div className="flex flex-col gap-5">
-      <GuestsTabs />
-      {back}
-      <PageHeader
-        scope="group-wide"
-        title="Merge guests"
-        description="Choose the profile to keep and the details it keeps. The other profile is archived and points to it."
-      />
+    <>
       <div className="grid gap-4 md:grid-cols-2">
         {(['a', 'b'] as const).map((side) => (
           <SideCard key={side} side={sides[side]} kept={kept === side} />
@@ -141,8 +151,8 @@ function Compare({ sides, back }: { sides: { a: MergeSide; b: MergeSide }; back:
           label="Profile to keep"
           value={kept}
           options={[
-            { value: 'a', label: fullName(sides.a) },
-            { value: 'b', label: fullName(sides.b) },
+            { value: 'a', label: profileChoiceLabel(sides.a, sides.b) },
+            { value: 'b', label: profileChoiceLabel(sides.b, sides.a) },
           ]}
           hint="Its stays count and history stay; the other profile's join them."
           onChange={pickKept}
@@ -154,8 +164,8 @@ function Compare({ sides, back }: { sides: { a: MergeSide; b: MergeSide }; back:
               label={FIELD_LABELS[field]}
               value={chosen[field]}
               options={[
-                { value: 'a', label: mergeFieldValue(sides.a, field) || 'None' },
-                { value: 'b', label: mergeFieldValue(sides.b, field) || 'None' },
+                { value: 'a', label: fieldLabel(sides.a, field) },
+                { value: 'b', label: fieldLabel(sides.b, field) },
               ]}
               onChange={(next) => setChosen((now) => ({ ...now, [field]: next }))}
             />
@@ -221,7 +231,7 @@ function Compare({ sides, back }: { sides: { a: MergeSide; b: MergeSide }; back:
           </p>
         )}
       </Dialog>
-    </div>
+    </>
   )
 }
 
@@ -244,7 +254,7 @@ function SideCard({ side, kept }: { side: MergeSide; kept: boolean }) {
         <dt className="text-text-3">Contact</dt>
         <dd className="num break-all">{contactLine(side)}</dd>
         <dt className="text-text-3">Nationality</dt>
-        <dd>{side.nationality}</dd>
+        <dd>{countryName(side.nationality)}</dd>
         <dt className="text-text-3">Stays</dt>
         <dd className="num">
           {staysLabel(side.stays)} · {naira(side.spent)} spent
