@@ -347,7 +347,7 @@ export async function askVento(
     const handler = toolHandler({ db, access, visible, inView, today }, state)
     const request = {
       instructions: ASK_VENTO_INSTRUCTIONS,
-      context: contextOf(visible, inView, today),
+      context: contextOf(visible, inView, today, access),
       history: slot.history,
       question: input.question,
       tools: ASK_VENTO_TOOLS,

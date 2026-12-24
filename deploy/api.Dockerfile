@@ -20,6 +20,8 @@ COPY --from=deps /app /app
 COPY packages/shared/src packages/shared/src
 COPY apps/api/src apps/api/src
 COPY apps/api/drizzle apps/api/drizzle
+# Ask Vento's how-to answers read the help centre's articles at start.
+COPY docs/help docs/help
 WORKDIR /app/apps/api
 USER node
 EXPOSE 3010

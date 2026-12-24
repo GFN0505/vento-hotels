@@ -13,4 +13,6 @@
 .env.*
 !.env.example
 docs
+# …except the help centre, which Ask Vento reads (deploy/api.Dockerfile).
+!docs/help
 deploy/*.env

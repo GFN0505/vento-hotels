@@ -1,6 +1,6 @@
 # Ask Vento about your hotels
 
-Ask Vento answers a question about your hotels in plain words, in a sentence or two, from Vento's own figures. Each answer has buttons to the page that shows the figures, so you can check them.
+Ask Vento answers a question about your hotels in plain words, in a sentence or two, from Vento's own figures. Each answer has buttons to the page that shows the figures, so you can check them. It also says what your group has in Vento, and how to do things in it, from Vento's help articles.
 
 Ask Vento is a paid add-on, off until the Vento team switches it on for your group. Ask Vento (the team) if you'd like it.
 
@@ -38,6 +38,22 @@ You can ask about:
 Each one needs that part of Vento switched on for your group and your permission to see its page; otherwise Ask Vento says "You don't have housekeeping in Vento." or "You don't have access to housekeeping." Long lists stop at 10 and say how many more.
 
 Dates are business dates: "yesterday" is the last day night audit closed. Today's figures come after tonight's audit.
+
+## What you have in Vento, and how to use it
+Ask what your group has switched on, or what you can open:
+- "Do we have payroll?"
+- "Can I use room rosters?"
+- "What can I open in Vento?"
+
+Ask Vento answers from your group's own switches and your role, with a button to the page. If a part of Vento isn't switched on for your group, it says so, and that the Vento team can switch it on; it never describes it as if you had it. If it's on but your role doesn't open it, it says that too (the owner decides what each role may do).
+
+Ask how to do something:
+- "How do I move a guest to another room?"
+- "How do I run night audit?"
+- "How do I add a staff member?"
+- "How do I close my cashier shift?"
+
+Ask Vento answers in a few short steps taken from the help article, with a button to the page where it's done. It only uses articles for parts of Vento your group has and your role opens: someone at the front desk who asks how to run payroll is told their role doesn't open payroll, with no steps. If no article covers it: "Vento's help doesn't cover that yet, so I won't guess the steps."
 
 ## Suggestions
 Ask for advice ("How can I fill January?", "Why is Ikeja behind?"), or ask about figures that show a clear problem, and the answer can end with one or two suggestions, in their own block headed **Suggestion** with "A suggestion from Vento — check before acting." Each suggestion names the figures it rests on. They're general hotel advice from your figures: Vento never says it has done something, and never suggests going past an overbooking limit or skipping an approval. Questions asked before suggestions came in have none.
