@@ -204,6 +204,7 @@ const adminAuth = createAdminAuth({
     secret: env.BETTER_AUTH_SECRET,
     origin: env.ADMIN_ORIGIN,
     rateLimit: env.NODE_ENV !== 'test',
+    skipTwoStep: env.ADMIN_SKIP_TWO_STEP,
   },
 })
 const app = createApp({
@@ -213,6 +214,7 @@ const app = createApp({
     email,
     origin: env.ADMIN_ORIGIN,
     allFeatures: env.VENTO_ALL_FEATURES,
+    skipTwoStep: env.ADMIN_SKIP_TWO_STEP,
   },
   db: database.db,
   auth,

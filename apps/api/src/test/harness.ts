@@ -34,7 +34,7 @@ const healthy: HealthCheck = async () => ({
 
 export function createTestApp(
   databaseUrl: string,
-  options: { rateLimit?: boolean; max?: number } = {},
+  options: { rateLimit?: boolean; max?: number; adminSkipTwoStep?: boolean } = {},
 ) {
   // Concurrency tests ask for more connections, so racing requests really run side by side.
   const database = createDatabase(databaseUrl, { max: options.max ?? 4 })
@@ -115,10 +115,18 @@ export function createTestApp(
       secret: 'test-only-secret-that-is-at-least-32-characters',
       origin: ADMIN_ORIGIN,
       rateLimit: false,
+      skipTwoStep: options.adminSkipTwoStep ?? false,
     },
   })
   const app = createApp({
-    admin: { db: database.db, auth: adminAuth, email, origin: ADMIN_ORIGIN, allFeatures: false },
+    admin: {
+      db: database.db,
+      auth: adminAuth,
+      email,
+      origin: ADMIN_ORIGIN,
+      allFeatures: false,
+      skipTwoStep: options.adminSkipTwoStep ?? false,
+    },
     db: database.db,
     auth,
     checkHealth: healthy,

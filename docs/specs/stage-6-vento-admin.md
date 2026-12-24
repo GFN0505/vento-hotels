@@ -66,6 +66,7 @@ Group detail → **Open support view** → pick the hotel, give a reason ("Owner
 
 **Switches**
 - Modules and add-ons (`ask_vento`, `booking_assistant` are labelled "Add-on"), SMS sender and email sender each need a reason (trimmed, at least 3 characters) and call the same `switchFeature`, `setSmsSender` and `setEmailSender` as the command, with the same group audit event. From the admin app the event's actor is "{name} (Vento)" instead of "Vento team", and a platform activity event is written in the same transaction.
+- Bulk selection on the group page: tick modules (or **Select all**), then **Switch on** or **Switch off** with one reason. `switches.features` runs them in one transaction (all or none), with an audit event and an activity row per module. There is no bulk "Back to default".
 - The command line keeps working unchanged and still writes "Vento team".
 
 **Platform activity**

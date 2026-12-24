@@ -3,8 +3,9 @@
 // Browser tests load their own copy with DEMO_SLUG and DEMO_EMAIL_DOMAIN, so they never collide.
 import { mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { roleLabel } from '@vento/shared'
+import { FEATURE_KEYS, roleLabel } from '@vento/shared'
 import { createDatabase } from '../db/client.ts'
+import { switchFeature } from '../features/switches.ts'
 import { S3StorageProvider } from '../providers/storage.ts'
 import { seedDemo } from './demo.ts'
 import { DEMO_TOTP_SECRET, demoTotpUri, seedStaff } from './staff.ts'
@@ -42,13 +43,29 @@ async function main() {
       // Browser tests leave Analytics' history out unless they need it (DEMO_ANALYTICS_HISTORY=false).
       analyticsHistory: process.env.DEMO_ANALYTICS_HISTORY !== 'false',
     })
+    // The development demo gets every module and add-on switched on, so the Vento admin shows them
+    // on and switching one off there really takes it away (decision 0050). Only on a fresh load:
+    // a group seeded before keeps whatever the admin has switched since. Browser tests' groups
+    // (DEMO_SLUG) and the seed's own tests are left as they were.
+    if (result.status === 'seeded' && !process.env.DEMO_SLUG) {
+      for (const feature of FEATURE_KEYS) {
+        await switchFeature(db, result.organizationId, {
+          feature,
+          to: 'on',
+          reason: 'Demo: every module on for the walkthroughs',
+        })
+      }
+    }
     // The Vento admin's demo staff member (decision 0050): added even to a database seeded before.
     const authSecret = process.env.BETTER_AUTH_SECRET
     if (authSecret && !process.env.DEMO_SLUG) {
       const staff = await seedStaff(db, { password, authSecret })
       console.log(
         staff.status === 'created'
-          ? `✓ Vento admin (http://localhost:5181): ${staff.email} with DEMO_PASSWORD; two-step code from an authenticator app set up with the key ${DEMO_TOTP_SECRET}
+          ? process.env.ADMIN_SKIP_TWO_STEP === 'true'
+            ? `✓ Vento admin (http://localhost:5181): ${staff.email} with DEMO_PASSWORD (no two-step code on this machine: ADMIN_SKIP_TWO_STEP)
+`
+            : `✓ Vento admin (http://localhost:5181): ${staff.email} with DEMO_PASSWORD; two-step code from an authenticator app set up with the key ${DEMO_TOTP_SECRET}
   (or open ${demoTotpUri()})
 `
           : `✓ Vento admin: ${staff.email} is already there.

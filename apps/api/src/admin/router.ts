@@ -35,7 +35,12 @@ import {
   leaveSupportView,
   openSupportView,
 } from './support-views.ts'
-import { setEmailSenderFor, setSmsSenderFor, switchFeatureFor } from './switches.ts'
+import {
+  setEmailSenderFor,
+  setSmsSenderFor,
+  switchFeatureFor,
+  switchFeaturesFor,
+} from './switches.ts'
 
 export type AdminDeps = {
   db: Database
@@ -44,6 +49,8 @@ export type AdminDeps = {
   // The admin app's address, for invitation links.
   origin: string
   allFeatures: boolean
+  // Local machines only (ADMIN_SKIP_TWO_STEP, decision 0051): staff get in without two-step.
+  skipTwoStep?: boolean
 }
 export type AdminContext = AdminDeps & { headers: Headers }
 
@@ -83,7 +90,9 @@ async function whoIsAsking(context: AdminContext): Promise<Signed> {
     state: 'signed_in',
     sessionId: result.session.id,
     userId: result.user.id,
-    twoStep: Boolean((result.user as { twoFactorEnabled?: boolean }).twoFactorEnabled),
+    twoStep:
+      context.skipTwoStep === true ||
+      Boolean((result.user as { twoFactorEnabled?: boolean }).twoFactorEnabled),
     staff,
   }
 }
@@ -131,6 +140,9 @@ export const adminRouter = base.router({
   switches: {
     feature: staffOnly.switches.feature.handler(({ context, input }) =>
       switchFeatureFor(context.db, context.staff, input),
+    ),
+    features: staffOnly.switches.features.handler(({ context, input }) =>
+      switchFeaturesFor(context.db, context.staff, input),
     ),
     smsSender: staffOnly.switches.smsSender.handler(({ context, input }) =>
       setSmsSenderFor(context.db, context.staff, input),
