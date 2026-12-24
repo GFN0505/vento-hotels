@@ -572,6 +572,8 @@ export async function bookInTx(
       cancellationDeadline:
         result.cancellation.kind === 'free_until' ? result.cancellation.deadline : null,
       quotedTotal: result.totals.total,
+      // Stored half-up to 4 places as the record of the discount; limit checks and approvals round
+      // the unrounded % up instead (percentOf, givenPercent), so a stored value never decides them.
       discountPercent: discount ? discount.percent.toDecimalPlaces(4).toString() : null,
       discountRate: discount?.input.kind === 'rate' ? discount.input.value : null,
       discountAmount: discount?.input.kind === 'amount' ? discount.input.value : null,

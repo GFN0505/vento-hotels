@@ -96,7 +96,9 @@ export type PricedChange = {
   hash: string
 }
 
-// What is off the plan price over the changed stay's nights, for an amount-off discount carried on.
+// What is off the plan price over ALL the stay's nights after the change (an in-house guest's past
+// nights, kept nights and new nights: `planned` holds all three), so a carried amount-off discount
+// always agrees with its stored % (schema: stays.discountAmount).
 const amountOffNow = (nights: readonly Pick<ChangedNight, 'planPrice' | 'soldPrice'>[]) =>
   toAmount(nights.reduce((sum, n) => sum.plus(dec(n.planPrice).minus(n.soldPrice)), dec('0')))
 
@@ -349,7 +351,8 @@ export async function priceChange(
           ? {
               percent: stay.discountPercent,
               rate: stay.discountRate,
-              // Kept as typed while the nights stay as booked; otherwise what is off now.
+              // As typed while the nights stay as booked; otherwise what is off now over every night
+              // of the stay, past ones included (`nights` starts with them).
               amount: stay.discountAmount ? amountOffNow(nights) : null,
               reason: stay.discountReason,
               reasonText: stay.discountReasonText,

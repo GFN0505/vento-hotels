@@ -32,6 +32,7 @@ import { limitTo, person } from '../../tenancy/testing.ts'
 import { createTestApp } from '../../test/harness.ts'
 import { DAY } from '../testing.ts'
 import {
+  amountOffAgreement,
   type Booked,
   bookStay,
   cancel,
@@ -304,6 +305,28 @@ describe.skipIf(!url)('modify, cancel and no-show', () => {
       expect(extended.status).toBe(200)
       // The new night at the stored 8.9286%: ₦15,000.05 off ₦168,000.00.
       expect(await row()).toEqual({ amount: '45000.05', percent: '8.9286' })
+      expect(await amountOffAgreement(t, b.stay.id)).toEqual({
+        amount: '45000.05',
+        percent: '8.9286',
+        nights: 3,
+        off: '45000.05',
+        offPercent: '8.9286',
+      })
+
+      // Shorter again: the amount is what the two nights left take off, still 8.9286%.
+      const again = await detailOf(t, k.frontDesk.cookie, b.id)
+      const shorter = await modify(t, k.frontDesk.cookie, {
+        ...fieldsOf(b, { departure }),
+        version: again.stays[0]?.version ?? 0,
+      })
+      expect(shorter.status).toBe(200)
+      expect(await amountOffAgreement(t, b.stay.id)).toEqual({
+        amount: '30000.00',
+        percent: '8.9286',
+        nights: 2,
+        off: '30000.00',
+        offPercent: '8.9286',
+      })
     })
 
     it('refuses a stale version, a changed price and an empty change', async () => {
