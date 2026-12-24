@@ -1,0 +1,110 @@
+// Groups and their hotels for the admin (decision 0050): facts only (names, counts, dates, the
+// owner's name and email, switches and senders), never guests, money or other members.
+import { ORPCError } from '@orpc/server'
+import { DEFAULT_SMS_SENDER, FEATURES, type PageQuery, pageOffset, toPage } from '@vento/shared'
+import type { GroupDetail, GroupRow } from '@vento/shared/admin'
+import { asc, count, desc, eq, sql } from 'drizzle-orm'
+import type { Database } from '../db/client.ts'
+import { members, organizations, users } from '../db/schema/auth.ts'
+import { guestMessageSettings } from '../db/schema/guest-messages.ts'
+import { properties } from '../db/schema/tenancy.ts'
+import { listGroupFeatures } from '../features/switches.ts'
+import { listActivity } from './activity.ts'
+
+// The group's first owner (Better Auth's creator), by joining date.
+const ownerOf = sql<
+  string | null
+>`(select u.name from ${members} m join ${users} u on u.id = m.user_id where m.organization_id = ${organizations}.id and m.role = 'owner' order by m.created_at limit 1)`
+const ownerEmailOf = sql<
+  string | null
+>`(select u.email from ${members} m join ${users} u on u.id = m.user_id where m.organization_id = ${organizations}.id and m.role = 'owner' order by m.created_at limit 1)`
+
+export async function listGroups(db: Database, query: PageQuery & { q?: string | undefined }) {
+  const text = query.q?.trim().toLowerCase()
+  const pattern = text ? `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : undefined
+  const where = pattern
+    ? sql`(lower(${organizations.name}) like ${pattern} or lower(${organizations.slug}) like ${pattern} or lower(coalesce(${ownerEmailOf}, '')) like ${pattern})`
+    : undefined
+  const [rows, [total]] = await Promise.all([
+    db
+      .select({
+        id: organizations.id,
+        name: organizations.name,
+        slug: organizations.slug,
+        createdAt: organizations.createdAt,
+        ownerName: ownerOf,
+        ownerEmail: ownerEmailOf,
+        hotels: sql<number>`(select count(*)::int from ${properties} p where p.organization_id = ${organizations}.id and p.archived_at is null)`,
+      })
+      .from(organizations)
+      .where(where)
+      .orderBy(desc(organizations.createdAt), asc(organizations.id))
+      .limit(query.pageSize)
+      .offset(pageOffset(query)),
+    db.select({ n: count() }).from(organizations).where(where),
+  ])
+  const items: GroupRow[] = await Promise.all(
+    rows.map(async (row) => ({
+      ...row,
+      createdAt: row.createdAt.toISOString(),
+      modulesOn: (await listGroupFeatures(db, row.id)).filter((f) => f.on).length,
+    })),
+  )
+  return toPage(items, total?.n ?? 0, query)
+}
+
+const missing = () => new ORPCError('NOT_FOUND', { message: 'No such hotel group.' })
+
+export async function getGroup(
+  db: Database,
+  id: string,
+  everythingOnHere: boolean,
+): Promise<GroupDetail> {
+  const [group] = await db
+    .select({
+      id: organizations.id,
+      name: organizations.name,
+      slug: organizations.slug,
+      createdAt: organizations.createdAt,
+      ownerName: ownerOf,
+      ownerEmail: ownerEmailOf,
+    })
+    .from(organizations)
+    .where(eq(organizations.id, id))
+  if (!group) throw missing()
+  const [hotels, features, activity] = await Promise.all([
+    db
+      .select({
+        id: properties.id,
+        name: properties.name,
+        bookingPrefix: properties.bookingPrefix,
+        state: properties.state,
+        liveSince: properties.liveSince,
+        archivedAt: properties.archivedAt,
+        smsSender: guestMessageSettings.smsSenderId,
+        emailFromAddress: properties.emailFromAddress,
+        emailSender: properties.emailSender,
+      })
+      .from(properties)
+      .leftJoin(guestMessageSettings, eq(guestMessageSettings.propertyId, properties.id))
+      .where(eq(properties.organizationId, id))
+      .orderBy(asc(properties.archivedAt), asc(properties.name)),
+    listGroupFeatures(db, id),
+    listActivity(db, { organizationId: id, page: 1, pageSize: 10 }),
+  ])
+  return {
+    ...group,
+    createdAt: group.createdAt.toISOString(),
+    hotels: hotels.map(({ archivedAt, smsSender, ...hotel }) => ({
+      ...hotel,
+      archived: archivedAt !== null,
+      smsSender: smsSender ?? DEFAULT_SMS_SENDER,
+    })),
+    features: features.map((f) => {
+      const module = (FEATURES[f.feature] as { module?: keyof typeof FEATURES }).module
+      return { ...f, addOnOf: module ? FEATURES[module].label : null }
+    }),
+    recentActivity: activity.items,
+    everythingOnHere,
+  }
+}

@@ -7,6 +7,7 @@ import { roleLabel } from '@vento/shared'
 import { createDatabase } from '../db/client.ts'
 import { S3StorageProvider } from '../providers/storage.ts'
 import { seedDemo } from './demo.ts'
+import { DEMO_TOTP_SECRET, demoTotpUri, seedStaff } from './staff.ts'
 import {
   fixtureName,
   paystackFixtureName,
@@ -41,6 +42,19 @@ async function main() {
       // Browser tests leave Analytics' history out unless they need it (DEMO_ANALYTICS_HISTORY=false).
       analyticsHistory: process.env.DEMO_ANALYTICS_HISTORY !== 'false',
     })
+    // The Vento admin's demo staff member (decision 0050): added even to a database seeded before.
+    const authSecret = process.env.BETTER_AUTH_SECRET
+    if (authSecret && !process.env.DEMO_SLUG) {
+      const staff = await seedStaff(db, { password, authSecret })
+      console.log(
+        staff.status === 'created'
+          ? `✓ Vento admin (http://localhost:5181): ${staff.email} with DEMO_PASSWORD; two-step code from an authenticator app set up with the key ${DEMO_TOTP_SECRET}
+  (or open ${demoTotpUri()})
+`
+          : `✓ Vento admin: ${staff.email} is already there.
+`,
+      )
+    }
     if (result.status === 'exists') {
       console.log(
         '✓ Kora Hotels Group is already loaded. To start over: pnpm db:reset && pnpm db:migrate && pnpm db:seed',

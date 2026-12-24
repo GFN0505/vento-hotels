@@ -62,5 +62,6 @@ Things still undecided stay under *Open questions* in `docs/DOMAIN.md` until the
 | [0047](0047-nobody-approves-their-own-bill-or-order.md) | Nobody approves their own bill or order, within their limit too; the owner still self-approves (0041) | accepted |
 | [0048](0048-expired-passport-blocks-check-in.md) | A passport expired before arrival stops check-in; a GM can accept it with a reason (`guest.expired_passport`, audited) | accepted |
 | [0049](0049-email-on-zeptomail.md) | Email on ZeptoMail (replaces Resend from 0039), the same keys as Vento ERP, and it may share their key and sending domain | accepted |
+| [0050](0050-vento-admin-app.md) | The Vento admin is its own app at admin.ventohotels.com: staff by invitation with required two-step, switches with a reason, failed sends and jobs, an append-only activity trail, masked read-only support views | accepted |
 
 Template: [0000-template.md](0000-template.md)

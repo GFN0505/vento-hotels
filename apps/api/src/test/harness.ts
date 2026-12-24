@@ -1,6 +1,7 @@
 // Test helpers: a real app on the test database, driven over HTTP the way the web app will drive
 // it (sign up, verify email, sign in, cookies, /rpc). Used by tests that need sign-in.
 import { newId } from '@vento/shared'
+import { createAdminAuth } from '../admin/auth.ts'
 import { createApp } from '../app.ts'
 import { createAuth } from '../auth/auth.ts'
 import type { ChannelSettings } from '../channels/context.ts'
@@ -22,6 +23,7 @@ import { RateLimiter } from '../rate-limit.ts'
 import type { HealthCheck } from '../system/health.ts'
 
 export const WEB_ORIGIN = 'http://localhost:5180'
+export const ADMIN_ORIGIN = 'http://localhost:5181'
 export const PASSWORD = 'Correct-horse-42!'
 
 const healthy: HealthCheck = async () => ({
@@ -107,7 +109,16 @@ export function createTestApp(
     email,
     limiter,
   })
+  const adminAuth = createAdminAuth({
+    db: database.db,
+    settings: {
+      secret: 'test-only-secret-that-is-at-least-32-characters',
+      origin: ADMIN_ORIGIN,
+      rateLimit: false,
+    },
+  })
   const app = createApp({
+    admin: { db: database.db, auth: adminAuth, email, origin: ADMIN_ORIGIN, allFeatures: false },
     db: database.db,
     auth,
     checkHealth: healthy,
@@ -127,9 +138,9 @@ export function createTestApp(
 
   async function call(
     path: string,
-    init: { method?: string; body?: unknown; cookie?: string; ip?: string },
+    init: { method?: string; body?: unknown; cookie?: string; ip?: string; origin?: string },
   ) {
-    const headers: Record<string, string> = { origin: WEB_ORIGIN }
+    const headers: Record<string, string> = { origin: init.origin ?? WEB_ORIGIN }
     if (init.ip) headers['x-forwarded-for'] = init.ip
     if (init.body !== undefined) headers['content-type'] = 'application/json'
     if (init.cookie) headers.cookie = init.cookie
@@ -204,9 +215,23 @@ export function createTestApp(
     return { status: response.status, data: body.json as T & { message?: string } }
   }
 
+  // The Vento admin's procedures (decision 0050), at /admin-rpc from the admin origin.
+  async function adminRpc<T = unknown>(cookie: string | undefined, path: string, input?: unknown) {
+    const response = await call(`/admin-rpc/${path}`, {
+      origin: ADMIN_ORIGIN,
+      ...(cookie ? { cookie } : {}),
+      body: input === undefined ? {} : { json: input },
+    })
+    const body = (await response.json()) as { json?: T & { message?: string } }
+    return { status: response.status, data: body.json as T & { message?: string } }
+  }
+
   return {
     app,
     auth,
+    adminAuth,
+    adminRpc,
+    cookieFrom,
     email,
     storage,
     privateStorage,

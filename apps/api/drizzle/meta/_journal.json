@@ -715,6 +715,13 @@
       "when": 1798096563397,
       "tag": "0101_hotel_email_from_address",
       "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1798103327035,
+      "tag": "0102_vento_admin",
+      "breakpoints": true
     }
   ]
 }

@@ -19,6 +19,8 @@ const envSchema = infraEnvSchema.extend({
   // Where the API is reached (used in email links) and the web app's origin (trusted for cookies).
   BETTER_AUTH_URL: z.url().default('http://localhost:5180'),
   WEB_ORIGIN: z.url().default('http://localhost:5180'),
+  // The Vento admin app's address (decision 0050): its sign-in cookies and invitation links.
+  ADMIN_ORIGIN: z.url().default('http://localhost:5181'),
   // Local development and browser tests only: save emails as files here instead of printing them.
   EMAIL_OUTBOX_DIR: z.string().optional(),
   // Local servers only: with a real email provider's key set, the only addresses (comma-separated,
