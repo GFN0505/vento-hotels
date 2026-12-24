@@ -249,8 +249,16 @@ export const employeeReasonSchema = z
   .max(200, 'Use 200 characters or fewer')
 
 // Show (D54): the employee's phone (anyone who reads employees) or whole account number
-// (`employee.pay_view`), one click each, audited.
-export const EMPLOYEE_REVEAL_FIELDS = ['phone', 'account'] as const
+// (`employee.pay_view`), one click each, audited. Privacy gaps: the tax ID, pension and NHF
+// numbers too, with the account number's rule.
+export const EMPLOYEE_REVEAL_FIELDS = [
+  'phone',
+  'account',
+  'taxId',
+  'pensionNumber',
+  'nhfNumber',
+] as const
+export type EmployeeRevealField = (typeof EMPLOYEE_REVEAL_FIELDS)[number]
 export const revealEmployeeSchema = z.object({
   employeeId: idSchema,
   which: z.enum(EMPLOYEE_REVEAL_FIELDS),
@@ -425,10 +433,12 @@ export const employeePaySchema = z.object({
   // The account number is never in an answer (D54): its last 4 digits here, the whole number only
   // through employees.reveal (audited as employee.bank_viewed).
   bank: z.object({ bankName: z.string(), last4: z.string(), accountName: z.string() }).nullable(),
-  taxId: z.string().nullable(),
+  // Masked to the last 4 (privacy gaps): employees.reveal shows each in full, audited as
+  // employee.statutory_viewed, with the same rule as the account number.
+  maskedTaxId: z.string().nullable(),
   pfa: z.string().nullable(),
-  pensionNumber: z.string().nullable(),
-  nhfNumber: z.string().nullable(),
+  maskedPensionNumber: z.string().nullable(),
+  maskedNhfNumber: z.string().nullable(),
 })
 export type EmployeePay = z.infer<typeof employeePaySchema>
 

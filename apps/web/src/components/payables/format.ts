@@ -62,10 +62,6 @@ export function approvalLine(p: {
   return overLimitLine(p.limit)
 }
 
-// "••••4455" for a supplier's account number in lists.
-export const maskAccount = (accountNumber: string | null) =>
-  accountNumber ? `••••${accountNumber.slice(-4)}` : null
-
 // A signed petty cash amount: "+ ₦100,000.00" in, "− ₦12,000.00" out.
 export function signedNaira(amount: string): string {
   const value = dec(amount)

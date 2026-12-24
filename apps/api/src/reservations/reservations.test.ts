@@ -364,7 +364,8 @@ describe.skipIf(!url)('availability and new reservations', () => {
 
   describe('the list', () => {
     it('finds a reservation by name, number ending and phone', async () => {
-      for (const q of ['collins', '0001', '+44 7700']) {
+      // A phone by its whole number or its last 7+ digits (privacy gaps).
+      for (const q of ['collins', '0001', '+44 7700 900123', '7700 900123', '0900123']) {
         const page = await t.rpc<Page<ReservationRow>>(k.frontDesk.cookie, 'reservations/list', {
           propertyId: k.vi.id,
           q,

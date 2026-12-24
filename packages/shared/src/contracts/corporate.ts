@@ -201,7 +201,9 @@ export const accountDetailSchema = z.object({
   rcNumber: z.string().nullable(),
   billingAddress: z.string().nullable(),
   contactName: z.string().nullable(),
-  contactPhone: z.string().nullable(),
+  // Masked (privacy gaps): corporate.contact shows it in full to anyone who can open the account,
+  // audited as corporate_account.contact_viewed.
+  maskedContactPhone: z.string().nullable(),
   billingEmail: z.string().nullable(),
   paysFor: paysForSchema,
   creditLimit: amount,
@@ -579,6 +581,10 @@ export const corporateContract = {
       .input(z.object({ q: z.string().trim().max(120), propertyId: idSchema }))
       .output(z.object({ items: z.array(accountSearchItemSchema) })),
     get: oc.input(getAccountSchema).output(accountDetailSchema),
+    // Show: the contact's whole phone, never cached, audited.
+    contact: oc
+      .input(z.object({ accountId: idSchema }))
+      .output(z.object({ phone: z.string().nullable() })),
     invoices: oc.input(accountPage).output(pageSchema(invoiceRowSchema)),
     receipts: oc.input(accountPage).output(pageSchema(receiptRowSchema)),
     create: oc.input(createAccountSchema).output(accountDetailSchema),

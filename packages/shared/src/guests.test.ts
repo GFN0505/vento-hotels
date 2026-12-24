@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
+  emailSearchKey,
   formatPhone,
   guestCorrectionsSchema,
   guestFieldsSchema,
   maskEmail,
   maskPhone,
   normalizePhone,
+  phoneSearchKey,
 } from './guests.ts'
 
 describe('phone numbers', () => {
@@ -23,6 +25,27 @@ describe('phone numbers', () => {
     expect(maskPhone('+2348034564567')).toBe('+234 803 ••• 4567')
     expect(formatPhone('+2348034564567')).toBe('+234 803 456 4567')
     expect(formatPhone('+447700900123')).toBe('+44 7700 900123')
+  })
+})
+
+describe('phone search (privacy gaps)', () => {
+  it('takes the whole number in any usual form, without the +234 or 0 prefix', () => {
+    for (const typed of ['0803 456 4567', '+234 803 456 4567', '234-803-456-4567']) {
+      expect(phoneSearchKey(typed)).toMatch(/8034564567$/)
+    }
+    expect(phoneSearchKey('0803 456 4567')).toBe('8034564567')
+    expect(phoneSearchKey('00 44 7700 900123')).toBe('447700900123')
+  })
+
+  it('takes the last 7 digits or more, keeping a 0 that is part of them', () => {
+    expect(phoneSearchKey('456 4567')).toBe('4564567')
+    expect(phoneSearchKey('0900123')).toBe('0900123')
+  })
+
+  it('refuses fewer than 7 digits and anything with letters', () => {
+    for (const typed of ['564567', '0803', '+234 803', 'ada 4564567', '']) {
+      expect(phoneSearchKey(typed)).toBeNull()
+    }
   })
 })
 
@@ -54,5 +77,14 @@ describe('masking and corrections', () => {
     expect(guestCorrectionsSchema.parse({ phone: '0803 456 4567', email: '' })).toEqual({
       phone: '+2348034564567',
     })
+  })
+})
+
+describe('email search (privacy gaps)', () => {
+  it('takes only a whole address, in lower case', () => {
+    expect(emailSearchKey(' Ada.Obi@Example.com ')).toBe('ada.obi@example.com')
+    for (const part of ['s', '@example.com', 'ada.obi', 'ada@example', 'ada obi@example.com']) {
+      expect(emailSearchKey(part)).toBeNull()
+    }
   })
 })

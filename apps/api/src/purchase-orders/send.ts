@@ -80,6 +80,7 @@ export async function orderPdfData(
     supplier: {
       name: row.supplier.name,
       contactName: row.supplier.contactName,
+      // Whole, unlike the app's supplier list (privacy gaps): the order goes to the supplier itself.
       phone: row.supplier.phone,
       email: row.supplier.email,
       address: row.supplier.address,

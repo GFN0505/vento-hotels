@@ -8,6 +8,7 @@ import {
   PAYEE_TYPES,
   type Supplier,
   type SupplierFieldsInput,
+  supplierEditSchema,
   supplierFieldsSchema,
   WHT_CATEGORIES,
   WHT_CATEGORY_LABELS,
@@ -61,11 +62,12 @@ const formOf = (s?: Supplier): Form => ({
   tin: s?.tin ?? '',
   rcNumber: s?.rcNumber ?? '',
   contactName: s?.contactName ?? '',
-  phone: s?.phone ?? '',
+  // Never the number on file (privacy gaps): blank keeps it.
+  phone: '',
   email: s?.email ?? '',
   address: s?.address ?? '',
   bankName: s?.bankName ?? '',
-  accountNumber: s?.accountNumber ?? '',
+  accountNumber: '',
   accountName: s?.accountName ?? '',
   whtCategory: s?.whtCategory ?? '',
   payeeType: s?.payeeType ?? 'company',
@@ -73,8 +75,10 @@ const formOf = (s?: Supplier): Form => ({
 
 const inputOf = (form: Form) => form as unknown as SupplierFieldsInput
 
-function check(form: Form): Problems {
-  const parsed = supplierFieldsSchema.safeParse(inputOf(form))
+// An edit may leave the phone and account number blank to keep the ones on file.
+function check(form: Form, editing = false): Problems {
+  const schema = editing ? supplierEditSchema : supplierFieldsSchema
+  const parsed = schema.safeParse(inputOf(form))
   if (parsed.success) return {}
   const problems: Problems = {}
   for (const issue of parsed.error.issues) {
@@ -99,10 +103,13 @@ export function SupplierSheet({ supplier, onClose }: { supplier?: Supplier; onCl
     supplier ? `Discard changes to ${supplier.name}?` : 'Discard this supplier?',
   )
   const set = (change: Partial<Form>) => setForm((f) => ({ ...f, ...change }))
+  const editing = Boolean(supplier)
+  const validate = (next: Form) => check(next, editing)
+  // A typed account number is a change (the form never holds the one on file).
   const bankChanged =
-    Boolean(supplier) &&
+    editing &&
     (form.bankName.trim().toLowerCase() !== (supplier?.bankName ?? '').toLowerCase() ||
-      digits(form.accountNumber) !== (supplier?.accountNumber ?? ''))
+      digits(form.accountNumber) !== '')
 
   const save = useMutation({
     mutationFn: () =>
@@ -123,7 +130,7 @@ export function SupplierSheet({ supplier, onClose }: { supplier?: Supplier; onCl
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const found = check(form)
+    const found = validate(form)
     setProblems(found)
     if (Object.keys(found).length > 0) return focusFirstProblem(event.currentTarget, FIELDS, found)
     save.mutate()
@@ -169,7 +176,7 @@ export function SupplierSheet({ supplier, onClose }: { supplier?: Supplier; onCl
           maxLength={120}
           placeholder="e.g. Bariga Fresh Fish Ltd"
           error={problems.name}
-          validate={(value) => check({ ...form, name: value }).name}
+          validate={(value) => validate({ ...form, name: value }).name}
           onChange={(event) => set({ name: event.target.value })}
           className="max-lg:h-11"
           data-autofocus
@@ -183,7 +190,7 @@ export function SupplierSheet({ supplier, onClose }: { supplier?: Supplier; onCl
             autoComplete="off"
             hint="Optional. Without it, WHT is at the higher rate."
             error={problems.tin}
-            validate={(value) => check({ ...form, tin: value }).tin}
+            validate={(value) => validate({ ...form, tin: value }).tin}
             onChange={(event) => set({ tin: event.target.value })}
             className="num max-lg:h-11"
           />
@@ -195,7 +202,7 @@ export function SupplierSheet({ supplier, onClose }: { supplier?: Supplier; onCl
             autoComplete="off"
             hint="Optional, e.g. RC 1184402"
             error={problems.rcNumber}
-            validate={(value) => check({ ...form, rcNumber: value }).rcNumber}
+            validate={(value) => validate({ ...form, rcNumber: value }).rcNumber}
             onChange={(event) => set({ rcNumber: event.target.value })}
             className="num max-lg:h-11"
           />
@@ -240,9 +247,12 @@ export function SupplierSheet({ supplier, onClose }: { supplier?: Supplier; onCl
               value={form.phone}
               maxLength={30}
               autoComplete="off"
-              placeholder="+234 802 555 0199"
+              placeholder={supplier?.maskedPhone ? undefined : '+234 802 555 0199'}
+              hint={
+                supplier?.maskedPhone ? `Leave blank to keep ${supplier.maskedPhone}` : undefined
+              }
               error={problems.phone}
-              validate={(value) => check({ ...form, phone: value }).phone}
+              validate={(value) => validate({ ...form, phone: value }).phone}
               onChange={(event) => set({ phone: event.target.value })}
               className="num max-lg:h-11"
             />
@@ -288,9 +298,14 @@ export function SupplierSheet({ supplier, onClose }: { supplier?: Supplier; onCl
               inputMode="numeric"
               maxLength={13}
               autoComplete="off"
+              hint={
+                supplier?.accountLast4
+                  ? `Leave blank to keep ••••${supplier.accountLast4}`
+                  : undefined
+              }
               error={problems.accountNumber}
               validate={(value) =>
-                check({ ...form, accountNumber: value, bankName: 'x', accountName: 'x' })
+                validate({ ...form, accountNumber: value, bankName: 'x', accountName: 'x' })
                   .accountNumber
               }
               onChange={(event) => set({ accountNumber: event.target.value })}

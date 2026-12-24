@@ -98,6 +98,40 @@ function BackToEmployees() {
   )
 }
 
+// A tax ID, pension or NHF number: the last 4 for pay readers, with a Show that the API checks
+// (pay view and every one of the employee's hotels) and audits (privacy gaps).
+function Statutory({
+  employee,
+  which,
+  masked,
+  onFile,
+  label,
+}: {
+  employee: EmployeeDetail
+  which: 'taxId' | 'pensionNumber' | 'nhfNumber'
+  masked: string | null | undefined
+  onFile: boolean
+  label: string
+}) {
+  const reveal = useReveal(
+    () => api.employees.reveal({ employeeId: employee.id, which }),
+    employee.version,
+  )
+  if (!employee.can.payView || !masked) {
+    return <>{onFileLine(masked, onFile, employee.can.payView)}</>
+  }
+  return (
+    <MaskedValue
+      masked={masked}
+      shown={reveal.value?.value}
+      canShow
+      pending={reveal.pending}
+      onShow={reveal.show}
+      label={label}
+    />
+  )
+}
+
 type LoadedProps = {
   employee: EmployeeDetail
   online: boolean
@@ -332,10 +366,37 @@ function Loaded({ employee, online, dialog, onDialog }: LoadedProps) {
               ['PFA', can.payView ? (pay?.pfa ?? 'Not given') : 'Hidden'],
               [
                 'Pension number',
-                onFileLine(pay?.pensionNumber, employee.onFile.pension, can.payView),
+                <Statutory
+                  key="pension"
+                  employee={employee}
+                  which="pensionNumber"
+                  masked={pay?.maskedPensionNumber}
+                  onFile={employee.onFile.pension}
+                  label="Show pension number"
+                />,
               ],
-              ['Tax ID', onFileLine(pay?.taxId, employee.onFile.taxId, can.payView)],
-              ['NHF number', onFileLine(pay?.nhfNumber, employee.onFile.nhf, can.payView)],
+              [
+                'Tax ID',
+                <Statutory
+                  key="tax"
+                  employee={employee}
+                  which="taxId"
+                  masked={pay?.maskedTaxId}
+                  onFile={employee.onFile.taxId}
+                  label="Show tax ID"
+                />,
+              ],
+              [
+                'NHF number',
+                <Statutory
+                  key="nhf"
+                  employee={employee}
+                  which="nhfNumber"
+                  masked={pay?.maskedNhfNumber}
+                  onFile={employee.onFile.nhf}
+                  label="Show NHF number"
+                />,
+              ],
             ]}
           />
         </Section>

@@ -14,6 +14,7 @@ import {
   type PettyCashView,
   type ReportView,
   type Supplier,
+  type SupplierList,
   toAmount,
 } from '@vento/shared'
 import { and, asc, eq } from 'drizzle-orm'
@@ -638,6 +639,135 @@ describe.skipIf(!url)('suppliers, bills and petty cash', { timeout: 240_000 }, (
         supplierId: bariga.id,
       })
       expect(supplierOfOther.status).toBe(403)
+    })
+  })
+
+  describe('masked phone and bank, and Show (privacy gaps)', () => {
+    let fish: Supplier
+    beforeAll(async () => {
+      fish = await supplier(t, k.finance, {
+        name: 'Epe Smoked Fish Ltd',
+        contactName: 'Iya Basira',
+        phone: '0802 555 0199',
+        bankName: 'Access Bank',
+        accountNumber: '0123454471',
+        accountName: 'Epe Smoked Fish Ltd',
+      })
+    })
+    const reveal = (who: typeof k.finance, which: 'phone' | 'account', supplierId = fish.id) =>
+      t.rpc<{ value: string } & Coded>(who.cookie, 'suppliers/reveal', { supplierId, which })
+
+    it('lists and opens the supplier with the phone masked and only the last 4 digits', async () => {
+      expect(fish).toMatchObject({ maskedPhone: '+234 802 ••• 0199', accountLast4: '4471' })
+      const list = await t.rpc<SupplierList>(k.storekeeper.cookie, 'suppliers/list', {
+        q: 'Epe Smoked',
+      })
+      expect(list.data.can).toEqual({ manage: true, showBank: false })
+      expect((await t.rpc<SupplierList>(k.finance.cookie, 'suppliers/list', {})).data.can).toEqual({
+        manage: true,
+        showBank: true,
+      })
+      const one = await t.rpc<Supplier>(k.finance.cookie, 'suppliers/get', { supplierId: fish.id })
+      for (const body of [JSON.stringify(list.data), JSON.stringify(one.data)]) {
+        expect(body).not.toContain('0123454471')
+        expect(body).not.toContain('8025550199')
+      }
+    })
+
+    it('shows the account number to finance, uncached and audited masked', async () => {
+      const response = await t.call('/rpc/suppliers/reveal', {
+        cookie: k.finance.cookie,
+        body: { json: { supplierId: fish.id, which: 'account' } },
+      })
+      expect(response.status).toBe(200)
+      expect(response.headers.get('cache-control')).toBe('no-store')
+      expect(((await response.json()) as { json: { value: string } }).json.value).toBe('0123454471')
+      const [event] = await auditFor(t, k.orgId, 'supplier.bank_viewed', fish.id)
+      expect(event?.actorMemberId).toBe(k.finance.memberId)
+      expect(event?.after).toMatchObject({ bankName: 'Access Bank', last4: '4471' })
+      expect(JSON.stringify(event?.after)).not.toContain('0123454471')
+    })
+
+    it('refuses the account number to the storekeeper and the GM, recording nothing', async () => {
+      const before = (await auditFor(t, k.orgId, 'supplier.bank_viewed', fish.id)).length
+      for (const who of [k.storekeeper, k.gm]) {
+        expect((await reveal(who, 'account')).status).toBe(403)
+      }
+      expect(await auditFor(t, k.orgId, 'supplier.bank_viewed', fish.id)).toHaveLength(before)
+    })
+
+    it('shows the phone to any supplier reader, audited masked', async () => {
+      const phone = await reveal(k.storekeeper, 'phone')
+      expect(phone.data.value).toBe('+2348025550199')
+      const [event] = await auditFor(t, k.orgId, 'supplier.phone_viewed', fish.id)
+      expect(event?.after).toMatchObject({
+        name: 'Epe Smoked Fish Ltd',
+        phone: '+234 802 ••• 0199',
+      })
+      expect((await reveal(k.frontDesk, 'phone')).status).toBe(403)
+    })
+
+    it("answers not found for another group's supplier and an unknown one", async () => {
+      await switchFeature(t.db, k.otherOrgId, { feature: 'finance', to: 'on', reason: 'Test' })
+      try {
+        expect((await reveal(k.other, 'phone')).status).toBe(404)
+        expect((await reveal(k.finance, 'phone', newId())).status).toBe(404)
+      } finally {
+        await switchFeature(t.db, k.otherOrgId, { feature: 'finance', to: 'reset', reason: 'Test' })
+      }
+    })
+
+    it('keeps the phone and account number when an edit leaves them blank', async () => {
+      const current = (
+        await t.rpc<Supplier>(k.finance.cookie, 'suppliers/get', { supplierId: fish.id })
+      ).data
+      const saved = await t.rpc<Supplier>(k.storekeeper.cookie, 'suppliers/update', {
+        supplierId: fish.id,
+        version: current.version,
+        name: fish.name,
+        contactName: 'Basira Adeyemi',
+        phone: '',
+        bankName: 'Access Bank',
+        accountNumber: '',
+        accountName: 'Epe Smoked Fish Ltd',
+        whtCategory: 'supply_of_goods',
+        payeeType: 'company',
+      })
+      expect(saved.status).toBe(200)
+      expect(saved.data).toMatchObject({
+        contactName: 'Basira Adeyemi',
+        maskedPhone: '+234 802 ••• 0199',
+        accountLast4: '4471',
+      })
+      expect((await reveal(k.finance, 'account')).data.value).toBe('0123454471')
+      const events = await auditFor(t, k.orgId, 'supplier.updated', fish.id)
+      expect(Object.keys((events.at(-1)?.after ?? {}) as object)).toEqual(['name', 'contactName'])
+    })
+
+    it('keeps only masked phones and account numbers in the audit trail', async () => {
+      const [created] = await auditFor(t, k.orgId, 'supplier.created', fish.id)
+      expect(created?.after).toMatchObject({
+        phone: '+234 802 ••• 0199',
+        accountNumber: '••••4471',
+      })
+      const trail = JSON.stringify(await auditFor(t, k.orgId, 'supplier.updated', fish.id))
+      expect(JSON.stringify(created)).not.toContain('8025550199')
+      expect(trail).not.toContain('0123454471')
+    })
+
+    it('asks for an account number when keeping a bank the supplier never had', async () => {
+      const bare = await supplier(t, k.finance, { name: 'No Bank Yet Ltd' })
+      const refused = await t.rpc<Coded>(k.finance.cookie, 'suppliers/update', {
+        supplierId: bare.id,
+        version: bare.version,
+        name: bare.name,
+        bankName: 'UBA',
+        accountName: 'No Bank Yet Ltd',
+        whtCategory: 'supply_of_goods',
+        payeeType: 'company',
+      })
+      expect(refused.status).toBe(400)
+      expect(refused.data.message).toBe('Enter the 10-digit account number.')
     })
   })
 

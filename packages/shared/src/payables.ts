@@ -127,27 +127,37 @@ export const payablesReasonSchema = z
   .min(PAYABLES_REASON_MIN, 'Give a reason in a few words')
   .max(200, 'Use 200 characters or fewer')
 
-export const supplierFieldsSchema = z
-  .object({
-    name: supplierNameSchema,
-    tin: optionalTin.optional(),
-    rcNumber: optionalRc.optional(),
-    contactName: optionalText(80, 'Use 80 characters or fewer').optional(),
-    phone: phoneField.optional(),
-    email: emailField.optional(),
-    address: optionalText(200, 'Use 200 characters or fewer').optional(),
-    bankName: optionalText(60, 'Keep the bank name under 60 characters').optional(),
-    accountNumber: optionalAccountNumber.optional(),
-    accountName: optionalText(120, 'Keep the account name under 120 characters').optional(),
-    whtCategory: whtCategorySchema,
-    payeeType: payeeTypeSchema,
-  })
-  // The bank details come together or not at all.
-  .superRefine((v, ctx) => {
+const supplierShape = {
+  name: supplierNameSchema,
+  tin: optionalTin.optional(),
+  rcNumber: optionalRc.optional(),
+  contactName: optionalText(80, 'Use 80 characters or fewer').optional(),
+  phone: phoneField.optional(),
+  email: emailField.optional(),
+  address: optionalText(200, 'Use 200 characters or fewer').optional(),
+  bankName: optionalText(60, 'Keep the bank name under 60 characters').optional(),
+  accountNumber: optionalAccountNumber.optional(),
+  accountName: optionalText(120, 'Keep the account name under 120 characters').optional(),
+  whtCategory: whtCategorySchema,
+  payeeType: payeeTypeSchema,
+}
+
+// The bank details come together or not at all. On an edit the account number may be left blank
+// to keep the one on file (the form never holds it); the API checks there is one.
+const bankComplete =
+  (accountNeeded: boolean) =>
+  (
+    v: {
+      bankName?: string | undefined
+      accountNumber?: string | undefined
+      accountName?: string | undefined
+    },
+    ctx: z.RefinementCtx,
+  ): void => {
     const any = Boolean(v.bankName || v.accountNumber || v.accountName)
     if (!any) return
     if (!v.bankName) ctx.addIssue({ code: 'custom', path: ['bankName'], message: 'Enter the bank' })
-    if (!v.accountNumber) {
+    if (!v.accountNumber && accountNeeded) {
       ctx.addIssue({
         code: 'custom',
         path: ['accountNumber'],
@@ -161,9 +171,14 @@ export const supplierFieldsSchema = z
         message: 'Enter the account name as the bank shows it',
       })
     }
-  })
+  }
+
+export const supplierFieldsSchema = z.object(supplierShape).superRefine(bankComplete(true))
+// Edit: a blank phone or account number keeps the one on file (privacy gaps).
+export const supplierEditSchema = z.object(supplierShape).superRefine(bankComplete(false))
 export type SupplierFields = z.output<typeof supplierFieldsSchema>
 export type SupplierFieldsInput = z.input<typeof supplierFieldsSchema>
+export type SupplierEdit = z.output<typeof supplierEditSchema>
 
 // --- Bills -----------------------------------------------------------------------------------------
 

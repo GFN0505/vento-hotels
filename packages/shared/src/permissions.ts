@@ -37,6 +37,9 @@ export const PERMISSIONS = {
   // PIN session, needs a connection; nobody approves their own (kind pay_later).
   'stay.pay_later': { label: 'Pay later: check in or extend with an amount not covered' },
   // Needs a connection and a reason; logged (spec question 4).
+  // Privacy gaps (Stage 6): changing a known guest's phone or email, on the profile or while
+  // booking. Without it a booking keeps the phone and email on file (a typed one is ignored).
+  'guest.edit': { label: "Change a guest's phone or email" },
   'guest.id_view': { label: "See a guest's full ID or passport number, or their ID photo" },
   'guest.id_skip': { label: 'Check in without the required ID photo' },
   // Fix brief D53 (decision 0048): a passport that expired before arrival blocks check-in unless a
@@ -256,6 +259,7 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: readonly 
       'stay.check_in',
       'stay.check_in_reverse',
       'stay.pay_later',
+      'guest.edit',
       'guest.id_view',
       'guest.id_skip',
       'guest.expired_passport',
@@ -512,6 +516,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
     'property.operating_times': yes,
     'audit.view': yes,
     'reservation.manage': yes,
+    'guest.edit': yes,
     'stay.check_in': yes,
     'stay.check_in_reverse': yes,
     'stay.pay_later': yes,
@@ -612,6 +617,7 @@ export const DEFAULT_MATRIX: Record<MemberRole, RoleDefaults> = {
   },
   front_desk: {
     'reservation.manage': yes,
+    'guest.edit': yes,
     'stay.check_in': yes,
     'guest_register.export': yes,
     'stay.rate_override': upTo('10'),

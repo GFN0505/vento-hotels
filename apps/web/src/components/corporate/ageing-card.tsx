@@ -4,6 +4,8 @@ import { type AccountDetail, AGEING_LABELS, dec, formatPhone, formatRateDate } f
 import { Mail, MapPin, Phone, UserRound } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Card } from '@/components/ui/card'
+import { MaskedValue, useReveal } from '@/components/ui/masked-value'
+import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { ageingShares, naira } from './format'
 
@@ -78,9 +80,12 @@ export function AgeingCard({
 }
 
 export function ContactCard({ account }: { account: AccountDetail }) {
+  // The phone is masked (privacy gaps); Show asks the API for it, which audits the look.
+  const phone = useReveal(() => api.corporate.contact({ accountId: account.id }), account.version)
+  const shown = phone.value?.phone ?? undefined
   const none =
     !account.contactName &&
-    !account.contactPhone &&
+    !account.maskedContactPhone &&
     !account.billingEmail &&
     !account.billingAddress
   return (
@@ -96,10 +101,18 @@ export function ContactCard({ account }: { account: AccountDetail }) {
             {account.contactName}
           </Line>
           <Line icon={<Phone className="size-4" />} label="Contact phone">
-            {account.contactPhone ? (
-              <a href={`tel:${account.contactPhone}`} className="num hover:text-pri-ink">
-                {formatPhone(account.contactPhone)}
+            {shown ? (
+              <a href={`tel:${shown}`} className="num hover:text-pri-ink">
+                {formatPhone(shown)}
               </a>
+            ) : account.maskedContactPhone ? (
+              <MaskedValue
+                masked={account.maskedContactPhone}
+                canShow
+                pending={phone.pending}
+                onShow={phone.show}
+                label="Show contact phone"
+              />
             ) : null}
           </Line>
           <Line icon={<Mail className="size-4" />} label="Billing email">

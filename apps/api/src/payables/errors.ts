@@ -27,6 +27,15 @@ export const personalSignIn = () =>
     'Sign in with your own email and password to use bills and petty cash.',
   )
 
+// Show on a supplier's account number (privacy gaps).
+export const SHOW_BANK_ONLY =
+  "Only finance and whoever pays bills can see a supplier's full account number. Ask finance."
+// An edit that keeps the bank but leaves the account number blank, on a supplier with none.
+export const accountNumberNeeded = () =>
+  new ORPCError('BAD_REQUEST', {
+    message: 'Enter the 10-digit account number.',
+    data: { field: 'accountNumber' },
+  })
 export const supplierNotFound = () =>
   make('NOT_FOUND', 'SUPPLIER_NOT_FOUND', "We couldn't find that supplier")
 export const supplierNameTaken = (name: string, supplierId: string) =>

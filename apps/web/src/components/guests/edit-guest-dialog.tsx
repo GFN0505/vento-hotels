@@ -17,6 +17,9 @@ import { Dialog } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/field'
 import { api } from '@/lib/api'
 import { problemMessage } from '@/lib/errors'
+import { useMe } from '@/lib/me'
+
+const CONTACT_EDIT_HINT = 'Only front desk, GMs and the owner can change this. Ask your GM.'
 
 type Props = {
   profile: GuestProfile
@@ -28,6 +31,8 @@ export function EditGuestDialog({ profile, onClose, onSaved }: Props) {
   const formId = useId()
   const titlesId = useId()
   const countries = useCountries()
+  // Phone and email need `guest.edit` (privacy gaps); the API refuses them without it.
+  const contactEditable = useMe().can('guest.edit')
   const [form, setForm] = useState({
     title: profile.title ?? '',
     firstName: profile.firstName,
@@ -138,10 +143,13 @@ export function EditGuestDialog({ profile, onClose, onSaved }: Props) {
           value={form.phone}
           maxLength={30}
           autoComplete="off"
+          disabled={!contactEditable}
           hint={
-            profile.maskedPhone
-              ? `Leave empty to keep ${profile.maskedPhone}`
-              : 'With country code for foreign numbers, e.g. +44 7700 900123'
+            !contactEditable
+              ? CONTACT_EDIT_HINT
+              : profile.maskedPhone
+                ? `Leave empty to keep ${profile.maskedPhone}`
+                : 'With country code for foreign numbers, e.g. +44 7700 900123'
           }
           error={problems.phone}
           onChange={(event) => set({ phone: event.target.value })}
@@ -153,7 +161,14 @@ export function EditGuestDialog({ profile, onClose, onSaved }: Props) {
           value={form.email}
           maxLength={254}
           autoComplete="off"
-          hint={profile.maskedEmail ? `Leave empty to keep ${profile.maskedEmail}` : undefined}
+          disabled={!contactEditable}
+          hint={
+            !contactEditable
+              ? CONTACT_EDIT_HINT
+              : profile.maskedEmail
+                ? `Leave empty to keep ${profile.maskedEmail}`
+                : undefined
+          }
           error={problems.email}
           onChange={(event) => set({ email: event.target.value })}
           className="max-lg:h-11"

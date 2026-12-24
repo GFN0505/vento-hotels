@@ -8,6 +8,7 @@ import { and, eq } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { guests, reservations } from '../db/schema/reservations.ts'
+import { takeReveal } from '../privacy/reveal-limit.ts'
 import { type Access, can } from '../tenancy/access.ts'
 import { readBookingHotel, requireReservationRead } from './context.ts'
 import { noPermission, reservationNotFound } from './errors.ts'
@@ -25,6 +26,8 @@ export async function reservationGuestContact(
 ): Promise<{ phone: string | null; email: string | null }> {
   requireReservationRead(access)
   if (!canShowGuestContact(access)) throw noPermission(SHOW_CONTACT_ONLY)
+  // Counted after the permission check: a refused permission doesn't use up a try.
+  await takeReveal(db, access)
   const [row] = await db
     .select({
       propertyId: reservations.propertyId,

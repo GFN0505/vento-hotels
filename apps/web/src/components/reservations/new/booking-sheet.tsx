@@ -391,6 +391,13 @@ export function BookingSheet({ onClose, resume, preset, account, chat, onBooked 
       if (!current.conversationId) rememberSource(current.source)
       const name = `${current.guest.firstName.trim()} ${current.guest.lastName.trim()}`
       toast.success(`Booked ${booked.number} for ${name}`)
+      // The API kept a picked guest's phone or email for lack of guest.edit (privacy gaps).
+      if (booked.contactKept?.length) {
+        const what = booked.contactKept.join(' and ')
+        toast.info(
+          `Their ${what} on file ${booked.contactKept.length > 1 ? 'were' : 'was'} kept. To change it, edit the guest.`,
+        )
+      }
       clearDraft()
       void queryClient.invalidateQueries({ queryKey: orpc.reservations.key() })
       onClose()

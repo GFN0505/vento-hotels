@@ -24,6 +24,7 @@ import {
   type ListAccountsInput,
   listAccountsSchema,
   MATCH_UNDO_SECONDS,
+  maskPhone,
   nightsBetween,
   type Page,
   parseAccountNumber,
@@ -32,6 +33,7 @@ import {
   toAmount,
 } from '@vento/shared'
 import { and, asc, eq, inArray, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm'
+import { recordAudit } from '../audit/record.ts'
 import {
   type CompanyLedger,
   creditNoteAllocation,
@@ -48,6 +50,7 @@ import {
 } from '../city-ledger/credit-notes.ts'
 import { invoiceLabel } from '../city-ledger/receive.ts'
 import { canRemind } from '../city-ledger/reminders/service.ts'
+import type { Database } from '../db/client.ts'
 import { corporateAccountPlans, corporateAccounts } from '../db/schema/corporate.ts'
 import { bankAccounts } from '../db/schema/finance.ts'
 import { statementLines } from '../db/schema/matching.ts'
@@ -55,6 +58,7 @@ import { guests, stays } from '../db/schema/reservations.ts'
 import { entities } from '../db/schema/tenancy.ts'
 import type { Reader } from '../folios/context.ts'
 import { shortAccount } from '../matching/pool.ts'
+import { takeReveal } from '../privacy/reveal-limit.ts'
 import { type Access, can } from '../tenancy/access.ts'
 import { accountNotFound } from './errors.ts'
 import { exposureOf, exposures } from './exposure.ts'
@@ -487,7 +491,8 @@ export async function accountDetail(
     rcNumber: account.rcNumber,
     billingAddress: account.billingAddress,
     contactName: account.contactName,
-    contactPhone: account.contactPhone,
+    // Masked (privacy gaps): Show (corporate.contact) gives it in full, audited.
+    maskedContactPhone: account.contactPhone ? maskPhone(account.contactPhone) : null,
     billingEmail: account.billingEmail,
     paysFor: account.paysFor,
     creditLimit: toAmount(account.creditLimit),
@@ -530,6 +535,33 @@ export async function accountDetail(
 }
 
 export const getAccount = accountDetail
+
+// Show (privacy gaps): the contact's whole phone, for anyone who can open the account (the same
+// readers and hotels as the account page; another group's or an unseen account is "not found").
+// Audited with the masked number only and never cached.
+export async function accountContact(
+  db: Reader & Pick<Database, 'insert' | 'delete'>,
+  access: Access,
+  input: { accountId: string },
+  resHeaders?: Headers,
+): Promise<{ phone: string | null }> {
+  requireCorporateRead(access)
+  // Counted after the permission check: a refused permission doesn't use up a try.
+  await takeReveal(db, access)
+  const view = await viewOf(db, access, undefined)
+  const account = await visibleAccount(db, access, view, input.accountId)
+  await recordAudit(db, access, {
+    action: 'corporate_account.contact_viewed',
+    entityType: 'corporate_account',
+    entityId: account.id,
+    after: {
+      name: account.name,
+      phone: account.contactPhone ? maskPhone(account.contactPhone) : null,
+    },
+  })
+  resHeaders?.set('cache-control', 'no-store')
+  return { phone: account.contactPhone }
+}
 
 // --- Invoices ----------------------------------------------------------------------------------------
 

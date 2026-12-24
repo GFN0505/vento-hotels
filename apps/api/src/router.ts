@@ -206,6 +206,7 @@ import * as posRoom from './pos/room.ts'
 import { getPowerLog } from './power-log/read.ts'
 import { savePowerLog } from './power-log/save.ts'
 import { archiveGenerator, saveGenerator, setPowerTarget } from './power-log/setup.ts'
+import { takeContactSearch } from './privacy/search-limit.ts'
 import type { EmailProvider } from './providers/email.ts'
 import type { StorageProvider } from './providers/storage.ts'
 import * as poOrders from './purchase-orders/orders.ts'
@@ -713,15 +714,17 @@ export const router = base.router({
       nudgeSender(context.payments.queue)
       return booked
     }),
-    list: inOrganization.reservations.list.handler(({ context, input }) =>
-      listReservations(context.db, context.access, input),
-    ),
+    list: inOrganization.reservations.list.handler(async ({ context, input }) => {
+      // Phone and email searches are counted (privacy gaps); names aren't.
+      await takeContactSearch(context.db, context.access, input.q)
+      return listReservations(context.db, context.access, input)
+    }),
     get: inOrganization.reservations.get.handler(({ context, input }) =>
       getReservation(context.db, context.access, input.id),
     ),
-    guestContact: inOrganization.reservations.guestContact.handler(({ context, input }) => {
-      // Show is a click, not a way to read the guest book one by one.
-      context.limiter.take(`contact-show:${context.access.memberId}`, 120, 3600)
+    // Show counts against the member's limit (privacy/reveal-limit.ts), inside each reveal after its
+    // permission check.
+    guestContact: inOrganization.reservations.guestContact.handler(async ({ context, input }) => {
       return reservationGuestContact(context.db, context.access, input, context.resHeaders)
     }),
     quoteChange: inOrganization.reservations.quoteChange.handler(({ context, input }) =>
@@ -1226,13 +1229,17 @@ export const router = base.router({
     ),
   },
   guests: {
-    search: inOrganization.guests.search.handler(({ context, input }) =>
-      searchGuests(context.db, context.access, input),
-    ),
+    search: inOrganization.guests.search.handler(async ({ context, input }) => {
+      // Phone and email searches are counted (privacy gaps); names aren't.
+      await takeContactSearch(context.db, context.access, input.q)
+      return searchGuests(context.db, context.access, input)
+    }),
     // Stage 4 brick 9: guest profiles across the group.
-    list: inOrganization.guests.list.handler(({ context, input }) =>
-      guestList.listGuests(context.db, context.access, input),
-    ),
+    list: inOrganization.guests.list.handler(async ({ context, input }) => {
+      // Phone and email searches are counted (privacy gaps); names aren't.
+      await takeContactSearch(context.db, context.access, input.q)
+      return guestList.listGuests(context.db, context.access, input)
+    }),
     duplicates: inOrganization.guests.duplicates.handler(({ context }) =>
       guestList.duplicatePairs(context.db, context.access),
     ),
@@ -1242,8 +1249,7 @@ export const router = base.router({
     stays: inOrganization.guests.stays.handler(({ context, input }) =>
       guestProfile.guestStays(context.db, context.access, input),
     ),
-    contact: inOrganization.guests.contact.handler(({ context, input }) => {
-      context.limiter.take(`contact-show:${context.access.memberId}`, 120, 3600)
+    contact: inOrganization.guests.contact.handler(async ({ context, input }) => {
       return guestProfile.guestContact(context.db, context.access, input, context.resHeaders)
     }),
     update: inOrganization.guests.update.handler(({ context, input }) =>
@@ -1470,9 +1476,11 @@ export const router = base.router({
     ),
   },
   inbox: {
-    list: inOrganization.inbox.list.handler(({ context, input }) =>
-      listConversations(messaging(context), context.access, input),
-    ),
+    list: inOrganization.inbox.list.handler(async ({ context, input }) => {
+      // Phone and email searches are counted (privacy gaps); names aren't.
+      await takeContactSearch(context.db, context.access, input.search)
+      return listConversations(messaging(context), context.access, input)
+    }),
     unread: inOrganization.inbox.unread.handler(({ context, input }) =>
       unreadCount(context.db, context.access, input),
     ),
@@ -1706,6 +1714,9 @@ export const router = base.router({
     get: inOrganization.corporate.get.handler(({ context, input }) =>
       corporateRead.getAccount(context.db, context.access, input),
     ),
+    contact: inOrganization.corporate.contact.handler(async ({ context, input }) => {
+      return corporateRead.accountContact(context.db, context.access, input, context.resHeaders)
+    }),
     invoices: inOrganization.corporate.invoices.handler(({ context, input }) =>
       corporateRead.listInvoices(context.db, context.access, input),
     ),
@@ -1747,8 +1758,7 @@ export const router = base.router({
     get: inOrganization.travelAgents.get.handler(({ context, input }) =>
       agentsRead.getAgent(context.db, context.access, input),
     ),
-    contact: inOrganization.travelAgents.contact.handler(({ context, input }) => {
-      context.limiter.take(`contact-show:${context.access.memberId}`, 120, 3600)
+    contact: inOrganization.travelAgents.contact.handler(async ({ context, input }) => {
       return agentsRead.agentContact(context.db, context.access, input, context.resHeaders)
     }),
     bookings: inOrganization.travelAgents.bookings.handler(({ context, input }) =>
@@ -1837,6 +1847,9 @@ export const router = base.router({
     get: inOrganization.suppliers.get.handler(({ context, input }) =>
       suppliers.getSupplier(context.db, context.access, input.supplierId),
     ),
+    reveal: inOrganization.suppliers.reveal.handler(async ({ context, input }) => {
+      return suppliers.revealSupplier(context.db, context.access, input, context.resHeaders)
+    }),
     create: inOrganization.suppliers.create.handler(({ context, input }) =>
       suppliers.createSupplier(context.db, context.access, input),
     ),
@@ -2069,14 +2082,15 @@ export const router = base.router({
     ),
   },
   employees: {
-    list: inOrganization.employees.list.handler(({ context, input }) =>
-      employeeView.listEmployees(context.db, context.access, input),
-    ),
+    list: inOrganization.employees.list.handler(async ({ context, input }) => {
+      // Phone and email searches are counted (privacy gaps); names aren't.
+      await takeContactSearch(context.db, context.access, input.search)
+      return employeeView.listEmployees(context.db, context.access, input)
+    }),
     get: inOrganization.employees.get.handler(({ context, input }) =>
       employeeView.employeeView(context.db, context.access, input.employeeId),
     ),
-    reveal: inOrganization.employees.reveal.handler(({ context, input }) => {
-      context.limiter.take(`employee-reveal:${context.access.memberId}`, 120, 3600)
+    reveal: inOrganization.employees.reveal.handler(async ({ context, input }) => {
       return revealEmployee(context.db, context.access, input, context.resHeaders)
     }),
     options: inOrganization.employees.options.handler(({ context, input }) =>

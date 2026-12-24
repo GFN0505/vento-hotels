@@ -12,6 +12,8 @@ import { type Access, can, requireFeature } from '../../tenancy/access.ts'
 export const READ_ONLY = 'Only front desk, managers and the owner can see guest profiles.'
 export const EDIT_ONLY =
   'Only front desk, GMs and the owner can change a guest profile. Ask your GM.'
+export const CONTACT_EDIT_ONLY =
+  "Only front desk, GMs and the owner can change a guest's phone or email. Ask your GM."
 export const BLACKLIST_ONLY = 'Only GMs and the owner can blacklist or merge guests. Ask your GM.'
 
 export const canReadGuests = (access: Access): boolean =>

@@ -5,7 +5,6 @@ import {
   type AccountDetail,
   accountFieldsSchema,
   type CreateAccountInput,
-  normalizePhone,
   normalizeRcNumber,
   normalizeTin,
   type PaysFor,
@@ -42,7 +41,8 @@ export function accountForm(account?: AccountDetail): AccountForm {
     rcNumber: account?.rcNumber ?? '',
     billingAddress: account?.billingAddress ?? '',
     contactName: account?.contactName ?? '',
-    contactPhone: account?.contactPhone ?? '',
+    // Never the number on file (privacy gaps): blank keeps it.
+    contactPhone: '',
     billingEmail: account?.billingEmail ?? '',
     paysFor: account?.paysFor ?? 'room_nights',
   }
@@ -84,24 +84,18 @@ const stored = (field: keyof AccountForm, value: string): string | null => {
   if (!typed) return null
   if (field === 'tin') return normalizeTin(typed) ?? typed
   if (field === 'rcNumber') return normalizeRcNumber(typed) ?? typed
-  if (field === 'contactPhone') return normalizePhone(typed) ?? typed
   if (field === 'billingEmail') return typed.toLowerCase()
   return typed
 }
 
-// Only the fields that changed; an emptied optional field is cleared (null).
+// Only the fields that changed; an emptied optional field is cleared (null). The contact phone
+// starts blank: a typed one replaces it, blank keeps it (privacy gaps).
 export function updateInput(account: AccountDetail, form: AccountForm): UpdateAccountInput {
   const input: UpdateAccountInput = { accountId: account.id, version: account.version }
   if (form.name.trim() !== account.name) input.name = form.name.trim()
   if (form.paysFor !== account.paysFor) input.paysFor = form.paysFor
-  const optional = [
-    'tin',
-    'rcNumber',
-    'billingAddress',
-    'contactName',
-    'contactPhone',
-    'billingEmail',
-  ] as const
+  if (form.contactPhone.trim()) input.contactPhone = form.contactPhone.trim()
+  const optional = ['tin', 'rcNumber', 'billingAddress', 'contactName', 'billingEmail'] as const
   for (const field of optional) {
     if (stored(field, form[field]) !== (account[field] ?? null)) {
       input[field] = form[field].trim() || null

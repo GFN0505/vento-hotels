@@ -1,7 +1,7 @@
 // The inbox list (spec: flow 2 and "Unread"): one hotel's chats, or (no hotel) every chat at the
 // hotels the person may answer, each with its hotel's name; newest first, server-paginated. Filters
 // All, Unread, Mine and Unassigned, and (brick 7) a channel; search by name, Instagram @username or
-// the last digits of the number. The counts beside the filters are counted in the same scope and
+// the whole number or its last 7+ digits. The counts beside the filters are counted in the same scope and
 // channel; the nav badge counts both channels.
 import {
   type InboxList,
@@ -10,6 +10,7 @@ import {
   inboxListInputSchema,
   maskPhone,
   pageOffset,
+  phoneSearchKey,
 } from '@vento/shared'
 import { and, asc, count, desc, eq, gt, ilike, isNull, or, type SQL, sql } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
@@ -17,6 +18,7 @@ import { guestMessageSettings } from '../db/schema/guest-messages.ts'
 import { conversations } from '../db/schema/inbox.ts'
 import { guests } from '../db/schema/reservations.ts'
 import { properties } from '../db/schema/tenancy.ts'
+import { phoneMatch } from '../privacy/phone-search.ts'
 import {
   type Access,
   can,
@@ -42,10 +44,9 @@ const unassigned = or(isNull(conversations.handlerMemberId), sql`not ${handlerVa
 function searchOf(search: string | undefined): SQL | undefined {
   const words = search?.trim()
   if (!words) return undefined
-  const digits = words.replace(/\D/g, '')
-  if (digits.length >= 3 && digits.length === words.replace(/[\s+()-]/g, '').length) {
-    return sql`${conversations.guestPhone} like ${`%${digits}`}`
-  }
+  // A number: its whole or its last 7+ digits only, as the chat's number is masked (privacy gaps).
+  if (phoneSearchKey(words)) return phoneMatch(conversations.guestPhone, words)
+  if (/^[\d\s+()-]+$/.test(words)) return sql`false`
   const like = `%${words.replace(/^@/, '').replace(/[%_\\]/g, '\\$&')}%`
   return or(
     ilike(conversations.whatsappName, like),

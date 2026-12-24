@@ -36,6 +36,7 @@ import { guests, reservations, stays } from '../db/schema/reservations.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import { travelAgentPlans, travelAgents } from '../db/schema/travel-agents.ts'
 import type { Reader } from '../folios/context.ts'
+import { takeReveal } from '../privacy/reveal-limit.ts'
 import { type Access, can, requireListableHotel, scopeToProperties } from '../tenancy/access.ts'
 import { requireAgentRead } from './access.ts'
 import { agentNotFound } from './errors.ts'
@@ -245,12 +246,14 @@ export async function getAgent(
 // Show (D45): the agency's full phone for anyone who reads agents (they are group data, like the
 // agent). Each look is audited, never the value, and never cached.
 export async function agentContact(
-  db: Pick<Database, 'select' | 'insert'>,
+  db: Pick<Database, 'select' | 'insert' | 'delete'>,
   access: Access,
   input: { agentId: string },
   resHeaders?: Headers,
 ): Promise<{ phone: string | null }> {
   requireAgentRead(access)
+  // Counted after the permission check: a refused permission doesn't use up a try.
+  await takeReveal(db, access)
   const [agent] = await db
     .select({ id: travelAgents.id, name: travelAgents.name, phone: travelAgents.phone })
     .from(travelAgents)
