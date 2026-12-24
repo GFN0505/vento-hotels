@@ -30,7 +30,7 @@ export const ASK_VENTO_SAMPLES = [
 ] as const
 
 export const ASK_VENTO_CANT_ANSWER =
-  "I can't answer that from Vento yet. I can tell you about rooms, revenue and bookings, housekeeping and maintenance, the restaurant and bar, stores, money, profit, tax and night audit, companies and travel agents, room checks, power and diesel, staff, approvals, the day's exceptions, and how to do things in Vento."
+  "I can't answer that from Vento yet. I can tell you about rooms, revenue and bookings, deposits and no-shows, the booking site and channels, guest chats waiting, housekeeping, lost and found and maintenance, the restaurant, bar and minibar, stores, money, profit, tax and night audit, companies and travel agents, room checks, power and diesel, staff, approvals, the day's exceptions, who changed a booking or bill, and how to do things in Vento."
 // A "How do I…?" with no help article this person may use (brick 1f): never made-up steps.
 export const ASK_VENTO_NO_HELP = "Vento's help doesn't cover that yet, so I won't guess the steps."
 export const ASK_VENTO_NO_ACCESS = "You don't have access to that hotel."
@@ -112,6 +112,9 @@ export const ASK_VENTO_PAGES = [
   '/settings/payments',
   '/settings/import',
   '/settings/permissions',
+  // Brick 1g: the channel sync and the booking site.
+  '/rates/channels',
+  '/rates/booking-site',
 ] as const
 export type AskVentoPage = (typeof ASK_VENTO_PAGES)[number]
 

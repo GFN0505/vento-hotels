@@ -120,7 +120,9 @@ type Stock = {
 type Books = { occupancy: string | null; roomNightsBooked: number; roomNightsAvailable: number }
 
 async function outOfOrder(tools: ToolHandler): Promise<string> {
-  const { output } = await tools('housekeeping_now', { hotel: '' })
+  // Housekeeping is a part of today at the hotel (brick 1g).
+  const result = await tools('today_at_hotel', { hotel: '' })
+  const output = (result.output as { housekeeping?: unknown }).housekeeping ?? result.output
   if (isProblem(output)) return output.error
   const lines = (output as Rooms).hotels.map((h) =>
     h.outOfOrder === 0

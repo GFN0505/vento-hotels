@@ -3,7 +3,15 @@
 // Owes segment, from the city ledger balances), and today at a hotel (the front desk's counts).
 // Each keeps the reader's own permissions: the services refuse what the person couldn't open. Staff
 // names are given; guest names, phones and ID numbers never are.
-import { addDays, dec, type ExceptionType, nightsBetween, shortDay, toAmount } from '@vento/shared'
+import {
+  addDays,
+  dec,
+  type ExceptionType,
+  nightsBetween,
+  RESERVATION_READERS,
+  shortDay,
+  toAmount,
+} from '@vento/shared'
 import { sql } from 'drizzle-orm'
 import { owingAccounts } from '../corporate/read.ts'
 import { requireCorporateRead, seesFigures } from '../corporate/scope.ts'
@@ -13,6 +21,7 @@ import { requireOwnerReport } from '../owner-report/read.ts'
 import { naira } from './figures.ts'
 import { type Period, type Scope, ScopeProblem } from './scope.ts'
 import type { ToolContext, ToolOutput } from './tool-context.ts'
+import { gate } from './tools/common.ts'
 
 export const LEAKAGE_KINDS = ['discount', 'void', 'comp', 'rate_override', 'refund'] as const
 export type LeakageKind = (typeof LEAKAGE_KINDS)[number]
@@ -209,6 +218,13 @@ export async function companyBalances(ctx: ToolContext, scope: Scope): Promise<T
 }
 
 export async function todayAtHotel(ctx: ToolContext, scope: Scope): Promise<ToolOutput> {
+  // The front desk's own guard, in Ask Vento's words, so a housekeeping-only member still gets the
+  // other parts of today at the hotel beside a plain reason.
+  gate(ctx.access, {
+    area: 'the front desk',
+    feature: 'front_desk',
+    readers: RESERVATION_READERS,
+  })
   const days = await Promise.all(scope.hotels.map((h) => frontDeskDay(ctx.db, ctx.access, h.id)))
   return {
     output: {

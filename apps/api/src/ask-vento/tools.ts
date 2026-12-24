@@ -4,8 +4,8 @@
 // limits on Claude 5.5 models (24 optional and 16 union-typed parameters in a request), and there
 // are at most 16 tools (MAX_STRICT_TOOLS: past that the API refuses the grammar as too large), so
 // some tools answer for more than one page (withParts), and the revenue breakdown sits inside room
-// figures so that help (vento_help, brick 1f) has a tool of its own. No tool
-// takes an organization: the organization and the hotels come from the sign-in. A hotel is given by name and looked up among the hotels the person can
+// figures so that help (vento_help, brick 1f) has a tool of its own, and housekeeping sits inside
+// today at the hotel so that record_history (brick 1g) has one. No tool takes an organization: the organization and the hotels come from the sign-in. A hotel is given by name and looked up among the hotels the person can
 // see. Inputs are checked with zod; a refusal by a service (a permission the person lacks) goes back
 // to the model as an error to explain, never as figures.
 
@@ -20,11 +20,18 @@ import { ASK_PERIODS, periodOf, ScopeProblem, scopeOf } from './scope.ts'
 import type { ToolContext, ToolOutput } from './tool-context.ts'
 import { approvalsWaiting } from './tools/approvals.ts'
 import { roomsAndPrices } from './tools/availability.ts'
+import { bookingSitePerformance } from './tools/booking-site.ts'
+import { channelSync } from './tools/channel-sync.ts'
+import { guestChatsWaiting } from './tools/chats.ts'
 import { companiesAndAgents } from './tools/companies.ts'
+import { depositsAndNoShows } from './tools/deposits.ts'
 import { dailyExceptions } from './tools/exceptions.ts'
 import { moneyAndAudit } from './tools/finance.ts'
+import { recordHistory } from './tools/history.ts'
 import { housekeepingNow } from './tools/housekeeping.ts'
+import { lostAndFoundNow } from './tools/lost-and-found.ts'
 import { maintenanceJobs } from './tools/maintenance.ts'
+import { minibarCharges } from './tools/minibar.ts'
 import { staffToday } from './tools/people.ts'
 import { restaurantAndBar } from './tools/pos.ts'
 import { powerAndGenerator } from './tools/power.ts'
@@ -47,7 +54,7 @@ const periodInput = hotelInput.extend({
   to: dateText,
 })
 const booksInput = hotelInput.extend({
-  nights: z.union([z.literal(7), z.literal(30), z.literal(90)]),
+  nights: z.union([z.literal(7), z.literal(30), z.literal(60), z.literal(90)]),
 })
 const leakageInput = periodInput.extend({
   kinds: z
@@ -79,13 +86,14 @@ export const ASK_VENTO_TOOLS: readonly AskVentoToolSpec[] = [
   {
     name: 'room_figures',
     description:
-      'Occupancy, rooms sold, room revenue, average room price (ADR), room revenue per room (RevPAR), total revenue per room (TRevPAR) and total revenue from closed days, with the same dates last year. breakdown: revenue by department (rooms, food, drink, …) and room revenue by channel.',
+      "Occupancy, rooms sold, room revenue, average room price (ADR), room revenue per room (RevPAR), total revenue per room (TRevPAR) and total revenue from closed days, with the same dates last year. breakdown: revenue by department (rooms, food, drink, …) and room revenue by channel. bookingSite: the hotel's own booking site's room nights, room revenue and bookings made against every channel (Vento doesn't count site visits).",
     inputSchema: strict(periodProperties),
   },
   {
     name: 'bookings_ahead',
-    description: 'Room nights on the books from tonight for the next 7, 30 or 90 nights.',
-    inputSchema: strict({ hotel, nights: { type: 'integer', enum: [7, 30, 90] } }),
+    description:
+      'Room nights, occupancy and room revenue on the books from tonight for the next 7, 30, 60 or 90 nights. forwardLook: the next 30, 60 and 90 nights against the same nights last year as the books stood then (pace), where kept.',
+    inputSchema: strict({ hotel, nights: { type: 'integer', enum: [7, 30, 60, 90] } }),
   },
   {
     name: 'discounts_and_voids',
@@ -103,26 +111,20 @@ export const ASK_VENTO_TOOLS: readonly AskVentoToolSpec[] = [
   {
     name: 'today_at_hotel',
     description:
-      "Today's arrivals, departures, rooms in house and rooms out of order at each hotel.",
+      "Today's arrivals, departures, rooms in house and rooms out of order at each hotel. housekeeping: rooms clean, dirty, inspected and out of order now, each room out of order with its reason and since when, rooms done by each attendant today. guestChats: WhatsApp and Instagram chats waiting for a reply, nobody handling, the longest wait. lostAndFound: items not yet claimed, the oldest, ID documents, due to return or dispose.",
     inputSchema: strict({ hotel }),
   },
   // The whole hotel (brick 1e).
   {
     name: 'reservations_summary',
     description:
-      'New bookings, cancellations and no-shows in a period by channel, average stay (nights) and average booking lead time (days).',
+      'New bookings, cancellations and no-shows in a period by channel, average stay (nights) and average booking lead time (days). deposits: deposits due now and past their due time, no-shows in the period with penalties charged or waived, deposits held now and deposits kept as revenue after a no-show or cancellation.',
     inputSchema: strict(periodProperties),
   },
   {
     name: 'rooms_and_prices',
     description:
-      "Rooms left per room type for each of the next 14 nights, and tonight's price per room type and rate plan.",
-    inputSchema: strict({ hotel }),
-  },
-  {
-    name: 'housekeeping_now',
-    description:
-      'Rooms clean, dirty, inspected and out of order now; each room out of order with its reason and since when; rooms done by each attendant today.',
+      "Rooms left per room type for each of the next 14 nights, and tonight's price per room type and rate plan. channelSync: whether updates to the OTAs are up to date or failing, the last success, failed or waiting updates in the last 7 days with the kind of error, and OTA bookings that need a look.",
     inputSchema: strict({ hotel }),
   },
   {
@@ -134,7 +136,7 @@ export const ASK_VENTO_TOOLS: readonly AskVentoToolSpec[] = [
   {
     name: 'restaurant_and_bar',
     description:
-      'Food and drink revenue before taxes on closed days (as the Revenue report: restaurant and bar bills charged to rooms, food charged at the desk, breakfast in room rates); restaurant and bar bills settled in a period by outlet before taxes, best and worst sellers, bills open now and room-service orders.',
+      'Food and drink revenue before taxes on closed days (as the Revenue report: restaurant and bar bills charged to rooms, food charged at the desk, breakfast in room rates); restaurant and bar bills settled in a period by outlet before taxes, best and worst sellers, bills open now and room-service orders. minibar: minibar charged to rooms in the period, and late minibar charges after check-out (open, collected, written off).',
     inputSchema: strict(periodProperties),
   },
   {
@@ -173,16 +175,32 @@ export const ASK_VENTO_TOOLS: readonly AskVentoToolSpec[] = [
       "The companies and travel agents that brought the most room nights, bookings and room revenue before taxes in a period, with each agent's commission %. owedOnCityLedger: what companies owe on the city ledger now, how much is past their terms or over 90 days.",
     inputSchema: strict(periodProperties),
   },
-  // How to do things in Vento (brick 1f): the help centre's articles, no figures.
+  // Who changed one booking or bill (brick 1g).
+  {
+    name: 'record_history',
+    description:
+      'Who changed one booking or bill, and when: its activity newest first, with what changed, by which staff member and the reason. reference: a booking confirmation number (VI-2611-0405), a folio number (VI-2611-0405-A) or a restaurant bill number (with its hotel).',
+    inputSchema: strict({
+      reference: {
+        type: 'string',
+        description: 'The booking or bill number as the person gave it.',
+      },
+      hotel,
+    }),
+  },
+  // How to do things in Vento (brick 1f): the help centre's articles, no figures; brick 1g adds
+  // what's new in Vento and how to reach Vento's support.
   {
     name: 'vento_help',
     description:
-      "Vento's help articles for how-to questions (\"How do I move a guest to another room?\"): the two or three that best match, among those this person may use, each with its title, its help centre section, the steps and the page. notForThisPerson: better matches they can't use (module not switched on, or their role doesn't open it), titles only.",
+      "About Vento itself. topic how_to: Vento's help articles for how-to questions (\"How do I move a guest to another room?\"): the two or three that best match, among those this person may use, each with its title, its help centre section, the steps and the page; notForThisPerson: better matches they can't use (module not switched on, or their role doesn't open it), titles only. topic whats_new: the latest changes to Vento. topic support: how to contact Vento's support team, also for the group's subscription, plan, price or invoices.",
     inputSchema: strict({
       query: {
         type: 'string',
-        description: 'The task in a few words, e.g. "move a guest to another room" or "payroll".',
+        description:
+          'The task in a few words, e.g. "move a guest to another room" or "payroll"; "" for whats_new and support.',
       },
+      topic: { type: 'string', enum: ['how_to', 'whats_new', 'support'] },
     }),
   },
 ]
@@ -258,7 +276,9 @@ function withParts(main: Run, added: Record<string, Run>): Run {
 const RUNS: Record<string, Run> = {
   // The revenue breakdown joined room figures (brick 1f) to free a tool for help: same dates,
   // same Analytics page, one read.
-  room_figures: withPeriod(roomFigures),
+  room_figures: withParts(withPeriod(roomFigures), {
+    bookingSite: withPeriod(bookingSitePerformance),
+  }),
   bookings_ahead: async (ctx, raw) => {
     const input = booksInput.parse(raw)
     return bookingsAhead(ctx, scoped(ctx, input.hotel), input.nights)
@@ -271,14 +291,23 @@ const RUNS: Record<string, Run> = {
     },
     { roomChecks: withPeriod(roomChecksFound) },
   ),
-  today_at_hotel: async (ctx, raw) => todayAtHotel(ctx, scoped(ctx, hotelInput.parse(raw).hotel)),
-  reservations_summary: withPeriod(reservationsSummary),
-  rooms_and_prices: withHotel(roomsAndPrices),
-  housekeeping_now: withHotel(housekeepingNow),
+  // Brick 1g: housekeeping (formerly housekeeping_now) joined today at the hotel to free a tool
+  // for record_history: both are the rooms now, and both count rooms out of order.
+  today_at_hotel: withParts(withHotel(todayAtHotel), {
+    housekeeping: withHotel(housekeepingNow),
+    guestChats: withHotel(guestChatsWaiting),
+    lostAndFound: withHotel(lostAndFoundNow),
+  }),
+  reservations_summary: withParts(withPeriod(reservationsSummary), {
+    deposits: withPeriod(depositsAndNoShows),
+  }),
+  rooms_and_prices: withParts(withHotel(roomsAndPrices), { channelSync: withHotel(channelSync) }),
   maintenance_jobs: withParts(withPeriod(maintenanceJobs), {
     power: withPeriod(powerAndGenerator),
   }),
-  restaurant_and_bar: withPeriod(restaurantAndBar),
+  restaurant_and_bar: withParts(withPeriod(restaurantAndBar), {
+    minibar: withPeriod(minibarCharges),
+  }),
   stores_and_orders: withHotel(storesAndOrders),
   money_and_audit: withParts(withPeriod(moneyAndAudit), { tax: withPeriod(taxOwed) }),
   staff_today: withHotel(staffToday),
@@ -289,6 +318,7 @@ const RUNS: Record<string, Run> = {
   companies_and_agents: withParts(withPeriod(companiesAndAgents), {
     owedOnCityLedger: withHotel(companyBalances),
   }),
+  record_history: recordHistory,
   vento_help: ventoHelp,
 }
 

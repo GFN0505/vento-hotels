@@ -6,11 +6,18 @@ import type { AskVentoLink } from '@vento/shared'
 import { z } from 'zod'
 import { AREAS, type Area, opens } from '../areas.ts'
 import type { ToolContext, ToolOutput } from '../tool-context.ts'
+import { supportContact, whatsNew } from './about.ts'
 import { type HelpArticle, helpArticles } from './articles.ts'
 import { HELP_CATALOG } from './catalog.ts'
 import { type HelpIndex, indexArticles, searchHelp, stepsOf } from './search.ts'
 
-export const helpInput = z.object({ query: z.string().trim().max(200) })
+// Brick 1g: what's new in Vento and how to reach its support team sit beside the how-tos, so the
+// tools stay at 16. Older callers send no topic: a how-to.
+export const HELP_TOPICS = ['how_to', 'whats_new', 'support'] as const
+export const helpInput = z.object({
+  query: z.string().trim().max(200),
+  topic: z.enum(HELP_TOPICS).default('how_to'),
+})
 
 export const NO_ARTICLE =
   'No help article matches. Say Vento has no help article on that yet; do not guess the steps.'
@@ -41,7 +48,9 @@ const helpIndex = () => {
 }
 
 export async function ventoHelp(ctx: ToolContext, raw: unknown): Promise<ToolOutput> {
-  const { query } = helpInput.parse(raw)
+  const { query, topic } = helpInput.parse(raw)
+  if (topic === 'whats_new') return whatsNew()
+  if (topic === 'support') return supportContact(ctx.support)
   const index = await helpIndex()
   const usable = (a: HelpArticle) => {
     const area = areaOf(a)
