@@ -7,6 +7,7 @@ import { actionWords, dateTime, day } from '@admin/lib/format'
 import { GroupStatus, Owners } from '@admin/pages/group-status'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router'
+import { DEFAULT_SMS_SENDER } from '@vento/shared'
 import type { GroupDetail, GroupFeature, GroupHotel } from '@vento/shared/admin'
 import { ArrowLeft, Eye } from 'lucide-react'
 import { type FormEvent, useId, useState } from 'react'
@@ -33,6 +34,14 @@ export function GroupPage() {
   return <GroupView group={group.data} />
 }
 
+// When the group started on Vento: its sign-up, or an earlier go-live (a group set up, or seeded,
+// after its hotels were already running).
+function onVentoSince(group: GroupDetail): string {
+  const signedUp = group.createdAt.slice(0, 10)
+  const live = group.hotels.flatMap((hotel) => (hotel.liveSince ? [hotel.liveSince] : []))
+  return [signedUp, ...live].sort()[0] ?? signedUp
+}
+
 function GroupView({ group }: { group: GroupDetail }) {
   const [supportOpen, setSupportOpen] = useState(false)
   const liveHotels = group.hotels.filter((hotel) => !hotel.archived)
@@ -48,7 +57,7 @@ function GroupView({ group }: { group: GroupDetail }) {
           <>
             {group.ownerName ? `Owner ${group.ownerName}` : 'No owner'}
             {group.ownerEmail ? ` (${group.ownerEmail})` : ''} · on Vento since{' '}
-            {day(group.createdAt)}
+            {day(onVentoSince(group))}
           </>
         }
         actions={
@@ -169,6 +178,9 @@ function Hotels({ group }: { group: GroupDetail }) {
   )
 }
 
+// A rough shape check, so a typo is caught in the field; the API checks it properly.
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
 function SenderDialog({
   group,
   edit,
@@ -181,6 +193,10 @@ function SenderDialog({
   const queryClient = useQueryClient()
   const sms = edit.kind === 'sms'
   const [error, setError] = useState<string>()
+  const [fieldError, setFieldError] = useState<string>()
+  // Save waits for a change, so the activity never says "changed" with the same before and after.
+  const [changed, setChanged] = useState(false)
+  const current = sms ? edit.hotel.smsSender : (edit.hotel.emailFromAddress ?? '')
   const save = useMutation({
     mutationFn: async (input: { value: string; reason: string }): Promise<unknown> =>
       sms
@@ -209,7 +225,11 @@ function SenderDialog({
     const form = new FormData(event.currentTarget)
     const value = useDefault ? 'default' : String(form.get('value')).trim()
     const reason = String(form.get('reason')).trim()
-    if (!value) return setError(sms ? 'Enter the sender ID.' : 'Enter the address.')
+    if (!value) return setFieldError(sms ? 'Enter the sender ID.' : 'Enter the address.')
+    if (!sms && !useDefault && !EMAIL.test(value)) {
+      return setFieldError('Enter a full address, like reservations@korahotels.com.')
+    }
+    setFieldError(undefined)
     if (reason.length < 3) return setError('Add a reason so the activity says why.')
     setError(undefined)
     save.mutate({ value, reason })
@@ -233,7 +253,13 @@ function SenderDialog({
           <Button onClick={onClose} disabled={save.isPending}>
             Cancel
           </Button>
-          <Button type="submit" form={formId} variant="primary" loading={save.isPending}>
+          <Button
+            type="submit"
+            form={formId}
+            variant="primary"
+            loading={save.isPending}
+            disabled={!changed}
+          >
             {sms ? 'Save SMS sender' : 'Save email sender'}
           </Button>
         </>
@@ -242,8 +268,16 @@ function SenderDialog({
       <SenderForm
         formId={formId}
         sms={sms}
-        current={sms ? edit.hotel.smsSender : (edit.hotel.emailFromAddress ?? '')}
+        current={current}
         error={error}
+        fieldError={fieldError}
+        onChange={(value, useDefault) =>
+          setChanged(
+            useDefault
+              ? current !== (sms ? DEFAULT_SMS_SENDER : '')
+              : value.trim().toLowerCase() !== current.toLowerCase(),
+          )
+        }
         onSubmit={submit}
       />
     </Dialog>
@@ -255,15 +289,20 @@ function SenderForm({
   sms,
   current,
   error,
+  fieldError,
+  onChange,
   onSubmit,
 }: {
   formId: string
   sms: boolean
   current: string
   error: string | undefined
+  fieldError: string | undefined
+  onChange: (value: string, useDefault: boolean) => void
   onSubmit: (event: FormEvent<HTMLFormElement>, useDefault?: boolean) => void
 }) {
   const [useDefault, setUseDefault] = useState(false)
+  const [value, setValue] = useState(current)
   return (
     <form
       id={formId}
@@ -280,7 +319,10 @@ function SenderForm({
         <input
           type="checkbox"
           checked={useDefault}
-          onChange={(event) => setUseDefault(event.target.checked)}
+          onChange={(event) => {
+            setUseDefault(event.target.checked)
+            onChange(value, event.target.checked)
+          }}
           className="size-4 accent-[var(--pri)]"
         />
         {sms ? "Back to Vento's default (Vento)" : 'Back to the shared domain'}
@@ -289,7 +331,12 @@ function SenderForm({
         <Field
           label={sms ? 'Sender ID' : 'From address'}
           name="value"
-          defaultValue={current}
+          value={value}
+          onChange={(event) => {
+            setValue(event.target.value)
+            onChange(event.target.value, false)
+          }}
+          error={fieldError}
           placeholder={sms ? 'KoraHotels' : 'reservations@korahotels.com'}
           maxLength={sms ? 11 : 200}
           autoFocus

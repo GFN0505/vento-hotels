@@ -37,8 +37,10 @@ export async function loadSignedIn() {
     throw error
   }
   const { data, error } = result
-  // Better Auth reports a request that never reached the API with no status.
-  if (!data && error && !error.status) return offlineFallback()
+  // Better Auth reports a request that never reached the API with no status. A 5xx means the API is
+  // there but not answering (restarting during a deploy, the proxy's 502): neither says the person
+  // signed out, so they carry on from the saved session rather than landing on the sign-in page.
+  if (!data && error && (!error.status || error.status >= 500)) return offlineFallback()
   if (!data) return undefined
   const user = { id: data.user.id, name: data.user.name, email: data.user.email }
   if (data.session.activeOrganizationId) {

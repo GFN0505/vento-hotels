@@ -4,15 +4,17 @@ import { type AuditEventView, newId } from '@vento/shared'
 import { adminContract } from '@vento/shared/admin'
 import { and, eq, like } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { countOpenAtHotel } from '../approvals/service.ts'
 import { sessions, twoFactors, users, verifications } from '../db/schema/auth.ts'
 import { auditEvents, organizationFeatures } from '../db/schema/governance.ts'
 import { platformActivity, staffAccounts, supportViews } from '../db/schema/platform.ts'
 import { seedStaff } from '../seed/staff.ts'
 import { loadFeatures } from '../tenancy/access.ts'
 import { koraGroup } from '../tenancy/testing.ts'
-import { ADMIN_ORIGIN, createTestApp, PASSWORD } from '../test/harness.ts'
+import { ADMIN_ORIGIN, createTestApp, PASSWORD, WEB_ORIGIN } from '../test/harness.ts'
 import { secretFromUri, totpCode } from '../test/totp.ts'
 import { maskForSupport } from './mask.ts'
+import { plainReason } from './problems.ts'
 import { bootstrapInvite, inviteStaff } from './staff.ts'
 
 const url = process.env.TEST_DATABASE_URL
@@ -234,6 +236,115 @@ describe.skipIf(!url)('Vento admin', () => {
     expect(asHotel.status).toBe(404)
   })
 
+  it('searches hotel names and codes too, and keeps the count of every group', async () => {
+    const found = await t.adminRpc<{ items: { id: string }[]; total: number; allGroups: number }>(
+      staffCookie,
+      'groups/list',
+      { q: 'victoria island' },
+    )
+    expect(found.data.items.map((g) => g.id)).toContain(kora.orgId)
+    const none = await t.adminRpc<{ total: number; allGroups: number }>(
+      staffCookie,
+      'groups/list',
+      {
+        q: 'no such hotel anywhere',
+      },
+    )
+    expect(none.data.total).toBe(0)
+    expect(none.data.allGroups).toBeGreaterThan(0)
+  })
+
+  it('refuses cross-site and non-JSON requests to both APIs (A4)', async () => {
+    const post = (path: string, headers: Record<string, string>) =>
+      t.app.request(path, { method: 'POST', headers, body: '{"json":{}}' })
+    const admin = { cookie: staffCookie }
+    expect(
+      (
+        await post('/admin-rpc/groups/list', {
+          ...admin,
+          origin: 'https://evil.example',
+          'content-type': 'application/json',
+        })
+      ).status,
+    ).toBe(403)
+    expect(
+      (
+        await post('/admin-rpc/groups/list', {
+          ...admin,
+          origin: ADMIN_ORIGIN,
+          'content-type': 'text/plain',
+        })
+      ).status,
+    ).toBe(415)
+    expect(
+      (
+        await post('/admin-rpc/groups/list', {
+          ...admin,
+          origin: ADMIN_ORIGIN,
+          'content-type': 'application/x-www-form-urlencoded',
+        })
+      ).status,
+    ).toBe(415)
+    expect(
+      (
+        await post('/admin-rpc/groups/list', {
+          ...admin,
+          origin: ADMIN_ORIGIN,
+          'content-type': 'application/json',
+          'sec-fetch-site': 'same-site',
+        })
+      ).status,
+    ).toBe(403)
+    const hotel = { cookie: kora.owner.cookie }
+    expect(
+      (
+        await post('/rpc/organization/home', {
+          ...hotel,
+          origin: 'https://evil.example',
+          'content-type': 'application/json',
+        })
+      ).status,
+    ).toBe(403)
+    expect(
+      (
+        await post('/rpc/organization/home', {
+          ...hotel,
+          origin: WEB_ORIGIN,
+          'content-type': 'text/plain',
+        })
+      ).status,
+    ).toBe(415)
+    expect(
+      (
+        await post('/rpc/organization/home', {
+          ...hotel,
+          origin: WEB_ORIGIN,
+          'content-type': 'multipart/form-data; boundary=x',
+        })
+      ).status,
+    ).toBe(415)
+    expect(
+      (
+        await post('/rpc/organization/home', {
+          ...hotel,
+          origin: WEB_ORIGIN,
+          'content-type': 'application/json',
+        })
+      ).status,
+    ).toBe(200)
+  })
+
+  it('says why a job failed in plain words, the detail kept apart (A2)', () => {
+    expect(plainReason('job', 'column x does not exist', '42703')).toMatch(
+      /migration hasn't been applied/,
+    )
+    expect(plainReason('job', 'job expired', null)).toBe('It took too long and was stopped.')
+    expect(plainReason('job', 'boom', null)).toMatch(/details say where/)
+    expect(plainReason('guest_message', 'Number not on WhatsApp', null)).toBe(
+      'Refused by the provider: Number not on WhatsApp',
+    )
+  })
+
   it('opens a read-only support view, audited, and refuses another group’s hotel', async () => {
     const wrong = await t.adminRpc(staffCookie, 'support/open', {
       organizationId: kora.orgId,
@@ -252,6 +363,17 @@ describe.skipIf(!url)('Vento admin', () => {
       viewId,
     })
     expect(home.data.hotel.name).toBe('Kora Victoria Island')
+    // Every approval open at the hotel, not only those waiting on one member (A3).
+    const support = await t.adminRpc<{ approvals: number }>(staffCookie, 'support/home', { viewId })
+    expect(support.data.approvals).toBe(await countOpenAtHotel(t.db, kora.orgId, kora.vi.id))
+    // Bills: a balance from the folios, as money.
+    const bills = await t.adminRpc<{ items: { balance: string }[] }>(staffCookie, 'support/bills', {
+      viewId,
+      page: 1,
+      pageSize: 5,
+    })
+    expect(bills.status).toBe(200)
+    for (const row of bills.data.items) expect(row.balance).toMatch(/^-?\d+\.\d{2}$/)
     expect((await t.adminRpc(staffCookie, 'support/settings', { viewId })).status).toBe(200)
     const log = await t.rpc<{ items: AuditEventView[] }>(kora.owner.cookie, 'audit/list', {})
     expect(log.data.items.find((e) => e.action === 'support.view_opened')?.reason).toBe(

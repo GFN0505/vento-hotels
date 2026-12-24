@@ -32,7 +32,7 @@ export function GroupsPage() {
         title="Groups"
         description={
           groups.data
-            ? `${groups.data.total} hotel ${groups.data.total === 1 ? 'group' : 'groups'} on Vento`
+            ? `${groups.data.allGroups} hotel ${groups.data.allGroups === 1 ? 'group' : 'groups'} on Vento${q ? ` · ${groups.data.total} ${groups.data.total === 1 ? 'matches' : 'match'} “${q}”` : ''}`
             : undefined
         }
       />
