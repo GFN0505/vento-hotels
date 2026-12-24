@@ -12,6 +12,7 @@ import {
   overLimitMessage,
   periodOf,
   reservationNumber,
+  spreadAmount,
   stayTotals,
   suggestBookingPrefix,
 } from './reservations.ts'
@@ -241,5 +242,76 @@ describe('numbers, prefixes and currencies', () => {
     expect(nationalityCurrency('DE')).toBe('EUR')
     expect(nationalityCurrency('GH')).toBe('USD')
     expect(nationalityCurrency('NG')).toBeNull()
+  })
+})
+
+describe('an amount off the whole stay (stage 6)', () => {
+  const night = (date: string, planPrice: string, mealAllocation = '0.00') => ({
+    date,
+    planPrice,
+    extraAdult: '0.00',
+    mealAllocation,
+  })
+  const sold = (result: ReturnType<typeof applyDiscount>) =>
+    result.ok ? result.nights.map((n) => n.soldPrice) : result.problem
+
+  it('takes ₦20,000 off the walkthrough stay, the last night taking the remainder', () => {
+    const result = applyDiscount(BB_NIGHTS, { kind: 'amount', value: '20000.00' })
+    expect(sold(result)).toEqual(['161333.33', '161333.33', '161333.34'])
+    expect(result.ok && result.percent.toFixed(4)).toBe('3.9683')
+  })
+
+  it('spreads in proportion to uneven nightly prices and sums exactly', () => {
+    const nights = [
+      night('2026-12-09', '100000.00'),
+      night('2026-12-10', '150000.00'),
+      night('2026-12-11', '83333.33'),
+    ]
+    const spread = spreadAmount(nights, '10000.00')
+    expect(spread.ok && spread.offs).toEqual(['3000.00', '4500.00', '2500.00'])
+    const result = applyDiscount(nights, { kind: 'amount', value: '10000.00' })
+    const total = result.ok
+      ? result.nights.reduce((sum, n) => sum.plus(n.soldPrice), dec('0')).toFixed(2)
+      : ''
+    expect(total).toBe('323333.33')
+  })
+
+  it('puts it all on a one-night stay', () => {
+    const result = applyDiscount([night('2026-12-09', '168000.00')], {
+      kind: 'amount',
+      value: '20000',
+    })
+    expect(sold(result)).toEqual(['148000.00'])
+  })
+
+  it('refuses the whole stay or more, and a night pushed below its meal part', () => {
+    expect(applyDiscount(BB_NIGHTS, { kind: 'amount', value: '504000.00' })).toMatchObject({
+      ok: false,
+      problem: 'OVER_TOTAL',
+      date: '2026-12-11',
+    })
+    expect(applyDiscount(BB_NIGHTS, { kind: 'amount', value: '460000.00' })).toMatchObject({
+      ok: false,
+      problem: 'BELOW_MEAL',
+    })
+    expect(
+      discountProblemMessage('OVER_TOTAL', {
+        name: 'Bed & breakfast',
+        mealPlan: 'bed_breakfast',
+        mealAllocation: '18000.00',
+      }),
+    ).toBe("That's the whole stay or more. A free stay is a comp. Comps come with folios.")
+  })
+
+  it('reads ₦ amounts with commas and refuses ₦0', () => {
+    expect(
+      discountInputSchema.parse({ kind: 'amount', value: '20,000', reason: 'long_stay' }).value,
+    ).toBe('20000.00')
+    expect(
+      discountInputSchema.safeParse({ kind: 'amount', value: '0', reason: 'long_stay' }).success,
+    ).toBe(false)
+    expect(
+      discountInputSchema.safeParse({ kind: 'amount', value: 'abc', reason: 'long_stay' }).success,
+    ).toBe(false)
   })
 })

@@ -642,7 +642,9 @@ function NightsCard({
       </div>
       {discounted ? (
         <p className="num border-b border-border bg-am-bg px-5 py-2 text-sm text-am">
-          Plan price {naira(first.planPrice)} · {stay.discount?.percent}% discount,{' '}
+          {stay.discount?.amountOff
+            ? `${naira(stay.discount.amountOff)} off the stay (${stay.discount.percent}%),`
+            : `Plan price ${naira(first.planPrice)} · ${stay.discount?.percent}% discount,`}{' '}
           {stay.discount
             ? stay.discount.reasonText || DISCOUNT_REASON_LABELS[stay.discount.reason]
             : ''}{' '}

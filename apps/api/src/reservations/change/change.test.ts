@@ -23,6 +23,7 @@ import {
   reservations,
   roomTypeInventory,
   stayNights,
+  stays,
 } from '../../db/schema/reservations.ts'
 import { properties } from '../../db/schema/tenancy.ts'
 import { switchFeature } from '../../features/switches.ts'
@@ -246,6 +247,63 @@ describe.skipIf(!url)('modify, cancel and no-show', () => {
         discount: { mode: 'kept_only' },
       })
       expect(plain.status).toBe(200)
+    })
+
+    // Stage 6: an amount off the whole stay, set in Modify; its % meets the saver's limit.
+    it('sets an amount off the stay, asks over the limit, and keeps what is off on new nights', async () => {
+      const [arrival, departure] = freeNights(2)
+      const b = await bookStay(t, k.frontDesk.cookie, k.vi.id, dlkBB(arrival, departure))
+      const set = (value: string) =>
+        fieldsOf(b, {
+          discount: { mode: 'set', discount: { kind: 'amount', value, reason: 'repeat_guest' } },
+        })
+      const over = await modify(t, k.frontDesk.cookie, set('50000'))
+      expect(over.status).toBe(403)
+      expect(over.data.data?.code).toBe('DISCOUNT_OVER_LIMIT')
+      resetWrongTries()
+      const approval = await rpc<ApprovalView>(
+        t,
+        at(k.frontDesk, k.deviceCookie),
+        'approvals/approveHere',
+        {
+          kind: 'modify_discount',
+          change: { ...set('50000'), idempotencyKey: newId() },
+          idempotencyKey: newId(),
+          approverMemberId: k.gm.memberId,
+          pin: PINS.tunde,
+        },
+      )
+      expect(approval.status).toBe(200)
+      expect(approval.data.subject).toMatchObject({ amountOff: '50000.00', percent: '14.88' })
+
+      const within = await modify(t, k.frontDesk.cookie, set('30,000'))
+      expect(within.status).toBe(200)
+      const row = async () =>
+        (
+          await t.db
+            .select({ amount: stays.discountAmount, percent: stays.discountPercent })
+            .from(stays)
+            .where(eq(stays.id, b.stay.id))
+        )[0]
+      expect(await row()).toEqual({ amount: '30000.00', percent: '8.9286' })
+      const nights = await t.db
+        .select({ sold: stayNights.soldPrice })
+        .from(stayNights)
+        .where(eq(stayNights.stayId, b.stay.id))
+      expect(nights.map((n) => n.sold).sort()).toEqual(['153000.00', '153000.00'])
+      const [applied] = await auditFor(t, k.orgId, 'stay.discount_applied', b.id)
+      expect(applied?.after).toMatchObject({ kind: 'amount', amountOff: '30000.00' })
+
+      // One more night carries the stay's % and the stored amount is what is now off in all.
+      const fresh = await detailOf(t, k.frontDesk.cookie, b.id)
+      const version = fresh.stays[0]?.version ?? 0
+      const extended = await modify(t, k.frontDesk.cookie, {
+        ...fieldsOf(b, { departure: addDays(departure, 1) }),
+        version,
+      })
+      expect(extended.status).toBe(200)
+      // The new night at the stored 8.9286%: ₦15,000.05 off ₦168,000.00.
+      expect(await row()).toEqual({ amount: '45000.05', percent: '8.9286' })
     })
 
     it('refuses a stale version, a changed price and an empty change', async () => {

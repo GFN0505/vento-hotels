@@ -9,6 +9,7 @@ import {
   draftFromRequest,
   fromPrice,
   guestProblems,
+  linkedFields,
   overLimitNotice,
   percentFromRate,
   rateFromPercent,
@@ -94,6 +95,27 @@ describe('the discount on the device', () => {
   it('links the discount and the rate per night', () => {
     expect(rateFromPercent('10', '168000.00')).toBe('151200.00')
     expect(percentFromRate('151,200', '168000.00')).toBe('10')
+  })
+  it('links an amount off the stay to the % and, on even nights, to the rate', () => {
+    const even = ['168000.00', '168000.00', '168000.00']
+    expect(linkedFields('amount', '50,400', even)).toEqual({
+      percent: '10',
+      rate: '151200',
+      amount: '50,400',
+    })
+    expect(linkedFields('percent', '10', even).amount).toBe('50400')
+    expect(linkedFields('rate', '151200', even).amount).toBe('50400')
+    // Uneven nights: no one rate gives what the amount does, so the rate is left blank.
+    expect(linkedFields('amount', '20000', ['168000.00', '150000.00']).rate).toBe('')
+    expect(linkedFields('amount', '400000', even).percent).toBe('79.37')
+  })
+  it('refuses an amount of the whole stay or more', () => {
+    expect(
+      discountProblems({ ...discount('504,000'), kind: 'amount' }, QUOTE, {
+        ...FRONT_DESK,
+        discountLimit: null,
+      }).value,
+    ).toBe("That's the whole stay or more. A free stay is a comp. Comps come with folios.")
   })
 })
 

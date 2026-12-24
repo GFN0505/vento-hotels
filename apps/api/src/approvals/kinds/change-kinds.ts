@@ -103,6 +103,7 @@ export async function evaluateModifyDiscount(
     varies: discounted.some((n) => n.soldPrice !== first?.soldPrice),
     percent: formatPercent(value),
     discountTotal: toAmount(off),
+    amountOff: given.kind === 'amount' ? given.value : null,
     totalBefore: priced.beforeTotal,
     totalAfter: priced.totals.total,
     depositAfter: priced.deposit.after?.amount ?? null,

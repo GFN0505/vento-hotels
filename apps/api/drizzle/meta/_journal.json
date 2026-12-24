@@ -771,6 +771,13 @@
       "when": 1798130939717,
       "tag": "0109_assignment_credits_zero",
       "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1798141376341,
+      "tag": "0110_stay_discount_amount",
+      "breakpoints": true
     }
   ]
 }

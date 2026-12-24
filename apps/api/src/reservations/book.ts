@@ -574,6 +574,7 @@ export async function bookInTx(
       quotedTotal: result.totals.total,
       discountPercent: discount ? discount.percent.toDecimalPlaces(4).toString() : null,
       discountRate: discount?.input.kind === 'rate' ? discount.input.value : null,
+      discountAmount: discount?.input.kind === 'amount' ? discount.input.value : null,
       discountReason: discount?.input.reason ?? null,
       discountReasonText: discount?.input.reasonText ?? null,
       discountNote: discount?.input.note ?? null,
@@ -638,6 +639,8 @@ export async function bookInTx(
           planName: result.quote.planName,
           nights,
           percent: discount.percent.toDecimalPlaces(4).toString(),
+          kind: discount.input.kind,
+          amountOff: discount.input.kind === 'amount' ? discount.input.value : null,
           // Brick 15: the room price under the plan's on the nights as booked, so the Discounts
           // report reads it as it was, whatever later changes do to the stay.
           belowPlan: toAmount(

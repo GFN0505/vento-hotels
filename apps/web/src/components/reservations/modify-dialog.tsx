@@ -47,6 +47,7 @@ import {
 } from './change-model'
 import { AUDIT_LINE, FigureBox, Pills, useDialogLeaveGuard, WaiveField } from './change-parts'
 import { dateLabel, naira, penaltyKindWords } from './format'
+import { amountFromPercent, percentFromAmount } from './new/booking-model'
 
 type Props = {
   detail: ReservationDetail
@@ -90,6 +91,9 @@ export function ModifyDialog({ detail, onClose, departure: prefill, source }: Pr
   const [discount, setDiscount] = useState<ChangeDiscount>({ mode: 'keep' })
   const [rateOpen, setRateOpen] = useState(false)
   const [percent, setPercent] = useState('')
+  // Amount off the whole stay (stage 6), linked to the % through the stay's plan total.
+  const [amountOff, setAmountOff] = useState('')
+  const [rateKind, setRateKind] = useState<'percent' | 'amount'>('percent')
   const [rateReason, setRateReason] = useState<DiscountReason>()
   const [restrictionReason, setRestrictionReason] = useState('')
   const [waive, setWaive] = useState(false)
@@ -234,11 +238,27 @@ export function ModifyDialog({ detail, onClose, departure: prefill, source }: Pr
     if (view.status === 'approved') void save({ approvalId: view.id })
   }, [watched.data])
 
-  const setRate = (value: string, reason: DiscountReason | undefined) => {
-    setPercent(value)
+  const planPrices = q?.nights.map((n) => n.planPrice) ?? []
+  const setRate = (
+    kind: 'percent' | 'amount',
+    value: string,
+    reason: DiscountReason | undefined,
+  ) => {
+    setRateKind(kind)
     setRateReason(reason)
-    if (/^\d{1,2}(\.\d{1,2})?$/.test(value) && reason) {
-      setDiscount({ mode: 'set', discount: { kind: 'percent', value, reason } })
+    if (kind === 'percent') {
+      setPercent(value)
+      setAmountOff(amountFromPercent(value, planPrices))
+      if (/^\d{1,2}(\.\d{1,2})?$/.test(value) && reason) {
+        setDiscount({ mode: 'set', discount: { kind: 'percent', value, reason } })
+      }
+      return
+    }
+    setAmountOff(value)
+    setPercent(percentFromAmount(value, planPrices))
+    const clean = value.replaceAll(',', '').trim()
+    if (/^\d{1,10}(\.\d{1,2})?$/.test(clean) && dec(clean).greaterThan(0) && reason) {
+      setDiscount({ mode: 'set', discount: { kind: 'amount', value: clean, reason } })
     }
   }
 
@@ -511,20 +531,32 @@ export function ModifyDialog({ detail, onClose, departure: prefill, source }: Pr
               className="flex flex-col gap-3 rounded-sm border border-border bg-surface p-3"
             >
               <h3 className="font-semibold">Change rate</h3>
-              <Field
-                label="Discount on every night"
-                inputMode="decimal"
-                suffix="%"
-                value={percent}
-                onChange={(event) => setRate(event.target.value, rateReason)}
-                className="max-lg:h-11"
-              />
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <Field
+                  label="Discount on every night"
+                  inputMode="decimal"
+                  suffix="%"
+                  value={percent}
+                  onChange={(event) => setRate('percent', event.target.value, rateReason)}
+                  className="max-lg:h-11"
+                />
+                <Field
+                  label="Amount off stay"
+                  inputMode="decimal"
+                  prefix="₦"
+                  value={amountOff}
+                  onChange={(event) => setRate('amount', event.target.value, rateReason)}
+                  className="max-lg:h-11"
+                />
+              </div>
               <Pills
                 legend="Reason"
                 name="change-rate-reason"
                 options={REASONS}
                 value={rateReason}
-                onChange={(value) => setRate(percent, value)}
+                onChange={(value) =>
+                  setRate(rateKind, rateKind === 'percent' ? percent : amountOff, value)
+                }
               />
               <div className="flex flex-wrap gap-2">
                 {q?.existingDiscount ? (
@@ -534,6 +566,7 @@ export function ModifyDialog({ detail, onClose, departure: prefill, source }: Pr
                     onClick={() => {
                       setDiscount({ mode: 'remove' })
                       setPercent('')
+                      setAmountOff('')
                       setRateReason(undefined)
                     }}
                   >

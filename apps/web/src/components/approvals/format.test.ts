@@ -70,6 +70,14 @@ describe('the approval prompt', () => {
       'Stay total incl. taxes: ₦617,400.00 → ₦524,790.00',
     ])
   })
+  it('shows an amount off the stay with the totals before and after (stage 6)', () => {
+    const amount = { ...SUBJECT, amountOff: '20000.00', percent: '11.91' }
+    expect(promptTitle(amount)).toBe('₦20,000.00 off Deluxe King · Bed & breakfast (11.91%)')
+    expect(subjectFigures(amount).map((f) => `${f.label}: ${f.value}`)).toEqual([
+      'Discount 11.91%: ₦20,000.00 off the stay',
+      'Stay total incl. taxes: ₦617,400.00 → ₦524,790.00',
+    ])
+  })
   it('says when nobody can approve', () => {
     expect(nobodyLine(SUBJECT)).toBe(
       'Nobody at Kora Victoria Island can approve 15% right now. Use up to 12%.',

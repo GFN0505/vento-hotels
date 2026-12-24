@@ -18,6 +18,16 @@ const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
 export const naira = (amount: string) => formatMoney({ amount, currency: 'NGN' })
 
+// "15% off Bed & breakfast", or "₦20,000.00 off the stay (4.41%) on Bed & breakfast".
+export const discountWords = (
+  percent: string,
+  amountOff: string | null | undefined,
+  planName: string,
+) =>
+  amountOff
+    ? `${naira(amountOff)} off the stay (${percent}%) on ${planName}`
+    : `${percent}% off ${planName}`
+
 const parts = (date: string) => {
   const [y = 0, m = 1, d = 1] = date.split('-').map(Number)
   return { y, m, d, weekday: DAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()] ?? '' }

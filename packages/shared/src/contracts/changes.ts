@@ -169,7 +169,10 @@ export const changeQuoteSchema = z.object({
     })
     .nullable(),
   // The stay's discount as booked, for "Price new nights without the discount".
-  existingDiscount: z.object({ percent: z.string() }).nullable(),
+  // amountOff: the amount off the whole stay, when it was given as one (stage 6).
+  existingDiscount: z
+    .object({ percent: z.string(), amountOff: z.string().nullable().optional() })
+    .nullable(),
   fx: z.object({ amount: z.string(), currency: z.string(), text: z.string() }).nullable(),
   canWaive: z.boolean(),
   // The room after the change (brick 7): kept, moved, or unassigned because it isn't free.
