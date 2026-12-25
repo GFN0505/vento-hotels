@@ -479,6 +479,8 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     expect(ikeja).toBeGreaterThanOrEqual(15)
     // Kora Abuja's three site bookings by transfer (decision 0053): two waiting, one released.
     expect((await list({ propertyId: hotel('Kora Abuja') })).data.total).toBe(3)
+    // Kora Port Harcourt has none: the accessibility scan's empty list.
+    expect((await list({ propertyId: hotel('Kora Port Harcourt') })).data.total).toBe(0)
     // Brick 14: the Ibekwe–Okoli wedding, one booking of 10 rooms with its master folio.
     const wedding = (await list({ propertyId: vi, q: 'ibekwe' })).data.items[0]
     expect(wedding).toMatchObject({ guestName: 'Ibekwe–Okoli wedding', roomTypeName: '10 rooms' })
