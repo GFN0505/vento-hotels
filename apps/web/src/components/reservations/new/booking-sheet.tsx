@@ -17,6 +17,14 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { toast } from 'sonner'
 import { ApprovalPrompt } from '@/components/approvals/approval-prompt'
 import { answerLine, NEEDS_CONNECTION, whatOf } from '@/components/approvals/format'
+import { type Line, linesFigures } from '@/components/folio/format'
+import {
+  firstProblem,
+  type LineProblems,
+  linesProblems,
+  newLine,
+  toInput as paymentInput,
+} from '@/components/folio/line-model'
 import { useLeaveGuard, useProperty } from '@/components/shell/property-context'
 import { Button } from '@/components/ui/button'
 import { recheckFields } from '@/components/ui/field'
@@ -55,6 +63,8 @@ import {
   STEPS,
   stepFor,
 } from './booking-model'
+import { dueAtBooking, payAtBookingProblem } from './pay-at-booking'
+import { PayAtBookingCard } from './pay-at-booking-card'
 import { createRequestKeeper } from './request-keeper'
 import { StepCorporate } from './step-corporate'
 import { StepDates } from './step-dates'
@@ -254,6 +264,13 @@ export function BookingSheet({ onClose, resume, preset, account, chat, onBooked 
   })
 
   const create = useMutation(orpc.reservations.create.mutationOptions())
+  // Decision 0053: a rate paid at booking takes its deposit in Book's own step.
+  const payOptions = useQuery({
+    ...orpc.payments.options.queryOptions({ input: { propertyId: hotel?.id ?? '' } }),
+    enabled: Boolean(hotel) && online,
+  })
+  const [payLines, setPayLines] = useState<Line[]>([])
+  const [payProblems, setPayProblems] = useState<Record<string, LineProblems | undefined>>({})
   const cancelRequest = useMutation(orpc.approvals.cancel.mutationOptions())
   const [prompt, setPrompt] = useState(false)
   const approval = draft?.approval
@@ -301,6 +318,13 @@ export function BookingSheet({ onClose, resume, preset, account, chat, onBooked 
 
   const limits = limitsOf(availability.data)
   const discountIssues = discountProblems(draft?.discount, quote.data, limits)
+  const dueNow = draft ? dueAtBooking(quote.data, draft) : undefined
+  // The deposit is filled in once, on the first method the person can use.
+  useEffect(() => {
+    if (dueNow && payOptions.data?.shift && payLines.length === 0) {
+      setPayLines([newLine(payOptions.data, dueNow, online)])
+    }
+  }, [dueNow, payOptions.data, payLines.length, online])
   const guestIssues = draft ? guestProblems(draft.guest) : {}
   const chosen = draft ? chosenPlan(availability.data, draft) : undefined
   const breaks = quote.data?.breaks ?? []
@@ -384,14 +408,37 @@ export function BookingSheet({ onClose, resume, preset, account, chat, onBooked 
     }
     setRefusal(undefined)
     const quoted = quote.data
-    const input = inFlight.current.take(() => createInput(current, hotel.id, quoted))
+    const due = dueAtBooking(quoted, current)
+    if (due) {
+      const found = linesProblems(payLines, payOptions.data, due, due, online)
+      setPayProblems(found)
+      const problem = firstProblem(found) ?? payAtBookingProblem(payLines, payOptions.data, due)
+      if (problem) {
+        setRefusal({ step: 4, message: problem, code: 'PAYMENT_DUE_AT_BOOKING' })
+        return
+      }
+    }
+    const input = inFlight.current.take(() => ({
+      ...createInput(current, hotel.id, quoted),
+      ...(due
+        ? {
+            payment: {
+              lines: paymentInput(payLines, linesFigures(payLines, payOptions.data, due, due)),
+            },
+          }
+        : {}),
+    }))
     try {
       const booked = await create.mutateAsync(input)
       inFlight.current.clear()
       setRetrying(false)
       if (!current.conversationId) rememberSource(current.source)
       const name = `${current.guest.firstName.trim()} ${current.guest.lastName.trim()}`
-      toast.success(`Booked ${booked.number} for ${name}`)
+      toast.success(
+        `Booked ${booked.number} for ${name}${due ? ` · ${naira(due)} paid at booking` : ''}`,
+      )
+      setPayLines([])
+      if (due) void queryClient.invalidateQueries({ queryKey: orpc.payments.key() })
       // The API kept a picked guest's phone or email for lack of guest.edit (privacy gaps).
       if (booked.contactKept?.length) {
         const what = booked.contactKept.join(' and ')
@@ -535,6 +582,7 @@ export function BookingSheet({ onClose, resume, preset, account, chat, onBooked 
             state={approvalNow}
             percent={quote.data?.discount?.percent}
             total={total}
+            payNow={dueNow}
             online={online}
             busy={create.isPending || retrying}
             loading={create.isPending}
@@ -673,6 +721,15 @@ export function BookingSheet({ onClose, resume, preset, account, chat, onBooked 
                 hotel={hotel}
                 showErrors={blocked?.step === 4}
               />
+              {dueNow ? (
+                <PayAtBookingCard
+                  due={dueNow}
+                  options={payOptions.data}
+                  lines={payLines}
+                  onChange={setPayLines}
+                  problems={payProblems}
+                />
+              ) : null}
               {chat?.sendBack}
             </>
           )}
@@ -814,6 +871,7 @@ function BookButton({
   state,
   percent,
   total,
+  payNow,
   online,
   busy,
   loading,
@@ -822,6 +880,7 @@ function BookButton({
   state: ReturnType<typeof approvalState>
   percent: string | undefined
   total: string | undefined
+  payNow?: string | undefined
   online: boolean
   busy: boolean
   loading: boolean
@@ -864,7 +923,7 @@ function BookButton({
       aria-keyshortcuts="Meta+Enter"
       onClick={onPress}
     >
-      Book{total ? ` · ${naira(total)}` : ''}
+      {payNow ? `Book · take ${naira(payNow)}` : `Book${total ? ` · ${naira(total)}` : ''}`}
       <kbd className="ml-1 hidden text-xs opacity-80 lg:inline">⌘↵</kbd>
     </Button>
   )

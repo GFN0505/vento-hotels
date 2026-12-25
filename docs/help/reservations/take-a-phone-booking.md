@@ -10,6 +10,8 @@ When a guest calls, sends a WhatsApp or emails for a room, book it in **New rese
 If **Continue** can't go on yet, it says what's missing.
 5. **Review & book:** check everything with the guest, then click **Book** (or press ⌘↵, Ctrl+Enter on Windows).
 
+A rate **paid at booking** (Non-refundable says "Paid in full at booking") shows a **Paid at booking** card on Review & book with the amount filled in; take it by cash or POS on your open shift, and the button reads **Book · take ₦280,000.00**. A transfer or Paystack can't book it, because the money isn't seen yet: pick a rate with a later deposit instead.
+
 The booking opens with its number, for example VI-2611-0483. Click **Copy confirmation** and paste it into WhatsApp or an email: it has the stay, the total, the deposit with the hotel's bank account and the reference to use, the cancellation terms and the check-in time and address. Vento doesn't send messages itself yet.
 
 ## Give a discount
