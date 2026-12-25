@@ -48,6 +48,7 @@ import {
   unavailable,
 } from './errors.ts'
 import { findRequest, requestView } from './request-views.ts'
+import { paystackOn } from './switch.ts'
 
 export type NewRequestInTx = {
   id: string
@@ -80,7 +81,7 @@ export async function requestInTx(
       ),
     )
     .for('share')
-  if (!connection) throw notConnected()
+  if (!connection || !paystackOn()) throw notConnected()
   // Demo Paystack is a local stand-in, allowed on the demo's live hotels.
   if (connection.mode === 'test' && connection.provider !== 'demo' && hotel.liveSince) {
     throw testModeLive(hotel.entityName)

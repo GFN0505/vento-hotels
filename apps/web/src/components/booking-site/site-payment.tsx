@@ -4,6 +4,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   type BookingSiteSettings,
+  type ReserveSettings,
   SITE_HOLD_HELP,
   type SiteDepositRule,
   type SitePayment as SitePaymentKind,
@@ -18,6 +19,7 @@ import { Field } from '@/components/ui/field'
 import { Segmented } from '@/components/ui/segmented'
 import { orpc } from '@/lib/api'
 import { problemMessage } from '@/lib/errors'
+import { SiteReserve } from './site-reserve'
 import { SiteTransfer, type TransferValues } from './site-transfer'
 
 type Props = { settings: BookingSiteSettings; canWrite: boolean }
@@ -40,6 +42,7 @@ export function SitePayment({ settings, canWrite }: Props) {
     accountId: settings.transfer.accountId ?? '',
     holdMinutes: settings.transfer.holdMinutes,
   })
+  const [reserve, setReserve] = useState<ReserveSettings>(settings.reserve)
   const [error, setError] = useState<string | undefined>()
   const blocked = settings.paystackBlocked
   // Deposit and Full need a way to take the money: Paystack, else a transfer.
@@ -70,6 +73,9 @@ export function SitePayment({ settings, canWrite }: Props) {
       transferOn: transfer.on,
       transferAccountId: transfer.accountId || null,
       transferHoldMinutes: transfer.holdMinutes,
+      ...reserve,
+      // Busy dates need a payment to ask for.
+      guaranteeDates: payment === 'hotel' ? [] : reserve.guaranteeDates,
     }
   }
 
@@ -91,7 +97,11 @@ export function SitePayment({ settings, canWrite }: Props) {
           <h2 className="text-md font-semibold">Payment</h2>
           <p className="text-sm text-text-2">
             What the site asks for when a guest books.{' '}
-            {blocked && transfer.on ? transferHelp(transfer.holdMinutes) : SITE_HOLD_HELP}
+            {blocked && transfer.on
+              ? transferHelp(transfer.holdMinutes)
+              : settings.paystackOff
+                ? ''
+                : SITE_HOLD_HELP}
           </p>
         </div>
         <Segmented
@@ -150,10 +160,18 @@ export function SitePayment({ settings, canWrite }: Props) {
           onChange={onTransfer}
           canWrite={canWrite}
           paystackUsable={!blocked}
+          paystackOff={settings.paystackOff}
+        />
+        <SiteReserve
+          values={reserve}
+          onChange={(patch) => setReserve((now) => ({ ...now, ...patch }))}
+          asksForMoney={payment !== 'hotel'}
+          canWrite={canWrite}
         />
         <p className="text-sm text-text-2">
-          Non-refundable rates are always paid in full on the site, and only offered when the site
-          takes payment.
+          {settings.paystackOff
+            ? "Non-refundable rates aren't sold on the site."
+            : 'Non-refundable rates are paid in full through Paystack, and only offered while it is connected.'}
         </p>
         <div className="flex justify-end">
           <Button

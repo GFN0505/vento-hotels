@@ -25,3 +25,10 @@ export const payOff = () =>
     'PAY_OFF',
     "Paying online isn't available right now. Call the hotel to book.",
   )
+// Decision 0056: Reserve free isn't offered for these dates (a busy period, or the hotel's choice).
+export const guaranteeNeeded = () =>
+  new SiteProblem(
+    409,
+    'GUARANTEE_NEEDED',
+    'The hotel asks for a payment to hold a room on these dates. Choose Guarantee my room.',
+  )

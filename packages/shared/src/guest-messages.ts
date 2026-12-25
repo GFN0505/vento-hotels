@@ -17,6 +17,9 @@ export const GUEST_MESSAGE_KINDS = [
   'review_request',
   'transfer_instructions',
   'transfer_released',
+  // Decision 0056: a room reserved free, on the arrival day and when it's released.
+  'arrival_check',
+  'room_released',
 ] as const
 export type GuestMessageKind = (typeof GUEST_MESSAGE_KINDS)[number]
 export const GUEST_MESSAGE_KIND_LABELS: Record<GuestMessageKind, string> = {
@@ -25,6 +28,8 @@ export const GUEST_MESSAGE_KIND_LABELS: Record<GuestMessageKind, string> = {
   review_request: 'Review request',
   transfer_instructions: 'How to pay by transfer',
   transfer_released: 'Booking released',
+  arrival_check: 'Still coming today?',
+  room_released: 'Room released',
 }
 export const GUEST_MESSAGE_WHEN: Record<GuestMessageKind, string> = {
   confirmation: 'Within a minute of booking',
@@ -32,12 +37,16 @@ export const GUEST_MESSAGE_WHEN: Record<GuestMessageKind, string> = {
   review_request: 'Day after check-out, 11:00',
   transfer_instructions: 'Within a minute of a booking that asks for a transfer',
   transfer_released: 'When a transfer booking is released unpaid',
+  arrival_check: 'Arrival day, 10:00, when the room was reserved free',
+  room_released: 'When a free reservation passes its cut-off',
 }
 // On until the hotel turns them off: a guest asked to transfer must be told where, and told when the
 // booking is released. The others start off until the hotel saves them.
 export const GUEST_MESSAGE_ON_BY_DEFAULT: ReadonlySet<GuestMessageKind> = new Set([
   'transfer_instructions',
   'transfer_released',
+  'arrival_check',
+  'room_released',
 ])
 
 export const GUEST_MESSAGE_CHANNELS = ['whatsapp', 'sms', 'email'] as const
@@ -85,6 +94,9 @@ export const GUEST_MESSAGE_RULES = {
   preArrivalAt: '10:00',
   // A booking made inside the window gets the reminder only if arrival is further away than this.
   preArrivalMinHours: 12,
+  arrivalCheckAt: '10:00',
+  // Not sent to someone who has less than this left before the cut-off.
+  arrivalCheckMinMinutes: 60,
   reviewDaysAfter: 1,
   reviewAt: '11:00',
   // A review request is never sent for a check-out older than this (a job that was down for days).
@@ -114,6 +126,7 @@ export const GUEST_MESSAGE_PLACEHOLDERS = {
   pay_amount: 'Amount to transfer',
   transfer_account: 'Account to transfer to',
   pay_by: 'Transfer by',
+  held_until: 'Room held until',
 } as const
 export type Placeholder = keyof typeof GUEST_MESSAGE_PLACEHOLDERS
 export const PLACEHOLDER_KEYS = Object.keys(GUEST_MESSAGE_PLACEHOLDERS) as Placeholder[]
@@ -187,6 +200,7 @@ export const SAMPLE_VALUES: Record<Placeholder, string> = {
   pay_amount: '₦145,200',
   transfer_account: 'Zenith Bank · 0123454471 · Kora Hospitality Ltd',
   pay_by: '16:30, Thu 26 Nov',
+  held_until: '18:00, Wed 25 Nov',
 }
 
 // The wording approved in Meta for each kind (WhatsApp templates can't be edited here): the
@@ -212,6 +226,14 @@ export const WHATSAPP_TEMPLATES: Record<GuestMessageKind, { name: string; text: 
     name: 'vento_booking_released',
     text: "{hotel_name}: Hello {guest_first_name}, booking {reservation_number} was released because we didn't receive your transfer in time. Its rooms are back on sale. Questions? Call {hotel_phone}.",
   },
+  arrival_check: {
+    name: 'vento_arrival_check',
+    text: '{hotel_name}: Hello {guest_first_name}, we look forward to seeing you today. Your room is held until {held_until}. Arriving later, or plans changed? Tell us here: {manage_link}',
+  },
+  room_released: {
+    name: 'vento_room_released',
+    text: '{hotel_name}: Hello {guest_first_name}, we held your room for booking {reservation_number} until {held_until} and it is now back on sale. There is nothing to pay. Still coming? Call {hotel_phone}.',
+  },
 }
 
 export type TemplateTexts = { emailSubject: string; emailText: string; smsText: string }
@@ -232,6 +254,7 @@ export const DEFAULT_TEMPLATES: Record<GuestMessageKind, TemplateTexts> = {
       'Confirmation {reservation_number}',
       '',
       'Check-in is from {check_in_time}.',
+      'Your room is held until {held_until}.',
       '{hotel_address}',
       'Manage your booking: {manage_link}',
       'Questions? Call or WhatsApp us on {hotel_phone}.',
@@ -319,6 +342,41 @@ export const DEFAULT_TEMPLATES: Record<GuestMessageKind, TemplateTexts> = {
     ].join('\n'),
     smsText:
       "{hotel_name}: Booking {reservation_number} was released because we didn't receive your transfer in time. Paid already? Call {hotel_phone}.",
+  },
+  arrival_check: {
+    emailSubject: '{hotel_name}: still coming today?',
+    emailText: [
+      'Hello {guest_first_name},',
+      '',
+      'We look forward to seeing you today. Your room is held until {held_until}.',
+      '',
+      '{room_type}, {arrival_date} to {departure_date} · {nights}',
+      'Confirmation {reservation_number}',
+      '',
+      'Arriving later, or plans changed? Tell us here: {manage_link}',
+      '{hotel_address}',
+      'Questions? Call or WhatsApp us on {hotel_phone}.',
+      '',
+      '{hotel_name}',
+    ].join('\n'),
+    smsText: [
+      '{hotel_name}: Hello {guest_first_name}, your room is held until {held_until}. Arriving later, or plans changed? Tell us here:',
+      '{manage_link}',
+    ].join('\n'),
+  },
+  room_released: {
+    emailSubject: '{hotel_name}: your room was released',
+    emailText: [
+      'Hello {guest_first_name},',
+      '',
+      'We held your room for booking {reservation_number} until {held_until}, and it is now back on sale. There is nothing to pay.',
+      '',
+      'Still coming? Call or WhatsApp us on {hotel_phone} and we will find you a room if we have one.',
+      '',
+      '{hotel_name}',
+    ].join('\n'),
+    smsText:
+      '{hotel_name}: We held your room ({reservation_number}) until {held_until} and it is now back on sale. Nothing to pay. Still coming? Call {hotel_phone}.',
   },
 }
 

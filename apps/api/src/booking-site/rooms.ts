@@ -30,6 +30,7 @@ import { arrivalWindow, type LoadedSite, photoUrl } from './access.ts'
 import type { SiteDeps } from './confirm.ts'
 import { badDates } from './errors.ts'
 import { type PaySetup, payLines, sellable, sitePaySetup } from './pay.ts'
+import { freeAllowed, guaranteePolicy, reserveView } from './reserve.ts'
 
 type Reader = Pick<Database, 'select'>
 
@@ -113,10 +114,10 @@ const nonRefundableOf = (plan: BookablePlan) => plan.terms.cancellation.kind ===
 
 function planView(
   plan: BookablePlan,
-  arrival: string,
+  stay: { arrival: string; departure: string },
   nights: number,
   left: number,
-  hotel: Hotel,
+  { site, hotel }: Pick<LoadedSite, 'site' | 'hotel'>,
   pay: PaySetup,
 ): SitePlan {
   const total = plan.totalIncl
@@ -138,7 +139,15 @@ function planView(
     total,
     totalText: formatNaira(total),
     byRooms,
-    cancellation: cancellationWords(plan.terms.cancellation, arrival, hotel).words,
+    // The site's own terms (decision 0056): reserved free costs nothing to cancel.
+    cancellation:
+      !nonRefundable && freeAllowed(site, pay, stay)
+        ? 'Free cancellation'
+        : cancellationWords(
+            nonRefundable ? plan.terms.cancellation : guaranteePolicy(site, pay.setting),
+            stay.arrival,
+            hotel,
+          ).words,
     nonRefundable,
     blocked: nights > 0 ? blockedWords(plan.breaks) : null,
   }
@@ -198,9 +207,14 @@ export async function roomsOnSite(
       left,
       unavailable: unavailable as SiteRooms['roomTypes'][number]['unavailable'],
       soldOutOn: left < 1 ? type.lowest.date : null,
-      plans: plans.map((plan) => planView(plan, search.arrival, nights, left, loaded.hotel, pay)),
+      plans: plans.map((plan) => planView(plan, search, nights, left, loaded, pay)),
     }
   })
   // Types with no plan on the site aren't shown at all.
-  return { search, nights, roomTypes: roomTypes.filter((type) => type.plans.length > 0) }
+  return {
+    search,
+    nights,
+    reserve: reserveView(loaded, pay, search),
+    roomTypes: roomTypes.filter((type) => type.plans.length > 0),
+  }
 }

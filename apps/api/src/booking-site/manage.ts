@@ -1,5 +1,6 @@
 // Manage booking: the private link's token reads its one reservation and nothing else, and allows
-// Cancel only while the plan's policy charges nothing. Cancel goes through the desk's cancel service
+// Cancel for any booking not yet due except a non-refundable one, showing what it costs first
+// (decision 0056): the charge the guest agreed to is sent back and must still be true. Cancel goes through the desk's cancel service
 // (every night released, audited), as the booking site, with the reason "Cancelled by the guest
 // online".
 import {
@@ -14,21 +15,26 @@ import {
   SITE_CANCEL_REASON,
   type SiteBooking,
   type SiteConfirmed,
+  siteCancelInputSchema,
+  siteComingInputSchema,
   toAmount,
 } from '@vento/shared'
 import { and, eq } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
 import { bookingSites, siteBookings } from '../db/schema/booking-site.ts'
 import { properties } from '../db/schema/tenancy.ts'
-import { cancelReservation } from '../reservations/change/end.ts'
+import { cancelReservation, endPenalties } from '../reservations/change/end.ts'
 import { type Loaded, loadForChange, termsOf, versionOf } from '../reservations/change/load.ts'
 import { loadFeatures } from '../tenancy/access.ts'
 import { guestSaidPaid, holdOf, transferViewOf } from '../transfer-holds/guest.ts'
+import { receivedOn } from '../transfer-holds/release.ts'
 import { siteAccess, siteHotelView } from './access.ts'
 import { checkCheckout, checkoutUrlFor, demoPay, holdOver, latestCheckout } from './checkout.ts'
 import type { SiteDeps } from './confirm.ts'
 import { bookingNotFound, SiteProblem } from './errors.ts'
+import { freeHoldView, guestComing } from './free-hold.ts'
 import { onSiteCancel, paidOnSite } from './paid.ts'
+import { refundView } from './refund.ts'
 import { cancellationWords } from './rooms.ts'
 
 type Reader = Pick<Database, 'select'>
@@ -63,18 +69,24 @@ async function findBooking(db: Reader, where: { reservationId: string } | { toke
 
 type Found = NonNullable<Awaited<ReturnType<typeof findBooking>>>
 
-// Free to cancel now: a confirmed booking not yet due, every stay's plan free until its deadline.
-function freeToCancel(loaded: Loaded, hotel: Found['hotel'], now: Date): boolean {
+// What cancelling online now costs (naira; "0.00" is free), or null when it can't be done here:
+// already due or ended, or non-refundable. While nothing has been received there is nothing to keep.
+async function cancelCost(
+  db: Pick<Database, 'execute'>,
+  loaded: Loaded,
+  hotel: Found['hotel'],
+  now: Date,
+): Promise<string | null> {
   const { reservation } = loaded
   if (!allowedActions(reservation.status, reservation.arrival, hotel.businessDate).cancel) {
-    return false
+    return null
   }
-  return loaded.stays.every((stay) => {
-    if (stay.status !== 'confirmed') return true
-    const policy = termsOf(stay).cancellation
-    if (policy.kind === 'non_refundable') return false
-    return stay.cancellationDeadline !== null && stay.cancellationDeadline.getTime() > now.getTime()
-  })
+  const live = loaded.stays.filter((stay) => stay.status === 'confirmed')
+  if (live.some((stay) => termsOf(stay).cancellation.kind === 'non_refundable')) return null
+  const { penalties } = endPenalties(loaded, 'cancel', now)
+  if (penalties.length === 0) return '0.00'
+  if (dec(await receivedOn(db, reservation.id)).lessThanOrEqualTo(0)) return '0.00'
+  return toAmount(penalties.reduce((sum, p) => sum.plus(p.amount), dec('0')))
 }
 
 type Options = { allFeatures?: boolean }
@@ -127,6 +139,15 @@ async function paymentView(db: Db, found: Found, total: string): Promise<SiteBoo
   }
 }
 
+async function chargeView(db: Db, loaded: Loaded, amount: string) {
+  const left = dec(await receivedOn(db, loaded.reservation.id)).minus(amount)
+  return {
+    amount,
+    amountText: formatNaira(amount),
+    refundText: left.greaterThan(0) ? formatNaira(toAmount(left)) : null,
+  }
+}
+
 async function view(db: Db, found: Found, loaded: Loaded, now = new Date()): Promise<SiteBooking> {
   const { reservation } = loaded
   const first = loaded.stays[0]
@@ -136,6 +157,19 @@ async function view(db: Db, found: Found, loaded: Loaded, now = new Date()): Pro
   const policy = terms?.cancellation
   const hold = await holdOf(db, reservation.id)
   const firstName = found.booking.guestFirstName || loaded.guest.firstName
+  const cost = await cancelCost(db, loaded, found.hotel, now)
+  const bookAgain = found.site.on ? bookingSitePath(found.site.slug) : null
+  const freeHold = freeHoldView(
+    found.booking,
+    {
+      arrival: reservation.arrival,
+      timeZone: found.hotel.timeZone,
+      bookAgain,
+      open: reservation.status === 'confirmed',
+    },
+    now,
+  )
+  const over = reservation.status === 'cancelled' || reservation.status === 'no_show'
   return {
     number: reservation.number,
     manageToken: found.booking.manageToken,
@@ -158,11 +192,26 @@ async function view(db: Db, found: Found, loaded: Loaded, now = new Date()): Pro
     planName: terms?.planName ?? '',
     total,
     totalText: formatNaira(total),
-    cancellation: policy
-      ? cancellationWords(policy, reservation.arrival, found.hotel, new Date(reservation.bookedAt))
-          .words
-      : '',
-    canCancel: freeToCancel(loaded, found.hotel, now),
+    cancellation: freeHold
+      ? 'Free cancellation'
+      : policy
+        ? cancellationWords(
+            policy,
+            reservation.arrival,
+            found.hotel,
+            new Date(reservation.bookedAt),
+          ).words
+        : '',
+    canCancel: cost !== null,
+    cancelCharge: cost && dec(cost).greaterThan(0) ? await chargeView(db, loaded, cost) : null,
+    freeHold,
+    refund: over
+      ? await refundView(db, {
+          reservationId: reservation.id,
+          number: reservation.number,
+          whatsapp: found.site.whatsapp,
+        })
+      : null,
     payment: await paymentView(db, found, total),
     transfer: hold
       ? transferViewOf(hold, {
@@ -173,7 +222,7 @@ async function view(db: Db, found: Found, loaded: Loaded, now = new Date()): Pro
           total,
           timeZone: found.hotel.timeZone,
           hotelWhatsApp: found.site.whatsapp,
-          bookAgain: found.site.on ? bookingSitePath(found.site.slug) : null,
+          bookAgain,
         })
       : null,
   }
@@ -193,17 +242,31 @@ export async function readSiteBooking(
 export async function cancelSiteBooking(
   db: Database,
   token: string,
+  body: unknown,
   options: Options = {},
 ): Promise<SiteBooking> {
   const found = await findBooking(db, { token })
   if (!found) throw bookingNotFound()
   const { access, loaded } = await load(db, found, options)
   if (loaded.reservation.status === 'cancelled') return view(db, found, loaded)
-  if (!freeToCancel(loaded, found.hotel, new Date())) {
+  const cost = await cancelCost(db, loaded, found.hotel, new Date())
+  if (cost === null) {
     throw new SiteProblem(
       409,
       'NOT_FREE',
       'This booking can no longer be cancelled online. Call the hotel to change or cancel.',
+    )
+  }
+  // The guest agreed to an amount on the page; free until the deadline passed meanwhile, say.
+  const parsed = siteCancelInputSchema.safeParse(body ?? {})
+  const agreed = parsed.success ? (parsed.data.charge ?? '0.00') : '0.00'
+  if (!dec(agreed).equals(cost)) {
+    throw new SiteProblem(
+      409,
+      'CHARGE_CHANGED',
+      dec(cost).greaterThan(0)
+        ? `Cancelling now costs ${formatNaira(cost)}. Check the new amount, then cancel.`
+        : 'Cancelling is free now. Check, then cancel.',
     )
   }
   await cancelReservation(
@@ -217,7 +280,17 @@ export async function cancelSiteBooking(
       reasonText: SITE_CANCEL_REASON,
     },
     // A paid booking keeps its money as credit, listed for the desk to refund (Stage 4 brick 2).
-    { underLock: onSiteCancel },
+    {
+      noPenalty: dec(cost).isZero(),
+      underLock: async (tx, locked) => {
+        // Decided before the lock: money recorded or a deadline passed since changes the cost.
+        const still = await cancelCost(tx, locked, found.hotel, new Date())
+        if (still !== null && !dec(still).equals(cost)) {
+          throw new SiteProblem(409, 'CHARGE_CHANGED', 'This booking just changed. Check it again.')
+        }
+        await onSiteCancel(tx, locked, cost)
+      },
+    },
   )
   return readSiteBooking(db, { token }, options)
 }
@@ -277,6 +350,21 @@ export async function siteSaidPaid(
     guestName:
       `${found.booking.guestFirstName || loaded.guest.firstName} ${loaded.guest.lastName}`.trim(),
   })
+  return readSiteBooking(db, { token }, options)
+}
+
+// "I'm still coming" (decision 0056): the room reserved free is held past the time the guest picks.
+export async function siteGuestComing(
+  db: Database,
+  token: string,
+  body: unknown,
+  options: Options = {},
+): Promise<SiteBooking> {
+  const parsed = siteComingInputSchema.safeParse(body)
+  if (!parsed.success) throw new SiteProblem(400, 'INVALID', 'Pick a time from the list.')
+  const found = await byToken(token, db)
+  const { access } = await load(db, found, options)
+  await guestComing(db, access, found.booking.reservationId, found.hotel, parsed.data.time)
   return readSiteBooking(db, { token }, options)
 }
 

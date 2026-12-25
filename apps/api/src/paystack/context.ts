@@ -1,6 +1,7 @@
 // What every Paystack procedure and job shares: the settings the server starts with, the company's
 // active connection, the fee rate in force on a business date, a provider for one call (the key
 // unsealed only for it), and the requester's access when the server records on their behalf.
+
 import {
   DEFAULT_MATRIX,
   type FeeRate,
@@ -20,6 +21,7 @@ import type { EmailProvider } from '../providers/email.ts'
 import type { PaymentProvider, PaymentProviders } from '../providers/payments.ts'
 import type { Access } from '../tenancy/access.ts'
 import { openSecret } from './secrets.ts'
+import { paystackOn } from './switch.ts'
 
 export type Reader = Pick<Database, 'select' | 'execute'>
 
@@ -49,6 +51,7 @@ export async function activeConnection(
   organizationId: string,
   entityId: string,
 ): Promise<ConnectionRow | undefined> {
+  if (!paystackOn()) return undefined
   const [row] = await db
     .select()
     .from(paymentProviderConnections)

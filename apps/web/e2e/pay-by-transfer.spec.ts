@@ -38,6 +38,11 @@ test('a guest pays by transfer and the desk checks the bank before confirming', 
   await guest.getByLabel('First name').fill('Aisha')
   await guest.getByLabel('Last name').fill('Lawal')
   await guest.getByLabel('Phone · WhatsApp').fill('+234 803 555 0177')
+  // Reserve free is picked first; the guarantee brings the transfer (decision 0056).
+  await expect(
+    guest.getByRole('button', { name: 'Confirm booking · Pay at the hotel' }),
+  ).toBeVisible()
+  await guest.getByRole('radio', { name: /^Guarantee my room/ }).check()
   await expect(
     guest.getByText(/^Pay ₦[\d,.]+ now by bank transfer \(deposit\) · ₦[\d,.]+ at the hotel$/),
   ).toBeVisible()

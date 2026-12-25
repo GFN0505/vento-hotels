@@ -96,6 +96,8 @@ export const paystackCardSchema = z.object({
   bankAccounts: z.array(z.object({ id: idSchema, label: z.string() })),
   // Local and test servers only: "Connect demo Paystack".
   demoAvailable: z.boolean(),
+  // Switched off for the whole server (PAYSTACK_ENABLED, decision 0056): nothing to connect.
+  off: z.boolean(),
   // A hotel of the company is live: test keys are refused there.
   live: z.boolean(),
 })

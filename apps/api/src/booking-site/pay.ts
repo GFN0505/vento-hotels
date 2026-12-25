@@ -29,6 +29,7 @@ import { reservations, stays } from '../db/schema/reservations.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import { ensureFolio, type Tx } from '../folios/context.ts'
 import { rateInForce, rateOf } from '../paystack/context.ts'
+import { paystackOn as serverTakesPaystack } from '../paystack/switch.ts'
 import { transferAccountFor } from '../transfer-holds/context.ts'
 import { type LoadedSite, SITE_ACTOR } from './access.ts'
 import { payOff } from './errors.ts'
@@ -38,6 +39,8 @@ type SiteRow = typeof bookingSites.$inferSelect
 type Hotel = Pick<LoadedSite['hotel'], 'entityId' | 'liveSince'>
 
 export const NOT_CONNECTED = 'Connect Paystack in Settings › Payments first.'
+// Paystack is off for this server (decision 0056): a transfer is the way to take money.
+export const NEEDS_TRANSFER = 'Turn on bank transfers first, so guests have a way to pay.'
 
 export function paySettingOf(site: SiteRow): SitePaymentSetting {
   if (site.payment === 'full') return { payment: 'full' }
@@ -54,6 +57,7 @@ export function connectionProblem(
   connection: ConnectionRow | undefined,
   hotel: Hotel,
 ): string | null {
+  if (!serverTakesPaystack()) return NEEDS_TRANSFER
   if (!connection) return NOT_CONNECTED
   if (connection.mode === 'test' && connection.provider !== 'demo' && hotel.liveSince) {
     return 'Paystack is in test mode for this company. Connect a live key before taking payments on a live hotel.'
@@ -137,9 +141,10 @@ export async function sitePaySetup(
   }
 }
 
-// A plan the site can sell with this setup: a non-refundable plan is paid now, so not at the hotel.
+// A plan the site can sell with this setup. A non-refundable plan is paid in full now, through
+// Paystack only: it isn't sold by transfer or at the hotel (decision 0056).
 export const sellable = (setup: PaySetup, nonRefundable: boolean) =>
-  !nonRefundable || setup.rail !== null
+  !nonRefundable || setup.rail === 'paystack'
 
 // The guest's lines for a stay's total and first night, or null to pay at the hotel.
 export function payLines(

@@ -23,6 +23,7 @@ import {
   demoPaySite,
   readSiteBooking,
   retrySitePayment,
+  siteGuestComing,
   siteSaidPaid,
 } from './manage.ts'
 import { siteRooms } from './rooms.ts'
@@ -154,7 +155,7 @@ export function bookingSiteRoutes(deps: Deps) {
     '/manage/:token/cancel',
     (c) =>
       limited(deps, c, 'write') ??
-      answer(() => cancelSiteBooking(deps.db, c.req.param('token'), options)),
+      answer(async () => cancelSiteBooking(deps.db, token(c), await readBody(c), options)),
   )
   // Paystack's callback page asks here (and polls while it waits): Verify, then the booking.
   app.post(
@@ -169,6 +170,13 @@ export function bookingSiteRoutes(deps: Deps) {
   app.post(
     '/manage/:token/paid',
     (c) => limited(deps, c, 'paid') ?? answer(() => siteSaidPaid(deps.db, token(c), options)),
+  )
+  // Decision 0056: "I'm still coming" on a room reserved free.
+  app.post(
+    '/manage/:token/coming',
+    (c) =>
+      limited(deps, c, 'write') ??
+      answer(async () => siteGuestComing(deps.db, token(c), await readBody(c), options)),
   )
   // Demo Paystack only (local servers): the booking's page plays Paystack's checkout.
   app.post(

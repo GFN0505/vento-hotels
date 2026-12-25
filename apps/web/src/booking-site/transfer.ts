@@ -10,6 +10,7 @@ import {
   cancelAction,
   esc,
   hotelContact,
+  linkWords,
   QUIET_BUTTON,
   tel,
 } from './render'
@@ -66,7 +67,7 @@ export function renderTransfer(
   if (transfer.status === 'released') return renderReleased(booking, transfer)
   const { account } = transfer
   const after = options.manageHref
-    ? `<p class="text-[14px] text-text-2">${esc(booking.cancellation)}. Keep the link below to see or cancel your booking.</p>
+    ? `<p class="text-[14px] text-text-2">${esc(booking.cancellation)}. ${linkWords(booking)}</p>
 <a href="${esc(options.manageHref)}" class="${QUIET_BUTTON}">Manage booking</a>`
     : cancelAction(booking, options.confirming ?? false)
   return `<section class="mx-4 mt-8 flex flex-col gap-4">

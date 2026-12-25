@@ -14,6 +14,8 @@ const KINDS = [
   'review_request',
   'transfer_instructions',
   'transfer_released',
+  'arrival_check',
+  'room_released',
 ] as const
 const CHANNELS = ['whatsapp', 'sms', 'email'] as const
 const STATUSES = ['queued', 'sent', 'delivered', 'read', 'failed', 'skipped'] as const

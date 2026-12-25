@@ -477,8 +477,8 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     expect((await list({ propertyId: vi })).data.total).toBeGreaterThanOrEqual(140)
     const ikeja = (await list({ propertyId: hotel('Kora Ikeja GRA') })).data.total
     expect(ikeja).toBeGreaterThanOrEqual(15)
-    // Kora Abuja's three site bookings by transfer (decision 0055): two waiting, one released.
-    expect((await list({ propertyId: hotel('Kora Abuja') })).data.total).toBe(3)
+    // Kora Abuja's room reserved free (decision 0056) and three site bookings by transfer (decision 0055): two waiting, one released.
+    expect((await list({ propertyId: hotel('Kora Abuja') })).data.total).toBe(4)
     // Kora Port Harcourt has none: the accessibility scan's empty list.
     expect((await list({ propertyId: hotel('Kora Port Harcourt') })).data.total).toBe(0)
     // Brick 14: the Ibekwe–Okoli wedding, one booking of 10 rooms with its master folio.
@@ -1834,7 +1834,7 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       })),
     )
   })
-  it("asks a 30% deposit on Victoria Island's site: Ngozi Eze paid, Bayo Adeyemi released (stage-4-site-payments.md)", async () => {
+  it("asks a deposit on Victoria Island's site, Paystack or not: Ngozi Eze paid, Bayo Adeyemi released (stage-4-site-payments.md)", async () => {
     const orgId = await orgIdOf()
     const sites = await t.db.execute<{ name: string; payment: string; percent: string | null }>(sql`
       select p.name, s.payment::text as payment, s.deposit_percent::text as percent
@@ -1843,8 +1843,15 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     expect(sites.rows).toEqual([
       { name: 'Kora Abuja', payment: 'deposit', percent: null },
       { name: 'Kora Ikeja GRA', payment: 'hotel', percent: null },
-      { name: 'Kora Victoria Island', payment: 'deposit', percent: '30.00' },
+      { name: 'Kora Victoria Island', payment: 'deposit', percent: null },
     ])
+    const free = await t.db.execute<{ guest: string; status: string; busy: number }>(sql`
+      select g.first_name || ' ' || g.last_name as guest, b.release_status::text as status,
+        jsonb_array_length(s.guarantee_dates) as busy
+      from site_bookings b join reservations r on r.id = b.reservation_id
+      join guests g on g.id = r.guest_id join booking_sites s on s.property_id = r.property_id
+      where b.organization_id = ${orgId} and g.last_name = 'Yusuf'`)
+    expect(free.rows).toEqual([{ guest: 'Halima Yusuf', status: 'holding', busy: 1 }])
     const bookings = await t.db.execute<{
       guest: string
       status: string
@@ -2004,6 +2011,20 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
         kind: 'pre_arrival',
         channel: 'whatsapp',
         status: 'read',
+        reason: null,
+      },
+      {
+        guest: 'Halima Yusuf',
+        kind: 'confirmation',
+        channel: 'email',
+        status: 'delivered',
+        reason: null,
+      },
+      {
+        guest: 'Halima Yusuf',
+        kind: 'confirmation',
+        channel: 'sms',
+        status: 'delivered',
         reason: null,
       },
       {

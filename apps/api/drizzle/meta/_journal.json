@@ -799,6 +799,20 @@
       "when": 1798165867112,
       "tag": "0113_pay_by_transfer",
       "breakpoints": true
+    },
+    {
+      "idx": 114,
+      "version": "7",
+      "when": 1798202135076,
+      "tag": "0114_booking_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "7",
+      "when": 1798202704871,
+      "tag": "0115_guest_cancel_charge",
+      "breakpoints": true
     }
   ]
 }

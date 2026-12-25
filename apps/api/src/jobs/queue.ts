@@ -10,6 +10,7 @@ import { z } from 'zod'
 import { expireApprovals } from '../approvals/expire.ts'
 import { handOverUnanswered } from '../assistant/no-reply.ts'
 import { replyToChat } from '../assistant/reply.ts'
+import { releaseFreeHolds } from '../booking-site/free-hold.ts'
 import { releaseUnpaidHolds } from '../booking-site/release.ts'
 import { CHANNELS_NOTIFY } from '../channels/changes.ts'
 import type { ChannelSettings } from '../channels/context.ts'
@@ -405,6 +406,9 @@ export async function startJobs(options: {
     await boss.work('transfer_holds.release', async () => {
       const done = await releaseDueTransferHolds(db)
       if (done.released) logger.info(done, 'Unpaid transfer bookings released')
+      // Decision 0056: rooms reserved free past their cut-off.
+      const free = await releaseFreeHolds(db)
+      if (free.released) logger.info(free, 'Free reservations past their cut-off released')
     })
     await boss.schedule('transfer_holds.release', TRANSFER_HOLDS_EVERY)
   }

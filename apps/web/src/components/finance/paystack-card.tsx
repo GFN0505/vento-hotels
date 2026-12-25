@@ -43,6 +43,8 @@ export function PaystackCard({ propertyId, canWrite }: Props) {
   const connection = card?.connection
   const editable = Boolean(card?.canEdit) && canWrite
 
+  // Off for this server (decision 0056): nothing to connect, so nothing to see.
+  if (card?.off) return null
   return (
     <Card className="overflow-hidden">
       <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border px-4 py-3 sm:px-5">

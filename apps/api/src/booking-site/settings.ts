@@ -15,6 +15,7 @@ import {
   type SetPlanOnSiteInput,
   type SetSitePaymentInput,
   SITE_PHOTO_MAX_BYTES,
+  SITE_RESERVE_RULES,
   type SitePhotoInput,
   saveBookingSiteInputSchema,
   setPlanOnSiteInputSchema,
@@ -36,6 +37,7 @@ import { properties } from '../db/schema/tenancy.ts'
 import { notifyOwners } from '../finance/bank-accounts.ts'
 import { loadHotel } from '../finance/context.ts'
 import { methodSettings } from '../finance/payment-methods.ts'
+import { paystackOn } from '../paystack/switch.ts'
 import type { EmailProvider } from '../providers/email.ts'
 import type { StorageProvider } from '../providers/storage.ts'
 import { EDIT_ONLY } from '../rates/context.ts'
@@ -212,6 +214,13 @@ async function readSettings(
     depositPercent: site?.depositPercent ? String(Number(site.depositPercent)) : null,
     paystackBlocked: connectionProblem(connection, hotel),
     transfer,
+    paystackOff: !paystackOn(),
+    reserve: {
+      freeReserve: site?.freeReserve ?? true,
+      releaseAt: site?.releaseAt.slice(0, 5) ?? SITE_RESERVE_RULES.defaultReleaseAt,
+      guaranteeFreeHours: site?.guaranteeFreeHours ?? SITE_RESERVE_RULES.defaultFreeHours,
+      guaranteeDates: site?.guaranteeDates ?? [],
+    },
     roomTypes: types.map((type) => ({
       roomTypeId: type.id,
       name: type.name,
@@ -460,6 +469,10 @@ const paymentFacts = (row: typeof bookingSites.$inferSelect) => ({
   transferOn: row.transferOn,
   transferAccountId: row.transferAccountId,
   transferHoldMinutes: row.transferHoldMinutes,
+  freeReserve: row.freeReserve,
+  releaseAt: row.releaseAt.slice(0, 5),
+  guaranteeFreeHours: row.guaranteeFreeHours,
+  guaranteeDates: row.guaranteeDates,
 })
 
 const transferNeeded = () =>
@@ -523,6 +536,10 @@ export async function setSitePayment(
         transferOn: ask.transferOn,
         transferAccountId: chosen,
         transferHoldMinutes: ask.transferHoldMinutes,
+        freeReserve: ask.freeReserve,
+        releaseAt: ask.releaseAt,
+        guaranteeFreeHours: ask.guaranteeFreeHours,
+        guaranteeDates: [...ask.guaranteeDates].sort((a, b) => a.from.localeCompare(b.from)),
         updatedAt: new Date(),
       })
       .where(eq(bookingSites.id, before.id))

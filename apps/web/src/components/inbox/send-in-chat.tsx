@@ -34,17 +34,17 @@ export function SendInChat({
       </p>
     )
   }
+  // Payment links need the company's Paystack; without it only the confirmation can go.
+  const asks = CHAT_PAY_ASKS.filter((ask) => ask === 'none' || chat.payLinks)
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="mb-1.5 text-[15px] font-semibold">Send in the chat</legend>
-      {CHAT_PAY_ASKS.map((ask) => {
-        const off = ask !== 'none' && !chat.payLinks
+      {asks.map((ask) => {
         return (
           <label
             key={ask}
             className={cn(
-              'flex items-start gap-3 rounded-md border px-3 py-2.5',
-              off ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
+              'flex cursor-pointer items-start gap-3 rounded-md border px-3 py-2.5',
               value === ask
                 ? 'border-pri bg-pri-soft'
                 : 'border-border bg-surface hover:bg-surface-2',
@@ -54,29 +54,20 @@ export function SendInChat({
               type="radio"
               name="send-in-chat"
               checked={value === ask}
-              disabled={off}
               onChange={() => onChange(ask)}
               className="mt-1 size-4 flex-none accent-pri"
             />
             <span className="flex flex-col">
               <span className="font-medium">{CHAT_PAY_ASK_LABELS[ask]}</span>
-              <span className="text-sm text-text-2">
-                {off ? 'Needs Paystack for your company' : HINTS[ask]}
-              </span>
+              <span className="text-sm text-text-2">{HINTS[ask]}</span>
             </span>
           </label>
         )
       })}
-      {chat.payLinks ? (
-        <p className="text-sm text-text-3">
-          The hotel's transfer account is added when the hotel takes transfers. The message always
-          asks guests not to send card or ID numbers.
-        </p>
-      ) : (
-        <p className="text-sm text-text-3">
-          Connect Paystack in Settings › Payments to send a payment link.
-        </p>
-      )}
+      <p className="text-sm text-text-3">
+        The hotel's transfer account is added when the hotel takes transfers. The message always
+        asks guests not to send card or ID numbers.
+      </p>
     </fieldset>
   )
 }

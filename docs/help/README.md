@@ -105,5 +105,6 @@ docs/help/
 | [Ask Vento about your hotels](owner/ask-vento-about-your-hotels.md) | owner-morning | written |
 | [Guest profiles, blacklist and merging](guests-and-sales/guest-profiles.md) | front-desk-morning, guest-stay, direct-booking | written |
 | [Travel agents](guests-and-sales/travel-agents.md) | `00-golden-thread.md` hop 1 (travel agent variant) | written |
+| [Choose how guests book online](guests-and-sales/choose-how-guests-book-online.md) | direct-booking | written |
 
 Status: `todo` · `written` · `published`

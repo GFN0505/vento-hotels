@@ -19,6 +19,7 @@ import {
   renderSearch,
   type Search,
 } from './render'
+import { type Choice, offered, payFor } from './reserve'
 import { liveTransfer, renderSaidPaid, renderTransfer } from './transfer'
 
 declare global {
@@ -74,6 +75,7 @@ let hotel: SiteHotel
 let rooms: SiteRooms | null = null
 let picked: Picked | null = null
 let roomsWanted = 1
+let choice: Choice = 'free'
 let idempotencyKey = ''
 
 // Stage 4 brick 8: the booking assistant's link says which chat it came from (kept for the whole
@@ -142,6 +144,14 @@ function showSearch(search: Search, error = '') {
   })
 }
 
+function pick(next: Picked) {
+  picked = next
+  roomsWanted = 1
+  choice = (rooms && offered(rooms.reserve, next.plan)[0]) || 'guarantee'
+  // One key per details form: a double tap or a retry returns the same booking.
+  idempotencyKey = uuidv7()
+}
+
 async function showRooms(search: Search, notice = '') {
   root.setAttribute('aria-busy', 'true')
   const query = new URLSearchParams({
@@ -164,9 +174,7 @@ async function showRooms(search: Search, notice = '') {
   const linkType = rooms.roomTypes.find((t) => t.roomTypeId === inLink?.room && !t.unavailable)
   const linkPlan = linkType?.plans.find((p) => p.ratePlanId === inLink?.plan && !p.blocked)
   if (linkType && linkPlan && linkType.left > 0) {
-    picked = { roomType: linkType, plan: linkPlan }
-    roomsWanted = 1
-    idempotencyKey = uuidv7()
+    pick({ roomType: linkType, plan: linkPlan })
     go('details', search, true)
     return
   }
@@ -179,23 +187,25 @@ async function showRooms(search: Search, notice = '') {
       const roomType = rooms?.roomTypes.find((t) => t.roomTypeId === button.dataset.book)
       const plan = roomType?.plans.find((p) => p.ratePlanId === button.dataset.plan)
       if (!roomType || !plan) return
-      picked = { roomType, plan }
-      roomsWanted = 1
-      // One key per details form: a double tap or a retry returns the same booking.
-      idempotencyKey = uuidv7()
+      pick({ roomType, plan })
       go('details', search)
     })
   }
 }
 
 function showCheckout(search: Search, error = '', values?: FormData) {
-  if (!picked) return go('rooms', search, true)
+  if (!picked || !rooms) return go('rooms', search, true)
   const chosen = picked
-  show(renderCheckout(hotel, chosen, search, roomsWanted, error), `Your details · ${hotel.name}`)
+  const view = rooms.reserve
+  show(
+    renderCheckout(hotel, chosen, search, roomsWanted, error, { view, choice }),
+    `Your details · ${hotel.name}`,
+  )
   const form = root.querySelector<HTMLFormElement>('[data-confirm]')
   if (!form) return
   if (values) {
     for (const [key, value] of values) {
+      if (key === 'reserve') continue
       const field = form.elements.namedItem(key)
       if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
         field.value = String(value)
@@ -204,17 +214,29 @@ function showCheckout(search: Search, error = '', values?: FormData) {
   }
   root.querySelector('[data-back]')?.addEventListener('click', () => history.back())
   const roomsField = root.querySelector<HTMLSelectElement>('[data-rooms]')
-  roomsField?.addEventListener('change', () => {
-    roomsWanted = Number(roomsField.value)
+  const redraw = () => {
     const total = chosen.plan.byRooms.find((r) => r.rooms === roomsWanted)
     const shown = root.querySelector('[data-total]')
     if (shown && total) shown.textContent = total.totalText
-    // What's paid now follows the rooms (Stage 4 brick 2).
+    // What's paid now follows the rooms (Stage 4 brick 2) and the choice (decision 0056).
+    const now = payFor(total?.pay ?? null, choice)
     const pay = root.querySelector('[data-pay]')
-    if (pay && total) pay.innerHTML = payLines(total.pay, chosen.plan.nonRefundable)
+    if (pay) pay.innerHTML = payLines(now, chosen.plan.nonRefundable)
     const submit = root.querySelector('[data-submit]')
-    if (submit && total) submit.textContent = confirmLabel(total.pay)
+    if (submit) submit.textContent = confirmLabel(now)
+    const price = root.querySelector('[data-price=guarantee]')
+    if (price && total?.pay) price.textContent = `${total.pay.nowText} now`
+  }
+  roomsField?.addEventListener('change', () => {
+    roomsWanted = Number(roomsField.value)
+    redraw()
   })
+  for (const radio of root.querySelectorAll<HTMLInputElement>('[name=reserve]')) {
+    radio.addEventListener('change', () => {
+      choice = radio.value === 'free' ? 'free' : 'guarantee'
+      redraw()
+    })
+  }
   form.addEventListener('submit', (event) => {
     event.preventDefault()
     void confirm(search, form)
@@ -252,6 +274,7 @@ async function confirm(search: Search, form: HTMLFormElement) {
         ratePlanId: picked.plan.ratePlanId,
         ...search,
         rooms: roomsWanted,
+        reserve: choice,
         firstName: text('firstName'),
         lastName: text('lastName'),
         phone: text('phone'),
@@ -278,7 +301,7 @@ async function confirm(search: Search, form: HTMLFormElement) {
       return
     }
     const problem = error as Problem
-    if (problem.code === 'SOLD_OUT' || problem.code === 'RATE_GONE') {
+    if (['SOLD_OUT', 'RATE_GONE', 'GUARANTEE_NEEDED'].includes(problem.code ?? '')) {
       picked = null
       history.replaceState({ step: 'rooms' }, '', addressFor(search, 'rooms'))
       await showRooms(search, problem.message)
@@ -370,6 +393,10 @@ async function showManage(
   root.querySelector('[data-demo-pay]')?.addEventListener('click', (event) => {
     void demoPay(current, event.currentTarget as HTMLButtonElement)
   })
+  root.querySelector<HTMLFormElement>('[data-coming]')?.addEventListener('submit', (event) => {
+    event.preventDefault()
+    void coming(current, event.currentTarget as HTMLFormElement)
+  })
   root
     .querySelector('[data-cancel]')
     ?.addEventListener('click', () => void showManage(false, current, true))
@@ -382,20 +409,38 @@ async function showManage(
       const cancelled = await call<SiteBooking>(`manage/${encodeURIComponent(second)}/cancel`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: '{}',
+        // The charge the guest just read: the server refuses if it's no longer that.
+        body: JSON.stringify({ charge: current.cancelCharge?.amount }),
       })
       await showManage(false, cancelled)
     } catch (problem) {
-      await showManage(false, current, false, reachMessage(problem))
+      const changed = (problem as Problem).code === 'CHARGE_CHANGED'
+      await showManage(false, changed ? undefined : current, false, reachMessage(problem))
     }
   })
 }
 
-const manageCall = (action: string) =>
+// "I'm still coming" (decision 0056): the room is held past the time picked.
+async function coming(current: SiteBooking, form: HTMLFormElement) {
+  const time = String(new FormData(form).get('time') ?? '')
+  form.querySelector('button')?.setAttribute('disabled', '')
+  try {
+    await showManage(false, await manageCall('coming', { time }))
+  } catch (problem) {
+    await showManage(
+      false,
+      problem instanceof Offline ? current : undefined,
+      false,
+      reachMessage(problem),
+    )
+  }
+}
+
+const manageCall = (action: string, body: Record<string, string> = {}) =>
   call<SiteConfirmed>(`manage/${encodeURIComponent(second)}/${action}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: '{}',
+    body: JSON.stringify(body),
   })
 
 const reachMessage = (problem: unknown) =>

@@ -1,5 +1,6 @@
 // The Paystack card on Settings › Payments for a hotel's company: the connection without its key,
 // the fee rate versions, the webhook URL (editors only), the last event and what's still waiting.
+
 import {
   bankAccountLabel,
   feeRateWords,
@@ -18,6 +19,7 @@ import { loadHotel, requirePaymentsRead } from '../finance/context.ts'
 import { type Access, can } from '../tenancy/access.ts'
 import { activeConnection, type PaystackDeps, type Reader } from './context.ts'
 import { openSecret } from './secrets.ts'
+import { paystackOn } from './switch.ts'
 
 export async function waitingOn(db: Reader, connectionId: string) {
   const [row] = await db
@@ -114,6 +116,7 @@ export async function paystackCard(
     canEdit,
     bankAccounts: accounts.map((a) => ({ id: a.id, label: bankAccountLabel(a) })),
     demoAvailable: deps.payments.demoAllowed,
+    off: !paystackOn(),
     live: rule.live.length > 0,
   }
 }

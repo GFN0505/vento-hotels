@@ -2,6 +2,7 @@
 // (on or off, its link, the words and contact on the page, the cover photo), a room type's photo and
 // two lines, the photos as stored (a random public name, never an id), and one row per booking made
 // on the site with its private manage token. A rate plan's "On the booking site" is on rate_plans.
+import type { GuaranteeDates } from '@vento/shared'
 import { sql } from 'drizzle-orm'
 import {
   type AnyPgColumn,
@@ -10,10 +11,12 @@ import {
   foreignKey,
   index,
   integer,
+  jsonb,
   numeric,
   pgEnum,
   pgTable,
   text,
+  time,
   timestamp,
   uniqueIndex,
   uuid,
@@ -30,6 +33,14 @@ export const sitePaymentEnum = pgEnum('site_payment', ['hotel', 'deposit', 'full
 export const siteDepositRuleEnum = pgEnum('site_deposit_rule', ['first_night', 'percent'])
 // A site booking that asked for money: held unpaid, paid, or released when the hold ran out.
 export const sitePaymentStatusEnum = pgEnum('site_payment_status', ['awaiting', 'paid', 'released'])
+// A room reserved free (decision 0056): held until its cut-off, kept by the desk or by money on the
+// folio, released at the cut-off, or ended another way (checked in, cancelled, no-show).
+export const siteReleaseStatusEnum = pgEnum('site_release_status', [
+  'holding',
+  'kept',
+  'released',
+  'ended',
+])
 
 const timestamptz = () => timestamp({ withTimezone: true, mode: 'date' })
 
@@ -68,6 +79,13 @@ export const bookingSites = pgTable(
     transferOn: boolean().notNull().default(false),
     transferAccountId: uuid(),
     transferHoldMinutes: integer().notNull().default(120),
+    // Decision 0056: beside the guarantee, guests may reserve free; the room is held until this time
+    // on the arrival day. A guarantee is refunded in full until this many hours before check-in.
+    // Nights that always need the guarantee: [{ from, to }].
+    freeReserve: boolean().notNull().default(true),
+    releaseAt: time().notNull().default('18:00'),
+    guaranteeFreeHours: integer().notNull().default(48),
+    guaranteeDates: jsonb().$type<GuaranteeDates[]>().notNull().default([]),
     ...timestamps,
   },
   (t) => [
@@ -78,6 +96,7 @@ export const bookingSites = pgTable(
       foreignColumns: [bankAccounts.organizationId, bankAccounts.id],
     }).onDelete('restrict'),
     index().on(t.transferAccountId),
+    check('booking_sites_guarantee_free_hours', sql`${t.guaranteeFreeHours} between 0 and 720`),
     check('booking_sites_transfer_hold', sql`${t.transferHoldMinutes} between 30 and 1440`),
     check(
       'booking_sites_deposit',
@@ -157,9 +176,15 @@ export const siteBookings = pgTable(
     payKind: sitePaymentEnum(),
     paymentHoldUntil: timestamptz(),
     paymentStatus: sitePaymentStatusEnum(),
+    // Decision 0056: reserved free, held until this moment (the cut-off, or later when the guest
+    // says they're coming). Both null for a guaranteed booking.
+    releaseAt: timestamptz(),
+    releaseStatus: siteReleaseStatusEnum(),
     ...timestamps,
   },
   (t) => [
+    index('site_bookings_holding_index').on(t.releaseAt).where(sql`${t.releaseStatus} = 'holding'`),
+    check('site_bookings_release', sql`(${t.releaseAt} is null) = (${t.releaseStatus} is null)`),
     index('site_bookings_awaiting_index')
       .on(t.paymentHoldUntil)
       .where(sql`${t.paymentStatus} = 'awaiting'`),

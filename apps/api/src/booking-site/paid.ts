@@ -14,7 +14,7 @@ import type { Tx } from '../folios/context.ts'
 import { queueMessages } from '../guest-messages/queue.ts'
 import { notify } from '../notifications/notify.ts'
 import type { Loaded } from '../reservations/change/load.ts'
-import { endTransferHoldInTx } from '../transfer-holds/release.ts'
+import { endTransferHoldInTx, receivedOn } from '../transfer-holds/release.ts'
 import { SITE_ACTOR } from './access.ts'
 
 type Reader = Pick<Database, 'execute'>
@@ -135,15 +135,20 @@ export async function afterSitePayment(tx: Tx, paid: Paid): Promise<void> {
   })
 }
 
-// The guest cancelled online (brick 1's free cancel): an unpaid hold ends with it; money already
-// received stays as credit and is listed for the desk to refund through the refund path.
-export async function onSiteCancel(tx: Tx, loaded: Loaded): Promise<void> {
+// The guest cancelled online, at the charge they agreed (decision 0056; "0.00" is free): an unpaid
+// hold ends with it; what was received above the charge, by any way of paying, stays as credit and is listed for the desk to refund through the refund path.
+export async function onSiteCancel(tx: Tx, loaded: Loaded, charge = '0.00'): Promise<void> {
   const { reservation } = loaded
   // Decision 0055: a booking held for a transfer ends its hold with it.
   await endTransferHoldInTx(tx, reservation.id, SITE_CANCEL_REASON)
   const booking = await lockBooking(tx, reservation.id)
-  if (!booking?.paymentStatus) return
-  if (booking.paymentStatus === 'awaiting') {
+  if (booking?.releaseStatus === 'holding') {
+    await tx
+      .update(siteBookings)
+      .set({ releaseStatus: 'ended', updatedAt: new Date() })
+      .where(eq(siteBookings.id, booking.id))
+  }
+  if (booking?.paymentStatus === 'awaiting') {
     await tx
       .update(siteBookings)
       .set({ paymentStatus: 'released', updatedAt: new Date() })
@@ -155,8 +160,8 @@ export async function onSiteCancel(tx: Tx, loaded: Loaded): Promise<void> {
       'Cancelled by the guest online',
     )
   }
-  const paid = await paidOnSite(tx, reservation.id)
-  if (dec(paid).lessThanOrEqualTo(0)) return
+  const owed = dec(await receivedOn(tx, reservation.id)).minus(charge)
+  if (owed.lessThanOrEqualTo(0)) return
   await notify(tx, {
     organizationId: reservation.organizationId,
     propertyId: reservation.propertyId,
@@ -166,7 +171,7 @@ export async function onSiteCancel(tx: Tx, loaded: Loaded): Promise<void> {
       reservationId: reservation.id,
       number: reservation.number,
       guestName: `${loaded.guest.firstName} ${loaded.guest.lastName}`.trim(),
-      amount: paid,
+      amount: toAmount(owed),
       why: 'cancelled',
     },
   })

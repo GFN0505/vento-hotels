@@ -68,5 +68,6 @@ Things still undecided stay under *Open questions* in `docs/DOMAIN.md` until the
 | [0053](0053-paid-at-booking-blocks-booking.md) | A desk booking on a rate paid at booking is made only with its deposit taken by cash or POS in the same transaction (`PAYMENT_DUE_AT_BOOKING`); transfers and Paystack can't book it | accepted |
 | [0054](0054-walk-ins-skip-min-stay.md) | A walk-in ignores a plan's minimum stay (no reason asked); closed dates still apply | accepted |
 | [0055](0055-pay-by-transfer.md) | Pay by transfer: an "awaiting transfer" hold beside a confirmed reservation, released by a job through the cancel service, confirmed by the desk as a transfer payment they've seen in the bank; "I've paid" opens WhatsApp and tells the desk | proposed |
+| [0056](0056-booking-rules.md) | Booking site guests choose Reserve free (held until 18:00) or Guarantee my room (the deposit, refundable until 48 hours before); the charge always equals the deposit; Paystack is off per server until `PAYSTACK_ENABLED=true` | accepted |
 
 Template: [0000-template.md](0000-template.md)

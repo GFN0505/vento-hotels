@@ -29,7 +29,7 @@ import type { Tx } from '../reservations/context.ts'
 import { holdForTransferInTx, NoTransferAccount } from '../transfer-holds/hold.ts'
 import { hashAddress, type LoadedSite, SITE_ACTOR } from './access.ts'
 import { checkoutUrlFor } from './checkout.ts'
-import { badDates, payOff, rateGone, SiteProblem } from './errors.ts'
+import { badDates, guaranteeNeeded, payOff, rateGone, SiteProblem } from './errors.ts'
 import { readSiteBooking } from './manage.ts'
 import {
   holdEnd,
@@ -39,6 +39,7 @@ import {
   sitePaySetup,
   siteRequestInTx,
 } from './pay.ts'
+import { FREE_POLICY, freeAllowed, freeHoldEnd, guaranteePolicy } from './reserve.ts'
 import { requireSiteDates } from './rooms.ts'
 
 export const newManageToken = () => randomBytes(12).toString('base64url')
@@ -171,6 +172,10 @@ export async function bookOnSiteInTx(
     })),
   }
   await requireSitePlan(tx, loaded, input.ratePlanId)
+  // Decision 0056: the hotel's settings decide what may be chosen, never the page. Left out, the
+  // guarantee when the site takes money.
+  const free = pay.rail === null || input.reserve === 'free'
+  if (free && !freeAllowed(loaded.site, pay, input)) throw guaranteeNeeded()
   // Paystack holds 30 minutes; a transfer the hotel's own time (decision 0055).
   const holdUntil = holdEnd(options.bookedAt, pay.transfer?.holdMinutes)
   const booked = await bookInTx(tx, access, create, {
@@ -181,10 +186,11 @@ export async function bookOnSiteInTx(
       pay: {
         payNow: (stay) => {
           // A non-refundable plan is paid now; with no way to take it, it isn't sold here.
-          if (!sellable(pay, stay.nonRefundable)) throw rateGone()
-          return pay.rail ? sitePayNow(pay.setting, stay) : null
+          if (!sellable(pay, stay.nonRefundable) || (free && stay.nonRefundable)) throw rateGone()
+          return free ? null : sitePayNow(pay.setting, stay)
         },
         holdUntil,
+        policy: (paysNow) => (paysNow ? guaranteePolicy(loaded.site, pay.setting) : FREE_POLICY),
       },
     },
     ...options,
@@ -204,6 +210,18 @@ export async function bookOnSiteInTx(
     guestPhone: input.phone ? normalizePhone(input.phone) : null,
     guestEmail: input.email?.trim() || null,
     clientIpHash: hashAddress(address),
+    // Nothing paid now: the room is held until the cut-off on the arrival day (decision 0056).
+    ...(booked.sitePay
+      ? {}
+      : {
+          releaseAt: freeHoldEnd(
+            loaded.site,
+            loaded.hotel,
+            input.arrival,
+            options.bookedAt ?? new Date(),
+          ),
+          releaseStatus: 'holding' as const,
+        }),
     // A transfer's hold is its own record (decision 0055), so Paystack's checks never touch it.
     ...(booked.sitePay && pay.rail === 'paystack'
       ? {

@@ -39,6 +39,7 @@ import { seedApprovals } from './approvals.ts'
 import { seedAskVentoUsage } from './ask-vento-usage.ts'
 import { seedBankReconciliation } from './bank-reconciliation.ts'
 import { seedBookingAssistant } from './booking-assistant.ts'
+import { seedBookingRules } from './booking-rules.ts'
 import { seedBookingSite, writeSitePhotos } from './booking-site.ts'
 import { seedCash } from './cash.ts'
 import { seedChanges } from './changes.ts'
@@ -836,6 +837,15 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       actor,
       withPhotos: Boolean(options.storage),
     })
+    // Reserve free or guarantee, busy dates, and one room reserved free (decision 0056).
+    const onRules = await seedBookingRules(tx, {
+      organizationId,
+      groupSlug: slug,
+      vi: hotelIds.vi,
+      abuja: hotelIds.abuja,
+      businessDate,
+      actor,
+    })
 
     // Guest messages: templates on everywhere, Demo WhatsApp at Victoria Island and a log
     // (stage-4-guest-messages.md).
@@ -1086,6 +1096,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onSite.lines,
         ...onSitePayments,
         ...onTransfers.lines,
+        ...onRules,
         ...onMessages,
         ...onChannels,
         ...onOta,

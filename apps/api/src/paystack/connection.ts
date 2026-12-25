@@ -4,6 +4,7 @@
 // within access. The secret key is checked with Paystack, sealed, and never returned, logged or
 // audited ("key ending 4f2a" only). On a live company every change is setup changed, and connect,
 // change key and disconnect email the owners at once.
+
 import { ORPCError } from '@orpc/server'
 import {
   type AddFeeRateInput,
@@ -49,6 +50,7 @@ import {
 } from './errors.ts'
 import { paystackCard, waitingOn } from './read-connection.ts'
 import { newWebhookToken, sealSecret } from './secrets.ts'
+import { paystackOn } from './switch.ts'
 
 type Company = { hotel: Hotel; live: Hotel[]; earliest: string }
 
@@ -216,6 +218,9 @@ export async function connectPaystack(
 ) {
   requireFinanceSetup(access)
   const input = connectPaystackSchema.parse(raw)
+  if (!paystackOn()) {
+    throw new ORPCError('CONFLICT', { message: 'Paystack payments are switched off for now.' })
+  }
   if (input.demo && !deps.payments.demoAllowed) {
     throw new ORPCError('BAD_REQUEST', { message: 'Demo Paystack is for local servers only.' })
   }

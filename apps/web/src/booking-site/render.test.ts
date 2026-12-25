@@ -1,7 +1,8 @@
 // The booking site's payment lines and states (Stage 4 brick 2), drawn without a browser.
-import type { SiteBooking, SitePay, SiteTransfer } from '@vento/shared'
+import type { SiteBooking, SitePay, SitePlan, SiteReserve, SiteTransfer } from '@vento/shared'
 import { describe, expect, it } from 'vitest'
 import { confirmLabel, payLines, renderDone, renderManage } from './render'
+import { offered, payFor, planPayWords, renderChoice } from './reserve'
 import { liveTransfer, renderSaidPaid, renderTransfer, SAID_PAID } from './transfer'
 
 const pay: SitePay = {
@@ -224,5 +225,96 @@ describe('pay by transfer', () => {
     const html = renderTransfer(b, b.transfer)
     expect(html).toContain('&lt;b&gt;Bank&lt;/b&gt;')
     expect(html).toContain('A &amp; B')
+  })
+})
+
+describe('reserve free or guarantee', () => {
+  const plan = {
+    ratePlanId: 'p1',
+    name: 'Best available',
+    cancellation: 'x',
+    nonRefundable: false,
+    byRooms: [{ rooms: 1, total: '270000.00', totalText: '₦270,000.00', pay: byTransfer }],
+  } as unknown as SitePlan
+  const reserve = (patch: Partial<SiteReserve> = {}): SiteReserve => ({
+    free: { heldUntilText: '18:00, Sun 20 Dec', words: 'Nothing to pay now.' },
+    guarantee: { words: 'Held all night.', requiredText: null },
+    ...patch,
+  })
+  const freeHold = (patch: Partial<NonNullable<SiteBooking['freeHold']>> = {}) => ({
+    status: 'holding' as const,
+    untilText: '18:00 today',
+    lateChoices: [],
+    bookAgain: null,
+    ...patch,
+  })
+  const with_ = (patch: Partial<SiteBooking>, status = 'confirmed') =>
+    ({
+      ...booking(null, status),
+      freeHold: null,
+      refund: null,
+      cancelCharge: null,
+      ...patch,
+    }) as SiteBooking
+
+  it('offers both, with what each costs now', () => {
+    expect(offered(reserve(), plan)).toEqual(['free', 'guarantee'])
+    const html = renderChoice(reserve(), plan, 'free', byTransfer)
+    expect(html).toContain('value="free" checked')
+    expect(html).toContain('Nothing now')
+    expect(html).toContain('₦81,000.00 now')
+    expect(payFor(byTransfer, 'free')).toBeNull()
+    expect(planPayWords(reserve(), plan)).toBe('Reserve free, or pay ₦81,000.00 to guarantee it')
+  })
+
+  it('asks only for the guarantee on busy dates, and says why', () => {
+    const busy = reserve({
+      free: null,
+      guarantee: { words: 'Held all night.', requiredText: 'The hotel is <busy>.' },
+    })
+    expect(offered(busy, plan)).toEqual(['guarantee'])
+    const html = renderChoice(busy, plan, 'guarantee', byTransfer)
+    expect(html).not.toContain('Reserve free')
+    expect(html).toContain('The hotel is &lt;busy&gt;.')
+  })
+
+  it('asks when a late guest will arrive, on the arrival day only', () => {
+    const early = renderManage(with_({ freeHold: freeHold() }))
+    expect(early).toContain('Your room is held until 18:00 today.')
+    expect(early).not.toContain('still coming')
+    const today = renderManage(with_({ freeHold: freeHold({ lateChoices: ['20:00', '21:00'] }) }))
+    expect(today).toContain('still coming')
+    expect(today).toContain('<option>21:00</option>')
+  })
+
+  it('says a room was released at the cut-off, with Book again', () => {
+    const html = renderManage(
+      with_({ freeHold: freeHold({ status: 'released', bookAgain: '/book/vi' }) }, 'cancelled'),
+    )
+    expect(html).toContain('Room released')
+    expect(html).toContain('Nothing to pay.')
+    expect(html).toContain('href="/book/vi"')
+  })
+
+  it('says what cancelling costs before it happens', () => {
+    const late = with_({
+      cancelCharge: { amount: '81000.00', amountText: '₦81,000', refundText: '₦20,000' },
+    } as Partial<SiteBooking>)
+    expect(renderManage(late, true)).toContain('The hotel keeps ₦81,000 and refunds ₦20,000.')
+    expect(renderManage(with_({}), true)).toContain('Your room goes back on sale.')
+  })
+
+  it("asks for the guest's account while a refund is due, and never links elsewhere", () => {
+    const due = (whatsAppUrl: string) =>
+      renderManage(
+        with_({ refund: { status: 'due', amountText: '₦81,000', whatsAppUrl } }, 'cancelled'),
+      )
+    expect(due('https://wa.me/234?text=x')).toContain('Send my account details on WhatsApp')
+    expect(due('https://evil.example')).not.toContain('evil.example')
+    const sent = with_(
+      { refund: { status: 'sent', amountText: '₦81,000', whatsAppUrl: null } },
+      'cancelled',
+    )
+    expect(renderManage(sent)).toContain('The hotel has refunded ₦81,000.')
   })
 })

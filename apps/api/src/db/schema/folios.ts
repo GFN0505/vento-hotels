@@ -342,7 +342,7 @@ export const folioPostings = pgTable(
     unique('folio_postings_property_id_id_unique').on(t.propertyId, t.id),
     check(
       'folio_postings_person',
-      sql`${t.byMemberId} is not null or (${t.source} = 'payment' and ${t.paymentId} is not null)`,
+      sql`${t.byMemberId} is not null or (${t.source} = 'payment' and ${t.paymentId} is not null) or (${t.source} = 'penalty' and ${t.penaltyId} is not null)`,
     ),
     foreignKey({
       name: 'folio_postings_folio_fk',

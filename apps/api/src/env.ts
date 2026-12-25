@@ -148,6 +148,13 @@ const envSchema = infraEnvSchema.extend({
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),
+  // Paystack payments (decision 0056): off until Vento has a Paystack account. Off, nothing offers
+  // Paystack and the booking site takes deposits by bank transfer. Requests already made are still
+  // checked and recorded.
+  PAYSTACK_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
   // Night audit opens at any hour instead of from 23:00 (decision 0036): development and browser
   // tests only, so the demo can be run in the day. Refused in production.
   NIGHT_AUDIT_ANY_TIME: z

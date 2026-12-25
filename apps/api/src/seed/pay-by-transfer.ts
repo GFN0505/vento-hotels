@@ -38,7 +38,14 @@ const DEMO_HOLD_MS = 48 * 60 * 60 * 1000
 
 // A one-room, two-night Best available booking, on the first type free from `from` days after the
 // business date.
-async function bookOnSite(tx: Tx, context: Context, guest: Guest, from: number, pay: PaySetup) {
+export async function bookOnSite(
+  tx: Tx,
+  context: Pick<Context, 'groupSlug' | 'abuja' | 'businessDate'>,
+  guest: Guest,
+  from: number,
+  pay: PaySetup,
+  reserve: 'free' | 'guarantee' = 'guarantee',
+) {
   const loaded = await loadSite(tx, demoSiteSlug(context.groupSlug, 'abuja'), { allFeatures: true })
   if (!loaded) throw new Error("Kora Abuja's booking site should be on")
   const types = await tx
@@ -69,6 +76,7 @@ async function bookOnSite(tx: Tx, context: Context, guest: Guest, from: number, 
               adults: 2,
               children: 0,
               rooms: 1,
+              reserve,
               ...guest,
             },
             'demo-seed',

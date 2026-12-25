@@ -27,6 +27,7 @@ import { type Jobs, QueuedEmailProvider, startJobs } from './jobs/queue.ts'
 import { flushErrorTracking, reportError, startErrorTracking } from './observability/errors.ts'
 import { logger } from './observability/log.ts'
 import { refuseDemoConnections } from './paystack/startup.ts'
+import { setPaystackOn } from './paystack/switch.ts'
 import {
   allowListOf,
   ConsoleEmailProvider,
@@ -59,6 +60,7 @@ startErrorTracking({ dsn: env.SENTRY_DSN, environment: env.DEPLOY_ENV })
 process.on('unhandledRejection', (error) => reportError(error, 'unhandled'))
 
 const database = createDatabase(env.DATABASE_URL)
+setPaystackOn(env.PAYSTACK_ENABLED)
 // Demo Paystack never runs where real guests pay (decision 0034).
 const demoAllowed = demoPaymentsAllowed(env)
 if (!demoAllowed) await refuseDemoConnections(database.db)
