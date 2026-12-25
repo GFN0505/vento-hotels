@@ -118,6 +118,11 @@ export type SiteRefund = z.infer<typeof siteRefundSchema>
 
 // The charge the page showed before the guest pressed Cancel (left out: free).
 export const siteCancelInputSchema = z.object({
+  // What the hotel keeps of a transfer not confirmed yet, as the guest just read (B10).
+  keeps: z
+    .string()
+    .regex(/^\d{1,12}(\.\d{1,2})?$/)
+    .optional(),
   charge: z
     .string()
     .regex(/^\d{1,12}(\.\d{1,2})?$/)

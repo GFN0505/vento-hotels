@@ -49,8 +49,12 @@ export function transferViewOf(
     timeZone: string
     hotelWhatsApp: string | null
     bookAgain: string | null
+    // By the terms booked on (terms.ts).
+    split: { kept: string; back: string }
   },
 ): SiteTransfer {
+  const { kept, back } = booking.split
+  const some = (amount: string) => (dec(amount).greaterThan(0) ? formatNaira(amount) : null)
   const until = releaseAt(hold)
   return {
     status: hold.status,
@@ -77,6 +81,7 @@ export function transferViewOf(
             amount: hold.amount,
           })
         : null,
+    ifSent: { kept, keptText: some(kept), backText: some(back) },
     bookAgain: booking.bookAgain,
   }
 }

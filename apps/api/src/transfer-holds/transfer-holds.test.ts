@@ -10,7 +10,9 @@ import {
   type BookingSiteSettings,
   type ConfirmedTransfer,
   calendarDateIn,
+  formatNaira,
   newId,
+  type ReservationDetail,
   type SiteBooking,
   type SiteConfirmed,
   type SiteRooms,
@@ -607,6 +609,75 @@ describe.skipIf(!url)('pay by transfer', { timeout: 180_000 }, () => {
           expect(recorded).toHaveLength(0)
         }
       }
+    })
+
+    it('repeats the terms the guest booked on for a transfer already sent (B10)', async () => {
+      const { done, reservation, hold } = await book({ phone: '0809 552 8002' })
+      const manage = async () =>
+        (await get<SiteBooking>(`/api/book/manage/${done.manageToken}`)).body.transfer
+      expect((await manage())?.ifSent).toEqual({
+        kept: '0.00',
+        keptText: null,
+        backText: formatNaira(hold.amount),
+      })
+      // Past the free time: the first night, which is what the guest transferred, is kept, and the
+      // cancelled page says the same.
+      await t.db
+        .update(stays)
+        .set({ cancellationDeadline: new Date(Date.now() - 60_000) })
+        .where(eq(stays.reservationId, reservation.id))
+      const kept = { kept: hold.amount, keptText: formatNaira(hold.amount), backText: null }
+      expect((await manage())?.ifSent).toEqual(kept)
+      // Read as free, then the deadline passed: asked again rather than cancelled at new terms.
+      const cancel = `/api/book/manage/${done.manageToken}/cancel`
+      expect((await post(cancel, { keeps: '0.00' })).status).toBe(409)
+      const cancelled = await post<SiteBooking>(cancel, { keeps: hold.amount })
+      expect(cancelled.status).toBe(200)
+      expect(cancelled.body.transfer?.ifSent).toEqual(kept)
+    })
+
+    it('tells the desk about money the guest said they sent, before and after they cancel (B10)', async () => {
+      const { done, reservation, hold } = await book({ phone: '0809 552 8003' })
+      const saidPaid = async () =>
+        (
+          await t.rpc<ReservationDetail>(k.frontDesk.cookie, 'reservations/get', {
+            id: reservation.id,
+          })
+        ).data.saidPaid
+      expect(await saidPaid()).toBeNull()
+      await post(`/api/book/manage/${done.manageToken}/paid`)
+      expect(await saidPaid()).toMatchObject({ amount: hold.amount, split: null })
+      await post(`/api/book/manage/${done.manageToken}/cancel`)
+      expect((await saidPaid())?.split).toEqual({ kept: '0.00', back: hold.amount })
+    })
+
+    it("keeps nothing when the hotel cancels, and ends the hold with the desk's cancel", async () => {
+      const { done, reservation, hold } = await book({ phone: '0809 552 8004' })
+      await post(`/api/book/manage/${done.manageToken}/paid`)
+      await t.db
+        .update(stays)
+        .set({ cancellationDeadline: new Date(Date.now() - 60_000) })
+        .where(eq(stays.reservationId, reservation.id))
+      const [stay] = await t.db.select().from(stays).where(eq(stays.reservationId, reservation.id))
+      const cancelled = await t.rpc(k.gm.cookie, 'reservations/cancel', {
+        idempotencyKey: newId(),
+        reservationId: reservation.id,
+        version: stay?.version,
+        reason: 'other',
+        reasonText: 'Burst pipe',
+        waive: { reason: 'The hotel cancelled' },
+      })
+      expect(cancelled.status).toBe(200)
+      expect((await holdNow(hold.id))?.status).toBe('ended')
+      const seen = await get<SiteBooking>(`/api/book/manage/${done.manageToken}`)
+      expect(seen.body.transfer?.ifSent.keptText).toBeNull()
+    })
+
+    it('tells Reserve free and the guarantee apart in the footer (B10)', async () => {
+      const { body } = await get<{ cancellationText: string }>(`/api/book/${slug}`)
+      expect(body.cancellationText).toMatch(
+        /^Reserve free: cancel any time at no cost\. Guarantee your room: get it all back until 48 hours before check-in\. After that, the first night is kept\./,
+      )
     })
 
     it('ends the hold without cancelling when the guest cancels online', async () => {

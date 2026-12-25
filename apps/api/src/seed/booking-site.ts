@@ -120,8 +120,8 @@ export async function seedHotel(
       propertyId,
       on: true,
       slug,
-      cancellationText:
-        'Reserve free and cancel any time. If you guarantee your room, you get it all back until 48 hours before check-in.',
+      // The site writes its own rules from the settings; nothing to add.
+      cancellationText: '',
       phone: PHONE,
       whatsapp: PHONE,
     })

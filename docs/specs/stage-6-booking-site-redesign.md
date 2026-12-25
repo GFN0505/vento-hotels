@@ -40,3 +40,9 @@ A guest opening the hotel's link sees the hotel, what a night costs on every dat
 
 ## Demo seed
 Free stock photos (CC0, sources in `apps/api/src/seed/booking-photos/README.md`) stand in for a hotel's own. For an existing database: `node --env-file=../../.env src/seed/booking-photos-once.ts` from `apps/api`.
+
+## Retest of 25 Dec 2026, as built (`stage-6/booking-site-retest`)
+
+- **B10: fixed.** `transfer.ifSent` says what the hotel keeps and sends back of a transfer it hasn't confirmed, by the terms the guest booked on (at the time of cancelling once cancelled). The cancel question and the cancelled page both use it. The footer's **Cancelling** line is written from the hotel's settings (`cancelRules`: Reserve free, then the guarantee), and the booking assistant reads the same words. The hotel's own text follows it and is now **Anything to add about cancelling**.
+- **B11: answered and shown.** "I've paid" never held a room for good: it keeps it until the hold's own time or an hour after the first press, whichever is later, then the room goes back on sale. The page now says until when, and what happens then.
+- **B8: intended.** No Non-refundable option while Paystack is off (decision 0056).

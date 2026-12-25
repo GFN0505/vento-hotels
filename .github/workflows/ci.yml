@@ -113,10 +113,11 @@ jobs:
           - { set: accessibility, shard: 3, of: 5 }
           - { set: accessibility, shard: 4, of: 5 }
           - { set: accessibility, shard: 5, of: 5 }
-          - { set: journeys, shard: 1, of: 4 }
-          - { set: journeys, shard: 2, of: 4 }
-          - { set: journeys, shard: 3, of: 4 }
-          - { set: journeys, shard: 4, of: 4 }
+          - { set: journeys, shard: 1, of: 5 }
+          - { set: journeys, shard: 2, of: 5 }
+          - { set: journeys, shard: 3, of: 5 }
+          - { set: journeys, shard: 4, of: 5 }
+          - { set: journeys, shard: 5, of: 5 }
           # The Vento admin app's own scans (decision 0050): its own API and app, a few minutes.
           - { set: admin, shard: 1, of: 1 }
     # Same images and ports as docker-compose.yml, so tests run against the same services as locally.

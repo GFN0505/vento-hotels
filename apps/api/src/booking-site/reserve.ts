@@ -5,6 +5,7 @@ import {
   type CancellationPolicy,
   checkInOn,
   dec,
+  freeHoursWords,
   type GuaranteeDates,
   guaranteeNeededFor,
   SITE_RESERVE_RULES,
@@ -12,9 +13,12 @@ import {
   type SiteReserve,
   siteDayWords,
 } from '@vento/shared'
+import { and, eq, isNull } from 'drizzle-orm'
+import type { Database } from '../db/client.ts'
+import { ratePlans } from '../db/schema/rates.ts'
 import { holdTimeWords } from '../transfer-holds/guest.ts'
 import type { LoadedSite } from './access.ts'
-import type { PaySetup } from './pay.ts'
+import { type PaySetup, sitePaySetup } from './pay.ts'
 import { cancellationWords } from './rooms.ts'
 
 type Site = Pick<
@@ -105,6 +109,52 @@ export function reserveView(
         }
       : null,
   }
+}
+
+// How cancelling works on this site, for each way it can be booked (B10): the footer and the booking
+// assistant say it from the hotel's settings, so it can't contradict what a guest is booked on. The
+// hotel's own words follow.
+function cancelRules(
+  site: Site & Pick<LoadedSite['site'], 'cancellationText'>,
+  pay: PaySetup,
+  // A non-refundable plan sold here (Paystack only).
+  nonRefundable: boolean,
+): string {
+  const guarantee = `get it all back until ${freeHoursWords(site.guaranteeFreeHours)} before check-in. After that, ${keptWords(pay.setting)} is kept.`
+  const rules = !pay.rail
+    ? 'Cancel any time at no cost.'
+    : site.freeReserve
+      ? `Reserve free: cancel any time at no cost. Guarantee your room: ${guarantee}`
+      : `If you cancel, you ${guarantee}`
+  const strict =
+    nonRefundable && pay.rail === 'paystack' ? "Non-refundable rates aren't refunded." : ''
+  return [rules, strict, site.cancellationText.trim()].filter(Boolean).join(' ')
+}
+
+// cancelRules, read for a site: its payment set-up and the plans it sells.
+export async function cancelRulesFor(
+  db: Pick<Database, 'select'>,
+  loaded: LoadedSite,
+  paystack: boolean,
+): Promise<string> {
+  const [pay, strict] = await Promise.all([
+    sitePaySetup(db, loaded, paystack),
+    db
+      .select({ id: ratePlans.id })
+      .from(ratePlans)
+      .where(
+        and(
+          eq(ratePlans.organizationId, loaded.site.organizationId),
+          eq(ratePlans.propertyId, loaded.site.propertyId),
+          eq(ratePlans.onBookingSite, true),
+          eq(ratePlans.bookableBy, 'anyone'),
+          eq(ratePlans.cancellationKind, 'non_refundable'),
+          isNull(ratePlans.archivedAt),
+        ),
+      )
+      .limit(1),
+  ])
+  return cancelRules(loaded.site, pay, strict.length > 0)
 }
 
 const keptWords = (setting: SitePaymentSetting) =>

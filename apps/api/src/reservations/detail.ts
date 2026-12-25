@@ -6,6 +6,7 @@ import { ORPCError } from '@orpc/server'
 import {
   allowedActions,
   type DiscountReason,
+  dec,
   type EndReason,
   formatAccountNumber,
   formatMoney,
@@ -18,6 +19,7 @@ import {
   nightLines,
   nightTaxes,
   type ReservationDetail,
+  SITE_CANCEL_REASON,
   type StayTerms,
   stayTotals,
   type TaxRuleInForce,
@@ -29,7 +31,7 @@ import { approvals } from '../db/schema/approvals.ts'
 import { siteBookings } from '../db/schema/booking-site.ts'
 import { corporateAccounts } from '../db/schema/corporate.ts'
 import { bankAccounts } from '../db/schema/finance.ts'
-import { folios } from '../db/schema/folios.ts'
+import { folios, payments } from '../db/schema/folios.ts'
 import { auditEvents } from '../db/schema/governance.ts'
 import { guests, reservations, stayNights, stays } from '../db/schema/reservations.ts'
 import { rooms, roomTypes } from '../db/schema/rooms.ts'
@@ -39,6 +41,8 @@ import { rulesByNight } from '../finance/taxes.ts'
 import { registrationsOf } from '../guests/registration/capture.ts'
 import { type Access, can } from '../tenancy/access.ts'
 import { hotelNotFound } from '../tenancy/errors.ts'
+import { holdOf } from '../transfer-holds/guest.ts'
+import { splitOf } from '../transfer-holds/terms.ts'
 import { penaltiesOf } from './change/views.ts'
 import { checkInProblem } from './check-in/rules.ts'
 import {
@@ -486,6 +490,47 @@ async function paidOf(db: Reader, reservationId: string) {
   return row?.paid ?? '0.00'
 }
 
+// The guest pressed "I've paid" and nothing has been received: what to expect, or what to do with it
+// after they cancelled online.
+async function saidPaidOf(
+  db: Pick<Database, 'select'>,
+  reservation: typeof reservations.$inferSelect,
+  stayRows: readonly (typeof stays.$inferSelect)[],
+): Promise<ReservationDetail['saidPaid']> {
+  const hold = await holdOf(db, reservation.id)
+  if (!hold?.saidPaidAt || hold.status === 'confirmed') return null
+  const over = reservation.status === 'cancelled' || reservation.status === 'no_show'
+  if (!over && hold.status !== 'awaiting') return null
+  // Money recorded on the folio, refunded since or not, is the transfer dealt with.
+  const [received] = await db
+    .select({ id: payments.id })
+    .from(payments)
+    .innerJoin(folios, eq(folios.id, payments.folioId))
+    .where(
+      and(
+        eq(folios.organizationId, reservation.organizationId),
+        eq(folios.reservationId, reservation.id),
+      ),
+    )
+    .limit(1)
+  if (received) return null
+  const byGuest =
+    reservation.status === 'cancelled' && reservation.endReasonText === SITE_CANCEL_REASON
+  return {
+    amount: hold.amount,
+    at: hold.saidPaidAt.toISOString(),
+    split: byGuest
+      ? splitOf(
+          hold,
+          stayRows.map((stay) => ({
+            terms: stay.terms as StoredTerms,
+            cancellationDeadline: stay.cancellationDeadline,
+          })),
+        )
+      : null,
+  }
+}
+
 async function sitePaymentOf(db: Pick<Database, 'select'>, reservationId: string) {
   const [row] = await db
     .select({
@@ -686,6 +731,7 @@ export async function getReservation(
       totals: stayTotals(taxes),
     }
   })
+  const paid = await paidOf(db, reservation.id)
   const allowed = allowedActions(reservation.status, reservation.arrival, hotel.businessDate)
   const manage = can(access, 'reservation.manage') && !hotel.archived
   // Check in, reverse and print act on the first stay (one stay per reservation in Stage 1 screens).
@@ -753,12 +799,17 @@ export async function getReservation(
       : null,
     notes: reservation.notes,
     quotedTotal: reservation.quotedTotal,
-    paid: await paidOf(db, reservation.id),
+    paid,
     depositDue:
       reservation.depositDue && reservation.depositDueAt
         ? { amount: reservation.depositDue, dueAt: reservation.depositDueAt.toISOString() }
         : null,
     sitePayment: await sitePaymentOf(db, reservation.id),
+    saidPaid: await saidPaidOf(
+      db,
+      reservation,
+      stayRows.map((row) => row.stay),
+    ),
     freeHold: reservation.status === 'confirmed' ? await freeHoldOf(db, reservation.id) : null,
     channel:
       reservation.channelName && reservation.channelReference

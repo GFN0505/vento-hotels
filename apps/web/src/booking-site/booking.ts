@@ -36,6 +36,16 @@ const over = (b: SiteBooking) => b.status === 'cancelled' || b.status === 'no_sh
 const maybeSent = (b: SiteBooking) =>
   Boolean(b.transfer?.saidPaidAt) && b.transfer?.status !== 'confirmed' && !b.refund
 
+// What becomes of a transfer the hotel hasn't confirmed, by the terms the guest booked on.
+function sentWords(t: SiteTransfer): string {
+  const { keptText, backText } = t.ifSent
+  const sent = `If you already sent ${t.amountText},`
+  if (!keptText) return `${sent} you get it all back. Message the hotel with your booking number.`
+  return backText
+    ? `${sent} the hotel keeps ${keptText} and sends you ${backText} back, as agreed when you booked. Message them with your booking number.`
+    : `${sent} the hotel keeps it, as agreed when you booked.`
+}
+
 function titleOf(b: SiteBooking, today: string): string {
   if (b.status === 'no_show') return 'We missed you'
   if (releasedAtCutOff(b)) return 'Room released'
@@ -95,8 +105,7 @@ function subOf(b: SiteBooking): string {
         ? `Your payment of ${pay.paidText} arrived after the booking was released. The hotel will contact you to refund or rebook.`
         : "This booking was released because payment wasn't completed. Its rooms are back on sale."
     }
-    if (maybeSent(b))
-      return 'If you already sent the transfer, message the hotel with your booking number to get it back.'
+    if (b.transfer && maybeSent(b)) return sentWords(b.transfer)
     return refundWords(b) || 'Nothing to pay. We hope to see you another time.'
   }
   if (pay?.status === 'awaiting') {
@@ -143,8 +152,10 @@ export function cancelQuestion(b: SiteBooking): string {
   if (charge) {
     return `The hotel keeps ${charge.amountText}${charge.refundText ? ` and refunds ${charge.refundText}` : ''}.`
   }
-  if (maybeSent(b))
-    return 'Your room goes back on sale. If you already sent the transfer, message the hotel to get it back.'
+  if (b.transfer?.status === 'awaiting') {
+    const unsent = maybeSent(b) ? '' : "Cancelling costs nothing if you haven't sent the transfer. "
+    return `${unsent}${sentWords(b.transfer)} Your room goes back on sale.`
+  }
   const paid = b.transfer?.status === 'confirmed' ? b.transfer.amountText : b.payment?.paidText
   return paid && some(paid)
     ? `You get your ${paid} back. Your room goes back on sale.`
@@ -213,7 +224,7 @@ export function renderTransfer(b: SiteBooking, t: SiteTransfer, options: PageOpt
   const said = Boolean(t.saidPaidAt)
   const receipt = waLink(t.whatsAppUrl)
   const head = said
-    ? `<h1>The hotel is checking for your transfer</h1><p role="status" class="lead"><span class="pulse" aria-hidden="true"></span><span>Your room stays held. This page changes by itself when they confirm, and you can close it and come back.</span></p>`
+    ? `<h1>The hotel is checking for your transfer</h1><p role="status" class="lead"><span class="pulse" aria-hidden="true"></span><span>We hold your room until ${esc(t.holdUntilText)} while they check. This page changes by itself when they confirm, and you can close it and come back.</span></p><p class="mute">If they haven't confirmed by then, the room goes back on sale.${receipt ? ' Send your receipt to help them find it.' : ''}</p>`
     : `<h1>Transfer ${esc(t.amountText)} to keep your room</h1><p class="lead">Send it by ${esc(t.holdUntilText)}. We hold your room until then.</p>`
   const next = said
     ? receipt

@@ -12,12 +12,14 @@ import {
 } from '@vento/shared'
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
 import { arrivalWindow, type LoadedSite, siteHotelView } from '../booking-site/access.ts'
+import { cancelRulesFor } from '../booking-site/reserve.ts'
 import { sitePlanIds } from '../booking-site/rooms.ts'
 import type { Database } from '../db/client.ts'
 import { bookingSiteRoomTypes } from '../db/schema/booking-site.ts'
 import { ratePlans } from '../db/schema/rates.ts'
 import { roomTypes } from '../db/schema/rooms.ts'
 import { FACTS_HEADING } from '../integrations/assistant/prompt-parts.ts'
+import { paystackOn } from '../paystack/switch.ts'
 
 type Reader = Pick<Database, 'select'>
 
@@ -118,7 +120,7 @@ export async function instructionsFor(
     ...(hotel.address ? [`Address: ${hotel.address}`] : []),
     ...(hotel.phone ? [`Phone: ${hotel.phone}`] : []),
     `Check-in from ${hotel.checkInTime}, check-out by ${hotel.checkOutTime}`,
-    ...(hotel.cancellationText ? [`Cancellation: ${hotel.cancellationText}`] : []),
+    `Cancellation: ${await cancelRulesFor(db, loaded, paystackOn())}`,
     ...(await roomLines(db, loaded)),
     '',
     '# What guests should know (from the hotel)',

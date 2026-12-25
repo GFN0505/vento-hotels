@@ -28,6 +28,7 @@ import { type Loaded, loadForChange, termsOf, versionOf } from '../reservations/
 import { loadFeatures } from '../tenancy/access.ts'
 import { guestSaidPaid, holdOf, transferViewOf } from '../transfer-holds/guest.ts'
 import { receivedOn } from '../transfer-holds/release.ts'
+import { splitOf } from '../transfer-holds/terms.ts'
 import { photoUrls, siteAccess, siteHotelView } from './access.ts'
 import { checkCheckout, checkoutUrlFor, demoPay, holdOver, latestCheckout } from './checkout.ts'
 import type { SiteDeps } from './confirm.ts'
@@ -88,6 +89,12 @@ async function cancelCost(
   if (dec(await receivedOn(db, reservation.id)).lessThanOrEqualTo(0)) return '0.00'
   return toAmount(penalties.reduce((sum, p) => sum.plus(p.amount), dec('0')))
 }
+
+const termsOfStays = (loaded: Loaded) =>
+  loaded.stays.map((stay) => ({
+    terms: termsOf(stay),
+    cancellationDeadline: stay.cancellationDeadline,
+  }))
 
 type Options = { allFeatures?: boolean }
 
@@ -239,6 +246,11 @@ async function view(db: Db, found: Found, loaded: Loaded, now = new Date()): Pro
           timeZone: found.hotel.timeZone,
           hotelWhatsApp: found.site.whatsapp,
           bookAgain,
+          // The hotel's own cancel, or a released hold, never keeps a transfer that still arrives.
+          split:
+            over && reservation.endReasonText !== SITE_CANCEL_REASON
+              ? { kept: '0.00', back: hold.amount }
+              : splitOf(hold, termsOfStays(loaded), now),
         })
       : null,
   }
@@ -303,6 +315,18 @@ export async function cancelSiteBooking(
         const still = await cancelCost(tx, locked, found.hotel, new Date())
         if (still !== null && !dec(still).equals(cost)) {
           throw new SiteProblem(409, 'CHARGE_CHANGED', 'This booking just changed. Check it again.')
+        }
+        // The same for a transfer on its way: the guest agreed to what the hotel keeps of it.
+        const hold = await holdOf(tx, locked.reservation.id)
+        if (hold?.status === 'awaiting' && parsed.success && parsed.data.keeps !== undefined) {
+          const { kept } = splitOf(hold, termsOfStays(locked))
+          if (!dec(parsed.data.keeps).equals(kept)) {
+            throw new SiteProblem(
+              409,
+              'CHARGE_CHANGED',
+              'The free cancellation time just passed. Read what happens to your transfer, then cancel.',
+            )
+          }
         }
         await onSiteCancel(tx, locked, cost)
       },

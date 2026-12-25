@@ -20,7 +20,7 @@ import { orpc } from '@/lib/api'
 import { problemMessage } from '@/lib/errors'
 import { useOnline } from '@/offline/connection'
 import { NEEDS_CONNECTION, penaltyState } from './change-model'
-import { naira } from './format'
+import { naira, saidPaidLine } from './format'
 
 export function PenaltyCard({ detail }: { detail: ReservationDetail }) {
   const penalties = detail.penalties
@@ -37,6 +37,11 @@ export function PenaltyCard({ detail }: { detail: ReservationDetail }) {
           ))}
         </ul>
       )}
+      {detail.end && detail.saidPaid ? (
+        <p className="num px-5 pb-4 text-text-2">
+          {saidPaidLine(detail.saidPaid, true, detail.property.timeZone)}
+        </p>
+      ) : null}
     </Card>
   )
 }

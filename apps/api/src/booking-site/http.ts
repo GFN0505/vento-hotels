@@ -27,6 +27,7 @@ import {
   siteGuestComing,
   siteSaidPaid,
 } from './manage.ts'
+import { cancelRulesFor } from './reserve.ts'
 import { siteRooms } from './rooms.ts'
 
 type Deps = {
@@ -188,7 +189,11 @@ export function bookingSiteRoutes(deps: Deps) {
     '/:slug',
     (c) =>
       limited(deps, c, 'read') ??
-      answer(async () => siteHotelView(await site(c.req.param('slug')))),
+      answer(async () => {
+        const loaded = await site(c.req.param('slug'))
+        const words = await cancelRulesFor(deps.db, loaded, Boolean(siteDeps.paystack))
+        return { ...siteHotelView(loaded), cancellationText: words }
+      }),
   )
   app.get(
     '/:slug/calendar',

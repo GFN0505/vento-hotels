@@ -100,6 +100,13 @@ export const siteTransferSchema = z.object({
   saidPaidAt: z.iso.datetime().nullable(),
   // The hotel's WhatsApp with the message filled in, or null when the hotel has no WhatsApp.
   whatsAppUrl: z.string().nullable(),
+  // Cancelled before the hotel confirmed the money (B10): what it keeps and sends back of a transfer
+  // already on its way, by the terms the guest booked on. Null keptText: all of it goes back.
+  ifSent: z.object({
+    kept: z.string(),
+    keptText: z.string().nullable(),
+    backText: z.string().nullable(),
+  }),
   // Book again after a release: the hotel's site, or null when it's off.
   bookAgain: z.string().nullable(),
 })
