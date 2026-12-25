@@ -72,6 +72,11 @@ export const INBOX_RULES = {
   // Instagram's limit for a text message, in UTF-8 bytes (Meta: "UTF-8, less than 1000 bytes"), so
   // an emoji or a "₦" counts for more than one.
   instagramMessageMax: 1000,
+  // Stage 6 (book from a chat): a payment link sent with a booking waits this long; the server
+  // checks it every 2 minutes for its first half hour, then every 15 (the webhook is first anyway).
+  payLinkHours: 24,
+  payLinkFastCheckMinutes: 30,
+  payLinkSlowCheckMinutes: 15,
 } as const
 
 const utf8 = new TextEncoder()
@@ -201,6 +206,31 @@ export const DEFAULT_QUICK_REPLIES: readonly { title: string; text: string }[] =
   },
 ]
 
+// Stage 6 (book from a chat, spec: docs/specs/stage-6-book-from-chat.md): the hotel's one details
+// list, sent with one click to a guest who wants to book without a link. Every version must keep
+// the safety sentence: card and ID numbers never belong in a chat (NDPA; the ID photo is taken at
+// check-in).
+export const CHAT_SAFETY_LINE = "Please don't send card or ID numbers here."
+export const DEFAULT_DETAILS_LIST = `Thank you, {guest_first_name}. To book you at {hotel_name}, please send:
+- Your full name
+- Arrival and departure dates
+- Number of adults and children
+- The room type you prefer
+- Your email (optional)
+
+${CHAT_SAFETY_LINE}`
+
+export const hasSafetyLine = (text: string) => text.includes(CHAT_SAFETY_LINE)
+
+// What a booking sent back into the chat asks the guest to pay through the Paystack link.
+export const CHAT_PAY_ASKS = ['deposit', 'full', 'none'] as const
+export type ChatPayAsk = (typeof CHAT_PAY_ASKS)[number]
+export const CHAT_PAY_ASK_LABELS: Record<ChatPayAsk, string> = {
+  deposit: 'Deposit link',
+  full: 'Full amount link',
+  none: 'Confirmation only',
+}
+
 // --- Inputs ------------------------------------------------------------------------------------
 
 export const inboxListInputSchema = pageQuerySchema.extend({
@@ -301,6 +331,59 @@ export const saveQuickReplySchema = z
 export type SaveQuickReplyInput = z.input<typeof saveQuickReplySchema>
 
 export const deleteQuickReplySchema = z.object({ id: idSchema })
+
+export const saveDetailsListSchema = z
+  .object({
+    propertyId: idSchema,
+    // Unset: back to Vento's text.
+    text: z
+      .string()
+      .trim()
+      .min(1, 'Write the list')
+      .max(
+        INBOX_RULES.quickReplyMax,
+        `Use ${INBOX_RULES.quickReplyMax.toLocaleString('en-GB')} characters or fewer`,
+      )
+      .optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.text === undefined) return
+    if (!hasSafetyLine(value.text)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['text'],
+        message: `Keep the line "${CHAT_SAFETY_LINE}"`,
+      })
+    }
+    const unknown = quickReplyUnknownPlaceholders(value.text)
+    if (unknown.length > 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['text'],
+        message: `Only {guest_first_name} and {hotel_name} can be filled in. Remove {${unknown[0]}}.`,
+      })
+    }
+  })
+export type SaveDetailsListInput = z.input<typeof saveDetailsListSchema>
+
+export const sendDetailsListSchema = z.object({
+  conversationId: idSchema,
+  idempotencyKey: z.uuidv7(),
+})
+export type SendDetailsListInput = z.input<typeof sendDetailsListSchema>
+
+// After a booking from the chat: the confirmation, the payment link and the transfer details, as one
+// message in the chat.
+export const sendBookingSchema = z.object({
+  conversationId: idSchema,
+  reservationId: idSchema,
+  ask: z.enum(CHAT_PAY_ASKS),
+  idempotencyKey: z.uuidv7(),
+})
+export type SendBookingInput = z.input<typeof sendBookingSchema>
+
+// Demo: the guest pays the chat's waiting link through Demo Paystack (local and test servers).
+export const demoChatPaySchema = z.object({ conversationId: idSchema })
 
 // Send a demo message (local and test servers): a made-up guest on WhatsApp or Instagram.
 export const demoMessageSchema = z.object({
@@ -436,6 +519,11 @@ export const conversationSchema = z.object({
   earlier: z.number().int(),
   canDelete: z.boolean(),
   canBook: z.boolean(),
+  // Stage 6: the hotel's company has Paystack, so a booking sent back can carry a payment link.
+  payLinks: z.boolean(),
+  // A Demo Paystack link from this chat is waiting (local and test servers, where Demo Paystack is
+  // allowed): Demo: guest pays the link pays it.
+  demoPayLink: z.boolean(),
 })
 export type Conversation = z.infer<typeof conversationSchema>
 
@@ -448,5 +536,7 @@ export const quickRepliesSchema = z.object({
   items: z.array(quickReplySchema),
   max: z.number().int(),
   canEdit: z.boolean(),
+  // The hotel's details list: its own text, or Vento's (custom false).
+  detailsList: z.object({ text: z.string(), custom: z.boolean() }),
 })
 export type QuickReplies = z.infer<typeof quickRepliesSchema>

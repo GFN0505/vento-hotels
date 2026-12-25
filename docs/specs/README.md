@@ -50,3 +50,4 @@ A spec that is dropped is deleted, with the reason in the commit message.
 | [Stage 4 plan: distribution and guests bricks](stage-4-plan.md) | 4 | Booking Engine & Channel Manager, Guests & Sales | golden thread, guest-stay | approved (owner, 8 Dec 2026) |
 | [Past figures: last year before go-live](stage-6-past-figures.md) | 6 | Executive Analytics | going-live | built |
 | [Amount off the stay](stage-6-stay-amount-off.md) | 6 | Reservations & front desk | none | built |
+| [Book from a chat: details list and booking sent back](stage-6-book-from-chat.md) | 6 | Booking Engine & Channel Manager | direct-booking | built |
