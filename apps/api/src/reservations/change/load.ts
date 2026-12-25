@@ -27,7 +27,7 @@ export type Loaded = {
   reservation: ReservationRow
   stays: StayRow[]
   nights: NightRow[]
-  guest: { firstName: string; lastName: string; nationality: string }
+  guest: { firstName: string; lastName: string; nationality: string | null }
 }
 
 const inScope = (access: Access) =>

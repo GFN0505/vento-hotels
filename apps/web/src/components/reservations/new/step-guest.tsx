@@ -80,7 +80,7 @@ export function StepGuest({ draft, problems, showErrors }: Props) {
         lastName: match.lastName,
         phone: '',
         email: '',
-        nationality: match.nationality,
+        nationality: match.nationality ?? '',
       },
     })
     setOpen(false)

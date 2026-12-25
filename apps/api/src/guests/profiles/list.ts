@@ -40,7 +40,7 @@ type RowData = {
   last_name: string
   phone: string | null
   email: string | null
-  nationality: string
+  nationality: string | null
   vip: boolean
   blacklisted: boolean
   stays: number
@@ -132,7 +132,7 @@ export async function guestRows(
 }
 
 // Pairs of active profiles that may be one person: the same phone, the same email (any case), or
-// the same full name and nationality with no phone or email that differ. Up to 100, newest first.
+// the same full name, no nationality that differs (one not given doesn't) and no phone or email that differ. Up to 100, newest first.
 export async function duplicatePairs(
   db: Db,
   access: Access,
@@ -151,7 +151,8 @@ export async function duplicatePairs(
       select a.id, b.id, 'email' from active a join active b on a.email = b.email and a.id < b.id
       union all
       select a.id, b.id, 'name' from active a join active b
-        on a.fn = b.fn and a.ln = b.ln and a.nationality = b.nationality and a.id < b.id
+        on a.fn = b.fn and a.ln = b.ln and (a.nationality is null or b.nationality is null or a.nationality = b.nationality)
+        and a.id < b.id
         and (a.phone is null or b.phone is null or a.phone = b.phone)
         and (a.email is null or b.email is null or a.email = b.email)
     )

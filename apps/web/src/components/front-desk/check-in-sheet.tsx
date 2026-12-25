@@ -53,6 +53,7 @@ import { seal } from '@/offline/sealed'
 import { payLaterGate, type RoomStepAction, roomStepAction } from './check-in-gate'
 import { FinishLaterToggle } from './finish-later-toggle'
 import { IdPhoto, type IdPhotoChoice } from './id-photo'
+import { NationalityField } from './nationality-field'
 import { type PayLater, PayLaterDialog, usePayLaterWait } from './pay-later'
 import { printPdf, printPreferred, rememberPrint } from './print-card'
 import { RegistrationFields } from './registration-form'
@@ -302,6 +303,9 @@ export function CheckInSheet({
               ? `Check in to ${roomLine.number}${notReady ? ' · room not ready' : ''}`
               : 'Check in'
 
+  // Finish details later skips the registration, but a guest who booked online has no nationality
+  // yet, so it's asked beside the room.
+  const askNationality = later && !guest?.nationality
   const gate = roomStepAction({
     photoProblem,
     problemCount: Object.keys(problems).length,
@@ -313,6 +317,11 @@ export function CheckInSheet({
   // Goes to the step with what's missing and shows it; true when something is.
   function stopAt(action: RoomStepAction): boolean {
     if (action.kind !== 'fix') return false
+    // Asked on this step already: it stays here.
+    if (askNationality && step === 'room' && Object.keys(problems).join() === 'nationality') {
+      showProblems('registration')
+      return true
+    }
     setStep(action.step)
     if (action.step === 'room') setFailure(action.message)
     else showProblems(action.step)
@@ -631,7 +640,7 @@ export function CheckInSheet({
             ) : null}
             <nav aria-label="Steps" className="flex flex-wrap gap-1.5">
               {STEPS.map((item, i) => {
-                const done = i < index
+                const done = i < index && !(item.key === 'registration' && problems.nationality)
                 const current = item.key === step
                 return (
                   <button
@@ -687,6 +696,16 @@ export function CheckInSheet({
                 if (on) setStep('room')
               }}
             />
+            {askNationality && step === 'room' ? (
+              <div className="max-w-sm">
+                <NationalityField
+                  id="check-in-later-nationality"
+                  form={form}
+                  error={tried.has('registration') ? problems.nationality : undefined}
+                  onChange={update}
+                />
+              </div>
+            ) : null}
             {offline ? (
               <p role="status" className="rounded-sm bg-am-bg px-3 py-2 text-sm text-am">
                 {goAhead

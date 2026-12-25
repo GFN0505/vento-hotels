@@ -11,6 +11,7 @@ import {
   dec,
   formatPhone,
   GUEST_READERS,
+  isForeign,
   type ReservationDetail,
   SOURCE_LABELS,
   toAmount,
@@ -346,7 +347,7 @@ function Header({
               <span className="num text-sm text-text-3">{data.number}</span>
             </div>
             <div className="flex flex-wrap items-center gap-2 text-sm text-text-2">
-              {data.guest.nationality !== 'NG' ? (
+              {isForeign(data.guest.nationality) ? (
                 <span className="rounded-sm bg-surface-2 px-1.5 py-0.5 text-xs font-medium ring-1 ring-border">
                   Foreign national
                 </span>
@@ -852,7 +853,8 @@ function GuestCard({ data }: { data: ReservationDetail }) {
     .join(' ')
   const nationality =
     countries?.find((country) => country.code === data.guest.nationality)?.demonym ??
-    data.guest.nationality
+    data.guest.nationality ??
+    (['tentative', 'confirmed'].includes(data.status) ? 'Not given · ask at check-in' : 'Not given')
   // Phone and email are masked (D45); Show reveals both, checked and audited by the API.
   const contact = useReveal(() => api.reservations.guestContact({ id: data.id }))
   return (

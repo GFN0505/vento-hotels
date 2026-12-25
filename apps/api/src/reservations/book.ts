@@ -103,7 +103,9 @@ import {
 
 // A walk-in (brick 8) books through here with source walk_in, and a data import (brick 17) with
 // source imported; the desk's own form sends neither.
-export type CreateInput = Omit<z.output<typeof createReservationSchema>, 'source'> & {
+export type CreateInput = Omit<z.output<typeof createReservationSchema>, 'source' | 'guest'> & {
+  // Server callers (the booking site, an OTA) may add a guest whose nationality isn't given yet.
+  guest: z.output<typeof createReservationSchema>['guest'] | GuestChoice
   source:
     | z.output<typeof createReservationSchema>['source']
     | 'walk_in'
@@ -886,7 +888,7 @@ async function chatGuestOf(
   tx: Tx,
   access: Access,
   input: {
-    guest: z.output<typeof createReservationSchema>['guest']
+    guest: CreateInput['guest']
     conversationId?: string | undefined
   },
   propertyId: string,

@@ -144,7 +144,7 @@ async function replayOf(
 // The lead guest's profile corrections from the registration (the passport's spelling and
 // nationality win over the booking's, audited as brick 4's guest corrections).
 export function correctionsOf(
-  guest: { firstName: string; lastName: string; nationality: string },
+  guest: { firstName: string; lastName: string; nationality: string | null },
   lead: RegistrationValues,
 ) {
   const corrections: { firstName?: string; lastName?: string; nationality?: string } = {}
@@ -252,7 +252,7 @@ export async function checkInStay(
     .execute<{
       first_name: string
       last_name: string
-      nationality: string
+      nationality: string | null
       phone: string | null
       email: string | null
     }>(

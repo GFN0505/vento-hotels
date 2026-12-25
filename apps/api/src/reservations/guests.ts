@@ -20,9 +20,12 @@ import { type Access, can } from '../tenancy/access.ts'
 import { type Reader, requireReservationManage, type Tx } from './context.ts'
 import { guestNotFound } from './errors.ts'
 
+// A guest from an online booking has no nationality yet; the desk always gives one.
+export type NewGuestFields = Omit<GuestFields, 'nationality'> & { nationality: string | null }
+
 export type GuestChoice =
   | { kind: 'existing'; id: string; corrections?: GuestCorrections | undefined }
-  | { kind: 'new'; fields: GuestFields }
+  | { kind: 'new'; fields: NewGuestFields }
 
 const matchColumns = {
   id: guests.id,
@@ -87,7 +90,7 @@ function masked(values: Record<string, unknown>) {
   return out
 }
 
-const fieldsOf = (fields: GuestFields) => ({
+const fieldsOf = (fields: NewGuestFields) => ({
   title: fields.title ?? null,
   firstName: fields.firstName,
   lastName: fields.lastName,

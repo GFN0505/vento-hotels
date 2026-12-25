@@ -41,12 +41,14 @@ const FIELD_LABELS: Record<MergeField, string> = {
   nationality: 'Nationality',
 }
 
+const NOT_GIVEN = 'Not given'
+
 // "Ghana", not "GH" (D48); an unknown code shows as it is.
 const countryName = (code: string) => countryOf(code)?.name ?? code
 
 function fieldLabel(side: MergeSide, field: MergeField): string {
   const value = mergeFieldValue(side, field)
-  if (!value) return 'None'
+  if (!value) return field === 'nationality' ? NOT_GIVEN : 'None'
   return field === 'nationality' ? countryName(value) : value
 }
 
@@ -254,7 +256,7 @@ function SideCard({ side, kept }: { side: MergeSide; kept: boolean }) {
         <dt className="text-text-3">Contact</dt>
         <dd className="num break-all">{contactLine(side)}</dd>
         <dt className="text-text-3">Nationality</dt>
-        <dd>{countryName(side.nationality)}</dd>
+        <dd>{side.nationality ? countryName(side.nationality) : NOT_GIVEN}</dd>
         <dt className="text-text-3">Stays</dt>
         <dd className="num">
           {staysLabel(side.stays)} · {naira(side.spent)} spent

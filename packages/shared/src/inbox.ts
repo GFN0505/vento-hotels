@@ -488,7 +488,7 @@ export const conversationSchema = z.object({
       lastName: z.string(),
       maskedPhone: z.string().nullable(),
       maskedEmail: z.string().nullable(),
-      nationality: z.string(),
+      nationality: z.string().nullable(),
       stays: z.number().int(),
       lastStay: z.string().nullable(),
       // Stage 4 brick 9: the blacklist's reason, a warning in the chat and its booking sheet.

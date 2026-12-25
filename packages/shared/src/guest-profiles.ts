@@ -65,7 +65,7 @@ export const guestListRowSchema = z.object({
   lastName: z.string(),
   maskedPhone: z.string().nullable(),
   maskedEmail: z.string().nullable(),
-  nationality: z.string(),
+  nationality: z.string().nullable(),
   vip: z.boolean(),
   blacklisted: z.boolean(),
   // The latest stay that happened and how many (bookings still to come aren't counted).
@@ -147,7 +147,7 @@ export const guestProfileSchema = z.object({
   lastName: z.string(),
   maskedPhone: z.string().nullable(),
   maskedEmail: z.string().nullable(),
-  nationality: z.string(),
+  nationality: z.string().nullable(),
   // The earlier of the profile's creation and its first stay.
   since: z.iso.datetime(),
   vip: z.boolean(),

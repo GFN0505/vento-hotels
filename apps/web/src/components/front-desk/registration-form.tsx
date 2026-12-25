@@ -22,6 +22,7 @@ import { Pills } from '@/components/reservations/change-parts'
 import { useCountries } from '@/components/reservations/use-countries'
 import { Field } from '@/components/ui/field'
 import { SelectField } from '@/components/ui/select-field'
+import { NationalityField } from './nationality-field'
 import {
   type RegistrationForm as Form,
   foreignShown,
@@ -31,7 +32,6 @@ import {
   problemsOf,
   type Rules,
   requiredFor,
-  withNationality,
 } from './registration-model'
 
 type Props = {
@@ -73,7 +73,6 @@ export function RegistrationFields({
   const label = (text: string, field: Parameters<typeof required.has>[0]) =>
     required.has(field) ? text : `${text} (optional)`
   const countryOptions = (countries ?? []).map((c) => ({ value: c.code, label: c.name }))
-  const nationalityOptions = (countries ?? []).map((c) => ({ value: c.code, label: c.demonym }))
   const foreign = foreignShown(form)
   const id = (name: string) => `${idPrefix}-${name}`
   const grid = compact ? 'grid gap-3 sm:grid-cols-2' : 'grid gap-3 sm:grid-cols-2 lg:grid-cols-3'
@@ -109,16 +108,11 @@ export function RegistrationFields({
           validate={check('lastName')}
           onChange={(event) => set('lastName', event.target.value)}
         />
-        <SelectField
+        <NationalityField
           id={id('nationality')}
-          label="Nationality"
-          value={form.nationality}
-          options={
-            nationalityOptions.length
-              ? nationalityOptions
-              : [{ value: form.nationality, label: form.nationality }]
-          }
-          onChange={(event) => onChange(withNationality(form, event.target.value))}
+          form={form}
+          error={err('nationality')}
+          onChange={onChange}
         />
         {form.lead || foreign ? (
           <SelectField

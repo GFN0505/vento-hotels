@@ -20,7 +20,7 @@ import {
   stayRoomSegments,
 } from '../../db/schema/front-desk.ts'
 import { auditEvents } from '../../db/schema/governance.ts'
-import { stays } from '../../db/schema/reservations.ts'
+import { guests, stays } from '../../db/schema/reservations.ts'
 import { rooms } from '../../db/schema/rooms.ts'
 import { setHotel } from '../../finance/testing.ts'
 import { purgePendingIdDocuments } from '../../guests/registration/documents.ts'
@@ -157,6 +157,32 @@ describe.skipIf(!url)('check-in', () => {
         tab: 'in_house',
       })
       expect(list.data.items.map((row) => row.stayId)).toContain(b.stay.id)
+    })
+
+    it('takes the nationality of a guest booked online, who has none yet (B6)', async () => {
+      await freshDay()
+      const b = await arrival()
+      const stay = await stayRow(b.stay.id)
+      if (!stay) throw new Error('no stay')
+      await t.db.update(guests).set({ nationality: null }).where(eq(guests.id, stay.guestId))
+      const list = await rpc<FrontDeskList>(t, k.frontDesk.cookie, 'frontDesk/list', {
+        propertyId: k.vi.id,
+        tab: 'arrivals',
+      })
+      const row = list.data.items.find((item) => item.stayId === b.stay.id)
+      expect(row).toMatchObject({ nationality: null, foreign: false })
+      const blank = await checkIn(t, k.owner.cookie, b.stay, room(dlk, 1).id, {
+        businessDate,
+        registrations: [british({ nationality: '' })],
+      })
+      expect(blank.status).toBe(400)
+      const done = await checkIn(t, k.owner.cookie, b.stay, room(dlk, 1).id, {
+        businessDate,
+        registrations: [british()],
+      })
+      expect(done.status).toBe(200)
+      const [guest] = await t.db.select().from(guests).where(eq(guests.id, stay.guestId))
+      expect(guest?.nationality).toBe('GB')
     })
 
     it('refuses a stay not arriving today, a missing field, a missing photo, and a skip by the front desk', async () => {

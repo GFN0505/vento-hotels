@@ -226,7 +226,8 @@ export const guestMatchSchema = z.object({
   // the guest and types any change as a correction.
   maskedPhone: z.string().nullable(),
   maskedEmail: z.string().nullable(),
-  nationality: z.string(),
+  // Null: not given yet (booked online); check-in asks.
+  nationality: z.string().nullable(),
   // Stage 4 brick 9: the blacklist's reason, shown as a warning wherever the guest is picked.
   blacklistReason: z.string().nullable(),
 })

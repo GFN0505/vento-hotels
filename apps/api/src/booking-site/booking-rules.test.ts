@@ -9,6 +9,7 @@ import {
   dec,
   FREE_RELEASE_REASON,
   newId,
+  type ReservationDetail,
   type SiteBooking,
   type SiteConfirmed,
   type SiteRooms,
@@ -19,7 +20,7 @@ import { auditFor } from '../approvals/testing.ts'
 import { siteBookings } from '../db/schema/booking-site.ts'
 import { guestMessages } from '../db/schema/guest-messages.ts'
 import { notifications } from '../db/schema/notifications.ts'
-import { reservations, roomTypeInventory, stays } from '../db/schema/reservations.ts'
+import { guests, reservations, roomTypeInventory, stays } from '../db/schema/reservations.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import { transferHolds } from '../db/schema/transfer-holds.ts'
 import { switchFeature } from '../features/switches.ts'
@@ -201,6 +202,21 @@ describe.skipIf(!url)('booking rules', { timeout: 180_000 }, () => {
   })
 
   describe('reserved free', () => {
+    it('never guesses a nationality: not given until check-in, and not a foreign national (B6)', async () => {
+      const { reservation } = await book({ reserve: 'free', phone: '0809 552 6606' })
+      const [guest] = await t.db
+        .select()
+        .from(guests)
+        .innerJoin(reservations, eq(reservations.guestId, guests.id))
+        .where(eq(reservations.id, reservation.id))
+      expect(guest?.guests.nationality).toBeNull()
+      const detail = await t.rpc<ReservationDetail>(k.frontDesk.cookie, 'reservations/get', {
+        id: reservation.id,
+      })
+      expect(detail.status).toBe(200)
+      expect(detail.data.guest.nationality).toBeNull()
+    })
+
     it('asks for nothing, holds the room to the cut-off and costs nothing to cancel', async () => {
       const { done, reservation, site } = await book({ reserve: 'free' })
       expect(reservation).toMatchObject({ guarantee: 'none', depositDue: null })

@@ -96,21 +96,23 @@ export const passportExpired = (form: RegistrationForm, passport: PassportCheck 
   )
 
 export function emptyRegistration(
-  guest: { title?: string | null; firstName: string; lastName: string; nationality: string },
+  guest: { title?: string | null; firstName: string; lastName: string; nationality: string | null },
   lead = true,
 ): RegistrationForm {
-  const foreign = isForeign(guest.nationality)
+  // Not given yet (booked online): the form asks before anything else can finish.
+  const nationality = guest.nationality ?? ''
+  const foreign = isForeign(nationality)
   return {
     lead,
     title: guest.title ?? '',
     firstName: guest.firstName,
     lastName: guest.lastName,
-    nationality: guest.nationality,
+    nationality,
     dateOfBirth: '',
     addressLine: '',
     addressCity: '',
     addressRegion: '',
-    addressCountry: guest.nationality,
+    addressCountry: nationality,
     purpose: '',
     vehiclePlate: '',
     occupation: '',
@@ -118,11 +120,11 @@ export function emptyRegistration(
     idNumber: '',
     reuseFrom: '',
     reusedMasked: '',
-    idCountry: foreign ? guest.nationality : '',
+    idCountry: foreign ? nationality : '',
     idExpiry: '',
     expiredPassportReason: '',
     // ECOWAS citizens need no visa: preset, and offered only to them.
-    visaType: foreign && isEcowas(guest.nationality) ? 'not_required' : '',
+    visaType: foreign && isEcowas(nationality) ? 'not_required' : '',
     visaTypeText: '',
     visaNumber: '',
     visaValidUntil: '',
@@ -219,6 +221,7 @@ export const ADDRESS_CITY_MESSAGE = 'Enter the town or city'
 
 const FIELD_KEYS: Partial<Record<RegistrationField, keyof RegistrationForm>> = {
   title: 'title',
+  nationality: 'nationality',
   address: 'addressLine',
   id_type: 'idType',
   id_number: 'idNumber',
@@ -349,7 +352,14 @@ export function withNationality(form: RegistrationForm, nationality: string): Re
   return {
     ...form,
     nationality,
-    idType: form.idType && types.includes(form.idType) ? form.idType : (types[0] ?? ''),
+    // Home follows a nationality given for the first time, as it does for a guest who has one.
+    addressCountry: form.addressCountry || nationality,
+    idType:
+      form.idType && types.includes(form.idType)
+        ? form.idType
+        : form.idType || foreign
+          ? (types[0] ?? '')
+          : '',
     idCountry: foreign ? form.idCountry || nationality : '',
     visaType:
       foreign && ECOWAS_NATIONS.includes(nationality)

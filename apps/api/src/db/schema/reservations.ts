@@ -159,7 +159,8 @@ export const guests = pgTable(
     phone: text(),
     email: text(),
     // ISO 3166-1 alpha-2.
-    nationality: char({ length: 2 }).notNull().default('NG'),
+    // Null: not given. Bookings made online or on an OTA don't ask; check-in does (B6).
+    nationality: char({ length: 2 }),
     // Stage 2 brick 3: a VIP's stayover is made up first. A switch on the profile since Stage 4
     // brick 9.
     vip: boolean().notNull().default(false),

@@ -300,7 +300,7 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
         arrival,
         departure,
         ...party,
-        nationality: form.nationality,
+        nationality: form.nationality || undefined,
         ...(discountInput ? { discount: discountInput } : {}),
       },
     }),
@@ -968,7 +968,7 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
                         title: guest.title ?? form.title,
                         firstName: guest.firstName,
                         lastName: guest.lastName,
-                        nationality: guest.nationality,
+                        nationality: guest.nationality ?? '',
                       })
                     }}
                     className="flex min-h-11 w-full items-center justify-between gap-2 rounded-md border border-border px-3 py-1.5 text-left text-sm hover:bg-surface-2/60"

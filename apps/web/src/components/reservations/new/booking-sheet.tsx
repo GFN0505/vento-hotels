@@ -161,7 +161,7 @@ export function BookingSheet({ onClose, resume, preset, account, chat, onBooked 
             lastName: chat.guest.lastName,
             phone: '',
             email: '',
-            nationality: chat.guest.nationality,
+            nationality: chat.guest.nationality ?? '',
           }
         : {
             ...EMPTY_GUEST,
@@ -252,7 +252,7 @@ export function BookingSheet({ onClose, resume, preset, account, chat, onBooked 
         adults: draft?.adults ?? 1,
         children: draft?.children ?? 0,
         ...(discount ? { discount } : {}),
-        ...(step >= 3 ? { nationality: draft?.guest.nationality } : {}),
+        ...(step >= 3 ? { nationality: draft?.guest.nationality || undefined } : {}),
         ...(draft?.guest.picked ? { guestId: draft.guest.picked.id } : {}),
         ...(draft?.corporate ? { corporateAccountId: draft.corporate.id } : {}),
         ...(draft?.agent ? { travelAgentId: draft.agent.id } : {}),

@@ -39,7 +39,7 @@ export function EditGuestDialog({ profile, onClose, onSaved }: Props) {
     lastName: profile.lastName,
     phone: '',
     email: '',
-    nationality: profile.nationality,
+    nationality: profile.nationality ?? '',
   })
   const [problems, setProblems] = useState<Record<string, string>>({})
   const options = useMemo(
@@ -64,7 +64,7 @@ export function EditGuestDialog({ profile, onClose, onSaved }: Props) {
     if (form.lastName.trim() !== profile.lastName) changed.lastName = form.lastName
     if (form.phone.trim()) changed.phone = form.phone
     if (form.email.trim()) changed.email = form.email
-    if (form.nationality !== profile.nationality) changed.nationality = form.nationality
+    if (form.nationality !== (profile.nationality ?? '')) changed.nationality = form.nationality
     if (Object.keys(changed).length === 0) return onClose()
     const parsed = guestCorrectionsSchema.safeParse(changed)
     if (!parsed.success) {
