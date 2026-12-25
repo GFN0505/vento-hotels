@@ -83,10 +83,19 @@ Group detail → **Open support view** → pick the hotel, give a reason ("Owner
 - One read over `guest_messages`, `city_ledger_messages` and `payslip_emails` with status failed, and pg-boss's `job` table in state `failed`, last 7 days, newest first, server-paginated. From pg-boss it reads name, state, tries, times, the first line of the error (at most 140 characters, emails, phone numbers and link tokens masked) and only `data->>'organizationId'` from the data.
 - Read-only in this brick: no retry or discard.
 
+**Ask Vento usage** (owner, 24 Dec 2026: see usage before charging for the add-on; branch `stage-6/admin-ask-vento-usage`)
+- **Ask Vento usage** in the side bar lists every group with a question in the period, most questions first, server-paginated, with a total row for all groups. Periods are Lagos days: **Today**, **7 days** (the default), **30 days**, **This month** (from the 1st), today included, kept in the address (`?period=30d`).
+- Per group: questions; answered, couldn't answer, refused and failed (timed out or the model's service failed); tokens in and out; and an estimated cost in dollars and naira. Questions still with the model (`pending`) are left out until they end.
+- The cost is an estimate from per-model list prices in `apps/api/src/admin/ai-prices.ts` (Haiku 5.5 $0.10 in and $0.50 out per million tokens, Sonnet 5.5 $2 and $10, Opus 5.5 $4 and $20, checked on Anthropic's pricing page on 24 Dec 2026). Every input token is counted at the base price, since cache reads and writes are stored with input. A model with no price shows "No price set" rather than a guess. Dollars show to 4 places, worked out per model and rounded once; naira is that times the **`ADMIN_USD_NGN_RATE`** setting (naira per dollar), to 2 places. With no rate set, the page shows dollars and says to set it. The page says what the estimate rests on.
+- A group's **Ask Vento usage** button (on its page) opens the same figures for that group, plus **days the limit was reached** (Lagos days in the period when one person asked the group's daily limit, its limit today, pending questions counted as the limit counts them) and the **busiest people**, by name and count only, server-paginated.
+- **Counts only.** No question, answer, link, suggestion or tool figure leaves the API: a test puts a marked question and an answer with an amount in the table and checks neither appears in either answer. Read only: no setting changes here.
+- Both procedures are behind the staff guard (NOT_FOUND to anyone else, covered by the walk test of every procedure); the group page takes the group id from its address and an unknown id answers NOT_FOUND. Indexes on `ask_vento_questions (organization_id, created_at)` and `(created_at)` serve both.
+
 ## Empty and error states
 - Groups empty: "No groups yet. They appear when someone finishes signing up." Search with no match: "No groups match “…”." → **Clear search**.
 - Problems empty: "Nothing failed in the last 7 days."
 - Activity empty: "No Vento changes yet."
+- Ask Vento usage empty: "No questions in this period. Groups appear here once someone asks Ask Vento a question." A group's busiest people empty: "Nobody in this group asked Ask Vento anything in …".
 - Wrong code: "That code didn't work. Check the time on your phone and try again." Five wrong codes lock code entry for 15 minutes (decision 0023's lockout).
 - Invitation expired or used: "This invitation has expired or was already used. Ask a Vento colleague for a new one."
 - A switch refused (unknown feature, bad sender ID): the dialog shows the command's own message; the reason stays.
@@ -96,7 +105,8 @@ Group detail → **Open support view** → pick the hotel, give a reason ("Owner
 - **Migration:** `staff_accounts`, `staff_invitations`, `platform_activity` (append-only trigger), `support_views`; `sessions.admin_active_at`. These platform tables have no `organizationId` NOT NULL by design (decision 0050): they are never read by a hotel procedure.
 - **Commands:** `pnpm staff invite --bootstrap --email … --name …` (only with no active staff), `pnpm staff list`. `pnpm features` unchanged.
 - **Seed:** Seyi Bankole as active staff with two-step set up from a fixed development secret the seed prints, so the owner can sign in at once; one failed guest message for Kora.
-- **Env:** `ADMIN_ORIGIN` (default `http://localhost:5181`), `ADMIN_PORT` (5181); production `ADMIN_DOMAIN`.
+- **Env:** `ADMIN_ORIGIN` (default `http://localhost:5181`), `ADMIN_PORT` (5181); production `ADMIN_DOMAIN`; `ADMIN_USD_NGN_RATE` (naira per dollar for the Ask Vento cost, optional).
+- **Seed (Ask Vento usage):** 30 days of Adaeze's, Tunde's and Kunle's questions on Haiku 5.5, mostly answered, with a few it couldn't answer, one refused, two timed out, and the day three days ago when Tunde reached the limit of 40. Each answer says it is demo history. Only the development demo gets it; a browser test's group gets it only with `DEMO_ASK_VENTO_HISTORY=true` (the admin's scans do), so the hotel app's Ask Vento tests start with an empty history. A database seeded before adds it with `node --env-file=../../.env src/seed/ask-vento-usage-once.ts` from `apps/api`.
 
 ## Out of scope
 Trials and billing; break-glass emails to all staff; retry or discard of jobs; a hotel-side "support access" grant; any write in a support view; staff roles below one "Vento staff"; exporting the activity trail.

@@ -24,6 +24,7 @@ import { guests, reservations } from '../db/schema/reservations.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import { type Access, can } from '../tenancy/access.ts'
 import { type ConversationRowDb, canSetUpInbox, conversationOf } from './context.ts'
+import { payLinksAt, waitingPayLink } from './pay-link.ts'
 
 type Reader = Pick<Database, 'select'>
 
@@ -175,15 +176,19 @@ export async function conversationView(
       whatsappStatus: guestMessageSettings.whatsappStatus,
       instagramStatus: guestMessageSettings.instagramStatus,
       assistantOn: assistantSettings.on,
+      entityId: properties.entityId,
+      liveSince: properties.liveSince,
     })
     .from(conversations)
     .innerJoin(properties, eq(properties.id, conversations.propertyId))
     .leftJoin(guestMessageSettings, eq(guestMessageSettings.propertyId, conversations.propertyId))
     .leftJoin(assistantSettings, eq(assistantSettings.propertyId, conversations.propertyId))
     .where(eq(conversations.id, row.id))
-  const [guest, { messages, earlier }] = await Promise.all([
+  const [guest, { messages, earlier }, payLinks, demoPayLink] = await Promise.all([
     profileOf(db, access.organizationId, row.guestId),
     messagesOf(db, row.id),
+    extra ? payLinksAt(db, row.organizationId, extra) : false,
+    waitingPayLink(db, row.id).then((link) => link?.provider === 'demo'),
   ])
   const state = chatWindow(row.channel, row.lastInboundAt, now)
   const closesAt = chatWindowEnds(row.channel, row.lastInboundAt, now)
@@ -226,6 +231,8 @@ export async function conversationView(
     earlier,
     canDelete: canSetUpInbox(access),
     canBook: can(access, 'reservation.manage') && access.features.includes('front_desk'),
+    payLinks,
+    demoPayLink,
   }
 }
 

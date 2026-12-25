@@ -16,6 +16,16 @@ import type { Database } from '../db/client.ts'
 import { members, users } from '../db/schema/auth.ts'
 import { auditEvents } from '../db/schema/governance.ts'
 import { dayCloses } from '../db/schema/night-audit.ts'
+import { companyBrand, type EmailBrand, hotelBrand, rendered } from '../email/brand.ts'
+import {
+  bigNumbers,
+  card,
+  heading,
+  itemList,
+  para,
+  renderLayout,
+  subheading,
+} from '../email/html.ts'
 import { logger } from '../observability/log.ts'
 import type { EmailMessage, EmailProvider } from '../providers/email.ts'
 import { readBookingHotel } from '../reservations/context.ts'
@@ -112,9 +122,8 @@ export function textOf(report: OwnerReport, link: string | null): string {
   const date = report.date ? formatRateDate(report.date) : ''
   const open = link ? `Open the full report: ${link}` : 'Open Leakage in Vento for the full report.'
   if (!f || !report.close) return `${report.hotel.name} · ${date}\n\n${open}`
+  // The one-line summary is WhatsApp's; the email's subject already says it, so it starts here.
   const lines = [
-    summaryOf(report),
-    '',
     `${report.hotel.name} · Business date ${date}`,
     '',
     `Occupancy ${f.occupancyPercent}% (${f.occupied} of ${f.available} rooms)`,
@@ -181,6 +190,131 @@ export function textOf(report: OwnerReport, link: string | null): string {
   return lines.join('\n')
 }
 
+const itemAmount = (item: OwnerReport['groups'][number]['items'][number]) =>
+  item.amount
+    ? `${formatMoney({ amount: item.amount, currency: item.currency })}${'sign' in item && item.sign ? ` ${item.sign}` : ''}`
+    : ''
+
+const itemWho = (item: OwnerReport['groups'][number]['items'][number]) =>
+  [item.by, item.approvedBy ? `approved by ${item.approvedBy}` : null].filter(Boolean).join(', ')
+
+function exceptionTables(groups: OwnerReport['groups'], quickTurnNote: boolean): string[] {
+  return groups.flatMap((group) => [
+    subheading(
+      `${group.label} (${group.items.length})${quickTurnNote && group.type === 'quick_turn' ? ' · revenue, not a reduction' : ''}`,
+    ),
+    itemList(
+      group.items.map((item) => ({
+        title: item.title,
+        detail: [itemWho(item), item.reason ? `Reason: ${item.reason}` : null]
+          .filter(Boolean)
+          .join(' · '),
+        amount: itemAmount(item),
+      })),
+    ),
+  ])
+}
+
+// The branded email: the same facts as textOf, the numbers big, the exceptions in a compact table.
+export function htmlOf(report: OwnerReport, link: string | null, brand: EmailBrand): string {
+  const f = report.figures
+  const date = report.date ? formatRateDate(report.date) : ''
+  const subject = subjectOf(report)
+  const open = link ? null : para('Open Leakage in Vento for the full report.')
+  const button = link ? { label: 'Open the full report', url: link } : null
+  if (!f || !report.close) {
+    return renderLayout({
+      brand,
+      subject,
+      preheader: subject,
+      body: [heading(`Daily report · ${date}`), ...(open ? [open] : [])],
+      button,
+    })
+  }
+  const body = [
+    heading('Daily report'),
+    para(`${report.hotel.name} · Business date ${date}`, { muted: true, size: 14 }),
+    // Big and short (₦18.6M) so two fit side by side on a phone; the exact amount underneath.
+    bigNumbers([
+      {
+        label: 'Occupancy',
+        value: `${f.occupancyPercent}%`,
+        sub: `${f.occupied} of ${f.available} rooms`,
+      },
+      {
+        label: 'Average room price',
+        value: compactNaira(f.adr),
+        sub: `${naira(f.adr)} · Room revenue per room ${naira(f.revpar)}`,
+      },
+      {
+        label: 'Revenue',
+        value: compactNaira(f.revenueNet),
+        sub: `${naira(f.revenueNet)} before taxes`,
+      },
+      {
+        label: 'Collected',
+        value: compactNaira(f.collectedTotal),
+        sub: [
+          naira(f.collectedTotal),
+          ...f.collected.map((c) => `${c.label} ${naira(c.amount)}`),
+        ].join(' · '),
+      },
+    ]),
+  ]
+  if (f.chargedToCompanies !== '0.00') {
+    body.push(
+      card({
+        rows: [
+          {
+            label: 'Charged to company accounts',
+            value: naira(f.chargedToCompanies),
+            strong: true,
+          },
+        ],
+      }),
+    )
+  }
+  if (report.exceptions === 0) {
+    body.push(
+      card({
+        status: { text: 'All clear', tone: 'good' },
+        rows: [{ label: 'Exceptions', value: `No exceptions for ${date}.` }],
+      }),
+    )
+  } else {
+    body.push(subheading(`Exceptions (${report.exceptions})`))
+    body.push(...exceptionTables(report.groups, true))
+  }
+  const company = report.company
+  if (company && company.groups.length > 0) {
+    body.push(subheading(`${company.name} · company ledger`))
+    body.push(...exceptionTables(company.groups, false))
+  }
+  if (open) body.push(open)
+  const closedAt = new Intl.DateTimeFormat('en-GB', {
+    timeZone: report.hotel.timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(new Date(report.close.closedAt))
+  return renderLayout({
+    brand,
+    subject,
+    preheader: summaryOf(report),
+    body,
+    button,
+    after: [
+      para(
+        `Sent by Vento after night audit closed ${date} at ${closedAt} (${report.close.closedByName}).`,
+        {
+          muted: true,
+          size: 12,
+        },
+      ),
+    ],
+  })
+}
+
 export const reportLink = (webOrigin: string, propertyId: string, date: string) =>
   `${webOrigin}/leakage?hotel=${propertyId}&date=${date}`
 
@@ -231,9 +365,12 @@ export async function sendOwnerReport(
       const hotel = await readBookingHotel(tx, first.access, close.propertyId)
       const report = await buildOwnerReport(tx, first.access, hotel, close.businessDate)
       exceptions = report.exceptions
-      // One hotel's report: from its name and own address (decision 0049).
+      // One hotel's report: from its name and own address (decision 0049), in its look.
       const sender = await hotelSender(tx, close.organizationId, close.propertyId)
       const from = sender ? fromHotel(sender) : {}
+      const brand =
+        (await hotelBrand(tx, close.organizationId, close.propertyId)) ??
+        companyBrand(report.hotel.name)
       const link = deps.webOrigin
         ? reportLink(deps.webOrigin, close.propertyId, close.businessDate)
         : null
@@ -244,8 +381,11 @@ export async function sendOwnerReport(
         }
         messages.push({
           to: recipient.email,
-          subject: subjectOf(own),
-          text: textOf(own, link),
+          ...rendered(brand, {
+            subject: subjectOf(own),
+            text: textOf(own, link),
+            html: htmlOf(own, link, brand),
+          }),
           ...from,
         })
       }

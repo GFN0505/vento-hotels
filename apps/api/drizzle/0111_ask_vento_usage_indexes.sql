@@ -1,0 +1,2 @@
+CREATE INDEX "ask_vento_questions_usage_index" ON "ask_vento_questions" USING btree ("organization_id","created_at");--> statement-breakpoint
+CREATE INDEX "ask_vento_questions_created_at_index" ON "ask_vento_questions" USING btree ("created_at");

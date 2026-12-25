@@ -3,7 +3,7 @@
 // 10 minutes after it expires (a stopped request too: a transfer before expiry still records);
 // a waiting request is marked expired after one last Verify finds nothing. Check now asks once,
 // at most every 15 seconds per request. `paystack.requests.check` runs this every minute.
-import { PAYSTACK_RULES, type PaymentRequestView } from '@vento/shared'
+import { INBOX_RULES, PAYSTACK_RULES, type PaymentRequestView } from '@vento/shared'
 import { and, eq, inArray, isNotNull, lte, sql } from 'drizzle-orm'
 import { recordSystemAudit } from '../audit/record.ts'
 import { paymentRequests } from '../db/schema/paystack.ts'
@@ -21,6 +21,10 @@ import { findRequest, requestView } from './request-views.ts'
 
 const EVERY_MS = 2 * 60 * 1000
 const GRACE_MS = PAYSTACK_RULES.graceMinutes * 60 * 1000
+// Stage 6: a chat's payment link waits 24 hours; after its first half hour it's checked less often
+// (Paystack's webhook confirms it first anyway).
+const CHAT_FAST_MS = INBOX_RULES.payLinkFastCheckMinutes * 60 * 1000
+const CHAT_SLOW_MS = INBOX_RULES.payLinkSlowCheckMinutes * 60 * 1000
 
 export async function checkRequest(deps: PaystackDeps, requestId: string): Promise<RecordOutcome> {
   const outcome = await recordProviderPayment(deps, requestId)
@@ -34,7 +38,11 @@ export async function checkRequest(deps: PaystackDeps, requestId: string): Promi
         outcome === 'recorded' || outcome === 'duplicate'
           ? null
           : sql`case when ${paymentRequests.expiresAt} + interval '10 minutes' > ${now.toISOString()}::timestamptz
-              then ${new Date(now.getTime() + EVERY_MS).toISOString()}::timestamptz else null end`,
+              then case when ${paymentRequests.conversationId} is not null
+                and ${paymentRequests.createdAt} < ${new Date(now.getTime() - CHAT_FAST_MS).toISOString()}::timestamptz
+                then ${new Date(now.getTime() + CHAT_SLOW_MS).toISOString()}::timestamptz
+                else ${new Date(now.getTime() + EVERY_MS).toISOString()}::timestamptz end
+              else null end`,
     })
     .where(eq(paymentRequests.id, requestId))
   return outcome

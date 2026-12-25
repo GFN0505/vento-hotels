@@ -296,6 +296,90 @@ export const supportSettingsSchema = z.object({
 })
 export type SupportSettings = z.infer<typeof supportSettingsSchema>
 
+// --- Ask Vento usage -----------------------------------------------------------------------------
+
+// Lagos days: today, the last 7 or 30 days (today included), or this month so far.
+export const USAGE_PERIODS = ['today', '7d', '30d', 'month'] as const
+export const usagePeriodSchema = z.enum(USAGE_PERIODS)
+export type UsagePeriod = z.infer<typeof usagePeriodSchema>
+
+// Counts and tokens only: never a question, an answer or the tools' figures (spec: "Ask Vento
+// usage"). Questions still waiting for the model are left out until they end.
+export const usageTotalsSchema = z.object({
+  questions: z.number().int(),
+  answered: z.number().int(),
+  // The model had no tool for it and said so.
+  cantAnswer: z.number().int(),
+  refused: z.number().int(),
+  // Timed out or the model's service failed.
+  failed: z.number().int(),
+  inputTokens: z.number().int(),
+  outputTokens: z.number().int(),
+  // An estimate from the configured per-model prices, to 4 decimal places; null when a model used
+  // has no price configured.
+  costUsd: z.string().nullable(),
+  // costUsd at the ADMIN_USD_NGN_RATE setting, to 2 decimal places; null with no rate set.
+  costNgn: z.string().nullable(),
+})
+export type UsageTotals = z.infer<typeof usageTotalsSchema>
+
+export const usageRangeSchema = z.object({
+  period: usagePeriodSchema,
+  from: calendarDateSchema,
+  to: calendarDateSchema,
+  // Naira per US dollar used for costNgn, or null when the setting is empty.
+  usdNgnRate: z.string().nullable(),
+  // The dollar prices per million tokens behind the estimate, and when they were last checked.
+  prices: z.array(
+    z.object({
+      model: z.string(),
+      inputPerMillion: z.string(),
+      outputPerMillion: z.string(),
+      checkedOn: calendarDateSchema,
+    }),
+  ),
+})
+
+export const usageGroupRowSchema = usageTotalsSchema.extend({
+  organizationId: idSchema,
+  groupName: z.string(),
+})
+export type UsageGroupRow = z.infer<typeof usageGroupRowSchema>
+
+export const listUsageSchema = pageQuerySchema.extend({ period: usagePeriodSchema.default('7d') })
+
+export const usagePageSchema = pageSchema(usageGroupRowSchema).extend({
+  range: usageRangeSchema,
+  // Every group's questions in the period, whatever the page.
+  allGroups: usageTotalsSchema,
+})
+
+export const groupUsageSchema = pageQuerySchema.extend({
+  organizationId: idSchema,
+  period: usagePeriodSchema.default('7d'),
+})
+
+// A person by name and count, nothing they asked.
+export const usagePersonSchema = z.object({
+  memberId: idSchema,
+  name: z.string(),
+  questions: z.number().int(),
+})
+export type UsagePerson = z.infer<typeof usagePersonSchema>
+
+export const groupUsageDetailSchema = z.object({
+  organizationId: idSchema,
+  groupName: z.string(),
+  range: usageRangeSchema,
+  totals: usageTotalsSchema,
+  // The group's daily limit per person today, and the days in the period someone reached it.
+  dailyLimit: z.number().int(),
+  capHitDays: z.number().int(),
+  // Busiest first.
+  people: pageSchema(usagePersonSchema),
+})
+export type GroupUsageDetail = z.infer<typeof groupUsageDetailSchema>
+
 // --- The contract --------------------------------------------------------------------------------
 
 export const adminContract = {
@@ -334,6 +418,10 @@ export const adminContract = {
   },
   activity: {
     list: oc.input(listActivitySchema).output(pageSchema(activityRowSchema)),
+  },
+  askVentoUsage: {
+    list: oc.input(listUsageSchema).output(usagePageSchema),
+    group: oc.input(groupUsageSchema).output(groupUsageDetailSchema),
   },
   team: {
     get: oc.output(teamSchema),

@@ -367,8 +367,10 @@ test.describe
       await expect(waiting.filter({ hasText: new RegExp(`Room ${other}(?!\\d)`) })).toContainText(
         'Cleaned by Blessing U.',
       )
-      await expect(waiting.first()).toContainText(/502\s*Rush.*Cleaned by Blessing U\./)
-      await waiting.first().getByRole('button').click()
+      // By name: 303 (Rush too) is on the list, marked clean by Grace herself in the demo.
+      const room502 = waiting.filter({ hasText: /^Room 502/ })
+      await expect(room502).toContainText(/502\s*Rush.*Cleaned by Blessing U\./)
+      await room502.getByRole('button').click()
       await grace.getByRole('button', { name: 'Pass · 502 inspected' }).click()
       await expect(grace.getByText('502 inspected', { exact: true })).toBeVisible()
       await expect(grace.getByRole('heading', { name: `Inspect ${other}` })).toBeVisible()
@@ -474,9 +476,11 @@ test.describe
       await expect(row(blessing, next)).toContainText('Saved on this device')
       // Her session as the phone holds it, checked from outside the browser.
       const cookie = (await phone.cookies()).map((c) => `${c.name}=${c.value}`).join('; ')
+      // Its own headers replace the config's, so it sends the app's Origin itself (http/same-origin.ts).
+      const origin = new URL(blessing.url()).origin
       const api = await request.newContext({
-        baseURL: new URL(blessing.url()).origin,
-        extraHTTPHeaders: { cookie },
+        baseURL: origin,
+        extraHTTPHeaders: { cookie, origin },
       })
       const current = () =>
         api.post('/rpc/organization/current', { data: { json: {} } }).then((r) => r.status())

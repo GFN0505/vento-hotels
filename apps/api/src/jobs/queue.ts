@@ -55,13 +55,24 @@ const emailSchema = z.object({
   fromLocalPart: z.string().optional(),
   fromAddress: z.string().optional(),
   replyTo: z.string().optional(),
+  // Branded emails (decision 0049): the HTML and the logo to attach, by id. Older jobs have none.
+  html: z.string().optional(),
+  logo: z
+    .discriminatedUnion('kind', [
+      z.object({ kind: z.literal('vento') }),
+      z.object({ kind: z.literal('upload'), organizationId: z.uuid(), uploadId: z.uuid() }),
+    ])
+    .optional(),
 })
 
 // The job's data as a message, leaving out the sender fields it doesn't carry.
 export function queuedEmail(data: unknown): EmailMessage {
-  const { fromName, fromLocalPart, fromAddress, replyTo, ...message } = emailSchema.parse(data)
+  const { fromName, fromLocalPart, fromAddress, replyTo, html, logo, ...message } =
+    emailSchema.parse(data)
   return {
     ...message,
+    ...(html ? { html } : {}),
+    ...(logo ? { logo } : {}),
     ...(fromName ? { fromName } : {}),
     ...(fromLocalPart ? { fromLocalPart } : {}),
     ...(fromAddress ? { fromAddress } : {}),
@@ -443,7 +454,13 @@ export async function startJobs(options: {
     },
   }
   if (db) {
-    const deps = { db, queue, email: options.email, allFeatures: options.allFeatures ?? false }
+    const deps = {
+      db,
+      queue,
+      email: options.email,
+      allFeatures: options.allFeatures ?? false,
+      webOrigin: options.webOrigin,
+    }
     await boss.work(
       'night_audit.run',
       { pollingIntervalSeconds: 1, includeMetadata: true },
@@ -736,7 +753,7 @@ export class QueuedEmailProvider implements EmailProvider {
 
   send(message: EmailMessage): Promise<void> {
     // The job carries text only; a PDF goes through the city ledger's own send job (Stage 5 brick 4).
-    if (message.attachments?.length) {
+    if (message.attachments?.length || message.inlineImages?.length) {
       return Promise.reject(new Error('Attachments are not sent through the email queue'))
     }
     return this.queue.send('email.send', message)

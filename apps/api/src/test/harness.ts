@@ -128,6 +128,7 @@ export function createTestApp(
       skipTwoStep: options.adminSkipTwoStep ?? false,
       hotelAuth: auth,
       webOrigin: 'http://localhost:5180',
+      usdNgnRate: '1500',
     },
     db: database.db,
     auth,

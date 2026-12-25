@@ -24,6 +24,7 @@ import {
   paymentProviderConnections,
   paymentProviderFeeRates,
 } from '../db/schema/paystack.ts'
+import { securityAlert } from '../email/vento.ts'
 import { companyRule } from '../finance/bank-accounts.ts'
 import {
   clockIn,
@@ -161,18 +162,34 @@ async function notifyOwners(deps: PaystackDeps, access: Access, hotel: Hotel, no
       ),
     )
   const first = access.userName.split(' ')[0] ?? access.userName
-  const text =
+  const at = clockIn(hotel.timeZone)
+  const call = `If you didn't expect this, call ${first} now.`
+  const said =
     notice.what === 'disconnected'
-      ? `${notice.company}'s Paystack account was disconnected by ${access.userName} at ${clockIn(hotel.timeZone)}. The desk now records transfers with a reference. If you didn't expect this, call ${first} now.`
-      : `${notice.company}'s Paystack account was changed by ${access.userName} at ${clockIn(hotel.timeZone)}. Guests' transfers now go to the Paystack account of '${notice.businessName}'. If you didn't expect this, call ${first} now.`
+      ? `${notice.company}'s Paystack account was disconnected by ${access.userName} at ${at}. The desk now records transfers with a reference.`
+      : `${notice.company}'s Paystack account was changed by ${access.userName} at ${at}. Guests' transfers now go to the Paystack account of '${notice.businessName}'.`
   // A security alert: from Vento on the shared address, never the hotel (owner, decision 0049).
+  const message = securityAlert({
+    subject: `Paystack ${notice.what} for ${notice.company}`,
+    text: `${said} ${call}`,
+    title: notice.what === 'disconnected' ? 'Paystack disconnected' : 'Paystack account changed',
+    body: [said],
+    rows: [
+      { label: 'Company', value: notice.company },
+      ...(notice.what === 'disconnected'
+        ? [{ label: 'Transfers now', value: 'Recorded at the desk with a reference' }]
+        : [{ label: 'Transfers now go to', value: notice.businessName, strong: true }]),
+      { label: 'Changed by', value: access.userName },
+      { label: 'Time', value: at },
+    ],
+    button: deps.webOrigin
+      ? { label: 'See Payments', url: `${deps.webOrigin}/settings/payments?hotel=${hotel.id}` }
+      : null,
+    security: call,
+  })
   for (const { email } of recipients) {
     try {
-      await deps.email.send({
-        to: email,
-        subject: `Paystack ${notice.what} for ${notice.company}`,
-        text,
-      })
+      await deps.email.send({ to: email, ...message })
     } catch (error) {
       // Saved and audited; the morning report still shows it.
       logger.error({ err: error }, 'Paystack change email not queued')

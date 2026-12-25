@@ -10,6 +10,7 @@ import type { Database } from '../db/client.ts'
 import { sessions } from '../db/schema/auth.ts'
 import type { EmailProvider } from '../providers/email.ts'
 import { listActivity } from './activity.ts'
+import { groupUsage, listUsage } from './ask-vento-usage.ts'
 import type { AdminAuth } from './auth.ts'
 import { getGroup, listGroups } from './groups.ts'
 import { changeOwnerEmail, sendOwnerPasswordReset, turnOffOwnerTwoStep } from './owner-help.ts'
@@ -61,6 +62,8 @@ export type AdminDeps = {
   verifiedDomains?: ReadonlySet<string> | undefined
   // The shared domain hotels send from by default, to show their whole address.
   sendingDomain?: string | undefined
+  // Naira per US dollar for the Ask Vento usage cost (ADMIN_USD_NGN_RATE); unset shows dollars only.
+  usdNgnRate?: string | undefined
 }
 export type AdminContext = AdminDeps & { headers: Headers }
 
@@ -186,6 +189,14 @@ export const adminRouter = base.router({
   },
   activity: {
     list: staffOnly.activity.list.handler(({ context, input }) => listActivity(context.db, input)),
+  },
+  askVentoUsage: {
+    list: staffOnly.askVentoUsage.list.handler(({ context, input }) =>
+      listUsage(context.db, { usdNgnRate: context.usdNgnRate ?? null }, input),
+    ),
+    group: staffOnly.askVentoUsage.group.handler(({ context, input }) =>
+      groupUsage(context.db, { usdNgnRate: context.usdNgnRate ?? null }, input),
+    ),
   },
   team: {
     get: staffOnly.team.get.handler(({ context }) => getTeam(context.db, context.staff)),

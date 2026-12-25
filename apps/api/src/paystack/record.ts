@@ -20,6 +20,7 @@ import {
 import { guestNameOf, holdStay, lockFolios, type Tx } from '../folios/context.ts'
 import { liveOf } from '../folios/post.ts'
 import { writePaymentPosting } from '../folios/write.ts'
+import { paidLineInChat } from '../inbox/pay-link.ts'
 import { logger } from '../observability/log.ts'
 import type { Verified } from '../providers/payments.ts'
 import { type PaystackDeps, providerFor, rateOf, requesterAccess } from './context.ts'
@@ -193,6 +194,8 @@ async function writePayment(
     .update(paymentRequests)
     .set({ status: 'paid', paymentId, nextCheckAt: null })
     .where(eq(paymentRequests.id, request.id))
+  // Stage 6: a link sent into a chat says so in the chat.
+  await paidLineInChat(tx, request, toAmount(applied))
   if (request.kind === 'checkout') {
     await afterSitePayment(tx, {
       organizationId: request.organizationId,

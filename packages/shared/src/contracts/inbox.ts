@@ -12,6 +12,7 @@ import {
   conversationSchema,
   deleteChatSchema,
   deleteQuickReplySchema,
+  demoChatPaySchema,
   demoMessageSchema,
   inboxHotelsInputSchema,
   inboxListInputSchema,
@@ -20,8 +21,11 @@ import {
   quickRepliesInputSchema,
   quickRepliesSchema,
   retryChatSchema,
+  saveDetailsListSchema,
   saveQuickReplySchema,
+  sendBookingSchema,
   sendChatSchema,
+  sendDetailsListSchema,
   sendFollowUpSchema,
   takeOverSchema,
 } from '../inbox.ts'
@@ -47,5 +51,11 @@ export const inboxContract = {
     deleteQuickReply: oc.input(deleteQuickReplySchema).output(quickRepliesSchema),
     // Local and test servers only: a guest message through the same ingest as Meta's webhook.
     demoMessage: oc.input(demoMessageSchema).output(z.object({ conversationId: z.uuidv7() })),
+    // Stage 6: book from a chat. The details list (one click), its text (Set up guest messages),
+    // and a booking from the chat sent back with its payment link and transfer details.
+    sendDetailsList: oc.input(sendDetailsListSchema).output(conversationSchema),
+    saveDetailsList: oc.input(saveDetailsListSchema).output(quickRepliesSchema),
+    sendBooking: oc.input(sendBookingSchema).output(conversationSchema),
+    demoChatPay: oc.input(demoChatPaySchema).output(conversationSchema),
   },
 }
