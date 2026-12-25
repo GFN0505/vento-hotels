@@ -12,7 +12,7 @@ export function mergeFieldValue(side: MergeSide, field: MergeField): string {
   if (field === 'names') return `${side.firstName} ${side.lastName}`
   if (field === 'phone') return side.maskedPhone ?? ''
   if (field === 'email') return side.maskedEmail ?? ''
-  return side.nationality
+  return side.nationality ?? ''
 }
 
 export function mergeFieldsFor(

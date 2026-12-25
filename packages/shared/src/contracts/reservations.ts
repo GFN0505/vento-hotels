@@ -544,7 +544,7 @@ export const reservationDetailSchema = z.object({
     maskedEmail: z.string().nullable(),
     // reservation.manage (the people who correct a guest's details), as on the guest's profile.
     canShowContact: z.boolean(),
-    nationality: z.string(),
+    nationality: z.string().nullable(),
     // Stage 4 brick 9: VIP, and the blacklist's reason (a warning; null when not blacklisted).
     vip: z.boolean(),
     blacklistReason: z.string().nullable(),

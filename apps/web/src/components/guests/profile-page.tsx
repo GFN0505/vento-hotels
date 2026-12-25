@@ -117,8 +117,9 @@ function Profile({ profile, online }: { profile: GuestProfile; online: boolean }
       toast.success(next.blacklist ? 'Guest blacklisted' : 'Blacklist lifted')
     },
   })
-  const nationality =
-    countries?.find((c) => c.code === profile.nationality)?.demonym ?? profile.nationality
+  const nationality = profile.nationality
+    ? (countries?.find((c) => c.code === profile.nationality)?.demonym ?? profile.nationality)
+    : 'Nationality not given'
   const contactParts = contact
     ? [contact.phone ? formatPhone(contact.phone) : null, contact.email]
     : [profile.maskedPhone, profile.maskedEmail]

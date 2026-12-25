@@ -1,6 +1,7 @@
 // The Reservations list: a group page (one hotel, or every hotel the member sees), views Upcoming,
 // Booked today and All, search by name, phone, email or number, and filters. Server-paginated.
 import {
+  isForeign,
   type ListReservationsInput,
   type listReservationsSchema,
   type Page,
@@ -152,7 +153,7 @@ export async function listReservations(
     propertyName: row.propertyName,
     // A group shows as the group (brick 14): its name and how many rooms.
     guestName: row.groupName ?? `${row.firstName} ${row.lastName}`,
-    foreign: row.nationality !== 'NG',
+    foreign: isForeign(row.nationality),
     arrival: row.arrival,
     departure: row.departure,
     roomTypeName: row.groupName

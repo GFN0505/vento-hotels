@@ -95,7 +95,9 @@ export const ECOWAS_NATIONS: readonly string[] = [
   'TG',
 ]
 export const isEcowas = (nationality: string) => ECOWAS_NATIONS.includes(nationality)
-export const isForeign = (nationality: string) => nationality !== 'NG'
+// Not given yet (null, or empty in a form) is neither: check-in asks.
+export const isForeign = (nationality: string | null) =>
+  Boolean(nationality) && nationality !== 'NG'
 
 // The fields a registration rule can name. `contact` is the guest profile's phone or email,
 // `address` the home address (line, city and country), `id_document` the ID photo or scan.

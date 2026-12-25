@@ -520,8 +520,8 @@ const EURO_AREA = new Set([
 
 // The currency a foreign guest's equivalent is shown in: GBP for British nationals, EUR for the euro
 // area, USD for everyone else; none for Nigerians. Display only, never stored.
-export function nationalityCurrency(nationality: string): FxCurrency | null {
-  if (nationality === 'NG') return null
+export function nationalityCurrency(nationality: string | null): FxCurrency | null {
+  if (!nationality || nationality === 'NG') return null
   if (nationality === 'GB') return 'GBP'
   if (EURO_AREA.has(nationality)) return 'EUR'
   return 'USD'

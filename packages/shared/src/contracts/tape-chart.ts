@@ -220,7 +220,7 @@ export const roomOptionsSchema = z.object({
     soldPerNight: z.string(),
     // Whether the plan's prices (and so `soldPerNight` and `difference`) include taxes.
     pricesIncludeTaxes: z.boolean(),
-    nationality: z.string(),
+    nationality: z.string().nullable(),
   }),
   // Status badges only matter for an arrival on the business date (or a guest in house).
   arrivesToday: z.boolean(),

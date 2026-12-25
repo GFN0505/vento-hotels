@@ -3,7 +3,16 @@
 import type { RegistrationView } from '@vento/shared'
 import { describe, expect, it } from 'vitest'
 import { copiesProblem, missingWords } from './finish-words'
-import { fromView, laterRules, problemsOf, type Rules, toInput } from './registration-model'
+import {
+  emptyRegistration,
+  foreignShown,
+  fromView,
+  laterRules,
+  problemsOf,
+  type Rules,
+  toInput,
+  withNationality,
+} from './registration-model'
 
 const rules: Rules = {
   lead: { required: ['address', 'id_number', 'id_document'], optional: ['date_of_birth'] },
@@ -45,6 +54,24 @@ const view: RegistrationView = {
   byName: 'Chiamaka Eze',
   createdAt: '2026-12-25T07:40:00.000Z',
 }
+
+describe('nationality not given when they booked (B6)', () => {
+  const form = emptyRegistration({ firstName: 'Ada', lastName: 'Okafor', nationality: null })
+
+  it('is asked, even when finishing later, and assumes nothing', () => {
+    expect(problemsOf(form, laterRules(rules)).nationality).toBe('Choose a nationality')
+    expect(foreignShown(form)).toBe(false)
+    expect(form).toMatchObject({ nationality: '', idType: '', addressCountry: '' })
+  })
+
+  it('opens the right section once chosen', () => {
+    const ng = withNationality(form, 'NG')
+    expect(ng).toMatchObject({ idType: '', addressCountry: 'NG', visaType: '' })
+    const gb = withNationality(form, 'GB')
+    expect(gb).toMatchObject({ idType: 'passport', idCountry: 'GB', addressCountry: 'GB' })
+    expect(foreignShown(gb)).toBe(true)
+  })
+})
 
 describe('Finish details later', () => {
   it('keeps every field on the form but requires none of them', () => {

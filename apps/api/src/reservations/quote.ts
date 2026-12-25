@@ -65,7 +65,7 @@ export async function foreignEquivalent(
   db: Reader,
   access: Access,
   hotel: BookingHotel,
-  nationality: string | undefined,
+  nationality: string | null | undefined,
   total: string,
 ): Promise<StayQuoteView['fx']> {
   const currency = nationality ? nationalityCurrency(nationality) : null

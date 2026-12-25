@@ -9,7 +9,7 @@ Every guest has one profile across your hotels. Open **Guests** to find a guest,
 4. Click a guest to open the profile. From a reservation, click the guest's name.
 
 ## What a profile shows
-- **Details**: title, name, nationality and the masked phone and email. **Show** reveals them if you manage reservations. You can Show up to 120 details an hour (60 in any 10 minutes). If you can see IDs at check-in, you also see "ID on file" with the masked number.
+- **Details**: title, name, nationality and the masked phone and email. Guests who booked online show **Nationality not given** until check-in. **Show** reveals them if you manage reservations. You can Show up to 120 details an hour (60 in any 10 minutes). If you can see IDs at check-in, you also see "ID on file" with the masked number.
 - **Stays** at the hotels you work at, newest first, each linking to its reservation, bookings to come included. The number of stays, the list's **Last stay** and **Total spent** count only stays that happened (checked in or out), at those hotels only. **Guest since** is the guest's first stay, or the day the profile was made if that's earlier.
 - **Preferences**: short tags such as "High floor" or "Extra pillows", up to 20. Type one and click **Add**; click × to remove it.
 - **Notes**: dated, with who wrote them. Notes can't be edited; you can **Archive** your own.
@@ -29,7 +29,7 @@ In **Settings › Hotels**, open the hotel and set **Block blacklisted guests** 
 Bookings from your website, OTAs and chats are never refused, because the guest has already been told yes. They show under **Needs you now** on Home: "Blacklisted guest booked · <name> · <dates> · <reason>".
 
 ## Merge two profiles (GMs)
-1. In **Guests**, choose **Possible duplicates**. Two profiles show here when they share a phone or an email, or the same name and nationality.
+1. In **Guests**, choose **Possible duplicates**. Two profiles show here when they share a phone or an email, or the same name with no nationality that differs.
 2. Click **Compare** to see them side by side.
 3. Choose the **Profile to keep**, then for each detail that differs, whose value stays.
 4. Click **Merge** and confirm: "Merge into one profile? Stays, notes and chats move to the kept profile. This can't be undone."

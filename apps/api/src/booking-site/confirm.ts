@@ -26,6 +26,7 @@ import { notify } from '../notifications/notify.ts'
 import type { PaystackDeps } from '../paystack/context.ts'
 import { type BookOptions, bookInTx, type CreateInput } from '../reservations/book.ts'
 import type { Tx } from '../reservations/context.ts'
+import type { GuestChoice } from '../reservations/guests.ts'
 import { holdForTransferInTx, NoTransferAccount } from '../transfer-holds/hold.ts'
 import { hashAddress, type LoadedSite, SITE_ACTOR } from './access.ts'
 import { checkoutUrlFor } from './checkout.ts'
@@ -62,7 +63,7 @@ export async function guestChoice(
     phone?: string | undefined
     email?: string | undefined
   },
-): Promise<CreateInput['guest']> {
+): Promise<GuestChoice> {
   const found = await matchIncomingGuest(tx, organizationId, input)
   if (found) return { kind: 'existing', id: found }
   return {
@@ -72,8 +73,8 @@ export async function guestChoice(
       lastName: input.lastName,
       phone: input.phone,
       email: input.email,
-      // Asked at check-in with the ID; the site doesn't ask a guest for it.
-      nationality: 'NG',
+      // Not given: asked at check-in with the ID, never guessed (B6).
+      nationality: null,
     },
   }
 }

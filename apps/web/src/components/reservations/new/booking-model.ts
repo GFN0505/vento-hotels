@@ -235,7 +235,8 @@ export function draftFromRequest(detail: ApprovalDetail, scopeKey: string): Draf
               lastName: rest.join(' '),
               maskedPhone: 'On file',
               maskedEmail: null,
-              nationality: guest.corrections?.nationality ?? 'NG',
+              // Not kept in the draft, so never assumed; what the record holds stays unless picked.
+              nationality: guest.corrections?.nationality ?? null,
               // Not kept in a saved draft: the booking itself refuses where the hotel blocks.
               blacklistReason: null,
             },
@@ -244,7 +245,7 @@ export function draftFromRequest(detail: ApprovalDetail, scopeKey: string): Draf
             lastName: guest.corrections?.lastName ?? rest.join(' '),
             phone: guest.corrections?.phone ?? '',
             email: guest.corrections?.email ?? '',
-            nationality: guest.corrections?.nationality ?? 'NG',
+            nationality: guest.corrections?.nationality ?? '',
           },
     source: booking.source,
     notes: booking.notes ?? '',
@@ -341,7 +342,8 @@ export function guestInput(guest: GuestDraft) {
     lastName: guest.lastName,
     phone: guest.phone,
     email: guest.email,
-    nationality: guest.nationality,
+    // A picked guest whose nationality isn't given may stay so; a new one needs it.
+    nationality: guest.picked && !guest.nationality ? undefined : guest.nationality,
   }
 }
 
@@ -377,7 +379,8 @@ export function guestCorrections(guest: GuestDraft) {
   if (guest.title.trim() !== (picked.title ?? '')) out.title = guest.title.trim()
   if (guest.firstName.trim() !== picked.firstName) out.firstName = guest.firstName.trim()
   if (guest.lastName.trim() !== picked.lastName) out.lastName = guest.lastName.trim()
-  if (guest.nationality !== picked.nationality) out.nationality = guest.nationality
+  if (guest.nationality && guest.nationality !== picked.nationality)
+    out.nationality = guest.nationality
   if (guest.phone.trim()) out.phone = guest.phone.trim()
   if (guest.email.trim()) out.email = guest.email.trim()
   return out
