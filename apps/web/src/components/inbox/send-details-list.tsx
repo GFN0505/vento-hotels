@@ -33,6 +33,7 @@ export function SendDetailsList({
     <Button
       variant="ghost"
       className="max-lg:h-11"
+      title="Sends the hotel's details list now"
       loading={send.isPending}
       onClick={() => {
         onProblem(undefined)

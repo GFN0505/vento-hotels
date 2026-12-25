@@ -70,7 +70,8 @@ export function ChatBooking({ chat, onClose }: { chat: Conversation; onClose: ()
           `Booked ${booked.number}. Couldn't send it in the chat: ${problemMessage(error)}`,
           {
             duration: 20_000,
-            action: { label: 'Send again', onClick: () => sendToChat(booked, newId()) },
+            // The same key: a send that did land is found again, never posted twice.
+            action: { label: 'Send again', onClick: () => sendToChat(booked, key) },
           },
         )
         refresh()

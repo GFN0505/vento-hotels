@@ -51,7 +51,7 @@ const notInChat = () =>
 
 const ended = () =>
   new ORPCError('BAD_REQUEST', {
-    message: 'This booking is cancelled. Nothing was sent.',
+    message: "This booking isn't confirmed any more. Nothing was sent.",
     data: { code: 'BOOKING_ENDED' },
   })
 
@@ -71,9 +71,12 @@ async function requireBookedHere(deps: InboxDeps, row: ConversationRowDb, reserv
   if (!line) throw notInChat()
 }
 
-// The hotel's transfer account, when it takes transfers: bank transfer on and a guest transfer
-// account set (NGN, not archived).
-async function transferAccount(
+// The seam for transfer payments: the hotel's transfer account, when it takes transfers (bank
+// transfer on and a guest transfer account set, NGN, not archived), with the booking number as the
+// reference. This brick holds nothing and confirms nothing: a transfer to this account is matched
+// by the bank statement import. Once the booking site's "Awaiting transfer" service lands, wire it
+// in here (its hold and its instructions), and nowhere else in this file.
+export async function chatTransferDetails(
   deps: InboxDeps,
   access: Access,
   hotel: { id: string; entityId: string },
@@ -166,7 +169,7 @@ export async function sendBooking(
       .select({ id: roomTypes.id, name: roomTypes.name })
       .from(roomTypes)
       .where(inArray(roomTypes.id, [...new Set(live.map((s) => s.roomTypeId))])),
-    transferAccount(deps, access, hotel),
+    chatTransferDetails(deps, access, hotel),
     deps.db
       .select({ firstName: guests.firstName })
       .from(guests)

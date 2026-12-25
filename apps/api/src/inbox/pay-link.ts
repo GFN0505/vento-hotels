@@ -215,12 +215,18 @@ export async function paidLineInChat(
     .from(conversations)
     .where(eq(conversations.id, request.conversationId))
   if (!chat) return
+  const line = `Paid ${formatNaira(applied)} · confirmed by Paystack`
+  // The chat rises in the list, so the desk sees the payment.
+  await tx
+    .update(conversations)
+    .set({ lastMessageAt: new Date(), lastPreview: line, updatedAt: new Date() })
+    .where(eq(conversations.id, request.conversationId))
   await tx.insert(conversationMessages).values({
     ...chat,
     conversationId: request.conversationId,
     direction: 'system',
     kind: 'system',
-    body: `Paid ${formatNaira(applied)} · confirmed by Paystack`,
+    body: line,
     status: 'received',
     sentByName: 'Paystack',
     reservationId: request.reservationId,

@@ -339,7 +339,13 @@ export async function sendDetailsList(
     hotel_name: await hotelName(deps, row.propertyId),
   })
   // A hotel's list can't drop the safety line (saveDetailsList), and neither can a send.
-  if (!hasSafetyLine(text)) throw new Error('details list without the safety line')
+  if (!hasSafetyLine(text)) {
+    throw new ORPCError('BAD_REQUEST', {
+      message:
+        'The details list is missing the line asking guests not to send card or ID numbers. Edit it in Quick replies.',
+      data: { code: 'NO_SAFETY_LINE' },
+    })
+  }
   return sendText(deps, access, {
     conversationId: row.id,
     idempotencyKey: ask.idempotencyKey,

@@ -60,7 +60,9 @@ export function SendInChat({
             />
             <span className="flex flex-col">
               <span className="font-medium">{CHAT_PAY_ASK_LABELS[ask]}</span>
-              <span className="text-sm text-text-2">{HINTS[ask]}</span>
+              <span className="text-sm text-text-2">
+                {off ? 'Needs Paystack for your company' : HINTS[ask]}
+              </span>
             </span>
           </label>
         )
