@@ -367,8 +367,10 @@ test.describe
       await expect(waiting.filter({ hasText: new RegExp(`Room ${other}(?!\\d)`) })).toContainText(
         'Cleaned by Blessing U.',
       )
-      await expect(waiting.first()).toContainText(/502\s*Rush.*Cleaned by Blessing U\./)
-      await waiting.first().getByRole('button').click()
+      // By name: 303 (Rush too) is on the list, marked clean by Grace herself in the demo.
+      const room502 = waiting.filter({ hasText: /^Room 502/ })
+      await expect(room502).toContainText(/502\s*Rush.*Cleaned by Blessing U\./)
+      await room502.getByRole('button').click()
       await grace.getByRole('button', { name: 'Pass · 502 inspected' }).click()
       await expect(grace.getByText('502 inspected', { exact: true })).toBeVisible()
       await expect(grace.getByRole('heading', { name: `Inspect ${other}` })).toBeVisible()
