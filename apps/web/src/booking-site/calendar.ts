@@ -99,7 +99,7 @@ function dayCell(view: CalendarView, date: string): string {
     : full
       ? ', full'
       : `, from ${day.priceText}${day.noArrival ? ', no arrivals' : ''}`
-  return `<div class="day${band ? ` band${edge}` : ''}"><button type="button" data-act="day" data-k="${date}" tabindex="-1" aria-label="${esc(dayWords(date) + words)}" aria-pressed="${end}"${off ? ' disabled' : ''}${full ? ' class="full"' : day?.lowest ? ' class="low"' : ''}><b>${Number(date.slice(8))}</b><i>${full ? 'Full' : esc(day?.shortText ?? '')}</i></button></div>`
+  return `<div class="day${band ? ` band${edge}` : ''}"><button type="button" data-act="day" data-k="${date}" tabindex="-1" aria-pressed="${end}"${off ? ' disabled' : ''}${full ? ' class="full"' : day?.lowest ? ' class="low"' : ''}><span class="sr">${esc(dayWords(date) + words)}</span><b aria-hidden="true">${Number(date.slice(8))}</b><i aria-hidden="true">${full ? 'Full' : esc(day?.shortText ?? '')}</i></button></div>`
 }
 
 function monthGrid(view: CalendarView): string {

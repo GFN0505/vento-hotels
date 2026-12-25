@@ -33,6 +33,17 @@ const cheapest = (prices: readonly string[]) =>
     null,
   )
 
+// What a night says: the shortest stay that can start then, at its lowest price. A cheaper rate that
+// needs more nights never sets the price of a night it can't be booked for. When no stay can start,
+// the night is part of a longer one, at its lowest price.
+function nightOffer(offers: readonly Offer[]): Offer | null {
+  const starts = offers.filter((offer) => !offer.noArrival)
+  const least = Math.min(...starts.map((offer) => offer.minStay))
+  const list = starts.length > 0 ? starts.filter((offer) => offer.minStay === least) : offers
+  const price = cheapest(list.map((offer) => offer.price))
+  return list.find((offer) => offer.price === price) ?? null
+}
+
 // The nights of the month a guest can still book: from the first arrival to a year ahead.
 function monthNights(month: string, window: { first: string; last: string }): string[] {
   const nights: string[] = []
@@ -115,10 +126,8 @@ export async function siteCalendar(
       fromText: low && formatNaira(low),
     })
   }
-  const priceOn = new Map(
-    [...offers].map(([date, list]) => [date, cheapest(list.map((offer) => offer.price))]),
-  )
-  const prices = [...priceOn.values()].filter((price) => price !== null)
+  const shown = new Map([...offers].map(([date, list]) => [date, nightOffer(list)]))
+  const prices = [...shown.values()].flatMap((offer) => (offer ? [offer.price] : []))
   const low = cheapest(prices)
   // When every night costs the same, no night is the best value.
   const varies = prices.some((price) => low !== null && !dec(price).equals(low))
@@ -127,17 +136,16 @@ export async function siteCalendar(
     fromText: low && formatNaira(low),
     payOnArrival: !pay.rail || loaded.site.freeReserve,
     days: nights.map((date) => {
-      const list = offers.get(date) ?? []
-      const starts = list.filter((offer) => !offer.noArrival)
-      const price = priceOn.get(date) ?? null
+      const offer = shown.get(date) ?? null
+      const price = offer?.price ?? null
       return {
         date,
         open: price !== null,
-        noArrival: price !== null && starts.length === 0,
+        noArrival: offer?.noArrival ?? false,
         priceText: price && formatNaira(price),
         shortText: price && shortNaira(price),
         lowest: varies && price !== null && low !== null && dec(price).equals(low),
-        minStay: starts.length > 0 ? Math.min(...starts.map((offer) => offer.minStay)) : 1,
+        minStay: offer && !offer.noArrival ? offer.minStay : 1,
       }
     }),
     roomTypes,

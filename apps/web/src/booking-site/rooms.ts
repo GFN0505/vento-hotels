@@ -133,6 +133,13 @@ function rates(type: SiteRoomType, view: RoomsView, shown: SitePlan | undefined)
   return `<fieldset class="rates"><legend class="sr">Rates for ${esc(type.name)}</legend>${rows.join('')}</fieldset>`
 }
 
+const CHECKING: Action = {
+  big: 'Checking…',
+  small: 'Getting the price for your stay',
+  act: '',
+  label: 'Choose',
+}
+
 function card(
   type: Pick<SiteRoomType, 'roomTypeId' | 'name' | 'description' | 'photos' | 'sleeps'>,
   shot: number,
@@ -142,7 +149,7 @@ function card(
 ): string {
   return `<li class="card room">${gallery(type.roomTypeId, type.name, type.photos, shot, tag)}
 <div class="body"><div><h3>${esc(type.name)}</h3><p class="mute">${esc(type.description || type.sleeps)}</p></div>${extra}
-<div class="buy"><p><b>${esc(action.big)}</b><small>${esc(action.small)}</small></p><button type="button" class="main" data-act="${action.act}"${action.data ?? ''} aria-label="${esc(`${action.label}, ${type.name}`)}">${esc(action.label)}</button></div></div></li>`
+<div class="buy"><p><b>${esc(action.big)}</b><small>${esc(action.small)}</small></p><button type="button" class="main" data-act="${action.act}"${action.data ?? ''}${action.act ? '' : ' disabled'} aria-label="${esc(`${action.label}, ${type.name}`)}">${esc(action.label)}</button></div></div></li>`
 }
 
 function mealSwitch(view: RoomsView): string {
@@ -193,12 +200,19 @@ export function renderRooms(view: RoomsView): string {
         )
       })
     : view.types.map((type) =>
-        card(type, view.shots[type.roomTypeId] ?? 0, '', {
-          big: type.fromText ? `From ${type.fromText}` : 'Full',
-          small: type.fromText ? 'a night, taxes included' : 'No rooms left this month',
-          act: 'in',
-          label: 'Choose dates',
-        }),
+        card(
+          type,
+          view.shots[type.roomTypeId] ?? 0,
+          '',
+          view.loading
+            ? CHECKING
+            : {
+                big: type.fromText ? `From ${type.fromText}` : 'Full',
+                small: type.fromText ? 'a night, taxes included' : 'No rooms left this month',
+                act: 'in',
+                label: 'Choose dates',
+              },
+        ),
       )
   return `<section id="rooms" class="wide rooms" aria-labelledby="rooms-h"${view.loading ? ' aria-busy="true"' : ''}>
 <div class="head2"><div><h2 id="rooms-h" tabindex="-1">${title}</h2><p class="mute">${esc(sub)}</p></div>${mealSwitch(view)}</div>

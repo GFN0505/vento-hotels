@@ -50,7 +50,10 @@ function keepWatch() {
 async function look() {
   if (current?.transfer?.status !== 'awaiting') return
   if (document.visibilityState === 'visible') {
+    const asked = current
     const next = await call<SiteBooking>(path()).catch(() => null)
+    // The guest did something meanwhile (cancelled, say): that answer is newer than this one.
+    if (current !== asked) return
     if (
       next &&
       (next.status !== current.status || next.transfer?.status !== current.transfer.status)

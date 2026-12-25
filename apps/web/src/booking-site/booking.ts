@@ -147,6 +147,9 @@ export function cancelQuestion(b: SiteBooking): string {
     : 'It costs nothing. Your room goes back on sale.'
 }
 
+const COPY_LINK =
+  '<button type="button" class="quiet" data-act="copy" data-copy="link" data-what="Link">Copy link to this page</button>'
+
 function actions(b: SiteBooking, asking: boolean): string {
   if (b.canCancel && asking) {
     return `<section class="part in" role="group" aria-labelledby="cancel-q"><h2 id="cancel-q" tabindex="-1">Cancel this booking?</h2><p>${esc(cancelQuestion(b))}</p><div class="buttons"><button type="button" class="main" data-act="keep">Keep my booking</button><button type="button" class="quiet bad" data-act="cancel-yes">Yes, cancel it</button></div></section>`
@@ -159,7 +162,7 @@ function actions(b: SiteBooking, asking: boolean): string {
     !b.canCancel && b.status === 'confirmed' && phone
       ? `<p class="mute">To change or cancel, call the hotel on <a href="${tel(phone)}">${esc(phone)}</a>.</p>`
       : ''
-  return `<div class="part buttons">${contactButton(b.hotel)}<button type="button" class="quiet" data-act="copy" data-copy="link" data-what="Link">Copy link to this page</button>${cancel}${call}</div>`
+  return `<div class="part buttons">${contactButton(b.hotel)}${COPY_LINK}${cancel}${call}</div>`
 }
 
 function refund(b: SiteBooking): string {
@@ -189,7 +192,7 @@ export function renderBooking(b: SiteBooking, options: PageOptions): string {
 <div class="page lift in"><div class="card">
 <p id="page-error" role="alert" class="error">${esc(options.error ?? '')}</p>
 ${awaiting(b)}${options.asking ? '' : coming(b)}${facts(b)}${refund(b)}
-${waiting ? '' : over(b) ? `<div class="part buttons">${contactButton(b.hotel)}</div>` : actions(b, options.asking ?? false)}
+${waiting || over(b) ? `<div class="part buttons">${contactButton(b.hotel)}${waiting ? COPY_LINK : ''}</div>` : actions(b, options.asking ?? false)}
 </div>
 ${paidLate ? '<p class="mute">Paid already? Contact the hotel with your booking number.</p>' : ''}
 ${over(b) && again ? `<a class="main" href="${esc(again)}">Choose new dates</a>` : ''}

@@ -395,6 +395,8 @@ describe.skipIf(!url)('booking site', { timeout: 120_000 }, () => {
       await restrict(on(12), { minStay: 3 })
       // Only the cheapest type is shut: the next one's price shows.
       await restrict(on(13), { closed: true }, false)
+      // Only the cheapest type needs three nights: one night shows what one night really costs.
+      await restrict(on(14), { minStay: 3 }, false)
 
       const body = await calendar('&adults=2')
       const at = (n: number) => body.days.find((row) => row.date === on(n))
@@ -402,7 +404,8 @@ describe.skipIf(!url)('booking site', { timeout: 120_000 }, () => {
       expect(at(10)).toMatchObject({ open: false, priceText: null })
       expect(at(11)).toMatchObject({ open: true, noArrival: true })
       expect(at(12)).toMatchObject({ open: true, noArrival: false, minStay: 3 })
-      for (const n of [5, 13, 20]) {
+      expect(at(14)).toMatchObject({ open: true, minStay: 1 })
+      for (const n of [5, 13, 14, 20]) {
         const listed = (await rooms(on(n), 1, 2)).body.roomTypes
         const cheapest = listed
           .flatMap((type) => type.plans.filter((plan) => !plan.blocked))
@@ -410,6 +413,7 @@ describe.skipIf(!url)('booking site', { timeout: 120_000 }, () => {
           .sort((a, b) => Number(a?.total) - Number(b?.total))[0]
         expect(at(n)?.priceText).toBe(cheapest?.totalText)
       }
+      expect(at(14)?.priceText).not.toBe(at(5)?.priceText)
       expect(at(13)?.priceText).not.toBe(at(5)?.priceText)
       expect(body.fromText).toBe(at(5)?.priceText)
       expect(body.roomTypes.map((type) => type.name)).toContain('Deluxe King')

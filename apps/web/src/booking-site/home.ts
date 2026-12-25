@@ -213,14 +213,13 @@ async function loadMonth(m: string): Promise<void> {
   }
   const loaded = await call<SiteCalendar>(site(`/calendar?month=${m}&${party()}`))
   months.set(key, loaded)
-  types = loaded.roomTypes
 }
 
 async function showMonth(m: string) {
   month = m
   monthLoading = !months.has(keyOf(m))
   drawCalendar()
-  if (!monthLoading) return
+  if (!monthLoading) return showTypes()
   try {
     await loadMonth(m)
     error = ''
@@ -230,7 +229,13 @@ async function showMonth(m: string) {
   if (month !== m) return
   monthLoading = false
   drawCalendar()
-  if (!rooms) drawRooms()
+  showTypes()
+}
+
+// Before dates are picked, the rooms' "from" prices are the month's on screen.
+function showTypes() {
+  types = months.get(keyOf(month))?.roomTypes ?? types
+  if (!rooms && !loading) drawRooms()
 }
 
 let asked = 0
@@ -242,6 +247,8 @@ async function loadRooms(): Promise<void> {
     loading = false
     return
   }
+  // The last answer is for another stay: its prices can't be chosen while the new ones load.
+  rooms = null
   loading = true
   try {
     const found = await call<SiteRooms>(
@@ -287,9 +294,17 @@ function step(key: keyof typeof LIMITS, by: number) {
   const [low, high] = LIMITS[key]
   const value = Math.min(high, Math.max(low, stay[key] + by))
   if (value === stay[key]) return
+  if (key === 'rooms') {
+    // Every room's price for one to four rooms is already here.
+    stay = { ...stay, rooms: value }
+    keepAddress()
+    drawCalendar()
+    drawRooms()
+    return
+  }
   setStay({ [key]: value })
   // Another party may cost another price each night.
-  if (key !== 'rooms') void showMonth(month)
+  void showMonth(month)
 }
 
 function toCalendar(next: Dates['side']) {
@@ -326,7 +341,11 @@ const ACTIONS: Record<string, (el: HTMLElement) => void> = {
     setStay({ departure: addDays(stay.arrival, Number(el.dataset.nights)) })
   },
   'set-rooms': (el) => setStay({ rooms: Number(el.dataset.rooms) }),
-  rooms: () => scrollToPart('rooms', 'rooms-h'),
+  rooms: () => {
+    // The last try didn't reach the hotel: ask again.
+    if (!rooms && !loading) void changed()
+    scrollToPart('rooms', 'rooms-h')
+  },
   shot: (el) => {
     const id = el.dataset.type ?? ''
     const all = [...(rooms?.roomTypes ?? []), ...types].find((t) => t.roomTypeId === id)?.photos
@@ -442,7 +461,9 @@ async function confirm(form: HTMLFormElement) {
     if (['SOLD_OUT', 'RATE_GONE', 'GUARANTEE_NEEDED'].includes(code)) {
       picked = null
       history.replaceState(null, '', address())
-      await loadRooms()
+      // What was free may not be any more: every price again.
+      months.clear()
+      await Promise.all([loadMonth(month).catch(() => undefined), loadRooms()])
       notice = message
       drawHome()
       scrollToPart('rooms', 'rooms-h')
@@ -533,8 +554,13 @@ async function route() {
   readAddress()
   const at = new URLSearchParams(window.location.search).get('step')
   if (at === 'details' && picked && rooms) return drawDetails()
-  month = (stay.arrival ?? hotel.firstArrival).slice(0, 7)
+  // An old link's dates may be gone: open where the guest can still book.
+  const wanted = stay.arrival ?? ''
+  month = (
+    wanted >= hotel.firstArrival && wanted <= hotel.lastArrival ? wanted : hotel.firstArrival
+  ).slice(0, 7)
   await Promise.all([loadMonth(month).catch(() => undefined), loadRooms()])
+  types = months.get(keyOf(month))?.roomTypes ?? types
   if (at === 'details') history.replaceState(null, '', address())
   // The chat link's room and plan, once: straight to the details when it can still be booked.
   const type = rooms?.roomTypes.find((t) => t.roomTypeId === inLink.room && !t.unavailable)

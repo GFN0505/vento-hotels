@@ -201,7 +201,7 @@ describe('the calendar', () => {
     expect(html).toContain('at least 2 nights')
     expect(html).toContain('data-nights="2">Make it 2 nights')
     expect(html).toMatch(/data-act="rooms"[^>]* disabled/)
-    expect(html).toContain('aria-label="Sun 10 Jan, full"')
+    expect(html).toContain('>Sun 10 Jan, full</span>')
     expect(html).toContain('&lt;b&gt;')
     expect(html).not.toContain('Green')
   })
@@ -534,5 +534,14 @@ describe('pay by transfer', () => {
     )
     expect(html).toContain('&lt;b&gt;Bank&lt;/b&gt;')
     expect(html).toContain('A &amp; B')
+  })
+})
+
+describe('while new prices load', () => {
+  it("can't choose a room at the last stay's price", () => {
+    const types = [{ ...room('a', []), fromText: '₦100' }] as unknown as SiteCalendar['roomTypes']
+    const html = renderRooms(view([], { rooms: null, types, loading: true }))
+    expect(html).toContain('Checking…')
+    expect(html).toMatch(/data-act="" disabled/)
   })
 })
