@@ -1,5 +1,5 @@
 // What can be done to a chat: Take over (asking first when someone else is handling it) or Hand
-// back, Assign, New reservation and Delete chat. The API checks each one; these buttons only show
+// back, Assign, New reservation and Delete chat (and, on local servers, Demo: guest pays the link). The API checks each one; these buttons only show
 // what the person may use.
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { Conversation } from '@vento/shared'
@@ -51,6 +51,15 @@ export function ChatActions({ chat, meId, settle, onDone, onDeleted }: Props) {
     onSuccess: (next) => {
       settle(next)
       onDone('Chat handed back: unassigned')
+    },
+    onError: failed,
+  })
+  // Stage 6, local and test servers: Demo Paystack pays the chat's waiting link.
+  const demoPay = useMutation({
+    ...orpc.inbox.demoChatPay.mutationOptions(),
+    onSuccess: (next) => {
+      settle(next)
+      onDone('Demo payment received')
     },
     onError: failed,
   })
@@ -116,6 +125,17 @@ export function ChatActions({ chat, meId, settle, onDone, onDeleted }: Props) {
       {chat.canBook ? (
         <Button className="max-lg:h-11" disabled={!online} onClick={() => setOpen('book')}>
           New reservation
+        </Button>
+      ) : null}
+      {chat.demoPayLink ? (
+        <Button
+          variant="ghost"
+          className="max-lg:h-11"
+          disabled={!online}
+          loading={demoPay.isPending}
+          onClick={() => demoPay.mutate({ conversationId: chat.id })}
+        >
+          Demo: guest pays the link
         </Button>
       ) : null}
       {chat.canDelete ? (

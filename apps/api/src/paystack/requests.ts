@@ -5,6 +5,7 @@
 // a provider error marks the request failed and the desk falls back to brick 10's forms.
 
 import {
+  bookingSitePath,
   type CreatePaymentRequestInput,
   createPaymentRequestSchema,
   dec,
@@ -20,7 +21,7 @@ import {
 import { and, eq } from 'drizzle-orm'
 import { recordAudit, recordSystemAudit } from '../audit/record.ts'
 import { isUniqueViolation, violatedConstraint } from '../db/errors.ts'
-import { siteBookings } from '../db/schema/booking-site.ts'
+import { bookingSites, siteBookings } from '../db/schema/booking-site.ts'
 import { paymentProviderConnections, paymentRequests } from '../db/schema/paystack.ts'
 import {
   hashOf,
@@ -152,13 +153,23 @@ export async function requestInTx(
 
 // Where Paystack sends the guest back: the booking's manage page, by its token only (never an
 // amount or an id in the address).
-async function siteCallbackUrl(deps: PaystackDeps, reservationId: string): Promise<string> {
+// A link sent into a chat (Stage 6) has no manage page: the guest goes back to the hotel's booking
+// site, or to our own address when the hotel has none; the chat says when the payment landed.
+async function siteCallbackUrl(
+  deps: PaystackDeps,
+  request: { reservationId: string; propertyId: string; conversationId: string | null },
+): Promise<string> {
   const [row] = await deps.db
     .select({ token: siteBookings.manageToken })
     .from(siteBookings)
-    .where(eq(siteBookings.reservationId, reservationId))
-  if (!row) throw new Error('checkout request without a site booking')
-  return `${deps.webOrigin}${manageBookingPath(row.token)}?paying=1`
+    .where(eq(siteBookings.reservationId, request.reservationId))
+  if (row) return `${deps.webOrigin}${manageBookingPath(row.token)}?paying=1`
+  if (!request.conversationId) throw new Error('checkout request without a site booking')
+  const [site] = await deps.db
+    .select({ slug: bookingSites.slug, on: bookingSites.on })
+    .from(bookingSites)
+    .where(eq(bookingSites.propertyId, request.propertyId))
+  return site?.on ? `${deps.webOrigin}${bookingSitePath(site.slug)}` : deps.webOrigin
 }
 
 // After the request commits: Paystack makes the account or the link. Asked once per request (a
@@ -204,7 +215,7 @@ export async function askProvider(deps: PaystackDeps, requestId: string): Promis
       // The booking site (Stage 4 brick 2): Paystack's own page, then back to the booking's page.
       const link = await provider.createCheckoutRequest({
         ...ask,
-        callbackUrl: await siteCallbackUrl(deps, request.reservationId),
+        callbackUrl: await siteCallbackUrl(deps, request),
       })
       await deps.db
         .update(paymentRequests)
