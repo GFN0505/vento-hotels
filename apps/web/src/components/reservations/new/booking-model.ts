@@ -18,6 +18,7 @@ import {
   guestFieldsSchema,
   overLimit,
   overLimitMessage,
+  percentDiscountProblem,
   type StayQuote,
   toAmount,
 } from '@vento/shared'
@@ -93,8 +94,8 @@ export function discountProblems(
   const value = discount.value.replaceAll(',', '').trim()
   if (!value) {
     problems.value = EMPTY_VALUE[discount.kind]
-  } else if (discount.kind === 'percent' && !/^\d{1,2}(\.\d{1,2})?$/.test(value)) {
-    problems.value = 'Enter a discount like 10 or 12.5'
+  } else if (discount.kind === 'percent' && percentDiscountProblem(value)) {
+    problems.value = percentDiscountProblem(value)
   } else if (discount.kind === 'rate' && !/^\d{1,9}(\.\d{1,2})?$/.test(value)) {
     problems.value = 'Enter the rate per night, like 151200'
   } else if (discount.kind === 'amount' && !/^\d{1,10}(\.\d{1,2})?$/.test(value)) {
