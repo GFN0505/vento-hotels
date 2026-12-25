@@ -2,7 +2,7 @@
 // Paystack. Desktop: Tunde switches Victoria Island's deposit to the first night; a guest sees the
 // deposit, the fee and the button, pays on Demo Paystack and lands on Paid; Chiamaka sees the
 // payment on the reservation, and Bayo Adeyemi's unpaid booking released. Phone: a guest tries
-// again before paying the 30% deposit; the pages fit with no sideways scroll.
+// again before paying the deposit; the pages fit with no sideways scroll.
 import { type Browser, expect, type Page, test } from '@playwright/test'
 import { SITE_PAYMENT_RULES } from '@vento/shared'
 import { lagosDay, roomsAt, seedDemoGroup, signIn, siteOf } from './support'
@@ -30,6 +30,7 @@ async function bookFirstRoom(guest: Page, first: string, last: string, phone: st
   await guest.getByLabel('First name').fill(first)
   await guest.getByLabel('Last name').fill(last)
   await guest.getByLabel('Phone · WhatsApp').fill(phone)
+  await guest.getByRole('radio', { name: /^Guarantee my room/ }).check()
 }
 
 async function noSidewaysScroll(page: Page) {
@@ -51,19 +52,20 @@ test.describe('desktop', () => {
     const site = siteOf(domain, 'vi')
     await signedIn(page, 'tunde', domain)
 
-    // Settings: the seed's 30% deposit, switched to the first night.
+    // Settings: the seed's first-night deposit.
     await page.goto('/rates/booking-site')
     await expect(page.getByRole('heading', { name: 'Payment' })).toBeVisible()
     await expect(page.getByRole('radio', { name: 'Deposit' })).toBeChecked()
-    await expect(page.getByLabel('Percent of the stay')).toHaveValue('30')
-    await page.getByRole('radio', { name: 'First night' }).check()
+    await expect(page.getByRole('radio', { name: 'First night' })).toBeChecked()
     await page.getByRole('button', { name: 'Save payment' }).click()
     await expect(page.getByText('The site asks for a deposit')).toBeVisible()
 
     // The guest: the deposit, Paystack's fee (the guest pays it here) and the button.
     const { guest, close } = await asGuest(browser, roomsAt(site, lagosDay(20), lagosDay(23)))
     await expect(guest.getByRole('heading', { name: 'Choose your room' })).toBeVisible()
-    await expect(guest.getByText(/^₦[\d,.]+ now · rest at the hotel$/).first()).toBeVisible()
+    await expect(
+      guest.getByText(/^Reserve free, or pay ₦[\d,.]+ to guarantee it$/).first(),
+    ).toBeVisible()
     await bookFirstRoom(guest, 'Halima', 'Sule', '+234 803 555 0161')
     await expect(
       guest.getByText(/^Pay ₦[\d,.]+ now \(deposit\) · ₦[\d,.]+ at the hotel$/),
@@ -101,7 +103,7 @@ test.describe('desktop', () => {
 test.describe('phone', () => {
   test.skip(({ isMobile }) => !isMobile, 'Desktop has its own test above.')
 
-  test('tries again, then pays the 30% deposit', async ({ page }, testInfo) => {
+  test('tries again, then pays the deposit', async ({ page }, testInfo) => {
     test.setTimeout(150_000)
     const domain = seedDemoGroup(`site-payments-${testInfo.project.name}`, PASSWORD)
     const site = siteOf(domain, 'vi')

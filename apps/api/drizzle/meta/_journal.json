@@ -806,6 +806,13 @@
       "when": 1798205264120,
       "tag": "0114_registration_unfinished",
       "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "7",
+      "when": 1798206372235,
+      "tag": "0115_booking_rules",
+      "breakpoints": true
     }
   ]
 }

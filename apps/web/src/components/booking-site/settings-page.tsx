@@ -36,7 +36,7 @@ import { SitePlans } from './site-plans'
 import { TextArea } from './text-area'
 
 const TITLE = 'Booking site'
-const DESCRIPTION = 'Your hotel’s own page where guests book direct and pay at the hotel.'
+const DESCRIPTION = 'Your hotel’s own page where guests book direct.'
 
 export function BookingSitePage() {
   const me = useMe()

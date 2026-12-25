@@ -10,6 +10,14 @@ import { dec, toAmount } from './money.ts'
 import { type FeePayer, type FeeRate, grossUp, PAYSTACK_RULES } from './paystack.ts'
 import { formatNaira } from './rates.ts'
 import {
+  reserveSettingsInput,
+  reserveSettingsSchema,
+  SITE_RESERVE_CHOICES,
+  siteFreeHoldSchema,
+  siteRefundSchema,
+  siteReserveSchema,
+} from './site-reserve.ts'
+import {
   holdLengthWords,
   siteTransferSchema,
   transferSettingsInput,
@@ -168,6 +176,10 @@ export const bookingSiteSettingsSchema = z.object({
   paystackBlocked: z.string().nullable(),
   // Decision 0055: pay by transfer to the hotel's account, used when Paystack can't take it.
   transfer: transferSettingsSchema,
+  // Paystack is switched off for this whole server (decision 0056): the page doesn't mention it.
+  paystackOff: z.boolean(),
+  // Decision 0056: Reserve free, its cut-off, and what a guarantee costs to cancel.
+  reserve: reserveSettingsSchema,
   roomTypes: z.array(
     z.object({
       roomTypeId: idSchema,
@@ -233,6 +245,7 @@ export const setSitePaymentInputSchema = z
       .max(100, 'Use 10% to 100%')
       .optional(),
     ...transferSettingsInput,
+    ...reserveSettingsInput,
   })
   .refine((v) => v.payment !== 'deposit' || Boolean(v.depositRule), {
     message: 'Choose the first night or a percentage',
@@ -241,6 +254,10 @@ export const setSitePaymentInputSchema = z
   .refine((v) => v.depositRule !== 'percent' || v.depositPercent !== undefined, {
     message: 'Enter a percentage from 10% to 100%',
     path: ['depositPercent'],
+  })
+  .refine((v) => v.payment !== 'hotel' || v.guaranteeDates.length === 0, {
+    message: 'Ask for a deposit or full payment before requiring it on busy dates',
+    path: ['guaranteeDates'],
   })
 export type SetSitePaymentInput = z.input<typeof setSitePaymentInputSchema>
 
@@ -341,6 +358,8 @@ export type SiteRoomType = z.infer<typeof siteRoomTypeSchema>
 export const siteRoomsSchema = z.object({
   search: siteSearchSchema,
   nights: z.number().int(),
+  // Decision 0056: Reserve free, Guarantee my room, or both.
+  reserve: siteReserveSchema,
   roomTypes: z.array(siteRoomTypeSchema),
 })
 export type SiteRooms = z.infer<typeof siteRoomsSchema>
@@ -389,6 +408,8 @@ export const siteConfirmInputSchema = z.object({
   phone: phoneField.refine((value) => Boolean(value), 'Enter your phone number'),
   email: emailField.optional(),
   arrivalTime,
+  // Decision 0056. Left out: the guarantee when the site takes money, else free.
+  reserve: z.enum(SITE_RESERVE_CHOICES).optional(),
   note: z.string().trim().max(SITE_NOTE_MAX, `Use ${SITE_NOTE_MAX} characters or fewer`).optional(),
   // The honeypot: hidden from people, filled in by bots. Anything here and nothing is booked.
   website: z.string().max(200).optional(),
@@ -422,8 +443,15 @@ export const siteBookingSchema = z.object({
   total: z.string(),
   totalText: z.string(),
   cancellation: z.string(),
-  // Cancel online: only while the plan's policy charges nothing.
+  // Cancel online: any booking not yet due, except a non-refundable one.
   canCancel: z.boolean(),
+  // What cancelling now costs, taken from what was paid (decision 0056); null: free.
+  cancelCharge: z
+    .object({ amount: z.string(), amountText: z.string(), refundText: z.string().nullable() })
+    .nullable(),
+  // Reserved free: held until the cut-off; null for a guaranteed booking.
+  freeHold: siteFreeHoldSchema.nullable(),
+  refund: siteRefundSchema.nullable(),
   // Stage 4 brick 2: what the site asked to pay, and where it stands. Null: pay at the hotel.
   payment: z
     .object({

@@ -55,7 +55,7 @@
    - *Behind the scenes:* `booking_site.transfer_account_set` is audited, and the owners are emailed (a setup change on the daily report at a live hotel).
 
 8c. **Funke books and is told how to pay.**
-   - *Does:* books a Deluxe King on `/book/kora-abuja` for two nights, sees "Pay ₦140,000 now by bank transfer (deposit) · ₦140,000 at the hotel" and "We hold your booking for 2 hours", taps **Confirm booking · Pay by transfer**.
+   - *Does:* books a Deluxe King on `/book/kora-abuja` for two nights, picks **Guarantee my room** (Reserve free is picked first), sees "Pay ₦140,000 now by bank transfer (deposit) · ₦140,000 at the hotel" and "We hold your booking for 2 hours", taps **Confirm booking · Pay by transfer**.
    - *Sees:* "Almost done, Funke", "Transfer ₦140,000 by 16:30 to keep your booking. It's confirmed once the hotel sees your transfer.", the bank, account number and name with copy buttons, "Use <her booking number> as your transfer description", **I've paid** and **Manage booking**. Within a minute the same comes by SMS (or WhatsApp) and email.
    - *Behind the scenes:* one transaction books the rooms through the normal inventory locks (the reservation is `confirmed`) and makes a transfer hold, **Awaiting transfer**, with the account she was shown.
 
@@ -68,6 +68,21 @@
    - *Does:* with her shift open, Adaeze opens **Front desk › Transfers to confirm**, finds Chidi's credit in the Access Bank account, presses **Confirm payment**, types the session reference, ticks **I've seen this in the bank account**, confirms.
    - *Sees:* "Payment recorded. <booking number> is confirmed and the guest's confirmation is on its way." Chidi's page now reads "You're booked" and his confirmation arrives.
    - *Behind the scenes:* a bank transfer deposit on Folio A into Access Bank ••••1122 (Not confirmed until a GM or the bank matching confirms it), the booking confirmation queued, `transfer_hold.confirmed` audited and listed on tomorrow's owner report under **Booking transfers confirmed by hand**. Had Funke never paid, the job would release her booking after 2 hours through the cancel service (no penalty, nights back on sale) and send "Booking released".
+
+8f. **Halima reserves free (decision 0056).**
+   - *Does:* books at Kora Abuja and keeps **Reserve free**: "Nothing to pay now. Your room is held until 18:00", then **Confirm booking · Pay at the hotel**.
+   - *Sees:* "You're booked, Halima" with the time her room is held until. For a stay between 24 Dec and 1 Jan she would only see **Guarantee my room**, "… are busy, so the hotel asks for this."
+   - *Behind the scenes:* the reservation is confirmed with no guarantee and its own free-to-cancel terms; the site booking stores the time to release it.
+
+8g. **She's running late.**
+   - *Does:* on the arrival day opens the link in the hotel's message, picks 21:00 and taps **I'm still coming**.
+   - *Sees:* her room is now held until 22:00. Had she not answered, "Room released" with **Book again**, and nothing to pay.
+   - *Behind the scenes:* a job every minute releases a room past its time through the cancel service. The desk sees "Held until 22:00" on the reservation and can press **Keep the room**.
+
+8h. **Funke cancels a guaranteed room the day before.**
+   - *Does:* on **Manage booking**, taps **Cancel booking**.
+   - *Sees:* "Cancel this booking? The hotel keeps ₦140,000." Up to 48 hours before check-in it would be free, and the page would say the hotel owes her the deposit back, with **Send my account details on WhatsApp**.
+   - *Behind the scenes:* the server checks the charge is still the one she read, posts it on Folio A with its tax lines, and frees the nights.
 
 9. **Ada asks on WhatsApp first (brick 6).**
    - *Does:* from her other phone, writes to Kora Victoria Island's WhatsApp number: "Hi, do you have a room for 20–22 Dec? Two of us, a Deluxe if possible."

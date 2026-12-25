@@ -7,8 +7,10 @@ import { ORPCError } from '@orpc/server'
 import {
   addDays,
   breaksFor,
+  type CancellationPolicy,
   CONTACT_MESSAGE,
   type CreateReservationInput,
+  cancellationTerms,
   createReservationSchema,
   DISCOUNT_REASON_LABELS,
   dec,
@@ -150,6 +152,9 @@ export type SitePayRule = {
     nonRefundable: boolean
   }) => { kind: 'deposit' | 'full'; amount: string } | null
   holdUntil: Date
+  // Decision 0056: the terms the guest chose on the site, instead of the plan's (a non-refundable
+  // plan keeps its own).
+  policy: (paysNow: boolean) => CancellationPolicy
 }
 
 export type Booked = {
@@ -493,6 +498,36 @@ export async function bookInTx(
         ? [{ amount: sitePay.amount, dueAt: options.site.pay.holdUntil }]
         : []
       : priced.flatMap((stay) => (stay.deposit ? [stay.deposit] : []))
+  const sitePolicy = options.site?.pay?.policy(sitePay !== null) ?? null
+  const termsFor = (stay: CreateInput['stays'][number], result: PricedStay) => {
+    if (!sitePolicy || result.terms.cancellation.kind === 'non_refundable') {
+      return { terms: result.terms, cancellation: result.cancellation }
+    }
+    const amounts = {
+      arrival: stay.arrival,
+      firstNightGross: result.taxes[0]?.gross ?? '0',
+      total: result.totals.total,
+    }
+    return {
+      terms: { ...result.terms, cancellation: sitePolicy },
+      cancellation: cancellationTerms(sitePolicy, amounts, hotel),
+    }
+  }
+  const stayTerms = input.stays.map((stay, index) => termsFor(stay, priced[index] as PricedStay))
+  // A percentage is rounded once on the whole booking for the deposit but per room for the charge:
+  // the last room takes the difference, so the two always match (decision 0056).
+  const last = stayTerms.at(-1)
+  if (
+    sitePay &&
+    sitePolicy?.kind === 'free_until' &&
+    sitePolicy.penalty.kind === 'percent_of_stay' &&
+    last
+  ) {
+    const rest = stayTerms
+      .slice(0, -1)
+      .reduce((s, t) => s.minus(t.cancellation.penalty), dec(sitePay.amount))
+    last.cancellation = { ...last.cancellation, penalty: toAmount(rest) }
+  }
   const guarantee = byCompany ? 'company' : deposits.length ? 'deposit' : 'none'
   const depositDue = deposits.length
     ? toAmount(deposits.reduce((sum, d) => sum.plus(d.amount), dec('0')))
@@ -554,6 +589,7 @@ export async function bookInTx(
     const approval = approved[index] ?? null
     const stayId = stayIds[index] ?? newId()
     const discount = result.discount
+    const { terms, cancellation } = stayTerms[index] ?? termsFor(stay, result)
     const broken = breaksFor(result.quote.breaks, input.source)[0]
     await tx.insert(stays).values({
       id: stayId,
@@ -571,9 +607,8 @@ export async function bookInTx(
       children: stay.children,
       status: 'confirmed',
       quoteHash: result.hash,
-      terms: { ...result.terms, penaltyAmount: result.cancellation.penalty },
-      cancellationDeadline:
-        result.cancellation.kind === 'free_until' ? result.cancellation.deadline : null,
+      terms: { ...terms, penaltyAmount: cancellation.penalty },
+      cancellationDeadline: cancellation.kind === 'free_until' ? cancellation.deadline : null,
       quotedTotal: result.totals.total,
       // Stored half-up to 4 places as the record of the discount; limit checks and approvals round
       // the unrounded % up instead (percentOf, givenPercent), so a stored value never decides them.

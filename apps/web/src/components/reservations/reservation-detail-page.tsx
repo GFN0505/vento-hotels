@@ -76,6 +76,7 @@ import {
   stayRange,
   taxLabel,
 } from './format'
+import { FreeHoldNote } from './free-hold-note'
 import { ModifyDialog } from './modify-dialog'
 import { useReservationsOffline } from './offline-note'
 import { PenaltyCard } from './penalty-card'
@@ -445,6 +446,7 @@ function Header({
           <BlacklistBanner reason={data.guest.blacklistReason} />
         </div>
       ) : null}
+      <FreeHoldNote data={data} online={online} />
       {data.channel?.overbooked && !ended ? (
         <div role="status" className="border-t border-border bg-ro-bg px-5 py-3 text-sm text-ro">
           <p className="font-semibold">{data.channel.name} sold a room you no longer have</p>

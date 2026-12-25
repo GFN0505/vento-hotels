@@ -13,6 +13,7 @@ import type { Auth } from './auth/auth.ts'
 import * as bankLinks from './bank/link.ts'
 import * as moneyOut from './bank/money-out.ts'
 import * as bankReconcile from './bank/reconcile.ts'
+import { keepRoom } from './booking-site/free-hold.ts'
 import * as bookingSite from './booking-site/settings.ts'
 import * as drawers from './cash/drawers/service.ts'
 import { closeShift } from './cash/shifts/close.ts'
@@ -419,6 +420,9 @@ export const router = base.router({
     ),
     setPayment: inOrganization.bookingSite.setPayment.handler(({ context, input }) =>
       bookingSite.setSitePayment(context, context.access, input),
+    ),
+    keepRoom: inOrganization.bookingSite.keepRoom.handler(({ context, input }) =>
+      keepRoom(context.db, context.access, input),
     ),
     setPhoto: inOrganization.bookingSite.setPhoto.handler(({ context, input }) =>
       bookingSite.setSitePhoto(context, context.access, input),

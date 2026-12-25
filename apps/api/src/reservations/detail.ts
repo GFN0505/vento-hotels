@@ -23,6 +23,7 @@ import {
   type TaxRuleInForce,
 } from '@vento/shared'
 import { and, asc, desc, eq, inArray, ne, or, sql } from 'drizzle-orm'
+import { freeHoldOf } from '../booking-site/free-hold.ts'
 import type { Database } from '../db/client.ts'
 import { approvals } from '../db/schema/approvals.ts'
 import { siteBookings } from '../db/schema/booking-site.ts'
@@ -758,6 +759,7 @@ export async function getReservation(
         ? { amount: reservation.depositDue, dueAt: reservation.depositDueAt.toISOString() }
         : null,
     sitePayment: await sitePaymentOf(db, reservation.id),
+    freeHold: reservation.status === 'confirmed' ? await freeHoldOf(db, reservation.id) : null,
     channel:
       reservation.channelName && reservation.channelReference
         ? {

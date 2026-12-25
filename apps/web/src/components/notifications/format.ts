@@ -100,7 +100,7 @@ export function wordsFor(subject: NotificationSubject, hotelName: string): Notif
         title:
           subject.why === 'released'
             ? `Paid after the booking was released · ${formatNaira(subject.amount)} · ${subject.guestName}`
-            : `Refund ${formatNaira(subject.amount)} to ${subject.guestName} · cancelled online`,
+            : `Refund ${formatNaira(subject.amount)} to ${subject.guestName} · ${subject.why === 'no_show' ? 'no-show' : 'cancelled online'}`,
         detail: `${subject.why === 'released' ? 'Refund or rebook' : 'Refund from the folio'} · ${subject.number} · ${hotelName}`,
         link: { to: '/reservations', search: { q: subject.number }, label: 'Open the booking' },
       }

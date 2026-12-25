@@ -124,7 +124,7 @@ test.describe('desktop', () => {
     await sheet.getByRole('button', { name: 'Continue to room' }).click()
     await sheet.getByRole('radio').first().check()
     const block = sheet.getByRole('region', { name: 'Stay covered' })
-    await block.getByRole('button', { name: 'Ask for Pay later' }).click()
+    await block.getByRole('button', { name: 'Pay later and check in' }).click()
     const reason = page.getByRole('dialog', { name: /^Pay later ₦[\d,.]+\?$/ })
     await reason.getByRole('button', { name: 'Pays at check-out' }).click()
     await reason.getByRole('button', { name: 'Pay later and check in' }).click()

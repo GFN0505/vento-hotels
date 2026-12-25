@@ -27,6 +27,7 @@ import {
   reservationSourceSchema,
   reservationStatusSchema,
 } from '../reservations.ts'
+import { SITE_HOLD_STATUSES } from '../site-reserve.ts'
 import { taxKindSchema } from '../taxes.ts'
 import { agentReferenceSchema } from '../travel-agents.ts'
 import { paymentLineSchema } from './folios.ts'
@@ -506,6 +507,8 @@ export const reservationDetailSchema = z.object({
       holdUntil: z.iso.datetime(),
     })
     .nullable(),
+  // Decision 0056: reserved free on the booking site, held until the cut-off unless the desk keeps it.
+  freeHold: z.object({ status: z.enum(SITE_HOLD_STATUSES), until: z.iso.datetime() }).nullable(),
   // Stage 4 brick 5: booked on an OTA through the channel manager.
   channel: reservationChannelSchema.nullable(),
   bookedAt: z.iso.datetime(),

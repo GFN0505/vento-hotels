@@ -66,7 +66,9 @@ export async function writeCharge(
       penaltyId: charge.penaltyId ?? null,
       reference: charge.reference ?? null,
       source: charge.source,
-      byMemberId: who.memberId,
+      // None for a guest cancelling on the booking site (decision 0056); the table allows it for a
+      // penalty only.
+      byMemberId: who.memberId || null,
       byName: who.userName,
       deviceId: who.deviceId,
     })

@@ -161,6 +161,8 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
         // Decision 0055: on until the hotel turns them off, so a transfer booking is never silent.
         ['transfer_instructions', true],
         ['transfer_released', true],
+        ['arrival_check', true],
+        ['room_released', true],
       ])
       expect(read.data.missing).toContain("WhatsApp isn't connected: messages to phones go by SMS.")
       const bad = await saveTemplate(k.gm.cookie, {

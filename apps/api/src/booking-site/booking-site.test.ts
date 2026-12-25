@@ -268,7 +268,7 @@ describe.skipIf(!url)('booking site', { timeout: 120_000 }, () => {
       const bar = dlk.plans[0]
       expect(bar?.totalText).toMatch(/^₦[\d,]+(\.\d\d)?$/)
       expect(bar?.byRooms.map((r) => r.rooms)).toEqual([1, 2, 3, 4])
-      expect(bar?.cancellation).toMatch(/^Free cancellation until \w{3} \d+ \w{3}, 14:00$/)
+      expect(bar?.cancellation).toBe('Free cancellation')
       // Standard Queen sleeps 2: three adults don't fit.
       expect(typeIn((await rooms(day(10), 2, 3)).body, k.types.stq.id).unavailable).toBe(
         'too_many_guests',
@@ -537,15 +537,12 @@ describe.skipIf(!url)('booking site', { timeout: 120_000 }, () => {
         expect(cancelled.status).toBe(200)
       })
 
-      it("won't cancel online once the free cancellation has passed", async () => {
+      it('cancels a booking with nothing paid at any time, free (decision 0056)', async () => {
         const late = await confirm({ arrival: day(1), departure: day(2) })
         expect(late.status).toBe(200)
-        expect(late.body.canCancel).toBe(false)
-        const refused = await post(`/api/book/manage/${late.body.manageToken}/cancel`, {})
-        expect(refused.status).toBe(409)
-        expect(refused.body.message).toBe(
-          'This booking can no longer be cancelled online. Call the hotel to change or cancel.',
-        )
+        expect(late.body).toMatchObject({ canCancel: true, cancelCharge: null })
+        const cancelled = await post(`/api/book/manage/${late.body.manageToken}/cancel`, {})
+        expect(cancelled.status).toBe(200)
       })
     })
   })

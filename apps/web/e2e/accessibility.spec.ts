@@ -929,8 +929,8 @@ for (const theme of ['light', 'dark'] as const) {
       await page.goto(site)
       await page.getByRole('heading', { name: 'Find a room' }).waitFor()
       await expectAccessible(page)
-      // One night: clear of the Festive season's 2-night minimum.
-      await page.goto(roomsAt(site, ...outsideFestive(lagosDay(9), 1)))
+      // Two nights, so a first-night deposit leaves the rest due at the hotel.
+      await page.goto(roomsAt(site, ...outsideFestive(lagosDay(9), 2)))
       await page.getByRole('heading', { name: 'Choose your room' }).waitFor()
       await expectAccessible(page)
       await page
@@ -938,7 +938,8 @@ for (const theme of ['light', 'dark'] as const) {
         .first()
         .click()
       await page.getByRole('heading', { name: 'Your details' }).waitFor()
-      // Victoria Island's site asks a 30% deposit (Stage 4 brick 2): the payment lines and button.
+      // Reserve free or guarantee (decision 0056), then the deposit's payment lines and button.
+      await page.getByRole('radio', { name: /^Guarantee my room/ }).check()
       const pay = page.getByRole('button', { name: /^Confirm and pay ₦/ })
       await pay.click()
       await page.getByText('Enter your first name').waitFor()

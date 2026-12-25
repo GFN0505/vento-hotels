@@ -15,9 +15,18 @@ type Props = {
   canWrite: boolean
   // Paystack can take Deposit and Full payment, so transfers wait in reserve.
   paystackUsable: boolean
+  // This server has no Paystack at all (decision 0056): never mentioned.
+  paystackOff: boolean
 }
 
-export function SiteTransfer({ transfer, values, onChange, canWrite, paystackUsable }: Props) {
+export function SiteTransfer({
+  transfer,
+  values,
+  onChange,
+  canWrite,
+  paystackUsable,
+  paystackOff,
+}: Props) {
   const id = useId()
   const guestAccount = transfer.accounts.find((a) => a.guestTransfer)
   const describedBy = [`${id}-help`, transfer.blocked ? `${id}-blocked` : null]
@@ -52,8 +61,8 @@ export function SiteTransfer({ transfer, values, onChange, canWrite, paystackUsa
           Let guests pay by bank transfer
         </label>
         <p id={`${id}-help`} className="text-sm text-text-2">
-          Used while Paystack isn't connected. Staff confirm each transfer after checking the bank
-          account.
+          {paystackOff ? '' : "Used while Paystack isn't connected. "}Staff confirm each transfer
+          after checking the bank account.
         </p>
         {transfer.blocked ? (
           <p id={`${id}-blocked`} className="text-sm font-medium text-am">

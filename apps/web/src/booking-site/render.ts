@@ -7,9 +7,23 @@ import type {
   SiteHotel,
   SitePay,
   SitePlan,
+  SiteReserve,
   SiteRooms,
   SiteRoomType,
 } from '@vento/shared'
+
+import {
+  type Choice,
+  cancelQuestion,
+  heldWords,
+  payFor,
+  planPayWords,
+  refundWords,
+  releasedAtCutOff,
+  renderChoice,
+  renderComing,
+  renderRefund,
+} from './reserve'
 
 export const esc = (value: string) =>
   value.replace(
@@ -128,7 +142,7 @@ function stayLine(search: Search, nights: number) {
   return `${dayWords(search.arrival)} → ${dayWords(search.departure)} · ${plural(nights, 'night')} · ${partyWords(search)}`
 }
 
-function planRow(type: SiteRoomType, plan: SitePlan, nights: number): string {
+function planRow(type: SiteRoomType, plan: SitePlan, nights: number, reserve: SiteReserve): string {
   const details = [plan.meals, plan.cancellation].filter(Boolean).map((t) => esc(t ?? ''))
   const action = plan.blocked
     ? `<p class="text-[14px] font-medium text-am">${esc(plan.blocked)}</p>`
@@ -143,7 +157,7 @@ function planRow(type: SiteRoomType, plan: SitePlan, nights: number): string {
 <div class="flex flex-col items-end text-right">
 <span class="num text-[18px] font-semibold">${esc(plan.totalText)}</span>
 <span class="text-[12px] text-text-2">for ${plural(nights, 'night')} · includes taxes and service charge</span>
-<span class="text-[12px] font-medium text-text-2">${esc(payWhen(plan))}</span>
+<span class="text-[12px] font-medium text-text-2">${esc(planPayWords(reserve, plan) ?? payWhen(plan))}</span>
 </div>
 ${action}
 </li>`
@@ -196,7 +210,7 @@ export const confirmLabel = (pay: SitePay | null) =>
       ? 'Confirm booking · Pay by transfer'
       : `Confirm and pay ${pay.chargeText}`
 
-function roomCard(type: SiteRoomType, nights: number): string {
+function roomCard(type: SiteRoomType, nights: number, reserve: SiteReserve): string {
   const photo = type.photo
     ? `<img src="${esc(type.photo)}" alt="${esc(type.name)}" loading="lazy" class="aspect-[16/9] w-full object-cover" />`
     : `<div aria-hidden="true" class="aspect-[16/9] w-full bg-[linear-gradient(135deg,var(--pri-soft),var(--surface-3))]"></div>`
@@ -215,7 +229,7 @@ ${photo}
 ${type.description ? `<p class="text-text-2">${esc(type.description)}</p>` : ''}
 <p class="text-[14px] text-text-3">${esc(type.sleeps)}</p>
 </div>
-${type.unavailable === 'sold_out' ? '' : `<ul class="mx-4 mb-1 divide-y divide-border border-t border-border mt-3">${type.plans.map((plan) => planRow(type, plan, nights)).join('')}</ul>`}
+${type.unavailable === 'sold_out' ? '' : `<ul class="mx-4 mb-1 divide-y divide-border border-t border-border mt-3">${type.plans.map((plan) => planRow(type, plan, nights, reserve)).join('')}</ul>`}
 </li>`
 }
 
@@ -248,7 +262,7 @@ export function renderRooms(
   return `${header}${alert}
 <h1 class="mx-4 mt-5 serif text-[24px] leading-8 font-medium">Choose your room</h1>
 <p class="mx-4 text-[14px] text-text-2">Totals for your whole stay, per room, with taxes and service charge.</p>
-<ul class="mx-4 mt-4 flex flex-col gap-4">${rooms.roomTypes.map((type) => roomCard(type, rooms.nights)).join('')}</ul>`
+<ul class="mx-4 mt-4 flex flex-col gap-4">${rooms.roomTypes.map((type) => roomCard(type, rooms.nights, rooms.reserve)).join('')}</ul>`
 }
 
 // Step 3: the guest's details and the summary (BookingCheckout).
@@ -258,9 +272,11 @@ export function renderCheckout(
   search: Search,
   rooms: number,
   error = '',
+  reserve: { view: SiteReserve; choice: Choice } | null = null,
 ): string {
   const nights = nightsOf(search)
   const total = picked.plan.byRooms.find((r) => r.rooms === rooms) ?? picked.plan.byRooms[0]
+  const pay = payFor(total?.pay ?? null, reserve?.choice ?? 'guarantee')
   const roomOptions = picked.plan.byRooms
     .map(
       (r) =>
@@ -274,6 +290,7 @@ export function renderCheckout(
 <h1 class="mx-4 mt-4 serif text-[24px] leading-8 font-medium">Your details</h1>
 <div class="mx-4 mt-4 grid gap-4 sm:grid-cols-[1fr_280px] sm:items-start">
 <form data-confirm novalidate class="${CARD} flex flex-col gap-3 p-4 sm:order-1">
+${reserve ? renderChoice(reserve.view, picked.plan, reserve.choice, total?.pay ?? null) : ''}
 <div class="grid grid-cols-2 gap-3">
 <label class="flex flex-col gap-1"><span class="${LABEL}">First name</span><input class="${FIELD}" name="firstName" autocomplete="given-name" required maxlength="60" /></label>
 <label class="flex flex-col gap-1"><span class="${LABEL}">Last name</span><input class="${FIELD}" name="lastName" autocomplete="family-name" required maxlength="60" /></label>
@@ -286,15 +303,15 @@ export function renderCheckout(
 <details class="text-[14px] text-text-2"><summary class="cursor-pointer">We use your details only for this booking. <span class="font-medium text-pri-ink underline">See how we handle your data.</span></summary>
 <p class="mt-2">The hotel uses your name, phone and email only to hold and manage this booking and to contact you about it, under the Nigeria Data Protection Act 2023. They are kept with your booking, never sold or shared for marketing, and you can ask the hotel to see or correct them. If you message the hotel on WhatsApp or Instagram, its booking assistant (an AI) may answer from the hotel’s own information; the hotel’s team can read the chat, and it is kept for 12 months or deleted when you ask.</p></details>
 <p id="confirm-error" role="alert" class="text-[14px] font-medium text-ro empty:hidden">${esc(error)}</p>
-<button type="submit" class="${BUTTON} num" data-submit>${esc(confirmLabel(total?.pay ?? null))}</button>
+<button type="submit" class="${BUTTON} num" data-submit>${esc(confirmLabel(pay))}</button>
 </form>
 <aside aria-label="Your stay" class="${CARD} flex flex-col gap-2 p-4 sm:order-2">
 <p class="font-semibold">${esc(picked.roomType.name)} · ${esc(picked.plan.name)}</p>
 <p class="text-[14px] text-text-2">${esc(stayLine(search, nights))}</p>
 <label class="flex flex-col gap-1"><span class="${LABEL}">Rooms</span><select class="${FIELD}" name="rooms" data-rooms>${roomOptions}</select></label>
-<p class="text-[14px] text-text-2">${esc(picked.plan.cancellation)}</p>
+${reserve && !picked.plan.nonRefundable ? '' : `<p class="text-[14px] text-text-2">${esc(picked.plan.cancellation)}</p>`}
 <p class="flex items-baseline justify-between border-t border-border pt-2"><span class="font-semibold">Total</span><span class="num text-[20px] font-semibold" data-total>${esc(total?.totalText ?? picked.plan.totalText)}</span></p>
-<div data-pay class="flex flex-col gap-1">${payLines(total?.pay ?? null, picked.plan.nonRefundable)}</div>
+<div data-pay class="flex flex-col gap-1">${payLines(pay, picked.plan.nonRefundable)}</div>
 </aside>
 </div>`
 }
@@ -338,16 +355,22 @@ function paidWords(booking: SiteBooking): string {
     : `Paid ${pay.paidText} · ${pay.laterText} due at the hotel.`
 }
 
+// What the manage link does for this booking: never "cancel" when it can't be cancelled there.
+export const linkWords = (booking: SiteBooking) =>
+  booking.canCancel
+    ? 'Keep the link below to see or cancel your booking.'
+    : 'Keep the link below to see your booking. To change or cancel it, call the hotel.'
+
 // Step 4: booked (BookingDone).
 export function renderDone(booking: SiteBooking, manageHref: string): string {
   return `<section class="mx-4 mt-8 flex flex-col gap-4">
 <div class="flex flex-col items-center gap-2 text-center">
 <span aria-hidden="true" class="grid size-14 place-items-center rounded-full bg-em-bg text-[28px] text-em">✓</span>
 <h1 class="serif text-[30px] leading-9 font-medium">You're booked, ${esc(booking.firstName)}</h1>
-<p class="num text-text-2">${esc(paidWords(booking))} Check-in from ${esc(booking.hotel.checkInTime)}.</p>
+<p class="num text-text-2">${esc(paidWords(booking))} Check-in from ${esc(booking.hotel.checkInTime)}. ${esc(heldWords(booking))}</p>
 </div>
 <div class="${CARD} p-4">${bookingRows(booking)}</div>
-<p class="text-[14px] text-text-2">${esc(booking.cancellation)}. Keep the link below to see or cancel your booking.</p>
+<p class="text-[14px] text-text-2">${esc(booking.cancellation)}. ${linkWords(booking)}</p>
 <a href="${esc(manageHref)}" class="${BUTTON}">Manage booking</a>
 <div class="${CARD} p-4">${hotelContact(booking)}</div>
 </section>`
@@ -355,27 +378,34 @@ export function renderDone(booking: SiteBooking, manageHref: string): string {
 
 // Manage booking, from the private link.
 export function renderManage(booking: SiteBooking, confirming = false, error = ''): string {
-  const cancelled = booking.status === 'cancelled'
+  const noShow = booking.status === 'no_show'
+  const cancelled = booking.status === 'cancelled' || noShow
   const pay = booking.payment
   const released = cancelled && pay?.status === 'released'
   const awaiting = !cancelled && pay?.status === 'awaiting'
-  const title = released
-    ? 'Booking released'
-    : cancelled
-      ? 'Booking cancelled'
-      : booking.transfer?.status === 'confirmed'
-        ? `You're booked, ${esc(booking.firstName)}`
-        : 'Your booking'
+  const late = releasedAtCutOff(booking)
+  const bookAgain = late ? booking.freeHold?.bookAgain : released ? pay?.bookAgain : null
+  const title = late
+    ? 'Room released'
+    : released
+      ? 'Booking released'
+      : cancelled
+        ? noShow
+          ? 'We missed you'
+          : 'Booking cancelled'
+        : booking.transfer?.status === 'confirmed'
+          ? `You're booked, ${esc(booking.firstName)}`
+          : 'Your booking'
   const action = cancelled
-    ? ''
+    ? renderRefund(booking)
     : awaiting
       ? renderAwaiting(booking)
-      : cancelAction(booking, confirming)
+      : `${renderComing(booking)}${cancelAction(booking, confirming)}`
   return `<section class="mx-4 mt-8 flex flex-col gap-4">
 <p class="text-[12px] font-semibold tracking-[0.16em] text-text-2 uppercase">${esc(booking.hotel.name)}</p>
 <h1 class="serif text-[30px] leading-9 font-medium">${title}</h1>
 <p class="num text-text-2">${esc(manageWords(booking))}</p>
-${released && pay?.bookAgain ? `<a href="${esc(pay.bookAgain)}" class="${BUTTON}">Book again</a>` : ''}
+${bookAgain ? `<a href="${esc(bookAgain)}" class="${BUTTON}">Book again</a>` : ''}
 <div class="${CARD} p-4">${bookingRows(booking)}</div>
 <p id="manage-error" role="alert" class="text-[14px] font-medium text-ro empty:hidden">${esc(error)}</p>
 ${action}
@@ -390,7 +420,7 @@ export function cancelAction(booking: SiteBooking, confirming: boolean): string 
   }
   return confirming
     ? `<div role="group" aria-labelledby="cancel-q" class="${CARD} flex flex-col gap-3 p-4">
-<p id="cancel-q" class="font-semibold">Cancel this booking? Your room goes back on sale.</p>
+<p id="cancel-q" class="font-semibold">${esc(cancelQuestion(booking))}</p>
 <div class="flex flex-wrap gap-2"><button type="button" data-cancel-yes class="inline-flex min-h-11 items-center justify-center rounded-full border border-ro-dot bg-ro-bg px-5 font-semibold text-ro">Cancel booking</button><button type="button" data-cancel-no class="${QUIET_BUTTON}">Keep it</button></div>
 </div>`
     : `<button type="button" data-cancel class="${QUIET_BUTTON}">Cancel booking</button>`
@@ -398,19 +428,23 @@ export function cancelAction(booking: SiteBooking, confirming: boolean): string 
 
 function manageWords(booking: SiteBooking): string {
   const pay = booking.payment
+  if (booking.status === 'no_show') {
+    return `You didn't arrive, so this booking has ended. ${refundWords(booking)}`
+  }
   if (booking.status === 'cancelled') {
+    if (releasedAtCutOff(booking)) {
+      return `We held your room until ${booking.freeHold?.untilText}, and it's now back on sale. Nothing to pay.`
+    }
     if (pay?.status === 'released') {
       return !some(pay.paidText)
         ? "This booking was released because payment wasn't completed. Its rooms are back on sale."
         : `Your payment of ${pay.paidText} arrived after the booking was released. The hotel will contact you to refund or rebook.`
     }
-    return pay && some(pay.paidText)
-      ? `The hotel will refund the ${pay.paidText} you paid.`
-      : 'Nothing to pay. We hope to see you another time.'
+    return refundWords(booking) || 'Nothing to pay. We hope to see you another time.'
   }
   if (pay?.status === 'awaiting')
     return `Pay ${pay.chargeText} by ${pay.holdUntilText} to keep this booking.`
-  return `${paidWords(booking)} ${booking.cancellation}.`
+  return `${paidWords(booking)} ${heldWords(booking)} ${booking.cancellation}.`
 }
 
 // Waiting for the guest's payment: Paystack again, or (local servers) Demo Paystack's stand-in.

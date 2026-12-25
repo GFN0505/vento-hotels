@@ -2,6 +2,7 @@
 // and restrictions row (rates.edit), a personal sign-in and a connection, behind booking_engine. The
 // guest's pages themselves read /api/book/* (no session, apps/api/src/booking-site/http.ts).
 import { oc } from '@orpc/contract'
+import { z } from 'zod'
 import {
   bookingSiteInputSchema,
   bookingSiteSettingsSchema,
@@ -11,6 +12,7 @@ import {
   setSitePaymentInputSchema,
   sitePhotoInputSchema,
 } from '../booking-site.ts'
+import { idSchema } from '../ids.ts'
 
 export const bookingSiteContract = {
   bookingSite: {
@@ -18,6 +20,10 @@ export const bookingSiteContract = {
     save: oc.input(saveBookingSiteInputSchema).output(bookingSiteSettingsSchema),
     setPlan: oc.input(setPlanOnSiteInputSchema).output(bookingSiteSettingsSchema),
     setPayment: oc.input(setSitePaymentInputSchema).output(bookingSiteSettingsSchema),
+    // The desk keeps a room reserved free past its cut-off (decision 0056).
+    keepRoom: oc
+      .input(z.object({ reservationId: idSchema }))
+      .output(z.object({ reservationId: idSchema })),
     setPhoto: oc.input(sitePhotoInputSchema).output(bookingSiteSettingsSchema),
     removePhoto: oc.input(removeSitePhotoInputSchema).output(bookingSiteSettingsSchema),
   },

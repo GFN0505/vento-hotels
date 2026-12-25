@@ -26,6 +26,7 @@ import { eq } from 'drizzle-orm'
 import type { z } from 'zod'
 import { waiverBinding } from '../../approvals/kinds/change-rules.ts'
 import { type AuditEvent, recordAuditMany } from '../../audit/record.ts'
+import { onSiteNoShow } from '../../booking-site/paid.ts'
 import type { Database } from '../../db/client.ts'
 import { reservationChanges, reservations, stays } from '../../db/schema/reservations.ts'
 import { type Access, can, personOf } from '../../tenancy/access.ts'
@@ -371,6 +372,9 @@ async function endInTx(
     },
   })
   await recordAuditMany(tx, access, [...events, ...penaltyEvents])
+  if (input.mode === 'no_show' && allEnded) {
+    await onSiteNoShow(tx, loaded, waiver || !total ? '0.00' : total)
+  }
   return changedView(tx, loaded.reservation.id, changeId)
 }
 

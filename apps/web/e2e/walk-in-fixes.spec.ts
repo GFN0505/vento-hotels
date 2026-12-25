@@ -14,6 +14,22 @@ async function walkIn(page: Page, domain: string) {
   await expect(page.getByRole('heading', { name: 'Walk-in', level: 1 })).toBeVisible()
 }
 
+// A date field reads digits in the browser's own order, which on CI's Linux is month first whatever
+// the test's locale: ask a spare field.
+async function typesDayFirst(page: Page): Promise<boolean> {
+  await page.evaluate(() => {
+    const spare = Object.assign(document.createElement('input'), { type: 'date', id: 'spare-date' })
+    document.body.append(spare)
+    spare.focus()
+  })
+  await page.keyboard.type('01022026')
+  return page.evaluate(() => {
+    const spare = document.querySelector<HTMLInputElement>('#spare-date')
+    spare?.remove()
+    return spare?.value === '2026-02-01'
+  })
+}
+
 test.describe('desktop', () => {
   test.skip(({ isMobile }) => isMobile, 'Typing into a date field differs on the phone.')
   // Day, month, year, as the tester typed 26122026.
@@ -30,7 +46,7 @@ test.describe('desktop', () => {
     await expect(checkIn).toBeVisible()
     const roomBefore = (await checkIn.textContent())?.match(/\d+/)?.[0] ?? ''
 
-    // P2-1: typed digit by digit, day first.
+    // P2-1: typed digit by digit.
     await page.getByRole('button', { name: 'Dates and guests' }).click()
     const departure = page.getByLabel('Departure')
     const arrival = await departure.getAttribute('min').then((min) => {
@@ -42,9 +58,10 @@ test.describe('desktop', () => {
     target.setUTCDate(target.getUTCDate() + 2)
     const mm = String(target.getUTCMonth() + 1).padStart(2, '0')
     const dd = String(target.getUTCDate()).padStart(2, '0')
+    const dayMonth = (await typesDayFirst(page)) ? `${dd}${mm}` : `${mm}${dd}`
     await departure.click()
     await page.keyboard.press('Home')
-    await page.keyboard.type(`${dd}${mm}${target.getUTCFullYear()}`)
+    await page.keyboard.type(`${dayMonth}${target.getUTCFullYear()}`)
     await expect(departure).toHaveValue(target.toISOString().slice(0, 10))
     await expect(page.getByText(/· 2 nights ·/)).toBeVisible()
 

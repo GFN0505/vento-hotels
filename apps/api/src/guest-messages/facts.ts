@@ -65,6 +65,7 @@ export async function loadFacts(db: Reader, reservationId: string) {
       sitePhone: bookingSites.phone,
       manageToken: siteBookings.manageToken,
       siteFirstName: siteBookings.guestFirstName,
+      freeHold: { until: siteBookings.releaseAt, status: siteBookings.releaseStatus },
       site: { id: siteBookings.id, phone: siteBookings.guestPhone, email: siteBookings.guestEmail },
     })
     .from(reservations)
@@ -204,6 +205,10 @@ export function valuesOf(facts: MessageFacts, publicBaseUrl: string): Placeholde
     review_link: facts.settings?.reviewLink ?? null,
     pay_amount: facts.hold ? moneyWords(facts.hold.amount, 'NGN') : null,
     transfer_account: facts.hold ? transferAccountLine(facts.hold) : null,
+    held_until:
+      facts.freeHold?.until && facts.freeHold.status !== 'kept'
+        ? holdTimeWords(facts.freeHold.until, hotel.timeZone)
+        : null,
     pay_by: facts.hold ? holdTimeWords(releaseAt(facts.hold), hotel.timeZone) : null,
   }
 }

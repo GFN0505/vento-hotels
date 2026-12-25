@@ -5,6 +5,7 @@
 // an in-house stay's total is then checked for cover (the stay's folios FOR SHARE, the company's
 // account FOR UPDATE): not covered needs Pay later, except night audit's Extend 1 night of a
 // departure still in the room, which saves and is reported.
+
 import {
   type ChangedReservation,
   DISCOUNT_REASON_LABELS,
@@ -30,6 +31,7 @@ import {
   useApproval,
 } from '../../approvals/use.ts'
 import { type AuditEvent, recordAuditMany } from '../../audit/record.ts'
+import { moveFreeHold } from '../../booking-site/free-hold.ts'
 import {
   reservationChanges,
   reservations,
@@ -415,6 +417,13 @@ export async function modifyInTx(
       updatedAt: now,
     })
     .where(eq(reservations.id, loaded.reservation.id))
+  await moveFreeHold(
+    tx,
+    access,
+    loaded.reservation.id,
+    { from: loaded.reservation.arrival, to: arrivals[0] ?? input.arrival },
+    hotel.timeZone,
+  )
   await addBooked(tx, scope, net)
   // Stage 4 brick 5: an overbooked reservation clears when its nights fit again (or is flagged, for
   // a channel's change past the limit); others waiting on the nights released may now fit.
