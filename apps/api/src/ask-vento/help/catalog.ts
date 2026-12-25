@@ -51,6 +51,7 @@ export const HELP_CATALOG: Record<string, AreaKey> = {
   'guests-and-sales/answer-guest-chats-on-instagram': 'inbox',
   'guests-and-sales/answer-guest-chats-on-whatsapp': 'inbox',
   'guests-and-sales/book-a-guest-from-a-chat': 'inbox',
+  'guests-and-sales/choose-how-guests-book-online': 'rates',
   'guests-and-sales/guest-profiles': 'guests',
   'guests-and-sales/let-the-booking-assistant-answer-guests': 'booking_assistant',
   'guests-and-sales/travel-agents': 'travel_agents',

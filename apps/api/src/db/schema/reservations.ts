@@ -401,6 +401,9 @@ export const stays = pgTable(
     checkedInBusinessDate: calendarDate(),
     // When the registration card was first printed (null: "Print card" on the In house row).
     cardPrintedAt: timestamptz(),
+    // Checked in with Finish details later (paper-first): set at check-in, cleared when the
+    // registration is finished. Who and when are in the audit events.
+    registrationUnfinishedAt: timestamptz(),
     status: stayStatusEnum().notNull(),
     quoteHash: text().notNull(),
     // The plan's terms as sold (name, code, meal plan and allocation, cancellation, deposit rule,
@@ -487,6 +490,10 @@ export const stays = pgTable(
     index().on(t.ratePlanId),
     index().on(t.roomTypeId),
     index().on(t.roomId).where(sql`${t.roomId} is not null`),
+    // The Front desk's count and list of registrations still to finish.
+    index('stays_registration_unfinished_idx')
+      .on(t.organizationId, t.propertyId)
+      .where(sql`${t.registrationUnfinishedAt} is not null`),
     check('stays_dates', sql`${t.departure} > ${t.arrival}`),
     check('stays_party', sql`${t.adults} >= 1 and ${t.children} >= 0`),
     check(

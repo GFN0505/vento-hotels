@@ -1542,7 +1542,7 @@ for (const theme of ['light', 'dark'] as const) {
       await financeContext.close()
     })
 
-    test('front desk: the lists (each tab), the shortcuts, the check-in sheet (Verify ID, the foreign national section, Room, the Stay covered block and Pay later), the walk-in page, an in-house Room move and the Reveal dialog have no accessibility problems', async ({
+    test('front desk: the lists (each tab), the shortcuts, the check-in sheet (Verify ID, the foreign national section, Room, the Stay covered block and Pay later), the walk-in page, an in-house Room move, the Reveal dialog, Print blank cards, Registration not finished, the Finish registration sheet and Finish details later have no accessibility problems', async ({
       page,
       isMobile,
     }, testInfo) => {
@@ -1613,6 +1613,33 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
       await page.getByRole('button', { name: 'Reveal' }).first().click()
       await page.getByRole('dialog', { name: 'Reveal passport number?' }).waitFor()
+      await expectAccessible(page)
+      // Paper-first check-in: Print blank cards, the seeded "Registration not finished" stay (its
+      // pill, badge and the Finish registration sheet), and Finish details later on the walk-in.
+      await page.keyboard.press('Escape')
+      await page.goto('/front-desk')
+      await page.getByRole('region', { name: 'Tonight' }).waitFor()
+      await page.getByRole('button', { name: 'Print blank cards' }).click()
+      await page.getByRole('dialog', { name: 'Print blank cards' }).waitFor()
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: 'Show registrations not finished' }).click()
+      await page.getByRole('button', { name: 'Registration not finished', pressed: true }).waitFor()
+      await expectAccessible(page)
+      await page
+        .getByRole('button', { name: /^Finish registration of / })
+        .first()
+        .click()
+      await page
+        .getByRole('dialog', { name: /^Finish registration · / })
+        .getByLabel('First name')
+        .waitFor()
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
+      await page.goto('/walk-in')
+      await page.getByRole('heading', { name: 'Walk-in', level: 1 }).waitFor()
+      await page.getByRole('button', { name: /^Standard Queen/ }).click()
+      await page.getByLabel('Finish details later').check()
       await expectAccessible(page)
     })
 

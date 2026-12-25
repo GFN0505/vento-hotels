@@ -1,5 +1,5 @@
 {
-  "id": "75a23018-5e9d-4a93-ab56-0a3448ab0d23",
+  "id": "4e69328f-97b5-4b15-8e9e-d4f77276ebc0",
   "prevId": "e0ccfde4-9714-4ab7-88a9-2a9175ac6b20",
   "version": "7",
   "dialect": "postgresql",
@@ -3512,34 +3512,6 @@
           "notNull": true,
           "default": 120
         },
-        "free_reserve": {
-          "name": "free_reserve",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "release_at": {
-          "name": "release_at",
-          "type": "time",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'18:00'"
-        },
-        "guarantee_free_hours": {
-          "name": "guarantee_free_hours",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 48
-        },
-        "guarantee_dates": {
-          "name": "guarantee_dates",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -3666,10 +3638,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "booking_sites_guarantee_free_hours": {
-          "name": "booking_sites_guarantee_free_hours",
-          "value": "\"booking_sites\".\"guarantee_free_hours\" between 0 and 720"
-        },
         "booking_sites_transfer_hold": {
           "name": "booking_sites_transfer_hold",
           "value": "\"booking_sites\".\"transfer_hold_minutes\" between 30 and 1440"
@@ -3775,19 +3743,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "release_at": {
-          "name": "release_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "release_status": {
-          "name": "release_status",
-          "type": "site_release_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -3804,22 +3759,6 @@
         }
       },
       "indexes": {
-        "site_bookings_holding_index": {
-          "name": "site_bookings_holding_index",
-          "columns": [
-            {
-              "expression": "release_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"site_bookings\".\"release_status\" = 'holding'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "site_bookings_awaiting_index": {
           "name": "site_bookings_awaiting_index",
           "columns": [
@@ -3929,10 +3868,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "site_bookings_release": {
-          "name": "site_bookings_release",
-          "value": "(\"site_bookings\".\"release_at\" is null) = (\"site_bookings\".\"release_status\" is null)"
-        },
         "site_bookings_payment": {
           "name": "site_bookings_payment",
           "value": "(\"site_bookings\".\"payment_status\" is null) = (\"site_bookings\".\"pay_now\" is null) and (\"site_bookings\".\"pay_now\" is null) = (\"site_bookings\".\"pay_kind\" is null) and (\"site_bookings\".\"pay_now\" is null) = (\"site_bookings\".\"payment_hold_until\" is null) and (\"site_bookings\".\"pay_now\" is null or \"site_bookings\".\"pay_now\" > 0) and (\"site_bookings\".\"pay_kind\" is null or \"site_bookings\".\"pay_kind\"::text <> 'hotel')"
@@ -42923,6 +42858,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "registration_unfinished_at": {
+          "name": "registration_unfinished_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "status": {
           "name": "status",
           "type": "stay_status",
@@ -43250,6 +43191,28 @@
           ],
           "isUnique": false,
           "where": "\"stays\".\"room_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "stays_registration_unfinished_idx": {
+          "name": "stays_registration_unfinished_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "property_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"stays\".\"registration_unfinished_at\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -51347,16 +51310,6 @@
         "released"
       ]
     },
-    "public.site_release_status": {
-      "name": "site_release_status",
-      "schema": "public",
-      "values": [
-        "holding",
-        "kept",
-        "released",
-        "ended"
-      ]
-    },
     "public.cash_count_line_kind": {
       "name": "cash_count_line_kind",
       "schema": "public",
@@ -51749,9 +51702,7 @@
         "pre_arrival",
         "review_request",
         "transfer_instructions",
-        "transfer_released",
-        "arrival_check",
-        "room_released"
+        "transfer_released"
       ]
     },
     "public.guest_message_status": {

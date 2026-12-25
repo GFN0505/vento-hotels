@@ -7,6 +7,7 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { type AdminDeps, adminRouter } from './admin/router.ts'
 import { bookingSiteRoutes } from './booking-site/http.ts'
+import { blankCardsResponse } from './documents/blank-cards.ts'
 import {
   creditNoteResponse,
   invoiceResponse,
@@ -100,6 +101,10 @@ export function createApp(deps: AppDeps & { admin?: AdminDeps | undefined }) {
   // permission, bound to the group, hotel and stay).
   app.get('/api/files/registration-card', (c) =>
     registrationCardResponse(deps.db, deps.cardSecret, c.req.query('t')),
+  )
+  // Blank registration cards for the paper-first desk, the same way (documents/blank-cards.ts).
+  app.get('/api/files/blank-registration-cards', (c) =>
+    blankCardsResponse(deps.db, deps.storage, deps.cardSecret, c.req.query('t')),
   )
   // The city ledger's invoice and statement PDFs, the same way (documents/city-ledger-links.ts).
   app.get('/api/files/invoice', (c) => invoiceResponse(deps.db, deps.cardSecret, c.req.query('t')))

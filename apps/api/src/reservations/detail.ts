@@ -659,6 +659,7 @@ export async function getReservation(
               businessDate: stay.checkedInBusinessDate ?? stay.arrival,
               cardPrinted: stay.cardPrintedAt !== null,
               idPhotoMissing: photoMissing.has(stay.id),
+              registrationUnfinished: stay.registrationUnfinishedAt !== null,
             }
           : null,
       earlierRooms: segments

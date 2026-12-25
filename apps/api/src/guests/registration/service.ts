@@ -30,6 +30,7 @@ import { type Access, can, requireFeature, scopeToProperties } from '../../tenan
 import { registrationsOf, toRegistrationView } from './capture.ts'
 import { decryptId } from './crypto.ts'
 import { attachDocument, documentNotFound } from './documents.ts'
+import { unfinishedOf } from './finish.ts'
 import { CHECK_IN_ONLY, REVEAL_ONLY } from './messages.ts'
 
 const registrationNotFound = () =>
@@ -44,13 +45,25 @@ export async function stayRegistrations(
   const where = await stayHotel(db, access, input.stayId)
   const hotel = await readBookingHotel(db, access, where.propertyId)
   const rows = await registrationsOf(db, access, [input.stayId])
+  const [stay] = await db
+    .select({
+      id: stays.id,
+      propertyId: stays.propertyId,
+      reservationId: stays.reservationId,
+      registrationUnfinishedAt: stays.registrationUnfinishedAt,
+    })
+    .from(stays)
+    .where(and(eq(stays.organizationId, access.organizationId), eq(stays.id, input.stayId)))
+  const unfinished = stay ? await unfinishedOf(db, access, stay) : null
   return {
     stayId: input.stayId,
     registrations: rows.map((row) => row.view),
+    unfinished,
     can: {
       addPhoto: can(access, 'stay.check_in') && !hotel.archived,
       viewId: can(access, 'guest.id_view'),
       print: can(access, 'stay.check_in') && !hotel.archived,
+      finish: Boolean(unfinished) && can(access, 'stay.check_in') && !hotel.archived,
     },
   }
 }

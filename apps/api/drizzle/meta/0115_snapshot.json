@@ -1,6 +1,6 @@
 {
-  "id": "16a16f7f-3d1b-44fa-a081-8e1211d7df38",
-  "prevId": "75a23018-5e9d-4a93-ab56-0a3448ab0d23",
+  "id": "d76a4e24-ac7d-49ba-81a0-d47bd94235d0",
+  "prevId": "4e69328f-97b5-4b15-8e9e-d4f77276ebc0",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -42923,6 +42923,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "registration_unfinished_at": {
+          "name": "registration_unfinished_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "status": {
           "name": "status",
           "type": "stay_status",
@@ -43250,6 +43256,28 @@
           ],
           "isUnique": false,
           "where": "\"stays\".\"room_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "stays_registration_unfinished_idx": {
+          "name": "stays_registration_unfinished_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "property_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"stays\".\"registration_unfinished_at\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}

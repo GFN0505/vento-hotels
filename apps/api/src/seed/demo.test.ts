@@ -838,7 +838,12 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     expect(arrivals.data.items.some((row) => row.readiness === 'dirty')).toBe(true)
     expect(arrivals.data.counts.checkedInToday).toBeGreaterThanOrEqual(3)
     expect(house.data.items.some((row) => row.waitingForRoom)).toBe(true)
-    expect(house.data.items.filter((row) => row.idPhotoMissing)).toHaveLength(1)
+    // Tunde's skip (ID photo to add) and Chiamaka's paper card (Registration not finished).
+    expect(
+      house.data.items.filter((row) => row.idPhotoMissing && !row.registrationUnfinished),
+    ).toHaveLength(1)
+    expect(house.data.items.filter((row) => row.registrationUnfinished)).toHaveLength(1)
+    expect(house.data.counts.unfinished).toBe(1)
     // Tonight adds up: occupied + arriving + not in a room yet = the stays booked over tonight.
     const tonight = house.data.tonight
     const booked = await t.db.execute<{ n: number }>(sql`
@@ -877,7 +882,9 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       select id_number_cipher as cipher, id_number_masked as masked, nationality, occupation,
         next_destination, visa_type from guest_registrations where organization_id = ${orgId}`)
     expect(registrations.rows.length).toBeGreaterThan(20)
-    for (const row of registrations.rows) {
+    // One paper card still to type in (Finish details later): no ID number yet.
+    expect(registrations.rows.filter((row) => row.cipher === null)).toHaveLength(1)
+    for (const row of registrations.rows.filter((r) => r.cipher !== null)) {
       expect(row.cipher).toMatch(/^v1\./)
       expect(row.masked).toMatch(/•/)
       if (row.nationality !== 'NG') {

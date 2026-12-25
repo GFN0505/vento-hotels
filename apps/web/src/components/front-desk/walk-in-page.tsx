@@ -76,6 +76,7 @@ import { errorCode, errorData, isConnectionProblem, problemMessage } from '@/lib
 import { afterRender, focusFirstInvalid } from '@/lib/forms'
 import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
+import { FinishLaterToggle } from './finish-later-toggle'
 import { IdPhoto, type IdPhotoChoice } from './id-photo'
 import { type PayLater, PayLaterDialog, usePayLaterWait } from './pay-later'
 import { printPdf, printPreferred, rememberPrint } from './print-card'
@@ -84,6 +85,7 @@ import {
   deskTime,
   emptyRegistration,
   fromPrevious,
+  laterRules,
   problemsOf,
   type RegistrationForm,
   toInput,
@@ -149,6 +151,7 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
     () => restored?.form ?? emptyRegistration({ firstName: '', lastName: '', nationality: 'NG' }),
   )
   const [photo, setPhoto] = useState<IdPhotoChoice>({ kind: 'none' })
+  const [finishLater, setFinishLater] = useState(false)
   const [print, setPrint] = useState(printPreferred)
   const [submitted, setSubmitted] = useState(false)
   const [failure, setFailure] = useState<string>()
@@ -369,7 +372,7 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
     ...orpc.guests.search.queryOptions({ input: { q: phone.trim() } }),
     enabled: online && digits.length >= 7 && !match,
   })
-  const ruleLists = rules.data
+  const fullRules = rules.data
     ? {
         lead: {
           required: rules.data.rules
@@ -389,6 +392,8 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
         },
       }
     : { lead: { required: [], optional: [] }, foreign: { required: [], optional: [] } }
+  // Finish details later (paper-first): the phone and the name now, the rest from the card later.
+  const ruleLists = finishLater ? laterRules(fullRules) : fullRules
   const photoRequired = ruleLists.lead.required.includes('id_document')
   const passport = { arrival, canAccept: me.can('guest.expired_passport') }
   const problems = problemsOf(form, ruleLists, passport)
@@ -520,6 +525,7 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
                 : { kind: 'none' },
         printCard: print,
         durationSeconds: seconds,
+        finishLater,
         ...(!takesPayment
           ? {}
           : paystackLine
@@ -1004,6 +1010,7 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
 
       <Card className="flex flex-col gap-4 p-4">
         <h2 className="font-semibold">Registration</h2>
+        <FinishLaterToggle idPrefix="walk-in" checked={finishLater} onChange={setFinishLater} />
         <RegistrationFields
           idPrefix="walk-in"
           form={form}

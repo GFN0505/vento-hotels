@@ -34,7 +34,8 @@ export function registerFonts(): void {
 // Inter first; ₦ and other currency signs come from the latin-ext file.
 export const FONT = ['Inter', 'InterExt']
 
-const styles = StyleSheet.create({
+// Shared with the blank card (blank-registration-card.ts): the same header, sections and footer.
+export const cardStyles = StyleSheet.create({
   // No lineHeight on the page: with one there, react-pdf 4.9 draws no render text (the footer's
   // "Page x of y"). The header and sections carry it instead.
   page: { padding: 36, fontFamily: FONT, fontSize: 9, color: '#111111' },
@@ -92,6 +93,8 @@ const styles = StyleSheet.create({
     color: '#555555',
   },
 })
+
+const styles = cardStyles
 
 const WIDE = new Set(['Home address', 'Rate', 'Full name'])
 

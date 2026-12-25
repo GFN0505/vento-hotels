@@ -1,2 +1,0 @@
-ALTER TABLE "folio_postings" DROP CONSTRAINT "folio_postings_person";--> statement-breakpoint
-ALTER TABLE "folio_postings" ADD CONSTRAINT "folio_postings_person" CHECK ("folio_postings"."by_member_id" is not null or ("folio_postings"."source" = 'payment' and "folio_postings"."payment_id" is not null) or ("folio_postings"."source" = 'penalty' and "folio_postings"."penalty_id" is not null));

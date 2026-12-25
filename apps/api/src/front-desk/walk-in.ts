@@ -192,6 +192,7 @@ export async function walkInCheckIn(
           source: 'arrivals',
           guest: undefined,
           walkIn: true,
+          finishLater: parsed.finishLater,
         },
       )
       return checkedIn

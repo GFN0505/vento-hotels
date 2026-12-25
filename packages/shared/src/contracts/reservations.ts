@@ -614,6 +614,8 @@ export const reservationDetailSchema = z.object({
           businessDate: calendarDateSchema,
           cardPrinted: z.boolean(),
           idPhotoMissing: z.boolean(),
+          // Finish details later: the registration is still to finish.
+          registrationUnfinished: z.boolean(),
         })
         .nullable(),
       earlierRooms: z.array(
