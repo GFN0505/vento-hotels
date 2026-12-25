@@ -1,12 +1,12 @@
 // Pay by transfer (decision 0055, spec: docs/specs/stage-6-pay-by-transfer.md), on the demo group:
 // Kora Abuja has no Paystack and asks the first night by transfer. A guest books, sees the account,
-// the amount and the description, and presses "I've paid" (WhatsApp opens; the page thanks them).
+// the amount and the description, and presses "I've paid" (the page says the hotel is checking).
 // Adaeze, at Kora Abuja, finds Chidi Nwosu (who said he'd paid) first on Transfers to confirm, and
 // the dialog asks for the reference and the tick, then for her shift. The confirm itself, the money
 // and the release are covered by apps/api/src/transfer-holds/transfer-holds.test.ts. Desktop and
 // phone; the guest's pages fit a phone with no sideways scroll.
 import { expect, type Page, test } from '@playwright/test'
-import { lagosDay, roomsAt, seedDemoGroup, signIn, siteOf } from './support'
+import { chooseRoom, lagosDay, roomsAt, seedDemoGroup, signIn, siteOf } from './support'
 
 const PASSWORD = 'Demo-pass-42!'
 
@@ -25,49 +25,34 @@ test('a guest pays by transfer and the desk checks the bank before confirming', 
   const domain = seedDemoGroup(`pay-by-transfer-${testInfo.project.name}`, PASSWORD)
   const site = siteOf(domain, 'abuja')
 
-  // The guest first, on this page's own device (signed out). WhatsApp is never really opened.
+  // The guest first, on this page's own device (signed out).
   const guest = page
-  await page.context().route('https://wa.me/**', (route) => route.fulfill({ body: 'WhatsApp' }))
   await guest.goto(roomsAt(site, lagosDay(30), lagosDay(32)))
-  await expect(guest.getByRole('heading', { name: 'Choose your room' })).toBeVisible()
-  await guest
-    .getByRole('button', { name: /^Book .+, Best available$/ })
-    .first()
-    .click()
-  await expect(guest.getByRole('heading', { name: 'Your details' })).toBeVisible()
-  await guest.getByLabel('First name').fill('Aisha')
-  await guest.getByLabel('Last name').fill('Lawal')
-  await guest.getByLabel('Phone · WhatsApp').fill('+234 803 555 0177')
+  await expect(guest.getByRole('heading', { name: /^Rooms for / })).toBeVisible()
+  await chooseRoom(guest, { name: 'Aisha Lawal', phone: '+234 803 555 0177' })
   // Reserve free is picked first; the guarantee brings the transfer (decision 0056).
-  await expect(
-    guest.getByRole('button', { name: 'Confirm booking · Pay at the hotel' }),
-  ).toBeVisible()
+  await expect(guest.getByRole('button', { name: 'Reserve my room' })).toBeVisible()
   await guest.getByRole('radio', { name: /^Guarantee my room/ }).check()
-  await expect(
-    guest.getByText(/^Pay ₦[\d,.]+ now by bank transfer \(deposit\) · ₦[\d,.]+ at the hotel$/),
-  ).toBeVisible()
-  await expect(
-    guest.getByText('We hold your booking for 2 hours while you transfer.'),
-  ).toBeVisible()
+  await expect(guest.getByText(/^Transfer ₦[\d,.]+$/)).toBeVisible()
+  await expect(guest.getByText(/^Pay the other ₦[\d,.]+$/)).toBeVisible()
   if (isMobile) await noSidewaysScroll(guest)
-  await guest.getByRole('button', { name: 'Confirm booking · Pay by transfer' }).click()
+  await guest.getByRole('button', { name: 'Continue to transfer' }).click()
 
-  await expect(guest.getByRole('heading', { name: 'Almost done, Aisha' })).toBeVisible()
-  await expect(guest.getByRole('heading', { name: 'Pay by bank transfer' })).toBeVisible()
+  await expect(
+    guest.getByRole('heading', { name: /^Transfer ₦[\d,.]+ to keep your room$/ }),
+  ).toBeVisible()
   await expect(guest.getByText('0690001122')).toBeVisible()
   await expect(guest.getByText('Kora Hotels Abuja Ltd').first()).toBeVisible()
-  await expect(guest.getByText(/as your transfer description/)).toBeVisible()
+  await expect(guest.getByRole('button', { name: 'Copy transfer description' })).toBeVisible()
   if (isMobile) await noSidewaysScroll(guest)
-  const paid = guest.getByRole('link', { name: "I've paid" })
-  await expect(paid).toHaveAttribute('href', /^https:\/\/wa\.me\/\d+\?text=/)
-  const opened = guest.waitForEvent('popup')
-  await paid.click()
-  await (await opened).close()
+  await guest.getByRole('button', { name: "I've paid" }).click()
   await expect(
-    guest.getByText(
-      'Thanks. The hotel will check its account and confirm your booking. Keep this page: it updates when they do.',
-    ),
+    guest.getByRole('heading', { name: 'The hotel is checking for your transfer' }),
   ).toBeVisible()
+  await expect(guest.getByRole('link', { name: 'Send your receipt on WhatsApp' })).toHaveAttribute(
+    'href',
+    /^https:\/\/wa\.me\/\d+\?text=/,
+  )
   await page.context().clearCookies()
 
   // The desk at Kora Abuja: the guests who said they paid first.

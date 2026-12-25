@@ -3,7 +3,7 @@
 // site and the confirmation is in the log; Send again on Ngozi Eze's failed SMS. Phone: the log
 // with Mr Mensah's read pre-arrival message, Send again, and the templates with no sideways scroll.
 import { type Browser, expect, type Page, test } from '@playwright/test'
-import { lagosDay, seedDemoGroup, signIn, siteOf } from './support'
+import { chooseRoom, lagosDay, roomsAt, seedDemoGroup, signIn, siteOf } from './support'
 
 const PASSWORD = 'Demo-pass-42!'
 
@@ -24,16 +24,10 @@ async function sendAgainToNgozi(page: Page) {
 async function bookOnSite(browser: Browser, site: string) {
   const context = await browser.newContext()
   const guest = await context.newPage()
-  await guest.goto(`${site}?in=${lagosDay(5)}&out=${lagosDay(7)}&adults=2&children=0&step=rooms`)
-  await guest
-    .getByRole('button', { name: /^Book .+, Best available$/ })
-    .first()
-    .click()
-  await guest.getByLabel('First name').fill('Kemi')
-  await guest.getByLabel('Last name').fill('Bankole')
-  await guest.getByLabel('Phone · WhatsApp').fill('+234 803 555 0142')
+  await guest.goto(roomsAt(site, lagosDay(5), lagosDay(7)))
+  await chooseRoom(guest, { name: 'Kemi Bankole', phone: '+234 803 555 0142' })
   await guest.getByLabel(/^Email/).fill('kemi.bankole@example.com')
-  await guest.getByRole('button', { name: 'Confirm booking · Pay at the hotel' }).click()
+  await guest.getByRole('button', { name: 'Reserve my room' }).click()
   await expect(guest.getByRole('heading', { name: "You're booked, Kemi" })).toBeVisible()
   await context.close()
 }

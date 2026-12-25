@@ -30,6 +30,7 @@ import { orpc } from '@/lib/api'
 import { errorCode, problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
+import { RoomPhotos } from './room-photos'
 import { SitePayment } from './site-payment'
 import { SitePhoto } from './site-photo'
 import { SitePlans } from './site-plans'
@@ -277,11 +278,11 @@ function SiteForm({ settings }: { settings: BookingSiteSettings }) {
         <div>
           <h2 className="text-md font-semibold">Photos and room texts</h2>
           <p className="text-sm text-text-2">
-            A cover photo, and for each room type a photo and two lines. Both optional.
+            These are the photos guests see: a cover, and up to six for each room type with two
+            lines about it.
           </p>
         </div>
         <SitePhoto
-          wide
           propertyId={settings.propertyId}
           url={settings.coverPhotoUrl}
           label="Cover photo"
@@ -289,14 +290,7 @@ function SiteForm({ settings }: { settings: BookingSiteSettings }) {
         />
         <ul className="flex flex-col divide-y divide-border">
           {settings.roomTypes.map((type) => (
-            <li key={type.roomTypeId} className="flex flex-col gap-3 py-4 sm:flex-row">
-              <SitePhoto
-                propertyId={settings.propertyId}
-                roomTypeId={type.roomTypeId}
-                url={type.photoUrl}
-                label={`${type.name} photo`}
-                canWrite={canWrite}
-              />
+            <li key={type.roomTypeId} className="flex flex-col gap-3 py-4">
               <TextArea
                 label={type.name}
                 value={form.texts[type.roomTypeId] ?? ''}
@@ -307,6 +301,7 @@ function SiteForm({ settings }: { settings: BookingSiteSettings }) {
                 placeholder="32 m² · king bed · city view"
                 onChange={(text) => set({ texts: { ...form.texts, [type.roomTypeId]: text } })}
               />
+              <RoomPhotos propertyId={settings.propertyId} type={type} canWrite={canWrite} />
             </li>
           ))}
         </ul>

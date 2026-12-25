@@ -341,6 +341,23 @@ export function lagosDay(days: number): string {
   return date.toISOString().slice(0, 10)
 }
 
-// The rooms step of a site for one stay, 2 adults per room.
+// A site opened on the rooms for one stay, 2 adults per room.
 export const roomsAt = (site: string, arrival: string, departure: string) =>
-  `${site}?in=${arrival}&out=${departure}&adults=2&children=0&step=rooms`
+  `${site}?in=${arrival}&out=${departure}&adults=2&children=0`
+
+// The guest picks the first room that can be booked and says who's coming. Returns its room type.
+export async function chooseRoom(
+  guest: Page,
+  who: { name: string; phone: string },
+  room?: string,
+): Promise<string> {
+  const choose = room
+    ? guest.getByRole('button', { name: `Choose, ${room}` })
+    : guest.getByRole('button', { name: /^Choose, / }).first()
+  const label = (await choose.getAttribute('aria-label')) ?? ''
+  await choose.click()
+  await guest.getByRole('heading', { name: "Who's coming?" }).waitFor()
+  await guest.getByLabel('Full name').fill(who.name)
+  await guest.getByLabel('Phone number').fill(who.phone)
+  return label.replace('Choose, ', '')
+}

@@ -26,7 +26,7 @@ import type { Database } from '../db/client.ts'
 import { bookingSiteRoomTypes } from '../db/schema/booking-site.ts'
 import { ratePlans } from '../db/schema/rates.ts'
 import { availability } from '../reservations/availability.ts'
-import { arrivalWindow, type LoadedSite, photoUrl } from './access.ts'
+import { arrivalWindow, type LoadedSite, photoUrls } from './access.ts'
 import type { SiteDeps } from './confirm.ts'
 import { badDates } from './errors.ts'
 import { type PaySetup, payLines, sellable, sitePaySetup } from './pay.ts'
@@ -62,6 +62,9 @@ const MEALS: Record<MealPlan, string | null> = {
 }
 
 // Why a plan can't be booked for these dates, as the guest reads it.
+const nightsNeeded = (breaks: readonly RestrictionBreak[]) =>
+  breaks[0]?.kind === 'min_stay' && breaks.length === 1 ? (breaks[0].minStay ?? 2) : null
+
 export function blockedWords(breaks: readonly RestrictionBreak[]): string | null {
   const [first] = breaks
   if (!first) return null
@@ -69,6 +72,9 @@ export function blockedWords(breaks: readonly RestrictionBreak[]): string | null
   if (first.kind === 'closed_to_arrival') return 'No arrivals on this date'
   return `Not available on ${siteDayWords(first.date)}`
 }
+
+export const sleepsWords = (type: { maxAdults: number; maxChildren: number }) =>
+  `Sleeps ${type.maxAdults}${type.maxChildren ? ` + ${type.maxChildren} ${type.maxChildren === 1 ? 'child' : 'children'}` : ''}`
 
 type Hotel = LoadedSite['hotel']
 
@@ -150,6 +156,12 @@ function planView(
           ).words,
     nonRefundable,
     blocked: nights > 0 ? blockedWords(plan.breaks) : null,
+    needsNights: nightsNeeded(plan.breaks),
+    // Only when the nights add up to the total exactly (no lost kobo).
+    nightText:
+      !plan.varies && dec(plan.perNightIncl).times(nights).equals(total)
+        ? formatNaira(plan.perNightIncl)
+        : null,
   }
 }
 
@@ -197,13 +209,12 @@ export async function roomsOnSite(
     const unavailable =
       type.reason === 'too_many_guests' ? 'too_many_guests' : left < 1 ? 'sold_out' : null
     const text = textOf.get(type.id)
-    const sleeps = `Sleeps ${type.maxAdults}${type.maxChildren ? ` + ${type.maxChildren} ${type.maxChildren === 1 ? 'child' : 'children'}` : ''}`
     return {
       roomTypeId: type.id,
       name: type.name,
       description: text?.description ?? '',
-      photo: photoUrl(text?.photo),
-      sleeps,
+      photos: photoUrls(text?.photos),
+      sleeps: sleepsWords(type),
       left,
       unavailable: unavailable as SiteRooms['roomTypes'][number]['unavailable'],
       soldOutOn: left < 1 ? type.lowest.date : null,

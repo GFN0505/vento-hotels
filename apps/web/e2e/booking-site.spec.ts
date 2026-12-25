@@ -5,7 +5,7 @@
 // from the manage link; the pages fit with no sideways scroll.
 import { type Browser, devices, expect, type Page, test } from '@playwright/test'
 import { newId } from '@vento/shared'
-import { lagosDay, roomsAt, seedDemoGroup, signIn, siteOf } from './support'
+import { chooseRoom, lagosDay, roomsAt, seedDemoGroup, signIn, siteOf } from './support'
 
 const PASSWORD = 'Demo-pass-42!'
 
@@ -20,13 +20,6 @@ async function asGuest(browser: Browser, url: string, phone = false) {
   const guest = await context.newPage()
   await guest.goto(url)
   return { guest, close: () => context.close() }
-}
-
-async function fillDetails(guest: Page, first: string, last: string, phone: string) {
-  await expect(guest.getByRole('heading', { name: 'Your details' })).toBeVisible()
-  await guest.getByLabel('First name').fill(first)
-  await guest.getByLabel('Last name').fill(last)
-  await guest.getByLabel('Phone · WhatsApp').fill(phone)
 }
 
 async function noSidewaysScroll(page: Page) {
@@ -97,32 +90,49 @@ test.describe('desktop', () => {
     })
     expect(set.ok()).toBe(true)
 
-    // The guest: Best available blocked by the minimum stay, Bed & breakfast bookable.
+    // The guest: one night is too short, and one press makes it three.
     const { guest, close } = await asGuest(browser, site)
-    await expect(guest.getByRole('heading', { name: 'Find a room' })).toBeVisible()
-    await guest.goto(roomsAt(site, lagosDay(40), lagosDay(41)))
-    await expect(guest.getByRole('heading', { name: 'Choose your room' })).toBeVisible()
-    await expect(guest.getByText('Minimum 3 nights').first()).toBeVisible()
-    await expect(guest.getByText('32 m² · king bed · sea breeze')).toBeVisible()
     await expect(
-      guest.getByRole('button', { name: 'Book Deluxe King, Best available' }),
-    ).toHaveCount(0)
+      guest.getByRole('heading', { name: 'Kora Victoria Island', level: 1 }),
+    ).toBeVisible()
+    await expect(
+      guest.getByText(/^Rooms from ₦[\d,]+ a night in \w+, taxes included\./),
+    ).toBeVisible()
+    await guest.goto(roomsAt(site, lagosDay(40), lagosDay(41)))
+    await expect(guest.getByRole('heading', { name: /^Rooms for / })).toBeVisible()
+    await expect(guest.getByText('32 m² · king bed · sea breeze')).toBeVisible()
+    await expect(guest.getByRole('button', { name: 'Choose, Deluxe King' })).toHaveCount(0)
+    await guest.getByRole('button', { name: 'Make it 3 nights, Deluxe King' }).click()
+    await expect(guest.getByRole('button', { name: 'Choose, Deluxe King' })).toBeVisible()
+    await expect(guest).toHaveURL(new RegExp(`in=${lagosDay(40)}&out=${lagosDay(43)}`))
 
-    // Two nights from five days on, on the first room type free (free to cancel till then).
-    await guest.getByRole('button', { name: 'Change dates' }).first().click()
-    await guest.getByLabel('Check-in').fill(lagosDay(5))
-    await guest.getByLabel('Check-out').fill(lagosDay(7))
-    await guest.getByRole('button', { name: 'See rooms' }).click()
-    const book = guest.getByRole('button', { name: /^Book .+, Best available$/ }).first()
-    const label = (await book.getAttribute('aria-label')) ?? ''
-    const roomType = label.replace(/^Book /, '').replace(/, Best available$/, '')
-    await book.click()
-    await fillDetails(guest, 'Kemi', 'Bankole', '+234 803 555 0142')
+    // Two nights picked on the calendar, the second photo, and back from the details.
+    await guest.goto(site)
+    const from = lagosDay(5)
+    if (from.slice(0, 7) !== lagosDay(0).slice(0, 7)) {
+      await guest.getByRole('button', { name: 'Next month' }).click()
+    }
+    await guest.locator(`#days [data-k="${from}"]`).click()
+    if (lagosDay(7).slice(0, 7) !== from.slice(0, 7)) {
+      await guest.getByRole('button', { name: 'Next month' }).click()
+    }
+    await guest.locator(`#days [data-k="${lagosDay(7)}"]`).click()
+    await guest.getByRole('button', { name: /^See rooms from ₦/ }).click()
+    await guest.getByRole('button', { name: 'Next photo of Junior Suite' }).click()
+    await expect(guest.getByAltText('Junior Suite, photo 2 of 4')).toBeVisible()
+    await guest.getByLabel('Add breakfast').check()
+    await expect(guest.getByText('for 2 nights, breakfast included').first()).toBeVisible()
+    await guest.getByLabel('Add breakfast').uncheck()
+    const roomType = await chooseRoom(guest, { name: 'Kemi Bankole', phone: '+234 803 555 0142' })
+    await guest.goBack()
+    await expect(guest.getByRole('heading', { name: /^Rooms for / })).toBeVisible()
+    await chooseRoom(guest, { name: 'Kemi Bankole', phone: '+234 803 555 0142' }, roomType)
     await guest.getByLabel(/^Email/).fill('kemi.bankole@example.com')
-    await guest.getByRole('button', { name: 'Confirm booking · Pay at the hotel' }).click()
+    await guest.getByRole('button', { name: 'Reserve my room' }).click()
     await expect(guest.getByRole('heading', { name: "You're booked, Kemi" })).toBeVisible()
-    await guest.getByRole('link', { name: 'Manage booking' }).click()
-    await expect(guest.getByRole('heading', { name: 'Your booking' })).toBeVisible()
+    // The address is the booking's own now: opened again, the same page.
+    await guest.reload()
+    await expect(guest.getByRole('heading', { name: "You're booked, Kemi" })).toBeVisible()
     await expect(guest.getByRole('button', { name: 'Cancel booking' })).toBeVisible()
     await close()
 
@@ -165,36 +175,33 @@ test.describe('phone', () => {
     const departure = lagosDay(61)
 
     await page.goto(site)
-    await expect(page.getByRole('heading', { name: 'Find a room' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Kora Ikeja GRA', level: 1 })).toBeVisible()
     await noSidewaysScroll(page)
     await page.goto(roomsAt(site, arrival, departure))
-    await expect(page.getByRole('heading', { name: 'Choose your room' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /^Rooms for / })).toBeVisible()
     await noSidewaysScroll(page)
-    await page.getByRole('button', { name: 'Book Junior Suite, Best available' }).click()
-    await fillDetails(page, 'Bayo', 'Adeleke', '+234 802 555 0190')
-    await page.getByLabel('Rooms').selectOption('2')
+    await page.getByRole('button', { name: /^2 adults/ }).click()
+    await page.getByRole('button', { name: 'More rooms' }).click()
+    await expect(page.getByRole('button', { name: /^2 rooms · 2 adults in each/ })).toBeVisible()
+    await chooseRoom(page, { name: 'Bayo Adeleke', phone: '+234 802 555 0190' }, 'Junior Suite')
     await noSidewaysScroll(page)
-    await page.getByRole('button', { name: 'Confirm booking · Pay at the hotel' }).click()
+    await page.getByRole('button', { name: 'Reserve my room' }).click()
     await expect(page.getByRole('heading', { name: "You're booked, Bayo" })).toBeVisible()
     await expect(page.getByText('2 × Junior Suite')).toBeVisible()
-    const manage =
-      (await page.getByRole('link', { name: 'Manage booking' }).getAttribute('href')) ?? ''
+    await noSidewaysScroll(page)
+    const manage = page.url()
+    expect(manage).toContain('/book/manage/')
 
     // Both Junior suites are gone for that night.
     await page.goto(roomsAt(site, arrival, departure))
-    await expect(page.getByText('Sold out for these dates')).toBeVisible()
-    await expect(
-      page.getByRole('button', { name: 'Book Junior Suite, Best available' }),
-    ).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Other dates, Junior Suite' })).toBeVisible()
 
     // Cancelled from the private link: the suites are back on sale.
     await page.goto(manage)
     await page.getByRole('button', { name: 'Cancel booking' }).click()
-    await page.getByRole('group').getByRole('button', { name: 'Cancel booking' }).click()
+    await page.getByRole('button', { name: 'Yes, cancel it' }).click()
     await expect(page.getByRole('heading', { name: 'Booking cancelled' })).toBeVisible()
     await page.goto(roomsAt(site, arrival, departure))
-    await expect(
-      page.getByRole('button', { name: 'Book Junior Suite, Best available' }),
-    ).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Choose, Junior Suite' })).toBeVisible()
   })
 })

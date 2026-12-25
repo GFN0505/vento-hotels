@@ -902,7 +902,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
-    test("booking site: its settings with Payment, the link change confirm, and the guest's dates, rooms, details with the deposit, the payment hold, done, manage and off pages have no accessibility problems", async ({
+    test("booking site: its settings with Payment, the link change confirm, and the guest's calendar and rooms, details with the deposit, the payment hold, booked, cancel, transfer and off pages have no accessibility problems", async ({
       page,
     }, testInfo) => {
       test.setTimeout(150_000)
@@ -927,37 +927,51 @@ for (const theme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: theme })
       const site = siteOf(domain, 'vi')
       await page.goto(site)
-      await page.getByRole('heading', { name: 'Find a room' }).waitFor()
+      await page.getByRole('heading', { name: 'Kora Victoria Island', level: 1 }).waitFor()
+      await page.getByRole('button', { name: /^2 adults/ }).click()
       await expectAccessible(page)
       // Two nights, so a first-night deposit leaves the rest due at the hotel.
       await page.goto(roomsAt(site, ...outsideFestive(lagosDay(9), 2)))
-      await page.getByRole('heading', { name: 'Choose your room' }).waitFor()
+      await page.getByRole('heading', { name: /^Rooms for / }).waitFor()
       await expectAccessible(page)
       await page
-        .getByRole('button', { name: /^Book .+, Best available$/ })
+        .getByRole('button', { name: /^Choose, / })
         .first()
         .click()
-      await page.getByRole('heading', { name: 'Your details' }).waitFor()
-      // Reserve free or guarantee (decision 0056), then the deposit's payment lines and button.
+      await page.getByRole('heading', { name: "Who's coming?" }).waitFor()
+      // Reserve free or guarantee (decision 0056), then the deposit and its button.
       await page.getByRole('radio', { name: /^Guarantee my room/ }).check()
-      const pay = page.getByRole('button', { name: /^Confirm and pay ₦/ })
+      const pay = page.getByRole('button', { name: /^Pay ₦/ })
       await pay.click()
-      await page.getByText('Enter your first name').waitFor()
+      await page.getByText('Enter your full name.').waitFor()
       await expectAccessible(page)
-      await page.getByLabel('First name').fill('Tola')
-      await page.getByLabel('Last name').fill('Ojo')
-      await page.getByLabel('Phone · WhatsApp').fill('+234 805 555 0177')
+      await page.getByLabel('Full name').fill('Tola Ojo')
+      await page.getByLabel('Phone number').fill('+234 805 555 0177')
       await pay.click()
       // Back from (Demo) Paystack unpaid: the hold, Try again and the demo's checkout.
-      await page.getByRole('group', { name: 'Demo Paystack' }).waitFor()
+      const demo = page.getByRole('group', { name: 'Demo Paystack' })
+      await demo.waitFor()
       await expectAccessible(page)
-      await page.getByRole('button', { name: /^Pay ₦/ }).click()
+      await demo.getByRole('button', { name: /^Pay ₦/ }).click()
       await page.getByRole('heading', { name: "You're booked, Tola" }).waitFor()
-      await page.getByText(/^Paid ₦.+ due at the hotel\./).waitFor()
       await expectAccessible(page)
-      await page.getByRole('link', { name: 'Manage booking' }).click()
       await page.getByRole('button', { name: 'Cancel booking' }).click()
-      await page.getByRole('group').getByRole('button', { name: 'Keep it' }).waitFor()
+      await page.getByRole('button', { name: 'Keep my booking' }).waitFor()
+      await expectAccessible(page)
+      // The transfer page (decision 0055), before and after "I've paid".
+      await page.goto(roomsAt(siteOf(domain, 'abuja'), ...outsideFestive(lagosDay(30), 2)))
+      await page
+        .getByRole('button', { name: /^Choose, / })
+        .first()
+        .click()
+      await page.getByRole('radio', { name: /^Guarantee my room/ }).check()
+      await page.getByLabel('Full name').fill('Tola Ojo')
+      await page.getByLabel('Phone number').fill('+234 805 555 0177')
+      await page.getByRole('button', { name: 'Continue to transfer' }).click()
+      await page.getByRole('heading', { name: /^Transfer ₦/ }).waitFor()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: "I've paid" }).click()
+      await page.getByRole('heading', { name: 'The hotel is checking for your transfer' }).waitFor()
       await expectAccessible(page)
       await page.goto('/book/no-such-hotel')
       await page

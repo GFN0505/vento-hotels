@@ -5,7 +5,7 @@
 // again before paying the deposit; the pages fit with no sideways scroll.
 import { type Browser, expect, type Page, test } from '@playwright/test'
 import { SITE_PAYMENT_RULES } from '@vento/shared'
-import { lagosDay, roomsAt, seedDemoGroup, signIn, siteOf } from './support'
+import { chooseRoom, lagosDay, roomsAt, seedDemoGroup, signIn, siteOf } from './support'
 
 const PASSWORD = 'Demo-pass-42!'
 
@@ -21,15 +21,9 @@ async function asGuest(browser: Browser, url: string) {
   return { guest, close: () => context.close() }
 }
 
-async function bookFirstRoom(guest: Page, first: string, last: string, phone: string) {
-  await guest
-    .getByRole('button', { name: /^Book .+, Best available$/ })
-    .first()
-    .click()
-  await expect(guest.getByRole('heading', { name: 'Your details' })).toBeVisible()
-  await guest.getByLabel('First name').fill(first)
-  await guest.getByLabel('Last name').fill(last)
-  await guest.getByLabel('Phone · WhatsApp').fill(phone)
+async function bookFirstRoom(guest: Page, name: string, phone: string) {
+  await expect(guest.getByRole('heading', { name: /^Rooms for / })).toBeVisible()
+  await chooseRoom(guest, { name, phone })
   await guest.getByRole('radio', { name: /^Guarantee my room/ }).check()
 }
 
@@ -62,16 +56,10 @@ test.describe('desktop', () => {
 
     // The guest: the deposit, Paystack's fee (the guest pays it here) and the button.
     const { guest, close } = await asGuest(browser, roomsAt(site, lagosDay(20), lagosDay(23)))
-    await expect(guest.getByRole('heading', { name: 'Choose your room' })).toBeVisible()
-    await expect(
-      guest.getByText(/^Reserve free, or pay ₦[\d,.]+ to guarantee it$/).first(),
-    ).toBeVisible()
-    await bookFirstRoom(guest, 'Halima', 'Sule', '+234 803 555 0161')
-    await expect(
-      guest.getByText(/^Pay ₦[\d,.]+ now \(deposit\) · ₦[\d,.]+ at the hotel$/),
-    ).toBeVisible()
-    await expect(guest.getByText(/^Paystack fee ₦/)).toBeVisible()
-    await guest.getByRole('button', { name: /^Confirm and pay ₦/ }).click()
+    await bookFirstRoom(guest, 'Halima Sule', '+234 803 555 0161')
+    await expect(guest.getByText(/^Pay the other ₦[\d,.]+$/)).toBeVisible()
+    await expect(guest.getByText(/Paystack fee ₦/)).toBeVisible()
+    await guest.getByRole('button', { name: /^Pay ₦/ }).click()
 
     // Demo Paystack, then Paid.
     const demo = guest.getByRole('group', { name: 'Demo Paystack' })
@@ -79,7 +67,7 @@ test.describe('desktop', () => {
     await expect(guest.getByText(/^Pay ₦.+ by \d\d:\d\d to keep this booking\.$/)).toBeVisible()
     await demo.getByRole('button', { name: /^Pay ₦/ }).click()
     await expect(guest.getByRole('heading', { name: "You're booked, Halima" })).toBeVisible()
-    await expect(guest.getByText(/^Paid ₦.+ · ₦.+ due at the hotel\./)).toBeVisible()
+    await expect(guest.getByText(/^We have your ₦.+ Your room is held all night/)).toBeVisible()
     await close()
 
     // The desk: paid on the site on the reservation; Bayo Adeyemi's unpaid booking released.
@@ -108,12 +96,9 @@ test.describe('phone', () => {
     const domain = seedDemoGroup(`site-payments-${testInfo.project.name}`, PASSWORD)
     const site = siteOf(domain, 'vi')
     await page.goto(roomsAt(site, lagosDay(25), lagosDay(27)))
-    await expect(page.getByRole('heading', { name: 'Choose your room' })).toBeVisible()
+    await bookFirstRoom(page, 'Musa Danjuma', '+234 806 555 0102')
     await noSidewaysScroll(page)
-    await bookFirstRoom(page, 'Musa', 'Danjuma', '+234 806 555 0102')
-    await expect(page.getByText(/^Pay ₦[\d,.]+ now \(deposit\)/)).toBeVisible()
-    await noSidewaysScroll(page)
-    await page.getByRole('button', { name: /^Confirm and pay ₦/ }).click()
+    await page.getByRole('button', { name: /^Pay ₦/ }).click()
     await expect(page.getByRole('group', { name: 'Demo Paystack' })).toBeVisible()
     await noSidewaysScroll(page)
     // A new Paystack transaction: back on this page (Demo Paystack) once it's made. Try again opens
@@ -129,7 +114,7 @@ test.describe('phone', () => {
       .getByRole('button', { name: /^Pay ₦/ })
       .click()
     await expect(page.getByRole('heading', { name: "You're booked, Musa" })).toBeVisible()
-    await expect(page.getByText(/^Paid ₦.+ · ₦.+ due at the hotel\./)).toBeVisible()
+    await expect(page.getByText(/^We have your ₦.+ Your room is held all night/)).toBeVisible()
     await noSidewaysScroll(page)
   })
 })

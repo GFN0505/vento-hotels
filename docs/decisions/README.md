@@ -69,5 +69,6 @@ Things still undecided stay under *Open questions* in `docs/DOMAIN.md` until the
 | [0054](0054-walk-ins-skip-min-stay.md) | A walk-in ignores a plan's minimum stay (no reason asked); closed dates still apply | accepted |
 | [0055](0055-pay-by-transfer.md) | Pay by transfer: an "awaiting transfer" hold beside a confirmed reservation, released by a job through the cancel service, confirmed by the desk as a transfer payment they've seen in the bank; "I've paid" opens WhatsApp and tells the desk | proposed |
 | [0056](0056-booking-rules.md) | Booking site guests choose Reserve free (held until 18:00) or Guarantee my room (the deposit, refundable until 48 hours before); the charge always equals the deposit; Paystack is off per server until `PAYSTACK_ENABLED=true` | accepted |
+| [0057](0057-booking-site-look.md) | The booking site has its own palette and self-hosted fonts, a lowest all-in price on every night of a calendar, and up to six photos per room type; still plain TypeScript, 15 KB | accepted |
 
 Template: [0000-template.md](0000-template.md)

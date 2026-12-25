@@ -11,18 +11,19 @@
 ## The walkthrough
 
 1. **Tunde turns the site on.**
-   - *Does:* **Rates & channels › Booking site**. Ticks **Take bookings on the site**, keeps the link `/book/kora-victoria-island`, adds the phone guests can call (+234 803 456 7890) and WhatsApp, writes the cancellation words, adds a cover photo and, for Deluxe King, a photo and "32 m² · king bed · city view · rain shower. Our most booked room." Leaves Best available and Bed & breakfast on, turns Non-refundable off. **Save changes**, then **Copy link** for Instagram.
+   - *Does:* **Rates & channels › Booking site**. Ticks **Take bookings on the site**, keeps the link `/book/kora-victoria-island`, adds the phone guests can call (+234 803 456 7890) and WhatsApp, writes the cancellation words, adds a cover photo and, for Deluxe King, three photos (**First** picks the one guests see first) and "32 m² · king bed · city view · rain shower. Our most booked room." Leaves Best available and Bed & breakfast on, turns Non-refundable off. **Save changes**, then **Copy link** for Instagram.
    - *Sees:* "Taking bookings" beside the title; Acme Energy's plan is greyed "Corporate only".
    - *Behind the scenes:* `booking_site.settings_changed`, `booking_site.photo_changed` and `rate_plan.booking_site_changed` audit events. Photos are resized on the PC before they upload and get random public names. Changing the link later asks first: the old one stops working.
 
 2. **Ada picks dates (her phone).**
-   - *Does:* opens the link, picks check-in and check-out, 2 adults, **See rooms**.
-   - *Sees:* the hotel's name over its cover photo, check-in and check-out times, then each room type with its photo and text, "Only 2 left" when 3 or fewer, and each plan's total for the stay with taxes and service charge included ("₦300,000 for 2 nights") and its cancellation in one line ("Free cancellation until Tue 1 Dec, 14:00"). A type with no rooms left says "Sold out for these dates". On a night with a minimum stay, Best available says "Minimum 3 nights" instead of a Book button.
-   - *Behind the scenes:* rooms left come from the same `room_type_inventory` as the desk, never counting the overbooking limit; prices from the same quote service as New reservation.
+   - *Sees:* the hotel's name over its cover photo, "Rooms from ₦140,000 a night in December, taxes included. Reserve today and pay when you arrive.", and a calendar with the lowest price on every night; the cheapest nights are green, a night with nothing left is struck through and says Full.
+   - *Does:* taps the day she arrives and the day she leaves, then **See rooms from ₦300,000**.
+   - *Sees:* "Rooms for 3–5 Dec 2026": each room type with its photos (arrows turn them), its text, "Only 2 left" when 3 or fewer, and the total for the stay with taxes and service charge included. **Add breakfast** changes every price at once. A type with no rooms left says "Full" with **Other dates**; a stay too short says "Minimum 3 nights" with **Make it 3 nights**.
+   - *Behind the scenes:* each night's price is the cheapest room still free (decision 0057); rooms left come from the same `room_type_inventory` as the desk, never counting the overbooking limit; prices from the same quote service as New reservation.
 
 3. **Ada books.**
-   - *Does:* **Book** on Deluxe King · Best available, enters her name and phone (+234 is filled in), her email, arrival around 15:00 and a note ("Celebrating an anniversary. A quiet room, please."), **Confirm booking · Pay at the hotel**.
-   - *Sees:* "You're booked, Ada", the booking number, dates, room, total, "Pay at the hotel on arrival", the hotel's address, phone and WhatsApp, and **Manage booking**. Within a minute the confirmation arrives on WhatsApp (SMS if the hotel's WhatsApp isn't connected) and by email, with the booking number, dates, total and the manage link.
+   - *Does:* **Choose** on Deluxe King, enters her full name, phone and email, adds a note ("Celebrating an anniversary. A quiet room, please."), keeps **Reserve free**, and taps **Reserve my room**.
+   - *Sees:* under each choice, three steps: what she pays now, until when the room is held, and what she pays at check-in. Then "You're booked, Ada" over the hotel's photo with the booking number, stay, room, guests, check-in time, what's left to pay, the address, **Message the hotel** and **Copy link to this page**. The page's address is her private link. Within a minute the confirmation arrives on WhatsApp (SMS if the hotel's WhatsApp isn't connected) and by email, with the booking number, dates, total and the manage link.
    - *Behind the scenes:* one transaction through the desk's booking service, inventory rows locked in the standard order, rooms left and restrictions checked again, the price quoted again. The reservation is `confirmed`, source `booking_engine`, channel "Booking site", no deposit; Ada joins her profile when her phone or email names exactly one profile and her first and last name match it (capitals, accents and spaces don't count; Stage 4 brick 9), otherwise she is added as a new guest, under **Guests › Possible duplicates** if her phone or email was already on a profile; the booking never changes the profile's details. The same rule matches OTA and chat bookings. A blacklisted guest's booking is still taken and shows under Needs you now ("Blacklisted guest booked · …") and in the owner's daily report. The same transaction queues her confirmation, to the phone and email she typed (never the profile's) (one per channel, never twice); the sender job sends it after the commit, and **Guests › Messages › Log** shows it Sent, then Delivered and Read as WhatsApp and Resend report back. A deposit booking (step 7) is confirmed once its payment is recorded. A double tap returns the same booking. If someone took the last room meanwhile: "Someone just booked the last room. Pick another room or other dates." and the rooms show again.
 
 4. **Chiamaka sees it.**
@@ -30,8 +31,8 @@
    - *Behind the scenes:* `reservation.created` with actor "Booking site", no person or device, and a hash of Ada's network address.
 
 5. **Ada changes her mind.**
-   - *Does:* opens her manage link, **Cancel booking**, then **Cancel booking** again to confirm.
-   - *Sees:* "Booking cancelled. Nothing to pay." After the free cancellation time the button is gone: "Call the hotel to change or cancel on +234 803 456 7890."
+   - *Does:* opens her manage link, **Cancel booking**, reads "It costs nothing. Your room goes back on sale.", then **Yes, cancel it**.
+   - *Sees:* "Booking cancelled", "Nothing to pay. We hope to see you another time." and **Choose new dates**. After the free cancellation time the button is gone: "Call the hotel to change or cancel on +234 803 456 7890."
    - *Behind the scenes:* the desk's cancel service with reason "Cancelled by the guest online"; the nights are released at once.
 
 6. **Tunde asks for a deposit (brick 2).**
@@ -40,13 +41,13 @@
    - *Behind the scenes:* `booking_site.payment_settings_changed` with before and after. Non-refundable plans now show on the site, paid in full.
 
 7. **Ngozi pays her deposit on her phone.**
-   - *Does:* books Standard Queen · Best available for three nights as Ada did, sees "Pay ₦78,000 now (deposit) · ₦182,000 at the hotel" and "Paystack fee ₦1,285" in the summary, taps **Confirm and pay ₦79,285**, pays by card on Paystack's page.
-   - *Sees:* back on her booking's page, "Checking your payment…", then "You're booked, Ngozi" and "Paid ₦78,000 · ₦182,000 due at the hotel."
+   - *Does:* books Standard Queen · Best available for three nights as Ada did, picks **Guarantee my room**, sees "₦78,000 now", "Paystack fee ₦1,285" and "Pay the other ₦182,000" at check-in, taps **Pay ₦79,285**, pays by card on Paystack's page.
+   - *Sees:* back on her booking's page, "Checking your payment…", then "You're booked, Ngozi" and "We have your ₦78,000. Your room is held all night, however late you arrive."
    - *Behind the scenes:* one transaction books the room (held until 30 minutes from now, guarantee deposit) and makes a checkout payment request with no shift or member; Paystack's page is asked for after it commits. Paystack's webhook, the page's check and the every-minute job all go through Verify Transaction; whichever comes first records the payment once on Folio A (method Paystack, the business date, actor "Booking site"), the hold clears, and Chiamaka's bell says "Paid on the site · ₦78,000 · Ngozi Eze". The reservation's Deposit card reads "Paid on the booking site".
 
 8. **Bayo never pays.**
    - *Does:* books, reaches Paystack's page and closes it.
-   - *Sees:* his booking's page: "Pay ₦79,285 by 14:32 to keep this booking." with **Try again** (a new Paystack transaction, same booking). After 14:32: "Booking released", "This booking was released because payment wasn't completed. Its rooms are back on sale." and **Book again**.
+   - *Sees:* his booking's page: "Pay ₦79,285 by 14:32 to keep this booking." with **Try again** (a new Paystack transaction, same booking). After 14:32: "Booking released", "This booking was released because payment wasn't completed. Its rooms are back on sale." and **Choose new dates**.
    - *Behind the scenes:* the job gives the checkout one last Verify, then cancels through the desk's cancel service with "Payment not completed", no penalty, every night released. The desk sees the hold as "Awaiting payment · held until 14:32", then "Released · payment not completed". If his money still arrived, it would be recorded as credit and Chiamaka's bell would list "Paid after the booking was released · refund or rebook" under Needs action.
 
 8b. **Kora Abuja takes transfers instead (Stage 6, decision 0055).**
@@ -55,13 +56,13 @@
    - *Behind the scenes:* `booking_site.transfer_account_set` is audited, and the owners are emailed (a setup change on the daily report at a live hotel).
 
 8c. **Funke books and is told how to pay.**
-   - *Does:* books a Deluxe King on `/book/kora-abuja` for two nights, picks **Guarantee my room** (Reserve free is picked first), sees "Pay ₦140,000 now by bank transfer (deposit) · ₦140,000 at the hotel" and "We hold your booking for 2 hours", taps **Confirm booking · Pay by transfer**.
-   - *Sees:* "Almost done, Funke", "Transfer ₦140,000 by 16:30 to keep your booking. It's confirmed once the hotel sees your transfer.", the bank, account number and name with copy buttons, "Use <her booking number> as your transfer description", **I've paid** and **Manage booking**. Within a minute the same comes by SMS (or WhatsApp) and email.
+   - *Does:* books a Deluxe King on `/book/kora-abuja` for two nights, picks **Guarantee my room** (Reserve free is picked first), sees "₦140,000 now" with its three steps (transfer now, cancel and get it all back until 48 hours before, pay the other ₦140,000 at check-in), taps **Continue to transfer**.
+   - *Sees:* "Transfer ₦140,000 to keep your room", "Send it by 16:30. We hold your room until then.", the bank and account name, the account number, amount and transfer description each with **Copy**, and **I've paid**. Within a minute the same comes by SMS (or WhatsApp) and email.
    - *Behind the scenes:* one transaction books the rooms through the normal inventory locks (the reservation is `confirmed`) and makes a transfer hold, **Awaiting transfer**, with the account she was shown.
 
 8d. **Chidi presses "I've paid".**
    - *Does:* transfers from his bank app, then taps **I've paid**.
-   - *Sees:* WhatsApp opens on the hotel's number with his booking number, name, dates and amount typed in; he attaches his receipt. The page reads "Thanks. The hotel will check its account and confirm your booking. Keep this page: it updates when they do."
+   - *Sees:* "The hotel is checking for your transfer. Your room stays held. This page changes by itself when they confirm, and you can close it and come back." **Send your receipt on WhatsApp** opens the hotel's number with his booking number, name, dates and amount typed in.
    - *Behind the scenes:* the desk's bell says "Guest says they paid by transfer · ₦… · Chidi Nwosu"; his booking moves to the top of **Transfers to confirm** and is held an hour longer.
 
 8e. **The desk confirms what it sees in the bank.**
@@ -70,7 +71,7 @@
    - *Behind the scenes:* a bank transfer deposit on Folio A into Access Bank ••••1122 (Not confirmed until a GM or the bank matching confirms it), the booking confirmation queued, `transfer_hold.confirmed` audited and listed on tomorrow's owner report under **Booking transfers confirmed by hand**. Had Funke never paid, the job would release her booking after 2 hours through the cancel service (no penalty, nights back on sale) and send "Booking released".
 
 8f. **Halima reserves free (decision 0056).**
-   - *Does:* books at Kora Abuja and keeps **Reserve free**: "Nothing to pay now. Your room is held until 18:00", then **Confirm booking · Pay at the hotel**.
+   - *Does:* books at Kora Abuja and keeps **Reserve free** ("Pay nothing now", held until 18:00 on the day), then **Reserve my room**.
    - *Sees:* "You're booked, Halima" with the time her room is held until. For a stay between 24 Dec and 1 Jan she would only see **Guarantee my room**, "… are busy, so the hotel asks for this."
    - *Behind the scenes:* the reservation is confirmed with no guarantee and its own free-to-cancel terms; the site booking stores the time to release it.
 
