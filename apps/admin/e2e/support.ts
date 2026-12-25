@@ -38,6 +38,8 @@ export function seedGroup(tag: string): string {
       DEMO_SLUG: slug,
       DEMO_EMAIL_DOMAIN: `${slug}.example`,
       DEMO_ANALYTICS_HISTORY: 'false',
+      // The Ask Vento usage page's figures and busiest people.
+      DEMO_ASK_VENTO_HISTORY: 'true',
     }),
     stdio: 'pipe',
   })

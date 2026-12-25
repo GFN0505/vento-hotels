@@ -119,8 +119,9 @@ test('front desk takes a phone booking with a discount within her limit, and fin
   ).toBeVisible()
   // Her phone is masked on the page (D45); Show asks the API, which checks and audits it. Scoped to
   // the page: on a phone the closing booking sheet still holds the masked number for a moment.
+  // Exact: the guest's contact line also holds it, with the date it was taken.
   const main = page.getByRole('main')
-  await expect(main.getByText('+44 770 ••• 0123')).toBeVisible()
+  await expect(main.getByText('+44 770 ••• 0123', { exact: true })).toBeVisible()
   await main.getByRole('button', { name: 'Show phone' }).click()
   await expect(main.getByText('+44 7700 900123')).toBeVisible()
   const number =

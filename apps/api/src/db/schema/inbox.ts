@@ -198,10 +198,17 @@ export const quickReplies = pgTable(
     propertyId: uuid().notNull(),
     title: text().notNull(),
     text: text().notNull(),
+    // Stage 6: 'details_list' marks the hotel's one details list, kept apart from the 30 quick
+    // replies; null for an ordinary quick reply.
+    purpose: text(),
     ...timestamps,
   },
   (t) => [
     inHotel('quick_replies_property_fk', t),
+    check('quick_replies_purpose', sql`${t.purpose} is null or ${t.purpose} = 'details_list'`),
+    uniqueIndex('quick_replies_one_details_list')
+      .on(t.propertyId)
+      .where(sql`${t.purpose} = 'details_list'`),
     index().on(t.organizationId, t.propertyId),
     check(
       'quick_replies_lengths',

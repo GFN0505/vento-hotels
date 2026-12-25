@@ -47,12 +47,15 @@ test.describe('desktop', () => {
     // Grace: 502 first (an arrival today), then the other.
     await as(null, page, 'grace', domain)
     await page.goto('/inspections')
-    await expect(page.getByRole('heading', { name: 'Inspections · 2' })).toBeVisible()
+    // 303 and 408 are on her list too: the demo has them marked clean by Grace herself, so they're
+    // hers and wait for another inspector ("You cleaned it").
+    await expect(page.getByRole('heading', { name: 'Inspections · 4' })).toBeVisible()
     const waiting = page.getByRole('region', { name: 'To inspect' }).getByRole('listitem')
-    await expect(waiting.first()).toContainText(
+    const room502 = waiting.filter({ hasText: /^Room 502/ })
+    await expect(room502).toContainText(
       /502\s*Rush.*Cleaned by Blessing U\. · \d\d:\d\d · arrival today/,
     )
-    await waiting.first().getByRole('button').click()
+    await room502.getByRole('button').click()
     await expect(page.getByRole('heading', { name: 'Inspect 502' })).toBeVisible()
     await expect(page.getByText('1 of 2')).toBeVisible()
     await page.getByRole('button', { name: 'Pass · 502 inspected' }).click()
@@ -64,7 +67,7 @@ test.describe('desktop', () => {
     await page.getByLabel(/Note for Blessing/).fill('Hair in shower drain. Bath mat missing.')
     await page.getByRole('button', { name: 'Send back to Blessing · 1 item' }).click()
     await expect(page.getByText(`${other} sent back to Blessing`)).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Inspections · 0' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Inspections · 2' })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Sent back' })).toContainText(
       'Bathroom: clean and restock · Hair in shower drain. Bath mat missing.',
     )
@@ -95,7 +98,7 @@ test.describe('desktop', () => {
 
     // Grace passes it with no connection: saved on the phone, synced when it's back.
     await page.goto('/inspections')
-    await expect(page.getByRole('heading', { name: 'Inspections · 1' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Inspections · 3' })).toBeVisible()
     await context.setOffline(true)
     await expect(page.getByText("You're offline.")).toBeVisible()
     await page.getByRole('button', { name: new RegExp(`^Room ${other}`) }).click()

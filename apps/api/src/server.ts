@@ -8,6 +8,7 @@ import { HELP_DIR, helpArticles } from './ask-vento/help/articles.ts'
 import { createAuth } from './auth/auth.ts'
 import type { ChannelSettings } from './channels/context.ts'
 import { createDatabase } from './db/client.ts'
+import { InlineLogoEmailProvider } from './email/inline-logo.ts'
 import {
   demoPaymentsAllowed,
   loadEnv,
@@ -118,13 +119,18 @@ if (
     'NODE_ENV is production but DEPLOY_ENV is local: real email and SMS go only to EMAIL_LOCAL_ALLOW and SMS_LOCAL_ALLOW. Set DEPLOY_ENV on servers.',
   )
 }
-const deliver: EmailProvider = realEmail
+const delivering: EmailProvider = realEmail
   ? env.DEPLOY_ENV === 'local'
     ? new LocalAllowListEmailProvider(realEmail, localEmail(), allowListOf(env.EMAIL_LOCAL_ALLOW))
     : realEmail
   : env.DEPLOY_ENV !== 'local'
     ? new NoEmailProvider()
     : localEmail()
+// Branded emails (decision 0049) attach their header logo here, from our own storage.
+const deliver: EmailProvider = new InlineLogoEmailProvider(delivering, {
+  db: database.db,
+  storage,
+})
 // Locally a Termii key texts only SMS_LOCAL_ALLOW; staging and production text everyone.
 function localSms(real: SmsProvider): SmsProvider {
   if (env.DEPLOY_ENV !== 'local') return real
@@ -230,6 +236,7 @@ const app = createApp({
     webOrigin: env.WEB_ORIGIN,
     verifiedDomains: parseDomains(env.EMAIL_VERIFIED_DOMAINS),
     sendingDomain: emailDomain(emailFrom),
+    usdNgnRate: env.ADMIN_USD_NGN_RATE,
   },
   db: database.db,
   auth,

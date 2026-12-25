@@ -7,6 +7,7 @@
 - **Screens:** none designed yet. **Guest inbox** (new page, built from the notifications and approvals inbox patterns, #29): conversation list beside the open chat; the New reservation sheet (#4) opened from a chat. Patterns recorded in `docs/design/CHANGES.md`; ui-designer checks it.
 - **Decisions:** 0039 (Meta WhatsApp Cloud API directly, each hotel its own number), 0011 (providers behind interfaces), 0021 (`booking_engine` switch), 0025 (pg-boss jobs), 0030 (inventory locks).
 
+- **Stage 6 (book from a chat, 25 Dec 2026):** the composer's **Send details list** and the booking sheet's **Send in the chat** (confirmation, Paystack link, transfer account) are specified in `stage-6-book-from-chat.md`.
 ## Problem
 Nigerian guests ask about rooms, prices and directions on WhatsApp. Today that lands on one phone at the front desk: nobody else sees it, messages go unanswered at shift change, nobody knows who is handling which guest, and a chat that ends in "ok book me" is retyped into the system by hand. The hotel needs every WhatsApp chat in Vento, shared by the team, answered from any desk, with a booking started straight from the chat.
 
