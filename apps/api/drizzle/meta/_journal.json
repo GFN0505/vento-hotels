@@ -820,6 +820,13 @@
       "when": 1798206831962,
       "tag": "0116_booking_site_room_photos",
       "breakpoints": true
+    },
+    {
+      "idx": 117,
+      "version": "7",
+      "when": 1798215555560,
+      "tag": "0117_assistant_given_back",
+      "breakpoints": true
     }
   ]
 }

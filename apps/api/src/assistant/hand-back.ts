@@ -1,8 +1,8 @@
 // Let the assistant answer (spec: "Hand-over"): someone who answers chats gives a chat back to the
 // booking assistant. It clears the chat's handler and the assistant's hand-over in one change,
 // audited as conversation.handed_back_to_assistant; the assistant then answers the guest's next
-// message, and the one still waiting, if any (else the no-reply check would take the chat back from
-// it within a minute). Only while the hotel's assistant is on and the 24-hour window is open: outside
+// message, and the one still waiting, if any (the no-reply check counts from now, so it has the
+// hotel's full time to answer). Only while the hotel's assistant is on and the 24-hour window is open: outside
 // it the assistant can't write, and the chat would sit with nobody (round 3 N13).
 import { ORPCError } from '@orpc/server'
 import {
@@ -65,6 +65,7 @@ export async function letAssistantAnswer(
         handlerMemberId: null,
         assistantHandedOverAt: null,
         assistantReasons: null,
+        assistantGivenBackAt: new Date(),
         updatedAt: new Date(),
       })
       .where(eq(conversations.id, row.id))

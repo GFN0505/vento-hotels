@@ -32,6 +32,7 @@ import {
 import { type LineProblems, nextLine, rememberTender } from './line-model'
 
 export {
+  excessUndecided,
   firstProblem,
   type LineField,
   type LineProblems,
@@ -42,7 +43,6 @@ export {
   nextLine,
   rememberTender,
   toInput,
-  undecidedExcess,
 } from './line-model'
 
 type Props = {

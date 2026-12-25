@@ -877,6 +877,28 @@ describe.skipIf(!url)('booking assistant', { timeout: 120_000 }, () => {
       expect(view.data.assistant).toMatchObject({ answering: false })
     })
 
+    it('gives the assistant the full time again on a chat handed back to it', async () => {
+      const { chat } = await newChat('Is there a gym at the hotel?')
+      await t.db
+        .update(conversations)
+        .set({ lastInboundAt: later(-20) })
+        .where(eq(conversations.id, chat.id))
+      const reasons = async () => {
+        const [row] = await t.db.select().from(conversations).where(eq(conversations.id, chat.id))
+        return row?.assistantReasons ?? null
+      }
+      await sweep(0)
+      expect(await reasons()).toEqual(['no_reply'])
+      const back = await rpc(k.frontDesk.cookie, 'inbox/letAssistantAnswer', {
+        conversationId: chat.id,
+      })
+      expect(back.status).toBe(200)
+      await sweep(1)
+      expect(await reasons()).toBeNull()
+      await sweep(11)
+      expect(await reasons()).toEqual(['no_reply'])
+    })
+
     it('leaves an answered message alone and uses the time the hotel set', async () => {
       const answered = await newChat(ask())
       await turn(answered.chat.id)

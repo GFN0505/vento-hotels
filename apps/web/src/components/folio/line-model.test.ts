@@ -15,12 +15,12 @@ import {
 } from './format'
 import {
   addsUpTo,
+  excessUndecided,
   firstProblem,
   lineProblems,
   linesProblems,
   nextLine,
   toInput,
-  undecidedExcess,
 } from './line-model'
 
 const options = {
@@ -174,14 +174,12 @@ describe('one amount due, the same overpayment choice in every currency (N1)', (
 
   it('leaves the extra undecided in the footer until change or credit is chosen', () => {
     const open = (l: Line) =>
-      undecidedExcess([l], linesFigures([l], options, balance, due), options, true)
-    expect(open(line({ amount: '600000' }))).toBe('40000.00')
-    expect(afterWords('-40000.00', false, true, '40000.00')).toBe(
-      '₦40,000.00 extra, not decided yet',
-    )
-    expect(open(line({ amount: '600000', credit: '40000.00' }))).toBe('0.00')
-    expect(open(line({ tender: 'cash_USD', amount: '400', change: '88000.00' }))).toBe('0.00')
-    expect(open(line({ amount: '560000' }))).toBe('0.00')
+      excessUndecided([l], linesFigures([l], options, balance, due), options, true)
+    expect(open(line({ amount: '600000' }))).toBe(true)
+    expect(afterWords('-40000.00', false, true, true)).toBe('₦40,000.00 extra, not decided yet')
+    expect(open(line({ amount: '600000', credit: '40000.00' }))).toBe(false)
+    expect(open(line({ tender: 'cash_USD', amount: '400', change: '88000.00' }))).toBe(false)
+    expect(open(line({ amount: '560000' }))).toBe(false)
   })
 
   it('gives foreign change against the amount due, never the posted balance, once chosen', () => {

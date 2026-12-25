@@ -34,7 +34,7 @@ The chat stays unread with nobody handling it, and shows "Handed over by the ass
 ## Take over and give it back
 - The assistant never answers a chat someone has taken over or been assigned, even after they hand it back.
 - In a chat the assistant is answering you'll see **Assistant is answering** under the handler, and its messages are marked **Assistant**.
-- To let it answer again, open the chat and click **Let the assistant answer**. This is recorded with your name. If the guest is still waiting for a reply, the assistant answers now. The button is only there within 24 hours of the guest's last message; after that, send the follow-up template on WhatsApp or reply yourself on Instagram.
+- To let it answer again, open the chat and click **Let the assistant answer**. This is recorded with your name. If the guest is still waiting for a reply, the assistant answers now. The button is only there within 24 hours of the guest's last message; after that, send the follow-up template on WhatsApp, or reply yourself on Instagram within 7 days (after that the guest has to message again).
 
 ## Check its answers
 **Recent answers** at the bottom of the settings page lists the last 50: the guest's message, what the assistant sent and how it ended (Answered, Handed over and why, Price blocked, Couldn't answer). **Details** shows the prices and links it looked up. Click the guest's name to open the chat.
