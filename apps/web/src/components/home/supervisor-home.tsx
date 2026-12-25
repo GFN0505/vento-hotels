@@ -5,13 +5,13 @@
 // board page uses, kept on the device for a power cut.
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import type { Board, BoardRoom } from '@vento/shared'
+import type { Board } from '@vento/shared'
 import { Check } from 'lucide-react'
 import { floorsOf, shortName, toneOf } from '@/components/housekeeping/board-model'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { cn } from '@/lib/cn'
 import { basisOf, plural } from './figures-model'
-import { isArrivalRoom, supervisorTiles } from './floor-model'
+import { floorLegend, isArrivalRoom, supervisorTiles } from './floor-model'
 import { boardQuery, useOpenDiscrepancies } from './floor-queries'
 import { LiveFigures, Progress } from './live-figures'
 
@@ -51,15 +51,6 @@ const TILE = {
   ro: 'bg-ro-bg text-ro',
 } as const
 
-// "12 dirty · 31 clean · 4 out of order"
-function legendOf(rooms: readonly BoardRoom[]): string {
-  const out = rooms.filter((room) => room.outOfOrder).length
-  const dirty = rooms.filter((room) => !room.outOfOrder && room.status === 'dirty').length
-  return [`${dirty} dirty`, `${rooms.length - dirty - out} clean`, `${out} out of order`].join(
-    ' · ',
-  )
-}
-
 // One small tile per room; each floor is one link to the board at that floor.
 function RoomGrid({ board }: { board: Board }) {
   const floors = floorsOf(board.rooms)
@@ -72,7 +63,7 @@ function RoomGrid({ board }: { board: Board }) {
         <h2 id="grid-heading" className="text-base font-semibold">
           Rooms by floor
         </h2>
-        <span className="num text-sm text-text-3">{legendOf(board.rooms)}</span>
+        <span className="num text-sm text-text-3">{floorLegend(board.rooms)}</span>
       </header>
       <ul>
         {floors.map((floor) => (

@@ -457,6 +457,30 @@ describe.skipIf(!url)('booking assistant', { timeout: 120_000 }, () => {
       expect((await turn(chat.id))?.outcome).toBe('answered')
     })
 
+    it('never holds a chat outside the 24-hour window (round 3 N13)', async () => {
+      const { chat } = await handedOver('Can you do ₦60k instead?', ['discount'])
+      const dayAgo = new Date(Date.now() - 25 * 60 * 60_000)
+      await t.db
+        .update(conversations)
+        .set({ lastInboundAt: dayAgo })
+        .where(eq(conversations.id, chat.id))
+      const refused = await rpc(k.frontDesk.cookie, 'inbox/letAssistantAnswer', {
+        conversationId: chat.id,
+      })
+      expect(refused.status).toBe(400)
+      expect(refused.data).toMatchObject({ data: { code: 'WINDOW_CLOSED' } })
+      expect(refused.data.message).toContain('Send the follow-up template instead.')
+      // One given back before the window closed no longer says the assistant is answering.
+      await t.db
+        .update(conversations)
+        .set({ assistantHandedOverAt: null, assistantReasons: null })
+        .where(eq(conversations.id, chat.id))
+      const open = await rpc<Conversation>(k.frontDesk.cookie, 'inbox/open', {
+        conversationId: chat.id,
+      })
+      expect(open.data.assistant).toMatchObject({ on: true, answering: false })
+    })
+
     it('hands over a complaint, a person asked for, and a payment problem', async () => {
       await handedOver('The room was dirty and the staff were rude. I want to complain.', [
         'complaint',
@@ -851,6 +875,28 @@ describe.skipIf(!url)('booking assistant', { timeout: 120_000 }, () => {
       expect(await sweep(11)).toBe(0)
       const view = await rpc<Conversation>(k.gm.cookie, 'inbox/open', { conversationId: chat.id })
       expect(view.data.assistant).toMatchObject({ answering: false })
+    })
+
+    it('gives the assistant the full time again on a chat handed back to it', async () => {
+      const { chat } = await newChat('Is there a gym at the hotel?')
+      await t.db
+        .update(conversations)
+        .set({ lastInboundAt: later(-20) })
+        .where(eq(conversations.id, chat.id))
+      const reasons = async () => {
+        const [row] = await t.db.select().from(conversations).where(eq(conversations.id, chat.id))
+        return row?.assistantReasons ?? null
+      }
+      await sweep(0)
+      expect(await reasons()).toEqual(['no_reply'])
+      const back = await rpc(k.frontDesk.cookie, 'inbox/letAssistantAnswer', {
+        conversationId: chat.id,
+      })
+      expect(back.status).toBe(200)
+      await sweep(1)
+      expect(await reasons()).toBeNull()
+      await sweep(11)
+      expect(await reasons()).toEqual(['no_reply'])
     })
 
     it('leaves an answered message alone and uses the time the hotel set', async () => {

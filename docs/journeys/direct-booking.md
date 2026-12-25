@@ -129,7 +129,7 @@
 17. **A discount for a wedding goes to the team.**
    - *Does (guest, Instagram):* @kemi.weekends: "Can you do ₦60k instead? We're 15 people for a wedding."
    - *Sees (Kemi):* "Hi, I'm Kora Victoria Island's assistant. The team can read this chat. I'll get someone from the team to help with that."
-   - *Sees (Chiamaka):* the chat unread and unassigned, with "Handed over by the assistant · discount and group" in the chat and under the handler. **Take over** and she answers; the assistant stays silent there, even after she hands it back, until someone clicks **Let the assistant answer** (`conversation.handed_back_to_assistant`).
+   - *Sees (Chiamaka):* the chat unread and unassigned, with "Handed over by the assistant · discount and group" in the chat and under the handler. **Take over** and she answers; the assistant stays silent there, even after she hands it back, until someone clicks **Let the assistant answer** within 24 hours of the guest's last message (`conversation.handed_back_to_assistant`).
    - *Behind the scenes:* the hand-over is recorded on the conversation (no audit event). A complaint, a payment problem, asking for a person (or STOP), a photo or voice note, anything not in its facts, another language or currency, a refusal, a timeout or an error hand over too. At the daily limit chats wait for the team as before and Tunde is told once: "Assistant reached today's limit".
 
 18. **A guest who won't click a link (Stage 6, `stage-6-book-from-chat.md`).**

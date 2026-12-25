@@ -17,6 +17,15 @@ async function openInbox(page: Page, domain: string) {
   await expect(page.getByRole('heading', { name: 'Guest inbox', level: 1 })).toBeVisible()
 }
 
+async function sendDemo(page: Page, channel: 'whatsapp' | 'instagram', text = '') {
+  await page.getByRole('button', { name: 'Send a demo message' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Send a demo message' })
+  await dialog.getByLabel('Channel').selectOption(channel)
+  await dialog.getByLabel('What the guest writes').fill(text)
+  await dialog.getByRole('button', { name: 'Send message' }).click()
+  await expect(dialog).toHaveCount(0)
+}
+
 test.describe('desktop', () => {
   test.skip(({ isMobile }) => isMobile, 'Phones have their own test below.')
 
@@ -102,14 +111,12 @@ test.describe('desktop', () => {
     await chat.getByRole('button', { name: 'Demo: guest pays the link' }).click()
     await expect(chat.getByText(/^Paid ₦[\d,.]+ · confirmed by Paystack$/)).toBeVisible()
 
-    await page.getByLabel('Demo message channel').selectOption('whatsapp')
-    await page.getByRole('button', { name: 'Send a demo message' }).click()
+    await sendDemo(page, 'whatsapp')
     await expect(page.getByText('A demo guest wrote to the hotel').first()).toBeVisible()
     await expect(page.getByRole('link', { name: /Guest inbox\s*4\s*unread/ })).toBeVisible()
 
     // Instagram: a demo DM arrives, shows with its channel, and is answered from the same inbox.
-    await page.getByLabel('Demo message channel').selectOption('instagram')
-    await page.getByRole('button', { name: 'Send a demo message' }).click()
+    await sendDemo(page, 'instagram')
     await chats.getByLabel('Channel').selectOption('instagram')
     await expect(chats.getByRole('button', { name: /Ada Okafor/ })).toHaveCount(0)
     await chats.getByRole('listitem').first().getByRole('button').click()
@@ -169,8 +176,7 @@ test.describe('desktop', () => {
     await expect(kemi.getByRole('button', { name: 'Let the assistant answer' })).toBeVisible()
 
     // A demo guest writes: the assistant answers within seconds (the mock model on this server).
-    await page.getByLabel('Demo message channel').selectOption('whatsapp')
-    await page.getByRole('button', { name: 'Send a demo message' }).click()
+    await sendDemo(page, 'whatsapp', 'Do you have a room for this weekend?')
     await expect(page.getByText('A demo guest wrote to the hotel').first()).toBeVisible()
     const guest = /Ifeoma Chukwu|Babatunde Lawal|Zainab Musa|Emeka Obi/
     await chats.getByRole('button', { name: guest }).first().click()

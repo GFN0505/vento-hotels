@@ -103,6 +103,8 @@ export const conversations = pgTable(
     // until someone clicks Let the assistant answer, which clears both.
     assistantHandedOverAt: timestamptz(),
     assistantReasons: handoverReasonEnum().array(),
+    // When someone last gave the chat back to the assistant: the no-answer check counts from here.
+    assistantGivenBackAt: timestamptz(),
     // Brick 8: the chat's reference in the assistant's booking links, made on the first link; a
     // booking from it lands in this chat. Random, never the id; gone with the chat.
     siteRef: text(),
