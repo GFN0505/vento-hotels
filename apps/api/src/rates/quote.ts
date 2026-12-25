@@ -12,6 +12,8 @@ import {
   type DepositRule,
   lastRateDate,
   type MealPlan,
+  type Night,
+  nightOf,
   nightsBetween,
   type QuoteLine,
   quoteNights,
@@ -328,6 +330,47 @@ export async function bookableByType(
     return { type, fits: fitsParty(type, request), plans: negotiatedFirst(plans) }
   })
   return { property, types: result, anyPlans: pricing.plans.length > 0 }
+}
+
+export type PlanNight = { date: CalendarDate; line: QuoteLine; night: Night }
+
+// Each plan open to anyone on each room type, night by night with that night's own restrictions
+// (the booking site's price calendar): bookableByType answers for one stay, this for every night.
+export async function nightsByType(
+  db: QuoteReader,
+  access: Access,
+  request: Omit<StayRequest, 'roomTypeId'>,
+): Promise<
+  { type: PropertyRoomType; fits: boolean; plans: { plan: PlanCore; nights: PlanNight[] }[] }[]
+> {
+  requireRatesRead(access)
+  const property = await loadRatesProperty(db, access, request.propertyId)
+  requireStayDates(request, property)
+  const scope = { organizationId: access.organizationId, propertyId: property.id }
+  const [types, pricing] = await Promise.all([
+    loadRoomTypes(db, scope),
+    loadPricing(db, scope, { from: request.arrival, to: addDays(request.departure, -1) }),
+  ])
+  return types.map((type) => ({
+    type,
+    fits: fitsParty(type, request),
+    plans: pricing.plans.flatMap((plan) => {
+      if (plan.bookableBy !== 'anyone') return []
+      const source = sourceFor(plan, type.id, pricing)
+      const quote = quoteOne(pricing, plan.id, type, { ...request, roomTypeId: type.id })
+      if (!source || !quote) return []
+      return [
+        {
+          plan,
+          nights: quote.nights.map((line) => ({
+            date: line.date,
+            line,
+            night: nightOf(source, plan.adjustment, plan.minStay, line.date),
+          })),
+        },
+      ]
+    }),
+  }))
 }
 
 // The room types a plan sells at its hotel (active types only), for a changed stay's Room type

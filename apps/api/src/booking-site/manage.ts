@@ -21,14 +21,14 @@ import {
 } from '@vento/shared'
 import { and, eq } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
-import { bookingSites, siteBookings } from '../db/schema/booking-site.ts'
+import { bookingSiteRoomTypes, bookingSites, siteBookings } from '../db/schema/booking-site.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import { cancelReservation, endPenalties } from '../reservations/change/end.ts'
 import { type Loaded, loadForChange, termsOf, versionOf } from '../reservations/change/load.ts'
 import { loadFeatures } from '../tenancy/access.ts'
 import { guestSaidPaid, holdOf, transferViewOf } from '../transfer-holds/guest.ts'
 import { receivedOn } from '../transfer-holds/release.ts'
-import { siteAccess, siteHotelView } from './access.ts'
+import { photoUrls, siteAccess, siteHotelView } from './access.ts'
 import { checkCheckout, checkoutUrlFor, demoPay, holdOver, latestCheckout } from './checkout.ts'
 import type { SiteDeps } from './confirm.ts'
 import { bookingNotFound, SiteProblem } from './errors.ts'
@@ -148,6 +148,20 @@ async function chargeView(db: Db, loaded: Loaded, amount: string) {
   }
 }
 
+async function roomPhoto(db: Reader, found: Found, roomTypeId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ photos: bookingSiteRoomTypes.photos })
+    .from(bookingSiteRoomTypes)
+    .where(
+      and(
+        eq(bookingSiteRoomTypes.organizationId, found.booking.organizationId),
+        eq(bookingSiteRoomTypes.propertyId, found.hotel.id),
+        eq(bookingSiteRoomTypes.roomTypeId, roomTypeId),
+      ),
+    )
+  return photoUrls(row?.photos)[0] ?? null
+}
+
 async function view(db: Db, found: Found, loaded: Loaded, now = new Date()): Promise<SiteBooking> {
   const { reservation } = loaded
   const first = loaded.stays[0]
@@ -181,6 +195,7 @@ async function view(db: Db, found: Found, loaded: Loaded, now = new Date()): Pro
       phone: hotel.phone,
       whatsapp: hotel.whatsapp,
       checkInTime: hotel.checkInTime,
+      coverPhoto: hotel.coverPhoto,
     },
     arrival: reservation.arrival,
     departure: reservation.departure,
@@ -189,6 +204,7 @@ async function view(db: Db, found: Found, loaded: Loaded, now = new Date()): Pro
     adults: first?.adults ?? 1,
     children: first?.children ?? 0,
     roomTypeName: first?.roomTypeName ?? '',
+    roomPhoto: first ? await roomPhoto(db, found, first.roomTypeId) : null,
     planName: terms?.planName ?? '',
     total,
     totalText: formatNaira(total),

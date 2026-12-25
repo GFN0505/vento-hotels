@@ -84,6 +84,8 @@ export const siteReserveSchema = z.object({
   guarantee: z
     .object({
       words: z.string(),
+      // Until when it's refunded in full ("14:00, Sun 13 Dec"); null when arrival is too close.
+      refundUntilText: z.string().nullable(),
       // Why Reserve free isn't offered, or null when it is (or the hotel never offers it).
       requiredText: z.string().nullable(),
     })

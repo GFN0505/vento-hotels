@@ -813,6 +813,13 @@
       "when": 1798206372235,
       "tag": "0115_booking_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "7",
+      "when": 1798206831962,
+      "tag": "0116_booking_site_room_photos",
+      "breakpoints": true
     }
   ]
 }

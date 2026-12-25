@@ -120,6 +120,9 @@ export const bookingSiteRoomTypes = pgTable(
       .notNull()
       .references(() => roomTypes.id, { onDelete: 'restrict' }),
     description: text().notNull().default(''),
+    // booking_site_photos names, in the order guests see them (at most 6).
+    photos: text().array().notNull().default(sql`'{}'::text[]`),
+    // The one photo before there were several: no longer read or written, dropped in a later step.
     photo: text(),
     ...timestamps,
   },

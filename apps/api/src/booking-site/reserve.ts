@@ -79,6 +79,12 @@ export function reserveView(
 ): SiteReserve {
   const { site, hotel } = loaded
   const required = requiredDates(site, pay, stay)
+  const { freeUntil } = cancellationWords(
+    guaranteePolicy(site, pay.setting),
+    stay.arrival,
+    hotel,
+    now,
+  )
   const until = holdTimeWords(freeHoldEnd(site, hotel, stay.arrival, now), hotel.timeZone, now)
   return {
     free: freeAllowed(site, pay, stay)
@@ -90,6 +96,7 @@ export function reserveView(
     guarantee: pay.rail
       ? {
           words: guaranteeWords(site, pay.setting, hotel, stay.arrival, now),
+          refundUntilText: freeUntil ? holdTimeWords(freeUntil, hotel.timeZone, now) : null,
           requiredText: required
             ? required.from === required.to
               ? `The night of ${siteDayWords(required.from)} is busy, so the hotel asks for this.`

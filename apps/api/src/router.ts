@@ -427,6 +427,9 @@ export const router = base.router({
     setPhoto: inOrganization.bookingSite.setPhoto.handler(({ context, input }) =>
       bookingSite.setSitePhoto(context, context.access, input),
     ),
+    firstPhoto: inOrganization.bookingSite.firstPhoto.handler(({ context, input }) =>
+      bookingSite.firstSitePhoto(context.db, context.access, input),
+    ),
     removePhoto: inOrganization.bookingSite.removePhoto.handler(({ context, input }) =>
       bookingSite.removeSitePhoto(context.db, context.access, input),
     ),

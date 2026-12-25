@@ -43,6 +43,8 @@ export const SITE_NOTE_MAX = 300
 export const SITE_DESCRIPTION_MAX = 160
 export const SITE_CANCELLATION_MAX = 300
 export const SITE_PHOTO_MAX_BYTES = 5 * 1024 * 1024
+// Photos per room type; the first is the one shown on the card.
+export const SITE_ROOM_PHOTOS_MAX = 6
 export const SITE_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const
 
 // --- Paying on the site (Stage 4 brick 2, decision 0039) ------------------------------------------
@@ -185,7 +187,8 @@ export const bookingSiteSettingsSchema = z.object({
       roomTypeId: idSchema,
       name: z.string(),
       description: z.string(),
-      photoUrl: z.string().nullable(),
+      // In the order guests see them.
+      photos: z.array(z.object({ name: z.string(), url: z.string() })),
     }),
   ),
   plans: z.array(
@@ -269,7 +272,7 @@ export const setPlanOnSiteInputSchema = z.object({
 export type SetPlanOnSiteInput = z.infer<typeof setPlanOnSiteInputSchema>
 
 // A photo, resized in the browser first (phones never download a 12 MB original). No room type: the
-// cover photo.
+// cover photo (it replaces the one there); a room type's joins the end of its photos.
 export const sitePhotoInputSchema = z.object({
   propertyId: idSchema,
   roomTypeId: idSchema.optional(),
@@ -279,10 +282,22 @@ export const sitePhotoInputSchema = z.object({
 })
 export type SitePhotoInput = z.infer<typeof sitePhotoInputSchema>
 
+// A room type's photo by its name, or (no room type) the cover.
 export const removeSitePhotoInputSchema = z.object({
   propertyId: idSchema,
   roomTypeId: idSchema.optional(),
+  photo: z.string().regex(SITE_PHOTO_NAME).optional(),
 })
+
+export type RemoveSitePhotoInput = z.infer<typeof removeSitePhotoInputSchema>
+
+// Which of a room type's photos guests see first.
+export const firstSitePhotoInputSchema = z.object({
+  propertyId: idSchema,
+  roomTypeId: idSchema,
+  photo: z.string().regex(SITE_PHOTO_NAME),
+})
+export type FirstSitePhotoInput = z.infer<typeof firstSitePhotoInputSchema>
 
 // --- The public site ------------------------------------------------------------------------------
 
@@ -315,6 +330,65 @@ export const siteSearchSchema = z.object({
 })
 export type SiteSearch = z.infer<typeof siteSearchSchema>
 
+// --- The price calendar ---------------------------------------------------------------------------
+
+export const siteMonthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Pick a month')
+
+export const siteCalendarQuerySchema = z.object({
+  // Left out: the month of the first arrival.
+  month: siteMonthSchema.optional(),
+  adults: party.adults.default(2),
+  children: party.children,
+})
+
+// One month: each night the site can still sell, with its lowest all-in price, and every room type
+// with its lowest price that month (what the page shows before the guest picks dates).
+export const siteCalendarSchema = z.object({
+  month: siteMonthSchema,
+  days: z.array(
+    z.object({
+      date: calendarDateSchema,
+      // Something is free that night; otherwise it can only be the day the guest leaves.
+      open: z.boolean(),
+      // Free, but no stay may start that night.
+      noArrival: z.boolean(),
+      // "₦120,000" and, for the small square, "120k". Null when nothing is free.
+      priceText: z.string().nullable(),
+      shortText: z.string().nullable(),
+      // The month's lowest price.
+      lowest: z.boolean(),
+      // The fewest nights a stay from this date can have, on any room.
+      minStay: z.number().int(),
+    }),
+  ),
+  // The month's lowest price, for the page's first line.
+  fromText: z.string().nullable(),
+  // Guests may reserve now and pay at the hotel (outside the dates that need a guarantee).
+  payOnArrival: z.boolean(),
+  roomTypes: z.array(
+    z.object({
+      roomTypeId: idSchema,
+      name: z.string(),
+      description: z.string(),
+      photos: z.array(z.string()),
+      sleeps: z.string(),
+      fromText: z.string().nullable(),
+    }),
+  ),
+})
+export type SiteCalendar = z.infer<typeof siteCalendarSchema>
+
+// "120k", "132.5k", "1.2m": a night's price in a calendar square.
+export function shortNaira(amount: string): string {
+  const value = dec(amount)
+  if (value.lessThan(1000)) return value.toFixed(0)
+  // 999,960 is 1m, not 1000k.
+  const thousands = value.dividedBy(1000).toDecimalPlaces(1)
+  if (thousands.lessThan(1000))
+    return `${thousands.toDecimalPlaces(value.lessThan(100_000) ? 1 : 0)}k`
+  return `${value.dividedBy(1_000_000).toDecimalPlaces(2)}m`
+}
+
 export const sitePlanSchema = z.object({
   ratePlanId: idSchema,
   name: z.string(),
@@ -337,6 +411,10 @@ export const sitePlanSchema = z.object({
   nonRefundable: z.boolean(),
   // Null when bookable; else why not ("Minimum 2 nights", "No arrivals on this date").
   blocked: z.string().nullable(),
+  // The nights this plan needs, when that's what blocks it.
+  needsNights: z.number().int().nullable(),
+  // One room's price a night, when every night costs the same.
+  nightText: z.string().nullable(),
 })
 export type SitePlan = z.infer<typeof sitePlanSchema>
 
@@ -344,7 +422,7 @@ export const siteRoomTypeSchema = z.object({
   roomTypeId: idSchema,
   name: z.string(),
   description: z.string(),
-  photo: z.string().nullable(),
+  photos: z.array(z.string()),
   sleeps: z.string(),
   // The fewest rooms left on any night of the stay (never counting the overbooking limit).
   left: z.number().int(),
@@ -431,6 +509,7 @@ export const siteBookingSchema = z.object({
     phone: true,
     whatsapp: true,
     checkInTime: true,
+    coverPhoto: true,
   }),
   arrival: calendarDateSchema,
   departure: calendarDateSchema,
@@ -439,6 +518,8 @@ export const siteBookingSchema = z.object({
   adults: z.number().int(),
   children: z.number().int(),
   roomTypeName: z.string(),
+  // The room type's first photo.
+  roomPhoto: z.string().nullable(),
   planName: z.string(),
   total: z.string(),
   totalText: z.string(),

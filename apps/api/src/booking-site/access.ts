@@ -136,6 +136,9 @@ export function arrivalWindow(hotel: Pick<LoadedSite['hotel'], 'businessDate' | 
 export const photoUrl = (name: string | null | undefined) =>
   name ? `/api/book/photos/${name}` : null
 
+export const photoUrls = (names: readonly string[] | undefined) =>
+  (names ?? []).map((name) => `/api/book/photos/${name}`)
+
 export function siteHotelView(loaded: Pick<LoadedSite, 'site' | 'hotel'>): SiteHotel {
   const { site, hotel } = loaded
   const window = arrivalWindow(hotel)

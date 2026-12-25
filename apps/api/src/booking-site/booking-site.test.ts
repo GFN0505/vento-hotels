@@ -11,8 +11,10 @@ import {
   newId,
   SITE_CANCEL_REASON,
   SITE_OFF,
+  SITE_ROOM_PHOTOS_MAX,
   SITE_SOLD_OUT,
   type SiteBooking,
+  type SiteCalendar,
   type SiteHotel,
   type SiteRooms,
 } from '@vento/shared'
@@ -225,6 +227,60 @@ describe.skipIf(!url)('booking site', { timeout: 120_000 }, () => {
       expect(t.storage.files.size).toBe(before)
     })
 
+    it('keeps up to six photos a room type, in order, and shows the first one first', async () => {
+      const data =
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+      const room = { propertyId: k.vi.id, roomTypeId: k.types.dlk.id }
+      const add = () =>
+        t.rpc<BookingSiteSettings & Problem>(k.owner.cookie, 'bookingSite/setPhoto', {
+          ...room,
+          contentType: 'image/png',
+          data,
+        })
+      const names = (settings: BookingSiteSettings) =>
+        settings.roomTypes
+          .find((type) => type.roomTypeId === k.types.dlk.id)
+          ?.photos.map((photo) => photo.name) ?? []
+      // Two at once both land.
+      await Promise.all([add(), add()])
+      for (let i = 2; i < SITE_ROOM_PHOTOS_MAX; i++) expect((await add()).status).toBe(200)
+      const files = t.storage.files.size
+      const refused = await add()
+      expect(refused.status).toBe(409)
+      expect(refused.data.data?.code).toBe('PHOTOS_FULL')
+      expect(t.storage.files.size).toBe(files)
+
+      const before = names(
+        (await t.rpc<BookingSiteSettings>(k.gm.cookie, 'bookingSite/get', { propertyId: k.vi.id }))
+          .data,
+      )
+      expect(new Set(before).size).toBe(SITE_ROOM_PHOTOS_MAX)
+      const third = before[2] ?? ''
+      const first = await t.rpc<BookingSiteSettings>(k.gm.cookie, 'bookingSite/firstPhoto', {
+        ...room,
+        photo: third,
+      })
+      expect(names(first.data)).toEqual([third, ...before.filter((name) => name !== third)])
+      const removed = await t.rpc<BookingSiteSettings>(k.gm.cookie, 'bookingSite/removePhoto', {
+        ...room,
+        photo: third,
+      })
+      expect(names(removed.data)).toEqual(before.filter((name) => name !== third))
+      const listed = typeIn((await rooms(day(10), 1)).body, k.types.dlk.id)
+      expect(listed.photos).toEqual(names(removed.data).map((name) => `/api/book/photos/${name}`))
+
+      expect(
+        (await t.rpc(k.frontDesk.cookie, 'bookingSite/firstPhoto', { ...room, photo: before[0] }))
+          .status,
+      ).toBe(403)
+      expect(
+        (await t.rpc(k.other.cookie, 'bookingSite/removePhoto', { ...room, photo: before[0] }))
+          .status,
+      ).toBe(404)
+      const [event] = await auditFor(t, k.orgId, 'booking_site.photo_changed')
+      expect(event?.after).toMatchObject({ photo: 'Deluxe King' })
+    })
+
     it('limits photo reads and caches a missing name', async () => {
       const response = await t.app.request('/api/book/photos/AAAAAAAAAAAAAAAA.png', {
         headers: { 'x-forwarded-for': '10.0.0.40' },
@@ -313,6 +369,55 @@ describe.skipIf(!url)('booking site', { timeout: 120_000 }, () => {
       })
       expect(sent.status).toBe(409)
       expect(sent.body.code).toBe('RATE_GONE')
+    })
+
+    it('prices each night of the calendar as See rooms does, and says which are shut', async () => {
+      // A month nothing else here books in, on all four room types.
+      const month = addDays(`${day(150).slice(0, 7)}-28`, 5).slice(0, 7)
+      const on = (n: number) => `${month}-${String(n).padStart(2, '0')}`
+      const calendar = async (query = '') =>
+        (await get<SiteCalendar>(`/api/book/${slug}/calendar?month=${month}${query}`)).body
+      const restrict = (date: string, change: Record<string, unknown>, all = true) =>
+        Promise.all(
+          [k.bar.id, k.bb.id].map((ratePlanId) =>
+            t.rpc(k.gm.cookie, 'rates/setDates', {
+              ratePlanId,
+              batchId: newId(),
+              roomTypeIds: all ? Object.values(k.types).map((type) => type.id) : [k.types.stq.id],
+              from: date,
+              to: date,
+              ...change,
+            }),
+          ),
+        )
+      await restrict(on(10), { closed: true })
+      await restrict(on(11), { closedToArrival: true })
+      await restrict(on(12), { minStay: 3 })
+      // Only the cheapest type is shut: the next one's price shows.
+      await restrict(on(13), { closed: true }, false)
+
+      const body = await calendar('&adults=2')
+      const at = (n: number) => body.days.find((row) => row.date === on(n))
+      expect(body.days.every((row) => row.date.startsWith(month))).toBe(true)
+      expect(at(10)).toMatchObject({ open: false, priceText: null })
+      expect(at(11)).toMatchObject({ open: true, noArrival: true })
+      expect(at(12)).toMatchObject({ open: true, noArrival: false, minStay: 3 })
+      for (const n of [5, 13, 20]) {
+        const listed = (await rooms(on(n), 1, 2)).body.roomTypes
+        const cheapest = listed
+          .flatMap((type) => type.plans.filter((plan) => !plan.blocked))
+          .map((plan) => plan.byRooms[0])
+          .sort((a, b) => Number(a?.total) - Number(b?.total))[0]
+        expect(at(n)?.priceText).toBe(cheapest?.totalText)
+      }
+      expect(at(13)?.priceText).not.toBe(at(5)?.priceText)
+      expect(body.fromText).toBe(at(5)?.priceText)
+      expect(body.roomTypes.map((type) => type.name)).toContain('Deluxe King')
+
+      const old = await get<SiteCalendar>(`/api/book/${slug}/calendar?month=2020-01`)
+      expect(old.status).toBe(400)
+      expect((await get(`/api/book/${slug}/calendar?month=soon`)).status).toBe(400)
+      expect((await get(`/api/book/nobody-has-this/calendar`)).status).toBe(404)
     })
   })
 

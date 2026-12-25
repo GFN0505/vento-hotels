@@ -1,8 +1,9 @@
 // The demo's booking sites (spec: docs/specs/stage-4-booking-site.md, "Demo seed"): Kora Victoria
-// Island and Kora Ikeja on, with a cover photo and two lines per room type, Best available and Bed &
+// Island and Kora Ikeja on, with photos and two lines per room type, Best available and Bed &
 // breakfast on the site (the others off), and one site booking at Victoria Island: Ada Okafor, two
 // nights, arriving four days after the seed's business date, with her manage link printed.
 import { randomBytes } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { addDays, manageBookingPath, newId } from '@vento/shared'
 import { and, eq, isNull, notInArray } from 'drizzle-orm'
 import { type Actor, recordAudit } from '../audit/record.ts'
@@ -18,13 +19,12 @@ import { ratePlans } from '../db/schema/rates.ts'
 import { roomTypes } from '../db/schema/rooms.ts'
 import type { StorageProvider } from '../providers/storage.ts'
 import type { Tx } from '../reservations/context.ts'
-import { pngFromPixels } from '../storage/png.ts'
 
 const TEXTS: Record<string, string> = {
   STQ: '24 m² · queen bed · work desk · rain shower. Quiet rooms on the garden side.',
   DLK: '32 m² · king bed · city view · rain shower. Our most booked room.',
-  EXK: '40 m² · king bed · lounge access · ocean view. Space to work and unwind.',
-  JRS: '55 m² · separate living room · bathtub · sleeps 3. For longer stays and families.',
+  EXK: '40 m² · king bed · lounge access · city view. Space to work and unwind.',
+  JRS: '55 m² · sitting area · kitchenette · sleeps 3. For longer stays and families.',
 }
 const ON_SITE = ['BAR', 'BB']
 const PHONE = '+2348034567890'
@@ -38,38 +38,18 @@ export function demoSiteSlug(groupSlug: string, hotel: 'vi' | 'ikeja' | 'abuja')
   return `${groupSlug.slice(0, 50).replace(/-+$/, '')}-${hotel}`
 }
 
-type Rgb = [number, number, number]
-
-// A soft vertical blend, the demo's stand-in for a hotel photo (the hotel adds its own).
-function photo(width: number, height: number, top: Rgb, bottom: Rgb): Uint8Array {
-  return pngFromPixels(width, height, (_x, y) => {
-    const t = y / height
-    return top.map((c, i) => Math.round(c + ((bottom[i] ?? c) - c) * t)) as Rgb
-  })
+// Free stock photos standing in for the hotel's own (booking-photos/README.md), by room type
+// code, in the order guests see them.
+const COVER = 'cover'
+const ROOM_PHOTOS: Record<string, string[]> = {
+  STQ: ['standard-queen'],
+  DLK: ['deluxe-king-1', 'deluxe-king-2'],
+  EXK: ['executive-king'],
+  JRS: ['junior-suite-1', 'junior-suite-2', 'junior-suite-3', 'junior-suite-4'],
 }
 
-const PALETTES: Rgb[][] = [
-  [
-    [31, 92, 102],
-    [214, 179, 120],
-  ],
-  [
-    [64, 112, 160],
-    [236, 210, 170],
-  ],
-  [
-    [92, 70, 120],
-    [230, 180, 150],
-  ],
-  [
-    [40, 90, 70],
-    [210, 200, 160],
-  ],
-  [
-    [120, 72, 52],
-    [240, 214, 180],
-  ],
-]
+const read = (file: string) =>
+  readFileSync(new URL(`./booking-photos/${file}.jpg`, import.meta.url))
 
 export type SitePhotoFile = { key: string; bytes: Uint8Array }
 
@@ -83,7 +63,48 @@ type Context = {
   withPhotos: boolean
 }
 
-// One hotel's site: on, a photo and two lines per room type, Best available and Bed & breakfast.
+export async function seedPhoto(
+  tx: Tx,
+  where: { organizationId: string; propertyId: string },
+  file: string,
+  files: SitePhotoFile[],
+): Promise<string> {
+  const name = `${randomBytes(12).toString('base64url')}.jpg`
+  const storageKey = `booking-site/${where.organizationId}/${where.propertyId}/${name}`
+  files.push({ key: storageKey, bytes: read(file) })
+  await tx
+    .insert(bookingSitePhotos)
+    .values({ ...where, name, storageKey, contentType: 'image/jpeg' })
+  return name
+}
+
+// The cover and every room type's photos, on a site already there (booking-photos-once.ts too).
+export async function seedPhotos(
+  tx: Tx,
+  where: { organizationId: string; propertyId: string },
+  files: SitePhotoFile[],
+): Promise<void> {
+  await tx
+    .update(bookingSites)
+    .set({ coverPhoto: await seedPhoto(tx, where, COVER, files) })
+    .where(eq(bookingSites.propertyId, where.propertyId))
+  const types = await tx
+    .select({ id: roomTypes.id, code: roomTypes.code })
+    .from(roomTypes)
+    .where(and(eq(roomTypes.propertyId, where.propertyId), isNull(roomTypes.archivedAt)))
+  for (const type of types) {
+    const photos: string[] = []
+    for (const file of ROOM_PHOTOS[type.code] ?? []) {
+      photos.push(await seedPhoto(tx, where, file, files))
+    }
+    await tx
+      .update(bookingSiteRoomTypes)
+      .set({ photos })
+      .where(eq(bookingSiteRoomTypes.roomTypeId, type.id))
+  }
+}
+
+// One hotel's site: on, photos and two lines per room type, Best available and Bed & breakfast.
 export async function seedHotel(
   tx: Tx,
   context: Pick<Context, 'organizationId' | 'businessDate' | 'actor' | 'withPhotos'>,
@@ -92,22 +113,6 @@ export async function seedHotel(
   files: SitePhotoFile[],
 ) {
   const { organizationId } = context
-  const addPhoto = async (palette: number) => {
-    if (!context.withPhotos) return null
-    const name = `${randomBytes(12).toString('base64url')}.png`
-    const key = `booking-site/${organizationId}/${propertyId}/${name}`
-    const [top, bottom] = PALETTES[palette % PALETTES.length] ?? []
-    if (!top || !bottom) return null
-    files.push({ key, bytes: photo(480, 270, top, bottom) })
-    await tx.insert(bookingSitePhotos).values({
-      organizationId,
-      propertyId,
-      name,
-      storageKey: key,
-      contentType: 'image/png',
-    })
-    return name
-  }
   const [site] = await tx
     .insert(bookingSites)
     .values({
@@ -116,25 +121,24 @@ export async function seedHotel(
       on: true,
       slug,
       cancellationText:
-        'Free cancellation up to 48 hours before arrival. After that, the first night is charged.',
+        'Reserve free and cancel any time. If you guarantee your room, you get it all back until 48 hours before check-in.',
       phone: PHONE,
       whatsapp: PHONE,
-      coverPhoto: await addPhoto(0),
     })
     .returning()
   const types = await tx
     .select({ id: roomTypes.id, code: roomTypes.code })
     .from(roomTypes)
     .where(and(eq(roomTypes.propertyId, propertyId), isNull(roomTypes.archivedAt)))
-  for (const [index, type] of types.entries()) {
+  for (const type of types) {
     await tx.insert(bookingSiteRoomTypes).values({
       organizationId,
       propertyId,
       roomTypeId: type.id,
       description: TEXTS[type.code] ?? '',
-      photo: await addPhoto(index + 1),
     })
   }
+  if (context.withPhotos) await seedPhotos(tx, { organizationId, propertyId }, files)
   await tx
     .update(ratePlans)
     .set({ onBookingSite: false })
@@ -235,5 +239,5 @@ export async function writeSitePhotos(
   files: readonly SitePhotoFile[],
 ): Promise<void> {
   if (!storage) return
-  for (const file of files) await storage.put(file.key, file.bytes, 'image/png')
+  for (const file of files) await storage.put(file.key, file.bytes, 'image/jpeg')
 }

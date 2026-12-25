@@ -8,14 +8,17 @@ import { ORPCError } from '@orpc/server'
 import {
   type BookingSiteSettings,
   bankAccountLabel,
+  type FirstSitePhotoInput,
   formatPhone,
   RESERVED_SITE_SLUGS,
+  type RemoveSitePhotoInput,
   type SaveBookingSite,
   type SaveBookingSiteInput,
   type SetPlanOnSiteInput,
   type SetSitePaymentInput,
   SITE_PHOTO_MAX_BYTES,
   SITE_RESERVE_RULES,
+  SITE_ROOM_PHOTOS_MAX,
   type SitePhotoInput,
   saveBookingSiteInputSchema,
   setPlanOnSiteInputSchema,
@@ -225,7 +228,10 @@ async function readSettings(
       roomTypeId: type.id,
       name: type.name,
       description: textOf.get(type.id)?.description ?? '',
-      photoUrl: photoUrl(textOf.get(type.id)?.photo),
+      photos: (textOf.get(type.id)?.photos ?? []).map((name) => ({
+        name,
+        url: photoUrl(name) ?? '',
+      })),
     })),
     plans: plans.map((plan) => ({
       ratePlanId: plan.id,
@@ -655,21 +661,61 @@ async function savePhoto(
       storageKey,
       contentType: image.type,
     })
-    const event = await placePhoto(tx, access, locked, ask.roomTypeId, name)
+    const event = ask.roomTypeId
+      ? await changePhotos(tx, access, locked, ask.roomTypeId, (now) => {
+          if (now.length >= SITE_ROOM_PHOTOS_MAX) throw tooManyPhotos()
+          return [...now, name]
+        })
+      : await placeCover(tx, access, locked, name)
     await recordAuditMany(tx, access, [event])
     return readSettings(tx, access, locked)
   })
 }
 
+const tooManyPhotos = () =>
+  new ORPCError('CONFLICT', {
+    message: `A room type has up to ${SITE_ROOM_PHOTOS_MAX} photos. Remove one first.`,
+    data: { code: 'PHOTOS_FULL' },
+  })
+
 export async function removeSitePhoto(
   db: Database,
   access: Access,
-  input: { propertyId: string; roomTypeId?: string | undefined },
+  input: RemoveSitePhotoInput,
+): Promise<BookingSiteSettings> {
+  return saveChange(db, access, input.propertyId, (tx, hotel) =>
+    input.roomTypeId
+      ? changePhotos(tx, access, hotel, input.roomTypeId, (now) =>
+          now.filter((name) => name !== input.photo),
+        )
+      : placeCover(tx, access, hotel, null),
+  )
+}
+
+// Guests see this one first; the others keep their order.
+export async function firstSitePhoto(
+  db: Database,
+  access: Access,
+  input: FirstSitePhotoInput,
+): Promise<BookingSiteSettings> {
+  return saveChange(db, access, input.propertyId, (tx, hotel) =>
+    changePhotos(tx, access, hotel, input.roomTypeId, (now) => {
+      if (!now.includes(input.photo)) throw notFound('that photo')
+      return [input.photo, ...now.filter((name) => name !== input.photo)]
+    }),
+  )
+}
+
+async function saveChange(
+  db: Database,
+  access: Access,
+  propertyId: string,
+  change: (tx: Tx, hotel: HotelRow) => Promise<AuditEvent>,
 ): Promise<BookingSiteSettings> {
   requireSiteSettings(access)
   return db.transaction(async (tx) => {
-    const hotel = await hotelOf(tx, access, input.propertyId, tx)
-    const event = await placePhoto(tx, access, hotel, input.roomTypeId, null)
+    const hotel = await hotelOf(tx, access, propertyId, tx)
+    const event = await change(tx, hotel)
     if (JSON.stringify(event.before) !== JSON.stringify(event.after)) {
       await recordAuditMany(tx, access, [event])
     }
@@ -677,29 +723,40 @@ export async function removeSitePhoto(
   })
 }
 
-async function placePhoto(
+const photoEvent = (hotel: HotelRow, entityId: string) => ({
+  action: 'booking_site.photo_changed' as const,
+  entityType: 'booking_site' as const,
+  entityId,
+  propertyId: hotel.id,
+  businessDate: hotel.businessDate,
+})
+
+async function placeCover(
   tx: Tx,
   access: Access,
   hotel: HotelRow,
-  roomTypeId: string | undefined,
   name: string | null,
 ): Promise<AuditEvent> {
-  const at = { propertyId: hotel.id, businessDate: hotel.businessDate }
-  if (!roomTypeId) {
-    const site = await ensureSite(tx, access, hotel)
-    await tx
-      .update(bookingSites)
-      .set({ coverPhoto: name, updatedAt: new Date() })
-      .where(eq(bookingSites.id, site.id))
-    return {
-      action: 'booking_site.photo_changed',
-      entityType: 'booking_site',
-      entityId: site.id,
-      ...at,
-      before: { photo: 'cover', name: site.coverPhoto },
-      after: { photo: 'cover', name },
-    }
+  const site = await ensureSite(tx, access, hotel)
+  await tx
+    .update(bookingSites)
+    .set({ coverPhoto: name, updatedAt: new Date() })
+    .where(eq(bookingSites.id, site.id))
+  return {
+    ...photoEvent(hotel, site.id),
+    before: { photo: 'cover', name: site.coverPhoto },
+    after: { photo: 'cover', name },
   }
+}
+
+// A room type's photos, changed on its locked row: two uploads at once both land.
+async function changePhotos(
+  tx: Tx,
+  access: Access,
+  hotel: HotelRow,
+  roomTypeId: string,
+  change: (now: string[]) => string[],
+): Promise<AuditEvent> {
   const [type] = await tx
     .select({ id: roomTypes.id, name: roomTypes.name })
     .from(roomTypes)
@@ -713,16 +770,14 @@ async function placePhoto(
     )
   if (!type) throw notFound('that room type')
   const row = await roomTypeRow(tx, access, hotel.id, type.id)
+  const photos = change(row.photos)
   await tx
     .update(bookingSiteRoomTypes)
-    .set({ photo: name, updatedAt: sql`now()` })
+    .set({ photos, updatedAt: new Date() })
     .where(eq(bookingSiteRoomTypes.id, row.id))
   return {
-    action: 'booking_site.photo_changed',
-    entityType: 'booking_site',
-    entityId: row.id,
-    ...at,
-    before: { photo: type.name, name: row.photo },
-    after: { photo: type.name, name },
+    ...photoEvent(hotel, row.id),
+    before: { photo: type.name, photos: row.photos },
+    after: { photo: type.name, photos },
   }
 }

@@ -15,6 +15,7 @@ import type { EmailProvider } from '../providers/email.ts'
 import type { StorageProvider } from '../providers/storage.ts'
 import { clientAddress, type RateLimiter } from '../rate-limit.ts'
 import { loadSite, siteHotelView } from './access.ts'
+import { siteCalendar } from './calendar.ts'
 import { confirmSiteBooking, type SiteDeps } from './confirm.ts'
 import { SiteProblem, siteOff } from './errors.ts'
 import {
@@ -188,6 +189,12 @@ export function bookingSiteRoutes(deps: Deps) {
     (c) =>
       limited(deps, c, 'read') ??
       answer(async () => siteHotelView(await site(c.req.param('slug')))),
+  )
+  app.get(
+    '/:slug/calendar',
+    (c) =>
+      limited(deps, c, 'read') ??
+      answer(async () => siteCalendar(siteDeps, await site(c.req.param('slug')), c.req.query())),
   )
   app.get(
     '/:slug/rooms',

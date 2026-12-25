@@ -6,6 +6,7 @@ import { z } from 'zod'
 import {
   bookingSiteInputSchema,
   bookingSiteSettingsSchema,
+  firstSitePhotoInputSchema,
   removeSitePhotoInputSchema,
   saveBookingSiteInputSchema,
   setPlanOnSiteInputSchema,
@@ -25,6 +26,7 @@ export const bookingSiteContract = {
       .input(z.object({ reservationId: idSchema }))
       .output(z.object({ reservationId: idSchema })),
     setPhoto: oc.input(sitePhotoInputSchema).output(bookingSiteSettingsSchema),
+    firstPhoto: oc.input(firstSitePhotoInputSchema).output(bookingSiteSettingsSchema),
     removePhoto: oc.input(removeSitePhotoInputSchema).output(bookingSiteSettingsSchema),
   },
 }

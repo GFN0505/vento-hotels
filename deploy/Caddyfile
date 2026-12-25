@@ -39,7 +39,7 @@
 		# The booking site (Stage 4 brick 1), the same kind of page: book.html at /book/<slug> and
 		# /book/manage/<token>, its one inline script by hash, rooms and photos from /api.
 		@bookingSite path /book/*
-		header @bookingSite Content-Security-Policy "default-src 'none'; script-src 'self' 'sha256-3StDkeNiH3e+2pTqDvvPDHoorC3BBPSbxeBhNo3VU40='; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		header @bookingSite Content-Security-Policy "default-src 'none'; script-src 'self' 'sha256-bcDvuZpOnpTumi9kN3vCGopiiuXDw9gKNfW7nJNbzKg='; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 		header @bookingSite X-Robots-Tag "noindex"
 		rewrite @bookingSite /book.html
 		# Built files carry their content in their name, so they can be kept for a year.
