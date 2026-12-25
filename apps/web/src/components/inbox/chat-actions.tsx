@@ -109,7 +109,7 @@ export function ChatActions({ chat, meId, settle, onDone, onDeleted }: Props) {
           Take over
         </Button>
       )}
-      {chat.assistant.on && !chat.assistant.answering ? (
+      {chat.assistant.on && !chat.assistant.answering && chat.window.state === 'open' ? (
         <Button
           className="max-lg:h-11"
           disabled={!online || busy}

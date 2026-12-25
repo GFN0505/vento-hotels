@@ -68,7 +68,9 @@ async function handOver(db: Database, conversationId: string, minutes: number, n
       .where(eq(conversations.id, conversationId))
       .for('update')
     if (!row || row.handlerMemberId || row.assistantHandedOverAt || !row.lastInboundAt) return false
-    if (now.getTime() - row.lastInboundAt.getTime() < minutes * 60_000) return false
+    // Given back to the assistant after the guest wrote: it has the hotel's full time from then.
+    const since = Math.max(row.lastInboundAt.getTime(), row.assistantGivenBackAt?.getTime() ?? 0)
+    if (now.getTime() - since < minutes * 60_000) return false
     // Where the assistant wouldn't answer, the chat isn't its to hand over (reply.ts).
     if (chatWindow(row.channel, row.lastInboundAt, now) !== 'open') return false
     const waiting = await waitingMessage(tx, row)

@@ -743,6 +743,13 @@ describe.skipIf(!url)('guest inbox', { timeout: 120_000 }, () => {
         propertyId: k.vi.id,
       })
       expect(count.data.unread).toBe(0)
+      // Typed words are what the guest writes (round 3 N12).
+      const typed = await call<{ conversationId: string }>(ikejaGm.cookie, 'demoMessage', {
+        propertyId: k.ikeja.id,
+        text: 'Do you have a room for 20–22 Dec?',
+      })
+      const said = await messagesOf(typed.data.conversationId)
+      expect(said.at(-1)?.body).toBe('Do you have a room for 20–22 Dec?')
       // A demo message is only for a hotel on Demo WhatsApp.
       expect((await call(k.owner.cookie, 'demoMessage', { propertyId: k.vi.id })).status).toBe(404)
     })

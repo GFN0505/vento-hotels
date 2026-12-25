@@ -41,6 +41,7 @@ import {
 import { addsUpTo } from './line-model'
 import { depositTakenWords, takenWords } from './methods'
 import {
+  excessUndecided,
   firstProblem,
   type LineProblems,
   linesProblems,
@@ -115,6 +116,7 @@ export function TakePaymentDialog(props: Props) {
   const after = toAmount(
     dec(props.deposit || includesUnposted ? target : props.balance).minus(paying),
   )
+  const undecided = excessUndecided(lines, figures, options.data, online)
   const shift = options.data?.shift
 
   const showPaystack = async (line: Line) => {
@@ -268,7 +270,8 @@ export function TakePaymentDialog(props: Props) {
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-2">
           <span className="num text-sm text-text-2">
-            Paying {naira(paying)} · {afterWords(after, Boolean(props.deposit), includesUnposted)}
+            Paying {naira(paying)} ·{' '}
+            {afterWords(after, Boolean(props.deposit), includesUnposted, undecided)}
           </span>
           <span className="flex gap-2">
             <Button className="max-lg:h-11" onClick={props.onClose}>

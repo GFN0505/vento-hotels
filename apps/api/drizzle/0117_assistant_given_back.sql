@@ -1,0 +1,1 @@
+ALTER TABLE "conversations" ADD COLUMN "assistant_given_back_at" timestamp with time zone;

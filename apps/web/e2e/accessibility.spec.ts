@@ -2193,6 +2193,9 @@ for (const theme of ['light', 'dark'] as const) {
       await chats.getByRole('button', { name: /Kemi Bankole/ }).click()
       await page.getByRole('button', { name: 'Let the assistant answer' }).waitFor()
       await expectAccessible(page)
+      await page.getByRole('button', { name: 'Send a demo message' }).click()
+      await page.getByLabel('What the guest writes').waitFor()
+      await expectAccessible(page)
     })
 
     test('channels: the mapping, the full resync confirm, the disconnect dialog, the sync log and the calendar status line have no accessibility problems', async ({
