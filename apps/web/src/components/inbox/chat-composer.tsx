@@ -3,7 +3,8 @@
 // 7): free text for 24 hours, then a person's reply (said above the box) up to 7 days, then
 // nothing, and 1,000 characters at most. Offline or with the channel disconnected, nothing sends (a
 // reply hours late would confuse the guest). What's typed stays when a send fails; one key per
-// text, so a double click or a retry sends once.
+// text, so a double click or a retry sends once. Stage 6: Send details list sends the hotel's list
+// in one click, under the same rules.
 import { useMutation } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { type Conversation, newId, utf8Bytes } from '@vento/shared'
@@ -15,6 +16,7 @@ import { useOnline } from '@/offline/connection'
 import { CHANNEL_NAMES } from './channel'
 import { firstWord } from './format'
 import { QuickRepliesButton, QuickReplyList } from './quick-replies'
+import { SendDetailsList } from './send-details-list'
 
 // Meta's limits for a text: WhatsApp's in characters, Instagram's in UTF-8 bytes (an emoji or a
 // "₦" takes more than one), counted the same way here as on the server.
@@ -132,11 +134,14 @@ function Reply({ chat, settle }: { chat: Conversation; settle: (next: Conversati
         className="w-full resize-none rounded-sm border border-input bg-surface px-3 py-2 text-base outline-none placeholder:text-text-3 focus-visible:ring-2 focus-visible:ring-ring"
       />
       <div className="flex items-center justify-between gap-2">
-        <QuickRepliesButton
-          open={picking}
-          listId={listId}
-          onToggle={() => setPicking((was) => !was)}
-        />
+        <div className="flex flex-wrap items-center gap-1">
+          <QuickRepliesButton
+            open={picking}
+            listId={listId}
+            onToggle={() => setPicking((was) => !was)}
+          />
+          <SendDetailsList chat={chat} settle={settle} onProblem={setProblem} />
+        </div>
         <div className="flex items-center gap-3">
           {sizeOf(chat, text) > max ? (
             <span className="text-xs text-ro">Too long for {CHANNEL_NAMES[chat.channel]}</span>

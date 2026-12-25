@@ -21,6 +21,7 @@ import type { Database } from '../db/client.ts'
 import { isUniqueViolation } from '../db/errors.ts'
 import { accounts, invitations, members, organizations, users } from '../db/schema/auth.ts'
 import { invitationProperties, memberProperties, properties } from '../db/schema/tenancy.ts'
+import { teamInvite } from '../email/vento.ts'
 import type { EmailProvider } from '../providers/email.ts'
 import {
   type Access,
@@ -80,14 +81,13 @@ async function sendInvite(
 ) {
   await deps.email.send({
     to: message.to,
-    subject: `${message.inviter} invited you to ${message.group} on Vento Hotels`,
-    text: [
-      `${message.inviter} invited you to join ${message.group} as ${roleLabel(message.role)}.`,
-      `Open this link to set your password and get started. It works until ${formatDay(message.expires)}.`,
-      `${deps.webOrigin}/join/${message.token}`,
-      '',
-      "If you weren't expecting this, you can ignore this email.",
-    ].join('\n'),
+    ...teamInvite({
+      inviter: message.inviter,
+      group: message.group,
+      role: roleLabel(message.role),
+      until: formatDay(message.expires),
+      url: `${deps.webOrigin}/join/${message.token}`,
+    }),
   })
 }
 

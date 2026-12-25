@@ -7,6 +7,7 @@ import { recordSystemAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { members, organizations, users } from '../db/schema/auth.ts'
 import { groupSuspensions } from '../db/schema/platform.ts'
+import { securityAlert } from '../email/vento.ts'
 import type { EmailProvider } from '../providers/email.ts'
 import { auditName, recordActivity } from './activity.ts'
 import type { ActiveStaff } from './staff.ts'
@@ -33,9 +34,16 @@ export async function ownerEmails(db: Pick<Database, 'select'>, organizationId: 
 
 // Emails go after the transaction: a slow provider never holds the change open, and a failed send
 // is logged by the provider without undoing it.
-async function tellOwners(deps: Deps, organizationId: string, subject: string, text: string) {
+async function tellOwners(
+  deps: Deps,
+  organizationId: string,
+  subject: string,
+  text: string,
+  title: string,
+) {
+  const message = securityAlert({ subject, text, title, security: null })
   for (const to of await ownerEmails(deps.db, organizationId)) {
-    await deps.email.send({ to, subject, text })
+    await deps.email.send({ to, ...message })
   }
 }
 
@@ -83,6 +91,7 @@ export async function suspendGroup(
     group.id,
     `Your Vento account for ${group.name} is paused`,
     `Vento has paused ${group.name}'s account: your team can't use Vento, your booking sites are closed and no guest messages go out. Nothing has been deleted.\nReason: ${input.reason}\nCall Vento to switch it back on.`,
+    'Your account is paused',
   )
   return { ok: true as const }
 }
@@ -124,6 +133,7 @@ export async function reactivateGroup(
     group.id,
     `Your Vento account for ${group.name} is back on`,
     `Vento has switched ${group.name}'s account back on. Everything is as it was, with the same modules.\nReason: ${input.reason}`,
+    'Your account is back on',
   )
   return { ok: true as const }
 }

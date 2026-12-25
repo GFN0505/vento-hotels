@@ -42,6 +42,8 @@ async function main() {
       ...(process.env.DEMO_EMAIL_DOMAIN ? { emailDomain: process.env.DEMO_EMAIL_DOMAIN } : {}),
       // Browser tests leave Analytics' history out unless they need it (DEMO_ANALYTICS_HISTORY=false).
       analyticsHistory: process.env.DEMO_ANALYTICS_HISTORY !== 'false',
+      // Browser tests' groups (DEMO_SLUG) get Ask Vento history only with DEMO_ASK_VENTO_HISTORY=true.
+      ...(process.env.DEMO_ASK_VENTO_HISTORY === 'true' ? { askVentoHistory: true } : {}),
     })
     // The development demo gets every module and add-on switched on, so the Vento admin shows them
     // on and switching one off there really takes it away (decision 0050). Only on a fresh load:

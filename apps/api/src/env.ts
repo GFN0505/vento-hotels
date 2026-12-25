@@ -160,6 +160,15 @@ const envSchema = infraEnvSchema.extend({
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),
+  // Naira per US dollar for the admin's Ask Vento cost estimate (spec: "Ask Vento usage"). Unset or
+  // empty: the page shows dollars only and asks for a rate. Not a rate any hotel's money uses.
+  ADMIN_USD_NGN_RATE: z
+    .string()
+    .trim()
+    .regex(/^\d{1,7}(\.\d{1,4})?$/, 'Naira per US dollar, e.g. 1550 or 1550.25')
+    .refine((value) => Number(value) > 0, 'Above zero')
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
 })
 
 export type Env = z.infer<typeof envSchema>
