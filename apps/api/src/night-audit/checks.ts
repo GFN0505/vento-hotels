@@ -81,6 +81,9 @@ export async function unfinishedRegistrations(db: Reader, access: Access, hotel:
       and(
         eq(stays.organizationId, access.organizationId),
         eq(stays.propertyId, hotel.id),
+        // In house: a guest gone unfinished stays on the reservation (Finish registration) and
+        // the owner's report, not on every night's audit.
+        eq(stays.status, 'checked_in'),
         sql`${stays.registrationUnfinishedAt} is not null`,
       ),
     )

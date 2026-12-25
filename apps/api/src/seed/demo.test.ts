@@ -878,7 +878,9 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       select id_number_cipher as cipher, id_number_masked as masked, nationality, occupation,
         next_destination, visa_type from guest_registrations where organization_id = ${orgId}`)
     expect(registrations.rows.length).toBeGreaterThan(20)
-    for (const row of registrations.rows) {
+    // One paper card still to type in (Finish details later): no ID number yet.
+    expect(registrations.rows.filter((row) => row.cipher === null)).toHaveLength(1)
+    for (const row of registrations.rows.filter((r) => r.cipher !== null)) {
       expect(row.cipher).toMatch(/^v1\./)
       expect(row.masked).toMatch(/•/)
       if (row.nationality !== 'NG') {

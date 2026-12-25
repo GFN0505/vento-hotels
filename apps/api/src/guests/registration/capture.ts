@@ -294,8 +294,16 @@ export function registrationFields(item: Checked) {
     portOfEntryText: v.portOfEntryText ?? null,
     arrivingFrom: v.arrivingFrom ?? null,
     nextDestination: v.nextDestination ?? null,
-    keyId: item.id || item.visa ? currentKeyId() : null,
+    keyId: keyIdOf(item),
   }
+}
+
+// A number kept or reused from an earlier row stays under the key that sealed it
+// (`v1.<key id>.…`), so a key rotation finds it; a new one is under today's key.
+function keyIdOf(item: Checked): string | null {
+  const cipher = item.id?.cipher ?? item.visa?.cipher
+  if (!cipher) return null
+  return cipher.split('.')[1] || currentKeyId()
 }
 
 export type Captured = {

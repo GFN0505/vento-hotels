@@ -105,7 +105,7 @@ export function StayRegistration({
           <span className="flex flex-col gap-0.5">
             <span className="font-medium text-am">Registration not finished</span>
             <span className="text-text-2">
-              Checked in with Finish details later by {data.unfinished.byName}.
+              Checked in by {data.unfinished.byName} with only the name and phone.
               {missingWords(data.unfinished)
                 ? ` Still to enter: ${missingWords(data.unfinished)}.`
                 : ''}

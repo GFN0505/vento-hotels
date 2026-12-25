@@ -196,7 +196,7 @@ test.describe('desktop', () => {
     await expect(page.getByText(/Musa Danladi checked in to \d+/)).toBeVisible()
 
     await expect(page.getByText('2 registrations not finished')).toBeVisible()
-    await page.getByRole('button', { name: 'Show', exact: true }).click()
+    await page.getByRole('button', { name: 'Show registrations not finished' }).click()
     const musa = page.getByRole('row', { name: /Musa Danladi/ })
     await expect(musa.getByText('Registration not finished')).toBeVisible()
     await musa.getByRole('button', { name: 'Finish registration of Musa Danladi' }).click()

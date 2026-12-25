@@ -172,7 +172,7 @@ export function FinishRegistrationSheet({
       description={
         data.unfinished ? (
           <span>
-            Checked in with Finish details later by {data.unfinished.byName}.
+            Checked in by {data.unfinished.byName} with only the name and phone.
             {missing ? ` Still to enter: ${missing}.` : ''}
           </span>
         ) : (

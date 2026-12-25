@@ -515,6 +515,7 @@ function HotelFrontDesk({
           <Button
             size="sm"
             className="max-lg:h-11"
+            aria-label="Show registrations not finished"
             onClick={() => {
               setTab('in_house')
               setPill('unfinished')

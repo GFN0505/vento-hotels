@@ -46,7 +46,12 @@ export async function stayRegistrations(
   const hotel = await readBookingHotel(db, access, where.propertyId)
   const rows = await registrationsOf(db, access, [input.stayId])
   const [stay] = await db
-    .select({ id: stays.id, registrationUnfinishedAt: stays.registrationUnfinishedAt })
+    .select({
+      id: stays.id,
+      propertyId: stays.propertyId,
+      reservationId: stays.reservationId,
+      registrationUnfinishedAt: stays.registrationUnfinishedAt,
+    })
     .from(stays)
     .where(and(eq(stays.organizationId, access.organizationId), eq(stays.id, input.stayId)))
   const unfinished = stay ? await unfinishedOf(db, access, stay) : null

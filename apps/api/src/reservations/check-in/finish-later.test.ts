@@ -382,6 +382,32 @@ describe.skipIf(!url)('finish details later', () => {
     await setHotel(t, k.vi.id, { liveSince: null })
   })
 
+  it('an undone quick check-in clears the flag and leaves no line on the owner report', async () => {
+    await freshDay()
+    await setHotel(t, k.vi.id, { liveSince: addDays(businessDate, -30) })
+    const b = await arrival()
+    const done = await quickCheckIn(b.stay, 5)
+    expect(done.status).toBe(200)
+    const undone = await rpc(t, k.frontDesk.cookie, 'checkIn/undo', {
+      idempotencyKey: newId(),
+      stayId: b.stay.id,
+      version: (done.data as { version: number }).version,
+    })
+    expect(undone.status).toBe(200)
+    const registrations = await rpc<StayRegistrations>(t, k.frontDesk.cookie, 'registrations/get', {
+      stayId: b.stay.id,
+    })
+    expect(registrations.data.unfinished).toBeNull()
+    const groups = await exceptionsOf(
+      t.db,
+      { organizationId: k.orgId } as Access,
+      { id: k.vi.id, timeZone: 'Africa/Lagos', live: false },
+      businessDate,
+    )
+    expect(groups.find((g) => g.type === 'registration_unfinished')).toBeUndefined()
+    await setHotel(t, k.vi.id, { liveSince: null })
+  })
+
   describe('blank cards', () => {
     it('prints 1 to 50 cards as one PDF, audited, for the desk of that hotel only', async () => {
       const printed = await rpc<{ url: string }>(t, k.frontDesk.cookie, 'documents/blankCards', {

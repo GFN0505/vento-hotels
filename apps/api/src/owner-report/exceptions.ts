@@ -130,6 +130,15 @@ async function finishedOf(
       )})
     order by e.after->>'stayId', e.created_at desc
   `)
+  // Not finished and no longer flagged: its check-in was undone (or reversed), so no line.
+  const flagged = await db.execute<{ id: string; flagged: boolean }>(sql`
+    select s.id, s.registration_unfinished_at is not null as flagged from stays s
+    where s.organization_id = ${organizationId}::uuid and s.id in (${sql.join(
+      stayIds.map((id) => sql`${id}::uuid`),
+      sql`, `,
+    )})
+  `)
+  for (const stay of flagged.rows) if (!stay.flagged) map.set(stay.id, '')
   const clock = new Intl.DateTimeFormat('en-GB', {
     day: 'numeric',
     month: 'short',
@@ -181,7 +190,9 @@ export async function exceptionsOf(
     const item = itemOf(type, row)
     if (type === 'room_discrepancy') item.reason = resolutions.get(row.id) ?? 'Not resolved yet'
     if (type === 'registration_unfinished') {
-      item.reason = finished.get(String(row.after.stayId)) ?? 'Not finished yet'
+      const reason = finished.get(String(row.after.stayId))
+      if (reason === '') continue
+      item.reason = reason ?? 'Not finished yet'
     }
     add(type, item)
   }

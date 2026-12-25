@@ -55,7 +55,12 @@ const notFinishable = (message: string) =>
 export async function unfinishedOf(
   db: Reader,
   access: Access,
-  stay: { id: string; registrationUnfinishedAt: Date | null },
+  stay: {
+    id: string
+    propertyId: string
+    reservationId: string
+    registrationUnfinishedAt: Date | null
+  },
 ): Promise<StayRegistrations['unfinished']> {
   if (!stay.registrationUnfinishedAt) return null
   const [event] = await db
@@ -64,6 +69,9 @@ export async function unfinishedOf(
     .where(
       and(
         eq(auditEvents.organizationId, access.organizationId),
+        eq(auditEvents.propertyId, stay.propertyId),
+        eq(auditEvents.entityType, 'reservation'),
+        eq(auditEvents.entityId, stay.reservationId),
         eq(auditEvents.action, 'stay.registration_deferred'),
         sql`${auditEvents.after}->>'stayId' = ${stay.id}`,
       ),

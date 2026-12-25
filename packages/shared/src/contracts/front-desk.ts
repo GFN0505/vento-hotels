@@ -56,7 +56,7 @@ export const CHECK_IN_ERROR_CODES = [
   'NOT_COVERED',
   'PAY_LATER_APPROVAL_REQUIRED',
   'PAY_LATER_APPROVAL_STALE',
-  // Finish details later: the registration was finished already (data: { byName, at }).
+  // Finish details later: the registration was finished already (another desk, or a double click).
   'REGISTRATION_ALREADY_FINISHED',
 ] as const
 

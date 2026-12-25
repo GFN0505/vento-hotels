@@ -5,7 +5,7 @@
 import { Checkbox } from '@/components/ui/checkbox'
 
 export const FINISH_LATER_HINT =
-  'Only the name and phone now. Type the rest of the paper card and the ID photo in later. The stay must still be covered.'
+  'Name and phone now; type in the rest of the paper card and the ID photo later. The stay must still be covered.'
 
 export function FinishLaterToggle({
   idPrefix,

@@ -1603,7 +1603,7 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByRole('dialog', { name: 'Print blank cards' }).waitFor()
       await expectAccessible(page)
       await page.keyboard.press('Escape')
-      await page.getByRole('button', { name: 'Show', exact: true }).click()
+      await page.getByRole('button', { name: 'Show registrations not finished' }).click()
       await page.getByRole('button', { name: 'Registration not finished', pressed: true }).waitFor()
       await expectAccessible(page)
       await page
