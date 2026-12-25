@@ -209,7 +209,11 @@ test.describe('desktop', () => {
     await sheet.getByTestId('id-upload').setInputFiles(ID_CARD)
     await sheet.getByRole('button', { name: 'Finish registration' }).click()
     await expect(page.getByText('Registration finished for Musa Danladi')).toBeVisible()
-    await expect(page.getByText('1 registration not finished')).toBeVisible()
+    // Still on the "Registration not finished" pill: Musa leaves it, this morning's paper card stays.
+    await expect(page.getByRole('row', { name: /Musa Danladi/ })).toHaveCount(0)
+    await expect(
+      page.getByRole('button', { name: /^Registration not finished/, pressed: true }),
+    ).toContainText('1')
   })
 
   test('a GM reveals a passport number with a reason; the front desk has no Reveal', async ({
