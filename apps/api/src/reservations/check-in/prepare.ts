@@ -2,18 +2,13 @@
 // room with readiness, the booked type's free rooms ready first, the registration rules in force,
 // the guest's earlier registration to reuse (masked; the number stays on the server) and why it
 // can't be checked in, if so. A read: checkIn.checkIn checks everything again under its locks.
-import {
-  type CheckInPrepare,
-  compareRoomOptions,
-  ECOWAS_NATIONS,
-  nightsBetween,
-  type RoomOption,
-} from '@vento/shared'
-import { and, desc, eq, sql } from 'drizzle-orm'
+import { type CheckInPrepare, ECOWAS_NATIONS, nightsBetween } from '@vento/shared'
+import { and, desc, eq } from 'drizzle-orm'
 import type { Database } from '../../db/client.ts'
 import { guestRegistrations } from '../../db/schema/front-desk.ts'
 import { guests } from '../../db/schema/reservations.ts'
 import { properties } from '../../db/schema/tenancy.ts'
+import { deskRoomContext, rankedDeskRooms } from '../../front-desk/room-options.ts'
 import { reusableDocument } from '../../guests/registration/documents.ts'
 import { fieldLists, ruleSetFor } from '../../guests/registration/rules.ts'
 import { hotelRooms } from '../../tape-chart/hotel-rooms.ts'
@@ -25,6 +20,7 @@ import { loadForChange, termsOf } from '../change/load.ts'
 import { loadBookingHotel, type Reader } from '../context.ts'
 import { stayCover } from '../cover/cover.ts'
 import { requireCheckIn } from './check-in.ts'
+import { isEarlyCheckIn } from './early.ts'
 import { checkInProblem } from './rules.ts'
 
 // The guest's latest registration in the group, for a returning guest, with an ID document that can
@@ -112,28 +108,17 @@ export async function prepareCheckIn(
     ruleSetFor(db, { ...scope, stateCode: hotel.stateCode }, hotel.businessDate),
     previousRegistration(db, access, guest.id, hotel.businessDate),
   ])
-  // Rooms whose checked-in guest leaves today: free from tonight, but not ready yet.
-  const dueOut = await db.execute<{ room_id: string; first_name: string; last_name: string }>(sql`
-    select s.room_id, g.first_name, g.last_name from stays s join guests g on g.id = s.guest_id
-    where s.property_id = ${hotel.id}::uuid and s.status = 'checked_in'
-      and s.departure = ${hotel.businessDate}::date and s.room_id is not null`)
-  const leaving = new Map(dueOut.rows.map((row) => [row.room_id, row]))
-  const option = (room: (typeof all)[number]): RoomOption => ({
-    id: room.id,
-    number: room.number,
-    floor: room.floor,
-    features: room.features,
-    connectsTo: room.connectsTo,
-    accessible: room.accessible,
-    status: leaving.has(room.id) && room.status !== 'dirty' ? 'dirty' : room.status,
-  })
-  const rooms = all
-    .filter(
+  // Rooms whose checked-in guest leaves today show dirty (free from tonight, not ready yet); rooms
+  // with an open fault come last and show it (P2-10), ranked as the walk-in ranks them (P3-8).
+  const desk = await deskRoomContext(db, scope, hotel.businessDate)
+  const leaving = desk.leaving
+  const rooms = rankedDeskRooms(
+    all.filter(
       (room) =>
         room.roomTypeId === stay.roomTypeId && !busy.has(room.id) && room.id !== stay.roomId,
-    )
-    .sort((a, b) => compareRoomOptions(option(a), option(b), true))
-    .map(option)
+    ),
+    desk,
+  )
   const assigned = all.find((room) => room.id === stay.roomId)
   let roomView: CheckInPrepare['room'] = null
   if (stay.roomId) {
@@ -148,6 +133,7 @@ export async function prepareCheckIn(
       status: assigned?.status ?? 'dirty',
       statusBy: assigned?.statusBy ?? null,
       statusAt: assigned?.statusAt?.toISOString() ?? null,
+      fault: desk.faults.get(stay.roomId) ?? null,
       notReady: out
         ? `${number}: ${out.first_name} ${out.last_name} is due out today and hasn't left yet.`
         : assigned?.status === 'dirty'
@@ -168,12 +154,6 @@ export async function prepareCheckIn(
   const problem = checkInProblem(stay, loaded.reservation.status, hotel)
   // Brick 13b: is it covered (read without locks; the check-in works it out again under them).
   const cover = problem ? null : (await stayCover(db, access, hotel, stay)).view
-  const now = new Intl.DateTimeFormat('en-GB', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-    timeZone: hotel.timeZone,
-  }).format(new Date())
   return {
     stay: {
       id: stay.id,
@@ -222,7 +202,7 @@ export async function prepareCheckIn(
     },
     previous,
     blocked: problem?.message ?? null,
-    early: now < hotel.checkInTime,
+    early: isEarlyCheckIn(new Date(), hotel.timeZone, stay.arrival, hotel.checkInTime),
     can: {
       changeRoom: can(access, 'room.move'),
       skipIdDocument: can(access, 'guest.id_skip'),

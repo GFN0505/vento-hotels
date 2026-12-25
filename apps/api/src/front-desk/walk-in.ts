@@ -9,7 +9,6 @@
 import { ORPCError } from '@orpc/server'
 import {
   type CheckedIn,
-  compareRoomOptions,
   createReservationSchema,
   nightsOf,
   type RoomOption,
@@ -49,12 +48,13 @@ import { stayCover } from '../reservations/cover/cover.ts'
 import { requireCoverOrPayLater, walkInTarget } from '../reservations/cover/pay-later.ts'
 import { hotelRooms } from '../tape-chart/hotel-rooms.ts'
 import { type Access, can } from '../tenancy/access.ts'
+import { deskRoomContext, rankedDeskRooms } from './room-options.ts'
 
 const notAWalkIn = (message: string) =>
   new ORPCError('BAD_REQUEST', { message, data: { code: 'NOT_A_WALK_IN' } })
 
 export async function walkInOptions(
-  db: Pick<Database, 'select'>,
+  db: Pick<Database, 'select' | 'execute'>,
   access: Access,
   input: z.input<typeof walkInOptionsInputSchema>,
 ): Promise<WalkInOptions> {
@@ -67,26 +67,22 @@ export async function walkInOptions(
   if (ask.departure <= arrival) throw notAWalkIn('Departure must be after tonight.')
   if (nightsOf(arrival, ask.departure).length > 30)
     throw notAWalkIn('A walk-in is up to 30 nights.')
-  const [all, busy, base] = await Promise.all([
+  const [all, busy, base, desk] = await Promise.all([
     hotelRooms(db, scope),
     busyRooms(db, hotel.id, arrival, ask.departure, '00000000-0000-7000-8000-000000000000'),
     basePlanOf(db, access.organizationId, hotel.id),
+    deskRoomContext(db, scope, arrival),
   ])
-  const free = all.filter((room) => !busy.has(room.id))
+  // Ranked and shown as check-in shows them (P3-8): faults last and named (P2-10), then
+  // Inspected, Clean, Dirty; a room whose guest leaves today shows dirty.
+  const typeOf = new Map(all.map((room) => [room.id, room.roomTypeId]))
   const byType = new Map<string, RoomOption[]>()
-  for (const room of free.sort((a, b) => compareRoomOptions(a, b, true))) {
-    byType.set(room.roomTypeId, [
-      ...(byType.get(room.roomTypeId) ?? []),
-      {
-        id: room.id,
-        number: room.number,
-        floor: room.floor,
-        features: room.features,
-        connectsTo: room.connectsTo,
-        accessible: room.accessible,
-        status: room.status,
-      },
-    ])
+  for (const room of rankedDeskRooms(
+    all.filter((r) => !busy.has(r.id)),
+    desk,
+  )) {
+    const roomTypeId = typeOf.get(room.id) ?? ''
+    byType.set(roomTypeId, [...(byType.get(roomTypeId) ?? []), room])
   }
   return {
     arrival,

@@ -41,6 +41,7 @@ import { type ListCover, listCovers } from '../reservations/cover/list.ts'
 import { outOfOrderOn } from '../rooms/out-of-order/tonight.ts'
 import { type Access, can, propertyScope } from '../tenancy/access.ts'
 import { isArrivalToCome, isCheckedInToday } from './arrivals.ts'
+import { elsewhereOf } from './elsewhere.ts'
 import { pastCheckOut } from './past-check-out.ts'
 
 type StayLine = Awaited<ReturnType<typeof loadStays>>[number]
@@ -377,10 +378,24 @@ export async function frontDeskList(
     )
   }
   const filtered = rows.filter(matches)
+  // P2-11: a search looks in the other lists too (today's lists only; tomorrow has one).
+  const elsewhere =
+    q && ask.day === 'today'
+      ? elsewhereOf(
+          ask.tab,
+          {
+            arrivals,
+            departures: all.filter((s) => departing(s) || s.status === 'checked_out').map(rowOf),
+            in_house: all.filter(inHouse).map(rowOf),
+          },
+          matches,
+        )
+      : []
   const start = (ask.page - 1) * ask.pageSize
   const housed = all.filter(inHouse)
   return {
     items: filtered.slice(start, start + ask.pageSize),
+    elsewhere,
     page: ask.page,
     pageSize: ask.pageSize,
     total: filtered.length,

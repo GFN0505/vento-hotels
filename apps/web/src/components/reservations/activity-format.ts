@@ -21,6 +21,39 @@ const TITLES: Record<string, string> = {
   'stay.room_moved': 'Room moved',
   'stay.room_unassigned': 'Room removed',
   'guest.contact_viewed': "Guest's phone and email shown",
+  // Check-in, registration and stay events (bug report P3-4), never their codes.
+  'stay.checked_in': 'Checked in',
+  'stay.check_in_reversed': 'Check-in reversed',
+  'stay.check_in_undone': 'Check-in reversed',
+  'stay.checked_out': 'Checked out',
+  'stay.check_out_reversed': 'Check-out reversed',
+  'stay.pay_later_used': 'Pay later',
+  'stay.not_covered': 'Checked in without the stay covered',
+  'stay.guest_named': 'Guest named',
+  'stay.guest_changed': 'Guest changed',
+  'guest.created': 'Guest added',
+  'guest.changed': 'Guest details corrected',
+  'guest.registration_captured': 'Registration recorded',
+  'guest.id_document_captured': 'ID photo added',
+  'guest.id_document_uploaded': 'ID photo added',
+  'guest.id_document_skipped': 'ID photo skipped',
+  'guest.id_document_viewed': 'ID photo viewed',
+  'guest.id_revealed': 'ID number shown',
+  'guest.expired_passport_accepted': 'Expired passport accepted',
+  'registration_card.printed': 'Registration card printed',
+  'folio.routing_set': 'Billing changed',
+  'folio.room_nights_posted': 'Room nights posted',
+  'reservation.overbooked': 'Booked over the room count',
+  'reservation.overbooking_cleared': 'No longer over the room count',
+  'approval.requested': 'Waiver asked',
+  'approval.declined': 'Waiver declined',
+  'approval.expired': 'Waiver request expired',
+}
+
+// Never a raw code: "stay.extra_thing" reads "Extra thing".
+const plainAction = (action: string) => {
+  const words = (action.split('.').at(-1) ?? action).replaceAll('_', ' ')
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)}`
 }
 
 const when = new Intl.DateTimeFormat('en-GB', {
@@ -119,7 +152,7 @@ export function describeReservationEvent(event: AuditEventView): AuditLine {
   }
   return {
     id: event.id,
-    title: TITLES[event.action] ?? event.action.replace(/[._]/g, ' '),
+    title: TITLES[event.action] ?? plainAction(event.action),
     changes,
     who: event.actorName ?? 'Vento',
     when: when.format(new Date(event.createdAt)),

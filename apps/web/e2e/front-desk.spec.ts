@@ -139,7 +139,7 @@ test.describe('desktop', () => {
     await frontDesk(page)
     await page.keyboard.press('w')
     await expect(page.getByRole('heading', { name: 'Walk-in', level: 1 })).toBeVisible()
-    await page.getByRole('button', { name: 'Change dates' }).click()
+    await page.getByRole('button', { name: 'Dates and guests' }).click()
     await page
       .getByLabel('Departure')
       .fill(new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10))

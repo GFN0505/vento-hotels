@@ -38,6 +38,8 @@ import {
   naira,
   takeLabel,
 } from './format'
+import { addsUpTo } from './line-model'
+import { depositTakenWords, takenWords } from './methods'
 import {
   firstProblem,
   type LineProblems,
@@ -47,6 +49,7 @@ import {
   PaymentLines,
   toInput,
 } from './payment-lines'
+import { printReceiptFor } from './use-print-receipt'
 
 type Props = {
   stayId: string
@@ -184,14 +187,19 @@ export function TakePaymentDialog(props: Props) {
       key.current = newId()
       // Fix brief D4: the reservation's header and deposit card too, not only the folio.
       void refresh()
-      const first = taken.payments[0]
-      const change = taken.payments.reduce((sum, p) => sum.plus(p.changeNgn), dec('0'))
+      // Each method with its own amount, as the folio postings show it (bug report P1-4); a deposit
+      // says what of it is still due (P3-2). Print receipt prints them as one receipt (P3-9).
+      const paymentIds = taken.payments.map((p) => p.id)
       toast.success(
-        change.greaterThan(0)
-          ? `${label.split(' · ')[0]} taken · ${naira(toAmount(change))} change`
-          : first?.terminalLabel
-            ? `${naira(paying)} taken · POS · ${first.terminalLabel}`
-            : `${naira(paying)} taken`,
+        props.deposit
+          ? depositTakenWords(taken.payments, props.deposit.due)
+          : takenWords(taken.payments),
+        paymentIds.length
+          ? {
+              duration: 10_000,
+              action: { label: 'Print receipt', onClick: () => void printReceiptFor(paymentIds) },
+            }
+          : {},
       )
       for (const note of taken.notes) toast(note)
       props.onTaken?.(taken)
@@ -288,7 +296,10 @@ export function TakePaymentDialog(props: Props) {
         onKeyDown={(event) => {
           if (event.shiftKey && event.key === 'A' && lines.length < 3 && options.data) {
             event.preventDefault()
-            setLines([...lines, nextLine(lines, options.data, target, online)])
+            setLines([
+              ...lines,
+              nextLine(lines, options.data, addsUpTo(props.deposit, target), online),
+            ])
           }
         }}
       >
@@ -345,6 +356,7 @@ export function TakePaymentDialog(props: Props) {
               options={options.data}
               balance={props.balance}
               target={target}
+              fillTo={addsUpTo(props.deposit, target)}
               lines={lines}
               onChange={setLines}
               problems={problems}

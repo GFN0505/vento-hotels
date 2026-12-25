@@ -248,6 +248,69 @@ export function endButton(
   return { label: cancel ? 'Cancel booking' : 'Mark no-show', asks: false }
 }
 
+export type EndMoney = {
+  rows: { label: string; value: string; strong?: boolean }[]
+  // What Vento does with the money after the booking ends.
+  next: string
+  // "₦50,000.00 of this is a transfer not confirmed in the bank yet. …"
+  unconfirmed: string | null
+}
+
+// The money already received on a booking being cancelled or marked no-show (bug report P2-12):
+// received, the penalty it pays, what is due back and what happens to it. Ending moves no money:
+// the penalty posts to the folio as a charge and the credit left waits in Deposits held until
+// someone refunds or forfeits it. Null when nothing was received or charged.
+export function endMoney(
+  quote: EndQuote,
+  options: { waive: boolean; canWaive: boolean },
+): EndMoney | null {
+  const money = quote.money
+  if (!money) return null
+  const received = dec(money.received)
+  const charges = dec(money.charges)
+  if (received.isZero() && charges.isZero()) return null
+  const verb = quote.mode === 'no_show' ? 'marking it no-show' : 'cancelling'
+  const penalty = quote.penalty && !options.waive ? dec(quote.penalty.amount) : dec('0')
+  const fromCredit = money.penaltyFromCredit ? penalty : dec('0')
+  const left = received.minus(charges).minus(fromCredit)
+  const rows: EndMoney['rows'] = [{ label: 'Received', value: naira(toAmount(received)) }]
+  if (charges.greaterThan(0))
+    rows.push({ label: 'Already charged', value: naira(toAmount(charges)) })
+  if (fromCredit.greaterThan(0))
+    rows.push({ label: 'Penalty paid from it', value: `−${naira(toAmount(fromCredit))}` })
+  if (left.isNegative()) {
+    rows.push({ label: 'Still to pay', value: naira(toAmount(left.abs())), strong: true })
+  } else {
+    rows.push({ label: 'Due back to the guest', value: naira(toAmount(left)), strong: true })
+  }
+  const charged = penalty.greaterThan(0)
+    ? money.penaltyFromCredit
+      ? `the ${naira(toAmount(penalty))} penalty is charged to the folio and paid from this money`
+      : `the ${naira(toAmount(penalty))} penalty is charged to the company's folio`
+    : null
+  // A waiver asked of a manager: the penalty is charged until they approve it.
+  const lead =
+    options.waive && quote.penalty && !options.canWaive
+      ? 'Once the waiver is approved, '
+      : `After ${verb}, `
+  const then = left.greaterThan(0)
+    ? `${naira(toAmount(left))} stays on the folio as a credit. Vento doesn't refund it by itself: refund it to the guest or forfeit it from Cash › Deposits held.`
+    : left.isZero()
+      ? 'Nothing is left to refund.'
+      : `${naira(toAmount(left.abs()))} stays on the folio to collect.`
+  const next = charged
+    ? `After ${verb}, ${charged}. ${then}`
+    : `${lead}${then.charAt(0).toLowerCase()}${then.slice(1)}`
+  const unconfirmed = dec(money.unconfirmed)
+  return {
+    rows,
+    next,
+    unconfirmed: unconfirmed.greaterThan(0)
+      ? `${naira(toAmount(unconfirmed))} of this is a transfer not confirmed in the bank yet. Check it has arrived before refunding it.`
+      : null,
+  }
+}
+
 // "Waiving needs a manager. Tunde, Sade or Adaeze can approve it."
 export function waiverNeedsLine(names: readonly string[]): string {
   const first = names.map(firstNameOf)

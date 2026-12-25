@@ -50,15 +50,61 @@ export function copiedDetails(request: PaymentRequestView): string {
   return `${request.hotelName} · transfer exactly ${naira(request.gross)} to ${account.number}, ${account.bank}, ${account.name}. For this payment only, until ${clockAt(request.expiresAt, request.timeZone)}.`
 }
 
+// What the stay still owes after a payment: the booking's total less everything paid, as the
+// reservation page shows it (bug report P1-1: never the folio balance, which is zero before nights
+// post).
+function stayLine(stayLeft: string): string {
+  const left = dec(stayLeft)
+  if (left.greaterThan(0)) return `${naira(toAmount(left))} left to pay on the stay`
+  if (left.isZero()) return 'Stay paid in full'
+  return `Stay paid in full · ${naira(toAmount(left.negated()))} in credit`
+}
+
+export type PaidSummary = { tone: 'ok' | 'short' | 'over'; headline: string; lines: string[] }
+
+// A paid request: exact (confirmed), under (a warning with the shortfall) or over (the extra).
+export function paidSummary(request: PaymentRequestView): PaidSummary {
+  const payment = request.payment
+  const left = stayLine(request.stayLeft)
+  if (!payment?.differed) {
+    return {
+      tone: 'ok',
+      headline: `${naira(payment?.applied ?? request.applied)} received · Confirmed by Paystack`,
+      lines: [left],
+    }
+  }
+  const credited = `${naira(payment.applied)} credited after the Paystack fee`
+  const gap = dec(payment.applied).minus(request.applied)
+  if (dec(payment.received).lessThan(request.gross)) {
+    return {
+      tone: 'short',
+      headline: `Paystack received ${naira(payment.received)}, not ${naira(request.gross)}`,
+      lines: [
+        credited,
+        `${naira(toAmount(gap.negated()))} short of the ${naira(request.applied)} asked`,
+        left,
+      ],
+    }
+  }
+  return {
+    tone: 'over',
+    headline: `Paystack received ${naira(payment.received)}, more than ${naira(request.gross)}`,
+    lines: [
+      credited,
+      `${naira(toAmount(gap))} more than the ${naira(request.applied)} asked`,
+      left,
+    ],
+  }
+}
+
 // The line each state reads.
 export function stateWords(request: PaymentRequestView): string {
   const until = clockAt(request.expiresAt, request.timeZone)
-  const payment = request.payment
   switch (request.status) {
-    case 'paid':
-      return payment?.differed
-        ? `Paystack received ${naira(payment.received)}, not ${naira(request.gross)}. Balance ${naira(toAmount(dec(request.balance).greaterThan(0) ? request.balance : '0'))}`
-        : `${naira(payment?.applied ?? request.applied)} received · Confirmed by Paystack`
+    case 'paid': {
+      const summary = paidSummary(request)
+      return [summary.headline, ...summary.lines].join('. ')
+    }
     case 'expired':
       return request.kind === 'card'
         ? `No card payment by ${until}.`

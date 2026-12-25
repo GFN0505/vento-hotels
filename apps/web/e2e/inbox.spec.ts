@@ -46,7 +46,8 @@ test.describe('desktop', () => {
     const reply = chat.getByLabel('Reply to Ada Okafor')
     await expect(reply).toHaveValue(/^Hello Ada, thank you for writing to Kora Victoria Island\./)
     await reply.fill('Hello Ada, yes: a Deluxe King is free on 20–22 Dec. Shall I book it?')
-    await chat.getByRole('button', { name: /^Send/ }).click()
+    // Not "Send details list", also in the composer since Stage 6.
+    await chat.getByRole('button', { name: /^Send(?! details list)/ }).click()
     await expect(reply).toHaveValue('')
     await expect(
       chat.getByText('a Deluxe King is free on 20–22 Dec', { exact: false }),
@@ -121,7 +122,7 @@ test.describe('desktop', () => {
     await dm
       .getByRole('textbox', { name: /^Reply to / })
       .fill('Hello, yes: we have rooms this weekend.')
-    await dm.getByRole('button', { name: /^Send/ }).click()
+    await dm.getByRole('button', { name: /^Send(?! details list)/ }).click()
     await expect(dm.getByText('we have rooms this weekend', { exact: false })).toBeVisible()
     await expect(dm.getByText(/· Sent$/).last()).toBeVisible()
   })

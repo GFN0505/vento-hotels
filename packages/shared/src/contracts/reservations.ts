@@ -29,6 +29,7 @@ import {
 } from '../reservations.ts'
 import { taxKindSchema } from '../taxes.ts'
 import { agentReferenceSchema } from '../travel-agents.ts'
+import { paymentLineSchema } from './folios.ts'
 
 // `data.code` on errors from these procedures, so the web app can react. The message is always fit
 // to show.
@@ -38,6 +39,7 @@ export const RESERVATION_ERROR_CODES = [
   'FEATURE_OFF',
   'SOLD_OUT', // data: { roomTypeId, roomTypeName, date, left, alternatives }
   'PRICE_CHANGED', // data: { stayIndex, quote }
+  'PAYMENT_DUE_AT_BOOKING', // data: { due }
   'DISCOUNT_OVER_LIMIT', // data: { requested, limit, canAsk }
   'APPROVAL_USED',
   'APPROVAL_EXPIRED',
@@ -364,6 +366,10 @@ export const createReservationSchema = z
         },
         { message: 'An approval covers one stay. Ask for each stay.' },
       ),
+
+    // Decision 0053: a plan whose deposit is due at booking is booked only with it paid, in the
+    // booking's transaction, on the taker's open shift (cash or POS; a typed transfer isn't seen).
+    payment: z.object({ lines: z.array(paymentLineSchema).min(1).max(3) }).optional(),
   })
   .refine(oneHolder, oneHolderIssue)
   .refine((input) => !input.agentReference || input.travelAgentId, {

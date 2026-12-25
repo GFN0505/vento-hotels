@@ -3,6 +3,7 @@
 import {
   type CancellationPolicy,
   type DepositRule,
+  dec,
   formatMoney,
   formatPercent,
   percentOf,
@@ -264,4 +265,16 @@ export const taxLabel = (line: { name: string; ratePercent: string }) =>
 
 export function initials(first: string, last: string): string {
   return `${first.charAt(0)}${last.charAt(0)}`.toUpperCase()
+}
+
+// Whether a stay's nights need a Rounding column (bug report P3-7): taxes worked out night by night
+// leave a kobo or two, and without it room + taxes don't add up to the total.
+export function showsRounding(stay: {
+  nights: readonly { rounding: string }[]
+  totals: { rounding: string }
+}): boolean {
+  return (
+    !dec(stay.totals.rounding).isZero() ||
+    stay.nights.some((night) => !dec(night.rounding).isZero())
+  )
 }

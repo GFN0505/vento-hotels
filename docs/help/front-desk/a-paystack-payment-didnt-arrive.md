@@ -7,7 +7,7 @@ At the end of the 30 minutes the sheet (or the folio's card) reads "No transfer 
 If Paystack doesn't answer within 8 seconds: "Paystack isn't answering. Take the transfer with its reference; your GM or the bank statement confirms it." Press **Record with reference**: the amount is kept and it's taken as an ordinary transfer (or POS for a card).
 
 ## A different amount arrived
-Paystack returns a wrong-amount transfer to the guest itself. If one gets through anyway, Vento records what arrived and marks the payment **Different amount**: "Paystack received ₦300,000.00, not ₦301,900.00. Balance ₦1,900.00". Take the rest another way.
+Paystack returns a wrong-amount transfer to the guest itself. If one gets through anyway, Vento records what arrived and marks the payment **Different amount**: "Paystack received ₦300,000.00, not ₦301,900.00", in amber, with what reached the folio after the fee, how far short of what you asked it is, and what is still left to pay on the stay. Take the rest another way.
 
 ## The guest paid after you stopped waiting
 It's still recorded on the folio, marked late. If the guest had already checked out, the credit shows on **Cash › Deposits held** under **Needs a decision** ("paid after check-out"); refund it from there.

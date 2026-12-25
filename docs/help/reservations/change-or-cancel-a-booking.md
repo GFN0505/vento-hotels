@@ -26,6 +26,7 @@ If the change lowers the stay total after the deadline (or on a non-refundable p
 ## Cancel a booking
 1. Open the reservation and click **Cancel**.
 2. The box shows the policy, the penalty if any, and the nights released. Free before the deadline: "Free cancellation until 7 Dec 2026, 14:00 · No penalty". A booking with no deposit or guarantee is released without a penalty.
+   If the guest has already paid, a second box shows what was **Received**, the **Penalty paid from it** and what is **Due back to the guest** (or **Still to pay** when the penalty is more than was paid), and says what happens next: "After cancelling, the ₦40,000.00 penalty is charged to the folio and paid from this money. ₦68,000.00 stays on the folio as a credit. Vento doesn't refund it by itself: refund it to the guest or forfeit it from Cash › Deposits held." A transfer not yet confirmed in the bank is flagged in amber ("₦50,000.00 of this is a transfer not confirmed in the bank yet. Check it has arrived before refunding it."). A stay billed to a company has its penalty charged to the company's folio, so the guest's money stays whole.
 3. Pick a **Reason** (Guest request, Company request, Deposit not paid, Duplicate booking, or Other with a few words) and add a note if it helps.
 4. Click **Cancel booking** (or **Cancel booking · ₦257,250.00 penalty**). The rooms are free for others at once, the reservation shows **Cancelled** with who, when and why, and the **Penalty** card shows "To charge".
 

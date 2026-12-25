@@ -6,7 +6,7 @@
 // payment regardless.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { clockAt, PAYSTACK_RULES, type PaymentRequestView } from '@vento/shared'
-import { CheckCircle2, Copy } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Copy } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -20,6 +20,7 @@ import {
   copiedDetails,
   countdown,
   naira,
+  paidSummary,
   paidToast,
   spacedAccount,
   stateWords,
@@ -63,7 +64,11 @@ export function PaystackRequestPanel(props: Props) {
     announced.current = request.status
     if (request.status === 'paid') {
       // One toast however many panels show this request (the sheet and the folio card).
-      toast.success(paidToast(request), { id: `paystack-paid-${request.id}` })
+      // Less than asked is a warning, not a success (bug report P1-1).
+      const short = paidSummary(request).tone === 'short'
+      toast[short ? 'warning' : 'success'](paidToast(request), {
+        id: `paystack-paid-${request.id}`,
+      })
       // The reservation's header and Deposits held too (lib/refresh.ts, fix brief D4).
       for (const key of moneyKeys()) void client.invalidateQueries({ queryKey: key })
     }
@@ -167,17 +172,7 @@ export function PaystackRequestPanel(props: Props) {
   return (
     <div className="flex flex-col gap-4">
       {request.status === 'paid' ? (
-        <div role="status" className="flex items-start gap-3 rounded-md bg-em-bg px-4 py-4 text-em">
-          <CheckCircle2 className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
-          <span className="flex flex-col gap-1">
-            <span className="num text-lg font-semibold">{stateWords(request)}</span>
-            {request.payment?.differed ? null : request.guestFee !== '0.00' ? (
-              <span className="text-sm">
-                Guest also paid the {naira(request.guestFee)} Paystack fee
-              </span>
-            ) : null}
-          </span>
-        </div>
+        <PaidState request={request} />
       ) : waiting ? (
         request.kind === 'transfer' && request.account ? (
           <TransferAccount request={request} now={now} />
@@ -301,6 +296,39 @@ function CardQr({ request, now }: { request: PaymentRequestView; now: number }) 
         <Copy className="size-4" aria-hidden="true" />
         Copy link
       </Button>
+    </div>
+  )
+}
+
+// Paid: green when Paystack got what was asked (or more), amber when the guest sent less, with what
+// reached the folio, the gap to what was asked and what the stay still owes on separate lines.
+function PaidState({ request }: { request: PaymentRequestView }) {
+  const summary = paidSummary(request)
+  const short = summary.tone === 'short'
+  const Icon = short ? AlertTriangle : CheckCircle2
+  return (
+    <div
+      role="status"
+      className={
+        short
+          ? 'flex items-start gap-3 rounded-md bg-am-bg px-4 py-4 text-am'
+          : 'flex items-start gap-3 rounded-md bg-em-bg px-4 py-4 text-em'
+      }
+    >
+      <Icon className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+      <span className="flex flex-col gap-1">
+        <span className="num text-lg font-semibold">{summary.headline}</span>
+        {summary.lines.map((line) => (
+          <span key={line} className="num text-sm">
+            {line}
+          </span>
+        ))}
+        {summary.tone === 'ok' && request.guestFee !== '0.00' ? (
+          <span className="text-sm">
+            Guest also paid the {naira(request.guestFee)} Paystack fee
+          </span>
+        ) : null}
+      </span>
     </div>
   )
 }

@@ -109,14 +109,25 @@ export const NOTES_MAX = 500
 
 // --- Discounts --------------------------------------------------------------------------------------
 
+// One wording for a percentage discount, in New reservation, the walk-in and on the server (bug
+// report P2-3: 150% read "Enter a discount like 10 or 12.5", which doesn't say it's too high).
+export function percentDiscountProblem(value: string): string | undefined {
+  const text = value.trim()
+  if (!/^\d+(\.\d{1,2})?$/.test(text)) return 'Enter a discount like 10 or 12.5'
+  const percent = dec(text)
+  if (percent.lessThan('0.01') || percent.greaterThanOrEqualTo(100)) {
+    return 'Discount must be between 0 and 100%'
+  }
+  return undefined
+}
+
 const percentValue = z
   .string()
   .trim()
-  .regex(/^\d{1,2}(\.\d{1,2})?$/, 'Enter a discount like 10 or 12.5')
-  .refine(
-    (value) => dec(value).greaterThanOrEqualTo('0.01') && dec(value).lessThanOrEqualTo('99.99'),
-    'Use a discount from 0.01% to 99.99%',
-  )
+  .superRefine((value, ctx) => {
+    const problem = percentDiscountProblem(value)
+    if (problem) ctx.addIssue({ code: 'custom', message: problem })
+  })
 
 const rateValue = z
   .string()
@@ -556,4 +567,10 @@ export function suggestBookingPrefix(name: string, taken: readonly string[]): st
 // The nights of a stay, for loops: 9 Dec → 12 Dec gives 9, 10, 11 Dec.
 export function stayNights(arrival: CalendarDate, count: number): CalendarDate[] {
   return Array.from({ length: count }, (_, i) => addDays(arrival, i))
+}
+
+// Decision 0054: a walk-in is booked for the nights the guest is here, so a plan's minimum stay
+// never stops it (nor asks a reason). Closed and closed-to-arrival still do.
+export function breaksFor<T extends { kind: string }>(breaks: readonly T[], source: string): T[] {
+  return source === 'walk_in' ? breaks.filter((b) => b.kind !== 'min_stay') : [...breaks]
 }

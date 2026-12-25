@@ -198,14 +198,16 @@ export function foreignCash(input: { amount: string; rate: string; owed: string 
 }
 
 // The foreign cash that pays `owedNgn` at `rate` (fix brief D1: switching a payment from ₦ to $
-// converts what is owed, never relabels ₦140,000 as $140,000). Rounded UP to the cent, not half-up:
-// it is a suggestion of what the guest hands over, so it must never leave kobo owed; the posting
-// itself is still worked out by foreignCash, rounded half-up once, and the extra kobo is change.
+// converts what is owed, never relabels ₦140,000 as $140,000). Rounded UP to a whole note (bug
+// report P3-1: ₦15,000 at ₦1,620/$ is $10, not $9.26, since no guest hands over cents), not
+// half-up: it is a suggestion of what the guest hands over, so it must never leave naira owed; the
+// posting itself is still worked out by foreignCash, rounded half-up once, and the extra is change
+// in naira from the drawer.
 export function foreignToCover(input: { owedNgn: string; rate: string }): string | null {
   const owed = dec(input.owedNgn)
   const rate = dec(input.rate)
   if (owed.lessThanOrEqualTo(0) || rate.lessThanOrEqualTo(0)) return null
-  return owed.dividedBy(rate).toDecimalPlaces(2, Decimal.ROUND_UP).toFixed(2)
+  return owed.dividedBy(rate).toDecimalPlaces(0, Decimal.ROUND_UP).toFixed(2)
 }
 
 // "$10.00", "£20.00", "₦14,500.00"

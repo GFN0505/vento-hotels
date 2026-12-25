@@ -258,6 +258,19 @@ export const endQuoteSchema = z.object({
   released: z.array(calendarDateSchema),
   canWaive: z.boolean(),
   fx: z.object({ amount: z.string(), currency: z.string(), text: z.string() }).nullable(),
+  // Money already on the booking's folios (bug report P2-12), so the dialog can say what happens to
+  // it: received = payments less refunds; charges = what is already posted (an earlier penalty);
+  // unconfirmed = transfers not yet confirmed in the bank (inside received); penaltyFromCredit =
+  // the penalty posts to a folio this money pays (false when it is billed to the company's folio).
+  // Null for one room of a group, whose money sits on the group's master folio.
+  money: z
+    .object({
+      received: z.string(),
+      charges: z.string(),
+      unconfirmed: z.string(),
+      penaltyFromCredit: z.boolean(),
+    })
+    .nullable(),
 })
 export type EndQuote = z.infer<typeof endQuoteSchema>
 

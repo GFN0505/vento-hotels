@@ -4,6 +4,7 @@
 // the test says the guest paid; webhooks are signed with the real HMAC.
 import {
   addDays,
+  dec,
   type FolioPage,
   newId,
   type PaymentRequestView,
@@ -26,7 +27,7 @@ import { folioOf, inHouse, type KoraFolios, koraFolios, openShift } from '../fol
 import { signatureOf } from '../integrations/paystack/mapping.ts'
 import type { JobData, JobName } from '../jobs/queue.ts'
 import { importFile, statementCsv } from '../matching/testing.ts'
-import { bookStay, rpc } from '../reservations/change/testing.ts'
+import { bookStay, detailOf, rpc } from '../reservations/change/testing.ts'
 import { nigerian } from '../reservations/check-in/testing.ts'
 import { DAY, quote } from '../reservations/testing.ts'
 import { roomsOf } from '../tape-chart/testing.ts'
@@ -720,6 +721,35 @@ describe.skipIf(!url)('Paystack at the desk', { timeout: 120_000 }, () => {
       )
       const page: FolioPage = (await folioOf(t, k.frontDesk, booked.stay.id)).data
       expect(page.postings.items[0]?.payment?.deposit).toBe(true)
+    })
+
+    // Bug report P1-1: an underpaid deposit said "Balance ₦0.00" (the folio, before nights post)
+    // while the reservation page showed most of the stay still to pay. stayLeft is the page's figure.
+    it('says what the stay still owes after a deposit paid short, as the reservation page does', async () => {
+      const arrival = addDays(DAY, 11)
+      const booked = await bookStay(t, k.frontDesk.cookie, k.vi.id, {
+        roomTypeId: k.types.dlk.id,
+        ratePlanId: k.bar.id,
+        arrival,
+        departure: addDays(arrival, 2),
+      })
+      const request = (await ask(t, k.frontDesk, booked.stay.id, 'transfer', '100000.00')).data
+      t.paystack.transactions.set(
+        `vh_${request.id}`,
+        paid(request, k.orgId, '99000.00', { fee: '1500.00' }),
+      )
+      expect(await recordProviderPayment(depsOf(t), request.id)).toBe('recorded')
+      const view = (
+        await rpc<PaymentRequestView>(t, k.frontDesk.cookie, 'paymentRequests/get', {
+          id: request.id,
+        })
+      ).data
+      expect(view.payment).toMatchObject({ applied: '97500.00', differed: true })
+      const detail = await detailOf(t, k.frontDesk.cookie, booked.id)
+      expect(detail.paid).toBe('97500.00')
+      expect(view.stayLeft).toBe(toAmount(dec(detail.quotedTotal).minus(detail.paid)))
+      expect(dec(view.stayLeft).greaterThan(0)).toBe(true)
+      expect(dec(view.balance).greaterThan(0)).toBe(false)
     })
   })
 

@@ -16,7 +16,8 @@ import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { problemMessage } from '@/lib/errors'
 import type { Open } from './folio-types'
-import { foreignLine, naira, paymentLine } from './format'
+import { foreignLine, naira, paymentLine, tenderedLine } from './format'
+import { RECEIPT_OFFLINE, usePrintReceipt } from './use-print-receipt'
 
 export function PostingsSection({
   data,
@@ -250,6 +251,9 @@ export function PostingRow({
           {payment && foreignLine(payment) ? (
             <span className="num text-sm text-text-3">{foreignLine(payment)}</span>
           ) : null}
+          {payment && tenderedLine(payment) ? (
+            <span className="num text-sm text-text-3">{tenderedLine(payment)}</span>
+          ) : null}
           {payment?.paystack && payment.paystack.guestFee !== '0.00' ? (
             <span className="num text-sm text-text-3">
               Guest also paid the {naira(payment.paystack.guestFee)} Paystack fee
@@ -297,6 +301,9 @@ export function PostingRow({
               </Button>
             ) : null}
             {payment?.invoice ? <PrintInvoice invoice={payment.invoice} online={online} /> : null}
+            {payment && !reversal && receiptFor(payment.method) ? (
+              <PrintReceipt paymentId={payment.id} online={online} />
+            ) : null}
             {undoLeft > 0 ? (
               <Button size="sm" className="max-lg:h-11" disabled={!online} onClick={onUndo}>
                 <Undo2 className="size-3.5" aria-hidden="true" />
@@ -420,6 +427,29 @@ function PrintInvoice({
     >
       <Printer className="size-3.5" aria-hidden="true" />
       Print invoice
+    </Button>
+  )
+}
+
+// Bug report P3-9: money taken at the desk gets a receipt; a city ledger settlement has its invoice
+// and a deposit brought forward was receipted by the old system.
+const receiptFor = (method: string) => method !== 'city_ledger' && method !== 'brought_forward'
+
+// Print receipt on a payment or refund: one audited print per press (original, then reprints).
+function PrintReceipt({ paymentId, online }: { paymentId: string; online: boolean }) {
+  const { print, printing } = usePrintReceipt()
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      className="max-lg:h-11"
+      disabled={!online}
+      title={online ? undefined : RECEIPT_OFFLINE}
+      loading={printing === paymentId}
+      onClick={() => print(paymentId)}
+    >
+      <Printer className="size-3.5" aria-hidden="true" />
+      Print receipt
     </Button>
   )
 }

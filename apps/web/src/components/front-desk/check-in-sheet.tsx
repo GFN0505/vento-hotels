@@ -8,23 +8,26 @@
 // the payment, or asks for Pay later, until it is. Offline, only the cover cached on the list plus
 // cash or POS taken here first counts.
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate, useRouterState } from '@tanstack/react-router'
 import {
   blacklistedBookingMessage,
   type CheckedIn,
   type CheckInPrepare,
   dec,
   type FrontDeskRow,
+  faultWords,
   formatMoney,
   ID_TYPE_LABELS,
   isForeign,
   newId,
   ROOM_OPTIONS_SHOWN,
+  type RoomFault,
   type RoomOption,
   rangeLabel,
   toAmount,
   UNDO_SECONDS,
 } from '@vento/shared'
-import { AlertTriangle, ArrowLeftRight, Check, Clock3, LogIn } from 'lucide-react'
+import { AlertTriangle, ArrowLeftRight, Check, Clock3, LogIn, Wrench } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { ConfirmTransferDialog } from '@/components/folio/confirm-transfer-dialog'
@@ -47,6 +50,7 @@ import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
 import { enqueue } from '@/offline/outbox'
 import { seal } from '@/offline/sealed'
+import { payLaterGate, type RoomStepAction, roomStepAction } from './check-in-gate'
 import { FinishLaterToggle } from './finish-later-toggle'
 import { IdPhoto, type IdPhotoChoice } from './id-photo'
 import { type PayLater, PayLaterDialog, usePayLaterWait } from './pay-later'
@@ -135,6 +139,8 @@ export function CheckInSheet({
   // Fix brief D25: a step's errors show only after Continue (or Check in) on it, never on opening.
   const [tried, setTried] = useState<ReadonlySet<Step>>(new Set())
   const [failure, setFailure] = useState<string>()
+  const navigate = useNavigate()
+  const pathname = useRouterState({ select: (state) => state.location.pathname })
   const [saving, setSaving] = useState(false)
   const [print, setPrint] = useState(printPreferred)
   const [moving, setMoving] = useState(false)
@@ -296,20 +302,27 @@ export function CheckInSheet({
               ? `Check in to ${roomLine.number}${notReady ? ' · room not ready' : ''}`
               : 'Check in'
 
+  const gate = roomStepAction({
+    photoProblem,
+    problemCount: Object.keys(problems).length,
+    roomId,
+    roomProblem,
+    goAhead,
+    canTake,
+  })
+  // Goes to the step with what's missing and shows it; true when something is.
+  function stopAt(action: RoomStepAction): boolean {
+    if (action.kind !== 'fix') return false
+    setStep(action.step)
+    if (action.step === 'room') setFailure(action.message)
+    else showProblems(action.step)
+    return true
+  }
+
   async function checkInNow(given: PayLater | undefined = payLater) {
     if (!form || saving) return
-    if (photoProblem) {
-      setStep('id')
-      return showProblems('id')
-    }
-    if (Object.keys(problems).length) {
-      setStep('registration')
-      return showProblems('registration')
-    }
-    if (!roomId) {
-      setFailure('Pick a room first.')
-      return setStep('room')
-    }
+    // The gate already asks for a room; this narrows roomId for the call below.
+    if (stopAt(gate) || !roomId) return
     setFailure(undefined)
     setSaving(true)
     const registrations = [toInput(form, passport)]
@@ -401,8 +414,28 @@ export function CheckInSheet({
     void queryClient.invalidateQueries({ queryKey: orpc.reservations.key() })
     if (done.cardUrl) printPdf(done.cardUrl)
     onClose()
+    // P2-11: the toast opens the stay (not from its own reservation page).
+    const stayPage = `/reservations/${done.reservationId}`
     toast.success(`${done.guestName} checked in to ${done.room.number}`, {
       duration: UNDO_SECONDS * 1000,
+      ...(pathname === stayPage
+        ? {}
+        : {
+            description: (
+              <button
+                type="button"
+                className="font-medium text-pri-ink underline underline-offset-2"
+                onClick={() =>
+                  void navigate({
+                    to: '/reservations/$reservationId',
+                    params: { reservationId: done.reservationId },
+                  })
+                }
+              >
+                Open the stay · {done.number}
+              </button>
+            ),
+          }),
       action: {
         label: 'Undo',
         onClick: () => {
@@ -485,14 +518,13 @@ export function CheckInSheet({
       return setStep('room')
     }
     // Not covered: take the payment first, then check in (steps-to-cut 1), or ask for Pay later
-    // (spec flows B and C).
-    if (!goAhead) {
-      if (canTake) {
-        checkInWhenCovered.current = true
-        return setTaking(true)
-      }
-      return setAskingPayLater(true)
+    // (spec flows B and C), but only once everything else for the check-in is right (P1-2).
+    if (stopAt(gate)) return
+    if (gate.kind === 'take') {
+      checkInWhenCovered.current = true
+      return setTaking(true)
     }
+    if (gate.kind === 'pay_later') return setAskingPayLater(true)
     void checkInNow()
   }
   const back = () => {
@@ -729,6 +761,9 @@ export function CheckInSheet({
                 onRoom={(id) => {
                   setRoomId(id)
                   setDirty(true)
+                  // L-4: "Pick a room first." (or the last room's problem) goes once one is picked;
+                  // the picked room's own problem shows in the step.
+                  setFailure(undefined)
                 }}
                 rooms={shownRooms}
                 more={rooms.length - shownRooms.length}
@@ -754,7 +789,15 @@ export function CheckInSheet({
                 waiting={wait.waiting}
                 canPayLater={Boolean(data?.can.payLater)}
                 {...(cover ? { onAskConfirm: setConfirming } : {})}
-                {...(cover ? { onPayLater: () => setAskingPayLater(true) } : {})}
+                {...(cover
+                  ? {
+                      // The ID, registration and room are checked first, as for the primary:
+                      // "Pay later and check in" can't approve a check-in that can't happen (R-1).
+                      onPayLater: () => {
+                        if (!stopAt(payLaterGate(gate))) setAskingPayLater(true)
+                      },
+                    }
+                  : {})}
                 {...(canTake
                   ? {
                       // The block's own Take payment only takes it; the primary also checks in.
@@ -937,11 +980,18 @@ function RoomStep({
             <span className="num font-semibold">
               {assigned.number} · {data?.stay.roomTypeName ?? row?.roomTypeName}
             </span>
-            <span className="text-sm text-text-2">
-              {STATUS_WORD[assigned.status]}
-              {assigned.statusBy ? ` · ${assigned.statusBy}` : ''}
-              {assigned.statusAt ? ` · ${clock(assigned.statusAt, data?.hotel.timeZone)}` : ''}
-            </span>
+            {/* P3-8: the status is the badge's; this line says who set it and when. */}
+            {assigned.statusBy || assigned.statusAt ? (
+              <span className="text-sm text-text-2">
+                {[
+                  assigned.statusBy,
+                  assigned.statusAt ? clock(assigned.statusAt, data?.hotel.timeZone) : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+            ) : null}
+            {assigned.fault ? <RoomFaultLine fault={assigned.fault} /> : null}
           </span>
           <StatusBadge tone={STATUS_TONE[assigned.status]}>
             {STATUS_WORD[assigned.status]}
@@ -989,15 +1039,15 @@ function RoomStep({
                     />
                     <span className="flex min-w-0 grow flex-col">
                       <span className="num font-semibold">{room.number}</span>
-                      <span className="truncate text-sm text-text-2">
-                        {[
-                          STATUS_WORD[room.status],
-                          ...room.features,
-                          ...room.connectsTo.map((n) => `Connects to ${n}`),
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </span>
+                      {/* P3-8: the status is the badge's alone. */}
+                      {room.features.length || room.connectsTo.length ? (
+                        <span className="truncate text-sm text-text-2">
+                          {[...room.features, ...room.connectsTo.map((n) => `Connects to ${n}`)]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                      ) : null}
+                      {room.fault ? <RoomFaultLine fault={room.fault} /> : null}
                     </span>
                     <StatusBadge tone={STATUS_TONE[room.status]}>
                       {STATUS_WORD[room.status]}
@@ -1026,6 +1076,16 @@ function RoomStep({
         ) : null
       ) : null}
     </div>
+  )
+}
+
+// P2-10: a room with an open fault says so where it's offered (such rooms are listed last).
+function RoomFaultLine({ fault }: { fault: RoomFault }) {
+  return (
+    <span className="flex min-w-0 items-center gap-1 text-sm text-am">
+      <Wrench className="size-3.5 flex-none" aria-hidden="true" />
+      <span className="truncate">Open fault · {faultWords(fault)}</span>
+    </span>
   )
 }
 

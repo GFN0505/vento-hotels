@@ -61,6 +61,16 @@ describe('dates and guests', () => {
 })
 
 describe('the discount on the device', () => {
+  // P2-3: 150% said "Enter a discount like 10 or 12.5", not that it's too high.
+  it('says a percentage must be between 0 and 100%', () => {
+    expect(discountProblems(discount('150'), QUOTE, FRONT_DESK).value).toBe(
+      'Discount must be between 0 and 100%',
+    )
+    expect(discountProblems(discount('ten'), QUOTE, FRONT_DESK).value).toBe(
+      'Enter a discount like 10 or 12.5',
+    )
+  })
+
   it('lets 15% go on to approval with an amber note, and accepts 10% with a reason', () => {
     expect(discountProblems(discount('15'), QUOTE, FRONT_DESK)).toEqual({})
     expect(
