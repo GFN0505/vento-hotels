@@ -778,6 +778,20 @@
       "when": 1798141376341,
       "tag": "0110_stay_discount_amount",
       "breakpoints": true
+    },
+    {
+      "idx": 111,
+      "version": "7",
+      "when": 1798145569443,
+      "tag": "0111_ask_vento_usage_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "7",
+      "when": 1798159587705,
+      "tag": "0112_book_from_chat",
+      "breakpoints": true
     }
   ]
 }

@@ -348,6 +348,10 @@ apps/
       jobs/                  pg-boss queue, email retries, heartbeat                   (brick 17); daily purge of unconfirmed uploads (Stage 1)
       observability/         pino logs with request ids, Sentry error reports          (brick 17)
       providers/email.ts     EmailProvider and its console, file and memory versions   (brick 5); SMS, payments, channel manager as each stage needs them
+      email/                 Branded emails (decision 0049): the shared HTML layout (html.ts), whose look an email wears
+                             (brand.ts), Vento's account and security emails (vento.ts), guest messages (guest.ts),
+                             purchase orders and night audit (hotel-ops.ts), payslips; the logo attached as cid:logo
+                             (inline-logo.ts, vento-mark.ts); every email with demo data (samples.ts, `email:samples`)
       providers/whatsapp.ts  WhatsAppProvider with NoWhatsAppProvider only (brick 16): nothing is sent until a provider is chosen
       providers/instagram.ts InstagramProvider (Stage 4 brick 7): Meta's Instagram messaging (graph.instagram.com) with
                              sendText, check and profile, and the memory version for Demo Instagram and tests
@@ -573,6 +577,7 @@ New modules from Stage 1 add their own folder in `apps/api/src/` (service, route
 - **Support figures.** Home's approvals are every approval open at the hotel (`countOpenAtHotel`), since support is no member and the hotel's own count is "waiting for you". Bills' balance is the reservation's folio postings summed, charges less payments, as the night audit sums a stay's.
 - **Requests from other sites.** `/rpc` and `/admin-rpc` both go through `sameOriginOnly` (`http/same-origin.ts`): a write must carry its app's own Origin (and Sec-Fetch-Site `same-origin` when the browser sends one) and a JSON body; multipart only on `/rpc`'s upload paths. GET calls to procedures are already refused by oRPC (405). The admin's cookies are SameSite=Strict and HttpOnly, and Secure on an https origin.
 
+- **Ask Vento usage.** `admin/ask-vento-usage.ts` reads `ask_vento_questions` for counts and token sums only (grouped by group and model), never its text columns, and prices them with `admin/ai-prices.ts` and the `ADMIN_USD_NGN_RATE` setting. A group's page takes the group id from the address; the period is Lagos days, bounded on `created_at` so its indexes serve it.
 - **Suspension and owner help (decision 0052).** A row in `group_suspensions` makes `loadFeatures` answer no features and the hotel middleware (`refuseIfSuspended` in `tenancy/suspension.ts`) answer FORBIDDEN with `GROUP_SUSPENDED`. The hotel app's query and mutation caches send that answer to `/paused`. Owner help (`admin/owner-help.ts`) uses the hotel app's own Better Auth instance (`AdminDeps.hotelAuth`) for reset and confirmation emails.
 
 ## Hotel switch

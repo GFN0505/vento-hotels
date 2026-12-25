@@ -645,6 +645,8 @@ export async function sendTestMessage(
   const result: SendTestResult = { sent: [], problems: [] }
   for (const channel of channels) {
     const target = {
+      organizationId: access.organizationId,
+      propertyId: hotel.id,
       kind: ask.kind as GuestMessageKind,
       values,
       texts: { ...texts, emailSubject: `[Test] ${texts.emailSubject}` },

@@ -96,8 +96,10 @@ import { dataImportTemplate } from './imports/data/template.ts'
 import { dataUndoPlan, undoDataImport } from './imports/data/undo.ts'
 import { getImport, importErrors, listImports } from './imports/read.ts'
 import { undoImport } from './imports/undo.ts'
+import { sendBooking } from './inbox/booking-sent.ts'
 import { deleteConversation } from './inbox/delete.ts'
 import { sendDemoMessage } from './inbox/demo.ts'
+import { demoChatPay } from './inbox/demo-pay.ts'
 import * as inboxHandling from './inbox/handling.ts'
 import { listConversations, unreadCount } from './inbox/list.ts'
 import * as quickReplies from './inbox/quick-replies.ts'
@@ -365,6 +367,7 @@ const audit = (context: RequestContext) => ({
   email: context.email,
   anyTime: context.nightAuditAnyTime ?? false,
   allFeatures: context.allFeatures ?? false,
+  webOrigin: context.webOrigin,
 })
 
 // What the channel manager needs from a request's context (Stage 4 brick 4).
@@ -1534,6 +1537,21 @@ export const router = base.router({
     ),
     letAssistantAnswer: inOrganization.inbox.letAssistantAnswer.handler(({ context, input }) =>
       letAssistantAnswer(messaging(context), context.access, input),
+    ),
+    // Stage 6: book from a chat.
+    sendDetailsList: inOrganization.inbox.sendDetailsList.handler(({ context, input }) => {
+      context.limiter.take(`inbox-send:${context.access.memberId}`, 30, 60)
+      return inboxSend.sendDetailsList(messaging(context), context.access, input)
+    }),
+    saveDetailsList: inOrganization.inbox.saveDetailsList.handler(({ context, input }) =>
+      quickReplies.saveDetailsList(messaging(context), context.access, input),
+    ),
+    sendBooking: inOrganization.inbox.sendBooking.handler(({ context, input }) => {
+      context.limiter.take(`inbox-send:${context.access.memberId}`, 30, 60)
+      return sendBooking({ ...messaging(context), pay: pay(context) }, context.access, input)
+    }),
+    demoChatPay: inOrganization.inbox.demoChatPay.handler(({ context, input }) =>
+      demoChatPay({ ...messaging(context), pay: pay(context) }, context.access, input),
     ),
   },
   assistant: {
