@@ -84,7 +84,7 @@ export function sitePayNow(
 }
 
 // How the guest pays now: Paystack's checkout, or a bank transfer to the hotel's account (decision
-// 0053: only when the owning company has no usable Paystack).
+// 0055: only when the owning company has no usable Paystack).
 export const SITE_PAY_RAILS = ['paystack', 'transfer'] as const
 export type SitePayRail = (typeof SITE_PAY_RAILS)[number]
 
@@ -166,7 +166,7 @@ export const bookingSiteSettingsSchema = z.object({
   depositPercent: z.string().nullable(),
   // Null when Paystack can take Deposit and Full payment; else why not, in the GM's words.
   paystackBlocked: z.string().nullable(),
-  // Decision 0053: pay by transfer to the hotel's account, used when Paystack can't take it.
+  // Decision 0055: pay by transfer to the hotel's account, used when Paystack can't take it.
   transfer: transferSettingsSchema,
   roomTypes: z.array(
     z.object({
@@ -448,7 +448,7 @@ export const siteBookingSchema = z.object({
       bookAgain: z.string().nullable(),
     })
     .nullable(),
-  // Decision 0053: a booking held awaiting a bank transfer to the hotel, or null.
+  // Decision 0055: a booking held awaiting a bank transfer to the hotel, or null.
   transfer: siteTransferSchema.nullable(),
 })
 export type SiteBooking = z.infer<typeof siteBookingSchema>

@@ -5,18 +5,17 @@
 // photo), then the total with its tax lines and Check in to 302 (⌘↵): booked and checked in in one
 // transaction. Online only: it needs live availability. The timer runs from opening.
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import type { PaymentRequestView } from '@vento/shared'
 import {
   type ApprovalView,
   type AvailabilityRoomType,
   addDays,
   type BookablePlan,
+  breaksFor,
   type CreateReservationInput,
-  DESK_DISCOUNT_REASONS,
-  DISCOUNT_REASON_LABELS,
-  type DiscountReason,
   dec,
+  faultWords,
   formatMoney,
   type GuestMatch,
   newId,
@@ -49,7 +48,15 @@ import {
 } from '@/components/folio/payment-lines'
 import { BlacklistBanner, useBlockedAt } from '@/components/guests/blacklist-banner'
 import { PaystackRequestPanel } from '@/components/paystack/request-panel'
-import { RESTRICTION_WORDS, restrictionLabel } from '@/components/reservations/new/booking-model'
+import { limitsOf } from '@/components/reservations/discount-limits'
+import { DiscountPanel, EMPTY_DISCOUNT } from '@/components/reservations/discount-panel'
+import type { DiscountDraft } from '@/components/reservations/new/booking-draft'
+import {
+  discountInput as bookingDiscountInput,
+  discountProblems,
+  RESTRICTION_WORDS,
+  restrictionLabel,
+} from '@/components/reservations/new/booking-model'
 import { Message } from '@/components/rooms/message'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useLeaveGuard, useProperty } from '@/components/shell/property-context'
@@ -66,6 +73,7 @@ import { StatusBadge } from '@/components/ui/status-badge'
 import { api, orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { errorCode, errorData, isConnectionProblem, problemMessage } from '@/lib/errors'
+import { afterRender, focusFirstInvalid } from '@/lib/forms'
 import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
 import { IdPhoto, type IdPhotoChoice } from './id-photo'
@@ -75,10 +83,15 @@ import { RegistrationFields } from './registration-form'
 import {
   deskTime,
   emptyRegistration,
+  fromPrevious,
   problemsOf,
   type RegistrationForm,
   toInput,
 } from './registration-model'
+import { alreadyBookedWords, onFileLine } from './returning-words'
+import { footerWords, walkInProblems } from './walk-in-checks'
+import { keptRoom, typedDeparture } from './walk-in-dates'
+import { clearWalkInDraft, saveWalkInDraft, walkInDraftFor } from './walk-in-draft'
 import { walkInPlan } from './walk-in-plan'
 
 const naira = (amount: string) => formatMoney({ amount, currency: 'NGN' })
@@ -114,27 +127,26 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
   const queryClient = useQueryClient()
   const me = useMe()
   const arrival = hotel.businessDate
-  const [departure, setDeparture] = useState(addDays(arrival, 1))
-  const [adults, setAdults] = useState(1)
-  const [children, setChildren] = useState(0)
+  // P2-9: what was typed before leaving the page comes back (in memory only; walk-in-draft.ts).
+  const [restored] = useState(() => walkInDraftFor(hotel.id, arrival))
+  const [departure, setDeparture] = useState(restored?.departure ?? addDays(arrival, 1))
+  const [adults, setAdults] = useState(restored?.adults ?? 1)
+  const [children, setChildren] = useState(restored?.children ?? 0)
   const [changing, setChanging] = useState(false)
-  const [typeId, setTypeId] = useState<string>()
-  const [roomId, setRoomId] = useState<string>()
+  const [typeId, setTypeId] = useState<string | undefined>(restored?.typeId)
+  const [roomId, setRoomId] = useState<string | undefined>(restored?.roomId)
   const [pickingRoom, setPickingRoom] = useState(false)
-  const [planId, setPlanId] = useState<string>()
-  // Booking through a restriction (e.g. the Festive season's 2-night minimum on a 1-night walk-in)
-  // needs a reason, as on the booking sheet.
-  const [restrictionReason, setRestrictionReason] = useState('')
-  const [discount, setDiscount] = useState<{
-    value: string
-    reason: DiscountReason | ''
-    text: string
-  } | null>(null)
-  const [phone, setPhone] = useState('')
-  const [match, setMatch] = useState<GuestMatch | null>(null)
+  const [planId, setPlanId] = useState<string | undefined>(restored?.planId)
+  // Booking through a restriction (a closed date) needs a reason, as on the booking sheet. A minimum
+  // stay never applies to a walk-in (decision 0054).
+  const [restrictionReason, setRestrictionReason] = useState(restored?.restrictionReason ?? '')
+  const [discount, setDiscount] = useState<DiscountDraft | null>(restored?.discount ?? null)
+  const [discountJustOpened, setDiscountJustOpened] = useState(false)
+  const [phone, setPhone] = useState(restored?.phone ?? '')
+  const [match, setMatch] = useState<GuestMatch | null>(restored?.match ?? null)
   const blockedAt = useBlockedAt(hotel, Boolean(match?.blacklistReason))
-  const [form, setForm] = useState<RegistrationForm>(() =>
-    emptyRegistration({ firstName: '', lastName: '', nationality: 'NG' }),
+  const [form, setForm] = useState<RegistrationForm>(
+    () => restored?.form ?? emptyRegistration({ firstName: '', lastName: '', nationality: 'NG' }),
   )
   const [photo, setPhoto] = useState<IdPhotoChoice>({ kind: 'none' })
   const [print, setPrint] = useState(printPreferred)
@@ -177,7 +189,48 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
   useEffect(() => {
     if (leaving) keepGoing.current?.focus()
   }, [leaving])
-  const discard = (go: () => void) => (touched ? setLeaving({ go }) : go())
+  const discard = (go: () => void) => {
+    const gone = () => {
+      clearWalkInDraft()
+      go()
+    }
+    return touched ? setLeaving({ go: gone }) : gone()
+  }
+  // Once checked in, nothing is saved again (the page may stay for Paystack).
+  const finished = useRef(false)
+  useEffect(() => {
+    if (!touched || finished.current) return
+    saveWalkInDraft({
+      hotelId: hotel.id,
+      arrival,
+      departure,
+      adults,
+      children,
+      typeId,
+      roomId,
+      planId,
+      restrictionReason,
+      discount,
+      phone,
+      match,
+      form,
+    })
+  }, [
+    touched,
+    hotel.id,
+    arrival,
+    departure,
+    adults,
+    children,
+    typeId,
+    roomId,
+    planId,
+    restrictionReason,
+    discount,
+    phone,
+    match,
+    form,
+  ])
   useLeaveGuard(touched ? (proceed) => setLeaving({ go: proceed }) : undefined)
 
   const party = { adults, children }
@@ -203,23 +256,38 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
   // Fix brief D24: a plan the stay can book, unless one is picked.
   const plan = walkInPlan(plans, planId, basePlanId)
   const room = typeId ? roomsOf(typeId).find((r) => r.id === roomId) : undefined
+  // P2-2: the room picked before the dates or guests changed, and what became of it.
+  const lastRoom = useRef<{ id: string; number: string }>(undefined)
+  if (room) lastRoom.current = { id: room.id, number: room.number }
+  const [roomNote, setRoomNote] = useState<string>()
+  useEffect(() => {
+    if (!typeId || !options.data || options.isFetching) return
+    const free = options.data.types.find((t) => t.roomTypeId === typeId)?.rooms ?? []
+    const previous = lastRoom.current
+    if (!previous || free.some((r) => r.id === roomId)) return
+    const kept = keptRoom(previous, free)
+    if (kept.kind === 'kept') return setRoomId(kept.roomId)
+    setRoomId(kept.kind === 'moved' ? kept.roomId : undefined)
+    if (kept.kind === 'none') lastRoom.current = undefined
+    setRoomNote(kept.message)
+  }, [options.data, options.isFetching, typeId, roomId])
 
   // A type picked: its first room by brick 7's order (Inspected, Clean, then Dirty).
   const pickType = (next: AvailabilityRoomType) => {
     setTypeId(next.id)
     setRoomId(roomsOf(next.id)[0]?.id)
+    setRoomNote(undefined)
     setPlanId(undefined)
     setPickingRoom(false)
   }
-  const discountInput =
-    discount?.value && discount.reason
-      ? {
-          kind: 'percent' as const,
-          value: discount.value,
-          reason: discount.reason,
-          ...(discount.reason === 'other' && discount.text ? { reasonText: discount.text } : {}),
-        }
-      : undefined
+  // P2-3/P2-4: the same discount rules as New reservation; a value the server would refuse is
+  // shown on the field and never sent for a quote.
+  const limits = limitsOf(availability.data)
+  // Before a quote only the value's form can be checked; against the plan's prices, after it.
+  const formProblem = discount?.value.trim()
+    ? discountProblems(discount, undefined, limits).value
+    : undefined
+  const discountInput = formProblem ? undefined : bookingDiscountInput(discount ?? undefined)
   const quote = useQuery({
     ...orpc.reservations.quote.queryOptions({
       input: {
@@ -237,6 +305,12 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
     retry: false,
   })
   const total = quote.data?.totals.total
+  // The discount panel keeps the last price while a new one loads, so it never blinks away.
+  const lastQuote = useRef(quote.data)
+  if (quote.data) lastQuote.current = quote.data
+  const shownQuote = typeId ? (quote.data ?? lastQuote.current) : undefined
+  const discountIssues = discount ? discountProblems(discount, quote.data, limits) : {}
+  const discountProblem = discount?.value.trim() ? discountIssues.value : undefined
   // The first line follows the stay total (a different room or rate changes it).
   useEffect(() => {
     if (!payOptions.data || !total) return
@@ -276,6 +350,21 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
 
   // Phone first: finds returning guests (masked results).
   const digits = phone.replace(/\D/g, '')
+  // P2-8: a returning guest's last registration fills in again, once per guest picked, and their
+  // stays in house or to come show as a notice.
+  const returning = useQuery({
+    ...orpc.walkIn.returning.queryOptions({
+      input: { propertyId: hotel.id, guestId: match?.id ?? '' },
+    }),
+    enabled: online && Boolean(match),
+  })
+  const filledFor = useRef<string | undefined>(restored?.match?.id)
+  useEffect(() => {
+    if (!match || !returning.data || filledFor.current === match.id) return
+    filledFor.current = match.id
+    setForm((was) => fromPrevious(was, returning.data.previous))
+  }, [match, returning.data])
+  const reusable = match ? returning.data?.previous?.reusableDocument : undefined
   const search = useQuery({
     ...orpc.guests.search.queryOptions({ input: { q: phone.trim() } }),
     enabled: online && digits.length >= 7 && !match,
@@ -307,11 +396,25 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
     photoRequired && photo.kind === 'none' ? 'Take a photo of the ID, or upload a scan.' : undefined
   const nights = nightsBetween(arrival, departure)
   const overLimit = Boolean(quote.data?.discount && !quote.data.discount.within)
-  const broken = quote.data?.breaks[0]
+  // Decision 0054: a walk-in's minimum stay doesn't apply; closed dates still do.
+  const broken = quote.data ? breaksFor(quote.data.breaks, 'walk_in')[0] : undefined
   const reasonProblem =
     broken && restrictionReason.trim().length < 3
       ? `Give a reason for booking through ${RESTRICTION_WORDS[broken.kind]}.`
       : undefined
+
+  const missing = walkInProblems({
+    roomPicked: Boolean(room),
+    phoneMissing: !phone.trim() && !match,
+    registration: problems,
+    photoProblem,
+    reasonProblem,
+    discountProblem:
+      discountProblem ??
+      (discount?.value.trim() && discountIssues.reason
+        ? 'Pick a reason for the discount.'
+        : undefined),
+  })
 
   const booking = (): CreateReservationInput | null => {
     if (!typeId || !plan || !quote.data || !roomId) return null
@@ -348,16 +451,21 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
     }
   }
 
-  async function checkIn() {
+  // `given`: Pay later just given on the person's own permission, before its state has rendered.
+  // "Pay later and check in" does both in one press (bug report P1-5); nothing is kept if the
+  // check-in fails, since the Pay later, the part payment and the check-in are one server call.
+  async function checkIn(given?: PayLater) {
     if (saving) return
+    const later = given ?? payLater
+    const laterCovers = Boolean(later && dec(later.amount).greaterThanOrEqualTo(notCovered))
     setSubmitted(true)
     if (!online) return setFailure('Walk-ins need a connection to check live availability.')
-    if (!typeId || !room) return setFailure('Pick a room type first.')
-    if (!phone.trim() && !match)
-      return setFailure('Enter a phone number, so the hotel can reach the guest.')
-    if (Object.keys(problems).length) return setFailure(Object.values(problems)[0])
-    if (photoProblem) return setFailure(photoProblem)
-    if (reasonProblem) return setFailure(reasonProblem)
+    // P2-7: every field with a problem is marked, and the screen goes to the first one.
+    if (missing.length || !typeId || !room) {
+      setFailure(undefined)
+      afterRender(() => focusFirstInvalid(document))
+      return
+    }
     if (overLimit && approval?.status !== 'approved') return setPrompt(true)
     if (takesPayment) {
       // Every problem at once, each on its field (fix brief D2, D18).
@@ -381,7 +489,9 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
       }
     }
     // Not covered: Pay later first (spec flow D).
-    if (needsPayLater) return setAskingPayLater(true)
+    if (total && !dec(notCovered).isZero() && !laterCovers) {
+      return setAskingPayLater(true)
+    }
     const requestId = paystackRequestId.current
     const input = booking()
     if (!input) return
@@ -421,11 +531,11 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
                 },
               }
             : { payment: { lines: paymentInput(payLines, payFigures) } }),
-        ...(payLater && !dec(notCovered).isZero()
+        ...(later && !dec(notCovered).isZero()
           ? {
               payLater: {
-                reason: payLater.reason,
-                ...(payLater.approvalId ? { approvalId: payLater.approvalId } : {}),
+                reason: later.reason,
+                ...(later.approvalId ? { approvalId: later.approvalId } : {}),
               },
             }
           : {}),
@@ -433,9 +543,17 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
       void queryClient.invalidateQueries({ queryKey: orpc.frontDesk.key() })
       void queryClient.invalidateQueries({ queryKey: orpc.tapeChart.key() })
       void queryClient.invalidateQueries({ queryKey: orpc.reservations.key() })
+      finished.current = true
+      clearWalkInDraft()
       if (done.cardUrl) printPdf(done.cardUrl)
       toast.success(`${done.guestName} checked in to ${done.room.number}`, {
         duration: UNDO_SECONDS * 1000,
+        // P2-11: the new stay is one click away, whichever tab the front desk opens on.
+        description: (
+          <Link to="/folio/$stayId" params={{ stayId: done.stayId }} className="underline">
+            Open the stay
+          </Link>
+        ),
         action: {
           label: 'Undo',
           onClick: () => {
@@ -530,6 +648,12 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
 
   return (
     <div className="flex flex-col gap-4">
+      {restored ? (
+        <p role="status" className="rounded-sm bg-surface-2 px-3 py-2 text-sm text-text-2">
+          Your walk-in from earlier is back. Type the ID number again and take the ID photo; they
+          aren't kept. <b className="font-medium">Discard</b> to start again.
+        </p>
+      ) : null}
       {paystackShown ? (
         <Dialog
           open
@@ -585,7 +709,7 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
               aria-expanded={changing}
               onClick={() => setChanging((v) => !v)}
             >
-              Change dates
+              Dates and guests
             </Button>
             <Button
               variant="ghost"
@@ -599,16 +723,7 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
       />
       {changing ? (
         <Card className="grid gap-3 p-4 sm:grid-cols-3">
-          <Field
-            label="Departure"
-            type="date"
-            value={departure}
-            min={addDays(arrival, 1)}
-            max={addDays(arrival, 30)}
-            onChange={(event) => {
-              if (event.target.value > arrival) setDeparture(event.target.value)
-            }}
-          />
+          <DepartureField arrival={arrival} departure={departure} onDeparture={setDeparture} />
           <SelectField
             label="Adults"
             value={String(adults)}
@@ -640,7 +755,7 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
                     : t.soldOut[0]
                       ? `Sold out ${rangeLabel(t.soldOut[0], addDays(t.soldOut[0], 1)).split('–')[0]}`
                       : ready
-                        ? `${ready} ready · ${list[0]?.number ?? ''} first`
+                        ? `${ready} ready · ${list[0]?.number ?? ''} first${list[0]?.fault ? ' · open fault' : ''}`
                         : `${t.lowest.left} left, none ready`
                 return (
                   <li key={t.id}>
@@ -663,7 +778,9 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
                       <span className="num flex-none text-sm">
                         {t.from ? (
                           <>
-                            {naira(t.from)} <span className="text-text-3">incl. taxes</span>
+                            {/* The lowest plan's price; the chosen rate may cost more (P2-6). */}
+                            <span className="text-text-3">from</span> {naira(t.from)}{' '}
+                            <span className="text-text-3">incl. taxes</span>
                           </>
                         ) : (
                           '–'
@@ -675,6 +792,16 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
               })}
             </ul>
           )}
+          {submitted && !room && !roomNote ? (
+            <p data-problem tabIndex={-1} className="text-sm text-ro">
+              Pick a room type first.
+            </p>
+          ) : null}
+          {roomNote ? (
+            <p role="status" className="text-sm text-am">
+              {roomNote}
+            </p>
+          ) : null}
           {room ? (
             <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3 text-sm">
               <span className="text-text-2">Room</span>
@@ -703,6 +830,7 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
               value={roomId}
               onPick={(id) => {
                 setRoomId(id)
+                setRoomNote(undefined)
                 setPickingRoom(false)
               }}
             />
@@ -763,49 +891,18 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
               />
             </div>
           ) : null}
-          {type ? (
+          {type && shownQuote && (limits.canDiscount || discount) ? (
             discount ? (
-              <div className="flex flex-col gap-2 border-t border-border pt-3">
-                <Field
-                  label="Discount (%)"
-                  inputMode="decimal"
-                  value={discount.value}
-                  hint="e.g. 15"
-                  onChange={(event) => setDiscount({ ...discount, value: event.target.value })}
+              <div className="border-t border-border pt-3">
+                <DiscountPanel
+                  discount={discount}
+                  onChange={setDiscount}
+                  onRemove={() => setDiscount(null)}
+                  quote={shownQuote}
+                  limits={limits}
+                  problems={discountIssues}
+                  autoFocus={discountJustOpened}
                 />
-                <SelectField
-                  label="Reason"
-                  value={discount.reason}
-                  placeholder="Pick a reason"
-                  options={DESK_DISCOUNT_REASONS.map((value) => ({
-                    value,
-                    label: DISCOUNT_REASON_LABELS[value],
-                  }))}
-                  onChange={(event) =>
-                    setDiscount({ ...discount, reason: event.target.value as DiscountReason })
-                  }
-                />
-                {discount.reason === 'other' ? (
-                  <Field
-                    label="Say why"
-                    value={discount.text}
-                    onChange={(event) => setDiscount({ ...discount, text: event.target.value })}
-                  />
-                ) : null}
-                {overLimit && quote.data?.discount ? (
-                  <p className="text-sm text-am">
-                    {quote.data.discount.percent}% is over your {quote.data.discount.limit ?? '0'}%
-                    discount limit. A manager can approve it.
-                  </p>
-                ) : null}
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="w-fit max-lg:h-11"
-                  onClick={() => setDiscount(null)}
-                >
-                  Remove discount
-                </Button>
               </div>
             ) : (
               <div className="flex items-center gap-2 border-t border-border pt-3 text-sm">
@@ -813,9 +910,12 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
                   size="sm"
                   variant="ghost"
                   className="max-lg:h-11"
-                  onClick={() => setDiscount({ value: '', reason: '', text: '' })}
+                  onClick={() => {
+                    setDiscount(EMPTY_DISCOUNT)
+                    setDiscountJustOpened(true)
+                  }}
                 >
-                  Change rate
+                  Discount or change rate
                 </Button>
                 <span className="text-text-3">reason required</span>
               </div>
@@ -837,7 +937,12 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
             hint={
               match
                 ? `Returning guest · ${match.firstName} ${match.lastName}`
-                : 'e.g. 0803 412 7790'
+                : 'Required for a walk-in: the desk reaches in-house guests by phone. e.g. 0803 412 7790'
+            }
+            error={
+              submitted && !phone.trim() && !match
+                ? 'Enter a phone number, so the hotel can reach the guest.'
+                : undefined
             }
             onChange={(event) => {
               setPhone(event.target.value)
@@ -876,6 +981,16 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
               ))}
             </ul>
           ) : null}
+          {match && returning.data?.stays.length ? (
+            <ul
+              role="status"
+              className="flex flex-col gap-1 rounded-sm bg-am-bg px-3 py-2 text-sm text-am"
+            >
+              {returning.data.stays.map((stay) => (
+                <li key={stay.reservationNumber}>{alreadyBookedWords(match.firstName, stay)}</li>
+              ))}
+            </ul>
+          ) : null}
           {match?.blacklistReason ? (
             <BlacklistBanner reason={match.blacklistReason} blockedAt={blockedAt} />
           ) : !match && digits.length >= 7 && search.data && !search.data.length ? (
@@ -905,6 +1020,14 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
           required={photoRequired}
           canSkip={me.can('guest.id_skip')}
           error={submitted ? photoProblem : undefined}
+          onFile={
+            reusable && returning.data?.previous
+              ? {
+                  documentId: reusable.id,
+                  line: onFileLine(returning.data.previous, hotel.timeZone) ?? '',
+                }
+              : undefined
+          }
         />
       </Card>
 
@@ -1012,11 +1135,21 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
             </>
           ) : (
             <div className="text-text-2">
-              {typeId ? 'Pricing…' : 'Pick a room type to see the total.'}
+              {/* A failed quote ends the wait with what went wrong (P2-3). */}
+              {quote.isError ? (
+                <span role="alert" className="text-ro">
+                  {problemMessage(quote.error) || "Couldn't price this stay. Check the details."}
+                </span>
+              ) : typeId ? (
+                'Pricing…'
+              ) : (
+                'Pick a room type to see the total.'
+              )}
             </div>
           )}
         </dl>
-        <div className="flex flex-col items-end gap-2 max-sm:w-full max-sm:items-stretch">
+        {/* ml-auto keeps Check in on the right however long the message beside it (L-2). */}
+        <div className="ml-auto flex flex-col items-end gap-2 max-sm:w-full max-sm:items-stretch">
           <span className="inline-flex min-h-11 items-center gap-2 text-sm lg:min-h-0">
             <Checkbox
               id="walk-in-print"
@@ -1062,10 +1195,13 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
                       : 'Check in'}
             <kbd className="ml-1 hidden rounded-[4px] bg-white/20 px-1.5 text-xs lg:inline">⌘↵</kbd>
           </Button>
-          {failure ? (
-            <p role="alert" className="flex items-center gap-1.5 text-sm text-ro">
+          {failure || (submitted && missing[0]) ? (
+            <p
+              role="alert"
+              className="flex max-w-md items-start gap-1.5 text-right text-sm text-ro max-sm:text-left"
+            >
               <AlertTriangle className="size-4" aria-hidden="true" />
-              {failure}
+              {failure ?? footerWords(missing)}
             </p>
           ) : null}
           {approval?.status === 'approved' ? (
@@ -1085,6 +1221,7 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
           amount={notCovered}
           own={me.can('stay.pay_later')}
           ownLabel={`Pay later and check in to ${room?.number ?? ''}`}
+          takenNow={takesPayment ? toAmount(brought) : undefined}
           timeZone={hotel.timeZone}
           actionFor={(reason) => ({
             kind: 'pay_later',
@@ -1102,7 +1239,9 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
           })}
           onGiven={(given) => {
             setAskingPayLater(false)
-            setPayLater(given)
+            // A manager's yes waits for Check in; your own Pay later checks in now (P1-5).
+            if (given.approvalId) setPayLater(given)
+            else void checkIn(given)
           }}
           onSent={(view, reason) => {
             setAskingPayLater(false)
@@ -1187,7 +1326,12 @@ function RoomPicker({
             )}
           >
             <span className="num font-semibold">{r.number}</span>
-            <span className="text-text-2">{STATUS_WORD[r.status]}</span>
+            {/* P2-10: an open fault is named; such rooms come last. */}
+            <span className={r.fault ? 'truncate text-am' : 'text-text-2'}>
+              {r.fault
+                ? `${STATUS_WORD[r.status]} · Open fault · ${faultWords(r.fault)}`
+                : STATUS_WORD[r.status]}
+            </span>
           </button>
         </li>
       ))}
@@ -1202,5 +1346,45 @@ function Lines() {
         <span key={i} className="h-14 animate-pulse rounded-md bg-surface-2" />
       ))}
     </div>
+  )
+}
+
+// P2-1: the departure as typed. A date input passes part-dates while digits go in, so the field
+// keeps what's typed and only a complete date moves the stay; a wrong one says why on leaving.
+function DepartureField({
+  arrival,
+  departure,
+  onDeparture,
+}: {
+  arrival: string
+  departure: string
+  onDeparture: (date: string) => void
+}) {
+  const [typed, setTyped] = useState(departure)
+  const [problem, setProblem] = useState<string>()
+  useEffect(() => setTyped(departure), [departure])
+  const max = addDays(arrival, 30)
+  const read = (value: string, left: boolean) => {
+    const result = typedDeparture(value, arrival, max, left)
+    if (result.kind === 'date') {
+      setProblem(undefined)
+      onDeparture(result.date)
+    } else if (result.kind === 'problem') setProblem(result.message)
+    else setProblem(undefined)
+  }
+  return (
+    <Field
+      label="Departure"
+      type="date"
+      value={typed}
+      min={addDays(arrival, 1)}
+      max={max}
+      error={problem}
+      onChange={(event) => {
+        setTyped(event.target.value)
+        read(event.target.value, false)
+      }}
+      onBlur={(event) => read(event.target.value, true)}
+    />
   )
 }

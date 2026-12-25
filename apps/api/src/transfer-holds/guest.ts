@@ -1,4 +1,4 @@
-// What the guest sees and does about a transfer hold (decision 0053): the account, the amount, the
+// What the guest sees and does about a transfer hold (decision 0055): the account, the amount, the
 // booking number as the description and the time it's held until, on the booking site's done page
 // and Manage booking; and "I've paid", which opens the hotel's WhatsApp with the details filled in
 // (the guest attaches the receipt there) and tells the desk here. Pressing it never confirms

@@ -1,4 +1,4 @@
-// Releasing unpaid transfer holds (decision 0053): every minute, each hold past its time still
+// Releasing unpaid transfer holds (decision 0055): every minute, each hold past its time still
 // awaiting is cancelled through the desk's cancel service, as the system, reason "Transfer not
 // received in time", no penalty, every night released, and the guest is told. Under the
 // reservation's lock the hold is read again: confirmed meanwhile (a confirm that won the race), it

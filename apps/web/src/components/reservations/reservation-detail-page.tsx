@@ -29,6 +29,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { AuditSheet } from '@/components/audit/audit-sheet'
 import { CORPORATE_READ } from '@/components/corporate/permissions'
+import { methodsSplit } from '@/components/folio/methods'
 import { TakePaymentDialog } from '@/components/folio/take-payment-dialog'
 import { CheckInSheet } from '@/components/front-desk/check-in-sheet'
 import { ReverseDialog, StayRegistration } from '@/components/front-desk/stay-registration'
@@ -49,6 +50,7 @@ import { api, orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { CANT_REACH_VENTO, errorCode, problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
+import { shortcutBlocked } from '@/lib/shortcuts'
 import { useOnline } from '@/offline/connection'
 import { describeReservationEvent } from './activity-format'
 import { cancellationText, endBanner, NEEDS_CONNECTION } from './change-model'
@@ -67,6 +69,7 @@ import {
   naira,
   nightsBetweenDates,
   nightsLabel,
+  showsRounding,
   sitePaymentLine,
   statusLabel,
   statusTone,
@@ -110,10 +113,9 @@ export function ReservationDetailPage({
     const onKey = (event: KeyboardEvent) => {
       const key = event.key.toLowerCase()
       if (key !== 'e' && key !== 'm') return
-      if (event.metaKey || event.ctrlKey || event.altKey) return
-      const target = event.target as HTMLElement | null
-      if (target?.closest('input, textarea, select, [contenteditable="true"], dialog')) return
-      if (!online || open) return
+      // Any open dialog, wherever focus is: Take deposit's reference switch left focus on the page
+      // and E opened Modify on top of it (bug report P1-3).
+      if (shortcutBlocked(event) || !online || open) return
       if (key === 'e' && canModify) {
         event.preventDefault()
         setOpen('modify')
@@ -293,6 +295,7 @@ function Header({
   const toPay = dec(data.quotedTotal).minus(paid)
   const depositMet =
     Boolean(data.depositDue) && paid.greaterThanOrEqualTo(data.depositDue?.amount ?? '0')
+  const unconfirmed = useUnconfirmedTransfers(stay?.id, paid.isPositive() && !ended)
   const copy = async () => {
     try {
       if (ended) {
@@ -490,6 +493,11 @@ function Header({
               {toPay.isPositive()
                 ? `${naira(toAmount(toPay))} left to pay${depositMet ? ' · deposit paid' : ''}`
                 : 'Paid in full'}
+              {unconfirmed ? (
+                <span className="block text-am">
+                  Includes {naira(unconfirmed)} by transfer not confirmed in the bank yet
+                </span>
+              ) : null}
             </Summary>
           ) : (
             <Summary
@@ -513,6 +521,19 @@ function Header({
       ) : null}
     </Card>
   )
+}
+
+// Transfers on the stay's folios not yet confirmed in the bank (bug report P3-3), summed, so the Paid
+// figure says how much of it is still unconfirmed. Shares the Deposit card's folio query.
+function useUnconfirmedTransfers(stayId: string | undefined, enabled: boolean): string | null {
+  const folio = useQuery({
+    ...orpc.folios.get.queryOptions({ input: { stayId: stayId ?? '' } }),
+    enabled: Boolean(stayId) && enabled,
+  })
+  const total = (folio.data?.folios ?? [])
+    .flatMap((f) => f.unconfirmed)
+    .reduce((sum, u) => sum.plus(u.amount), dec('0'))
+  return total.greaterThan(0) ? toAmount(total) : null
 }
 
 // A cancelled or no-show booking's deposit: no longer due, but money still on its folios is a credit
@@ -623,7 +644,10 @@ function NightsCard({
   const totalHead = inside ? 'Price' : 'Total'
   // On all-in plans the last "includes" column (a tax, or the room when no taxes are set up) ends
   // the row, so it takes the card's edge padding in the header, every night and the total.
-  const lastKey = columns.at(-1)?.key ?? 'room'
+  // The kobo left over when taxes are worked out night by night (bug report P3-7), on its own
+  // column like the booking summary's Rounding line, so room + taxes + rounding = the total.
+  const rounded = showsRounding(stay)
+  const lastKey = rounded ? 'rounding' : (columns.at(-1)?.key ?? 'room')
   const edge = (key: string) => (inside && key === lastKey ? 'pr-5' : '')
   return (
     <Card className="overflow-hidden">
@@ -670,8 +694,20 @@ function NightsCard({
                 <span>{naira(line.amount)}</span>
               </span>
             ))}
+            {dec(night.rounding).isZero() ? null : (
+              <span className="flex justify-between gap-3 text-sm text-text-3">
+                <span>Rounding</span>
+                <span>{naira(night.rounding)}</span>
+              </span>
+            )}
           </li>
         ))}
+        {rounded ? (
+          <li className="num flex justify-between gap-3 px-5 py-2 text-sm text-text-3">
+            <span>Rounding, all nights</span>
+            <span>{naira(stay.totals.rounding)}</span>
+          </li>
+        ) : null}
         <li className="num flex justify-between gap-3 px-5 py-3 font-semibold">
           <span>{nightsLabel(stay.nights.length)}</span>
           <span>{naira(stay.totals.total)}</span>
@@ -696,6 +732,11 @@ function NightsCard({
                 {taxLabel(line)}
               </th>
             ))}
+            {rounded ? (
+              <th scope="col" className={cn(TH, 'text-right', edge('rounding'))}>
+                Rounding
+              </th>
+            ) : null}
             {inside ? null : (
               <th scope="col" className={cn(TH, 'pr-5 text-right')}>
                 {totalHead}
@@ -732,6 +773,16 @@ function NightsCard({
                   </td>
                 )
               })}
+              {rounded ? (
+                <td
+                  className={cn(
+                    'num px-3 py-2.5 text-right whitespace-nowrap text-text-2',
+                    edge('rounding'),
+                  )}
+                >
+                  {naira(night.rounding)}
+                </td>
+              ) : null}
               {inside ? null : (
                 <td className="num py-2.5 pr-5 pl-3 text-right font-medium whitespace-nowrap">
                   {naira(night.gross)}
@@ -761,6 +812,17 @@ function NightsCard({
                 {naira(line.amount)}
               </td>
             ))}
+            {rounded ? (
+              <td
+                className={cn(
+                  'num px-3 py-2.5 text-right whitespace-nowrap',
+                  muted,
+                  edge('rounding'),
+                )}
+              >
+                {naira(stay.totals.rounding)}
+              </td>
+            ) : null}
             {inside ? null : (
               <td className="num py-2.5 pr-5 pl-3 text-right whitespace-nowrap">
                 {naira(stay.totals.total)}
@@ -864,9 +926,11 @@ function DepositCard({
   const received = a ? toAmount(dec(a.payments)) : '0.00'
   const due = data.depositDue?.amount ?? null
   const left = due ? toAmount(dec(due).minus(received)) : '0.00'
-  const firstPayment = folio.data?.postings.items.find(
-    (p) => p.payment && p.payment.direction === 'in',
-  )?.payment
+  // Every payment in on the folio, so a split reads method by method (bug report P1-4).
+  const paymentsIn = (folio.data?.postings.items ?? []).flatMap((p) =>
+    p.payment && p.payment.direction === 'in' && !p.payment.voided ? [p.payment] : [],
+  )
+  const unconfirmed = paymentsIn.some((p) => p.transfer && !p.transfer.confirmed)
   const canTake = Boolean(folio.data?.can.take) && stay?.status === 'confirmed'
   return (
     <Card>
@@ -922,13 +986,8 @@ function DepositCard({
         {dec(received).greaterThan(0) ? (
           <Line label="Received">
             {naira(received)}
-            {firstPayment
-              ? ` · ${firstPayment.method === 'bank_transfer' ? 'transfer' : firstPayment.method === 'pos_terminal' ? 'POS' : firstPayment.method === 'paystack' ? 'Paystack' : 'cash'}${
-                  firstPayment.transfer && !firstPayment.transfer.confirmed
-                    ? ' · not confirmed in the bank yet'
-                    : ''
-                }`
-              : ''}
+            {paymentsIn.length ? ` · ${methodsSplit(paymentsIn)}` : ''}
+            {unconfirmed ? ' · transfer not confirmed in the bank yet' : ''}
           </Line>
         ) : null}
       </dl>
@@ -964,7 +1023,6 @@ function DepositCard({
           title="Take deposit"
           context={`${data.guest.firstName} ${data.guest.lastName} · ${data.number}`}
           onClose={() => setTaking(false)}
-          onTaken={() => toast.success('Deposit taken')}
         />
       ) : null}
     </Card>

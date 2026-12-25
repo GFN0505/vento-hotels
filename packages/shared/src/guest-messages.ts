@@ -9,7 +9,7 @@ import { emailField } from './guests.ts'
 import { idSchema } from './ids.ts'
 import { pageQuerySchema, pageSchema } from './pagination.ts'
 
-// Decision 0053 adds two for pay by transfer: how to pay (the account, the amount, the booking
+// Decision 0055 adds two for pay by transfer: how to pay (the account, the amount, the booking
 // number as the description and the time it's held until) and the booking released unpaid.
 export const GUEST_MESSAGE_KINDS = [
   'confirmation',

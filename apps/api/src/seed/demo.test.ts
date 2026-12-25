@@ -477,7 +477,7 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     expect((await list({ propertyId: vi })).data.total).toBeGreaterThanOrEqual(140)
     const ikeja = (await list({ propertyId: hotel('Kora Ikeja GRA') })).data.total
     expect(ikeja).toBeGreaterThanOrEqual(15)
-    // Kora Abuja's three site bookings by transfer (decision 0053): two waiting, one released.
+    // Kora Abuja's three site bookings by transfer (decision 0055): two waiting, one released.
     expect((await list({ propertyId: hotel('Kora Abuja') })).data.total).toBe(3)
     // Kora Port Harcourt has none: the accessibility scan's empty list.
     expect((await list({ propertyId: hotel('Kora Port Harcourt') })).data.total).toBe(0)
@@ -585,7 +585,7 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       // Mr Kola Shittu's cancellation (brick 10) is the sixth; Bayo Adeyemi's unpaid site booking,
       // released (Stage 4 brick 2), the seventh; an OTA booking cancelled by its channel (Stage 4
       // brick 5), the eighth; Emeka Obi's site booking at Kora Abuja, released with no transfer
-      // (decision 0053), the ninth.
+      // (decision 0055), the ninth.
       { status: 'cancelled', n: 9 },
       { status: 'no_show', n: 1 },
     ])
@@ -1921,7 +1921,7 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     })
   })
 
-  it("asks the first night by transfer at Kora Abuja: Chidi Nwosu said he's paid, Funke Bello hasn't, Emeka Obi released (decision 0053)", async () => {
+  it("asks the first night by transfer at Kora Abuja: Chidi Nwosu said he's paid, Funke Bello hasn't, Emeka Obi released (decision 0055)", async () => {
     const orgId = await orgIdOf()
     const holds = await t.db.execute<{
       guest: string

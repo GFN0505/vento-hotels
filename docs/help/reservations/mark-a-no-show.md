@@ -7,7 +7,7 @@ Mark a no-show only when the guest won't arrive tonight. A guest who turns up af
 ## Mark it
 1. Open the reservation (arrival today, or an earlier date the night audit hasn't closed).
 2. Click **⋯ More**, then **Mark no-show**.
-3. The box shows the policy ("Best available: a no-show is charged the first night"), the penalty and the nights released.
+3. The box shows the policy ("Best available: a no-show is charged the first night"), the penalty and the nights released. If the guest has paid a deposit, it also shows what was received, the penalty paid from it, what is due back and what happens to it (the rest stays on the folio as a credit until it is refunded or forfeited from **Cash › Deposits held**), and flags a transfer not yet confirmed in the bank.
 4. Add a note if it helps ("Didn't call, phone off") and click **Mark no-show · ₦147,000.00 penalty**.
 
 After midnight, before night audit, the business date hasn't moved: last night's arrivals are still that day's and can be marked.

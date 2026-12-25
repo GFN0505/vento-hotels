@@ -1,4 +1,4 @@
-// The demo's pay by transfer (decision 0053, spec: docs/specs/stage-6-pay-by-transfer.md, "Demo
+// The demo's pay by transfer (decision 0055, spec: docs/specs/stage-6-pay-by-transfer.md, "Demo
 // seed"), through the site's own services: Kora Abuja (its company has no Paystack) takes guest
 // transfers into Access Bank ••••1122 and opens its booking site asking the first night by transfer,
 // held 2 hours. Chidi Nwosu booked and pressed "I've paid"; Funke Bello booked and hasn't paid yet;

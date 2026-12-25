@@ -1,4 +1,4 @@
-// A booking held for a bank transfer (decision 0053), on the done page and Manage booking: the
+// A booking held for a bank transfer (decision 0055), on the done page and Manage booking: the
 // hotel's account with copy buttons, the booking number as the description, and "I've paid", which
 // opens the hotel's WhatsApp and tells the desk. Released: Book again. Confirmed and ended bookings
 // use the usual pages. Pure strings, every server value escaped, like render.ts.

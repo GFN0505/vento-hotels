@@ -262,7 +262,7 @@ export async function retrySitePayment(
   return { ...(await readSiteBooking(deps.db, { token }, options)), checkoutUrl }
 }
 
-// "I've paid" (decision 0053): the page opens the hotel's WhatsApp itself; here the desk is told.
+// "I've paid" (decision 0055): the page opens the hotel's WhatsApp itself; here the desk is told.
 // Never confirms anything.
 export async function siteSaidPaid(
   db: Database,

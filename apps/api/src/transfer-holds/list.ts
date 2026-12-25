@@ -1,4 +1,4 @@
-// Front desk › Transfers to confirm (decision 0053): one hotel's bookings awaiting a transfer, the
+// Front desk › Transfers to confirm (decision 0055): one hotel's bookings awaiting a transfer, the
 // ones whose guest pressed "I've paid" first (oldest press first), then by when they're released.
 // Read by whoever works the front desk lists; confirming needs Take payment (transfers.confirm).
 import {

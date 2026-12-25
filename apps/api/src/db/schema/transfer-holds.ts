@@ -1,4 +1,4 @@
-// Pay by transfer (decision 0053, spec: docs/specs/stage-6-pay-by-transfer.md): one hold per
+// Pay by transfer (decision 0055, spec: docs/specs/stage-6-pay-by-transfer.md): one hold per
 // reservation awaiting a bank transfer to the hotel. The reservation itself stays `confirmed`, so its
 // nights stay booked through the normal inventory locks; the hold says it's not yet paid, until
 // when, how much, which account the guest was told (as told: a later change of account doesn't

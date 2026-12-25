@@ -1,4 +1,4 @@
-// Front desk › Transfers to confirm (decision 0053): booking-site bookings held for a bank transfer
+// Front desk › Transfers to confirm (decision 0055): booking-site bookings held for a bank transfer
 // at one hotel, guest-says-paid first (the server's order). Someone with Take payment checks the
 // hotel's bank account and confirms each one; unconfirmed holds are released at their time. A hotel
 // page: All hotels asks which. Server-paginated; re-read on focus and every 30 seconds.

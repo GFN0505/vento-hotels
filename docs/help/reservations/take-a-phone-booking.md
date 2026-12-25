@@ -10,10 +10,12 @@ When a guest calls, sends a WhatsApp or emails for a room, book it in **New rese
 If **Continue** can't go on yet, it says what's missing.
 5. **Review & book:** check everything with the guest, then click **Book** (or press ⌘↵, Ctrl+Enter on Windows).
 
+A rate **paid at booking** (Non-refundable says "Paid in full at booking") shows a **Paid at booking** card on Review & book with the amount filled in; take it by cash or POS on your open shift, and the button reads **Book · take ₦280,000.00**. A transfer or Paystack can't book it, because the money isn't seen yet: pick a rate with a later deposit instead.
+
 The booking opens with its number, for example VI-2611-0483. Click **Copy confirmation** and paste it into WhatsApp or an email: it has the stay, the total, the deposit with the hotel's bank account and the reference to use, the cancellation terms and the check-in time and address. Vento doesn't send messages itself yet.
 
 ## Give a discount
-On **Room & rate**, click **Change rate** under the summary. Type a **Discount** in %, a **Rate per night** in naira or an **Amount off stay** in naira (each fills in the others; with nights at different prices, an amount leaves the rate blank), pick a **Reason** and add a note if you like. An amount like ₦20,000 comes off the whole stay, shared over the nights by their prices; your limit counts it as a % of the stay. The discount is recorded with your name; the owner sees it in the next morning's report.
+On **Room & rate**, click **Discount or change rate** under the summary. Type a **Discount** in %, a **Rate per night** in naira or an **Amount off stay** in naira (each fills in the others; with nights at different prices, an amount leaves the rate blank), pick a **Reason** and add a note if you like. An amount like ₦20,000 comes off the whole stay, shared over the nights by their prices; your limit counts it as a % of the stay. The discount is recorded with your name; the owner sees it in the next morning's report.
 
 Your role has a limit (front desk 10% by default, revenue managers 25%, GMs 50%; the owner sets them in **Permissions and limits**). Above it, Vento says so and a manager with a higher limit can approve it when you book: see [Get a discount approved by a manager](get-a-discount-approved.md). A rate can't be above the plan's price, ₦0 (a free night is a comp) or below the breakfast part of a breakfast plan, and an amount can't be the whole stay or more.
 

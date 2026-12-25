@@ -1,4 +1,4 @@
-// Pay by transfer (spec: docs/specs/stage-6-pay-by-transfer.md, decision 0053): a booking held
+// Pay by transfer (spec: docs/specs/stage-6-pay-by-transfer.md, decision 0055): a booking held
 // "Awaiting transfer" until someone with Take payment sees the money in the hotel's bank account and
 // confirms it, or released when its hold time passes. The hold is its own record beside the
 // reservation, so the booking site uses it today and a booking made from a chat can use it later.

@@ -41,7 +41,7 @@ type Deps = {
 const QUIET = { 'x-robots-tag': 'noindex', 'cache-control': 'no-store' }
 
 // Reads: a hotel's whole lobby can share one Wi-Fi address. Confirm and cancel: a few a minute.
-// "I've paid" (decision 0053): a few an hour per address, besides the service's own two-minute gap.
+// "I've paid" (decision 0055): a few an hour per address, besides the service's own two-minute gap.
 const LIMITS = {
   read: [120, 60],
   write: [10, 600],
@@ -165,7 +165,7 @@ export function bookingSiteRoutes(deps: Deps) {
     '/manage/:token/pay',
     (c) => limited(deps, c, 'write') ?? answer(() => retrySitePayment(siteDeps, token(c), options)),
   )
-  // Decision 0053: "I've paid" on a booking awaiting a transfer tells the desk.
+  // Decision 0055: "I've paid" on a booking awaiting a transfer tells the desk.
   app.post(
     '/manage/:token/paid',
     (c) => limited(deps, c, 'paid') ?? answer(() => siteSaidPaid(deps.db, token(c), options)),

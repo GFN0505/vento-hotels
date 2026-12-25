@@ -34,7 +34,7 @@ export const NOTIFICATION_KINDS = [
   'assistant_cap_reached',
   // Stage 4 brick 9: a site, OTA or chat booking for a blacklisted guest (taken, never refused).
   'blacklisted_guest_booked',
-  // Decision 0053: a guest pressed "I've paid" on a booking awaiting a transfer.
+  // Decision 0055: a guest pressed "I've paid" on a booking awaiting a transfer.
   'transfer_said_paid',
 ] as const
 export const notificationKindSchema = z.enum(NOTIFICATION_KINDS)

@@ -63,6 +63,7 @@ import { printFolio } from './folios/print.ts'
 import { folioSummaryById, folioSummaryOf, getFolio, watchFolio } from './folios/read.ts'
 import { lateCheckOutPrice } from './front-desk/late-check-out.ts'
 import { frontDeskHotels, frontDeskList } from './front-desk/list.ts'
+import { returningGuest } from './front-desk/returning-guest.ts'
 import { walkInCheckIn, walkInOptions } from './front-desk/walk-in.ts'
 import * as governance from './governance/service.ts'
 import { type MessagingSettings, nudgeSender } from './guest-messages/context.ts'
@@ -177,6 +178,7 @@ import * as receiptBills from './payables/receipt-bills.ts'
 import * as suppliers from './payables/suppliers.ts'
 import { confirmTransfer } from './payments/confirm.ts'
 import { paymentOptions } from './payments/options.ts'
+import { paymentReceipt } from './payments/receipt.ts'
 import { refund } from './payments/refund.ts'
 import { takePayment } from './payments/take.ts'
 import * as payrollApprove from './payroll/approve.ts'
@@ -1665,7 +1667,7 @@ export const router = base.router({
       exportRegister(context.db, context.access, input),
     ),
   },
-  // Decision 0053: bookings awaiting a transfer, and Confirm payment.
+  // Decision 0055: bookings awaiting a transfer, and Confirm payment.
   bookingTransfers: {
     list: inOrganization.bookingTransfers.list.handler(({ context, input }) =>
       transfersToConfirm(context.db, context.access, input),
@@ -1705,6 +1707,9 @@ export const router = base.router({
   walkIn: {
     options: inOrganization.walkIn.options.handler(({ context, input }) =>
       walkInOptions(context.db, context.access, input),
+    ),
+    returning: inOrganization.walkIn.returning.handler(({ context, input }) =>
+      returningGuest(context.db, context.access, input),
     ),
     checkIn: inOrganization.walkIn.checkIn.handler(({ context, input }) =>
       walkInCheckIn(context, context.access, input),
@@ -2580,6 +2585,9 @@ export const router = base.router({
     ),
     refund: inOrganization.payments.refund.handler(({ context, input }) =>
       refund(context.db, context.access, input),
+    ),
+    receipt: inOrganization.payments.receipt.handler(({ context, input }) =>
+      paymentReceipt(context.db, context.access, input),
     ),
   },
   paystack: {

@@ -4,7 +4,7 @@
 // session reference for a transfer, the terminal and RRN for POS). Up to three lines.
 import { dec, type PaymentOptions } from '@vento/shared'
 import { Plus, X } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { feeLines } from '@/components/paystack/format'
 import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
@@ -49,6 +49,8 @@ type Props = {
   balance: string
   // What the payment is for when it isn't the balance (the stay still to pay; a deposit's stay).
   target?: string | undefined
+  // What Add method fills in toward (a deposit's still due); the target when not given.
+  fillTo?: string | undefined
   lines: Line[]
   onChange: (lines: Line[]) => void
   problems: Record<string, LineProblems | undefined>
@@ -59,6 +61,7 @@ export function PaymentLines({
   options,
   balance,
   target = balance,
+  fillTo = target,
   lines,
   onChange,
   problems,
@@ -73,6 +76,9 @@ export function PaymentLines({
     }
   }, [online, lines, options, onChange])
   const figures = linesFigures(lines, options, balance, target)
+  // "Guest already transferred?" swaps the Paystack account for the reference field, and the
+  // button that had focus goes away: focus lands on Session reference (bug report P1-3).
+  const focusReference = useRef<string | null>(null)
   const put = (id: string, patch: Partial<Line>) =>
     onChange(lines.map((line) => (line.id === id ? { ...line, ...patch } : line)))
   // Fix brief D1: another currency converts what is owed at the day's rate, never keeps the figure.
@@ -201,6 +207,12 @@ export function PaymentLines({
               ) : null}
               {line.tender === 'bank_transfer' && !paystack ? (
                 <Field
+                  ref={(node) => {
+                    if (node && focusReference.current === line.id) {
+                      focusReference.current = null
+                      node.focus()
+                    }
+                  }}
                   label="Session reference"
                   hint="From the guest's transfer receipt or the bank alert"
                   autoComplete="off"
@@ -236,7 +248,10 @@ export function PaymentLines({
                 type="button"
                 className="inline-flex min-h-11 w-fit items-center text-sm font-medium text-pri-ink hover:underline lg:min-h-0"
                 disabled={disabled}
-                onClick={() => put(line.id, { manual: true })}
+                onClick={() => {
+                  focusReference.current = line.id
+                  put(line.id, { manual: true })
+                }}
               >
                 Guest already transferred to {transferAccount?.label ?? 'the hotel'}? Record it with
                 the reference
@@ -327,7 +342,7 @@ export function PaymentLines({
           className="self-start max-lg:h-11"
           disabled={disabled}
           aria-keyshortcuts="Shift+A"
-          onClick={() => onChange([...lines, nextLine(lines, options, target, online)])}
+          onClick={() => onChange([...lines, nextLine(lines, options, fillTo, online)])}
         >
           <Plus className="size-4" aria-hidden="true" />
           Add method

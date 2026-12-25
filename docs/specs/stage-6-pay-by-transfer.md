@@ -3,7 +3,7 @@
 - **Status:** built, waiting for the owner's review
 - **Stage:** 6, small brick (owner, 25 Dec 2026: guests pay by bank transfer to the hotel's preferred account).
 - **Module:** Booking engine (with Reservations & front desk and Payments)
-- **Decision:** 0053. Builds on 0037 (desk transfers), 0039 (booking site) and the site's Paystack hold (`stage-4-site-payments.md`).
+- **Decision:** 0055. Builds on 0037 (desk transfers), 0039 (booking site) and the site's Paystack hold (`stage-4-site-payments.md`).
 - **Walkthrough:** `docs/journeys/direct-booking.md` steps 6b–6e.
 - **Help:** `docs/help/front-desk/confirm-a-guests-transfer.md`.
 

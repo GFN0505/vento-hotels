@@ -123,14 +123,15 @@ export function roomsLeft(rooms: number, outOfOrder: number, booked: number, lim
 // Ready rooms are offered first: clean or inspected.
 export const isReady = (status: RoomStatus) => status !== 'dirty'
 
-// How the Room move dialog orders rooms of one type: ready first (inspected, then clean), then
-// dirty, then by floor and number.
+// How rooms of one type are offered (the Room move dialog, check-in and the walk-in): a room with
+// an open fault (work order not resolved yet) after every room without one (bug report P2-10), then
+// ready first (inspected, then clean), then dirty, then by floor and number. Rooms read without
+// faults (no `fault` key) compare as fault-free.
 const STATUS_ORDER: Record<RoomStatus, number> = { inspected: 0, clean: 1, dirty: 2 }
-export function compareRoomOptions(
-  a: { status: RoomStatus; floor: number; number: string },
-  b: { status: RoomStatus; floor: number; number: string },
-  byStatus: boolean,
-): number {
+type Comparable = { status: RoomStatus; floor: number; number: string; fault?: unknown }
+export function compareRoomOptions(a: Comparable, b: Comparable, byStatus: boolean): number {
+  const faulty = Number(Boolean(a.fault)) - Number(Boolean(b.fault))
+  if (faulty !== 0) return faulty
   if (byStatus && STATUS_ORDER[a.status] !== STATUS_ORDER[b.status]) {
     return STATUS_ORDER[a.status] - STATUS_ORDER[b.status]
   }

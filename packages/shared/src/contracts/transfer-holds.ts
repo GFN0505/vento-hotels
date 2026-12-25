@@ -1,4 +1,4 @@
-// Front desk › Transfers to confirm (decision 0053, spec: docs/specs/stage-6-pay-by-transfer.md):
+// Front desk › Transfers to confirm (decision 0055, spec: docs/specs/stage-6-pay-by-transfer.md):
 // bookings awaiting a bank transfer at one hotel, and Confirm payment, which needs Take payment at
 // that hotel and the person's own open shift. Behind front_desk; nothing carries an organizationId.
 import { oc } from '@orpc/contract'

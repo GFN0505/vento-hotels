@@ -231,7 +231,7 @@ async function readSettings(
 const accountLabel = (a: { bankName: string; accountNumber: string; accountName: string }) =>
   transferAccountLine(a)
 
-// Decision 0053: whether the site may ask for a transfer, to which account, held how long.
+// Decision 0055: whether the site may ask for a transfer, to which account, held how long.
 async function transferView(
   db: Reader,
   access: Access,
@@ -486,7 +486,7 @@ export async function setSitePayment(
       propertyId: hotel.id,
       entityId: hotel.entityId,
     }
-    // Decision 0053: the account guests would be shown must exist (a naira account of the
+    // Decision 0055: the account guests would be shown must exist (a naira account of the
     // hotel's own company), whether or not transfers are on yet.
     const chosen = ask.transferAccountId ?? null
     const shown = await transferAccountFor(tx, where, chosen)

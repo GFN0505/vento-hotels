@@ -1,15 +1,16 @@
 // How a payment request reads on the waiting sheet and the folio's waiting card: the amounts, the
 // one-time account or the card QR (an SVG made here, so the web bundle carries no QR library), the
 // countdown's end, who asked, and the payment once Paystack verified it.
-import { PAYSTACK_RULES, type PaymentRequestView } from '@vento/shared'
+import { dec, PAYSTACK_RULES, type PaymentRequestView, toAmount } from '@vento/shared'
 import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm'
 import { renderSVG } from 'uqr'
 import { folios, payments } from '../db/schema/folios.ts'
 import { paymentProviderConnections, paymentRequests } from '../db/schema/paystack.ts'
-import { stays } from '../db/schema/reservations.ts'
+import { reservations, stays } from '../db/schema/reservations.ts'
 import { rooms } from '../db/schema/rooms.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import { balanceOf, requireFolioRead } from '../folios/context.ts'
+import { paidSql } from '../reservations/paid.ts'
 import { type Access, scopeToProperties } from '../tenancy/access.ts'
 import type { Reader } from './context.ts'
 import { requestNotFound } from './errors.ts'
@@ -30,6 +31,8 @@ export async function requestViews(db: Reader, ids: readonly string[]) {
       hotelName: properties.name,
       timeZone: properties.timeZone,
       roomNumber: rooms.number,
+      quotedTotal: reservations.quotedTotal,
+      paid: paidSql,
       payment: {
         id: payments.id,
         applied: payments.amountNgn,
@@ -46,6 +49,7 @@ export async function requestViews(db: Reader, ids: readonly string[]) {
     )
     .innerJoin(properties, eq(properties.id, paymentRequests.propertyId))
     .innerJoin(stays, eq(stays.id, paymentRequests.stayId))
+    .innerJoin(reservations, eq(reservations.id, stays.reservationId))
     .leftJoin(rooms, eq(rooms.id, stays.roomId))
     .leftJoin(payments, eq(payments.id, paymentRequests.paymentId))
     .where(inArray(paymentRequests.id, [...ids]))
@@ -91,6 +95,7 @@ export async function requestViews(db: Reader, ids: readonly string[]) {
       roomNumber: row.roomNumber ?? null,
       timeZone: row.timeZone,
       balance: await balanceOf(db, r.folioId),
+      stayLeft: toAmount(dec(row.quotedTotal).minus(row.paid)),
     })
   }
   return out

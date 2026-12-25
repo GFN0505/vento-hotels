@@ -1,4 +1,4 @@
-// Confirm payment on a booking awaiting a transfer (decision 0053): the person checks the hotel's
+// Confirm payment on a booking awaiting a transfer (decision 0055): the person checks the hotel's
 // bank account itself, types the bank's session reference and ticks that they saw the money. The
 // server records it on their own open shift; it needs a connection, nothing is queued.
 import { useMutation, useQueryClient } from '@tanstack/react-query'

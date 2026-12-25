@@ -288,7 +288,7 @@ async function confirm(search: Search, form: HTMLFormElement) {
   }
 }
 
-// Step 4: booked, or (decision 0053) almost done while the hotel waits for the guest's transfer.
+// Step 4: booked, or (decision 0055) almost done while the hotel waits for the guest's transfer.
 function showDone(booking: SiteBooking, manage: string) {
   const transfer = liveTransfer(booking)
   show(
@@ -452,7 +452,7 @@ async function demoPay(current: SiteBooking, button: HTMLButtonElement) {
   }
 }
 
-// --- Pay by transfer (decision 0053) ------------------------------------------------------------------
+// --- Pay by transfer (decision 0055) ------------------------------------------------------------------
 
 let watch = 0
 let recheck: (() => void) | null = null

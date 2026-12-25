@@ -324,7 +324,7 @@ for (const theme of ['light', 'dark'] as const) {
       await page.goto('/reservations')
       await page.getByRole('columnheader', { name: 'Hotel' }).waitFor()
       await expectAccessible(page)
-      // Kora Abuja has its site's transfer bookings since decision 0053; Port Harcourt has none.
+      // Kora Abuja has its site's transfer bookings since decision 0055; Port Harcourt has none.
       await page.getByLabel('Hotel', { exact: true }).selectOption({ label: 'Kora Port Harcourt' })
       await page.getByText(/^No reservations at Kora Port Harcourt yet/).waitFor()
       await expectAccessible(page)
@@ -1398,7 +1398,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
-    test('transfers to confirm (decision 0053) has no accessibility problems', async ({
+    test('transfers to confirm (decision 0055) has no accessibility problems', async ({
       page,
     }, testInfo) => {
       test.setTimeout(120_000)

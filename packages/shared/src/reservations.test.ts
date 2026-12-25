@@ -10,6 +10,7 @@ import {
   nightTaxes,
   overLimit,
   overLimitMessage,
+  percentDiscountProblem,
   periodOf,
   reservationNumber,
   spreadAmount,
@@ -313,5 +314,17 @@ describe('an amount off the whole stay (stage 6)', () => {
     expect(
       discountInputSchema.safeParse({ kind: 'amount', value: 'abc', reason: 'long_stay' }).success,
     ).toBe(false)
+  })
+})
+
+// P2-3: a 150% discount read "Enter a discount like 10 or 12.5", which doesn't say it's too high.
+describe('a percentage discount', () => {
+  it('says it must be between 0 and 100%, and how to write one', () => {
+    expect(percentDiscountProblem('150')).toBe('Discount must be between 0 and 100%')
+    expect(percentDiscountProblem('100')).toBe('Discount must be between 0 and 100%')
+    expect(percentDiscountProblem('0')).toBe('Discount must be between 0 and 100%')
+    expect(percentDiscountProblem('ten')).toBe('Enter a discount like 10 or 12.5')
+    expect(percentDiscountProblem('12.5')).toBeUndefined()
+    expect(percentDiscountProblem('99.99')).toBeUndefined()
   })
 })

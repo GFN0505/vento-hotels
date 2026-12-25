@@ -1,4 +1,4 @@
-// Pay by bank transfer on the booking site (decision 0053): used while the owning company has no
+// Pay by bank transfer on the booking site (decision 0055): used while the owning company has no
 // usable Paystack. Guests transfer to one of the company's naira accounts; the booking is held for
 // the hotel's hold time, and staff with Take payment confirm each transfer from the bank account.
 import { holdLengthWords, TRANSFER_HOLD_RULES, type TransferSettings } from '@vento/shared'

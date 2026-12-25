@@ -176,7 +176,7 @@ export function payLines(pay: SitePay | null, nonRefundable: boolean): string {
 <p class="text-[12px] text-text-2">Includes taxes and service charge. Card, bank transfer or USSD on Paystack's secure page. Unpaid bookings are released after 30 minutes.</p>`
 }
 
-// Decision 0053: no Paystack, so the guest transfers to the hotel's account; no fee.
+// Decision 0055: no Paystack, so the guest transfers to the hotel's account; no fee.
 function transferLines(pay: SitePay, nonRefundable: boolean): string {
   const now =
     pay.kind === 'deposit'

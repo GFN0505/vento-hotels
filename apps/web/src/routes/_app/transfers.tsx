@@ -1,4 +1,4 @@
-// Transfers to confirm (decision 0053): bookings awaiting a bank transfer at one hotel, behind the
+// Transfers to confirm (decision 0055): bookings awaiting a bank transfer at one hotel, behind the
 // front desk module. The page lives in the URL; notifications for "guest says paid" open it.
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { FeatureGate } from '@/components/feature-gate'

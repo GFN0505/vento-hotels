@@ -71,7 +71,7 @@ export const EXCEPTION_TYPES = [
   // worked cover under half of what was expected, so its service charge shares are on short
   // attendance; company-only.
   'service_charge_attendance_short',
-  // Decision 0053: a booking's transfer confirmed by a person who checked the bank account (no
+  // Decision 0055: a booking's transfer confirmed by a person who checked the bank account (no
   // Paystack verify behind it), with the amount, account and reference.
   'booking_transfer_confirmed',
 ] as const

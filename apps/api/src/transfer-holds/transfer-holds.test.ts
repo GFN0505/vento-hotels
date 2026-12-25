@@ -1,4 +1,4 @@
-// Pay by transfer against the test database (decision 0053, spec:
+// Pay by transfer against the test database (decision 0055, spec:
 // docs/specs/stage-6-pay-by-transfer.md): the setting needs an account to show; with no Paystack
 // the site holds the booking for a transfer (rooms booked through the normal locks, never past rooms
 // left), tells the guest how to pay, and lets them say they've paid; the desk lists it, and only

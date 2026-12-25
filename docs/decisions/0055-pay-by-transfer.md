@@ -1,4 +1,4 @@
-# 0053 · Pay by transfer holds the booking on a transfer hold, and the desk confirms what it sees in the bank
+# 0055 · Pay by transfer holds the booking on a transfer hold, and the desk confirms what it sees in the bank
 
 - **Date:** 2026-12-25
 - **Status:** proposed (owner review with `docs/specs/stage-6-pay-by-transfer.md`). Extends 0037 (desk transfers) and the booking site's Paystack hold (stage 4 brick 2).

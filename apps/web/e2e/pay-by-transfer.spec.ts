@@ -1,4 +1,4 @@
-// Pay by transfer (decision 0053, spec: docs/specs/stage-6-pay-by-transfer.md), on the demo group:
+// Pay by transfer (decision 0055, spec: docs/specs/stage-6-pay-by-transfer.md), on the demo group:
 // Kora Abuja has no Paystack and asks the first night by transfer. A guest books, sees the account,
 // the amount and the description, and presses "I've paid" (WhatsApp opens; the page thanks them).
 // Adaeze, at Kora Abuja, finds Chidi Nwosu (who said he'd paid) first on Transfers to confirm, and

@@ -24,6 +24,7 @@ import { orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { problemMessage } from '@/lib/errors'
 import { useMediaQuery } from '@/lib/media'
+import { shortcutBlocked } from '@/lib/shortcuts'
 import { useOnline } from '@/offline/connection'
 import { useOutbox } from '@/offline/outbox'
 import { ConfirmTransferDialog } from './confirm-transfer-dialog'
@@ -32,7 +33,7 @@ import { AddFolioB, ReverseCheckOut } from './folio-dialogs'
 import { FolioHeader } from './folio-header'
 import { describeFolioEvent } from './folio-print'
 import { type Open, POST_OFFLINE } from './folio-types'
-import { balanceText, naira } from './format'
+import { folioHeadline, naira } from './format'
 import { MoveDialog } from './move-dialog'
 import { PostChargeDialog } from './post-charge-dialog'
 import { PostingsSection } from './postings-section'
@@ -113,14 +114,7 @@ function Folio({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!data || open || document.querySelector('dialog[open]')) return
-      if (event.metaKey || event.ctrlKey || event.altKey) return
-      const target = event.target as HTMLElement | null
-      if (
-        target &&
-        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')
-      )
-        return
+      if (!data || open || shortcutBlocked(event)) return
       const key = event.key.toLowerCase()
       if (key === 'p' && data.can.post && online) setOpen({ kind: 'post' })
       else if (key === 't' && data.can.take) setOpen({ kind: 'take' })
@@ -162,7 +156,15 @@ function Folio({
   const other = data.folios.find((f) => f.letter !== data.letter)
   const stay = data.stay
   const total = data.folios.reduce((sum, f) => sum.plus(f.balance), dec('0'))
-  const shown = balanceText(folio?.balance ?? '0.00', folio)
+  // Bug report P2-13: the room nights still to post count when they post to this folio.
+  const nightsHere = folio?.letter === stay.roomNightsFolio
+  const shown = folioHeadline(
+    folio?.balance ?? '0.00',
+    nightsHere
+      ? { total: data.unposted.total, nights: data.unposted.nights.length }
+      : { total: '0.00', nights: 0 },
+    folio,
+  )
   const credit =
     folio && dec(folio.balance).isNegative() ? toAmount(dec(folio.balance).abs()) : null
   const postBlocked = data.postBlocked ?? (!online ? POST_OFFLINE : null)

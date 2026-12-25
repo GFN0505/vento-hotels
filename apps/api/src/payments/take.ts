@@ -61,6 +61,7 @@ import {
   shiftElsewhere,
   shiftNotOpen,
   TAKE_ONLY,
+  tenderedBelow,
   terminalArchived,
 } from '../folios/errors.ts'
 import { folioFor, liveOf, requireOpenFolio, requireOpenStay } from '../folios/post.ts'
@@ -154,6 +155,15 @@ export function foreignCashOnFolio(
   return { appliedNgn: toAmount(cap), changeNgn: toAmount(worth.minus(cap)) }
 }
 
+// Bug report P3-10: naira cash's change from what the guest handed over, kept on the payment so the
+// posting shows tendered (amount + change) and change. The drawer counts `amountNgn` for naira cash
+// (cash/shifts/expected.ts), so this changes no shift figure. None typed: no change recorded.
+export function nairaChange(line: Pick<Line, 'amount' | 'tenderedNgn'>): string {
+  if (line.tenderedNgn === undefined) return '0.00'
+  if (dec(line.tenderedNgn).lessThan(line.amount)) throw tenderedBelow(line.amount)
+  return toAmount(dec(line.tenderedNgn).minus(line.amount))
+}
+
 // Works out one line against what is still owed, on the server's rates and settings.
 async function prepare(
   tx: Tx,
@@ -168,7 +178,7 @@ async function prepare(
     // What was due before the first line: nothing (a deposit or an advance) keeps it all as credit.
     dueBefore: string
     settings: Awaited<ReturnType<typeof methodSettings>>
-    // Decision 0053: a booking's transfer goes to the account the guest was told, not today's.
+    // Decision 0055: a booking's transfer goes to the account the guest was told, not today's.
     transferAccountId?: string | undefined
   },
   line: Line,
@@ -192,7 +202,7 @@ async function prepare(
         currency: 'NGN',
         fx: null,
         amountNgn: line.amount,
-        changeNgn: '0.00',
+        changeNgn: nairaChange(line),
         reference: null,
         description: 'Payment · Cash',
       }
@@ -339,9 +349,9 @@ export type TakeMeta = {
   occurredAt: Date
   deviceBusinessDate: string
   walkIn?: boolean
-  // Decision 0053: the account a held booking's guest was told to transfer to.
+  // Decision 0055: the account a held booking's guest was told to transfer to.
   transferAccountId?: string
-  // Decision 0053: what the audit event says it was ("booking_transfer").
+  // Decision 0055: what the audit event says it was ("booking_transfer").
   kind?: 'booking_transfer'
 }
 
@@ -464,6 +474,10 @@ export async function takeInTx(
         cbnRate: prepared.fx?.cbnRate ?? null,
         amountNgn: prepared.amountNgn,
         changeNgn: prepared.changeNgn,
+        // P3-10: what the guest handed over for naira cash, when the desk typed it.
+        ...(line.method === 'cash' && line.currency === 'NGN' && line.tenderedNgn
+          ? { tenderedNgn: line.tenderedNgn }
+          : {}),
         // Round 2 N1: what the desk said a foreign cash line covers, and whether it chose credit.
         ...(isForeignCash(line)
           ? { coverNgn: line.coverNgn ?? null, keepAsCredit: line.keepAsCredit ?? false }

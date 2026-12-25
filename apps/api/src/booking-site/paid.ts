@@ -139,7 +139,7 @@ export async function afterSitePayment(tx: Tx, paid: Paid): Promise<void> {
 // received stays as credit and is listed for the desk to refund through the refund path.
 export async function onSiteCancel(tx: Tx, loaded: Loaded): Promise<void> {
   const { reservation } = loaded
-  // Decision 0053: a booking held for a transfer ends its hold with it.
+  // Decision 0055: a booking held for a transfer ends its hold with it.
   await endTransferHoldInTx(tx, reservation.id, SITE_CANCEL_REASON)
   const booking = await lockBooking(tx, reservation.id)
   if (!booking?.paymentStatus) return

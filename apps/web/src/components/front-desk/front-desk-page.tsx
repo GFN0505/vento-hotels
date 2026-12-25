@@ -69,6 +69,7 @@ import { FaultMark } from '../maintenance/fault-mark'
 import { CheckInSheet, type CheckInTarget } from './check-in-sheet'
 import { printList } from './print-list'
 import { readinessOf, stayParts, stayWords } from './rows'
+import { LIST_NAME, SearchElsewhere } from './search-elsewhere'
 
 const BookingSheet = lazy(() =>
   import('@/components/reservations/new/booking-sheet').then((m) => ({ default: m.BookingSheet })),
@@ -636,6 +637,16 @@ function HotelFrontDesk({
           onPage={setPage}
         />
       )}
+      {/* A list saved on this PC before `elsewhere` existed has none: hence the `?? []`. */}
+      {data && search ? (
+        <SearchElsewhere
+          found={data.elsewhere ?? []}
+          onOpen={(next) => {
+            setTab(next)
+            setShowChecked(true)
+          }}
+        />
+      ) : null}
 
       {!phone ? (
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-text-3">
@@ -799,6 +810,9 @@ function ListBody(props: BodyProps) {
         >
           No {tab === 'arrivals' ? 'arrivals' : tab === 'departures' ? 'departures' : 'guests'}{' '}
           match these filters.
+          {data.elsewhere?.length
+            ? ` Found in ${[...new Set(data.elsewhere.map((item) => LIST_NAME[item.tab]))].join(' and ')}, below.`
+            : ''}
         </EmptyState>
       )
     }

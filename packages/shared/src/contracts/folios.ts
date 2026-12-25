@@ -40,6 +40,7 @@ export const FOLIO_ERROR_CODES = [
   'UNDO_EXPIRED',
   'REFERENCE_USED',
   'REFERENCE_INVALID',
+  'TENDERED_BELOW_AMOUNT', // P3-10: naira cash handed over below what it pays
   'TERMINAL_ARCHIVED',
   'NOTHING_LEFT_TO_PAY',
   'METHOD_OFF',
@@ -391,6 +392,10 @@ export const paymentLineSchema = z.object({
     .optional(),
   // Set only by the person choosing Keep as credit: all the notes are worth stays on the folio.
   keepAsCredit: z.boolean().optional(),
+  // Naira cash only (bug report P3-10): what the guest handed over, when the desk typed it. Never
+  // below `amount`; the server keeps tendered − amount as the change given from the drawer, so the
+  // posting can show both. Left out: nothing is recorded about change, as before.
+  tenderedNgn: positiveAmount.optional(),
 })
 export type PaymentLineInput = z.input<typeof paymentLineSchema>
 
@@ -655,6 +660,35 @@ export const folioPrintSchema = z.object({
 })
 export type FolioPrint = z.infer<typeof folioPrintSchema>
 
+// payments.receipt (bug report P3-9): what the 80mm payment receipt prints, from the server's
+// records, with its copy number (1 is the original; later prints say "REPRINT · copy n").
+export const paymentReceiptInputSchema = z.object({
+  // One press prints the payments taken together (a split), all on one folio.
+  paymentIds: z.array(idSchema).min(1).max(3),
+})
+export const paymentReceiptSchema = z.object({
+  hotel: z.object({
+    name: z.string(),
+    address: z.string().nullable(),
+    entityName: z.string(),
+    tin: z.string().nullable(),
+  }),
+  guestName: z.string(),
+  roomNumber: z.string().nullable(),
+  reservationNumber: z.string(),
+  folioLetter: folioLetterSchema,
+  payments: z.array(paymentViewSchema),
+  // Naira on the folio, summed over payments in that still stand.
+  total: amount,
+  copy: z.number().int().min(1),
+  businessDate: calendarDateSchema,
+  printedAt: at,
+  printedBy: z.string(),
+  deviceName: z.string().nullable(),
+  timeZone: z.string(),
+})
+export type PaymentReceipt = z.infer<typeof paymentReceiptSchema>
+
 export const foliosContract = {
   folios: {
     get: oc.input(getFolioSchema).output(folioPageSchema),
@@ -705,6 +739,8 @@ export const foliosContract = {
       )
       .output(paymentViewSchema),
     refund: oc.input(refundInputSchema).output(paymentViewSchema),
+    // The 80mm receipt for payments on one folio; records payment.receipt_printed with its copy.
+    receipt: oc.input(paymentReceiptInputSchema).output(paymentReceiptSchema),
   },
   deposits: {
     list: oc

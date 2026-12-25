@@ -75,4 +75,18 @@ describe('tape chart maths', () => {
       ['401', '403', '408'],
     )
   })
+
+  it('offers a room with an open fault after every room without one (P2-10)', () => {
+    const fault = { number: 'WO-0006', title: 'AC not cooling', more: 0 }
+    const rooms = [
+      { status: 'inspected' as const, floor: 3, number: '305', fault },
+      { status: 'dirty' as const, floor: 3, number: '307', fault: null },
+      { status: 'clean' as const, floor: 3, number: '306', fault: null },
+    ]
+    expect([...rooms].sort((a, b) => compareRoomOptions(a, b, true)).map((r) => r.number)).toEqual([
+      '306',
+      '307',
+      '305',
+    ])
+  })
 })

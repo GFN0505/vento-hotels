@@ -1,5 +1,6 @@
 // Cancel reservation and its no-show variant (design #31 DlgCancel, DlgCancelM; the no-show dialog
-// has no design of its own): the policy, the penalty and the nights released, the reason (cancel),
+// has no design of its own): the policy, the penalty and the nights released, the money already
+// received with what is due back and what happens to it (bug report P2-12), the reason (cancel),
 // a note, and Waive the penalty. Without penalty.waive the waiver goes to a manager: their PIN here
 // cancels and waives together; "Not nearby?" cancels now and sends the waiver to their inbox.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -23,6 +24,7 @@ import { errorCode, problemMessage } from '@/lib/errors'
 import { useOnline } from '@/offline/connection'
 import {
   endButton,
+  endMoney,
   endSubtitle,
   NEEDS_CONNECTION,
   noPenaltyLine,
@@ -153,6 +155,7 @@ export function EndDialog({ detail, mode, onClose, room }: Props) {
   }
 
   const button = endButton(q, { waive, canWaive })
+  const money = q ? endMoney(q, { waive, canWaive }) : null
   const submit = async () => {
     if (!online || !q || end.isPending || !check()) return
     setFailure(undefined)
@@ -257,6 +260,17 @@ export function EndDialog({ detail, mode, onClose, room }: Props) {
                   <p className="text-right text-sm text-text-3">≈ {q.fx.text}</p>
                 ) : null}
               </FigureBox>
+              {money ? (
+                <section aria-label="Money received" className="flex flex-col gap-2">
+                  <FigureBox rows={money.rows} />
+                  {money.unconfirmed ? (
+                    <p className="rounded-sm bg-am-bg px-3 py-2 text-sm text-am">
+                      {money.unconfirmed}
+                    </p>
+                  ) : null}
+                  <p className="text-sm text-text-2">{money.next}</p>
+                </section>
+              ) : null}
               {failure ? (
                 <p role="alert" className="rounded-sm bg-ro-bg px-3 py-2 text-ro">
                   {failure}

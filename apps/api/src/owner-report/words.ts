@@ -593,7 +593,7 @@ export function describe(type: ExceptionType, row: EventRow): Out {
         ),
       }
     }
-    // Decision 0053: "VI-2612-0012 · Ada Okafor · seen in Zenith Bank ••••4471 · Ref 100004…9012".
+    // Decision 0055: "VI-2612-0012 · Ada Okafor · seen in Zenith Bank ••••4471 · Ref 100004…9012".
     case 'booking_transfer_confirmed':
       return {
         ...base,

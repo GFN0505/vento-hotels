@@ -81,7 +81,7 @@ export async function companyConnection(
 
 export type PaySetup = {
   setting: SitePaymentSetting
-  // How the guest pays now: Paystack, a bank transfer (decision 0053), or null at the hotel.
+  // How the guest pays now: Paystack, a bank transfer (decision 0055), or null at the hotel.
   rail: 'paystack' | 'transfer' | null
   // Paystack's fee in force (Paystack only).
   fee: { rate: FeeRate; feePayer: FeePayer } | null

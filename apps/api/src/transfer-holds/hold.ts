@@ -1,4 +1,4 @@
-// Holding a booking for a transfer (decision 0053): called in the transaction that made the
+// Holding a booking for a transfer (decision 0055): called in the transaction that made the
 // reservation (bookInTx took its inventory locks, so the nights are booked and can't be oversold),
 // with the deposit the booking stored. Records the hold with the account as the guest is told it,
 // queues "How to pay by transfer" (once per channel) and audits it. A booking made from a chat can

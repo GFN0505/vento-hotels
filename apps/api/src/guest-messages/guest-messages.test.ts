@@ -158,7 +158,7 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
         ['confirmation', false],
         ['pre_arrival', false],
         ['review_request', false],
-        // Decision 0053: on until the hotel turns them off, so a transfer booking is never silent.
+        // Decision 0055: on until the hotel turns them off, so a transfer booking is never silent.
         ['transfer_instructions', true],
         ['transfer_released', true],
       ])

@@ -1,4 +1,4 @@
-// Confirm payment — I've seen this in the bank account (decision 0053): someone with Take payment at
+// Confirm payment — I've seen this in the bank account (decision 0055): someone with Take payment at
 // the hotel, on their own open shift, records the held booking's transfer on Folio A through the
 // desk's own take-payment path (the session reference unique in the group, Not confirmed until a
 // manager confirms it or the statement matches it, as any desk transfer), the hold ends confirmed,

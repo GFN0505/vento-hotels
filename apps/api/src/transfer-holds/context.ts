@@ -1,4 +1,4 @@
-// Pay by transfer (decision 0053, spec: docs/specs/stage-6-pay-by-transfer.md): what the hold
+// Pay by transfer (decision 0055, spec: docs/specs/stage-6-pay-by-transfer.md): what the hold
 // service shares. The account a hotel's guests are told to transfer to (the booking site's choice,
 // else the hotel's guest transfer account), who acts when no person does (the booking site, or
 // "System" for the release job), and the errors the desk sees.

@@ -138,7 +138,7 @@ export const JOB_DATA = {
   'city-ledger.send-message': z.object({ messageId: z.uuid() }),
   // Stage 5 brick 13: one payslip email (a payslip_emails row).
   'payroll.send-payslip': z.object({ emailId: z.uuid() }),
-  // Decision 0053: bookings held for a transfer past their time, released every minute.
+  // Decision 0055: bookings held for a transfer past their time, released every minute.
   'transfer_holds.release': z.object({}),
 } as const
 
@@ -311,7 +311,7 @@ const HEARTBEAT_EVERY = '* * * * *'
 // Channex webhooks for one hotel within this many seconds queue one pull.
 const INGEST_SINGLETON_SECONDS = 10
 const EXPIRE_APPROVALS_EVERY = '* * * * *'
-// Decision 0053: a hold past its time is released within a minute.
+// Decision 0055: a hold past its time is released within a minute.
 const TRANSFER_HOLDS_EVERY = '* * * * *'
 // 03:30 UTC (04:30 in Lagos), clear of the night audit window.
 const PURGE_UPLOADS_AT = '30 3 * * *'
@@ -401,7 +401,7 @@ export async function startJobs(options: {
       if (expired > 0) logger.info({ expired }, 'Approvals expired')
     })
     await boss.schedule('approvals.expire', EXPIRE_APPROVALS_EVERY)
-    // Decision 0053: needs no Paystack, so it runs on every server with a database.
+    // Decision 0055: needs no Paystack, so it runs on every server with a database.
     await boss.work('transfer_holds.release', async () => {
       const done = await releaseDueTransferHolds(db)
       if (done.released) logger.info(done, 'Unpaid transfer bookings released')

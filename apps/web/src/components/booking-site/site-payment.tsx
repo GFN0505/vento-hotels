@@ -1,6 +1,6 @@
 // What the site asks a guest to pay (Stage 4 brick 2): at the hotel, a deposit (the first night or
 // a percentage) or the whole stay. Deposit and Full need the owning company's Paystack, or pay by
-// bank transfer to the hotel's account (decision 0053).
+// bank transfer to the hotel's account (decision 0055).
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   type BookingSiteSettings,

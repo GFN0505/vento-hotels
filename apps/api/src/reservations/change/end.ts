@@ -33,6 +33,7 @@ import { type BookingHotel, readBookingHotel, type Tx } from '../context.ts'
 import { addBooked, lockInventory } from '../locks.ts'
 import { settleOverbooked } from '../overbooked.ts'
 import { foreignEquivalent } from '../quote.ts'
+import { endMoney } from './end-money.ts'
 import {
   type Loaded,
   loadForChange,
@@ -164,6 +165,7 @@ export async function endQuote(
     released: releasedDates(loaded, room),
     canWaive: can(access, 'penalty.waive'),
     fx: total ? await foreignEquivalent(db, access, hotel, loaded.guest.nationality, total) : null,
+    money: await endMoney(db, access, loaded, room),
   }
 }
 

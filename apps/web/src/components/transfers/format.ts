@@ -1,4 +1,4 @@
-// Words for Transfers to confirm (decision 0053). Pure, so they're tested without a browser.
+// Words for Transfers to confirm (decision 0055). Pure, so they're tested without a browser.
 import { clockAt, type HeldTransfer, type TransferCount } from '@vento/shared'
 import { naira } from '../folio/format'
 

@@ -119,7 +119,7 @@ export async function loadFacts(db: Reader, reservationId: string) {
           from payments p join folios f on f.id = p.folio_id
           where f.reservation_id = ${reservationId}::uuid) as paid,
         (select max(s.checked_out_at)::text from stays s where s.reservation_id = ${reservationId}::uuid) as checked_out_at`),
-    // Decision 0053: the transfer the booking is held for, as the guest was told it.
+    // Decision 0055: the transfer the booking is held for, as the guest was told it.
     db.select().from(transferHolds).where(eq(transferHolds.reservationId, reservationId)),
   ])
   const more = extra.rows[0]

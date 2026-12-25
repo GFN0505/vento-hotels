@@ -827,7 +827,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       actor,
     })
     // Kora Abuja (no Paystack) asks the first night by transfer: two bookings waiting for theirs,
-    // one released (decision 0053).
+    // one released (decision 0055).
     const onTransfers = await seedPayByTransfer(tx, {
       organizationId,
       groupSlug: slug,

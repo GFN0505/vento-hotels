@@ -222,7 +222,7 @@ export type TransferNotice = {
   before: string | null
   after: string | null
   reason: string | null
-  // Where the owners look: Settings › Payments, or the booking site's Payment (decision 0053).
+  // Where the owners look: Settings › Payments, or the booking site's Payment (decision 0055).
   path?: string
 }
 

@@ -171,7 +171,7 @@ export async function bookOnSiteInTx(
     })),
   }
   await requireSitePlan(tx, loaded, input.ratePlanId)
-  // Paystack holds 30 minutes; a transfer the hotel's own time (decision 0053).
+  // Paystack holds 30 minutes; a transfer the hotel's own time (decision 0055).
   const holdUntil = holdEnd(options.bookedAt, pay.transfer?.holdMinutes)
   const booked = await bookInTx(tx, access, create, {
     trustQuote: true,
@@ -204,7 +204,7 @@ export async function bookOnSiteInTx(
     guestPhone: input.phone ? normalizePhone(input.phone) : null,
     guestEmail: input.email?.trim() || null,
     clientIpHash: hashAddress(address),
-    // A transfer's hold is its own record (decision 0053), so Paystack's checks never touch it.
+    // A transfer's hold is its own record (decision 0055), so Paystack's checks never touch it.
     ...(booked.sitePay && pay.rail === 'paystack'
       ? {
           payNow: booked.sitePay.amount,
@@ -217,7 +217,7 @@ export async function bookOnSiteInTx(
   // Not paying now: the confirmation, queued after the site row so it reaches the booker's own
   // phone and email (a site booking paying now gets it from booking-site/paid.ts).
   if (!booked.sitePay) await queueMessages(tx, { reservationId: booked.id, kind: 'confirmation' })
-  // Decision 0053: held for a transfer to the hotel's account; "How to pay" is queued with it.
+  // Decision 0055: held for a transfer to the hotel's account; "How to pay" is queued with it.
   if (booked.sitePay && pay.rail === 'transfer' && pay.transfer) {
     try {
       await holdForTransferInTx(tx, {

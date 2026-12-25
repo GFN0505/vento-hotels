@@ -49,7 +49,7 @@
    - *Sees:* his booking's page: "Pay ₦79,285 by 14:32 to keep this booking." with **Try again** (a new Paystack transaction, same booking). After 14:32: "Booking released", "This booking was released because payment wasn't completed. Its rooms are back on sale." and **Book again**.
    - *Behind the scenes:* the job gives the checkout one last Verify, then cancels through the desk's cancel service with "Payment not completed", no penalty, every night released. The desk sees the hold as "Awaiting payment · held until 14:32", then "Released · payment not completed". If his money still arrived, it would be recorded as credit and Chiamaka's bell would list "Paid after the booking was released · refund or rebook" under Needs action.
 
-8b. **Kora Abuja takes transfers instead (Stage 6, decision 0053).**
+8b. **Kora Abuja takes transfers instead (Stage 6, decision 0055).**
    - *Does:* Adaeze, at Kora Abuja (its company has no Paystack), opens **Rates & channels › Booking site › Payment**, ticks **Let guests pay by bank transfer**, keeps Access Bank ••••1122 (the hotel's guest transfer account) as **Account guests transfer to**, **Hold unpaid bookings for** 2 hours and **Deposit · first night**, and saves.
    - *Sees:* "Guests see Access Bank · 0690001122 · Kora Hotels Abuja Ltd" and "Changing this emails the owners."
    - *Behind the scenes:* `booking_site.transfer_account_set` is audited, and the owners are emailed (a setup change on the daily report at a live hotel).

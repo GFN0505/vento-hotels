@@ -195,6 +195,9 @@ export const roomOptionSchema = z.object({
   connectsTo: z.array(z.string()),
   accessible: z.boolean(),
   status: roomStatusSchema,
+  // Bug report P2-10: the room's open fault (its first work order not resolved yet), where the
+  // list reads it (check-in and the walk-in); such rooms come after every room without one.
+  fault: roomFaultSchema.nullable().optional(),
 })
 export type RoomOption = z.infer<typeof roomOptionSchema>
 

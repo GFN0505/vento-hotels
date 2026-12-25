@@ -38,14 +38,20 @@ describe('folio money', () => {
     expect(foreignCash({ amount: '0.33', rate: '1620.55', owed: '9999' }).worthNgn).toBe('534.78')
   })
 
-  it('converts what is owed into foreign cash that covers it, to the cent', () => {
-    // Fix brief D1: ₦140,000.00 at ₦1,620/$ is $86.42, never $140,000.
-    expect(foreignToCover({ owedNgn: '140000.00', rate: '1620' })).toBe('86.42')
+  it('converts what is owed into foreign cash that covers it, in whole notes', () => {
+    // Fix brief D1: ₦140,000.00 at ₦1,620/$ is $87 (86.42 rounded up), never $140,000.
+    expect(foreignToCover({ owedNgn: '140000.00', rate: '1620' })).toBe('87.00')
     expect(foreignToCover({ owedNgn: '16200.00', rate: '1620' })).toBe('10.00')
-    // Rounded up, so the guest never leaves kobo owed: $61.74 covers ₦100,010.00.
-    expect(foreignToCover({ owedNgn: '100010.00', rate: '1620' })).toBe('61.74')
-    const covered = foreignCash({ amount: '61.74', rate: '1620', owed: '100010.00' })
-    expect(covered).toMatchObject({ appliedNgn: '100010.00', changeNgn: '8.80' })
+    // Bug report P3-1: ₦15,000.00 is $10, not $9.26; the guest gets ₦1,200.00 change in naira.
+    expect(foreignToCover({ owedNgn: '15000.00', rate: '1620' })).toBe('10.00')
+    expect(foreignCash({ amount: '10', rate: '1620', owed: '15000.00' })).toMatchObject({
+      appliedNgn: '15000.00',
+      changeNgn: '1200.00',
+    })
+    // Rounded up, so the guest never leaves naira owed: $62 covers ₦100,010.00.
+    expect(foreignToCover({ owedNgn: '100010.00', rate: '1620' })).toBe('62.00')
+    const covered = foreignCash({ amount: '62', rate: '1620', owed: '100010.00' })
+    expect(covered).toMatchObject({ appliedNgn: '100010.00', changeNgn: '430.00' })
     expect(foreignToCover({ owedNgn: '0.00', rate: '1620' })).toBeNull()
     expect(foreignToCover({ owedNgn: '-500.00', rate: '1620' })).toBeNull()
   })

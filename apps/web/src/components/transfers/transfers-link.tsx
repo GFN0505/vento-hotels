@@ -1,4 +1,4 @@
-// The Front desk header's "Transfers to confirm 3 · 1 says paid" (decision 0053): shown only while
+// The Front desk header's "Transfers to confirm 3 · 1 says paid" (decision 0055): shown only while
 // booking-site transfers wait at this hotel, for people who can read them.
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'

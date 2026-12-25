@@ -63,7 +63,7 @@ export const bookingSites = pgTable(
     payment: sitePaymentEnum().notNull().default('hotel'),
     depositRule: siteDepositRuleEnum(),
     depositPercent: numeric({ precision: 5, scale: 2, mode: 'string' }),
-    // Decision 0053: with no usable Paystack, the deposit or full payment by bank transfer to the
+    // Decision 0055: with no usable Paystack, the deposit or full payment by bank transfer to the
     // account shown (null: the hotel's guest transfer account), held this long unpaid.
     transferOn: boolean().notNull().default(false),
     transferAccountId: uuid(),

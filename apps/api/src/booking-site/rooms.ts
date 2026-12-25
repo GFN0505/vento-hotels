@@ -156,7 +156,7 @@ export async function siteRooms(
 
 // What the site shows for a search (the booking assistant's quote reads the same, brick 8).
 // `paystackOn`: the server takes Paystack payments; without it the hotel's transfer setting (decision
-// 0053) still applies.
+// 0055) still applies.
 export async function roomsOnSite(
   db: Database,
   loaded: LoadedSite,
