@@ -21,6 +21,8 @@ import {
 } from '@vento/shared'
 import { and, eq, sql } from 'drizzle-orm'
 import { guestMessages } from '../db/schema/guest-messages.ts'
+import { companyBrand, hotelBrand } from '../email/brand.ts'
+import { guestEmail } from '../email/guest.ts'
 import { logger } from '../observability/log.ts'
 import { openSecret } from '../paystack/secrets.ts'
 import { CHECK_BEFORE_RESENDING, DeliveryUnknown } from '../providers/email.ts'
@@ -228,6 +230,9 @@ async function markSending(deps: MessageDeps, row: Row) {
 }
 
 export type Target = {
+  // The hotel, for the email's look (logo, name, contacts): read in this group only.
+  organizationId: string
+  propertyId: string
   kind: GuestMessageKind
   values: PlaceholderValues
   texts: ReturnType<typeof templateTexts>
@@ -251,6 +256,8 @@ export function targetOf(
   row: Pick<Row, 'id' | 'kind' | 'resends'>,
 ): Target {
   return {
+    organizationId: facts.reservation.organizationId,
+    propertyId: facts.reservation.propertyId,
     kind: row.kind,
     values: valuesOf(facts, deps.messages.publicBaseUrl),
     texts: templateTexts(facts, row.kind),
@@ -277,15 +284,25 @@ export async function deliver(
     const to = target.email
     if (!to) return { status: 'skipped', reason: 'No email' }
     const subject = renderTemplate(texts.emailSubject, values)
-    let text = renderTemplate(texts.emailText, values)
-    if (target.kind === 'review_request' && target.messageId) {
-      text += `\n\n--\n${REVIEW_OPT_OUT_LINE} ${optOutLink(deps.messages, target.messageId)}`
+    const brand = (await hotelBrand(deps.db, target.organizationId, target.propertyId)) ?? {
+      ...companyBrand(target.hotelName),
     }
+    const email = guestEmail({
+      kind: target.kind,
+      subject,
+      template: texts.emailText,
+      values,
+      brand,
+      optOut:
+        target.kind === 'review_request' && target.messageId
+          ? { line: REVIEW_OPT_OUT_LINE, url: optOutLink(deps.messages, target.messageId) }
+          : undefined,
+    })
+    const { text } = email
     await beforeSend()
     const sent = await deps.messages.email.send({
       to,
-      subject,
-      text,
+      ...email,
       fromName: target.hotelName,
       fromLocalPart: target.fromLocalPart,
       ...(target.fromAddress ? { fromAddress: target.fromAddress } : {}),

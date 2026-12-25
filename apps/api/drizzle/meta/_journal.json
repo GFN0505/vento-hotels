@@ -789,8 +789,15 @@
     {
       "idx": 112,
       "version": "7",
-      "when": 1798159512938,
-      "tag": "0112_registration_unfinished",
+      "when": 1798159587705,
+      "tag": "0112_book_from_chat",
+      "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "7",
+      "when": 1798161644729,
+      "tag": "0113_registration_unfinished",
       "breakpoints": true
     }
   ]
