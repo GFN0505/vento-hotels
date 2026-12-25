@@ -7,6 +7,7 @@
 - **Screens:** none designed. **Booking assistant** settings (a short page under Rates & channels: switch, "what to know" text, daily cap, sample chats); the Guest inbox (bricks 6–7) shows the assistant's messages, an "Assistant is answering" state and **Take over**. Patterns recorded in `docs/design/CHANGES.md`.
 - **Decisions:** 0039 (a Claude model through the Anthropic API behind an `AssistantModel` interface; conversations kept 12 months, deleted on request), 0021 (`booking_engine` switch), 0011 (providers behind interfaces with a mock).
 
+- **Stage 6 (25 Dec 2026):** staff, not the assistant, can ask for a guest's details and send a booking back with a payment link (`stage-6-book-from-chat.md`). The assistant still never books or collects details.
 ## Problem
 Guests message at night, on weekends and during the check-in rush, and the same five questions (price, check-in time, directions, parking, what's included) wait for a person. Slow answers lose direct bookings to OTAs. The hotel wants an assistant that answers at once in its voice, from its own facts and live availability, sends a booking link, and steps aside for a person whenever it should.
 
@@ -100,4 +101,4 @@ Booking or paying inside the chat, any discount, languages other than English (i
 - e2e: turn on, a demo message gets an assistant reply with a link, Take over; an accessibility line for the settings page, light and dark.
 
 ## Demo seed
-Kora Victoria Island: the assistant **On** (mock model), with a "what to know" text and a daily cap of 300. Two sample conversations: one on WhatsApp, where the guest asks about 20–22 Dec and the assistant answers with a quote and a booking link; one on Instagram, where the guest asks for a discount and the assistant hands over (unread, no handler). A one-off `apps/api/src/seed/booking-assistant-once.ts` adds the same to an already-seeded database.
+Kora Victoria Island: the assistant **On** (mock model), with a "what to know" text and a daily cap of 300. Two sample conversations: one on WhatsApp, where the guest asks about this weekend (so the demo's dates never pass as the calendar moves on) and the assistant answers with a quote and a booking link; one on Instagram, where the guest asks for a discount and the assistant hands over (unread, no handler). A one-off `apps/api/src/seed/booking-assistant-once.ts` adds the same to an already-seeded database.

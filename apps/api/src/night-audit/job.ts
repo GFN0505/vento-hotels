@@ -7,6 +7,8 @@ import { and, eq, inArray } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
 import { members, users } from '../db/schema/auth.ts'
 import { nightAuditRuns } from '../db/schema/night-audit.ts'
+import { hotelBrand } from '../email/brand.ts'
+import { nightAuditStoppedEmail } from '../email/hotel-ops.ts'
 import type { JobQueue } from '../jobs/queue.ts'
 import { queuePostDay } from '../ledger/jobs.ts'
 import { notifyInEvent } from '../notifications/notify.ts'
@@ -14,7 +16,6 @@ import { reportError } from '../observability/errors.ts'
 import type { EmailProvider } from '../providers/email.ts'
 import { fromHotel, hotelSender } from '../tenancy/email-sender.ts'
 import { type AuditDb, type RunRow, starterAccess } from './context.ts'
-import { longDate } from './errors.ts'
 import { STALE_MS } from './guard.ts'
 import { postPass } from './post.ts'
 import { roll, StillToPost } from './roll.ts'
@@ -27,6 +28,8 @@ export type AuditDeps = {
   anyTime?: boolean | undefined
   // VENTO_ALL_FEATURES: whether `finance` is on reads the modules as the API does.
   allFeatures?: boolean | undefined
+  // For the link in "night audit stopped" emails.
+  webOrigin?: string | undefined
 }
 
 export const isStale = (run: Pick<RunRow, 'status' | 'updatedAt'>, now = new Date()) =>
@@ -97,15 +100,18 @@ async function tellFinance(deps: AuditDeps, run: RunRow, message: string) {
         inArray(members.role, ['finance', 'owner']),
       ),
     )
-  // About one hotel, so from its name and own address (decision 0049).
+  // About one hotel, so from its name and own address (decision 0049), in its look.
   const hotel = await hotelSender(deps.db, run.organizationId, run.propertyId)
+  const brand = await hotelBrand(deps.db, run.organizationId, run.propertyId)
+  const email = nightAuditStoppedEmail({
+    brand,
+    hotelName: hotel?.name ?? 'your hotel',
+    businessDate: run.businessDate,
+    message,
+    link: deps.webOrigin ? `${deps.webOrigin}/night-audit?hotel=${run.propertyId}` : null,
+  })
   for (const person of people) {
-    await deps.email.send({
-      to: person.email,
-      subject: `Night audit for ${longDate(run.businessDate)} at ${hotel?.name ?? 'your hotel'} stopped`,
-      text: `${message}\n\nOpen Night audit in Vento to see the run. Nothing was charged twice.`,
-      ...(hotel ? fromHotel(hotel) : {}),
-    })
+    await deps.email.send({ to: person.email, ...email, ...(hotel ? fromHotel(hotel) : {}) })
   }
 }
 

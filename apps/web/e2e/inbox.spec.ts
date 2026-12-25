@@ -1,7 +1,8 @@
 // Guest inbox (spec: docs/specs/stage-4-whatsapp-inbox.md), on the demo group at Kora Victoria
 // Island (Demo WhatsApp). Desktop: Chiamaka sees Guest inbox with its unread badge, opens Ada
 // Okafor's chat, takes it over, starts from a quick reply and sends it, then books from the chat
-// and sees "Booked …" in it; a demo message arrives; an Instagram demo message arrives (brick 7) and
+// and sees "Booked …" in it; Stage 6: sends the details list, books with a deposit link sent back
+// into the chat, and Demo Paystack pays it; a demo message arrives; an Instagram demo message arrives (brick 7) and
 // is answered. Phone: the list, a chat on its own, Mr Mensah's follow-up template state, and back
 // to the list, with no sideways scroll.
 import { expect, type Page, test } from '@playwright/test'
@@ -45,12 +46,21 @@ test.describe('desktop', () => {
     const reply = chat.getByLabel('Reply to Ada Okafor')
     await expect(reply).toHaveValue(/^Hello Ada, thank you for writing to Kora Victoria Island\./)
     await reply.fill('Hello Ada, yes: a Deluxe King is free on 20–22 Dec. Shall I book it?')
-    await chat.getByRole('button', { name: /^Send/ }).click()
+    // Not "Send details list", also in the composer since Stage 6.
+    await chat.getByRole('button', { name: /^Send(?! details list)/ }).click()
     await expect(reply).toHaveValue('')
     await expect(
       chat.getByText('a Deluxe King is free on 20–22 Dec', { exact: false }),
     ).toBeVisible()
     await expect(chat.getByText(/· Sent$/)).toBeVisible()
+
+    // Stage 6: the details list in one click, for a guest who won't open a link.
+    await chat.getByRole('button', { name: 'Send details list' }).click()
+    await expect(page.getByText('Details list sent')).toBeVisible()
+    await expect(chat.getByText('Arrival and departure dates', { exact: false })).toBeVisible()
+    await expect(
+      chat.getByText("Please don't send card or ID numbers here.", { exact: false }).first(),
+    ).toBeVisible()
 
     await chat.getByRole('button', { name: 'New reservation' }).click()
     const sheet = page.getByRole('dialog', { name: 'New reservation' })
@@ -77,10 +87,20 @@ test.describe('desktop', () => {
       sheet.getByText("Leave empty to use the chat's number, +234 809 ••• 0423"),
     ).toBeVisible()
     await sheet.getByRole('button', { name: 'Continue to review' }).click()
+    // Stage 6: what goes back into the chat; Demo Paystack is connected, so the deposit link.
+    const sendBack = sheet.getByRole('group', { name: 'Send in the chat' })
+    await expect(sendBack.getByRole('radio', { name: /^Deposit link/ })).toBeChecked()
     await sheet.getByRole('button', { name: /^Book · ₦/ }).click()
     await expect(sheet).toBeHidden()
     await expect(page).toHaveURL(/\/inbox/)
     await expect(chat.getByRole('link', { name: /^Booked VI-/ })).toBeVisible()
+    await expect(page.getByText('Sent to Ada in the chat')).toBeVisible()
+    await expect(
+      chat.getByText('Your booking at Kora Victoria Island is confirmed, Ada.', { exact: false }),
+    ).toBeVisible()
+    await expect(chat.getByText('deposit here', { exact: false })).toBeVisible()
+    await chat.getByRole('button', { name: 'Demo: guest pays the link' }).click()
+    await expect(chat.getByText(/^Paid ₦[\d,.]+ · confirmed by Paystack$/)).toBeVisible()
 
     await page.getByLabel('Demo message channel').selectOption('whatsapp')
     await page.getByRole('button', { name: 'Send a demo message' }).click()
@@ -102,7 +122,7 @@ test.describe('desktop', () => {
     await dm
       .getByRole('textbox', { name: /^Reply to / })
       .fill('Hello, yes: we have rooms this weekend.')
-    await dm.getByRole('button', { name: /^Send/ }).click()
+    await dm.getByRole('button', { name: /^Send(?! details list)/ }).click()
     await expect(dm.getByText('we have rooms this weekend', { exact: false })).toBeVisible()
     await expect(dm.getByText(/· Sent$/).last()).toBeVisible()
   })

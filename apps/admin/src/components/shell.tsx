@@ -4,12 +4,13 @@
 import { authClient } from '@admin/lib/auth'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, Outlet, useNavigate, useRouteContext } from '@tanstack/react-router'
-import { Activity, AlertTriangle, Building2, LogOut, Users } from 'lucide-react'
+import { Activity, AlertTriangle, Building2, LogOut, Sparkles, Users } from 'lucide-react'
 import { useState } from 'react'
 import { cn } from '@/lib/cn'
 
 const NAV = [
   { to: '/', label: 'Groups', icon: Building2 },
+  { to: '/ask-vento', label: 'Ask Vento usage', icon: Sparkles },
   { to: '/problems', label: 'Problems', icon: AlertTriangle },
   { to: '/activity', label: 'Activity', icon: Activity },
   { to: '/team', label: 'Team', icon: Users },

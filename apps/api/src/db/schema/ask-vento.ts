@@ -72,6 +72,9 @@ export const askVentoQuestions = pgTable(
     ),
     index().on(t.memberId),
     index().on(t.propertyId),
+    // The Vento admin's usage page: one group over a period, and every group over a period.
+    index('ask_vento_questions_usage_index').on(t.organizationId, t.createdAt),
+    index('ask_vento_questions_created_at_index').on(t.createdAt),
     check('ask_vento_questions_question', sql`char_length(${t.question}) between 1 and 300`),
   ],
 )

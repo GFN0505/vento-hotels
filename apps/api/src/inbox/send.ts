@@ -14,10 +14,13 @@ import {
   FOLLOW_UP_TEMPLATE,
   fillQuickReply,
   firstNameOf,
+  hasSafetyLine,
   INBOX_RULES,
   type SendChatInput,
+  type SendDetailsListInput,
   type SendFollowUpInput,
   sendChatSchema,
+  sendDetailsListSchema,
   sendFollowUpSchema,
   utf8Bytes,
 } from '@vento/shared'
@@ -41,6 +44,7 @@ import {
   requireInbox,
 } from './context.ts'
 import { instagramCredentials, instagramProvider } from './instagram.ts'
+import { detailsListText } from './quick-replies.ts'
 import { applyEarlyChatStatuses } from './statuses.ts'
 import { conversationView } from './view.ts'
 
@@ -92,7 +96,10 @@ export function windowClosed(name: string) {
 
 export const instagramClosed = () => refuse(INSTAGRAM_CLOSED, 'WINDOW_CLOSED')
 
-async function connectedSettings(deps: InboxDeps, row: ConversationRowDb): Promise<Settings> {
+export async function connectedSettings(
+  deps: InboxDeps,
+  row: ConversationRowDb,
+): Promise<Settings> {
   const settings = await hotelSettings(deps.db, row.organizationId, row.propertyId)
   const status = row.channel === 'instagram' ? settings?.instagramStatus : settings?.whatsappStatus
   if (!settings || status !== 'connected') {
@@ -103,7 +110,11 @@ async function connectedSettings(deps: InboxDeps, row: ConversationRowDb): Promi
 
 // Free text may go now: WhatsApp inside 24 hours; Instagram inside 7 days (tagged after 24 hours)
 // and within its 1,000 characters.
-async function checkText(deps: InboxDeps, row: ConversationRowDb, text: string): Promise<void> {
+export async function checkText(
+  deps: InboxDeps,
+  row: ConversationRowDb,
+  text: string,
+): Promise<void> {
   const window = chatWindow(row.channel, row.lastInboundAt, new Date())
   if (row.channel === 'instagram') {
     if (utf8Bytes(text) > INBOX_RULES.instagramMessageMax) {
@@ -119,7 +130,10 @@ async function checkText(deps: InboxDeps, row: ConversationRowDb, text: string):
 }
 
 // The guest's first name for the template and the refusal: the profile's, else WhatsApp's.
-async function firstNameFor(deps: InboxDeps, row: ConversationRowDb): Promise<string | null> {
+export async function firstNameFor(
+  deps: InboxDeps,
+  row: ConversationRowDb,
+): Promise<string | null> {
   if (row.guestId) {
     const [guest] = await deps.db
       .select({ firstName: guests.firstName })
@@ -132,7 +146,12 @@ async function firstNameFor(deps: InboxDeps, row: ConversationRowDb): Promise<st
 }
 
 // A key used before: the same chat's message is the answer; another chat's is a mistake.
-async function replayed(deps: InboxDeps, access: Access, key: string, conversationId: string) {
+export async function replayed(
+  deps: InboxDeps,
+  access: Access,
+  key: string,
+  conversationId: string,
+) {
   const [row] = await deps.db
     .select({ conversationId: conversationMessages.conversationId })
     .from(conversationMessages)
@@ -150,7 +169,7 @@ async function replayed(deps: InboxDeps, access: Access, key: string, conversati
 }
 
 // Writes the row (Sending) and moves the chat's last message, in one transaction.
-async function writeOutgoing(
+export async function writeOutgoing(
   deps: InboxDeps,
   access: Access,
   conversationId: string,
@@ -267,7 +286,7 @@ function callProvider(
     : provider.sendText(credentials, { to, text: message.body })
 }
 
-async function hotelName(deps: InboxDeps, propertyId: string): Promise<string> {
+export async function hotelName(deps: InboxDeps, propertyId: string): Promise<string> {
   const [hotel] = await deps.db
     .select({ name: properties.name })
     .from(properties)
@@ -300,6 +319,38 @@ export async function sendText(
     await deliver(deps, held.settings, written.row, written.message, [])
   }
   return conversationView(deps.db, access, ask.conversationId)
+}
+
+// Stage 6: Send details list, one click: the hotel's list, filled, through the same path and window
+// rules as a typed reply (it's a person's reply).
+export async function sendDetailsList(
+  deps: InboxDeps,
+  access: Access,
+  input: SendDetailsListInput,
+): Promise<Conversation> {
+  requireInbox(access)
+  const ask = sendDetailsListSchema.parse(input)
+  if (await replayed(deps, access, ask.idempotencyKey, ask.conversationId)) {
+    return conversationView(deps.db, access, ask.conversationId)
+  }
+  const row = await conversationOf(deps.db, access, ask.conversationId)
+  const text = fillQuickReply(await detailsListText(deps.db, row.organizationId, row.propertyId), {
+    guest_first_name: (await firstNameFor(deps, row)) ?? 'there',
+    hotel_name: await hotelName(deps, row.propertyId),
+  })
+  // A hotel's list can't drop the safety line (saveDetailsList), and neither can a send.
+  if (!hasSafetyLine(text)) {
+    throw new ORPCError('BAD_REQUEST', {
+      message:
+        'The details list is missing the line asking guests not to send card or ID numbers. Edit it in Quick replies.',
+      data: { code: 'NO_SAFETY_LINE' },
+    })
+  }
+  return sendText(deps, access, {
+    conversationId: row.id,
+    idempotencyKey: ask.idempotencyKey,
+    text,
+  })
 }
 
 export async function sendFollowUp(
