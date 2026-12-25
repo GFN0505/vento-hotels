@@ -1,6 +1,7 @@
 // The booking service: every way a reservation is made (the desk now; walk-in, groups, import, the
 // booking engine and OTAs later) goes through bookInTx, in one transaction, in the lock order of
 // locks.ts. Nothing is visible until it commits.
+
 import { createHash } from 'node:crypto'
 import { ORPCError } from '@orpc/server'
 import {
@@ -89,6 +90,7 @@ import {
   type Scope,
 } from './locks.ts'
 import { type OverNight, overbookedEvent } from './overbooked.ts'
+import { payAtBooking } from './pay-at-booking.ts'
 import {
   type PricedStay,
   priceChangedMessage,
@@ -872,7 +874,10 @@ export async function createReservation(
 ): Promise<Booked> {
   requireReservationManage(access)
   const parsed = createReservationSchema.parse(input)
-  return bookWith(db, access, parsed, options)
+  // Decision 0053: a deposit due at booking is taken with the booking, or nothing is booked.
+  return bookWith(db, access, parsed, options, (tx, booked) =>
+    payAtBooking(tx, access, booked.id, parsed.payment),
+  )
 }
 
 // One booking in its own transaction, with a twin's or a room clash's error answered as the
@@ -882,9 +887,14 @@ export async function bookWith(
   access: Access,
   parsed: CreateInput,
   options: BookOptions = {},
+  then?: (tx: Tx, booked: Booked) => Promise<void>,
 ): Promise<Booked> {
   try {
-    return await db.transaction((tx) => bookInTx(tx, access, parsed, options))
+    return await db.transaction(async (tx) => {
+      const booked = await bookInTx(tx, access, parsed, options)
+      if (then) await then(tx, booked)
+      return booked
+    })
   } catch (error) {
     // A twin that slipped past the key lock (another API process): return what the first made.
     if (
