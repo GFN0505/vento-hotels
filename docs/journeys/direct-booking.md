@@ -105,8 +105,8 @@
    - *Behind the scenes:* `assistant.turned_on` and `assistant.settings_changed` (the text's length and the limit, never the text); a personal sign-in and Set up booking assistant at that hotel.
 
 16. **Chinedu asks at 23:40 on WhatsApp and gets a link.**
-   - *Does (guest):* "Hi, do you have a room for 20–22 Dec? 2 adults. Is breakfast included?"
-   - *Sees (Chinedu), about 10 seconds later:* "Hi, I'm Kora Victoria Island's assistant. The team can read this chat. For 2 nights, 2 adults: Deluxe King, Bed & breakfast (breakfast included), ₦… total; … All taxes included. Book here and the dates are filled in: …/book/kora-victoria-island?in=2026-12-20&out=2026-12-22&adults=2&…&channel=whatsapp&chat=…". He books on the site (and pays the deposit there, brick 2).
+   - *Does (guest):* "Hi, do you have a room this weekend? 2 adults. Is breakfast included?"
+   - *Sees (Chinedu), about 10 seconds later:* "Hi, I'm Kora Victoria Island's assistant. The team can read this chat. For 2 nights, 2 adults: Deluxe King, Bed & breakfast (breakfast included), ₦… total; … All taxes included. Book here and the dates are filled in: …/book/kora-victoria-island?in=<this Friday>&out=<Sunday>&adults=2&…&channel=whatsapp&chat=…". He books on the site (and pays the deposit there, brick 2).
    - *Sees (Chiamaka, morning):* the chat with the assistant's reply marked **Assistant**, "Assistant is answering" under the handler, and "Booked VI-2612-00xx" in the chat; the reservation's source is **WhatsApp**.
    - *Behind the scenes:* the `assistant.reply` job, 5 seconds after his last message (quick messages get one answer), once per guest message. The model gets the hotel's facts and the chat's last 20 messages, never his number or profile; prices come only from the site's quote in the same turn, and a reply with any other ₦ amount isn't sent. The turn is recorded (tools, tokens, model, time, outcome) under **Recent answers**.
 
