@@ -28,6 +28,7 @@ import { organizations } from './auth.ts'
 import { cashierShifts } from './cash.ts'
 import { bankAccounts } from './finance.ts'
 import { folios } from './folios.ts'
+import { conversations } from './inbox.ts'
 import { devices, entities, properties } from './tenancy.ts'
 
 export const providerKindEnum = pgEnum('payment_provider_kind', ['paystack', 'demo'])
@@ -177,6 +178,9 @@ export const paymentRequests = pgTable(
     bankName: text(),
     accountName: text(),
     checkoutUrl: text(),
+    // Stage 6 (book from a chat): a `checkout` link sent into this chat. Deleting the chat (NDPA)
+    // keeps the request and drops the link to it.
+    conversationId: uuid().references(() => conversations.id, { onDelete: 'set null' }),
     paymentId: uuid(),
     // A walk-in's request: ending without a payment is the walk-in-not-paid exception.
     walkIn: boolean().notNull().default(false),
@@ -194,6 +198,7 @@ export const paymentRequests = pgTable(
     index().on(t.organizationId, t.propertyId),
     index().on(t.folioId),
     index().on(t.nextCheckAt),
+    index().on(t.conversationId),
     unique('payment_requests_reference_unique').on(t.reference),
     unique('payment_requests_key_unique').on(t.organizationId, t.idempotencyKey),
     unique('payment_requests_payment_unique').on(t.paymentId),
