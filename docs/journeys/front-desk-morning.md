@@ -177,7 +177,7 @@
 - **Hand-over doesn't match:** "From Tunde Bello · ₦50,000.00 · You counted ₦48,000.00 · ₦2,000.00 short"; a reason is required to open, Tunde's PIN above ₦5,000.00.
 - **Paystack doesn't answer** (brick 11b): after 8 seconds "Paystack isn't answering. Take the transfer with its reference; your GM or the bank statement confirms it." → Record with reference (brick 10's form, amount kept). Offline, Bank transfer opens the reference form with "Paystack needs a connection."
 - **The guest never pays:** at expiry "No transfer received by 14:32…"; nothing posted; a walk-in's unpaid request is the walk-in-not-paid exception.
-- **Wrong amount:** Paystack returns it to the guest, or Vento records what arrived with "Different amount" ("Paystack received ₦300,000.00, not ₦301,900.00. Balance ₦1,900.00").
+- **Wrong amount:** Paystack returns it to the guest, or Vento records what arrived with "Different amount" ("Paystack received ₦300,000.00, not ₦301,900.00", in amber, with "₦298,000.00 credited after the Paystack fee", "₦1,900.00 short of the ₦299,900.00 asked" and what is left to pay on the stay (the booking's total less everything paid, as the reservation page shows it; more than asked reads "more than", with the extra)).
 - **Drawer busy:** "Desk 1 · Ibrahim Musa's shift" can't be picked; she takes Desk 2.
 
 ## Targets

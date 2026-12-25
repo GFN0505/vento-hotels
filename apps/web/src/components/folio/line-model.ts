@@ -180,6 +180,15 @@ export function firstProblem(problems: Record<string, LineProblems>): string | u
 }
 
 // Steps-to-cut 4: a second method starts with what the first leaves owed, in its own currency.
+// What the lines add up to as they're filled in: the deposit still due while there is one (retest
+// R-2), else the target (the stay left for a deposit, the balance or what's due at check-out).
+export function addsUpTo(
+  deposit: { due: string; stayLeft: string } | undefined,
+  target: string,
+): string {
+  return deposit && dec(deposit.due).greaterThan(0) ? toAmount(dec(deposit.due)) : target
+}
+
 export function nextLine(
   lines: readonly Line[],
   options: PaymentOptions,

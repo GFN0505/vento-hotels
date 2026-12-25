@@ -6,6 +6,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import {
   type ApprovalActionInput,
   type ApprovalView,
+  dec,
   firstNameOf,
   formatMoney,
   newId,
@@ -89,11 +90,14 @@ export function PayLaterDialog({
   actionFor,
   timeZone,
   ownLabel,
+  takenNow,
   onGiven,
   onSent,
   onClose,
 }: {
   amount: string
+  // What is being taken now beside it (a walk-in's part payment), so the dialog says both.
+  takenNow?: string | undefined
   // The person has `stay.pay_later`: no approver.
   own: boolean
   actionFor: (reason: string) => ApprovalActionInput
@@ -142,7 +146,11 @@ export function PayLaterDialog({
       open
       onClose={onClose}
       title={`Pay later ${naira(amount)}?`}
-      description="Recorded with your name and shown in the owner's report."
+      description={
+        takenNow && dec(takenNow).greaterThan(0)
+          ? `${naira(takenNow)} taken now · ${naira(amount)} paid later. Recorded with your name and shown in the owner's report.`
+          : "Recorded with your name and shown in the owner's report."
+      }
       footer={
         <div className="flex w-full flex-wrap justify-end gap-2 max-sm:flex-col-reverse">
           <Button className="max-lg:h-11" onClick={onClose}>

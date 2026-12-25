@@ -283,7 +283,7 @@ test.describe
       await take.getByRole('radio', { name: 'Cash ₦' }).check()
       await take.getByLabel('Amount').fill('30000')
       await take.getByRole('button', { name: /^Take ₦30,000\.00/ }).click()
-      await expect(desk.getByText('₦30,000.00 taken', { exact: true })).toBeVisible()
+      await expect(desk.getByText('₦30,000.00 taken · cash', { exact: true })).toBeVisible()
 
       const a = await deskRpc<FolioPage>('folios/get', { stayId, letter: 'A' })
       expect(a.stay.status).toBe('checked_in')

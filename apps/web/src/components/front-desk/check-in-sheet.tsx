@@ -48,6 +48,7 @@ import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
 import { enqueue } from '@/offline/outbox'
 import { seal } from '@/offline/sealed'
+import { payLaterGate, type RoomStepAction, roomStepAction } from './check-in-gate'
 import { IdPhoto, type IdPhotoChoice } from './id-photo'
 import { type PayLater, PayLaterDialog, usePayLaterWait } from './pay-later'
 import { printPdf, printPreferred, rememberPrint } from './print-card'
@@ -298,20 +299,27 @@ export function CheckInSheet({
               ? `Check in to ${roomLine.number}${notReady ? ' · room not ready' : ''}`
               : 'Check in'
 
+  const gate = roomStepAction({
+    photoProblem,
+    problemCount: Object.keys(problems).length,
+    roomId,
+    roomProblem,
+    goAhead,
+    canTake,
+  })
+  // Goes to the step with what's missing and shows it; true when something is.
+  function stopAt(action: RoomStepAction): boolean {
+    if (action.kind !== 'fix') return false
+    setStep(action.step)
+    if (action.step === 'room') setFailure(action.message)
+    else showProblems(action.step)
+    return true
+  }
+
   async function checkInNow(given: PayLater | undefined = payLater) {
     if (!form || saving) return
-    if (photoProblem) {
-      setStep('id')
-      return showProblems('id')
-    }
-    if (Object.keys(problems).length) {
-      setStep('registration')
-      return showProblems('registration')
-    }
-    if (!roomId) {
-      setFailure('Pick a room first.')
-      return setStep('room')
-    }
+    // The gate already asks for a room; this narrows roomId for the call below.
+    if (stopAt(gate) || !roomId) return
     setFailure(undefined)
     setSaving(true)
     const registrations = [toInput(form, passport)]
@@ -485,14 +493,13 @@ export function CheckInSheet({
       return setStep('room')
     }
     // Not covered: take the payment first, then check in (steps-to-cut 1), or ask for Pay later
-    // (spec flows B and C).
-    if (!goAhead) {
-      if (canTake) {
-        checkInWhenCovered.current = true
-        return setTaking(true)
-      }
-      return setAskingPayLater(true)
+    // (spec flows B and C), but only once everything else for the check-in is right (P1-2).
+    if (stopAt(gate)) return
+    if (gate.kind === 'take') {
+      checkInWhenCovered.current = true
+      return setTaking(true)
     }
+    if (gate.kind === 'pay_later') return setAskingPayLater(true)
     void checkInNow()
   }
   const back = () => {
@@ -741,7 +748,15 @@ export function CheckInSheet({
                 waiting={wait.waiting}
                 canPayLater={Boolean(data?.can.payLater)}
                 {...(cover ? { onAskConfirm: setConfirming } : {})}
-                {...(cover ? { onPayLater: () => setAskingPayLater(true) } : {})}
+                {...(cover
+                  ? {
+                      // The ID, registration and room are checked first, as for the primary:
+                      // "Pay later and check in" can't approve a check-in that can't happen (R-1).
+                      onPayLater: () => {
+                        if (!stopAt(payLaterGate(gate))) setAskingPayLater(true)
+                      },
+                    }
+                  : {})}
                 {...(canTake
                   ? {
                       // The block's own Take payment only takes it; the primary also checks in.

@@ -29,6 +29,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { AuditSheet } from '@/components/audit/audit-sheet'
 import { CORPORATE_READ } from '@/components/corporate/permissions'
+import { methodsSplit } from '@/components/folio/methods'
 import { TakePaymentDialog } from '@/components/folio/take-payment-dialog'
 import { CheckInSheet } from '@/components/front-desk/check-in-sheet'
 import { ReverseDialog, StayRegistration } from '@/components/front-desk/stay-registration'
@@ -49,6 +50,7 @@ import { api, orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { CANT_REACH_VENTO, errorCode, problemMessage } from '@/lib/errors'
 import { useMe } from '@/lib/me'
+import { shortcutBlocked } from '@/lib/shortcuts'
 import { useOnline } from '@/offline/connection'
 import { describeReservationEvent } from './activity-format'
 import { cancellationText, endBanner, NEEDS_CONNECTION } from './change-model'
@@ -110,10 +112,9 @@ export function ReservationDetailPage({
     const onKey = (event: KeyboardEvent) => {
       const key = event.key.toLowerCase()
       if (key !== 'e' && key !== 'm') return
-      if (event.metaKey || event.ctrlKey || event.altKey) return
-      const target = event.target as HTMLElement | null
-      if (target?.closest('input, textarea, select, [contenteditable="true"], dialog')) return
-      if (!online || open) return
+      // Any open dialog, wherever focus is: Take deposit's reference switch left focus on the page
+      // and E opened Modify on top of it (bug report P1-3).
+      if (shortcutBlocked(event) || !online || open) return
       if (key === 'e' && canModify) {
         event.preventDefault()
         setOpen('modify')
@@ -864,9 +865,11 @@ function DepositCard({
   const received = a ? toAmount(dec(a.payments)) : '0.00'
   const due = data.depositDue?.amount ?? null
   const left = due ? toAmount(dec(due).minus(received)) : '0.00'
-  const firstPayment = folio.data?.postings.items.find(
-    (p) => p.payment && p.payment.direction === 'in',
-  )?.payment
+  // Every payment in on the folio, so a split reads method by method (bug report P1-4).
+  const paymentsIn = (folio.data?.postings.items ?? []).flatMap((p) =>
+    p.payment && p.payment.direction === 'in' && !p.payment.voided ? [p.payment] : [],
+  )
+  const unconfirmed = paymentsIn.some((p) => p.transfer && !p.transfer.confirmed)
   const canTake = Boolean(folio.data?.can.take) && stay?.status === 'confirmed'
   return (
     <Card>
@@ -922,13 +925,8 @@ function DepositCard({
         {dec(received).greaterThan(0) ? (
           <Line label="Received">
             {naira(received)}
-            {firstPayment
-              ? ` · ${firstPayment.method === 'bank_transfer' ? 'transfer' : firstPayment.method === 'pos_terminal' ? 'POS' : firstPayment.method === 'paystack' ? 'Paystack' : 'cash'}${
-                  firstPayment.transfer && !firstPayment.transfer.confirmed
-                    ? ' · not confirmed in the bank yet'
-                    : ''
-                }`
-              : ''}
+            {paymentsIn.length ? ` · ${methodsSplit(paymentsIn)}` : ''}
+            {unconfirmed ? ' · transfer not confirmed in the bank yet' : ''}
           </Line>
         ) : null}
       </dl>

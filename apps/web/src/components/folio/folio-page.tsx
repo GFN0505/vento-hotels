@@ -24,6 +24,7 @@ import { orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { problemMessage } from '@/lib/errors'
 import { useMediaQuery } from '@/lib/media'
+import { shortcutBlocked } from '@/lib/shortcuts'
 import { useOnline } from '@/offline/connection'
 import { useOutbox } from '@/offline/outbox'
 import { ConfirmTransferDialog } from './confirm-transfer-dialog'
@@ -113,14 +114,7 @@ function Folio({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!data || open || document.querySelector('dialog[open]')) return
-      if (event.metaKey || event.ctrlKey || event.altKey) return
-      const target = event.target as HTMLElement | null
-      if (
-        target &&
-        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')
-      )
-        return
+      if (!data || open || shortcutBlocked(event)) return
       const key = event.key.toLowerCase()
       if (key === 'p' && data.can.post && online) setOpen({ kind: 'post' })
       else if (key === 't' && data.can.take) setOpen({ kind: 'take' })

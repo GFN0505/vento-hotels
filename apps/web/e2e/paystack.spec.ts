@@ -163,3 +163,31 @@ test('Kunle connects demo Paystack for Kora Abuja', async ({ page }, testInfo) =
     page.getByText('1.5% + ₦100, ₦100 waived under ₦2,500, capped at ₦2,000', { exact: false }),
   ).toBeVisible()
 })
+
+// Bug report P1-3: after "Guest already transferred?" focus stayed on the page, so typing the
+// reference pressed E and opened Modify reservation on top of Take deposit.
+test('typing a reference after switching to it never runs a page shortcut', async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000)
+  const domain = seedDemoGroup(`paystack-reference-${testInfo.project.name}`, PASSWORD)
+  await signedIn(page, 'chiamaka', domain)
+  await page.goto('/reservations?view=all')
+  await page.getByRole('searchbox').fill('Nkechi Ude')
+  await page.getByRole('link', { name: 'Nkechi Ude' }).first().click()
+  await expect(page.getByRole('heading', { name: 'Nkechi Ude' })).toBeVisible()
+  await page.getByRole('button', { name: 'Take deposit' }).click()
+  const take = page.getByRole('dialog', { name: 'Take deposit' })
+  await take.getByRole('radio', { name: 'Bank transfer' }).check()
+  await take.getByRole('button', { name: /^Guest already transferred to / }).click()
+  await expect(take.getByLabel('Session reference')).toBeFocused()
+  await page.keyboard.type('TESTREF0001')
+  await expect(take.getByLabel('Session reference')).toHaveValue('TESTREF0001')
+  await expect(page.getByRole('dialog', { name: /^Modify reservation/ })).toHaveCount(0)
+  // With focus on the page behind the dialog, E and M still do nothing.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await page.keyboard.press('e')
+  await page.keyboard.press('m')
+  await expect(page.getByRole('dialog', { name: /^Modify reservation/ })).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: /^Room move/ })).toHaveCount(0)
+})

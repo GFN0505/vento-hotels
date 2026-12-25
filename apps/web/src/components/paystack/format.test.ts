@@ -4,6 +4,7 @@ import {
   copiedDetails,
   countdown,
   feeLines,
+  paidSummary,
   spacedAccount,
   stateWords,
   waitingCardLine,
@@ -46,6 +47,7 @@ const request = (patch: Partial<PaymentRequestView> = {}): PaymentRequestView =>
   roomNumber: '302',
   timeZone: 'Africa/Lagos',
   balance: '299900.00',
+  stayLeft: '299900.00',
   ...patch,
 })
 
@@ -84,21 +86,7 @@ describe('Paystack at the desk', () => {
       stateWords(
         request({
           status: 'paid',
-          balance: '1900.00',
-          payment: {
-            id: 'x',
-            applied: '298000.00',
-            received: '300000.00',
-            differed: true,
-            late: false,
-          },
-        }),
-      ),
-    ).toBe('Paystack received ₦300,000.00, not ₦301,900.00. Balance ₦1,900.00')
-    expect(
-      stateWords(
-        request({
-          status: 'paid',
+          stayLeft: '0.00',
           payment: {
             id: 'x',
             applied: '299900.00',
@@ -108,6 +96,60 @@ describe('Paystack at the desk', () => {
           },
         }),
       ),
-    ).toBe('₦299,900.00 received · Confirmed by Paystack')
+    ).toBe('₦299,900.00 received · Confirmed by Paystack. Stay paid in full')
+  })
+
+  // Bug report P1-1: ₦100,000 asked on a ₦230,000 stay, the guest sent ₦99,724.00 of ₦101,624.37.
+  // The folio balance is ₦0.00 (no nights posted yet); the stay still owes ₦131,871.86.
+  const paid = (received: string, applied: string, stayLeft: string, differed = true) =>
+    request({
+      status: 'paid',
+      applied: '100000.00',
+      guestFee: '1624.37',
+      gross: '101624.37',
+      balance: '0.00',
+      stayLeft,
+      payment: { id: 'x', applied, received, differed, late: false },
+    })
+
+  it('warns when the guest paid less, with the shortfall and what the stay still owes', () => {
+    const under = paid('99724.00', '98128.14', '131871.86')
+    expect(paidSummary(under)).toEqual({
+      tone: 'short',
+      headline: 'Paystack received ₦99,724.00, not ₦101,624.37',
+      lines: [
+        '₦98,128.14 credited after the Paystack fee',
+        '₦1,871.86 short of the ₦100,000.00 asked',
+        '₦131,871.86 left to pay on the stay',
+      ],
+    })
+    expect(stateWords(under)).not.toContain('Balance')
+    expect(stateWords(under)).toContain('₦131,871.86 left to pay on the stay')
+  })
+
+  it('says when the guest paid more, and the credit once the stay is covered', () => {
+    expect(paidSummary(paid('103000.00', '101356.00', '128644.00'))).toEqual({
+      tone: 'over',
+      headline: 'Paystack received ₦103,000.00, more than ₦101,624.37',
+      lines: [
+        '₦101,356.00 credited after the Paystack fee',
+        '₦1,356.00 more than the ₦100,000.00 asked',
+        '₦128,644.00 left to pay on the stay',
+      ],
+    })
+    expect(paidSummary(paid('103000.00', '101356.00', '-1356.00')).lines.at(-1)).toBe(
+      'Stay paid in full · ₦1,356.00 in credit',
+    )
+  })
+
+  it('confirms an exact payment with what the stay still owes', () => {
+    expect(paidSummary(paid('101624.37', '100000.00', '130000.00', false))).toEqual({
+      tone: 'ok',
+      headline: '₦100,000.00 received · Confirmed by Paystack',
+      lines: ['₦130,000.00 left to pay on the stay'],
+    })
+    expect(paidSummary(paid('101624.37', '100000.00', '0.00', false)).lines).toEqual([
+      'Stay paid in full',
+    ])
   })
 })

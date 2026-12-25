@@ -38,6 +38,8 @@ import {
   naira,
   takeLabel,
 } from './format'
+import { addsUpTo } from './line-model'
+import { takenWords } from './methods'
 import {
   firstProblem,
   type LineProblems,
@@ -184,15 +186,8 @@ export function TakePaymentDialog(props: Props) {
       key.current = newId()
       // Fix brief D4: the reservation's header and deposit card too, not only the folio.
       void refresh()
-      const first = taken.payments[0]
-      const change = taken.payments.reduce((sum, p) => sum.plus(p.changeNgn), dec('0'))
-      toast.success(
-        change.greaterThan(0)
-          ? `${label.split(' · ')[0]} taken · ${naira(toAmount(change))} change`
-          : first?.terminalLabel
-            ? `${naira(paying)} taken · POS · ${first.terminalLabel}`
-            : `${naira(paying)} taken`,
-      )
+      // Each method with its own amount, as the folio postings show it (bug report P1-4).
+      toast.success(takenWords(taken.payments))
       for (const note of taken.notes) toast(note)
       props.onTaken?.(taken)
       props.onClose()
@@ -288,7 +283,10 @@ export function TakePaymentDialog(props: Props) {
         onKeyDown={(event) => {
           if (event.shiftKey && event.key === 'A' && lines.length < 3 && options.data) {
             event.preventDefault()
-            setLines([...lines, nextLine(lines, options.data, target, online)])
+            setLines([
+              ...lines,
+              nextLine(lines, options.data, addsUpTo(props.deposit, target), online),
+            ])
           }
         }}
       >
@@ -345,6 +343,7 @@ export function TakePaymentDialog(props: Props) {
               options={options.data}
               balance={props.balance}
               target={target}
+              fillTo={addsUpTo(props.deposit, target)}
               lines={lines}
               onChange={setLines}
               problems={problems}
