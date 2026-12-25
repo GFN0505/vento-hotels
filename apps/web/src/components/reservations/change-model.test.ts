@@ -6,6 +6,7 @@ import {
   deadlineLine,
   endBanner,
   endButton,
+  endMoney,
   endSubtitle,
   lateChangeLine,
   newNightLine,
@@ -143,9 +144,95 @@ function endQuote(overrides: Partial<EndQuote> = {}): EndQuote {
     released: ['2026-11-26', '2026-11-27'],
     canWaive: false,
     fx: null,
+    money: null,
     ...overrides,
   }
 }
+
+// VI-2612-0995 (bug report P2-12): ₦108,000 in, ₦50,000 of it a transfer not yet confirmed.
+const RECEIVED = {
+  received: '108000.00',
+  charges: '0.00',
+  unconfirmed: '50000.00',
+  penaltyFromCredit: true,
+}
+
+describe('Money received on a booking being ended', () => {
+  it('shows a free cancellation giving all of it back, with the unconfirmed transfer flagged', () => {
+    const money = endMoney(endQuote({ penalty: null, noPenalty: 'free', money: RECEIVED }), {
+      waive: false,
+      canWaive: false,
+    })
+    expect(money?.rows).toEqual([
+      { label: 'Received', value: '₦108,000.00' },
+      { label: 'Due back to the guest', value: '₦108,000.00', strong: true },
+    ])
+    expect(money?.next).toBe(
+      "After cancelling, ₦108,000.00 stays on the folio as a credit. Vento doesn't refund it by itself: refund it to the guest or forfeit it from Cash › Deposits held.",
+    )
+    expect(money?.unconfirmed).toBe(
+      '₦50,000.00 of this is a transfer not confirmed in the bank yet. Check it has arrived before refunding it.',
+    )
+  })
+
+  it('pays the penalty from the money received and gives back the rest', () => {
+    const money = endMoney(
+      endQuote({
+        penalty: { kind: 'late_cancellation', amount: '40000.00', basisLabel: 'First night' },
+        money: { ...RECEIVED, unconfirmed: '0.00' },
+      }),
+      { waive: false, canWaive: false },
+    )
+    expect(money?.rows.map((r) => [r.label, r.value])).toEqual([
+      ['Received', '₦108,000.00'],
+      ['Penalty paid from it', '−₦40,000.00'],
+      ['Due back to the guest', '₦68,000.00'],
+    ])
+    expect(money?.next).toMatch(
+      /^After cancelling, the ₦40,000\.00 penalty is charged to the folio and paid from this money\. ₦68,000\.00 stays on the folio as a credit\./,
+    )
+    expect(money?.unconfirmed).toBeNull()
+  })
+
+  it('says what is still to pay when the penalty is more than was received', () => {
+    const money = endMoney(
+      endQuote({
+        mode: 'no_show',
+        money: { ...RECEIVED, received: '57250.00', unconfirmed: '0.00' },
+      }),
+      { waive: false, canWaive: false },
+    )
+    expect(money?.rows.at(-1)).toEqual({
+      label: 'Still to pay',
+      value: '₦200,000.00',
+      strong: true,
+    })
+    expect(money?.next).toBe(
+      'After marking it no-show, the ₦257,250.00 penalty is charged to the folio and paid from this money. ₦200,000.00 stays on the folio to collect.',
+    )
+  })
+
+  it('gives everything back when the penalty is waived, once a manager approves', () => {
+    const money = endMoney(endQuote({ money: RECEIVED }), { waive: true, canWaive: false })
+    expect(money?.rows.at(-1)?.value).toBe('₦108,000.00')
+    expect(money?.next).toMatch(/^Once the waiver is approved, ₦108,000\.00 stays on the folio/)
+  })
+
+  it('leaves the guest money alone when the penalty is billed to the company', () => {
+    const money = endMoney(endQuote({ money: { ...RECEIVED, penaltyFromCredit: false } }), {
+      waive: false,
+      canWaive: false,
+    })
+    expect(money?.rows.at(-1)?.value).toBe('₦108,000.00')
+    expect(money?.next).toMatch(/penalty is charged to the company's folio\. ₦108,000\.00 stays/)
+  })
+
+  it('says nothing when no money was received', () => {
+    const none = { ...RECEIVED, received: '0.00', unconfirmed: '0.00' }
+    expect(endMoney(endQuote({ money: none }), { waive: false, canWaive: false })).toBeNull()
+    expect(endMoney(endQuote(), { waive: false, canWaive: false })).toBeNull()
+  })
+})
 
 describe('Cancel and no-show words', () => {
   const now = new Date('2026-11-25T10:20:00Z')

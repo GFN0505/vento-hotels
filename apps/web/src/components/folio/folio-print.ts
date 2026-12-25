@@ -11,7 +11,7 @@ import {
   toAmount,
 } from '@vento/shared'
 import type { AuditLine } from '@/components/audit/audit-sheet'
-import { naira } from './format'
+import { naira, tenderedLine } from './format'
 
 const escapeHtml = (value: string) =>
   value.replace(
@@ -28,12 +28,15 @@ export function folioHtml(data: FolioPrint): string {
       const foreign = p.payment?.fx
         ? `<div class="inc">${escapeHtml(p.payment.currency)} ${escapeHtml(p.payment.amount)} at ₦${escapeHtml(p.payment.fx.rate)} (${p.payment.fx.source.toUpperCase()}, ${formatRateDate(p.payment.fx.date)})</div>`
         : ''
+      // Bug report P3-10: naira cash's tendered and change.
+      const tendered = p.payment ? tenderedLine(p.payment) : null
+      const cash = tendered ? `<div class="inc">${escapeHtml(tendered)}</div>` : ''
       // Brick 11b: the guest's Paystack fee is a note, never a line on the folio.
       const fee =
         p.payment?.paystack && p.payment.paystack.guestFee !== '0.00'
           ? `<div class="inc">Confirmed by Paystack · Guest also paid the ${naira(p.payment.paystack.guestFee)} Paystack fee</div>`
           : ''
-      return `<tr><td>${formatRateDate(p.businessDate, false)}</td><td>${escapeHtml(p.description)}${lines}${foreign}${fee}</td><td class="n">${naira(p.gross)}</td></tr>`
+      return `<tr><td>${formatRateDate(p.businessDate, false)}</td><td>${escapeHtml(p.description)}${lines}${foreign}${cash}${fee}</td><td class="n">${naira(p.gross)}</td></tr>`
     })
     .join('')
   const taxes = data.taxes.map((t) => `${escapeHtml(t.name)} ${naira(t.amount)}`).join(' · ')
@@ -117,6 +120,7 @@ const WORDS: Record<string, string> = {
   'folio.created': 'Folio added',
   'folio.payer_changed': 'Payer changed',
   'folio.printed': 'Folio printed',
+  'payment.receipt_printed': 'Receipt printed',
 }
 
 const at = new Intl.DateTimeFormat('en-GB', {

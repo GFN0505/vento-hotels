@@ -24,3 +24,12 @@ export function walkInProblems(input: {
   if (input.photoProblem) out.push({ field: 'photo', message: input.photoProblem })
   return out
 }
+
+// The footer's one line (L-1): the first problem as a sentence, then how many more.
+export function footerWords(problems: WalkInProblem[]): string | undefined {
+  const first = problems[0]
+  if (!first) return undefined
+  const sentence = /[.!?]$/.test(first.message) ? first.message : `${first.message}.`
+  const more = problems.length - 1
+  return more ? `${sentence} ${more} more to fix.` : sentence
+}

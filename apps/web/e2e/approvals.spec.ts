@@ -31,7 +31,7 @@ async function toReview(page: Page, arrival: string, departure: string): Promise
   if (await show.isVisible()) await show.click()
   await sheet.getByRole('radio', { name: /^Bed & breakfast/ }).check()
   await expect(sheet.getByText(/total for the stay/).first()).toBeVisible()
-  await sheet.getByRole('button', { name: 'Change rate' }).click()
+  await sheet.getByRole('button', { name: 'Discount or change rate' }).click()
   await sheet.getByLabel('Discount', { exact: true }).fill('15')
   await sheet.getByText('Repeat guest').click()
   await expect(

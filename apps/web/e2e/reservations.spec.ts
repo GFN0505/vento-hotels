@@ -72,7 +72,7 @@ test('front desk takes a phone booking with a discount within her limit, and fin
   await expect(summary.getByText('Includes', { exact: true })).toBeVisible()
   await expect(summary.getByText('Prices include taxes and service charge.')).toBeVisible()
 
-  await sheet.getByRole('button', { name: 'Change rate' }).click()
+  await sheet.getByRole('button', { name: 'Discount or change rate' }).click()
   await sheet.getByLabel('Discount', { exact: true }).fill('15')
   await sheet.getByText('Repeat guest').click()
   // Over the limit is no dead end any more: a manager can approve it at Book (brick 5).

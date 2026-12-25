@@ -4,9 +4,11 @@ import { waitingPayments } from '../../offline/outbox-rules'
 import {
   balanceText,
   cardFallback,
+  folioHeadline,
   type Line,
   linesFigures,
   takeLabel,
+  tenderedLine,
   tendersOf,
   withoutCard,
 } from './format'
@@ -109,5 +111,51 @@ describe('Card through Paystack, offline', () => {
     expect(cardFallback(noPos)).toEqual({ tender: 'bank_transfer', manual: true })
     const noTransfer = { ...noPos, transfer: { on: false, accounts: [] } } as PaymentOptions
     expect(cardFallback(noTransfer)).toEqual({ tender: 'cash', manual: true })
+  })
+})
+
+// Bug report P2-13: VI-2612-0994 read "Credit ₦72,000.00" in large type with a ₦74,000.00 night
+// still to post, so the guest looked owed a refund when they were ₦2,000.00 ahead.
+describe('the folio headline', () => {
+  const totals = { charges: '74000.00', payments: '146000.00' }
+  it('leads with what is due at check-out, nights to post included, the balance second', () => {
+    expect(folioHeadline('-72000.00', { total: '74000.00', nights: 1 }, totals)).toEqual({
+      tone: 'owed',
+      text: 'Due at check-out ₦2,000.00',
+      ledger: 'Balance so far: credit ₦72,000.00',
+    })
+    expect(folioHeadline('-76000.00', { total: '74000.00', nights: 1 }, totals)).toMatchObject({
+      tone: 'credit',
+      text: 'Credit ₦2,000.00 at check-out',
+    })
+    expect(folioHeadline('-74000.00', { total: '74000.00', nights: 1 }, totals)).toMatchObject({
+      tone: 'settled',
+      text: 'Nothing due at check-out',
+    })
+  })
+
+  it('reads the balance as before when no nights are left to post', () => {
+    const none = { total: '0.00', nights: 0 }
+    expect(folioHeadline('14500.00', none)).toEqual({
+      tone: 'owed',
+      text: 'Balance ₦14,500.00',
+      ledger: null,
+    })
+    expect(folioHeadline('-5000.00', none).text).toBe('Credit ₦5,000.00')
+    expect(folioHeadline('0.00', none, totals).text).toBe('Settled')
+  })
+})
+
+// Bug report P3-10: what the guest handed over and the change, on a naira cash posting.
+describe('cash tendered on a posting', () => {
+  const cash = { method: 'cash', currency: 'NGN', amountNgn: '15000.00' } as const
+  it('shows tendered and change when change was given', () => {
+    expect(tenderedLine({ ...cash, changeNgn: '5000.00' })).toBe(
+      'Tendered ₦20,000.00 · ₦5,000.00 change',
+    )
+  })
+  it('shows nothing without change, or for other methods', () => {
+    expect(tenderedLine({ ...cash, changeNgn: '0.00' })).toBeNull()
+    expect(tenderedLine({ ...cash, method: 'pos_terminal', changeNgn: '5000.00' })).toBeNull()
   })
 })

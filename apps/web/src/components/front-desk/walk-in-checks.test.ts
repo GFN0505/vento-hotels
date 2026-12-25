@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { walkInProblems } from './walk-in-checks'
+import { footerWords, walkInProblems } from './walk-in-checks'
 
 const empty = {
   roomPicked: false,
@@ -48,5 +48,20 @@ describe('what an empty walk-in needs', () => {
         discountProblem: 'Discount must be between 0 and 100%',
       }).map((p) => p.field),
     ).toEqual(['reason', 'discount'])
+  })
+})
+
+describe('the footer line (L-1)', () => {
+  it('ends the first problem with a full stop before the count', () => {
+    expect(
+      footerWords([
+        { field: 'first', message: "Enter the guest's first name" },
+        ...Array.from({ length: 6 }, () => ({ field: 'x', message: 'x' })),
+      ]),
+    ).toBe("Enter the guest's first name. 6 more to fix.")
+    expect(footerWords([{ field: 'room', message: 'Pick a room type first.' }])).toBe(
+      'Pick a room type first.',
+    )
+    expect(footerWords([])).toBeUndefined()
   })
 })

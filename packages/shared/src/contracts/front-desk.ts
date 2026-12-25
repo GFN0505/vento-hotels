@@ -167,7 +167,22 @@ export const tonightSchema = z.object({
 })
 export type Tonight = z.infer<typeof tonightSchema>
 
+// Bug report P2-11: a search also looks in the other two lists; each stay found there says which
+// list it's in, so the desk can switch to it (a new walk-in is in In house, not Departures).
+export const frontDeskElsewhereSchema = z.object({
+  stayId: idSchema,
+  reservationId: idSchema,
+  number: z.string(),
+  guestName: z.string(),
+  roomNumber: z.string().nullable(),
+  status: z.enum(['confirmed', 'checked_in', 'checked_out']),
+  tab: z.enum(FRONT_DESK_TABS),
+})
+export type FrontDeskElsewhere = z.infer<typeof frontDeskElsewhereSchema>
+
 export const frontDeskListSchema = pageSchema(frontDeskRowSchema).extend({
+  // Matches for `search` in the other lists (at most 10, by guest name); empty without a search.
+  elsewhere: z.array(frontDeskElsewhereSchema),
   hotel: z.object({
     id: idSchema,
     name: z.string(),
@@ -309,9 +324,12 @@ export const checkInPrepareSchema = z.object({
       notReady: z.string().nullable(),
       // Why it can't be used (taken, out of order, removed, too small), or null.
       problem: z.string().nullable(),
+      // P2-10: its open fault (a work order not resolved yet), or null.
+      fault: roomFaultSchema.nullable(),
     })
     .nullable(),
-  // Rooms of the booked type free for the stay, ready first (brick 7's stays.roomOptions order).
+  // Rooms of the booked type free for the stay: without a fault first, then Inspected, Clean,
+  // Dirty (as the walk-in offers them), each with its fault.
   rooms: z.array(roomOptionSchema),
   // True when no room of the booked type is free: the Room step offers the Room move dialog's
   // upgrade (brick 7) instead.
@@ -451,7 +469,8 @@ export const walkInOptionsInputSchema = z.object({
 export const walkInOptionsSchema = z.object({
   arrival: calendarDateSchema,
   departure: calendarDateSchema,
-  // Per active room type: rooms free for every night, ready first (Inspected, Clean, then Dirty).
+  // Per active room type: rooms free for every night, without a fault first, then Inspected, Clean,
+  // Dirty (a room whose guest leaves today shows dirty); each room's open fault is `fault`.
   types: z.array(
     z.object({
       roomTypeId: idSchema,
@@ -462,6 +481,24 @@ export const walkInOptionsSchema = z.object({
   basePlanId: idSchema.nullable(),
 })
 export type WalkInOptions = z.infer<typeof walkInOptionsSchema>
+
+// Tester's P2-8: a returning guest picked on the walk-in page. Their latest registration to fill in
+// again (the number masked, reused by reference) and their stays in house or to come.
+export const returningGuestInputSchema = z.object({ propertyId: idSchema, guestId: idSchema })
+export const returningGuestSchema = z.object({
+  previous: previousRegistrationSchema.nullable(),
+  stays: z.array(
+    z.object({
+      reservationNumber: z.string(),
+      state: z.enum(['in_house', 'upcoming']),
+      hotelName: z.string(),
+      roomNumber: z.string().nullable(),
+      arrival: calendarDateSchema,
+      departure: calendarDateSchema,
+    }),
+  ),
+})
+export type ReturningGuest = z.infer<typeof returningGuestSchema>
 
 export const walkInInputSchema = z.object({
   // The booking exactly as reservations.create takes it (one stay, arriving on the business date,
@@ -567,6 +604,7 @@ export const frontDeskContract = {
   },
   walkIn: {
     options: oc.input(walkInOptionsInputSchema).output(walkInOptionsSchema),
+    returning: oc.input(returningGuestInputSchema).output(returningGuestSchema),
     checkIn: oc.input(walkInInputSchema).output(checkedInSchema),
   },
   registrations: {

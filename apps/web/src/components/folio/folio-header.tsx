@@ -42,7 +42,7 @@ export function FolioHeader({
   credit: string | null
   pickedRows: PostingView[]
   badge: { tone: 'slate' | 'amber' | 'emerald' | 'blue'; text: string }
-  shown: { tone: 'owed' | 'settled' | 'credit' | 'empty'; text: string }
+  shown: { tone: 'owed' | 'settled' | 'credit' | 'empty'; text: string; ledger: string | null }
   total: ReturnType<typeof dec>
   onSearch: (patch: FolioSearch) => void
   setPicked: (picked: Set<string>) => void
@@ -80,8 +80,14 @@ export function FolioHeader({
             <p className="num text-sm text-text-2">
               Plus {data.unposted.nights.length} room{' '}
               {data.unposted.nights.length === 1 ? 'night' : 'nights'} to post at check-out{' '}
-              {naira(data.unposted.total)} · Due at check-out{' '}
-              <strong className="text-text">{naira(data.dueAtCheckOut)}</strong>
+              {naira(data.unposted.total)}
+              {data.folios.length > 1 ? (
+                <>
+                  {' '}
+                  · All folios due at check-out{' '}
+                  <strong className="text-text">{naira(data.dueAtCheckOut)}</strong>
+                </>
+              ) : null}
             </p>
           ) : null}
         </div>
@@ -97,8 +103,9 @@ export function FolioHeader({
                   : 'text-text',
             )}
           >
-            {shown.tone === 'owed' ? `Balance ${shown.text}` : shown.text}
+            {shown.text}
           </span>
+          {shown.ledger ? <span className="num text-sm text-text-3">{shown.ledger}</span> : null}
           {data.folios.length > 1 ? (
             <span className="num text-sm text-text-3">All folios {naira(toAmount(total))}</span>
           ) : null}

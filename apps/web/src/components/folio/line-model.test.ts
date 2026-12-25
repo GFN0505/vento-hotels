@@ -54,8 +54,8 @@ const problemsOf = (lines: Line[], owed: string) => linesProblems(lines, options
 
 describe('switching currency (D1)', () => {
   it('converts what is owed at the day’s CBN rate, never relabels the naira figure', () => {
-    expect(amountFor('cash_USD', '140000.00', options)).toBe('86.42')
-    expect(amountFor('cash_GBP', '140000.00', options)).toBe('68.30')
+    expect(amountFor('cash_USD', '140000.00', options)).toBe('87.00')
+    expect(amountFor('cash_GBP', '140000.00', options)).toBe('69.00')
     expect(amountFor('cash', '140000.00', options)).toBe('140000.00')
     expect(amountFor('cash_EUR', '140000.00', options)).toBe('')
     expect(amountFor('cash_USD', '0.00', options)).toBe('')
@@ -194,16 +194,24 @@ describe('one amount due, the same overpayment choice in every currency (N1)', (
     ).toBeUndefined()
   })
 
-  it('treats the cent rounded up by the converted default as change, not an overpayment', () => {
-    // ₦560,000 ÷ 1,620 = $345.679…, shown as $345.68: ₦1.60 over, given back without asking.
+  it('rounds the converted default up to a whole note, the extra given back as naira change', () => {
+    // Bug report P3-1: ₦560,000 ÷ 1,620 = $345.679…, shown as $346: ₦520.00 over, given back
+    // without asking, and said on the line ("Change to give ₦520.00").
     const usd = line({ tender: 'cash_USD', amount: amountFor('cash_USD', due, options) })
+    expect(usd.amount).toBe('346.00')
     const figures = linesFigures([usd], options, balance, due)
     expect(figures[0]).toMatchObject({
       appliedNgn: '560000.00',
-      changeNgn: '1.60',
+      changeNgn: '520.00',
       excessNgn: '0.00',
     })
     expect(over(usd)).toBeUndefined()
+    expect(takeLabel([usd], figures)).toBe('Take $346.00 · give ₦520.00 change')
+  })
+
+  it('still asks when the foreign cash is a whole note or more over what is due', () => {
+    const usd = line({ tender: 'cash_USD', amount: '347' }) // ₦562,140: ₦2,140 over, above $1
+    expect(over(usd)).toBe('Give the extra back as change, or keep it as credit.')
   })
 })
 

@@ -187,6 +187,8 @@ export function StepReview({ draft, quote, hotel, showErrors }: Props) {
         </div>
       ) : null}
       {quote.fx ? <p className="num text-sm text-text-2">{quote.fx.text}</p> : null}
+      {/* P3-11: staff know before Book that the guest hears from the hotel. */}
+      <p className="text-sm text-text-2">{confirmationWords(guest)}</p>
     </section>
   )
 }
@@ -200,4 +202,14 @@ function Item({ label, children }: { label: string; children: ReactNode }) {
       <dd className="min-w-0 break-words">{children}</dd>
     </div>
   )
+}
+
+// Sent only where the hotel has guest messages on; the guest may have opted out.
+export function confirmationWords(guest: { phone: string; email: string; picked?: unknown }) {
+  const by = guest.phone.trim()
+    ? 'by WhatsApp or SMS'
+    : guest.email.trim()
+      ? 'by email'
+      : 'on the contact we have'
+  return `When you book, the guest gets a booking confirmation ${by}, if the hotel sends guest messages.`
 }

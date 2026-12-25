@@ -11,6 +11,8 @@ import {
   formatMoney,
   formatPercent,
   formatRateDate,
+  MAPPED_PAYMENT_METHOD_LABELS,
+  type MappedPaymentMethod,
   maskEmail,
   maskPhone,
   nightLines,
@@ -26,6 +28,7 @@ import { approvals } from '../db/schema/approvals.ts'
 import { siteBookings } from '../db/schema/booking-site.ts'
 import { corporateAccounts } from '../db/schema/corporate.ts'
 import { bankAccounts } from '../db/schema/finance.ts'
+import { folios } from '../db/schema/folios.ts'
 import { auditEvents } from '../db/schema/governance.ts'
 import { guests, reservations, stayNights, stays } from '../db/schema/reservations.ts'
 import { rooms, roomTypes } from '../db/schema/rooms.ts'
@@ -107,8 +110,71 @@ const approvedBy = (after: Record<string, unknown>) =>
       })`
     : null
 
+// "Bank transfer", "POS terminal", "Paystack (bank transfer)".
+function methodWords(after: Record<string, unknown>): string | null {
+  const method = typeof after.method === 'string' ? after.method : null
+  if (!method) return null
+  const label =
+    MAPPED_PAYMENT_METHOD_LABELS[method as MappedPaymentMethod] ?? method.replaceAll('_', ' ')
+  const channel =
+    method === 'paystack' && typeof after.channel === 'string'
+      ? ` (${MAPPED_PAYMENT_METHOD_LABELS[after.channel as MappedPaymentMethod]?.toLowerCase() ?? after.channel.replaceAll('_', ' ')})`
+      : ''
+  return `${label}${channel}`
+}
+
+// The payment events on the booking's folios that its Activity shows (bug report P3-4).
+const PAYMENT_ACTIONS = [
+  'payment.taken',
+  'payment.refunded',
+  'payment.voided',
+  'payment.transfer_confirmed',
+]
+
+// A payment event's line: "Deposit ₦50,000.00 · Bank transfer", ref and a foreign tender below.
+function paymentLine(
+  action: string,
+  after: Record<string, unknown>,
+  reason: string | null,
+): { title: string; detail: string | null } {
+  const ref = typeof after.reference === 'string' ? `Ref ${after.reference}` : null
+  const how = methodWords(after)
+  const join = (parts: (string | null)[]) => parts.filter(Boolean).join(' · ') || null
+  if (action === 'payment.taken') {
+    // Paystack records what reached the folio as applied (the guest's fee is never on it).
+    const amount = after.applied ?? after.amountNgn ?? after.amount ?? '0'
+    const foreign =
+      typeof after.currency === 'string' &&
+      after.currency !== 'NGN' &&
+      typeof after.tender === 'string'
+        ? `${after.tender} at ${String(after.fxRate ?? '')}`
+        : null
+    return {
+      title: join([`${after.deposit ? 'Deposit' : 'Payment'} ${naira(amount)}`, how]) ?? '',
+      detail: join([foreign, ref]),
+    }
+  }
+  if (action === 'payment.refunded') {
+    return {
+      title: join([`Refund ${naira(after.amount ?? '0')}`, how]) ?? '',
+      detail: join([ref, reason ? `“${reason}”` : null]),
+    }
+  }
+  if (action === 'payment.voided') {
+    const gross = String(after.gross ?? '0').replace(/^-/, '')
+    return {
+      title: join([`Payment ${naira(gross)} voided`, how]) ?? '',
+      detail: reason ? `“${reason}”` : null,
+    }
+  }
+  return {
+    title: `Transfer ${naira(after.amount ?? '0')} confirmed in the bank`,
+    detail: join([ref, typeof after.confirmedBy === 'string' ? `By ${after.confirmedBy}` : null]),
+  }
+}
+
 // One line per event for the Activity card.
-function activityLine(
+export function activityLine(
   event: {
     action: string
     reason: string | null
@@ -122,7 +188,76 @@ function activityLine(
   detail: string | null
 } {
   const after = (event.after ?? {}) as Record<string, unknown>
+  if (PAYMENT_ACTIONS.includes(event.action)) return paymentLine(event.action, after, event.reason)
+  const room = (after.room ?? null) as { number?: string } | null
   switch (event.action) {
+    case 'stay.checked_in':
+      return {
+        title: room?.number ? `Checked in to Room ${room.number}` : 'Checked in',
+        detail: after.walkIn ? 'Walk-in' : null,
+      }
+    case 'stay.check_in_reversed':
+    case 'stay.check_in_undone':
+      return { title: 'Check-in reversed', detail: event.reason ? `“${event.reason}”` : null }
+    case 'stay.checked_out':
+      return {
+        title: room?.number ? `Checked out of Room ${room.number}` : 'Checked out',
+        detail: after.early ? 'Early check-out' : null,
+      }
+    case 'stay.check_out_reversed':
+      return { title: 'Check-out reversed', detail: event.reason ? `“${event.reason}”` : null }
+    case 'stay.pay_later_used':
+      return {
+        title: `Pay later · ${naira(after.amount ?? '0')}`,
+        detail: event.reason ? `“${event.reason}”` : null,
+      }
+    case 'stay.not_covered':
+      return { title: 'Checked in without the stay covered', detail: null }
+    case 'stay.guest_named':
+    case 'stay.guest_changed':
+      return {
+        title:
+          typeof after.guestName === 'string' ? `Guest named: ${after.guestName}` : 'Guest named',
+        detail: null,
+      }
+    case 'guest.registration_captured':
+      return {
+        title: 'Registration recorded',
+        detail: after.lead === false ? 'Another guest in the room' : null,
+      }
+    case 'guest.id_document_captured':
+    case 'guest.id_document_uploaded':
+      return { title: 'ID photo added', detail: null }
+    case 'guest.id_document_skipped':
+      return { title: 'ID photo skipped', detail: event.reason ? `“${event.reason}”` : null }
+    case 'guest.id_document_viewed':
+      return { title: 'ID photo viewed', detail: event.reason ? `“${event.reason}”` : null }
+    case 'guest.id_revealed':
+      return { title: 'ID number shown', detail: event.reason ? `“${event.reason}”` : null }
+    case 'guest.expired_passport_accepted':
+      return {
+        title: 'Expired passport accepted',
+        detail: event.reason ? `“${event.reason}”` : null,
+      }
+    case 'registration_card.printed':
+      return {
+        title:
+          after.copy === 'original' ? 'Registration card printed' : 'Registration card reprinted',
+        detail: typeof after.cardNumber === 'string' ? after.cardNumber : null,
+      }
+    case 'folio.routing_set':
+      return { title: 'Billing changed', detail: event.reason ? `“${event.reason}”` : null }
+    case 'folio.room_nights_posted': {
+      const nights = Array.isArray(after.nights) ? after.nights.length : 0
+      return {
+        title: `${nights === 1 ? 'Room night' : `${nights} room nights`} posted · ${naira(after.gross ?? '0')}`,
+        detail: null,
+      }
+    }
+    case 'reservation.overbooked':
+      return { title: 'Booked over the room count', detail: null }
+    case 'reservation.overbooking_cleared':
+      return { title: 'No longer over the room count', detail: null }
     case 'reservation.created':
       return { title: 'Reservation created', detail: null }
     case 'reservation.modified': {
@@ -210,7 +345,6 @@ function activityLine(
     case 'stay.room_moved':
     case 'stay.room_unassigned': {
       const before = ((event.before ?? {}) as { room?: { number?: string } | null }).room
-      const room = (after.room ?? null) as { number?: string } | null
       const title =
         event.action === 'stay.room_assigned'
           ? `Room ${room?.number ?? ''} assigned`
@@ -238,8 +372,14 @@ function activityLine(
           .join(', '),
       }
     default:
-      return { title: event.action, detail: null }
+      // Never a raw code on screen: "stay.extra_thing" reads "Extra thing".
+      return { title: plainAction(event.action), detail: null }
   }
+}
+
+const plainAction = (action: string) => {
+  const words = (action.split('.').at(-1) ?? action).replaceAll('_', ' ')
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)}`
 }
 
 // The reservation page's Activity (also Ask Vento's "who changed this?", brick 1g): newest first,
@@ -283,6 +423,12 @@ export async function reservationActivity(
           and(
             eq(auditEvents.entityType, 'guest'),
             sql`${auditEvents.after}->>'reservationId' = ${id}`,
+          ),
+          // Payments, deposits and refunds on the booking's folios (bug report P3-4).
+          and(
+            eq(auditEvents.entityType, 'folio'),
+            inArray(auditEvents.action, PAYMENT_ACTIONS),
+            sql`${auditEvents.entityId} in (select f.id from ${folios} f where f.organization_id = ${access.organizationId} and f.reservation_id = ${id})`,
           ),
         ),
       ),
