@@ -10,6 +10,8 @@ For a guest without a booking. Press **W** on the Front desk (or **Walk-in**). T
 
 Walk-ins need a connection (Vento checks live availability).
 
+**Queue at the desk?** Tick **Finish details later** at the top of the guest card: only the phone and name are needed now, and the stay must still be covered. The guest fills in a blank registration card (**Print blank cards** on the Front desk), and you type it in later with **Finish registration**. See [Check in a guest](check-in-a-guest.md#a-busy-desk-finish-details-later).
+
 ## Payment
 Card **4 Payment** takes the stay in the same step, on your open cashier shift: the total is filled in; pick cash (naira or foreign), bank transfer (session reference) or POS terminal (RRN), or add a second method. The button then reads **Check in to 302 · take ₦295,800.00**. Cash, POS and Paystack cover the stay; a transfer typed here doesn't, because nobody has seen the money ("A transfer typed here isn't confirmed. Use Paystack, or ask for Pay later."). If less than the stay is taken, the card says "₦95,800.00 not covered yet" and the button becomes **Ask for Pay later**: pick the reason, then a GM or finance approves with their PIN here or from their inbox, and the button reads **Check in to 302 · Pay later approved**. The In house list shows **Pay later**, and it's in the owner's daily report. Without an open shift, the whole stay needs Pay later.
 

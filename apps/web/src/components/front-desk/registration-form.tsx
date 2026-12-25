@@ -42,6 +42,8 @@ type Props = {
   showErrors: boolean
   // "From her stay on 14 Oct 2026 at Kora Ikeja GRA"
   reusedFrom?: string | undefined
+  // The words before a kept masked number: "Same as last stay", or "On file" when finishing.
+  keptLabel?: string
   idPrefix: string
   compact?: boolean
   // The arrival a passport must still be valid on, and whether this person may accept one that isn't.
@@ -54,6 +56,7 @@ export function RegistrationFields({
   rules,
   showErrors,
   reusedFrom,
+  keptLabel = 'Same as last stay',
   idPrefix,
   compact = false,
   passport,
@@ -138,7 +141,9 @@ export function RegistrationFields({
                 {form.idType ? `${ID_TYPE_LABELS[form.idType]} number` : 'ID number'}
               </span>
               <div className="flex h-11 items-center justify-between gap-2 rounded-sm border border-input bg-surface-2 px-2.5 lg:h-9">
-                <span className="num truncate">Same as last stay · {form.reusedMasked}</span>
+                <span className="num truncate">
+                  {keptLabel} · {form.reusedMasked}
+                </span>
                 <button
                   type="button"
                   className="text-sm font-medium text-pri-ink hover:underline"

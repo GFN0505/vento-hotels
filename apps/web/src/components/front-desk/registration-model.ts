@@ -17,6 +17,8 @@ import {
   passportExpiredBeforeArrival,
   type RegistrationField,
   type RegistrationInput,
+  type RegistrationView,
+  type RuleSet,
   registrationWarnings,
   type VisaType,
   type VisitPurpose,
@@ -57,6 +59,27 @@ export type RegistrationForm = {
 }
 
 export type Rules = Pick<CheckInPrepare['rules'], 'lead' | 'foreign'>
+
+// The rules from a rule set as the form reads them (the lead's, and the foreign national's).
+export function rulesOf(set: RuleSet | undefined): Rules {
+  const of = (audiences: string[]) => {
+    const rules = (set?.rules ?? []).filter((rule) => audiences.includes(rule.audience))
+    return {
+      required: rules.filter((r) => r.required).map((r) => r.field),
+      optional: rules.filter((r) => !r.required).map((r) => r.field),
+    }
+  }
+  return { lead: of(['all']), foreign: of(['foreign', 'ecowas']) }
+}
+
+// Finish details later (paper-first): every field stays on the form, none required now but the
+// name; the rest is typed in from the paper card with Finish registration.
+export function laterRules(rules: Rules): Rules {
+  return {
+    lead: { required: [], optional: [...rules.lead.required, ...rules.lead.optional] },
+    foreign: { required: [], optional: [...rules.foreign.required, ...rules.foreign.optional] },
+  }
+}
 
 // The stay's arrival, and whether the person may accept a passport that expired before it
 // (guest.expired_passport, decision 0048).
@@ -108,6 +131,37 @@ export function emptyRegistration(
     portOfEntryText: '',
     arrivingFrom: '',
     nextDestination: '',
+  }
+}
+
+// A stored registration back in the form, for Finish registration: its number stays on the server
+// (kept unless a new one is typed), shown masked.
+export function fromView(view: RegistrationView): RegistrationForm {
+  const start = emptyRegistration(view, view.lead)
+  const pick = (value: string | null, fallback: string) => value ?? fallback
+  return {
+    ...start,
+    dateOfBirth: pick(view.dateOfBirth, ''),
+    addressLine: pick(view.addressLine, ''),
+    addressCity: pick(view.addressCity, ''),
+    addressRegion: pick(view.addressRegion, ''),
+    addressCountry: pick(view.addressCountry, start.addressCountry),
+    purpose: view.purpose ?? '',
+    vehiclePlate: pick(view.vehiclePlate, ''),
+    occupation: pick(view.occupation, ''),
+    idType: view.idType ?? start.idType,
+    reuseFrom: view.idNumberMasked ? view.id : '',
+    reusedMasked: view.idNumberMasked ?? '',
+    idCountry: pick(view.idCountry, start.idCountry),
+    idExpiry: pick(view.idExpiry, ''),
+    visaType: view.visaType ?? start.visaType,
+    visaTypeText: pick(view.visaTypeText, ''),
+    visaValidUntil: pick(view.visaValidUntil, ''),
+    entryDate: pick(view.entryDate, ''),
+    portOfEntry: view.portOfEntry ?? '',
+    portOfEntryText: pick(view.portOfEntryText, ''),
+    arrivingFrom: pick(view.arrivingFrom, ''),
+    nextDestination: pick(view.nextDestination, ''),
   }
 }
 

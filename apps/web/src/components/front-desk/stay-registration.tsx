@@ -16,7 +16,7 @@ import {
 } from '@vento/shared'
 import { demonymOf } from '@vento/shared/countries'
 import { Eye, FileText, IdCard, Printer, ShieldAlert } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Pills, TextArea } from '@/components/reservations/change-parts'
 import { Button } from '@/components/ui/button'
@@ -26,17 +26,24 @@ import { Field } from '@/components/ui/field'
 import { api, orpc } from '@/lib/api'
 import { problemMessage } from '@/lib/errors'
 import { useOnline } from '@/offline/connection'
+import { missingWords } from './finish-words'
 import { IdPhoto, type IdPhotoChoice } from './id-photo'
 import { printPdf } from './print-card'
+
+const FinishRegistrationSheet = lazy(() =>
+  import('./finish-registration-sheet').then((m) => ({ default: m.FinishRegistrationSheet })),
+)
 
 export function StayRegistration({
   stayId,
   propertyId,
   photoMissing,
+  arrival,
 }: {
   stayId: string
   propertyId: string
   photoMissing: boolean
+  arrival: string
 }) {
   const online = useOnline()
   const query = useQuery(orpc.registrations.get.queryOptions({ input: { stayId } }))
@@ -47,6 +54,7 @@ export function StayRegistration({
   const [viewing, setViewing] = useState<RegistrationView | null>(null)
   const [adding, setAdding] = useState<RegistrationView | null>(null)
   const [printing, setPrinting] = useState(false)
+  const [finishing, setFinishing] = useState(false)
   const data = query.data
   if (!data || data.registrations.length === 0) return null
   const lead = data.registrations.find((r) => r.lead)
@@ -92,6 +100,37 @@ export function StayRegistration({
           </span>
         ) : null}
       </div>
+      {data.unfinished ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-am-bg px-5 py-3 text-sm">
+          <span className="flex flex-col gap-0.5">
+            <span className="font-medium text-am">Registration not finished</span>
+            <span className="text-text-2">
+              Checked in with Finish details later by {data.unfinished.byName}.
+              {missingWords(data.unfinished)
+                ? ` Still to enter: ${missingWords(data.unfinished)}.`
+                : ''}
+            </span>
+          </span>
+          {data.can.finish ? (
+            <span className="flex flex-col items-end gap-1">
+              <Button
+                variant="primary"
+                className="max-lg:h-11"
+                disabled={!online}
+                aria-describedby={online ? undefined : 'finish-why'}
+                onClick={() => setFinishing(true)}
+              >
+                Finish registration
+              </Button>
+              {online ? null : (
+                <span id="finish-why" className="text-xs text-text-3">
+                  Finishing needs a connection.
+                </span>
+              )}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       <ul className="divide-y divide-border">
         {data.registrations.map((registration) => (
           <li key={registration.id} className="flex flex-col gap-2 px-5 py-3">
@@ -144,7 +183,7 @@ export function StayRegistration({
                     </Button>
                   ) : null}
                 </div>
-              ) : photoMissing && data.can.addPhoto ? (
+              ) : photoMissing && data.can.addPhoto && !data.unfinished ? (
                 <div className="flex flex-wrap items-center gap-2 text-sm text-ro">
                   ID photo to add
                   <Button
@@ -167,6 +206,16 @@ export function StayRegistration({
           which={reveal.which}
           onClose={() => setReveal(null)}
         />
+      ) : null}
+      {finishing ? (
+        <Suspense fallback={null}>
+          <FinishRegistrationSheet
+            stayId={stayId}
+            propertyId={propertyId}
+            arrival={arrival}
+            onClose={() => setFinishing(false)}
+          />
+        </Suspense>
       ) : null}
       {viewing ? <ViewPhotoDialog registration={viewing} onClose={() => setViewing(null)} /> : null}
       {adding ? (

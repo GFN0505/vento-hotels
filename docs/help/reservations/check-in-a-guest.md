@@ -19,6 +19,15 @@ A guest gets a room only when the whole stay is covered. The **Stay covered** bo
 - **A company** with credit left covers its part; if it's short, the box says how much credit it has ("Acme Energy Ltd has ₦120,000.00 credit left") and the rest is the guest's.
 - **Ask for Pay later** when the guest will pay later: pick the reason (Pays at check-out, Company will pay, Guest paying by transfer shortly, or Other), pick the GM or finance, and they type their PIN on this computer, or **Send to Tunde** for their phone's inbox; the box says "Waiting for Tunde…" and turns to "Pay later approved by Tunde Bello" when they say yes. A GM or finance checking a guest in themselves sees **Pay later and check in**. Every Pay later is in the owner's report next morning.
 
+## A busy desk: Finish details later
+When guests are queuing, hand each one a blank registration card to fill in by hand, and check them in with only the name and phone:
+1. On the Front desk, **Print blank cards** prints 1 to 50 cards with your hotel's name, address and logo, one A4 page each. Keep a few at the desk.
+2. In the check-in sheet (or on the walk-in), tick **Finish details later**. Only the name and phone are needed now; the guest's phone must be on the booking. **The stay must still be covered**: payment and Pay later work as always.
+3. **Check in to 502.** The stay shows **Registration not finished** on the Front desk and the reservation, and the Front desk says "1 registration not finished · Show".
+4. When the desk is quiet, **Show**, then **Finish registration** on the row (or on the reservation's Registration). The form opens with what you typed: copy in the rest of the paper card and take the ID photo, then **Finish registration**. Vento asks for every field the law needs, as at check-in.
+
+The night audit lists the registrations still not finished, and goes ahead. Each one is in the owner's daily report, with who finished it and when, or "Not finished yet".
+
 ## When something is missing
 - Vento moves you to the first thing missing, with what to type ("Enter the next destination").
 - No camera? A GM or the owner can **Skip for now** with a reason; the stay then shows **ID photo to add**, and **Add ID photo** on the reservation adds it later.

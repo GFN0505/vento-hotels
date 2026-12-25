@@ -148,7 +148,7 @@ describe.skipIf(!url)('finish details later', () => {
         stayId: b.stay.id,
         room: { number: room(2).number },
       })
-      expect(deferred?.after.missing).toEqual(
+      expect((deferred?.after as { missing?: string[] } | null)?.missing).toEqual(
         expect.arrayContaining(['address', 'id_number', 'id_document']),
       )
       const [checkedIn] = await auditFor(t, k.orgId, 'stay.checked_in', b.id)

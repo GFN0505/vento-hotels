@@ -170,6 +170,7 @@ export function ReservationDetailPage({
               stayId={data.stays[0].id}
               propertyId={data.property.id}
               photoMissing={Boolean(data.stays[0].checkIn?.idPhotoMissing)}
+              arrival={data.stays[0].arrival}
             />
           ) : null}
           <div className="grid gap-4 lg:grid-cols-2">
@@ -334,6 +335,9 @@ function Header({
                 {name}
               </h1>
               <StatusBadge tone={statusTone(data.status)}>{statusLabel(data.status)}</StatusBadge>
+              {data.stays.some((stay) => stay.checkIn?.registrationUnfinished) ? (
+                <StatusBadge tone="amber">Registration not finished</StatusBadge>
+              ) : null}
               <span className="num text-sm text-text-3">{data.number}</span>
             </div>
             <div className="flex flex-wrap items-center gap-2 text-sm text-text-2">

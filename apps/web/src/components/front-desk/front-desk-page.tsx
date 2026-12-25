@@ -25,7 +25,9 @@ import {
   ArrowLeftRight,
   BedDouble,
   ChevronDown,
+  ClipboardList,
   DoorOpen,
+  FileText,
   Keyboard,
   LogIn,
   Plus,
@@ -146,12 +148,21 @@ type Open =
   | { kind: 'shortcuts' }
   | { kind: 'check-out'; row: FrontDeskRow }
   | { kind: 'extend' | 'charge'; row: FrontDeskRow }
+  // Paper-first check-in: type the paper card in; print blank cards for the next rush.
+  | { kind: 'finish'; row: FrontDeskRow }
+  | { kind: 'blank-cards' }
   | null
 
 // Brick 10: minibar posted after a folio closed, on Departures for the desk.
 const LateCharges = lazy(() => import('./late-charges').then((m) => ({ default: m.LateCharges })))
 const CheckOutSheet = lazy(() =>
   import('./check-out-sheet').then((m) => ({ default: m.CheckOutSheet })),
+)
+const FinishRegistrationSheet = lazy(() =>
+  import('./finish-registration-sheet').then((m) => ({ default: m.FinishRegistrationSheet })),
+)
+const BlankCardsDialog = lazy(() =>
+  import('./blank-cards-dialog').then((m) => ({ default: m.BlankCardsDialog })),
 )
 const ExtendStay = lazy(() => import('./past-check-out').then((m) => ({ default: m.ExtendStay })))
 const LateCheckOutCharge = lazy(() =>
@@ -204,7 +215,8 @@ function HotelFrontDesk({
   const input = {
     propertyId: hotel.id,
     tab,
-    pill: tab === 'arrivals' ? pill : ('all' as const),
+    // Arrivals' pills, and In house's "Registration not finished".
+    pill: tab === 'arrivals' || tab === 'in_house' ? pill : ('all' as const),
     page,
     ...(search ? { search } : {}),
   }
@@ -429,6 +441,17 @@ function HotelFrontDesk({
               <kbd className="ml-1 text-xs text-text-3 max-lg:hidden">⌘P</kbd>
             </Button>
           ) : null}
+          {data?.can.checkIn ? (
+            <Button
+              className="max-lg:h-11"
+              disabled={!online}
+              aria-describedby={online ? undefined : 'blank-cards-why'}
+              onClick={() => setOpen({ kind: 'blank-cards' })}
+            >
+              <FileText className="size-4" aria-hidden="true" />
+              Print blank cards
+            </Button>
+          ) : null}
           {data?.can.manage && !phone ? (
             <Button
               className="max-lg:h-11"
@@ -474,6 +497,32 @@ function HotelFrontDesk({
         <p id="walk-in-why" className="text-sm text-text-3">
           Walk-ins need a connection to check live availability.
         </p>
+      ) : null}
+      {!online && data?.can.checkIn ? (
+        <p id="blank-cards-why" className="sr-only">
+          Printing blank cards needs a connection.
+        </p>
+      ) : null}
+      {counts && counts.unfinished > 0 && !(tab === 'in_house' && pill === 'unfinished') ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-sm bg-am-bg px-3 py-2 text-sm">
+          <ClipboardList className="size-4 text-am" aria-hidden="true" />
+          <span className="font-medium text-am">
+            {counts.unfinished === 1
+              ? '1 registration not finished'
+              : `${counts.unfinished} registrations not finished`}
+          </span>
+          <span className="text-text-2">Type the paper cards in when the desk is quiet.</span>
+          <Button
+            size="sm"
+            className="max-lg:h-11"
+            onClick={() => {
+              setTab('in_house')
+              setPill('unfinished')
+            }}
+          >
+            Show
+          </Button>
+        </div>
       ) : null}
       <CheckInsNeedingALook items={attention} />
       {data ? <TonightStrip list={data} /> : null}
@@ -536,6 +585,38 @@ function HotelFrontDesk({
               /
             </kbd>
           </label>
+          {tab === 'in_house' && counts && (counts.unfinished > 0 || pill === 'unfinished')
+            ? (
+                [
+                  { key: 'all', label: 'All', n: null },
+                  { key: 'unfinished', label: 'Registration not finished', n: counts.unfinished },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  aria-pressed={pill === item.key}
+                  onClick={() => {
+                    setPill(item.key)
+                    setPage(1)
+                    setCursor(0)
+                  }}
+                  className={cn(
+                    'inline-flex h-11 items-center gap-1.5 rounded-full border px-3 text-sm font-medium lg:h-8',
+                    pill === item.key
+                      ? 'border-pri-line bg-pri-soft text-pri-ink'
+                      : 'border-border-strong bg-surface',
+                  )}
+                >
+                  {item.label}
+                  {item.n !== null ? (
+                    <span className="num rounded-full bg-surface-2 px-1.5 text-[11px]">
+                      {item.n}
+                    </span>
+                  ) : null}
+                </button>
+              ))
+            : null}
           {tab === 'arrivals' && counts
             ? (
                 [
@@ -630,6 +711,7 @@ function HotelFrontDesk({
           onCheckOut={(row) => setOpen({ kind: 'check-out', row })}
           onExtend={(row) => setOpen({ kind: 'extend', row })}
           onCharge={(row) => setOpen({ kind: 'charge', row })}
+          onFinish={(row) => setOpen({ kind: 'finish', row })}
           onWalkIn={canWalkIn && online ? () => void navigate({ to: '/walk-in' }) : undefined}
           onPage={setPage}
         />
@@ -691,6 +773,25 @@ function HotelFrontDesk({
         </Suspense>
       ) : null}
       {open?.kind === 'shortcuts' ? <Shortcuts onClose={() => setOpen(null)} /> : null}
+      {open?.kind === 'finish' ? (
+        <Suspense fallback={null}>
+          <FinishRegistrationSheet
+            stayId={open.row.stayId}
+            propertyId={hotel.id}
+            arrival={open.row.arrival}
+            onClose={() => setOpen(null)}
+          />
+        </Suspense>
+      ) : null}
+      {open?.kind === 'blank-cards' ? (
+        <Suspense fallback={null}>
+          <BlankCardsDialog
+            propertyId={hotel.id}
+            hotelName={hotel.name}
+            onClose={() => setOpen(null)}
+          />
+        </Suspense>
+      ) : null}
       {open?.kind === 'check-out' ? (
         <Suspense fallback={null}>
           <CheckOutSheet stayId={open.row.stayId} onClose={() => setOpen(null)} />
@@ -770,6 +871,7 @@ type BodyProps = {
   onCheckOut: (row: FrontDeskRow) => void
   onExtend: (row: FrontDeskRow) => void
   onCharge: (row: FrontDeskRow) => void
+  onFinish: (row: FrontDeskRow) => void
   onWalkIn: (() => void) | undefined
   onPage: (page: number) => void
 }
@@ -1017,7 +1119,12 @@ function Flags({
       ) : null}
       {pending ? <StatusBadge tone="amber">Will sync</StatusBadge> : null}
       {row.waitingForRoom ? <StatusBadge tone="amber">Waiting for room</StatusBadge> : null}
-      {row.idPhotoMissing ? <StatusBadge tone="rose">ID photo to add</StatusBadge> : null}
+      {/* Finish details later: the photo is part of what's still to type in. */}
+      {row.registrationUnfinished ? (
+        <StatusBadge tone="amber">Registration not finished</StatusBadge>
+      ) : row.idPhotoMissing ? (
+        <StatusBadge tone="rose">ID photo to add</StatusBadge>
+      ) : null}
     </span>
   )
 }
@@ -1043,7 +1150,33 @@ function WithReason({
   )
 }
 
+// A stay checked in with Finish details later gets Finish registration beside its usual action.
 function RowAction({ row, props }: { row: FrontDeskRow; props: BodyProps }) {
+  if (!row.registrationUnfinished || !props.data.can.checkIn) {
+    return <MainAction row={row} props={props} />
+  }
+  const reason = props.online ? undefined : 'Finishing a registration needs a connection.'
+  return (
+    <span className="flex flex-wrap justify-end gap-2 max-lg:w-full max-lg:[&>*]:grow">
+      <WithReason id={`finish-why-${row.stayId}`} reason={reason}>
+        <Button
+          size="sm"
+          variant="primary"
+          className="max-lg:h-11"
+          disabled={Boolean(reason)}
+          aria-describedby={reason ? `finish-why-${row.stayId}` : undefined}
+          aria-label={`Finish registration of ${row.guestName}`}
+          onClick={() => props.onFinish(row)}
+        >
+          Finish registration
+        </Button>
+      </WithReason>
+      <MainAction row={row} props={props} />
+    </span>
+  )
+}
+
+function MainAction({ row, props }: { row: FrontDeskRow; props: BodyProps }) {
   const pending = props.pending.has(row.stayId)
   if (props.tab === 'arrivals' && row.status === 'confirmed' && !pending) {
     const needsRoom = !row.room || row.readiness === 'out_of_order'

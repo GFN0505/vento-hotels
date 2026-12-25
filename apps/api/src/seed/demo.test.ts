@@ -834,7 +834,12 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     expect(arrivals.data.items.some((row) => row.readiness === 'dirty')).toBe(true)
     expect(arrivals.data.counts.checkedInToday).toBeGreaterThanOrEqual(3)
     expect(house.data.items.some((row) => row.waitingForRoom)).toBe(true)
-    expect(house.data.items.filter((row) => row.idPhotoMissing)).toHaveLength(1)
+    // Tunde's skip (ID photo to add) and Chiamaka's paper card (Registration not finished).
+    expect(
+      house.data.items.filter((row) => row.idPhotoMissing && !row.registrationUnfinished),
+    ).toHaveLength(1)
+    expect(house.data.items.filter((row) => row.registrationUnfinished)).toHaveLength(1)
+    expect(house.data.counts.unfinished).toBe(1)
     // Tonight adds up: occupied + arriving + not in a room yet = the stays booked over tonight.
     const tonight = house.data.tonight
     const booked = await t.db.execute<{ n: number }>(sql`
