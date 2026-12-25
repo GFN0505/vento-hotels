@@ -35,7 +35,7 @@ export async function holdOf(db: Reader, reservationId: string): Promise<HoldRow
 export function holdTimeWords(at: Date, timeZone: string, now = new Date()): string {
   const clock = clockAt(at, timeZone)
   const day = calendarDateIn(timeZone, at)
-  return day === calendarDateIn(timeZone, now) ? clock : `${clock}, ${siteDayWords(day)}`
+  return day === calendarDateIn(timeZone, now) ? `${clock} today` : `${clock}, ${siteDayWords(day)}`
 }
 
 export function transferViewOf(

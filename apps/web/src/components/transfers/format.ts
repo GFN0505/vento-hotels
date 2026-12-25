@@ -28,7 +28,7 @@ export function minutesLeft(holdUntil: string, now = Date.now()): number | null 
 export const kindWords = (kind: HeldTransfer['kind']) => (kind === 'full' ? 'Full stay' : 'Deposit')
 
 export const saidPaidWords = (saidPaidAt: string, timeZone: string) =>
-  `Guest says paid · ${clockAt(saidPaidAt, timeZone)}`
+  `Guest said they paid at ${clockAt(saidPaidAt, timeZone)}`
 
 // The Front desk header's link: "Transfers to confirm 3 · 1 says paid", or null with none waiting.
 export function countWords(count: TransferCount | undefined): string | null {

@@ -30,7 +30,7 @@ function copyButton(value: string, what: string): string {
 }
 
 function detail(label: string, value: string, copy = ''): string {
-  return `<div class="flex items-center justify-between gap-3 py-2.5"><dt class="text-[14px] text-text-2">${label}</dt><dd class="flex min-w-0 items-center gap-3 text-right">${value}${copy}</dd></div>`
+  return `<div class="flex flex-wrap items-center justify-between gap-3 py-2.5"><dt class="text-[14px] text-text-2">${label}</dt><dd class="flex min-w-0 items-center gap-3 text-right">${value}${copy}</dd></div>`
 }
 
 export const SAID_PAID =
@@ -78,7 +78,7 @@ ${eyebrow(booking)}
 <dl class="mt-1 divide-y divide-border">
 ${detail('Amount', `<span class="num text-[18px] font-semibold">${esc(transfer.amountText)}</span>`, copyButton(transfer.amount, 'Amount'))}
 ${detail('Bank', `<span class="font-medium">${esc(account.bankName)}</span>`)}
-${detail('Account number', `<span class="num text-[22px] font-semibold tracking-[0.04em] text-text">${esc(account.accountNumber)}</span>`, copyButton(account.accountNumber, 'Account number'))}
+${detail('Account number', `<span class="num text-[20px] font-semibold">${esc(account.accountNumber)}</span>`, copyButton(account.accountNumber, 'Account number'))}
 ${detail('Account name', `<span class="font-medium break-words">${esc(account.accountName)}</span>`)}
 </dl>
 <div class="mt-2 flex items-center justify-between gap-3 rounded-md bg-pri-soft px-3 py-2">
