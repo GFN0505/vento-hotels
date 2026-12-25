@@ -67,5 +67,6 @@ Things still undecided stay under *Open questions* in `docs/DOMAIN.md` until the
 | [0052](0052-suspension-and-owner-help.md) | The admin suspends a group by reading it as "no features" plus a GROUP_SUSPENDED check in the hotel middleware, and helps owners sign in (two-step off, reset link, email change), each with a reason, audit and an email | accepted |
 | [0053](0053-paid-at-booking-blocks-booking.md) | A desk booking on a rate paid at booking is made only with its deposit taken by cash or POS in the same transaction (`PAYMENT_DUE_AT_BOOKING`); transfers and Paystack can't book it | accepted |
 | [0054](0054-walk-ins-skip-min-stay.md) | A walk-in ignores a plan's minimum stay (no reason asked); closed dates still apply | accepted |
+| [0055](0055-pay-by-transfer.md) | Pay by transfer: an "awaiting transfer" hold beside a confirmed reservation, released by a job through the cancel service, confirmed by the desk as a transfer payment they've seen in the bank; "I've paid" opens WhatsApp and tells the desk | proposed |
 
 Template: [0000-template.md](0000-template.md)

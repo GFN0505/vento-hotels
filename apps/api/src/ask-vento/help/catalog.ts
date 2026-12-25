@@ -25,6 +25,7 @@ export const HELP_CATALOG: Record<string, AreaKey> = {
   'front-desk/a-paystack-payment-didnt-arrive': 'front_desk',
   'front-desk/check-out-a-guest': 'front_desk',
   'front-desk/close-your-cashier-shift': 'cash',
+  'front-desk/confirm-a-guests-transfer': 'front_desk',
   'front-desk/deposits-held': 'deposits',
   'front-desk/open-your-cashier-shift': 'cash',
   'front-desk/post-a-charge': 'front_desk',

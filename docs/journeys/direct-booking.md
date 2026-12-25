@@ -6,7 +6,7 @@
 - **Device:** Ada's Android phone on mobile data (Chrome). Tunde and Chiamaka use the front desk PC.
 - **Stage:** 4, brick 1 (pay at the hotel) and brick 2 (a deposit paid on the site, steps 6–8). Brick 3 adds the confirmation message by WhatsApp or SMS and email (step 3). Brick 6 adds the Guest inbox: Ada asks on WhatsApp first and Chiamaka books from the chat (steps 9–12). Brick 7 adds Instagram DMs to the same inbox (steps 13–14). Brick 8 adds the booking assistant, which answers chats at once with live prices and a booking link and hands the rest to the team (steps 15–17).
 - **Screens:** 9 (booking engine: `BookingDesktop`, `BookingRooms`, `BookingCheckout`, `BookingDone`), Rates & channels › Booking site (pattern), the manage page, tape chart, notifications.
-- **Demo seed:** both Victoria Island (`/book/kora-victoria-island`) and Ikeja (`/book/kora-ikeja`) are on, with photos and texts; Best available and Bed & breakfast are on the site; Ada Okafor's booking from the site is already there, and the seed prints her manage link. Since brick 2 Victoria Island's site asks a 30% deposit (Demo Paystack, local only; Ikeja stays pay at the hotel): Ngozi Eze's site booking is paid, and Bayo Adeyemi's unpaid one was released after 30 minutes. Steps 1–5 read as on a site that takes no payment (Ikeja's, or Victoria Island's set back to **At the hotel**).
+- **Demo seed:** both Victoria Island (`/book/kora-victoria-island`) and Ikeja (`/book/kora-ikeja`) are on, with photos and texts; Best available and Bed & breakfast are on the site; Ada Okafor's booking from the site is already there, and the seed prints her manage link. Since brick 2 Victoria Island's site asks a 30% deposit (Demo Paystack, local only; Ikeja stays pay at the hotel): Ngozi Eze's site booking is paid, and Bayo Adeyemi's unpaid one was released after 30 minutes. Since Stage 6, Kora Abuja's site (`/book/kora-abuja`) asks the first night by bank transfer: Chidi Nwosu said he's paid, Funke Bello hasn't yet, and Emeka Obi's booking was released (steps 8b–8e). Steps 1–5 read as on a site that takes no payment (Ikeja's, or Victoria Island's set back to **At the hotel**).
 
 ## The walkthrough
 
@@ -48,6 +48,26 @@
    - *Does:* books, reaches Paystack's page and closes it.
    - *Sees:* his booking's page: "Pay ₦79,285 by 14:32 to keep this booking." with **Try again** (a new Paystack transaction, same booking). After 14:32: "Booking released", "This booking was released because payment wasn't completed. Its rooms are back on sale." and **Book again**.
    - *Behind the scenes:* the job gives the checkout one last Verify, then cancels through the desk's cancel service with "Payment not completed", no penalty, every night released. The desk sees the hold as "Awaiting payment · held until 14:32", then "Released · payment not completed". If his money still arrived, it would be recorded as credit and Chiamaka's bell would list "Paid after the booking was released · refund or rebook" under Needs action.
+
+8b. **Kora Abuja takes transfers instead (Stage 6, decision 0055).**
+   - *Does:* Adaeze, at Kora Abuja (its company has no Paystack), opens **Rates & channels › Booking site › Payment**, ticks **Let guests pay by bank transfer**, keeps Access Bank ••••1122 (the hotel's guest transfer account) as **Account guests transfer to**, **Hold unpaid bookings for** 2 hours and **Deposit · first night**, and saves.
+   - *Sees:* "Guests see Access Bank · 0690001122 · Kora Hotels Abuja Ltd" and "Changing this emails the owners."
+   - *Behind the scenes:* `booking_site.transfer_account_set` is audited, and the owners are emailed (a setup change on the daily report at a live hotel).
+
+8c. **Funke books and is told how to pay.**
+   - *Does:* books a Deluxe King on `/book/kora-abuja` for two nights, sees "Pay ₦140,000 now by bank transfer (deposit) · ₦140,000 at the hotel" and "We hold your booking for 2 hours", taps **Confirm booking · Pay by transfer**.
+   - *Sees:* "Almost done, Funke", "Transfer ₦140,000 by 16:30 to keep your booking. It's confirmed once the hotel sees your transfer.", the bank, account number and name with copy buttons, "Use <her booking number> as your transfer description", **I've paid** and **Manage booking**. Within a minute the same comes by SMS (or WhatsApp) and email.
+   - *Behind the scenes:* one transaction books the rooms through the normal inventory locks (the reservation is `confirmed`) and makes a transfer hold, **Awaiting transfer**, with the account she was shown.
+
+8d. **Chidi presses "I've paid".**
+   - *Does:* transfers from his bank app, then taps **I've paid**.
+   - *Sees:* WhatsApp opens on the hotel's number with his booking number, name, dates and amount typed in; he attaches his receipt. The page reads "Thanks. The hotel will check its account and confirm your booking. Keep this page: it updates when they do."
+   - *Behind the scenes:* the desk's bell says "Guest says they paid by transfer · ₦… · Chidi Nwosu"; his booking moves to the top of **Transfers to confirm** and is held an hour longer.
+
+8e. **The desk confirms what it sees in the bank.**
+   - *Does:* with her shift open, Adaeze opens **Front desk › Transfers to confirm**, finds Chidi's credit in the Access Bank account, presses **Confirm payment**, types the session reference, ticks **I've seen this in the bank account**, confirms.
+   - *Sees:* "Payment recorded. <booking number> is confirmed and the guest's confirmation is on its way." Chidi's page now reads "You're booked" and his confirmation arrives.
+   - *Behind the scenes:* a bank transfer deposit on Folio A into Access Bank ••••1122 (Not confirmed until a GM or the bank matching confirms it), the booking confirmation queued, `transfer_hold.confirmed` audited and listed on tomorrow's owner report under **Booking transfers confirmed by hand**. Had Funke never paid, the job would release her booking after 2 hours through the cancel service (no penalty, nights back on sale) and send "Booking released".
 
 9. **Ada asks on WhatsApp first (brick 6).**
    - *Does:* from her other phone, writes to Kora Victoria Island's WhatsApp number: "Hi, do you have a room for 20–22 Dec? Two of us, a Deluxe if possible."

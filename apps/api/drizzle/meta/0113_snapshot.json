@@ -1,5 +1,5 @@
 {
-  "id": "8d5f385e-4594-42ef-a6d6-93f066023ab6",
+  "id": "e0ccfde4-9714-4ab7-88a9-2a9175ac6b20",
   "prevId": "18e68f61-e165-4251-ace6-8b9c722af959",
   "version": "7",
   "dialect": "postgresql",
@@ -3492,6 +3492,26 @@
           "primaryKey": false,
           "notNull": false
         },
+        "transfer_on": {
+          "name": "transfer_on",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "transfer_account_id": {
+          "name": "transfer_account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "transfer_hold_minutes": {
+          "name": "transfer_hold_minutes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 120
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -3508,6 +3528,21 @@
         }
       },
       "indexes": {
+        "booking_sites_transfer_account_id_index": {
+          "name": "booking_sites_transfer_account_id_index",
+          "columns": [
+            {
+              "expression": "transfer_account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "booking_sites_property_unique": {
           "name": "booking_sites_property_unique",
           "columns": [
@@ -3582,12 +3617,31 @@
           ],
           "onDelete": "restrict",
           "onUpdate": "no action"
+        },
+        "booking_sites_transfer_account_fk": {
+          "name": "booking_sites_transfer_account_fk",
+          "tableFrom": "booking_sites",
+          "tableTo": "bank_accounts",
+          "columnsFrom": [
+            "organization_id",
+            "transfer_account_id"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
+        "booking_sites_transfer_hold": {
+          "name": "booking_sites_transfer_hold",
+          "value": "\"booking_sites\".\"transfer_hold_minutes\" between 30 and 1440"
+        },
         "booking_sites_deposit": {
           "name": "booking_sites_deposit",
           "value": "(\"booking_sites\".\"payment\"::text = 'deposit') = (\"booking_sites\".\"deposit_rule\" is not null) and (\"booking_sites\".\"deposit_rule\"::text = 'percent') = (\"booking_sites\".\"deposit_percent\" is not null) and (\"booking_sites\".\"deposit_percent\" is null or \"booking_sites\".\"deposit_percent\" between 10 and 100)"
@@ -42804,12 +42858,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "registration_unfinished_at": {
-          "name": "registration_unfinished_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "status": {
           "name": "status",
           "type": "stay_status",
@@ -43137,28 +43185,6 @@
           ],
           "isUnique": false,
           "where": "\"stays\".\"room_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "stays_registration_unfinished_idx": {
-          "name": "stays_registration_unfinished_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "property_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"stays\".\"registration_unfinished_at\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -50393,6 +50419,368 @@
       },
       "isRLSEnabled": false
     },
+    "public.transfer_holds": {
+      "name": "transfer_holds",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reservation_id": {
+          "name": "reservation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source": {
+          "name": "source",
+          "type": "transfer_hold_source",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "transfer_hold_kind",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount": {
+          "name": "amount",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "currency": {
+          "name": "currency",
+          "type": "char(3)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'NGN'"
+        },
+        "bank_account_id": {
+          "name": "bank_account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "bank_name": {
+          "name": "bank_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "account_number": {
+          "name": "account_number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "account_name": {
+          "name": "account_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hold_until": {
+          "name": "hold_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "transfer_hold_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'awaiting'"
+        },
+        "said_paid_at": {
+          "name": "said_paid_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_said_paid_at": {
+          "name": "last_said_paid_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "said_paid_count": {
+          "name": "said_paid_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "confirmed_at": {
+          "name": "confirmed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "confirmed_by_member_id": {
+          "name": "confirmed_by_member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "confirmed_by_name": {
+          "name": "confirmed_by_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payment_id": {
+          "name": "payment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ended_at": {
+          "name": "ended_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "transfer_holds_reservation_unique": {
+          "name": "transfer_holds_reservation_unique",
+          "columns": [
+            {
+              "expression": "reservation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "transfer_holds_organization_id_index": {
+          "name": "transfer_holds_organization_id_index",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "transfer_holds_bank_account_id_index": {
+          "name": "transfer_holds_bank_account_id_index",
+          "columns": [
+            {
+              "expression": "bank_account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "transfer_holds_payment_id_index": {
+          "name": "transfer_holds_payment_id_index",
+          "columns": [
+            {
+              "expression": "payment_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "transfer_holds_awaiting_index": {
+          "name": "transfer_holds_awaiting_index",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "property_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "hold_until",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"transfer_holds\".\"status\" = 'awaiting'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "transfer_holds_due_index": {
+          "name": "transfer_holds_due_index",
+          "columns": [
+            {
+              "expression": "hold_until",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"transfer_holds\".\"status\" = 'awaiting'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "transfer_holds_organization_id_organizations_id_fk": {
+          "name": "transfer_holds_organization_id_organizations_id_fk",
+          "tableFrom": "transfer_holds",
+          "tableTo": "organizations",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "transfer_holds_property_fk": {
+          "name": "transfer_holds_property_fk",
+          "tableFrom": "transfer_holds",
+          "tableTo": "properties",
+          "columnsFrom": [
+            "organization_id",
+            "property_id"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "transfer_holds_reservation_fk": {
+          "name": "transfer_holds_reservation_fk",
+          "tableFrom": "transfer_holds",
+          "tableTo": "reservations",
+          "columnsFrom": [
+            "property_id",
+            "reservation_id"
+          ],
+          "columnsTo": [
+            "property_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "transfer_holds_bank_account_fk": {
+          "name": "transfer_holds_bank_account_fk",
+          "tableFrom": "transfer_holds",
+          "tableTo": "bank_accounts",
+          "columnsFrom": [
+            "organization_id",
+            "bank_account_id"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "transfer_holds_payment_fk": {
+          "name": "transfer_holds_payment_fk",
+          "tableFrom": "transfer_holds",
+          "tableTo": "payments",
+          "columnsFrom": [
+            "property_id",
+            "payment_id"
+          ],
+          "columnsTo": [
+            "property_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "transfer_holds_amount": {
+          "name": "transfer_holds_amount",
+          "value": "\"transfer_holds\".\"amount\" > 0 and \"transfer_holds\".\"currency\" = 'NGN'"
+        },
+        "transfer_holds_confirmed": {
+          "name": "transfer_holds_confirmed",
+          "value": "(\"transfer_holds\".\"status\"::text = 'confirmed') = (\"transfer_holds\".\"payment_id\" is not null and \"transfer_holds\".\"confirmed_at\" is not null and \"transfer_holds\".\"confirmed_by_name\" is not null)"
+        },
+        "transfer_holds_ended": {
+          "name": "transfer_holds_ended",
+          "value": "(\"transfer_holds\".\"status\"::text in ('released', 'ended')) = (\"transfer_holds\".\"ended_at\" is not null)"
+        },
+        "transfer_holds_said_paid": {
+          "name": "transfer_holds_said_paid",
+          "value": "(\"transfer_holds\".\"said_paid_count\" > 0) = (\"transfer_holds\".\"said_paid_at\" is not null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.travel_agent_plans": {
       "name": "travel_agent_plans",
       "schema": "",
@@ -51284,7 +51672,9 @@
       "values": [
         "confirmation",
         "pre_arrival",
-        "review_request"
+        "review_request",
+        "transfer_instructions",
+        "transfer_released"
       ]
     },
     "public.guest_message_status": {
@@ -51757,7 +52147,8 @@
         "channel_overbooked",
         "channel_booking_needs_look",
         "assistant_cap_reached",
-        "blacklisted_guest_booked"
+        "blacklisted_guest_booked",
+        "transfer_said_paid"
       ]
     },
     "public.bill_status": {
@@ -52343,6 +52734,32 @@
         "confirmed",
         "rejected",
         "expired"
+      ]
+    },
+    "public.transfer_hold_kind": {
+      "name": "transfer_hold_kind",
+      "schema": "public",
+      "values": [
+        "deposit",
+        "full"
+      ]
+    },
+    "public.transfer_hold_source": {
+      "name": "transfer_hold_source",
+      "schema": "public",
+      "values": [
+        "booking_site",
+        "chat"
+      ]
+    },
+    "public.transfer_hold_status": {
+      "name": "transfer_hold_status",
+      "schema": "public",
+      "values": [
+        "awaiting",
+        "confirmed",
+        "released",
+        "ended"
       ]
     }
   },

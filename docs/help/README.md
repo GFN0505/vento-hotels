@@ -61,6 +61,7 @@ docs/help/
 | [Post a charge to a folio](front-desk/post-a-charge.md) | `front-desk-morning.md` step 11 | written |
 | [Take a payment with Paystack](front-desk/take-a-payment-with-paystack.md) | `front-desk-morning.md` steps 9 and 11b, `guest-stay.md` | written |
 | [A Paystack payment didn't arrive](front-desk/a-paystack-payment-didnt-arrive.md) | `front-desk-morning.md` what can go wrong | written |
+| [Confirm a guest's transfer](front-desk/confirm-a-guests-transfer.md) | `direct-booking.md` steps 6b–6e | written |
 | [Why does the guest pay a fee?](front-desk/why-does-the-guest-pay-a-fee.md) | `front-desk-morning.md` step 9 | written |
 | [Connect Paystack](finance/connect-paystack.md) | `going-live.md` Day 0 | written |
 | [Take a payment](front-desk/take-a-payment.md) | `front-desk-morning.md` steps 5, 9 and 11, `guest-stay.md` step 7 | written |

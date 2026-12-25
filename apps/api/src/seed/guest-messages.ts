@@ -58,7 +58,7 @@ type Sent = {
 }
 
 // One logged message, its text rendered from the default template with the booking's facts.
-async function logged(tx: Tx, reservationId: string, sent: Sent) {
+export async function logged(tx: Tx, reservationId: string, sent: Sent) {
   const facts = await loadFacts(tx, reservationId)
   if (!facts) return
   const values = valuesOf(facts, BASE_URL)

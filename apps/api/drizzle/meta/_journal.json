@@ -796,8 +796,15 @@
     {
       "idx": 113,
       "version": "7",
-      "when": 1798161644729,
-      "tag": "0113_registration_unfinished",
+      "when": 1798165867112,
+      "tag": "0113_pay_by_transfer",
+      "breakpoints": true
+    },
+    {
+      "idx": 114,
+      "version": "7",
+      "when": 1798205264120,
+      "tag": "0114_registration_unfinished",
       "breakpoints": true
     }
   ]

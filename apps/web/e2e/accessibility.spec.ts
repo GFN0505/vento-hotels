@@ -324,8 +324,9 @@ for (const theme of ['light', 'dark'] as const) {
       await page.goto('/reservations')
       await page.getByRole('columnheader', { name: 'Hotel' }).waitFor()
       await expectAccessible(page)
-      await page.getByLabel('Hotel', { exact: true }).selectOption({ label: 'Kora Abuja' })
-      await page.getByText(/^No reservations at Kora Abuja yet/).waitFor()
+      // Kora Abuja has its site's transfer bookings since decision 0055; Port Harcourt has none.
+      await page.getByLabel('Hotel', { exact: true }).selectOption({ label: 'Kora Port Harcourt' })
+      await page.getByText(/^No reservations at Kora Port Harcourt yet/).waitFor()
       await expectAccessible(page)
       await page
         .getByLabel('Hotel', { exact: true })
@@ -1394,6 +1395,23 @@ for (const theme of ['light', 'dark'] as const) {
         .getByText(/ left/)
         .first()
         .waitFor()
+      await expectAccessible(page)
+    })
+
+    test('transfers to confirm (decision 0055) has no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(120_000)
+      const domain = seedDemoGroup(
+        `a11y-transfers-${theme}-${testInfo.project.name}`,
+        'Demo-pass-42!',
+      )
+      await signIn(page, `chiamaka@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/transfers')
+      await page.getByRole('heading', { name: 'Transfers to confirm', level: 1 }).waitFor()
+      await page.getByText(/^No transfers waiting|^Transfers are confirmed per hotel/).waitFor()
       await expectAccessible(page)
     })
 

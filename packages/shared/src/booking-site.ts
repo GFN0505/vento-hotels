@@ -9,6 +9,12 @@ import { idSchema } from './ids.ts'
 import { dec, toAmount } from './money.ts'
 import { type FeePayer, type FeeRate, grossUp, PAYSTACK_RULES } from './paystack.ts'
 import { formatNaira } from './rates.ts'
+import {
+  holdLengthWords,
+  siteTransferSchema,
+  transferSettingsInput,
+  transferSettingsSchema,
+} from './transfer-holds.ts'
 
 // Lowercase letters, digits and hyphens, 3–60, starting and ending with a letter or digit.
 export const BOOKING_SITE_SLUG = /^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$/
@@ -77,7 +83,13 @@ export function sitePayNow(
   return { kind: amount.equals(total) ? 'full' : 'deposit', amount: toAmount(amount) }
 }
 
+// How the guest pays now: Paystack's checkout, or a bank transfer to the hotel's account (decision
+// 0055: only when the owning company has no usable Paystack).
+export const SITE_PAY_RAILS = ['paystack', 'transfer'] as const
+export type SitePayRail = (typeof SITE_PAY_RAILS)[number]
+
 export const sitePaySchema = z.object({
+  rail: z.enum(SITE_PAY_RAILS),
   kind: z.enum(['deposit', 'full']),
   // What the hotel receives now, the fee added for the guest, what Paystack charges, and the rest.
   now: z.string(),
@@ -88,18 +100,25 @@ export const sitePaySchema = z.object({
   chargeText: z.string(),
   later: z.string(),
   laterText: z.string(),
+  // A transfer: how long the booking is held unpaid ("2 hours"); null with Paystack.
+  holdText: z.string().nullable(),
 })
 export type SitePay = z.infer<typeof sitePaySchema>
 
 // The guest's lines: "Pay ₦81,000 now (deposit) · ₦189,000 at the hotel", the fee and the button.
+// A transfer (no fee) charges exactly what the hotel receives.
 export function sitePayView(
   total: string,
   now: { kind: 'deposit' | 'full'; amount: string },
-  fee: { rate: FeeRate; feePayer: FeePayer },
+  fee: { rate: FeeRate; feePayer: FeePayer } | null,
+  holdMinutes: number | null = null,
 ): SitePay {
-  const up = grossUp({ applied: now.amount, rate: fee.rate, feePayer: fee.feePayer })
+  const up = fee
+    ? grossUp({ applied: now.amount, rate: fee.rate, feePayer: fee.feePayer })
+    : { guestFee: '0.00', gross: toAmount(now.amount) }
   const later = toAmount(dec(total).minus(now.amount))
   return {
+    rail: fee ? 'paystack' : 'transfer',
     kind: now.kind,
     now: now.amount,
     nowText: formatNaira(now.amount),
@@ -109,6 +128,7 @@ export function sitePayView(
     chargeText: formatNaira(up.gross),
     later,
     laterText: formatNaira(later),
+    holdText: !fee && holdMinutes ? holdLengthWords(holdMinutes) : null,
   }
 }
 
@@ -144,8 +164,10 @@ export const bookingSiteSettingsSchema = z.object({
   payment: z.enum(SITE_PAYMENTS),
   depositRule: z.enum(SITE_DEPOSIT_RULES).nullable(),
   depositPercent: z.string().nullable(),
-  // Null when Deposit and Full payment can be chosen; else why not, in the GM's words.
+  // Null when Paystack can take Deposit and Full payment; else why not, in the GM's words.
   paystackBlocked: z.string().nullable(),
+  // Decision 0055: pay by transfer to the hotel's account, used when Paystack can't take it.
+  transfer: transferSettingsSchema,
   roomTypes: z.array(
     z.object({
       roomTypeId: idSchema,
@@ -210,6 +232,7 @@ export const setSitePaymentInputSchema = z
       .min(10, 'Use 10% to 100%')
       .max(100, 'Use 10% to 100%')
       .optional(),
+    ...transferSettingsInput,
   })
   .refine((v) => v.payment !== 'deposit' || Boolean(v.depositRule), {
     message: 'Choose the first night or a percentage',
@@ -425,6 +448,8 @@ export const siteBookingSchema = z.object({
       bookAgain: z.string().nullable(),
     })
     .nullable(),
+  // Decision 0055: a booking held awaiting a bank transfer to the hotel, or null.
+  transfer: siteTransferSchema.nullable(),
 })
 export type SiteBooking = z.infer<typeof siteBookingSchema>
 

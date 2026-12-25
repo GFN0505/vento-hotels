@@ -27,6 +27,8 @@ export const guestMessageKindEnum = pgEnum('guest_message_kind', [
   'confirmation',
   'pre_arrival',
   'review_request',
+  'transfer_instructions',
+  'transfer_released',
 ])
 export const guestMessageChannelEnum = pgEnum('guest_message_channel', ['whatsapp', 'sms', 'email'])
 export const guestMessageStatusEnum = pgEnum('guest_message_status', [

@@ -477,7 +477,10 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     expect((await list({ propertyId: vi })).data.total).toBeGreaterThanOrEqual(140)
     const ikeja = (await list({ propertyId: hotel('Kora Ikeja GRA') })).data.total
     expect(ikeja).toBeGreaterThanOrEqual(15)
-    expect((await list({ propertyId: hotel('Kora Abuja') })).data.total).toBe(0)
+    // Kora Abuja's three site bookings by transfer (decision 0055): two waiting, one released.
+    expect((await list({ propertyId: hotel('Kora Abuja') })).data.total).toBe(3)
+    // Kora Port Harcourt has none: the accessibility scan's empty list.
+    expect((await list({ propertyId: hotel('Kora Port Harcourt') })).data.total).toBe(0)
     // Brick 14: the Ibekwe–Okoli wedding, one booking of 10 rooms with its master folio.
     const wedding = (await list({ propertyId: vi, q: 'ibekwe' })).data.items[0]
     expect(wedding).toMatchObject({ guestName: 'Ibekwe–Okoli wedding', roomTypeName: '10 rooms' })
@@ -581,8 +584,9 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     expect(ended.rows).toEqual([
       // Mr Kola Shittu's cancellation (brick 10) is the sixth; Bayo Adeyemi's unpaid site booking,
       // released (Stage 4 brick 2), the seventh; an OTA booking cancelled by its channel (Stage 4
-      // brick 5), the eighth.
-      { status: 'cancelled', n: 8 },
+      // brick 5), the eighth; Emeka Obi's site booking at Kora Abuja, released with no transfer
+      // (decision 0055), the ninth.
+      { status: 'cancelled', n: 9 },
       { status: 'no_show', n: 1 },
     ])
     const penalties = await t.db.execute<{
@@ -1844,6 +1848,7 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
       from booking_sites s join properties p on p.id = s.property_id
       where s.organization_id = ${orgId} order by p.name`)
     expect(sites.rows).toEqual([
+      { name: 'Kora Abuja', payment: 'deposit', percent: null },
       { name: 'Kora Ikeja GRA', payment: 'hotel', percent: null },
       { name: 'Kora Victoria Island', payment: 'deposit', percent: '30.00' },
     ])
@@ -1923,6 +1928,50 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
     })
   })
 
+  it("asks the first night by transfer at Kora Abuja: Chidi Nwosu said he's paid, Funke Bello hasn't, Emeka Obi released (decision 0055)", async () => {
+    const orgId = await orgIdOf()
+    const holds = await t.db.execute<{
+      guest: string
+      status: string
+      said: number
+      account: string
+      reservation: string
+    }>(sql`
+      select g.first_name || ' ' || g.last_name as guest, h.status::text as status,
+        h.said_paid_count as said, h.account_number as account, r.status::text as reservation
+      from transfer_holds h join reservations r on r.id = h.reservation_id
+      join guests g on g.id = r.guest_id
+      where h.organization_id = ${orgId} order by guest`)
+    expect(holds.rows).toEqual([
+      {
+        guest: 'Chidi Nwosu',
+        status: 'awaiting',
+        said: 1,
+        account: '0690001122',
+        reservation: 'confirmed',
+      },
+      {
+        guest: 'Emeka Obi',
+        status: 'released',
+        said: 0,
+        account: '0690001122',
+        reservation: 'cancelled',
+      },
+      {
+        guest: 'Funke Bello',
+        status: 'awaiting',
+        said: 0,
+        account: '0690001122',
+        reservation: 'confirmed',
+      },
+    ])
+    const site = await t.db.execute<{ on: boolean; rule: string; hold: number }>(sql`
+      select s.transfer_on as on, s.deposit_rule::text as rule, s.transfer_hold_minutes as hold
+      from booking_sites s join properties p on p.id = s.property_id
+      where s.organization_id = ${orgId} and p.name = 'Kora Abuja'`)
+    expect(site.rows).toEqual([{ on: true, rule: 'first_night', hold: 120 }])
+  })
+
   it("logs Mr Mensah's pre-arrival, Ada Okafor's confirmation and Ngozi Eze's failed SMS (stage-4-guest-messages.md)", async () => {
     const orgId = await orgIdOf()
     const templates = await t.db.execute<{ n: string }>(sql`
@@ -1940,6 +1989,7 @@ describe.skipIf(!url)('demo seed', { timeout: 60_000 }, () => {
         m.channel::text as channel, m.status::text as status, m.reason
       from guest_messages m join guests g on g.id = m.guest_id
       where m.organization_id = ${orgId} and m.status::text <> 'skipped'
+        and m.kind::text not like 'transfer_%'
       order by guest, kind, channel`)
     expect(log.rows).toEqual([
       {

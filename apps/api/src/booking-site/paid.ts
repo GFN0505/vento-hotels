@@ -3,7 +3,7 @@
 // site booking's row: paid clears the hold and tells the desk; money for a booking that's no longer
 // on (released unpaid, or cancelled online) is kept as credit and listed for the desk to refund or
 // rebook ("Needs action" in the bell), never refunded or refused automatically.
-import { dec, toAmount } from '@vento/shared'
+import { dec, SITE_CANCEL_REASON, toAmount } from '@vento/shared'
 import { and, eq, sql } from 'drizzle-orm'
 import { recordSystemAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
@@ -14,6 +14,7 @@ import type { Tx } from '../folios/context.ts'
 import { queueMessages } from '../guest-messages/queue.ts'
 import { notify } from '../notifications/notify.ts'
 import type { Loaded } from '../reservations/change/load.ts'
+import { endTransferHoldInTx } from '../transfer-holds/release.ts'
 import { SITE_ACTOR } from './access.ts'
 
 type Reader = Pick<Database, 'execute'>
@@ -138,6 +139,8 @@ export async function afterSitePayment(tx: Tx, paid: Paid): Promise<void> {
 // received stays as credit and is listed for the desk to refund through the refund path.
 export async function onSiteCancel(tx: Tx, loaded: Loaded): Promise<void> {
   const { reservation } = loaded
+  // Decision 0055: a booking held for a transfer ends its hold with it.
+  await endTransferHoldInTx(tx, reservation.id, SITE_CANCEL_REASON)
   const booking = await lockBooking(tx, reservation.id)
   if (!booking?.paymentStatus) return
   if (booking.paymentStatus === 'awaiting') {

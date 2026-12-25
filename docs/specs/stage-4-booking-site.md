@@ -69,6 +69,9 @@ A Nigerian guest who finds Kora on Instagram or Google today has to call or What
 ## UI copy
 Follow `ux-writing`. Buttons: **See rooms**, **Book**, **Confirm booking**, **Manage booking**, **Cancel booking**. Empty: "No rooms left for these dates. Try other dates or call us on <phone>." Privacy line: "We use your details only for this booking. See how we handle your data." (link to the hotel's privacy text, a plain default).
 
+## Pay by transfer (Stage 6)
+A hotel whose company has no Paystack can ask for a deposit or the full stay by bank transfer instead: the booking is held as **Awaiting transfer** until the desk confirms the money or the hold's time runs out. See `stage-6-pay-by-transfer.md` and decision 0055.
+
 ## Out of scope
 Payments (brick 2), messages (brick 3), promo codes, a group site, custom domains, extras and add-ons, several room types in one booking, children's ages and pricing beyond the type's occupancy, multiple languages, reviews on the page.
 

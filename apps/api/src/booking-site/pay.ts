@@ -29,8 +29,9 @@ import { reservations, stays } from '../db/schema/reservations.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import { ensureFolio, type Tx } from '../folios/context.ts'
 import { rateInForce, rateOf } from '../paystack/context.ts'
+import { transferAccountFor } from '../transfer-holds/context.ts'
 import { type LoadedSite, SITE_ACTOR } from './access.ts'
-import { SiteProblem } from './errors.ts'
+import { payOff } from './errors.ts'
 
 type Reader = Pick<Database, 'select'>
 type SiteRow = typeof bookingSites.$inferSelect
@@ -80,38 +81,78 @@ export async function companyConnection(
 
 export type PaySetup = {
   setting: SitePaymentSetting
-  // Null when the site takes no money now (Pay at the hotel, or no usable connection).
+  // How the guest pays now: Paystack, a bank transfer (decision 0055), or null at the hotel.
+  rail: 'paystack' | 'transfer' | null
+  // Paystack's fee in force (Paystack only).
   fee: { rate: FeeRate; feePayer: FeePayer } | null
+  // The transfer's hold time and the account chosen (null: the hotel's guest transfer account).
+  transfer: { holdMinutes: number; accountId: string | null } | null
 }
 
-// What the site asks for today: the setting, with the fee in force on the business date. Without a
-// usable connection (disconnected since), the site falls back to Pay at the hotel.
-export async function sitePaySetup(db: Reader, loaded: LoadedSite): Promise<PaySetup> {
+export const PAY_AT_HOTEL: PaySetup = {
+  setting: { payment: 'hotel' },
+  rail: null,
+  fee: null,
+  transfer: null,
+}
+
+// What the site asks for today: the setting, through the owning company's Paystack (with the fee in
+// force on the business date) when it's usable and this server takes Paystack; otherwise by bank
+// transfer when the hotel turned that on and has an account to show; otherwise Pay at the hotel.
+export async function sitePaySetup(
+  db: Reader,
+  loaded: LoadedSite,
+  paystackOn: boolean,
+): Promise<PaySetup> {
   const setting = paySettingOf(loaded.site)
-  const connection = await companyConnection(db, loaded.site.organizationId, loaded.hotel.entityId)
-  if (!connection || connectionProblem(connection, loaded.hotel)) {
-    return { setting: { payment: 'hotel' }, fee: null }
+  if (setting.payment === 'hotel') return PAY_AT_HOTEL
+  const connection = paystackOn
+    ? await companyConnection(db, loaded.site.organizationId, loaded.hotel.entityId)
+    : undefined
+  if (connection && !connectionProblem(connection, loaded.hotel)) {
+    const rate = await rateInForce(db, connection.id, loaded.hotel.businessDate)
+    return {
+      setting,
+      rail: 'paystack',
+      fee: { rate: rateOf(rate), feePayer: connection.feePayer },
+      transfer: null,
+    }
   }
-  const rate = await rateInForce(db, connection.id, loaded.hotel.businessDate)
-  return { setting, fee: { rate: rateOf(rate), feePayer: connection.feePayer } }
+  if (!loaded.site.transferOn) return PAY_AT_HOTEL
+  const account = await transferAccountFor(
+    db,
+    {
+      organizationId: loaded.site.organizationId,
+      propertyId: loaded.hotel.id,
+      entityId: loaded.hotel.entityId,
+    },
+    loaded.site.transferAccountId,
+  )
+  if (!account) return PAY_AT_HOTEL
+  return {
+    setting,
+    rail: 'transfer',
+    fee: null,
+    transfer: { holdMinutes: loaded.site.transferHoldMinutes, accountId: account.id },
+  }
 }
 
 // A plan the site can sell with this setup: a non-refundable plan is paid now, so not at the hotel.
 export const sellable = (setup: PaySetup, nonRefundable: boolean) =>
-  !nonRefundable || setup.fee !== null
+  !nonRefundable || setup.rail !== null
 
 // The guest's lines for a stay's total and first night, or null to pay at the hotel.
 export function payLines(
   setup: PaySetup,
   stay: { total: string; firstNight: string; nonRefundable: boolean },
 ): SitePay | null {
-  if (!setup.fee) return null
+  if (!setup.rail) return null
   const now = sitePayNow(setup.setting, stay)
-  return now ? sitePayView(stay.total, now, setup.fee) : null
+  return now ? sitePayView(stay.total, now, setup.fee, setup.transfer?.holdMinutes ?? null) : null
 }
 
-export const holdEnd = (from = new Date()) =>
-  new Date(from.getTime() + SITE_PAYMENT_RULES.holdMinutes * 60 * 1000)
+export const holdEnd = (from = new Date(), minutes: number = SITE_PAYMENT_RULES.holdMinutes) =>
+  new Date(from.getTime() + minutes * 60 * 1000)
 
 // The first stay of the booking (its Folio A holds the site's payment, as a desk deposit would).
 async function firstStay(tx: Tx, reservationId: string) {
@@ -124,13 +165,6 @@ async function firstStay(tx: Tx, reservationId: string) {
   if (!row) throw new Error('site booking without a stay')
   return row
 }
-
-const payOff = () =>
-  new SiteProblem(
-    409,
-    'PAY_OFF',
-    "Paying online isn't available right now. Call the hotel to book.",
-  )
 
 // The checkout request, in the caller's transaction, which holds the reservation (made or locked
 // there). The amount is what the booking stored as its deposit; the fee is recomputed here with the
