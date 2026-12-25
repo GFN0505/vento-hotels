@@ -22,6 +22,7 @@ import {
   newId,
   nightsBetween,
   type Property,
+  percentDiscountProblem,
   type RoomOption,
   rangeLabel,
   toAmount,
@@ -66,6 +67,7 @@ import { StatusBadge } from '@/components/ui/status-badge'
 import { api, orpc } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { errorCode, errorData, isConnectionProblem, problemMessage } from '@/lib/errors'
+import { afterRender, focusFirstInvalid } from '@/lib/forms'
 import { useMe } from '@/lib/me'
 import { useOnline } from '@/offline/connection'
 import { IdPhoto, type IdPhotoChoice } from './id-photo'
@@ -79,6 +81,8 @@ import {
   type RegistrationForm,
   toInput,
 } from './registration-model'
+import { walkInProblems } from './walk-in-checks'
+import { keptRoom, typedDeparture } from './walk-in-dates'
 import { walkInPlan } from './walk-in-plan'
 
 const naira = (amount: string) => formatMoney({ amount, currency: 'NGN' })
@@ -203,16 +207,34 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
   // Fix brief D24: a plan the stay can book, unless one is picked.
   const plan = walkInPlan(plans, planId, basePlanId)
   const room = typeId ? roomsOf(typeId).find((r) => r.id === roomId) : undefined
+  // P2-2: the room picked before the dates or guests changed, and what became of it.
+  const lastRoom = useRef<{ id: string; number: string }>(undefined)
+  if (room) lastRoom.current = { id: room.id, number: room.number }
+  const [roomNote, setRoomNote] = useState<string>()
+  useEffect(() => {
+    if (!typeId || !options.data || options.isFetching) return
+    const free = options.data.types.find((t) => t.roomTypeId === typeId)?.rooms ?? []
+    const previous = lastRoom.current
+    if (!previous || free.some((r) => r.id === roomId)) return
+    const kept = keptRoom(previous, free)
+    if (kept.kind === 'kept') return setRoomId(kept.roomId)
+    setRoomId(kept.kind === 'moved' ? kept.roomId : undefined)
+    if (kept.kind === 'none') lastRoom.current = undefined
+    setRoomNote(kept.message)
+  }, [options.data, options.isFetching, typeId, roomId])
 
   // A type picked: its first room by brick 7's order (Inspected, Clean, then Dirty).
   const pickType = (next: AvailabilityRoomType) => {
     setTypeId(next.id)
     setRoomId(roomsOf(next.id)[0]?.id)
+    setRoomNote(undefined)
     setPlanId(undefined)
     setPickingRoom(false)
   }
+  // P2-3: a value the server would refuse is shown on the field and never sent for a quote.
+  const discountProblem = discount?.value ? percentDiscountProblem(discount.value) : undefined
   const discountInput =
-    discount?.value && discount.reason
+    discount?.value && discount.reason && !discountProblem
       ? {
           kind: 'percent' as const,
           value: discount.value,
@@ -313,6 +335,15 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
       ? `Give a reason for booking through ${RESTRICTION_WORDS[broken.kind]}.`
       : undefined
 
+  const missing = walkInProblems({
+    roomPicked: Boolean(room),
+    phoneMissing: !phone.trim() && !match,
+    registration: problems,
+    photoProblem,
+    reasonProblem,
+    discountProblem,
+  })
+
   const booking = (): CreateReservationInput | null => {
     if (!typeId || !plan || !quote.data || !roomId) return null
     return {
@@ -357,12 +388,12 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
     const laterCovers = Boolean(later && dec(later.amount).greaterThanOrEqualTo(notCovered))
     setSubmitted(true)
     if (!online) return setFailure('Walk-ins need a connection to check live availability.')
-    if (!typeId || !room) return setFailure('Pick a room type first.')
-    if (!phone.trim() && !match)
-      return setFailure('Enter a phone number, so the hotel can reach the guest.')
-    if (Object.keys(problems).length) return setFailure(Object.values(problems)[0])
-    if (photoProblem) return setFailure(photoProblem)
-    if (reasonProblem) return setFailure(reasonProblem)
+    // P2-7: every field with a problem is marked, and the screen goes to the first one.
+    if (missing.length || !typeId || !room) {
+      setFailure(undefined)
+      afterRender(() => focusFirstInvalid(document))
+      return
+    }
     if (overLimit && approval?.status !== 'approved') return setPrompt(true)
     if (takesPayment) {
       // Every problem at once, each on its field (fix brief D2, D18).
@@ -606,16 +637,7 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
       />
       {changing ? (
         <Card className="grid gap-3 p-4 sm:grid-cols-3">
-          <Field
-            label="Departure"
-            type="date"
-            value={departure}
-            min={addDays(arrival, 1)}
-            max={addDays(arrival, 30)}
-            onChange={(event) => {
-              if (event.target.value > arrival) setDeparture(event.target.value)
-            }}
-          />
+          <DepartureField arrival={arrival} departure={departure} onDeparture={setDeparture} />
           <SelectField
             label="Adults"
             value={String(adults)}
@@ -682,6 +704,16 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
               })}
             </ul>
           )}
+          {submitted && !room && !roomNote ? (
+            <p data-problem tabIndex={-1} className="text-sm text-ro">
+              Pick a room type first.
+            </p>
+          ) : null}
+          {roomNote ? (
+            <p role="status" className="text-sm text-am">
+              {roomNote}
+            </p>
+          ) : null}
           {room ? (
             <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3 text-sm">
               <span className="text-text-2">Room</span>
@@ -710,6 +742,7 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
               value={roomId}
               onPick={(id) => {
                 setRoomId(id)
+                setRoomNote(undefined)
                 setPickingRoom(false)
               }}
             />
@@ -778,6 +811,7 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
                   inputMode="decimal"
                   value={discount.value}
                   hint="e.g. 15"
+                  error={discountProblem}
                   onChange={(event) => setDiscount({ ...discount, value: event.target.value })}
                 />
                 <SelectField
@@ -845,6 +879,11 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
               match
                 ? `Returning guest · ${match.firstName} ${match.lastName}`
                 : 'e.g. 0803 412 7790'
+            }
+            error={
+              submitted && !phone.trim() && !match
+                ? 'Enter a phone number, so the hotel can reach the guest.'
+                : undefined
             }
             onChange={(event) => {
               setPhone(event.target.value)
@@ -1019,7 +1058,16 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
             </>
           ) : (
             <div className="text-text-2">
-              {typeId ? 'Pricing…' : 'Pick a room type to see the total.'}
+              {/* A failed quote ends the wait with what went wrong (P2-3). */}
+              {quote.isError ? (
+                <span role="alert" className="text-ro">
+                  {problemMessage(quote.error) || "Couldn't price this stay. Check the details."}
+                </span>
+              ) : typeId ? (
+                'Pricing…'
+              ) : (
+                'Pick a room type to see the total.'
+              )}
             </div>
           )}
         </dl>
@@ -1069,10 +1117,13 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
                       : 'Check in'}
             <kbd className="ml-1 hidden rounded-[4px] bg-white/20 px-1.5 text-xs lg:inline">⌘↵</kbd>
           </Button>
-          {failure ? (
+          {failure || (submitted && missing[0]) ? (
             <p role="alert" className="flex items-center gap-1.5 text-sm text-ro">
               <AlertTriangle className="size-4" aria-hidden="true" />
-              {failure}
+              {failure ??
+                (missing.length > 1
+                  ? `${missing[0]?.message} ${missing.length - 1} more to fix above.`
+                  : missing[0]?.message)}
             </p>
           ) : null}
           {approval?.status === 'approved' ? (
@@ -1212,5 +1263,45 @@ function Lines() {
         <span key={i} className="h-14 animate-pulse rounded-md bg-surface-2" />
       ))}
     </div>
+  )
+}
+
+// P2-1: the departure as typed. A date input passes part-dates while digits go in, so the field
+// keeps what's typed and only a complete date moves the stay; a wrong one says why on leaving.
+function DepartureField({
+  arrival,
+  departure,
+  onDeparture,
+}: {
+  arrival: string
+  departure: string
+  onDeparture: (date: string) => void
+}) {
+  const [typed, setTyped] = useState(departure)
+  const [problem, setProblem] = useState<string>()
+  useEffect(() => setTyped(departure), [departure])
+  const max = addDays(arrival, 30)
+  const read = (value: string, left: boolean) => {
+    const result = typedDeparture(value, arrival, max, left)
+    if (result.kind === 'date') {
+      setProblem(undefined)
+      onDeparture(result.date)
+    } else if (result.kind === 'problem') setProblem(result.message)
+    else setProblem(undefined)
+  }
+  return (
+    <Field
+      label="Departure"
+      type="date"
+      value={typed}
+      min={addDays(arrival, 1)}
+      max={max}
+      error={problem}
+      onChange={(event) => {
+        setTyped(event.target.value)
+        read(event.target.value, false)
+      }}
+      onBlur={(event) => read(event.target.value, true)}
+    />
   )
 }
