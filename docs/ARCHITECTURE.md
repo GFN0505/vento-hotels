@@ -348,6 +348,10 @@ apps/
       jobs/                  pg-boss queue, email retries, heartbeat                   (brick 17); daily purge of unconfirmed uploads (Stage 1)
       observability/         pino logs with request ids, Sentry error reports          (brick 17)
       providers/email.ts     EmailProvider and its console, file and memory versions   (brick 5); SMS, payments, channel manager as each stage needs them
+      email/                 Branded emails (decision 0049): the shared HTML layout (html.ts), whose look an email wears
+                             (brand.ts), Vento's account and security emails (vento.ts), guest messages (guest.ts),
+                             purchase orders and night audit (hotel-ops.ts), payslips; the logo attached as cid:logo
+                             (inline-logo.ts, vento-mark.ts); every email with demo data (samples.ts, `email:samples`)
       providers/whatsapp.ts  WhatsAppProvider with NoWhatsAppProvider only (brick 16): nothing is sent until a provider is chosen
       providers/instagram.ts InstagramProvider (Stage 4 brick 7): Meta's Instagram messaging (graph.instagram.com) with
                              sendText, check and profile, and the memory version for Demo Instagram and tests

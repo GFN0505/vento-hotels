@@ -19,6 +19,7 @@ import { isUniqueViolation } from '../db/errors.ts'
 import { members, users } from '../db/schema/auth.ts'
 import { bankAccounts, paymentMethodSettings, posTerminals } from '../db/schema/finance.ts'
 import { entities } from '../db/schema/tenancy.ts'
+import { securityAlert } from '../email/vento.ts'
 import { logger } from '../observability/log.ts'
 import type { EmailProvider } from '../providers/email.ts'
 import { type Access, can } from '../tenancy/access.ts'
@@ -281,14 +282,27 @@ async function notifyOwners(deps: Deps, access: Access, notices: TransferNotice[
     const { hotel } = notice
     const link = `${deps.webOrigin}/settings/payments?hotel=${hotel.id}`
     // A security alert: from Vento on the shared address, never the hotel (owner, decision 0049).
-    const text = `${access.userName} changed the account ${hotel.name}'s guests pay transfers into, at ${clockIn(hotel.timeZone)} on ${dateLabel(hotel.businessDate)}: ${notice.before ?? 'none'} → ${notice.after ?? 'none'}. Reason: ${notice.reason ?? 'none given'}. See Payments: ${link}`
+    const at = `${clockIn(hotel.timeZone)} on ${dateLabel(hotel.businessDate)}`
+    const said = `${access.userName} changed the account ${hotel.name}'s guests pay transfers into, at ${at}: ${notice.before ?? 'none'} → ${notice.after ?? 'none'}. Reason: ${notice.reason ?? 'none given'}.`
+    const message = securityAlert({
+      subject: `Guest transfer account changed at ${hotel.name}`,
+      text: `${said} See Payments: ${link}`,
+      title: 'Guest transfer account changed',
+      body: [
+        `${access.userName} changed the account ${hotel.name}'s guests pay transfers into, at ${at}.`,
+      ],
+      rows: [
+        { label: 'Hotel', value: hotel.name },
+        { label: 'Before', value: notice.before ?? 'none' },
+        { label: 'Now', value: notice.after ?? 'none', strong: true },
+        { label: 'Changed by', value: access.userName },
+        { label: 'Reason', value: notice.reason ?? 'none given' },
+      ],
+      button: { label: 'See Payments', url: link },
+    })
     for (const { email } of recipients) {
       try {
-        await deps.email.send({
-          to: email,
-          subject: `Guest transfer account changed at ${hotel.name}`,
-          text,
-        })
+        await deps.email.send({ to: email, ...message })
       } catch (error) {
         // The change is saved and audited; the morning report still shows it.
         logger.error({ err: error }, 'Transfer account email not queued')

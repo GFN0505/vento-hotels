@@ -16,6 +16,7 @@ import {
   verifications,
 } from '../db/schema/auth.ts'
 import { staffAccounts } from '../db/schema/platform.ts'
+import { securityAlert } from '../email/vento.ts'
 import type { EmailProvider } from '../providers/email.ts'
 import { auditName, recordActivity } from './activity.ts'
 import type { ActiveStaff } from './staff.ts'
@@ -104,8 +105,15 @@ export async function turnOffOwnerTwoStep(deps: OwnerHelpDeps, staff: ActiveStaf
   })
   await deps.email.send({
     to: owner.email,
-    subject: 'Vento turned off two-step sign-in on your account',
-    text: `${staff.name} at Vento turned off two-step sign-in on your account, as you asked (${input.reason}). Sign in with your password, then set it up again in Settings.\nIf you didn't ask for this, call Vento at once.`,
+    ...securityAlert({
+      subject: 'Vento turned off two-step sign-in on your account',
+      text: `${staff.name} at Vento turned off two-step sign-in on your account, as you asked (${input.reason}). Sign in with your password, then set it up again in Settings.\nIf you didn't ask for this, call Vento at once.`,
+      title: 'Two-step sign-in is off',
+      body: [
+        `${staff.name} at Vento turned off two-step sign-in on your account, as you asked (${input.reason}). Sign in with your password, then set it up again in Settings.`,
+      ],
+      security: "If you didn't ask for this, call Vento at once.",
+    }),
   })
   return { ok: true as const }
 }
@@ -182,8 +190,15 @@ export async function changeOwnerEmail(
   })
   await deps.email.send({
     to: owner.email,
-    subject: 'Vento changed the sign-in email on your account',
-    text: `${staff.name} at Vento changed the sign-in email on your account to ${email} (${input.reason}). From now on, sign in with ${email}.\nIf you didn't ask for this, call Vento at once.`,
+    ...securityAlert({
+      subject: 'Vento changed the sign-in email on your account',
+      text: `${staff.name} at Vento changed the sign-in email on your account to ${email} (${input.reason}). From now on, sign in with ${email}.\nIf you didn't ask for this, call Vento at once.`,
+      title: 'Your sign-in email changed',
+      body: [
+        `${staff.name} at Vento changed the sign-in email on your account to ${email} (${input.reason}). From now on, sign in with ${email}.`,
+      ],
+      security: "If you didn't ask for this, call Vento at once.",
+    }),
   })
   // The hotel app's own confirmation email to the new address: sign-in needs a confirmed email.
   // The change is saved either way; a failed send is said, and "Send reset link" or the sign-in

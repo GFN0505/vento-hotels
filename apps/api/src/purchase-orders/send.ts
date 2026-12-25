@@ -11,6 +11,8 @@ import { stores } from '../db/schema/stores.ts'
 import { entities, properties } from '../db/schema/tenancy.ts'
 import { purchaseOrderLinkFor, readPurchaseOrderToken } from '../documents/ledger-link.ts'
 import { type PurchaseOrderData, renderPurchaseOrder } from '../documents/purchase-order.ts'
+import { companyBrand, type HotelBrand, hotelBrand } from '../email/brand.ts'
+import { purchaseOrderEmail } from '../email/hotel-ops.ts'
 import { logger } from '../observability/log.ts'
 import type { EmailProvider } from '../providers/email.ts'
 import type { Access } from '../tenancy/access.ts'
@@ -120,20 +122,28 @@ async function senderOf(db: Reader, organizationId: string, orderId: string) {
   return row ?? null
 }
 
-function emailText(data: PurchaseOrderData): string {
-  return [
-    `Dear ${data.supplier.contactName ?? data.supplier.name},`,
-    '',
-    `Please find attached our purchase order ${data.number} for delivery to ${data.storeName}, ${data.hotel.name}${data.expectedDate ? ` by ${data.expectedDate}` : ''}.`,
-    `Please quote ${data.number} on your delivery note and invoice.`,
-    '',
-    data.hotel.name,
-  ].join('\n')
+// The supplier's email in the hotel's look (read before the send's transaction, so a failed read
+// only costs the look); the words as before, the date written out.
+function orderEmail(brand: HotelBrand | null, data: PurchaseOrderData) {
+  const look = brand ?? companyBrand(data.hotel.name, { address: data.hotel.address })
+  return purchaseOrderEmail({
+    brand: look,
+    number: data.number,
+    supplierName: data.supplier.name,
+    contactName: data.supplier.contactName,
+    storeName: data.storeName,
+    hotelName: data.hotel.name,
+    orderDate: data.orderDate,
+    expectedDate: data.expectedDate,
+    total: data.total,
+    lineCount: data.lines.length,
+  })
 }
 
 async function emailOrder(
   tx: Reader,
   email: EmailProvider,
+  brand: HotelBrand | null,
   access: Access,
   order: { id: string; status: PurchaseOrderStatus; supplierId: string },
 ): Promise<string> {
@@ -151,8 +161,7 @@ async function emailOrder(
   try {
     await email.send({
       to: supplier.email,
-      subject: `Purchase order ${data.number} from ${data.hotel.name}`,
-      text: emailText(data),
+      ...orderEmail(brand, data),
       fromName: data.hotel.name,
       ...(sender ? fromHotel(sender) : {}),
       attachments: [{ filename: `${data.number}.pdf`, content: await renderPurchaseOrder(data) }],
@@ -176,6 +185,10 @@ export async function sendOrder(
   const current = await findOrder(deps.db, access, input.orderId)
   if (!sendable(current.status)) throw orderNotSendable(current.status)
   let to: string | null = null
+  const brand =
+    input.method === 'email'
+      ? await hotelBrand(deps.db, access.organizationId, current.propertyId).catch(() => null)
+      : null
   await deps.db.transaction(async (tx) => {
     const hotel = await loadOrderHotel(tx, access, current.propertyId, {
       hold: true,
@@ -185,7 +198,7 @@ export async function sendOrder(
     // and the send; a failed email rolls the whole send back.
     const order = await lockOrder(tx, access.organizationId, input.orderId)
     if (!sendable(order.status)) throw orderNotSendable(order.status)
-    if (input.method === 'email') to = await emailOrder(tx, deps.email, access, order)
+    if (input.method === 'email') to = await emailOrder(tx, deps.email, brand, access, order)
     const now = new Date()
     await tx
       .update(purchaseOrders)

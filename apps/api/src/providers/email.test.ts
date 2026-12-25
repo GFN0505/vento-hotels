@@ -64,6 +64,21 @@ describe('ZeptoMail email provider', () => {
     })
   })
 
+  it('sends the HTML beside the text, and the logo as an inline image', async () => {
+    const { calls, fetch } = stub(201, accepted)
+    await provider(fetch).send({
+      to: 'a@example.test',
+      subject: 'Hi',
+      text: 'Hi',
+      html: '<p>Hi</p><img src="cid:logo">',
+      inlineImages: [{ cid: 'logo', contentType: 'image/png', content: new Uint8Array([1, 2, 3]) }],
+    })
+    const body = JSON.parse(String(calls[0]?.init.body))
+    expect(body.textbody).toBe('Hi')
+    expect(body.htmlbody).toBe('<p>Hi</p><img src="cid:logo">')
+    expect(body.inline_images).toEqual([{ mime_type: 'image/png', content: 'AQID', cid: 'logo' }])
+  })
+
   it('sends from the hotel’s own address on the configured domain', async () => {
     const { calls, fetch } = stub(201, accepted)
     await provider(fetch).send({
