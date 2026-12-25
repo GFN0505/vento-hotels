@@ -10,7 +10,7 @@
 A guest opening the hotel's link sees the hotel, what a night costs on every date, and the rooms, on one page. They book in three taps and one short form, and always know what they pay and when.
 
 ## What it is
-- **One first page.** The cover photo with the hotel's name and "Rooms from ₦… a night, taxes included", the price calendar beside it, and every room under it.
+- **One first page.** The cover photo with the hotel's name and "Rooms from ₦… a night in January, taxes included", the price calendar beside it, and every room under it.
 - **The price calendar.** Each night shows its lowest price ("120k"), green when it's the month's lowest, struck through and "Full" when nothing is left. The first pick is the arrival, the second the leaving day. A full day can be the leaving day. A stay that's too short says so, with **Make it 3 nights**.
 - **Rooms.** Up to six photos each with arrows, the total for the stay, and one button that says the next useful thing: **Choose**, **Other dates**, **Make it 2 nights**, **Make it 1 room**, **Change guests**. **Add breakfast** is one tick when the site sells room only and breakfast.
 - **Who's coming?** Full name, phone and an optional email. **Reserve free** or **Guarantee my room**, each with a line of three steps: what's paid now, until when, and what's left at check-in.
@@ -30,6 +30,7 @@ A guest opening the hotel's link sees the hotel, what a night costs on every dat
 - A month with no room left still opens; the rooms say "Full" and the next month is one press away.
 - A room taken while the guest types: back to the rooms with the reason, and fresh prices.
 - Several rates with the same meals (say Best available and Non-refundable): the room lists them; the one that can be cancelled is picked first.
+- More guests in one room than any room takes: "No room takes 6 adults. Put fewer in each room and add another room.", never a calendar of Full nights.
 - A hotel with no photos: a plain colour in place of each.
 
 ## Not in this brick (owner, 25 Dec 2026)

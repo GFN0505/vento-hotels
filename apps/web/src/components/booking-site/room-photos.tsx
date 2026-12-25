@@ -91,7 +91,7 @@ export function RoomPhotos({ propertyId, type, canWrite }: Props) {
                   <Button
                     size="sm"
                     variant="ghost"
-                    className="max-lg:h-11"
+                    className="max-lg:size-11"
                     disabled={busy}
                     aria-label={`Remove photo ${index + 1} of ${type.name}`}
                     onClick={() => remove.mutate({ ...room, photo: photo.name })}

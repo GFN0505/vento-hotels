@@ -38,7 +38,7 @@ import {
   splitName,
   submitLabel,
 } from './details'
-import { addDays, addMonths, cover, esc, renderOff, tel, whatsapp } from './html'
+import { addDays, addMonths, cover, esc, monthWords, renderOff, tel, whatsapp } from './html'
 import { cheapestText, mealsIn, planOf, priceFor, type RoomsView, renderRooms } from './rooms'
 
 let slug = ''
@@ -145,6 +145,7 @@ const calendarView = (): CalendarView => ({
   guestsOpen,
   loading: monthLoading,
   error,
+  tooMany: months.get(keyOf(month))?.roomForParty === false,
   fromText: cheapestText(roomsView()),
   showsPrices: Boolean(months.get(keyOf(month))?.fromText),
   hasLowest: Boolean(months.get(keyOf(month))?.days.some((day) => day.lowest)),
@@ -168,7 +169,8 @@ function oneTabStop() {
 
 function line(): string {
   const now = months.get(keyOf(hotel.firstArrival.slice(0, 7))) ?? months.get(keyOf(month))
-  const from = now?.fromText ? `Rooms from ${now.fromText} a night, taxes included.` : ''
+  const [name] = monthWords(now?.month ?? month).split(' ')
+  const from = now?.fromText ? `Rooms from ${now.fromText} a night in ${name}, taxes included.` : ''
   return `${from}${now?.payOnArrival ? ' Reserve today and pay when you arrive.' : ''}`
 }
 
@@ -506,7 +508,7 @@ function listen() {
     event.preventDefault()
     void confirm(event.target as HTMLFormElement)
   })
-  root.addEventListener('keydown', moveDay)
+  root.addEventListener('keydown', (event) => void moveDay(event))
   root.addEventListener('mouseover', previewStay)
   window.addEventListener('popstate', () => {
     if (booked) window.location.reload()
@@ -521,17 +523,26 @@ const MOVES: Record<string, number> = {
   ArrowDown: 7,
 }
 
-// The arrow keys move between days, skipping the ones that can't be picked.
-function moveDay(event: KeyboardEvent) {
+// The arrow keys move between days, skipping the ones that can't be picked, and on into the next or
+// previous month.
+async function moveDay(event: KeyboardEvent) {
   const from = (event.target as HTMLElement).closest<HTMLElement>('#days button')
   const by = MOVES[event.key]
   if (!from || !by) return
   event.preventDefault()
+  let turned = false
   for (let date = addDays(from.dataset.k ?? '', by); ; date = addDays(date, by)) {
+    if (date < hotel.firstArrival || date > hotel.lastArrival) return
+    if (!date.startsWith(month)) {
+      // One month on per press, however full it is.
+      if (turned) return
+      turned = true
+      await showMonth(date.slice(0, 7))
+    }
     const next = root.querySelector<HTMLButtonElement>(`#days [data-k="${date}"]`)
     if (!next) return
     if (next.disabled) continue
-    from.tabIndex = -1
+    for (const day of root.querySelectorAll<HTMLElement>('#days button')) day.tabIndex = -1
     next.tabIndex = 0
     next.focus()
     return

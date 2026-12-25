@@ -16,7 +16,7 @@
    - *Behind the scenes:* `booking_site.settings_changed`, `booking_site.photo_changed` and `rate_plan.booking_site_changed` audit events. Photos are resized on the PC before they upload and get random public names. Changing the link later asks first: the old one stops working.
 
 2. **Ada picks dates (her phone).**
-   - *Sees:* the hotel's name over its cover photo, "Rooms from ₦140,000 a night, taxes included. Reserve today and pay when you arrive.", and a calendar with the lowest price on every night; the cheapest nights are green, a night with nothing left is struck through and says Full.
+   - *Sees:* the hotel's name over its cover photo, "Rooms from ₦140,000 a night in December, taxes included. Reserve today and pay when you arrive.", and a calendar with the lowest price on every night; the cheapest nights are green, a night with nothing left is struck through and says Full.
    - *Does:* taps the day she arrives and the day she leaves, then **See rooms from ₦300,000**.
    - *Sees:* "Rooms for 3–5 Dec 2026": each room type with its photos (arrows turn them), its text, "Only 2 left" when 3 or fewer, and the total for the stay with taxes and service charge included. **Add breakfast** changes every price at once. A type with no rooms left says "Full" with **Other dates**; a stay too short says "Minimum 3 nights" with **Make it 3 nights**.
    - *Behind the scenes:* each night's price is the cheapest room still free (decision 0057); rooms left come from the same `room_type_inventory` as the desk, never counting the overbooking limit; prices from the same quote service as New reservation.

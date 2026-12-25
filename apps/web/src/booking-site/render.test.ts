@@ -197,6 +197,7 @@ describe('the calendar', () => {
       fromText: '₦120,000',
       showsPrices: true,
       hasLowest: false,
+      tooMany: false,
     })
     expect(html).toContain('at least 2 nights')
     expect(html).toContain('data-nights="2">Make it 2 nights')
@@ -204,6 +205,26 @@ describe('the calendar', () => {
     expect(html).toContain('>Sun 10 Jan, full</span>')
     expect(html).toContain('&lt;b&gt;')
     expect(html).not.toContain('Green')
+  })
+
+  it('says no room takes the party, rather than calling every night full', () => {
+    const html = renderCalendar({
+      dates: none,
+      stay: { arrival: null, departure: null, adults: 6, children: 0, rooms: 1 },
+      month: '2027-01',
+      first: '2027-01-01',
+      last: '2027-12-31',
+      look: (date) => night(date, { open: false, priceText: null, shortText: null }),
+      guestsOpen: false,
+      loading: false,
+      error: '',
+      fromText: null,
+      showsPrices: false,
+      hasLowest: false,
+      tooMany: true,
+    })
+    expect(html).toContain('No room takes 6 adults.')
+    expect(html).not.toMatch(/full/i)
   })
 
   it('opens the first month on the week of the first arrival', () => {
@@ -220,6 +241,7 @@ describe('the calendar', () => {
       fromText: null,
       showsPrices: false,
       hasLowest: false,
+      tooMany: false,
     })
     expect(html).not.toContain('data-k="2026-12-20"')
     expect(html).toContain('data-k="2026-12-21"')

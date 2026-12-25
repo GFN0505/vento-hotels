@@ -83,6 +83,8 @@ export type CalendarView = {
   showsPrices: boolean
   // Some night is cheaper than the others.
   hasLowest: boolean
+  // No room on the site takes this many in one room.
+  tooMany: boolean
 }
 
 function dayCell(view: CalendarView, date: string): string {
@@ -91,14 +93,15 @@ function dayCell(view: CalendarView, date: string): string {
   const { arrival, departure } = dates
   const end = date === arrival || date === departure
   const off = !canPick(dates, date, look)
-  const full = day !== null && day !== undefined && !day.open
+  const full = Boolean(day && !day.open && !view.tooMany)
   const band = arrival && departure && date >= arrival && date <= departure
   const edge = date === arrival ? ' from' : date === departure ? ' to' : ''
-  const words = !day
-    ? ''
-    : full
-      ? ', full'
-      : `, from ${day.priceText}${day.noArrival ? ', no arrivals' : ''}`
+  const words =
+    !day || view.tooMany
+      ? ''
+      : full
+        ? ', full'
+        : `, from ${day.priceText}${day.noArrival ? ', no arrivals' : ''}`
   return `<div class="day${band ? ` band${edge}` : ''}"><button type="button" data-act="day" data-k="${date}" tabindex="-1" aria-pressed="${end}"${off ? ' disabled' : ''}${full ? ' class="full"' : day?.lowest ? ' class="low"' : ''}><span class="sr">${esc(dayWords(date) + words)}</span><b aria-hidden="true">${Number(date.slice(8))}</b><i aria-hidden="true">${full ? 'Full' : esc(day?.shortText ?? '')}</i></button></div>`
 }
 
@@ -134,7 +137,7 @@ function guests(view: CalendarView): string {
       `<button type="button" class="round" data-act="step" data-key="${key}" data-by="${by}" data-k="${key}${by}" aria-label="${word} ${label.toLowerCase()}"${off ? ' disabled' : ''}>${sign}</button>`
     return `<div class="row"><span>${label}</span><span class="stepper">${button(-1, 'Fewer', '−', n <= low)}<b aria-live="polite">${n}</b>${button(1, 'More', '+', n >= high)}</span></div>`
   }).join('')
-  return `<div class="guests"><button type="button" class="row" data-act="guests" data-k="guests" aria-expanded="${guestsOpen}"><b>${partyWords(stay)}</b><span class="go">${guestsOpen ? 'Done' : 'Change'}</span></button>${guestsOpen ? `<div class="in">${rows}</div>` : ''}</div>`
+  return `<div class="guests"><button type="button" class="row" data-act="guests" data-k="guests" aria-expanded="${guestsOpen}"><b>${partyWords(stay)}</b><span class="go">${guestsOpen ? 'Done' : 'Change'}</span></button>${guestsOpen ? `<div class="rows">${rows}</div>` : ''}</div>`
 }
 
 // "Stays from Wed 23 Dec are at least 2 nights", with the way out.
@@ -169,7 +172,7 @@ export function renderCalendar(view: CalendarView): string {
 <div class="two">${dateButton('in', 'Arrive', dates.arrival, dates.side === 'in' && !ready, 'Pick a date')}${dateButton('out', 'Leave', dates.departure, dates.side === 'out', dates.arrival ? 'Pick a date' : 'Then this')}</div>
 <div class="row">${move(-1, 'Previous month', LEFT, addMonths(month, -1) < view.first.slice(0, 7))}<b aria-live="polite">${monthWords(month)}</b>${move(1, 'Next month', RIGHT, addMonths(month, 1) > view.last.slice(0, 7))}</div>
 ${monthGrid(view)}
-${shortNotice(view)}<p role="alert" class="error">${esc(view.error)}</p>
+${shortNotice(view)}${view.tooMany ? `<p role="status" class="sun">No room takes ${partyWords({ ...view.stay, rooms: 1 })}. Put fewer in each room and add another room.</p>` : ''}<p role="alert" class="error">${esc(view.error)}</p>
 ${view.showsPrices ? `<p class="note">Our lowest price for each night, taxes included.${view.hasLowest ? ' <b>Green</b> is the best value.' : ''}</p>` : ''}
 ${guests(view)}
 ${action(view)}

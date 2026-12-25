@@ -418,6 +418,8 @@ describe.skipIf(!url)('booking site', { timeout: 120_000 }, () => {
       expect(body.fromText).toBe(at(5)?.priceText)
       expect(body.roomTypes.map((type) => type.name)).toContain('Deluxe King')
 
+      expect(body.roomForParty).toBe(true)
+      expect((await calendar('&adults=6')).roomForParty).toBe(false)
       const old = await get<SiteCalendar>(`/api/book/${slug}/calendar?month=2020-01`)
       expect(old.status).toBe(400)
       expect((await get(`/api/book/${slug}/calendar?month=soon`)).status).toBe(400)

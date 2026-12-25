@@ -95,7 +95,9 @@ test.describe('desktop', () => {
     await expect(
       guest.getByRole('heading', { name: 'Kora Victoria Island', level: 1 }),
     ).toBeVisible()
-    await expect(guest.getByText(/^Rooms from ₦[\d,]+ a night, taxes included\./)).toBeVisible()
+    await expect(
+      guest.getByText(/^Rooms from ₦[\d,]+ a night in \w+, taxes included\./),
+    ).toBeVisible()
     await guest.goto(roomsAt(site, lagosDay(40), lagosDay(41)))
     await expect(guest.getByRole('heading', { name: /^Rooms for / })).toBeVisible()
     await expect(guest.getByText('32 m² · king bed · sea breeze')).toBeVisible()

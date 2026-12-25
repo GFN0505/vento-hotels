@@ -109,7 +109,7 @@ function subOf(b: SiteBooking): string {
   return `${paidWords(b)}${guaranteed ? ' Your room is held all night, however late you arrive.' : ''}`
 }
 
-function facts(b: SiteBooking): string {
+function facts(b: SiteBooking, later = dueWords(b)): string {
   const rows: [string, string][] = [
     ['Booking number', b.number],
     ['Stay', `${rangeWords(b.arrival, b.departure)} · ${plural(b.nights, 'night')}`],
@@ -118,7 +118,11 @@ function facts(b: SiteBooking): string {
   ]
   if (!over(b)) {
     rows.push(['Check in', `${dayWords(b.arrival)}, from ${b.hotel.checkInTime}`])
-    if (b.status === 'confirmed') rows.push(['To pay at check-in', dueWords(b)])
+    if (b.status === 'confirmed')
+      rows.push(
+        ['Total, taxes included', b.totalText],
+        ['To pay at check-in', some(later) ? later : 'Nothing'],
+      )
     if (b.hotel.address) rows.push(['Where', b.hotel.address])
   }
   return `<dl class="facts">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`
@@ -222,5 +226,5 @@ export function renderTransfer(b: SiteBooking, t: SiteTransfer, options: PageOpt
 ${copyRow('Account number', t.account.accountNumber, t.account.accountNumber)}${copyRow('Amount', t.amountText, t.amount)}${copyRow('Transfer description', t.reference, t.reference)}</section>
 <p id="page-error" role="alert" class="error">${esc(options.error ?? '')}</p>
 ${next}<p class="sr" data-copied role="status"></p></div>
-<div class="stack"><div class="card">${b.roomPhoto ? `<img class="wide-pic" src="${esc(b.roomPhoto)}" alt="${esc(b.roomTypeName)}">` : ''}${facts(b).replace('To pay at check-in', 'Total, taxes included')}${actions(b, options.asking ?? false)}</div></div></div>`
+<div class="stack"><div class="card">${b.roomPhoto ? `<img class="wide-pic" src="${esc(b.roomPhoto)}" alt="${esc(b.roomTypeName)}">` : ''}${facts(b, t.laterText)}${actions(b, options.asking ?? false)}</div></div></div>`
 }

@@ -363,6 +363,8 @@ export const siteCalendarSchema = z.object({
   ),
   // The month's lowest price, for the page's first line.
   fromText: z.string().nullable(),
+  // Some room on the site takes this party; when none does, no night is "Full".
+  roomForParty: z.boolean(),
   // Guests may reserve now and pay at the hotel (outside the dates that need a guarantee).
   payOnArrival: z.boolean(),
   roomTypes: z.array(

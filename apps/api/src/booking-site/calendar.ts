@@ -94,6 +94,7 @@ export async function siteCalendar(
   const textOf = new Map(texts.map((row) => [row.roomTypeId, row]))
   const offers = new Map<string, Offer[]>(nights.map((date) => [date, []]))
   const roomTypes: SiteCalendar['roomTypes'] = []
+  let roomForParty = false
   for (const { type, fits, plans } of all) {
     const sold = plans.filter(
       ({ plan }) => onSite.has(plan.id) && sellable(pay, !refundable.has(plan.id)),
@@ -115,6 +116,7 @@ export async function siteCalendar(
         return [{ date, price, minStay: night.minStay, noArrival: night.closedToArrival }]
       }),
     )
+    if (fits) roomForParty = true
     if (fits) for (const offer of free) offers.get(offer.date)?.push(offer)
     const low = cheapest(free.map((offer) => offer.price))
     roomTypes.push({
@@ -134,6 +136,7 @@ export async function siteCalendar(
   return {
     month,
     fromText: low && formatNaira(low),
+    roomForParty,
     payOnArrival: !pay.rail || loaded.site.freeReserve,
     days: nights.map((date) => {
       const offer = shown.get(date) ?? null

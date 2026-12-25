@@ -486,7 +486,7 @@ a.main:hover {
   min-height: 44px;
   padding: 0;
 }
-.guests .in {
+.rows {
   display: grid;
   gap: 8px;
   padding-top: 8px;
@@ -953,6 +953,9 @@ legend {
 .card > * + .part,
 .card > .part + .facts {
   border-top: 1px solid var(--line);
+}
+.card > .error:empty + .part {
+  border-top: 0;
 }
 .part {
   display: grid;
