@@ -73,11 +73,10 @@ test.describe('desktop', () => {
     const domain = seedDemoGroup(`walk-checks-${testInfo.project.name}`, PASSWORD)
     await walkIn(page, domain)
     await page.getByRole('button', { name: /^Standard Queen/ }).click()
-    // Once the price is in, the min stay reason shows if the season needs one.
     const checkIn = page.getByRole('button', { name: /^Check in to \d+/ })
     await expect(checkIn).toBeEnabled()
-    const minStay = page.getByLabel('Reason for booking through the min stay')
-    if (await minStay.isVisible()) await minStay.fill('Walk-in for one night')
+    // Decision 0054: a one-night walk-in never asks a reason for the season's minimum stay.
+    await expect(page.getByLabel('Reason for booking through the min stay')).toHaveCount(0)
     await checkIn.click()
     const phone = page.getByLabel('Phone · finds returning guests')
     await expect(phone).toBeFocused()

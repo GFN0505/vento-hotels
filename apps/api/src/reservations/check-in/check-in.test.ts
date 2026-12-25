@@ -708,6 +708,73 @@ describe.skipIf(!url)('check-in', () => {
   })
 
   describe('walk-in', () => {
+    // Decision 0054: a walk-in's one night never needs a reason for the plan's minimum stay.
+    it('books a one-night walk-in through a 2-night minimum without a reason', async () => {
+      await freshDay()
+      const set = await rpc(t, k.gm.cookie, 'rates/setDates', {
+        ratePlanId: k.bar.id,
+        batchId: newId(),
+        roomTypeIds: [k.types.stq.id],
+        from: businessDate,
+        to: businessDate,
+        minStay: 2,
+      })
+      expect(set.status).toBe(200)
+      const departure = addDays(businessDate, 1)
+      const quoted = await quote(t, k.frontDesk.cookie, k.vi.id, {
+        roomTypeId: k.types.stq.id,
+        ratePlanId: k.bar.id,
+        arrival: businessDate,
+        departure,
+      })
+      expect(quoted.data.breaks.map((b: { kind: string }) => b.kind)).toContain('min_stay')
+      const booking = {
+        idempotencyKey: newId(),
+        propertyId: k.vi.id,
+        guest: {
+          kind: 'new',
+          fields: {
+            firstName: 'Kemi',
+            lastName: 'Onenight',
+            phone: '+2348034127799',
+            nationality: 'NG',
+          },
+        },
+        source: 'direct',
+        stays: [
+          {
+            roomTypeId: k.types.stq.id,
+            ratePlanId: k.bar.id,
+            arrival: businessDate,
+            departure,
+            adults: 1,
+            children: 0,
+            quoteHash: quoted.data.quoteHash,
+            roomId: room(stq, 3).id,
+          },
+        ],
+      }
+      // A booking from New reservation still asks why.
+      const desk = await rpc(t, k.frontDesk.cookie, 'reservations/create', {
+        ...booking,
+        idempotencyKey: newId(),
+        stays: [{ ...booking.stays[0], roomId: undefined }],
+      })
+      expect(desk.data.data?.code).toBe('RESTRICTION_REASON_REQUIRED')
+      const walked = await rpc(t, k.frontDesk.cookie, 'walkIn/checkIn', {
+        booking,
+        registrations: [nigerian({ firstName: 'Kemi', lastName: 'Onenight' })],
+        idDocument: {
+          kind: 'uploaded',
+          documentId: (await upload(t, k.frontDesk.cookie, k.vi.id)).data.id,
+        },
+        printCard: false,
+        durationSeconds: 40,
+        payLater: { reason: 'Company will pay' },
+      })
+      expect(walked.status).toBe(200)
+    })
+
     it('books and checks in in one transaction, once per key', async () => {
       await freshDay()
       const departure = addDays(businessDate, 2)

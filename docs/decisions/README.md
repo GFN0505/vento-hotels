@@ -66,5 +66,6 @@ Things still undecided stay under *Open questions* in `docs/DOMAIN.md` until the
 | [0051](0051-admin-two-step-skippable-locally.md) | The admin's two-step can be skipped on a local machine only (`ADMIN_SKIP_TWO_STEP`); servers refuse it, so staging and production still require it | accepted |
 | [0052](0052-suspension-and-owner-help.md) | The admin suspends a group by reading it as "no features" plus a GROUP_SUSPENDED check in the hotel middleware, and helps owners sign in (two-step off, reset link, email change), each with a reason, audit and an email | accepted |
 | [0053](0053-paid-at-booking-blocks-booking.md) | A desk booking on a rate paid at booking is made only with its deposit taken by cash or POS in the same transaction (`PAYMENT_DUE_AT_BOOKING`); transfers and Paystack can't book it | accepted |
+| [0054](0054-walk-ins-skip-min-stay.md) | A walk-in ignores a plan's minimum stay (no reason asked); closed dates still apply | accepted |
 
 Template: [0000-template.md](0000-template.md)

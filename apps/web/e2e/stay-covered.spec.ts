@@ -156,9 +156,6 @@ test.describe('desktop', () => {
     await page.getByLabel('Amount', { exact: true }).first().fill('50000')
     await page.getByLabel('Amount', { exact: true }).first().blur()
     await expect(page.getByText(/^₦[\d,.]+ not covered yet$/)).toBeVisible()
-    // One night in the Festive season goes through its 2-night minimum, with a reason.
-    const minStay = page.getByLabel('Reason for booking through the min stay')
-    if (await minStay.isVisible()) await minStay.fill('Walk-in for one night')
     await page.getByRole('button', { name: 'Ask for Pay later' }).click()
     await askTunde(page)
     await expect(page.getByText('Waiting for Tunde…')).toBeVisible()
@@ -198,8 +195,6 @@ test.describe('desktop', () => {
     await page.getByLabel('Amount', { exact: true }).first().fill('50000')
     await page.getByLabel('Amount', { exact: true }).first().blur()
     await expect(page.getByText(/^₦[\d,.]+ not covered yet$/)).toBeVisible()
-    const minStay = page.getByLabel('Reason for booking through the min stay')
-    if (await minStay.isVisible()) await minStay.fill('Walk-in for one night')
     await page.getByRole('button', { name: 'Ask for Pay later' }).click()
     const dialog = page.getByRole('dialog', { name: /^Pay later ₦[\d,.]+\?$/ })
     await expect(dialog.getByText(/^₦50,000\.00 taken now · ₦[\d,.]+ paid later\./)).toBeVisible()
