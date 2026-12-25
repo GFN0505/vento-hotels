@@ -37,6 +37,8 @@ export async function sendDemoMessage(
   if (!deps.messages.demoAllowed) {
     throw new ORPCError('FORBIDDEN', { message: 'Demo messages are for local servers only.' })
   }
+  // What the person typed (to try the assistant with it), else one of the usual questions.
+  const text = ask.text || pick(QUESTIONS)
   const hotel = await requireListableHotel(deps.db, access, ask.propertyId)
   const settings = await hotelSettings(deps.db, access.organizationId, hotel.id)
   if (ask.channel === 'instagram') {
@@ -55,7 +57,7 @@ export async function sendDemoMessage(
           sender: guest.id,
           recipient: 'demo',
           timestamp: Date.now(),
-          message: { mid: `aWdfZAG1-demo-${newId()}`, text: pick(QUESTIONS) },
+          message: { mid: `aWdfZAG1-demo-${newId()}`, text },
         },
       ],
       { allFeatures: deps.messages.allFeatures ?? false, waitForProfiles: true },
@@ -80,7 +82,7 @@ export async function sendDemoMessage(
         from: guest.phone.slice(1),
         timestamp: String(Math.floor(Date.now() / 1000)),
         type: 'text',
-        text: pick(QUESTIONS),
+        text,
         name: guest.name,
       },
     ],

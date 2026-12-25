@@ -4,27 +4,22 @@
 // every hotel the person answers, each row naming its hotel. Read every 15 seconds (no sockets).
 // Offline, what loaded stays on screen read-only and sending waits for the connection.
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import type { ConversationChannel, InboxHotel } from '@vento/shared'
 import { MessageCircle } from 'lucide-react'
-import { useState } from 'react'
-import { toast } from 'sonner'
 import { LoadError } from '@/components/settings/load-states'
 import { useOfflineNote } from '@/components/shell/offline-banner'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
-import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { PageHeader } from '@/components/ui/page-header'
 import { orpc } from '@/lib/api'
-import { problemMessage } from '@/lib/errors'
 import { useMediaQuery } from '@/lib/media'
 import { keepWithinHotel, scopeName, scopePropertyId } from '@/lib/scope'
 import { useOnline } from '@/offline/connection'
-import { CHANNEL_NAMES } from './channel'
 import { ChatPanel } from './chat-panel'
 import { ConversationList } from './conversation-list'
+import { DemoMessage } from './demo-message'
 import { INBOX_PAGE_SIZE, type InboxSearch, type OnInboxSearch } from './search'
 
 export function InboxPage({ search, onSearch }: { search: InboxSearch; onSearch: OnInboxSearch }) {
@@ -65,7 +60,11 @@ export function InboxPage({ search, onSearch }: { search: InboxSearch; onSearch:
       <PageHeader
         title="Guest inbox"
         description={`WhatsApp and Instagram chats with guests · ${where}`}
-        actions={demoHotel ? <DemoButton hotel={demoHotel} /> : null}
+        actions={
+          demoHotel ? (
+            <DemoMessage hotel={demoHotel} onOpenChat={(chat) => onSearch({ chat })} />
+          ) : null
+        }
       />
       {list.isError && !data ? (
         online ? (
@@ -132,46 +131,5 @@ function NotConnected({ canSetUp, where }: { canSetUp: boolean; where: string })
         ? 'Connect WhatsApp or Instagram in Guest messages to see chats here.'
         : `Neither WhatsApp nor Instagram is connected at ${where} yet. Ask your GM to connect them in Guest messages.`}
     </EmptyState>
-  )
-}
-
-// Local and test servers only: a made-up guest writes to the hotel, through the same path as Meta,
-// on the channel picked (only those connected at the hotel are offered).
-function DemoButton({ hotel }: { hotel: InboxHotel }) {
-  const queryClient = useQueryClient()
-  const channels = (['whatsapp', 'instagram'] as const).filter((c) => hotel[c])
-  const [picked, setPicked] = useState<ConversationChannel>(channels[0] ?? 'whatsapp')
-  const channel = channels.includes(picked) ? picked : (channels[0] ?? 'whatsapp')
-  const demo = useMutation({
-    ...orpc.inbox.demoMessage.mutationOptions(),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: orpc.inbox.key() })
-      toast.success('A demo guest wrote to the hotel')
-    },
-    onError: (error) => toast.error(problemMessage(error)),
-  })
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      {channels.length > 1 ? (
-        <select
-          aria-label="Demo message channel"
-          value={channel}
-          onChange={(event) => setPicked(event.target.value as ConversationChannel)}
-          className="h-11 rounded-sm border border-input bg-surface px-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring lg:h-9 lg:text-sm"
-        >
-          {channels.map((c) => (
-            <option key={c} value={c}>
-              {CHANNEL_NAMES[c]}
-            </option>
-          ))}
-        </select>
-      ) : null}
-      <Button
-        loading={demo.isPending}
-        onClick={() => demo.mutate({ propertyId: hotel.id, channel })}
-      >
-        Send a demo message
-      </Button>
-    </div>
   )
 }

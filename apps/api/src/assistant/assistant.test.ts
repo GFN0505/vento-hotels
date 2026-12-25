@@ -457,6 +457,30 @@ describe.skipIf(!url)('booking assistant', { timeout: 120_000 }, () => {
       expect((await turn(chat.id))?.outcome).toBe('answered')
     })
 
+    it('never holds a chat outside the 24-hour window (round 3 N13)', async () => {
+      const { chat } = await handedOver('Can you do ₦60k instead?', ['discount'])
+      const dayAgo = new Date(Date.now() - 25 * 60 * 60_000)
+      await t.db
+        .update(conversations)
+        .set({ lastInboundAt: dayAgo })
+        .where(eq(conversations.id, chat.id))
+      const refused = await rpc(k.frontDesk.cookie, 'inbox/letAssistantAnswer', {
+        conversationId: chat.id,
+      })
+      expect(refused.status).toBe(400)
+      expect(refused.data).toMatchObject({ data: { code: 'WINDOW_CLOSED' } })
+      expect(refused.data.message).toContain('Send the follow-up template instead.')
+      // One given back before the window closed no longer says the assistant is answering.
+      await t.db
+        .update(conversations)
+        .set({ assistantHandedOverAt: null, assistantReasons: null })
+        .where(eq(conversations.id, chat.id))
+      const open = await rpc<Conversation>(k.frontDesk.cookie, 'inbox/open', {
+        conversationId: chat.id,
+      })
+      expect(open.data.assistant).toMatchObject({ on: true, answering: false })
+    })
+
     it('hands over a complaint, a person asked for, and a payment problem', async () => {
       await handedOver('The room was dirty and the staff were rude. I want to complain.', [
         'complaint',

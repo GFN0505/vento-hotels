@@ -5,6 +5,7 @@ import {
   blacklistedAttention,
   dieselTile,
   discrepanciesOf,
+  floorLegend,
   maintenanceAttention,
   maintenanceTiles,
   overbookedAttention,
@@ -99,6 +100,13 @@ describe("the housekeeping supervisor's Home (stage-2-housekeeping-homes.md)", (
       'dirty',
       'outOfOrder',
     ])
+  })
+
+  it("gives Rooms by floor the Dirty rooms tile's count, saying which are out of order", () => {
+    const dirty = supervisorTiles(board(rooms), null).find((t) => t.key === 'dirty')
+    expect(dirty?.value).toBe('3')
+    expect(floorLegend(rooms)).toMatch(/^3 dirty \(1 out of order\) · \d+ clean$/)
+    expect(floorLegend([room('401')])).toBe('0 dirty · 1 clean')
   })
 
   it('lists what needs the supervisor now', () => {

@@ -62,6 +62,8 @@ export const INBOX_RULES = {
   quickReplyTitleMax: 60,
   // Meta's limit for a text message.
   messageMax: 4096,
+  // Send a demo message's own words (WhatsApp and Instagram both take this many).
+  demoTextMax: 500,
   // The list and the open chat are read again this often while the page is open (no sockets).
   pollMs: 15_000,
   // The newest messages shown in a chat.
@@ -389,6 +391,8 @@ export const demoChatPaySchema = z.object({ conversationId: idSchema })
 export const demoMessageSchema = z.object({
   propertyId: idSchema,
   channel: z.enum(CONVERSATION_CHANNELS).default('whatsapp'),
+  // What the guest writes; empty sends one of Vento's own questions.
+  text: z.string().trim().max(INBOX_RULES.demoTextMax).optional(),
 })
 export type DemoMessageInput = z.input<typeof demoMessageSchema>
 

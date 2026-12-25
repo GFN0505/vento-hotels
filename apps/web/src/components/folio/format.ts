@@ -435,8 +435,11 @@ export function dialogSubtitle(
 }
 
 // The footer's "after", against the same amount due: what is left to pay, or the credit; for a
-// deposit, what the stay still owes. `due` says the amount includes nights still to post.
-export function afterWords(after: string, deposit: boolean, due = false): string {
+// deposit, what the stay still owes. `due` says the amount includes nights still to post. `undecided`
+// is what is over the amount due until Give change or Keep as credit is chosen (round 3 N1): never
+// called a credit before then.
+export function afterWords(after: string, deposit: boolean, due = false, undecided = '0'): string {
+  if (dec(undecided).greaterThan(0)) return `${naira(undecided)} extra, not decided yet`
   const value = dec(after)
   if (deposit) {
     return value.isNegative()

@@ -4,6 +4,7 @@
 // template. A handler who has lost the hotel reads as nobody. Instagram chats (brick 7) show the
 // guest's @username instead of a number, and their own window (7 days, tagged after 24 hours).
 import {
+  type ChatWindow,
   type Conversation,
   type ConversationChannel,
   chatWindow,
@@ -61,8 +62,13 @@ export const guestDisplayName = (row: {
   return row.whatsappName || (row.guestPhone ? maskPhone(row.guestPhone) : '')
 }
 
-// Brick 8: whether the hotel's assistant answers this chat's next message, or handed it over.
-function assistantState(row: ConversationRowDb, on: boolean): Conversation['assistant'] {
+// Brick 8: whether the hotel's assistant answers this chat, or handed it over. It writes only while
+// the 24-hour window is open (round 3 N13): outside it nobody is answering until the guest writes.
+function assistantState(
+  row: ConversationRowDb,
+  on: boolean,
+  window: ChatWindow,
+): Conversation['assistant'] {
   // Silenced by the assistant's own hand-over (with its reasons) or by a person taking the chat.
   const handedOver =
     row.assistantHandedOverAt && row.assistantReasons?.length
@@ -70,7 +76,7 @@ function assistantState(row: ConversationRowDb, on: boolean): Conversation['assi
       : null
   return {
     on,
-    answering: on && !row.assistantHandedOverAt && !row.handlerMemberId,
+    answering: on && window === 'open' && !row.assistantHandedOverAt && !row.handlerMemberId,
     handedOver,
   }
 }
@@ -226,6 +232,7 @@ export async function conversationView(
     assistant: assistantState(
       row,
       access.features.includes('booking_assistant') && (extra?.assistantOn ?? false),
+      state,
     ),
     messages,
     earlier,

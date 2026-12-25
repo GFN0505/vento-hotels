@@ -160,6 +160,23 @@ export function lineProblems(
   return out
 }
 
+// What the lines come to over the amount due with neither Give change nor Keep as credit chosen yet
+// (Paystack's lines have no such choice).
+export function undecidedExcess(
+  lines: readonly Line[],
+  figures: readonly LineFigures[],
+  options: PaymentOptions | undefined,
+  online: boolean,
+): string {
+  return toAmount(
+    lines.reduce((sum, line, index) => {
+      const excess = figures[index]?.excessNgn ?? '0'
+      const open = line.credit !== excess && !isPaystackLine(line, options, online)
+      return open ? sum.plus(excess) : sum
+    }, dec('0')),
+  )
+}
+
 // Every line's problems against what the payment is for.
 export function linesProblems(
   lines: readonly Line[],

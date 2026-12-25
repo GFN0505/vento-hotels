@@ -71,7 +71,7 @@ const AttendanceLink = () => (
 
 type Props = {
   short: AttendanceShort
-  // "Prepare December" or "Recalculate".
+  // "Prepare December" or "Acknowledge and recalculate".
   confirmLabel: string
   pending: boolean
   error?: string | undefined

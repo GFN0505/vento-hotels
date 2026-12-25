@@ -105,6 +105,17 @@ export function supervisorTiles(board: Board, discrepancies: OpenDiscrepancies |
   return tiles
 }
 
+// "40 dirty (1 out of order) · 31 clean (3 out of order)": the Dirty rooms tile's own count (round 3
+// N6), saying which of them wait for maintenance.
+export function floorLegend(rooms: readonly BoardRoom[]): string {
+  const part = (dirty: boolean) => {
+    const found = rooms.filter((room) => (room.status === 'dirty') === dirty)
+    const out = found.filter((room) => room.outOfOrder).length
+    return `${found.length} ${dirty ? 'dirty' : 'clean'}${out > 0 ? ` (${out} out of order)` : ''}`
+  }
+  return `${part(true)} · ${part(false)}`
+}
+
 export type FloorAttention = {
   key: string
   tone: 'amber' | 'blue'

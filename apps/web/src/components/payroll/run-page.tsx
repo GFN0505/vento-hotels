@@ -159,7 +159,7 @@ function Actions({
           {short ? (
             <AttendanceShortDialog
               short={short}
-              confirmLabel="Recalculate"
+              confirmLabel="Acknowledge and recalculate"
               pending={recalculate.isPending}
               error={
                 recalculate.error && !attendanceShortOf(recalculate.error)

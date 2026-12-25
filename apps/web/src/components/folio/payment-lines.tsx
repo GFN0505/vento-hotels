@@ -42,6 +42,7 @@ export {
   nextLine,
   rememberTender,
   toInput,
+  undecidedExcess,
 } from './line-model'
 
 type Props = {
