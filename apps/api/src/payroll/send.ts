@@ -3,13 +3,14 @@
 // after a crash never sends twice), then `sent` with Resend's id and a `payslip.sent` event. A 4xx
 // from Resend fails the row at once; a 5xx or network error is thrown for pg-boss to retry, and the
 // last try fails the row. Recipients and amounts are never logged.
-import { formatMoney, formatRateDate, monthLabel } from '@vento/shared'
+import { monthLabel } from '@vento/shared'
 import { and, eq, sql } from 'drizzle-orm'
 import { recordSystemAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { employees } from '../db/schema/employees.ts'
 import { payrollRunLines, payrollRuns, payslipEmails } from '../db/schema/payroll.ts'
 import { renderPayslips } from '../documents/payslip.ts'
+import { payslipEmail } from '../email/payslip.ts'
 import { companyById } from '../ledger/context.ts'
 import { logger } from '../observability/log.ts'
 import {
@@ -77,16 +78,13 @@ export async function sendPayslip(
   try {
     const sent = await deps.email.send({
       to: row.recipient,
-      subject: `Your payslip for ${monthLabel(run.month)} · ${company.name}`,
-      text: [
-        `Hello ${firstName},`,
-        '',
-        `Your payslip for ${monthLabel(run.month)} is attached.`,
-        `Net pay ${formatMoney({ amount: line.net, currency: 'NGN' })}${run.paidOn ? `, paid on ${formatRateDate(run.paidOn, true)}` : ''}.`,
-        '',
-        'Questions about your pay? Ask HR.',
-        company.name,
-      ].join('\n'),
+      ...payslipEmail({
+        companyName: company.name,
+        firstName,
+        month: run.month,
+        net: line.net,
+        paidOn: run.paidOn,
+      }),
       fromName: company.name,
       idempotencyKey: row.id,
       attachments: [

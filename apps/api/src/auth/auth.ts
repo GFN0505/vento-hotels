@@ -39,6 +39,7 @@ import {
 import { checkPinSignIn, PinSignInError } from '../devices/pin-sign-in.ts'
 import { deviceSecretFrom, hashSecret } from '../devices/service.ts'
 import { PIN_SESSION_HOURS } from '../devices/session-guard.ts'
+import { confirmEmail, resetPassword } from '../email/vento.ts'
 import type { EmailProvider } from '../providers/email.ts'
 import type { RateLimiter } from '../rate-limit.ts'
 
@@ -237,22 +238,14 @@ export function createAuth(deps: {
       resetPasswordTokenExpiresIn: 30 * 60,
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: async ({ user, url }) => {
-        await email.send({
-          to: user.email,
-          subject: 'Reset your Vento Hotels password',
-          text: `Use this link to choose a new password. It expires soon.\n${url}`,
-        })
+        await email.send({ to: user.email, ...resetPassword(url) })
       },
     },
     emailVerification: {
       sendOnSignUp: true,
       autoSignInAfterVerification: true,
       sendVerificationEmail: async ({ user, url }) => {
-        await email.send({
-          to: user.email,
-          subject: 'Confirm your email for Vento Hotels',
-          text: `Confirm your email to finish setting up your account.\n${url}`,
-        })
+        await email.send({ to: user.email, ...confirmEmail(url) })
       },
     },
     plugins: [

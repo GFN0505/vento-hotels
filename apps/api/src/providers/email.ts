@@ -5,10 +5,25 @@
 // invoice PDF rides along as an attachment.
 export type EmailAttachment = { filename: string; content: Uint8Array }
 
+// An image shown inside the HTML as cid:<cid> (today only the header logo, decision 0049).
+export type InlineImage = { cid: string; contentType: string; content: Uint8Array }
+
+// The logo an email asks for, by id only (the email queue carries no bytes): the Vento mark or a
+// hotel's confirmed upload. InlineLogoEmailProvider (email/inline-logo.ts) turns it into an
+// inline image before the real provider sends.
+export type EmailLogoRef =
+  | { kind: 'vento' }
+  | { kind: 'upload'; organizationId: string; uploadId: string }
+
 export type EmailMessage = {
   to: string
   subject: string
+  // The plain-text version: every email has one, read by clients that show no HTML.
   text: string
+  // The branded version (email/html.ts), sent beside the text when there is one.
+  html?: string
+  logo?: EmailLogoRef
+  inlineImages?: InlineImage[]
   // "Kora Victoria Island" in "Kora Victoria Island <bookings@…>"; the platform's name otherwise.
   fromName?: string
   // "kora-victoria-island" sends as kora-victoria-island@<the sending domain>: a hotel's
@@ -139,8 +154,13 @@ export class FileEmailProvider implements EmailProvider {
     const { randomUUID } = await import('node:crypto')
     const file = join(this.folder, `${Date.now()}-${randomUUID().slice(0, 8)}-${safe}.json`)
     // Written under a temporary name, then renamed: a reader never sees a half-written email.
-    const { attachments, ...rest } = message
-    const noted = attachments ? { ...rest, attachments: attachmentNote(attachments) } : rest
+    const { attachments, inlineImages, ...rest } = message
+    const images = inlineImages?.map((image) => `${image.cid} (${image.contentType})`)
+    const noted = {
+      ...rest,
+      ...(attachments ? { attachments: attachmentNote(attachments) } : {}),
+      ...(images ? { inlineImages: images } : {}),
+    }
     await writeFile(`${file}.tmp`, JSON.stringify(noted, null, 2))
     await rename(`${file}.tmp`, file)
   }
@@ -199,13 +219,22 @@ export class ResendEmailProvider implements EmailProvider {
         to: [message.to],
         subject: message.subject,
         text: message.text,
+        ...(message.html ? { html: message.html } : {}),
         ...(message.replyTo ? { reply_to: message.replyTo } : {}),
-        ...(message.attachments?.length
+        ...(message.attachments?.length || message.inlineImages?.length
           ? {
-              attachments: message.attachments.map((a) => ({
-                filename: a.filename,
-                content: Buffer.from(a.content).toString('base64'),
-              })),
+              attachments: [
+                ...(message.attachments ?? []).map((a) => ({
+                  filename: a.filename,
+                  content: Buffer.from(a.content).toString('base64'),
+                })),
+                // Resend's inline images: an attachment with a content_id the HTML names.
+                ...(message.inlineImages ?? []).map((image) => ({
+                  filename: `${image.cid}.${image.contentType === 'image/jpeg' ? 'jpg' : 'png'}`,
+                  content: Buffer.from(image.content).toString('base64'),
+                  content_id: image.cid,
+                })),
+              ],
             }
           : {}),
       }),
@@ -336,6 +365,7 @@ export class ZeptoMailEmailProvider implements EmailProvider {
           to: [{ email_address: { address: message.to } }],
           subject: message.subject,
           textbody: message.text,
+          ...(message.html ? { htmlbody: message.html } : {}),
           ...(message.replyTo ? { reply_to: [{ address: message.replyTo }] } : {}),
           // No length limit in ZeptoMail's docs; ours are a UUID with at most ":resend-n".
           ...(message.idempotencyKey ? { client_reference: message.idempotencyKey } : {}),
@@ -345,6 +375,16 @@ export class ZeptoMailEmailProvider implements EmailProvider {
                   name: a.filename,
                   mime_type: mimeTypeOf(a.filename),
                   content: Buffer.from(a.content).toString('base64'),
+                })),
+              }
+            : {}),
+          // ZeptoMail's inline images: the HTML shows each as cid:<cid>.
+          ...(message.inlineImages?.length
+            ? {
+                inline_images: message.inlineImages.map((image) => ({
+                  mime_type: image.contentType,
+                  content: Buffer.from(image.content).toString('base64'),
+                  cid: image.cid,
                 })),
               }
             : {}),

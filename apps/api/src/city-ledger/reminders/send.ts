@@ -40,6 +40,8 @@ type Row = typeof cityLedgerMessages.$inferSelect
 export type Letter = {
   subject: string
   text: string
+  // The branded version (decision 0049): the company's name, a summary card, the PDF still attached.
+  html: string
   replyTo: string | undefined
   fromName: string
   attachments: EmailAttachment[]
@@ -79,10 +81,12 @@ async function statementLetter(deps: SenderDeps, row: Row, now: Date): Promise<L
     balance: data.closingBalance,
     open: openInvoices(ledger),
     payTo: letterhead.payTo,
+    replyTo: letterhead.replyTo,
   })
   return {
     subject: row.subject || email.subject,
     text: email.text,
+    html: email.html,
     replyTo: letterhead.replyTo,
     fromName: company.name,
     statement: data,
@@ -149,10 +153,12 @@ async function reminderLetter(deps: SenderDeps, row: Row): Promise<Letter> {
     invoice: { number, amount: invoice.amount, dueDate: invoice.dueDate, open },
     payTo: letterhead.payTo,
     attached: attachments.length > 0,
+    replyTo: letterhead.replyTo,
   })
   return {
     subject: row.subject || email.subject,
     text: email.text,
+    html: email.html,
     replyTo: letterhead.replyTo,
     fromName: company.name,
     attachments,
@@ -214,6 +220,7 @@ export async function sendCityLedgerMessage(
       to: row.recipient,
       subject: letter.subject,
       text: letter.text,
+      html: letter.html,
       fromName: letter.fromName,
       ...(letter.replyTo ? { replyTo: letter.replyTo } : {}),
       idempotencyKey: row.id,
