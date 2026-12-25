@@ -1396,6 +1396,23 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
+    test('transfers to confirm (decision 0053) has no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(120_000)
+      const domain = seedDemoGroup(
+        `a11y-transfers-${theme}-${testInfo.project.name}`,
+        'Demo-pass-42!',
+      )
+      await signIn(page, `chiamaka@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/transfers')
+      await page.getByRole('heading', { name: 'Transfers to confirm', level: 1 }).waitFor()
+      await page.getByText(/^No transfers waiting|^Transfers are confirmed per hotel/).waitFor()
+      await expectAccessible(page)
+    })
+
     test('folios: a folio with Folio B and voids shown, Post charge, Take payment with foreign cash, the check-out sheet with the transfer blocker, and Deposits held have no accessibility problems', async ({
       page,
     }, testInfo) => {

@@ -31,8 +31,6 @@ import type { SiteDeps } from './confirm.ts'
 import { badDates } from './errors.ts'
 import { type PaySetup, payLines, sellable, sitePaySetup } from './pay.ts'
 
-const HOTEL_ONLY: PaySetup = { setting: { payment: 'hotel' }, fee: null }
-
 type Reader = Pick<Database, 'select'>
 
 // The dates the site takes; otherwise which rule they break, in the guest's words.
@@ -157,12 +155,13 @@ export async function siteRooms(
 }
 
 // What the site shows for a search (the booking assistant's quote reads the same, brick 8).
-// `payOnline`: the server takes payments, so the hotel's own payment setting applies.
+// `paystackOn`: the server takes Paystack payments; without it the hotel's transfer setting (decision
+// 0053) still applies.
 export async function roomsOnSite(
   db: Database,
   loaded: LoadedSite,
   search: SiteSearch,
-  payOnline: boolean,
+  paystackOn: boolean,
 ): Promise<SiteRooms> {
   const nights = requireSiteDates(loaded, search)
   const [found, onSite, texts, pay] = await Promise.all([
@@ -177,7 +176,7 @@ export async function roomsOnSite(
           eq(bookingSiteRoomTypes.propertyId, loaded.hotel.id),
         ),
       ),
-    payOnline ? sitePaySetup(db, loaded) : HOTEL_ONLY,
+    sitePaySetup(db, loaded, paystackOn),
   ])
   const textOf = new Map(texts.map((row) => [row.roomTypeId, row]))
   const roomTypes = found.roomTypes.map((type) => {

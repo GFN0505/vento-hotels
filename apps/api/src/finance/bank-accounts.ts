@@ -217,11 +217,13 @@ const transferNgnOnly = () =>
   })
 
 // What to email once the transaction has committed.
-type TransferNotice = {
+export type TransferNotice = {
   hotel: Hotel
   before: string | null
   after: string | null
   reason: string | null
+  // Where the owners look: Settings › Payments, or the booking site's Payment (decision 0053).
+  path?: string
 }
 
 // Points (or un-points) the hotel's guest transfers at an account, with its own audit event.
@@ -266,7 +268,7 @@ async function setTransferAccount(
 
 // The owners' email (and group admins'), sent after the change is saved. Email goes through the
 // queued provider in production, so a provider hiccup is retried.
-async function notifyOwners(deps: Deps, access: Access, notices: TransferNotice[]) {
+export async function notifyOwners(deps: Deps, access: Access, notices: TransferNotice[]) {
   if (notices.length === 0) return
   const recipients = await deps.db
     .select({ email: users.email })
@@ -280,7 +282,7 @@ async function notifyOwners(deps: Deps, access: Access, notices: TransferNotice[
     )
   for (const notice of notices) {
     const { hotel } = notice
-    const link = `${deps.webOrigin}/settings/payments?hotel=${hotel.id}`
+    const link = `${deps.webOrigin}${notice.path ?? '/settings/payments'}?hotel=${hotel.id}`
     // A security alert: from Vento on the shared address, never the hotel (owner, decision 0049).
     const at = `${clockIn(hotel.timeZone)} on ${dateLabel(hotel.businessDate)}`
     const said = `${access.userName} changed the account ${hotel.name}'s guests pay transfers into, at ${at}: ${notice.before ?? 'none'} → ${notice.after ?? 'none'}. Reason: ${notice.reason ?? 'none given'}.`

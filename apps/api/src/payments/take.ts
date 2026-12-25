@@ -168,6 +168,8 @@ async function prepare(
     // What was due before the first line: nothing (a deposit or an advance) keeps it all as credit.
     dueBefore: string
     settings: Awaited<ReturnType<typeof methodSettings>>
+    // Decision 0053: a booking's transfer goes to the account the guest was told, not today's.
+    transferAccountId?: string | undefined
   },
   line: Line,
 ): Promise<Prepared> {
@@ -255,7 +257,7 @@ async function prepare(
   const reference = transferReferenceSchema.safeParse(line.reference ?? '')
   if (!reference.success) throw referenceInvalid("Enter the transfer's session reference.")
   const currency = line.currency
-  let bankAccountId: string | null = setting.guestTransferAccountId
+  let bankAccountId: string | null = context.transferAccountId ?? setting.guestTransferAccountId
   let fx: Prepared['fx'] = null
   let amountNgn = line.amount
   if (isForeign(currency)) {
@@ -333,7 +335,15 @@ export function visibleUse<T extends { propertyId: string }>(
   return access.allProperties || access.propertyIds.includes(used.propertyId) ? used : null
 }
 
-export type TakeMeta = { occurredAt: Date; deviceBusinessDate: string; walkIn?: boolean }
+export type TakeMeta = {
+  occurredAt: Date
+  deviceBusinessDate: string
+  walkIn?: boolean
+  // Decision 0053: the account a held booking's guest was told to transfer to.
+  transferAccountId?: string
+  // Decision 0053: what the audit event says it was ("booking_transfer").
+  kind?: 'booking_transfer'
+}
 
 const isForeignCash = (line: Line) => line.method === 'cash' && line.currency !== 'NGN'
 
@@ -382,7 +392,14 @@ export async function takeInTx(
       tx,
       access,
       money,
-      { shift, owed: toAmount(owed), due: toAmount(due), dueBefore, settings },
+      {
+        shift,
+        owed: toAmount(owed),
+        due: toAmount(due),
+        dueBefore,
+        settings,
+        transferAccountId: meta.transferAccountId,
+      },
       line,
     )
     await claimReference(tx, access, prepared, line.id)
@@ -457,6 +474,7 @@ export async function takeInTx(
         shiftNumber: shift.number,
         deposit,
         walkIn: meta.walkIn ?? false,
+        ...(meta.kind ? { kind: meta.kind } : {}),
         occurredAt: meta.occurredAt.toISOString(),
         deviceBusinessDate: moved ? meta.deviceBusinessDate : null,
         ...(market ? { exception: 'market_fx_rate', liveProperty: live } : {}),

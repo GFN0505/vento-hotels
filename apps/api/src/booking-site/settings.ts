@@ -7,6 +7,7 @@ import { randomBytes } from 'node:crypto'
 import { ORPCError } from '@orpc/server'
 import {
   type BookingSiteSettings,
+  bankAccountLabel,
   formatPhone,
   RESERVED_SITE_SLUGS,
   type SaveBookingSite,
@@ -19,27 +20,36 @@ import {
   setPlanOnSiteInputSchema,
   setSitePaymentInputSchema,
   sitePhotoInputSchema,
+  TRANSFER_HOLD_RULES,
+  transferAccountLine,
 } from '@vento/shared'
 import { and, asc, eq, inArray, isNull, like, sql } from 'drizzle-orm'
 import { type AuditEvent, recordAudit, recordAuditMany } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { isUniqueViolation } from '../db/errors.ts'
 import { bookingSitePhotos, bookingSiteRoomTypes, bookingSites } from '../db/schema/booking-site.ts'
+import { bankAccounts } from '../db/schema/finance.ts'
 import { paymentProviderConnections } from '../db/schema/paystack.ts'
 import { ratePlans } from '../db/schema/rates.ts'
 import { roomTypes } from '../db/schema/rooms.ts'
 import { properties } from '../db/schema/tenancy.ts'
+import { notifyOwners } from '../finance/bank-accounts.ts'
+import { loadHotel } from '../finance/context.ts'
+import { methodSettings } from '../finance/payment-methods.ts'
+import type { EmailProvider } from '../providers/email.ts'
 import type { StorageProvider } from '../providers/storage.ts'
 import { EDIT_ONLY } from '../rates/context.ts'
 import type { Tx } from '../reservations/context.ts'
 import { inspectImage } from '../storage/image.ts'
 import { type Access, propertyScope, requireFeature, requirePermission } from '../tenancy/access.ts'
 import { hotelArchived, hotelNotFound, storageOff } from '../tenancy/errors.ts'
+import { NO_TRANSFER_ACCOUNT, transferAccountFor } from '../transfer-holds/context.ts'
 import { photoUrl } from './access.ts'
 import { companyConnection, connectionProblem } from './pay.ts'
 
 type Reader = Pick<Database, 'select'>
 type Deps = { db: Database; storage?: StorageProvider | undefined }
+type PaymentDeps = { db: Database; email: EmailProvider; webOrigin: string }
 
 export function requireSiteSettings(access: Access): void {
   requireFeature(access, 'front_desk')
@@ -184,6 +194,7 @@ async function readSettings(
       .orderBy(asc(ratePlans.sortOrder), asc(ratePlans.name)),
     companyConnection(db, access.organizationId, hotel.entityId),
   ])
+  const transfer = await transferView(db, access, hotel, site)
   const textOf = new Map(texts.map((row) => [row.roomTypeId, row]))
   return {
     propertyId: hotel.id,
@@ -200,6 +211,7 @@ async function readSettings(
     depositRule: site?.depositRule ?? null,
     depositPercent: site?.depositPercent ? String(Number(site.depositPercent)) : null,
     paystackBlocked: connectionProblem(connection, hotel),
+    transfer,
     roomTypes: types.map((type) => ({
       roomTypeId: type.id,
       name: type.name,
@@ -213,6 +225,57 @@ async function readSettings(
       corporateOnly: plan.bookableBy === 'corporate_only',
       onSite: plan.onSite && plan.bookableBy === 'anyone',
     })),
+  }
+}
+
+const accountLabel = (a: { bankName: string; accountNumber: string; accountName: string }) =>
+  transferAccountLine(a)
+
+// Decision 0053: whether the site may ask for a transfer, to which account, held how long.
+async function transferView(
+  db: Reader,
+  access: Access,
+  hotel: HotelRow,
+  site: typeof bookingSites.$inferSelect | undefined,
+): Promise<BookingSiteSettings['transfer']> {
+  const where = {
+    organizationId: access.organizationId,
+    propertyId: hotel.id,
+    entityId: hotel.entityId,
+  }
+  const [accounts, settings, shown] = await Promise.all([
+    db
+      .select({
+        id: bankAccounts.id,
+        bankName: bankAccounts.bankName,
+        accountNumber: bankAccounts.accountNumber,
+        accountName: bankAccounts.accountName,
+      })
+      .from(bankAccounts)
+      .where(
+        and(
+          eq(bankAccounts.organizationId, access.organizationId),
+          eq(bankAccounts.entityId, hotel.entityId),
+          eq(bankAccounts.currency, 'NGN'),
+          isNull(bankAccounts.archivedAt),
+        ),
+      )
+      .orderBy(asc(bankAccounts.bankName), asc(bankAccounts.accountNumber)),
+    methodSettings(db, hotel.id),
+    transferAccountFor(db, where, site?.transferAccountId ?? null),
+  ])
+  const guestTransfer = settings.bank_transfer.guestTransferAccountId
+  return {
+    on: site?.transferOn ?? false,
+    accountId: site?.transferAccountId ?? null,
+    holdMinutes: site?.transferHoldMinutes ?? TRANSFER_HOLD_RULES.defaultHoldMinutes,
+    accounts: accounts.map((a) => ({
+      id: a.id,
+      label: accountLabel(a),
+      guestTransfer: a.id === guestTransfer,
+    })),
+    shown: shown ? accountLabel(shown) : null,
+    blocked: shown ? null : NO_TRANSFER_ACCOUNT,
   }
 }
 
@@ -394,20 +457,41 @@ const paymentFacts = (row: typeof bookingSites.$inferSelect) => ({
   payment: row.payment,
   depositRule: row.depositRule,
   depositPercent: row.depositPercent,
+  transferOn: row.transferOn,
+  transferAccountId: row.transferAccountId,
+  transferHoldMinutes: row.transferHoldMinutes,
 })
+
+const transferNeeded = () =>
+  new ORPCError('CONFLICT', {
+    message: NO_TRANSFER_ACCOUNT,
+    data: { code: 'TRANSFER_ACCOUNT_NEEDED', field: 'transferAccountId' },
+  })
 
 // Booking site › Payment (Stage 4 brick 2): Pay at the hotel, a deposit (the first night, or 10–100%
 // of the stay) or full payment. Taking money needs the owning company's Paystack (live, or test on a
 // hotel not yet live); the connection is held FOR SHARE so a disconnect waits for this.
 export async function setSitePayment(
-  db: Database,
+  deps: PaymentDeps,
   access: Access,
   input: SetSitePaymentInput,
 ): Promise<BookingSiteSettings> {
   requireSiteSettings(access)
   const ask = setSitePaymentInputSchema.parse(input)
-  return db.transaction(async (tx) => {
+  const { db } = deps
+  const saved = await db.transaction(async (tx) => {
     const hotel = await hotelOf(tx, access, ask.propertyId, tx)
+    const where = {
+      organizationId: access.organizationId,
+      propertyId: hotel.id,
+      entityId: hotel.entityId,
+    }
+    // Decision 0053: the account guests would be shown must exist (a naira account of the
+    // hotel's own company), whether or not transfers are on yet.
+    const chosen = ask.transferAccountId ?? null
+    const shown = await transferAccountFor(tx, where, chosen)
+    if (chosen && !shown) throw transferNeeded()
+    if (ask.transferOn && !shown) throw transferNeeded()
     if (ask.payment !== 'hotel') {
       const [connection] = await tx
         .select()
@@ -421,11 +505,13 @@ export async function setSitePayment(
         )
         .for('share')
       const problem = connectionProblem(connection, hotel)
-      if (problem) {
+      // A deposit or full payment needs a way to take it: Paystack, or a transfer.
+      if (problem && !ask.transferOn) {
         throw new ORPCError('CONFLICT', { message: problem, data: { code: 'PAYSTACK_NEEDED' } })
       }
     }
     const before = await ensureSite(tx, access, hotel)
+    const shownBefore = await transferAccountFor(tx, where, before.transferAccountId)
     const deposit = ask.payment === 'deposit'
     const [after] = await tx
       .update(bookingSites)
@@ -434,6 +520,9 @@ export async function setSitePayment(
         depositRule: deposit ? (ask.depositRule ?? 'first_night') : null,
         depositPercent:
           deposit && ask.depositRule === 'percent' ? String(ask.depositPercent ?? 0) : null,
+        transferOn: ask.transferOn,
+        transferAccountId: chosen,
+        transferHoldMinutes: ask.transferHoldMinutes,
         updatedAt: new Date(),
       })
       .where(eq(bookingSites.id, before.id))
@@ -450,8 +539,42 @@ export async function setSitePayment(
         after: paymentFacts(after),
       })
     }
-    return readSettings(tx, access, hotel)
+    // Which account guests are told to pay into, as they'd see it: a diverted account costs a day's
+    // deposits, so on a live hotel it's an exception and the owners are emailed at once.
+    const wasShown = before.transferOn ? (shownBefore?.id ?? null) : null
+    const nowShown = after.transferOn ? (shown?.id ?? null) : null
+    let notice: { before: string | null; after: string | null } | null = null
+    if (wasShown !== nowShown) {
+      const label = (a: typeof shown) => (a ? bankAccountLabel(a) : null)
+      notice = {
+        before: before.transferOn ? label(shownBefore) : null,
+        after: after.transferOn ? label(shown) : null,
+      }
+      const live = hotel.liveSince !== null
+      await recordAudit(tx, access, {
+        action: 'booking_site.transfer_account_set',
+        entityType: 'booking_site',
+        entityId: after.id,
+        propertyId: hotel.id,
+        businessDate: hotel.businessDate,
+        before: { accountId: wasShown, account: notice.before },
+        after: {
+          accountId: nowShown,
+          account: notice.after,
+          ...(live ? { liveProperty: true, exception: 'setup_changed' } : { liveProperty: false }),
+        },
+      })
+      if (!live) notice = null
+    }
+    return { view: await readSettings(tx, access, hotel), notice }
   })
+  if (saved.notice) {
+    const hotel = await loadHotel(db, access, ask.propertyId)
+    await notifyOwners(deps, access, [
+      { hotel, ...saved.notice, reason: 'Booking site › Payment', path: '/rates/booking-site' },
+    ])
+  }
+  return saved.view
 }
 
 const EXTENSIONS = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' } as const

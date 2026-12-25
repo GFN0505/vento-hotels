@@ -14,6 +14,7 @@ import {
   formatPhone,
   GUEST_MESSAGE_KIND_LABELS,
   GUEST_MESSAGE_KINDS,
+  GUEST_MESSAGE_ON_BY_DEFAULT,
   type GuestMessageChannel,
   type GuestMessageKind,
   type GuestMessageSettings,
@@ -128,7 +129,7 @@ export async function readSettings(
       const row = templates.get(kind)
       return {
         kind,
-        on: row?.on ?? false,
+        on: row?.on ?? GUEST_MESSAGE_ON_BY_DEFAULT.has(kind),
         emailSubject: row?.emailSubject ?? DEFAULT_TEMPLATES[kind].emailSubject,
         emailText: row?.emailText ?? DEFAULT_TEMPLATES[kind].emailText,
         smsText: row?.smsText ?? DEFAULT_TEMPLATES[kind].smsText,
@@ -213,7 +214,7 @@ export async function saveTemplate(
       .for('update')
     const before = existing
       ? templateFacts(existing)
-      : { on: false, ...DEFAULT_TEMPLATES[ask.kind] }
+      : { on: GUEST_MESSAGE_ON_BY_DEFAULT.has(ask.kind), ...DEFAULT_TEMPLATES[ask.kind] }
     const after = templateFacts(ask)
     if (existing) {
       await tx

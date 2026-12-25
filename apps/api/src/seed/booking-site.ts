@@ -31,9 +31,9 @@ const PHONE = '+2348034567890'
 
 // The demo group's links are the real ones; a test's group gets its own (links are unique across
 // every group): its slug and the hotel's short code.
-export function demoSiteSlug(groupSlug: string, hotel: 'vi' | 'ikeja'): string {
+export function demoSiteSlug(groupSlug: string, hotel: 'vi' | 'ikeja' | 'abuja'): string {
   if (groupSlug === 'kora-hotels-group') {
-    return hotel === 'vi' ? 'kora-victoria-island' : 'kora-ikeja'
+    return { vi: 'kora-victoria-island', ikeja: 'kora-ikeja', abuja: 'kora-abuja' }[hotel]
   }
   return `${groupSlug.slice(0, 50).replace(/-+$/, '')}-${hotel}`
 }
@@ -83,9 +83,10 @@ type Context = {
   withPhotos: boolean
 }
 
-async function seedHotel(
+// One hotel's site: on, a photo and two lines per room type, Best available and Bed & breakfast.
+export async function seedHotel(
   tx: Tx,
-  context: Context,
+  context: Pick<Context, 'organizationId' | 'businessDate' | 'actor' | 'withPhotos'>,
   propertyId: string,
   slug: string,
   files: SitePhotoFile[],

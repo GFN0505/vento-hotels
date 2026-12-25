@@ -93,6 +93,14 @@ const SUBJECTS: Record<(typeof NOTIFICATION_KINDS)[number], NotificationSubject>
     arrival: '2026-12-12',
     departure: '2026-12-14',
   },
+  transfer_said_paid: {
+    kind: 'transfer_said_paid',
+    reservationId: '01930000-0000-7000-8000-000000000004',
+    holdId: '01930000-0000-7000-8000-000000000005',
+    number: 'ABJ-2612-0007',
+    guestName: 'Emeka Nwosu',
+    amount: '96000.00',
+  },
   blacklisted_guest_booked: {
     kind: 'blacklisted_guest_booked',
     reservationId: '01930000-0000-7000-8000-000000000004',

@@ -2,7 +2,7 @@
 // only key. JSON in and out, never indexed, never cached except the photos (their names are random
 // and never reused, so they're kept a year). Limited per network address as Caddy reports it.
 
-import { SITE_PHOTO_MAX_BYTES, SITE_PHOTO_NAME } from '@vento/shared'
+import { SITE_PHOTO_MAX_BYTES, SITE_PHOTO_NAME, TRANSFER_HOLD_RULES } from '@vento/shared'
 import { eq } from 'drizzle-orm'
 import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
@@ -23,6 +23,7 @@ import {
   demoPaySite,
   readSiteBooking,
   retrySitePayment,
+  siteSaidPaid,
 } from './manage.ts'
 import { siteRooms } from './rooms.ts'
 
@@ -40,7 +41,12 @@ type Deps = {
 const QUIET = { 'x-robots-tag': 'noindex', 'cache-control': 'no-store' }
 
 // Reads: a hotel's whole lobby can share one Wi-Fi address. Confirm and cancel: a few a minute.
-const LIMITS = { read: [120, 60], write: [10, 600] } as const
+// "I've paid" (decision 0053): a few an hour per address, besides the service's own two-minute gap.
+const LIMITS = {
+  read: [120, 60],
+  write: [10, 600],
+  paid: [TRANSFER_HOLD_RULES.saidPaidPerHour, 3600],
+} as const
 
 function limited(deps: Deps, c: Context, kind: keyof typeof LIMITS): Response | null {
   const [max, seconds] = LIMITS[kind]
@@ -158,6 +164,11 @@ export function bookingSiteRoutes(deps: Deps) {
   app.post(
     '/manage/:token/pay',
     (c) => limited(deps, c, 'write') ?? answer(() => retrySitePayment(siteDeps, token(c), options)),
+  )
+  // Decision 0053: "I've paid" on a booking awaiting a transfer tells the desk.
+  app.post(
+    '/manage/:token/paid',
+    (c) => limited(deps, c, 'paid') ?? answer(() => siteSaidPaid(deps.db, token(c), options)),
   )
   // Demo Paystack only (local servers): the booking's page plays Paystack's checkout.
   app.post(

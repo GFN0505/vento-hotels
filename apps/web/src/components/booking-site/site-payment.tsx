@@ -1,5 +1,6 @@
 // What the site asks a guest to pay (Stage 4 brick 2): at the hotel, a deposit (the first night or
-// a percentage) or the whole stay. Deposit and Full need the owning company's Paystack.
+// a percentage) or the whole stay. Deposit and Full need the owning company's Paystack, or pay by
+// bank transfer to the hotel's account (decision 0053).
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   type BookingSiteSettings,
@@ -7,6 +8,7 @@ import {
   type SiteDepositRule,
   type SitePayment as SitePaymentKind,
   setSitePaymentInputSchema,
+  transferHelp,
 } from '@vento/shared'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -16,6 +18,7 @@ import { Field } from '@/components/ui/field'
 import { Segmented } from '@/components/ui/segmented'
 import { orpc } from '@/lib/api'
 import { problemMessage } from '@/lib/errors'
+import { SiteTransfer, type TransferValues } from './site-transfer'
 
 type Props = { settings: BookingSiteSettings; canWrite: boolean }
 
@@ -32,8 +35,19 @@ export function SitePayment({ settings, canWrite }: Props) {
   const [percent, setPercent] = useState(
     settings.depositPercent ? String(Number(settings.depositPercent)) : '30',
   )
+  const [transfer, setTransfer] = useState<TransferValues>({
+    on: settings.transfer.on,
+    accountId: settings.transfer.accountId ?? '',
+    holdMinutes: settings.transfer.holdMinutes,
+  })
   const [error, setError] = useState<string | undefined>()
   const blocked = settings.paystackBlocked
+  // Deposit and Full need a way to take the money: Paystack, else a transfer.
+  const canAsk = !blocked || transfer.on
+  const onTransfer = (patch: Partial<TransferValues>) => {
+    setTransfer((now) => ({ ...now, ...patch }))
+    if (patch.on === false && blocked) setPayment('hotel')
+  }
   const save = useMutation(
     orpc.bookingSite.setPayment.mutationOptions({
       onSuccess: (saved) => {
@@ -53,6 +67,9 @@ export function SitePayment({ settings, canWrite }: Props) {
       payment,
       ...(payment === 'deposit' ? { depositRule: rule } : {}),
       ...(payment === 'deposit' && rule === 'percent' ? { depositPercent: percent } : {}),
+      transferOn: transfer.on,
+      transferAccountId: transfer.accountId || null,
+      transferHoldMinutes: transfer.holdMinutes,
     }
   }
 
@@ -73,18 +90,19 @@ export function SitePayment({ settings, canWrite }: Props) {
         <div>
           <h2 className="text-md font-semibold">Payment</h2>
           <p className="text-sm text-text-2">
-            What the site asks for when a guest books. {SITE_HOLD_HELP}
+            What the site asks for when a guest books.{' '}
+            {blocked && transfer.on ? transferHelp(transfer.holdMinutes) : SITE_HOLD_HELP}
           </p>
         </div>
         <Segmented
           label="Guests pay"
           value={payment}
           disabled={!canWrite}
-          hint={blocked ?? undefined}
+          hint={!blocked ? undefined : transfer.on ? 'Guests pay by bank transfer.' : blocked}
           options={[
             { value: 'hotel', label: 'At the hotel' },
-            { value: 'deposit', label: 'Deposit', disabled: Boolean(blocked) },
-            { value: 'full', label: 'Full payment', disabled: Boolean(blocked) },
+            { value: 'deposit', label: 'Deposit', disabled: !canAsk },
+            { value: 'full', label: 'Full payment', disabled: !canAsk },
           ]}
           onChange={setPayment}
         />
@@ -126,6 +144,13 @@ export function SitePayment({ settings, canWrite }: Props) {
             {error}
           </p>
         ) : null}
+        <SiteTransfer
+          transfer={settings.transfer}
+          values={transfer}
+          onChange={onTransfer}
+          canWrite={canWrite}
+          paystackUsable={!blocked}
+        />
         <p className="text-sm text-text-2">
           Non-refundable rates are always paid in full on the site, and only offered when the site
           takes payment.

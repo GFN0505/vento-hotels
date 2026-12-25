@@ -26,11 +26,19 @@ import { notify } from '../notifications/notify.ts'
 import type { PaystackDeps } from '../paystack/context.ts'
 import { type BookOptions, bookInTx, type CreateInput } from '../reservations/book.ts'
 import type { Tx } from '../reservations/context.ts'
-import { hashAddress, type LoadedSite } from './access.ts'
+import { holdForTransferInTx, NoTransferAccount } from '../transfer-holds/hold.ts'
+import { hashAddress, type LoadedSite, SITE_ACTOR } from './access.ts'
 import { checkoutUrlFor } from './checkout.ts'
-import { badDates, rateGone, SiteProblem } from './errors.ts'
+import { badDates, payOff, rateGone, SiteProblem } from './errors.ts'
 import { readSiteBooking } from './manage.ts'
-import { holdEnd, type PaySetup, sellable, sitePaySetup, siteRequestInTx } from './pay.ts'
+import {
+  holdEnd,
+  PAY_AT_HOTEL,
+  type PaySetup,
+  sellable,
+  sitePaySetup,
+  siteRequestInTx,
+} from './pay.ts'
 import { requireSiteDates } from './rooms.ts'
 
 export const newManageToken = () => randomBytes(12).toString('base64url')
@@ -114,7 +122,7 @@ export async function bookOnSiteInTx(
   address: string,
   options: Pick<BookOptions, 'bookedAt' | 'bookedOnBusinessDate'> = {},
   // Stage 4 brick 2: what the site asks to pay now (none: pay at the hotel).
-  pay: PaySetup = { setting: { payment: 'hotel' }, fee: null },
+  pay: PaySetup = PAY_AT_HOTEL,
 ): Promise<string> {
   const { access } = loaded
   // Twins of one request queue on bookInTx's own key lock, taken here first: the second then
@@ -163,7 +171,8 @@ export async function bookOnSiteInTx(
     })),
   }
   await requireSitePlan(tx, loaded, input.ratePlanId)
-  const holdUntil = holdEnd(options.bookedAt)
+  // Paystack holds 30 minutes; a transfer the hotel's own time (decision 0053).
+  const holdUntil = holdEnd(options.bookedAt, pay.transfer?.holdMinutes)
   const booked = await bookInTx(tx, access, create, {
     trustQuote: true,
     noOverbooking: true,
@@ -173,7 +182,7 @@ export async function bookOnSiteInTx(
         payNow: (stay) => {
           // A non-refundable plan is paid now; with no way to take it, it isn't sold here.
           if (!sellable(pay, stay.nonRefundable)) throw rateGone()
-          return pay.fee ? sitePayNow(pay.setting, stay) : null
+          return pay.rail ? sitePayNow(pay.setting, stay) : null
         },
         holdUntil,
       },
@@ -195,7 +204,8 @@ export async function bookOnSiteInTx(
     guestPhone: input.phone ? normalizePhone(input.phone) : null,
     guestEmail: input.email?.trim() || null,
     clientIpHash: hashAddress(address),
-    ...(booked.sitePay
+    // A transfer's hold is its own record (decision 0053), so Paystack's checks never touch it.
+    ...(booked.sitePay && pay.rail === 'paystack'
       ? {
           payNow: booked.sitePay.amount,
           payKind: booked.sitePay.kind,
@@ -207,8 +217,30 @@ export async function bookOnSiteInTx(
   // Not paying now: the confirmation, queued after the site row so it reaches the booker's own
   // phone and email (a site booking paying now gets it from booking-site/paid.ts).
   if (!booked.sitePay) await queueMessages(tx, { reservationId: booked.id, kind: 'confirmation' })
+  // Decision 0053: held for a transfer to the hotel's account; "How to pay" is queued with it.
+  if (booked.sitePay && pay.rail === 'transfer' && pay.transfer) {
+    try {
+      await holdForTransferInTx(tx, {
+        organizationId: access.organizationId,
+        propertyId: loaded.hotel.id,
+        entityId: loaded.hotel.entityId,
+        liveSince: loaded.hotel.liveSince,
+        reservationId: booked.id,
+        source: 'booking_site',
+        kind: booked.sitePay.kind,
+        amount: booked.sitePay.amount,
+        holdUntil,
+        accountId: pay.transfer.accountId,
+        actorName: SITE_ACTOR,
+      })
+    } catch (error) {
+      // The account was archived between the quote and the booking: nothing is booked.
+      if (error instanceof NoTransferAccount) throw payOff()
+      throw error
+    }
+  }
   // The checkout request in the same transaction; Paystack is asked after it commits.
-  if (booked.sitePay) {
+  if (booked.sitePay && pay.rail === 'paystack') {
     await siteRequestInTx(
       tx,
       {
@@ -294,9 +326,7 @@ export async function confirmSiteBooking(
   requireSiteDates(loaded, input)
   if (nightsBetween(input.arrival, input.departure) < 1) throw badDates('Check the dates.')
   const { access } = loaded
-  const pay = deps.paystack
-    ? await sitePaySetup(db, loaded)
-    : { setting: { payment: 'hotel' as const }, fee: null }
+  const pay = await sitePaySetup(db, loaded, Boolean(deps.paystack))
   let reservationId: string
   try {
     reservationId = await db.transaction((tx) =>

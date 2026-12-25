@@ -9,18 +9,36 @@ import { emailField } from './guests.ts'
 import { idSchema } from './ids.ts'
 import { pageQuerySchema, pageSchema } from './pagination.ts'
 
-export const GUEST_MESSAGE_KINDS = ['confirmation', 'pre_arrival', 'review_request'] as const
+// Decision 0053 adds two for pay by transfer: how to pay (the account, the amount, the booking
+// number as the description and the time it's held until) and the booking released unpaid.
+export const GUEST_MESSAGE_KINDS = [
+  'confirmation',
+  'pre_arrival',
+  'review_request',
+  'transfer_instructions',
+  'transfer_released',
+] as const
 export type GuestMessageKind = (typeof GUEST_MESSAGE_KINDS)[number]
 export const GUEST_MESSAGE_KIND_LABELS: Record<GuestMessageKind, string> = {
   confirmation: 'Confirmation',
   pre_arrival: 'Pre-arrival',
   review_request: 'Review request',
+  transfer_instructions: 'How to pay by transfer',
+  transfer_released: 'Booking released',
 }
 export const GUEST_MESSAGE_WHEN: Record<GuestMessageKind, string> = {
   confirmation: 'Within a minute of booking',
   pre_arrival: '2 days before arrival, 10:00',
   review_request: 'Day after check-out, 11:00',
+  transfer_instructions: 'Within a minute of a booking that asks for a transfer',
+  transfer_released: 'When a transfer booking is released unpaid',
 }
+// On until the hotel turns them off: a guest asked to transfer must be told where, and told when the
+// booking is released. The others start off until the hotel saves them.
+export const GUEST_MESSAGE_ON_BY_DEFAULT: ReadonlySet<GuestMessageKind> = new Set([
+  'transfer_instructions',
+  'transfer_released',
+])
 
 export const GUEST_MESSAGE_CHANNELS = ['whatsapp', 'sms', 'email'] as const
 export type GuestMessageChannel = (typeof GUEST_MESSAGE_CHANNELS)[number]
@@ -93,6 +111,9 @@ export const GUEST_MESSAGE_PLACEHOLDERS = {
   hotel_phone: 'Hotel phone',
   check_in_time: 'Check-in time',
   review_link: 'Review link',
+  pay_amount: 'Amount to transfer',
+  transfer_account: 'Account to transfer to',
+  pay_by: 'Transfer by',
 } as const
 export type Placeholder = keyof typeof GUEST_MESSAGE_PLACEHOLDERS
 export const PLACEHOLDER_KEYS = Object.keys(GUEST_MESSAGE_PLACEHOLDERS) as Placeholder[]
@@ -163,6 +184,9 @@ export const SAMPLE_VALUES: Record<Placeholder, string> = {
   hotel_phone: '+234 801 234 5678',
   check_in_time: '14:00',
   review_link: 'https://g.page/r/kora-victoria-island/review',
+  pay_amount: '₦145,200',
+  transfer_account: 'Zenith Bank · 0123454471 · Kora Hospitality Ltd',
+  pay_by: '16:30, Thu 26 Nov',
 }
 
 // The wording approved in Meta for each kind (WhatsApp templates can't be edited here): the
@@ -179,6 +203,14 @@ export const WHATSAPP_TEMPLATES: Record<GuestMessageKind, { name: string; text: 
   review_request: {
     name: 'vento_review_request',
     text: "{hotel_name}: Thank you for staying with us, {guest_first_name}. We'd love to hear how we did: {review_link}",
+  },
+  transfer_instructions: {
+    name: 'vento_transfer_instructions',
+    text: '{hotel_name}: Hello {guest_first_name}, to keep booking {reservation_number}, transfer {pay_amount} by {pay_by} to {transfer_account}. Use {reservation_number} as your transfer description.',
+  },
+  transfer_released: {
+    name: 'vento_booking_released',
+    text: "{hotel_name}: Hello {guest_first_name}, booking {reservation_number} was released because we didn't receive your transfer in time. Its rooms are back on sale. Questions? Call {hotel_phone}.",
   },
 }
 
@@ -249,6 +281,44 @@ export const DEFAULT_TEMPLATES: Record<GuestMessageKind, TemplateTexts> = {
     ].join('\n'),
     smsText:
       "{hotel_name}: Thank you for staying with us, {guest_first_name}. We'd love to hear how we did: {review_link} Reply STOP to stop these.",
+  },
+  transfer_instructions: {
+    emailSubject: '{hotel_name}: pay {pay_amount} by transfer to keep booking {reservation_number}',
+    emailText: [
+      'Hello {guest_first_name},',
+      '',
+      "We're holding your booking at {hotel_name} until {pay_by}. It's confirmed once we receive your transfer.",
+      '',
+      'Transfer {pay_amount} to:',
+      '{transfer_account}',
+      'Use {reservation_number} as your transfer description.',
+      '',
+      '{room_type}, {arrival_date} to {departure_date} · {nights}',
+      'Total {total} incl. taxes',
+      '',
+      "Paid already? Tell us on your booking page and we'll check: {manage_link}",
+      'Questions? Call or WhatsApp us on {hotel_phone}.',
+      '',
+      '{hotel_name}',
+    ].join('\n'),
+    smsText: [
+      '{hotel_name}: Hello {guest_first_name}, to keep booking {reservation_number} transfer {pay_amount} by {pay_by} to {transfer_account}. Use {reservation_number} as the description.',
+      '{manage_link}',
+    ].join('\n'),
+  },
+  transfer_released: {
+    emailSubject: '{hotel_name}: booking {reservation_number} was released',
+    emailText: [
+      'Hello {guest_first_name},',
+      '',
+      "Your booking {reservation_number} at {hotel_name} was released because we didn't receive your transfer in time. Its rooms are back on sale.",
+      '',
+      'If you have already paid, call or WhatsApp us on {hotel_phone} and we will sort it out.',
+      '',
+      '{hotel_name}',
+    ].join('\n'),
+    smsText:
+      "{hotel_name}: Booking {reservation_number} was released because we didn't receive your transfer in time. Paid already? Call {hotel_phone}.",
   },
 }
 

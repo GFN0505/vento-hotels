@@ -44,6 +44,7 @@ import { ProviderRejected } from '../providers/messaging.ts'
 import type { StorageProvider } from '../providers/storage.ts'
 import { alertLateChecks } from '../room-checks/late.ts'
 import { purgeUnconfirmedUploads } from '../tenancy/logo.ts'
+import { releaseDueTransferHolds } from '../transfer-holds/release.ts'
 
 // A hotel's email keeps its name and own address through the queue (decision 0049); older jobs
 // without them still parse.
@@ -137,6 +138,8 @@ export const JOB_DATA = {
   'city-ledger.send-message': z.object({ messageId: z.uuid() }),
   // Stage 5 brick 13: one payslip email (a payslip_emails row).
   'payroll.send-payslip': z.object({ emailId: z.uuid() }),
+  // Decision 0053: bookings held for a transfer past their time, released every minute.
+  'transfer_holds.release': z.object({}),
 } as const
 
 export type JobName = keyof typeof JOB_DATA
@@ -167,6 +170,8 @@ const QUEUES: Record<JobName, Parameters<PgBoss['createQueue']>[1]> = {
   },
   // Every minute; a missed run changes nothing people see (reads compare the time themselves).
   'approvals.expire': { retryLimit: 0, expireInSeconds: 60, deleteAfterSeconds: 60 * 60 },
+  // A missed minute is caught by the next: never retried, so two passes never pile up.
+  'transfer_holds.release': { retryLimit: 0, expireInSeconds: 5 * 60, deleteAfterSeconds: 60 * 60 },
   // Retried with backoff for about 15 minutes (Verify not successful yet, an out-of-order event,
   // Paystack's 5xx); the server's checks carry on regardless.
   'paystack.event': {
@@ -306,6 +311,8 @@ const HEARTBEAT_EVERY = '* * * * *'
 // Channex webhooks for one hotel within this many seconds queue one pull.
 const INGEST_SINGLETON_SECONDS = 10
 const EXPIRE_APPROVALS_EVERY = '* * * * *'
+// Decision 0053: a hold past its time is released within a minute.
+const TRANSFER_HOLDS_EVERY = '* * * * *'
 // 03:30 UTC (04:30 in Lagos), clear of the night audit window.
 const PURGE_UPLOADS_AT = '30 3 * * *'
 // The heartbeat runs every minute; three missed means the workers aren't running.
@@ -394,6 +401,12 @@ export async function startJobs(options: {
       if (expired > 0) logger.info({ expired }, 'Approvals expired')
     })
     await boss.schedule('approvals.expire', EXPIRE_APPROVALS_EVERY)
+    // Decision 0053: needs no Paystack, so it runs on every server with a database.
+    await boss.work('transfer_holds.release', async () => {
+      const done = await releaseDueTransferHolds(db)
+      if (done.released) logger.info(done, 'Unpaid transfer bookings released')
+    })
+    await boss.schedule('transfer_holds.release', TRANSFER_HOLDS_EVERY)
   }
   if (db && storage) {
     await boss.work('storage.purgeUnconfirmed', async () => {

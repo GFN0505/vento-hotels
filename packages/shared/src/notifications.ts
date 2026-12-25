@@ -34,6 +34,8 @@ export const NOTIFICATION_KINDS = [
   'assistant_cap_reached',
   // Stage 4 brick 9: a site, OTA or chat booking for a blacklisted guest (taken, never refused).
   'blacklisted_guest_booked',
+  // Decision 0053: a guest pressed "I've paid" on a booking awaiting a transfer.
+  'transfer_said_paid',
 ] as const
 export const notificationKindSchema = z.enum(NOTIFICATION_KINDS)
 export type NotificationKind = z.infer<typeof notificationKindSchema>
@@ -121,6 +123,14 @@ export const notificationSubjectSchema = z.discriminatedUnion('kind', [
     amount: z.string(),
     // released: paid after the unpaid hold was released; cancelled: the guest cancelled online.
     why: z.enum(['released', 'cancelled']),
+  }),
+  z.object({
+    kind: z.literal('transfer_said_paid'),
+    reservationId: idSchema,
+    holdId: idSchema,
+    number: z.string(),
+    guestName: z.string(),
+    amount: z.string(),
   }),
   z.object({
     kind: z.literal('channels_failing'),
@@ -281,6 +291,12 @@ export const NOTIFICATION_RULES: Record<NotificationKind, NotificationRule> = {
     audience: { roles: ['general_manager', 'front_desk'] },
     needsAction: true,
     tone: 'ro',
+  },
+  transfer_said_paid: {
+    label: 'Guest says they paid by transfer',
+    audience: { roles: ['front_desk', 'general_manager'] },
+    needsAction: true,
+    tone: 'am',
   },
 }
 

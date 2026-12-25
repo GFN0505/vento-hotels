@@ -325,7 +325,7 @@ export async function okaforToCover(page: Page): Promise<string> {
 
 // The booking site (Stage 4 brick 1): the seed's links for a test group
 // (apps/api/src/seed/booking-site.ts, demoSiteSlug).
-export function siteOf(domain: string, hotel: 'vi' | 'ikeja'): string {
+export function siteOf(domain: string, hotel: 'vi' | 'ikeja' | 'abuja'): string {
   const group = domain
     .replace(/\.example$/, '')
     .slice(0, 50)

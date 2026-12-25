@@ -55,6 +55,7 @@ import { tapeChartContract } from './tape-chart.ts'
 import { taxReturnsContract } from './tax-returns.ts'
 import { teamContract } from './team.ts'
 import { tenancyContract } from './tenancy.ts'
+import { bookingTransfersContract } from './transfer-holds.ts'
 import { travelAgentsContract } from './travel-agents.ts'
 import { workOrdersContract } from './work-orders.ts'
 
@@ -87,6 +88,7 @@ export const contract = {
   ...matchingContract,
   corporate: corporateContract.corporate,
   cityLedger: corporateContract.cityLedger,
+  ...bookingTransfersContract,
   ...travelAgentsContract,
   documents: { ...frontDeskContract.documents, ...corporateContract.documents },
   ...paystackContract,
