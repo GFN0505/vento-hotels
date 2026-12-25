@@ -476,9 +476,11 @@ test.describe
       await expect(row(blessing, next)).toContainText('Saved on this device')
       // Her session as the phone holds it, checked from outside the browser.
       const cookie = (await phone.cookies()).map((c) => `${c.name}=${c.value}`).join('; ')
+      // Its own headers replace the config's, so it sends the app's Origin itself (http/same-origin.ts).
+      const origin = new URL(blessing.url()).origin
       const api = await request.newContext({
-        baseURL: new URL(blessing.url()).origin,
-        extraHTTPHeaders: { cookie },
+        baseURL: origin,
+        extraHTTPHeaders: { cookie, origin },
       })
       const current = () =>
         api.post('/rpc/organization/current', { data: { json: {} } }).then((r) => r.status())
