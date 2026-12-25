@@ -593,6 +593,17 @@ export function describe(type: ExceptionType, row: EventRow): Out {
         ),
       }
     }
+    // Decision 0055: "VI-2612-0012 · Ada Okafor · seen in Zenith Bank ••••4471 · Ref 100004…9012".
+    case 'booking_transfer_confirmed':
+      return {
+        ...base,
+        title: join(
+          reservation,
+          str(a.account) && `seen in ${a.account}`,
+          str(a.reference) && `Ref ${a.reference}`,
+        ),
+        amount: str(a.amount),
+      }
     default:
       return {
         ...base,

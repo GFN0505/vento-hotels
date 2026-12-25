@@ -8,7 +8,13 @@ import type { LogSearch, OnLogSearch } from '@/components/guest-messages/search'
 import { useMe } from '@/lib/me'
 
 // Written out, not imported: route options load with the first page (bundle-budget.json).
-const KINDS = ['confirmation', 'pre_arrival', 'review_request'] as const
+const KINDS = [
+  'confirmation',
+  'pre_arrival',
+  'review_request',
+  'transfer_instructions',
+  'transfer_released',
+] as const
 const CHANNELS = ['whatsapp', 'sms', 'email'] as const
 const STATUSES = ['queued', 'sent', 'delivered', 'read', 'failed', 'skipped'] as const
 const DATE = /^\d{4}-\d{2}-\d{2}$/

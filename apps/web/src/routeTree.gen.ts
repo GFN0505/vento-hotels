@@ -52,6 +52,7 @@ import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppStoresRouteImport } from './routes/_app/stores'
 import { Route as AppSyncRouteImport } from './routes/_app/sync'
 import { Route as AppTapeChartRouteImport } from './routes/_app/tape-chart'
+import { Route as AppTransfersRouteImport } from './routes/_app/transfers'
 import { Route as AppWalkInRouteImport } from './routes/_app/walk-in'
 import { Route as JoinTokenRouteImport } from './routes/join.$token'
 import { Route as AppCashIndexRouteImport } from './routes/_app/cash/index'
@@ -346,6 +347,11 @@ const AppSyncRoute = AppSyncRouteImport.update({
 const AppTapeChartRoute = AppTapeChartRouteImport.update({
   id: '/tape-chart',
   path: '/tape-chart',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppTransfersRoute = AppTransfersRouteImport.update({
+  id: '/transfers',
+  path: '/transfers',
   getParentRoute: () => AppRoute,
 } as any)
 const AppWalkInRoute = AppWalkInRouteImport.update({
@@ -812,6 +818,7 @@ export interface FileRoutesByFullPath {
   '/stores': typeof AppStoresRouteWithChildren
   '/sync': typeof AppSyncRoute
   '/tape-chart': typeof AppTapeChartRoute
+  '/transfers': typeof AppTransfersRoute
   '/walk-in': typeof AppWalkInRoute
   '/join/$token': typeof JoinTokenRoute
   '/cash/close-other': typeof AppCashCloseOtherRoute
@@ -925,6 +932,7 @@ export interface FileRoutesByTo {
   '/roster': typeof AppRosterRoute
   '/sync': typeof AppSyncRoute
   '/tape-chart': typeof AppTapeChartRoute
+  '/transfers': typeof AppTransfersRoute
   '/walk-in': typeof AppWalkInRoute
   '/join/$token': typeof JoinTokenRoute
   '/': typeof AppIndexRoute
@@ -1051,6 +1059,7 @@ export interface FileRoutesById {
   '/_app/stores': typeof AppStoresRouteWithChildren
   '/_app/sync': typeof AppSyncRoute
   '/_app/tape-chart': typeof AppTapeChartRoute
+  '/_app/transfers': typeof AppTransfersRoute
   '/_app/walk-in': typeof AppWalkInRoute
   '/join/$token': typeof JoinTokenRoute
   '/_app/': typeof AppIndexRoute
@@ -1179,6 +1188,7 @@ export interface FileRouteTypes {
     | '/stores'
     | '/sync'
     | '/tape-chart'
+    | '/transfers'
     | '/walk-in'
     | '/join/$token'
     | '/cash/close-other'
@@ -1292,6 +1302,7 @@ export interface FileRouteTypes {
     | '/roster'
     | '/sync'
     | '/tape-chart'
+    | '/transfers'
     | '/walk-in'
     | '/join/$token'
     | '/'
@@ -1417,6 +1428,7 @@ export interface FileRouteTypes {
     | '/_app/stores'
     | '/_app/sync'
     | '/_app/tape-chart'
+    | '/_app/transfers'
     | '/_app/walk-in'
     | '/join/$token'
     | '/_app/'
@@ -1816,6 +1828,13 @@ declare module '@tanstack/react-router' {
       path: '/tape-chart'
       fullPath: '/tape-chart'
       preLoaderRoute: typeof AppTapeChartRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/transfers': {
+      id: '/_app/transfers'
+      path: '/transfers'
+      fullPath: '/transfers'
+      preLoaderRoute: typeof AppTransfersRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/walk-in': {
@@ -2697,6 +2716,7 @@ interface AppRouteChildren {
   AppStoresRoute: typeof AppStoresRouteWithChildren
   AppSyncRoute: typeof AppSyncRoute
   AppTapeChartRoute: typeof AppTapeChartRoute
+  AppTransfersRoute: typeof AppTransfersRoute
   AppWalkInRoute: typeof AppWalkInRoute
   AppIndexRoute: typeof AppIndexRoute
   AppFolioStayIdRoute: typeof AppFolioStayIdRoute
@@ -2737,6 +2757,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppStoresRoute: AppStoresRouteWithChildren,
   AppSyncRoute: AppSyncRoute,
   AppTapeChartRoute: AppTapeChartRoute,
+  AppTransfersRoute: AppTransfersRoute,
   AppWalkInRoute: AppWalkInRoute,
   AppIndexRoute: AppIndexRoute,
   AppFolioStayIdRoute: AppFolioStayIdRoute,

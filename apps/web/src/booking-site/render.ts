@@ -48,16 +48,16 @@ export const partyWords = (s: Pick<Search, 'adults' | 'children'>) =>
     .filter(Boolean)
     .join(', ')
 
-const BUTTON =
+export const BUTTON =
   'inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-pri px-5 font-semibold text-white hover:bg-pri-hover disabled:opacity-60'
-const QUIET_BUTTON =
+export const QUIET_BUTTON =
   'inline-flex min-h-11 items-center justify-center rounded-full border border-border-strong bg-surface px-5 font-medium hover:bg-surface-2'
 const FIELD =
   'min-h-11 w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-[16px] placeholder:text-text-3'
 const LABEL = 'text-[14px] font-medium text-text-2'
-const CARD = 'rounded-lg border border-border bg-surface shadow-card'
+export const CARD = 'rounded-lg border border-border bg-surface shadow-card'
 
-function tel(phone: string) {
+export function tel(phone: string) {
   return `tel:${phone.replace(/[^\d+]/g, '')}`
 }
 function whatsapp(phone: string) {
@@ -161,6 +161,7 @@ function payWhen(plan: SitePlan): string {
 export function payLines(pay: SitePay | null, nonRefundable: boolean): string {
   if (!pay)
     return '<p class="text-[12px] text-text-2">Includes taxes and service charge. Pay at the hotel on arrival.</p>'
+  if (pay.rail === 'transfer') return transferLines(pay, nonRefundable)
   const now =
     pay.kind === 'deposit'
       ? `Pay ${pay.nowText} now (deposit) · ${pay.laterText} at the hotel`
@@ -175,8 +176,25 @@ export function payLines(pay: SitePay | null, nonRefundable: boolean): string {
 <p class="text-[12px] text-text-2">Includes taxes and service charge. Card, bank transfer or USSD on Paystack's secure page. Unpaid bookings are released after 30 minutes.</p>`
 }
 
+// Decision 0055: no Paystack, so the guest transfers to the hotel's account; no fee.
+function transferLines(pay: SitePay, nonRefundable: boolean): string {
+  const now =
+    pay.kind === 'deposit'
+      ? `Pay ${pay.nowText} now by bank transfer (deposit) · ${pay.laterText} at the hotel`
+      : `${nonRefundable ? 'Non-refundable · ' : ''}Pay ${pay.nowText} now by bank transfer (full payment)`
+  const hold = pay.holdText
+    ? `<p class="text-[14px] text-text-2">We hold your booking for ${esc(pay.holdText)} while you transfer.</p>`
+    : ''
+  return `<p class="num font-semibold">${esc(now)}</p>${hold}
+<p class="text-[12px] text-text-2">Includes taxes and service charge. You'll see the hotel's account details next.</p>`
+}
+
 export const confirmLabel = (pay: SitePay | null) =>
-  pay ? `Confirm and pay ${pay.chargeText}` : 'Confirm booking · Pay at the hotel'
+  !pay
+    ? 'Confirm booking · Pay at the hotel'
+    : pay.rail === 'transfer'
+      ? 'Confirm booking · Pay by transfer'
+      : `Confirm and pay ${pay.chargeText}`
 
 function roomCard(type: SiteRoomType, nights: number): string {
   const photo = type.photo
@@ -281,7 +299,7 @@ export function renderCheckout(
 </div>`
 }
 
-function bookingRows(booking: SiteBooking): string {
+export function bookingRows(booking: SiteBooking): string {
   const row = (label: string, value: string) =>
     `<div class="flex justify-between gap-4 py-2"><dt class="text-text-2">${label}</dt><dd class="text-right font-medium">${value}</dd></div>`
   return `<dl class="divide-y divide-border">
@@ -293,7 +311,7 @@ ${row('Total incl. taxes', `<span class="num">${esc(booking.totalText)}</span>`)
 </dl>`
 }
 
-function hotelContact(booking: SiteBooking): string {
+export function hotelContact(booking: SiteBooking): string {
   const { hotel } = booking
   return `<div class="flex flex-col gap-1 text-[14px] text-text-2">
 <p class="font-semibold text-text">${esc(hotel.name)}</p>
@@ -307,6 +325,12 @@ const some = (text: string) => /[1-9]/.test(text)
 
 // "Paid ₦81,000 · ₦189,000 due at the hotel.", or pay at the hotel.
 function paidWords(booking: SiteBooking): string {
+  const transfer = booking.transfer
+  if (transfer?.status === 'confirmed') {
+    return some(transfer.laterText)
+      ? `Paid ${transfer.amountText} by transfer · ${transfer.laterText} due at the hotel.`
+      : `Paid ${transfer.amountText} by transfer. Nothing more to pay for the room.`
+  }
   const pay = booking.payment
   if (pay?.status !== 'paid') return 'Pay at the hotel on arrival.'
   return pay.kind === 'full' || !some(pay.laterText)
@@ -335,19 +359,18 @@ export function renderManage(booking: SiteBooking, confirming = false, error = '
   const pay = booking.payment
   const released = cancelled && pay?.status === 'released'
   const awaiting = !cancelled && pay?.status === 'awaiting'
-  const title = released ? 'Booking released' : cancelled ? 'Booking cancelled' : 'Your booking'
+  const title = released
+    ? 'Booking released'
+    : cancelled
+      ? 'Booking cancelled'
+      : booking.transfer?.status === 'confirmed'
+        ? `You're booked, ${esc(booking.firstName)}`
+        : 'Your booking'
   const action = cancelled
     ? ''
     : awaiting
       ? renderAwaiting(booking)
-      : booking.canCancel
-        ? confirming
-          ? `<div role="group" aria-labelledby="cancel-q" class="${CARD} flex flex-col gap-3 p-4">
-<p id="cancel-q" class="font-semibold">Cancel this booking? Your room goes back on sale.</p>
-<div class="flex flex-wrap gap-2"><button type="button" data-cancel-yes class="inline-flex min-h-11 items-center justify-center rounded-full border border-ro-dot bg-ro-bg px-5 font-semibold text-ro">Cancel booking</button><button type="button" data-cancel-no class="${QUIET_BUTTON}">Keep it</button></div>
-</div>`
-          : `<button type="button" data-cancel class="${QUIET_BUTTON}">Cancel booking</button>`
-        : `<p class="rounded-md bg-surface-2 px-4 py-3 text-[14px]">Call the hotel to change or cancel${booking.hotel.phone ? ` on <a class="font-medium text-pri-ink underline" href="${tel(booking.hotel.phone)}">${esc(booking.hotel.phone)}</a>` : ''}.</p>`
+      : cancelAction(booking, confirming)
   return `<section class="mx-4 mt-8 flex flex-col gap-4">
 <p class="text-[12px] font-semibold tracking-[0.16em] text-text-2 uppercase">${esc(booking.hotel.name)}</p>
 <h1 class="serif text-[30px] leading-9 font-medium">${title}</h1>
@@ -358,6 +381,19 @@ ${released && pay?.bookAgain ? `<a href="${esc(pay.bookAgain)}" class="${BUTTON}
 ${action}
 <div class="${CARD} p-4">${hotelContact(booking)}</div>
 </section>`
+}
+
+// Cancel (asking first), or call the hotel when the booking can't be cancelled online.
+export function cancelAction(booking: SiteBooking, confirming: boolean): string {
+  if (!booking.canCancel) {
+    return `<p class="rounded-md bg-surface-2 px-4 py-3 text-[14px]">Call the hotel to change or cancel${booking.hotel.phone ? ` on <a class="font-medium text-pri-ink underline" href="${tel(booking.hotel.phone)}">${esc(booking.hotel.phone)}</a>` : ''}.</p>`
+  }
+  return confirming
+    ? `<div role="group" aria-labelledby="cancel-q" class="${CARD} flex flex-col gap-3 p-4">
+<p id="cancel-q" class="font-semibold">Cancel this booking? Your room goes back on sale.</p>
+<div class="flex flex-wrap gap-2"><button type="button" data-cancel-yes class="inline-flex min-h-11 items-center justify-center rounded-full border border-ro-dot bg-ro-bg px-5 font-semibold text-ro">Cancel booking</button><button type="button" data-cancel-no class="${QUIET_BUTTON}">Keep it</button></div>
+</div>`
+    : `<button type="button" data-cancel class="${QUIET_BUTTON}">Cancel booking</button>`
 }
 
 function manageWords(booking: SiteBooking): string {

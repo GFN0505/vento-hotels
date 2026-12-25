@@ -9,6 +9,7 @@ import {
   check,
   foreignKey,
   index,
+  integer,
   numeric,
   pgEnum,
   pgTable,
@@ -19,6 +20,7 @@ import {
 } from 'drizzle-orm/pg-core'
 import { amount, id, timestamps } from '../columns.ts'
 import { organizations } from './auth.ts'
+import { bankAccounts } from './finance.ts'
 import { reservations } from './reservations.ts'
 import { roomTypes } from './rooms.ts'
 import { properties } from './tenancy.ts'
@@ -61,10 +63,22 @@ export const bookingSites = pgTable(
     payment: sitePaymentEnum().notNull().default('hotel'),
     depositRule: siteDepositRuleEnum(),
     depositPercent: numeric({ precision: 5, scale: 2, mode: 'string' }),
+    // Decision 0055: with no usable Paystack, the deposit or full payment by bank transfer to the
+    // account shown (null: the hotel's guest transfer account), held this long unpaid.
+    transferOn: boolean().notNull().default(false),
+    transferAccountId: uuid(),
+    transferHoldMinutes: integer().notNull().default(120),
     ...timestamps,
   },
   (t) => [
     inHotel('booking_sites_property_fk', t),
+    foreignKey({
+      name: 'booking_sites_transfer_account_fk',
+      columns: [t.organizationId, t.transferAccountId],
+      foreignColumns: [bankAccounts.organizationId, bankAccounts.id],
+    }).onDelete('restrict'),
+    index().on(t.transferAccountId),
+    check('booking_sites_transfer_hold', sql`${t.transferHoldMinutes} between 30 and 1440`),
     check(
       'booking_sites_deposit',
       sql`(${t.payment}::text = 'deposit') = (${t.depositRule} is not null) and (${t.depositRule}::text = 'percent') = (${t.depositPercent} is not null) and (${t.depositPercent} is null or ${t.depositPercent} between 10 and 100)`,

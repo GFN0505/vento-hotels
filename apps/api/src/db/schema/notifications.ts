@@ -36,6 +36,7 @@ export const notificationKindEnum = pgEnum('notification_kind', [
   'channel_booking_needs_look',
   'assistant_cap_reached',
   'blacklisted_guest_booked',
+  'transfer_said_paid',
 ])
 
 export const notifications = pgTable(

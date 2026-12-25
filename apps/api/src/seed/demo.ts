@@ -67,6 +67,7 @@ import { seedOpenBill } from './open-bill.ts'
 import { seedOpeningBills } from './opening-bills.ts'
 import { seedOtaBookings } from './ota-bookings.ts'
 import { seedPastFigures } from './past-figures.ts'
+import { seedPayByTransfer } from './pay-by-transfer.ts'
 import { seedPayrollRun } from './payroll-run.ts'
 import { seedPaystack } from './paystack.ts'
 import { seedPos } from './pos.ts'
@@ -825,6 +826,16 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       businessDate,
       actor,
     })
+    // Kora Abuja (no Paystack) asks the first night by transfer: two bookings waiting for theirs,
+    // one released (decision 0055).
+    const onTransfers = await seedPayByTransfer(tx, {
+      organizationId,
+      groupSlug: slug,
+      abuja: hotelIds.abuja,
+      businessDate,
+      actor,
+      withPhotos: Boolean(options.storage),
+    })
 
     // Guest messages: templates on everywhere, Demo WhatsApp at Victoria Island and a log
     // (stage-4-guest-messages.md).
@@ -1074,6 +1085,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
         ...onOpenBill,
         ...onSite.lines,
         ...onSitePayments,
+        ...onTransfers.lines,
         ...onMessages,
         ...onChannels,
         ...onOta,
@@ -1103,7 +1115,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       businessDate,
       files,
       receiptPhotos: onOrders.photos,
-      siteFiles: onSite.files,
+      siteFiles: [...onSite.files, ...onTransfers.files],
       menuFiles,
     }
   })

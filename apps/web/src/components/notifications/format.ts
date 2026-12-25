@@ -20,6 +20,7 @@ export type NotificationLink =
   | { to: '/reservations'; search: { q: string }; label: string }
   | { to: '/rates/channels'; search: { tab: 'log' | 'incoming' }; label: string }
   | { to: '/rates/assistant'; label: string }
+  | { to: '/transfers'; label: string }
 
 export type NotificationWords = { title: string; detail: string; link: NotificationLink }
 
@@ -114,6 +115,12 @@ export function wordsFor(subject: NotificationSubject, hotelName: string): Notif
         title: `New ${subject.channelName} booking`,
         detail: `${subject.guestName} · ${stayDates(subject.arrival, subject.departure)} · ${subject.number} · ${hotelName}`,
         link: { to: '/reservations', search: { q: subject.number }, label: 'Open reservation' },
+      }
+    case 'transfer_said_paid':
+      return {
+        title: `Guest says they paid by transfer · ${formatNaira(subject.amount)} · ${subject.guestName}`,
+        detail: `Check the bank account before you confirm · ${subject.number} · ${hotelName}`,
+        link: { to: '/transfers', label: 'Open transfers to confirm' },
       }
     case 'blacklisted_guest_booked':
       return {

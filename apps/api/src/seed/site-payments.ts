@@ -113,7 +113,7 @@ export async function seedSitePayments(tx: Tx, context: Context): Promise<string
   })
   const loaded = await loadSite(tx, site.slug, { allFeatures: true })
   if (!loaded) throw new Error('The demo booking site should be on')
-  const pay = await sitePaySetup(tx, loaded)
+  const pay = await sitePaySetup(tx, loaded, true)
   if (!pay.fee) throw new Error('The demo site payments need Demo Paystack connected')
 
   const paid = await bookOnSite(

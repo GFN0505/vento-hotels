@@ -51,6 +51,7 @@ import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
 import { CheckInsNeedingALook } from '@/components/sync/check-ins-needing-a-look'
 import { NoAccess } from '@/components/team/no-access'
+import { TransfersLink } from '@/components/transfers/transfers-link'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -418,6 +419,7 @@ function HotelFrontDesk({
       description={eyebrowDate}
       actions={
         <span className="flex flex-wrap items-center gap-2">
+          <TransfersLink propertyId={hotel.id} />
           {!phone ? (
             <Button
               className="max-lg:h-11"

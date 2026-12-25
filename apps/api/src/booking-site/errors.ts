@@ -19,3 +19,9 @@ export const bookingNotFound = () =>
 export const badDates = (message: string) => new SiteProblem(400, 'DATES', message)
 export const rateGone = () =>
   new SiteProblem(409, 'RATE_GONE', "That rate isn't available any more. Pick another.")
+export const payOff = () =>
+  new SiteProblem(
+    409,
+    'PAY_OFF',
+    "Paying online isn't available right now. Call the hotel to book.",
+  )

@@ -23,6 +23,7 @@ import { properties } from '../db/schema/tenancy.ts'
 import { cancelReservation } from '../reservations/change/end.ts'
 import { type Loaded, loadForChange, termsOf, versionOf } from '../reservations/change/load.ts'
 import { loadFeatures } from '../tenancy/access.ts'
+import { guestSaidPaid, holdOf, transferViewOf } from '../transfer-holds/guest.ts'
 import { siteAccess, siteHotelView } from './access.ts'
 import { checkCheckout, checkoutUrlFor, demoPay, holdOver, latestCheckout } from './checkout.ts'
 import type { SiteDeps } from './confirm.ts'
@@ -133,11 +134,13 @@ async function view(db: Db, found: Found, loaded: Loaded, now = new Date()): Pro
   const total = toAmount(loaded.stays.reduce((sum, stay) => sum.plus(stay.quotedTotal), dec('0')))
   const hotel = siteHotelView({ site: found.site, hotel: found.hotel })
   const policy = terms?.cancellation
+  const hold = await holdOf(db, reservation.id)
+  const firstName = found.booking.guestFirstName || loaded.guest.firstName
   return {
     number: reservation.number,
     manageToken: found.booking.manageToken,
     status: reservation.status,
-    firstName: found.booking.guestFirstName || loaded.guest.firstName,
+    firstName,
     hotel: {
       name: hotel.name,
       address: hotel.address,
@@ -161,6 +164,18 @@ async function view(db: Db, found: Found, loaded: Loaded, now = new Date()): Pro
       : '',
     canCancel: freeToCancel(loaded, found.hotel, now),
     payment: await paymentView(db, found, total),
+    transfer: hold
+      ? transferViewOf(hold, {
+          number: reservation.number,
+          guestName: `${firstName} ${loaded.guest.lastName}`.trim(),
+          arrival: reservation.arrival,
+          departure: reservation.departure,
+          total,
+          timeZone: found.hotel.timeZone,
+          hotelWhatsApp: found.site.whatsapp,
+          bookAgain: found.site.on ? bookingSitePath(found.site.slug) : null,
+        })
+      : null,
   }
 }
 
@@ -245,6 +260,24 @@ export async function retrySitePayment(
   if (found.booking.paymentStatus !== 'awaiting' || !deps.paystack) throw holdOver()
   const checkoutUrl = await checkoutUrlFor(deps.paystack, whereOf(found), true)
   return { ...(await readSiteBooking(deps.db, { token }, options)), checkoutUrl }
+}
+
+// "I've paid" (decision 0055): the page opens the hotel's WhatsApp itself; here the desk is told.
+// Never confirms anything.
+export async function siteSaidPaid(
+  db: Database,
+  token: string,
+  options: Options = {},
+): Promise<SiteBooking> {
+  const found = await byToken(token, db)
+  const { loaded } = await load(db, found, options)
+  await guestSaidPaid(db, {
+    reservationId: loaded.reservation.id,
+    number: loaded.reservation.number,
+    guestName:
+      `${found.booking.guestFirstName || loaded.guest.firstName} ${loaded.guest.lastName}`.trim(),
+  })
+  return readSiteBooking(db, { token }, options)
 }
 
 // Demo Paystack's page on a local server: the guest pays.

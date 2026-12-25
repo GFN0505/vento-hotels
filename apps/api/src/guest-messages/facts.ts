@@ -8,10 +8,12 @@ import {
   formatNaira,
   formatPhone,
   formatRateDate,
+  GUEST_MESSAGE_ON_BY_DEFAULT,
   type GuestMessageKind,
   nightsBetween,
   type PlaceholderValues,
   toAmount,
+  transferAccountLine,
 } from '@vento/shared'
 import { and, eq, sql } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
@@ -19,6 +21,9 @@ import { bookingSites, siteBookings } from '../db/schema/booking-site.ts'
 import { guestMessageSettings, guestMessageTemplates } from '../db/schema/guest-messages.ts'
 import { guests, reservations } from '../db/schema/reservations.ts'
 import { properties } from '../db/schema/tenancy.ts'
+import { transferHolds } from '../db/schema/transfer-holds.ts'
+import { holdTimeWords } from '../transfer-holds/guest.ts'
+import { releaseAt } from '../transfer-holds/release.ts'
 
 type Reader = Pick<Database, 'select' | 'execute'>
 
@@ -94,7 +99,7 @@ export async function loadFacts(db: Reader, reservationId: string) {
     .where(eq(reservations.id, reservationId))
   if (!row) return null
   const { organizationId, propertyId } = row.reservation
-  const [settings, templates, extra] = await Promise.all([
+  const [settings, templates, extra, holds] = await Promise.all([
     hotelSettings(db, organizationId, propertyId),
     db
       .select()
@@ -114,6 +119,8 @@ export async function loadFacts(db: Reader, reservationId: string) {
           from payments p join folios f on f.id = p.folio_id
           where f.reservation_id = ${reservationId}::uuid) as paid,
         (select max(s.checked_out_at)::text from stays s where s.reservation_id = ${reservationId}::uuid) as checked_out_at`),
+    // Decision 0055: the transfer the booking is held for, as the guest was told it.
+    db.select().from(transferHolds).where(eq(transferHolds.reservationId, reservationId)),
   ])
   const more = extra.rows[0]
   // A site booking (the site, or a chat's booking link) is answered at the contact typed on the
@@ -128,6 +135,7 @@ export async function loadFacts(db: Reader, reservationId: string) {
     templates: new Map(templates.map((t) => [t.kind, t])),
     roomTypes: more?.room_types ?? null,
     paid: toAmount(more?.paid ?? '0'),
+    hold: holds[0] ?? null,
   }
 }
 
@@ -147,7 +155,7 @@ export async function hotelSettings(db: Reader, organizationId: string, property
 export function templateTexts(facts: Pick<MessageFacts, 'templates'>, kind: GuestMessageKind) {
   const row = facts.templates.get(kind)
   return {
-    on: row?.on ?? false,
+    on: row?.on ?? GUEST_MESSAGE_ON_BY_DEFAULT.has(kind),
     whatsappStatus: row?.whatsappStatus ?? 'not_set_up',
     emailSubject: row?.emailSubject ?? DEFAULT_TEMPLATES[kind].emailSubject,
     emailText: row?.emailText ?? DEFAULT_TEMPLATES[kind].emailText,
@@ -194,5 +202,8 @@ export function valuesOf(facts: MessageFacts, publicBaseUrl: string): Placeholde
     hotel_phone: facts.sitePhone ? formatPhone(facts.sitePhone) : null,
     check_in_time: hotel.checkInTime.slice(0, 5),
     review_link: facts.settings?.reviewLink ?? null,
+    pay_amount: facts.hold ? moneyWords(facts.hold.amount, 'NGN') : null,
+    transfer_account: facts.hold ? transferAccountLine(facts.hold) : null,
+    pay_by: facts.hold ? holdTimeWords(releaseAt(facts.hold), hotel.timeZone) : null,
   }
 }

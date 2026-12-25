@@ -289,6 +289,8 @@ import * as hotels from './tenancy/properties.ts'
 import * as hotelArchive from './tenancy/property-archive.ts'
 import * as tenancy from './tenancy/service.ts'
 import { refuseIfSuspended } from './tenancy/suspension.ts'
+import { confirmBookingTransfer } from './transfer-holds/confirm.ts'
+import { transferCount, transfersToConfirm } from './transfer-holds/list.ts'
 import * as agents from './travel-agents/agents.ts'
 import * as agentPlans from './travel-agents/plans.ts'
 import * as agentsRead from './travel-agents/read.ts'
@@ -414,7 +416,7 @@ export const router = base.router({
       bookingSite.setPlanOnSite(context.db, context.access, input),
     ),
     setPayment: inOrganization.bookingSite.setPayment.handler(({ context, input }) =>
-      bookingSite.setSitePayment(context.db, context.access, input),
+      bookingSite.setSitePayment(context, context.access, input),
     ),
     setPhoto: inOrganization.bookingSite.setPhoto.handler(({ context, input }) =>
       bookingSite.setSitePhoto(context, context.access, input),
@@ -1663,6 +1665,18 @@ export const router = base.router({
     ),
     exportRegister: inOrganization.reports.exportRegister.handler(({ context, input }) =>
       exportRegister(context.db, context.access, input),
+    ),
+  },
+  // Decision 0055: bookings awaiting a transfer, and Confirm payment.
+  bookingTransfers: {
+    list: inOrganization.bookingTransfers.list.handler(({ context, input }) =>
+      transfersToConfirm(context.db, context.access, input),
+    ),
+    count: inOrganization.bookingTransfers.count.handler(({ context, input }) =>
+      transferCount(context.db, context.access, input),
+    ),
+    confirm: inOrganization.bookingTransfers.confirm.handler(({ context, input }) =>
+      confirmBookingTransfer(context.db, context.access, input),
     ),
   },
   frontDesk: {

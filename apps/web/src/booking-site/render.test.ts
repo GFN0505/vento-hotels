@@ -1,9 +1,11 @@
 // The booking site's payment lines and states (Stage 4 brick 2), drawn without a browser.
-import type { SiteBooking, SitePay } from '@vento/shared'
+import type { SiteBooking, SitePay, SiteTransfer } from '@vento/shared'
 import { describe, expect, it } from 'vitest'
 import { confirmLabel, payLines, renderDone, renderManage } from './render'
+import { liveTransfer, renderSaidPaid, renderTransfer, SAID_PAID } from './transfer'
 
 const pay: SitePay = {
+  rail: 'paystack',
   kind: 'deposit',
   now: '81000.00',
   nowText: '₦81,000.00',
@@ -13,7 +15,38 @@ const pay: SitePay = {
   chargeText: '₦82,315.00',
   later: '189000.00',
   laterText: '₦189,000.00',
+  holdText: null,
 }
+
+const byTransfer: SitePay = {
+  ...pay,
+  rail: 'transfer',
+  fee: '0.00',
+  feeText: '₦0.00',
+  charge: '81000.00',
+  chargeText: '₦81,000.00',
+  holdText: '2 hours',
+}
+
+const transfer = (patch: Partial<SiteTransfer> = {}): SiteTransfer => ({
+  status: 'awaiting',
+  kind: 'deposit',
+  amount: '81000.00',
+  amountText: '₦81,000.00',
+  laterText: '₦189,000.00',
+  account: {
+    bankName: 'Zenith Bank',
+    accountNumber: '0123454471',
+    accountName: 'Kora Hospitality Ltd',
+  },
+  reference: 'VI-2612-0001',
+  holdUntil: '2026-12-08T15:30:00.000Z',
+  holdUntilText: '16:30',
+  saidPaidAt: null,
+  whatsAppUrl: 'https://wa.me/2348012345678?text=Hello',
+  bookAgain: '/book/kora-victoria-island',
+  ...patch,
+})
 
 const booking = (
   payment: Partial<NonNullable<SiteBooking['payment']>> | null,
@@ -59,7 +92,13 @@ const booking = (
       bookAgain: '/book/kora-victoria-island',
       ...payment,
     },
+    transfer: null,
   }) as SiteBooking
+
+const held = (patch: Partial<SiteTransfer> = {}, status = 'confirmed') => ({
+  ...booking(null, status),
+  transfer: transfer(patch),
+})
 
 describe('the payment step', () => {
   it('shows the deposit, the fee and the button', () => {
@@ -104,5 +143,86 @@ describe('the booking page', () => {
     expect(released).toContain('href="/book/kora-victoria-island"')
     const late = renderManage(booking({ status: 'released', paidText: '₦81,000.00' }, 'cancelled'))
     expect(late).toContain('arrived after the booking was released')
+  })
+})
+
+describe('pay by transfer', () => {
+  it('asks for the transfer at checkout with the hold time and no fee', () => {
+    const html = payLines(byTransfer, false)
+    expect(html).toContain(
+      'Pay ₦81,000.00 now by bank transfer (deposit) · ₦189,000.00 at the hotel',
+    )
+    expect(html).toContain('We hold your booking for 2 hours while you transfer.')
+    expect(html).not.toContain('Paystack')
+    expect(confirmLabel(byTransfer)).toBe('Confirm booking · Pay by transfer')
+    expect(payLines({ ...byTransfer, kind: 'full' }, false)).toContain(
+      'Pay ₦81,000.00 now by bank transfer (full payment)',
+    )
+  })
+
+  it("shows the hotel's account, the description to use and I've paid while awaiting", () => {
+    const b = held()
+    const html = renderTransfer(b, b.transfer)
+    expect(html).toContain('Almost done, Ada')
+    expect(html).toContain('Transfer ₦81,000.00 by 16:30 to keep your booking.')
+    expect(html).toContain('0123454471')
+    expect(html).toContain('Kora Hospitality Ltd')
+    expect(html).toContain('as your transfer description')
+    expect(html).toContain('aria-label="Copy account number"')
+    expect(html).toContain(
+      'href="https://wa.me/2348012345678?text=Hello" target="_blank" rel="noopener" data-paid',
+    )
+    expect(html).toContain('data-cancel')
+  })
+
+  it("uses a button without the hotel's WhatsApp, and never another site's link", () => {
+    const none = held({ whatsAppUrl: null })
+    expect(renderTransfer(none, none.transfer)).toContain('<button type="button" data-paid')
+    const odd = held({ whatsAppUrl: 'https://example.com/x' })
+    expect(renderTransfer(odd, odd.transfer)).not.toContain('example.com')
+  })
+
+  it("thanks the guest once they've said they paid", () => {
+    const b = held({ saidPaidAt: '2026-12-08T14:10:00.000Z' })
+    const html = renderTransfer(b, b.transfer, { manageHref: '/book/manage/x' })
+    expect(html).toContain(SAID_PAID)
+    expect(html).not.toContain("I've paid<")
+    expect(html).toContain('href="/book/manage/x"')
+    expect(renderSaidPaid(b.transfer)).toContain('Message the hotel on WhatsApp')
+  })
+
+  it('says booked and what is left to pay once the hotel confirms', () => {
+    const b = held({ status: 'confirmed' })
+    expect(liveTransfer(b)).toBeNull()
+    expect(renderDone(b, '/book/manage/x')).toContain(
+      'Paid ₦81,000.00 by transfer · ₦189,000.00 due at the hotel.',
+    )
+    expect(renderManage(b)).toContain("You're booked, Ada")
+  })
+
+  it('offers Book again and the hotel to call after a release', () => {
+    const b = {
+      ...held({ status: 'released' }, 'cancelled'),
+      hotel: { ...booking(null).hotel, phone: '+234 801 234 5678' },
+    }
+    const html = renderTransfer(b, b.transfer)
+    expect(html).toContain('Booking released')
+    expect(html).toContain("released because the transfer wasn't confirmed in time")
+    expect(html).toContain('href="/book/kora-victoria-island"')
+    expect(html).toContain('Paid already? Call the hotel on')
+    expect(html).not.toContain('0123454471')
+  })
+
+  it('falls back to the usual page when the hold ended', () => {
+    expect(liveTransfer(held({ status: 'ended' }))).toBeNull()
+  })
+
+  it('escapes what the server sends', () => {
+    const b = held({
+      account: { bankName: '<b>Bank</b>', accountNumber: '1', accountName: 'A & B' },
+    })
+    const html = renderTransfer(b, b.transfer)
+    expect(html).toContain('&lt;b&gt;Bank&lt;/b&gt;')
+    expect(html).toContain('A &amp; B')
   })
 })

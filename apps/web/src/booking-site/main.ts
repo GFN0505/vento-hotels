@@ -19,6 +19,7 @@ import {
   renderSearch,
   type Search,
 } from './render'
+import { liveTransfer, renderSaidPaid, renderTransfer } from './transfer'
 
 declare global {
   interface Window {
@@ -269,7 +270,7 @@ async function confirm(search: Search, form: HTMLFormElement) {
       return
     }
     history.replaceState({ step: 'done' }, '', `${window.location.pathname}?step=done`)
-    show(renderDone(booking, manage), `Booked · ${booking.number}`)
+    showDone(booking, manage)
   } catch (error) {
     if (error instanceof Offline) {
       // Same key on the next try: if it did book, the same booking comes back.
@@ -285,6 +286,18 @@ async function confirm(search: Search, form: HTMLFormElement) {
     }
     showCheckout(search, problem.message, values)
   }
+}
+
+// Step 4: booked, or (decision 0055) almost done while the hotel waits for the guest's transfer.
+function showDone(booking: SiteBooking, manage: string) {
+  const transfer = liveTransfer(booking)
+  show(
+    transfer
+      ? renderTransfer(booking, transfer, { manageHref: manage })
+      : renderDone(booking, manage),
+    `${transfer?.status === 'awaiting' ? 'Almost done' : 'Booked'} · ${booking.number}`,
+  )
+  bindTransfer(booking, (next) => showDone(next, manage))
 }
 
 async function route() {
@@ -343,7 +356,14 @@ async function showManage(
     show(renderDone(current, window.location.pathname), `Booked · ${current.number}`)
     return
   }
-  show(renderManage(current, confirming, error), `Booking ${current.number}`)
+  const transfer = liveTransfer(current)
+  show(
+    transfer
+      ? renderTransfer(current, transfer, { confirming, error })
+      : renderManage(current, confirming, error),
+    `Booking ${current.number}`,
+  )
+  bindTransfer(current, (next) => void showManage(false, next))
   root.querySelector('[data-pay-again]')?.addEventListener('click', (event) => {
     void payAgain(current, event.currentTarget as HTMLButtonElement)
   })
@@ -430,6 +450,81 @@ async function demoPay(current: SiteBooking, button: HTMLButtonElement) {
   } catch (problem) {
     await showManage(false, current, false, reachMessage(problem))
   }
+}
+
+// --- Pay by transfer (decision 0055) ------------------------------------------------------------------
+
+let watch = 0
+let recheck: (() => void) | null = null
+
+// Copy buttons, "I've paid", and while awaiting a re-read every 30 seconds the page is visible, so
+// the guest sees the hotel confirm (or the hold end) without reloading. Redraws only on a change.
+function bindTransfer(booking: SiteBooking, redraw: (next: SiteBooking) => void) {
+  window.clearTimeout(watch)
+  recheck = null
+  const transfer = booking.transfer
+  if (transfer?.status !== 'awaiting') return
+  const token = encodeURIComponent(booking.manageToken)
+  let shown = booking
+  for (const button of root.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
+    button.addEventListener('click', () => void copy(button))
+  }
+  root.querySelector<HTMLElement>('[data-paid]')?.addEventListener('click', (event) => {
+    const action = event.currentTarget as HTMLElement
+    if (action.getAttribute('aria-disabled')) return
+    // A link opens the hotel's WhatsApp in a new tab as usual; the desk is told either way.
+    action.setAttribute('aria-disabled', 'true')
+    if (action instanceof HTMLButtonElement) action.disabled = true
+    void call<SiteBooking>(`manage/${token}/paid`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    })
+      .then((next) => {
+        shown = next
+        const box = root.querySelector('[data-paid-box]')
+        if (box && next.transfer) box.innerHTML = renderSaidPaid(next.transfer)
+      })
+      .catch((problem) => {
+        action.removeAttribute('aria-disabled')
+        if (action instanceof HTMLButtonElement) action.disabled = false
+        const line = root.querySelector('#transfer-error')
+        if (line) line.textContent = reachMessage(problem)
+      })
+  })
+  const tick = async () => {
+    if (document.visibilityState === 'visible') {
+      const next = await call<SiteBooking>(`manage/${token}`).catch(() => null)
+      if (next && (next.status !== shown.status || next.transfer?.status !== transfer.status)) {
+        redraw(next)
+        return
+      }
+    }
+    window.clearTimeout(watch)
+    watch = window.setTimeout(() => void tick(), 30_000)
+  }
+  recheck = () => void tick()
+  watch = window.setTimeout(() => void tick(), 30_000)
+}
+
+// Back on the page (from the bank app or WhatsApp): check at once.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') recheck?.()
+})
+
+async function copy(button: HTMLButtonElement) {
+  const said = root.querySelector('[data-copied]')
+  // Secure pages only (the site is always https); else the guest copies it by hand.
+  const copied = await navigator.clipboard?.writeText(button.dataset.copy ?? '').then(
+    () => true,
+    () => false,
+  )
+  if (said) said.textContent = copied ? `${button.dataset.copyWhat} copied` : "Couldn't copy"
+  if (!copied) return
+  button.textContent = 'Copied'
+  window.setTimeout(() => {
+    button.textContent = 'Copy'
+  }, 2000)
 }
 
 // A UUID v7 (time-ordered), as the server's idempotency keys are.
