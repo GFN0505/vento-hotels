@@ -13,7 +13,7 @@ import {
   type Property,
 } from '@vento/shared'
 import { Check } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { ApprovalPrompt } from '@/components/approvals/approval-prompt'
 import { answerLine, NEEDS_CONNECTION, whatOf } from '@/components/approvals/format'
@@ -114,6 +114,9 @@ export type ChatPreset = {
   lastName: string
   // The chat's number, masked: left empty in the sheet, the server takes it from the chat (D45).
   maskedPhone: string | null
+  // Stage 6: what the chat gets back once booked (the confirmation, a payment link), chosen at
+  // Review.
+  sendBack?: ReactNode
 }
 
 type SheetProps = {
@@ -672,6 +675,7 @@ export function BookingSheet({ onClose, resume, preset, account, chat, onBooked 
                 hotel={hotel}
                 showErrors={blocked?.step === 4}
               />
+              {chat?.sendBack}
             </>
           )}
         </div>

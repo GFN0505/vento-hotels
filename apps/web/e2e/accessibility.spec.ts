@@ -2092,6 +2092,35 @@ for (const theme of ['light', 'dark'] as const) {
       await expectAccessible(page)
     })
 
+    test('guest inbox: the quick replies sheet with the details list and its editor have no accessibility problems', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(150_000)
+      const domain = seedDemoGroup(
+        `a11y-details-${theme}-${testInfo.project.name}`,
+        'Demo-pass-42!',
+      )
+      await signIn(page, `tunde@${domain}`, 'Demo-pass-42!')
+      await page.getByRole('heading', { name: /^Good/ }).waitFor()
+      if (theme === 'dark') await switchToDarkMode(page)
+      await page.goto('/inbox')
+      const chats = page.getByRole('region', { name: 'Chats' })
+      await chats.getByRole('button', { name: /Ada Okafor/ }).click()
+      const chat = page.getByRole('region', { name: 'Chat with Ada Okafor' })
+      await chat.getByRole('button', { name: 'Send details list' }).waitFor()
+      await chat.getByRole('button', { name: 'Quick replies' }).click()
+      await chat.getByRole('button', { name: 'Edit quick replies' }).click()
+      const sheet = page.getByRole('dialog', { name: 'Quick replies' })
+      await sheet.getByRole('heading', { name: 'Details list' }).waitFor()
+      await expectAccessible(page)
+      await sheet
+        .getByRole('region', { name: 'Details list' })
+        .getByRole('button', { name: 'Edit' })
+        .click()
+      await sheet.getByRole('textbox', { name: 'Details list' }).waitFor()
+      await expectAccessible(page)
+    })
+
     test('booking assistant: its settings with the sample chats and Recent answers, and the inbox with an assistant chat and a handed-over one have no accessibility problems', async ({
       page,
     }, testInfo) => {

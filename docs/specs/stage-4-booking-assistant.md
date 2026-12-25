@@ -7,6 +7,7 @@
 - **Screens:** none designed. **Booking assistant** settings (a short page under Rates & channels: switch, "what to know" text, daily cap, sample chats); the Guest inbox (bricks 6–7) shows the assistant's messages, an "Assistant is answering" state and **Take over**. Patterns recorded in `docs/design/CHANGES.md`.
 - **Decisions:** 0039 (a Claude model through the Anthropic API behind an `AssistantModel` interface; conversations kept 12 months, deleted on request), 0021 (`booking_engine` switch), 0011 (providers behind interfaces with a mock).
 
+- **Stage 6 (25 Dec 2026):** staff, not the assistant, can ask for a guest's details and send a booking back with a payment link (`stage-6-book-from-chat.md`). The assistant still never books or collects details.
 ## Problem
 Guests message at night, on weekends and during the check-in rush, and the same five questions (price, check-in time, directions, parking, what's included) wait for a person. Slow answers lose direct bookings to OTAs. The hotel wants an assistant that answers at once in its voice, from its own facts and live availability, sends a booking link, and steps aside for a person whenever it should.
 

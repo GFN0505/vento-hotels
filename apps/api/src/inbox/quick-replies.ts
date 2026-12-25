@@ -4,13 +4,16 @@
 // (quick_reply.changed). A hotel gets the defaults when WhatsApp first connects.
 import { ORPCError } from '@orpc/server'
 import {
+  DEFAULT_DETAILS_LIST,
   DEFAULT_QUICK_REPLIES,
   INBOX_RULES,
   type QuickReplies,
+  type SaveDetailsListInput,
   type SaveQuickReplyInput,
+  saveDetailsListSchema,
   saveQuickReplySchema,
 } from '@vento/shared'
-import { and, asc, count, eq } from 'drizzle-orm'
+import { and, asc, count, eq, isNull } from 'drizzle-orm'
 import { recordAudit } from '../audit/record.ts'
 import type { Database } from '../db/client.ts'
 import { quickReplies } from '../db/schema/inbox.ts'
@@ -24,18 +27,55 @@ type Reader = Pick<Database, 'select'>
 const replyNotFound = () =>
   new ORPCError('NOT_FOUND', { message: "We couldn't find that quick reply." })
 
-async function read(db: Reader, access: Access, propertyId: string): Promise<QuickReplies> {
-  const items = await db
-    .select({ id: quickReplies.id, title: quickReplies.title, text: quickReplies.text })
+// Stage 6: the hotel's one details list sits in the same table, marked by its purpose, apart from
+// the 30 quick replies.
+const ordinary = isNull(quickReplies.purpose)
+const DETAILS_LIST = 'details_list'
+
+async function storedDetailsList(db: Reader, organizationId: string, propertyId: string) {
+  const [row] = await db
+    .select()
     .from(quickReplies)
     .where(
       and(
-        eq(quickReplies.organizationId, access.organizationId),
+        eq(quickReplies.organizationId, organizationId),
         eq(quickReplies.propertyId, propertyId),
+        eq(quickReplies.purpose, DETAILS_LIST),
       ),
     )
-    .orderBy(asc(quickReplies.createdAt), asc(quickReplies.id))
-  return { items, max: INBOX_RULES.quickRepliesPerHotel, canEdit: canSetUpInbox(access) }
+  return row ?? null
+}
+
+// The details list's text before its placeholders are filled: the hotel's, else Vento's.
+export async function detailsListText(
+  db: Reader,
+  organizationId: string,
+  propertyId: string,
+): Promise<string> {
+  return (await storedDetailsList(db, organizationId, propertyId))?.text ?? DEFAULT_DETAILS_LIST
+}
+
+async function read(db: Reader, access: Access, propertyId: string): Promise<QuickReplies> {
+  const [items, details] = await Promise.all([
+    db
+      .select({ id: quickReplies.id, title: quickReplies.title, text: quickReplies.text })
+      .from(quickReplies)
+      .where(
+        and(
+          eq(quickReplies.organizationId, access.organizationId),
+          eq(quickReplies.propertyId, propertyId),
+          ordinary,
+        ),
+      )
+      .orderBy(asc(quickReplies.createdAt), asc(quickReplies.id)),
+    storedDetailsList(db, access.organizationId, propertyId),
+  ])
+  return {
+    items,
+    max: INBOX_RULES.quickRepliesPerHotel,
+    canEdit: canSetUpInbox(access),
+    detailsList: { text: details?.text ?? DEFAULT_DETAILS_LIST, custom: details !== null },
+  }
 }
 
 export async function listQuickReplies(
@@ -83,6 +123,7 @@ export async function saveQuickReply(
             eq(quickReplies.id, ask.id),
             eq(quickReplies.organizationId, access.organizationId),
             eq(quickReplies.propertyId, hotel.id),
+            ordinary,
           ),
         )
       if (!existing) throw replyNotFound()
@@ -102,6 +143,7 @@ export async function saveQuickReply(
           and(
             eq(quickReplies.organizationId, access.organizationId),
             eq(quickReplies.propertyId, hotel.id),
+            ordinary,
           ),
         )
       if ((n?.n ?? 0) >= INBOX_RULES.quickRepliesPerHotel) {
@@ -140,7 +182,11 @@ export async function deleteQuickReply(
       .select()
       .from(quickReplies)
       .where(
-        and(eq(quickReplies.id, input.id), eq(quickReplies.organizationId, access.organizationId)),
+        and(
+          eq(quickReplies.id, input.id),
+          eq(quickReplies.organizationId, access.organizationId),
+          ordinary,
+        ),
       )
     if (!existing) throw replyNotFound()
     // Outside the member's hotels reads as not found, as for any hotel's record.
@@ -161,6 +207,56 @@ export async function deleteQuickReply(
   })
 }
 
+// The details list's text (Set up guest messages), or Vento's text back (no text). Every version
+// keeps the safety line (the schema checks it). Audited as a quick reply change.
+export async function saveDetailsList(
+  deps: InboxDeps,
+  access: Access,
+  input: SaveDetailsListInput,
+): Promise<QuickReplies> {
+  requireInboxSetup(access)
+  const ask = saveDetailsListSchema.parse(input)
+  return deps.db.transaction(async (tx) => {
+    const hotel = await requireListableHotel(tx, access, ask.propertyId)
+    await tx
+      .select({ id: properties.id })
+      .from(properties)
+      .where(eq(properties.id, hotel.id))
+      .for('update')
+    const existing = await storedDetailsList(tx, access.organizationId, hotel.id)
+    const before = existing?.text ?? DEFAULT_DETAILS_LIST
+    const after = ask.text ?? DEFAULT_DETAILS_LIST
+    if (ask.text === undefined) {
+      if (!existing) return read(tx, access, hotel.id)
+      await tx.delete(quickReplies).where(eq(quickReplies.id, existing.id))
+    } else if (existing) {
+      if (existing.text === ask.text) return read(tx, access, hotel.id)
+      await tx
+        .update(quickReplies)
+        .set({ text: ask.text, updatedAt: new Date() })
+        .where(eq(quickReplies.id, existing.id))
+    } else {
+      await tx.insert(quickReplies).values({
+        organizationId: access.organizationId,
+        propertyId: hotel.id,
+        title: 'Details list',
+        text: ask.text,
+        purpose: DETAILS_LIST,
+      })
+    }
+    await recordAudit(tx, access, {
+      action: 'quick_reply.changed',
+      entityType: 'details_list',
+      entityId: hotel.id,
+      propertyId: hotel.id,
+      businessDate: await businessDate(tx, hotel.id),
+      before: { text: before, custom: existing !== null },
+      after: { text: after, custom: ask.text !== undefined },
+    })
+    return read(tx, access, hotel.id)
+  })
+}
+
 // The defaults, for a hotel with none yet (WhatsApp just connected). Not audited: nobody chose them.
 export async function seedQuickReplies(
   tx: Pick<Tx, 'select' | 'insert'>,
@@ -171,7 +267,11 @@ export async function seedQuickReplies(
     .select({ n: count() })
     .from(quickReplies)
     .where(
-      and(eq(quickReplies.organizationId, organizationId), eq(quickReplies.propertyId, propertyId)),
+      and(
+        eq(quickReplies.organizationId, organizationId),
+        eq(quickReplies.propertyId, propertyId),
+        ordinary,
+      ),
     )
   if ((n?.n ?? 0) > 0) return
   await tx
